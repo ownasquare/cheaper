@@ -65,9 +65,9 @@ def test_the_zone_pin_actually_takes_effect():
         assert PINNED_WINTER_OFFSET != PINNED_SUMMER_OFFSET
 
 # 23:30 on 2026-08-31 for a machine seven hours west of UTC. In UTC that instant is
-# already 2026-09-01, and the claude-sonnet-5 promotional window in model_prices.json
-# runs to 2026-08-31 inclusive -- so the UTC frame drops the promo and the row's own
-# local frame keeps it. Same call, same tokens, 50% apart on both input and output.
+# already 2026-09-01, when gemini-3.8-flash's introductory window begins. The UTC frame
+# gets the promo while the row's own local frame does not. Same call, same tokens, 50%
+# apart on both input and output.
 PROMO_EDGE_TS = datetime(2026, 9, 1, 6, 30, tzinfo=timezone.utc).timestamp()
 PROMO_EDGE_TZO = -420           # minutes EAST of UTC
 
@@ -443,10 +443,10 @@ def test_old_rows_without_cache_columns_still_price():
 def test_the_two_frames_really_do_disagree_on_this_instant():
     """Guard the guard: if the catalog window ever moves, the tests below stop testing
     anything and would still pass. Assert the divergence exists before relying on it."""
-    assert pricing.cost_of_model("claude-sonnet-5", 1_000_000, 1_000_000,
-                                 at="2026-08-31") == 12.0        # promo in 2 / out 10
-    assert pricing.cost_of_model("claude-sonnet-5", 1_000_000, 1_000_000,
-                                 at="2026-09-01") == 18.0        # list  in 3 / out 15
+    assert pricing.cost_of_model("gemini-3.8-flash", 1_000_000, 1_000_000,
+                                 at="2026-08-31") == 9.0     # list 1.5 / 7.5
+    assert pricing.cost_of_model("gemini-3.8-flash", 1_000_000, 1_000_000,
+                                 at="2026-09-01") == 4.5     # promo .75 / 3.75
     assert periods.pday_of(PROMO_EDGE_TS * 1000, PROMO_EDGE_TZO) == "2026-08-31"
     assert periods.pday_of(PROMO_EDGE_TS * 1000, 0) == "2026-09-01"
 
@@ -454,18 +454,19 @@ def test_the_two_frames_really_do_disagree_on_this_instant():
 def test_logs_prices_at_the_rows_local_day_not_the_utc_day():
     """ITEM-4. `/logs` used to price at metrics._day(ts) -- the UTC calendar date --
     while store.derive_row priced at pday. This row is 2026-08-31 locally and
-    2026-09-01 in UTC, so the old frame billed sonnet-5 at list ($18) instead of the
-    August promo ($12) and under-reported the saving by $6 on a $30 baseline."""
+    2026-09-01 in UTC, so the old frame applied Gemini's intro rate ($4.50) instead of
+    the local-day list rate ($9.00) and over-reported saving on a $22 baseline."""
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "m.db")
         m = Metrics(db_path=path)
-        insert_row(path, ts=PROMO_EDGE_TS, tzo=PROMO_EDGE_TZO)
+        insert_row(path, ts=PROMO_EDGE_TS, tzo=PROMO_EDGE_TZO,
+                   served="gemini-3.8-flash", base="gemini-3.1-pro")
         row = m.logs(session="c")["rows"][0]
         assert row["pday"] == "2026-08-31"
         assert row["tzo"] == PROMO_EDGE_TZO
-        assert abs(row["actual_cost"] - 12.0) < 1e-6, row      # NOT 18.0 (the UTC frame)
-        assert abs(row["original_cost"] - 30.0) < 1e-6, row
-        assert abs(row["savings"] - 18.0) < 1e-6, row          # NOT 12.0
+        assert abs(row["actual_cost"] - 9.0) < 1e-6, row       # NOT 4.5 (the UTC frame)
+        assert abs(row["original_cost"] - 22.0) < 1e-6, row
+        assert abs(row["savings"] - 13.0) < 1e-6, row
 
 
 def test_summary_prices_at_the_rows_local_day_not_the_utc_day():
@@ -474,10 +475,11 @@ def test_summary_prices_at_the_rows_local_day_not_the_utc_day():
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "m.db")
         m = Metrics(db_path=path)
-        insert_row(path, ts=PROMO_EDGE_TS, tzo=PROMO_EDGE_TZO)
+        insert_row(path, ts=PROMO_EDGE_TS, tzo=PROMO_EDGE_TZO,
+                   served="gemini-3.8-flash", base="gemini-3.1-pro")
         s = m.summary(session="c")
-        assert abs(s["dollars"]["spent"] - 12.0) < 1e-6, s["dollars"]
-        assert abs(s["dollars"]["saved"] - 18.0) < 1e-6, s["dollars"]
+        assert abs(s["dollars"]["spent"] - 9.0) < 1e-6, s["dollars"]
+        assert abs(s["dollars"]["saved"] - 13.0) < 1e-6, s["dollars"]
 
 
 def test_a_stored_offset_beats_the_machines_current_zone():
@@ -496,12 +498,13 @@ def test_a_stored_offset_beats_the_machines_current_zone():
     with pinned_zone(), tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "m.db")
         m = Metrics(db_path=path)
-        insert_row(path, ts=ts, tzo=330)
+        insert_row(path, ts=ts, tzo=330,
+                   served="gemini-3.8-flash", base="gemini-3.1-pro")
         row = m.logs(session="c")["rows"][0]
-        # 20:00Z + 05:30 = 01:30 on 2026-09-01 local -> the promo has ended for this row.
+        # 20:00Z + 05:30 = 01:30 on 2026-09-01 local -> the promo has begun for this row.
         assert row["tzo"] == 330
         assert row["pday"] == "2026-09-01"
-        assert abs(row["actual_cost"] - 18.0) < 1e-6, row
+        assert abs(row["actual_cost"] - 4.5) < 1e-6, row
         # The pinned machine is at -420 for this instant, so the stored +330 provably
         # came from the ROW and not from a reconstruction.
         assert periods.local_offset_minutes(ts * 1000) == PINNED_SUMMER_OFFSET
@@ -520,7 +523,8 @@ def test_a_legacy_row_with_no_offset_is_reconstructed_never_read_as_utc():
     with pinned_zone(), tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "m.db")
         m = Metrics(db_path=path)
-        insert_row(path, ts=ts, tzo=None)
+        insert_row(path, ts=ts, tzo=None,
+                   served="gemini-3.8-flash", base="gemini-3.1-pro")
         with sqlite3.connect(path) as c:
             stored = c.execute("SELECT tzo FROM decisions").fetchone()[0]
         assert stored is None, "the migration must not backfill a fabricated offset"
@@ -530,11 +534,11 @@ def test_a_legacy_row_with_no_offset_is_reconstructed_never_read_as_utc():
         assert row["tzo"] == expected
         assert row["pday"] == periods.pday_of(ts * 1000, expected)
         # The two answers are DIFFERENT DAYS and DIFFERENT DOLLARS, which is what makes
-        # this test bite: reconstructed -> 2026-08-31 (promo live, $12); read as UTC ->
-        # 2026-09-01 (promo expired, $18).
+        # this test bite: reconstructed -> 2026-08-31 (list, $9); read as UTC ->
+        # 2026-09-01 (promo live, $4.50).
         assert row["pday"] == "2026-08-31"
         assert periods.pday_of(ts * 1000, 0) == "2026-09-01"
-        assert abs(row["actual_cost"] - 12.0) < 1e-6, row
+        assert abs(row["actual_cost"] - 9.0) < 1e-6, row
 
 
 def test_record_freezes_the_offset_at_the_rows_own_instant_not_at_now():
@@ -715,20 +719,18 @@ def test_an_unpriceable_served_model_never_borrows_the_requested_models_rate():
 
     The old fallback booked `estimate_call(original_model, ...)["new_cost"]` into
     dollars.spent. Both estimate_call and is_priceable resolve inside resolve_model at
-    pricing.today_utc(), so this row (dated 2026-09-05) was priced at the August promo:
-    $12.00 against a true 2026-09-05 cost of $18.00 -- a 33% understatement that MOVED
-    on 2026-09-01 with no code or data change. And /logs reported actual_cost=None for
-    the very same call.
+    pricing.today_utc(), so a dated row could be priced on the wrong side of a model's
+    promotional window. And /logs reported actual_cost=None for the very same call.
     """
     ts = datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc).timestamp()
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "m.db")
         m = Metrics(db_path=path)
         insert_row(path, ts=ts, tzo=0, served="llama-4-maverick",
-                   base="claude-sonnet-5", request_id="req_unpriceable")
+                   base="gemini-3.8-flash", request_id="req_unpriceable")
         # The two frames genuinely disagree on this row, or the test proves nothing.
-        assert pricing.cost_of_model("claude-sonnet-5", 1e6, 1e6, at="2026-09-05") == 18.0
-        assert pricing.cost_of_model("claude-sonnet-5", 1e6, 1e6, at="2026-08-06") == 12.0
+        assert pricing.cost_of_model("gemini-3.8-flash", 1e6, 1e6, at="2026-09-05") == 4.5
+        assert pricing.cost_of_model("gemini-3.8-flash", 1e6, 1e6, at="2026-08-31") == 9.0
         assert not pricing.is_priceable("llama-4-maverick")
 
         s = m.summary(session="c")
@@ -968,8 +970,8 @@ def promo_window_on(model_id: str, window: dict):
     test, then take it away again.
 
     Without this the `billed_top` assertion below CANNOT bite. No TOP representative in
-    model_prices.json carries a dated window (the only window sits on claude-sonnet-5, a
-    MID representative), so `cost_of_model(top_rep, ..., at=<row day>)` and
+    model_prices.json carries a dated window (the current window sits on Gemini 3.8
+    Flash, a MID model), so `cost_of_model(top_rep, ..., at=<row day>)` and
     `cost_of_model(top_rep, ..., at=None)` return the SAME number and an assertion
     comparing them to each other is satisfied by the defect as readily as by the fix.
     The catalog has to be made to disagree with itself across dates before a date-frame
@@ -1265,24 +1267,23 @@ def test_summary_does_not_rescan_the_catalog_once_per_priced_leg():
 
 def test_the_resolution_memo_key_includes_the_day():
     """A memo keyed on the model id ALONE would be a pricing bug wearing an
-    optimisation's clothes: claude-sonnet-5's launch window ends 2026-08-31, so a cache
-    warmed on 2026-08-31 would keep quoting $2/$10 for a 2026-09-01 call -- a silent 50%
-    understatement on both input and output.
+    optimisation's clothes: gemini-3.8-flash's introductory window begins 2026-09-01,
+    so a cache warmed on one side would keep quoting the wrong rates on the other.
 
     Asked in BOTH warming orders, because a single-key cache is correct for whichever
     date happens to be asked first, and a test that only warms one way would pass
     against the defect half the time.
     """
-    want = {"2026-08-31": 12.0, "2026-09-01": 18.0}
+    want = {"2026-08-31": 9.0, "2026-09-01": 4.5}
     for first, second in (("2026-08-31", "2026-09-01"), ("2026-09-01", "2026-08-31")):
         for day in (first, second):
-            got = pricing.cost_of_model("claude-sonnet-5", 1_000_000, 1_000_000, at=day)
+            got = pricing.cost_of_model("gemini-3.8-flash", 1_000_000, 1_000_000, at=day)
             assert abs(got - want[day]) < 1e-9, (first, second, day, got)
     # The same claim at the resolver, where the wrong answer would be a whole entry.
-    inside = pricing.resolve_model("claude-sonnet-5", "2026-08-31")
-    outside = pricing.resolve_model("claude-sonnet-5", "2026-09-01")
-    assert inside["in"] == 2 and inside["out"] == 10, inside
-    assert outside["in"] == 3 and outside["out"] == 15, outside
+    outside = pricing.resolve_model("gemini-3.8-flash", "2026-08-31")
+    inside = pricing.resolve_model("gemini-3.8-flash", "2026-09-01")
+    assert outside["in"] == 1.5 and outside["out"] == 7.5, outside
+    assert inside["in"] == 0.75 and inside["out"] == 3.75, inside
 
 
 def test_the_resolution_index_matches_a_brute_force_scan_id_for_id():

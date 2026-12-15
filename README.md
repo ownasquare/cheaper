@@ -36,7 +36,7 @@ figures read from your local chat history are estimates, and are labelled "about
 # 1. See what routing WOULD have saved you — from your existing logs, before installing anything
 npx cheaper peek
 
-# 2. Install the router (skill + tiered agents + hook + gateway)
+# 2. Install the default set (skill + tiered agents + hook + gateway + CLI + stop-trippin rules)
 npx cheaper install --all
 
 # 3. Start the gateway and point your tool at it
@@ -243,13 +243,15 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | Command | What it does |
 |---|---|
 | `peek [--days N] [--harness <key>] [--limit N] [--json]` | Estimate savings from your existing logs (local, read-only). |
-| `install [skill agents hook gateway plugin cli autostart] [--all]` | Install components. `--all` = skill+agents+hook+gateway; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. |
-| `uninstall [components] [--purge]` | Remove installed components (default: all). `--purge` also drops `~/.cheaper` (including gateway metrics). |
+| `install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
+| `uninstall [components] [--purge]` | Remove installed components (default: all, including stop-trippin). `--purge` also drops `~/.cheaper` (including gateway metrics). |
 | `gateway start [--port N]` | Start the routing gateway in the background and return. Installs the Python deps on first run. |
 | `gateway stop` · `gateway status` | Stop it / ask whether it is running. |
 | `gateway restart [--port N]` | Stop it, wait for the port to genuinely come free, then start a fresh process. This is the remedy `cheaper status` and the stale-build warnings point you at when the installed files match the source but the *running* gateway is an older build. If the port never frees it exits non-zero and says what still holds it, rather than spawning a uvicorn that dies on `EADDRINUSE` seconds later and calling that a start. |
 | `gateway serve [--port N]` | Run the gateway in the **foreground** and exit with its status — the form a supervisor (launchd / systemd) is pointed at. Installs no deps; run `gateway prepare` first. |
 | `gateway prepare` | Install the gateway's Python deps and refresh its files, **once**, before `serve`. Never run this from a service unit — inside a restart loop it hammers the package index and a machine that is offline at boot never comes up. |
+| `catalog refresh [--url URL]` | Fetch, validate, and atomically install the latest reviewed model/pricing/route catalog without upgrading Cheaper. HTTPS only; a malformed or older catalog cannot replace the last-good copy. |
+| `catalog status [--json]` | Show whether the bundled or runtime catalog is active, its `as_of` date, approved/quarantined model counts, and the last refresh state. |
 | `autostart enable [--port N]` | **Opt in** to a per-user login entry that runs `cheaper gateway serve` and restarts it if it crashes. Never installed by `cheaper install` or `--all`. Prints the exact file it wrote and the exact command that removes it. |
 | `autostart disable` | Deregister that entry **and** delete the file it wrote. |
 | `autostart status` | Registered? Switched off by you in Login Items? Do the node / Python paths baked in at enable time still exist? |
@@ -262,9 +264,41 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | `import --since D [--dry-run] [--harness <key>] [--json]` | Backfill per-call events from your existing transcripts, timestamped at their own event time and marked permanently ESTIMATED. |
 | `forget --session I` | Exclude one chat from every total, leaving a tombstone so the drop is stated rather than silent. |
 | `compact [--dry-run] [--json]` | Seal finished months: merge, dedupe, verify, gzip. Explicit only — never runs from a hook. |
+| `stop-trippin` / `stop-strippin` / `stop-tripping` / `trippin` `[--harness <key> | --all-harnesses] [--remove]` | Install or remove the anti-assumption rules in detected agent harnesses. `--harness` requires one known harness key and fails closed on a missing or unknown value. `scan [--json]` explicitly mines local correction history; installation never scans. |
 | `taglines [--all] [--harness <key>] [--remove] [--dry-run]` | Wire the Cheaper.app end-of-chat savings line into every supported harness (Claude Code is handled by the plugin instead). |
-| `status [--verbose]` | Show what's installed and whether the gateway is running. |
+| `status [--verbose]` | Show what's installed, including exact stop-trippin rule state, and whether the gateway is running. |
 | `version` · `help` | Version / help. |
+
+### Model updates without app releases
+
+Cheaper now has two runtime checks instead of assuming the model ids bundled with the
+installed package stay current forever:
+
+1. The gateway downloads the reviewed catalog from the official repository at startup
+   and every 24 hours. It validates the complete document, rejects rollbacks, writes it
+   atomically to `~/.cheaper/catalog/current.json`, and keeps a last-good copy. Pricing
+   and route changes therefore do not require a new npm or desktop release.
+2. On authenticated provider traffic, the gateway reads that account's model-list
+   endpoint and chooses the first reviewed candidate the account can invoke. Explicit
+   `ROUTER_MODEL_*` and `OPENAI_MODEL_*` overrides always win. A list-endpoint failure
+   leaves the reviewed default in place; it never invents a price or crosses vendors.
+
+Provider availability is not treated as evidence of quality. Every catalog entry must
+explicitly declare `routingEligible`; a missing flag rejects the refresh instead of
+silently approving the model. Newly catalogued models can be priced and explicitly pinned
+immediately, but they stay out of automatic routing while that flag is false. A runtime
+catalog is rejected if a route target crosses vendors, uses an unsafe capability
+substitution, or points at a quarantined model. A
+reviewed downward fallback is allowed only when that provider publishes no model in the
+requested capability class (currently DeepSeek's two-model lineup). Promotion to a
+default target—and rollback from one if quality regresses—is therefore a reviewed data
+change delivered by the next catalog refresh, not an app release. Cheaper does not trust
+`latest` aliases or infer capability from a provider's marketing name.
+
+Anthropic and OpenAI are discovered directly. The OpenAI-compatible front end also
+supports xAI, Mistral, or DeepSeek when `OPENAI_UPSTREAM_URL` points at that provider and
+`OPENAI_COMPAT_FAMILY` names it. Gemini prices and tiers update through the same runtime
+catalog, but native Gemini request routing still requires its own protocol adapter.
 
 ### Running the gateway under a supervisor
 
@@ -367,12 +401,17 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `ANTHROPIC_UPSTREAM_URL` | `https://api.anthropic.com` | Real Anthropic endpoint. |
 | `OPENAI_UPSTREAM_URL` | `https://api.openai.com` | Real OpenAI-compatible endpoint. |
 | `ROUTER_MODEL_HAIKU` / `_SONNET` / `_OPUS` | current model ids | Concrete Anthropic model per tier. |
-| `OPENAI_MODEL_CHEAP` / `_MID` / `_TOP` | `gpt-4o-mini` / `gpt-4o` / `o3` | Concrete OpenAI model per tier. |
+| `OPENAI_COMPAT_FAMILY` | inferred from upstream (`openai`) | Catalog family served by the OpenAI-compatible front end: `openai`, `xai`, `mistral`, or `deepseek`. |
+| `OPENAI_MODEL_CHEAP` / `_MID` / `_TOP` | current catalog targets | Optional concrete model pins. Unset tiers follow the refreshed catalog and account availability. |
+| `CHEAPER_CATALOG_URL` | official repository catalog | HTTPS catalog channel used by the CLI and gateway. |
+| `CHEAPER_CATALOG_REFRESH_INTERVAL` | `86400` | Gateway refresh interval in seconds; `0` disables background refresh. |
+| `CHEAPER_CATALOG_FILE` | `~/.cheaper/catalog/current.json` | Operator/runtime catalog override path. |
+| `CHEAPER_MODEL_DISCOVERY_TTL` | `300` | Seconds to cache the provider's available-model id set in memory; `0` checks every routed request. |
 | `ROUTER_ALLOW_UPGRADE` | `false` | `true` lets the router pick *above* the requested model. |
 | `ROUTER_MIN_TIER` | `haiku` | Never route below this tier. |
 | `ROUTER_LONG_CHARS` | `4000` | Length that nudges a request up to at least mid. |
 | `ROUTER_MODE` | `heuristic` | `triage` classifies via a live cheap-model pass. |
-| `CHEAPER_PRICE_HAIKU` / `_SONNET` / `_OPUS` | `1` / `3` / `5` | Relative $/Mtok weights for the **legacy tier-weight estimate only** (`est_savings_units` / `est_savings_pct`) — not the real per-model dollars shown elsewhere, which come from `pricing.py` per row. The old `1`/`3`/`15` spread was the retired Opus 4 rate and overstated top-tier work threefold; current defaults track the live catalog (Haiku 4.5 `$1`, Sonnet 5 `$3`, Opus 5 `$5`). |
+| `CHEAPER_PRICE_HAIKU` / `_SONNET` / `_OPUS` | `1` / `2` / `5` | Relative weights for the **legacy tier-weight estimate only** (`est_savings_units` / `est_savings_pct`) — not the real per-model dollars, which come from the active catalog per row. |
 | `CHEAPER_DB` | `~/.cheaper/metrics.db` | Gateway decision log (SQLite). |
 </details>
 

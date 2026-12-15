@@ -6,6 +6,38 @@ corrections that make Cheaper's reported savings **smaller**: the old numbers we
 and we would rather say so plainly than quietly ship different figures. The current release
 is `cheaper@0.4.2`.
 
+
+## Unreleased
+
+### Added
+- **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
+  (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
+  avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.
+  - Included in `--all` deliberately, unlike `autostart`: it starts no process and opens no port.
+    It writes a managed, sentinel-delimited block that a re-run replaces and `--remove` deletes,
+    leaving surrounding user text intact. And it pays for itself in the thing this CLI exists for —
+    an agent that assumes instead of checking does the work twice, and the second pass is billed.
+  - `cheaper stop-trippin scan` mines this machine's own agent history for new patterns.
+    **Never part of `--all`**: reading local history is a far larger blast radius than writing a
+    rule file, and that has to be an explicit decision. The scan drops tool-call inputs and
+    tool-result bodies wholesale by shape, so no credential printed by a past command can reach the
+    output; credential-shaped strings in surviving narrative are redacted as a second net.
+  - Rule content derived from mining real agent transcripts: the dominant signals were
+    "pre-existing" (35.3% of all self-corrections) and "silently" (23.5%).
+  - Managed blocks now fail closed when their start/end markers are missing, reversed, or
+    duplicated. Reinstall and uninstall leave the whole file byte-for-byte unchanged instead of
+    guessing a range that could consume intervening user text.
+  - The scanner now reads current Codex `response_item` message envelopes while continuing to
+    reject tool-call arguments and tool-result payloads by shape.
+  - `--harness` now requires exactly one known value and exits non-zero for missing, flag-shaped,
+    conflicting, or unknown selectors; invalid targeting can no longer widen into every detected
+    harness.
+  - The install/status/uninstall lifecycle is complete: status verifies the exact installed rule,
+    default uninstall removes it, and scoped uninstall reports malformed state without mutation.
+  - The documented aliases now all dispatch, including the literal `stop-strippin` spelling, and
+    CLI help plus README agree that the default set is exactly
+    skill+agents+hook+gateway+cli+stop-trippin (never autostart).
+
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its
 output telling you to run.

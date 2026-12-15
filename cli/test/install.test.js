@@ -90,7 +90,7 @@ test('the documented non-interactive paths still work: --all and explicit compon
   const all = runCli(['install', '--all']);
   assert.strictEqual(all.status, 0, 'the TTY guard must not block --all\n' + all.out);
   for (const p of ['.claude/skills/adaptive-model-router', '.claude/agents/router-triage.md',
-    '.claude/settings.json', '.cheaper/gateway']) {
+    '.claude/settings.json', '.claude/rules/never-assume-verify-first.md', '.cheaper/gateway']) {
     assert.ok(fs.existsSync(path.join(all.home, p)), `--all must still install ${p}\n` + all.out);
   }
 
@@ -542,6 +542,75 @@ test('the default install provides the `cheaper` command everything else depends
   // a process that outlives the terminal, and they do not deserve the same gate.
   assert.ok(!DK.includes('autostart'),
     'a bare `cheaper install` would now register a login daemon');
+  assert.ok(DK.includes('stop-trippin'),
+    'the default set lost the rule installer even though --all promises it');
+});
+
+test('stop-trippin appears in both lifecycle inventories', () => {
+  const installKeys = require('../src/install').COMPONENTS.map((component) => component.key);
+  const uninstallKeys = require('../src/uninstall').COMPONENTS.map((component) => component.key);
+  assert.ok(installKeys.includes('stop-trippin'), installKeys.join(', '));
+  assert.ok(uninstallKeys.includes('stop-trippin'), uninstallKeys.join(', '));
+});
+
+test('stop-trippin has a complete install, exact status, scoped uninstall lifecycle', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-stop-life-'));
+  fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+  const file = path.join(home, '.codex', 'AGENTS.md');
+
+  const installed = runCli(['install', '--stop-strippin'], home);
+  assert.strictEqual(installed.status, 0, installed.out);
+  assert.ok(!installed.out.includes('[object Promise]'), installed.out);
+  assert.ok(fs.readFileSync(file, 'utf8').includes('cheaper:stop-trippin:start'), installed.out);
+
+  const statusBefore = runCli(['status'], home);
+  assert.strictEqual(statusBefore.status, 0, statusBefore.out);
+  assert.match(statusBefore.out, /stop-trippin\s+installed/i, statusBefore.out);
+
+  const removed = runCli(['uninstall', 'stop-strippin'], home);
+  assert.strictEqual(removed.status, 0, removed.out);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('cheaper:stop-trippin:start'), removed.out);
+
+  const statusAfter = runCli(['status'], home);
+  assert.match(statusAfter.out, /stop-trippin\s+not installed/i, statusAfter.out);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('default uninstall removes stop-trippin rules installed by the default set', () => {
+  // Keep this in-process and stub the supervisor boundary. A subprocess with a fake
+  // HOME still addresses the real per-user launchd namespace on macOS, so it is not
+  // isolated enough for a default-uninstall test.
+  const T = require('../src/stop_trippin');
+  const file = path.join(SANDBOX, '.codex', 'AGENTS.md');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '# User rules\n');
+  const installed = T.apply(['--harness', 'codex'], SANDBOX);
+  assert.strictEqual(installed.failed, 0, JSON.stringify(installed, null, 2));
+
+  const removed = withStubbedAutostart({
+    isRegisteredOnDisk: () => false,
+    disable: () => ({ ok: true, state: 'absent', msg: 'autostart -> absent' }),
+  }, () => require('../src/uninstall').uninstall({}));
+
+  const row = removed.find((r) => r.key === 'stop-trippin');
+  assert.ok(row && row.ok, JSON.stringify(removed, null, 2));
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('cheaper:stop-trippin:start'), row.msg);
+});
+
+test('malformed stop-trippin state makes uninstall fail without changing the file', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-stop-malformed-'));
+  const dir = path.join(home, '.codex');
+  const file = path.join(dir, 'AGENTS.md');
+  fs.mkdirSync(dir, { recursive: true });
+  const T = require('../src/stop_trippin');
+  const original = T.START + '\n\nhalf a block\n\n# Important user section\n';
+  fs.writeFileSync(file, original);
+
+  const removed = runCli(['uninstall', 'stop-trippin'], home);
+  assert.strictEqual(removed.status, 1, removed.out);
+  assert.match(removed.out, /malformed managed block/i, removed.out);
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
+  fs.rmSync(home, { recursive: true, force: true });
 });
 
 test('the closing notes name a command that actually resolves, in all three PATH states', () => {

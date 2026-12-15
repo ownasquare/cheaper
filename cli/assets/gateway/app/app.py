@@ -15,9 +15,11 @@ Monitor:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -27,9 +29,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
 import export_fmt
+import pricing
 import reporting
 import store
 from auth import require_token
+from model_discovery import extract_available_ids, select_model_map
 from router import RouterConfig, decide, routable_text
 from metrics import Metrics, normalize_effort
 
@@ -88,13 +92,23 @@ def _extract_effort(body: dict) -> str:
 UPSTREAM = os.environ.get("ANTHROPIC_UPSTREAM_URL", "https://api.anthropic.com").rstrip("/")
 
 
+def _env_model_map(family: str, names: dict[str, str]) -> tuple[dict[str, str], set[str]]:
+    defaults = dict(pricing.ROUTE_TARGETS.get(family) or {})
+    pinned: set[str] = set()
+    for tier, name in names.items():
+        if os.environ.get(name):
+            defaults[tier] = os.environ[name]
+            pinned.add(tier)
+    return defaults, pinned
+
+
 def _config_from_env() -> RouterConfig:
     cfg = RouterConfig()
-    cfg.models = {
-        "haiku": os.environ.get("ROUTER_MODEL_HAIKU", cfg.models["haiku"]),
-        "sonnet": os.environ.get("ROUTER_MODEL_SONNET", cfg.models["sonnet"]),
-        "opus": os.environ.get("ROUTER_MODEL_OPUS", cfg.models["opus"]),
-    }
+    cfg.models, _ = _env_model_map("anthropic", {
+        "haiku": "ROUTER_MODEL_HAIKU",
+        "sonnet": "ROUTER_MODEL_SONNET",
+        "opus": "ROUTER_MODEL_OPUS",
+    })
     cfg.allow_upgrade_above_requested = os.environ.get(
         "ROUTER_ALLOW_UPGRADE", "false").lower() in ("1", "true", "yes")
     # UNVALIDATED ON PURPOSE, AND SAFE ONLY BECAUSE decide() CLAMPS IT.
@@ -116,6 +130,13 @@ def _config_from_env() -> RouterConfig:
 
 
 CFG = _config_from_env()
+ANTHROPIC_PINNED = {
+    tier for tier, name in {
+        "haiku": "ROUTER_MODEL_HAIKU",
+        "sonnet": "ROUTER_MODEL_SONNET",
+        "opus": "ROUTER_MODEL_OPUS",
+    }.items() if os.environ.get(name)
+}
 MODE = os.environ.get("ROUTER_MODE", "heuristic").lower()  # heuristic | triage
 METRICS = Metrics()
 
@@ -157,32 +178,57 @@ def _chart_lib() -> str:
     except Exception:
         return ""
 
-# OpenAI-compatible front-end (for Codex/Cursor/Copilot/OpenCode/… — any tool that
-# points its OpenAI base URL here). Set these to models your account actually has.
-#
-# KNOWN DEFECT, NOT FIXED HERE — the `opus` slot is mis-tiered. `pricing.model_tier`
-# reads `o3` out of the catalog as tier **sonnet**, not opus, so an auto-escalated hard
-# request on this front-end is answered by a MID-capability model while `x-router-tier`
-# reports it as top tier. That is the same defect class the Anthropic side just had
-# (a hardcoded tier→id map rotting away from the catalog), and `cli/scripts/sync-prices.js`
-# already flags the identical shape for Mistral's route targets. The catalog's own answer
-# is `pricing.representative_for("openai", tier)` → gpt-5-mini / gpt-5.4 / gpt-5.6-sol.
-#
-# Deliberately left alone rather than silently switched: unlike the Anthropic tiers,
-# these ids are a live account-entitlement question (the line above exists because not
-# every account can call every model), and flipping the default would change which model
-# real OpenAI traffic hits without anyone opting in. Set OPENAI_MODEL_TOP explicitly to
-# a genuine top-tier id, or resolve these from the catalog once entitlement is checked.
+# OpenAI-compatible front-end (OpenAI, xAI, Mistral, or DeepSeek). Defaults come from
+# the active runtime catalog and are intersected with the provider's account model list
+# at request time. Explicit OPENAI_MODEL_* values remain pins and are never replaced by
+# discovery.
 OPENAI_UPSTREAM = os.environ.get("OPENAI_UPSTREAM_URL", "https://api.openai.com").rstrip("/")
-OPENAI_MODELS = {
-    "haiku": os.environ.get("OPENAI_MODEL_CHEAP", "gpt-4o-mini"),
-    "sonnet": os.environ.get("OPENAI_MODEL_MID", "gpt-4o"),
-    "opus": os.environ.get("OPENAI_MODEL_TOP", "o3"),
-}
+
+
+def _compatible_family() -> str:
+    explicit = os.environ.get("OPENAI_COMPAT_FAMILY", "").strip().lower()
+    if explicit:
+        if explicit not in ("openai", "xai", "mistral", "deepseek"):
+            raise ValueError("OPENAI_COMPAT_FAMILY must be openai, xai, mistral, or deepseek")
+        return explicit
+    if "api.x.ai" in OPENAI_UPSTREAM:
+        return "xai"
+    if "api.mistral.ai" in OPENAI_UPSTREAM:
+        return "mistral"
+    if "api.deepseek.com" in OPENAI_UPSTREAM:
+        return "deepseek"
+    return "openai"
+
+
+OPENAI_COMPAT_FAMILY = _compatible_family()
+OPENAI_MODELS, OPENAI_PINNED = _env_model_map(OPENAI_COMPAT_FAMILY, {
+    "haiku": "OPENAI_MODEL_CHEAP",
+    "sonnet": "OPENAI_MODEL_MID",
+    "opus": "OPENAI_MODEL_TOP",
+})
 ANTHROPIC_MSG_URL = f"{UPSTREAM}/v1/messages"
 OPENAI_CHAT_URL = f"{OPENAI_UPSTREAM}/v1/chat/completions"
 
-app = FastAPI(title="cheaper-gateway")
+
+@asynccontextmanager
+async def _lifespan(application: FastAPI):
+    task = None
+    if _CATALOG_REFRESH_SECONDS > 0 and os.environ.get(
+            "CHEAPER_CATALOG_DISABLE_REFRESH", "").lower() not in ("1", "true"):
+        task = asyncio.create_task(_catalog_refresh_loop())
+        application.state.catalog_refresh_task = task
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+
+app = FastAPI(title="cheaper-gateway", lifespan=_lifespan)
 
 # Reject requests whose Host header is not a loopback name. Paired with the loopback
 # bind (cli/src/gateway.js), this is defence-in-depth against DNS-rebinding: a page
@@ -215,6 +261,42 @@ auth.ensure_token()
 _harden_perms()
 
 _client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
+
+_CATALOG_URL = os.environ.get(
+    "CHEAPER_CATALOG_URL",
+    "https://raw.githubusercontent.com/ownasquare/cheaper/main/cli/assets/gateway/app/model_prices.json",
+)
+try:
+    _CATALOG_REFRESH_SECONDS = max(0, int(os.environ.get("CHEAPER_CATALOG_REFRESH_INTERVAL", "86400")))
+except ValueError:
+    _CATALOG_REFRESH_SECONDS = 86400
+
+
+_CATALOG_DOWNLOAD_LIMIT = 2 * 1024 * 1024
+
+
+async def _refresh_catalog_once() -> None:
+    if httpx.URL(_CATALOG_URL).scheme != "https":
+        raise ValueError("catalog URL must use HTTPS")
+    response = await _client.get(_CATALOG_URL, headers={"accept": "application/json"}, timeout=5.0)
+    response.raise_for_status()
+    if len(response.content) > _CATALOG_DOWNLOAD_LIMIT:
+        raise ValueError("catalog exceeds the download limit")
+    pricing.install_catalog_document(response.content)
+
+
+async def _catalog_refresh_loop() -> None:
+    while True:
+        try:
+            await _refresh_catalog_once()
+            app.state.catalog_refresh_error = None
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # Status only; no response body, headers, URL query, or credential material.
+            app.state.catalog_refresh_error = type(exc).__name__
+        await asyncio.sleep(_CATALOG_REFRESH_SECONDS)
+
 
 # Response headers that must not be copied back from upstream (per-connection, or
 # recomputed by Starlette). Still a denylist because a RESPONSE from a known provider
@@ -254,7 +336,82 @@ def _fwd_headers(request: Request) -> dict:
     return out
 
 
-async def _triage_tier(body: dict, headers: dict) -> str | None:
+try:
+    _MODEL_DISCOVERY_TTL = max(0, int(os.environ.get("CHEAPER_MODEL_DISCOVERY_TTL", "300")))
+except ValueError:
+    _MODEL_DISCOVERY_TTL = 300
+_MODEL_DISCOVERY_LIMIT = 2 * 1024 * 1024
+_MODEL_AVAILABILITY: dict[tuple[str, str, bytes], tuple[float, set[str]]] = {}
+
+
+def _credential_fingerprint(headers: dict[str, str]) -> bytes:
+    """In-memory cache partition only; credentials are never persisted or logged."""
+    lowered = {str(key).lower(): str(value) for key, value in headers.items()}
+    digest = hashlib.sha256()
+    for key in (
+        "authorization", "x-api-key", "api-key", "openai-organization", "openai-project"
+    ):
+        digest.update(key.encode())
+        digest.update(b"\0")
+        digest.update(lowered.get(key, "").encode())
+        digest.update(b"\0")
+    return digest.digest()
+
+
+def _current_model_defaults(
+    family: str, installed: dict[str, str], pinned: set[str]
+) -> dict[str, str]:
+    pricing.reload_catalog_if_changed()
+    current = dict(pricing.ROUTE_TARGETS.get(family) or installed)
+    for tier in pinned:
+        current[tier] = installed[tier]
+    return current
+
+
+async def _account_model_map(
+    family: str,
+    installed: dict[str, str],
+    pinned: set[str],
+    headers: dict[str, str],
+    models_url: str,
+) -> dict[str, str]:
+    defaults = _current_model_defaults(family, installed, pinned)
+    lowered = {str(key).lower(): value for key, value in headers.items()}
+    if not any(lowered.get(name) for name in ("authorization", "x-api-key", "api-key")):
+        return defaults
+    cache_key = (family, models_url, _credential_fingerprint(headers))
+    now = asyncio.get_running_loop().time()
+    cached = _MODEL_AVAILABILITY.get(cache_key)
+    available = cached[1] if cached and cached[0] > now else None
+    if available is None:
+        discovery_headers = {
+            key: value for key, value in headers.items()
+            if str(key).lower() in (
+                "authorization", "x-api-key", "api-key", "anthropic-version",
+                "openai-organization", "openai-project",
+            )
+        }
+        if family == "anthropic" and not any(
+                str(key).lower() == "anthropic-version" for key in discovery_headers):
+            discovery_headers["anthropic-version"] = "2023-06-01"
+        try:
+            response = await _client.get(models_url, headers=discovery_headers, timeout=2.0)
+            response.raise_for_status()
+            if len(response.content) > _MODEL_DISCOVERY_LIMIT:
+                raise ValueError("provider model list exceeds the download limit")
+            available = extract_available_ids(response.json())
+            if available and _MODEL_DISCOVERY_TTL > 0:
+                _MODEL_AVAILABILITY[cache_key] = (now + _MODEL_DISCOVERY_TTL, available)
+        except Exception:
+            available = None
+    candidates = {
+        tier: pricing.route_candidates_for(family, tier)
+        for tier in ("haiku", "sonnet", "opus")
+    }
+    return select_model_map(defaults, candidates, available, pinned)
+
+
+async def _triage_tier(body: dict, headers: dict, models: dict[str, str] | None = None) -> str | None:
     # routable_text, NOT extract_text — triage is a routing caller and had the same
     # ratchet as the heuristic path. Feeding it the whole conversation plus the system
     # prompt meant the triage model was asked to classify a client's static preamble
@@ -268,7 +425,7 @@ async def _triage_tier(body: dict, headers: dict) -> str | None:
               "haiku (simple), sonnet (moderate), or opus (hard/correctness-critical: "
               "concurrency, security, proofs, hard debugging, high-stakes, dense "
               f"synthesis).\n\nREQUEST:\n{text}")
-    payload = {"model": CFG.models["haiku"], "max_tokens": 5,
+    payload = {"model": (models or CFG.models)["haiku"], "max_tokens": 5,
                "messages": [{"role": "user", "content": prompt}]}
     try:
         r = await _client.post(f"{UPSTREAM}/v1/messages", headers=headers, json=payload)
@@ -325,7 +482,16 @@ async def healthz():
     # waitForGateway and every freshness check poll this before they could know a token,
     # and it discloses no usage data. `auth_required` lets a client tell "this build
     # wants a token" apart from "this build predates tokens" without guessing.
-    return {"ok": True, "mode": MODE, "upstream": UPSTREAM, "models": CFG.models,
+    anthropic_models = _current_model_defaults("anthropic", CFG.models, ANTHROPIC_PINNED)
+    compatible_models = _current_model_defaults(
+        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED)
+    catalog = pricing.catalog_status()
+    catalog["refresh_error"] = getattr(app.state, "catalog_refresh_error", None)
+    return {"ok": True, "mode": MODE, "upstream": UPSTREAM, "models": anthropic_models,
+            "openai_models": compatible_models,
+            "openai_compat_family": OPENAI_COMPAT_FAMILY,
+            "routable_families": list(dict.fromkeys(["anthropic", OPENAI_COMPAT_FAMILY])),
+            "catalog": catalog,
             # The build actually running, so `cheaper status` can prove freshness
             # instead of the user having to remember to restart.
             "code_sha": CODE_SHA,
@@ -536,10 +702,14 @@ async def messages(request: Request):
         return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
 
     original_model = _sanitize_model(body.get("model"))
+    anthropic_models = await _account_model_map(
+        "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
+        f"{UPSTREAM}/v1/models?limit=1000",
+    )
     from router import requested_tier as _req_tier
     req_tier = _req_tier(body, CFG)
-    triage_tier = await _triage_tier(body, headers) if MODE == "triage" else None
-    decision = decide(body, CFG, triage_tier=triage_tier)
+    triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
+    decision = decide(body, CFG, triage_tier=triage_tier, models=anthropic_models)
     body["model"] = decision.model
     new_raw = json.dumps(body).encode()
 
@@ -844,7 +1014,7 @@ async def chat_completions(request: Request):
     raw = await request.body()
     headers = _fwd_headers(request)
     source = _sanitize_source((request.headers.get("x-cheaper-source")
-              or request.headers.get("user-agent", "")[:52])) + " (openai)"
+              or request.headers.get("user-agent", "")[:52])) + f" ({OPENAI_COMPAT_FAMILY})"
     # x-cheaper-session was retired: session attribution now comes from the
     # provider-request-id join plus the sessionId read from inside the transcript
     # record, not a client-supplied header. Do not re-add it.
@@ -858,7 +1028,11 @@ async def chat_completions(request: Request):
         return await _forward(OPENAI_CHAT_URL, raw, headers, request)
 
     original_model = _sanitize_model(body.get("model"))
-    decision = decide(body, CFG, models=OPENAI_MODELS)
+    openai_models = await _account_model_map(
+        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
+        f"{OPENAI_UPSTREAM}/v1/models",
+    )
+    decision = decide(body, CFG, models=openai_models)
     body["model"] = decision.model
     new_raw = json.dumps(body).encode()
     extra = {

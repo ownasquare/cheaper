@@ -24,8 +24,11 @@ Pure stdlib (``json``, ``re``), no external dependencies.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
+import shutil
+import tempfile
 from datetime import datetime, timezone
 
 # --- classify.js -----------------------------------------------------------
@@ -98,14 +101,322 @@ def model_tier(model_id: str | None) -> str | None:
 # --- price catalog (generated; see module docstring) --------------------------
 
 _PRICES_PATH = os.path.join(os.path.dirname(__file__), "model_prices.json")
+_CATALOG_MAX_BYTES = 2 * 1024 * 1024
+_MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:@/-]{0,127}$")
+_FAMILY_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 with open(_PRICES_PATH, encoding="utf-8") as _fh:
-    _CATALOG_DOC = json.load(_fh)
+    _BUNDLED_DOC = json.load(_fh)
 
-CATALOG: list[dict] = _CATALOG_DOC["models"]
-CATALOG_AS_OF: str = _CATALOG_DOC["as_of"]
-# family -> bucket -> the real model that bucket is priced as.
-REPRESENTATIVE: dict[str, dict] = _CATALOG_DOC["representative"]
+
+def runtime_catalog_path() -> str:
+    override = os.environ.get("CHEAPER_CATALOG_FILE")
+    if override:
+        return os.path.abspath(os.path.expanduser(override))
+    return os.path.join(os.path.expanduser("~"), ".cheaper", "catalog", "current.json")
+
+
+def _valid_day(value: object) -> bool:
+    if not isinstance(value, str) or not _DAY_RE.fullmatch(value):
+        return False
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d") == value
+    except ValueError:
+        return False
+
+
+def _catalog_canonical(value: object) -> str:
+    """Validation-time canonicalization, byte-equivalent to models.js::canonical."""
+    model_id = str(value or "").lower().strip()
+    model_id = re.sub(r"^[a-z0-9_-]+/", "", model_id)
+    model_id = re.sub(r"^(?:[a-z]{2}\.)?anthropic\.", "", model_id)
+    model_id = re.sub(r"@\d{8}$", "", model_id)
+    model_id = re.sub(r"-\d{8}$", "", model_id)
+    model_id = re.sub(r"-(?:latest|preview|exp)$", "", model_id)
+    return model_id.replace(".", "-")
+
+
+def _validate_rate_sheet(sheet: object, label: str, errors: list[str], require_base: bool) -> None:
+    if not isinstance(sheet, dict):
+        errors.append(label + " must be an object")
+        return
+    for key in (("in", "out") if require_base else ()):
+        value = sheet.get(key)
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+            errors.append(label + "." + key + " is required and positive")
+    for key in ("in", "out", "cacheRead", "cacheWrite", "cacheWrite1h"):
+        if key not in sheet:
+            continue
+        value = sheet[key]
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 1000:
+            errors.append(label + "." + key + " is outside 0-1000")
+
+
+def validate_catalog_document(doc: object) -> list[str]:
+    """Return every structural error; an empty list means the document is safe."""
+    errors: list[str] = []
+    if not isinstance(doc, dict):
+        return ["document must be an object"]
+    if doc.get("schema_version") != 1:
+        errors.append("schema_version must be 1")
+    if not _valid_day(doc.get("as_of")):
+        errors.append("as_of must be a real YYYY-MM-DD date")
+    models = doc.get("models")
+    if not isinstance(models, list) or not 1 <= len(models) <= 2000:
+        errors.append("models must contain 1-2000 entries")
+        models = []
+    names: dict[str, dict] = {}
+    for index, entry in enumerate(models):
+        label = f"models[{index}]"
+        if not isinstance(entry, dict):
+            errors.append(label + " must be an object")
+            continue
+        if not _MODEL_ID_RE.fullmatch(str(entry.get("id", ""))):
+            errors.append(label + ".id is invalid")
+        if not _FAMILY_RE.fullmatch(str(entry.get("family", ""))):
+            errors.append(label + ".family is invalid")
+        if entry.get("tier") not in TIERS:
+            errors.append(label + ".tier is invalid")
+        _validate_rate_sheet(entry, label, errors, True)
+        aliases = entry.get("aliases", [])
+        if not isinstance(aliases, list):
+            errors.append(label + ".aliases must be an array")
+            aliases = []
+        for name in [entry.get("id"), *aliases]:
+            if not _MODEL_ID_RE.fullmatch(str(name or "")):
+                errors.append(label + " has an invalid alias")
+                continue
+            key = _catalog_canonical(name)
+            if key in names and names[key] is not entry:
+                errors.append("duplicate canonical model id or alias: " + key)
+            else:
+                names[key] = entry
+        long_context = entry.get("longContext")
+        if long_context is not None:
+            _validate_rate_sheet(long_context, label + ".longContext", errors, True)
+            if not isinstance(long_context, dict) or not isinstance(long_context.get("over"), int) \
+                    or isinstance(long_context.get("over"), bool) or long_context.get("over", 0) < 1:
+                errors.append(label + ".longContext.over must be a positive integer")
+        window = entry.get("window")
+        if window is not None:
+            _validate_rate_sheet(window, label + ".window", errors, True)
+            if isinstance(window, dict):
+                if window.get("from") is not None and not _valid_day(window.get("from")):
+                    errors.append(label + ".window.from is invalid")
+                if window.get("until") is not None and not _valid_day(window.get("until")):
+                    errors.append(label + ".window.until is invalid")
+                if _valid_day(window.get("from")) and _valid_day(window.get("until")) \
+                        and window["from"] > window["until"]:
+                    errors.append(label + ".window.from must not be after .until")
+        speed = entry.get("speed")
+        if speed is not None:
+            if not isinstance(speed, dict) or "fast" not in speed:
+                errors.append(label + ".speed.fast is required")
+            else:
+                _validate_rate_sheet(speed["fast"], label + ".speed.fast", errors, True)
+        if not isinstance(entry.get("routingEligible"), bool):
+            errors.append(label + ".routingEligible must be boolean")
+    targets = doc.get("route_targets")
+    if not isinstance(targets, dict):
+        errors.append("route_targets must be an object")
+    else:
+        for family, tiers in targets.items():
+            if not _FAMILY_RE.fullmatch(str(family)) or not isinstance(tiers, dict):
+                errors.append("route_targets." + str(family) + " must be an object")
+                continue
+            for tier in TIERS:
+                model_id = tiers.get(tier)
+                key = _catalog_canonical(model_id)
+                entry = names.get(key)
+                if not _MODEL_ID_RE.fullmatch(str(model_id or "")):
+                    errors.append(f"route_targets.{family}.{tier} is invalid")
+                elif entry is None:
+                    errors.append(f"route_targets.{family}.{tier} is not catalogued")
+                elif entry.get("family") != family:
+                    errors.append(f"route_targets.{family}.{tier} crosses families")
+                elif entry.get("tier") != tier:
+                    published_tier = any(
+                        model.get("family") == family and model.get("tier") == tier
+                        for model in models
+                    )
+                    reviewed_missing_tier_fallback = (
+                        TIERS.index(entry.get("tier")) < TIERS.index(tier)
+                        and not published_tier
+                    )
+                    if not reviewed_missing_tier_fallback:
+                        errors.append(f"route_targets.{family}.{tier} is an unsafe tier substitution")
+                if entry is not None and entry.get("family") == family \
+                        and entry.get("routingEligible") is False:
+                    errors.append(f"route_targets.{family}.{tier} is not approved for routing")
+    expected_representative = _tier_targets_to_buckets(targets) if isinstance(targets, dict) \
+        and all(isinstance(row, dict) and all(tier in row for tier in TIERS)
+                for row in targets.values()) else None
+    if doc.get("representative") != expected_representative:
+        errors.append("representative must exactly project route_targets")
+    return errors
+
+
+def _tier_targets_to_buckets(targets: dict) -> dict:
+    return {
+        family: {"cheap": tiers["haiku"], "mid": tiers["sonnet"], "top": tiers["opus"]}
+        for family, tiers in targets.items()
+    }
+
+
+def _derive_candidates(doc: dict) -> dict:
+    result: dict[str, dict[str, list[str]]] = {}
+    for family, targets in doc["route_targets"].items():
+        result[family] = {}
+        for tier in TIERS:
+            ordered = [targets[tier]]
+            for entry in doc["models"]:
+                if entry["family"] != family or entry["tier"] != tier \
+                        or entry.get("routingEligible") is not True:
+                    continue
+                ordered.append(entry["id"])
+                ordered.extend(entry.get("aliases") or [])
+            result[family][tier] = list(dict.fromkeys(ordered))
+    return result
+
+
+_CATALOG_META: dict = {}
+_RUNTIME_STAMP: tuple | None = None
+
+
+def _activate_catalog(doc: dict, source: str, path: str | None, error: str | None = None) -> None:
+    global CATALOG, CATALOG_AS_OF, REPRESENTATIVE, ROUTE_TARGETS, ROUTE_CANDIDATES, _CATALOG_META
+    CATALOG = doc["models"]
+    CATALOG_AS_OF = doc["as_of"]
+    ROUTE_TARGETS = doc["route_targets"]
+    REPRESENTATIVE = _tier_targets_to_buckets(ROUTE_TARGETS)
+    # Derive from the validated models/targets. A redundant remote candidate list is
+    # informative for other consumers but must not smuggle an unvalidated model id into
+    # an upstream request.
+    ROUTE_CANDIDATES = _derive_candidates(doc)
+    canonical_bytes = json.dumps(
+        doc, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    _CATALOG_META = {
+        "source": source,
+        "path": path,
+        "as_of": CATALOG_AS_OF,
+        "digest": "sha256:" + hashlib.sha256(canonical_bytes).hexdigest(),
+        "error": error,
+    }
+
+
+def _read_runtime_document(path: str) -> tuple[dict, tuple]:
+    stat = os.stat(path)
+    if not 0 < stat.st_size <= _CATALOG_MAX_BYTES:
+        raise ValueError("catalog file size is invalid")
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    errors = validate_catalog_document(doc)
+    if errors:
+        raise ValueError("; ".join(errors))
+    if doc["as_of"] < _BUNDLED_DOC["as_of"]:
+        raise ValueError("catalog is older than the bundled floor")
+    return doc, (stat.st_mtime_ns, stat.st_size)
+
+
+def reload_catalog_if_changed() -> bool:
+    """Reload a changed local catalog; retain the active last-good data on failure."""
+    global _RUNTIME_STAMP
+    path = runtime_catalog_path()
+    disabled = os.environ.get("CHEAPER_CATALOG_DISABLE_RUNTIME", "").lower() in ("1", "true")
+    if disabled:
+        return False
+    try:
+        stat = os.stat(path)
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        if stamp == _RUNTIME_STAMP:
+            return False
+        doc, stamp = _read_runtime_document(path)
+        _activate_catalog(doc, "operator-file" if os.environ.get("CHEAPER_CATALOG_FILE") else "official-repository", path)
+        _RUNTIME_STAMP = stamp
+        invalidate_catalog_cache()
+        return True
+    except FileNotFoundError:
+        if _CATALOG_META.get("source") != "bundled":
+            _activate_catalog(_BUNDLED_DOC, "bundled", None)
+            _RUNTIME_STAMP = None
+            invalidate_catalog_cache()
+            return True
+        return False
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        try:
+            stat = os.stat(path)
+            _RUNTIME_STAMP = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            pass
+        _CATALOG_META["error"] = str(exc)
+        return False
+
+
+def catalog_status() -> dict:
+    status = dict(_CATALOG_META)
+    approved = sum(entry.get("routingEligible") is True for entry in CATALOG)
+    status.update({
+        "model_count": len(CATALOG),
+        "routing_eligible_count": approved,
+        "quarantined_count": len(CATALOG) - approved,
+        "quarantined_models": [
+            entry["id"] for entry in CATALOG if entry.get("routingEligible") is False
+        ],
+    })
+    return status
+
+
+def route_candidates_for(family: str, tier: str) -> list[str]:
+    return list((ROUTE_CANDIDATES.get(family) or {}).get(tier) or [])
+
+
+def install_catalog_document(raw: bytes | str) -> dict:
+    """Validate and atomically install a downloaded catalog without exposing secrets."""
+    payload = raw.encode("utf-8") if isinstance(raw, str) else raw
+    if not 0 < len(payload) <= _CATALOG_MAX_BYTES:
+        raise ValueError("catalog file size is invalid")
+    doc = json.loads(payload.decode("utf-8"))
+    errors = validate_catalog_document(doc)
+    if errors:
+        raise ValueError("; ".join(errors))
+    if doc["as_of"] < max(_BUNDLED_DOC["as_of"], CATALOG_AS_OF):
+        raise ValueError("catalog would roll back the active catalog")
+    target = runtime_catalog_path()
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if os.path.isfile(target):
+        try:
+            _read_runtime_document(target)
+            shutil.copyfile(target, os.path.join(os.path.dirname(target), "last-good.json"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+    fd, temporary = tempfile.mkstemp(prefix="catalog-", suffix=".json", dir=os.path.dirname(target))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload.rstrip(b"\n") + b"\n")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    reload_catalog_if_changed()
+    return catalog_status()
+
+
+_activate_catalog(_BUNDLED_DOC, "bundled", None)
+if os.environ.get("CHEAPER_CATALOG_DISABLE_RUNTIME", "").lower() not in ("1", "true"):
+    try:
+        _doc, _RUNTIME_STAMP = _read_runtime_document(runtime_catalog_path())
+        _activate_catalog(
+            _doc,
+            "operator-file" if os.environ.get("CHEAPER_CATALOG_FILE") else "official-repository",
+            runtime_catalog_path(),
+        )
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, json.JSONDecodeError) as _catalog_error:
+        _CATALOG_META["error"] = str(_catalog_error)
 
 # tier name (haiku|sonnet|opus) -> pricing bucket (cheap|mid|top)
 BUCKET = {"haiku": "cheap", "sonnet": "mid", "opus": "top"}
@@ -175,10 +486,10 @@ def _entry_matches(candidate_canonical: str, entry: dict) -> bool:
 #
 # The obvious cache -- "model_id -> entry" -- would be a PRICING BUG dressed as an
 # optimisation. An entry's rates are DATE-SCOPED (`window`), so the same id legitimately
-# resolves to different rates on either side of a promo boundary: claude-sonnet-5's
-# launch window ends 2026-08-31, and a date-blind cache warmed on 2026-08-30 would keep
-# serving $2/$10 for a 2026-09-01 call -- a silent 50% understatement on both input and
-# output, with no code change and no data change to point at. That is the very failure
+# resolves to different rates on either side of a promo boundary. A date-blind cache
+# warmed during Gemini 3.8 Flash's introductory window would keep serving that rate
+# after the window closes, with no code change and no data change to point at. That is
+# the very failure
 # the `at` parameter was introduced to close. So the memo below is keyed on
 # (canonical id, day) and NOTHING may collapse it to a single key.
 #
@@ -216,8 +527,7 @@ def invalidate_catalog_cache() -> None:
     see -- editing an existing entry's ``id`` or ``aliases``. Adding or removing an entry
     (length change), replacing the list, and adding/removing/editing a ``window`` are all
     detected without help; this is the escape hatch for everything else. Production never
-    needs it: the catalog is loaded once from model_prices.json at import and is never
-    written to.
+    needs it: production refreshes replace the whole catalog and call this hook.
     """
     global _INDEX, _CACHE_EPOCH
     _CACHE_EPOCH += 1
@@ -282,10 +592,7 @@ def resolve_model(model_id: str | None, at: str | None = None) -> dict | None:
 
     ``at`` (YYYY-MM-DD) is the date to price AT. It deliberately does NOT default to
     CATALOG_AS_OF: a frozen default keeps an expired promotional window open forever.
-    Claude Sonnet 5's launch pricing ends 2026-08-31, and with a CATALOG_AS_OF default
-    every caller would keep quoting $2/$10 instead of $3/$15 indefinitely -- a silent
-    ~33% understatement that no catalog refresh would fix, because the bug is in the
-    date rather than the rates. Mirrors resolveModel() in models.js.
+    Mirrors resolveModel() in models.js.
 
     MEMOISED, and the memo key CARRIES THE DAY -- see the block comment above
     ``_catalog_index``. The old body scanned the whole catalog and re-canonicalised every
@@ -420,6 +727,17 @@ def representative_for(family: str | None, tier_name: str | None) -> str | None:
         return None
     return fam.get(BUCKET.get(tier_name or "", "mid")) or fam.get("mid")
 
+
+def same_model(a: str | None, b: str | None) -> bool:
+    """Whether two provider spellings resolve to the same priced catalog entry."""
+    left = resolve_model(a)
+    right = resolve_model(b)
+    if left is not None and right is not None:
+        return left["id"] == right["id"]
+    if left is not None or right is not None:
+        return False
+    return normalize_id(a) == normalize_id(b)
+
 # Ordered, case-insensitive family-detection patterns (same order as pricing.js).
 _FAMILY_PATTERNS: list[tuple[str, re.Pattern]] = [
     # `fable` and `mythos` name real, catalogued Anthropic top-tier models
@@ -516,6 +834,31 @@ def cost_of(family: str | None, tier_name: str | None, in_tok: float, out_tok: f
     return cost_of_model(rep, in_tok=in_tok, out_tok=out_tok) or 0.0
 
 
+def _estimate_route_target(
+    family: str,
+    actual_model: str,
+    eff_tier: str,
+    content_tier_name: str | None,
+) -> str:
+    """Mirror classify.js's default dollar ceiling for estimate_call."""
+    requested_cost = cost_of_model(actual_model, in_tok=1_000_000, out_tok=1_000_000)
+    target = representative_for(family, eff_tier)
+    target_cost = cost_of_model(target, in_tok=1_000_000, out_tok=1_000_000)
+    if requested_cost is None or target_cost is None or target_cost <= requested_cost:
+        return target or actual_model
+
+    # A top-tier triage verdict is the quality floor. Otherwise the shipped floor is
+    # haiku, so the ceiling may walk down until it finds a target no dearer than the
+    # requested model. If it finds none, the real router passes through unchanged.
+    floor = eff_tier if content_tier_name == "opus" else "haiku"
+    for tier in reversed(TIERS[rank(floor):rank(eff_tier)]):
+        candidate = representative_for(family, tier)
+        candidate_cost = cost_of_model(candidate, in_tok=1_000_000, out_tok=1_000_000)
+        if candidate_cost is not None and candidate_cost <= requested_cost:
+            return candidate or actual_model
+    return actual_model
+
+
 def estimate_call(
     actual_model: str | None,
     in_tok: float,
@@ -532,8 +875,8 @@ def estimate_call(
       ``at`` is the row's OWN local calendar day (``pday``). It prices ``actual_cost``:
       the HISTORICAL fact of what that call really cost, at the rates in force the day it
       happened. This is the figure reported as "Spent on record", and it must not move
-      when a promotional window opens or shuts -- a session recorded inside Sonnet 5's
-      $2/$10 launch window kept that rate, and restating it at today's $3/$15 would
+      when a promotional window opens or shuts. Gemini 3.8 Flash, for example, has a
+      dated introductory window; restating a historical call at today's price would
       rewrite a number the user has already read and acted on. Callers that omit ``at``
       get today, exactly as before this parameter existed.
 
@@ -546,21 +889,12 @@ def estimate_call(
       to prevent. With no ``at`` the two are identical, which is why this split is
       invisible to every caller that does not date its rows.
 
-    SIGNED, NOT CLAMPED. ``saved`` used to be ``max(0.0, actual_cost - new_cost)``. The
-    clamp is REACHABLE -- not by the "a cheap model named opus" route (``model_tier``
-    consults the catalog first, so a name regex only ever classifies an UNCATALOGUED
-    model, which is unpriceable and returns early), but through the rate SHAPE. A tier's
-    route target is not cheaper than every model of the tier above it on every token mix:
-    the sonnet target ``gemini-3.5-flash`` bills input at $1.50/Mtok while the opus-tier
-    ``gemini-2.5-pro`` bills it at $1.25, so an input-heavy call (100k in / 10k out)
-    costs $0.225 on the pro and $0.240 on the "cheaper" flash. The inversion lives in the
-    rate SHAPE and is invisible to a blended 1M-in/1M-out comparison, which is why it
-    survived every spot check. Clamping it to 0 is a suppression performed in the
-    ARITHMETIC, the one place it must never happen -- it makes a route that would have
-    cost the user MORE read as a neutral $0.00 and removes it from every total. The
-    signed delta is returned and split into ``gross``/``extra`` here (the shape
+    SIGNED, NOT CLAMPED. The route target may cost more than the caller's model for a
+    particular token mix, including when both models occupy the same tier. The signed
+    delta is returned and split into ``gross``/``extra`` here (the shape
     ``store.fold_rows`` accumulates) so the caller can report the anti-saving instead of
-    losing it.
+    losing it. This also mirrors the real router: a same-tier target with a different
+    model id is still a model substitution and therefore can move dollars.
     """
     family = detect_family(actual_model)
     actual_tier = model_tier(actual_model)  # haiku|sonnet|opus, or None
@@ -585,13 +919,13 @@ def estimate_call(
     actual_cost = cost_of_model(actual_model, in_tok=in_tok, out_tok=out_tok, at=at) or 0.0
     # PROSPECTIVE legs -- both at TODAY.
     baseline_cost = cost_of_model(actual_model, in_tok=in_tok, out_tok=out_tok) or 0.0
-    # The cheaper leg is a different model, so it is priced as that tier's
-    # representative in the SAME family -- never cross-vendor.
-    new_cost = (
-        baseline_cost
-        if eff_rank == rank(actual_tier)
-        else cost_of(family, eff_tier, in_tok, out_tok)
-    )
+    # The cheaper leg is the route target in the SAME family -- never cross-vendor.
+    # Same-tier is not necessarily same-model: the gateway still substitutes the id.
+    target = _estimate_route_target(family, str(actual_model), eff_tier, content_tier_name)
+    substituted = bool(target) and not same_model(target, actual_model)
+    routed_cost = cost_of_model(target, in_tok=in_tok, out_tok=out_tok) if substituted else None
+    routed_tier = model_tier(target) if substituted else actual_tier
+    new_cost = baseline_cost if routed_cost is None else routed_cost
     saved = baseline_cost - new_cost      # SIGNED: a costlier route is negative
     return {
         "family": family,
@@ -603,7 +937,8 @@ def estimate_call(
         "saved": saved,
         "gross": max(0.0, saved),
         "extra": max(0.0, -saved),
-        "downgraded": eff_rank < rank(actual_tier),
+        "downgraded": bool(substituted and routed_tier is not None
+                           and rank(routed_tier) < rank(actual_tier)),
         "priceable": True,
     }
 
@@ -655,56 +990,63 @@ if __name__ == "__main__":
     # `claude-opus-4-9` inheriting `claude-opus-4` priced a hypothetical new Opus at
     # the retired $15/$75 -- a 3x overstatement with no catalog diff to review.
     # Must stay byte-identical in behaviour to entryMatches() in models.js.
-    for unknown in ("claude-opus-4-9", "claude-sonnet-5-2", "gpt-5.6",
+    for unknown in ("claude-opus-4-9", "claude-sonnet-5-2", "gpt-5.7",
                     "gpt-5-codex", "o3-deep-research", "claude-opus-6", "grok-5"):
         assert not is_priceable(unknown), unknown + " must be unpriceable"
         assert cost_of_model(unknown, 1e6, 1e6) is None, unknown + " must price as None"
+    assert is_priceable("gpt-5.6"), "the reviewed gpt-5.6 alias must resolve to sol"
 
     # Promotional windows are evaluated against the date the call happened, and the
     # DEFAULT is today -- never CATALOG_AS_OF, which would hold an expired window open
-    # forever. Sonnet 5's launch pricing ($2/$10) ends 2026-08-31; from 2026-09-01 the
-    # standard $3/$15 must apply with no catalog change.
-    assert abs(cost_of_model("claude-sonnet-5", 1e6, 1e6, at="2026-08-06") - 12.0) < 1e-9
-    assert abs(cost_of_model("claude-sonnet-5", 1e6, 1e6, at="2026-08-31") - 12.0) < 1e-9
-    assert abs(cost_of_model("claude-sonnet-5", 1e6, 1e6, at="2026-09-01") - 18.0) < 1e-9
+    # forever. Gemini 3.8 Flash's introductory window ends 2026-12-31.
+    assert abs(cost_of_model("gemini-3.8-flash", 1e6, 1e6, at="2026-09-01") - 4.5) < 1e-9
+    assert abs(cost_of_model("gemini-3.8-flash", 1e6, 1e6, at="2026-12-31") - 4.5) < 1e-9
+    assert abs(cost_of_model("gemini-3.8-flash", 1e6, 1e6, at="2027-01-01") - 9.0) < 1e-9
     assert today_utc() >= "2026-01-01" and len(today_utc()) == 10
     assert estimate_call("totally-unknown", 1_000_000, 1_000_000, "haiku")["saved"] == 0.0
     assert estimate_call("llama-4-maverick", 1_000_000, 1_000_000, "haiku")["saved"] == 0.0
 
     # SIGNED, NOT CLAMPED. Reachable through the rate SHAPE, not through a mis-tiered
-    # name: gemini-2.5-pro bills input at $1.25/Mtok and its sonnet route target
-    # gemini-3.5-flash at $1.50, so an input-heavy call costs MORE on the "cheaper" model.
-    # A blended 1M-in/1M-out comparison hides it ($11.25 vs $10.50 -- a saving), which is
+    # name: devstral-small-2 bills less input and more output than its haiku route target,
+    # so an input-heavy call costs MORE on the "cheaper" model. A blended comparison hides it, which is
     # why this check is written at the mix that exposes it.
-    _neg = estimate_call("gemini-2.5-pro", 100_000, 10_000, "sonnet")
-    assert _neg["downgraded"] and _neg["priceable"]
+    _neg = estimate_call("devstral-small-2", 100_000, 10_000, "sonnet")
+    assert not _neg["downgraded"] and _neg["priceable"]
     assert _neg["saved"] < 0, _neg
-    assert abs(_neg["saved"] - (0.225 - 0.24)) < 1e-9, _neg
-    assert _neg["gross"] == 0.0 and abs(_neg["extra"] - 0.015) < 1e-9, _neg
-    assert estimate_call("gemini-2.5-pro", 1_000_000, 1_000_000, "sonnet")["saved"] > 0, \
+    assert abs(_neg["saved"] - (0.013 - 0.0165)) < 1e-9, _neg
+    assert _neg["gross"] == 0.0 and abs(_neg["extra"] - 0.0035) < 1e-9, _neg
+    assert estimate_call("devstral-small-2", 1_000_000, 1_000_000, "sonnet")["saved"] > 0, \
         "the blended mix hides the inversion -- keep BOTH mixes in this check"
 
-    # TWO QUESTIONS, TWO DATES. `actual_cost` is the row's own day; both legs of `saved`
-    # are TODAY. On 2026-09-01 Sonnet 5's promo has lapsed ($18) while today's price is
-    # still the promo ($12) -- so a frame substitution here shows up as a non-zero saving
-    # on a call that was never downgraded.
-    _hist = estimate_call("claude-sonnet-5", 1_000_000, 1_000_000, "sonnet", "2026-09-01")
-    assert abs(_hist["actual_cost"] - 18.0) < 1e-9, _hist
-    assert abs(_hist["baseline_cost"] - 12.0) < 1e-9, _hist
-    assert _hist["saved"] == 0.0, "no downgrade means no saving, whatever the dates"
+    # TWO QUESTIONS, TWO DATES. Historical costs straddle the real promo boundary;
+    # prospective baselines share today's frame. This remains deterministic before and
+    # after the window expires.
+    _hist_promo = estimate_call(
+        "gemini-3.8-flash", 1_000_000, 1_000_000, "sonnet", "2026-12-31")
+    _hist_after = estimate_call(
+        "gemini-3.8-flash", 1_000_000, 1_000_000, "sonnet", "2027-01-01")
+    assert abs(_hist_promo["actual_cost"] - 4.5) < 1e-9, _hist_promo
+    assert abs(_hist_after["actual_cost"] - 9.0) < 1e-9, _hist_after
+    assert _hist_promo["baseline_cost"] == _hist_after["baseline_cost"]
+    # The newest model is priceable but quarantined, so it cannot be a discovery
+    # candidate. Both prospective legs use TODAY, independent of the historical row
+    # date; their savings and selected target therefore stay identical across the
+    # boundary even though the actual historical costs differ.
+    assert _hist_promo["saved"] == _hist_after["saved"]
+    assert _hist_promo["new_cost"] == _hist_after["new_cost"]
 
     # THE MEMO MUST NOT FLATTEN THE DATE. Repeat the promo-boundary checks above in the
     # order that a single-key cache would get wrong -- warm on one side of the boundary,
     # then ask for the other -- and in the reverse order too, so neither warming order
     # can be the one that happens to work.
-    for _first, _second in (("2026-08-31", "2026-09-01"), ("2026-09-01", "2026-08-31")):
-        _want = {"2026-08-31": 12.0, "2026-09-01": 18.0}
-        assert abs(cost_of_model("claude-sonnet-5", 1e6, 1e6, at=_first)
+    for _first, _second in (("2026-12-31", "2027-01-01"), ("2027-01-01", "2026-12-31")):
+        _want = {"2026-12-31": 4.5, "2027-01-01": 9.0}
+        assert abs(cost_of_model("gemini-3.8-flash", 1e6, 1e6, at=_first)
                    - _want[_first]) < 1e-9, _first
-        assert abs(cost_of_model("claude-sonnet-5", 1e6, 1e6, at=_second)
+        assert abs(cost_of_model("gemini-3.8-flash", 1e6, 1e6, at=_second)
                    - _want[_second]) < 1e-9, (_first, _second)
     # Priceability is asked at the same date as the price.
-    assert is_priceable("claude-sonnet-5", "2026-09-01")
+    assert is_priceable("gemini-3.8-flash", "2027-01-01")
     assert not is_priceable("llama-4-maverick", "2026-09-01")
 
     # The O(1) index picks the SAME entry OBJECT the brute-force scan picked, for every

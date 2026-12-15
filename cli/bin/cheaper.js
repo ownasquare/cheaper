@@ -11,10 +11,11 @@ const HELP = `
     cheaper <command> [options]
 
   ${c.bold('Commands')}
-    install [skill agents hook gateway plugin cli autostart] [--all]
+    install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]
                         Install components into your Claude environment.
-                        --all / no args = skill+agents+hook+gateway+cli (the
-                        reliable set). "cli" puts a 'cheaper' command on your
+                        The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin.
+                        --all selects it; Enter selects it in the interactive picker.
+                        "cli" puts a 'cheaper' command on your
                         PATH and is in the default set because everything else
                         installed here — including the savings taglines written
                         into other harnesses — invokes 'cheaper' by name.
@@ -36,6 +37,10 @@ const HELP = `
                         what launchd/systemd supervise. Installs no deps.  --port N
     gateway prepare     Install the gateway's Python deps and refresh its files,
                         once, before "serve". Never run this from a service unit.
+    catalog refresh     Fetch and atomically install the latest reviewed model,
+                        pricing, tier, and route catalog. --url URL
+    catalog status      Show the active catalog date/source and approved versus
+                        quarantined model counts. --json
     autostart enable    OPT IN: register a per-user login entry that runs
                         "cheaper gateway serve" and restarts it if it crashes.
                         Never enabled by "cheaper install" or --all. Prints the
@@ -81,6 +86,11 @@ const HELP = `
                                             each harness appends at end of chat).
                         --transcript <file> | --session <id> | --current
                                             Scope --tagline to one conversation.
+    stop-trippin | stop-strippin | stop-tripping | trippin
+                        Install anti-assumption rules in detected agent harnesses.
+                        --harness <key> targets one; --all-harnesses writes every
+                        known target; --remove uninstalls. scan [--json] mines
+                        local correction history explicitly; install never scans.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
@@ -167,6 +177,8 @@ async function main() {
       return require('../src/uninstall').run(rest);
     case 'gateway':
       return require('../src/gateway').run(rest);
+    case 'catalog':
+      return require('../src/catalog').run(rest);
     // A top-level command, not a `gateway` subcommand, deliberately: `gateway <x>` acts
     // on a process that exists right now, while `autostart <x>` edits a persistent
     // registration that outlives every process here. Filing "register a login daemon"
@@ -210,6 +222,17 @@ async function main() {
       return require('../src/forget').forget(rest);
     case 'compact':
       return require('../src/forget').compact(rest);
+    case 'stop-trippin':
+    case 'stop-strippin':
+    case 'stop-tripping':
+    case 'trippin': {
+      // `stop-trippin scan` mines this machine's own agent history for new
+      // patterns; anything else writes the rules. Scanning is explicit only,
+      // never part of `install --all`.
+      const st = require('../src/stop_trippin');
+      if (rest[0] === 'scan') return st.scan(rest.slice(1), null);
+      return st.run(rest);
+    }
     case 'taglines':
       return require('../src/tagline_install').run(rest);
     case 'status': {
@@ -223,6 +246,7 @@ async function main() {
       console.log('  hook      ' + yn(s.hook));
       console.log('  plugin    ' + (s.plugin ? c.green('registered + enabled') : c.dim('not installed')));
       console.log('  gateway   ' + yn(s.gateway));
+      console.log('  stop-trippin ' + yn(s.stopTrippin));
       // Filesystem evidence only (install.js::status explains why). It says an ENTRY
       // EXISTS — not that launchd/systemd has it loaded, and not that the user has left
       // it switched on — so it names the command that can answer that instead of

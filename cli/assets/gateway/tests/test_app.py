@@ -1,6 +1,7 @@
 """Integration test for the forwarder: verifies the gateway rewrites the model and
 adds routing headers, using a mocked upstream (no real network / API key)."""
 
+import asyncio
 import json
 import os
 import sys
@@ -50,6 +51,50 @@ def _post(client, text, model="claude-opus-4-6"):
     )
 
 
+def test_gateway_lifespan_starts_catalog_refresh_without_blocking(monkeypatch):
+    import app as app_module
+
+    started = asyncio.Event()
+
+    async def stalled_refresh_loop():
+        started.set()
+        await asyncio.Event().wait()
+
+    async def exercise():
+        monkeypatch.delenv("CHEAPER_CATALOG_DISABLE_REFRESH", raising=False)
+        monkeypatch.setattr(app_module, "_CATALOG_REFRESH_SECONDS", 86400)
+        monkeypatch.setattr(app_module, "_catalog_refresh_loop", stalled_refresh_loop)
+        async with app_module._lifespan(app_module.app):
+            await asyncio.wait_for(started.wait(), timeout=0.2)
+            assert not app_module.app.state.catalog_refresh_task.done()
+
+    asyncio.run(exercise())
+
+
+def test_catalog_refresh_loop_records_failure_and_retries(monkeypatch):
+    import app as app_module
+
+    events = []
+
+    async def refresh():
+        events.append("refresh")
+        if events.count("refresh") == 1:
+            raise ValueError("malformed catalog")
+        raise asyncio.CancelledError
+
+    async def no_wait(seconds):
+        events.append(("sleep", seconds))
+
+    monkeypatch.setattr(app_module, "_refresh_catalog_once", refresh)
+    monkeypatch.setattr(app_module.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(app_module, "_CATALOG_REFRESH_SECONDS", 86400)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(app_module._catalog_refresh_loop())
+
+    assert events == ["refresh", ("sleep", 86400), "refresh"]
+    assert app_module.app.state.catalog_refresh_error == "ValueError"
+
+
 def test_simple_request_is_downgraded_to_haiku(client_and_capture):
     client, captured = client_and_capture
     r = _post(client, "What's 2+2?", model="claude-opus-4-6")
@@ -89,8 +134,117 @@ def test_openai_chat_completions_routes(client_and_capture):
                           "messages": [{"role": "user", "content": "whats 2+2"}]})
     assert r.status_code == 200
     assert r.headers["x-router-tier"] == "haiku"
-    assert captured["body"]["model"] == "gpt-4o-mini"   # rewritten to OpenAI cheap tier
+    import pricing
+    assert captured["body"]["model"] == pricing.representative_for("openai", "haiku")
     assert r.headers["x-router-original-model"] == "gpt-4o"
+
+
+def test_account_discovery_uses_the_first_reviewed_model_the_credential_can_access(monkeypatch):
+    import app as app_module
+
+    forwarded = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "claude-3-5-haiku"}]})
+        body = json.loads(request.content.decode())
+        forwarded.append(body)
+        return httpx.Response(200, json={"id": "m", "content": [], "model": body["model"]})
+
+    app_module._MODEL_AVAILABILITY.clear()
+    monkeypatch.setattr(app_module, "_client",
+                        httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    from fastapi.testclient import TestClient
+    response = _post(TestClient(app_module.app), "what is 2+2")
+    assert response.status_code == 200
+    assert forwarded[-1]["model"] == "claude-3-5-haiku"
+
+
+def test_account_discovery_does_not_promote_a_quarantined_newest_model(monkeypatch):
+    import app as app_module
+
+    forwarded = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [
+                {"id": "claude-fable-5-1"},
+                {"id": "claude-fable-5"},
+            ]})
+        body = json.loads(request.content.decode())
+        forwarded.append(body)
+        return httpx.Response(200, json={"id": "m", "content": [], "model": body["model"]})
+
+    app_module._MODEL_AVAILABILITY.clear()
+    monkeypatch.setattr(app_module, "_client",
+                        httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    from fastapi.testclient import TestClient
+    response = _post(
+        TestClient(app_module.app),
+        "Prove this security migration is race-free and rollback-safe.",
+        model="claude-opus-4-1",
+    )
+    assert response.status_code == 200
+    assert response.headers["x-router-tier"] == "opus"
+    assert forwarded[-1]["model"] == "claude-fable-5"
+
+
+def test_explicit_model_override_wins_over_discovery(monkeypatch):
+    import app as app_module
+
+    forwarded = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "claude-haiku-4-5"}]})
+        body = json.loads(request.content.decode())
+        forwarded.append(body)
+        return httpx.Response(200, json={"id": "m", "content": [], "model": body["model"]})
+
+    app_module._MODEL_AVAILABILITY.clear()
+    monkeypatch.setitem(app_module.CFG.models, "haiku", "claude-3-haiku")
+    monkeypatch.setattr(app_module, "ANTHROPIC_PINNED", {"haiku"})
+    monkeypatch.setattr(app_module, "_client",
+                        httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    from fastapi.testclient import TestClient
+    response = _post(TestClient(app_module.app), "what is 2+2")
+    assert response.status_code == 200
+    assert forwarded[-1]["model"] == "claude-3-haiku"
+
+
+def test_model_discovery_cache_is_partitioned_by_provider_credential(monkeypatch):
+    import app as app_module
+
+    model_gets = []
+    forwarded = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        credential = request.headers.get("x-api-key")
+        if request.method == "GET":
+            model_gets.append(credential)
+            available = "claude-3-haiku" if credential == "account-a" else "claude-haiku-4-5"
+            return httpx.Response(200, json={"data": [{"id": available}]})
+        body = json.loads(request.content.decode())
+        forwarded.append((credential, body["model"]))
+        return httpx.Response(200, json={"id": "m", "content": [], "model": body["model"]})
+
+    app_module._MODEL_AVAILABILITY.clear()
+    monkeypatch.setattr(app_module, "_client",
+                        httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    from fastapi.testclient import TestClient
+    client = TestClient(app_module.app)
+    body = {"model": "claude-opus-5", "max_tokens": 8,
+            "messages": [{"role": "user", "content": "what is 2+2"}]}
+    for credential in ("account-a", "account-b"):
+        response = client.post("/v1/messages", headers={"x-api-key": credential,
+                               "anthropic-version": "2023-06-01"}, json=body)
+        assert response.status_code == 200
+
+    assert model_gets == ["account-a", "account-b"]
+    assert forwarded == [
+        ("account-a", "claude-3-haiku"),
+        ("account-b", "claude-haiku-4-5"),
+    ]
 
 
 # ---- the ratchet, at the HTTP boundary -------------------------------------

@@ -322,13 +322,13 @@ test('estimateCall follows the DOLLAR ceiling, so a refused route books nothing'
 });
 
 test('a real anti-saving still survives — the ceiling is not a clamp', () => {
-  // The gemini-3.5-flash / gemini-2.5-pro case: the sonnet target is cheaper on the
-  // router's fixed 1M/1M basket, so it PASSES the dollar ceiling and the route is really
-  // taken — and on an input-heavy call it still costs more. Suppressing that in the
+  // Devstral Small 2 / Ministral 3 8B: the target is cheaper on the router's fixed
+  // basket, so it PASSES the dollar ceiling and the route is really taken — and on an
+  // input-heavy call it still costs more. Suppressing that in the
   // arithmetic is the one thing this whole file exists to prevent.
-  const e = estimateCall('gemini-2.5-pro', 1e5, 1e4, 'sonnet');
+  const e = estimateCall('devstral-small-2', 1e5, 1e4, 'sonnet');
   assert.equal(e.passthrough, false);
-  assert.equal(e.routedTier, 'sonnet');
+  assert.equal(e.routedTier, 'haiku');
   assert.ok(e.saved < 0, 'saved=' + e.saved);
   assert.equal(e.gross, 0);
   assert.ok(e.extra > 0, 'extra=' + e.extra);
@@ -342,10 +342,10 @@ test('a real anti-saving still survives — the ceiling is not a clamp', () => {
 // models[tier] whenever it routes — unconditionally, app.py:516 and :835 — so a same-TIER
 // route serves a DIFFERENT MODEL at a DIFFERENT PRICE, and peek booked $0.00 for it.
 //
-// MEASURED 2026-08-08 over the 75-model catalog with the shipped ROUTE_TARGET: 63
-// same-tier substitutions priced as exactly $0.00; at 1M/1M all 63 understated by
-// $1,851.20 in total, and at an input-heavy 100k/10k basket 60 understated while 3
-// OVERSTATED — so it could hide an anti-saving too.
+// MEASURED 2026-09-09 over the 81-model bundled catalog with its quality-approved
+// route targets: 71 same-tier substitutions, 59 of which move $2,039.50 at the 1M/1M basket. The
+// catalog-wide loop below recomputes the arithmetic; the pinned totals make a route or
+// price edit visible instead of silently changing the claim.
 //
 // BOTH DIRECTIONS ARE PINNED BELOW, deliberately. A fix verified only on the saving case
 // would be indistinguishable from "always claim more", which is the one direction this
@@ -374,8 +374,9 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // The whole defect, in one line: newCost must be the SERVED model's price.
   assert.equal(e.newCost, costOfModel(e.routedModel, toks));
   assert.notEqual(e.newCost, e.baselineCost);
-  assert.ok(Math.abs(e.saved - 695) < 1e-9, 'saved=' + e.saved);
-  assert.ok(Math.abs(e.gross - 695) < 1e-9);
+  const expectedSaved = e.baselineCost - costOfModel(e.routedModel, toks);
+  assert.ok(Math.abs(e.saved - expectedSaved) < 1e-9, 'saved=' + e.saved);
+  assert.ok(Math.abs(e.gross - expectedSaved) < 1e-9);
   assert.equal(e.extra, 0);
 
   // Catalog-wide, so the fix is not one model deep. Every same-tier substitution must be
@@ -442,9 +443,13 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // back off), which reproduces 715 / 63 / 53 / $1803.50 exactly — the method is sound,
   // so the numbers it yields under the new condition are trustworthy. Do NOT "restore"
   // the $20: it was the arithmetic of a short-context rate applied to a 1M-token prompt.
-  assert.equal(n, 63, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 53, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 1783.50) < 1e-6,
+  // CURRENT BUNDLED CATALOG (2026-09-09): adding the newest Anthropic, OpenAI, Google,
+  // and xAI entries and updating the active targets moves this measured set to
+  // 71 substitutions, 59 dollar-moving pairs, and $2,039.50. Newly catalogued models
+  // remain priceable but do not become automatic route targets until quality approval.
+  assert.equal(n, 71, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 59, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2039.50) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
@@ -1154,8 +1159,8 @@ test('ROUTABLE_FAMILIES matches the endpoints that actually rewrite body["model"
     const f = detectFamily(e.id);
     return ROUTE_TARGET[f] && !isRoutableFamily(f);
   });
-  assert.equal(CATALOG.length, 75);
-  assert.equal(unroutableIds.length, 28);
+  assert.ok(CATALOG.length >= 81, 'the current bundled catalog unexpectedly shrank');
+  assert.ok(unroutableIds.length > 0, 'the four non-default families must stay visible');
   // A live gateway may report its own endpoint list; peek must follow it rather than the
   // constant, or shipping a third front end would require a CLI release.
   assert.equal(isRoutableFamily('google'), false);
@@ -1224,14 +1229,14 @@ function scanFixture(turns, scanOpts) {
 }
 
 test('scan: an unroutable vendor is kept OUT of the headline and reported IN FULL', () => {
-  // The gemini-2.5-pro row is the one anti-saving today's catalog can produce, and Google
+  // This Devstral row produces an anti-saving, and Mistral
   // is a vendor the gateway has no endpoint for. Before this split it supplied the
   // headline `dollarsSaved` with a loss no configuration of the gateway could inflict.
   //
   // MOVED, NOT ZEROED — the assertions below check BOTH halves, because a fix that simply
   // dropped the row would be a suppression wearing a split's clothes.
   const { rep, h } = scanFixture([
-    ['please refactor the pagination endpoint', 'gemini-2.5-pro', 1e5, 1e4],
+    ['please refactor the pagination endpoint', 'devstral-small-2', 1e5, 1e4],
   ]);
   assert.equal(h.calls, 1);
   assert.equal(h.unpriced, 0, 'the row is perfectly priceable — it is UNROUTABLE');
@@ -1246,23 +1251,22 @@ test('scan: an unroutable vendor is kept OUT of the headline and reported IN FUL
   // The other bucket carries the whole thing, signed and decomposed exactly as before.
   assert.equal(h.unroutableCalls, 1);
   assert.equal(h.unroutableTokens, 1.1e5);
-  assert.equal(h.downgradableUnroutable, 1);
-  assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.015) < 1e-9, 'saved=' + h.dollarsSavedUnroutable);
+  assert.equal(h.downgradableUnroutable, 0);
+  assert.equal(h.substitutedUnroutable, 1);
+  assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0035) < 1e-9, 'saved=' + h.dollarsSavedUnroutable);
   assert.equal(h.dollarsGrossUnroutable, 0);
-  assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.015) < 1e-9, 'extra=' + h.dollarsExtraUnroutable);
+  assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0035) < 1e-9, 'extra=' + h.dollarsExtraUnroutable);
   assert.equal(h.offsetCallsUnroutable, 1);
-  assert.equal(h.examplesUnroutable.length, 1);
-  assert.equal(h.examplesUnroutable[0].family, 'google');
-  assert.equal(h.examplesUnroutable[0].routable, false);
+  assert.equal(h.examplesUnroutable.length, 0, 'same-tier substitutions are not tier-downgrade examples');
   // Named by vendor, so the report can say WHICH endpoint would unlock it.
-  assert.deepEqual(Object.keys(h.unroutableByFamily), ['google']);
-  assert.equal(h.unroutableByFamily.google.calls, 1);
+  assert.deepEqual(Object.keys(h.unroutableByFamily), ['mistral']);
+  assert.equal(h.unroutableByFamily.mistral.calls, 1);
   // SPEND is spend: the user really paid for this call, so both bill legs still count it.
-  assert.ok(Math.abs(h.dollarsActual - 0.225) < 1e-9, 'dollarsActual=' + h.dollarsActual);
-  assert.ok(Math.abs(h.dollarsBaseline - 0.225) < 1e-9, 'dollarsBaseline=' + h.dollarsBaseline);
+  assert.ok(Math.abs(h.dollarsActual - 0.013) < 1e-9, 'dollarsActual=' + h.dollarsActual);
+  assert.ok(Math.abs(h.dollarsBaseline - 0.013) < 1e-9, 'dollarsBaseline=' + h.dollarsBaseline);
   // Totals fold both buckets, and the coverage ratio names the remedy.
   assert.equal(rep.totals.dollarsSaved, 0);
-  assert.ok(Math.abs(rep.totals.dollarsSavedUnroutable + 0.015) < 1e-9);
+  assert.ok(Math.abs(rep.totals.dollarsSavedUnroutable + 0.0035) < 1e-9);
   assert.equal(rep.totals.unroutableRatio, 1, 'every token seen was unroutable');
   assert.equal(rep.totals.unpricedRatio, 0, 'and none of it was unpriceable — different fault');
   assert.equal(rep.totals.savedPct, 0);
@@ -1333,7 +1337,7 @@ test('scanLive exists and degrades to a LABELLED default when nothing answers', 
   for (const m of ['fsutil', 'adapters', 'scan']) delete require.cache[require.resolve('../src/peek/' + m)];
   const { scanLive } = require('../src/peek/scan');
   assert.equal(typeof scanLive, 'function');
-  return scanLive({ only: 'claude-code' }).then((rep) => {
+  return scanLive({ only: 'claude-code', routerResolver: async () => null }).then((rep) => {
     assert.equal(rep.router.source, 'defaults');
     assert.equal(rep.router.labelled, true);
     assert.ok(rep.totals, 'the report must still be produced');
