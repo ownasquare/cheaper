@@ -56,7 +56,11 @@ function findFiles(dir, exts, opts = {}) {
     }
   }
   out.sort((a, b) => b.mtime - a.mtime);
-  return out.slice(0, maxFiles);
+  // `total` is how many matched before the cap. Callers report the difference instead of
+  // dropping the oldest files silently: a capped history is an undercount of money.
+  const res = out.slice(0, maxFiles);
+  res.total = out.length;
+  return res;
 }
 
 // Stream a JSONL file line-by-line, invoking onObj(parsedObject) for each valid

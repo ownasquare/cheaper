@@ -143,3 +143,27 @@ test('scan() surfaces the new records, with model ids carried through', () => {
   assert.equal(g.calls, 4);
   assert.equal(c.calls, 3);
 });
+
+test('a --transcript path keys Grok and Copilot by session directory, not file name', () => {
+  const g = path.join(HOME, '.grok', 'sessions', '%2Ftmp%2Fexample-project', 'sess-parent-0001', 'chat_history.jsonl');
+  assert.equal(sessionIdFor(def('grok'), { transcript: g }), 'sess-parent-0001');
+  const c = path.join(HOME, '.copilot', 'session-state', 'cop-sess-0001', 'events.jsonl');
+  assert.equal(sessionIdFor(def('copilot'), { transcript: c }), 'cop-sess-0001');
+});
+
+test('a history over the 300-file cap says how many files it left out', () => {
+  // The cap existed before this suite; what it pins is that hitting it is REPORTED.
+  // Measured 2026-12-15: one day of Claude Code history on the owner's machine was 186
+  // transcripts, so two days crosses 300.
+  const dir = path.join(HOME, '.claude', 'projects', 'p');
+  fs.mkdirSync(dir, { recursive: true });
+  const line = JSON.stringify({ type: 'assistant', message: { id: 'm', model: 'claude-opus-5-5', usage: { input_tokens: 1, output_tokens: 1 } } });
+  for (let i = 0; i < 302; i++) fs.writeFileSync(path.join(dir, `s${i}.jsonl`), line.replace('"m"', `"m${i}"`) + '\n');
+  const r = collectHarness(def('claude-code'), {});
+  assert.equal(r.filesScanned, 300);
+  assert.match(r.note, /^2 older file\(s\) not read \(cap 300\)/);
+  assert.equal(r.records[0].model, 'claude-opus-5-5', 'model id carried through');
+  const scoped = collectHarness(def('claude-code'), { session: 's5' });
+  assert.equal(scoped.note, '', 'a scoped read is not reported as capped');
+  fs.rmSync(path.join(HOME, '.claude'), { recursive: true, force: true });
+});

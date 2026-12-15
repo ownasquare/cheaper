@@ -140,6 +140,8 @@ function sessionIdFor(def, opts) {
   const o = opts || {};
   if (o.session) return String(o.session);
   if (o.transcript) {
+    // Grok and Copilot name the session by its directory, not the transcript file.
+    if (def && (def.key === 'grok' || def.key === 'copilot')) return explicitScopeId(o);
     const first = Array.isArray(o.transcript) ? o.transcript[0] : o.transcript;
     return sessionStem(first);
   }
@@ -167,7 +169,10 @@ function sessionIdFor(def, opts) {
 // (main transcript + its sub-agent transcripts), or all history when unscoped.
 function scopedFiles(dir, opts, exts, findOpts) {
   const o = opts || {};
-  const hit = filterFilesBySession(findFiles(dir, exts, findOpts), o);
+  const all = findFiles(dir, exts, findOpts);
+  const hit = filterFilesBySession(all, o);
+  // Unscoped reads report what the file cap left out (see capNote).
+  hit.skipped = hit === all ? Math.max(0, (all.total || all.length) - all.length) : 0;
   // Guarantee an explicit --transcript file is present even if the walk/cap missed it.
   if (o.transcript && Array.isArray(hit)) {
     for (const p of (Array.isArray(o.transcript) ? o.transcript : [o.transcript])) {
@@ -283,7 +288,7 @@ function collectClaudeCode(opts) {
     }, { onMeta: (m) => { fsha = m.sha; } });
   }
   for (const rec of byId.values()) records.push(rec);
-  return { records, filesScanned: files.length, note: '' };
+  return { records, filesScanned: files.length, note: capNote(files.skipped, 'file') };
 }
 
 // ---- Codex (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl) -------------------
@@ -328,7 +333,7 @@ function collectCodex(opts) {
       }
     });
   }
-  return { records, filesScanned: files.length, note: records.length ? 'token counts estimated from prompt length' : 'no parseable model calls found' };
+  return { records, filesScanned: files.length, note: joinNotes(records.length ? 'token counts estimated from prompt length' : 'no parseable model calls found', capNote(files.skipped, 'file')) };
 }
 
 // ---- Per-session directory listing (Grok, Copilot) -------------------------
@@ -370,8 +375,8 @@ function listSessionDirs(root, file, opts, groups) {
   return { dirs: out.slice(0, CAP.maxFiles), skipped };
 }
 
-function capNote(skipped) {
-  return skipped ? `${skipped} older session(s) not read (cap ${CAP.maxFiles}); narrow with --days` : '';
+function capNote(skipped, unit) {
+  return skipped ? `${skipped} older ${unit || 'session'}(s) not read (cap ${CAP.maxFiles}); narrow with --days` : '';
 }
 function joinNotes(...n) { return n.filter(Boolean).join('; '); }
 
@@ -617,7 +622,9 @@ function collectGeneric(harness, dir, opts) {
   }
   // An explicit --transcript path is already consumed by the .jsonl pass above;
   // don't re-read it as a .json array too.
-  const json = (opts && opts.transcript) ? [] : filterFilesBySession(findFiles(root, ['.json'], { maxFiles: CAP.maxFiles, sinceDays: opts.sinceDays }), opts || {});
+  const jsonAll = (opts && opts.transcript) ? [] : findFiles(root, ['.json'], { maxFiles: CAP.maxFiles, sinceDays: opts.sinceDays });
+  const json = (opts && opts.transcript) ? [] : filterFilesBySession(jsonAll, opts || {});
+  const jsonSkipped = json === jsonAll ? Math.max(0, (jsonAll.total || jsonAll.length) - jsonAll.length) : 0;
   for (const f of json) {
     const o = readJson(f.file);
     if (!o || typeof o !== 'object') continue;
@@ -625,7 +632,7 @@ function collectGeneric(harness, dir, opts) {
     if (!Array.isArray(arr)) continue;
     pushFromMessages(records, harness, arr, o.model || o.default_model || null, f.mtime);
   }
-  return { records, filesScanned: jsonl.length + json.length, note: records.length ? '' : 'no parseable model calls found' };
+  return { records, filesScanned: jsonl.length + json.length, note: joinNotes(records.length ? '' : 'no parseable model calls found', capNote((jsonl.skipped || 0) + jsonSkipped, 'file')) };
 }
 
 // ---- registry --------------------------------------------------------------
