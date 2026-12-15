@@ -144,3 +144,77 @@ test('catalog status makes the routing quarantine visible', () => {
   assert.ok(current.quarantined_models.includes('gpt-6-astra'));
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+// ---- 2026-12-15 refresh -----------------------------------------------------
+// NEWEST_BY_FAMILY is pinned by hand from the providers' official pages
+// (docs/model-catalog/2026-12-15-catalog-refresh.md), deliberately NOT derived from the
+// catalog: every catalogued id resolves by construction, so a list read back from the
+// catalog could never fail on the gap this guards (a current id the catalog lacks).
+// When a provider ships a newer model, add it here first and watch this test go red.
+const NEWEST_BY_FAMILY = {
+  anthropic: { 'claude-opus-5-5': 'opus', 'claude-sonnet-5-5': 'sonnet',
+    'claude-haiku-5-5': 'haiku', 'claude-fable-5-2': 'opus', 'claude-mythos-5-2': 'opus' },
+  openai: { 'gpt-6.3-astra': 'opus', 'gpt-6.2-sol': 'opus', 'gpt-6.1-terra': 'sonnet',
+    'gpt-6-luna': 'haiku' },
+  google: { 'gemini-4-carbon': 'opus', 'gemini-4-neon': 'sonnet', 'gemini-4-hydrogen': 'haiku' },
+  xai: { 'grok-4.7': 'opus' },
+  mistral: { 'mistral-large-4': 'opus' },
+};
+
+test('every family\'s newest official model id resolves with its reviewed tier', () => {
+  const { resolveModel } = require('../src/peek/models');
+  for (const [family, ids] of Object.entries(NEWEST_BY_FAMILY)) {
+    for (const [id, tier] of Object.entries(ids)) {
+      const entry = resolveModel(id, { at: '2026-12-15' });
+      assert.ok(entry, id + ' must resolve (newest ' + family + ' model is unpriceable)');
+      assert.strictEqual(entry.family, family, id + ' family');
+      assert.strictEqual(entry.tier, tier, id + ' tier');
+    }
+  }
+  // The projected JSON (what the Python gateway loads) carries the same rows.
+  const projected = new Map(bundled.models.map((entry) => [entry.id, entry]));
+  for (const ids of Object.values(NEWEST_BY_FAMILY)) {
+    for (const [id, tier] of Object.entries(ids)) {
+      assert.ok(projected.has(id), id + ' missing from model_prices.json');
+      assert.strictEqual(projected.get(id).tier, tier);
+    }
+  }
+});
+
+test('Claude 5.5 rows carry Anthropic\'s published 2026-12-15 rates', () => {
+  const { resolveModel, ratesFor } = require('../src/peek/models');
+  const opus = resolveModel('claude-opus-5-5');
+  assert.deepStrictEqual([opus.in, opus.out, opus.cacheRead, opus.cacheWrite, opus.cacheWrite1h],
+    [4, 20, 0.2, 5, 8]);
+  assert.deepStrictEqual(opus.speed.fast, { in: 8, out: 40 });
+  const sonnet = resolveModel('claude-sonnet-5-5');
+  assert.deepStrictEqual([sonnet.in, sonnet.out, sonnet.cacheRead, sonnet.cacheWrite, sonnet.cacheWrite1h],
+    [2, 10, 0.1, 2.5, 4]);
+  const haiku = resolveModel('claude-haiku-5-5');
+  assert.deepStrictEqual([haiku.in, haiku.out, haiku.cacheRead, haiku.cacheWrite, haiku.cacheWrite1h],
+    [0.1, 0.5, 0.01, 0.125, 0.2]);
+  // Over 100k prompt tokens Haiku 5.5 bills every category at 5x.
+  const long = ratesFor(haiku, { inputTokens: 100001 });
+  assert.deepStrictEqual([long.in, long.out, long.cacheRead, long.cacheWrite, long.cacheWrite1h],
+    [0.5, 2.5, 0.05, 0.625, 1]);
+  assert.strictEqual(ratesFor(haiku, { inputTokens: 100000 }).in, 0.1);
+  const fable = resolveModel('claude-fable-5-2');
+  assert.deepStrictEqual([fable.in, fable.out, fable.cacheRead, fable.cacheWrite, fable.cacheWrite1h],
+    [8, 40, 0.2, 10, 16]);
+  assert.strictEqual(fable.routingEligible, false);
+  assert.strictEqual(resolveModel('global.anthropic.claude-fable-5-2').id, 'claude-fable-5-2');
+  assert.strictEqual(resolveModel('anthropic.claude-opus-5-5').id, 'claude-opus-5-5');
+  const sol = resolveModel('gpt-5.6-sol');
+  assert.deepStrictEqual([sol.in, sol.out, sol.cacheRead, sol.cacheWrite], [5, 30, 0.5, 6.25]);
+});
+
+test('Anthropic route targets are the 5.5 generation and OpenAI cheap leaves gpt-5-mini', () => {
+  assert.deepStrictEqual(bundled.route_targets.anthropic,
+    { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' });
+  assert.strictEqual(bundled.route_targets.openai.haiku, 'gpt-5.6-luna');
+  for (const id of ['claude-fable-5-2', 'claude-mythos-5-2', 'gpt-6.3-astra', 'gemini-4-carbon',
+    'grok-4.7', 'mistral-large-4']) {
+    const entry = bundled.models.find((model) => model.id === id);
+    assert.strictEqual(entry.routingEligible, false, id + ' must stay quarantined');
+  }
+});

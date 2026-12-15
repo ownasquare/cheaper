@@ -107,3 +107,45 @@ def test_catalog_status_exposes_approved_and_quarantined_counts():
     assert status["quarantined_count"] > 0
     assert status["routing_eligible_count"] + status["quarantined_count"] == status["model_count"]
     assert "gpt-6-astra" in status["quarantined_models"]
+
+
+# ---- 2026-12-15 refresh -----------------------------------------------------
+# Pinned by hand from the providers' official pages, NOT read from the catalog: a list
+# derived from the catalog resolves by construction and could never catch a missing
+# current model. Mirrors NEWEST_BY_FAMILY in cli/test/catalog.test.js.
+NEWEST_BY_FAMILY = {
+    "anthropic": {"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet",
+                  "claude-haiku-5-5": "haiku", "claude-fable-5-2": "opus",
+                  "claude-mythos-5-2": "opus"},
+    "openai": {"gpt-6.3-astra": "opus", "gpt-6.2-sol": "opus", "gpt-6.1-terra": "sonnet",
+               "gpt-6-luna": "haiku"},
+    "google": {"gemini-4-carbon": "opus", "gemini-4-neon": "sonnet", "gemini-4-hydrogen": "haiku"},
+    "xai": {"grok-4.7": "opus"},
+    "mistral": {"mistral-large-4": "opus"},
+}
+
+
+def test_every_family_newest_official_id_resolves_with_its_tier():
+    for family, ids in NEWEST_BY_FAMILY.items():
+        for model_id, tier in ids.items():
+            entry = pricing.resolve_model(model_id, "2026-12-15")
+            assert entry is not None, f"{model_id} (newest {family}) is unpriceable"
+            assert entry["family"] == family
+            assert entry["tier"] == tier, model_id
+            assert pricing.model_tier(model_id) == tier, model_id
+
+
+def test_claude_5_5_rates_and_bedrock_global_prefix():
+    opus = pricing.resolve_model("claude-opus-5-5")
+    assert [opus["in"], opus["out"], opus["cacheRead"], opus["cacheWrite"], opus["cacheWrite1h"]] \
+        == [4, 20, 0.2, 5, 8]
+    haiku = pricing.resolve_model("claude-haiku-5-5")
+    short = pricing.rates_for(haiku, input_tokens=100_000)
+    long = pricing.rates_for(haiku, input_tokens=100_001)
+    assert short["in"] == 0.1 and short["out"] == 0.5
+    assert [long["in"], long["out"], long["cacheRead"]] == [0.5, 2.5, 0.05]
+    assert pricing.resolve_model("global.anthropic.claude-fable-5-2")["id"] == "claude-fable-5-2"
+    sol = pricing.resolve_model("gpt-5.6-sol")
+    assert [sol["in"], sol["out"], sol["cacheRead"], sol["cacheWrite"]] == [5, 30, 0.5, 6.25]
+    assert pricing.representative_for("anthropic", "opus") == "claude-opus-5-5"
+    assert pricing.representative_for("anthropic", "haiku") == "claude-haiku-5-5"
