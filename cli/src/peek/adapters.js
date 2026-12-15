@@ -144,6 +144,16 @@ function sessionIdFor(def, opts) {
     return sessionStem(first);
   }
   if (!o.current || !def) return null;
+  // Grok and Copilot key a session by its DIRECTORY, not a transcript basename; resolve
+  // the id exactly the way their collectors scope, so the ledger key matches the rows.
+  if (def.key === 'grok' || def.key === 'copilot') {
+    try {
+      const grok = def.key === 'grok';
+      const { dirs } = listSessionDirs(grok ? grokRoot() : copilotRoot(), grok ? 'usage.json' : 'events.jsonl', o, grok);
+      const id = grok ? grokScopeId(dirs, grokChildren(dirs), o) : copilotScopeId(dirs, o);
+      return id || null;
+    } catch { return null; }
+  }
   try {
     const dir = historyDirFor(def) || def.dir;
     if (!dir) return null;
@@ -321,6 +331,235 @@ function collectCodex(opts) {
   return { records, filesScanned: files.length, note: records.length ? 'token counts estimated from prompt length' : 'no parseable model calls found' };
 }
 
+// ---- Per-session directory listing (Grok, Copilot) -------------------------
+// Both tools keep ONE DIRECTORY PER SESSION and both, on real machines, put that tree
+// behind a symlink (`~/.grok/sessions -> <volume>/grok/sessions`). The generic walker
+// (findFiles) skips symlinked directories because a Dirent for a symlink is not a
+// directory, so it saw none of it: measured 2026-12-15, findFiles('~/.grok') returned 2
+// .jsonl files and 0 under sessions/, against ~13k on disk. It also stops at 20,000
+// visited entries, which one Grok tree exceeds on its own (terminal logs, locks), so even
+// a symlink-following walk would truncate it in arbitrary order.
+//
+// So these two harnesses list exactly the shape they write — <root>[/<group>]/<id>/<file>
+// — with path-based stat (which follows symlinks), filter on the mtime of the ONE file
+// they read, and report how many sessions the cap left out instead of dropping them
+// silently.
+function listSessionDirs(root, file, opts, groups) {
+  const fs = require('fs');
+  const o = opts || {};
+  const sinceMs = o.sinceDays ? Date.now() - o.sinceDays * 86400 * 1000 : 0;
+  const out = [];
+  let parents;
+  try {
+    parents = groups ? fs.readdirSync(root).map((g) => path.join(root, g)) : [root];
+  } catch { return { dirs: [], skipped: 0 }; }
+  for (const parent of parents) {
+    let ids;
+    try { ids = fs.readdirSync(parent); } catch { continue; }
+    for (const id of ids) {
+      if (id.startsWith('.')) continue;
+      const f = path.join(parent, id, file);
+      let st;
+      try { st = fs.statSync(f); } catch { continue; }
+      if (!st.isFile() || (sinceMs && st.mtimeMs < sinceMs)) continue;
+      out.push({ dir: path.join(parent, id), id, group: groups ? path.basename(parent) : null, file: f, mtime: st.mtimeMs });
+    }
+  }
+  out.sort((a, b) => b.mtime - a.mtime);
+  const skipped = Math.max(0, out.length - CAP.maxFiles);
+  return { dirs: out.slice(0, CAP.maxFiles), skipped };
+}
+
+function capNote(skipped) {
+  return skipped ? `${skipped} older session(s) not read (cap ${CAP.maxFiles}); narrow with --days` : '';
+}
+function joinNotes(...n) { return n.filter(Boolean).join('; '); }
+
+// ---- Grok (~/.grok/sessions/<url-encoded cwd>/<session id>/) ----------------
+// Measured on grok CLI sessions, 2026-12-15 (structure only, no content read):
+//   usage.json         { sessionId, session:{...}, turns:[{ turnNumber, endedAt,
+//                        primaryModelId, modelUsage:{ <model id>: { inputTokens,
+//                        outputTokens, cachedReadTokens, cacheCreationTokens,
+//                        reasoningTokens, totalTokens, modelCalls } } }] }
+//   chat_history.jsonl one row per item; `type` is user | assistant | reasoning |
+//                        tool_result | system. Assistant rows carry `model_id` (not
+//                        `model`) and NO usage — which is why the generic engine, which
+//                        looks for `model`, produced zero records from 24 files.
+//   subagents/<id>/meta.json { child_session_id, parent_session_id, ... }
+// Token semantics: in all 477 modelUsage rows measured, totalTokens == inputTokens +
+// outputTokens, so cache reads/writes are INSIDE inputTokens (OpenAI/xAI convention) and
+// are subtracted out of fresh input here rather than added on top.
+function grokRoot() {
+  return expand(process.env.GROK_HOME ? path.join(process.env.GROK_HOME, 'sessions') : '~/.grok/sessions');
+}
+
+function grokUserPrompts(dir) {
+  const prompts = [];
+  readJsonl(path.join(dir, 'chat_history.jsonl'), (o) => {
+    // Only what the person typed. tool_result rows also carry string `content` (command
+    // output, file dumps) and must never reach the classifier or the event store.
+    if (!o || o.type !== 'user' || o.synthetic_reason) return;
+    const t = pullUserText(o.content);
+    if (t) prompts.push(t);
+  });
+  return prompts;
+}
+
+function grokChildren(dirs) {
+  // Sub-agents run as their own sessions; the parent names them in subagents/*/meta.json.
+  const fs = require('fs');
+  const children = new Map(); // child id -> parent id
+  for (const d of dirs) {
+    let subs;
+    try { subs = fs.readdirSync(path.join(d.dir, 'subagents')); } catch { continue; }
+    for (const s of subs) {
+      const m = readJson(path.join(d.dir, 'subagents', s, 'meta.json'));
+      if (m && typeof m.child_session_id === 'string') children.set(m.child_session_id, d.id);
+    }
+  }
+  return children;
+}
+
+// Scoping, mirroring the other adapters: an explicit id (its sub-agents come along), or
+// the newest top-level session in THIS project's directory (Grok names the directory by
+// the url-encoded cwd). null = unscoped; false = --current with nothing here.
+function explicitScopeId(o) {
+  if (o.session) return String(o.session);
+  if (o.transcript) {
+    const first = Array.isArray(o.transcript) ? o.transcript[0] : o.transcript;
+    return path.basename(path.dirname(String(first)));
+  }
+  return null;
+}
+function grokScopeId(dirs, children, o) {
+  const id = explicitScopeId(o);
+  if (id || !o.current) return id;
+  const top = dirs.filter((d) => !children.has(d.id));
+  const here = top.filter((d) => d.group === encodeURIComponent(process.cwd()));
+  const pick = (here.length ? here : top)[0];
+  return pick ? pick.id : false;
+}
+
+function collectGrok(opts) {
+  const o = opts || {};
+  const root = grokRoot();
+  if (!exists(root)) return { records: [], filesScanned: 0, note: 'no history directory found' };
+  let { dirs, skipped } = listSessionDirs(root, 'usage.json', o, true);
+
+  const children = grokChildren(dirs);
+  const scopeId = grokScopeId(dirs, children, o);
+  if (scopeId === false) return { records: [], filesScanned: 0, note: '' };
+  if (scopeId) {
+    dirs = dirs.filter((d) => d.id === scopeId || children.get(d.id) === scopeId);
+    skipped = 0;
+  }
+
+  const records = [];
+  for (const d of dirs) {
+    const u = readJson(d.file);
+    if (!u || !Array.isArray(u.turns)) continue;
+    const prompts = grokUserPrompts(d.dir);
+    const ident = fileIdentity(d.file);
+    const sub = children.has(d.id);
+    for (const t of u.turns) {
+      // turnNumber is 1-based; pair it with the Nth prompt the person typed, falling back
+      // to the latest one when the counts disagree (a compaction can drop history rows).
+      const n = Number(t.turnNumber) || 0;
+      const text = prompts[n - 1] || prompts[prompts.length - 1] || '';
+      for (const [model, m] of Object.entries(t.modelUsage || {})) {
+        if (!model || !m || typeof m !== 'object') continue;
+        const input = m.inputTokens || 0;
+        const cacheRead = m.cachedReadTokens || 0;
+        const cacheCreate = m.cacheCreationTokens || 0;
+        records.push({
+          harness: 'grok', ts: parseTs(t.endedAt), model,
+          inTokens: input, outTokens: m.outputTokens || 0,
+          inFresh: Math.max(0, input - cacheRead - cacheCreate),
+          cacheRead, cacheCreate, cacheCreate5m: 0, cacheCreate1h: 0,
+          text, source: sub ? 'subagent' : 'user', estimated: false,
+          sessionId: u.sessionId || d.id, sub,
+          sfile: ident.sfile, sbase: ident.sbase,
+        });
+      }
+    }
+  }
+  return {
+    records, filesScanned: dirs.length,
+    note: joinNotes(records.length ? '' : 'no parseable model calls found', capNote(skipped)),
+  };
+}
+
+// ---- Copilot CLI (~/.copilot/session-state/<session id>/events.jsonl) ------
+// Measured 2026-12-15 (structure only): one JSON event per line,
+//   { type, id, parentId, timestamp, data }.
+// Every billed model call is a `session.usage_record` whose data.usage carries
+//   { model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens,
+//     reasoningTokens, initiator, accounting:{ usageId }, providerCallId }.
+// That is the record to count — NOT `assistant.message` (streamed in chunks: 94 of them
+// against 56 calls in one session) and NOT session.usage_checkpoint / accountingSnapshot
+// (running totals). The person's prompt is `user.message` data.content; its
+// `transformedContent` is the harness-expanded prompt and is deliberately not used.
+// The generic engine read top-level `usage` only, so it found nothing here.
+function copilotRoot() {
+  return expand(process.env.COPILOT_HOME ? path.join(process.env.COPILOT_HOME, 'session-state') : '~/.copilot/session-state');
+}
+
+// Copilot keeps no per-project index, so --current is the newest session overall.
+function copilotScopeId(dirs, o) {
+  const id = explicitScopeId(o);
+  if (id || !o.current) return id;
+  return dirs[0] ? dirs[0].id : false;
+}
+
+function collectCopilot(opts) {
+  const o = opts || {};
+  const root = copilotRoot();
+  if (!exists(root)) return { records: [], filesScanned: 0, note: 'no history directory found' };
+  let { dirs, skipped } = listSessionDirs(root, 'events.jsonl', o, false);
+  const scopeId = copilotScopeId(dirs, o);
+  if (scopeId === false) return { records: [], filesScanned: 0, note: '' };
+  if (scopeId) { dirs = dirs.filter((d) => d.id === scopeId); skipped = 0; }
+
+  const records = [];
+  const seen = new Set();
+  for (const d of dirs) {
+    let lastUser = '';
+    const ident = fileIdentity(d.file);
+    readJsonl(d.file, (ev) => {
+      const data = ev && ev.data;
+      if (!data || typeof data !== 'object') return;
+      if (ev.type === 'user.message') {
+        if (typeof data.content === 'string' && data.content) lastUser = data.content;
+        return;
+      }
+      if (ev.type !== 'session.usage_record') return;
+      const u = data.usage;
+      if (!u || typeof u.model !== 'string' || !u.model) return;
+      const key = (u.accounting && u.accounting.usageId) || u.providerCallId || null;
+      if (key) { if (seen.has(key)) return; seen.add(key); }
+      const input = u.inputTokens || 0;
+      const cacheRead = u.cacheReadTokens || 0;
+      const cacheCreate = u.cacheWriteTokens || 0;
+      records.push({
+        harness: 'copilot', ts: parseTs(ev.timestamp), model: u.model,
+        inTokens: input, outTokens: u.outputTokens || 0,
+        // Cache reads/writes are treated as INCLUDED in inputTokens (the OpenAI usage
+        // convention Copilot's field names follow). See the coverage doc for the
+        // measurement status of that assumption.
+        inFresh: Math.max(0, input - cacheRead - cacheCreate),
+        cacheRead, cacheCreate, cacheCreate5m: 0, cacheCreate1h: 0,
+        text: lastUser, source: 'user', estimated: false,
+        requestId: u.providerCallId || null, sessionId: d.id, sub: false,
+        sfile: ident.sfile, sbase: ident.sbase,
+      });
+    });
+  }
+  return {
+    records, filesScanned: dirs.length,
+    note: joinNotes(records.length ? '' : 'no parseable model calls found', capNote(skipped)),
+  };
+}
+
 // ---- Generic engine (experimental) -----------------------------------------
 const SUBAGENT_HINT = /(sub-?agent|sidechain|delegated|task-tool|"agent")/i;
 
@@ -397,9 +636,9 @@ const HARNESSES = [
   { key: 'claude-code', label: 'Claude Code', status: 'supported', collect: collectClaudeCode, bin: 'claude' },
   { key: 'codex', label: 'Codex', status: 'experimental', collect: collectCodex, bin: 'codex' },
   { key: 'gemini', label: 'Gemini CLI', status: 'experimental', dir: '~/.gemini/tmp', bin: 'gemini' },
-  { key: 'grok', label: 'Grok', status: 'experimental', dir: '~/.grok', bin: 'grok' },
+  { key: 'grok', label: 'Grok', status: 'experimental', collect: collectGrok, dir: '~/.grok', bin: 'grok' },
   { key: 'opencode', label: 'OpenCode', status: 'experimental', dir: '~/.local/share/opencode', bin: 'opencode' },
-  { key: 'copilot', label: 'Copilot', status: 'experimental', dir: '~/.copilot', bin: 'copilot' },
+  { key: 'copilot', label: 'Copilot', status: 'experimental', collect: collectCopilot, dir: '~/.copilot', bin: 'copilot' },
   { key: 'pi', label: 'PI.dev', status: 'experimental', dir: '~/.pi', bin: 'pi' },
   // No custom note: render.js prints the clean 'DB-backed (not yet readable)' fallback
   // for sqlite harnesses (matches the README sample and avoids a "Cursor … Cursor …"

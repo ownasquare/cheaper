@@ -1,0 +1,2 @@
+{"type":"user","content":"list the files in src"}
+{"type":"assistant","id":"c1","model_id":"grok-4.7-mini","status":"completed","content":"ok"}
