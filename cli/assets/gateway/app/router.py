@@ -111,9 +111,9 @@ def _rank(tier: str) -> int:
 # The stale opus id (`claude-opus-4-6`) was COST-NEUTRAL, not part of the collapse:
 # it and `claude-opus-5` both price $5/$25. It is fixed here for staleness only.
 _FALLBACK_MODELS = {
-    "haiku": "claude-haiku-4-5",
-    "sonnet": "claude-sonnet-5",
-    "opus": "claude-opus-5",
+    "haiku": "claude-haiku-5-5",
+    "sonnet": "claude-sonnet-5-5",
+    "opus": "claude-opus-5-5",
 }
 
 

@@ -23,6 +23,13 @@ const path = require('path');
 // The 2026-09-09 update re-read the current official OpenAI, Anthropic, Google, xAI,
 // and Mistral model/pricing references. It added GPT-6 Astra, Claude Fable/Mythos 5.1,
 // Gemini 3.8/3.7 Flash, and Grok 4.6, and recorded Anthropic's permanent Sonnet 5 rate.
+//
+// The 2026-12-15 refresh (docs/model-catalog/2026-12-15-catalog-refresh.md) re-read every
+// official page above plus the Anthropic/OpenAI deprecation pages. It added Claude Opus,
+// Sonnet and Haiku 5.5 (now the Anthropic route targets), Fable/Mythos 5.2, the GPT-6.x
+// line, Gemini 4, Grok 4.7 and Mistral Large 4, and restored gpt-5.6-sol to OpenAI's
+// published $5/$30 (an unsourced $4/$20 edit had replaced it). DeepSeek now prices by
+// time of day, which this schema cannot express; its rows are unchanged and flagged.
 // Future reviewed changes can arrive through the runtime catalog channel; this array is
 // the package's last-good floor, not a claim that a shipped package stays current forever.
 //
@@ -54,7 +61,7 @@ const path = require('path');
 // another — so pricing them against any one host would invent a number. They resolve
 // to null (unpriceable) unless the user configures a host; see resolveModel().
 
-const BUNDLED_CATALOG_AS_OF = '2026-09-09';
+const BUNDLED_CATALOG_AS_OF = '2026-12-15';
 
 // Anthropic bills prompt-cache traffic as a multiple of the model's input rate:
 // reads at 0.1x, 5-minute writes at 1.25x, 1-hour writes at 2x. Expressed as
@@ -87,6 +94,14 @@ const BUNDLED_CATALOG = [
   // its capability/behavior; provider availability alone is only an entitlement check.
   // Fable/Mythos are top-class models priced ABOVE Opus 5 ($60 vs $30 blended). Tier
   // says "as capable as Opus"; it deliberately says nothing about which is cheaper.
+  // 5.2 generation: Anthropic's page gives cache hits at 0.025x input ($0.20), not the
+  // family's usual 0.1x, so cacheRead is stated explicitly. Fable/Mythos stay quarantined
+  // as top-class targets; Opus 5.5 is the provider's recommended default for most work.
+  anthropic('claude-fable-5-2', 'opus', 8, 40,
+    { cacheRead: 0.2, routingEligible: false, speed: { fast: { in: 16, out: 80 } } }),
+  // Limited availability (verified organizations only), so never an automatic target.
+  anthropic('claude-mythos-5-2', 'opus', 8, 40,
+    { cacheRead: 0.2, routingEligible: false, speed: { fast: { in: 16, out: 80 } } }),
   anthropic('claude-fable-5-1', 'opus', 10, 50,
     { cacheRead: 0.25, routingEligible: false }),
   anthropic('claude-mythos-5-1', 'opus', 10, 50,
@@ -96,6 +111,10 @@ const BUNDLED_CATALOG = [
   // Canonical id is `claude-mythos`: normalizeId() strips a `-preview` suffix, so an
   // entry literally named `claude-mythos-preview` could never be matched.
   anthropic('claude-mythos', 'opus', 10, 50, { aliases: ['claude-mythos-preview'] }),
+  // Opus 5.5 and Sonnet 5.5: cache hits are 0.05x input per Anthropic's footnote.
+  // Like every Claude 4.6+ model they bill the full 1M window at the standard rate.
+  anthropic('claude-opus-5-5', 'opus', 4, 20,
+    { cacheRead: 0.2, speed: { fast: { in: 8, out: 40 } } }),
   // Opus 5 / 4.8 / 4.7 / 4.6 / 4.5 are all $5/$25 — a 3x drop from the Opus 4.1
   // era. Fast mode is a genuinely different SKU on Opus 5 and 4.8.
   anthropic('claude-opus-5', 'opus', 5, 25, { speed: { fast: { in: 10, out: 50 } } }),
@@ -106,6 +125,7 @@ const BUNDLED_CATALOG = [
   anthropic('claude-opus-4-1', 'opus', 15, 75),
   anthropic('claude-opus-4', 'opus', 15, 75),
   anthropic('claude-3-opus', 'opus', 15, 75),
+  anthropic('claude-sonnet-5-5', 'sonnet', 2, 10, { cacheRead: 0.1 }),
   // Anthropic made the $2/$10 Sonnet 5 launch rate permanent.
   anthropic('claude-sonnet-5', 'sonnet', 2, 10),
   anthropic('claude-sonnet-4-6', 'sonnet', 3, 15),
@@ -113,6 +133,10 @@ const BUNDLED_CATALOG = [
   anthropic('claude-sonnet-4', 'sonnet', 3, 15),
   anthropic('claude-3-7-sonnet', 'sonnet', 3, 15),
   anthropic('claude-3-5-sonnet', 'sonnet', 3, 15),
+  // Haiku 5.5 is the one tiered Claude model: prompts over 100,000 tokens (counting
+  // cache reads and writes, which inputTotal()/total_in already do) bill at 5x.
+  anthropic('claude-haiku-5-5', 'haiku', 0.1, 0.5,
+    { longContext: { over: 100000, in: 0.5, out: 2.5, cacheRead: 0.05 } }),
   anthropic('claude-haiku-4-5', 'haiku', 1, 5),
   anthropic('claude-3-5-haiku', 'haiku', 0.8, 4),
   anthropic('claude-3-haiku', 'haiku', 0.25, 1.25),
@@ -144,11 +168,38 @@ const BUNDLED_CATALOG = [
   // GPT-6 is catalogued for honest accounting and exact operator pins, but not yet an
   // automatic target. This prevents a newly marketed tier from silently lowering
   // real-world task quality before its behavior is reviewed.
+  // GPT-6.x (2026-12-15): astra=top, sol=top, terra=mid, luna=cheap, matching how the
+  // 5.6 line is tiered. All quarantined pending review, like gpt-6-astra before them.
+  // cacheWrite is OpenAI's 30-minute write; the 12-hour write has no field here.
+  { id: 'gpt-6.3-astra', family: 'openai', tier: 'opus', in: 8, out: 40,
+    cacheRead: 0.4, cacheWrite: 10, routingEligible: false,
+    longContext: { over: 272000, in: 16, out: 60, cacheRead: 0.8 } },
+  { id: 'gpt-6.2-astra', family: 'openai', tier: 'opus', in: 8, out: 40,
+    cacheRead: 0.4, cacheWrite: 10, routingEligible: false,
+    longContext: { over: 272000, in: 16, out: 60, cacheRead: 0.8 } },
+  { id: 'gpt-6.2-sol', family: 'openai', tier: 'opus', in: 2, out: 10,
+    cacheRead: 0.1, cacheWrite: 2.5, routingEligible: false,
+    longContext: { over: 272000, in: 4, out: 15, cacheRead: 0.2 } },
+  { id: 'gpt-6.1-sol', family: 'openai', tier: 'opus', in: 2, out: 10,
+    cacheRead: 0.1, cacheWrite: 2.5, routingEligible: false,
+    longContext: { over: 272000, in: 4, out: 15, cacheRead: 0.2 } },
+  { id: 'gpt-6-sol', family: 'openai', tier: 'opus', in: 2, out: 10,
+    cacheRead: 0.2, cacheWrite: 2.5, routingEligible: false,
+    longContext: { over: 272000, in: 4, out: 15, cacheRead: 0.4 } },
+  { id: 'gpt-6.1-terra', family: 'openai', tier: 'sonnet', in: 1, out: 5,
+    cacheRead: 0.05, cacheWrite: 1.25, routingEligible: false,
+    longContext: { over: 272000, in: 2, out: 7.5, cacheRead: 0.1 } },
+  { id: 'gpt-6-luna', family: 'openai', tier: 'haiku', in: 0.1, out: 0.5,
+    cacheRead: 0.01, cacheWrite: 0.125, routingEligible: false,
+    longContext: { over: 272000, in: 0.2, out: 0.75, cacheRead: 0.02 } },
   { id: 'gpt-6-astra', family: 'openai', tier: 'opus', in: 10, out: 50,
     cacheRead: 1, cacheWrite: 12.5, routingEligible: false,
     longContext: { over: 272000, in: 20, out: 75, cacheRead: 2 } },
-  { id: 'gpt-5.6-sol', family: 'openai', tier: 'opus', in: 4, out: 20, cacheRead: 0.4, cacheWrite: 5,
-    aliases: ['gpt-5.6'], longContext: { over: 272000, in: 8, out: 30, cacheRead: 0.8 } },
+  // Restored 2026-12-15 to OpenAI's published sheet (read twice that day). The row had
+  // been $4/$20/$0.40/$5 since db7be20 with no cited source; $5/$30/$0.50/$6.25 is what
+  // it carried from 207af25 on and what the page still shows, with no change notice.
+  { id: 'gpt-5.6-sol', family: 'openai', tier: 'opus', in: 5, out: 30, cacheRead: 0.5, cacheWrite: 6.25,
+    aliases: ['gpt-5.6'], longContext: { over: 272000, in: 10, out: 45, cacheRead: 1 } },
   { id: 'gpt-5.6-terra', family: 'openai', tier: 'sonnet', in: 2, out: 12, cacheRead: 0.2, cacheWrite: 2.5,
     longContext: { over: 272000, in: 4, out: 18, cacheRead: 0.4 } },
   { id: 'gpt-5.6-luna', family: 'openai', tier: 'haiku', in: 0.2, out: 1.2, cacheRead: 0.02, cacheWrite: 0.25,
@@ -187,6 +238,16 @@ const BUNDLED_CATALOG = [
   // Gemini Pro tiers price by prompt size; cached-content storage is billed per
   // hour and is NOT attributable to a single call, so it is deliberately omitted.
   // 3.8/3.7 are likewise priceable-but-quarantined; 3.6 remains the reviewed default.
+  // Gemini 4 (2026-12-15): tier follows Google's own positioning — Carbon "our most
+  // capable reasoning model", Neon "frontier-level intelligence with fast end-to-end
+  // task completion", Hydrogen "speed and efficiency for everyday coding". Quarantined.
+  // gemini-4-argon is deprecated; Google routes its API calls to Carbon at Carbon rates.
+  { id: 'gemini-4-carbon', family: 'google', tier: 'opus', in: 4, out: 20, cacheRead: 0.2,
+    aliases: ['gemini-4-argon'], routingEligible: false },
+  { id: 'gemini-4-neon', family: 'google', tier: 'sonnet', in: 3, out: 15, cacheRead: 0.15,
+    routingEligible: false },
+  { id: 'gemini-4-hydrogen', family: 'google', tier: 'haiku', in: 1.5, out: 7.5, cacheRead: 0.075,
+    routingEligible: false },
   { id: 'gemini-3.8-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, cacheRead: 0.15,
     routingEligible: false,
     window: { from: '2026-09-01', until: '2026-12-31', in: 0.75, out: 3.75, cacheRead: 0.075 } },
@@ -206,6 +267,9 @@ const BUNDLED_CATALOG = [
   // ---- xAI ------------------------------------------------------------------
   // Every current Grok model doubles its rate above a 200k-token prompt.
   // Grok 4.6 remains quarantined while the reviewed 4.5 target stays active.
+  { id: 'grok-4.7', family: 'xai', tier: 'opus', in: 2, out: 6, cacheRead: 0.5,
+    routingEligible: false,
+    longContext: { over: 200000, in: 4, out: 12, cacheRead: 1 } },
   { id: 'grok-4.6', family: 'xai', tier: 'opus', in: 2, out: 6, cacheRead: 0.5,
     routingEligible: false,
     longContext: { over: 200000, in: 4, out: 12, cacheRead: 1 } },
@@ -225,6 +289,10 @@ const BUNDLED_CATALOG = [
   // ---- Mistral (hosted la Plateforme rates) ---------------------------------
   { id: 'mistral-medium-3.5', family: 'mistral', tier: 'sonnet', in: 1.5, out: 7.5 },
   { id: 'mistral-small-4', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.6 },
+  // Large 4 is GA and is Mistral's named replacement for the deprecated Large 3.
+  // The floating `mistral-large` API alias is deliberately not mapped: it will move.
+  { id: 'mistral-large-4', family: 'mistral', tier: 'opus', in: 0.7, out: 2.1, cacheRead: 0.07,
+    aliases: ['mistral-large-4-0'], routingEligible: false },
   { id: 'mistral-large-3', family: 'mistral', tier: 'opus', in: 0.5, out: 1.5 },
   { id: 'magistral-medium', family: 'mistral', tier: 'sonnet', in: 2, out: 5 },
   { id: 'magistral-small', family: 'mistral', tier: 'haiku', in: 0.5, out: 1.5 },
@@ -420,7 +488,7 @@ function normalizeId(modelId) {
   let m = String(modelId || '').toLowerCase().trim();
   if (!m) return '';
   m = m.replace(/^[a-z0-9_-]+\//, '');            // openrouter/vendor prefix
-  m = m.replace(/^(?:[a-z]{2}\.)?anthropic\./, ''); // bedrock / cross-region
+  m = m.replace(/^(?:[a-z]{2}\.|global\.)?anthropic\./, ''); // bedrock / cross-region / global
   m = m.replace(/@\d{8}$/, '');                     // vertex @20251101
   m = m.replace(/-\d{8}$/, '');                     // dated snapshot
   m = m.replace(/-(?:latest|preview|exp)$/, '');
