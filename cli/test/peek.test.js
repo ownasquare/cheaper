@@ -147,7 +147,12 @@ test('ceiling: never routes above the model actually used', () => {
   // A hard (opus-worthy) prompt already ran on haiku -> no downgrade, no "savings".
   const e = estimateCall('claude-haiku-4-5', 1000, 500, 'opus');
   assert.equal(e.downgraded, false);
-  assert.equal(e.saved, 0);
+  assert.equal(e.routedTier, 'haiku', 'capped at the caller\'s own tier, never above it');
+  // Since 2026-12-15 the haiku target is claude-haiku-5-5, cheaper in the SAME tier, so
+  // the cap books a same-tier substitution rather than $0: 1000*(1-0.1)/1e6 +
+  // 500*(5-0.5)/1e6 = $0.00315. The tier did not move; only the model did.
+  assert.equal(e.substituted, true);
+  assert.ok(Math.abs(e.saved - 0.00315) < 1e-12, 'saved=' + e.saved);
 });
 
 test('savings appear only when content tier is cheaper than the used model', () => {
@@ -155,8 +160,9 @@ test('savings appear only when content tier is cheaper than the used model', () 
   const e = estimateCall('claude-opus-4', 1_000_000, 1_000_000, 'haiku');
   assert.equal(e.downgraded, true);
   assert.ok(e.saved > 0);
-  // Opus in+out = 15 + 75 = $90 ; Haiku = 1 + 5 = $6 ; saved ~ $84.
-  assert.ok(Math.abs(e.saved - 84) < 0.001, 'saved=' + e.saved);
+  // Opus 4 in+out = 15 + 75 = $90 ; Haiku 5.5 on a 1M-token prompt bills its >100k tier,
+  // 0.5 + 2.5 = $3 ; saved $87.
+  assert.ok(Math.abs(e.saved - 87) < 0.001, 'saved=' + e.saved);
 });
 
 test('effectiveTier caps content tier to the used model', () => {
@@ -211,7 +217,9 @@ test('end-to-end scan over a synthetic fixture home', () => {
     //
     // Pinned exactly rather than as a band: both legs are catalog arithmetic, and a band
     // is what let a whole missing row hide inside "about 84".
-    assert.ok(Math.abs(h.dollarsSaved - 144) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
+    // 2026-12-15 targets: trivial row $90 -> haiku-5-5 $3 = $87; security row same-tier
+    // opus-4 $90 -> opus-5-5 $24 = $66. $87 + $66 = $153.
+    assert.ok(Math.abs(h.dollarsSaved - 153) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
     assert.ok(rep.totals.dollarsSaved > 0);
   } finally {
     if (saved === undefined) delete process.env.CHEAPER_PEEK_HOME;
@@ -271,11 +279,11 @@ test('breakdown excludes the un-routed main loop — only routed-cheaper tiers a
 
 test('cache-aware pricing: reads 0.1x, 5m writes 1.25x, 1h writes 2x of the real input rate', () => {
   const { costOfDetailed, costOf, costOfModel } = require('../src/peek/pricing');
-  // The anthropic/opus bucket prices as Opus 5 ($5/$25) — the current Opus — not as
-  // the retired Opus 4 ($15/$75). Pricing today's Opus traffic at Opus 4 rates was a
-  // flat 3x overstatement of every Claude Code session's cost.
-  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheRead: 1e6 }) - 0.5) < 1e-9);
-  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheCreate5m: 1e6 }) - 6.25) < 1e-9);
+  // The anthropic/opus bucket prices as the current Opus route target (Opus 5.5 since
+  // 2026-12-15: $4 in, cache read 0.05x = $0.20, 5m write 1.25x = $5), never as the
+  // retired Opus 4 ($15/$75), which was a flat 3x overstatement of every session.
+  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheRead: 1e6 }) - 0.2) < 1e-9);
+  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheCreate5m: 1e6 }) - 5) < 1e-9);
   // A 1-hour cache write bills at 2x input, not 1.25x. Claude Code writes 1h entries,
   // so collapsing the TTLs understated real sessions by 37.5% of their write volume.
   assert.ok(Math.abs(costOfModel('claude-opus-5', { cacheCreate1h: 1e6 }) - 10) < 1e-9);
@@ -475,7 +483,15 @@ test('OpenAI long-context tiers match the published 272k sheet', () => {
   const { CATALOG } = require('../src/peek/models');
   const EXPECTED = {
     'gpt-6-astra':   { over: 272000, in: 20, out: 75, cacheRead: 2 },
-    'gpt-5.6-sol':   { over: 272000, in: 8, out: 30, cacheRead: 0.8 },
+    'gpt-6.3-astra': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-astra': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-sol':   { over: 272000, in: 4, out: 15, cacheRead: 0.2 },
+    'gpt-6.1-sol':   { over: 272000, in: 4, out: 15, cacheRead: 0.2 },
+    'gpt-6-sol':     { over: 272000, in: 4, out: 15, cacheRead: 0.4 },
+    'gpt-6.1-terra': { over: 272000, in: 2, out: 7.5, cacheRead: 0.1 },
+    'gpt-6-luna':    { over: 272000, in: 0.2, out: 0.75, cacheRead: 0.02 },
+    // Restored 2026-12-15 to OpenAI's sheet ($5/$30 short, $10/$45/$1 long).
+    'gpt-5.6-sol':   { over: 272000, in: 10, out: 45, cacheRead: 1 },
     'gpt-5.6-terra': { over: 272000, in: 4, out: 18, cacheRead: 0.4 },
     'gpt-5.6-luna':  { over: 272000, in: 0.4, out: 1.8, cacheRead: 0.04 },
     'gpt-5.5':       { over: 272000, in: 10, out: 45, cacheRead: 1 },
@@ -502,19 +518,19 @@ test('a call over 272k input is billed at the long tier, and one under it is not
   const { costOfModel } = require('../src/peek/pricing');
   // The threshold is on INPUT tokens and the higher rate applies to the WHOLE request,
   // not to the excess — the same rule ratesFor() already applies to Google and xAI.
-  // 100k in / 10k out: short rates. 0.1 * 4 + 0.01 * 20 = 0.4 + 0.2
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 100000, outTok: 10000 }) - 0.6) < 1e-9);
-  // 300k in / 10k out: long rates on the whole thing. 0.3 * 8 + 0.01 * 30 = 2.7
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 300000, outTok: 10000 }) - 2.7) < 1e-9);
+  // 100k in / 10k out: short rates. 0.1 * 5 + 0.01 * 30 = 0.5 + 0.3
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 100000, outTok: 10000 }) - 0.8) < 1e-9);
+  // 300k in / 10k out: long rates on the whole thing. 0.3 * 10 + 0.01 * 45 = 3.45
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 300000, outTok: 10000 }) - 3.45) < 1e-9);
   // Exactly at the threshold is still SHORT — the tier begins above it.
-  assert.equal(costOfModel('gpt-5.6-sol', { inFresh: 272000, outTok: 0 }), 272000 / 1e6 * 4);
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272001, outTok: 0 }) - 272001 / 1e6 * 8) < 1e-9);
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272000, outTok: 0 }) - 272000 / 1e6 * 5) < 1e-12);
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272001, outTok: 0 }) - 272001 / 1e6 * 10) < 1e-9);
   // Cache reads count toward the threshold (it is total input the provider tiers on),
-  // and the long cache-read rate is the published $0.80, not the short $0.40.
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheRead: 300000, outTok: 0 }) - 0.24) < 1e-9);
+  // and the long cache-read rate is the published $1.00, not the short $0.50.
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheRead: 300000, outTok: 0 }) - 0.3) < 1e-9);
   // A cache WRITE at the long tier is derived inside the model's own sheet
-  // (lc.in * cacheWrite/in = 8 * 1.25), which reproduces the published $10.00.
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheCreate5m: 300000, outTok: 0 }) - 3) < 1e-9);
+  // (lc.in * cacheWrite/in = 10 * 1.25), which reproduces the published $12.50.
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheCreate5m: 300000, outTok: 0 }) - 3.75) < 1e-9);
   // A model with no long tier is unaffected at any size.
   assert.equal(costOfModel('o1-pro', { inFresh: 1e6, outTok: 1e6 }), 750);
 });
@@ -1541,8 +1557,8 @@ test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clam
   assert.ok(Math.abs(e.extra - 0.0035) < 1e-9, 'extra=' + e.extra);
   // A genuine saving still reports positively, with extra at zero.
   const good = ec('claude-opus-4', 1e6, 1e6, 'haiku');
-  assert.ok(Math.abs(good.saved - 84) < 1e-9);
-  assert.ok(Math.abs(good.gross - 84) < 1e-9);
+  assert.ok(Math.abs(good.saved - 87) < 1e-9);  // $90 - Haiku 5.5's $3 (>100k tier)
+  assert.ok(Math.abs(good.gross - 87) < 1e-9);
   assert.equal(good.extra, 0);
 });
 

@@ -82,13 +82,13 @@ test('install is atomic, keeps last-good, and refuses a rollback', () => {
   assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, bundled.as_of);
 
   const newer = clone(bundled);
-  newer.as_of = '2026-09-10';
+  newer.as_of = '2026-12-16';
   catalog.installDocument(JSON.stringify(newer), env);
   const backup = path.join(path.dirname(first.path), 'last-good.json');
   assert.strictEqual(JSON.parse(fs.readFileSync(backup)).as_of, bundled.as_of);
 
   assert.throws(() => catalog.installDocument(JSON.stringify(bundled), env), /older than installed/);
-  assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, '2026-09-10');
+  assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, '2026-12-16');
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -114,7 +114,7 @@ test('runtime loader activates a validated newer file and reports malformed file
   const file = env.CHEAPER_CATALOG_FILE;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const newer = clone(bundled);
-  newer.as_of = '2026-09-10';
+  newer.as_of = '2026-12-16';
   newer.models.unshift({
     id: 'future-test-model', family: 'openai', tier: 'sonnet', in: 1, out: 2,
     routingEligible: true,
@@ -124,7 +124,7 @@ test('runtime loader activates a validated newer file and reports malformed file
   const { loadRuntimeCatalog } = require('../src/peek/models');
   const active = loadRuntimeCatalog(env);
   assert.strictEqual(active.source, 'operator-file');
-  assert.strictEqual(active.as_of, '2026-09-10');
+  assert.strictEqual(active.as_of, '2026-12-16');
   assert.strictEqual(active.models[0].id, 'future-test-model');
 
   fs.writeFileSync(file, '{bad json');
@@ -183,29 +183,32 @@ test('every family\'s newest official model id resolves with its reviewed tier',
 
 test('Claude 5.5 rows carry Anthropic\'s published 2026-12-15 rates', () => {
   const { resolveModel, ratesFor } = require('../src/peek/models');
+  // Cache rates are products of float multipliers (0.1 * 1.25), so compare within 1e-12.
+  const near = (actual, expected, label) => expected.forEach((want, i) =>
+    assert.ok(Math.abs(actual[i] - want) < 1e-12, label + '[' + i + ']=' + actual[i] + ' want ' + want));
   const opus = resolveModel('claude-opus-5-5');
-  assert.deepStrictEqual([opus.in, opus.out, opus.cacheRead, opus.cacheWrite, opus.cacheWrite1h],
-    [4, 20, 0.2, 5, 8]);
+  near([opus.in, opus.out, opus.cacheRead, opus.cacheWrite, opus.cacheWrite1h],
+    [4, 20, 0.2, 5, 8], 'opus-5-5');
   assert.deepStrictEqual(opus.speed.fast, { in: 8, out: 40 });
   const sonnet = resolveModel('claude-sonnet-5-5');
-  assert.deepStrictEqual([sonnet.in, sonnet.out, sonnet.cacheRead, sonnet.cacheWrite, sonnet.cacheWrite1h],
-    [2, 10, 0.1, 2.5, 4]);
+  near([sonnet.in, sonnet.out, sonnet.cacheRead, sonnet.cacheWrite, sonnet.cacheWrite1h],
+    [2, 10, 0.1, 2.5, 4], 'sonnet-5-5');
   const haiku = resolveModel('claude-haiku-5-5');
-  assert.deepStrictEqual([haiku.in, haiku.out, haiku.cacheRead, haiku.cacheWrite, haiku.cacheWrite1h],
-    [0.1, 0.5, 0.01, 0.125, 0.2]);
+  near([haiku.in, haiku.out, haiku.cacheRead, haiku.cacheWrite, haiku.cacheWrite1h],
+    [0.1, 0.5, 0.01, 0.125, 0.2], 'haiku-5-5');
   // Over 100k prompt tokens Haiku 5.5 bills every category at 5x.
   const long = ratesFor(haiku, { inputTokens: 100001 });
-  assert.deepStrictEqual([long.in, long.out, long.cacheRead, long.cacheWrite, long.cacheWrite1h],
-    [0.5, 2.5, 0.05, 0.625, 1]);
+  near([long.in, long.out, long.cacheRead, long.cacheWrite, long.cacheWrite1h],
+    [0.5, 2.5, 0.05, 0.625, 1], 'haiku-5-5 long');
   assert.strictEqual(ratesFor(haiku, { inputTokens: 100000 }).in, 0.1);
   const fable = resolveModel('claude-fable-5-2');
-  assert.deepStrictEqual([fable.in, fable.out, fable.cacheRead, fable.cacheWrite, fable.cacheWrite1h],
-    [8, 40, 0.2, 10, 16]);
+  near([fable.in, fable.out, fable.cacheRead, fable.cacheWrite, fable.cacheWrite1h],
+    [8, 40, 0.2, 10, 16], 'fable-5-2');
   assert.strictEqual(fable.routingEligible, false);
   assert.strictEqual(resolveModel('global.anthropic.claude-fable-5-2').id, 'claude-fable-5-2');
   assert.strictEqual(resolveModel('anthropic.claude-opus-5-5').id, 'claude-opus-5-5');
   const sol = resolveModel('gpt-5.6-sol');
-  assert.deepStrictEqual([sol.in, sol.out, sol.cacheRead, sol.cacheWrite], [5, 30, 0.5, 6.25]);
+  near([sol.in, sol.out, sol.cacheRead, sol.cacheWrite], [5, 30, 0.5, 6.25], 'gpt-5.6-sol');
 });
 
 test('Anthropic route targets are the 5.5 generation and OpenAI cheap leaves gpt-5-mini', () => {

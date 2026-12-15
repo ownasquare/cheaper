@@ -447,9 +447,13 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // and xAI entries and updating the active targets moves this measured set to
   // 71 substitutions, 59 dollar-moving pairs, and $2,039.50. Newly catalogued models
   // remain priceable but do not become automatic route targets until quality approval.
-  assert.equal(n, 71, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 59, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2039.50) < 1e-6,
+  // CATALOG REFRESH (2026-12-15): Claude 5.5 targets, GPT-6.x / Gemini 4 / Grok 4.7 /
+  // Mistral Large 4 rows (all quarantined, but still CALLERS whose tier routes), the
+  // OpenAI cheap target moved to gpt-5.6-luna and gpt-5.6-sol restored to $5/$30:
+  // measured 95 substitutions, 83 dollar-moving pairs, $2,115.80.
+  assert.equal(n, 95, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 83, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2115.80) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
@@ -1063,13 +1067,15 @@ test('estimateCall honours min_tier — the claim SHRINKS or is VOIDED, per call
   assert.equal(opusFloored.downgraded, true, 'an opus caller still gets a downgrade');
   assert.ok(opusFloored.saved < opusDefault.saved,
     `floored ${opusFloored.saved} must be below default ${opusDefault.saved}`);
-  assert.ok(Math.abs(opusDefault.saved - 24) < 1e-9, 'saved=' + opusDefault.saved);
+  // Since 2026-12-15: opus-5 $30 -> haiku-5-5 $3 (>100k tier) = $27; floored to
+  // sonnet-5-5 $12 = $18. The sonnet caller: $12 -> $3 = $9, floored to $12 -> $12 = $0.
+  assert.ok(Math.abs(opusDefault.saved - 27) < 1e-9, 'saved=' + opusDefault.saved);
   assert.ok(Math.abs(opusFloored.saved - 18) < 1e-9, 'saved=' + opusFloored.saved);
 
   const sonDefault = estimateCall('claude-sonnet-5', 1e6, 1e6, 'haiku');
   const sonFloored = estimateCall('claude-sonnet-5', 1e6, 1e6, 'haiku', { router: floor });
   assert.equal(sonDefault.downgraded, true);
-  assert.ok(Math.abs(sonDefault.saved - 6) < 1e-9, 'saved=' + sonDefault.saved);
+  assert.ok(Math.abs(sonDefault.saved - 9) < 1e-9, 'saved=' + sonDefault.saved);
   assert.equal(sonFloored.downgraded, false, 'the sonnet caller LOSES the claim entirely');
   assert.equal(sonFloored.routedTier, 'sonnet');
   assert.equal(sonFloored.saved, 0);
@@ -1084,13 +1090,18 @@ test('estimateCall honours allow_upgrade — the spend peek could not express', 
   assert.equal(up.models, null, 'the route map must stay shipped-default here');
   const capped = estimateCall('claude-haiku-4-5', 1e6, 1e6, 'opus');
   assert.equal(capped.routedTier, 'haiku');
-  assert.equal(capped.saved, 0);
+  // Capped at haiku, but since 2026-12-15 the haiku target (claude-haiku-5-5, $3 on this
+  // >100k call) is cheaper than the caller's claude-haiku-4-5 ($6): a same-tier
+  // substitution books $3, and still no extra spend.
+  assert.equal(capped.downgraded, false);
+  assert.ok(Math.abs(capped.saved - 3) < 1e-9, 'saved=' + capped.saved);
   assert.equal(capped.extra, 0);
   const upgraded = estimateCall('claude-haiku-4-5', 1e6, 1e6, 'opus', { router: up });
   assert.equal(upgraded.routedTier, 'opus');
   assert.equal(upgraded.routedModel, ROUTE_TARGET_BY_TIER.anthropic.opus);
   assert.ok(upgraded.saved < 0, 'an upgrade is a SPEND: saved=' + upgraded.saved);
-  assert.ok(Math.abs(upgraded.extra - 24) < 1e-9, 'extra=' + upgraded.extra);
+  // haiku-4-5 $6 -> opus-5-5 $24 = $18 of real extra spend (was $24 against opus-5).
+  assert.ok(Math.abs(upgraded.extra - 18) < 1e-9, 'extra=' + upgraded.extra);
 });
 
 test('a live tier map is used for the family it serves, and NEVER for another', () => {
