@@ -159,3 +159,23 @@ Results and the red-green check are recorded at the end of this file.
 - **Fable 5.1 / Mythos 5.1 quarantine** is unchanged. Releasing them, or Fable 5.2, as targets is a separate reviewed change.
 - **GPT-6.x promotion** is a separate reviewed change, as is OpenAI's 12-hour cache write. The schema has a field for Anthropic's 1-hour write only.
 - **The Gemini pricing fetch was partly truncated on the first pass.** The rows used here (Gemini 4, 3.6, 3.1 Pro, the flash-lite models) were re-read verbatim in offset chunks.
+
+## Results (2026-12-15)
+
+All runs went through `heavy-run` on fmp-2022-1 with explicit test paths. Records are under `/Volumes/Harness-Cache/harness/heavy-run/runs/`.
+
+- **Baseline at `db7be20`** (detached worktree, no change):
+  - JS: 446/446 passed (`20261215T144655-73156`).
+  - Python: 461 passed (`20261215T155536-60211`).
+- **The first branch run had 17 JS failures and 3 Python failures. None of them occurs at the baseline, so this change introduced all of them.**
+  - Each one was a pinned figure or fixture date that the new rows legitimately change. Examples: the opus representative's list price ($30 to $24), same-tier substitution savings, and fixture `as_of` dates that are now older than the bundled catalog.
+  - Each figure was re-derived from catalog arithmetic (`8e7d49d`, `550a325`). No assertion was loosened.
+- **Branch, JS** (catalog, peek, peek_reconciliation, policy_parity tests): 449/449 passed. `sync-prices.js --check` reported "price tables are in sync" and `check-policy-parity` reported "routing policy is in sync" (`20261215T151030-97661`).
+- **Branch, Python at `550a325`** (nine gateway test files: catalog_runtime, router, app, forward_usage, metrics, reporting, store_parity, export_fmt, auth): 468 passed (`20261215T161849-98422`).
+- **Red-green check.** The `claude-sonnet-5-5` row was removed from both `models.js` and `model_prices.json`, as an uncommitted change in the worktree.
+  - Both guards then failed:
+    - JS: `claude-sonnet-5-5 must resolve (newest anthropic model is unpriceable)`.
+    - Python: `FAILED test_every_family_newest_official_id_resolves_with_its_tier`, `claude-sonnet-5-5 (newest anthropic) is unpriceable`.
+    - Record: `20261215T180527-76399`.
+  - After `git checkout --` restored the two files, both rows were back (1 JS / 1 JSON) and the worktree was clean.
+- **Not run:** the full suites (excluded by policy), Cypress, and any live gateway traffic.
