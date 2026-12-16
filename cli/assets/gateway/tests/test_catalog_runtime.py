@@ -57,7 +57,7 @@ def test_runtime_reload_keeps_last_good_on_malformed_update(monkeypatch, tmp_pat
     monkeypatch.setenv("CHEAPER_CATALOG_FILE", str(target))
     monkeypatch.delenv("CHEAPER_CATALOG_DISABLE_RUNTIME", raising=False)
     newer = _clone_bundled()
-    newer["as_of"] = "2026-09-10"
+    newer["as_of"] = "2026-12-16"  # must be newer than the bundled 2026-12-15 floor
     newer["models"].insert(0, {
         "id": "future-test-model", "family": "openai", "tier": "sonnet", "in": 1, "out": 2,
         "routingEligible": True,

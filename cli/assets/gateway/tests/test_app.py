@@ -100,7 +100,11 @@ def test_simple_request_is_downgraded_to_haiku(client_and_capture):
     r = _post(client, "What's 2+2?", model="claude-opus-4-6")
     assert r.status_code == 200
     assert r.headers["x-router-tier"] == "haiku"
-    assert captured["body"]["model"] == "claude-haiku-4-5"  # actually forwarded downgraded
+    # Actually forwarded downgraded, to the catalog's haiku target (claude-haiku-5-5 since
+    # 2026-12-15). The literal is pinned too, so a silent target change still goes red here.
+    import pricing
+    assert captured["body"]["model"] == pricing.representative_for("anthropic", "haiku")
+    assert captured["body"]["model"] == "claude-haiku-5-5"
     assert r.headers["x-router-original-model"] == "claude-opus-4-6"
 
 
