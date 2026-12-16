@@ -339,9 +339,13 @@ test('the dollar figures in SKILL.md are the ones the catalog implies', () => {
     assert.ok(e, 'catalog entry missing: ' + id);
     return { in: e.in, out: e.out };
   };
-  const OPUS = rate('claude-opus-4-6');
-  const SONNET = rate('claude-sonnet-4-5');
-  const HAIKU = rate('claude-haiku-4-5');
+  // Tier -> id comes from the catalog's own `representative` map, not a literal, so a
+  // catalog refresh cannot leave this test (or the table it checks) pinned to a retired id.
+  const REP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'gateway',
+    'app', 'model_prices.json'), 'utf8')).representative.anthropic;
+  const OPUS = rate(REP.top);
+  const SONNET = rate(REP.mid);
+  const HAIKU = rate(REP.cheap);
 
   // The four inputs the document states up front, so the sums below are the
   // reader's own sums and not a second, hidden model.
@@ -405,8 +409,7 @@ test('the dollar figures in SKILL.md are the ones the catalog implies', () => {
 
   // And the rates themselves, so the table in the document can't drift from the
   // catalog it claims to quote.
-  for (const [id, r] of [['claude-haiku-4-5', HAIKU], ['claude-sonnet-4-5', SONNET],
-    ['claude-opus-4-6', OPUS]]) {
+  for (const [id, r] of [[REP.cheap, HAIKU], [REP.mid, SONNET], [REP.top, OPUS]]) {
     must(`| \`${id}\` | ${r.in} | ${r.out} |`, `rate row for ${id}`);
   }
 });
