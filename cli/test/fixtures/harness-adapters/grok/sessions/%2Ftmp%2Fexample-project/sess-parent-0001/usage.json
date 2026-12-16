@@ -1,0 +1,7 @@
+{"sessionId":"sess-parent-0001","updatedAt":"2026-12-15T10:05:00Z","session":{"primaryModelId":"grok-4.7-build","inputTokens":4200,"outputTokens":700,"cachedReadTokens":3000,"cacheCreationTokens":0,"reasoningTokens":100,"totalTokens":4900,"modelCalls":3,"turnCount":2,"modelUsage":{}},
+ "turns":[
+  {"turnNumber":1,"endedAt":"2026-12-15T10:01:00Z","primaryModelId":"grok-4.7-build","inputTokens":1200,"outputTokens":300,"cachedReadTokens":1000,"cacheCreationTokens":0,"reasoningTokens":50,"totalTokens":1500,"modelCalls":1,"turnCount":1,
+   "modelUsage":{"grok-4.7-build":{"inputTokens":1200,"outputTokens":300,"cachedReadTokens":1000,"cacheCreationTokens":0,"reasoningTokens":50,"totalTokens":1500,"modelCalls":1,"costUsdTicks":0}}},
+  {"turnNumber":2,"endedAt":"2026-12-15T10:04:00Z","primaryModelId":"grok-4.7-build","inputTokens":3000,"outputTokens":400,"cachedReadTokens":2000,"cacheCreationTokens":0,"reasoningTokens":50,"totalTokens":3400,"modelCalls":2,"turnCount":1,
+   "modelUsage":{"grok-4.7-build":{"inputTokens":2500,"outputTokens":300,"cachedReadTokens":2000,"cacheCreationTokens":0,"reasoningTokens":50,"totalTokens":2800,"modelCalls":1,"costUsdTicks":0},
+                 "grok-4.7-mini":{"inputTokens":500,"outputTokens":100,"cachedReadTokens":0,"cacheCreationTokens":0,"reasoningTokens":0,"totalTokens":600,"modelCalls":1,"costUsdTicks":0}}}]}
