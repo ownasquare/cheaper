@@ -159,6 +159,8 @@ const NEWEST_BY_FAMILY = {
   google: { 'gemini-4-carbon': 'opus', 'gemini-4-neon': 'sonnet', 'gemini-4-hydrogen': 'haiku' },
   xai: { 'grok-4.7': 'opus' },
   mistral: { 'mistral-large-4': 'opus' },
+  // GitHub Copilot model picker (github/docs models-and-pricing table, 2026-12-15).
+  microsoft: { 'mai-code-2': 'opus', 'mai-code-2-flash': 'haiku' },
 };
 
 test('every family\'s newest official model id resolves with its reviewed tier', () => {
@@ -209,6 +211,33 @@ test('Claude 5.5 rows carry Anthropic\'s published 2026-12-15 rates', () => {
   assert.strictEqual(resolveModel('anthropic.claude-opus-5-5').id, 'claude-opus-5-5');
   const sol = resolveModel('gpt-5.6-sol');
   near([sol.in, sol.out, sol.cacheRead, sol.cacheWrite], [5, 30, 0.5, 6.25], 'gpt-5.6-sol');
+});
+
+test('Copilot MAI and GPT-6 Luna carry GitHub\'s published rates, promo window included', () => {
+  const { resolveModel } = require('../src/peek/models');
+  const { detectFamily } = require('../src/peek/pricing');
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  const rates = (e) => [e.in, e.out, e.cacheRead];
+  const check = (id, at, want, promo) => {
+    const e = resolveModel(id, { at });
+    assert.ok(e, id + ' resolves at ' + at);
+    assert.ok(rates(e).every((v, i) => near(v, want[i])), id + ' @' + at + ': ' + rates(e));
+    assert.strictEqual(Boolean(e.promotional), promo, id + ' promotional @' + at);
+    assert.strictEqual(e.routingEligible, false, id + ' is quarantined');
+  };
+  // "until May 17, 2027" -> promo through 2027-05-16; "Starting May 17, 2027" -> standard.
+  check('mai-code-2', '2026-12-15', [0.5, 2.5, 0.025], true);
+  check('mai-code-2', '2027-05-16', [0.5, 2.5, 0.025], true);
+  check('mai-code-2', '2027-05-17', [1, 5, 0.05], false);
+  check('mai-code-2-flash', '2026-12-15', [0.05, 0.25, 0.005], true);
+  check('mai-code-2-flash', '2027-05-17', [0.1, 0.5, 0.01], false);
+  assert.strictEqual(detectFamily('mai-code-2'), 'microsoft');
+  assert.strictEqual(detectFamily('mai-code-2-flash'), 'microsoft');
+  assert.strictEqual(detectFamily('gemini-4-carbon'), 'google', 'the mai- pattern does not swallow other ids');
+  const luna = resolveModel('gpt-6-luna', { at: '2026-12-15' });
+  assert.deepStrictEqual([luna.in, luna.out, luna.cacheRead, luna.cacheWrite], [0.1, 0.5, 0.01, 0.125]);
+  assert.deepStrictEqual([luna.longContext.over, luna.longContext.in, luna.longContext.out, luna.longContext.cacheRead],
+    [272000, 0.2, 0.75, 0.02]);
 });
 
 test('Anthropic route targets are the 5.5 generation and OpenAI cheap leaves gpt-5-mini', () => {

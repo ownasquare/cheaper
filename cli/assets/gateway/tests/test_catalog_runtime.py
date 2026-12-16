@@ -122,6 +122,7 @@ NEWEST_BY_FAMILY = {
     "google": {"gemini-4-carbon": "opus", "gemini-4-neon": "sonnet", "gemini-4-hydrogen": "haiku"},
     "xai": {"grok-4.7": "opus"},
     "mistral": {"mistral-large-4": "opus"},
+    "microsoft": {"mai-code-2": "opus", "mai-code-2-flash": "haiku"},
 }
 
 
@@ -133,6 +134,20 @@ def test_every_family_newest_official_id_resolves_with_its_tier():
             assert entry["family"] == family
             assert entry["tier"] == tier, model_id
             assert pricing.model_tier(model_id) == tier, model_id
+
+
+def test_copilot_mai_promo_window_and_family():
+    def rates(model_id, at):
+        e = pricing.resolve_model(model_id, at)
+        assert e is not None and e["routingEligible"] is False
+        return [e["in"], e["out"], e["cacheRead"]]
+    assert rates("mai-code-2", "2026-12-15") == [0.5, 2.5, 0.025]
+    assert rates("mai-code-2", "2027-05-16") == [0.5, 2.5, 0.025]
+    assert rates("mai-code-2", "2027-05-17") == [1, 5, 0.05]
+    assert rates("mai-code-2-flash", "2026-12-15") == [0.05, 0.25, 0.005]
+    assert rates("mai-code-2-flash", "2027-05-17") == [0.1, 0.5, 0.01]
+    assert pricing.detect_family("mai-code-2-flash") == "microsoft"
+    assert pricing.detect_family("gemini-4-carbon") == "google"
 
 
 def test_claude_5_5_rates_and_bedrock_global_prefix():

@@ -767,6 +767,8 @@ _FAMILY_PATTERNS: list[tuple[str, re.Pattern]] = [
     # is silent: a family the JS recognises but Python does not reports $0 saved on the
     # gateway path, which is the path that prints no "about" qualifier.
     ("mistral", re.compile(r"(mistral|mixtral|codestral|ministral|magistral|devstral)", re.IGNORECASE)),
+    # Microsoft MAI (mai-code-2, mai-code-2-flash); lock-step with detectFamily in pricing.js.
+    ("microsoft", re.compile(r"\bmai-", re.IGNORECASE)),
 ]
 
 

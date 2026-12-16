@@ -286,6 +286,21 @@ const BUNDLED_CATALOG = [
   { id: 'deepseek-v4-flash', family: 'deepseek', tier: 'haiku', in: 0.14, out: 0.28, cacheRead: 0.0028 },
   { id: 'deepseek-v4-pro', family: 'deepseek', tier: 'opus', in: 0.435, out: 0.87, cacheRead: 0.003625 },
 
+  // ---- Microsoft MAI (GitHub Copilot per-token rates) -----------------------
+  // Source: GitHub's Copilot models-and-pricing table (github/docs
+  // data/tables/copilot/models-and-pricing.yml and its footnotes), read 2026-12-15.
+  // Both models sit at a promotional rate "until May 17, 2027"; "Starting May 17, 2027"
+  // the rates below apply. The window has no published start, and neither id has any
+  // history before its launch, so an open `from` reprices nothing that predates it.
+  // Copilot is the only seller GitHub's page names; no first-party Microsoft API price
+  // was found. Quarantined: priced for reporting, never a route target.
+  { id: 'mai-code-2', family: 'microsoft', tier: 'opus', in: 1, out: 5, cacheRead: 0.05,
+    routingEligible: false,
+    window: { until: '2027-05-16', in: 0.5, out: 2.5, cacheRead: 0.025 } },
+  { id: 'mai-code-2-flash', family: 'microsoft', tier: 'haiku', in: 0.1, out: 0.5, cacheRead: 0.01,
+    routingEligible: false,
+    window: { until: '2027-05-16', in: 0.05, out: 0.25, cacheRead: 0.005 } },
+
   // ---- Mistral (hosted la Plateforme rates) ---------------------------------
   { id: 'mistral-medium-3.5', family: 'mistral', tier: 'sonnet', in: 1.5, out: 7.5 },
   { id: 'mistral-small-4', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.6 },

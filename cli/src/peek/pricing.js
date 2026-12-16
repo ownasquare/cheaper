@@ -210,6 +210,7 @@ function detectFamily(modelId) {
   if (/qwen|qwq/.test(m)) return 'qwen';
   if (/(llama|meta-llama)/.test(m)) return 'meta';
   if (/(mistral|mixtral|codestral|ministral|magistral|devstral)/.test(m)) return 'mistral';
+  if (/\bmai-/.test(m)) return 'microsoft'; // Microsoft MAI (mai-code-2, mai-code-2-flash)
   return null; // unrecognized -> unpriceable
 }
 

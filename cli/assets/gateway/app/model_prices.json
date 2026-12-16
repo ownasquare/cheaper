@@ -1188,6 +1188,36 @@
       "cacheRead": 0.003625
     },
     {
+      "routingEligible": false,
+      "id": "mai-code-2",
+      "family": "microsoft",
+      "tier": "opus",
+      "in": 1,
+      "out": 5,
+      "cacheRead": 0.05,
+      "window": {
+        "until": "2027-05-16",
+        "in": 0.5,
+        "out": 2.5,
+        "cacheRead": 0.025
+      }
+    },
+    {
+      "routingEligible": false,
+      "id": "mai-code-2-flash",
+      "family": "microsoft",
+      "tier": "haiku",
+      "in": 0.1,
+      "out": 0.5,
+      "cacheRead": 0.01,
+      "window": {
+        "until": "2027-05-16",
+        "in": 0.05,
+        "out": 0.25,
+        "cacheRead": 0.005
+      }
+    },
+    {
       "routingEligible": true,
       "id": "mistral-medium-3.5",
       "family": "mistral",
