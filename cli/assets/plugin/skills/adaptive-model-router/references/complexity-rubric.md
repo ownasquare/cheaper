@@ -138,9 +138,9 @@ End-to-end agreement between this rubric's declared tiers and `decide()`:
 
 | Caller model | Agrees with rubric | Routed BELOW rubric tier |
 |---|---|---|
-| `claude-haiku-4-5` | 5/16 (31%) | 11/16 (69%) |
-| `claude-sonnet-4-5` | 9/16 (56%) | 7/16 (44%) |
-| `claude-opus-4-6` | 15/16 (94%) | 1/16 (6%) |
+| Haiku-tier caller | 5/16 (31%) | 11/16 (69%) |
+| Sonnet-tier caller | 9/16 (56%) | 7/16 (44%) |
+| Opus-tier caller | 15/16 (94%) | 1/16 (6%) |
 | **all callers** | **29/48 (60%)** | **19/48 (40%)** |
 
 The content cascade in isolation (`_content_tier`, i.e. before the ceiling) agrees
