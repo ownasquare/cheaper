@@ -108,6 +108,10 @@ Results, run directly with `node --test <file>` (heavy-run could not start: its 
 - Blast radius (importers and siblings of `adapters.js`): `peek` 69/69, `peek_reconciliation` 15/15, `stop_trippin` 17/17, `tagline_install` 3/3, `install` 25/25.
 - Not run: the rest of `cli/test/` and the gateway suites (outside the blast radius).
 
+Re-run after merging origin/dev `c35196e` (which brought in the plugin-model-ids work and a docs file) into the branch, at merged head `03abebc`, again directly with `node --test` (heavy-run exited 75: 18 runs queued ahead for 5 slots): the six files above pass with the same counts, and `plugin_model_ids` 5/5.
+
+`inject_tagline`: 29/30. `injects the rendered savings line, never a runnable command` (`inject_tagline.test.js:78`, assertion `the rendered line is injected`) fails at the merged head **and** at origin/dev `4f08981` without this branch, in a detached baseline worktree: the same test name, line and message, 2 of 2 runs each side. The failure is not introduced by this branch and is left to the owner of the tagline hooks. The test calls the real CLI through the hook under the developer's real HOME, and both sides take 8 to 9 s, which points to the hook's time cap; that cause is inferred, not verified.
+
 ## Commits
 
 See `git log -- docs/peek/2026-12-15-harness-adapter-coverage.md` on `dev`; branch `wt/harness-adapters`.
