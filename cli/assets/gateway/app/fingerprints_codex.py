@@ -92,6 +92,36 @@ RISK_CUE_PATTERN = _claude.RISK_CUE_PATTERN
 SONNET_PATTERNS = list(_claude.SONNET_PATTERNS)
 MULTISTEP_PATTERNS = list(_claude.MULTISTEP_PATTERNS)
 
-# Weak groups that may fire ONLY next to a risk cue and never count as an independent
-# domain toward `min_hard_domains`. Empty until the pattern additions land.
-CUE_ONLY_GROUPS: frozenset = frozenset()
+# --- Codex additions (spec section 5) ------------------------------------------------
+# HARD band. `race condition` and `deadlock` are already in the shared base, so only the
+# three terms the base lacks are added. Each is multiword or a term of art: nobody writes
+# "TOCTOU" or "undefined behavior" in passing. (That is an EXPECTATION about incidental
+# rate, not a measurement -- no OpenAI traffic corpus exists in this repository.)
+STRONG_PATTERNS += [
+    r"\bmemory[- ]safety\b", r"\bundefined behaviou?r\b",
+    r"\btoctou\b", r"\btime[- ]of[- ]check\b",
+]
+
+# WEAK groups for this vendor's traffic (concurrency / security / data / infra). The
+# vendor-neutral perf vocabulary (query plan, index, N+1, cache invalidation, latency,
+# throughput, benchmark) is NOT repeated here: it lives in the shared SONNET_PATTERNS this
+# module copied above, so both vendors get exactly one definition of it.
+#
+# THESE GROUPS ARE CUE-ONLY, A DELIBERATE NARROWING OF THE SPEC'S "cue OR two domains".
+# async / token / secret / schema / migration / index / deploy / container / pipeline are
+# the everyday nouns of coding traffic, which is ALL of Codex traffic. As corroborating
+# domains, "deploy the schema migration" (data + infra) would classify as an auto-escalate
+# request on two words the author used to describe a routine task -- the same
+# 80-96%-incidental failure router.py's header measured for `proof`, `thread` and
+# `security`. So they escalate only when the noun sits within the co-occurrence window of
+# a risk cue ("audit how the auth token is stored"), and they never count toward
+# `min_hard_domains`. The shared groups keep the full two-domain rule.
+WEAK_GROUPS["async"] = [r"\basync(?:hronous(?:ly)?)?\b"]
+WEAK_GROUPS["secrets"] = [r"\btokens?\b", r"\bsecrets?\b", r"\binjection\b"]
+WEAK_GROUPS["data"] = [r"\bschemas?\b", r"\bmigrations?\b", r"\bindex(?:es)?\b"]
+WEAK_GROUPS["infra"] = [r"\bdeploy(?:s|ed|ing|ments?)?\b", r"\bcontainers?\b",
+                        r"\bpipelines?\b"]
+
+# Weak groups that fire ONLY next to a risk cue and never count as an independent domain
+# toward `min_hard_domains`.
+CUE_ONLY_GROUPS: frozenset = frozenset({"async", "secrets", "data", "infra"})

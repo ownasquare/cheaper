@@ -47,7 +47,16 @@ STRONG_PATTERNS = [
     r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
     # security
     r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
-    r"\bsanitiz",
+    # `\bsanitiz` USED TO BE HERE and is now a WEAK security word (see WEAK_GROUPS): "add a
+    # sanitizer flag to the build script" is build tooling, and a stem that matches
+    # sanitize / sanitizer / sanitization is not "unambiguous". The security meaning
+    # survives -- "sanitize" beside a risk cue ("... to prevent injection") or a second
+    # independent domain still escalates (rubric, section 3).
+    # The VERB with a security OBJECT stays unambiguous, and is the only form kept strong:
+    # "sanitize this input before it reaches the query" is a security request whether or
+    # not a risk word appears, while the noun "sanitizer" (ASan/UBSan builds) never matches
+    # `sanitiz(?:e|es|ed|ing)`. test_router.py pins the first, the rubric corpus the second.
+    r"\bsanitiz(?:e|es|ed|ing)\b[^.?!\n]{0,30}\b(?:inputs?|user|untrusted|quer(?:y|ies)|html|sql|data)\b",
     # verification
     r"\bprove that\b", r"\bprovably\b", r"\bformal(?:ly)? (?:correct|verif)",
     # irreversible / high-stakes
@@ -58,12 +67,16 @@ STRONG_PATTERNS = [
 WEAK_GROUPS = {
     "concurrency": [r"\bconcurren(?:t|cy)\b", r"\bthread(?:s|ing|-safe)?\b",
                     r"\block(?:s|ing)?\b", r"\batomic(?:s|ity)?\b"],
-    "security": [r"\bsecurity\b", r"\bcrypto(?:graph)?",
-                 r"\bauth(?:entication|orization)\b"],
+    # `crypto` had no trailing boundary and matched the PREFIX of "cryptocurrency" / "cryptos";
+    # the tail is now closed (crypto, cryptography, cryptographic, cryptographically).
+    "security": [r"\bsecurity\b", r"\bcrypto(?:graphy|graphic|graphically)?\b",
+                 r"\bauth(?:entication|orization)\b", r"\bsanitiz"],
     "verification": [r"\bproof\b", r"\binvariant\b"],
     "legal": [r"\blegal(?:ly)?\b", r"\bcontract\b", r"\bliab(?:le|ility)\b", r"\bregulat"],
     "money": [r"\bfinanc(?:e|ial)\b", r"\btax(?:es|ation)?\b"],
-    "medical": [r"\bmedical\b", r"\bdiagnos"],
+    # `diagnos` was a bare stem that is also the engineering verb ("diagnose why this unit
+    # test is flaky") and "diagnostic"; only the clinical forms remain, with a boundary.
+    "medical": [r"\bmedical\b", r"\bdiagnos(?:is|es|ed)\b"],
     "architecture": [r"\barchitect(?:ure|ing)?\b", r"\bconsensus\b", r"\bsharding\b"],
 }
 
@@ -79,6 +92,16 @@ SONNET_PATTERNS = [
     r"\brefactor\b", r"\bimplement\b", r"\bpaginat", r"\bendpoint\b", r"\bmigrat",
     r"\bsummar(?:ize|y)\b", r"\banalyz", r"\bdebug\b", r"\bwrite tests?\b",
     r"\bunit test", r"\bintegrat(?:e|ion)\b", r"\balgorithm\b", r"\boptimi[sz]e\b",
+    # Query-plan / performance analysis (rubric section 1: "the one genuine cascade
+    # miss"). MODERATE signals like every entry here: one alone still routes haiku, and it
+    # takes `min_moderate_signals` (2) to reach sonnet -- so the rubric's own example
+    # ("why this SQL query is slow and suggest indexes") needs BOTH its halves to match,
+    # which is why the first two entries are shaped around that sentence's two ideas.
+    r"\b(?:query|execution|access) plan\b|\bexplain analyze\b|\bslow (?:sql |database |db )?quer(?:y|ies)\b|\bquer(?:y|ies)\b[^.?!\n]{0,40}\bslow(?:er|ly)?\b",
+    r"\b(?:suggest|recommend|add|create|missing|need)\w*\s+(?:\w+\s+){0,2}ind(?:ex|exes|ices)\b(?!\.\w)|\bind(?:ex|exes|ices) (?:usage|scan|seek)s?\b",
+    r"\bn\s?\+\s?1\b|\bn plus one\b",
+    r"\bcache (?:invalidation|stampede|misses|miss|hit rate)\b|\binvalidat\w* (?:the |a |our )?cach(?:e|es)\b",
+    r"\b(?:latency|throughput|benchmark(?:s|ing|ed)?)\b",
 ]
 
 # Multi-step / dense signals that nudge from haiku up to sonnet.

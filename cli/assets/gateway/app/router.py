@@ -292,7 +292,6 @@ def choose_effort(content_tier: str, requested: str) -> str:
     return eff
 
 
-_CODE_FENCE = re.compile(r"```")
 
 
 @dataclass
@@ -413,13 +412,24 @@ def _hard_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None
 
 
 def _moderate_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None) -> list[str]:
-    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`."""
+    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`.
+
+    `text` IS THE CURRENT HUMAN USER TURN AND NOTHING ELSE (decide() -> routable_text() ->
+    _content_tier() -> here), so the length rule below measures what the USER typed and a
+    long harness system prompt cannot make haiku unreachable (rubric, section 2).
+
+    THERE IS NO CODE-FENCE SIGNAL, ON PURPOSE. A bare ``` used to append "contains code
+    block" here. A fence says the message contains code, not that the task is hard -- "fix
+    this typo" inside a fence is rubric Tier 1 -- and as one of only two signals it bought
+    the mid tier for text that did not need it. Do not re-add it, and do not stand in a
+    replacement for the delimiter: a code signal, if ever wanted, must be tied to a verb
+    ("debug", "why does this crash"), not to the formatting (rubric, "Classify the task,
+    not the formatting").
+    """
     fp = fp or _CLAUDE_FP
     sigs = [f"/{r.pattern}/" for r in fp.moderate if r.search(text)]
     if len(text) >= cfg.long_request_chars:
         sigs.append(f"long/dense request ({len(text)} chars)")
-    if _CODE_FENCE.search(text):
-        sigs.append("contains code block")
     if any(r.search(text) for r in fp.multistep):
         sigs.append("multi-step request")
     return sigs
@@ -881,3 +891,216 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
 
     return Decision(tier=tier, model=model_map[tier], reason=reason,
                     vendor=vendor, rung=rung_for(vendor, tier), effort=effort)
+
+
+# =============================================================================
+# META (Llama / Muse) ROUTE -- ADDITIVE. `decide()` above is not modified.
+#
+# WHY A SEPARATE ENTRY POINT AND NOT A BRANCH INSIDE `decide()`. `decide()` is the one
+# function `cli/scripts/check-policy-parity.js` compares against the CLI's port, and its
+# vendor handling is a GUARD (refuse a cross-vendor substitution), not a dispatch table:
+# there is no claude/codex/grok/gemini branch to extend. Routing Meta traffic inside it
+# would also need `detect_family` to recognise `meta/muse-*` (its meta pattern only knows
+# "llama") and Meta prices in `model_prices.json` -- which `pricing.py` asserts must stay
+# unpriceable -- and both are lock-step changes with the JS side. So Meta gets its own
+# function that REUSES the shared classifier (`_content_tier`, `routable_text`) and
+# applies the same two invariants, with the Meta price sheet in `fingerprints_meta.py`:
+#
+#   * allow_upgrade_above_requested=False is a CEILING. Tier cap first, then a dollar
+#     cap. Price rank and tier rank disagree for Meta (on the 1M/1M basket Ember is
+#     $0.42, Scout $0.40, Maverick $1.25), so an Ember caller with light tool-using
+#     content would PAY MORE on Maverick; that case passes through. The tier cap alone
+#     would have routed it.
+#   * the quality floor: a hard classification is never walked down to a cheap model.
+#
+# NO EFFORT DIAL. Llama has none and Wonder is fixed at "max", so no effort is invented
+# (`MetaRoute.effort`). The provider is chosen per request from an injected health table
+# and lives on `MetaRoute.provider`, NOT on the caller-facing `Decision`: the spec says
+# the provider is invisible to the caller (section 4) and also that it is returned
+# (section 6); the reading kept here is "returned internally, never forwarded to the
+# caller".
+#
+# `meta_fallback_route` IS THE ONLY CROSS-VENDOR PATH, and it is opt-in. The vendor guard
+# above calls silent cross-vendor substitution the worst failure mode, and this does not
+# overturn it: the flag defaults False, a substitution is never silent (it returns a
+# `substitution` record and logs it), and nothing in `app.py` calls it -- the gateway has
+# no Meta upstream or quota signal yet.
+# =============================================================================
+import json as _json  # noqa: E402
+import logging as _logging  # noqa: E402
+import time as _time  # noqa: E402
+
+from fingerprints_meta import (  # noqa: E402
+    MODEL_FINGERPRINTS, ProviderChoice, effort_for as _meta_effort_for,
+    resolve_meta_model, route_target as _meta_route_target, select_provider,
+    unit_cost as _meta_unit_cost,
+)
+
+_META_LOG = _logging.getLogger("cheaper.meta_fallback")
+
+
+@dataclass
+class MetaRoute:
+    """A Meta routing result. `decision` is the caller-facing part and carries no
+    provider; `provider` is internal and is what the forwarder would dial."""
+    decision: Decision
+    provider: Optional[ProviderChoice] = None
+    effort: Optional[str] = None
+    substitution: Optional[dict] = None
+
+    @property
+    def tier(self) -> Optional[str]:
+        return self.decision.tier
+
+    @property
+    def model(self) -> str:
+        return self.decision.model
+
+    @property
+    def reason(self) -> str:
+        return self.decision.reason
+
+
+def _body_has_tools(body: dict) -> bool:
+    return bool(body.get("tools") or body.get("functions"))
+
+
+def _meta_passthrough(body: dict, reason: str) -> MetaRoute:
+    return MetaRoute(Decision(tier=None, model=(body.get("model") or ""), reason=reason))
+
+
+def _meta_core(body: dict, cfg: RouterConfig, triage_tier: Optional[str],
+               req_tier: Optional[str], req_cost: Optional[float],
+               provider_health, now) -> MetaRoute:
+    """Tier -> Meta model under a requested-model ceiling (tier and dollars).
+
+    `req_tier` / `req_cost` are the CALLER'S model's tier and unit cost, however the
+    caller got them (a Meta fingerprint for `decide_meta`, the shared catalog for a
+    fallback from another vendor). None means "no ceiling known".
+    """
+    min_tier = cfg.min_tier if cfg.min_tier in TIERS else TIERS[0]
+    text = routable_text(body)
+    if triage_tier in TIERS:
+        tier, reason = triage_tier, "cheap-model triage verdict"
+        hard = triage_tier == "opus"
+    else:
+        tier, reason, hard = _content_tier(text, cfg)
+    floor = tier if hard else min_tier
+    tools = _body_has_tools(body)
+
+    if req_tier is not None and not cfg.allow_upgrade_above_requested:
+        if _rank(tier) > _rank(req_tier):
+            reason = f"{reason}; capped to requested '{req_tier}' (upgrades disabled)"
+            tier = req_tier
+    if _rank(tier) < _rank(min_tier):
+        tier = min_tier
+        reason = f"{reason}; raised to min_tier '{min_tier}'"
+    if _rank(floor) < _rank(min_tier):
+        floor = min_tier
+
+    model = _meta_route_target(tier, tools)
+    if req_cost is not None and not cfg.allow_upgrade_above_requested:
+        cand_cost = _meta_unit_cost(model)
+        if cand_cost is not None and cand_cost > req_cost:
+            for t in TIERS[_rank(floor):_rank(tier)][::-1]:
+                m = _meta_route_target(t, tools)
+                c = _meta_unit_cost(m)
+                if c is not None and c <= req_cost:
+                    reason = f"{reason}; dollar ceiling: {m} costs <= requested"
+                    tier, model = t, m
+                    break
+            else:
+                return _meta_passthrough(
+                    body, f"{reason}; no Meta route is both cheaper than requested "
+                          f"and at/above the '{floor}' quality floor -- passthrough")
+
+    provider = select_provider(model, provider_health, now)
+    if provider is None:
+        return _meta_passthrough(
+            body, f"{reason}; no usable provider is known for {model} -- passthrough")
+    return MetaRoute(Decision(tier=tier, model=model, reason=reason),
+                     provider=provider, effort=_meta_effort_for(model))
+
+
+def decide_meta(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
+                provider_health=None, now: Optional[float] = None) -> MetaRoute:
+    """Choose a Meta model (and provider) for a request that names a Meta model.
+
+    A request naming another vendor's model is refused, like `decide()`'s vendor guard;
+    `meta_fallback_route` is the explicit, opt-in way across. A model this table cannot
+    place is passed through while upgrades are disabled, because with no tier and no
+    price there is no ceiling to hold -- `decide()` once upgraded `claude-tiny-9` for
+    exactly that reason.
+    """
+    raw = body.get("model")
+    key = resolve_meta_model(raw)
+    if key is None:
+        fam = detect_family(raw) if _PRICING else None
+        if fam and fam != "meta":
+            return _meta_passthrough(
+                body, f"requested model is a '{fam}' model and this is the Meta route "
+                      f"-- cross-vendor substitution refused, passthrough")
+        if not cfg.allow_upgrade_above_requested:
+            return _meta_passthrough(
+                body, "requested model is not a recognised Meta model, so no ceiling "
+                      "can be applied and upgrades are disabled -- passthrough")
+        return _meta_core(body, cfg, triage_tier, None, None, provider_health, now)
+    fp = MODEL_FINGERPRINTS[key]
+    return _meta_core(body, cfg, triage_tier, fp.router_tier, _meta_unit_cost(key),
+                      provider_health, now)
+
+
+def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool = False,
+                        quota_exhausted: bool = False,
+                        triage_tier: Optional[str] = None, provider_health=None,
+                        now: Optional[float] = None, log=None) -> MetaRoute:
+    """Substitute the Meta equivalent for ANOTHER vendor's model on quota exhaustion.
+
+    Opt-in twice over: `meta_fallback` must be True (default False) AND the caller must
+    report `quota_exhausted`. Anything else returns a passthrough `MetaRoute` whose
+    reason says why, so a decline is as visible as a substitution. A substitution is
+    never silent: it sets `.substitution` and is logged for cost reconciliation (through
+    `log(record)` if given, else the `cheaper.meta_fallback` logger).
+
+    The caller's own tier and dollar price are the ceiling, so the overflow can only be
+    equal-or-cheaper, and a hard request is still not walked below its quality floor.
+    The spec's "do not route hard tasks to Meta on first attempt" is the
+    `quota_exhausted` gate: the frontier tiers have to be gone first.
+    """
+    raw = body.get("model")
+    if not meta_fallback:
+        return _meta_passthrough(body, "meta_fallback is off -- passthrough")
+    if not quota_exhausted:
+        return _meta_passthrough(
+            body, "meta_fallback is on but quota is not exhausted -- passthrough")
+    fam = detect_family(raw) if _PRICING else None
+    if resolve_meta_model(raw) is not None or fam == "meta":
+        return _meta_passthrough(
+            body, "requested model is already a Meta model -- nothing to substitute")
+    req_tier = requested_tier(body, cfg)
+    if req_tier is None and not cfg.allow_upgrade_above_requested:
+        return _meta_passthrough(
+            body, "meta_fallback declined: the requested model has no known tier, so no "
+                  "equivalent Meta tier or ceiling can be chosen -- passthrough")
+    route = _meta_core(body, cfg, triage_tier, req_tier, _unit_cost(raw),
+                       provider_health, now)
+    if route.tier is None:
+        route.decision.reason = f"meta_fallback declined: {route.decision.reason}"
+        return route
+    record = {
+        "event": "meta_fallback",
+        "at": _time.time() if now is None else now,
+        "from_model": raw, "from_family": fam or "unknown",
+        "to_model": route.model, "to_provider": route.provider.provider,
+        "tier": route.tier,
+        "from_unit_cost": _unit_cost(raw), "to_unit_cost": _meta_unit_cost(route.model),
+        "reason": route.reason,
+    }
+    route.substitution = record
+    route.decision.reason = (f"{route.reason}; meta_fallback: quota exhausted on "
+                             f"{fam or 'requested vendor'}, substituted {route.model}")
+    if log is not None:
+        log(record)
+    else:
+        _META_LOG.warning("meta_fallback %s", _json.dumps(record, sort_keys=True))
+    return route

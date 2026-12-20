@@ -834,7 +834,10 @@ test('the gate EXITS 0 when the runtimes agree, and rejects an unknown flag', ()
 // `src` is symlinked (Node resolves it through to the real modules); the SCRIPT is a
 // COPY, because Node resolves __dirname through a symlinked main module and would jump
 // straight back to the repo, defeating the whole construction.
-function runGateAgainstMutant(find, replace) {
+// `target` is the app/ module that holds the text being mutated. It was always router.py
+// until the pattern lists moved to fingerprints_claude.py (router.py re-exports them), so a
+// mutation of a pattern has to name the file the pattern now LIVES in.
+function runGateAgainstMutant(find, replace, target = 'router.py') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-parity-mutant-'));
   try {
     const appDir = path.join(root, 'assets', 'gateway', 'app');
@@ -842,12 +845,12 @@ function runGateAgainstMutant(find, replace) {
     fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
     const realApp = path.join(__dirname, '..', 'assets', 'gateway', 'app');
     for (const f of fs.readdirSync(realApp)) {
-      if (f === 'router.py' || !/\.(py|json)$/.test(f)) continue;
+      if (f === target || !/\.(py|json)$/.test(f)) continue;
       fs.symlinkSync(path.join(realApp, f), path.join(appDir, f));
     }
-    const src = fs.readFileSync(path.join(realApp, 'router.py'), 'utf8');
+    const src = fs.readFileSync(path.join(realApp, target), 'utf8');
     assert.ok(src.includes(find), `the mutation target moved — update this test: ${find}`);
-    fs.writeFileSync(path.join(appDir, 'router.py'), src.replace(find, replace));
+    fs.writeFileSync(path.join(appDir, target), src.replace(find, replace));
     fs.symlinkSync(path.join(__dirname, '..', 'src'), path.join(root, 'src'));
     const copy = path.join(root, 'scripts', 'check-policy-parity.js');
     fs.copyFileSync(GATE, copy);
@@ -864,7 +867,8 @@ test('GATE 2 bites on a behavioural divergence — proved by mutation', () => {
   //
   // Retiring one STRONG pattern on the Python side only is the shape of drift this gate
   // exists for — it is exactly what happened to the whole first-match-wins cascade.
-  const r = runGateAgainstMutant('r"\\bdeadlock\\b"', 'r"\\bdeadlokk\\b"');
+  const r = runGateAgainstMutant('r"\\bdeadlock\\b"', 'r"\\bdeadlokk\\b"',
+    'fingerprints_claude.py');
   assert.notEqual(r.status, 0, 'the gate PASSED against a mutated router:\n' + r.stdout);
   assert.match(r.stderr, /GATE 2 — ROUTING DECISION: \d+ of \d+ decisions disagree/);
   assert.match(r.stderr, /policy parity failure/);
