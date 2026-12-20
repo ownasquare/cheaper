@@ -715,7 +715,10 @@ def test_the_sonnet_band_needs_corroboration_too():
     "is this token comparison vulnerable to a timing attack and an XSS payload",
     "this is a production outage, the writes are irreversible",
     "check this CSRF token flow",
-    "we need to sanitize this input before it reaches the query",
+    # `sanitiz` is a WEAK security word now (rubric section 3: "add a sanitizer flag to the
+    # build script" is not a security request), so the canonical shape carries its risk
+    # cue. The bare form is pinned NOT-hard in test_router_rubric_parity.py.
+    "we need to sanitize this input to prevent injection reaching the query",
     "audit this authentication flow for a security vulnerability",
     "explain the memory-ordering guarantees of this atomic counter",
     "review the crypto key rotation and make sure nothing leaks",

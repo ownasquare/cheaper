@@ -116,7 +116,8 @@ const STRONG_PATTERNS = [
   /\baba problem\b/i, /\block[- ]free\b/i, /\bmemory[- ]order/i,
   // security
   /\bsql injection\b/i, /\bxss\b/i, /\bcsrf\b/i, /\bvulnerab/i, /\bexploit\b/i,
-  /\bsanitiz/i,
+  // `\bsanitiz` moved to the WEAK security group, mirroring router.py (rubric section 3):
+  // "add a sanitizer flag to the build script" is build tooling, not a security request.
   // verification
   /\bprove that\b/i, /\bprovably\b/i, /\bformal(?:ly)? (?:correct|verif)/i,
   // irreversible / high-stakes
@@ -130,12 +131,16 @@ const STRONG_PATTERNS = [
 const WEAK_GROUPS = {
   concurrency: [/\bconcurren(?:t|cy)\b/i, /\bthread(?:s|ing|-safe)?\b/i,
                 /\block(?:s|ing)?\b/i, /\batomic(?:s|ity)?\b/i],
-  security: [/\bsecurity\b/i, /\bcrypto(?:graph)?/i,
-             /\bauth(?:entication|orization)\b/i],
+  // `crypto` is closed on the right (cryptocurrency / cryptos no longer fire) and
+  // `sanitiz` was demoted from STRONG -- both mirror router.py.
+  security: [/\bsecurity\b/i, /\bcrypto(?:graphy|graphic|graphically)?\b/i,
+             /\bauth(?:entication|orization)\b/i, /\bsanitiz/i],
   verification: [/\bproof\b/i, /\binvariant\b/i],
   legal: [/\blegal(?:ly)?\b/i, /\bcontract\b/i, /\bliab(?:le|ility)\b/i, /\bregulat/i],
   money: [/\bfinanc(?:e|ial)\b/i, /\btax(?:es|ation)?\b/i],
-  medical: [/\bmedical\b/i, /\bdiagnos/i],
+  // Clinical forms only (diagnosis / diagnoses / diagnosed): the bare stem also meant
+  // "diagnose why this test is flaky" and "diagnostic printout". Mirrors router.py.
+  medical: [/\bmedical\b/i, /\bdiagnos(?:is|es|ed)\b/i],
   architecture: [/\barchitect(?:ure|ing)?\b/i, /\bconsensus\b/i, /\bsharding\b/i],
 };
 for (const g of Object.keys(WEAK_GROUPS)) WEAK_GROUPS[g] = WEAK_GROUPS[g].map(uword);
@@ -152,12 +157,17 @@ const SONNET_PATTERNS = [
   /\brefactor\b/i, /\bimplement\b/i, /\bpaginat/i, /\bendpoint\b/i, /\bmigrat/i,
   /\bsummar(?:ize|y)\b/i, /\banalyz/i, /\bdebug\b/i, /\bwrite tests?\b/i,
   /\bunit test/i, /\bintegrat(?:e|ion)\b/i, /\balgorithm\b/i, /\boptimi[sz]e\b/i,
+  // Query-plan / performance vocabulary, mirroring router.py.
+  /\bexplain the (?:query|execution|access) plan\b/i,
+  /\bindex (?:usage|scan|seek)s?\b/i,
+  /\bcache (?:hit|miss|invalidation)(?:s|es)?\b/i,
+  /\bn(?:\+1| plus one)\b/i,
+  /\b(?:latency|throughput|benchmark)s?\b/i,
 ].map(uword);
 // Multi-step / dense signals that nudge from haiku up to sonnet.
 const MULTISTEP_PATTERNS = [
   /\bstep \d\b/i, /\bfirst,.*then\b/i, /\band then\b/i, /\bafterwards?\b/i,
 ].map(uword);
-const CODE_FENCE = /```/;
 const LONG_REQUEST_CHARS = 4000;
 
 // Tuning knobs, mirroring RouterConfig's (router.py). Exported so a caller can drive
@@ -282,7 +292,6 @@ function moderateSignals(text, cfg) {
   if (text.length >= cfg.longRequestChars) {
     sigs.push(`long/dense request (${text.length} chars)`);
   }
-  if (CODE_FENCE.test(text)) sigs.push('contains code block');
   if (MULTISTEP_PATTERNS.some((r) => r.test(text))) sigs.push('multi-step request');
   return sigs;
 }

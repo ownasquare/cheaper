@@ -169,7 +169,12 @@ _STRONG_PATTERNS = [
     r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
     # security
     r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
-    r"\bsanitiz",
+    # `\bsanitiz` USED TO BE HERE and is now a WEAK security word (see `_WEAK_GROUPS`).
+    # "Add a sanitizer flag to the build script" is a build-tooling sentence, and a
+    # stem that matches sanitize/sanitizer/sanitization is not "unambiguous" -- the
+    # rubric (references/complexity-rubric.md, section 3) lists it as an upward misroute.
+    # The security meaning survives: "sanitize" next to a risk cue ("...to prevent
+    # injection") or beside a second independent domain still escalates.
     # verification
     r"\bprove that\b", r"\bprovably\b", r"\bformal(?:ly)? (?:correct|verif)",
     # irreversible / high-stakes
@@ -180,12 +185,25 @@ _STRONG_PATTERNS = [
 _WEAK_GROUPS = {
     "concurrency": [r"\bconcurren(?:t|cy)\b", r"\bthread(?:s|ing|-safe)?\b",
                     r"\block(?:s|ing)?\b", r"\batomic(?:s|ity)?\b"],
-    "security": [r"\bsecurity\b", r"\bcrypto(?:graph)?",
-                 r"\bauth(?:entication|orization)\b"],
+    # `crypto` WAS `\bcrypto(?:graph)?` with no trailing boundary, so it matched the
+    # PREFIX of "cryptocurrency", "cryptos", "cryptographer" ... -- a ticker-symbol
+    # question collected a security domain. The tail is now closed: only crypto,
+    # cryptography, cryptographic and cryptographically fire. (A weak word, so it still
+    # needs a risk cue or a second domain on top of that.)
+    # `sanitiz` was demoted from STRONG: same weak-word rule, stem kept on purpose.
+    "security": [r"\bsecurity\b", r"\bcrypto(?:graphy|graphic|graphically)?\b",
+                 r"\bauth(?:entication|orization)\b", r"\bsanitiz"],
     "verification": [r"\bproof\b", r"\binvariant\b"],
     "legal": [r"\blegal(?:ly)?\b", r"\bcontract\b", r"\bliab(?:le|ility)\b", r"\bregulat"],
     "money": [r"\bfinanc(?:e|ial)\b", r"\btax(?:es|ation)?\b"],
-    "medical": [r"\bmedical\b", r"\bdiagnos"],
+    # `diagnos` WAS a bare stem, which is also the engineering verb ("diagnose why this
+    # unit test is flaky") and the adjective ("diagnostic printout"); 86.8% incidental
+    # (see the measured rates above). Only the clinical noun/participle forms remain, and
+    # with a trailing boundary: diagnosis, diagnoses, diagnosed.
+    # `contract` and `lock` are already closed on BOTH sides (`\bcontract\b` cannot fire
+    # inside "contractor"; `\block(?:s|ing)?\b` cannot fire inside "clock", "block" or
+    # "unlock"); that is pinned by test_router_rubric_parity.py rather than re-spelled.
+    "medical": [r"\bmedical\b", r"\bdiagnos(?:is|es|ed)\b"],
     "architecture": [r"\barchitect(?:ure|ing)?\b", r"\bconsensus\b", r"\bsharding\b"],
 }
 
@@ -201,6 +219,14 @@ _SONNET_PATTERNS = [
     r"\brefactor\b", r"\bimplement\b", r"\bpaginat", r"\bendpoint\b", r"\bmigrat",
     r"\bsummar(?:ize|y)\b", r"\banalyz", r"\bdebug\b", r"\bwrite tests?\b",
     r"\bunit test", r"\bintegrat(?:e|ion)\b", r"\balgorithm\b", r"\boptimi[sz]e\b",
+    # Query-plan / performance vocabulary (rubric section 1: "the one genuine cascade
+    # miss"). Like every other entry these are MODERATE signals, so one of them alone
+    # still routes haiku; it takes `min_moderate_signals` (2) to reach sonnet.
+    r"\bexplain the (?:query|execution|access) plan\b",
+    r"\bindex (?:usage|scan|seek)s?\b",
+    r"\bcache (?:hit|miss|invalidation)(?:s|es)?\b",
+    r"\bn(?:\+1| plus one)\b",
+    r"\b(?:latency|throughput|benchmark)s?\b",
 ]
 
 # Multi-step / dense signals that nudge from haiku up to sonnet.
@@ -213,8 +239,6 @@ _WEAK_RES = {g: [re.compile(p, re.I) for p in ps] for g, ps in _WEAK_GROUPS.item
 _RISK_CUE_RE = re.compile(_RISK_CUE_PATTERN, re.I)
 _SONNET_RES = [re.compile(p, re.I) for p in _SONNET_PATTERNS]
 _MULTISTEP_RES = [re.compile(p, re.I) for p in _MULTISTEP_PATTERNS]
-
-_CODE_FENCE = re.compile(r"```")
 
 
 @dataclass
@@ -321,12 +345,28 @@ def _hard_signals(text: str, cfg: RouterConfig) -> list[str]:
 
 
 def _moderate_signals(text: str, cfg: RouterConfig) -> list[str]:
-    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`."""
+    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`.
+
+    `text` IS THE CURRENT HUMAN USER TURN AND NOTHING ELSE. Its only caller chain is
+    `decide()` -> `routable_text(body)` -> `_content_tier()` -> here, and `routable_text`
+    drops the system prompt, every earlier turn, the assistant's own prose and every
+    tool_result. That is what makes the length check below a statement about what the
+    USER typed. Feeding it `extract_text(body)` or the raw message list instead would
+    make a 4,000-char harness system prompt the floor for every request that client
+    sends, i.e. make haiku unreachable (rubric, section 2). Pinned by
+    test_router_rubric_parity.py::test_the_length_rule_measures_the_user_turn_only.
+
+    THERE IS NO CODE-FENCE SIGNAL, ON PURPOSE. A bare "```" used to append "contains code
+    block" here. A fence says the message contains code, not that the task is hard --
+    "fix this typo" inside a fence is rubric Tier 1 -- and fences turn up in trivial
+    requests constantly, so as one of only two signals it bought the mid tier for text
+    that did not need it. Do not re-add it, and do not replace it with a stand-in: if a
+    code signal is ever wanted it must be tied to a verb ("debug", "why does this crash"),
+    not to the delimiter.
+    """
     sigs = [f"/{r.pattern}/" for r in _SONNET_RES if r.search(text)]
     if len(text) >= cfg.long_request_chars:
         sigs.append(f"long/dense request ({len(text)} chars)")
-    if _CODE_FENCE.search(text):
-        sigs.append("contains code block")
     if any(r.search(text) for r in _MULTISTEP_RES):
         sigs.append("multi-step request")
     return sigs
@@ -683,6 +723,10 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
             reason=f"requested model is a '{req_family}' model and this route map serves "
                    f"'{served_family}' -- cross-vendor substitution refused, passthrough")
 
+    # USER TURN ONLY -- never `extract_text(body)`, never the full message list. Every
+    # length / signal rule downstream (`_moderate_signals`' long-request check included)
+    # inherits this scope from here; see `routable_text` for why the system prompt and
+    # the assistant/tool turns are excluded.
     text = routable_text(body)
     if triage_tier in TIERS:
         tier, reason = triage_tier, "cheap-model triage verdict"
@@ -696,6 +740,15 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
     # The tier below which this request must not be served, no matter what the money
     # says. Only an auto-escalate classification raises it above min_tier: for
     # everything else a downgrade is the entire point of the product.
+    #
+    # THE FLOOR IS A VETO, NEVER A SPEND. A hard classification means "do not cut this
+    # request below what the caller named"; it does NOT mean "bill the caller for more
+    # than they named". The requested-model cap below therefore lowers `tier` (the
+    # caller's consent), the walk-down below can never go under `floor`, and when the cap
+    # leaves `tier` under `floor` the only outcomes are the caller's own tier or a
+    # passthrough. Exhaustively checked over every catalog id x min_tier x hard text x
+    # allow_upgrade: 0 downgrades below the requested tier, 0 upgrades above it with
+    # upgrades off. Pinned by test_router_rubric_parity.py::test_the_hard_floor_*.
     floor = tier if hard else min_tier
 
     # Apply the requested-model ceiling unless upgrades are explicitly allowed.

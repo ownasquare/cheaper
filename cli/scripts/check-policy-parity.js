@@ -202,6 +202,22 @@ const HAND_WRITTEN = [
   'ロック security review',
   'contract 🔒 audit',
   'thread audit',                                 // non-breaking space
+  // --- rubric-parity tightening (router rubric parity PR) ------------------------------
+  // The words whose boundaries were closed, the weak word demoted from STRONG, the five
+  // query-plan/performance sonnet patterns and the deleted code-fence signal. Each is a
+  // question both runtimes must answer identically.
+  'what does this cryptocurrency ticker symbol stand for?',
+  'review the cryptographic key rotation',
+  'cryptographically secure',
+  'add a sanitizer flag to the build script',          // sanitiz is WEAK now: alone -> haiku
+  'sanitize the input to prevent injection',            // ...and escalates next to a risk cue
+  'diagnose why this unit test is flaky',                // bare stem no longer medical
+  'the diagnosis must be logged',                        // clinical form still is
+  'the clock on the block, the contractor, unlock it',
+  'explain the query plan and the cache misses',         // two query-plan signals -> sonnet
+  'n plus one and index scans',
+  'latency',                                             // exactly ONE signal -> haiku
+  'refactor this\n```\ncode\n```',                        // a fence is no longer a signal
 ];
 
 // Best-effort probe string for one regex source. It does not have to match — an
