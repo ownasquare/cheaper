@@ -238,12 +238,55 @@ def test_flash_price_doubling_is_a_dated_event_and_the_rate_flips_on_it():
     assert G.upcoming_price_events("2027-01-01") == []
 
 
+def test_the_module_stores_no_price_table_and_every_event_is_a_real_catalog_change():
+    # Prices live in the catalog (models.js -> model_prices.json), as in fingerprints_grok.
+    assert all("schedule" not in spec and "in" not in spec for spec in G.MODELS.values())
+    # Each dated PRICE_EVENT must correspond to an actual change in what the catalog quotes.
+    day_before = {"flash-price-doubling": "2026-12-31", "carbon-api-price-doubling": "2026-11-30",
+                  "flash-intro-window-opens": "2026-08-31"}
+    checked = 0
+    for ev in G.PRICE_EVENTS:
+        if ev["id"] not in day_before:
+            continue  # the Antigravity 3x weight is not a catalog price; tested separately
+        before = G.effective_rates(ev["model"], "api", day_before[ev["id"]])
+        after = G.effective_rates(ev["model"], "api", ev["effective"])
+        assert before and after and before["in"] != after["in"], ev
+        checked += 1
+    assert checked == 3
+
+
 @pytest.mark.parametrize("day", ["2026-08-31", "2026-09-01", "2026-12-31", "2027-01-01"])
-def test_flash_schedule_agrees_with_the_catalog(day):
-    # The only cross-source check: this module's table against model_prices.json.
-    ours = G.cost_of(G.FLASH, 1e6, 1e6, "api", day)
+def test_flash_rate_is_whatever_the_catalog_says_that_day(day):
     theirs = pricing.cost_of_model(G.FLASH, 1e6, 1e6, at=day)
-    assert theirs is not None and ours == pytest.approx(theirs)
+    assert theirs is not None and G.cost_of(G.FLASH, 1e6, 1e6, "api", day) == pytest.approx(theirs)
+    assert theirs == pytest.approx({"2026-08-31": 9.0, "2026-09-01": 4.5,
+                                    "2026-12-31": 4.5, "2027-01-01": 9.0}[day])
+
+
+def test_catalog_carries_the_four_new_ids_quarantined_and_leaves_route_targets_alone():
+    for mid, tier in ((G.CARBON, "opus"), (G.NEON, "opus"),
+                      (G.HELIUM, "sonnet"), (G.HYDROGEN, "sonnet")):
+        assert pricing.model_tier(mid) == tier and pricing.detect_family(mid) == "google"
+        assert pricing.cost_of_model(mid, 1e6, 1e6, at=AT) is not None
+    # routingEligible: false means the cascade can never pick one as a route target.
+    assert [pricing.representative_for("google", t) for t in ("haiku", "sonnet", "opus")] \
+        == ["gemini-2.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-pro"]
+    # the catalog resolves the retired Argon id to Carbon's price
+    assert pricing.cost_of_model("gemini-4-argon", 1e6, 0, at=AT) == pytest.approx(4.0)
+
+
+def test_decision_tier_is_the_catalog_tier_not_a_private_band():
+    hard = "Find the race condition in this worker and prove that the fix is correct."
+    d = decide_gemini(body(hard, G.NEON), CFG, ctx())
+    assert d.model == G.NEON and d.tier == pricing.model_tier(G.NEON) == "opus"
+    flash = decide_gemini(body("What is the default timeout?", G.NEON), CFG,
+                          ctx(flash_solver=True, at="2026-12-31"))
+    assert flash.model == G.FLASH and flash.tier == pricing.model_tier(G.FLASH) == "sonnet"
+
+
+def test_an_unweighted_model_on_antigravity_is_not_assumed_to_be_1x():
+    assert G.effective_rates("gemini-2.5-pro", "api", AT) is not None
+    assert G.effective_rates("gemini-2.5-pro", "antigravity", AT) is None
 
 
 # --- failure modes (spec section 7) ---------------------------------------------------

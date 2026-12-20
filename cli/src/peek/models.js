@@ -200,6 +200,24 @@ const BUNDLED_CATALOG = [
     longContext: { over: 200000, in: 4, out: 18, cacheRead: 0.4 } },
   { id: 'gemini-2.5-pro', family: 'google', tier: 'opus', in: 1.25, out: 10, cacheRead: 0.125,
     longContext: { over: 200000, in: 2.5, out: 15, cacheRead: 0.25 } },
+  // ---- Gemini 4 / Helium (Antigravity lineup) -----------------------------------------
+  // Rates and tiers are from the owner's "Cheaper Router v2 -- Gemini / Antigravity" spec,
+  // 2026-12-20. NOT read from Google's documentation (they post-date the author's training
+  // data), so treat every figure here as the owner's word. The spec gives NO prompt-cache
+  // rates, so none are catalogued: a cached read is priced as ordinary input until one is.
+  // QUARANTINED (routingEligible: false): the tier cascade must never route a caller TO
+  // these; they are catalogued so a request that NAMES one is priced and tier-capped, and
+  // so fingerprints_gemini.py reads its prices here instead of keeping a second table.
+  // Carbon's window is its pre-2026-12-01 price (API doubled $2/$10 -> $4/$20 that day).
+  // `gemini-4-argon` was retired 2026-11-30 and is served by Carbon, hence the alias.
+  // The Antigravity 3x quota weight on Carbon is NOT a price and lives in the fingerprint.
+  { id: 'gemini-4-carbon', family: 'google', tier: 'opus', in: 4, out: 20,
+    routingEligible: false, aliases: ['gemini-4-argon'],
+    window: { until: '2026-11-30', in: 2, out: 10 } },
+  { id: 'gemini-4-neon', family: 'google', tier: 'opus', in: 3, out: 15, routingEligible: false },
+  { id: 'gemini-helium', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, routingEligible: false },
+  { id: 'gemini-4-hydrogen', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5,
+    routingEligible: false },
   { id: 'gemini-2.5-flash-lite', family: 'google', tier: 'haiku', in: 0.1, out: 0.4, cacheRead: 0.01 },
   { id: 'gemini-2.5-flash', family: 'google', tier: 'sonnet', in: 0.3, out: 2.5, cacheRead: 0.03 },
 

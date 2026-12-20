@@ -5,24 +5,27 @@ the answer (credential path, Antigravity plan, quota-meter reading, date, per-ac
 error history) is an EXPLICIT argument, so the decision is unit-testable and nothing is
 inferred about the caller's account.
 
-WHERE THE FACTS COME FROM. Every number in `MODELS`, `PLAN_MODELS` and `PRICE_*` below was
-supplied by the owner in "Cheaper Router v2 -- Gemini / Antigravity Capability-Matched
-Routing" (2026-12-20). They post-date the author's training data and were NOT independently
-verified against Google's documentation. The ONE fact cross-checked against another source
-in this repo is the Gemini 3.8 Flash price step (0.75/3.75 -> 1.50/7.50 on 2027-01-01),
-which `model_prices.json` also carries; a test pins the two together. Anything the spec
-did not state is listed in `UNSPECIFIED` rather than guessed silently.
+WHERE THE FACTS COME FROM. Every number in `MODELS`, `PLAN_MODELS`, `PRICE_EVENTS` and the
+catalog entries for the four Gemini 4 ids was supplied by the owner in "Cheaper Router v2 --
+Gemini / Antigravity Capability-Matched Routing" (2026-12-20). They post-date the author's
+training data and were NOT independently verified against Google's documentation. The one
+fact with a second source in this repo is the Gemini 3.8 Flash price step (0.75/3.75 ->
+1.50/7.50 on 2027-01-01), which the catalog already carried before this change. Anything the
+spec did not state is listed in `UNSPECIFIED` rather than guessed silently.
 
-THIS IS THE FIRST VENDOR FINGERPRINT MODULE. The spec describes `fingerprints_claude.py`,
-`fingerprints_codex.py` and `fingerprints_grok.py` as siblings; none exists on any ref of
-this repository (checked: `git ls-tree` over every remote branch). Claude routing lives in
-`router.py` as the haiku/sonnet/opus cascade. So this module defines the shape rather than
-following one, and `router.decide_for_vendor` is the only seam into it.
+PRICES AND TIERS ARE NOT STORED HERE. They live in `cli/src/peek/models.js` and reach Python
+through `model_prices.json`, exactly as `fingerprints_grok.py` does: two copies of a price
+table is how this product drifted before. A fingerprint carries only what the catalog cannot
+hold -- effort ceilings, context caps, plan gating and the Antigravity quota weight (a quota
+multiplier, not a price). `GeminiDecision.tier` is therefore the CATALOG tier
+(`pricing.model_tier`), so Flash reads 'sonnet' there even though the spec calls it
+triage-class; this module does not re-tier the catalog.
 
-BAND IS NOT A CATALOG TIER. `GeminiDecision.tier` is a coarse capability band (opus /
-sonnet / haiku) so the object satisfies the `Decision` contract that metrics consumers
-read. It is NOT `pricing.model_tier()`, which catalogues `*-flash` as 'sonnet' by price.
-This module does not re-tier the catalog; the band exists only here.
+HOW THIS DIFFERS FROM `fingerprints_grok.py`. The xai family is already routed end to end by
+`router.decide()` (tier map + vendor guard + dollar ceiling), so the Grok module only ADVISES
+an effort inside that decision. Gemini needs its own decision -- a model-and-effort choice
+per task class, plan gating and credential-aware cost -- which `decide()`'s three-tier
+cascade cannot express. `router.decide_for_vendor` is the seam that reaches it.
 
 EVERY REASON STRING IS A REPORT, NEVER A VERDICT. The task classifier below is a short
 regex list over the latest user turn. The repo's own measurement of the Claude cascade
@@ -41,10 +44,10 @@ from typing import Optional
 import router as _router
 from router import Decision, RouterConfig
 
-try:  # catalog price for Gemini ids this module has no fingerprint for
-    from pricing import cost_of_model as _catalog_cost  # type: ignore
+try:
+    import pricing as _pricing  # type: ignore
 except Exception:  # pragma: no cover - import-order safety
-    _catalog_cost = None
+    _pricing = None
 
 # ---------------------------------------------------------------------------
 # Model ids
@@ -72,42 +75,34 @@ _EFFORT_ALIASES = {
 
 _BEGINNING = "0000-01-01"
 
-# name -> capability. `schedule` is [(effective_from, in_per_M, out_per_M)] ascending;
-# `weight` is the Antigravity quota multiplier schedule [(effective_from, multiplier)].
+# name -> capability. `weight` is the Antigravity quota multiplier schedule
+# [(effective_from, multiplier)], ascending. No prices: see the module docstring.
 MODELS: dict = {
     CARBON: dict(
-        rank=1, band="opus", role="planner",
-        schedule=[(_BEGINNING, 2.0, 10.0), ("2026-12-01", 4.0, 20.0)],
+        rank=1, role="planner",
         weight=[(_BEGINNING, 1.0), ("2026-12-01", 3.0)],
         efforts=("low", "medium", "high"), default_effort="medium",
         ctx_api=1_000_000, ctx_antigravity=None,
     ),
     NEON: dict(
-        rank=2, band="opus", role="default workhorse",
-        schedule=[(_BEGINNING, 3.0, 15.0)], weight=[(_BEGINNING, 1.0)],
+        rank=2, role="default workhorse", weight=[(_BEGINNING, 1.0)],
         efforts=("low", "medium", "high", "xhigh"), default_effort="medium",
         ctx_api=1_000_000, ctx_antigravity=512_000,
     ),
     HELIUM: dict(
-        rank=3, band="sonnet", role="efficiency",
-        schedule=[(_BEGINNING, 1.5, 7.5)], weight=[(_BEGINNING, 1.0)],
+        rank=3, role="efficiency", weight=[(_BEGINNING, 1.0)],
         efforts=("low", "medium", "high", "xhigh"), default_effort="high",
         ctx_api=1_000_000, ctx_antigravity=512_000,
     ),
     HYDROGEN: dict(
-        rank=4, band="sonnet", role="executor",
-        schedule=[(_BEGINNING, 1.5, 7.5)], weight=[(_BEGINNING, 1.0)],
+        rank=4, role="executor", weight=[(_BEGINNING, 1.0)],
         efforts=("low", "medium", "high", "xhigh"), default_effort=None,
         ctx_api=1_000_000, ctx_antigravity=512_000,
     ),
     FLASH: dict(
-        # Mirrors the catalog's own window for this id (model_prices.json): introductory
-        # rate 2026-09-01 .. 2026-12-31, list price outside it. test_router_gemini_parity
-        # pins this schedule to pricing.cost_of_model so the two cannot drift.
-        rank=5, band="haiku", role="triage",
-        schedule=[(_BEGINNING, 1.5, 7.5), ("2026-09-01", 0.75, 3.75),
-                  ("2027-01-01", 1.5, 7.5)],
-        weight=[(_BEGINNING, 1.0)],
+        # Its price (introductory window through 2026-12-31, list price after) is the
+        # catalog's, not this table's.
+        rank=5, role="triage", weight=[(_BEGINNING, 1.0)],
         efforts=("low",), default_effort="low",
         ctx_api=1_000_000, ctx_antigravity=None,
     ),
@@ -142,6 +137,7 @@ UNSPECIFIED = (
     "are Hydrogen-only per spec.",
     "Hydrogen has no stated default thinking level; Carbon's Antigravity context cap and "
     "Flash's are unstated, so no cap is enforced for them.",
+    "The spec gives no prompt-cache rates for the four Gemini 4 ids, so none are catalogued.",
     "carbon_guard_frac (0.85) and xhigh demote_after (2) are tuning defaults chosen here.",
     "Orchestrator unit cost is planner+executor on one basket: a conservative upper bound.",
 )
@@ -290,19 +286,33 @@ def quota_weight(model: str, credential: str, at: Optional[str] = None) -> float
     return float(_scheduled(spec["weight"], at or _today())[1])
 
 
+def _api_rates(model: str, at: str) -> Optional[tuple]:
+    """(in, out) $/1M from the CATALOG on `at`, or None when it cannot price the id.
+    Windows (Carbon's pre-Dec-1 price, Flash's introductory rate) resolve there."""
+    if _pricing is None:
+        return None
+    try:
+        pin = _pricing.cost_of_model(model, in_tok=1e6, at=at)
+        pout = _pricing.cost_of_model(model, out_tok=1e6, at=at)
+    except Exception:
+        return None
+    return None if pin is None or pout is None else (pin, pout)
+
+
 def effective_rates(model: str, credential: str = "api",
                     at: Optional[str] = None) -> Optional[dict]:
     """{'in','out','weight','basis'} in quota-equivalent dollars per 1M tokens, or None
-    when the model has no fingerprint here. Inside Antigravity the API price is
-    multiplied by the quota weight, so Carbon reads $12/$60, not $4/$20."""
-    spec = MODELS.get(model)
-    if not spec:
-        return None
+    when the catalog cannot price the id, or the path is Antigravity and this module holds
+    no quota weight for it (an unknown weight is not assumed to be 1). Inside Antigravity
+    the API price is multiplied by the quota weight: Carbon reads $12/$60, not $4/$20."""
     at = at or _today()
-    _, pin, pout = _scheduled(spec["schedule"], at)
+    api = _api_rates(model, at)
+    if api is None or (credential == "antigravity" and model not in MODELS):
+        return None
     w = quota_weight(model, credential, at)
-    return dict(**{"in": pin * w, "out": pout * w}, weight=w,
-                basis=f"api ${pin}/${pout} x quota weight {w} ({credential}, {at})")
+    return dict(**{"in": api[0] * w, "out": api[1] * w}, weight=w,
+                basis=f"catalog ${api[0]:g}/${api[1]:g} x quota weight {w:g} "
+                      f"({credential}, {at})")
 
 
 def cost_of(model: str, in_tok: float = 0.0, out_tok: float = 0.0,
@@ -311,6 +321,16 @@ def cost_of(model: str, in_tok: float = 0.0, out_tok: float = 0.0,
     if r is None:
         return None
     return (in_tok / 1e6) * r["in"] + (out_tok / 1e6) * r["out"]
+
+
+def tier_of(model: str) -> str:
+    """The CATALOG tier (haiku|sonnet|opus) for the `Decision` contract. The Orchestrator
+    has no catalog entry; it is as capable as its planner, which is opus."""
+    if _pricing is not None and model != ORCHESTRATOR:
+        t = _pricing.model_tier(model)
+        if t:
+            return t
+    return "opus"
 
 
 def upcoming_price_events(at: Optional[str] = None) -> list:
@@ -325,15 +345,7 @@ def _unit_cost(model: str, credential: str, at: str) -> Optional[float]:
     """Cost on the same fixed basket router.py ranks with (never the live request)."""
     if model == ORCHESTRATOR:
         return None  # priced as its two legs by the caller
-    c = cost_of(model, credential=credential, at=at, **_BASKET)
-    if c is not None:
-        return c
-    if credential == "api" and _catalog_cost is not None:
-        try:  # a Gemini id this module has no fingerprint for: use the catalog
-            return _catalog_cost(model, at=at, **_BASKET)
-        except Exception:
-            return None
-    return None  # antigravity weight unknown for an unfingerprinted id: no claim
+    return cost_of(model, credential=credential, at=at, **_BASKET)
 
 
 # ---------------------------------------------------------------------------
@@ -471,7 +483,7 @@ def _passthrough(body: dict, model: str, reason: str, ctx: GeminiContext,
 
 def _served(model, effort, reason, ctx, at, task_class, corrections, steps=()):
     return GeminiDecision(
-        tier=MODELS[model]["band"] if model in MODELS else "opus", model=model,
+        tier=tier_of(model), model=model,
         reason=reason, effort=effort, credential=ctx.credential, task_class=task_class,
         corrections=tuple(corrections), steps=tuple(steps),
         effective_rates=effective_rates(model, ctx.credential, at),
