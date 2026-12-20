@@ -142,6 +142,10 @@ test('family detection; unknown models are unpriceable (no phantom savings)', ()
   assert.equal(detectFamily('gemini-2.5-pro'), 'google');
   assert.equal(detectFamily('grok-3'), 'xai');
   assert.equal(detectFamily('some-unknown-model'), null);
+  // Grok Build's own model (ex-Cursor Composer). Family-less, it switched the gateway's
+  // cross-vendor guard off for any route map that held it; lock-step with pricing.py.
+  assert.equal(detectFamily('composer-2.5'), 'xai');
+  assert.equal(detectFamily('composer'), null, 'a bare word is not a Composer model id');
   // An unrecognized model must NOT be priced/downgraded — that would invent savings.
   const e = estimateCall('totally-made-up-model', 1e6, 1e6, 'haiku');
   assert.equal(e.saved, 0);
