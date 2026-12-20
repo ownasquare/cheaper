@@ -447,9 +447,21 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // and xAI entries and updating the active targets moves this measured set to
   // 71 substitutions, 59 dollar-moving pairs, and $2,039.50. Newly catalogued models
   // remain priceable but do not become automatic route targets until quality approval.
-  assert.equal(n, 71, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 59, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2039.50) < 1e-6,
+  //
+  // 71 / 59 / $2039.50 -> 76 / 60 / $2041.50 ON 2026-12-20, when the four Gemini 4 ids
+  // (carbon, neon, helium, hydrogen) were catalogued as quarantined callers. They are
+  // never route TARGETS, but a request that NAMES one is still a caller, and these are
+  // exactly the new same-tier substitutions, reconciled to the cent (the pre-change
+  // catalog reproduces 71 / 59 / 2039.50 exactly, so the method is sound):
+  //   gemini-4-carbon /opus  -> gemini-3.1-pro   $24 - $22 (its >200k long tier) = +$2.00
+  //   gemini-helium   /sonnet,/opus  -> gemini-3.6-flash   $9 - $9 = $0.00   (2 pairs)
+  //   gemini-4-hydrogen /sonnet,/opus -> gemini-3.6-flash  $9 - $9 = $0.00   (2 pairs)
+  //   gemini-4-neon adds NOTHING: its target (gemini-3.1-pro, $22) is dearer than Neon's
+  //   own $18 basket, so the dollar ceiling stops the route and it is not a substitution.
+  //   +5 substitutions, +1 dollar-moving pair, +$2.00.
+  assert.equal(n, 76, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 60, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2041.50) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 

@@ -15,6 +15,14 @@ is `cheaper@0.4.2`.
   above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
   from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
   to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
+- **Gemini 4 models priced; Gemini routing layer added but not wired.** Carbon, Neon, Helium
+  and Hydrogen are now in the price catalog, so `peek` and the reports price usage of them
+  (they used to be unpriceable) and the savings estimator now counts them. A separate decision
+  layer picks a Gemini model and thinking level per task, prices Carbon inside Antigravity at
+  its 3x quota weight and carries the Gemini 3.8 Flash price doubling on 2027-01-01, but the
+  gateway has no Google-facing route, so no request reaches that layer today. The model
+  figures are the owner's and were not checked against Google's docs. Details, and one open
+  spend question, in `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
 - **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
   and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
   It never overwrites an effort you set, never touches a passthrough, and never raises effort
