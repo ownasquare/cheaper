@@ -1,0 +1,82 @@
+# Cheaper thread alignment board
+
+Created 2026-12-20 on `dev`. One board for every live Cheaper thread across
+`cheaper-app`, `cheaper-desktop` and `cheaper-web`. Each thread updates its own row when it
+starts a step, finishes a step, opens or merges a PR, or stops. A row that has not changed in
+a day is stale and must be re-read before anyone relies on it.
+
+Evidence in this file comes from the session list, `git status`, `git worktree list` and
+`git log` on 2026-12-20. Transcripts were not read, so every "last doing" entry is marked
+`unverified` until its owning thread confirms it.
+
+## Hard rules
+
+1. **Router `decide` path has one owner.** The thread named in the Router row owns every edit
+   to the decide function and its callers. Every other thread submits a proposed patch as a
+   review comment on that thread's PR. No other thread merges a change to the decide path.
+2. **Tagline edits on `dev` land or revert before anything else merges.** `cli/src/peek/tagline.js`
+   and `cli/test/tagline.test.js` are shared across every harness Stop hook. Until the Tagline
+   row is `landed` or `reverted`, no other PR that touches `cli/src/peek/` merges.
+3. **Paid tier billing contract source of truth is `cheaper-web`.** `cheaper-desktop` is the
+   consumer. Desktop must not define or change billing API fields. Pricing changes start in
+   the web repo.
+4. **A half-finished spec is never silent.** A thread that stops mid-spec writes its row to
+   `stalled`, with the last step it finished, the next step, and a resume or kill decision
+   requested from the user.
+5. **Commit each finished file immediately** on `dev`, with explicit paths, then push to
+   `origin/dev` and read it back.
+
+## Thread rows
+
+Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
+
+| Thread (session) | Repo | Scope | Branch / PR | Status | Last doing (source) | Next / decision |
+|---|---|---|---|---|---|---|
+| Codex capability-matched router spec (`local_10d3b300`) | cheaper-app | capability-matched routing spec | PR #3, `wt/router-v2-codex` | pr-open, idle | last activity 2026-12-20 23:52 UTC (session list) | Owner of router decide path unless the Router row below names another. Review on PR #3. |
+| Cheaper Router v2 capability-matched routing spec (`local_13460011`) | cheaper-app | capability-matched routing | PR #5 | active | last activity 23:55 UTC (session list) | Candidate decide-path owner. **Decision needed:** confirm which of the two capability-matched sessions owns `decide`. |
+| Gemini Antigravity capability-matched routing spec (`local_54ffc0a2`) | cheaper-app | duplicate of the capability-matched spec | `wt/` not verified | **stalled** (not running, state unread) | last activity 23:55 UTC (session list) | **Duplicate of the row above.** Decision needed: resume as a patch-only reviewer, or kill. |
+| Model router rubric parity fixes (`local_f47271a6`) | cheaper-app | rubric parity | PR #1 | pr-open, idle | last activity 23:24 UTC (session list) | Review and merge decision by owner. Does not touch decide path unless verified. |
+| Cheaper router v2 DeepSeek routing spec (`local_696a7a89`) | cheaper-app | DeepSeek provider routing | PR #4, `wt/deepseek-routing` | pr-open, active | last activity 23:55 UTC | Patch-only on decide path. |
+| Cheaper Router v2 Kimi routing (`local_b9d9dd75`) | cheaper-app | Kimi provider routing | `wt/kimi-routing` | active | last activity 23:55 UTC | Patch-only on decide path. |
+| Cheaper Router v2 Grok routing spec (`local_296e32f7`) | cheaper-app | Grok provider routing | `wt/grok-wire-verified` (unverified mapping) | active | last activity 23:55 UTC | Patch-only on decide path. |
+| Qwen routing spec for Cheaper Router v2 (`local_ff5ce366`) | cheaper-app | Qwen provider routing | `wt/qwen-routing` (worktree sits under `cheaper/`, not `cheaper-app/`) | active | last activity 23:55 UTC | Patch-only on decide path. Fix worktree location. |
+| Cheaper Router v2 Meta Muse spec (`local_e3bd273c`) | cheaper-app | Meta routing | `wt/meta-router` | active | last activity 23:55 UTC | Patch-only on decide path. Meta routing merged into dev per recent commits. |
+| Cheaper Router v2 Mistral Vibe routing (`local_8d773dab`) | cheaper-app | Mistral routing | `wt/mistral-targets` (worktree at `d2cab0f`, per `git worktree list`) | **stalled** (not running, state working) | last activity 23:54 UTC | **Decision needed:** resume or kill. Dev history has Mistral commits (`3d103ae`, `3266b60`, `06e1343`), so check whether this worktree is still needed. |
+| Cheaper tagline lifetime branding and referral (`local_24d0980b`) | cheaper-app | tagline lifetime line, referral | `wt/tagline-referral` | active | uncommitted edits to `cli/src/peek/tagline.js` and its test on `dev` (verified by `git status`) | **Hard rule 2 applies.** Owner must commit to a branch or revert before any other `cli/src/peek/` merge. |
+| Model savings waterfall visualization (`local_4855546d`) | cheaper-desktop | savings waterfall UI | none verified | active | last activity 23:55 UTC | Consumer of router output only. No billing contract changes. |
+| Cheaper desktop paid tier spec (`local_0d587ff2`) | cheaper-desktop | paid tier spec | none verified | active | last activity 23:55 UTC | **Consumer of billing contract.** Must follow `cheaper-web` as source of truth. |
+| Cheaper paid tier pricing spec (`local_0510c30f`) | cheaper-web | pricing spec | none verified | active | last activity 23:55 UTC | **Source of truth for billing API contract.** Its decisions go in the decision log below. |
+| Cheaper web repo upgrade spec (`local_5cd7366e`) | cheaper-web | web repo upgrade | none verified | active | last activity 23:55 UTC | Coordinate with the pricing spec above on any shared billing fields. |
+| Disk space exhaustion from stale worktrees (`local_9964fb05`) | scratch workspace | worktree cleanup | n/a | idle | last activity 2026-12-15 (session list) | Idle since 12-15. Its findings belong to the worktree sprawl item below. Close if nothing is pending. |
+
+## Known issues to resolve
+
+- **Worktree sprawl.** 27 linked worktrees under `/Volumes/General-Cache/worktrees/ownasquare/`
+  (checked 2026-12-20). Several names duplicate: `router-v2-codex`, `deepseek-routing`,
+  `kimi-routing`, `meta-router`, `mistral-targets`, `qwen-routing`. Owners must remove their
+  own worktrees after merge. No thread removes another thread's worktree.
+- **Qwen worktree path.** `qwen-routing` lives under `.../ownasquare/cheaper/` while every
+  other cheaper-app worktree lives under `.../ownasquare/cheaper-app/`.
+- **Uncommitted main checkout.** `cli/src/peek/tagline.js` and `cli/test/tagline.test.js` are
+  modified on `dev` in the main checkout, with no owner recorded in git.
+
+## Decision log
+
+Record every decision that another thread depends on, with date, owner and evidence.
+Nothing here is decided yet except the hard rules above.
+
+| Date | Decision | Owner | Evidence |
+|---|---|---|---|
+| 2026-12-20 | Hard rules 1 to 5 adopted on the owner's instruction. | owner (user) | this file |
+
+## Open questions for the owner
+
+1. Which capability-matched session owns the router decide path: PR #3 (Codex) or PR #5?
+2. Resume or kill the stalled sessions: Gemini Antigravity (duplicate spec) and Mistral Vibe?
+3. Who owns the uncommitted tagline edits on `dev`: the Tagline row's session, or someone else?
+
+## How to update this board
+
+1. Read this file on `origin/dev` before changing a router, billing or tagline file.
+2. Change only your own row. Commit this file alone with an explicit path.
+3. Push to `origin/dev` and read back `git log origin/dev -1 -- docs/alignment/`.
