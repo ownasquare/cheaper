@@ -249,6 +249,28 @@ const BUNDLED_CATALOG = [
   { id: 'mistral-nemo', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.15 },
   { id: 'mixtral-8x22b', family: 'mistral', tier: 'sonnet', in: 2, out: 6 },
   { id: 'mixtral-8x7b', family: 'mistral', tier: 'haiku', in: 0.7, out: 0.7 },
+
+  // ---- Moonshot / Kimi K3 series (api.moonshot.ai list rates) ---------------
+  // Added 2026-12-20. List rates: $2 / $10 (cached $0.20) for K3.1 Pro and $3 / $15 (cached
+  // $0.30) for K3, 1,048,576-token context for both. What was READ: the vendor page
+  // platform.kimi.ai/docs/pricing/chat-k3 states the context window, the model ids and the
+  // K2 retirement notice, but its price tables came back EMPTY in the fetched text, so the
+  // dollar figures rest on third-party aggregators that cite it plus the owner's brief --
+  // re-read them from the live page before the next CATALOG_AS_OF bump. Not read anywhere:
+  // any long-context surcharge (none reported).
+  // `tier` is the PRICE / ceiling class (K3 costs 1.5x K3.1 Pro), NOT coding quality: K3
+  // scores 23.03% on Terminal-Bench 4.1 in Claude Code against 59.70% for K3.1 Pro.
+  // QUARANTINED (routingEligible: false), like composer-2.5: the route-target contract needs
+  // a haiku-class model per family (a slot may only fall back to a LOWER tier) and Moonshot
+  // publishes no small model, so nothing here may route a caller TO Kimi. They are catalogued
+  // so a request that NAMES one is priced and tier-capped, and so detectFamily() puts it in
+  // the cross-vendor guard instead of letting it be answered by another vendor's model.
+  // The K2 series is deliberately NOT priced here: closed to new accounts 2026-10-31,
+  // retirement planned by end of December 2026, and fingerprints_kimi.py hard-blocks it.
+  { id: 'kimi-k3.1-pro', family: 'moonshot', tier: 'sonnet', in: 2, out: 10, cacheRead: 0.2,
+    routingEligible: false },
+  { id: 'kimi-k3', family: 'moonshot', tier: 'opus', in: 3, out: 15, cacheRead: 0.3,
+    routingEligible: false },
 ].map((entry) => Object.assign({ routingEligible: true }, entry));
 
 const CATALOG_MAX_BYTES = 2 * 1024 * 1024;
