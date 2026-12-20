@@ -254,3 +254,127 @@ def test_an_unknown_vendor_gets_the_claude_vocabulary_and_the_canonical_ladder()
     assert R._fingerprint_for(None) is R._CLAUDE_FP
     assert R.rung_for("xai", "sonnet") == "sonnet"
     assert R.rung_for("openai", None) is None
+
+
+# --- 6. the pattern additions, on the rubric examples ported to OpenAI vocabulary -------
+# (id, text, tier the RUBRIC declares for the original). The three entries in
+# CODEX_KNOWN_DIVERGENCES are the same three open rubric/cascade gaps pinned in
+# test_rubric_corpus_parity.py; they are pinned here too so a Codex-only pattern change
+# cannot silently widen or close them.
+CODEX_RUBRIC_PORT = [
+    ("t1-capital", "What's the capital of Australia?", "haiku"),
+    ("t1-formal", "Rewrite this commit message to sound more formal.", "haiku"),
+    ("t1-fib", "Write a Python function that returns the nth Fibonacci number.", "haiku"),
+    ("t1-bullets", "Turn these bullet points into a short README paragraph.", "haiku"),
+    ("t2-paginate", "Add pagination to this REST endpoint and update the tests.", "sonnet"),
+    ("t2-summarize", "Summarize these 6 pull request threads into themes with action items.",
+     "sonnet"),
+    ("t2-slow-sql", "Walk through why this Postgres query is slow and suggest indexes.",
+     "sonnet"),
+    ("t3-deadlock", "Our worker deadlocks under load maybe once a day -- here are the logs "
+     "and the thread code. Find it.", "opus"),
+    ("t3-sharding", "Design the sharding and consistency model for this multi-region "
+     "datastore.", "opus"),
+    ("t3-contract", "Is this contract clause enforceable and what are the risks?", "opus"),
+    ("fp-contract", "Update the API contract doc for the new field.", "haiku"),
+    ("fp-architecture", "Explain the architecture of this file in two sentences.", "haiku"),
+    ("fp-crypto", "What does this cryptocurrency ticker symbol stand for?", "haiku"),
+    ("fp-sanitizer", "Add a sanitizer flag to the build script.", "haiku"),
+    ("fp-lock", "Where is the lock file for this package manager?", "haiku"),
+    ("fp-diagnose", "Diagnose why this unit test is flaky.", "haiku"),
+]
+CODEX_KNOWN_DIVERGENCES = {"t2-summarize", "t3-deadlock", "t3-sharding"}
+
+
+def test_the_sixteen_ported_rubric_examples_agree_except_the_three_pinned_gaps():
+    assert len(CODEX_RUBRIC_PORT) == 16
+    got = {i: oai(t).tier for i, t, _ in CODEX_RUBRIC_PORT}
+    assert len(got) == 16
+    diverge = {i for i, _, want in CODEX_RUBRIC_PORT if got[i] != want}
+    assert diverge == CODEX_KNOWN_DIVERGENCES, sorted(diverge)
+    assert sum(1 for i, _, w in CODEX_RUBRIC_PORT if got[i] == w) == 13
+
+
+@pytest.mark.parametrize("text,pattern_fragment", [
+    ("Explain the query plan for this statement.", "query|execution|access"),
+    ("Suggest an index for the orders table.", "suggest|recommend"),
+    ("This loop has an N+1 problem.", "n\\s?"),
+    ("Fix the cache invalidation bug.", "cache (?:invalidation"),
+    ("Cut the p99 latency.", "latency|throughput"),
+])
+def test_each_of_the_five_perf_patterns_fires_for_the_openai_fingerprint(text, pattern_fragment):
+    sigs = R._moderate_signals(text, RouterConfig(), R._CODEX_FP)
+    assert len(sigs) == 1, (text, sigs)
+    assert pattern_fragment in sigs[0], sigs
+
+
+@pytest.mark.parametrize("text", [
+    "Why is there a race condition in this handler?",
+    "Is there a deadlock between these two tasks?",
+    "Review the memory safety of this unsafe block.",
+    "Does this call rely on undefined behaviour?",
+    "Is there a TOCTOU window between the stat and the open?",
+    "Check the time-of-check to time-of-use gap here.",
+])
+def test_the_hard_patterns_fire_for_the_openai_fingerprint(text):
+    hard = R._hard_signals(text, RouterConfig(), R._CODEX_FP)
+    assert hard and hard[0].startswith("unambiguous risk term"), (text, hard)
+
+
+def test_the_three_new_hard_terms_are_codex_only_race_and_deadlock_are_shared():
+    cfg = RouterConfig()
+    for text in ("Review the memory safety of this unsafe block.",
+                 "Is there a TOCTOU window here?", "Does this rely on undefined behavior?"):
+        assert R._hard_signals(text, cfg, R._CLAUDE_FP) == [], text
+        assert R._hard_signals(text, cfg, R._CODEX_FP), text
+    for text in ("race condition here?", "possible deadlock here?"):
+        assert R._hard_signals(text, cfg, R._CLAUDE_FP) and R._hard_signals(text, cfg, R._CODEX_FP)
+
+
+@pytest.mark.parametrize("text", [
+    "Deploy the schema migration to the container pipeline.",
+    "Add an async token refresh helper.",
+    "Rotate the secret and add an index to the users schema.",
+    "Add a migration for the new column and deploy it.",
+])
+def test_everyday_coding_nouns_do_not_escalate_without_a_risk_cue(text):
+    assert R._hard_signals(text, RouterConfig(), R._CODEX_FP) == [], text
+
+
+@pytest.mark.parametrize("text,group", [
+    ("Audit how the auth token is stored; could the secret leak?", "secrets"),
+    ("Review the schema migration for data loss.", "data"),
+    ("Make sure the deploy pipeline cannot be bypassed.", "infra"),
+    ("Verify this async handler is safe under retries.", "async"),
+])
+def test_the_cue_only_groups_escalate_next_to_a_risk_cue(text, group):
+    hard = R._hard_signals(text, RouterConfig(), R._CODEX_FP)
+    assert any(f"{group} term" in h and "next to a risk cue" in h for h in hard), (text, hard)
+    # the same text under the Claude fingerprint has no such group
+    assert not any(f"{group} term" in h for h in R._hard_signals(text, RouterConfig(),
+                                                                  R._CLAUDE_FP))
+
+
+def test_cue_only_groups_never_corroborate_each_other():
+    # data + infra are two DISTINCT groups, both present, and still not "independent domains"
+    sigs = R._hard_signals("deploy the schema migration", RouterConfig(), R._CODEX_FP)
+    assert not any(s.startswith("independent risk domains") for s in sigs)
+    assert R._CODEX_FP.cue_only == frozenset({"async", "secrets", "data", "infra"})
+    assert R._CLAUDE_FP.cue_only == frozenset()
+
+
+def test_the_codex_additions_do_not_leak_into_the_claude_lists():
+    assert "data" not in fingerprints_claude.WEAK_GROUPS
+    assert "infra" not in fingerprints_claude.WEAK_GROUPS
+    assert not any("toctou" in p for p in fingerprints_claude.STRONG_PATTERNS)
+
+
+def test_decide_classifies_with_the_vendor_it_is_given():
+    text = "Review the memory safety of this unsafe block."
+    assert oai(text).tier == "opus"                                   # openai fingerprint
+    claude = decide(body(text, "claude-opus-5"), RouterConfig())      # default vendor
+    assert claude.tier == "haiku" and claude.vendor == "anthropic"
+    # an explicit vendor on a map that is not that vendor's changes the vocabulary only; the
+    # vendor guard still decides who may answer
+    mixed = decide(body(text, "claude-opus-5"), RouterConfig(), vendor="openai")
+    assert mixed.tier == "opus" and mixed.vendor == "openai"

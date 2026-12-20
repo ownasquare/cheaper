@@ -280,7 +280,6 @@ def choose_effort(content_tier: str, requested: str) -> str:
     return eff
 
 
-_CODE_FENCE = re.compile(r"```")
 
 
 @dataclass
@@ -401,13 +400,24 @@ def _hard_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None
 
 
 def _moderate_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None) -> list[str]:
-    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`."""
+    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`.
+
+    `text` IS THE CURRENT HUMAN USER TURN AND NOTHING ELSE (decide() -> routable_text() ->
+    _content_tier() -> here), so the length rule below measures what the USER typed and a
+    long harness system prompt cannot make haiku unreachable (rubric, section 2).
+
+    THERE IS NO CODE-FENCE SIGNAL, ON PURPOSE. A bare ``` used to append "contains code
+    block" here. A fence says the message contains code, not that the task is hard -- "fix
+    this typo" inside a fence is rubric Tier 1 -- and as one of only two signals it bought
+    the mid tier for text that did not need it. Do not re-add it, and do not stand in a
+    replacement for the delimiter: a code signal, if ever wanted, must be tied to a verb
+    ("debug", "why does this crash"), not to the formatting (rubric, "Classify the task,
+    not the formatting").
+    """
     fp = fp or _CLAUDE_FP
     sigs = [f"/{r.pattern}/" for r in fp.moderate if r.search(text)]
     if len(text) >= cfg.long_request_chars:
         sigs.append(f"long/dense request ({len(text)} chars)")
-    if _CODE_FENCE.search(text):
-        sigs.append("contains code block")
     if any(r.search(text) for r in fp.multistep):
         sigs.append("multi-step request")
     return sigs
