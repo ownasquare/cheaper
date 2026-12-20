@@ -1543,22 +1543,28 @@ test('tagline run: the lifetime ledger receives the WITHHELD-adjusted figure', a
 test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clamped to zero', () => {
   const { estimateCall: ec } = require('../src/peek/pricing');
   // A route target can be cheaper on the router's fixed basket but costlier on the
-  // actual token mix. Devstral Small 2 is input-cheaper/output-pricier than the cheap
-  // tier's Ministral target, so an input-heavy same-tier substitution costs more.
+  // actual token mix. Gemini 2.5 Pro is dearer than Gemini 3.6 Flash on the 1M/1M basket
+  // (long-context tier, $17.50 vs $9.00) but at 200k in / 1k out it sits just under its own
+  // long-context threshold, so the tier downgrade costs MORE ($0.26 -> $0.3075).
   // `Math.max(0, ...)` reported that as a flat $0.00 — a suppression performed in the
   // arithmetic, which erases the loss from every total that follows.
-  const e = ec('devstral-small-2', 1e5, 1e4, 'sonnet');
+  //
+  // THE INSTANCE CHANGED ON 2026-12-20, THE PROPERTY DID NOT. It was Devstral Small 2 against
+  // Ministral 3 8B; Mistral's cheap slot is now Nano, which that route cannot pass the dollar
+  // ceiling to reach (test/policy_parity.test.js: 'a Mistral route that would cost MORE ...').
+  const e = ec('gemini-2.5-pro', 2e5, 1e3, 'sonnet');
   assert.equal(e.priceable, true);
-  assert.equal(e.downgraded, false);
-  assert.equal(e.effTier, 'haiku');
-  assert.ok(Math.abs(e.actualCost - 0.013) < 1e-9, 'actualCost=' + e.actualCost);
-  assert.ok(Math.abs(e.newCost - 0.0165) < 1e-9, 'newCost=' + e.newCost);
+  assert.equal(e.downgraded, true);
+  assert.equal(e.passthrough, false);
+  assert.equal(e.effTier, 'sonnet');
+  assert.ok(Math.abs(e.actualCost - 0.26) < 1e-9, 'actualCost=' + e.actualCost);
+  assert.ok(Math.abs(e.newCost - 0.3075) < 1e-9, 'newCost=' + e.newCost);
   assert.ok(e.saved < 0, 'the delta must keep its sign, got ' + e.saved);
-  assert.ok(Math.abs(e.saved + 0.0035) < 1e-9, 'saved=' + e.saved);
+  assert.ok(Math.abs(e.saved + 0.0475) < 1e-9, 'saved=' + e.saved);
   // ...and it is separated the way derive.js::foldRows separates it, so a net that has
   // been reduced by an offset can still be explained.
   assert.equal(e.gross, 0);
-  assert.ok(Math.abs(e.extra - 0.0035) < 1e-9, 'extra=' + e.extra);
+  assert.ok(Math.abs(e.extra - 0.0475) < 1e-9, 'extra=' + e.extra);
   // A genuine saving still reports positively, with extra at zero.
   const good = ec('claude-opus-4', 1e6, 1e6, 'haiku');
   assert.ok(Math.abs(good.saved - 87) < 1e-9);  // $90 - Haiku 5.5's $3 (>100k tier)
@@ -1641,17 +1647,17 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-anti-'));
   const proj = path.join(dir, '.claude', 'projects', 'demo');
   fs.mkdirSync(proj, { recursive: true });
-  // A "refactor the pagination endpoint" prompt classifies sonnet, but the catalogued
-  // haiku ceiling keeps devstral-small-2 in haiku. It is still substituted by the
-  // haiku target. That target is cheaper on
-  // the fixed basket and costlier on this input-heavy mix, producing a real anti-saving.
+  // A "refactor the pagination endpoint" prompt classifies sonnet, so gemini-2.5-pro is
+  // answered by the sonnet target gemini-3.6-flash. That target is cheaper on the fixed
+  // 1M/1M basket and costlier on this 200k/1k mix ($0.26 -> $0.3075), producing a real
+  // anti-saving. (It was devstral-small-2 until 2026-12-20; see the signed-delta test.)
   fs.writeFileSync(path.join(proj, 'sesN.jsonl'), [
     { type: 'user', message: { role: 'user', content: 'please refactor the pagination endpoint' },
       timestamp: '2026-08-10T12:00:00Z' },
     { type: 'assistant', isSidechain: false,
-      message: { id: 'n1', role: 'assistant', model: 'devstral-small-2',
+      message: { id: 'n1', role: 'assistant', model: 'gemini-2.5-pro',
                  content: [{ type: 'text', text: 'ok' }],
-                 usage: { input_tokens: 1e5, output_tokens: 1e4 } },
+                 usage: { input_tokens: 2e5, output_tokens: 1e3 } },
       timestamp: '2026-08-10T12:00:01Z' },
   ].map((l) => JSON.stringify(l)).join('\n') + '\n');
   const saved = process.env.CHEAPER_PEEK_HOME;
@@ -1676,14 +1682,14 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
     // pinned by test/policy_parity.test.js:970 'a ROUTABLE anti-saving still reaches the
     // headline, unclamped' — so the sign rule is covered on BOTH paths, not relocated.
     assert.equal(h.downgradable, 0, 'an unroutable vendor may not enter the headline');
-    assert.equal(h.downgradableUnroutable, 0, 'no tier moved');
-    assert.equal(h.substitutedUnroutable, 1, 'a different same-tier model was routed');
+    assert.equal(h.downgradableUnroutable, 1, 'a tier moved (opus -> sonnet), in the other bucket');
+    assert.equal(h.substitutedUnroutable, 1, 'a different model was routed');
     assert.ok(h.dollarsSavedUnroutable < 0,
       'net must stay negative, got ' + h.dollarsSavedUnroutable);
-    assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0035) < 1e-9,
+    assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0475) < 1e-9,
       'dollarsSavedUnroutable=' + h.dollarsSavedUnroutable);
     assert.equal(h.dollarsGrossUnroutable, 0);
-    assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0035) < 1e-9,
+    assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0475) < 1e-9,
       'dollarsExtraUnroutable=' + h.dollarsExtraUnroutable);
     assert.equal(h.offsetCallsUnroutable, 1);
     assert.ok(rep.totals.dollarsSavedUnroutable < 0,

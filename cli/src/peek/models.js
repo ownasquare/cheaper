@@ -316,10 +316,24 @@ const BUNDLED_CATALOG = [
   // ---- Mistral (hosted la Plateforme rates) ---------------------------------
   { id: 'mistral-medium-3.5', family: 'mistral', tier: 'sonnet', in: 1.5, out: 7.5 },
   { id: 'mistral-small-4', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.6 },
-  // Large 4 is GA and is Mistral's named replacement for the deprecated Large 3.
-  // The floating `mistral-large` API alias is deliberately not mapped: it will move.
+  // Large 4 is GA and is Mistral's named replacement for the deprecated Large 3 and
+  // Medium 3.5. The floating `mistral-large` API alias is deliberately not mapped: it
+  // will move. ROUTING-APPROVED 2026-12-20 by the owner (it had been quarantined pending
+  // exactly this review) and the opus-tier route target below.
   { id: 'mistral-large-4', family: 'mistral', tier: 'opus', in: 0.7, out: 2.1, cacheRead: 0.07,
-    aliases: ['mistral-large-4-0'], routingEligible: false },
+    aliases: ['mistral-large-4-0'] },
+  // Mistral 5 Nano / Flash -- Public Preview since 2026-12-17. Rates read 2026-12-20 from
+  // docs.mistral.ai/inference/pricing and the 2026-12-17 release note: Nano $0.105 in /
+  // $0.0125 cached / $0.30 out, Flash $0.21 / $0.025 / $0.60; both 1M context, no
+  // long-context tier or window listed. Tiers are the owner's 2026-12-20 decision (Nano
+  // haiku, Flash sonnet, Large 4 opus), taken on price order and on Large 4 being the GA
+  // model that floors correctness-critical requests -- NOT on Mistral's own claim that
+  // Nano or Flash outperforms Large 4, which is the vendor's eval and is not used here.
+  // Preview models can change under a stable id; re-read the pages when bumping.
+  { id: 'mistral-5-nano', family: 'mistral', tier: 'haiku', in: 0.105, out: 0.3,
+    cacheRead: 0.0125, aliases: ['mistral-5-0-nano'] },
+  { id: 'mistral-5-flash', family: 'mistral', tier: 'sonnet', in: 0.21, out: 0.6,
+    cacheRead: 0.025, aliases: ['mistral-5-0-flash'] },
   { id: 'mistral-large-3', family: 'mistral', tier: 'opus', in: 0.5, out: 1.5 },
   { id: 'magistral-medium', family: 'mistral', tier: 'sonnet', in: 2, out: 5 },
   { id: 'magistral-small', family: 'mistral', tier: 'haiku', in: 0.5, out: 1.5 },
