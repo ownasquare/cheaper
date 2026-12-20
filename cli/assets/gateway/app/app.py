@@ -29,6 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
 import export_fmt
+import fingerprints_grok
 import pricing
 import reporting
 import store
@@ -201,6 +202,11 @@ def _compatible_family() -> str:
 
 
 OPENAI_COMPAT_FAMILY = _compatible_family()
+# Opt-in: let the gateway SET a reasoning effort on xai requests whose caller wrote none.
+# Default OFF because the only evidence for lowering effort is one benchmark that reports
+# token spend for low and high but not medium -- see fingerprints_grok.advise_effort.
+GROK_EFFORT_ROUTING = os.environ.get(
+    "ROUTER_GROK_EFFORT_ROUTING", "false").lower() in ("1", "true", "yes")
 OPENAI_MODELS, OPENAI_PINNED = _env_model_map(OPENAI_COMPAT_FAMILY, {
     "haiku": "OPENAI_MODEL_CHEAP",
     "sonnet": "OPENAI_MODEL_MID",
@@ -1034,14 +1040,26 @@ async def chat_completions(request: Request):
     )
     decision = decide(body, CFG, models=openai_models)
     body["model"] = decision.model
-    new_raw = json.dumps(body).encode()
+    # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
+    # gateway's own advice were folded in first, the ledger would report Cheaper's choice as
+    # the user's request and the effort columns would stop measuring anything.
+    effort = _extract_effort(body)
     extra = {
         "x-router-tier": decision.tier or "passthrough",
         "x-router-model": decision.model,
         "x-router-original-model": str(original_model),
         "x-router-reason": decision.reason[:300],
     }
-    effort = _extract_effort(body)
+    # Reasoning-effort advice for the xai route only. Off unless ROUTER_GROK_EFFORT_ROUTING is
+    # set, never overwrites an effort the caller wrote, and never touches a passthrough. See
+    # fingerprints_grok.inject_effort for every guard.
+    if OPENAI_COMPAT_FAMILY == fingerprints_grok.FAMILY:
+        body, advice, applied = fingerprints_grok.inject_effort(
+            body, served_model=decision.model, tier=decision.tier, cfg=CFG,
+            enabled=GROK_EFFORT_ROUTING, allow_upgrade=CFG.allow_upgrade_above_requested)
+        if applied:
+            extra["x-router-effort"] = str(advice.effort)
+    new_raw = json.dumps(body).encode()
 
     def _record(u: dict) -> None:
         METRICS.record(
