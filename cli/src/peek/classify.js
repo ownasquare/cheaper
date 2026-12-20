@@ -116,7 +116,9 @@ const STRONG_PATTERNS = [
   /\baba problem\b/i, /\block[- ]free\b/i, /\bmemory[- ]order/i,
   // security
   /\bsql injection\b/i, /\bxss\b/i, /\bcsrf\b/i, /\bvulnerab/i, /\bexploit\b/i,
-  /\bsanitiz/i,
+  // Verb/noun forms only: "sanitizer" (build tooling) is a weak security term below.
+  // Mirrors router.py's `_STRONG_PATTERNS`.
+  /\bsanitiz(?:e|es|ed|ing|ation)\b/i,
   // verification
   /\bprove that\b/i, /\bprovably\b/i, /\bformal(?:ly)? (?:correct|verif)/i,
   // irreversible / high-stakes
@@ -130,8 +132,8 @@ const STRONG_PATTERNS = [
 const WEAK_GROUPS = {
   concurrency: [/\bconcurren(?:t|cy)\b/i, /\bthread(?:s|ing|-safe)?\b/i,
                 /\block(?:s|ing)?\b/i, /\batomic(?:s|ity)?\b/i],
-  security: [/\bsecurity\b/i, /\bcrypto(?:graph)?/i,
-             /\bauth(?:entication|orization)\b/i],
+  security: [/\bsecurity\b/i, /\bcrypto(?:graph(?:y|ic|ically))?\b/i,
+             /\bauth(?:entication|orization)\b/i, /\bsanitizers?\b/i],
   verification: [/\bproof\b/i, /\binvariant\b/i],
   legal: [/\blegal(?:ly)?\b/i, /\bcontract\b/i, /\bliab(?:le|ility)\b/i, /\bregulat/i],
   money: [/\bfinanc(?:e|ial)\b/i, /\btax(?:es|ation)?\b/i],
@@ -152,12 +154,15 @@ const SONNET_PATTERNS = [
   /\brefactor\b/i, /\bimplement\b/i, /\bpaginat/i, /\bendpoint\b/i, /\bmigrat/i,
   /\bsummar(?:ize|y)\b/i, /\banalyz/i, /\bdebug\b/i, /\bwrite tests?\b/i,
   /\bunit test/i, /\bintegrat(?:e|ion)\b/i, /\balgorithm\b/i, /\boptimi[sz]e\b/i,
+  // Query-plan / performance vocabulary; mirrors router.py's `_SONNET_PATTERNS`.
+  /\bexplain the (?:query|execution|access) plan\b/i, /\bindex (?:usage|scan|seek)\b/i,
+  /\bcache (?:hit|miss|invalidation)\b/i, /\bN\+1\b/i,
+  /\b(?:latency|throughput|benchmark)\b/i,
 ].map(uword);
 // Multi-step / dense signals that nudge from haiku up to sonnet.
 const MULTISTEP_PATTERNS = [
   /\bstep \d\b/i, /\bfirst,.*then\b/i, /\band then\b/i, /\bafterwards?\b/i,
 ].map(uword);
-const CODE_FENCE = /```/;
 const LONG_REQUEST_CHARS = 4000;
 
 // Tuning knobs, mirroring RouterConfig's (router.py). Exported so a caller can drive
@@ -282,7 +287,8 @@ function moderateSignals(text, cfg) {
   if (text.length >= cfg.longRequestChars) {
     sigs.push(`long/dense request (${text.length} chars)`);
   }
-  if (CODE_FENCE.test(text)) sigs.push('contains code block');
+  // No code-fence signal: a fence says a message contains code, not that the task is
+  // hard. Mirrors router.py's `_moderate_signals`.
   if (MULTISTEP_PATTERNS.some((r) => r.test(text))) sigs.push('multi-step request');
   return sigs;
 }

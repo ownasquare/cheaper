@@ -58,10 +58,15 @@ test('the moderate band needs corroboration, not one signal', () => {
   assert.equal(contentTier('do this\n```\ncode\n```').tier, 'haiku',
     'a code fence alone is not difficulty');
 
-  // TWO independent signals -> the mid tier is earned. A long request that ALSO carries a
-  // code fence is corroborated by two unrelated observations, which is the whole rule.
-  assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'sonnet',
-    'long AND fenced is two independent signals');
+  // The code fence is NOT a signal any more (complexity-rubric.md: classify the task, not
+  // the formatting), so a long fenced paste is ONE signal and stays cheap.
+  assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'haiku',
+    'long AND fenced is one signal: the fence no longer counts');
+
+  // TWO independent signals -> the mid tier is earned. A long request that ALSO names a
+  // mid-tier task is corroborated by two unrelated observations, which is the whole rule.
+  assert.equal(contentTier('refactor this: ' + 'x'.repeat(5000)).tier, 'sonnet',
+    'long AND a task verb is two independent signals');
   assert.equal(contentTier('first, migrate the endpoint and then debug it').tier, 'sonnet',
     'several mid-tier lexical signals corroborate each other');
 

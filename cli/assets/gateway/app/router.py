@@ -169,7 +169,14 @@ _STRONG_PATTERNS = [
     r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
     # security
     r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
-    r"\bsanitiz",
+    # VERB/NOUN FORMS ONLY, and the trailing boundary is the point. The bare stem
+    # `\bsanitiz` also matched "sanitizer", the build-tooling noun (ASan/UBSan), so "Add
+    # a sanitizer flag to the build script" classified auto-escalate -- the one rubric
+    # false positive (complexity-rubric.md section 3) that was still live. "sanitize this
+    # input" / "sanitization" keep their strong standing (pinned by
+    # test_quality_is_not_regressed_on_canonical_hard_requests); the noun "sanitizer"
+    # moved to the security WEAK group below, where it needs corroboration.
+    r"\bsanitiz(?:e|es|ed|ing|ation)\b",
     # verification
     r"\bprove that\b", r"\bprovably\b", r"\bformal(?:ly)? (?:correct|verif)",
     # irreversible / high-stakes
@@ -180,8 +187,11 @@ _STRONG_PATTERNS = [
 _WEAK_GROUPS = {
     "concurrency": [r"\bconcurren(?:t|cy)\b", r"\bthread(?:s|ing|-safe)?\b",
                     r"\block(?:s|ing)?\b", r"\batomic(?:s|ity)?\b"],
-    "security": [r"\bsecurity\b", r"\bcrypto(?:graph)?",
-                 r"\bauth(?:entication|orization)\b"],
+    # `crypto` carries a trailing boundary so "cryptocurrency" no longer matches as the
+    # security domain; `sanitizer(s)` (the build-tool noun) lives here, not in the STRONG
+    # list, so it escalates only with a nearby risk cue or a second independent domain.
+    "security": [r"\bsecurity\b", r"\bcrypto(?:graph(?:y|ic|ically))?\b",
+                 r"\bauth(?:entication|orization)\b", r"\bsanitizers?\b"],
     "verification": [r"\bproof\b", r"\binvariant\b"],
     "legal": [r"\blegal(?:ly)?\b", r"\bcontract\b", r"\bliab(?:le|ility)\b", r"\bregulat"],
     "money": [r"\bfinanc(?:e|ial)\b", r"\btax(?:es|ation)?\b"],
@@ -201,6 +211,13 @@ _SONNET_PATTERNS = [
     r"\brefactor\b", r"\bimplement\b", r"\bpaginat", r"\bendpoint\b", r"\bmigrat",
     r"\bsummar(?:ize|y)\b", r"\banalyz", r"\bdebug\b", r"\bwrite tests?\b",
     r"\bunit test", r"\bintegrat(?:e|ion)\b", r"\balgorithm\b", r"\boptimi[sz]e\b",
+    # Query-plan / performance vocabulary (complexity-rubric.md: "why is this SQL query
+    # slow" is Tier 2). Each is ONE signal like every other entry here, so none escalates
+    # alone -- `min_moderate_signals` still demands corroboration. `N+1` is `N\+1`: an
+    # unescaped `+` is a quantifier and would match "N1" / "NN1" instead of the literal.
+    r"\bexplain the (?:query|execution|access) plan\b", r"\bindex (?:usage|scan|seek)\b",
+    r"\bcache (?:hit|miss|invalidation)\b", r"\bN\+1\b",
+    r"\b(?:latency|throughput|benchmark)\b",
 ]
 
 # Multi-step / dense signals that nudge from haiku up to sonnet.
@@ -213,8 +230,6 @@ _WEAK_RES = {g: [re.compile(p, re.I) for p in ps] for g, ps in _WEAK_GROUPS.item
 _RISK_CUE_RE = re.compile(_RISK_CUE_PATTERN, re.I)
 _SONNET_RES = [re.compile(p, re.I) for p in _SONNET_PATTERNS]
 _MULTISTEP_RES = [re.compile(p, re.I) for p in _MULTISTEP_PATTERNS]
-
-_CODE_FENCE = re.compile(r"```")
 
 
 @dataclass
@@ -325,8 +340,12 @@ def _moderate_signals(text: str, cfg: RouterConfig) -> list[str]:
     sigs = [f"/{r.pattern}/" for r in _SONNET_RES if r.search(text)]
     if len(text) >= cfg.long_request_chars:
         sigs.append(f"long/dense request ({len(text)} chars)")
-    if _CODE_FENCE.search(text):
-        sigs.append("contains code block")
+    # NO CODE-FENCE SIGNAL, deliberately. A fence says a message CONTAINS code, not that
+    # the task is hard ("fix this typo" in a fence is Tier 1; "find the race in this"
+    # without one is Tier 3) -- complexity-rubric.md: "Classify the task, not the
+    # formatting". It fired on trivial requests constantly and was one of the two
+    # signals that let any fenced 4,000-char paste buy the mid tier. Pinned by
+    # test_router_rubric_parity.py; do not re-add it without a verb attached.
     if any(r.search(text) for r in _MULTISTEP_RES):
         sigs.append("multi-step request")
     return sigs
@@ -683,6 +702,12 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
             reason=f"requested model is a '{req_family}' model and this route map serves "
                    f"'{served_family}' -- cross-vendor substitution refused, passthrough")
 
+    # PINNED: the ONLY text this decision may read is `routable_text(body)` -- the latest
+    # human user turn. Never `extract_text(body)`, never the system prompt, never the
+    # full message list: every rule below is a positive-match escalation with no decay, so
+    # widening the window re-creates the ratchet `routable_text` documents (89.9% of 47,000
+    # calls routed opus, 2.03% saved) and pins every client to a harness preamble.
+    # test_router_rubric_parity.py asserts this on the source of decide() itself.
     text = routable_text(body)
     if triage_tier in TIERS:
         tier, reason = triage_tier, "cheap-model triage verdict"
