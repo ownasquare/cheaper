@@ -10,6 +10,14 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Gemini / Antigravity routing layer (dormant: not yet reachable from live traffic).**
+  Four Gemini 4 models (Carbon, Neon, Helium, Hydrogen) are now priced, and a decision layer
+  picks the model and thinking level per task, honours each model's top thinking level
+  (Carbon has no xhigh and is redirected to Neon xhigh), prices Carbon inside Antigravity at
+  its 3x quota weight, and carries the Gemini 3.8 Flash price doubling on 2027-01-01. The
+  gateway has no Google-facing route yet, so no request reaches it today. The model figures
+  are the owner's and were not checked against Google's docs. Details in
+  `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
 - **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
   and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
   It never overwrites an effort you set, never touches a passthrough, and never raises effort
