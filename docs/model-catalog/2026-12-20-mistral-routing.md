@@ -102,7 +102,47 @@ deprecated.
 
 ## Validation
 
-VALIDATION_PLACEHOLDER
+Selected by blast radius. Derived list: the new parity file; `test_router.py` (imports the same
+`router` and `pricing`); `test_router_grok_parity.py` (nearest sibling, same pattern). No existing
+file changed, so no importer of a changed file exists; the JS gates (`sync-prices.js --check`,
+`check-policy-parity.js`, `peek.test.js`, `catalog.test.js`) read files this change does not touch
+and were **not run**. Explicit paths, through heavy-run, no full suite, no Cypress.
+
+| Check | Result |
+| --- | --- |
+| `pytest` `test_router_mistral_parity.py` `test_router.py` `test_router_grok_parity.py` | **179 passed, 2 skipped, 0 failed** (`PYTEST_EXIT=0`, read from pytest itself). 52 passed + 1 skipped are in the new file. |
+| The two skips | Mine: `mistral-5-flash`, `mistral-5-nano`, `mistral-large-4-0` are not priceable in this catalogue. Grok's: `grok-4.7`, waiting on the same catalogue refresh. Both are named in the skip text. |
+
+**A first run was void and is not counted.** It was sent to a remote machine whose Python has no
+pytest (`No module named pytest`, heavy-run exit 1), and a `| tail` on the command hid that
+status, so the background task reported exit 0 having run zero tests. The recorded run above was
+re-run on this Mac (`--local`, reason logged) with no pipe, and its result is the pytest summary
+line, not the task's exit code.
+
+Red-green-red (mutate the line the test reads, confirm the NAMED test goes red, restore, confirm
+the module is byte-identical to the commit and green). 11 mutants, 11 caught:
+
+| Mutant | Named test that went red |
+| --- | --- |
+| `rejects` branch disabled | `test_large_4_does_not_endorse_a_level_the_vendor_says_it_rejects` (all 4 cases) |
+| harness lookup falls back to the Claude Code cell | `test_a_harness_with_no_cell_gets_no_score_not_a_neighbours` |
+| Vibe cell given the Claude Code score | `test_the_same_model_has_a_different_score_in_each_harness` (+1) |
+| `retired` never returned | `test_devstral_2_is_already_retired_not_merely_deprecated` (+2) |
+| billing ignores the surface | `test_the_same_call_off_the_vibe_surface_keeps_api_cost` |
+| Medium 3.5 added to the plan list | `test_medium_3_5_is_not_on_the_plan_list` |
+| fingerprint lookup becomes a prefix match | `test_alias_and_prefix_resolve_but_floating_aliases_do_not` |
+| nano tier points at flash | `test_suggested_map_sends_quiet_work_to_nano_moderate_to_flash_hard_to_large_4` (+1) |
+| blockers always empty | `test_suggested_map_blockers_are_exactly_the_ids_with_no_dollar_ceiling` |
+| deprecation warns as `UserWarning` | `test_referencing_a_deprecated_id_raises_a_deprecation_warning` (all 4 cases) |
+| Flash given an invented `low/high/max` table | `test_flash_and_nano_carry_no_invented_effort_table` (+2) |
+
+The first mutation run reported two of these as "not red". That was the script comparing a bare
+name against a parametrized id (`name[max]`); the failing ids showed every case of the named
+test red. The script was fixed and re-run, and the table above is the second run.
+
+Not run / not established: the rest of `cli/test` and `cli/assets/gateway/tests` (selection, not
+a baseline), Playwright, and any live call to Mistral. The `reasoning_effort` field has never
+been sent to a Mistral endpoint by this repo.
 
 ## Status
 
