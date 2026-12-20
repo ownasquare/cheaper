@@ -350,6 +350,16 @@ def test_an_unpriceable_requested_model_gets_no_route():
     assert d.passthrough and "no provable price" in d.reason
 
 
+def test_unrequested_effort_is_not_capped_by_the_model_default():
+    # PINS A KNOWN SPEC-VS-INVARIANT CONFLICT (see the doc's "Open spend question"): with no
+    # effort requested, a Neon caller on hard work is served xhigh, above Neon's default
+    # (medium). Changing this is an owner decision; this test makes it visible, not blessed.
+    hard = "Find the race condition in this worker and prove that the fix is correct."
+    d = decide_gemini(body(hard, G.NEON), CFG, ctx())
+    assert (d.model, d.effort) == (G.NEON, "xhigh")
+    assert G._EFFORT_RANK[d.effort] > G._EFFORT_RANK[G.MODELS[G.NEON]["default_effort"]]
+
+
 def test_effort_is_also_capped_by_what_the_caller_asked_for():
     d = decide_gemini(body("Rename this across the entire codebase.", G.NEON, "medium"),
                       CFG, ctx())

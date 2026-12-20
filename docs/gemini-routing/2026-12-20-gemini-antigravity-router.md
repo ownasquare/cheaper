@@ -60,6 +60,29 @@ Antigravity reads $12/$60 (3x), not $4/$20.
 6. The spec calls Flash "tier 5 / triage"; the catalog tiers it `sonnet` by price. The catalog was
    not re-tiered, and `GeminiDecision.tier` is the catalog tier.
 
+## What is live and what is not
+
+- **Not reachable:** `decide_gemini` / `decide_for_vendor`. `app.py` accepts only openai, xai,
+  mistral or deepseek as the OpenAI-compatible family, and the Anthropic route's vendor guard
+  passes a Gemini request through. No wire path serves a google route map.
+- **Live in the catalog:** the four ids are now priced and tier-capped on both runtimes. The
+  CLI's estimator counts them (Carbon/opus -> `gemini-3.1-pro`, Helium and Hydrogen ->
+  `gemini-3.6-flash`; see the pin below). Catalog price is the API price, not Antigravity quota.
+- **Hazard for whoever adds a Google route:** `router.decide()` with a google map serves a
+  Gemini 4 caller an OLDER model (measured: easy text -> `gemini-2.5-flash-lite`; hard text from
+  Helium/Hydrogen -> `gemini-3.6-flash` at the same price). A Google route must call
+  `decide_for_vendor`, never `decide()`.
+
+## Open spend question (spec versus the no-upgrade invariant)
+
+The requested effort is a ceiling only when the caller sent one. A caller who sends none gets the
+class's effort: a Neon caller on hard work is served `xhigh`, above Neon's stated default
+(`medium`). Effort multiplies output tokens, so this is a spend increase with
+`allow_upgrade_above_requested=False`. The spec asks for exactly this (Neon XHigh for hard work),
+and `fingerprints_grok.py` instead treats the model default as the ceiling. The behaviour is
+pinned by `test_unrequested_effort_is_not_capped_by_the_model_default` so a change is a decision,
+not an accident. Owner to choose.
+
 ## A pin that moved
 
 `policy_parity.test.js` "a same-tier route is priced as the SUBSTITUTION it is" pins
@@ -80,7 +103,7 @@ default effort, Carbon's Antigravity context cap, `carbon_guard_frac=0.85`, `dem
 ## Validation (local only)
 
 - `test_router_gemini_parity.py`: 39 passed. `test_router.py` at `origin/dev` before the change: 84 passed.
-- Python blast radius (router, grok parity, gemini parity, catalog runtime, metrics, reporting, store parity, app): 445 passed, 1 skipped.
+- Python blast radius (router, grok, gemini, meta and mistral parity, catalog runtime, metrics, reporting, store parity, app) on the tree merged with `origin/dev` 06e1343: 562 passed, 2 skipped (the skips were not individually examined).
 - Node blast radius (catalog, peek, peek_adapters, plugin_model_ids, policy_parity, savings, reports): 157 of 157. Control at `92559ba` with the identical selection: 157 of 157. An earlier run showed 5 failures; four were my own sparse checkout lacking `cli/assets/plugin` (passed once added) and one was the pin above.
 - `check-policy-parity.js --check`: 162,000 decisions agree. `sync-prices.js --check`: 93 ids agree, in sync.
 - Mutation check (red-green-red): 9 deliberate breaks (Carbon weight 3x to 1x, Carbon-xhigh redirect, Argon alias, Flash window moved in the catalog, Carbon window broken in the catalog, Helium/Hydrogen order, Orchestrator effort, Flash price guard, private tier band) each turned a named test red; every file was restored.
