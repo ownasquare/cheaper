@@ -85,7 +85,7 @@ gateway must change": Fix 1 floor-as-veto and Fix 2 user-turn-only text were alr
 ### Evidence (all **observed**, heavy-run local)
 - Python: `test_codex_routing`, `test_rubric_corpus_parity`, `test_router`, `test_app`,
   `test_forward_usage`, `test_auth` -> 253 passed before the last two tests were added; the final run
-  is recorded in the closing section.
+  (commit 3) is 255 passed.
 - JS: `peek.test.js`, `policy_parity.test.js`, `peek_reconciliation.test.js`, `freshness.test.js`,
   `gateway.test.js` -> 224 pass / 0 fail. `node cli/scripts/check-policy-parity.js` exit 0:
   161,880 decisions agree across the two runtimes.
@@ -115,3 +115,23 @@ gateway must change": Fix 1 floor-as-veto and Fix 2 user-turn-only text were alr
   (this branch uses `test_rubric_corpus_parity.py`) to avoid an add/add collision. Whichever lands second
   resolves it; the pattern text here is intentionally close to what that session wrote, except the perf
   patterns, which here also close the rubric's SQL-index example.
+
+## Commit 3 - the shared rubric corpus (Fix 6) and the route-level vendor test
+
+- `tests/test_rubric_corpus_parity.py` (new): the rubric's 16 worked examples plus its 2 section-2 rows as one
+  corpus. Every row carries an `anchor` that must appear verbatim in `complexity-rubric.md`, so the corpus cannot drift
+  from the document. It asserts the cascade's tier against the rubric's declared tier for both fingerprints and pins
+  the three known divergences with reasons (13/16). It also pins Fixes 3-5 (fence, user-turn length, `sanitiz`,
+  `crypto`/`diagnos` boundaries, each perf pattern firing as ONE moderate signal).
+- `tests/test_app.py`: `/v1/chat/completions` classifies with the OpenAI fingerprint (memory-safety text -> opus) and
+  `/v1/messages` does not.
+
+### Final evidence (observed, 2026-12-20, heavy-run local)
+- Python: 255 passed across `test_codex_routing`, `test_rubric_corpus_parity`, `test_router`, `test_app`,
+  `test_forward_usage`, `test_auth`.
+- JS: 224 pass / 0 fail; policy-parity gate exit 0 (161,880 decisions).
+- Default-vendor decisions identical to `origin/dev` over the 100-request corpus at commit 1; after commit 2 the
+  Claude cascade deliberately differs on fenced, perf-vocabulary, `sanitiz`, `crypto` and `diagnos` text, which is
+  what the new tests assert.
+- **unverified:** behaviour on real OpenAI/Codex traffic; the installed-gateway freshness path after install
+  (`GATEWAY_CODE` hashes every `app/*.py`, so the new modules are included by construction, not by a run).
