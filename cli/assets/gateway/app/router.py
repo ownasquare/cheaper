@@ -851,7 +851,7 @@ def _meta_passthrough(body: dict, reason: str) -> MetaRoute:
 
 def _meta_core(body: dict, cfg: RouterConfig, triage_tier: Optional[str],
                req_tier: Optional[str], req_cost: Optional[float],
-               provider_health, now) -> MetaRoute:
+               provider_health, now, usable=None) -> MetaRoute:
     """Tier -> Meta model under a requested-model ceiling (tier and dollars).
 
     `req_tier` / `req_cost` are the CALLER'S model's tier and unit cost, however the
@@ -894,7 +894,7 @@ def _meta_core(body: dict, cfg: RouterConfig, triage_tier: Optional[str],
                     body, f"{reason}; no Meta route is both cheaper than requested "
                           f"and at/above the '{floor}' quality floor -- passthrough")
 
-    provider = select_provider(model, provider_health, now)
+    provider = select_provider(model, provider_health, now, usable=usable)
     if provider is None:
         return _meta_passthrough(
             body, f"{reason}; no usable provider is known for {model} -- passthrough")
@@ -903,7 +903,8 @@ def _meta_core(body: dict, cfg: RouterConfig, triage_tier: Optional[str],
 
 
 def decide_meta(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
-                provider_health=None, now: Optional[float] = None) -> MetaRoute:
+                provider_health=None, now: Optional[float] = None,
+                usable=None) -> MetaRoute:
     """Choose a Meta model (and provider) for a request that names a Meta model.
 
     A request naming another vendor's model is refused, like `decide()`'s vendor guard;
@@ -924,16 +925,18 @@ def decide_meta(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None
             return _meta_passthrough(
                 body, "requested model is not a recognised Meta model, so no ceiling "
                       "can be applied and upgrades are disabled -- passthrough")
-        return _meta_core(body, cfg, triage_tier, None, None, provider_health, now)
+        return _meta_core(body, cfg, triage_tier, None, None, provider_health, now,
+                          usable)
     fp = MODEL_FINGERPRINTS[key]
     return _meta_core(body, cfg, triage_tier, fp.router_tier, _meta_unit_cost(key),
-                      provider_health, now)
+                      provider_health, now, usable)
 
 
 def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool = False,
                         quota_exhausted: bool = False,
                         triage_tier: Optional[str] = None, provider_health=None,
-                        now: Optional[float] = None, log=None) -> MetaRoute:
+                        now: Optional[float] = None, log=None,
+                        usable=None) -> MetaRoute:
     """Substitute the Meta equivalent for ANOTHER vendor's model on quota exhaustion.
 
     Opt-in twice over: `meta_fallback` must be True (default False) AND the caller must
@@ -963,7 +966,7 @@ def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool = 
             body, "meta_fallback declined: the requested model has no known tier, so no "
                   "equivalent Meta tier or ceiling can be chosen -- passthrough")
     route = _meta_core(body, cfg, triage_tier, req_tier, _unit_cost(raw),
-                       provider_health, now)
+                       provider_health, now, usable)
     if route.tier is None:
         route.decision.reason = f"meta_fallback declined: {route.decision.reason}"
         return route

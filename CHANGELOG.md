@@ -10,6 +10,11 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Meta (Llama / Muse) routing (opt-in, off by default).** Set `ROUTER_META_UPSTREAMS` to name the Meta
+  providers you can reach and a request that names a Meta model is routed to the cheapest healthy one, never
+  above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
+  from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
+  to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
 - **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
   and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
   It never overwrites an effort you set, never touches a passthrough, and never raises effort
