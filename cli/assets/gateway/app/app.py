@@ -1032,7 +1032,10 @@ async def chat_completions(request: Request):
         OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
         f"{OPENAI_UPSTREAM}/v1/models",
     )
-    decision = decide(body, CFG, models=openai_models)
+    # The OpenAI fingerprint classifies only when this route really serves OpenAI; xai /
+    # mistral / deepseek keep the Claude vocabulary they were always routed on.
+    decision = decide(body, CFG, models=openai_models,
+                      vendor="openai" if OPENAI_COMPAT_FAMILY == "openai" else None)
     body["model"] = decision.model
     new_raw = json.dumps(body).encode()
     extra = {
