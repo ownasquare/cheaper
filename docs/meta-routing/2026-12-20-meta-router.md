@@ -17,6 +17,8 @@ The spec asked for "a meta branch in the vendor-dispatch layer, consistent with 
 * `allow_upgrade_above_requested=False` is a ceiling, in tier **and** dollars.
 * A hard classification is never walked below its quality floor.
 
+A sibling `fingerprints_grok.py` landed on `origin/dev` while this was being written. It deliberately stores no prices because the xai family is already in the catalog and routed by `decide()`; Meta is the opposite case (not in the catalog, by design), which is why this module carries its own price sheet and its own entry point.
+
 Meta prices are **not** in `model_prices.json` and `detect_family` is **not** changed: `pricing.py` asserts `llama-4-maverick` is unpriceable (`router.decide()` relies on that), and `detect_family`'s meta pattern (`llama`) cannot match `meta/muse-*`; changing either is a lock-step change with `pricing.js` and `classify.js`. The fingerprint table is the Meta route's own price sheet.
 
 Tier mapping: `opus → muse-wonder-full`, `sonnet → muse-ember-1.1`, `haiku → llama-4-maverick` when the body carries `tools`/`functions`, else `llama-4-scout`. Spark, Glimmer and 3.3-70B are fingerprints only; a request naming them is recognised and gets a ceiling, but they are never selected. No effort is invented: Wonder is fixed at `max`, everything else sends none.
@@ -47,7 +49,7 @@ Every Meta price, benchmark and context figure is from the owner-supplied spec p
 
 ## Validation (observed)
 
-* `test_router_meta_parity.py` + `test_router.py` + `test_app.py` + `test_forward_usage.py`: **186 passed** (heavy-run, local — the remote's python has no pytest). New file alone: 65 passed.
+* `test_router_meta_parity.py` + `test_router.py` + `test_app.py` + `test_forward_usage.py`: **186 passed** (heavy-run, local — the remote's python has no pytest). New file alone: 65 passed. After merging the concurrent Grok work from `origin/dev` and adding `test_router_grok_parity.py`: **229 passed, 1 skipped** (the skip is not in the Meta file), pricing self-test passed, policy parity gate 155,520 decisions in sync.
 * `python3 cli/assets/gateway/app/pricing.py`: self-checks passed.
 * `node cli/scripts/check-policy-parity.js`: 153,900 decisions agree, routing policy in sync across both runtimes.
 * Red-green-red on a scratch copy: disabling the dollar ceiling reddens `ceiling-disagree`; removing the quota gate reddens `test_meta_fallback_needs_quota_to_actually_be_exhausted`; ignoring staleness reddens the two stale-provider tests; making the legacy model a target reddens six case rows. Restored → 65 passed.
