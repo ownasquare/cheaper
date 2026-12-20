@@ -218,6 +218,16 @@ const HAND_WRITTEN = [
   'n plus one and index scans',
   'latency',                                             // exactly ONE signal -> haiku
   'refactor this\n```\ncode\n```',                        // a fence is no longer a signal
+  // --- seventh fix: the rubric's remaining Tier 2 / Tier 3 shapes -----------------------
+  'our service deadlocks under load',                     // inflected strong term
+  'the lock deadlocked and then recovered',
+  'a deadline, not a deadlock',                           // the singular still escalates
+  'design the sharding and consistency model',            // multiword strong term
+  'a consistency check',                                  // look-alike: no model
+  'why this SQL query is slow and suggest indexes',       // two sonnet signals
+  'the query is slowly returning',                        // look-alike: one boundary
+  'summarize these notes into action items',              // two sonnet signals
+  'action items',                                         // exactly ONE signal -> haiku
 ];
 
 // Best-effort probe string for one regex source. It does not have to match — an

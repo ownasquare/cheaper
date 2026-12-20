@@ -22,7 +22,7 @@ CANNOT see the second half -- it has no notion of coupling, and the module docst
 router.py measures it at AUC ~0.5 as a difficulty predictor. That is recorded below as a
 strict xfail instead of being quietly left out.
 
-KNOWN DISAGREEMENTS ARE `xfail(strict=True)`, NOT SKIPPED AND NOT WEAKENED. A case the
+KNOWN DISAGREEMENTS (NOW ONE) ARE `xfail(strict=True)`, NOT SKIPPED AND NOT WEAKENED. A case the
 shipped cascade cannot yet answer the way the rubric does is marked with the reason it
 cannot. Strict means the moment someone makes the router agree, that case XPASSes, the
 run fails, and the marker has to be deleted -- so the list of known gaps can only shrink
@@ -66,23 +66,9 @@ _DECOUPLED_VOLUME = ("Reformat this list, one per line.\n"
 assert len(_DECOUPLED_VOLUME) >= 4000  # the rubric's point only holds if it is LONG
 
 # case id -> why the shipped cascade cannot yet answer it the way the rubric does.
+# (Four earlier entries -- summarize, slow SQL, deadlocks, sharding -- were retired by the
+# seventh fix; strict xfail forced their removal the moment the router agreed.)
 _GAPS = {
-    "t2-summarize": (
-        "rubric: Tier 2. Cascade: ONE moderate signal (/summar/) against "
-        "min_moderate_signals=2, so it routes haiku. Dropping the band to 1 was measured "
-        "ANTI-predictive (sonnet turns did LESS work than haiku turns); this gap is the "
-        "price of that measurement."),
-    "t2-sql-slow": (
-        "rubric: Tier 2. None of the five query-plan/performance patterns matches this "
-        "sentence (no 'explain the query plan', no 'index scan'), and one signal could "
-        "not reach the 2-signal band anyway."),
-    "t3-deadlock": (
-        "rubric: Tier 3. The strong pattern is `\\bdeadlock\\b`, which does not match the "
-        "plural 'deadlocks'; 'thread' is one weak domain with no risk cue in range. "
-        "Not one of this PR's six fixes."),
-    "t3-sharding": (
-        "rubric: Tier 3 (novel design). 'sharding' is ONE weak domain with no risk cue; "
-        "a design request carries none of the risk verbs the corroboration rule needs."),
     "coupled-volume": (
         "rubric: jointly constrained volume is Tier 3 ('an omission anywhere corrupts "
         "the whole'). The cascade has no notion of coupling -- it routes on vocabulary, "
@@ -358,4 +344,40 @@ def test_two_new_signals_reach_sonnet_and_do_not_flag_hard():
     "n plus two", "n+2", "latencyx", "benchmarkable",
 ])
 def test_the_new_patterns_do_not_fire_on_look_alikes(text):
+    assert R._moderate_signals(text, RouterConfig()) == [], text
+
+
+# ===========================================================================
+# FIX 7 -- the rubric shapes the first six fixes left open
+# ===========================================================================
+
+@pytest.mark.parametrize("text,hard", [
+    ("our service deadlocks under load", True),
+    ("the lock deadlocked and then recovered", True),
+    ("we keep deadlocking in prod", True),
+    ("a deadlock", True),                        # the original spelling is untouched
+    ("design the sharding and consistency model", True),
+    ("a deadline is coming", False),
+    ("a consistency check", False),
+    ("the model is consistent", False),
+])
+def test_deadlock_inflections_and_consistency_model_are_strong(text, hard):
+    assert R._content_tier(text, RouterConfig())[2] is hard, text
+
+
+@pytest.mark.parametrize("text", [
+    "this query is slow", "the queries are slow today",
+    "suggest an index", "suggest indexes", "suggesting indices", "action item", "action items",
+])
+def test_each_seventh_fix_sonnet_pattern_is_one_signal(text):
+    cfg = RouterConfig()
+    assert len(R._moderate_signals(text, cfg)) == 1, text
+    assert R._content_tier(text, cfg)[0] == "haiku"
+
+
+@pytest.mark.parametrize("text", [
+    "the query is slowly returning", "suggest a name", "the index of the book",
+    "an action figure", "take action now",
+])
+def test_the_seventh_fix_patterns_do_not_fire_on_look_alikes(text):
     assert R._moderate_signals(text, RouterConfig()) == [], text

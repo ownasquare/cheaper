@@ -167,6 +167,11 @@ _STRONG_PATTERNS = [
     # concurrency
     r"\brace condition\b", r"\bdeadlock\b", r"\bmutex\b", r"\bsemaphore\b",
     r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
+    # Inflected forms of deadlock. `\bdeadlock\b` (above) cannot match "deadlocks" or
+    # "deadlocked", and the rubric's own Tier-3 example is "Our service deadlocks under
+    # load" -- so the strongest concurrency term missed the sentence written to show it.
+    # Added beside the original rather than widening it, so the old pattern is untouched.
+    r"\bdeadlock(?:s|ed|ing)\b",
     # security
     r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
     # `\bsanitiz` USED TO BE HERE and is now a WEAK security word (see `_WEAK_GROUPS`).
@@ -180,6 +185,11 @@ _STRONG_PATTERNS = [
     # irreversible / high-stakes
     r"\bproduction outage\b", r"\birreversible\b", r"\bdistributed system",
     r"\bdosage\b",
+    # A multiword distributed-systems term: nobody writes "consistency model" in passing,
+    # which is the STRONG bar. Rubric Tier 3: "Design the sharding and consistency model
+    # for this multi-region datastore" -- `sharding` alone is one weak domain with no risk
+    # cue, so without this the design request routed haiku.
+    r"\bconsistency model\b",
 ]
 
 _WEAK_GROUPS = {
@@ -227,6 +237,12 @@ _SONNET_PATTERNS = [
     r"\bcache (?:hit|miss|invalidation)(?:s|es)?\b",
     r"\bn(?:\+1| plus one)\b",
     r"\b(?:latency|throughput|benchmark)s?\b",
+    # The rubric's other two Tier-2 shapes the cascade could not reach (they need TWO
+    # signals each, so each pair is spelled out): "why this SQL query is slow and suggest
+    # indexes" and "summarize ... into themes with action items".
+    r"\bquer(?:y|ies) (?:is|are) slow\b",
+    r"\bsuggest(?:ing)? (?:an? )?(?:index(?:es)?|indices)\b",
+    r"\baction items?\b",
 ]
 
 # Multi-step / dense signals that nudge from haiku up to sonnet.

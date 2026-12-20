@@ -114,6 +114,8 @@ const STRONG_PATTERNS = [
   // concurrency
   /\brace condition\b/i, /\bdeadlock\b/i, /\bmutex\b/i, /\bsemaphore\b/i,
   /\baba problem\b/i, /\block[- ]free\b/i, /\bmemory[- ]order/i,
+  // Inflected deadlock + the multiword "consistency model": mirror router.py (rubric Tier 3).
+  /\bdeadlock(?:s|ed|ing)\b/i,
   // security
   /\bsql injection\b/i, /\bxss\b/i, /\bcsrf\b/i, /\bvulnerab/i, /\bexploit\b/i,
   // `\bsanitiz` moved to the WEAK security group, mirroring router.py (rubric section 3):
@@ -123,6 +125,7 @@ const STRONG_PATTERNS = [
   // irreversible / high-stakes
   /\bproduction outage\b/i, /\birreversible\b/i, /\bdistributed system/i,
   /\bdosage\b/i,
+  /\bconsistency model\b/i,
 ].map(uword);
 
 // Insertion order is load-bearing: router.py iterates `_WEAK_GROUPS.items()`, which is
@@ -163,6 +166,10 @@ const SONNET_PATTERNS = [
   /\bcache (?:hit|miss|invalidation)(?:s|es)?\b/i,
   /\bn(?:\+1| plus one)\b/i,
   /\b(?:latency|throughput|benchmark)s?\b/i,
+  // Rubric Tier-2 shapes (slow SQL query + suggested indexes; summary with action items).
+  /\bquer(?:y|ies) (?:is|are) slow\b/i,
+  /\bsuggest(?:ing)? (?:an? )?(?:index(?:es)?|indices)\b/i,
+  /\baction items?\b/i,
 ].map(uword);
 // Multi-step / dense signals that nudge from haiku up to sonnet.
 const MULTISTEP_PATTERNS = [
