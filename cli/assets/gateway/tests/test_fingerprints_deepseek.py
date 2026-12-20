@@ -227,18 +227,73 @@ def test_the_deepseek_ladder_resolves_every_rung_to_a_canonical_tier():
     assert R.VENDOR_TIERS["deepseek"] == ("flash", "pro")
     assert [R.canonical_tier("deepseek", r) for r in R.VENDOR_TIERS["deepseek"]] == ["haiku", "opus"]
     assert R.rung_for("deepseek", "haiku") == R.rung_for("deepseek", "sonnet") == "flash"
-    assert R.rung_for("deepseek", "opus") == "pro"
+    assert R.rung_for("deepseek", "opus") == "flash"     # the router never emits Pro
     assert R.canonical_tier("deepseek", "mini") is None
+
+
+CAPPED = D.cap_model_map(DEEPSEEK)
 
 
 @pytest.mark.parametrize("text,tier", [(SIMPLE, "haiku"), (MODERATE, "sonnet"), (HARD, "opus")])
 def test_a_deepseek_request_is_answered_with_a_deepseek_model_and_the_triple(text, tier):
-    d = decide(body(text, "deepseek-v4-pro"), RouterConfig(), models=DEEPSEEK, vendor="deepseek")
+    d = decide(body(text, "deepseek-v4-pro"), RouterConfig(), models=CAPPED, vendor="deepseek")
     assert d.tier == tier
-    assert d.model == DEEPSEEK[tier]
+    assert d.model == CAPPED[tier]
     assert pricing.detect_family(d.model) == "deepseek"
-    assert (d.vendor, d.rung) == ("deepseek", R.rung_for("deepseek", tier))
+    assert (d.vendor, d.rung) == ("deepseek", "flash")
     assert d.effort == D.EFFORT_BY_TIER[tier]
+
+
+# --- the cap: the router never escalates to Pro ------------------------------------------
+
+def test_the_catalog_map_really_does_send_opus_to_pro_which_is_what_the_cap_exists_for():
+    assert D.canonical_model_id(DEEPSEEK["opus"]) == "deepseek-v4-pro"   # guards the premise
+
+
+def test_cap_model_map_replaces_unpinned_pro_with_the_maps_own_flash_id():
+    assert CAPPED == {"haiku": DEEPSEEK["haiku"], "sonnet": DEEPSEEK["sonnet"],
+                      "opus": DEEPSEEK["sonnet"]}
+    assert all(D.canonical_model_id(m) == "deepseek-flash" for m in CAPPED.values())
+    assert pricing.is_priceable(CAPPED["opus"]), "the dollar ceiling must stay on"
+    assert D.cap_model_map({"opus": "deepseek-v4-pro"}) == {"opus": "deepseek-flash"}
+
+
+def test_cap_model_map_honours_an_operator_pin_copies_and_ignores_other_vendors():
+    pinned = D.cap_model_map(DEEPSEEK, pinned={"opus"})
+    assert pinned["opus"] == "deepseek-v4-pro"
+    other = {"haiku": "gpt-5-mini", "opus": "gpt-5.6-sol"}
+    assert D.cap_model_map(other) == other
+    src = dict(DEEPSEEK)
+    D.cap_model_map(src)
+    assert src == DEEPSEEK, "the input map must not be mutated"
+
+
+def test_a_hard_request_is_served_flash_not_pro_whatever_the_caller_asked_for():
+    d = decide(body(HARD, "deepseek-v4-pro"), RouterConfig(), models=CAPPED, vendor="deepseek")
+    assert d.tier == "opus"                                        # classified hard...
+    assert D.canonical_model_id(d.model) == "deepseek-flash"       # ...still served Flash
+    assert d.rung == "flash"
+    # a caller already on Flash is never moved up (the dollar ceiling holds it at Flash)
+    d = decide(body(HARD, "deepseek-flash"), RouterConfig(), models=CAPPED, vendor="deepseek")
+    assert D.canonical_model_id(d.model) == "deepseek-flash"
+
+
+def test_every_tier_of_the_capped_map_resolves_to_flash_so_no_route_can_reach_pro():
+    for text in (SIMPLE, MODERATE, HARD, "x", "Prove this lock-free queue has no ABA problem."):
+        d = decide(body(text, "deepseek-v4-pro"), RouterConfig(), models=CAPPED, vendor="deepseek")
+        assert d.model is not None and D.canonical_model_id(d.model) != "deepseek-v4-pro", text
+
+
+def test_the_gateway_serves_the_capped_map_on_a_deepseek_route_and_the_plain_one_elsewhere(monkeypatch):
+    import app as gateway
+    monkeypatch.setattr(gateway, "OPENAI_COMPAT_FAMILY", "deepseek")
+    monkeypatch.setattr(gateway, "OPENAI_PINNED", set())
+    assert gateway._serve_cap(DEEPSEEK) == CAPPED
+    monkeypatch.setattr(gateway, "OPENAI_PINNED", {"opus"})
+    assert gateway._serve_cap(DEEPSEEK) == DEEPSEEK
+    monkeypatch.setattr(gateway, "OPENAI_COMPAT_FAMILY", "openai")
+    monkeypatch.setattr(gateway, "OPENAI_PINNED", set())
+    assert gateway._serve_cap(DEEPSEEK) == DEEPSEEK
 
 
 def test_deepseek_classification_is_identical_to_the_claude_vocabulary():

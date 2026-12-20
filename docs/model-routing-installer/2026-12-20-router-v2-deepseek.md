@@ -18,16 +18,16 @@ the sixth. This branch merges to `dev` only after `wt/router-v2-codex` does.
   (prefix `deepseek-`, legacy aliases resolved); `score_for_harness`; cache-hit floor.
 - `router.py` (additive only): builds `_DEEPSEEK_FP`, registers `deepseek` in `_FINGERPRINTS`,
   `VENDOR_TIERS`, `_RUNG_TO_TIER`, `_TIER_TO_RUNG`; adds `model_fingerprint(model_id)`.
-- `app.py`: `/v1/chat/completions` passes `vendor="deepseek"` when `OPENAI_COMPAT_FAMILY == "deepseek"`
+- `app.py`: `_serve_cap()` (see Resolved below); `/v1/chat/completions` passes `vendor="deepseek"` when `OPENAI_COMPAT_FAMILY == "deepseek"`
   (was `None`). xai / mistral are unchanged.
-- `tests/test_fingerprints_deepseek.py` (new, 40 cases).
+- `tests/test_fingerprints_deepseek.py` (new, 46 cases).
 
 ## Evidence
 - **observed (vendor docs, fetched 2026-12-20, `api-docs.deepseek.com/quick_start/pricing`):** model names,
   peak windows (01-04 and 06-10 UTC, Mon-Fri, excluding Chinese public holidays), off-peak = half price,
   and every price in the table. They match the spec.
 - **observed:** `pytest` over `test_fingerprints_deepseek`, `test_codex_routing`, `test_router`, `test_app`:
-  180 passed. `node cli/scripts/check-policy-parity.js`: 153,900 decisions agree across both runtimes.
+  186 passed. `node cli/scripts/check-policy-parity.js`: 153,900 decisions agree across both runtimes.
 - **observed (mutations):** Pro score 14.1 -> 54.1 turns the inversion test red; making `retry_plan` return
   Pro turns the "never changes model" test red; both restored, 40 passed.
 - **unverified:** the 1-100 reasoning dial (the docs show `reasoning_effort="high"` as a string; no numeric
@@ -43,12 +43,18 @@ the sixth. This branch merges to `dev` only after `wt/router-v2-codex` does.
 3. **"Do not modify router.py" read as "do not change existing behaviour".** The edit is additive; the
    tests pin Claude, Codex and xai decisions.
 
-## Open: the Pro inversion is encoded, but the catalog still sends `opus` to Pro
-`pricing.ROUTE_TARGETS["deepseek"]` maps haiku/sonnet -> `deepseek-v4-flash` and **opus -> `deepseek-v4-pro`**
-(observed). A hard request on a DeepSeek route is therefore still escalated to Pro, which the spec says is
-the weaker agentic-coding model. This is existing catalog behaviour, not changed here: the catalog is generated
-from `cli/src/peek/models.js`. `fingerprints_deepseek.CODING_UPGRADE_OVER_FLASH = False` and
-`preferred_model_for()` record the intent; nothing in `decide()` consults them yet. Needs an owner decision.
+## Resolved (owner, 2026-12-20): the router never escalates to Pro
+`pricing.ROUTE_TARGETS["deepseek"]` maps opus -> `deepseek-v4-pro` (observed), so a hard request on a DeepSeek
+route used to be escalated to the model the spec says is weaker at agentic coding. The owner chose "cap at Flash".
+- `fingerprints_deepseek.cap_model_map(models, pinned)` replaces every unpinned tier that resolves to Pro with the
+  map's own Flash id (the catalog-priced `deepseek-v4-flash`, so the dollar ceiling stays on).
+- `app.py` `_serve_cap()` applies it on a DeepSeek route to both the `/v1/chat/completions` map and the `/healthz`
+  `openai_models` view, so the status page shows what is served. An explicit `OPENAI_MODEL_*` pin is honoured.
+- `TIER_TO_RUNG["opus"]` is now `flash`; `pro` stays in the ladder, reserved, as Codex's `low` / `codex` are.
+- Consequence: Pro is no longer reachable by routing, including for long-context knowledge work, because nothing
+  detects that task kind. Reach it with an explicit pin. The catalog and `catalog/models.js` are unchanged.
+- **observed (mutation):** disabling the cap turns three tests red (cap map, hard request served Flash, no tier
+  reaches Pro); restored, green.
 
 ## Open: the catalog is stale for DeepSeek
 `model_prices.json` (as_of 2026-09-09) prices `deepseek-v4-flash` at $0.14 / $0.28 and Pro at $0.435 / $0.87;

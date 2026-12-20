@@ -51,10 +51,12 @@ VENDOR = "deepseek"
 MODEL_PREFIX = "deepseek-"
 
 # --- ladder ----------------------------------------------------------------------------
-# Two rungs over the catalog's two DeepSeek route targets (haiku/sonnet -> flash, opus -> pro).
+# Two rungs over the catalog's two DeepSeek models. The ROUTER only ever emits flash.
 RUNGS = ("flash", "pro")
 RUNG_TO_TIER = {"flash": "haiku", "pro": "opus"}
-TIER_TO_RUNG = {"haiku": "flash", "sonnet": "flash", "opus": "pro"}
+# `opus` maps to "flash" too: the router never emits Pro (see cap_model_map), so the rung
+# label matches the model served. "pro" stays in RUNGS, reserved as codex's `low` / `codex` are.
+TIER_TO_RUNG = {"haiku": "flash", "sonnet": "flash", "opus": "flash"}
 
 # Same low/medium/high vocabulary as the other vendors: the router EMITS effort in this
 # vocabulary and never applies it. `dial_for()` turns it into a 1-100 dial value.
@@ -221,6 +223,20 @@ def canonical_model_id(model_id: Optional[str]) -> Optional[str]:
 def fingerprint_for_model(model_id: Optional[str]) -> Optional[dict]:
     cid = canonical_model_id(model_id)
     return MODEL_FINGERPRINTS[cid] if cid else None
+
+
+def cap_model_map(models: dict, pinned=()) -> dict:
+    """A copy of a tier -> model-id map with every UNPINNED tier that resolves to V4 Pro
+    replaced by Flash. The replacement is the map's own Flash id when it has one (so the
+    catalog-priced id keeps the dollar ceiling on), else `deepseek-flash`. A tier in `pinned`
+    (an operator's explicit choice) and any non-DeepSeek id are left exactly as given."""
+    out = dict(models)
+    flash = next((m for m in models.values() if canonical_model_id(m) == "deepseek-flash"),
+                 "deepseek-flash")
+    for tier, model in models.items():
+        if tier not in pinned and canonical_model_id(model) == "deepseek-v4-pro":
+            out[tier] = flash
+    return out
 
 
 def preferred_model_for(task_kind: str) -> str:
