@@ -111,6 +111,7 @@ and were **not run**. Explicit paths, through heavy-run, no full suite, no Cypre
 | Check | Result |
 | --- | --- |
 | `pytest` `test_router_mistral_parity.py` `test_router.py` `test_router_grok_parity.py` | **179 passed, 2 skipped, 0 failed** (`PYTEST_EXIT=0`, read from pytest itself). 52 passed + 1 skipped are in the new file. |
+| Retest after `origin/dev` moved (Meta routing landed, +213 lines in `router.py`; merged as `a64fbc8`) | Same three files plus `test_router_meta_parity.py`: **244 passed, 2 skipped, 0 failed** (`PYTEST_EXIT=0`). |
 | The two skips | Mine: `mistral-5-flash`, `mistral-5-nano`, `mistral-large-4-0` are not priceable in this catalogue. Grok's: `grok-4.7`, waiting on the same catalogue refresh. Both are named in the skip text. |
 
 **A first run was void and is not counted.** It was sent to a remote machine whose Python has no
