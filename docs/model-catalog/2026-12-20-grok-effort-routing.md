@@ -93,4 +93,37 @@ makes Composer look relatively cheaper in the dollar ceiling than the same call 
 
 ## Validation
 
-See the "Test results" section appended below once the JS gates have run.
+Selected by blast radius (state of the derived list: the new parity file, the router/catalog/
+discovery/app suites that import `router`, `pricing` or `app`, and the JS gates that read
+`models.js`/`pricing.js`). Explicit paths, through heavy-run, no full suite, no Cypress.
+
+| Check | Result |
+| --- | --- |
+| `pytest` `test_router_grok_parity.py` `test_router.py` `test_catalog_runtime.py` `test_model_discovery.py` `test_app.py` | 158 passed, 1 skipped (the visible `grok-4.7` catalogue gap), 0 failed |
+| `node cli/scripts/sync-prices.js --check` | price tables in sync; cross-runtime parity, 89 ids agree |
+| `node cli/scripts/check-policy-parity.js` | 135 prompts x 96 models x 12 combos = 155,520 decisions agree; no exclusions |
+| `node --test cli/test/peek.test.js cli/test/catalog.test.js` | 74 pass, 0 fail |
+
+Red-green-red (mutate the line the test reads, confirm the NAMED test goes red, restore, confirm
+the file is byte-identical and green):
+
+* drop `composer-\d` from `pricing.py` -> `test_composer_in_an_xai_map_does_not_switch_the_vendor_guard_off` red.
+* drop it from `pricing.js` -> `family detection ...` and `the gateway price table is in sync ...` red.
+* disable the explicit-effort guard in `inject_effort` -> `test_an_effort_the_caller_wrote_is_never_overwritten` red
+  (the first version of that test used a case the vendor-default guard also covered and stayed
+  green under this mutant; it was sharpened and re-run).
+* make the quiet rule choose `low` -> four tests red, including the exhaustive
+  `test_low_is_never_chosen_by_the_router_only_by_the_caller`.
+
+Not run: the rest of `cli/test` and `cli/assets/gateway/tests` (blast-radius selection, not a
+baseline), Playwright, any live call to xAI. The wire field name `reasoning_effort` on
+`/v1/chat/completions` has never been sent to xAI.
+
+## Status
+
+Committed on `wt/grok-routing`. Not deployed; no hosted-dev surface exists for this repo's gateway
+beyond the local package, so hosted proof is N/A. Follow-ups: send one real chat-completions call
+with `reasoning_effort` to confirm the wire name; land the `grok-4.7` entry (via the catalogue
+refresh branch) and re-run `test_every_fingerprinted_model_is_priced_except_the_ones_named` so
+its skip becomes a pass; decide whether to measure medium-effort token spend before enabling
+injection by default.
