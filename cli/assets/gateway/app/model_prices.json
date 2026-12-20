@@ -931,6 +931,22 @@
       }
     },
     {
+      "routingEligible": false,
+      "id": "composer-2.5",
+      "family": "xai",
+      "tier": "haiku",
+      "in": 0.5,
+      "out": 2.5,
+      "cacheRead": 0.2,
+      "speed": {
+        "fast": {
+          "in": 3,
+          "out": 15,
+          "cacheRead": 0.5
+        }
+      }
+    },
+    {
       "routingEligible": true,
       "id": "deepseek-v4-flash",
       "family": "deepseek",
