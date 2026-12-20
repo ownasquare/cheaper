@@ -17,13 +17,13 @@ haiku-class model per family (a slot may only fall back to a LOWER tier), and Ki
 no small model. Labelling K3.1 Pro `haiku` to satisfy that check would mislabel it for every
 ceiling in the product. See docs/model-catalog/2026-12-20-kimi-routing.md.
 
-`router.py` is NOT touched either. The brief asked for "a vendor-dispatch layer in router.py
-consistent with fingerprints_claude/codex/...". On `origin/dev` there is no such layer: the
-Claude/Codex modules and the dispatch live only on the unmerged `wt/router-v2-codex` line
-(068831b), and the one fingerprint module that HAS landed (Grok) deliberately left
-`router.py` alone. `decide()` is already vendor-neutral (the vendor guard plus a catalogue-
-driven map), and the prefix dispatch the brief wants is `fingerprint_for` / `is_kimi_id`
-here. Adding a second dispatch table to `router.py` now would collide with 068831b.
+`router.py` gains ONE additive entry: `decide_for_vendor` dispatches a request whose model
+`pricing.detect_family` calls `moonshot` to `decide_kimi` here, exactly as it does for Gemini.
+That seam landed on `origin/dev` while this was being written; the brief's premise that it
+did not exist (it named siblings that live only on the unmerged `wt/router-v2-codex` line,
+068831b) was true at the start and is not now. No other part of `router.py` changed, and
+`decide()` itself is untouched. Like Gemini, Meta and Mistral, nothing in `app.py` calls the
+dispatcher yet, so this is reachable from code and tests and not from a live request.
 
 THE K2 SERIES IS A HARD BLOCK, NOT A WARNING
 --------------------------------------------
@@ -32,8 +32,10 @@ end of December 2026" (platform.kimi.ai/docs/pricing/chat-k3, read 2026-12-20; t
 gives no day). One reseller notice dated 2026-12-18 says kimi-k2.5/k2.6/k2.7-code are
 ALREADY retired; that is a third party and unverified. The block therefore does NOT depend
 on today's date: any id matching the K2 pattern raises `DeprecationError`, listed or not.
-It is raised from `fingerprint_for` and `select_model`, never from `router.decide()`, so a
-caller that has not been taught about it cannot turn it into a 500 on an existing route.
+It is raised from `fingerprint_for`, `select_model` and `decide_kimi`, and propagates out of
+`router.decide_for_vendor`; it is never raised from `router.decide()`, so a route that only
+calls `decide()` cannot turn it into a 500. The first caller of the dispatcher must catch it
+(`http_status`, `to_error_body()`); today there is none.
 
 CONSENT RULES (inherited from router.py)
 ----------------------------------------
@@ -67,6 +69,7 @@ except Exception:  # pragma: no cover - import-order safety
     _PRICING = False
 
 FAMILY = "moonshot"
+READ_ON = "2026-12-20"             # the day the vendor page and the web were read
 
 # --- the K2 hard block -----------------------------------------------------------------
 
@@ -525,3 +528,58 @@ def select_model(body: dict, cfg: Optional["R.RouterConfig"] = None, *,
     else:
         reasons.append("kimi-k3.1-pro: default for coding and agentic work")
     return Selection("kimi-k3.1-pro", eff.effort, (), False, tuple(reasons), ctx)
+
+
+# --- the dispatcher entry --------------------------------------------------------------
+
+@dataclass(frozen=True)
+class KimiContext:
+    """What the caller knows that the request body cannot say."""
+    membership: Optional[str] = None           # a Kimi Code tier, if the caller is on one
+    context_tokens: Optional[int] = None       # the real count, when known (else ~chars/4)
+    harness_preference: str = "native"         # native | anthropic-compatible | benchmark
+
+
+@dataclass
+class KimiDecision(R.Decision):
+    """A `Decision` (tier None => passthrough) plus the Kimi-specific report.
+
+    `tier` is the catalogue's PRICE class for the chosen model (kimi-k3.1-pro = sonnet,
+    kimi-k3 = opus), not a claim about coding quality. `model` is only ever a current Kimi
+    id or, for a passthrough, the caller's own id unchanged.
+    """
+    effort: Optional[str] = None               # low | high | max
+    k3_triggers: tuple = ()
+    k3_advised: bool = False                   # K3 wanted, withheld by the consent rule
+    harness: Optional[str] = None
+    provider: Optional[str] = None
+    context_tokens: int = 0
+
+    @property
+    def passthrough(self) -> bool:
+        return self.tier is None
+
+
+def decide_kimi(body: dict, cfg: "R.RouterConfig",
+                ctx: Optional[KimiContext] = None) -> KimiDecision:
+    """Route a request that names a Kimi model. Raises DeprecationError for any K2 id.
+
+    The seam is `router.decide_for_vendor`, which reaches this on `detect_family == moonshot`.
+    A request naming a Kimi id this module does not know (e.g. `-highspeed`) is a passthrough
+    with the caller's id untouched. Reports a harness and a provider alongside the model
+    because the brief makes both routing inputs; neither changes the model chosen.
+    """
+    ctx = ctx or KimiContext()
+    sel = select_model(body, cfg, context_tokens=ctx.context_tokens,
+                       membership=ctx.membership)
+    reason = "; ".join(sel.reasons)
+    if sel.model is None:
+        return KimiDecision(tier=None, model=str((body or {}).get("model") or ""),
+                            reason=reason, context_tokens=sel.context_tokens)
+    entry = pricing.resolve_model(sel.model) if _PRICING else None
+    return KimiDecision(
+        tier=(entry or {}).get("tier"), model=sel.model, reason=reason, effort=sel.effort,
+        k3_triggers=sel.k3_triggers, k3_advised=sel.k3_advised,
+        harness=recommend_harness(sel.model, ctx.harness_preference).harness,
+        provider=cheapest_provider(sel.model).provider.id,
+        context_tokens=sel.context_tokens)

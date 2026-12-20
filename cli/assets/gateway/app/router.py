@@ -998,15 +998,24 @@ def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool = 
 # directly, so nothing forwards to Google today. This function is the entry a future
 # route calls. It is exercised by test_router_gemini_parity.py, not by traffic.
 def decide_for_vendor(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
-                      models: Optional[dict] = None, gemini_ctx=None) -> Decision:
+                      models: Optional[dict] = None, gemini_ctx=None,
+                      kimi_ctx=None) -> Decision:
     """Dispatch on the REQUESTED model's vendor; fall through to `decide()` otherwise.
 
     The family test is `pricing.detect_family`, the same one the vendor guard uses, so
     the dispatcher and the guard cannot disagree about who a model belongs to. The import
     of the Gemini module is lazy: it imports this module, so a top-level import here
-    would be a cycle."""
+    would be a cycle.
+
+    A request naming a Kimi K2-series model RAISES `fingerprints_kimi.DeprecationError`
+    from here, by design (the K2 series is a hard block, not a passthrough). Nothing in
+    app.py calls this dispatcher yet; the first caller must catch it and answer with
+    `err.http_status` and `err.to_error_body()` rather than let it surface as a 500."""
     fam = detect_family(body.get("model")) if _PRICING else None
     if fam == "google":
         from fingerprints_gemini import decide_gemini  # noqa: WPS433 - deliberate (cycle)
         return decide_gemini(body, cfg, gemini_ctx)
+    if fam == "moonshot":
+        from fingerprints_kimi import decide_kimi  # noqa: WPS433 - deliberate (cycle)
+        return decide_kimi(body, cfg, kimi_ctx)
     return decide(body, cfg, triage_tier=triage_tier, models=models)
