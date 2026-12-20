@@ -759,7 +759,11 @@ _FAMILY_PATTERNS: list[tuple[str, re.Pattern]] = [
         ),
     ),
     ("google", re.compile(r"(gemini|palm|bison|gemma)", re.IGNORECASE)),
-    ("xai", re.compile(r"grok", re.IGNORECASE)),
+    # `composer-N` is Grok Build's own model (ex-Cursor Composer). Without it the id was
+    # family-less, so an xai route map holding it made `_map_family` return None and the
+    # cross-vendor guard in router.decide() stopped firing for the whole route.
+    # Lock-step with detectFamily in cli/src/peek/pricing.js.
+    ("xai", re.compile(r"grok|\bcomposer-\d", re.IGNORECASE)),
     ("deepseek", re.compile(r"deepseek", re.IGNORECASE)),
     ("qwen", re.compile(r"qwen|qwq", re.IGNORECASE)),
     ("meta", re.compile(r"(llama|meta-llama)", re.IGNORECASE)),

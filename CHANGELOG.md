@@ -10,6 +10,14 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
+  and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
+  It never overwrites an effort you set, never touches a passthrough, and never raises effort
+  above what you asked for. Details, and what is not verified, in
+  `docs/model-catalog/2026-12-20-grok-effort-routing.md`.
+- **Composer 2.5 is priced** (`$0.50 / $2.50`; Fast `$3 / $15`) and recognised as an xAI model, so
+  a request naming it is vendor-guarded and tier-capped. It is not a routing target: the vendor
+  documents it only inside Grok Build, with no HTTP API.
 - **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
   (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
   avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.
@@ -37,6 +45,10 @@ is `cheaper@0.4.2`.
   - The documented aliases now all dispatch, including the literal `stop-strippin` spelling, and
     CLI help plus README agree that the default set is exactly
     skill+agents+hook+gateway+cli+stop-trippin (never autostart).
+
+### Fixed
+- A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
+  request on that route (the id had no vendor family).
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its

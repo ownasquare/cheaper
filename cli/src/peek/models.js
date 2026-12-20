@@ -281,6 +281,18 @@ const BUNDLED_CATALOG = [
     longContext: { over: 200000, in: 2.5, out: 5, cacheRead: 0.4 } },
   { id: 'grok-build-0.1', family: 'xai', tier: 'haiku', in: 1, out: 2, cacheRead: 0.2,
     longContext: { over: 200000, in: 2, out: 4, cacheRead: 0.4 } },
+  // Composer 2.5 -- Grok Build's own agentic model (the former Cursor Composer). Rates read
+  // 2026-12-20 from docs.grok.com/build/agents-window/models/cursor-composer-2-5: $0.5 in /
+  // $0.2 cached / $2.5 out, 200k context, no long-context tier listed. The Fast variant is
+  // $3 / $0.5 / $15 -- 6x, NOT a doubling -- and the page gives it no model id of its own
+  // ("Composer 2.5 (Fast)"), so `speed.fast` prices it only for a caller that flags fast.
+  // QUARANTINED (routingEligible: false): the page documents it only as an in-product model
+  // and never mentions an HTTP API, so nothing here may route a caller TO it. It is
+  // catalogued so a request that NAMES it is priced and tier-capped (an unpriceable model
+  // gets no dollar ceiling) and so detectFamily() puts it in the xai vendor guard.
+  { id: 'composer-2.5', family: 'xai', tier: 'haiku', in: 0.5, out: 2.5, cacheRead: 0.2,
+    routingEligible: false,
+    speed: { fast: { in: 3, out: 15, cacheRead: 0.5 } } },
 
   // ---- DeepSeek -------------------------------------------------------------
   { id: 'deepseek-v4-flash', family: 'deepseek', tier: 'haiku', in: 0.14, out: 0.28, cacheRead: 0.0028 },
