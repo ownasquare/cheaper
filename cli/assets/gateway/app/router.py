@@ -771,3 +771,28 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
                                        f"quality floor -- passthrough")
 
     return Decision(tier=tier, model=model_map[tier], reason=reason)
+
+
+# --- VENDOR DISPATCH -----------------------------------------------------------------
+# A THIN, ADDITIVE SEAM. `decide()` above is untouched on purpose: it is the Claude
+# cascade, `test_router_rubric_parity.py` asserts on its source text, and its vendor
+# guard (which passes a Gemini-named request through when the route map serves another
+# vendor) is the behaviour every caller of `decide()` relies on. Vendor-specific routing
+# lives in a fingerprint module per vendor and is reached only from here.
+#
+# NOT YET REACHABLE FROM THE WIRE: app.py has no Google-facing route and calls `decide()`
+# directly, so nothing forwards to Google today. This function is the entry a future
+# route calls. It is exercised by test_router_gemini_parity.py, not by traffic.
+def decide_for_vendor(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
+                      models: Optional[dict] = None, gemini_ctx=None) -> Decision:
+    """Dispatch on the REQUESTED model's vendor; fall through to `decide()` otherwise.
+
+    The family test is `pricing.detect_family`, the same one the vendor guard uses, so
+    the dispatcher and the guard cannot disagree about who a model belongs to. The import
+    of the Gemini module is lazy: it imports this module, so a top-level import here
+    would be a cycle."""
+    fam = detect_family(body.get("model")) if _PRICING else None
+    if fam == "google":
+        from fingerprints_gemini import decide_gemini  # noqa: WPS433 - deliberate (cycle)
+        return decide_gemini(body, cfg, gemini_ctx)
+    return decide(body, cfg, triage_tier=triage_tier, models=models)
