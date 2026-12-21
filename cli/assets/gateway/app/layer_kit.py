@@ -48,6 +48,7 @@ LAYERS = (
     "hoist",
     "decompose",
     "model_switch",
+    "tool_subset",
     "ast_diff",
 )
 MODES = ("off", "shadow", "on")
