@@ -137,6 +137,16 @@ FEATURES: tuple = (
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
     Feature(
+        id="nonllm_compress", label="Shorter tool results (nonllm_compress)", group="Context size",
+        summary="Shortens a large text tool result once, when it first arrives, and sends the same "
+                "shortened text on every later turn. Stands down on thinking-checked models. Shadow "
+                "records what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_NONLLM_COMPRESS", live=True, wired=True,
+        proof="Lossy; the saving is an estimate (characters over four) and unmeasured on live traffic. "
+              "On the owner's 14-day sample every call ran on a thinking-checked model, so it would have "
+              "stood down on all of them. Keep it in shadow until the counters show eligible calls.",
+        docs="docs/infra-savings/2026-12-21-layer-nonllm-compress.md"),
+    Feature(
         id="array_trunc", label="Long-array shortening (array_trunc)", group="Context size",
         summary="Keeps the first and last three elements of a tool result that is one JSON array and "
                 "says how many were omitted. Default-deny: no tool is admitted until an operator names one.",
