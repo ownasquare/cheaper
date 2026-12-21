@@ -49,6 +49,7 @@ LAYERS = (
     "decompose",
     "model_switch",
     "tool_subset",
+    "array_trunc",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
