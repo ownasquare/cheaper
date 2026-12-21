@@ -5,8 +5,11 @@ fix both directions: prose hits are counted, and every span a live layer must le
 code, quote, path, table) is not. They also pin that the tool prints counts only, never corpus text."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
+import tempfile
 from pathlib import Path
 
 _SCRIPT = Path(__file__).resolve().parents[4] / "scripts" / "synonym_ceiling.py"
@@ -62,10 +65,13 @@ def test_every_table_row_shortens_the_text_and_names_its_source():
         assert rule in ("S", "U") and (source == "none" or source.startswith("gsa:")), phrase
 
 
-def test_output_is_counts_only(tmp_path, capsys):
+def test_output_is_counts_only():
     sentinel = "zq-sentinel-line-must-never-be-printed"
-    (tmp_path / "a.md").write_text(f"{sentinel} {PHRASE} win.\n", encoding="utf-8")
-    assert sc.main(["--corpus", f"c={tmp_path}/*.md"]) == 0
-    out = capsys.readouterr().out
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "a.md").write_text(f"{sentinel} {PHRASE} win.\n", encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert sc.main(["--corpus", f"c={d}/*.md"]) == 0
+    out = buf.getvalue()
     assert sentinel not in out                      # no line of the corpus is ever printed
     assert json.loads(out)["c"]["strict"]["hits"] == 1
