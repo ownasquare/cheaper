@@ -135,6 +135,9 @@ def _config_from_env() -> RouterConfig:
 
 
 CFG = _config_from_env()
+# Infrastructure token-saving layers (docs/infra-savings). Read once at import; OFF unless
+# CHEAPER_LAYER_TRIM is set. Nothing about routing is read from or written to this.
+LAYER_TRIM_CFG = layers.trim_config_from_env()
 ANTHROPIC_PINNED = {
     tier for tier, name in {
         "haiku": "ROUTER_MODEL_HAIKU",
@@ -809,7 +812,18 @@ async def messages(request: Request):
     triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
     decision = decide(body, CFG, triage_tier=triage_tier, models=anthropic_models)
     body["model"] = decision.model
-    new_raw = json.dumps(body).encode()
+    # THE SEAM for the infrastructure layers: one call AFTER `decide`, never inside it. Flag
+    # gated and fail-open: with CHEAPER_LAYER_TRIM unset it returns the very same body and
+    # headers and a no-op callback. See layers.apply_request.
+    #
+    # The edited body gets its OWN name, `up_body`, and `body` is never rebound. The Meta quota
+    # fallback below is handed `body`, and the layer's edit (`context_management`) is an
+    # Anthropic-only field that must never travel to another provider. `headers` may be rebound:
+    # it is used only for the Anthropic call, and the fallback builds its own.
+    up_body, headers, _layers_done = layers.apply_request(
+        body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
+        model=decision.model, record_event=METRICS.record_layer_event)
+    new_raw = json.dumps(up_body).encode()
 
     extra = {
         "x-router-tier": decision.tier or "passthrough",
@@ -819,6 +833,9 @@ async def messages(request: Request):
     }
 
     def _record(u: dict) -> None:
+        # First, and it cannot raise: a failing routing write below must not skip the layer
+        # row, and a failing layer write must never reach the routing write.
+        _layers_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
