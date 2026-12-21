@@ -78,6 +78,7 @@ LAYERS = (
     "type_strip",
     "const_prop",
     "tokenizer_norm",
+    "pattern",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

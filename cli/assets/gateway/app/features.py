@@ -443,6 +443,14 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing. No tokenizer is bundled, so "
               "no token saving is claimed or recorded; counts are characters and bytes.",
         docs="docs/infra-savings/2026-12-21-tokenizer-norm.md"),
+    Feature(
+        id="pattern", label="Typed-filler pattern counter (shadow only)", group="Observation",
+        summary="Counts, in memory only, how much of each typed turn is removable filler and how often the "
+                "same core recurs. It never changes a request, stores nothing on disk and sends nothing.",
+        states=MODES, env="CHEAPER_LAYER_PATTERN", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No match rate, typed "
+              "share or saving is measured; the table is lost at a gateway restart. `on` acts as shadow.",
+        docs="docs/infra-savings/2026-12-21-pattern-cache.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
