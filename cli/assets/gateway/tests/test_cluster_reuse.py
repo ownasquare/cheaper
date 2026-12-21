@@ -616,6 +616,21 @@ def test_measure_runs_on_a_store_directory_prints_shares_and_never_a_session_id(
     assert isinstance(res["reuse_reported"], bool)
 
 
+def test_the_latency_probe_reports_its_fields_drops_nothing_when_paced_and_cleans_up(tmp_path):
+    import cluster_latency_probe as lp
+
+    res = lp.measure({"here": str(tmp_path)}, burst=300, paced=40, paced_gap=0.0)
+    fields = {"p50_ms", "p95_ms", "p99_ms", "p999_ms", "max_ms", "dropped", "rows_stored", "flush_s",
+              "wal_bytes_at_end", "layer_kit_overhead_p95_ms_first_2000", "store_open_ms_once", "drained"}
+    for key in ("here_burst", "here_paced"):
+        assert fields <= set(res[key]), key
+        assert res[key]["drained"] is True and res[key]["write_errors"] == 0
+        assert res[key]["rows_stored"] + res[key]["dropped"] == res[key]["calls"]   # every call is accounted for
+    assert res["here_paced"]["dropped"] == 0 and res["here_paced"]["rows_stored"] == 40
+    assert res["here_burst"]["p95_ms"] < lk.LATENCY_BUDGET_MS
+    assert list(tmp_path.iterdir()) == []                  # its scratch directories are removed
+
+
 def test_the_ledger_script_uses_the_step_one_population_and_signals():
     import collections
 

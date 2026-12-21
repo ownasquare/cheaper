@@ -118,7 +118,7 @@ def _copy_tree(dst):
     for name in ("conftest.py", "test_cluster_reuse.py"):
         shutil.copy2(os.path.join(ROOT, TESTS, name), os.path.join(dst, TESTS, name))
     os.makedirs(os.path.join(dst, "scripts"))
-    for name in ("cluster_measure.py", "traffic_analysis.py"):
+    for name in ("cluster_measure.py", "cluster_latency_probe.py", "traffic_analysis.py"):
         shutil.copy2(os.path.join(ROOT, "scripts", name), os.path.join(dst, "scripts", name))
 
 
