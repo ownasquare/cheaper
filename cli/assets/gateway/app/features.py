@@ -120,6 +120,14 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="topp_adapt", label="Adaptive top-p (topp_adapt)", group="Output length",
+        summary="Shadow-only planner for a lowered top_p on deterministic requests. It never writes the "
+                "field: the provider rejects it on every current model and no saving is shown.",
+        states=MODES, env="CHEAPER_LAYER_TOPP_ADAPT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No saving is "
+              "claimed; whether a lower top_p shortens output or keeps quality is NOT measured.",
+        docs="docs/infra-savings/2026-12-21-multiline-set-topp-adapt.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
