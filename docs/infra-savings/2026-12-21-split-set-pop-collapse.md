@@ -44,9 +44,9 @@ unrolling, not "a single dictionary construction". I price both in section 4.
 |---|---|---|
 | `dict_update_collapse`, `set_add_collapse` (dict-update set, spec 1 and 4) | Spec only. Its survey (sections 3 and 4) assigns `dict_update_collapse.find_runs` as the one run-finder (same receiver, purity, alias check) that layer 4 imports. Worktrees `layer-dict-update-bf435a`, `-df3bfc`, `layer-set-add-192ccb`, `-5f1f41`: 0 commits ahead of `origin/dev`, `git status --short` empty. | Same family, a run of mutating calls on one container. If this is ever built it **imports that finder and adds a `pop` mapping**; it writes no second one. `d.update(a=1); d.update(b=2)` merges into one call without knowing `d`; **no such merge exists for `pop`**, which is the one real difference. |
 | `method_collapse` (dict-expand spec 4) | Common-subexpression elimination: the first of three repeated calls stays, later ones become a binding. Its survey (premise 4) wants an allowlist of pure methods. | Different mechanism. Pops with different keys are not repeated calls, and their result is unused, so a binding saves nothing. Not an overlap, contrary to the survey's family reading (inferred, there). |
-| `dict_norm` (dict-norm spec 1) | Sort and deduplicate the keys of a dict **literal**. Its worktree has two untracked files, a ceiling script and its test, and no commit. | Different edit, same parse domain. Neither imports the other. |
+| `dict_norm` (dict-norm spec 1) | Sort and deduplicate the keys of a dict **literal**. At my first check its worktree had two untracked files, a ceiling script and its test, and no commit; it is now PR #39 (boundary doc and ceiling script). | Different edit, same parse domain. Neither imports the other. |
 | `partial_eval` (layers-c spec 1) | Spec 1.2, which I read: "Expressions that evaluate to constants, dead branches, and redundant assignments are replaced with their results." Branch `wt/layer-partial-eval` tip `49cd6f1` is unmerged, 2 commits ahead, and its worktree has uncommitted edits. | The survey's "with the literal this is `partial_eval`" holds for the spec's wording and **fails for the code**: my grep of its 611-line `partial_eval.py` at that tip (`git show`, not the dirty worktree) for `pop`, `ast.Dict`, `Subscript` found only `stats.update`, `_memo.popitem` and `covered.update`, while the control `ast.BinOp` matched twice. It folds integer-literal arithmetic. No landed or branch analyzer evaluates dict state. |
-| Open PRs | `gh pr list -R ownasquare/cheaper --state open`: 11, none names pop, dict-update, set-add, method-collapse or `partial_eval`. | Nothing to reuse and nothing to collide with. |
+| Open PRs | `gh pr list -R ownasquare/cheaper --state open`, read twice: 11 at the start, 17 at the end (#25 to #42, without #26). None of the other 16 adds a file whose path contains `pop_collapse`, `dict_update`, `set_add`, `method_collapse` or `partial_eval` (control: the same filter finds `multi_probe` in #38). #39, the `dict_norm` lane, is the only one whose added lines name `pop_collapse`; it says a `pop` merge "removes keys, so it cannot create a repeat; no overlap with a dedupe", which agrees with this table. | Nothing to reuse and nothing to collide with. |
 | `x-cheaper-literal` | The marker spec 4.3 needs ("dictionaries marked as needing incremental modification"). | `git grep -c -F 'x-cheaper-literal' origin/dev -- cli` printed nothing, while the control `x-cheaper-layers-off` matched `cascade.py`, `decompose.py` and `delta_context.py`. It is proposed in specs and read by no code. |
 
 ## 3. Measurement (observed; `ast`, Python 3.11.0; scripts in the shared notes folder, not in the repo)
@@ -79,6 +79,10 @@ Controls on the instrument:
   `test_layer_shadow_summary.py:115-116`, adjacent but on different receivers), stdlib 70 = 70. The one
   text-only hit, `multiprocessing/managers.py:943` `kwds.pop('incref', True) and`, starts a continuation line inside an
   expression, so it is not a statement and `ast` rightly leaves it out. This explains the earlier 37-versus-36 gap.
+  On adjacent runs of two the stdlib differs, text 2 against `ast` 1, and both are explained. `inspect.py:1034-1035` is a
+  real pair of zero-argument `self.stack.pop()` statements (list pops), which the wide finder counts.
+  `pickletools.py:2478-2479` straddles a block edge: the first is the last line of a `while` body at 20 spaces and the
+  second follows the loop at 16, so `ast` rightly sees two statement lists. Neither pair changes the 0 for runs of three.
 - **Corpus size agrees with another lane.** The split-collapse lane's own count of this repo is 106 files and about
   574,683 estimated tokens, and 306 history blobs (relayed from its notes file). Mine: 106, 574,572 and 306.
 - **The finder was widened** to any receiver expression, any arguments and zero-argument pops, and a loose count was
@@ -166,7 +170,9 @@ Limit: Python only, these two rewrites only, the fixtures above only.
 ## 9. Process, and where the scripts are
 
 The dispatcher's survey did the issue, backlog and planning phases. This lane did step zero (this doc), the measurement,
-the differential check and one advisor read of the transcript before the doc. The implement, review, QA, UAT and audit
+the differential check and two advisor reads of the transcript, one before the doc (it caught the weak equivalence
+fixtures, the half-checked sibling state and a mislabelled report key) and one before closing (it caught the stale
+open-PR list and the unexplained runs-of-two gap). The implement, review, QA, UAT and audit
 phases are N/A because no code exists; the Process-deviation row on the board says so. Scripts and outputs are in
 `/Users/fortunevieyra/Library/Application Support/Claude/side-session-notes/local_76047597-43a6-463f-9fb8-881050865d91/pop-collapse-ceiling/`
 (`pm_core.py`, `pm_run.py`, `pm_wide.py`, `pm_text_check.py`, `pm_equiv.py`, `pm_report.json`, the sign table and the
