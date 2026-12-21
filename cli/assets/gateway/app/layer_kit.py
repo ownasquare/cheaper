@@ -52,6 +52,7 @@ LAYERS = (
     "array_trunc",
     "loop_unroll",
     "branch_prune",
+    "docstring_compress",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
