@@ -15,20 +15,32 @@ for the history-rewrite hazard below.
 
 ## 1. Overlap (observed in the docs)
 
-The spec says none of these was specified before. Its own section 0 lists names with no spec on `origin/dev`
-(`comment stripping`, `numeric compression`, `duplicate-line collapse`, `tool-result compression`, `predictive
-eviction`, `fragment caching`, `boilerplate extraction`, `string internment`, `control-flow flattening`, `constant
-propagation`, `format-string simplification`, `adaptive max-tokens`). I cannot check overlap against text that does not
-exist: before your PR, `git fetch` and grep `origin/dev` for those names too.
+The spec says none of these was specified before. Thirteen other sets are on `origin/dev`, and between them they cover most
+of your names. Spec landing order (commit time from `git log --diff-filter=A`, 2026-12-20 Pacific): net-new 22:08,
+unique-layers 22:12, AST 22:15, layers-c 22:17, code-text 22:18, import-prune 22:21, dead-branch 22:24, constprop
+22:25, fragment 22:25, intern 22:29, **this set 22:29**, then dict-norm, multiline and setnorm (22:29 to 22:30). I read
+the spec sections cited below, not those sets' surveys or any code; where a row says "heading only" I read just the
+heading. Spec order is not build order: the sibling whose CODE lands first owns the mechanism.
 
 | Your layer | Sibling (spec section) | What the sibling says | Verdict |
 |---|---|---|---|
-| `array_trunc` | none by name; nearest are `nonllm-compress` (worktree, 0 commits, unread) and the unspecced `numeric compression`, `duplicate-line collapse` | nothing truncates an array on `origin/dev` | **no sibling covers it**; the shared piece is the full-fidelity marker (section 2) |
-| `sig_cache` | AST set `substring_hoist` (5.2), shipped `hoist` | repeated text replaced by a short pointer plus a table sent once; `hoist` only places a cache breakpoint | a signature is one case of a repeated substring; yours is signature-aware keying |
-| `stop_extend` | import-prune `stop_opt` (3.2), layers-c `short_answer`, shipped `budget` | a table of extra stop sequences appended to the request's stop list, "never learned online in v1" | **strict duplicate of the mechanism**; yours is the key (task class) and the 70 % admission rule |
-| `comment_promote` | code-text `docstring_compress` (2), AST `substring_hoist` | compress or drop NON-critical comments; keep critical ones | opposite classes of the same text; share one comment extractor |
-| `sum_trigger` | AST `relevance_decay` (2.2), import-prune `context_pack` (6.2), `prune`, layers-c `branch_prune`, shipped trim | scorers over the same block array; decay by turns since last reference | three scorers already; yours is a cost-per-reference feature |
-| `paren_reduce` | layers-c `partial_eval`, import-prune `const_fold`, code-text `type_strip`, `var_elision`, `tokenizer_norm`, AST `dead_code` | each rewrites a parsed code block | same parser, different edit |
+| `array_trunc` | constprop `tool_compress` (4.2) | "Long lists are truncated to the first N and last M elements with a count of omitted items"; skipped under 200 tokens and for tools "marked as needing full fidelity". Also constprop duplicate-line collapse (3, heading only), intern `num_compress` (3) | **strict duplicate** of the mechanism and the guard |
+| `sig_cache` | AST `substring_hoist` (5.2), intern `string_intern` (1.2), fragment `fragment_cache` (2.2) and `boilerplate_extract` (5.2) | repeated text replaced by a short pointer or reference, first occurrence kept | **four siblings, one mechanism**; yours is signature-aware keying only |
+| `stop_extend` | import-prune `stop_opt` (3.2), constprop `max_tokens_adapt` (2.2), layers-c `short_answer`, shipped `budget` | a per-vendor table of extra stops merged into the request's stop list; a per-TASK-CLASS `max_tokens` from a rolling percentile | **duplicate of the mechanism and of the key**: constprop already keys by task class |
+| `comment_promote` | dead-branch `comment_strip` (4), code-text `docstring_compress` (2) | strip unmarked comments and keep marked ones; compress non-critical docstrings | complementary: they remove the non-critical, yours dedups repeated critical ones; one comment extractor |
+| `sum_trigger` | constprop `eviction_predict` (5.2), AST `relevance_decay` (2.2), import-prune `context_pack` (6.2), `prune`, `branch_prune`, shipped trim | turns since each block was last referenced, "advisory to the existing pruning layers" | **near duplicate** of `eviction_predict`; yours scores cost per reference, theirs reference frequency |
+| `paren_reduce` | constprop `format-string simplification` (6) and `constant propagation` (1) (headings only), intern `cf_flatten` (5), dead-branch `dead_branch` (1, heading only), layers-c `partial_eval`, import-prune `const_fold`, code-text `type_strip` | each rewrites a parsed code block | same parser, different edit |
+
+Landed after this set (headings only, so the match is by name): dict-norm `Session-Level Constant Table Extraction`,
+`Adaptive Output-Length Prior Based on Task Class`, `Local Regex Simplification`; multiline `Session-Level Error-Message
+Templating`, `Local Boolean Expression Simplification`; setnorm `Session-Level Common Exception-Handler Extraction`,
+`Local Slice Notation Simplification`. They sit in the same three families: repeated-text pointers (`sig_cache`), a
+task-class output prior (`stop_extend`), and parsed-expression simplifiers (`paren_reduce`). Read them before your PR.
+
+Intern 1.2 and fragment 2.2 both say a "local assembler" expands the reference before the provider call. My grep for
+`assembler` in `cli/assets/gateway/app/*.py` did not match (when I looked again my worktree's sparse list no longer held
+`cli/assets/gateway`, cause not checked, so I could not re-run it with a positive control); nothing observed on `origin/dev` expands a reference, and
+the model cannot. Treat that as a premise to check, as section 4 does for `sig_cache`.
 
 Worktrees at `96dd963`: none is named for these six, and none holds an unmerged infra-savings doc for them (the three
 that hold one are `midstream-cap`, `request-collapse` and `session-tool-share`). Only `session-tool-share`,
