@@ -1,6 +1,6 @@
 # Retry-rate learning loop: design (2026-12-20)
 
-Status: **design only, no code**. Companion to `fingerprints_codex.py` (PR #5). Replaces section 6 of
+Status: **design only, no code**. Companion to `fingerprints_openai.py` (PR #5). Replaces section 6 of
 the earlier capability-router spec, whose draft was set aside (it assumed "success" and "retry" are
 observable at the gateway; they are not).
 
@@ -136,7 +136,7 @@ If any item fails the loop stays record-only. That is a legitimate outcome, not 
 ## 9. Effort and the OpenAI axis
 
 The loop's arm is `(family, served_model, tier)`. **Effort is observation-only**: the gateway never
-writes an effort today (`fingerprints_codex.adapt_effort` rewrites only a documented rejection, and is
+writes an effort today (`fingerprints_openai.adapt_effort` rewrites only a documented rejection, and is
 not wired), so the loop cannot say what an effort *causes*. Caller effort is recorded as a covariate.
 Learning an effort recommendation needs an explicit, opt-in injection arm with its own consent and its
 own holdout; that is a separate decision.
