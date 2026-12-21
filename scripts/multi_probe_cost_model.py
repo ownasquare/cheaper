@@ -38,7 +38,17 @@ PROFILES = (
     ("output-heavy", mp.Usage(input_tokens=200, output_tokens=8_000)),
 )
 LOSER_FRACTIONS = (0.0, 0.05, 0.5, 1.0)
-SCOUT = mp.legs_from_quotes(FM.MODEL_FINGERPRINTS["meta/llama-4-scout"].providers[:1])[0]   # its only fully priced quote
+
+
+def _live_scout():
+    """The one fully priced scout quote in the table; the 2026-12-20 figures if the table has moved."""
+    try:
+        return mp.legs_from_quotes(FM.MODEL_FINGERPRINTS["meta/llama-4-scout"].providers[:1])[0]
+    except Exception:
+        return mp.Leg("openrouter", 0.10, 0.30)
+
+
+SCOUT = _live_scout()
 P_HEDGE = (0.01, 0.05, 0.10)
 PHI = (1.0, 0.5, 0.1)
 
@@ -47,8 +57,9 @@ def pct(x):
     return "n/a" if x is None else f"{x * 100:.1f}%"
 
 
-def equal_price_legs(k):
-    return tuple(mp.Leg(f"{SCOUT.provider}-{i}", SCOUT.in_price, SCOUT.out_price) for i in range(k))
+def equal_price_legs(k, leg=None):
+    leg = leg or SCOUT
+    return tuple(mp.Leg(f"{leg.provider}-{i}", leg.in_price, leg.out_price) for i in range(k))
 
 
 def catalog_legs():
@@ -67,23 +78,24 @@ def input_share(usage, leg):
     return i / (i + usage.output_tokens * leg.out_price)
 
 
-def build():
-    """Every table as plain lists, so a test can read a cell without parsing markdown."""
+def build(scout=None):
+    """Every table as plain lists, so a test can read a cell without parsing markdown. `scout` is the
+    one leg the equal-price rows use (a test injects its own, so no cell depends on live quotes)."""
+    scout = scout or SCOUT
     t = {"equal": [], "catalog": [], "breakeven": [], "hedge": [], "quotes": []}
     for name, u in PROFILES:
         for k in (2, 3):
-            row = [name, k, input_share(u, SCOUT)]
-            row += [mp.probe_cost(equal_price_legs(k), u, loser_fraction=g).overhead for g in LOSER_FRACTIONS]
+            row = [name, k, input_share(u, scout)]
+            row += [mp.probe_cost(equal_price_legs(k, scout), u, loser_fraction=g).overhead
+                    for g in LOSER_FRACTIONS]
             t["equal"].append(row)
     legs = catalog_legs()
     t["catalog_legs"] = [(g.provider, g.in_price, g.out_price, g.cache_read_price) for g in legs]
     for name, u in PROFILES:
         for k in (2, 3):
             ls = legs[:k]
-            t["catalog"].append([name, k,
-                                 mp.probe_cost(ls, u, loser_fraction=0.05).overhead,
-                                 mp.probe_cost(ls, u, loser_fraction=1.0).overhead,
-                                 mp.predicted_overhead(ls, u, loser_fraction=1.0)])
+            lo, hi = mp.overhead_range(ls, u, loser_fraction=0.05)
+            t["catalog"].append([name, k, lo, hi, mp.probe_cost(ls, u, loser_fraction=1.0).overhead])
     for ov in (0.05, 0.15, 1.0, 2.0):
         t["breakeven"].append([ov] + [mp.break_even_failure_rate(ov, p) for p in PHI])
     for s in (0.99, 0.5):
@@ -109,7 +121,7 @@ def render(t):
         _md(["request", "k", "input share"] + g, t["equal"], [s, s, p] + [p] * 4),
         "\n### Catalog haiku-class legs (hypothetical: no keys, no translation)\n",
         _md(["leg", "in", "out", "cache read"], t["catalog_legs"], [s, n, n, n]),
-        "\n" + _md(["request", "k", "g=0.05 best", "g=1 best", "g=1 worst winner"], t["catalog"],
+        "\n" + _md(["request", "k", "g=0.05 best winner", "g=0.05 worst winner", "g=1 (any winner)"], t["catalog"],
                    [s, s, p, p, p]),
         "\n### Baseline failure rate above which a probe repays its overhead\n",
         _md(["overhead"] + [f"billed fraction {x:g}" for x in PHI], t["breakeven"], [p] * 4),
