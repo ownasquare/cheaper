@@ -11,6 +11,8 @@ import pytest
 import layer_kit as lk
 import loop_unroll as lu
 
+REAL_LAYERS = lk.LAYERS        # captured at import, before the seam tests patch the list
+
 
 def est(s: str) -> int:
     return lk.est_tokens(len(s))
@@ -604,3 +606,23 @@ def test_a_failing_writer_never_reaches_the_request():
     def boom(*a, **k):
         raise RuntimeError("db down")
     lu.post_usage(ctx, OK_USAGE, record_event=boom, model="claude-x")
+
+
+# ------------------------------------------------------------- registered, listed, unwired
+
+
+def test_the_layer_is_registered_in_layer_kit_and_off_until_asked_for():
+    assert REAL_LAYERS.count("loop_unroll") == 1 and lu.LAYER == "loop_unroll"
+    assert lk.layer_mode("loop_unroll", env={}) == "off"
+    assert lk.layer_mode("loop_unroll", env={"CHEAPER_LAYER_LOOP_UNROLL": "on"}) == "on"
+    assert lk.layer_mode("loop_unroll", env={"CHEAPER_LAYER_LOOP_UNROLL": "shadow"}) == "shadow"
+    both = {"CHEAPER_LAYER_LOOP_UNROLL": "on", "CHEAPER_LAYERS_DISABLE": "1"}
+    assert lk.layer_mode("loop_unroll", env=both) == "off"
+
+
+def test_the_feature_row_lists_the_layer_and_says_nothing_calls_it():
+    import features as F
+    (row,) = [f for f in F.FEATURES if f.id == "loop_unroll"]
+    assert row.states == F.MODES and row.live and not row.wired and row.tier is None
+    assert row.env == lk.ENV_PREFIX + "LOOP_UNROLL" and "no caller" in row.proof
+    assert F.set_state("loop_unroll", "on") == (False, "not_wired")       # refused before anything is written
