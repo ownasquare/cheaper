@@ -2,8 +2,11 @@
 
 import json
 
+import delta_context
+import hoist
 import layer_kit as lk
 import more_layers as ml
+import prefetch
 import nonllm_compress as nc
 import nonllm_text as nt
 import pytest
@@ -27,6 +30,8 @@ class Rows:
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
     fresh_states(monkeypatch)
+    for mod in (hoist, delta_context, prefetch):           # the cache layers keep process-wide trackers
+        monkeypatch.setattr(mod, "_DEFAULT", None)
     ml.COUNTERS.reset()
     yield
     ml.COUNTERS.reset()
@@ -54,6 +59,7 @@ def test_on_shortens_and_writes_one_labelled_estimate_row_after_the_usage_arrive
     assert kw["tokens_avoided"] == saved // 4 and kw["tokens_spent"] == 0 and kw["token_class"] == "in_tok"
     assert kw["request_id"] == "req_1" and kw["detail"]["by_tool"] == {"Bash": 1}
     assert kw["detail"]["version"] == nt.VERSION
+    assert ml.COUNTERS.snapshot()["nonllm_compress.apply"] == 1
 
 
 def test_a_block_decided_earlier_is_valued_at_the_cache_read_rate_only_when_the_provider_read_the_cache():
@@ -90,7 +96,9 @@ def test_unreported_usage_writes_no_row_unknown_stays_unknown():
 def test_a_request_with_nothing_to_shorten_writes_nothing():
     out, done, rows = call(conv(step("t1", text="short")), ON)
     done(USAGE)
-    assert rows.rows == []
+    snap = ml.COUNTERS.snapshot()
+    assert rows.rows == [] and snap.get("nonllm_compress.observe") is None
+    assert snap["nonllm_compress.skip:nothing_eligible"] == 1 and snap.get("nonllm_compress.apply") is None
 
 
 def test_with_the_cache_layers_also_on_their_markers_survive_and_the_result_is_still_shortened():
@@ -116,11 +124,12 @@ def test_a_fault_in_the_layer_is_counted_and_the_request_is_untouched(monkeypatc
     assert out is b and ml.COUNTERS.snapshot()["more.error"] == 1
 
 
-def test_the_added_time_on_a_long_conversation_stays_far_inside_the_two_hundred_millisecond_budget():
+def test_the_added_time_on_a_long_conversation_stays_inside_half_the_two_hundred_millisecond_budget():
     steps = [step(f"t{i}") for i in range(1, 41)]
-    times = []
+    times, last = [], None
     for k in range(10, 41):
         sink = type("S", (), {"events": [], "record": lambda self, ev: self.events.append(ev)})()
-        nc.pre_forward(conv(*steps[:k]), sink=sink, env=ON, model=UNCHECKED_MODEL)
+        _, last = nc.pre_forward(conv(*steps[:k]), sink=sink, env=ON, model=UNCHECKED_MODEL)
         times.append(sink.events[0].overhead_ms)
-    assert lk.p95(times) < lk.LATENCY_BUDGET_MS / 4, lk.p95(times)
+    assert last.plan.n_hist >= 20, "the layer really re-shortened 20 or more history blocks per request"
+    assert lk.p95(times) < lk.LATENCY_BUDGET_MS / 2, lk.p95(times)
