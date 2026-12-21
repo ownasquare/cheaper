@@ -66,6 +66,11 @@ name and the sibling's on `origin/dev`, and `git -C <worktree> log origin/dev..H
 commit in or remove another thread's worktree). **Owner decision requested (board):** which set owns the single
 "repeated text becomes a pointer" mechanism, or whether to fold all of them into `substring_hoist`.
 
+**Two later sets landed their docs while this survey was written** (`setnorm-set`, `multiline-set`, both spec only).
+Read their spec sections before step one: `multiline-set` 1 (multi-line string collapsing), 2 (error-message
+templating) and 6 (boolean expression simplification) touch the same ground as layers 1, 4 and 5 here, and its 3
+(adaptive top-p) and `setnorm-set` 3 (presence penalty) share layer 2's "write a sampling or effort field" problem.
+
 ## 3. Collision rules (the earlier surveys' rules, plus these)
 
 | Place | Rule |
