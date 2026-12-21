@@ -1,0 +1,123 @@
+diff --git a/cli/assets/gateway/app/router.py b/cli/assets/gateway/app/router.py
+index d078b66..cdac6dd 100644
+--- a/cli/assets/gateway/app/router.py
++++ b/cli/assets/gateway/app/router.py
+@@ -998,15 +998,24 @@ def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool =
+ # directly, so nothing forwards to Google today. This function is the entry a future
+ # route calls. It is exercised by test_router_gemini_parity.py, not by traffic.
+ def decide_for_vendor(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
+-                      models: Optional[dict] = None, gemini_ctx=None) -> Decision:
++                      models: Optional[dict] = None, gemini_ctx=None,
++                      kimi_ctx=None) -> Decision:
+     """Dispatch on the REQUESTED model's vendor; fall through to `decide()` otherwise.
+ 
+     The family test is `pricing.detect_family`, the same one the vendor guard uses, so
+     the dispatcher and the guard cannot disagree about who a model belongs to. The import
+     of the Gemini module is lazy: it imports this module, so a top-level import here
+-    would be a cycle."""
++    would be a cycle.
++
++    A request naming a Kimi K2-series model RAISES `fingerprints_kimi.DeprecationError`
++    from here, by design (the K2 series is a hard block, not a passthrough). Nothing in
++    app.py calls this dispatcher yet; the first caller must catch it and answer with
++    `err.http_status` and `err.to_error_body()` rather than let it surface as a 500."""
+     fam = detect_family(body.get("model")) if _PRICING else None
+     if fam == "google":
+         from fingerprints_gemini import decide_gemini  # noqa: WPS433 - deliberate (cycle)
+         return decide_gemini(body, cfg, gemini_ctx)
++    if fam == "moonshot":
++        from fingerprints_kimi import decide_kimi  # noqa: WPS433 - deliberate (cycle)
++        return decide_kimi(body, cfg, kimi_ctx)
+     return decide(body, cfg, triage_tier=triage_tier, models=models)
+diff --git a/cli/assets/gateway/tests/test_router_kimi_dispatch.py b/cli/assets/gateway/tests/test_router_kimi_dispatch.py
+new file mode 100644
+index 0000000..97ced9b
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_router_kimi_dispatch.py
+@@ -0,0 +1,86 @@
++"""The router.decide_for_vendor -> decide_kimi seam. PART OF A PATCH, not of the Kimi branch.
++
++`decide_for_vendor` is part of the router decide path, which the thread alignment board gives
++to one owner (hard rule 1); every other thread submits a patch and does not merge one. These
++tests only pass with docs/model-catalog/2026-12-20-kimi-decide-for-vendor.patch applied, which
++is why they are in the patch and not in the tree. See docs/model-catalog/2026-12-20-kimi-routing.md.
++"""
++
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import pytest  # noqa: E402
++
++import fingerprints_kimi as K  # noqa: E402
++import pricing  # noqa: E402
++import router as R  # noqa: E402
++from router import RouterConfig, decide  # noqa: E402
++from test_router_kimi_parity import (  # noqa: E402
++    HARD, LISTED_K2, MODERATE, UNLISTED_K2, chat)
++
++
++def vendor(text=MODERATE, model=None, **kw):
++    ctx = kw.pop("kimi_ctx", None)
++    return R.decide_for_vendor(chat(text, model, **kw), RouterConfig(), kimi_ctx=ctx)
++
++
++def test_the_dispatcher_hands_a_kimi_request_to_decide_kimi():
++    d = vendor(model="kimi-k3.1-pro", reasoning_effort="high")
++    assert isinstance(d, K.KimiDecision)
++    assert (d.model, d.tier, d.effort, d.passthrough) == ("kimi-k3.1-pro", "sonnet", "high", False)
++
++
++def test_a_kimi_decision_reports_harness_and_provider_without_changing_the_model():
++    d = vendor(model="kimi-k3.1-pro")
++    assert d.harness == "kimi-code" and d.provider == "moonshot"
++    d2 = vendor(model="kimi-k3.1-pro", kimi_ctx=K.KimiContext(harness_preference="benchmark"))
++    assert d2.harness == "mini-swe-agent" and d2.model == d.model
++
++
++def test_k3_carries_the_opus_price_class_and_its_triggers():
++    d = vendor(model="kimi-k3", reasoning_effort="max")
++    assert (d.model, d.tier, d.k3_triggers) == ("kimi-k3", "opus", ("max-effort",))
++
++
++def test_an_advised_k3_is_reported_on_the_decision_and_not_applied():
++    d = vendor(model="kimi-k3.1-pro", reasoning_effort="max")
++    assert d.model == "kimi-k3.1-pro" and d.k3_advised is True
++
++
++def test_the_context_comes_from_the_kimi_context_when_the_caller_knows_it():
++    d = vendor(model="kimi-k3", kimi_ctx=K.KimiContext(context_tokens=500_000,
++                                                       membership="allegretto"))
++    assert d.model == "kimi-k3" and d.k3_triggers == ("context",) and d.context_tokens == 500_000
++
++
++def test_a_request_naming_no_model_is_never_dispatched_to_kimi():
++    # The dispatcher routes on the REQUESTED model's vendor, so a nameless request takes the
++    # unchanged decide() path. select_model() on its own still treats it as "no ceiling".
++    d = vendor()
++    assert type(d) is R.Decision and not isinstance(d, K.KimiDecision)
++
++
++@pytest.mark.parametrize("model", LISTED_K2 + UNLISTED_K2)
++def test_the_dispatcher_raises_for_every_k2_id(model):
++    with pytest.raises(K.DeprecationError):
++        vendor(model=model)
++
++
++def test_an_unknown_kimi_sku_through_the_dispatcher_is_a_passthrough_with_the_callers_id():
++    d = vendor(model="kimi-k3.1-pro-highspeed")
++    assert isinstance(d, K.KimiDecision) and d.passthrough
++    assert d.model == "kimi-k3.1-pro-highspeed" and "unrecognised Kimi" in d.reason
++
++
++def test_the_dispatcher_leaves_other_vendors_on_the_unchanged_path():
++    d = vendor(HARD, model="claude-opus-5")
++    assert type(d) is R.Decision                          # not a KimiDecision
++    assert d == decide(chat(HARD, "claude-opus-5"), RouterConfig())
++
++
++def test_the_dispatchers_family_test_is_the_vendor_guards():
++    # The dispatcher and the guard must agree on who owns a model: both read detect_family.
++    for m in ("kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code", "moonshotai/kimi-k3"):
++        assert pricing.detect_family(m) == "moonshot"

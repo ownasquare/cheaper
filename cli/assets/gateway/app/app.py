@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
@@ -30,12 +31,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import auth
 import export_fmt
 import fingerprints_grok
+import fingerprints_meta
+import layers
+import meta_gateway
 import pricing
 import reporting
 import store
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
-from router import RouterConfig, decide, routable_text
+from router import RouterConfig, decide, decide_meta, meta_fallback_route, routable_text
 from metrics import Metrics, normalize_effort
 
 
@@ -131,6 +135,9 @@ def _config_from_env() -> RouterConfig:
 
 
 CFG = _config_from_env()
+# Infrastructure token-saving layers (docs/infra-savings). Read once at import; OFF unless
+# CHEAPER_LAYER_TRIM is set. Nothing about routing is read from or written to this.
+LAYER_TRIM_CFG = layers.trim_config_from_env()
 ANTHROPIC_PINNED = {
     tier for tier, name in {
         "haiku": "ROUTER_MODEL_HAIKU",
@@ -214,6 +221,15 @@ OPENAI_MODELS, OPENAI_PINNED = _env_model_map(OPENAI_COMPAT_FAMILY, {
 })
 ANTHROPIC_MSG_URL = f"{UPSTREAM}/v1/messages"
 OPENAI_CHAT_URL = f"{OPENAI_UPSTREAM}/v1/chat/completions"
+
+# Meta (Llama / Muse) route. OFF unless ROUTER_META_UPSTREAMS names a usable provider; see
+# meta_gateway.py for the config, the credential isolation and the quota-signal heuristic.
+# ROUTER_META_FALLBACK additionally lets a vendor's quota-exhausted answer (402, or a 429
+# with no short retry-after) be re-sent to the Meta equivalent -- opt-in, logged, and
+# visible to the caller as `x-router-meta-fallback`.
+META_GW, _META_WARNINGS = meta_gateway.from_env(os.environ)
+for _w in _META_WARNINGS:
+    logging.getLogger("cheaper.meta").warning(_w)
 
 
 @asynccontextmanager
@@ -498,6 +514,7 @@ async def healthz():
             "openai_compat_family": OPENAI_COMPAT_FAMILY,
             "routable_families": list(dict.fromkeys(["anthropic", OPENAI_COMPAT_FAMILY])),
             "catalog": catalog,
+            "meta": META_GW.describe(),
             # The build actually running, so `cheaper status` can prove freshness
             # instead of the user having to remember to restart.
             "code_sha": CODE_SHA,
@@ -687,6 +704,71 @@ async def ws(websocket: WebSocket):
         _ws_events.discard(ev)
 
 
+async def _forward_meta(request, body, route, api, original_model, source, session,
+                        effort, requested_tier, fallback=False):
+    """Send `body` to the Meta provider `route` chose and record it.
+
+    The caller's own credentials are not forwarded (meta_gateway.headers builds the
+    request from the provider's key alone), the model id is the provider's own, and no
+    effort field is sent. The provider id never reaches the caller: only the router's
+    tier/model/reason headers do.
+    """
+    provider = route.provider.provider
+    url = META_GW.url(provider)
+    raw = META_GW.prepare_body(body, provider, route.model)
+    headers = META_GW.headers(provider, request.headers.get("accept"))
+    extra = {
+        "x-router-tier": route.tier or "passthrough",
+        "x-router-model": route.model,
+        "x-router-original-model": str(original_model),
+        "x-router-reason": route.reason[:300],
+    }
+    if fallback:
+        extra["x-router-meta-fallback"] = "1"
+
+    def _record(u: dict) -> None:
+        META_GW.mark(provider, u.get("status"))
+        METRICS.record(
+            tier=route.tier or "passthrough", model=route.model,
+            original_model=str(original_model), requested_tier=requested_tier,
+            reason=route.reason, source=f"{source} (meta)",
+            in_tokens=u.get("input_tokens"),
+            cache_read=u.get("cache_read") or 0,
+            cache_create_5m=u.get("cache_create_5m") or 0,
+            cache_create_1h=u.get("cache_create_1h") or 0,
+            out_tokens=u.get("output_tokens"), status=u.get("status", 0),
+            requested_effort=effort, session=session,
+            request_id=u.get("request_id"), message_id=u.get("message_id"),
+            usage_source=u.get("usage_source"))
+        _notify_metrics()
+
+    try:
+        return await _forward(url, raw, headers, request, extra_response_headers=extra,
+                              stream=bool(body.get("stream")), want_usage=True,
+                              on_complete=_record)
+    except httpx.HTTPError:
+        META_GW.mark_failed(provider)
+        raise
+
+
+def _meta_fallback_for(request, body, api, original_model, source, session, effort,
+                       requested_tier):
+    """The quota-fallback callback for one request, or None when fallback is off or no
+    configured provider speaks this request's wire format."""
+    if not (META_GW.fallback and META_GW.any_usable(api)):
+        return None
+
+    async def _fb():
+        route = meta_fallback_route(
+            body, CFG, meta_fallback=True, quota_exhausted=True,
+            provider_health=META_GW.health_view(), usable=META_GW.usable(api))
+        if route.tier is None:
+            return None
+        return await _forward_meta(request, body, route, api, original_model, source,
+                                   session, effort, requested_tier, fallback=True)
+    return _fb
+
+
 @app.post("/v1/messages")
 async def messages(request: Request):
     raw = await request.body()
@@ -708,6 +790,19 @@ async def messages(request: Request):
         return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
 
     original_model = _sanitize_model(body.get("model"))
+    effort = _extract_effort(body)
+    if META_GW.enabled and fingerprints_meta.resolve_meta_model(body.get("model")):
+        # A request that NAMES a Meta model is served by the Meta route or passed through
+        # untouched. It must never fall into decide(): that would read an unrecognised
+        # model as "no ceiling" and answer it with a Claude model.
+        mroute = decide_meta(body, CFG, provider_health=META_GW.health_view(),
+                             usable=META_GW.usable(meta_gateway.API_ANTHROPIC))
+        if mroute.tier is None:
+            return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
+        resp, _usage = await _forward_meta(
+            request, body, mroute, meta_gateway.API_ANTHROPIC, original_model, source,
+            session, effort, "", fallback=False)
+        return resp
     anthropic_models = await _account_model_map(
         "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
         f"{UPSTREAM}/v1/models?limit=1000",
@@ -717,7 +812,18 @@ async def messages(request: Request):
     triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
     decision = decide(body, CFG, triage_tier=triage_tier, models=anthropic_models)
     body["model"] = decision.model
-    new_raw = json.dumps(body).encode()
+    # THE SEAM for the infrastructure layers: one call AFTER `decide`, never inside it. Flag
+    # gated and fail-open: with CHEAPER_LAYER_TRIM unset it returns the very same body and
+    # headers and a no-op callback. See layers.apply_request.
+    #
+    # The edited body gets its OWN name, `up_body`, and `body` is never rebound. The Meta quota
+    # fallback below is handed `body`, and the layer's edit (`context_management`) is an
+    # Anthropic-only field that must never travel to another provider. `headers` may be rebound:
+    # it is used only for the Anthropic call, and the fallback builds its own.
+    up_body, headers, _layers_done = layers.apply_request(
+        body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
+        model=decision.model, record_event=METRICS.record_layer_event)
+    new_raw = json.dumps(up_body).encode()
 
     extra = {
         "x-router-tier": decision.tier or "passthrough",
@@ -725,9 +831,11 @@ async def messages(request: Request):
         "x-router-original-model": str(original_model),
         "x-router-reason": decision.reason[:300],
     }
-    effort = _extract_effort(body)
 
     def _record(u: dict) -> None:
+        # First, and it cannot raise: a failing routing write below must not skip the layer
+        # row, and a failing layer write must never reach the routing write.
+        _layers_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
@@ -748,10 +856,12 @@ async def messages(request: Request):
             usage_source=u.get("usage_source"))
         _notify_metrics()
 
-    resp, usage = await _forward(ANTHROPIC_MSG_URL, new_raw, headers, request,
-                                 extra_response_headers=extra,
-                                 stream=bool(body.get("stream")), want_usage=True,
-                                 on_complete=_record)
+    resp, usage = await _forward(
+        ANTHROPIC_MSG_URL, new_raw, headers, request, extra_response_headers=extra,
+        stream=bool(body.get("stream")), want_usage=True, on_complete=_record,
+        fallback=_meta_fallback_for(request, body, meta_gateway.API_ANTHROPIC,
+                                    original_model, source, session, effort,
+                                    str(req_tier)))
     return resp
 
 
@@ -770,6 +880,43 @@ def _request_id(upstream) -> str | None:
         if v:
             return _sanitize_model(v)  # same charset/length clamp: it reaches storage
     return None
+
+
+def _is_count(v) -> bool:
+    """A real token count: an int that is not a bool (True == 1 in Python)."""
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _reasoning_outside_completion(u: dict) -> int:
+    """Reasoning tokens the provider BILLS as output but did NOT put in completion_tokens.
+
+    xAI reports `completion_tokens_details.reasoning_tokens` beside `completion_tokens`
+    rather than inside it. Measured live 2026-12-20 (grok-4.7, reasoning_effort=low, on
+    both api.grok.com and api.x.ai): prompt 1258, completion 1, reasoning 119, total 1378,
+    and xAI's own cost_in_usd_ticks equals completion + reasoning at the $6/M output rate
+    to the tick. Reading completion_tokens alone booked 1 output token for a call that
+    was billed for 120.
+
+    OpenAI is the opposite: its reasoning tokens are INSIDE completion_tokens, so adding
+    them would double-count every o-series call. The two shapes carry the same field
+    names; the only thing that separates them is the arithmetic of `total_tokens`:
+
+        total == prompt + completion + reasoning   -> excluded, so add it
+        total == prompt + completion               -> included, add nothing
+
+    So this returns the reasoning count ONLY when that equality holds exactly. A missing
+    total, a total that fits neither reading, a zero or malformed count (a string, a bool,
+    a float, a negative) all return 0: an under-count is the safe side of a guess, and a
+    row is never made larger by something this function cannot prove.
+    """
+    prompt, comp, total = u.get("prompt_tokens"), u.get("completion_tokens"), u.get("total_tokens")
+    det = u.get("completion_tokens_details")
+    reasoning = det.get("reasoning_tokens") if isinstance(det, dict) else None
+    if not (_is_count(prompt) and _is_count(comp) and _is_count(total) and _is_count(reasoning)):
+        return 0
+    if reasoning > 0 and total == prompt + comp + reasoning:
+        return reasoning
+    return 0
 
 
 def _usage_from_body(u: dict) -> dict:
@@ -794,6 +941,9 @@ def _usage_from_body(u: dict) -> dict:
     ot = u.get("output_tokens")
     if ot is None:
         ot = u.get("completion_tokens")
+        extra = _reasoning_outside_completion(u)
+        if extra:  # only ever > 0 when completion_tokens is a real int
+            ot += extra
     if ot is not None:
         out["output_tokens"] = ot
     # Prompt-cache split. Without it every input token is billed as FRESH, and a cache
@@ -844,7 +994,7 @@ class _SseUsageSniffer:
     figure rather than contributing a half-parsed number.
     """
 
-    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed")
+    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits")
 
     def __init__(self):
         self._buf = b""
@@ -852,6 +1002,9 @@ class _SseUsageSniffer:
         self.message_id = None
         self.saw_body = False
         self.overflowed = False
+        # The provider's `context_management.applied_edits`, which rides on the final
+        # `message_delta` (not inside `usage`). Observation only, same as the usage reads.
+        self.applied_edits: list = []
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -898,6 +1051,9 @@ class _SseUsageSniffer:
             if isinstance(u, dict):
                 # message_delta.usage.output_tokens is CUMULATIVE, so the last one wins.
                 self._merge(_usage_from_body(u))
+            edits = layers.extract_applied_edits(obj)
+            if edits:
+                self.applied_edits = edits
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -921,8 +1077,19 @@ class _SseUsageSniffer:
             self.saw_body = True
 
 
+async def _try_fallback(fallback):
+    """Run a quota-fallback callback. It returns a forwarded response or None; a callback
+    that raises must not cost the caller the answer they already have, so it is treated
+    as "declined" and logged."""
+    try:
+        return await fallback()
+    except Exception:
+        logging.getLogger("cheaper.meta").warning("meta fallback failed", exc_info=True)
+        return None
+
+
 async def _forward(url, raw, headers, request, extra_response_headers=None,
-                   stream=False, want_usage=False, on_complete=None):
+                   stream=False, want_usage=False, on_complete=None, fallback=None):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -930,6 +1097,10 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
     byte has been relayed -- which is the only moment the token counts exist. The
     callers used to record immediately, so every streamed call was written with an
     empty usage dict no matter what the provider reported.
+
+    `fallback` (optional async callable returning a forwarded response or None) is tried
+    ONCE, before a single byte is relayed, when the upstream status is a quota signal.
+    The original call is then neither recorded nor returned.
     """
     usage: dict = {}
     fired = False
@@ -947,6 +1118,12 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
     if stream:
         req = _client.build_request("POST", url, headers=headers, content=raw)
         upstream = await _client.send(req, stream=True)
+        if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
+                                                            upstream.headers):
+            alt = await _try_fallback(fallback)
+            if alt is not None:
+                await upstream.aclose()
+                return alt
         usage["status"] = upstream.status_code
         usage["request_id"] = _request_id(upstream)
         usage["usage_source"] = "estimate"
@@ -975,6 +1152,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["usage_source"] = "body"
                 if sniffer.message_id:
                     usage["message_id"] = sniffer.message_id
+                if sniffer.applied_edits:
+                    usage["applied_edits"] = sniffer.applied_edits
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
@@ -983,6 +1162,11 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         return (resp, usage) if want_usage else resp
 
     upstream = await _client.post(url, headers=headers, content=raw)
+    if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
+                                                        upstream.headers):
+        alt = await _try_fallback(fallback)
+        if alt is not None:
+            return alt
     usage["status"] = upstream.status_code
     usage["request_id"] = _request_id(upstream)
     usage["usage_source"] = "estimate"
@@ -992,6 +1176,9 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
             u = (parsed.get("usage") or {}) if isinstance(parsed, dict) else {}
             if isinstance(parsed, dict) and parsed.get("id"):
                 usage["message_id"] = _sanitize_model(parsed.get("id"))
+            edits = layers.extract_applied_edits(parsed)
+            if edits:
+                usage["applied_edits"] = edits
             if u:
                 usage.update(_usage_from_body(u))
                 # 'body' only when the provider actually reported a token count. A
@@ -1034,11 +1221,25 @@ async def chat_completions(request: Request):
         return await _forward(OPENAI_CHAT_URL, raw, headers, request)
 
     original_model = _sanitize_model(body.get("model"))
+    if META_GW.enabled and fingerprints_meta.resolve_meta_model(body.get("model")):
+        # See the same block in messages(): a Meta-named request never enters decide().
+        mroute = decide_meta(body, CFG, provider_health=META_GW.health_view(),
+                             usable=META_GW.usable(meta_gateway.API_OPENAI_CHAT))
+        if mroute.tier is None:
+            return await _forward(OPENAI_CHAT_URL, raw, headers, request)
+        resp, _usage = await _forward_meta(
+            request, body, mroute, meta_gateway.API_OPENAI_CHAT, original_model,
+            source.rsplit(" (", 1)[0], session, _extract_effort(body), "",
+            fallback=False)
+        return resp
     openai_models = await _account_model_map(
         OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
         f"{OPENAI_UPSTREAM}/v1/models",
     )
-    decision = decide(body, CFG, models=openai_models)
+    # The OpenAI fingerprint classifies only when this route really serves OpenAI; xai /
+    # mistral / deepseek keep the Claude vocabulary they were always routed on.
+    decision = decide(body, CFG, models=openai_models,
+                      vendor="openai" if OPENAI_COMPAT_FAMILY == "openai" else None)
     body["model"] = decision.model
     # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
     # gateway's own advice were folded in first, the ledger would report Cheaper's choice as
@@ -1076,10 +1277,12 @@ async def chat_completions(request: Request):
             usage_source=u.get("usage_source"))
         _notify_metrics()
 
-    resp, usage = await _forward(OPENAI_CHAT_URL, new_raw, headers, request,
-                                 extra_response_headers=extra,
-                                 stream=bool(body.get("stream")), want_usage=True,
-                                 on_complete=_record)
+    resp, usage = await _forward(
+        OPENAI_CHAT_URL, new_raw, headers, request, extra_response_headers=extra,
+        stream=bool(body.get("stream")), want_usage=True, on_complete=_record,
+        fallback=_meta_fallback_for(request, body, meta_gateway.API_OPENAI_CHAT,
+                                    original_model, source.rsplit(" (", 1)[0], session,
+                                    effort, ""))
     return resp
 
 

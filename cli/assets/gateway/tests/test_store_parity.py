@@ -957,11 +957,16 @@ process.stdout.write(JSON.stringify(out));
 
 # Each row is a state the two runtimes could answer differently, and several are states
 # they DID answer differently:
-#   devstral-small-2 / haiku       the reachable NEGATIVE — the route target bills input
-#                                  at $0.15/Mtok against Devstral's $0.10, so an
-#                                  input-heavy call costs MORE on the "cheaper" model.
-#                                  The same pair at 1M/1M shows a SAVING, which is why
-#                                  the inversion survived every blended spot check.
+#   gemini-2.5-pro / sonnet 200k/1k   the reachable NEGATIVE — it sits just under its own
+#                                  long-context threshold, so the sonnet target
+#                                  gemini-3.6-flash costs MORE ($0.26 -> $0.3075) despite
+#                                  being cheaper on the 1M/1M basket. The same pair at 1M/1M
+#                                  shows a SAVING, which is why the inversion survived every
+#                                  blended spot check. (This was devstral-small-2 -> the
+#                                  ministral-3-8b haiku target until 2026-12-20; Mistral's
+#                                  cheap slot is now Nano, whose basket exceeds Devstral's, so
+#                                  that route is refused. The two devstral rows stay as
+#                                  PASS-THROUGH cases: the runtimes must agree on those too.)
 #   claude-fable-5 / claude-mythos-5   catalogued `opus`, named `sonnet`. A name-only
 #                                  tier picked the wrong ceiling AND the wrong target.
 #   gemini-3.5-flash               catalogued `sonnet`, named `haiku`.
@@ -974,6 +979,8 @@ process.stdout.write(JSON.stringify(out));
 _ESTIMATE_CASES = [
     ["devstral-small-2", 100000, 10000, "haiku", None],
     ["devstral-small-2", 1000000, 1000000, "haiku", None],
+    ["gemini-2.5-pro", 200000, 1000, "sonnet", None],
+    ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None],
     ["gemini-2.5-pro", 100000, 10000, "haiku", None],
     ["gemini-3.5-flash", 100000, 10000, "haiku", None],
     ["gemini-3.1-pro", 300000, 20000, "sonnet", None],
@@ -1024,21 +1031,36 @@ def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(es
     undone: the route that would have cost the user MORE reads as a neutral $0.00 and
     leaves every total. The delta is signed and split into gross/extra at the edge.
 
-    The inversion is in the rate SHAPE, not in a mis-tiered name: devstral-small-2 bills
-    input at $0.10/Mtok and the haiku route target ministral-3-8b at $0.15."""
+    The inversion is in the rate SHAPE, not in a mis-tiered name: at 200k input Gemini 2.5
+    Pro is still on its base rates (it is not OVER its 200k long-context threshold), so the
+    sonnet target gemini-3.6-flash costs more on this mix while costing less on the basket.
+    (Instance changed from devstral-small-2 on 2026-12-20; see the case-list comment.)"""
     py, js = estimates
-    heavy = py[_ESTIMATE_CASES.index(["devstral-small-2", 100000, 10000, "haiku", None])]
-    assert heavy["priceable"] is True and heavy["downgraded"] is False
+    heavy = py[_ESTIMATE_CASES.index(["gemini-2.5-pro", 200000, 1000, "sonnet", None])]
+    assert heavy["priceable"] is True and heavy["downgraded"] is True
     assert float(heavy["saved"]) < 0, heavy
-    assert float(heavy["saved"]) == pytest.approx(0.013 - 0.0165, abs=1e-9)
+    assert float(heavy["saved"]) == pytest.approx(0.26 - 0.3075, abs=1e-9)
     assert float(heavy["gross"]) == 0.0
-    assert float(heavy["extra"]) == pytest.approx(0.0035, abs=1e-9)
+    assert float(heavy["extra"]) == pytest.approx(0.0475, abs=1e-9)
 
     # The SAME pair on a blended mix saves money. Both are true; a report that keeps only
     # the second is the one telling the story wrong.
     blended = py[_ESTIMATE_CASES.index(
-        ["devstral-small-2", 1000000, 1000000, "haiku", None])]
-    assert float(blended["saved"]) > 0, blended
+        ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None])]
+    assert float(blended["saved"]) == pytest.approx(8.5, abs=1e-9), blended
+
+
+def test_a_mistral_route_that_would_cost_more_on_the_basket_is_a_passthrough(estimates):
+    """The other half of the 2026-12-20 re-point. devstral-small-2's $0.40 basket is below
+    Nano's $0.405, so the ceiling refuses the route in BOTH runtimes: no saving and no
+    anti-saving is booked, instead of the old -$0.0035."""
+    py, js = estimates
+    for i in (["devstral-small-2", 100000, 10000, "haiku", None],
+              ["devstral-small-2", 1000000, 1000000, "haiku", None]):
+        row = py[_ESTIMATE_CASES.index(i)]
+        assert float(row["saved"]) == 0.0, (i, row)
+        assert row["downgraded"] is False and row["priceable"] is True
+        assert row["new_cost"] == row["baseline_cost"], (i, row)
 
 
 def test_the_historical_leg_and_the_counterfactual_do_not_share_a_date(estimates):
