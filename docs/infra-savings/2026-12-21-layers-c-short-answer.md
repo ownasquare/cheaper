@@ -96,7 +96,25 @@ reason not to run two modules, not a detail to patch around.
 
 ### 4.2 Ledger run (output size, a ceiling, not an estimate)
 
-LEDGER_RESULT_PENDING
+**Not run when this doc was committed.** The read-only script (about 100 lines, aggregates only: output-size buckets
+with their share of spend, split by served family, main versus sub-agent and the `ctier` verdict, plus four "no more
+than" ceilings) was queued through heavy-run `--local` at 22:29 on 2026-12-20. It was still waiting for room at 22:51
+(`pressure 2, swap 16.3 GB`; the start rule needs pressure 1, swap under 8 GB and load under 28). It was not forced
+and not run bare: the guard exists because this Mac took a panic from unbounded parallel runs. It was re-queued with
+its output in the dispatcher's notes folder, as `short_answer_ledger.out.json` and `short_answer_ledger.err.log`
+beside the script `short_answer_ledger.py` (set `CHEAPER_CHECKOUT` to point it at another checkout). If those files
+are empty, the run has not been admitted.
+
+What stands in its place, **inherited and not re-measured here** (`2026-12-21-six-more-layers-feasibility.md`
+sections 2 and 4, harness-side numbers from the earlier traffic analysis): output is about 8 to 10 % of spend and the
+mean output is 953 to 968 tokens per call. A 39 % cut of ALL output, the provider's own figure for "ask for shorter
+answers", would be 3 to 4 % of spend. `short_answer` could reach only the tool-free requests of a few classes inside
+that, so its ceiling is a small fraction of 3 to 4 %. That is a bound, not an estimate, and it is why the layer stays
+unbuilt.
+
+The result of the run does not change the verdict: the ledger can bound output by size and cannot say which calls were
+short-answer requests (section 4.1). The advisor read the same way; a second copy of `constrain_measure.py`'s
+bucket table was not committed.
 
 ### 4.3 How the missing numbers would be gathered (the instrument exists)
 
