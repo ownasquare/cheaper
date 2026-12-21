@@ -1064,3 +1064,9 @@ test('classify through main with real git: the landed thread is archived first a
   fs.rmSync(dir, { recursive: true });
 });
 
+test('the script holds no quoted dash-c token: the parity guard would take it for a Python-driving gate and demand an unknown-flag exit 2', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'thread-watchdog.js'), 'utf8');
+  assert.ok(src.length > 10000, 'control: the file was read');
+  assert.doesNotMatch(src, /(['"`])-c\1/);
+});
+
