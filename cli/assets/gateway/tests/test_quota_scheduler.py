@@ -688,14 +688,13 @@ def test_watch_event_ignores_what_it_does_not_understand():
 # ------------------------------------------------------------------------- the module's walls
 
 
-def test_it_is_a_registered_layer_and_its_switch_is_not_wired_until_something_calls_it():
+def test_it_is_a_registered_layer_with_a_live_wired_switch():
     import features as F
     assert "quota" in lk.LAYERS
     assert lk.layer_mode("quota", env={}) == "off"
     assert lk.layer_mode("quota", env={"CHEAPER_LAYER_QUOTA": "shadow"}) == "shadow"
     f = F.BY_ID["quota"]
-    assert (f.env, f.wired, f.live, f.default) == ("CHEAPER_LAYER_QUOTA", False, True, "off")
-    assert F.set_state("quota", "shadow") == (False, "not_wired")
+    assert (f.env, f.wired, f.live, f.default) == ("CHEAPER_LAYER_QUOTA", True, True, "off")
 
 
 def test_it_imports_nothing_from_the_router_the_fingerprints_the_store_or_the_metrics():
