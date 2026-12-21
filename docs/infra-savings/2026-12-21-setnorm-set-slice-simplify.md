@@ -1,6 +1,7 @@
 # `slice_simplify` (set-normalization set, layer 6): step zero, ceiling and verdict
 
-Lane `slice-simplify`, branch `wt/slice-simplify`. Written 2026-12-21 against `origin/dev` `b993fff` (survey and spec of
+Lane `slice-simplify`, branch `wt/slice-simplify`; merged as PR #80 (`4ed0f06`, 2026-12-21 11:10Z), with section 7 completed by a
+docs-only follow-up. Written 2026-12-21 against `origin/dev` `b993fff` (survey and spec of
 this set on `origin/dev`). **observed** = measured or read by this lane; **inferred** = reasoned, not checked.
 Raw output: `side-session-notes/.../slice-simplify-ceiling-output.txt` and `.json` (the dispatcher's notes folder).
 
@@ -185,9 +186,10 @@ The hazard (survey section 5): the model copies `old_string` for an edit from th
 ## 6. Boundaries with the sibling layers (read-only; nothing of theirs was edited)
 
 - **`paren_reduce`** (array-truncation set, section 6, "blocks under 60 tokens"): no code on `origin/dev`. `git grep -n -F`
-  of `paren_reduce`, `partial_eval` and `type_strip` over `cli/assets`, `scripts` and `cli/src` at `origin/dev` `c68a39f` printed
-  nothing, while the control `hoist` matched 6 files in `cli/assets/gateway/app`; the worktree branch
-  `claude/layer-paren-reduce-a90a55` had no diff against `origin/dev` when read. Parentheses are theirs: `x[(0):n]` is
+  of `paren_reduce`, `partial_eval` and `type_strip` over `cli/assets`, `scripts` and `cli/src` at `origin/dev` `c106774` (re-run after the merge; `c68a39f` before it) printed
+  nothing, while the control `hoist` matched 6 files in `cli/assets/gateway/app`. The `paren_reduce` doc that has landed since
+  (`docs/infra-savings/2026-12-21-array-trunc-set-paren-reduce.md`) never mentions slices (control: 10 lines mention
+  parentheses). The worktree branch `claude/layer-paren-reduce-a90a55` had no diff against `origin/dev` when first read. Parentheses are theirs: `x[(0):n]` is
   left alone here (a test). If both ever run, each re-parses its own input, so order only decides whether `x[(0):n]` becomes
   `x[:n]` in one pass or two.
 - **`partial_eval`** (layers-c, section 1): its pushed branch `origin/wt/layer-partial-eval` is not on `dev`. `git grep -i
@@ -212,6 +214,7 @@ What each run is, and is not. Both heavy-run runs have finished; nothing is pend
 | Repo scan on Python 3.9.6 and 3.11.0 | the same 2 sites both times | `--tip` under `/usr/bin/python3` and `python3` |
 | PR CI at `93d62a4` and `7c44ac8` | red, **identical to `dev`** (the same CLI test; at `7c44ac8` also 17 gateway ids, A/B below) | read from the run logs, not polled |
 | A/B of those 17 ids | **identical by name** on a clean `origin/dev`, on this branch, and on this branch with this lane's file | heavy-run `--local`, 02:57, see below |
+| PR CI at `929038d` (the merged head) | Windows green; Linux `17 failed, 4414 passed`: the same 17 ids, none in `test_features_api.py` or this lane's file | read from the run logs by id name, see "After the merge" |
 
 **PR CI** (read from the run logs). At `93d62a4`, and on the push runs at `7c44ac8`, both jobs fail on one test, `no script
 spawns a LITERAL interpreter name`: Linux `# tests 853 # pass 852` (`not ok 462`), Windows launcher-contract tests `# tests 11
@@ -231,6 +234,24 @@ this lane's, all passing). The 17 ids are identical by name in all three arms, n
 they pre-date this PR and it does not change them (another lane's note records the same 17 for `dev`; this A/B is my own
 control). The local-vocabulary test skips wherever VS Code is absent, so CI would not check a BPE count even where the
 file is collected.
+
+**After the merge.** The owner merged PR #80 as `4ed0f06` (2026-12-21 11:10:59Z, head `929038d`); it added four new files and
+changed none. Before that I merged `origin/dev` `2c957e5` into the branch (clean; 119 files from `dev`, none of mine touched),
+which brought in `3e99040` (the CLI launcher-test fix) and `e1ab48e` (the editable-features pin). CI at `929038d`, read from
+the run logs by failing id name (Linux runs `50786035985`, pull_request, and `50786033300`, push): both end `17 failed, 4414
+passed, 1 skipped, 2 xfailed`; all 17 are in `test_max_tokens_adapt.py`, none in `test_features_api.py` or in this lane's file;
+the id set is identical between the two runs and identical by name to the 17 read at `7c44ac8`. The CLI step now passes (the
+pytest step ran), and both Windows runs passed. At `33f239c`, before `e1ab48e` was merged in, the Linux pull_request run
+(`50783190187`) had 18: the same 17 plus `test_features_api.py::test_the_listing_shape_and_defaults`, whose assertion names
+`tool_subset`; it is absent at `929038d`.
+
+**The merged-head control that was not run.** I queued a second local A/B at the merged head (the two files that carried red
+ids, on a clean `origin/dev` `c106774`, on the lane head, with this lane's file, and this lane's file alone). The local line was
+at memory pressure 2 with 17 runs ahead, so I cancelled it before it started (my two processes only). It would have repeated the
+pre-merge A/B: this PR changes no existing file, and that A/B (`858a91a`) already showed the same 17 ids on a clean
+`origin/dev`. **A clean-`dev` control at the merged content was therefore not obtained**; `dev`'s own push CI before `4ed0f06`
+was still queued on GitHub when I wrote this. To get it, read the 17 ids of a completed `dev` push run at `af7a969` or earlier
+and compare them by name with the 17 above.
 
 **Found while building** (each fixed before the run that would have counted it): a test of mine asserted a negative step
 differs at `n = 10`, where both selections are empty; the first merge-order fixture counted 2 tokens under either order, so
