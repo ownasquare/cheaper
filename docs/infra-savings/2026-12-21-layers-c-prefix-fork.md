@@ -84,16 +84,17 @@ The observer counts A, B and D from live traffic so the table can be filled with
 
 ## 5. Boundary with the layers around it
 
-Read on `origin/dev` after fetching on 2026-12-21. **None of the sibling layers below has landed**: `origin/dev`
-has no `tool_subset.py`, `substring_hoist.py` or `session_tool_share.py`. Their branches were read (`git log
-origin/dev..HEAD`), nothing was copied, and nothing here depends on them.
+Read on `origin/dev` after fetching on 2026-12-21, and again before the PR: **`tool_subset` has landed** (a
+shadow observer called from `more_layers.apply_more`), and `model_switch` is in `LAYERS`. `substring_hoist.py`
+and `session_tool_share.py` have not landed. Their branches were read (`git log origin/dev..HEAD`), nothing was
+copied, and nothing here depends on any of them.
 
 | Layer | What it does | Boundary with `prefix_fork` |
 |---|---|---|
 | `hoist` (landed) | One breakpoint at the end of the head, from a session's SECOND call, tracked per session. | Mine is per head across sessions and agents, and observes only. It would only act on call 1, and only when a peer already marked the head. |
 | `delta` (landed) | One breakpoint at the end of the run identical to the previous call, per session. | Within one session. No overlap. |
 | `cache_prefix.analyze` (landed) | The digests both use. | Reused as is: `fingerprint` digests only `{tools, system}`, so the cost is the size of the head. |
-| `tool_subset` (branch, shadow) | Chooses which tool schemas to keep. Its own step zero notes Claude Code already defers most tools. | If it ever lands, two sessions can send different `tools` for one prompt and stop sharing a head. The observer hashes what it is given, so it must run after any such edit. |
+| `tool_subset` (landed, shadow, wired into `apply_more`) | Decides which tool schemas it would keep, and never edits a request. Its step zero notes Claude Code already defers most tools. | If it ever acts, two sessions can send different `tools` for one prompt and stop sharing a head. The observer hashes what it is given, so it must run after any such edit. Its wiring (a mode in `apply_more`, a `count` hook in the sink, `post_usage` from `on_complete`) is the precedent a later `prefix_fork` wiring would follow. |
 | `substring_hoist` (branch) | Replaces text repeated inside one session with a pointer. | Within one session, and in messages. No overlap with the head. |
 | `session_tool_share` (branch) | Counts byte-identical tool results inside one session. | Same. |
 
