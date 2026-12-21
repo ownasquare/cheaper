@@ -96,6 +96,7 @@ here. Do not overwrite.
 | Session | Repo | Owner | Why it probes | Status |
 |---|---|---|---|---|
 | `local_10d3b300` Codex capability-matched router spec | cheaper-app | Fortune | K1 owner. Said it cannot restart itself. | not relaunched |
+| ↳ `local_10d3b300`, partial | cheaper-app | n/a | Deployment side block observed, uncontrolled. Correct order: blocked twice before a read, passed after. No restart. No literal pre-read `echo gate-probe`. Not a pass, not a failure. | partial, not a controlled probe |
 | `local_f47271a6` Model router rubric parity fixes | cheaper-app | Fortune | K2–K4 owner. Probe was requested. | not relaunched |
 | `local_5cd7366e` Cheaper web repo upgrade spec | cheaper-web | Fortune | First probe request. Not yet reported. | not relaunched |
 | `local_4855546d` Model savings waterfall visualization | cheaper-desktop | Fortune | Desktop probe. Sent to the idle session. | not relaunched |
