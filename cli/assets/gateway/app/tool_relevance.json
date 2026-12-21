@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "note": "Static relevance map for tool_subset.py. STARTING DATA, not tuned on traffic: the shadow observer measures how often a tool the scorer would have dropped is then used (counter tool_subset.miss). Names match case-insensitively. A keyword here adds to a tool's score when the conversation's first user message contains it. 'always' tools are never dropped.",
+  "always": ["Bash", "Read", "Edit", "Write", "Grep", "Glob"],
+  "keywords": {
+    "Bash": ["run", "execute", "command", "shell", "terminal", "install", "build", "test", "tests", "npm", "pip", "git", "commit", "script", "compile", "docker", "make", "deploy", "server"],
+    "Read": ["read", "open", "show", "view", "look", "file", "inspect", "explain", "review", "understand"],
+    "Edit": ["edit", "change", "modify", "fix", "update", "refactor", "rename", "replace", "bug"],
+    "Write": ["create", "write", "add", "generate", "new", "scaffold", "implement"],
+    "Grep": ["search", "find", "grep", "where", "usage", "usages", "references", "locate", "pattern"],
+    "Glob": ["files", "glob", "list", "directory", "folder", "tree", "find"],
+    "WebFetch": ["url", "http", "https", "website", "web", "page", "fetch", "docs", "documentation", "link"],
+    "WebSearch": ["search", "web", "latest", "news", "online", "google", "internet", "current"],
+    "NotebookEdit": ["notebook", "jupyter", "ipynb", "cell"],
+    "Agent": ["agent", "subagent", "parallel", "delegate", "research", "investigate", "explore"],
+    "Task": ["agent", "subagent", "parallel", "delegate", "research", "investigate", "explore"],
+    "TodoWrite": ["todo", "plan", "steps", "checklist", "tasks", "track"],
+    "Skill": ["skill", "slash"]
+  }
+}
