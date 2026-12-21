@@ -184,7 +184,21 @@ from the job's output file with no pipe, and heavy-run's own exit code (0):
 Four mutants share the boundary test, so a reader who wants one named test per boundary would split it. Not run: the whole
 gateway suite, and `test_hoist.py` and `test_delta_context.py`, which this change does not touch and which this doc cites as
 they stand. Two earlier attempts produced no result and **no figure here comes from them**: one exited NOT RUN after 30
-minutes (swap stayed over 8 GB), the other was killed when the session shut down. CI on the PR is read back in the PR.
+minutes (swap stayed over 8 GB), the other was killed when the session shut down.
+
+**Re-run at the landed commit.** The owner's rule of 2026-12-21 is to land on `origin/dev` before testing, so the work
+landed as `d498654` (a merge of `origin/dev` `1bfc157` into `wt/fragment-cache`, which also marked PR #69 merged). A second
+heavy-run job at that exact tree, 02:43 PST, gave: control `6 passed in 0.77s`, the same eight mutants caught by the same
+named tests, restored `6 passed in 0.05s`, heavy-run exit 0. The table above shows the names from this run as well.
+
+**CI read back** (PR #69 head `297327e`: Linux runs 50776715012 push and 50776754935 pull_request, Windows runs 50776715059
+and 50776754820). All four are red at one step each: the CLI node suite (`# tests 853, pass 852, fail 1`) and the Windows
+launcher-contract tests (`# tests 11, pass 7, fail 1`), with the single failing test `no script spawns a LITERAL interpreter
+name`, whose error names `thread-watchdog.js`. Control: `origin/dev` at `f9ba606`, which has none of my files (runs
+50778149895 and 50778149863): the same step, the same counts, the same test name and a byte-identical error text on both
+runners. So those failures are not from this change (compared by name and text against one control commit per runner).
+The gateway pytest step is skipped behind the failed CLI step, so CI holds no result for `test_fragment_cache.py`; the
+heavy-run result above is the proof of record.
 
 ## 10. Follow-ups, named and not started
 

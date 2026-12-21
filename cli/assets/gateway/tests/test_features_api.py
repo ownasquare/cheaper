@@ -87,8 +87,8 @@ def test_the_listing_shape_and_defaults(rig):
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
     assert all(f["state"] == layer_kit.DEFAULT_MODES.get(i, "off") for i, f in rows.items())
-    assert {i for i, f in rows.items() if f["editable"]} == {"hoist", "delta", "budget", "prefetch",
-                                                          "tool_diet"}
+    assert {i for i, f in rows.items() if f["editable"]} == {
+        "hoist", "delta", "budget", "prefetch", "tool_subset", "tool_diet"}
     assert j["kill_switch"] is False and j["store"]["error"] is None
 
 

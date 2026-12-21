@@ -62,6 +62,7 @@ import layers
 import output_budget
 import prefetch
 import tool_diet
+import tool_subset
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
@@ -86,6 +87,10 @@ class _Sink:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
         if ev.layer == tool_diet.LAYER:
             tool_diet.count(ev, COUNTERS.bump)       # its own sums, then the common row logic below
+        if ev.layer == tool_subset.LAYER:
+            # A shadow observer: counts and sums only, never a saving row (see tool_subset.py).
+            tool_subset.count(ev, COUNTERS.bump)
+            return
         if ev.layer == "budget" and ev.action == "observe":
             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
             # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
@@ -120,7 +125,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
         modes = {n: lk.layer_mode(n, req_headers, env)
-                 for n in ("hoist", "delta", "budget", "prefetch", "tool_diet")}
+                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset", "tool_diet")}
         active = [n for n, m in modes.items() if m != "off"]
         if not active:
             return body, headers, _noop
@@ -129,21 +134,30 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b, ctx_t = body, None, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_t, ctx_td = body, None, None, None, None, None
     if "tool_diet" in active:
         # FIRST: it edits `tools`, the head of the cached prefix, so the cache layers below analyse
         # the bytes that will actually be sent. Shadow (the default) returns the caller's own body.
         try:
-            cur, ctx_t = tool_diet.pre_forward(
+            cur, ctx_td = tool_diet.pre_forward(
                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
             COUNTERS.bump("more.error")
-            cur, ctx_t = body, None
+            cur, ctx_td = body, None
     after_diet = cur
-    if ctx_t is None and set(active) <= {"tool_diet"}:
-        # tool_diet had nothing to say about this request and no other stage is on: the shared no-op,
-        # exactly as when every layer is off, so the default shadow mode adds no closure, no counter and
-        # no `more.usage_unreported` bump to a request it cannot touch.
+    # Stage order (survey section 2): rewrite (layer 1), tool subset, prune (layer 3), then hoist,
+    # delta, budget. The tool subset only observes: it scores the caller's ORIGINAL `body`, as
+    # prefetch does, and it never changes `cur`.
+    if modes["tool_subset"] != "off":
+        try:
+            _same, ctx_t = tool_subset.pre_forward(
+                body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+    if ctx_td is None and ctx_t is None and set(active) <= {"tool_diet", "tool_subset"}:
+        # Neither tool stage had anything to say about this request and nothing else is on: the shared
+        # no-op, exactly as when every layer is off, so the default shadow mode adds no closure, no
+        # counter and no `more.usage_unreported` bump to a request it cannot touch.
         return body, headers, _noop
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
@@ -181,10 +195,11 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 return
             sink.request_id = u.get("request_id")
             norm = {k: u.get(k) for k in _USAGE_KEYS}
-            tool_diet.post_usage(ctx_t, norm, sink=sink)
+            tool_diet.post_usage(ctx_td, norm, sink=sink)
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)
             output_budget.post_usage(ctx_b, norm, sink=sink)
+            tool_subset.post_usage(ctx_t, norm, sink=sink)
         except Exception:
             COUNTERS.bump("more.record_error")
 
