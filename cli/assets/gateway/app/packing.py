@@ -363,6 +363,8 @@ def apply_template(body: Any, template: Template, *, gap_s: Optional[float] = No
         return body, {"reason": "identity"}
     if not isinstance(body, dict) or not lk.is_anthropic_messages(body):
         return body, {"reason": "shape"}
+    if pricing.detect_family(body.get("model")) != template.family:
+        return body, {"reason": "family_mismatch"}      # `is_anthropic_messages` checks shape only
     if not template_is_verified(template):
         return body, {"reason": "unverified_dimension"}
     if template.gate == "slow_gap":
