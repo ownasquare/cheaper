@@ -129,11 +129,15 @@ def case_a_far_reference_is_replaced_by_a_full_copy(ve):
 
 def case_volatile_marker_in_the_text(ve):
     ve.reset()
-    S = state() + " cheaper:volatile"
+    S = json.dumps({"note": "cheaper:volatile", **json.loads(state())})   # still valid JSON, so only the marker stops it
     run(ve, convo([S]))
     b = convo([S, S])
     out, ctx, _ = run(ve, b)
     assert out is b and not ctx.applied
+    ve.reset()
+    plain = S.replace("cheaper:volatile", "plain")                        # control: the same block without the marker
+    run(ve, convo([plain]))
+    assert run(ve, convo([plain, plain]))[1].applied
 
 
 def case_volatile_header_all(ve):
