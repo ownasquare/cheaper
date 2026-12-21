@@ -194,6 +194,16 @@ FEATURES: tuple = (
               "traffic that sits in abandoned rounds is NOT measured (the store holds no message content). "
               "A drop invalidates every thinking block after it, so a thinking session keeps nothing.",
         docs="docs/infra-savings/2026-12-21-layers-c-branch-prune.md"),
+    Feature(
+        id="docstring_compress", label="Docstring compression (docstring_compress)", group="Code size",
+        summary="Cuts a non-essential, unmentioned Python docstring in a file read to its first sentence "
+                "and leaves a marker line. Shadow plans the cut and counts how often a later tool call "
+                "quotes text only the original has; it changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_DOCSTRING_COMPRESS", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The ceiling on this "
+              "repo's own Python is about 2% of source characters; the quote-back rate on real traffic is "
+              "NOT measured, so `on` stays off.",
+        docs="docs/infra-savings/2026-12-21-docstring-compress.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}

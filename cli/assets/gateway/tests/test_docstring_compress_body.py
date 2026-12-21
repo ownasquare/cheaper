@@ -9,6 +9,7 @@ from docstring_fixtures import PLAIN, PLAIN_BODY_LINE, PLAIN_FIRST, body, conv, 
 ON = {"CHEAPER_LAYER_DOCSTRING_COMPRESS": "on"}
 SHADOW = {"CHEAPER_LAYER_DOCSTRING_COMPRESS": "shadow"}
 SRC = mod(PLAIN)
+REGISTERED = dc.LAYER in lk.LAYERS          # read at import, before the fixture below can add it
 
 
 @pytest.fixture(autouse=True)
@@ -75,3 +76,12 @@ def test_malformed_bodies_do_not_raise_and_come_back_unchanged():
                                           "content": [{"type": "image"}]}]}]
     b = body(msgs)
     assert run(b)[0] is b
+
+
+def test_registered_in_layer_kit_and_listed_in_features_as_not_wired():
+    import features
+    assert REGISTERED, "docstring_compress is not in layer_kit.LAYERS"
+    f = features.BY_ID[dc.LAYER]
+    assert f.env == "CHEAPER_LAYER_DOCSTRING_COMPRESS" and f.states == features.MODES
+    assert f.wired is False and f.live is True and f.default == "off"
+    assert lk.layer_mode(dc.LAYER, env={}) == "off"
