@@ -180,7 +180,8 @@ def test_helium_is_preferred_to_hydrogen_for_repo_iteration():
     other = [t for t, w in CORPUS if w == G.IMPLEMENT]
     assert len(repo) >= 2 and len(other) >= 2
     for t in repo:
-        d = decide_gemini(body(t, G.NEON), CFG, ctx())
+        # The caller asks for xhigh: the route may serve it, never exceed it.
+        d = decide_gemini(body(t, G.NEON, "xhigh"), CFG, ctx())
         assert (d.model, d.effort) == (G.HELIUM, "xhigh"), t
     for t in other:
         assert decide_gemini(body(t, G.NEON), CFG, ctx()).model == G.HYDROGEN
@@ -292,15 +293,15 @@ def test_an_unweighted_model_on_antigravity_is_not_assumed_to_be_1x():
 # --- failure modes (spec section 7) ---------------------------------------------------
 def test_xhigh_400_retries_at_high_and_a_persistent_one_demotes_xhigh():
     st = AccountState()
-    first = decide_gemini(body("Prove that this queue is lock-free.", G.NEON), CFG,
-                          ctx(state=st))
+    first = decide_gemini(body("Prove that this queue is lock-free.", G.NEON, "xhigh"),
+                          CFG, ctx(state=st))
     assert (first.model, first.effort) == (G.NEON, "xhigh")
     r1 = G.retry_without_xhigh(first, 400, st)
     assert r1.effort == "high" and G.NEON not in st.xhigh_demoted
     r2 = G.retry_without_xhigh(first, 400, st)
     assert G.NEON in st.xhigh_demoted and "demoted" in r2.reason
-    later = decide_gemini(body("Prove that this queue is lock-free.", G.NEON), CFG,
-                          ctx(state=st))
+    later = decide_gemini(body("Prove that this queue is lock-free.", G.NEON, "xhigh"),
+                          CFG, ctx(state=st))
     assert later.effort == "high" and "clamped to 'high'" in later.reason
     assert G.retry_without_xhigh(first, 500, st) is None  # only a 400 is this error
 
@@ -350,14 +351,61 @@ def test_an_unpriceable_requested_model_gets_no_route():
     assert d.passthrough and "no provable price" in d.reason
 
 
-def test_unrequested_effort_is_not_capped_by_the_model_default():
-    # PINS A KNOWN SPEC-VS-INVARIANT CONFLICT (see the doc's "Open spend question"): with no
-    # effort requested, a Neon caller on hard work is served xhigh, above Neon's default
-    # (medium). Changing this is an owner decision; this test makes it visible, not blessed.
-    hard = "Find the race condition in this worker and prove that the fix is correct."
-    d = decide_gemini(body(hard, G.NEON), CFG, ctx())
+HARD = "Find the race condition in this worker and prove that the fix is correct."
+
+
+def test_effort_never_exceeds_the_callers_ceiling():
+    # Owner decision 2026-12-20: "cap at caller effort". The ceiling is the effort the caller
+    # sent, else the default of the model they named. Neon's default is medium, so hard work
+    # from a Neon caller who sent no effort is served at medium, not the spec's xhigh.
+    d = decide_gemini(body(HARD, G.NEON), CFG, ctx())
+    assert (d.model, d.effort) == (G.NEON, "medium")
+    assert f"effort capped from 'xhigh' to {G.NEON}'s default 'medium'" in d.reason
+    # ...and the caller who WANTS xhigh gets it: the route serves up to the request.
+    asked = decide_gemini(body(HARD, G.NEON, "xhigh"), CFG, ctx())
+    assert (asked.model, asked.effort) == (G.NEON, "xhigh")
+    # Asking for less is honoured too.
+    low = decide_gemini(body(HARD, G.NEON, "low"), CFG, ctx())
+    assert (low.model, low.effort) == (G.NEON, "low")
+
+
+def test_no_decision_ever_serves_more_effort_than_the_ceiling():
+    # Property over the whole corpus x requested model x requested effort x plan: with
+    # upgrades off, the served effort is never above the caller's effort, or (none sent)
+    # the named model's default. A model with no default and no request gets no effort.
+    rank = G._EFFORT_RANK
+    seen = served = 0
+    for text, _ in CORPUS:
+        for requested in (G.CARBON, G.NEON, G.HELIUM, G.HYDROGEN):
+            for effort in (None, "low", "medium", "high", "xhigh"):
+                for c in (ctx(), pro(), ctx(credential="antigravity", plan="free")):
+                    d = decide_gemini(body(text, requested, effort), CFG, c)
+                    seen += 1
+                    if d.passthrough or d.effort is None:
+                        continue
+                    served += 1
+                    # Carbon+xhigh is redirected to Neon xhigh BEFORE the ceiling is read,
+                    # so the ceiling is the post-redirect request.
+                    req_model, req_eff, _ = G.clamp_effort(requested, effort)
+                    ceiling = req_eff or G.MODELS[req_model]["default_effort"]
+                    assert ceiling is not None, (text, requested, effort, d)
+                    assert rank[d.effort] <= rank[ceiling], (text, requested, effort, d)
+    assert seen == len(CORPUS) * 4 * 5 * 3 and served > 100
+
+
+def test_a_model_with_no_default_effort_and_no_request_gets_no_effort():
+    # Hydrogen has no default effort, so there is no provable ceiling: effort is left unset
+    # rather than guessed. The model choice (Helium, same price) is unaffected.
+    t = "Rename this helper across the entire codebase."
+    d = decide_gemini(body(t, G.HYDROGEN), CFG, ctx())
+    assert d.model == G.HELIUM and d.effort is None
+    assert "no default effort and the caller sent none" in d.reason
+
+
+def test_allow_upgrade_lifts_the_effort_ceiling_with_the_model_ceiling():
+    up = RouterConfig(allow_upgrade_above_requested=True)
+    d = decide_gemini(body(HARD, G.NEON), up, ctx())
     assert (d.model, d.effort) == (G.NEON, "xhigh")
-    assert G._EFFORT_RANK[d.effort] > G._EFFORT_RANK[G.MODELS[G.NEON]["default_effort"]]
 
 
 def test_effort_is_also_capped_by_what_the_caller_asked_for():

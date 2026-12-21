@@ -139,7 +139,10 @@ The same live responses report `completion_tokens: 1` next to
 `completion_tokens_details.reasoning_tokens` of 119 (api.grok.com) and 64 (api.x.ai), and
 `total_tokens` equals prompt + completion + reasoning (1258 + 1 + 119 = 1378). xAI's billed cost
 matches output = completion + reasoning exactly. The gateway's usage normaliser
-(`app.py`, the `output_tokens` / `completion_tokens` fallback) and `cli/src/peek/adapters.js`
-both treat reasoning as already inside `completion_tokens`, which is true for OpenAI and is not
-true here. **Inferred, not run through the gateway:** an xAI reasoning call would be recorded with
-its reasoning tokens missing from output. NOT fixed in this change; see the handoff.
+(`app.py`, the `output_tokens` / `completion_tokens` fallback) treated reasoning as already inside
+`completion_tokens`, which is true for OpenAI and is not true here, so an xAI reasoning call was
+recorded with its reasoning tokens missing from output.
+
+**Fixed in `wt/xai-reasoning-usage`** (reasoning is added only when `total_tokens` proves it was
+left out). The Grok CLI collector in `adapters.js` was measured and is correct as written. Details,
+tests, mutations and the unverified edges: `2026-12-20-xai-reasoning-usage.md`.

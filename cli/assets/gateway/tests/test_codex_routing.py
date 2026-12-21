@@ -214,7 +214,9 @@ def test_the_dollar_ceiling_holds_for_an_openai_caller():
     assert "passthrough" in d.reason
     # and with a sane map the same request is served at or under the caller's cost
     ok = decide(body(SIMPLE, "gpt-5-mini"), RouterConfig(), models=OPENAI, vendor="openai")
-    assert ok.model == "gpt-5-mini"
+    # gpt-5-mini shut down 2026-12-11 and the shipped cheap target is now gpt-5.6-luna, a real
+    # (one-cent-cheaper) substitution rather than the old no-op; derive it from the map.
+    assert ok.model == OPENAI["haiku"] == "gpt-5.6-luna"
     assert R._unit_cost(ok.model) <= R._unit_cost("gpt-5-mini")
 
 

@@ -15,7 +15,7 @@ valid only for one (model, harness) pair, and whether a flat-rate plan makes per
 
 Prices are NOT stored here. They live in `cli/src/peek/models.js` and reach Python through
 `model_prices.json`; two copies of a price table is how this product drifted before.
-`catalog_gaps()` and `suggested_route_blockers()` report which ids the catalogue cannot price.
+`catalog_gaps()` and `route_map_blockers()` report which ids the catalogue cannot price.
 
 PROVENANCE (read 2026-12-20 on docs.mistral.ai; the page is named per field below)
 -----------------------------------------------------------------------------------
@@ -380,25 +380,23 @@ def billing_basis(model_id, *, surface, vibe_plan_active: bool) -> BillingBasis:
     return BillingBasis(True, "per-token API cost applies")
 
 
-# --- suggested route map ----------------------------------------------------------------
+# --- the shipped route map ---------------------------------------------------------------
 
-# A REVERSIBLE DEFAULT, NOT ACTIVE. Nothing reads this; an operator opts in by pinning ids with
-# ROUTER_MODEL_* / OPENAI_MODEL_*. Tiers follow price and vendor status together: the cheapest
-# model fills haiku, the dearer preview model sonnet, and the GA flagship opus, because a
-# correctness-critical request should not be floored on a Public Preview model. The vendor's own
-# claim that Nano or Flash outperforms Large 4 is NOT used to re-rank them: it is Mistral's eval.
-SUGGESTED_ROUTE_MAP = {
-    "haiku": "mistral-5-nano",
-    "sonnet": "mistral-5-flash",
-    "opus": "mistral-large-4-0",
-}
+# There is deliberately NO copy of the route map here. Until 2026-12-20 this module carried a
+# `SUGGESTED_ROUTE_MAP` (Nano / Flash / Large 4) that nothing read, because those ids were not
+# in the catalogue; the owner approved the map that day and it now lives where routing reads it
+# (`pricing.ROUTE_TARGETS["mistral"]`, generated from `cli/src/peek/pricing.js`). A second copy
+# is how the two would drift, so the module reads the live one.
 
+def route_map_blockers() -> list:
+    """Ids in the SHIPPED Mistral route map the router cannot price.
 
-def suggested_route_blockers() -> list:
-    """Ids in `SUGGESTED_ROUTE_MAP` the router cannot price.
-
-    This is what makes the map unsafe to activate today. `decide()`'s dollar ceiling returns
-    "no ceiling" for an unpriceable model (`_unit_cost` is None), so a caller who named a
-    cheaper model could be served a dearer unpriced one with the money invariant silently off.
+    Empty is the healthy answer. A non-empty list means `decide()`'s dollar ceiling returns
+    "no ceiling" for that id (`_unit_cost` is None), so a caller who named a cheaper model
+    could be served a dearer unpriced one with the money invariant silently off -- the reason
+    a route target must be priced before it is a target.
     """
-    return [mid for mid in SUGGESTED_ROUTE_MAP.values() if R._unit_cost(mid) is None]
+    if not _PRICING:
+        return list(FINGERPRINTS)
+    return [mid for mid in pricing.ROUTE_TARGETS.get(FAMILY, {}).values()
+            if R._unit_cost(mid) is None]

@@ -8,7 +8,8 @@
 // The seed is chosen to exercise the cases that are easy to get WRONG, not just the
 // happy path:
 //   * events in four different ladder windows, so the disjoint partition is visible
-//   * a promo-window claude-sonnet-5 row dated 2026-08-31 23:30 -07:00
+//   * two timezone-boundary rows on whichever catalog models still carry a dated price
+//     `window` (see windowFixtures), one at each edge of a window
 //   * an UNPRICEABLE served model — must render an em dash, never $0.00
 //   * a non-2xx row — recorded, never priced
 //   * a NEGATIVE delta (fable-5 served against an opus-5 baseline)
@@ -362,6 +363,73 @@ function readSeedInfo() {
   return JSON.parse(fs.readFileSync(SEED_INFO_PATH, 'utf8'));
 }
 
+// ---- the timezone-frame fixtures are DERIVED FROM THE CATALOG, not hardcoded ---------
+//
+// They used to be hardcoded to claude-sonnet-5's launch promo ($2/$10 from 2026-01-01
+// through 2026-08-31, standard $3/$15). Commit db7be20 recorded that Anthropic made the
+// $2/$10 rate PERMANENT and deleted the window, so the START case kept demanding the old
+// $18.00 "standard" price for a model that no longer has one -- a red build whose cause
+// was a stale premise, not a pricing bug, and one that would recur the next time any
+// window is added or removed.
+//
+// What the fixtures guard is the FRAME RULE: a call is priced on the user's LOCAL day, the
+// same day the calendar buckets it on, never on the UTC date. That needs only SOME model
+// whose rates are date-scoped (`window`) and two instants that straddle a window edge in
+// opposite directions. So they are chosen from model_prices.json at seed time:
+//
+//   START -- a window with a `from`. Local 23:30 -07:00 on the day BEFORE `from` is UTC
+//            06:30 on `from` itself. The local day is OUTSIDE the window (standard
+//            rates); a UTC-framed implementation lands INSIDE it (window rates).
+//   END   -- a window with an `until`. Local 23:30 -07:00 ON `until` is UTC 06:30 the
+//            next day. The local day is INSIDE the window (window rates); a UTC-framed
+//            implementation lands outside it (standard rates).
+//
+// Only a window whose rates DIFFER from the standard ones can tell the frames apart, and
+// only an instant already in the past can be seeded (a future-dated row is correctly
+// quarantined by the skew guard). A model with a long-context tier or a speed SKU is
+// skipped: 1M input tokens would reprice it and the expected figure below would be wrong.
+// If no entry qualifies, that case is `null` and the spec SKIPS it loudly; it does not
+// pass and it does not guess.
+const CATALOG_PATH = path.join(REPO, 'cli', 'assets', 'gateway', 'app', 'model_prices.json');
+const TZO = -420;                                   // the fixture's local offset, minutes
+const FRAME_CLOCK = 'T23:30:00-07:00';
+
+function shiftDay(iso, days) {
+  return new Date(Date.parse(iso + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+}
+
+function windowFixtures(now) {
+  let models = [];
+  try { models = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8')).models || []; } catch { /* none */ }
+  const usable = (m) => m && m.window && typeof m.id === 'string'
+    && [m.in, m.out, m.window.in, m.window.out].every(Number.isFinite)
+    && (m.window.in !== m.in || m.window.out !== m.out)
+    && !m.longContext && !m.speed;
+  // 1M in + 1M out, in $/M, so the dollar figure is just in + out.
+  const std = (m) => m.in + m.out;
+  const win = (m) => m.window.in + m.window.out;
+  let start = null;
+  let end = null;
+  for (const m of models) {
+    if (!usable(m)) continue;
+    if (!start && m.window.from) {
+      const ts = Date.parse(shiftDay(m.window.from, -1) + FRAME_CLOCK);
+      if (Number.isFinite(ts) && ts < now) {
+        start = { model: m.id, session: 'sess-promo-before', ts,
+                  pday: shiftDay(m.window.from, -1), expectedUsd: std(m), wrongFrameUsd: win(m) };
+      }
+    }
+    if (!end && m.window.until) {
+      const ts = Date.parse(m.window.until + FRAME_CLOCK);
+      if (Number.isFinite(ts) && ts < now) {
+        end = { model: m.id, session: 'sess-promo', ts,
+                pday: m.window.until, expectedUsd: win(m), wrongFrameUsd: std(m) };
+      }
+    }
+  }
+  return { start, end };
+}
+
 function ev(over) {
   const base = {
     v: 1, rev: 1, w: 'cli', inst: 'e2e00001',
@@ -427,31 +495,14 @@ function buildEvents(now) {
   rows.push(ev({ ts: now - 5 * DAY, sess: 'sess-429', status: 429 }));
   // ---- the timezone-frame regression, as live data --------------------------------
   //
-  // The catalog carries claude-sonnet-5 at a promotional $2/$10 from 2026-01-01 through
-  // 2026-08-31, against a standard $3/$15. The defect was that pricing resolved on the
-  // UTC date while the calendar bucketed on LOCAL midnight, so a call could be priced
-  // in one month and reported in another — a live ±50% error on 1M-in/1M-out.
-  //
   // BOTH boundaries are seeded, because they fail in OPPOSITE directions and a fixture
-  // that only covers one proves half the fix:
-  //
-  //   window START — local 2025-12-31 23:30 -07:00 is UTC 2026-01-01 06:30.
-  //     LOCAL day (2025-12-31) is OUTSIDE the promo -> correct price is $18.00.
-  //     A UTC-based implementation reads 2026-01-01, inside it, and charges $12.00.
-  //     This one is in the PAST, so it always runs.
-  //
-  //   window END — local 2026-08-31 23:30 -07:00 is UTC 2026-09-01 06:30.
-  //     LOCAL day is INSIDE the promo -> correct price is $12.00; UTC reads September
-  //     and charges $18.00. Seeded only once that instant has passed, since a
-  //     future-dated row is (correctly) quarantined by the skew guard.
-  const promoStartTs = Date.parse('2025-12-31T23:30:00-07:00');
-  rows.push(ev({ ts: promoStartTs, tzo: -420, sess: 'sess-promo-before',
-                 served: 'claude-sonnet-5', base: 'claude-opus-5', ctier: 'sonnet',
-                 in: 1000000, out: 1000000, cr: 0, c5: 0 }));
-  const promoEndTs = Date.parse('2026-08-31T23:30:00-07:00');
-  if (Number.isFinite(promoEndTs) && promoEndTs < now) {
-    rows.push(ev({ ts: promoEndTs, tzo: -420, sess: 'sess-promo',
-                   served: 'claude-sonnet-5', base: 'claude-opus-5', ctier: 'sonnet',
+  // that only covers one proves half the fix. Which models carry the window is read from
+  // the catalog -- see windowFixtures() for why, and for the START / END definitions.
+  const tz = windowFixtures(now);
+  for (const f of [tz.start, tz.end]) {
+    if (!f) continue;
+    rows.push(ev({ ts: f.ts, tzo: TZO, sess: f.session,
+                   served: f.model, base: 'claude-opus-5', ctier: 'sonnet',
                    in: 1000000, out: 1000000, cr: 0, c5: 0 }));
   }
   // Last year, so "Before this year" is not an empty row.
@@ -572,6 +623,8 @@ print('seeded', m.summary()['total'])
 
   const info = {
     sandbox: SANDBOX, home, eventsDir, db, token, now, events: rows.length, lock: LOCK_PATH,
+    // The timezone-boundary fixtures chosen from the catalog (null when none qualifies).
+    tz: windowFixtures(now),
   };
   // Written here rather than by the caller so the 0600 can never be forgotten: this file
   // contains `token`, the same-machine credential the gateway enforces.
@@ -580,7 +633,7 @@ print('seeded', m.summary()['total'])
 }
 
 module.exports = {
-  seed, buildEvents, readSeedInfo,
+  seed, buildEvents, readSeedInfo, windowFixtures,
   SANDBOX, SANDBOX_BASENAME, LOCK_PATH, SEED_INFO_PATH, TMP_ROOT, REPO_REAL, CHECKOUT_ID,
   // Exported for the guard tests only — exercised directly so each rejection can be
   // proved without needing a hostile filesystem.
