@@ -233,28 +233,35 @@ ceiling near zero, like `const_fold`; a boundary doc that says so is a valid res
   Commit each finished file at once with explicit paths. Pytest through heavy-run with `--local --reason`, explicit
   paths, summary line read unpiped. A boundary doc with evidence is a valid result when nothing is left to build.
 
-## 8. Outcomes (read back by the dispatcher, 2026-12-21)
+## 8. Outcomes (read back by the dispatcher, 2026-12-21, about 11:30 UTC)
 
-Observed by me: the seven commits the lanes cite are all ancestors of `origin/dev`, the four PRs are open, and their CI
-states below. The numbers are the lanes' own (relayed) unless marked.
+Observed by me: every commit cited below is an ancestor of `origin/dev` (`git merge-base --is-ancestor`), PR states come
+from `gh pr view`, and CI from `gh run view`. The numbers are the lanes' own (relayed) unless marked.
 
 | Layer | Result | Where | Notes |
 |---|---|---|---|
-| `paren_reduce` | boundary doc, no code | doc `92ac1d5`, row `304f308`, on `origin/dev` | grouping pairs are 0.014 % to 0.020 % of characters; 22.8 % of 60-line windows parse |
-| `stop_extend` | boundary doc, no code | doc `c52bced`, rows `1645d30`, on `origin/dev` | the mechanism is `stop_opt`'s; the key and gate are `max_tokens_adapt.plan` |
-| `comment_promote` | boundary doc, ceiling script, 7 tests | PR #65 | 0 tokens saved in every measured window |
-| `sig_cache` | boundary doc, ceiling script, 11 tests | PR #62 | at most 0.94 % of a request's tokens on the friendliest fixture; 0 once file reads, grep, bash and edit results are denied by default; signature keying added 0 repeats |
-| `sum_trigger` | feasibility doc, shadow scorer, tests, 45-mutant driver | doc `542d4c0` on `origin/dev`; code PR #76 | pytest and the mutation run were queued in heavy-run when it reported |
-| `array_trunc` | a library with no caller, doc, script, mutation driver | doc on `origin/dev`; code PR #77 | `tool_compress` ended as a boundary doc that names `array_trunc` as the JSON-array reducer, the reverse of section 1's guess; 53 tests passed in the lane's own-file run; the importer and mutation run were queued |
+| `paren_reduce` | boundary doc, no code | doc `92ac1d5`, row `304f308` | grouping pairs are 0.014 % to 0.020 % of characters; 22.8 % of 60-line windows parse |
+| `stop_extend` | boundary doc, no code | doc `c52bced`, rows `1645d30` | the mechanism is `stop_opt`'s; the key and gate are `max_tokens_adapt.plan` |
+| `comment_promote` | boundary doc, ceiling script, 7 tests | PR #65, **open** | 0 tokens saved in every measured window |
+| `sig_cache` | boundary doc, ceiling script, 11 tests | PR #62, merged 10:48Z by `ownasquare` | at most 0.94 % of a request's tokens on the friendliest fixture, 0 with file reads, grep, bash and edit results denied; 9 of 9 mutants killed |
+| `sum_trigger` | feasibility doc, shadow scorer, 169 tests | doc `542d4c0`; PR #76 merged `b9b6a0b` at 10:49Z; last doc line `79d023c` | 43 mutants killed over two runs of a 45-mutant driver, the 2 equivalent ones survive; p95 48.1 ms cold and 2.7 ms warm on 601 messages; nothing calls it |
+| `array_trunc` | JSON-array reducer, off by default, `wired=False`, nothing calls it | PR #77 merged `f23a659` at 11:03Z; proof doc `6c3ae87` | 54 tests, 22 of 22 mutants, control run identical to a clean `dev` by test name; the gate is 4,000 saved characters, not the spec's 12 elements; it denies every tool until `CHEAPER_ARRAY_TRUNC_TOOLS` names one; it proposes `x-cheaper-literal` as the shared marker |
 
-Two cross-cutting findings:
+Five of six lanes are on `origin/dev`; only #65, a docs and ceiling-script PR, is open.
 
-- **CI cannot vouch for any lane.** One test fails on `dev` and on every PR: `no script spawns a LITERAL interpreter name`
-  (`cli/test/parity_gate_launcher.test.js:68`). Observed in `dev` runs 50775065548 and 50772772223 (Linux, 852 passed, 1
-  failed) and 50775445427 (Windows). The lanes report that the gateway pytest step is skipped behind it (relayed). I did
-  not find which file trips it: the test's own pattern run over `cli/scripts/*.js` on current `origin/dev` matched
-  nothing, with a positive control that matched.
+Cross-cutting findings:
+
+- **CI, as of the newest completed `dev` runs (11:01 to 11:03Z).** The launcher test that failed earlier in the day
+  (`no script spawns a LITERAL interpreter name`) no longer fails: Windows is `success` (runs 50786263812 and
+  50786117378), and Linux now reaches the gateway pytest step. Observed: Linux run 50785963064 at `2c957e5`, before #77
+  merged, ended `17 failed, 4341 passed, 2 xfailed`, and all 17 are in `test_max_tokens_adapt.py` (16 of
+  `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination`, 1 of
+  `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`). That is the same 17 the
+  lanes report as failing on a clean `dev`. I did not find who fixed the launcher test or why the 17 fail.
 - **A per-request kill switch conflicts with a layer that rewrites history.** The `sig_cache` doc, section 2.2, says
   flipping the mode or sending `x-cheaper-layers-off` on one request changes bytes the provider already saw, which
-  invalidates the thinking after them. It is inferred and was not tested with a model. Spec section 8 requires the
-  per-request switch, so this is an owner decision for any layer that rewrites.
+  invalidates the thinking after them. It is inferred and was not tested with a model. The `array_trunc` lane adds that
+  wiring must pin the mode and config per session. Spec section 8 requires the per-request switch, so this is an owner
+  decision for any layer that rewrites.
+- **Registration conflicts are real.** `array_trunc` collided with `model_switch` and `tool_subset` on the `LAYERS`
+  tuple and kept every name; the next layer to register will conflict the same way (relayed).
