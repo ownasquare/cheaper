@@ -48,6 +48,7 @@ LAYERS = (
     "hoist",
     "decompose",
     "model_switch",
+    "tool_subset",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
