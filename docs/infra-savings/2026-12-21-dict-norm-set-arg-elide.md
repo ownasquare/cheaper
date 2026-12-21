@@ -35,7 +35,7 @@ not checked; **unverified** = said plainly rather than guessed.
 | The seam | `app.py:1075-1087` | `layers.apply_request`, then `more_layers.apply_more`, each `(body, headers, on_complete)`; `new_raw = json.dumps(up_body)` at `:1087`. |
 | `tools` in `app.py` | `grep -w tools app.py` | **No line.** The handlers never read or write `tools` (positive control: `session` matched at `:1034`). |
 | Stage shape | `more_layers.py:103` | `apply_more(body, headers, *, req_headers, session, model, record_event, family, env)`; four stages today (hoist, delta, budget, prefetch). |
-| Kit | `layer_kit.py:43,90,215,219,230` | `LAYERS` (6 names), `layer_mode` (`off` for an unregistered name), `has_tools`, `has_thinking`, `content_text`. |
+| Kit | `layer_kit.py:43,98,223,227,238` | `LAYERS` (6 names before this PR), `layer_mode` (`off` for an unregistered name), `has_tools`, `has_thinking`, `content_text`. The numbers include this PR's registration commit, which adds 8 lines; on `origin/dev` they are 43, 90, 215, 219, 230. |
 | Cache model | `cache_prefix.py:155-170` | `analyze` reads `tools` as the leading "head" segments of the prefix. |
 | Ledger | `metrics.py:744,822,853` | `record_layer_event`; `layer_summary` sums `tokens_avoided` AND `tokens_spent` for every layer name; `layer_shadow_summary`: "A shadow row stores `tokens_avoided = 0`". |
 | Provider | platform.claude.com, 2026-12-21 | "Tool use with prompt caching" (what invalidates your cache) and "Mid-conversation system messages and tool changes" (section 3). |
