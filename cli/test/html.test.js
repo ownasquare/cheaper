@@ -5277,3 +5277,317 @@ test('dashboard.html account: clicks dispatch only the known actions, and a reje
   m.els.upgradeBtn.listeners.click(); await tick();
   assert.strictEqual(log[log.length - 1], 'upgrade');
 });
+
+// ===========================================================================
+// dashboard.html — savings analytics (/analytics/v1): waterfall, effort comparison, tier
+// readiness, and the peek bars. Moved here from the desktop's retired renderer (Workstream 7).
+//
+// Executed, not grepped: the page's own functions are lifted and run. The gateway contract is
+// ASSUMED (no route exists yet), so most of these pin what the page does with data that
+// disagrees with it.
+// ===========================================================================
+
+const AN_FNS = ['num', 'esc', 'money', 'anIsNum', 'anPct', 'anR1', 'anStr', 'anLevel', 'anHash', 'anFamily', 'anCapWord',
+  'anNormList', 'anNormWaterfallRec', 'anNormEffortRec', 'anNormReadinessRec', 'anNormalize',
+  'anWaterfallView', 'anLevelRank', 'anEffortView', 'anReadinessView',
+  'anPc', 'anInt', 'anHead', 'anMsg', 'anWaterfallHtml', 'anEffortHtml', 'anReadinessHtml'];
+const AN_VARS = ['AN_PATH', 'AN_MONEY_FLOOR', 'AN_MAX_RECORDS', 'AN_MAX_ROWS', 'AN_MAX_PILLS', 'AN_LEVEL_ORDER', 'AN_LEVEL_LIGHT', 'AN_NO_KNOB', 'AN_FAMILIES', 'AN_NO_KEY'];
+
+// Lift `var NAME = <literal>;` from the page: scan to the `;` that closes the statement at bracket
+// depth 0, skipping quoted text. (varSource() above stops at the first line-ending `;`, which is
+// wrong for a multi-line object literal such as AN_FAMILIES.)
+function anVarSource(js, name) {
+  const needle = `var ${name} = `;
+  const i = js.indexOf(needle);
+  assert.ok(i >= 0, `dashboard.html no longer declares var ${name}`);
+  assert.strictEqual(js.lastIndexOf(needle), i, `var ${name} is declared more than once`);
+  let depth = 0, q = '';
+  for (let j = i + needle.length; j < js.length; j++) {
+    const c = js[j];
+    if (q) { if (c === '\\') j++; else if (c === q) q = ''; continue; }
+    if (c === "'" || c === '"') q = c;
+    else if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ';' && depth === 0) return js.slice(i, j + 1);
+  }
+  assert.fail(`var ${name} has no terminating semicolon`);
+}
+
+function anLift() {
+  const js = ACCT_JS();
+  return new Function(AN_VARS.map((n) => anVarSource(js, n)).join('\n') + '\n' + AN_FNS.map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn { anNormalize, anWaterfallView, anEffortView, anReadinessView, anWaterfallHtml, anEffortHtml, anReadinessHtml, anFamily };')();
+}
+
+const WF = (o) => Object.assign({ modelId: 'claude-sonnet-4-5', vendorFamily: 'claude', actualCost: 2, counterfactualCost: 10 }, o);
+const EF = (o) => Object.assign({ vendorFamily: 'claude', effortLevel: 'high', spend: 4, savings: 6, callCount: 3 }, o);
+
+test('dashboard.html analytics: a payload that is not an object is rejected whole; each key stands alone', () => {
+  const A = anLift();
+  for (const bad of [null, undefined, 'x', 7, [], true]) assert.deepStrictEqual(A.anNormalize(bad), { ok: false, reason: 'bad-shape' });
+  const n = A.anNormalize({ waterfall: [WF(), { nope: 1 }, null], effortBreakdown: 'oops', tierReadiness: [] });
+  assert.strictEqual(n.ok, true);
+  assert.strictEqual(n.waterfall.length, 1); assert.strictEqual(n.dropped.waterfall, 2);
+  assert.strictEqual(n.effortBreakdown, null, 'a non-array key is ABSENT ("does not report"), not empty');
+  assert.deepStrictEqual(n.tierReadiness, [], 'an empty array is REPORTED, nothing yet');
+});
+
+test('dashboard.html analytics: records that break the contract are dropped and counted, never drawn', () => {
+  const A = anLift();
+  const n = A.anNormalize({
+    waterfall: [WF({ actualCost: -1 }), WF({ counterfactualCost: 'x' }), WF({ modelId: '' }), WF({ topEffortLevel: 'HIGH!!' }), WF({ vendorFamily: 'x'.repeat(41) }), WF()],
+    effortBreakdown: [EF({ spend: -1 }), EF({ savings: NaN }), EF({ effortLevel: 'a b' }), EF({ effortLevel: null }), EF()],
+    tierReadiness: [{ vendorFamily: 'claude', fromTier: 'sonnet', toTier: 'haiku', readyPercent: 101 },
+                    { vendorFamily: 'claude', fromTier: 'sonnet', toTier: 'haiku', readyPercent: -1 },
+                    { vendorFamily: 'claude', fromTier: 'sonnet', toTier: 'haiku', readyPercent: 62 }],
+  });
+  assert.deepStrictEqual([n.waterfall.length, n.dropped.waterfall], [1, 5]);
+  assert.deepStrictEqual([n.effortBreakdown.length, n.dropped.effortBreakdown], [2, 3], 'null level is valid (no knob); a malformed one is not');
+  assert.deepStrictEqual([n.tierReadiness.length, n.dropped.tierReadiness], [1, 2]);
+});
+
+test('dashboard.html analytics: more than 500 records are capped and the overflow counted', () => {
+  const A = anLift();
+  const n = A.anNormalize({ waterfall: Array.from({ length: 600 }, () => WF()) });
+  assert.strictEqual(n.waterfall.length, 500); assert.strictEqual(n.dropped.waterfall, 100);
+});
+
+test('dashboard.html analytics: waterfall — savings come from the COSTS; a disagreeing gateway figure is flagged', () => {
+  const A = anLift();
+  const v = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ savings: 99 })] }));
+  assert.strictEqual(v.state, 'ok');
+  assert.match(v.rows[0].savedText, /^\$8\.00$/); assert.match(v.note, /recomputed from the costs/);
+  const ok = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ savings: 8 })] }));
+  assert.strictEqual(ok.note, '');
+});
+
+test('dashboard.html analytics: waterfall — families grouped, ordered by dollars saved, one shared scale', () => {
+  const A = anLift();
+  const v = A.anWaterfallView(A.anNormalize({ waterfall: [
+    WF({ vendorFamily: 'grok', modelId: 'grok-4', actualCost: 1, counterfactualCost: 3 }),
+    WF({ vendorFamily: 'claude', modelId: 'a', actualCost: 5, counterfactualCost: 50 }),
+    WF({ vendorFamily: 'claude', modelId: 'b', actualCost: 5, counterfactualCost: 50 }),
+  ] }));
+  assert.deepStrictEqual(v.rows.map((r) => r.family), ['Claude', 'Grok']);
+  assert.strictEqual(v.rows[0].geo.track, 100, 'the biggest ceiling fills its track');
+  assert.ok(v.rows[1].geo.track < 10, 'a $3 ceiling is visibly small beside a $100 one: ' + v.rows[1].geo.track);
+  // actual 5+5+1 = 11 of a 50+50+3 = 103 ceiling: saved 92, which is 89% of the ceiling
+  assert.strictEqual(v.totals.savedText, '$92.00'); assert.strictEqual(v.totals.savedPct, 89);
+  for (const r of v.rows) assert.ok(Math.abs(r.geo.actual + r.geo.saved - r.geo.track) < 0.11, 'paid + saved reconcile to the ceiling');
+});
+
+test('dashboard.html analytics: waterfall — an escalation is red and says "extra", never "saved"', () => {
+  const A = anLift();
+  const v = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ actualCost: 12, counterfactualCost: 10 })] }));
+  const r = v.rows[0];
+  assert.strictEqual(r.negative, true); assert.strictEqual(r.savedText, '$2.00'); assert.strictEqual(r.geo.saved, 0); assert.ok(r.geo.over > 0);
+  const html = A.anWaterfallHtml(v);
+  assert.match(html, /\$2\.00 extra/); assert.ok(!/\$2\.00 saved/.test(html));
+  assert.match(html, /class="an-s neg"/); assert.match(html, /cost \$2\.00/);
+  assert.strictEqual(r.topLabel, '', 'a family that lost money claims no "top saving"');
+});
+
+test('dashboard.html analytics: waterfall — the top-saving label names the model and level, never a fabricated id', () => {
+  const A = anLift();
+  const v = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ modelId: 'gpt-5.1-codex', vendorFamily: 'codex', topEffortLevel: 'medium', topSaving: 1.4, actualCost: 1, counterfactualCost: 3 })] }));
+  assert.strictEqual(v.rows[0].topLabel, 'gpt-5.1-codex \u00b7 medium \u00b7 $1.40 saved');
+  const none = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ topEffortLevel: 'none' })] }));
+  assert.ok(!/ none /.test(none.rows[0].topLabel) && !/\u00b7 none/.test(none.rows[0].topLabel), '"none" is not a level worth printing');
+});
+
+test('dashboard.html analytics: waterfall/effort — absent key vs empty list vs ok render differently', () => {
+  const A = anLift();
+  assert.strictEqual(A.anWaterfallView(A.anNormalize({})).state, 'unavailable');
+  assert.strictEqual(A.anWaterfallView(A.anNormalize({ waterfall: [] })).state, 'empty');
+  assert.strictEqual(A.anEffortView(A.anNormalize({})).state, 'unavailable');
+  assert.strictEqual(A.anEffortView(A.anNormalize({ effortBreakdown: [] })).state, 'empty');
+  assert.strictEqual(A.anWaterfallView({ ok: false }).state, 'unavailable');
+  assert.match(A.anWaterfallHtml(A.anWaterfallView(A.anNormalize({ waterfall: [] }))), /No priced calls yet/);
+});
+
+test('dashboard.html analytics: effort — levels ordered, one scale per family, null = no knob, weak and loss flagged', () => {
+  const A = anLift();
+  const v = A.anEffortView(A.anNormalize({ effortBreakdown: [
+    EF({ effortLevel: 'high', spend: 10, savings: 5 }), EF({ effortLevel: 'low', spend: 2, savings: 1 }), EF({ effortLevel: 'xhigh', spend: 6, savings: 0 }),
+    EF({ effortLevel: 'medium', spend: 4, savings: -1 }),
+    EF({ vendorFamily: 'meta', effortLevel: null, spend: 3, savings: 2 }),
+    EF({ vendorFamily: 'grok', effortLevel: 'high', spend: 1, savings: 1 }), EF({ vendorFamily: 'grok', effortLevel: null, spend: 1, savings: 0.5 }),
+  ] }));
+  const claude = v.rows.filter((r) => r.familyKey === 'claude').map((r) => r.level);
+  assert.deepStrictEqual(claude, ['low', 'medium', 'high', 'xhigh']);
+  const byLvl = (f, l) => v.rows.find((r) => r.familyKey === f && r.level === l);
+  assert.strictEqual(byLvl('claude', 'high').geo.spend, 100, "each family is scaled to its own largest figure");
+  assert.strictEqual(byLvl('grok', 'high').geo.spend, 100, 'grok is not scaled against claude');
+  assert.strictEqual(byLvl('claude', 'xhigh').weak, true, 'spent money, saved none');
+  assert.strictEqual(byLvl('claude', 'medium').loss, true); assert.strictEqual(byLvl('claude', 'medium').weak, true);
+  assert.strictEqual(byLvl('claude', 'high').weak, false);
+  assert.strictEqual(byLvl('meta', 'no-effort-knob').noKnob, true, 'a family with no knob says so');
+  assert.ok(byLvl('grok', 'unset'), 'a null record inside a family WITH levels is "unset"');
+  assert.ok(v.rows.indexOf(byLvl('grok', 'high')) < v.rows.indexOf(byLvl('grok', 'unset')));
+});
+
+test('dashboard.html analytics: effort — the title says "requested", and unknown levels are shown not dropped', () => {
+  const A = anLift();
+  const v = A.anEffortView(A.anNormalize({ effortBreakdown: [EF({ effortLevel: 'ultra' }), EF({ effortLevel: 'low' })] }));
+  assert.deepStrictEqual(v.rows.map((r) => r.level), ['low', 'ultra']);
+  assert.match(A.anEffortHtml(v), /Savings by requested effort/);
+});
+
+test('dashboard.html analytics: readiness — locked unless paid, then sorted, rounded, capitalised, capped', () => {
+  const A = anLift();
+  const n = A.anNormalize({ tierReadiness: [
+    { vendorFamily: 'claude', fromTier: 'sonnet', toTier: 'haiku', readyPercent: 61.6 },
+    { vendorFamily: 'grok', fromTier: '4.7', toTier: '4.6', readyPercent: 41 },
+    { vendorFamily: 'openai', fromTier: 'gpt-5.1', toTier: 'gpt-5.1-mini', readyPercent: 80 },
+  ] });
+  for (const paid of [false, undefined, null, 0, '']) {
+    const l = A.anReadinessView(n, paid);
+    assert.strictEqual(l.state, 'locked'); assert.deepStrictEqual(l.pills, [], 'no scores are rendered for an unpaid or unknown plan');
+    assert.ok(!/\d+% ready/.test(A.anReadinessHtml(l)));
+  }
+  const v = A.anReadinessView(n, true);
+  assert.deepStrictEqual(v.pills.map((p) => p.text), ['OpenAI gpt-5.1 \u2192 gpt-5.1-mini: 80% ready', 'Claude Sonnet \u2192 Haiku: 62% ready', 'Grok 4.7 \u2192 4.6: 41% ready']);
+  assert.strictEqual(A.anReadinessView(A.anNormalize({}), true).state, 'unavailable');
+  assert.strictEqual(A.anReadinessView(A.anNormalize({ tierReadiness: [] }), true).state, 'empty');
+  const many = A.anNormalize({ tierReadiness: Array.from({ length: 30 }, (_, i) => ({ vendorFamily: 'f' + i, fromTier: 'a', toTier: 'b', readyPercent: i })) });
+  assert.strictEqual(A.anReadinessView(many, true).pills.length, 12);
+});
+
+test('dashboard.html analytics: gateway strings are escaped and only NUMBERS reach style attributes', () => {
+  const A = anLift();
+  const evil = '<img src=x onerror=alert(1)>';
+  const w = A.anWaterfallHtml(A.anWaterfallView(A.anNormalize({ waterfall: [WF({ modelId: evil, vendorFamily: 'f"x', topSaving: 5, actualCost: 1, counterfactualCost: 9 })] })));
+  assert.ok(!/<img/.test(w)); assert.match(w, /&lt;img/);
+  const e = A.anEffortHtml(A.anEffortView(A.anNormalize({ effortBreakdown: [EF({ vendorFamily: 'x";}</style><script>1</script>' })] })));
+  assert.ok(!/<script/.test(e));
+  for (const html of [w, e]) for (const st of html.match(/style="[^"]*"/g) || []) assert.match(st, /^style="[-a-z0-9:;.%() ]*"$/, 'a style attribute carries only numbers and fixed tokens: ' + st);
+  const huge = A.anWaterfallHtml({ state: 'ok', rows: [{ family: 'x', actualText: '', ceilingText: '', savedText: '', aria: '', geo: { track: 9e9, actual: -5, saved: NaN, over: 'x' } }] });
+  assert.match(huge, /--t:100\.0%;--a:0\.0%;--s:0\.0%;--o:0\.0%/, 'out-of-range geometry is clamped again at print time');
+});
+
+test('dashboard.html analytics: unknown families get a stable hue, never a random one', () => {
+  const A = anLift();
+  assert.deepStrictEqual(A.anFamily('zeta'), A.anFamily('zeta'));
+  assert.strictEqual(A.anFamily('Claude').label, 'Claude');
+  assert.notStrictEqual(A.anFamily('zeta').hue, A.anFamily('omega').hue);
+  const h = A.anFamily('zeta').hue; assert.ok(h >= 60 && h < 360);
+  assert.strictEqual(A.anFamily('constructor').label, 'Constructor', 'an Object.prototype key is not a known family');
+});
+
+// ---- lifecycle: the capability gate, failure states, staleness, plan -----------------------
+
+function anMount(responses, acct) {
+  const js = ACCT_JS();
+  const els = {};
+  const el = (id) => (els[id] = els[id] || { id, hidden: undefined, innerHTML: '' });
+  const calls = [];
+  const api = (p) => {
+    calls.push(p);
+    const r = responses[p];
+    const out = typeof r === 'function' ? r() : r;
+    if (out instanceof Error) return Promise.reject(out);
+    return Promise.resolve({ status: out.status, ok: out.status >= 200 && out.status < 300, json: () => Promise.resolve(out.body) });
+  };
+  const names = AN_FNS.concat(['anPaid', 'anRender', 'anAdvertised', 'fetchAnalytics']);
+  const pre = AN_VARS.map((n) => anVarSource(js, n)).join('\n');
+  const api2 = new Function('document', 'api', 'acctLast',
+    pre + '\nvar AN_FAIL_TEXT = ' + /var AN_FAIL_TEXT = (\{[\s\S]*?\});/.exec(js)[1] + ';\nvar anLast = null, anFail = "", anRoute = null;\n'
+    + names.map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn { fetchAnalytics, state: () => ({ anLast, anFail, anRoute }), setAcct: (a) => { acctLast = a; } };')({ getElementById: el }, api, acct || null);
+  return { A: api2, els, calls };
+}
+const ADV = { '/healthz': { status: 200, body: { ok: true, analytics: true } } };
+const PAYLOAD = { waterfall: [WF()], effortBreakdown: [EF()], tierReadiness: [{ vendorFamily: 'claude', fromTier: 'sonnet', toTier: 'haiku', readyPercent: 62 }] };
+
+test('dashboard.html analytics: a gateway that does not advertise analytics is NEVER probed and the block stays hidden', async () => {
+  for (const healthz of [{ status: 200, body: { ok: true } }, { status: 200, body: { analytics: 'yes' } }, { status: 500, body: null }, new Error('down')]) {
+    const m = anMount({ '/healthz': healthz });
+    await m.A.fetchAnalytics(); await m.A.fetchAnalytics();
+    assert.deepStrictEqual(m.calls.filter((c) => c === '/analytics/v1'), [], 'no request to a route the gateway never advertised');
+    assert.strictEqual(m.els.analyticsWrap.hidden, true);
+    assert.strictEqual(m.els.anWaterfall, undefined, 'nothing was rendered');
+  }
+});
+
+test('dashboard.html analytics: advertised -> probed once per cycle, block shown, three panels rendered', async () => {
+  const m = anMount({ ...ADV, '/analytics/v1': { status: 200, body: PAYLOAD } }, { signedIn: true, tier: 'saver' });
+  await m.A.fetchAnalytics();
+  assert.strictEqual(m.els.analyticsWrap.hidden, false);
+  assert.match(m.els.anWaterfall.innerHTML, /Where the savings came from/); assert.match(m.els.anWaterfall.innerHTML, /\$8\.00 saved/);
+  assert.match(m.els.anEffort.innerHTML, /Savings by requested effort/);
+  assert.match(m.els.anReadiness.innerHTML, /Claude Sonnet \u2192 Haiku: 62% ready/);
+  await m.A.fetchAnalytics();
+  assert.deepStrictEqual(m.calls.filter((c) => c === '/healthz').length, 1, 'the capability is asked once, not every minute');
+});
+
+test('dashboard.html analytics: the readiness card follows the plan the account bridge reports, and fails closed', async () => {
+  for (const [acct, locked] of [[null, true], [{ signedIn: false, tier: 'free' }, true], [{ signedIn: true, tier: 'free' }, true], [{ signedIn: true }, true], [{ signedIn: true, tier: 'pro' }, false]]) {
+    const m = anMount({ ...ADV, '/analytics/v1': { status: 200, body: PAYLOAD } }, acct);
+    await m.A.fetchAnalytics();
+    assert.strictEqual(/included with paid plans/.test(m.els.anReadiness.innerHTML), locked, JSON.stringify(acct));
+    assert.strictEqual(/62% ready/.test(m.els.anReadiness.innerHTML), !locked, 'a locked card shows no score: ' + JSON.stringify(acct));
+  }
+});
+
+test('dashboard.html analytics: after a good fetch, a later failure keeps the charts and says they are stale', async () => {
+  let n = 0;
+  const m = anMount({ ...ADV, '/analytics/v1': () => (n++ === 0 ? { status: 200, body: PAYLOAD } : { status: 503, body: null }) });
+  await m.A.fetchAnalytics();
+  await m.A.fetchAnalytics();
+  assert.match(m.els.anWaterfall.innerHTML, /\$8\.00 saved/, 'the last good chart is still there');
+  assert.match(m.els.anWaterfall.innerHTML, /Gateway not reachable[\s\S]*Showing the last data received/);
+  assert.strictEqual(m.A.state().anFail, 'gateway-down');
+});
+
+test('dashboard.html analytics: failure states with nothing cached name the problem', async () => {
+  for (const [res, text] of [[{ status: 401, body: null }, /refused the dashboard token/], [{ status: 403, body: null }, /refused the dashboard token/],
+    [{ status: 502, body: null }, /not reachable/], [{ status: 200, body: [1, 2] }, /cannot read/], [new Error('net'), /not reachable/]]) {
+    const m = anMount({ ...ADV, '/analytics/v1': res });
+    await m.A.fetchAnalytics();
+    assert.strictEqual(m.els.analyticsWrap.hidden, false);
+    assert.match(m.els.anWaterfall.innerHTML, text);
+    assert.ok(!/class="an-row"/.test(m.els.anWaterfall.innerHTML), 'no half-drawn chart');
+  }
+});
+
+test('dashboard.html analytics: an advertised route that 404s goes quiet and is not asked again', async () => {
+  const m = anMount({ ...ADV, '/analytics/v1': { status: 404, body: null } });
+  await m.A.fetchAnalytics(); await m.A.fetchAnalytics(); await m.A.fetchAnalytics();
+  assert.strictEqual(m.els.analyticsWrap.hidden, true);
+  assert.strictEqual(m.calls.filter((c) => c === '/analytics/v1').length, 1);
+});
+
+test('dashboard.html analytics: one malformed list does not blank the other charts', async () => {
+  const m = anMount({ ...ADV, '/analytics/v1': { status: 200, body: { waterfall: 'garbage', effortBreakdown: [EF()], tierReadiness: [] } } }, { signedIn: true, tier: 'pro' });
+  await m.A.fetchAnalytics();
+  assert.match(m.els.anWaterfall.innerHTML, /does not report this yet/);
+  assert.match(m.els.anEffort.innerHTML, /an-col/);
+  assert.match(m.els.anReadiness.innerHTML, /No readiness scores reported yet/);
+});
+
+test('dashboard.html analytics: structure — hidden by default, no probe before the capability check, ES5 helpers only touch fixed ids', () => {
+  assert.match(ACCT_HTML, /<div id="analyticsWrap" hidden>/);
+  const js = ACCT_JS();
+  assert.ok(!/api\(AN_PATH\)/.test(fnSource(js, 'anAdvertised')), 'the capability check never asks for the route itself');
+  assert.match(fnSource(js, 'fetchAnalytics'), /anRoute === null[\s\S]*anAdvertised\(\)/);
+  assert.match(ACCT_HTML, /#analyticsWrap\[hidden\]\{display:none !important;\}/);
+  assert.ok(!/#tab-analytics|data-tab="analytics"/.test(ACCT_HTML), 'no new tab: these panels live on the Dashboard tab');
+});
+
+// ---- peek bars (additive; the existing peek tests still own the text) ---------------------
+
+test('dashboard.html peek: each harness row gains a bar sized by downgradable/calls; opportunities gain micro bars scaled to the largest', () => {
+  const js = ACCT_JS();
+  const panel = { innerHTML: '' };
+  const drive = new Function('document', PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
+  drive({ available: true, totals: { dollarsSaved: 9, savedPct: 50 }, harnesses: [
+    { label: 'A', calls: 40, downgradable: 10, dollarsSaved: 4, examples: [{ from: 'opus', to: 'haiku', saved: 8, text: 't' }, { from: 'opus', to: 'sonnet', saved: 2, text: 'u' }] },
+    { label: 'B', calls: 4, downgradable: 99, dollarsSaved: 1 },
+    { label: 'C', calls: 0, note: 'not installed' } ] });
+  const h = panel.innerHTML;
+  assert.match(h, /class="hbar"[^>]*style="--d:25%"[^>]*title="10 of 40 calls could have moved to a cheaper tier"/);
+  assert.match(h, /style="--d:100%"[^>]*title="4 of 4 calls/, 'downgradable is clamped to calls');
+  assert.strictEqual((h.match(/class="hbar"/g) || []).length, 2, 'a harness with no calls gets no bar');
+  assert.deepStrictEqual((h.match(/class="mbar"[^>]*style="--m:([\d.]+)%"/g) || []).map((s) => /--m:([\d.]+)%/.exec(s)[1]), ['100', '25']);
+  assert.ok(!/class="mbar"/.test((() => { drive({ available: true, totals: {}, harnesses: [{ label: 'A', calls: 1, examples: [{ from: 'x', to: 'y', saved: 0, text: '' }] }] }); return panel.innerHTML; })()), 'no micro bar when nothing was saved');
+});
