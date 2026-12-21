@@ -249,6 +249,15 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing. No real-traffic count "
               "exists and no model has been shown to read the shortened form.",
         docs="docs/infra-savings/2026-12-21-multiline-set-block-merge.md"),
+    Feature(
+        id="ast_diff", label="Re-read code diff (ast_diff)", group="Context size",
+        summary="When a model re-reads a Python file it already read in the same request, sends the "
+                "changed definitions and one marker per unchanged run instead of the whole file again. "
+                "Lossless, and shadow records what it would save and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_AST_DIFF", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Shrink and "
+              "latency are measured on this repo's own history; how often a model re-reads a file is "
+              "not measured.", docs="docs/infra-savings/2026-12-21-ast-diff.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
