@@ -19,7 +19,7 @@
        claimed" em dash. #9a9aa4 measures 5.3:1. */
     --bg:#0a0a0c; --card:#141418; --line:#212127; --text:#f2f2f5; --muted:#9a9aa4;
     --green:#34d399; --red:#f87171; --blue:#60a5fa; --pink:#f472b6; --amber:#fbbf24;
-    --love-fg:#f9a8d4; --red-fg:#fca5a5;
+    --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#052e1b;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
@@ -291,7 +291,7 @@
          OS-light path using the DARK foregrounds — pink #f9a8d4 on #f6f6f8 measures
          1.68:1 — while the explicit data-theme="light" path looked correct, so the
          defect was invisible to anyone who had ever touched the theme toggle. */
-      --love-fg:#a81a5b; --red-fg:#b91c1c;
+      --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff;
     }
   }
   :root[data-theme="light"]{
@@ -302,12 +302,12 @@
     --green:#047857; --red:#dc2626; --blue:#1d4ed8; --pink:#db2777; --amber:#b45309;
     /* #db2777 measured 4.2:1 on white and #dc2626 4.4:1 — both just under the AA
        floor for body-size text, and both are used for real figures, not decoration. */
-    --love-fg:#a81a5b; --red-fg:#b91c1c;
+    --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff;
   }
   :root[data-theme="dark"]{
     --bg:#0a0a0c; --card:#141418; --line:#212127; --text:#f2f2f5; --muted:#9a9aa4;
     --green:#34d399; --red:#f87171; --blue:#60a5fa; --pink:#f472b6; --amber:#fbbf24;
-    --love-fg:#f9a8d4; --red-fg:#fca5a5;
+    --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#052e1b;
   }
 
   /* ---- Top nav (consistent with cheaper.app) ---- */
@@ -679,8 +679,10 @@
   .seg-btn{background:var(--card);color:var(--muted);border:0;border-right:1px solid var(--line);padding:6px 12px;font:inherit;font-size:0.82rem;cursor:pointer;}
   .seg-btn:last-child{border-right:0;}
   .seg-btn:hover:not([aria-pressed="true"]):not(:disabled){color:var(--text);}
-  .seg-btn[aria-pressed="true"]{background:var(--green);color:#052e1b;font-weight:700;}
+  /* The label on the selected switch reads --on-green: dark text is 9.3:1 on the dark theme's green and 2.71:1 on the light theme's darker one (it was a fixed #052e1b); white is 5.48:1 there. */
+  .seg-btn[aria-pressed="true"]{background:var(--green);color:var(--on-green);font-weight:700;}
   .seg-btn:disabled{opacity:0.55;cursor:wait;}
+  .seg-btn:focus-visible{outline:2px solid var(--green);outline-offset:-2px;}
   .feat-pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 9px;font-size:0.75rem;color:var(--muted);}
   .feat-reset{background:none;border:0;color:var(--muted);font:inherit;font-size:0.78rem;text-decoration:underline;cursor:pointer;padding:2px 4px;}
   .info-btn{background:none;border:1px solid var(--line);border-radius:50%;width:20px;height:20px;line-height:1;font-size:0.72rem;color:var(--muted);cursor:pointer;padding:0;vertical-align:middle;margin-left:6px;}
