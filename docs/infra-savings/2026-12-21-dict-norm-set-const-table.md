@@ -211,48 +211,50 @@ non-overlapping groups of K; a different cut gives different maxima, which is wh
 
 ## 9. Tests and mutation check
 
-**First run of record, 12 tests** (observed): `heavy-run --local` (remote hosts have no pytest), 01:57:47 to 01:59:56,
-explicit path `cli/assets/gateway/tests/test_const_table_ceiling.py`, a **temp copy** of the script and the test (no
-gateway `conftest.py`): **12 passed**. The 12 tests pin the
-by-hand numbers of section 5 and 6, the residual's three exclusions (same block, whole line, path), the url/str overlap, the
-fallback for a half-read Python file, the `--ref` plumbing on a throwaway git repo, counts-only output, and seed
-reproducibility. Nothing imports the script or the test (`grep` over `.py`, `.js`, `.md`, `.json` and `.yml` finds only
-these two files and this doc; control: `layer_kit` matches 29 files), so the blast radius is these files; the whole gateway
-suite was not run and nothing here can change its result.
+**Run of record** (observed): `heavy-run --local` (remote hosts have no pytest), 02:38:43 to 02:41:24, Python 3.11.0,
+explicit path `cli/assets/gateway/tests/test_const_table_ceiling.py`, **in place in the worktree with the gateway
+`conftest.py`: 15 passed**. An unmutated temp copy of the script and test: 15 passed. The 15 tests pin the by-hand numbers
+of sections 5 and 6, the residual's three exclusions (same block, whole line, path), the url/str overlap, the fallback for a
+half-read Python file, the `--ref` and `--cpt` plumbing on a throwaway git repo, counts-only output, seed reproducibility,
+and the commit windows (the newest blob per path, the restored version counted once, and the gain that vanishes when
+only distinct files are kept). Nothing imports the script or the test (`grep` over `.py`, `.js`, `.md`, `.json` and `.yml`
+finds only these two files and this doc; control: `layer_kit` matches 29 files), so the blast radius is these files; the
+whole gateway suite was not run and nothing here can change its result.
 
 **Mutation check** (observed, same run): each break was applied to a copy of the script with its anchor asserted to occur
-once, then run against the same test file.
+once, then run against the same test file. All 14 turn at least one named test red; eight turn exactly the one predicted.
 
-| Mutant | Tests that turned red |
+| Mutant | Tests red |
 |---|---|
-| M1 gain counts `n`, not `n-1` | 9, including `test_a_literal_seen_four_times_nets_25...` and `test_break_even_...` |
-| M2 the legend is never charged | 4, including `test_the_legend_is_charged_once_and_only_when_the_sum_covers_it` |
+| M1 gain counts `n`, not `n-1` | 11, including `test_a_literal_seen_four_times_nets_25...` and `test_break_even_...` |
+| M2 the legend is never charged | 5, including `test_the_legend_is_charged_once_and_only_when_the_sum_covers_it` |
 | M3 the residual counts occurrences, not blocks | only `test_repeats_inside_one_block_are_the_interns_slice_not_the_residual` |
 | M4 the whole-line exclusion removed | only `test_a_literal_that_fills_its_line_is_the_hoists_slice` |
 | M5 the path exclusion removed | only `test_a_path_is_counted_in_the_total_and_left_out_of_the_residual` |
-| M6 tokens floored, not rounded up | 9, including `test_break_even_and_the_shortest_literal_that_can_pay` |
+| M6 tokens floored, not rounded up | 10, including `test_break_even_and_the_shortest_literal_that_can_pay` |
 | M7 the url/str dedupe removed | only `test_a_quoted_url_is_credited_twice_in_the_upper_bound_and_once_elsewhere` |
 | M8 the repeat threshold off by one | 3 (the four-times, legend and one-copy-per-block tests) |
 | M9 the tokenizer error not caught | only `test_a_half_read_python_file_falls_back_to_the_regexes` |
 | M10 the window sampling unseeded | only `test_a_seed_reproduces_the_random_windows_and_a_new_seed_can_change_them` |
-| M11 `report` binds `sys.stdout` at import | 3 (the CLI known-answer test, the counts-only test and the seed test) |
+| M11 `report` binds `sys.stdout` at import | 5 (every test that reads the CLI's output) |
+| M12 the commit window keeps the oldest blob | only `test_a_commit_window_keeps_every_distinct_version_or_only_the_newest_blob_per_path` |
+| M13 the `versions` view collapses to `latest` | 2 (the two commit-window tests) |
+| M14 `--cpt` is ignored | only `test_cpt_chooses_the_ratios_and_a_dense_ratio_credits_more_tokens` |
 
-**What went wrong on the way, so the next reader can trust the green.** The first run of the unmutated script was **3 failed,
-9 passed**, not green. Three separate causes, each found by reading the failure and each fixed: (1) a defect in the script,
-`report(..., out=sys.stdout)` bound stdout at import so no captured output ever reached a test; M11 is that defect kept as
-a mutant so it cannot return. (2) a wrong assertion in my test: `--show-top 2` prints the two highest by text, and `k00-`
-is not among them. (3) the seed test's own control ("the windows really do vary") failed because its fixture had only two
-distinct window shares, so every seed gave the same lines: a weak fixture, which the control caught; the fixture now
-differs in size and literals. The measurement block of the three runs is byte-identical (checked by `diff`), so none of
-the fixes touched a reported number.
+**History, so the next reader can trust the green.** The first run of the unmutated script was **3 failed, 9 passed**,
+not green. Three separate causes, each found by reading the failure and each fixed: (1) a defect in the script,
+`report(..., out=sys.stdout)` bound stdout at import so no captured output ever reached a test; M11 is that defect kept
+as a mutant so it cannot return. (2) a wrong assertion in my test: `--show-top 2` prints the two highest by text, and
+`k00-` is not among them. (3) the seed test's own control ("the windows really do vary") failed because its fixture had
+only two distinct window shares, so every seed gave the same lines: a weak fixture, which the control caught; the
+fixture now differs in size and literals. After that, a first 12-test run on a temp copy (01:57 to 01:59, no gateway
+`conftest.py`) passed 12 and caught M1 to M11. A review then found the commit-window view missing; its 3 tests and M12
+to M14 were hand-run first (15 of 15 through a fixture shim, an early signal and not a pytest result) and then run as
+above. The measurement block is byte-identical across the runs that reported it (`diff` of the default rows of runs 1 and 4,
+and of the 2.5 rows of run 4 against a direct run), so none of the fixes touched a reported number.
 
-**Added after review: 3 tests and 3 mutants** (the commit-window view and the `--cpt` option). A hand-run of all 15 test
-functions through a small fixture shim passed 15 of 15; that is an early signal and **not a pytest result**. The in-place
-pytest run of all 15 tests and the mutants M12 (the commit window keeps the oldest blob), M13 (the `versions` view
-collapses to `latest`) and M14 (`--cpt` ignored) were queued in one `heavy-run --local` call behind about 30 other
-jobs; **their result is not in this doc yet**, and until it is the 15-test and 14-mutant claim is unproven. **Not run:**
-the Playwright, Cypress and node suites (no node code was touched) and the gateway suite as a whole. CI on the PR is the
-other in-place read.
+**Not run:** the Playwright, Cypress and node suites (no node code was touched) and the gateway suite as a whole. CI on
+PR #86 is the other in-place read; its result is in the PR and on the board row, not here.
 
 ## 10. Reproduce
 
