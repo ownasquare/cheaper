@@ -165,8 +165,8 @@ if an earlier message changes (relayed, six-layer feasibility doc section 4): a 
 | Check | Result | Layer of proof |
 |---|---|---|
 | The 39 test functions (169 cases) called in-process by a shim that expands `parametrize` by hand | 169 cases, 0 failed | in-process, **not pytest** |
-| The same file under pytest through heavy-run `--local` | **PENDING**: queued behind 21 runs when this was written; see the PR for the result | pytest, the proof of record |
-| `scripts/sum_trigger_mutation_check.py`: 43 one-line mutants that must be killed by a named test, 2 equivalent ones that must survive | **PENDING**: queued behind 30 runs | pytest per mutant |
+| The same file under pytest through heavy-run `--local` (run `sum_trigger_tests`, 2026-12-21 02:36 PST) | **169 passed in 1.61 s, exit 0**; the same 169 as the shim | pytest, the proof of record |
+| `scripts/sum_trigger_mutation_check.py` through heavy-run (run `sum_trigger_mutation`, 02:38 to 02:41 PST): control 169 passed, then 43 one-line mutants that must each be killed by a test named for them, and 2 equivalent ones that must survive | **42 of 43 killed by the test named for them; both equivalent mutants survived.** The 43rd, `literal_ignored`, WAS killed (two tests went red, `test_the_literal_header_marks_the_whole_request_required` and `test_the_literal_header_makes_every_block_required_through_observe`), but the driver expected a misspelled test name, so it flagged a problem of its own making. Fixed in `01bcc5a`; the re-run of that one mutant is in the PR comment | pytest per mutant |
 | Latency of `plan_triggers`, 601 messages and about 0.94 M characters, 40 runs, `layer_kit.timed`, machine at load 15 to 18 | cold memo p95 48.1 ms, warm memo p95 2.7 ms (budget 200 ms) | measured |
 | Added latency when the layer is off | one environment read; `observe` returns before any analysis (a test makes the analysis fail if reached) and asserts p95 under 5 ms | tested |
 | The bounds | 1,441 messages and 2.25 M characters came back `too_large` in 0.7 ms | measured |
@@ -175,7 +175,7 @@ if an earlier message changes (relayed, six-layer feasibility doc section 4): a 
 The mean real prompt is about 339k tokens, roughly 1.2 M characters (relayed, step one), so most sessions fit; the
 shadow counter `plan.too_large` will say how many do not.
 
-What writing and checking it turned up (items 1 and 2 are mine; item 3 is a trap I knew from reading PR #28 and tested
+What writing and checking it turned up (items 1 to 3 are mine; item 4 is a trap I knew from reading PR #28 and tested
 for, not one I hit):
 
 1. My first extractor test asserted that `short_n` is not an anchor. It is: snake_case at 7 characters weighs 0.5. The
@@ -184,7 +184,10 @@ for, not one I hit):
    message of its own inside the window, so a self-reference cannot occur. It stays as a cheap guard and is listed as an
    equivalent mutant; the test "a mention before the block does not count" passes without it (the mention is also
    outside the window), so it proves the window, not that line.
-3. `memo or MEMO` would silently discard an empty `Memo`, because it defines `__len__` and an empty one is falsy (the
+3. The mutation driver's first run reported a problem that was the driver's own: it expected a test name with one word
+   misspelled, so a mutant that two tests did kill looked unkilled. A check that reports a failure can be wrong for its
+   own reasons; the red line named the two tests that actually failed, which is how it was caught.
+4. `memo or MEMO` would silently discard an empty `Memo`, because it defines `__len__` and an empty one is falsy (the
    same trap PR #28 recorded). A test passes an empty `Memo` and requires it to be the one filled.
 
 ## 10. Affects, unverified, owner decisions
