@@ -26,6 +26,7 @@ Rows are appended before the sentinel comment below; nothing else in this file n
 from __future__ import annotations
 
 import importlib
+import inspect
 from typing import Any, Optional
 
 ROWS: tuple = (
@@ -159,6 +160,67 @@ NAMES: tuple = tuple(r["id"] for r in ROWS)
 BY_ID: dict = {r["id"]: r for r in ROWS}
 CODE_NAMES: tuple = tuple(r["id"] for r in ROWS if r.get("kind") == "code")
 
+# ---------------------------------------------------------------------------------------------
+# ADOPTION (docs/infra-savings/2026-12-21-adoption-table.md). Older libraries that already have a
+# request-body entry point run in the SAME generic stage as the catalog rows. `ADOPTED` is every id
+# the stage runs beyond `NAMES`; `NEW_ROWS` registers the ones that had no Feature row before.
+# ---------------------------------------------------------------------------------------------
+_DOC = "docs/infra-savings/2026-12-21-{}.md"
+NEW_ROWS: tuple = (
+    {'id': 'diff_context', 'label': 'Repeated file read as a line diff (diff_context)', 'group': 'Tools', 'kind': 'code',
+     'summary': 'A later read of a file already read in the same request is replaced by the lines that changed.',
+     'spec': 'import-prune set, layer 2', 'doc': _DOC.format('import-prune-set-diff-context')},
+    {'id': 'set_norm', 'label': 'Python set-literal deduplication (set_norm)', 'group': 'Code text', 'kind': 'code',
+     'summary': 'Duplicate elements of a set literal in fenced Python are cut; the order is never changed.',
+     'spec': 'setnorm set, layer 1', 'doc': _DOC.format('setnorm-set-set_norm')},
+    {'id': 'temp_adapt', 'label': 'Adaptive temperature planner (temp_adapt)', 'group': 'Output length', 'kind': 'plan',
+     'summary': 'Plans a lower temperature for deterministic requests and records it; writes nothing without the write gate.',
+     'spec': 'fragment set, section 3', 'doc': _DOC.format('fragment-set-temp-adapt')},
+    {'id': 'prompt_compress', 'label': 'System-prompt compression scorer (prompt_compress)', 'group': 'Tools', 'kind': 'advise',
+     'summary': 'Scores which system-prompt segments are irrelevant to the task class; never writes the system prompt.',
+     'spec': 'split set, section 5', 'doc': _DOC.format('split-set-prompt-compress')},
+    {'id': 'tool_result_reuse', 'label': 'Repeated tool result reuse (tool_result_reuse)', 'group': 'Tools', 'kind': 'code',
+     'summary': 'A repeated, policy-allowed tool result is replaced by a back-reference to its earlier copy.',
+     'spec': 'tool-result reuse', 'doc': _DOC.format('tool-result-reuse')},
+    {'id': 'rewrite', 'label': 'Local query rewriting (rewrite)', 'group': 'Code text', 'kind': 'code',
+     'summary': 'A deterministic compressor over the user-visible part of a prompt; version 1, rule based.',
+     'spec': 'net-new spec, section 1', 'doc': _DOC.format('query-rewrite')},
+    {'id': 'except_extract', 'label': 'Repeated exception handler measurement (except_extract)', 'group': 'Code text', 'kind': 'advise',
+     'summary': 'Counts repeated except handlers an extraction could save; shadow measurement only.',
+     'spec': 'setnorm set', 'doc': _DOC.format('setnorm-set-except-extract')},
+    {'id': 'sum_trigger', 'label': 'Cost-per-reference block ranking (sum_trigger)', 'group': 'Tools', 'kind': 'advise',
+     'summary': 'Ranks tool results and assistant text by cost per reference; advisory, shadow only.',
+     'spec': 'array-trunc set, section 5', 'doc': _DOC.format('array-trunc-set-sum-trigger')},
+)
+NEW_NAMES: tuple = tuple(r["id"] for r in NEW_ROWS)
+NEW_BY_ID: dict = {r["id"]: r for r in NEW_ROWS}
+
+# Ids whose own module exposes `pre_forward(body, *, ...)` (module level, or a documented default instance).
+ADOPTED_DIRECT: tuple = (
+    "max_tokens_adapt", "topp_adapt", "loop_unroll", "structured_output", "type_strip", "branch_prune",
+    "block_merge", "ast_diff", "prefix_fork", "var_elision", "dup_line", "docstring_compress",
+    "partial_eval", "substring_hoist", "parallelism_throttle", "const_prop", "tokenizer_norm",
+    "dead_code", "early_exit", "pre_inject", "cluster",
+    "diff_context", "set_norm", "temp_adapt", "prompt_compress", "tool_result_reuse", "rewrite")
+# Ids reached through a thin adapter in `adopt_adapters.py` (the module has a sound body-level API but no pre_forward).
+ADAPTER_IDS: tuple = ("error_template", "path_norm", "array_trunc", "model_switch", "effort_downgrade",
+                      "depth_limit", "pattern", "except_extract", "sum_trigger")
+ADOPTED: tuple = ADOPTED_DIRECT + ADAPTER_IDS
+RUN_NAMES: tuple = NAMES + ADOPTED      # every layer the generic stage may run, in run order
+
+# id -> module, where the module name differs from the id.
+STAGE_MODULE: dict = {"cluster": "cluster_reuse", "tool_result_reuse": "tool_result_cache",
+                      "rewrite": "query_rewrite", **{i: "adopt_adapters" for i in ADAPTER_IDS}}
+
+# Adopted layers whose APPLY event is booked as a `layer_events` row by `more_layers._Sink`, exactly like a
+# catalog `code` layer: body rewrites whose pre_forward emits `apply` with `est_tokens_avoided` AND `est_basis`
+# and that book nothing themselves. Every other adopted layer is counted only (planners, observers) or books its
+# own rows through its `post_usage` (ast_diff, substring_hoist, ...), so booking it here would count it twice.
+BOOKED_NAMES: tuple = ("type_strip", "dup_line", "docstring_compress", "set_norm", "error_template", "path_norm")
+
+# Adopted layers whose `post_usage` must run even when the provider call failed (it releases a slot).
+POST_ALWAYS: tuple = ("parallelism_throttle",)
+
 PROOF = {
     "code": "Unit-tested pure rewrite, default off, shadow first. The saving is an estimate (chars / 3.5, "
             "no tokenizer); no measured saving on real traffic yet.",
@@ -185,6 +247,79 @@ def load(name: str) -> Optional[Any]:
     """The layer module for a catalog name, or None when it cannot be imported (a broken layer must never
     take the gateway down: the caller counts it and moves on)."""
     try:
-        return importlib.import_module(name)
+        mod = importlib.import_module(STAGE_MODULE.get(name, name))
+        if name in ADAPTER_IDS:
+            return mod.STAGES.get(name)          # a namespace with a `pre_forward` (adopt_adapters.py)
+        return mod
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------------------------------------
+# The generic call. A module's `pre_forward` takes the standard keywords it needs; one with a bare
+# `**kw` (the default-instance wrappers) is given only the four every such method accepts.
+# ---------------------------------------------------------------------------------------------
+_SIGS: dict = {}
+_VAR_KW_SAFE = ("headers", "env", "session", "sink")
+
+
+def _params(fn: Any) -> tuple:
+    got = _SIGS.get(fn)
+    if got is None:
+        try:
+            ps = list(inspect.signature(fn).parameters.values())
+            named = frozenset(p.name for p in ps if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY))
+            var = any(p.kind is p.VAR_KEYWORD for p in ps)
+        except (TypeError, ValueError):
+            named, var = frozenset(), False
+        got = _SIGS[fn] = (named, var)
+    return got
+
+
+def _pick(fn: Any, kw: dict, skip: int = 1) -> dict:
+    named, var = _params(fn)
+    if var:
+        return {k: v for k, v in kw.items() if k in _VAR_KW_SAFE or k in named}
+    return {k: v for k, v in kw.items() if k in named}
+
+
+def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
+    """`(body, ctx)` from `mod.pre_forward`, passing only the keywords it accepts. Never raises: a fault or a
+    return that is not `(dict_body, ctx)` leaves the caller's body and is counted (`more.error`,
+    `more.layer_shape_error`) through `count`, a `Counters.bump`-like callable."""
+    def bump(key: str) -> None:
+        try:
+            if count is not None:
+                count(key)
+        except Exception:
+            pass
+    try:
+        fn = getattr(mod, "pre_forward", None)
+        if not callable(fn):
+            bump("more.layer_shape_error")
+            return body, None
+        out = fn(body, **_pick(fn, kw))
+    except Exception:
+        bump("more.error")
+        return body, None
+    if not (isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], type(body))):
+        bump("more.layer_shape_error")
+        return body, None
+    return out[0], out[1]
+
+
+def call_post(mod: Any, ctx: Any, usage: Any, *, count: Any = None, **kw: Any) -> None:
+    """After the call: the module's `post_usage(ctx, usage, ...)` with the keywords it accepts, or, for an adapter
+    whose ctx is an `on_complete` callback, `ctx(usage)`. Never raises."""
+    try:
+        fn = getattr(mod, "post_usage", None)
+        if callable(fn):
+            fn(ctx, usage, **_pick(fn, kw))
+        elif callable(ctx):
+            ctx(usage)
+    except Exception:
+        try:
+            if count is not None:
+                count("more.record_error")
+        except Exception:
+            pass

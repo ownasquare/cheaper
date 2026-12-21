@@ -537,6 +537,18 @@ FEATURES: tuple = (
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
 
 FEATURES = FEATURES + tuple(Feature(**_catalog.feature_kwargs(r, MODES)) for r in _catalog.ROWS)
+FEATURES = FEATURES + tuple(Feature(**_catalog.feature_kwargs(r, MODES)) for r in _catalog.NEW_ROWS)
+
+# ADOPTION: the older libraries the generic stage in more_layers.apply_more now calls are `wired`. The hand-written
+# rows above are left as written; only this post-processing changes `wired` and the proof line that said "no caller".
+import dataclasses as _dc
+
+_ADOPTED_PROOF = ("Called by the generic layer stage on every Anthropic request (adoption table: "
+                  "docs/infra-savings/2026-12-21-adoption-table.md). Off by default; shadow records and changes "
+                  "nothing. No saving is measured on real traffic yet.")
+FEATURES = tuple(
+    _dc.replace(f, wired=True, proof=_ADOPTED_PROOF) if (f.id in _catalog.ADOPTED and not f.wired) else f
+    for f in FEATURES)
 
 BY_ID = {f.id: f for f in FEATURES}
 
