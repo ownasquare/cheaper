@@ -262,12 +262,14 @@ I propose no new session: item 1 changes another lane's unmerged file, and I may
   (git corpus, windows, `--tree`), `cli/assets/gateway/tests/test_method_extract_core.py` and
   `test_method_extract_ceiling.py`. They import nothing from `cli/assets/gateway/app`, touch no handler, `router.py`,
   `decide`, `fingerprints_*`, effort code, `tagline.js` or `dashboard.html`, add no `LAYERS` name and no `Feature` row.
-- **Tests:** 21 passed in 2.34 s through `heavy-run --local` on the two files above (exit 0). Every expected number is
+- **Tests:** 21 passed in 2.34 s through `heavy-run --local` on the two files above (exit 0), and again after the UTF-8
+  and newline hardening of the second commit, which is the state of the PR: 21 passed in 4.75 s (exit 0). Every expected number is
   worked out by hand in the test file's docstring, not copied from the script: three 450-character copies net 187
   before the legend and 127 after (hoist), 252 and 232 (optimistic); a copy of 18 characters ties its pointer and
   stays literal, one of 19 pays 1; `a + b` is not `a + a`; an attribute spelled like a parameter stays an attribute.
 - **Mutation check:** 25 mutants, each on a copy of the four files (never the worktree), after a control of 21 passes.
-  **All 25 were killed by the test named for them**; none survived and none was an equivalent mutant. They break:
+  **All 25 were killed by the test named for them**, on the first pass and again on the hardened files of the PR; none
+  survived and none was an equivalent mutant. They break:
   the three-copy floor (`>=` to `>`), the strict `saved > 0`, the tag, the legend, the losing-group filter, the bracket
   characters, the binding cost, the token floor, the first copy being replaced, the alpha rule (any string, not only
   bindings), own-name abstraction, parameter collection, the bool-is-structure rule, the decorator start line, the
