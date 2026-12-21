@@ -57,7 +57,7 @@ MUTANTS = [
      "test_errors_and_results_with_a_non_text_block_are_left_alone"),
     ("thinking_stands_down", 's["seen"] += 1\n',
      's["seen"] += 1\n    if s["thinking_in_history"]:\n        return _skip(s, "thinking")\n',
-     "test_a_growing_transcript_keeps_the_bytes_of_its_shared_prefix"),
+     "test_a_thinking_block_before_a_result_does_not_make_the_layer_stand_down"),
     ("memo_ignores_config", KEY,
      'key = (hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest(), "0" * 16)',
      "test_one_text_under_two_configs_gets_two_answers_from_a_warm_memo"),
@@ -121,6 +121,7 @@ def main():
             print("%-24s %-8s named=%s red=%d" % (mid, "KILLED" if hit else "SURVIVED", named, len(failed)))
             if not hit:
                 survived.append(mid)
+                print("    red instead: %s" % sorted(failed))
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("%d of %d mutants killed by their named test" % (len(MUTANTS) - len(survived) - len(bad), len(MUTANTS)))
