@@ -1,0 +1,141 @@
+# Adoption table: the older layer libraries under the generic stage
+
+Written 2026-12-21 by the adoption thread (`wt/build-adopt`). Code: `layer_catalog.py` (`ADOPTED`, `RUN_NAMES`,
+`call_layer`, `call_post`, `BOOKED_NAMES`), `adopt_adapters.py`, `more_layers.py` (`_code_modes`, the stage loop,
+`_Sink.record`), `features.py` (the `wired` post-processing). Tests: `cli/assets/gateway/tests/test_layer_adoption.py`.
+
+## What changed, and why
+
+About 35 layer libraries had `wired=False`, so the Features tab, desktop panel and web admin listed switches that
+refused (`not_wired`). Newer layers already run in ONE stage in `more_layers.apply_more`. That stage now also runs every
+id in `layer_catalog.ADOPTED` (36 ids), after the catalog rows, in `RUN_NAMES` order, and the features of those ids are
+`wired=True`. Nothing else about a request changes: every layer is off by default, `shadow` records its decision and
+returns the caller's own body, `on` does what the module's own doc says it does.
+
+Three kinds of entry, 36 in all:
+
+* 27 `adopted`: the module has `pre_forward(body, *, ...)` (module level, or a documented default instance).
+* 9 `adapter`: the module has a sound request-body API and no `pre_forward`; `adopt_adapters.py` adds one thin
+  function each. No module was edited.
+* 8 of those 36 had no Feature row at all (`diff_context`, `set_norm`, `temp_adapt`, `prompt_compress`,
+  `tool_result_reuse`, `rewrite`, `except_extract`, `sum_trigger`); `layer_catalog.NEW_ROWS` registers them, and
+  `layer_kit.LAYERS` gets their names. `max_tokens_adapt` had a Feature row but was missing from `layer_kit.LAYERS`
+  (so `layer_mode` said `off` for it forever); it is added to the hand list.
+
+## How the stage calls a layer
+
+`call_layer(mod, body, count=, **kw)` passes only the keywords the module's `pre_forward` names (signature cached per
+function). A bare `**kw` (the default-instance wrappers) gets only `headers, env, session, sink`. A return that is not
+`(body_of_the_same_type, ctx)` is counted `more.layer_shape_error` and treated as unchanged; a fault is counted
+`more.error`; neither reaches the request. After the response, `call_post` runs the module's `post_usage(ctx, usage,
+...)` with the keywords it accepts, or, for an adapter whose `ctx` is an `on_complete` callback, `ctx(usage)`.
+`parallelism_throttle.post_usage` releases an in-flight slot, so it runs for a failed call too (`POST_ALWAYS`).
+
+## Booking
+
+`BOOKED_NAMES` = `type_strip, dup_line, docstring_compress, set_norm, error_template, path_norm`: body rewrites whose
+`apply` event carries `est_tokens_avoided` and an `est_basis` and that book nothing themselves. They book through
+`_Sink.flush_code` exactly like a catalog `code` layer (only after the call succeeded, only when applied, only with a
+basis; a shadow would-save books nothing). Every other adopted layer is counted only (planners, observers) or books
+its own rows in its own `post_usage` through the `record_event` it is handed (`ast_diff`, `substring_hoist`,
+`loop_unroll`, `partial_eval`), so booking them here would count twice. `ESTIMATED_LAYERS` now ends with all of
+`ADOPTED`, a superset of `BOOKED_NAMES`: any row an adopted layer writes is an estimate.
+
+## Cost of the stage (spec section 8: 200 ms at p95)
+
+The old stage called `layer_kit.layer_mode` once per catalog name. With 159 names that is about 103 us per request with
+everything off (measured, `timeit`, 121 environment keys). The stage now takes the effective environment once, keeps
+the `CHEAPER_LAYER_*` keys whose value is `shadow` or `on`, maps them back through `ENV_TO_ID` (built once at import
+from `layer_kit.LAYERS`), and calls `layer_mode` only for that short list, so the kill-all switch and
+`x-cheaper-layers-off` still apply unchanged. Measured with all layers off: **5.8 us per call** for the active-name
+pass (`more_layers._code_modes`), 21.6 us through `features.effective_env()` as `apply_more` calls it. Target was 1 ms.
+`test_active_names_equal_the_old_per_name_loop` pins parity (same names, same order) over 13 env/header cases.
+
+## The table: adopted and adapter (36)
+
+Evidence for each is the `pre_forward` line in the module (read, then run in shadow, on and off by
+`test_layer_adoption.py`), or the entry point the adapter calls.
+
+* adopted: `max_tokens_adapt` (pre_forward 213), `topp_adapt` (136), `loop_unroll` (582), `structured_output` (516),
+  `type_strip` (499), `branch_prune` (766), `block_merge` (385), `ast_diff` (644), `prefix_fork` (309),
+  `var_elision` (418), `dup_line` (430), `docstring_compress` (797), `partial_eval` (571), `substring_hoist` (593),
+  `parallelism_throttle` (329), `const_prop` (482), `tokenizer_norm` (580), `dead_code` (498), `early_exit` (module
+  level 436, default instance), `pre_inject` (592, default instance), `cluster` (module `cluster_reuse`, 626, default
+  instance), `diff_context` (521), `set_norm` (428), `temp_adapt` (170), `prompt_compress` (404), `tool_result_reuse`
+  (module `tool_result_cache`, 521), `rewrite` (module `query_rewrite`, 648).
+* adapter: `error_template` (`apply`, 351), `path_norm` (`apply`, 295), `array_trunc` (`rewrite_body`, 353),
+  `except_extract` (`scan_request`, 415), `sum_trigger` (`observe`, 502), `pattern` (module `pattern_cache`,
+  `observe`, 447, returns an `on_complete`), `model_switch` (`observe_request`, 444, returns `done(usage)`),
+  `effort_downgrade` (`observe_request`, 249, advice ignored), `depth_limit` (`apply_depth`, 443, a seam-shaped
+  observer that acts on nothing).
+
+Behaviour notes found while reading, none of them changed here:
+
+* `early_exit`, `pre_inject`, `model_switch`, `effort_downgrade`, `depth_limit`, `cluster`, `pattern`,
+  `prefix_fork`, `block_merge`, `sum_trigger`, `except_extract`, `parallelism_throttle` and `max_tokens_adapt` are
+  observers: they record a decision and never edit the request, in any mode. Their value is the counters.
+* `temp_adapt`, `topp_adapt`, `structured_output` and `tokenizer_norm` write only behind their own gates (an explicit
+  `allow_write`, an opt-in, an approved-rule list). The stage passes none of those gates, so `on` behaves as
+  `shadow` for them until a caller supplies one.
+* The stage does not read tool results for any layer that did not already do so; `ast_diff`, `branch_prune`,
+  `var_elision`, `dead_code`, `diff_context`, `tool_result_reuse`, `error_template`, `path_norm`, `array_trunc`
+  already rewrite or measure tool results in their own modules, each with its own guards.
+* A rewrite stage that runs before the cache layers (`hoist`, `delta`) changes the bytes they digest. It does so
+  for the catalog layers already; the adopted rewriters inherit the same position and the same default (off).
+
+## The table: held (20)
+
+A held layer keeps `wired=False` (the seven that have a Feature row) or has no row. Each reason names the seam the
+layer needs and the line that says so.
+
+Features that stay `wired=False` (7):
+
+* `cascade`: held (replaces the upstream call, re-fires one tier up; cannot stream). `cascade.py:6`, `:9`; only
+  `plan_cascade(body)` exists, no `pre_forward`.
+* `decompose`: held (runs a model call per sub-task through an injected `call`). `decompose.py:7`, `:171`.
+* `local_test_gen`: held (answers the request locally with no provider call, building the whole reply). `answer` at
+  `local_test_gen.py:463`, `build_reply` at `:434`.
+* `multi_probe`: held (sends one request to two or three providers, two upstream calls). `multi_probe.py:2` ("wired to
+  nothing"), `probe_cost` at `:159`.
+* `success_bias`: held (a model preference the router would read; "there is no preference score", so it needs the
+  decide path, board hard rule 1). `success_bias.py:1`, `:9`.
+* `relevance_decay`: held (a scorer for a consumer, "NOT an `apply_more` stage"; no event contract and no entry that
+  records). `relevance_decay.py:5`, `plan_decay` at `:439`.
+* `arg_elide`: held (shadow-only phase two over tool DEFINITIONS; `analyze` is pure and returns an `Analysis`, no
+  event is emitted, and the ledger row needs `record_kwargs`). `arg_elide.py:1`, `analyze` at `:293`.
+
+Modules with no Feature row that stay without one (13); none is in `layer_catalog.NAMES`, `features.BY_ID` or
+`layer_kit.LAYERS`, and none is imported by any other app module:
+
+* `budget_allocator` (layer `allocate`): held (advice for other layers; no request entry). `budget_allocator.py:8`,
+  `ceiling_for` at `:241`.
+* `cheap_validate` (layer `validate`): held (a stream observer and judge call). `decide` at `cheap_validate.py:225`,
+  `new_run` at `:676`.
+* `constrained_decode` (layer `constrain`): held (needs the response stream). `plan(..., stream: bool)` at
+  `constrained_decode.py:448`.
+* `context_pack`: held (a scorer returning a Plan; records no event). `shadow_plan` at `context_pack.py:606`.
+* `elision` (layer `elide`): held (observer that writes a `tokens_avoided = 0` ledger row; the harness runs the tools).
+  `elision.py:5`, `:54`.
+* `external_memory`: held (a per-session store with its own `ingest`; no pre_forward and no mode switch).
+  `external_memory.py:656`.
+* `field_prune`: held (library; "nothing calls it", `on` clamped to `shadow`). `field_prune.py:3`.
+* `packing`: held (edits `cache_control` TTLs; its order against `hoist` and `delta`, which own breakpoint placement,
+  is unproven). `packing.py:771`, `:888`.
+* `prefetch_elide`: held (pure library, no entry). `prefetch_elide.py:2`.
+* `presence_adapt`: held (`pre_forward` requires `family`, `served_model` and `tier`, which only the decide path
+  knows). `presence_adapt.py:158`.
+* `prompt_drop`: held (library, phase two, no `pre_forward`). `prompt_drop.py:1`, `session_gain` at `:324`.
+* `schema_delta`: held (no public entry point). `schema_delta.py` defines only `_no_dups` (`:86`) and
+  `_reject_constant` (`:92`) before its logic.
+* `template_select`: held (`begin(req_headers, session=, model=, record_event=)` picks a system-prompt template for
+  a router; needs the outcome row). `template_select.py:981`.
+
+Not layers (helpers, no mode switch): `cache_prefix`, `code_layer`, `context_advice`, `sampling_plan`.
+
+## Unverified
+
+The repository tests were not run (the owner ordered implementation first). What ran: `python3 -I` stubs over the
+new test file (13 tests), and the import and registry smoke. `tests/test_features.py` pinned `parallelism_throttle`
+as unwired; its one line was updated to the new state. `tests/test_layers_endpoint.py` compares to the list itself.
+Any other test that counts `layer_kit.LAYERS` (177 now) or `features.FEATURES` (181 now) is for the later test pass.
+A decision seen in shadow on a synthetic request is not a measured saving on real traffic.
