@@ -254,6 +254,35 @@ def last_user_has_tool_result(body: dict) -> bool:
         isinstance(b, dict) and b.get("type") == "tool_result" for b in c)
 
 
+def append_to_last_user(body: dict, text: str) -> Optional[dict]:
+    """A copy of `body` with `text` appended to the last user turn, or None when that turn
+    has no usable `content`. Only the path to the turn is copied; earlier messages, `system`
+    and `tools` stay the same objects, so a provider cache prefix is untouched."""
+    i = last_user_index(body)
+    if i is None:
+        return None
+    msg = body["messages"][i]
+    content = msg.get("content")
+    if isinstance(content, str):
+        new_content: Any = content + "\n\n" + text
+    elif isinstance(content, list):
+        new_content = list(content) + [{"type": "text", "text": text}]
+    else:
+        return None
+    msgs = list(body["messages"])
+    msgs[i] = {**msg, "content": new_content}
+    out = dict(body)
+    out["messages"] = msgs
+    return out
+
+
+def message_text(resp: Any) -> str:
+    """The text blocks of a Messages API RESPONSE, joined. '' when there are none."""
+    if not isinstance(resp, dict):
+        return ""
+    return content_text(resp.get("content"))
+
+
 def est_tokens(chars: int) -> int:
     """A coarse, deliberately high token estimate (3.5 chars per token). Used only for
     size gates (minimum cacheable length, window fit), where over-counting is the safe

@@ -188,6 +188,33 @@ def test_body_readers_survive_malformed_input():
     assert lk.is_anthropic_messages(None) is False
 
 
+def test_append_to_last_user_copies_only_the_path_and_handles_both_content_shapes():
+    body = {"model": "m", "system": "S", "messages": [
+        {"role": "user", "content": "first"}, {"role": "assistant", "content": "ok"},
+        {"role": "user", "content": "last"}]}
+    out = lk.append_to_last_user(body, "HINT")
+    assert out["messages"][2]["content"] == "last\n\nHINT" and body["messages"][2]["content"] == "last"
+    assert out["messages"][0] is body["messages"][0] and out["system"] is body["system"]
+    body["messages"][2]["content"] = [{"type": "text", "text": "last"}]
+    out = lk.append_to_last_user(body, "HINT")
+    assert out["messages"][2]["content"][-1] == {"type": "text", "text": "HINT"}
+    assert len(body["messages"][2]["content"]) == 1
+
+
+def test_append_to_last_user_refuses_what_it_cannot_place():
+    assert lk.append_to_last_user({"messages": []}, "x") is None
+    assert lk.append_to_last_user({"messages": [{"role": "assistant", "content": "a"}]}, "x") is None
+    assert lk.append_to_last_user({"messages": [{"role": "user", "content": None}]}, "x") is None
+
+
+def test_message_text_reads_response_text_blocks_only():
+    resp = {"content": [{"type": "thinking", "thinking": "t"}, {"type": "text", "text": "a"},
+                        {"type": "tool_use", "id": "x", "name": "n", "input": {}},
+                        {"type": "text", "text": "b"}]}
+    assert lk.message_text(resp) == "a\nb"
+    assert lk.message_text(None) == "" and lk.message_text({"content": 5}) == ""
+
+
 def test_est_tokens_is_monotonic_and_never_zero():
     assert lk.est_tokens(0) >= 1
     assert lk.est_tokens(3500) < lk.est_tokens(7000)
