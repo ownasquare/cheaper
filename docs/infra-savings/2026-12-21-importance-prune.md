@@ -63,6 +63,7 @@ Every request that does not prune gets a counted reason on its `layer_events` ro
 | `cache_warm` | the gap is inside the cache lifetime plus the margin |
 | `too_small`, `query_too_short`, `nothing_to_prune` | under 30,000 estimated tokens, fewer than 3 words to judge by, or nothing scored under the threshold or the net saving is under 8,000 estimated tokens |
 | `restored`, `memo_stale` | see above |
+| `memo_not_applied` | the memo was decided in shadow (or the last request went out unpruned) and the layer is now `on`: the provider's cache holds the full prefix, so replaying would move it on a warm cache. The memo is dropped and the next cold call decides |
 | `invariant_violation` | the pruned list failed validation: the caller's own body goes through |
 | `error:<Type>` | a fault inside the layer: the caller's own body goes through |
 
@@ -98,9 +99,11 @@ generated histories, seeded, no extra dependency).
 One `layer_events` event per request with counts and scores only: exchanges, kept per reason, pruned, a ten-bucket
 score histogram, the threshold, the scorer id (`idf_overlap_v1`), the gap and lifetime, estimated tokens removed
 and the digest's estimated tokens, and the overhead in milliseconds from the `layer_kit` timer. A request that
-prunes then gets an `observe` event with the provider's usage. **No prompt text is stored anywhere** (a test puts
-a sentinel string in a dropped exchange and requires it absent from every event); the digest is part of the
-request body only. In `on` mode the `observe` event carries `est_tokens_avoided`, valued in fresh-input
+prunes then gets an `observe` event with the provider's usage. **No prompt text is logged anywhere** (a test puts
+a sentinel string in a dropped exchange and requires it absent from every event). The per-conversation memo, which
+lives in memory only, is never written to disk and is bounded to 500 conversations, does hold each dropped run's
+digest text (an excerpt of the dropped human turns and the file paths they named) and its most distinctive words,
+because replaying and the restore check need them. The digest is also part of the request body. In `on` mode the `observe` event carries `est_tokens_avoided`, valued in fresh-input
 equivalents: removed tokens (characters / 4, which under-states) less the digest, times 1.25 or 2.0 on the cold call
 that decided the prune (write rate), 0.1 on a later call that replayed it (read rate), 1.0 where nothing was
 cached. A figure the response did not allow is left unknown. **No cache-miss penalty is charged in this estimate:**
