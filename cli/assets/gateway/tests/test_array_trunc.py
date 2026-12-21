@@ -364,3 +364,39 @@ def test_a_3_5_mb_result_is_scanned_in_bounded_memory_and_inside_the_budget():
         ms.append(t.ms)
         assert r.changed and r.total == 12000
     assert lk.p95(ms) < lk.LATENCY_BUDGET_MS / 2
+
+
+# ------------------------------------------------------- the kill switches and the registration
+
+ENV_ON = {"CHEAPER_LAYER_ARRAY_TRUNC": "on"}
+
+
+def test_the_layer_is_registered_and_off_by_default():
+    assert "array_trunc" in lk.LAYERS and at.mode_for(env={}) == "off"
+
+
+@pytest.mark.parametrize("raw, want", [("on", "on"), ("shadow", "shadow"), ("off", "off"), ("true", "off"),
+                                       (" ON ", "on"), ("", "off")])
+def test_the_environment_selects_the_mode_and_a_typo_is_off(raw, want):
+    assert at.mode_for(env={"CHEAPER_LAYER_ARRAY_TRUNC": raw}) == want
+
+
+def test_the_global_and_the_per_request_kill_switches_win():
+    assert at.mode_for(env={**ENV_ON, "CHEAPER_LAYERS_DISABLE": "1"}) == "off"
+    for off in ("all", "array_trunc", "hoist, array_trunc"):
+        assert at.mode_for({"x-cheaper-layers-off": off}, ENV_ON) == "off"
+    assert at.mode_for({"x-cheaper-layers-off": "hoist"}, ENV_ON) == "on"      # another layer's switch is not ours
+
+
+def test_a_killed_layer_does_nothing_to_the_request():
+    body = mk(use(1, "Grep"), res(1, arr(40)))
+    mode = at.mode_for({"x-cheaper-layers-off": "array_trunc"}, ENV_ON)
+    out, s = at.rewrite_body(body, mode=mode, cfg=ALLOW)
+    assert mode == "off" and out is body and s["seen"] == 0
+
+
+def test_the_feature_row_is_a_default_off_library_that_is_not_wired():
+    import features as F
+    row = next(f for f in F.FEATURES if f.id == "array_trunc")
+    assert row.env == "CHEAPER_LAYER_ARRAY_TRUNC" and row.wired is False and row.default == "off"
+    assert row.states == F.MODES and row.live is True      # the doc path is checked by test_features
