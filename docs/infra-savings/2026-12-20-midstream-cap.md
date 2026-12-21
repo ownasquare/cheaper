@@ -1,0 +1,61 @@
+# Layer 1: `midstream_cap`, an observer (it never cuts a stream)
+
+Date: 2026-12-20. Branch `wt/midstream-cap`. Step zero, with a verdict on every premise of the spec's section 1:
+[midstream-cap-feasibility](2026-12-20-midstream-cap-feasibility.md). **Read that first.** The short version: the spec's
+mechanism (lower `max_tokens` or inject a stop sequence mid-stream) is false, because a request is fixed once sent, and
+whether the provider stops billing output at a disconnect is unverified. So this change claims no saving and cuts nothing.
+
+## What it is for
+
+The sentinel (`terminate_shadow`) records, for any streamed text answer, how much text came after the moment a closing
+code fence and a restating tail were both seen. That population includes answers to requests that carry `tools`, which a cut
+could never touch (a `tool_use` block may follow the fire point). `midstream_cap` records the same result for the **cappable
+subset only**, so the number the owner reads is the number a cut could ever act on.
+
+## What changed
+
+| File | Change |
+|---|---|
+| `cli/assets/gateway/app/midstream_cap.py` | New. `plan_cap` (request-side gates), `pre_forward`, `post_usage`. No detector of its own. |
+| `cli/assets/gateway/app/more_layers.py` | Imports it, adds `midstream_cap` to the modes read per request, calls `pre_forward` on the ORIGINAL body and `post_usage` first in `on_complete`. `body` is never rebound and nothing is returned from the layer. |
+| `cli/assets/gateway/app/layer_kit.py` | `LAYERS` gains `midstream_cap` (one line). |
+| `cli/assets/gateway/app/features.py` | One `Feature` row (group Output length, states off, shadow, on, live, wired). |
+| `tests/test_midstream_cap.py`, `test_midstream_cap_seam.py` | The proof. |
+| `test_layer_kit.py`, `test_features.py`, `test_features_api.py`, `test_layers_endpoint.py` | Four pins updated: seven layers, and `midstream_cap` among the live ones. |
+
+**No `app.py` hunk, so there is no decide-path patch and no cover note.** The hook is in `more_layers.py`. `_forward` already
+puts `usage["shadow_terminate"]` in the dict it hands `_record`, and `_record` hands the same dict to `_more_done`
+(`app.py` 1103-1107 and 1448-1450; the seam tests exercise this through `apply_more`).
+
+## The request-side gates (each is a test, with a positive control)
+
+| Skip reason (counter `midstream_cap.skip:<reason>`) | Why a cut could not be considered |
+|---|---|
+| `provider`, `shape` | Anthropic Messages only. |
+| `not_streaming` | The sentinel only runs on a stream. |
+| `has_tools` | A `tool_use` block may follow the fire point; cutting would drop it. |
+| `thinking` | `max_tokens` includes thinking; the sentinel does not see thinking text. |
+| `tool_result_turn`, `no_user_turn` | A step in an agent loop, or nothing to classify. |
+| `class_long_form_or_unknown` | `explain`, `review` and `default` are treated as long-form or unknown. Eligible: `summarize`, `code_fix`, `code_gen`. **This marking is my judgement, not a measurement**; the class is on every row. |
+
+## What it records
+
+One `layer_events` row per eligible request that finished with usage reported: `layer = "midstream_cap"`,
+`tokens_avoided = 0`, `tokens_spent = 0`, `basis = "shadow_estimate"`, and in `detail` the sentinel's result unchanged
+(`status`, `reason`, `fences`, `chars_total`, `fire_char`, `chars_after`, `tokens_after_est`, `output_tokens`) plus
+`task_class`, `mode` and `tokens_after_basis = "chars_after_div_4"`. Because the shape is the sentinel's,
+`Metrics.layer_shadow_summary("midstream_cap")` reads it with no change (tested). `tokens_avoided` is 0 on purpose: nothing
+was cut, so no dollar figure and no layer-savings figure can include a row (tested, with a mutant that books the hypothetical).
+`on` behaves exactly as `shadow` (tested): there is no cut to turn on.
+
+## Configuration (off by default)
+
+| Variable | Meaning |
+|---|---|
+| `CHEAPER_LAYER_MIDSTREAM_CAP` | `off` (default), `shadow` or `on` (same as shadow). Read per request, so the Features tab changes it live. |
+| `CHEAPER_LAYER_TERMINATE_SHADOW` | **Required.** The sentinel is read once at gateway start; without it this layer records nothing and counts `skip:no_sentinel`. |
+| `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off: midstream_cap` (or `all`) | The kill switches, global and per request (tested). |
+
+To read it: `GET /api/v1/layers` (`counters.more`, keys `midstream_cap.watch`, `midstream_cap.skip:*`,
+`midstream_cap.observe:<status>`, `midstream_cap.recorded`) and `Metrics.layer_shadow_summary("midstream_cap")`.
+Counters reset on restart.

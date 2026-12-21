@@ -87,7 +87,7 @@ def test_the_listing_shape_and_defaults(rig):
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
     assert all(f["state"] == "off" for f in rows.values())
-    assert {i for i, f in rows.items() if f["editable"]} == {"hoist", "delta", "budget", "prefetch"}
+    assert {i for i, f in rows.items() if f["editable"]} == {"hoist", "delta", "budget", "prefetch", "midstream_cap"}
     assert j["kill_switch"] is False and j["store"]["error"] is None
 
 
