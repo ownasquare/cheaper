@@ -776,6 +776,29 @@ async def api_layers(request: Request):
     })
 
 
+@app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
+async def api_layers_lookup(request: Request):
+    """One chat's layer savings, read by the provider request ids its transcript carries.
+
+    READ-ONLY and token-gated like `GET /api/v1/layers`; POST only because a long chat has more
+    ids than a URL holds. Body: `{"request_ids": ["req_...", ...]}` (at most 20000 are read; the
+    answer says `truncated`). Answer: `Metrics.layer_summary_for_requests` plus
+    `estimated_layers`. Layer events carry no session for a client that does not send
+    `x-session-id` (Claude Code does not), so the request id is the attribution. Declared BEFORE
+    the `/{path:path}` catch-all, which would otherwise proxy it upstream.
+    """
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "body must be JSON"}, status_code=400)
+    ids = body.get("request_ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list):
+        return JSONResponse({"error": "request_ids must be a list of strings"}, status_code=400)
+    out = await asyncio.to_thread(METRICS.layer_summary_for_requests, ids)
+    out["estimated_layers"] = list(more_layers.ESTIMATED_LAYERS)
+    return JSONResponse(out)
+
+
 # ---------------------------------------------------------------------------
 # /api/v1/features: the admin switchboard behind the dashboard's Features tab.
 # ---------------------------------------------------------------------------
