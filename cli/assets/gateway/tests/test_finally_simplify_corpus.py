@@ -168,3 +168,13 @@ def test_the_repo_corpus_is_not_empty():
     # The repository's own figure is a measurement in the doc, not an invariant. This only proves the
     # instrument inspected real code, so a zero cannot come from an empty corpus.
     assert m["files"] >= 100 and m["tries"] >= 100 and m["finally"] >= 10
+
+
+def test_the_tree_reader_skips_tests_and_site_packages_unless_told_not_to(tmp_path):
+    for rel, text in (("pkg/a.py", A), ("pkg/test/t.py", B), ("pkg/tests/u.py", B), ("site-packages/x.py", B)):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text)
+    default = fc.measure_texts(fc.tree_texts(str(tmp_path)))
+    everything = fc.measure_texts(fc.tree_texts(str(tmp_path), skip=("__pycache__",)))
+    assert (default["files"], default["finally"], default["eligible"]) == (1, 1, 1)
+    assert (everything["files"], everything["finally"], everything["eligible"]) == (4, 4, 4)
