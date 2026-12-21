@@ -32,8 +32,13 @@ WHAT IT CANNOT SAY. Every window here is code and data FILES, which reach the ga
 the model copies into its next `old_string` or path, so a rewrite there breaks an exact-match edit. The zone a rewrite
 may touch (user text) is not measured. This is the ceiling of the forbidden zone, not of the permitted one.
 
+COMMIT WINDOWS (`--commit-windows 5,15,40`). A window is K consecutive commits. `versions` counts every distinct
+blob, so a file edited three times is three blocks (a re-read, `diff_context`'s ground); `latest` keeps the newest blob
+per path. If a window's figure collapses from `versions` to `latest`, it was re-reads and not distinct files.
+
 Usage: python3 scripts/const_table_ceiling.py --ref <sha> [--repo .] [--prefix cli/assets/gateway/]
                                                [--random 5,10,25,50 --samples 150 --seed 0]
+                                               [--cpt 4.5,3.5] [--commit-windows 5,15,40 --commits 400]
                                                [--ptr 4 --defn 5 --legend 60 --min-n 4] [--show-top 0]
 """
 
@@ -52,6 +57,7 @@ from typing import Iterable, NamedTuple, Optional
 
 PTR, DEFN, LEGEND, MIN_N = 4, 5, 60, 4
 CPT_LOW, CPT_HIGH = 4.5, 3.5
+VIEWS = ("total_all", "total_str", "residual")
 WHOLE_LINE_MIN = 48                      # substring_hoist's line unit (its step-zero doc, section 1 of its module)
 CODE_EXT = (".py", ".js", ".json", ".html")
 
@@ -180,6 +186,48 @@ def load_blocks(repo: str, ref: str, prefix: str = "") -> dict:
     return blocks
 
 
+def load_commit_windows(repo: str, ref: str, k: int, limit: int = 400) -> list:
+    """Windows of k consecutive non-merge commits, newest first: [{"latest": blocks, "versions": blocks}, ...].
+
+    `versions` holds every DISTINCT blob the window touched, so a file edited three times is three blocks: a re-read
+    of the same file, which is `diff_context`'s ground and not this layer's. `latest` keeps the newest blob per path
+    (distinct files only). The gap between the two shows how much of a commit-window figure is re-reads."""
+    raw = _git(repo, "log", "--raw", "--no-abbrev", "--no-merges", "--no-renames", "--format=%x00%H",
+               "-n", str(limit), ref).decode("utf-8", "replace")
+    commits = []
+    for chunk in raw.split("\x00")[1:]:
+        files = []
+        for line in chunk.splitlines()[1:]:
+            if not line.startswith(":"):
+                continue
+            meta, _, path = line.partition("\t")
+            parts = meta.split()                       # [':100644', '100644', old blob, new blob, status]
+            if parts[4][0] != "D" and path.endswith(CODE_EXT):
+                files.append((path, parts[3]))
+        commits.append(files)
+    cache: dict = {}
+
+    def block(path: str, blob: str):
+        if blob not in cache:
+            text = _git(repo, "cat-file", "blob", blob).decode("utf-8", "replace")
+            cache[blob] = (len(text), literals(path, text))
+        return cache[blob]
+
+    windows = []
+    for i in range(0, len(commits), k):
+        latest: dict = {}
+        versions: dict = {}
+        for files in commits[i:i + k]:
+            for path, blob in files:
+                if path not in latest:                 # newest first, so the first sighting is the newest
+                    latest[path] = blob
+                versions.setdefault(blob, path)
+        if versions:
+            windows.append({"latest": [block(p, b) for p, b in latest.items()],
+                            "versions": [block(p, b) for b, p in versions.items()]})
+    return windows
+
+
 def _pct(sorted_vals: list, q: float) -> float:
     return sorted_vals[int(q * (len(sorted_vals) - 1))] if sorted_vals else 0.0
 
@@ -192,8 +240,8 @@ def report(blocks: dict, args: argparse.Namespace, out=None) -> None:
     allb = [blocks[p] for p in paths]
     print(f"ref={args.ref} files={len(paths)} ptr={args.ptr} defn={args.defn} legend={args.legend} "
           f"min_n={args.min_n} prefix={args.prefix!r}", file=out)
-    for view in ("total_all", "total_str", "residual"):
-        for cpt in (CPT_LOW, CPT_HIGH):
+    for view in VIEWS:
+        for cpt in args.cpt:
             s = [analyse([b], cpt, view, **kw) for b in allb]
             tokens, net = sum(r["window_tokens"] for r in s), sum(r["net"] for r in s)
             print(f"{view:9s} cpt={cpt} single-file    files_with_gain={sum(1 for r in s if r['net'] > 0):>3} "
@@ -215,6 +263,15 @@ def report(blocks: dict, args: argparse.Namespace, out=None) -> None:
                 print(f"{view:9s} cpt={cpt} random {k:>2} files x{args.samples}: median={_pct(shares, .5):.3f}% "
                       f"p90={_pct(shares, .9):.3f}% max={shares[-1]:.3f}% "
                       f"zero={sum(1 for x in shares if x == 0)}/{args.samples}", file=out)
+    for k in args.commit_windows:
+        wins = load_commit_windows(args.repo, args.ref, k, args.commits)
+        for view in VIEWS:
+            for cpt in args.cpt:
+                for mode in ("latest", "versions"):
+                    shares = sorted(analyse(w[mode], cpt, view, **kw)["share_pct"] for w in wins)
+                    print(f"{view:9s} cpt={cpt} commits {k:>2} [{mode:8s}]: windows={len(shares)} "
+                          f"median={_pct(shares, .5):.3f}% p90={_pct(shares, .9):.3f}% max={(shares or [0])[-1]:.3f}% "
+                          f"zero={sum(1 for x in shares if x == 0)}/{len(shares)}", file=out)
 
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
@@ -223,6 +280,12 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     ap.add_argument("--ref", required=True, help="a commit SHA: pin it, a branch name moves between runs")
     ap.add_argument("--prefix", default="cli/assets/gateway/")
     ap.add_argument("--random", default="5,10,25,50", type=lambda s: [int(x) for x in s.split(",") if x])
+    ap.add_argument("--cpt", default=[CPT_LOW, CPT_HIGH], type=lambda s: [float(x) for x in s.split(",") if x],
+                    help="characters per token, comma separated; 4.5 credits fewer tokens, 2.5 is token-dense text")
+    ap.add_argument("--commit-windows", default=[], dest="commit_windows",
+                    type=lambda s: [int(x) for x in s.split(",") if x],
+                    help="also measure windows of K consecutive commits, with and without re-read versions")
+    ap.add_argument("--commits", type=int, default=400, help="newest commits the commit windows may read")
     ap.add_argument("--samples", type=int, default=150)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--ptr", type=int, default=PTR)
