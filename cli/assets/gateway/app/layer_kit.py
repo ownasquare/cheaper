@@ -41,7 +41,14 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
 LAYERS = (
-    "prefetch", "budget", "delta", "cascade", "hoist", "decompose",
+    "prefetch",
+    "budget",
+    "delta",
+    "cascade",
+    "hoist",
+    "decompose",
+    "model_switch",
+    "tool_subset",
     "topp_adapt",
 )
 MODES = ("off", "shadow", "on")
