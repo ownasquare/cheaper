@@ -356,6 +356,18 @@ def test_p95_is_under_the_spec_budget_on_a_two_hundred_turn_body():
 
 # ------------------------------------------------------------------------ the shared contract
 
+def test_a_real_ledger_row_has_no_tokens_and_no_dollars(tmp_path):
+    from metrics import Metrics
+    m, conv, eng = Metrics(str(tmp_path / "metrics.db")), cycle_conv(1, 40, 1.0), pi.PreInject()
+    for k in range(1, conv.turns + 1):
+        eng.pre_forward(conv.body(k), env=SHADOW, model=MODEL, request_id=f"r{k}", session="s1",
+                        record_event=m.record_layer_event)
+    row = m.layer_summary()["layers"]["pre_inject"]
+    assert row["events"] >= 20                                        # non-empty companion: rows were written
+    assert row["tokens_avoided"] == 0 and row["tokens_spent"] == 0 and row["calls_avoided"] == 0
+    assert row["dollars_avoided"] in (None, 0, 0.0) and row["events_unpriced"] == 0
+
+
 def test_registered_as_an_unwired_observer_the_admin_switch_refuses():
     import features
     assert "pre_inject" in lk.LAYERS

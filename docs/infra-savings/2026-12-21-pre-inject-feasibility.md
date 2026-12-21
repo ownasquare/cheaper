@@ -157,14 +157,20 @@ allowlist `Read`/`Glob`/`Grep`, epoch invalidation, no session id. A test pins m
 meaning, not in bytes: `elision.py` (`READ_ONLY_ALLOWLIST`, salted digests) and `tool_result_cache.py` (`call_key` is
 SHA-256 over tool, canonical input and cwd, and `READ_ONLY_DEFAULT` lists five names) were read on their unmerged
 branches on 2026-12-21, and neither is on `origin/dev`. `pre_inject` owns only the call predictor; whichever layer
-lands second adapts `make_call`, `call_key` and `ALLOWLIST` (about ten lines) rather than importing them. The contract
-note is in the shared notes folder.
+lands second adapts `make_call`, `call_key` and `ALLOWLIST` (about ten lines) rather than importing them. **My
+`history` class duplicates `elide`'s candidate rule** (allowlisted tool, same key earlier with a non-error result, no
+non-allowlisted call since, a mixed turn skipped; `elision.py` `_scan` and `_pair`, read on its unmerged branch) until
+one of us lands, and `elision.py`'s `predict(key, tool, input)` could answer my class. Only the next-call rules, the
+outcome definitions and the break-even maths are this layer's alone. The contract note is in the shared notes folder.
 
-## 10. What the last commit does, and what is not done
+## 10. Registration, and what is not done
 
-The registration commit (rebased on `origin/dev` right before the PR) adds `pre_inject` to `layer_kit.LAYERS`, one
-`Feature` row with `wired=False` (so the admin switch is refused until something calls it), and relaxes the pins that
-assert the exact tuple, its length and the not-wired set. Not done, by design: any seam in `app.py` or
+One commit adds `pre_inject` to `layer_kit.LAYERS` (one name per line), one `Feature` row with `wired=False` (so the
+admin switch is refused until something calls it), and relaxes the pins that assert the exact tuple, its length, the
+not-wired set and the header-kill list; a later commit relaxes a fifth, `len(modes) == 6` in `test_layers_endpoint.py`,
+which only a red run showed. The refusal cases in `test_features.py` and `test_features_api.py` and the "Not wired"
+row of `docs/feature-toggles/2026-12-21-features-tab.md` follow PR #38 (`multi_probe`), the same shape. Any sibling
+that registers conflicts on the same lines, and a conflict keeps both names. Not done, by design: any seam in `app.py` or
 `more_layers.py` (board hard rule 1), any `on` behaviour, a holdout assignment, the tagline and dashboard.
 
 ## 11. Decisions for the owner
