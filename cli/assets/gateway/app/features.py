@@ -258,6 +258,15 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing. Shrink and "
               "latency are measured on this repo's own history; how often a model re-reads a file is "
               "not measured.", docs="docs/infra-savings/2026-12-21-ast-diff.md"),
+    Feature(
+        id="depth_limit", label="Tool-loop depth advice (depth_limit)", group="Observation",
+        summary="Observer only: reads the trailing tool rounds of a request, works out how far the loop "
+                "has got, and scores a would-be depth ceiling against the round that just ran. It "
+                "changes nothing, and nothing acts on the advice yet.",
+        states=MODES, env="CHEAPER_LAYER_DEPTH_LIMIT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet (the seam is an unapplied patch): switching it "
+              "does nothing. Its signals are heuristics, not validated on real tool results, and it "
+              "claims no saving.", docs="docs/infra-savings/2026-12-21-layers-c-depth-limit.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}

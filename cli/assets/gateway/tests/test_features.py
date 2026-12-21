@@ -60,6 +60,8 @@ def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
     assert {"cascade", "decompose", "model_switch", "branch_prune"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
     assert "topp_adapt" in {f.id for f in F.FEATURES if not f.wired}
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "ast_diff"}
+    # A superset check: each new library adds its own unwired row until something calls it.
+    assert {"cascade", "decompose", "model_switch", "branch_prune", "depth_limit"} <= {f.id for f in F.FEATURES if not f.wired}
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 
@@ -139,6 +141,7 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("cascade", "on", "not_wired"),
     ("decompose", "shadow", "not_wired"),
     ("error_template", "on", "not_wired"),
+    ("depth_limit", "shadow", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)

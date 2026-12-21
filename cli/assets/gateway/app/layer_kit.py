@@ -59,6 +59,7 @@ LAYERS = (
     "topp_adapt",
     "nonllm_compress",
     "ast_diff",
+    "depth_limit",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
