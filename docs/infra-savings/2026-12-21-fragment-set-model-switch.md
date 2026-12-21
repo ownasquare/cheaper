@@ -6,7 +6,7 @@ Date: 2026-12-21. Base `origin/dev` `cb16da4`. Worktree `fs-model-switch`, branc
 **relayed** means a sibling doc or board row says it and I did not re-read the code; **inferred** is not checked.
 A grep that matched nothing is written "my grep did not match".
 
-**Status of this file:** findings and measurements are final; the proof-run results are not read yet (section 10).
+**Status of this file:** final. The proof results are in section 10.
 
 ## 0. Verdict: partial, and not ruled out by the cache
 
@@ -177,11 +177,24 @@ What it says (the reading is inferred; the numbers are observed):
 | `success_bias` (second-wave layer 6, uncommitted) | Per-(class, model) outcome evidence and the threshold. | I take its answer through an injected callable and build no score. |
 | `router.py` / `decide` | The decide path, one owner (board rule 1). | I never import it; the patch is a proposal for that owner. |
 
-## 10. What is not verified
+## 10. Proof, and what is not verified
 
-- **The proof run is not read yet.** It is one heavy-run job queued behind other local runs: pytest on a 24-file blast
-  radius, the patch with its seam test (and the same test red without it), and the 25-mutant check. Its results are
-  appended below when read; until then the only test result is a debug driver that is not a pytest result of record.
+- **Proof of record** (heavy-run `--local`, Python 3.11, explicit paths, at `origin/dev` `09b4757`). The six files whose
+  pins I touched, `test_features`, `test_layer_kit`, `test_layers_endpoint`, `test_max_tokens_adapt`, `test_model_switch`
+  and `test_model_switch_ceiling`: 593 passed, 17 failed. All 17 are in `test_max_tokens_adapt.py` and are identical by
+  id to the 17 failures of the same file on the pristine base `cb16da4` (a `git archive` control with the same flags and
+  environment: 17 failed, 418 passed). Nothing fails outside that file. An earlier 24-file blast radius at `838a7d3` (those
+  six plus 18 importers) gave 978 passed and the same 17; its one other failure, `test_every_doc_path_in_the_registry_exists`,
+  was two existing doc paths missing from my sparse worktree, and it passed once those folders were checked out.
+- **The patch.** `git apply` to a clean copy of the tree exits 0. With it applied, the seam test and the learning-loop
+  seam test give 11 passed; the same seam test on the tree WITHOUT the patch is red (1 failed of 4, the one that needs
+  the patch to record an event).
+- **Mutation check.** 25 of 25 mutants killed by a named test, the control green before and after. The first run killed
+  24: the survivor flipped the lost-money predicate in the replay's fold, which the fixture could not tell apart.
+  The fixture now has a second winning session.
+- **CI.** The only failing CLI test on this branch and on dev's own run is `not ok 462 - no script spawns a LITERAL
+  interpreter name` (`thread-watchdog.js`, which this work does not touch). The gateway pytest step does not run behind
+  it, so the local runs above are the record.
 - Behaviour against a real provider and a real gateway request; `/api/v1/layers` showing the counters; the Features
   tab rendering the new row; Playwright.
 - Whether a cheaper model does the same work; a cheaper model that emits more output tokens; fast mode and service tiers.
