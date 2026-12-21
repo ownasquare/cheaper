@@ -157,4 +157,42 @@ saving if every loop that would shrink were rewritten, ignoring every soundness 
 
 ## 7. What the layer does, what it does not, what is unverified
 
-*Written after the tests and the mutation check, in a later commit of the same PR.*
+### 7.1 What it does (each line is a test in `test_loop_unroll.py`)
+
+- `unroll(text)`: rewrites a `for` over `range(<int literals>)` or a literal tuple or list of at most 8 items into
+  its body repeated, when the whole text gets shorter by `est_tokens`; every refusal in section 3 has a test paired
+  with a control that is rewritten. A rewrite is checked by `ast.dump` equality against the original tree with
+  exactly those loops expanded; a loop that fails the check is dropped and a good loop beside it is kept.
+- The tests assert **expansion and a saving** (the spec asserts only expansion), that a 9-item loop is left alone
+  and that the threshold is the only reason, that a 4-iteration loop with a long body is left alone because it
+  grows, and the break-even grid against text built by hand (64 cases). Nine programs are run before and after and
+  must leave the same variables.
+- `run` / `pre_forward` / `post_usage`: `off` reads nothing; `shadow` counts and returns the caller's own body;
+  `on` rewrites python fences in user text only (section 5), changing only the objects on the path to them. Counters
+  only in the event `detail`. A ledger row only in `on`, with provider-reported usage, tokens and a basis, never a
+  price. Kill switches, the literal marker, a fault, a foreign provider and a malformed body are each tested.
+- **Differential fuzz** (`scripts/loop_unroll_fuzz.py`, 4,000 random programs, seeded): with the estimator inverted
+  so growing loops are rewritten too, 1,353 were unrolled and 271 refused by the AST gate, and the variables and the
+  exception type matched in every unrolled case. **Negative control:** with the gate switched off the same fuzz finds
+  224 mismatches (`-1 ** 2`, `3.real`, `-''`), so it can fail. Python 3.11 reports wrong offsets for names inside
+  f-strings, so a loop whose body uses its variable in an f-string is refused by the gate, never rewritten wrongly.
+
+### 7.2 Results
+
+*Pending at the time of this commit: the pytest run of the unit tests, of the files that import `layer_kit` or `features`, and of the 54-mutant check is waiting in the heavy-run line; this section is replaced with its output when it runs. Until then the only test evidence is a hand-run of the fixture-free tests (151 calls, 0 failed), which is not a pytest result.*
+
+### 7.3 What it does not do, and what is unverified
+
+- **Nothing calls it.** No `apply_more` stage, no `app.py` edit; the `Feature` row has `wired=False`, so a switch for
+  it is refused (`not_wired`). The wiring would be one stage right after `partial_eval`; it is not built because the
+  measured ceiling is zero. Its only use is the shadow reach counter, and that needs the stage too.
+- Unmeasured: how much Python reaches the gateway and in which block type; whether a model reading unrolled code
+  edits it worse (the legibility cost); the real tokenizer's count (the estimator is chars / 3.5, deliberately high).
+- Conservative on purpose, so the ceiling above is a lower bound for these rules only: any call in the body, any
+  read of the loop variable elsewhere in its scope, nested loops. The `bound` column ignores all of them and is still
+  6 characters.
+- Boundary: no module on `origin/dev` expands loops or shares a parser. When `partial_eval` (PR #47) lands, this
+  module should import its fence splitter instead of its own; until then the splitter here is private and small.
+- The estimator rounds, so a saving of a few characters can fall either side of a token boundary depending on the
+  text around the loop (`test_a_loop_whose_saving_vanishes...`). The answer is a pure function of the text, so it is
+  stable; it is not a measurement.
