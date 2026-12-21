@@ -131,7 +131,28 @@ double count a block it already replaced.
 | 59,000-character blocks of `a`, `a/` and `1 ` | 3.3 to 6.0 ms | one run each |
 | budget | 200 ms | `LATENCY_BUDGET_MS`; asserted in `test_added_latency_stays_inside_the_budget_on_a_large_request` |
 
-**Tests, blast radius and mutation check:** queued in one heavy-run slot; this paragraph is replaced with their summary lines when it runs.
+**Tests, blast radius and mutation check** (`heavy-run --local`, 2026-12-21, my tree at `c861f63`, `CHEAPER_FEATURES_FILE`
+pointed at an absent path so the real `~/.cheaper/features.json` cannot colour the endpoint tests):
+
+* `test_error_template.py`: **31 passed in 1.06 s** (25 test functions; 7 of the cases are one parametrized test).
+* Blast radius, **26 files**: every test file that imports `layer_kit`, `features`, `more_layers` or `layers`, derived
+  by a regex over the tests folder and printed at the top of the run. **1,026 passed, 18 failed.** The 18 are
+  `test_features.py::test_every_doc_path_in_the_registry_exists` (it names
+  `docs/model-catalog/2026-12-20-grok-effort-routing.md`, a folder my sparse worktree did not hold; I added it to the
+  cone afterwards) and 17 in `test_max_tokens_adapt.py`: 16 cases of
+  `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination`, all `[budget-*-*]`, and
+  `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`. Other lanes recorded the same
+  17 by name as red on `dev` (relayed); the control that makes that mine is the A/B below.
+* Mutation check (`scripts/error_template_mutations.py`): the unmutated copy is green (31 passed), and **17 of 17
+  mutants are killed by their named test, none survived**: the spec's threshold of three, the rebuild check, the
+  ambiguity check, the pair cap, keep-newest, the `is_error` skip, shadow rewriting, the memo read and the memo write,
+  the credential check, the net gate, the `context_management` stand-down, the character budget, the block length cap,
+  the thinking stand-down, the kill switch for an explicit mode, and error containment.
+* CI on PR #72 fails at one CLI test, `not ok 462 - no script spawns a LITERAL interpreter name` (`thread-watchdog.js`),
+  852 of 853, identical on dev runs 50775101489 and 50774924950; my diff has no `.js` file. That step stops CI before
+  the gateway pytest step, so CI says nothing about these tests.
+
+**A/B control (same files, control tree = the `origin/dev` side of my merge, `fca9741`, with no `error_template`):** queued; this line is replaced with its result.
 
 ## 10. The wiring seam (not in this change)
 
