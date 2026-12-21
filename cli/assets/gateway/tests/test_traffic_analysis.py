@@ -148,10 +148,12 @@ def test_fold_counts_calls_not_log_lines(result):
 
 
 def test_a_weak_key_restatement_does_not_crash_the_fold(tmp_path):
-    """``store.fold`` indexes ``m["source_mask"]``, which a restated weak-key row lacks:
-    the Python reader raises KeyError where its JS twin (``undefined & n`` is 0) does not.
-    Found on the real store; the provider-id (``rid:``) rows in the fixture above
-    short-circuit before that line, so only a ``wk:`` id reaches it."""
+    """``store.fold`` used to index ``m["source_mask"]``, which a restated weak-key row
+    lacks, and raised KeyError where its JS twin (``undefined & n`` is 0) did not. It now
+    reads an absent mask as 0 (docs/parity-gates/2026-12-21-weak-key-restatement-fold.md).
+    The analyzer used to PRE-SET ``source_mask`` to dodge that; it no longer does, so this
+    test drives the product fold's own restatement path through the analyzer. Only a
+    ``wk:`` id reaches that line (a ``rid:`` short-circuits on ``is_strong_key``)."""
     d = tmp_path / "wk"
     first = row("w", S1, 0, inn=10, cr=0, c5=2000, out=10, rev=1)
     second = row("w", S1, 0, inn=10, cr=0, c5=2000, out=12, rev=2)
