@@ -171,7 +171,9 @@ nets 31. Two things follow.
 token: the estimator against `layer_kit.est_tokens`, the 80-token floor at 277 and 276 characters, a three-copy block (net 127),
 two copies (counted apart), the legend charged once for two blocks (net 380), a net under the floor reported as zero, a 79-token
 block ignored, unique blocks left alone, paragraph splitting, reading the commit and not the working tree, and the new side of a
-patch only. **Result:** @@PYTEST@@
+patch only. **Result:** all 11 pass when run as plain functions (the mutation driver's unmutated control, 11 run, none failed).
+The `pytest` run through `heavy-run --local --reason ... -- python3 -m pytest -q <this file>` was queued behind other runs when
+the PR opened (the remote hosts lack pytest); **its result is not recorded in this file** and goes on PR #64 when it lands.
 
 **Mutation check** (stdlib, no pytest: the tests are plain functions, so a 45-line scratch driver loads each mutated copy of the
 script and runs them; the unmutated control ran 11 tests and none failed first). **14 of 15 mutants killed** by a named test:
@@ -203,4 +205,10 @@ equivalent mutant of section 6.
 - **If shadow rows later show multi-paragraph blocks matter,** add them as a unit class to `plan_rewrite` in PR #54's module.
   This lane starts nothing.
 
-<!-- recheck -->
+## 11. Re-checked before the PR (origin/dev `d8cdd49`)
+
+My grep of `cli/assets/gateway/app` on `origin/dev` for `boilerplate_extract` did not match; the positive control `layer_kit`
+matched 12 files. The three sibling branches are at the tips I read (`claude/layer-substring-hoist-850bc5` `2a6bfcf`,
+`wt/fragment-cache` `970f9e8`, `wt/skeleton-reuse` `2a40e33`), PR #54 is still open, and no open PR carries a `boilerplate_extract`
+head branch. If `substring_hoist` lands, this doc stays correct; if the owner rejects it, this layer's wire form and ceiling
+stand as written and the layer would be rebuilt on them.
