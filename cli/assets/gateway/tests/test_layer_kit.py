@@ -26,9 +26,10 @@ class _Headers:
         return self._d.items()
 
 
-def test_six_layers_exactly():
-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert len(set(lk.LAYERS)) == 6
+def test_the_first_six_layers_are_unchanged_and_every_name_is_unique():
+    # Later layers append to the tuple, one name per line; the original six keep their places.
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
