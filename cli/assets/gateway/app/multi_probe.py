@@ -15,7 +15,9 @@ they were cancelled. With equal prices and k legs the overhead is (k-1) * (s + g
 the input share of the baseline cost and g the fraction of the output a loser had generated. On the
 measured harness shape s is above 0.99, so no setting of g gets under 15 %. A probe can therefore never
 AVOID a token: this module records `tokens_avoided=0` and puts the extra billed tokens in
-`tokens_spent`. It exists to prove that, to refuse the cases that cannot pay, and to hold the one piece
+`tokens_spent`. With unequal prices a probe can cost less than leg 0 when another leg is cheaper for
+this request's shape, but never less than that leg called alone: that is choosing a provider, not probing.
+It exists to prove that, to refuse the cases that cannot pay, and to hold the one piece
 the spec asks for that is reusable: the rolling cost window with a latched auto-disable.
 
 WHAT IT NEVER DOES
@@ -58,6 +60,29 @@ CANCEL_BILLING = ("generated", "full")       # provider bills what a cancelled l
 _PER = 1_000_000.0
 
 
+class Counters:
+    """Counts of faults and refusals (counts only, never text), so a fault is visible, not just survived."""
+
+    def __init__(self) -> None:
+        self._c: dict = {}
+        self._lock = threading.Lock()
+
+    def bump(self, name: str, n: int = 1) -> None:
+        with self._lock:
+            self._c[name] = self._c.get(name, 0) + n
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return dict(self._c)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._c.clear()
+
+
+COUNTERS = Counters()
+
+
 @dataclass(frozen=True)
 class Leg:
     """One provider's price for the model being probed, USD per 1M tokens. `out_price=None` means the
@@ -91,6 +116,7 @@ def legs_from_quotes(quotes: Iterable[Any]) -> list:
                            None if getattr(q, "cache_read_price", None) is None
                            else float(q.cache_read_price)))
         except (AttributeError, TypeError, ValueError):
+            COUNTERS.bump("legs.malformed_quote")
             continue
     return out
 
@@ -154,20 +180,31 @@ def probe_cost(legs: Sequence[Leg], usage: Usage, *, winner: int = 0, baseline: 
         extra = int(round((k - 1) * (usage.total_input + g * usage.output_tokens)))
         return ProbeCost(total, base, total / base - 1.0, extra, winner, g)
     except Exception:
+        COUNTERS.bump("fault.probe_cost")
         return None
 
 
 def predicted_overhead(legs: Sequence[Leg], usage: Usage, *, loser_fraction: Optional[float] = None,
                        cancel_billing: str = "generated", baseline: int = 0) -> Optional[float]:
     """Worst overhead over every possible winner, so a refusal never depends on which leg is fast."""
-    worst = None
+    r = overhead_range(legs, usage, loser_fraction=loser_fraction, cancel_billing=cancel_billing,
+                       baseline=baseline)
+    return None if r is None else r[1]
+
+
+def overhead_range(legs: Sequence[Leg], usage: Usage, *, loser_fraction: Optional[float] = None,
+                   cancel_billing: str = "generated", baseline: int = 0) -> Optional[tuple]:
+    """(lowest, highest) overhead over every possible winner at the SAME loser fraction, or None when any
+    leg is unpriced. The lowest can be negative: with unequal prices the winner may be cheaper than leg 0
+    for this request's shape (a choice of provider, not a saving the probe made)."""
+    vals = []
     for w in range(len(legs)):
         pc = probe_cost(legs, usage, winner=w, baseline=baseline, loser_fraction=loser_fraction,
                         cancel_billing=cancel_billing)
         if pc is None:
             return None
-        worst = pc.overhead if worst is None else max(worst, pc.overhead)
-    return worst
+        vals.append(pc.overhead)
+    return (min(vals), max(vals)) if vals else None
 
 
 def equal_price_overhead(k: int, input_share: float, loser_fraction: float) -> float:
@@ -265,6 +302,7 @@ def quality_check(resp: Any, *, min_chars: int = 8, max_repeat: float = 0.65) ->
             return Verdict(False, "repetition")
         return Verdict(True, "ok")
     except Exception:
+        COUNTERS.bump("fault.quality_check")
         return Verdict(False, "fault")
 
 
@@ -283,6 +321,7 @@ def liveness_check(status: Any, first_event: Any) -> Verdict:
             return Verdict(False, "error_event")
         return Verdict(True, "ok")
     except Exception:
+        COUNTERS.bump("fault.liveness_check")
         return Verdict(False, "fault")
 
 
@@ -322,6 +361,7 @@ def select_legs(candidates: Iterable[Any], *, usable: Optional[Callable[[str], b
         why = "unpriced_legs" if unpriced and len(keep) + unpriced >= MIN_LEGS else "too_few_legs"
         return LegSelection((), why, unpriced, unusable)
     except Exception:
+        COUNTERS.bump("fault.select_legs")
         return LegSelection((), "fault")
 
 
@@ -343,10 +383,15 @@ class ProbeState:
         self._lock = threading.Lock()
 
     def record(self, cls: str, probe: Optional[float], baseline: Optional[float]) -> None:
+        try:
+            ok = probe is not None and baseline is not None and baseline > 0 and probe == probe
+            entry = (float(probe), float(baseline)) if ok else None
+        except Exception:
+            COUNTERS.bump("fault.record")
+            entry = None               # a cost that cannot be read is an unpriced probe, never a skipped one
         with self._lock:
             w = self._w.setdefault(cls, deque(maxlen=self.window))
-            ok = probe is not None and baseline is not None and baseline > 0
-            w.append((float(probe), float(baseline)) if ok else None)
+            w.append(entry)
             if len(w) < self.window or cls in self.disabled:
                 return
             priced = [x for x in w if x is not None]
@@ -467,6 +512,7 @@ def plan_probe(body: Any, *, headers: Any, candidates: Iterable[Any], state: Pro
             return ProbePlan(False, "predicted_overhead", mode, cls.name, sel.legs, pred, opted)
         return ProbePlan(True, "ok", mode, cls.name, sel.legs, pred, opted)
     except Exception:
+        COUNTERS.bump("fault.plan_probe")
         return ProbePlan(False, "fault")
 
 
@@ -476,8 +522,8 @@ def plan_probe(body: Any, *, headers: Any, candidates: Iterable[Any], state: Pro
 @dataclass(frozen=True)
 class ShadowEstimate:
     k: int
-    overhead_best: float        # the baseline leg wins: only the extra legs' cost
-    overhead_worst: float       # the dearest-to-run winner
+    overhead_best: float        # the lowest over winners (negative when a cheaper leg wins)
+    overhead_worst: float       # the highest over winners
     extra_tokens: int           # tokens billed beyond the single call that was actually made
     task_class: str
 
@@ -494,9 +540,10 @@ def shadow_estimate(plan: ProbePlan, usage: Usage, *, loser_fraction: Optional[f
                             cancel_billing=cancel_billing) for w in range(len(plan.legs))]
         if any(c is None for c in costs):
             return None
-        return ShadowEstimate(len(plan.legs), costs[0].overhead, max(c.overhead for c in costs),
+        return ShadowEstimate(len(plan.legs), min(c.overhead for c in costs), max(c.overhead for c in costs),
                               costs[0].extra_tokens, plan.task_class)
     except Exception:
+        COUNTERS.bump("fault.shadow_estimate")
         return None
 
 

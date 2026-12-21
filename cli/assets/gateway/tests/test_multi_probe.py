@@ -190,16 +190,16 @@ def test_selection_never_raises():
     assert mp.select_legs(object()).reason == "fault"
 
 
-def test_the_real_meta_quotes_cannot_make_a_priced_pair():
-    """Observed repo state (fingerprints_meta, 2026-12-20): no model has two fully priced providers. When
-    this fails a pair became priceable: re-read the feasibility doc before trusting any figure in it."""
-    import fingerprints_meta as FM
-    pairs = [m for m, fp in FM.MODEL_FINGERPRINTS.items()
-             if len(mp.select_legs(mp.legs_from_quotes(fp.providers)).legs) >= 2]
-    assert pairs == []
-    for model in ("meta/llama-4-scout", "meta/llama-4-maverick"):
-        sel = mp.select_legs(mp.legs_from_quotes(FM.MODEL_FINGERPRINTS[model].providers))
-        assert sel.reason == "unpriced_legs" and sel.excluded_unpriced >= 1
+def test_quotes_shaped_like_the_observed_meta_table_cannot_make_a_priced_pair():
+    """A frozen copy of what fingerprints_meta held on 2026-12-20 (scout: 3 providers, 1 with an output price;
+    maverick: 2, 1). Frozen on purpose: a test that read the live table would fail another thread's PR the
+    day a second quote is priced; the feasibility doc says to re-run the cost script when that happens."""
+    scout = [mp.Leg("openrouter", 0.10, 0.30), mp.Leg("architect-inference", 0.085, None),
+             mp.Leg("deepinfra", 0.18, None)]
+    maverick = [mp.Leg("aws-bedrock", 0.24, 1.00), mp.Leg("upend", 0.525, None)]
+    for legs in (scout, maverick):
+        sel = mp.select_legs(legs)
+        assert sel.legs == () and sel.reason == "unpriced_legs" and sel.excluded_unpriced >= 1
 
 
 # ---- the rolling window and its latched auto-disable ---------------------------------------
@@ -412,3 +412,59 @@ def test_the_module_is_a_pure_library_that_imports_no_network_router_or_store():
     assert imported <= {"__future__", "re", "threading", "collections", "dataclasses", "typing",
                         "layer_kit", "task_class"}, imported
     assert not [n for n in ast.walk(tree) if isinstance(n, (ast.AsyncFunctionDef, ast.Await))]
+
+
+# ---- faults are counted, a cost that cannot be read is unpriced, and unequal prices ------------------
+
+class _Boom(dict):
+    def get(self, *a, **k):
+        raise RuntimeError("boom")
+
+
+def _bumped(name, fn):
+    mp.COUNTERS.reset()
+    fn()
+    return mp.COUNTERS.snapshot().get(name, 0)
+
+
+def test_every_fault_is_counted_not_only_survived():
+    assert _bumped("fault.plan_probe", lambda: plan(state=object())) == 1
+    assert _bumped("fault.select_legs", lambda: mp.select_legs(object())) == 1
+    assert _bumped("fault.quality_check", lambda: mp.quality_check(_Boom(a=1))) == 1
+    assert _bumped("fault.probe_cost", lambda: mp.probe_cost(L2, None)) == 1
+    assert _bumped("fault.shadow_estimate", lambda: mp.shadow_estimate(object(), HARNESS)) == 1
+    assert _bumped("legs.malformed_quote", lambda: mp.legs_from_quotes([object()])) == 1
+    assert mp.COUNTERS.snapshot()["legs.malformed_quote"] == 1
+
+
+def test_a_cost_that_cannot_be_read_is_recorded_as_unpriced_and_counted():
+    st = mp.ProbeState(window=2)
+    mp.COUNTERS.reset()
+    st.record(tc.EXPLAIN, "not-a-number", 1.0)
+    st.record(tc.EXPLAIN, float("nan"), 1.0)
+    assert st.snapshot()["unpriced"] == {tc.EXPLAIN: 2} and st.disabled == {tc.EXPLAIN: "blind"}
+    assert mp.COUNTERS.snapshot()["fault.record"] == 1          # the nan is a quiet None, the string a fault
+
+
+def test_with_unequal_prices_the_lowest_overhead_can_be_negative_but_never_below_the_cheapest_leg_alone():
+    a, b = mp.Leg("a", 0.10, 0.30), mp.Leg("b", 0.39, 0.02)     # b is dearer on input, far cheaper on output
+    u = mp.Usage(200, 0, 8000)
+    lo, hi = mp.overhead_range((a, b), u, loser_fraction=0.05)
+    assert lo < 0 < hi and hi == pytest.approx(mp.predicted_overhead((a, b), u, loser_fraction=0.05))
+    est = mp.shadow_estimate(mp.ProbePlan(True, "ok", legs=(a, b), task_class=tc.EXPLAIN), u, loser_fraction=0.05)
+    assert est.overhead_best == pytest.approx(lo) and est.overhead_worst == pytest.approx(hi)
+    single = min(mp.leg_cost(g, u) for g in (a, b))
+    assert mp.probe_cost((a, b), u, winner=1, loser_fraction=0.05).probe > single
+
+
+def test_a_probe_never_costs_less_than_its_cheapest_leg_called_alone_over_a_grid():
+    import random
+    rng = random.Random(7)
+    for _ in range(300):
+        legs = tuple(mp.Leg(str(i), rng.uniform(0.01, 2), rng.uniform(0.01, 8)) for i in range(rng.choice((2, 3))))
+        u = mp.Usage(rng.randint(1, 400_000), 0, rng.randint(1, 9000))
+        floor = min(mp.leg_cost(g, u, warm=True) for g in legs)
+        for w in range(len(legs)):
+            pc = mp.probe_cost(legs, u, winner=w, loser_fraction=rng.choice((0.0, 0.05, 0.5, 1.0)))
+            assert pc.probe >= floor - 1e-12 and pc.extra_tokens >= 0
+
