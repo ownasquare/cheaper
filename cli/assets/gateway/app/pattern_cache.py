@@ -50,7 +50,7 @@ MAX_CHARS = 2000            # cut before any regex runs (same cap as learning_st
 MAX_CORE = 64               # tokens kept in a core
 MIN_CORE_WORDS = 1          # at least one vocabulary word besides placeholders
 MIN_SAVE_TOKENS = 8         # a shorter variant must save at least this many estimated tokens ...
-MIN_SAVE_SHARE = 0.15       # ... and this share of the turn
+MIN_SAVE_FRACTION = 0.15    # ... and this fraction of the turn
 MAX_ENTRIES = 2000          # cores held in memory (least recently seen evicted)
 MAX_SEEN = 20000            # (conversation, turn) pairs remembered, so a turn counts once
 MAX_CONVS = 16              # distinct conversation hashes kept per core
@@ -77,7 +77,7 @@ in on of by at as over under above below using via about per for with
 # Politeness, hedges, articles and auxiliaries. Removed from the core; their characters are what
 # a shorter variant could save.
 FILLER = frozenset("""
-a an the this that these those it its i me my we our us you your please kindly just really
+a an the this that these those it its me my we our us you your please kindly just really
 basically actually simply thanks thank hey hi hello okay ok so well now then there here
 is are was were be been being am do does did have has had will would can could may might let lets
 """.split())
@@ -326,7 +326,7 @@ class PatternTable:
         c.bump("tok_total", _tok(sk.total_chars))
         c.bump("tok_filler", _tok(sk.filler_chars))
         c.bump("tok_slots", _tok(sk.slot_chars))
-        floor = max(MIN_SAVE_TOKENS, MIN_SAVE_SHARE * _tok(sk.total_chars))
+        floor = max(MIN_SAVE_TOKENS, MIN_SAVE_FRACTION * _tok(sk.total_chars))
         zero = _tok(sk.filler_chars)
         if zero >= floor:
             c.bump("zero_filler_turns")
@@ -503,7 +503,7 @@ def summary(table: Optional[PatternTable] = None) -> dict:
         return round(c.get(a, 0) / c[b], 4) if c.get(b) else None
     return {
         "counters": c, "entries": n_entries, "turns_remembered": n_seen, "usable_cores": usable,
-        "filler_share_of_typed_tokens": ratio("tok_filler", "tok_total"),
+        "filler_fraction_of_typed_tokens": ratio("tok_filler", "tok_total"),
         "zero_filler_saving_tokens_per_turn": round(c.get("tok_save_zero_filler", 0) / turns, 3) if turns else None,
         "known_shorter_saving_tokens_per_turn": round(c.get("tok_save_known", 0) / turns, 3) if turns else None,
         "latency_ms_p95": lk.p95(list(tb.latency_ms)),
