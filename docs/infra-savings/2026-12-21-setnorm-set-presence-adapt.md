@@ -258,7 +258,8 @@ check again with its second probe). "Remote hosts have no pytest" is true of `/u
 | Mutation check | 32 mutants, one at a time on a scratch copy: step, cap, at-cap boundary, allow list, passthrough, caller value both ways, critical and default class, rate and n boundaries, default range, salt, control writes, the no-key draw, write flag, shadow writes, three kill switches, eligible arm, group naming, sum of squares, conservative edge, guardrail gate, loss as saving, minimum n, design effect, guardrail bound and floor, the copy, the planner fault. **32 of 32 turned the test named for them red; 0 survivors;** the unmutated control passed 116 of 116. The first draft of the planner-fault mutant survived (the handler wraps the planner too), so that test now also calls the planner directly. `post_usage` and `CountSink` both reject a bool or negative token count, so mutating one is masked by the other; no kill is claimed there. |
 | p95 added latency | `pre_forward` in `shadow` on an 801-message conversation (about 1.3 million characters), 100 calls, timed with `layer_kit.timed`: **p95 0.019 ms, max 0.042 ms** against the 200 ms budget. Measured on the remote host, not this Mac. |
 | Patch check | On scratch copies only. The patched `app.py` with the Qwen, Gemini and Meta wiring tests (77, unchanged) and two probes: **79 passed with the layer off and in `shadow`**; the original `app.py`: 77 passed both ways. Probe 1: a Qwen request carrying `temperature` reaches the upstream with only `model` changed; off adds no `presence_adapt.*` counter and `shadow` adds `skip:not_allowed` once. Probe 2 (allow list and class table faked by monkeypatch): an eligible call adds `observe` 1, `out_n` 1 and `out_sum` 2 (the fixture's completion tokens) and no `presence_penalty` reaches the upstream, which shows `_record(u)` carries `output_tokens` on this route. No wiring test exists for the OpenAI or Mistral families (`ls tests` shows three wiring files: Gemini, Meta, Qwen). |
-| `git apply --check` | Clean on this branch at base `b180b97` and again after merging `origin/dev` `966039d`. No file under `cli/`, `scripts/`, `.claude/` or `.github/` changed on `origin/dev` between the two (`git diff --name-status` listed none), so the test results above stand for the merged base. Re-run if `app.py` moves. |
+| Re-run on the merged tree `899e8c9` | Same chain on the remote host: **209 passed** (the siblings' tests grew with the merge), mutation 32 of 32 killed with the unmutated control 116 of 116, p95 0.054 ms (max 0.122 ms), patch regenerated from the merged `app.py` **byte-identical** to the committed one, patch probes 79 passed with the layer off and in `shadow` (original 77). Record `20261221T030056-28353`. |
+| `git apply --check` | Clean on this branch at base `b180b97` and again after merging `origin/dev` `966039d` and `a91098b` (the second also by regenerating it from the merged `app.py`). No file under `cli/`, `scripts/`, `.claude/` or `.github/` changed on `origin/dev` between the two (`git diff --name-status` listed none), so the test results above stand for the merged base. Re-run if `app.py` moves. |
 
 ## 11. Not verified
 
@@ -273,13 +274,18 @@ check again with its second probe). "Remote hosts have no pytest" is true of `/u
 - The patch on a real OpenAI or Mistral route: no wiring test exists for either, and probe 2 faked the allow list and
   class table on the Qwen route. A streaming response through `post_usage` was not probed. The tests ran on the remote
   host, not this Mac.
-- CI for this PR is red, and the red is not this branch's, but CI also proves nothing about this branch's tests. Read back
-  at head `1332ec4` (runs 50777145926 Linux, 50777146057 Windows): Linux fails one test, `no script spawns a LITERAL
-  interpreter name` (852 of 853 pass); Windows fails the same name (7 of 11 pass). Completed runs on `dev` (50776324253
-  at `d8cdd49`, 50776904744 at `b893883`, neither containing this branch) show the same name and the same totals, so
-  the failure is not from this change (compared by test name and totals; I did not run that test myself). The gateway
-  pytest step is skipped behind it on both, so CI holds no evidence about `test_presence_adapt.py` either way. Runs for
-  the later commits were still queued when this was written.
+- CI for this PR, read back at head `899e8c9` (merged with `origin/dev`, which carries `3e99040`, the watchdog fix for the
+  literal-interpreter test I saw red at `1332ec4`). Windows (50785806546): success. Linux (50785806079): the CLI step now
+  passes and the gateway pytest step ran: **17 failed, 4457 passed, 2 xfailed in 20.03 s**. All 17 failing ids are in
+  `test_max_tokens_adapt.py`, none outside it: `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`
+  (`assert (120 == 120 and 30 == 31)`) and 16 cases of
+  `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination[budget-<env>-<value>]`, env in `None`, empty, `0`, `no`
+  and value in `shadow`, `on`, ` ON `, `Shadow` (`assert 'shadow' == 'off'` or `assert 'on' == 'off'`). Control: that file run
+  on scratch copies of the merged tree with and without my two files gives the identical 17 ids by name. My file is
+  collected: `pytest tests --collect-only` on the merged tree finds 4,476 tests, CI's total (4457 + 17 + 2), and 116 of
+  them are `test_presence_adapt.py` (4,360 without it). It has no xfail mark, so its 116 cases are among the 4,457 passed
+  (derived from those totals, not read per test: the `-q` log names no passing file). CI's gateway step ran a different
+  Python (3.11.18) from the remote host's (3.11.0).
 
 ## 12. Recommendation
 
