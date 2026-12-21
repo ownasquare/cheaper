@@ -5,14 +5,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const W = require('../scripts/thread-watchdog.js');
+const BUDGET = path.join(__dirname, '..', '..', '.claude', 'hooks', 'session_budget.py');
 
 const NOW = new Date('2026-12-21T12:00:00.000Z');
 const minsAgo = (m) => new Date(NOW.getTime() - m * 60000).toISOString();
 const APP = '/Users/x/Documents/Github/ownasquare.com/cheaper-app';
 const WEB = '/Users/x/Documents/Github/ownasquare.com/cheaper-web';
 const DESK = '/Users/x/Documents/Github/ownasquare.com/cheaper-desktop';
-const REG = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 }, sessions: {} };
+const REG = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60,
+  maxResumesPerRun: 6, maxInspectPerRun: 12, ownerHeadroomSlots: 0 }, sessions: {} };
 
 let n = 0;
 function sess(over = {}) {
@@ -64,8 +67,10 @@ test('idle under the threshold is not stopped', () => {
   assert.deepEqual([r.action, r.code], ['leave', 'RECENT']);
 });
 
-test('a dead or archived session is skipped, and a RECENT watcher run is left alone', () => {
-  assert.equal(one(sess({ live: false })).code, 'NOT_LIVE');
+test('an archived session is skipped, and a RECENT watcher run is left alone', () => {
+  // The first assertion here used to pin `live: false` as NOT_LIVE. It was added in the same commit as the rule
+  // (94200fb), so it never had evidence behind it, and the app log shows a message restarts a dead session.
+  // See the restart tests at the end of this file.
   assert.equal(one(sess({ isArchived: true })).code, 'ARCHIVED');
   const r = one(sess({ title: 'Cheaper app thread watchdog', lastActivityAt: minsAgo(3) }));
   assert.deepEqual([r.action, r.code], ['skip', 'WATCHER']);
@@ -327,7 +332,7 @@ test('the prompt names the mode, the script, the owner-protection rules, and sen
   assert.ok(!p.includes('send_message (at most one message'), 'report mode has no send step');
   assert.match(p, /classify --repo cheaper-web/);
   assert.match(p, /Never answer for the owner/);
-  assert.match(p, /Never create or relaunch sessions/);
+  assert.match(p, /Never create a session/);
   const r = W.buildPrompt({ ...cfg, mode: 'resume' }, 'cheaper-web');
   assert.match(r, /MODE: resume/);
   assert.ok(r.includes(W.RESUME_MESSAGE));
@@ -369,4 +374,231 @@ test('classify end to end through main: sessions file in, one JSON line per sess
     { log: (m) => out3.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
   assert.deepEqual(out3.map((r) => r.code), ['GAP'], 'a recorded resume spaces the next one out');
   fs.rmSync(dir, { recursive: true });
+});
+
+// ---- Memory ceiling and pacing (2026-12-21): restart dead threads, but never as a herd ----
+
+const ROOM = (slots, over = {}) => ({ ok: true, slots, footprint_gb: 30.5, ceiling_gb: 32, reserved_gb: 0, free_gb: 1.5, cost_gb: 0.5, ...over });
+const PUSHED = 'Pushed a step.';
+
+/** n failed threads (idle 5, 10, ...) and n idle threads (idle 120, 150, ...), none with a process. */
+function stopped(n) {
+  const sessions = [];
+  for (let i = 0; i < n; i += 1) sessions.push(sess({ state: 'failed', live: false, lastActivityAt: minsAgo(5 * (i + 1)) }));
+  for (let i = 0; i < n; i += 1) sessions.push(sess({ live: false, lastActivityAt: minsAgo(120 + 30 * i) }));
+  const tails = Object.fromEntries(sessions.map((s) => [s.sessionId, PUSHED]));
+  return { sessions, tails };
+}
+const run = (input, extra = {}) => W.classify({ registry: REG, now: NOW, ...input, ...extra });
+const by = (rows, action) => rows.filter((r) => r.action === action);
+
+test('a session whose process is gone is restarted by a message, not skipped (all 101 failed threads were in this state)', () => {
+  const dead = sess({ state: 'failed', live: false, lastActivityAt: minsAgo(5) });
+  const r = tailed(dead, PUSHED);
+  assert.deepEqual([r.action, r.code, r.restart, r.failed], ['resume', 'FAILED', true, true]);
+  assert.match(r.reason, /restarts it/);
+  const idleDead = sess({ live: false });
+  assert.equal(one(idleDead).action, 'inspect');
+  assert.equal(tailed(idleDead, PUSHED).restart, true);
+  assert.equal(tailed(sess(), PUSHED).restart, false, 'a thread with a process is not a restart');
+});
+
+test('a dead thread is still held when it hit a usage limit or asks the owner: restarting is not a licence to answer for them', () => {
+  const limit = tailed(sess({ live: false }), 'Rate limit reached. resets 2026-12-21T17:00:00Z');
+  assert.deepEqual([limit.action, limit.code], ['hold', 'LIMITED']);
+  const asks = tailed(sess({ live: false }), 'Which seam should I apply?');
+  assert.deepEqual([asks.action, asks.code], ['hold', 'AWAITING_OWNER']);
+});
+
+test('with room for 3, exactly 3 resume, failed threads first and the longest stopped first; the rest are deferred as BUDGET', () => {
+  const { sessions, tails } = stopped(4);
+  const rows = run({ sessions, tails, capacity: ROOM(3) });
+  const resumed = by(rows, 'resume');
+  assert.equal(resumed.length, 3);
+  assert.ok(resumed.every((r) => r.failed), 'failed threads outrank idle ones');
+  assert.deepEqual(resumed.map((r) => r.idleMin).sort((a, b) => b - a), [20, 15, 10], 'the longest-stopped failures go first');
+  const deferred = by(rows, 'defer');
+  assert.equal(deferred.length, 5);
+  assert.ok(deferred.every((r) => r.code === 'BUDGET'));
+  assert.match(deferred[0].reason, /30\.5 of 32 GB/);
+  assert.match(deferred[0].reason, /room for 3 more session/);
+});
+
+test('with no room, nothing is resumed and no transcript is even read', () => {
+  const { sessions, tails } = stopped(3);
+  const noTails = run({ sessions, capacity: ROOM(0) });
+  assert.equal(by(noTails, 'inspect').length, 0);
+  assert.equal(by(noTails, 'defer').length, 6);
+  assert.ok(by(noTails, 'defer').every((r) => r.code === 'BUDGET' && /not read until there is room/.test(r.reason)));
+  const withTails = run({ sessions, tails, capacity: ROOM(0) });
+  assert.equal(by(withTails, 'resume').length, 0);
+  assert.equal(by(withTails, 'defer').length, 6);
+});
+
+test('a burst of stopped threads is capped per run even when memory is plentiful (RUN_CAP), and the cap is configurable', () => {
+  const { sessions, tails } = stopped(6);
+  const rows = run({ sessions, tails, capacity: ROOM(40) });
+  assert.equal(by(rows, 'resume').length, 6, 'default maxResumesPerRun');
+  assert.equal(by(rows, 'defer').length, 6);
+  assert.ok(by(rows, 'defer').every((r) => r.code === 'RUN_CAP'));
+  const two = run({ sessions, tails, capacity: ROOM(40), registry: { ...REG, defaults: { ...REG.defaults, maxResumesPerRun: 2 } } });
+  assert.equal(by(two, 'resume').length, 2);
+});
+
+test('transcript reads are capped per run too, so 30 failed threads cost 12 reads, not 30', () => {
+  const sessions = Array.from({ length: 30 }, (_, i) => sess({ state: 'failed', live: false, lastActivityAt: minsAgo(5 + i) }));
+  const rows = run({ sessions, capacity: ROOM(40) });
+  assert.equal(by(rows, 'inspect').length, 12);
+  assert.equal(by(rows, 'defer').length, 18);
+  assert.ok(by(rows, 'defer').every((r) => r.code === 'INSPECT_CAP'));
+});
+
+test('an unmeasured machine (ok:false) gets a lower per-run cap, never zero and never the full cap; null means nobody asked and gets the plain cap', () => {
+  const { sessions, tails } = stopped(4);
+  const rows = run({ sessions, tails, capacity: { ok: false, error: 'no app', slots: null } });
+  assert.equal(by(rows, 'resume').length, 2);
+  assert.equal(by(rows, 'defer').length, 6);
+  assert.ok(by(rows, 'defer').every((r) => /could not be measured/.test(r.reason)));
+  const unasked = run({ sessions, tails, capacity: null });
+  assert.equal(by(unasked, 'resume').length, 6, 'report mode or --no-budget: only the plain per-run cap');
+  assert.ok(by(unasked, 'defer').every((r) => r.code === 'RUN_CAP' && !/could not be measured/.test(r.reason)));
+});
+
+test('who resumes does not depend on the order the sessions arrive in', () => {
+  const { sessions, tails } = stopped(5);
+  const ids = (list) => by(run({ sessions: list, tails, capacity: ROOM(4) }), 'resume').map((r) => r.sessionId).sort();
+  assert.equal(ids(sessions).length, 4);
+  assert.deepEqual(ids(sessions), ids([...sessions].reverse()));
+});
+
+test('defer rows are logged, so the owner can see what is waiting for room', () => {
+  const rows = [{ action: 'defer', repo: 'cheaper-app', sessionId: 'local_a', title: 'T', code: 'BUDGET', reason: 'memory ceiling: x' }];
+  const lines = W.formatLogLines(rows, 'resume', NOW);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /\| defer \| BUDGET \| memory ceiling: x$/);
+});
+
+test('both classify passes ask for the budget, and the prompt says what defer and restart mean', () => {
+  for (const mode of ['report', 'resume']) {
+    const p = W.buildPrompt({ ...W.loadRegistry(), mode }, 'cheaper-app');
+    assert.match(p, /classify --repo cheaper-app --sessions \S+ --budget\b/);
+    assert.match(p, /classify --repo cheaper-app --sessions \S+ --tails \S+ --log --budget/);
+    assert.match(p, /list_sessions with limit 200/);
+    assert.match(p, /"defer" is neither messaged nor read/);
+  }
+  assert.match(W.buildPrompt({ ...W.loadRegistry(), mode: 'resume' }, 'cheaper-app'), /"restart": true has no running process/);
+});
+
+test('classify --capacity through main defers what does not fit, and the log says so', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-cap-'));
+  const reg = path.join(dir, 'r.json');
+  const logPath = path.join(dir, 'log.md');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath, defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  const ids = ['local_a', 'local_b', 'local_c'];
+  fs.writeFileSync(f, ids.map((id) => [id, 'failed', 'false', 'false', 'false', minsAgo(5), '-', APP, `T ${id}`].join('\t')).join('\n') + '\n');
+  const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+  for (const id of ids) fs.writeFileSync(path.join(tails, `${id}.txt`), PUSHED);
+  fs.writeFileSync(path.join(dir, 'cap.json'), JSON.stringify(ROOM(1)));
+  const out = [];
+  const code = W.main(['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString(),
+    '--capacity', path.join(dir, 'cap.json'), '--log'], { log: (m) => out.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
+  assert.equal(code, 0);
+  assert.deepEqual(out.map((r) => r.action).sort(), ['defer', 'defer', 'resume']);
+  const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n');
+  assert.equal(lines.filter((l) => /\| resume \| FAILED \|/.test(l)).length, 1);
+  assert.equal(lines.filter((l) => /\| defer \| BUDGET \|/.test(l)).length, 2);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('contract with the real budget script: the watchdog reads its check output and reserves exactly what it resumes', (t) => {
+  const py = spawnSync('python3', ['--version'], { encoding: 'utf8' });
+  if (py.status !== 0 || process.platform === 'win32') return t.skip('needs python3 and POSIX file locks');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-contract-'));
+  const env = { SESSION_BUDGET_STATE: path.join(dir, 'budget'), SESSION_BUDGET_FAKE_FOOTPRINT_GB: '31', SESSION_BUDGET_GB: '32', SESSION_BUDGET_COST_GB: '0.5' };
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    const reg = path.join(dir, 'r.json');
+    fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath: path.join(dir, 'log.md'), defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
+    const f = path.join(dir, 's.tsv');
+    const ids = ['local_a', 'local_b', 'local_c', 'local_d', 'local_e'];
+    fs.writeFileSync(f, ids.map((id) => [id, 'failed', 'false', 'false', 'false', minsAgo(5), '-', APP, `T ${id}`].join('\t')).join('\n') + '\n');
+    const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+    for (const id of ids) fs.writeFileSync(path.join(tails, `${id}.txt`), PUSHED);
+    // No --budget flag anywhere: resume mode must ask the budget by itself, because the installed prompts predate the flag.
+    const base = ['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()];
+    const pass = (extra = []) => { const o = []; W.main([...base, ...extra], { log: (m) => o.push(JSON.parse(m)), err: () => {}, stdin: () => '' }); return o; };
+    const peek = () => JSON.parse(spawnSync('python3', [BUDGET, 'check', '--json'], { encoding: 'utf8' }).stdout);
+    const first = pass();
+    assert.equal(by(first, 'resume').length, 2, '31 of 32 GB used, 0.5 GB per start: room for 2');
+    assert.equal(by(first, 'defer').length, 3);
+    assert.equal(peek().reserved_gb, 0, 'a pass without --log only reads');
+    assert.equal(by(pass(['--log']), 'resume').length, 2);
+    assert.equal(peek().reserved_gb, 1, 'the final pass reserved 2 x 0.5 GB');
+    assert.equal(by(pass(['--log']), 'resume').length, 0, 'a second run sees the reservation and resumes nothing more');
+    assert.equal(by(pass(['--no-budget']), 'resume').length, 5, '--no-budget opts out of the memory check');
+    const regReport = path.join(dir, 'rr.json');
+    fs.writeFileSync(regReport, JSON.stringify({ mode: 'report', statePath: path.join(dir, 'state.json'), logPath: path.join(dir, 'log.md'), defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
+    const o = [];
+    W.main(['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', regReport, '--now', NOW.toISOString()],
+      { log: (m) => o.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
+    assert.equal(by(o, 'resume').length, 5, 'report mode sends nothing, so it does not ask for room unless told to');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('the owner always keeps headroom: with the built-in 4 slots held back, room for 6 resumes 2 and room for 4 resumes none', () => {
+  const { sessions, tails } = stopped(3);
+  const noPacing = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 }, sessions: {} };
+  assert.equal(by(run({ sessions, tails, capacity: ROOM(6), registry: noPacing }), 'resume').length, 2);
+  const none = run({ sessions, tails, capacity: ROOM(4), registry: noPacing });
+  assert.equal(by(none, 'resume').length, 0);
+  assert.match(by(none, 'defer')[0].reason, /4 of them kept free for the owner/);
+});
+
+test('a swapping Mac reads as no room, and the reason says so', () => {
+  const { sessions, tails } = stopped(2);
+  const rows = run({ sessions, tails, capacity: ROOM(0, { swapping: true }) });
+  assert.equal(by(rows, 'defer').length, 4);
+  assert.ok(by(rows, 'defer').every((r) => /the Mac is swapping/.test(r.reason)));
+});
+
+test('transcript reads rotate: threads read recently go to the back, so held threads cannot starve the rest', () => {
+  const sessions = Array.from({ length: 30 }, (_, i) => sess({ state: 'failed', live: false, lastActivityAt: minsAgo(5 + i) }));
+  const top12 = sessions.slice(-12); // longest stopped = highest priority
+  const picked = (state) => new Set(by(run({ sessions, capacity: ROOM(40), state }), 'inspect').map((r) => r.sessionId));
+  const first = picked({});
+  assert.ok(top12.every((s) => first.has(s.sessionId)), 'control: with no history the top 12 by priority are the ones read');
+  const history = Object.fromEntries(top12.map((s) => [s.sessionId, { inspectedAt: minsAgo(10) }]));
+  const second = picked(history);
+  assert.equal(second.size, 12);
+  assert.ok(top12.every((s) => !second.has(s.sessionId)), 'the ones read last run wait their turn');
+});
+
+test('the final pass records which transcripts it read, and only those', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-rot-'));
+  const statePath = path.join(dir, 'state.json');
+  const reg = path.join(dir, 'r.json');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'report', statePath, logPath: path.join(dir, 'log.md'), sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  fs.writeFileSync(f, ['local_a', 'local_b'].map((id) => [id, 'failed', 'false', 'false', 'false', minsAgo(5), '-', APP, `T ${id}`].join('\t')).join('\n') + '\n');
+  const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+  fs.writeFileSync(path.join(tails, 'local_a.txt'), PUSHED);
+  const args = ['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()];
+  const io = { log: () => {}, err: () => {}, stdin: () => '' };
+  W.main(args, io);
+  assert.equal(fs.existsSync(statePath), false, 'a pass without --log writes nothing');
+  W.main([...args, '--log'], io);
+  const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  assert.equal(st.local_a.inspectedAt, NOW.toISOString());
+  assert.equal(st.local_b, undefined);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the shipped registry states the pacing defaults the doc quotes', () => {
+  const cfg = W.loadRegistry();
+  for (const k of ['maxResumesPerRun', 'maxInspectPerRun', 'maxResumesUnmeasured', 'ownerHeadroomSlots']) assert.equal(cfg.defaults[k], W.DEFAULTS[k], k);
 });

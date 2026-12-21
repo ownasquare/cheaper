@@ -34,7 +34,7 @@ tokens and answered questions meant for the owner.
 
 | Code | Action | Meaning |
 | --- | --- | --- |
-| WATCHER, ARCHIVED, NOT_LIVE | skip | a watchdog run, archived, or no running process (relaunch is manual) |
+| WATCHER, ARCHIVED | skip | a watchdog run, or archived. (NOT_LIVE, "no running process", was a skip until 2026-12-21 and is gone) |
 | POLICY_NEVER, POLICY_DONE | skip | registry says so, with its reason |
 | WORKING | leave | mid-turn |
 | NEEDS_INPUT | hold | waiting on the owner; never answered for them |
@@ -46,6 +46,7 @@ tokens and answered questions meant for the owner.
 | CAP | hold | resumed `maxResumesPerDay` (3) times in 24 h; 1 if its PR merged or it said nothing was left |
 | GAP | leave | resumed less than `minGapMinutes` (60) ago |
 | IDLE, FAILED, LIMIT_RESET | resume | the only action that sends a message |
+| BUDGET, RUN_CAP, INSPECT_CAP | defer | wanted, but the memory ceiling or a per-run cap holds it back this run; a later run picks it up |
 
 Bias: when unsure, hold. A failed thread is resumed even if its text ends in a question.
 
@@ -109,10 +110,30 @@ step 7 calls `archive_session` for those rows only; archive rows are not logged.
 Tests: 36 pass (7 new); 5 deliberate breaks each turn a named test red. Not observed live yet: the first
 scheduled run on the new prompt.
 
+## Pacing and the memory budget (2026-12-21)
+
+On 2026-12-20 the Claude app's process tree reached 56 GB on a 36 GB Mac and 101 of 161 sessions failed.
+Restarting them all at once would rebuild that, so resumes are paced (details and evidence in
+`docs/session-budget/2026-12-21-session-memory-budget.md`):
+
+- In resume mode `classify` always asks `.claude/hooks/session_budget.py check` how many sessions fit under the
+  32 GB ceiling (an installed prompt that predates `--budget` cannot resume blind; `--no-budget` opts out).
+- It resumes at most that many, minus `ownerHeadroomSlots` (4) kept free for the owner's own starts, and at most
+  `maxResumesPerRun` (10) per run. If the budget cannot be read the cap is `maxResumesUnmeasured` (2).
+- Failed threads go first, then the longest idle. The rest are `defer` and are logged.
+- Transcript reads are capped at `maxInspectPerRun` (24) and rotate: a thread read last run goes to the back, so
+  threads that are held (limit, owner question, cap) cannot occupy every read slot. The final pass records
+  `inspectedAt` in the state file.
+- The final pass reserves what it resumed, so the start gate and the next run see it.
+
 ## Limits, said plainly
 
 - Scheduled tasks run only while the Claude desktop app is open and the Mac is awake.
-- A session whose process is gone (`live: false`) cannot be messaged; the watcher reports it.
+- A session whose process is gone (`live: false`) is messaged like any other, and the app restarts it: its
+  log shows `sendMessage on uninitialized session ... restarting via startSession` 31 times on 2026-12-20.
+  The first live resume of a failed thread through the `send_message` tool is the proof of record and has
+  not run yet. This file used to say such a session "cannot be messaged", which made the watchdog skip all
+  101 threads that failed that night.
 - Tail reading is regex-based and biased to hold; a thread that asks the owner a question in the middle
   of its last message is not caught.
 - Every resume costs the target thread a turn. The caps bound that, they do not remove it.
