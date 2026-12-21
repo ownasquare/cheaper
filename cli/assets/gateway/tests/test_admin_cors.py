@@ -56,7 +56,8 @@ def test_only_plain_exact_origins_are_accepted():
 
 
 def test_a_listed_origin_gets_a_preflight_answer_with_no_credentials():
-    inner, status, h = call(mw(), "OPTIONS", headers=[("origin", "https://cheaper.app"),
+    # PUT is preflighted on an item route, the only route that serves PUT (security review 2026-12-21).
+    inner, status, h = call(mw(), "OPTIONS", path="/api/v1/features/lstrip_collapse", headers=[("origin", "https://cheaper.app"),
                                                       ("access-control-request-method", "PUT"),
                                                       ("access-control-request-private-network", "true")])
     assert inner is False and status == 204
@@ -83,5 +84,8 @@ def test_other_routes_are_never_touched_even_for_a_listed_origin():
     for path in ("/metrics", "/api/v1/layers", "/api/v1/featuresX", "/dashboard"):
         inner, status, h = call(mw(), "GET", path=path, headers=[("origin", "https://cheaper.app")])
         assert inner is True and "access-control-allow-origin" not in h, path
-    inner, status, h = call(mw(), "GET", path="/api/v1/features/lstrip_collapse", headers=[("origin", "https://cheaper.app")])
+    # An item route is CORS-readable only for the PUT it serves; a GET there falls to the upstream proxy (security review).
+    inner, status, h = call(mw(), "PUT", path="/api/v1/features/lstrip_collapse", headers=[("origin", "https://cheaper.app")])
     assert h["access-control-allow-origin"] == "https://cheaper.app"
+    inner, status, h = call(mw(), "GET", path="/api/v1/features/lstrip_collapse", headers=[("origin", "https://cheaper.app")])
+    assert "access-control-allow-origin" not in h
