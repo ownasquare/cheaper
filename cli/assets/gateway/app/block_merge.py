@@ -27,8 +27,10 @@ or thinking requested. Models with preserved thinking fail a prefix check when a
 block was produced, and a gateway rewrite that is not applied identically on every later request (a restart, a rules
 change, the kill switch) is exactly that change.
 
-NUMBERS ARE ESTIMATES (there is no tokenizer in the tree). Saved text is credited at 4.5 chars/token (HIGH, so fewer
-tokens are credited), the label is charged at 3.0 chars/token (LOW, so more are charged), per later block. The prefix is
+NUMBERS ARE ESTIMATES (there is no tokenizer in the tree). Saved text is credited at 4.5 chars/token (HIGH for prose and
+code, so fewer tokens are credited; NOT high for a long run of one character such as a rule or padding, which can tokenise
+to far fewer tokens, so such text can be over-credited), the label is charged at 3.0 chars/token (LOW, so more are charged),
+per later block. The prefix is
 cut at the last line break, a run must net >= 40 tokens after labels (spec 5.3), a net loss is never reported as saving.
 `layer_kit.est_tokens` (3.5, deliberately high) is NOT used for savings.
 
@@ -41,6 +43,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import threading
 from collections import OrderedDict
@@ -56,6 +59,8 @@ LABEL_CPT = 3.0                     # chars per token charged for the label (LOW
 MIN_NET_TOKENS = 40                 # spec 5.3: skip a merge that saves under 40 tokens
 MAX_COMPARE_CHARS = 64_000          # only this much of a block is compared: bounds latency, can only under-count
 MEMO_CAP = 2048
+MEMO_MAX_RUNS = 64                  # a sequence with more runs than this is recomputed, never kept (bounds an entry)
+_SALT = os.urandom(16)
 
 ZONES = ("user_text", "assistant_text", "system", "tool_result_inner", "tool_result_pair")
 CLAIMABLE = ("user_text",)
@@ -113,23 +118,28 @@ def _form_runs(texts: list) -> tuple:
     runs is [(start, blocks, prefix_chars)]. Greedy and causal: a run grows while its net does not fall."""
     runs: list = []
     pairs = identical = below = noline = 0
+    counted = -1                                         # the last adjacent pair already counted: each pair counts once
     i, total = 0, len(texts)
     while i < total - 1:
         a, b = texts[i], texts[i + 1]
         c = _cpl(a, b)
-        pairs += 1
-        if c == len(a) == len(b):
-            identical += 1
         p = _cut_lines(a, c)
-        if p == 0 and c >= MIN_PAIR_CHARS:
-            noline += 1                                  # a long shared opening inside one line: not this form
+        if i > counted:
+            pairs += 1
+            counted = i
+            if c == len(a) == len(b) and c < MAX_COMPARE_CHARS:      # a truncated pair is not known to be identical
+                identical += 1
+            if c - p >= MIN_PAIR_CHARS:
+                noline += 1                              # shared characters after the last shared line break are unusable
         if p < MIN_PAIR_CHARS:
             i += 1
             continue
         n, net = 2, _net(2, p)
         while i + n < total:
             p2 = _cut_lines(a, _cpl(a[:p], texts[i + n]))
-            pairs += 1
+            if i + n - 1 > counted:                      # block i+n shares with the first block, so pair (i+n-1, i+n) was seen
+                pairs += 1
+                counted = i + n - 1
             if p2 < MIN_PAIR_CHARS or _net(n + 1, p2) < net:
                 break
             n, p, net = n + 1, p2, _net(n + 1, p2)
@@ -152,7 +162,7 @@ class _Memo:
         self.hits = 0
 
     def runs(self, texts: list) -> tuple:
-        h = hashlib.blake2b(digest_size=12)
+        h = hashlib.blake2b(digest_size=12, key=_SALT)    # keyed with a per-process random value: a key is no dictionary hash
         for t in texts:
             h.update(len(t).to_bytes(8, "big"))
             h.update(t.encode("utf-8", "surrogatepass"))
@@ -164,10 +174,11 @@ class _Memo:
                 self.hits += 1
                 return hit
         res = _form_runs(texts)
-        with self._lock:
-            self._d[key] = res
-            while len(self._d) > self.cap:
-                self._d.popitem(last=False)
+        if len(res[0]) <= MEMO_MAX_RUNS:                  # the cap counts entries, so one entry must stay small
+            with self._lock:
+                self._d[key] = res
+                while len(self._d) > self.cap:
+                    self._d.popitem(last=False)
         return res
 
     def __len__(self) -> int:
@@ -234,7 +245,7 @@ class Run:
 
 @dataclass
 class ZoneStat:
-    pairs: int = 0              # adjacent pairs actually compared: a test that expects 0 runs must also expect > 0 here
+    pairs: int = 0              # adjacent pairs examined, each once: a test that expects 0 runs must also expect > 0 here
     identical: int = 0
     below_floor: int = 0
     no_line_boundary: int = 0

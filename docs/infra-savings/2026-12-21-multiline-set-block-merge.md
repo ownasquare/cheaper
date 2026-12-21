@@ -116,8 +116,9 @@ unverified.** Two candidate forms, for a run of blocks B1..Bn whose texts open w
 Any lossless form carries a model-readable label, so the label is a prompt change in either form, in the same family
 as `substring_hoist`'s legend and pointers. The difference is that E points at text that is visible a few lines above,
 with no vocabulary to learn. **Round trip proves the form loses nothing; it does not prove a model reads it right.**
-The cut is at a whole line, so the label can name a line count and the remainder starts at a line start. A shared opening
-inside one line is out of scope (counted as `no_line_boundary`). The test design is section 9.
+The cut is at a whole line, so the label can name a line count and the remainder starts at a line start. Shared
+characters after the last shared line break (a long shared single line) are out of scope and are counted as
+`no_line_boundary` whether or not whole lines before them formed a run. The test design is section 9.
 
 **(f) The 40-token floor, derived, not chosen.** Spec 5.3: skip a merge that saves under 40 tokens. The library nets the
 labels first (24 tokens per later block), so the smallest qualifying run of two blocks credits 64 tokens, which is a
@@ -125,9 +126,11 @@ labels first (24 tokens per later block), so the smallest qualifying run of two 
 Pinned both sides: a 288-character opening merges, a 287-character one does not
 (`test_the_forty_token_floor_is_inclusive_and_net_of_the_label`).
 
-**(g) Counting.** There is no tokenizer in the tree. Saved text is credited at 4.5 chars/token (a high ratio, so fewer
-tokens are credited), the label is charged at 3.0 (a low ratio, so more are charged); `layer_kit.est_tokens` (3.5, built
-to over-count for size gates) is not used for savings. Every figure carries `est_basis` `est_cpt4.5_label3.0_fixed`.
+**(g) Counting.** There is no tokenizer in the tree. Saved text is credited at 4.5 chars/token (a high ratio for prose and
+code, so fewer tokens are credited; **not** high for a long run of one character such as a rule or padding, which can
+tokenise to far fewer tokens, so such text can be over-credited and the threshold fixtures that use `"a" * 287` are
+arithmetic devices, not claims about a tokenizer), the label is charged at 3.0 (a low ratio, so more are charged);
+`layer_kit.est_tokens` (3.5, built to over-count for size gates) is not used for savings. Every figure carries `est_basis` `est_cpt4.5_label3.0_fixed`.
 When wired, the avoided tokens would be valued at the cache-read rate: the run sits in history that is read from cache
 on every later turn. **Dollars are not computed here** (no price is read; survey section 2 says dollars come from the
 catalog, and the shadow writes no ledger row).
@@ -141,15 +144,16 @@ Reproduce: `python3 scripts/block_merge_ceiling.py fixtures .` and `... census .
 | SYNTHETIC: 2 blocks, 12 shared lines | 2 | 1 | 1 | 133 | 408 |
 | SYNTHETIC: 5 blocks, 12 shared lines | 5 | 4 | 1 | 532 | 1,023 |
 | SYNTHETIC: 4 reminder wrappers (18-char shared tag) | 4 | 3 | 0 | 0 | 318 |
-| REPO: `git log --stat`, one block per commit | 12 | 11 | 0 | 0 | 810 |
-| REPO: `git grep -n`, one block per file | 11 | 10 | 0 | 0 | 444 |
+| REPO: `git log --stat`, one block per commit (this branch's HEAD) | 12 | 11 | 0 | 0 | 909 |
+| REPO: `git grep -n layer_kit`, one block per file (this branch's HEAD) | 13 | 12 | 0 | 0 | 652 |
 | REPO: heads of 12 adjacent `docs/infra-savings` docs | 12 | 11 | 0 | 0 | 10,286 |
 
-**Census of sibling files** at `origin/dev` `05285b2` (427 tracked files): 33 directories hold two or more text files;
-**350 adjacent pairs were compared and 0 runs reached the floor** (0 of 309,205 estimated tokens in the first 3,000
+**Census of sibling files** at `origin/dev` `597b975` (445 tracked files): 33 directories hold two or more text files;
+**368 adjacent pairs were examined and 0 runs reached the floor** (0 of 324,598 estimated tokens in the first 3,000
 characters of each file). The control for that zero: a planted three-file directory with a 12-line header gives 2 pairs
 and 1 run in `test_the_census_script_finds_a_planted_run...`, so the instrument can find one. This is sibling files, not
-request blocks.
+request blocks. (An earlier run at `05285b2` gave 350 pairs and 0 runs under a counter that counted a rescanned pair twice;
+the independent review caught it, section 10, and `pairs` now counts each adjacent pair once.)
 
 **Reading.** The layer finds a run only where the text was built to share lines. Real command output and real docs share
 openings of a few characters (`commit `, a path directory, a title), well under the 113-character pre-filter. That is the
@@ -168,10 +172,13 @@ of the removed tokens per later turn. For a 100,000-token tail and a 133-token r
 So the only economical place is from a session's first request, which needs either state (an activation index like
 `substring_hoist`'s) or an owner who accepts a miss.
 
-**Latency (observed, this Mac, `layer_kit.timed`, 40 runs each).** `plan_body` on a 1.17 MB body of 34 messages (two 30 KB
-tool results and a text pair in each user turn): cold p95 **1.2 ms**, warm p95 1.1 ms; a 2.1 MB body of nothing but
-adjacent tool results: cold p95 **2.0 ms**. Budget: 200 ms. The test asserts the budget on the 1 MB body with the memo
-cleared before every run.
+**Latency (observed, this Mac, `layer_kit.timed`, 40 runs each).** `plan_body` on a 1.29 MB body of 36 messages (two 30 KB
+tool results and a text pair in each user turn, plus one message of two tool results that share 60 KB, the slowest shape
+for the prefix bisection): cold p95 **1.5 ms**; a 2.1 MB body of nothing but adjacent tool results: cold p95 **2.0 ms**
+(earlier run). Budget: 200 ms. The test asserts the budget on that body with the memo cleared before every run, and that
+the plan found real work (at least 10 runs and 10 result pairs), so a fast empty plan cannot pass. **Relayed from the
+independent review, not re-run here:** 400 blocks of about 63.5K characters sharing a 62K prefix took 24 ms cold, and
+a 90 MB body took 147 ms; the API's own request limit is far below that.
 
 ## 6. What was built, and what it never does
 
@@ -185,7 +192,9 @@ cleared before every run.
   `est_basis`, and never for a blocked one (the would-be figure is in `detail.would_net_tokens`).
 * **The event holds counts, sizes and names only**: per zone `pairs` compared, `runs`, `net`, `identical`,
   `below_floor`, `no_line_boundary`; `blocked_by`; `exposure_tokens`. No prefix text, no hash of text, no id.
-  The memo (at most 2,048 entries) maps a digest of a block sequence to a tuple of integers, in process memory only.
+  The memo (at most 2,048 entries, and never a sequence with more than 64 runs, so an entry stays small) maps a digest of
+  a block sequence to a tuple of integers, in process memory only. The digest is keyed with a per-process random value, so
+  it is not a dictionary hash of the text.
 * **Zones.** Claimable: `user_text`. Counted and never claimed: `assistant_text`, `system`, `tool_result_inner`,
   `tool_result_pair`. Cross-message pairs have no wire form (adjacent messages alternate roles, and the API folds
   same-role neighbours itself), so they are not looked at.
@@ -204,9 +213,23 @@ The whole tree is read-only toward the request: nothing under `app/` imports `bl
   equality, the round trip over 200 seeded random runs (with a count of runs actually checked, so the loop cannot pass
   over nothing), the exact byte saving, "shadow and on return the same object and an equal deep copy", the three kill
   switches, malformed bodies, an injected fault, and the 200 ms budget on a 1 MB body.
-* **Mutation check:** `scripts/block_merge_mutation_check.py` applies 15 one-line mutants to a copy and requires a
+* **Mutation check:** `scripts/block_merge_mutation_check.py` applies 23 one-line mutants to a copy and requires a
   named test to go red for each; the result is in section 10. **They cannot show** that a model reads the label, that any
   real request has the unit, or that the estimate matches a tokenizer.
+* **Independent review.** A fresh-context subagent read the library and tests without my conclusions and ran one-off
+  snippets (it did not run pytest). Nothing found in body identity, run formation (20,000 random `_cpl` cases against a
+  naive loop; run invariants over 1,757 runs), raising or hanging, leaks (a canary string appeared nowhere) or cold-versus-warm
+  differences (1,500 bodies). **What it found, and what I did:** (1) the memo was bounded by entries, not bytes: an entry
+  with 10,000 runs held about 1.4 MB, so a sequence with more than 64 runs is now never kept; (2) three tests, among them
+  the prefix-stability one, passed against a planner that finds nothing: each now asserts it ran over real runs, and the
+  1 MB latency body is now adversarial (two results sharing 60 KB) and asserts it planned real work; (3) `pairs` counted a
+  rescanned pair twice and extension comparisons as pairs: it now counts each adjacent pair once, and an earlier census
+  figure was recomputed; (4) `identical` counted blocks cut for comparison: no longer; (5) `no_line_boundary` missed a long
+  shared line behind a short first line: it now counts shared characters after the last shared line break; (6) the 4.5
+  chars/token direction is wrong for runs of one character: stated in (g), not fixable without a tokenizer; (7) the memo
+  digest is now keyed with a per-process random value; (8) the one-line label form was never round-tripped: now it is.
+  It also confirmed that two defects I had already fixed (the vacuous lookalike test, the fixture standing in for
+  registration) were real at its first read.
 
 ## 8. Owner decisions this needs (none is taken here)
 
