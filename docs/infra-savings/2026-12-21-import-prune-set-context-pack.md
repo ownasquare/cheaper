@@ -171,7 +171,10 @@ control. Nothing of that exists, and the learning store is off by default.
 
 - `segment(body)`: the exchanges, or a `blocked` reason.
 - `score_exchanges(...)`: protection reasons, inputs and score per exchange.
+- `select(scored, threshold=, must_remove_tokens=)`: candidates, lowest score first (larger first on a tie). `threshold` takes
+  every candidate under it; `must_remove_tokens` takes candidates until that many tokens would go and reports the shortfall.
 - `reference_hits(keys, later_tokens)`: the shared primitive.
+- `cache_state(body, gap_seconds)`: `none`, `unknown`, `warm` or `cold`, with a 1-hour `cache_control` lifetime honoured.
 - `net_effect(...)`: the net accounting (5.2).
 - `shadow_plan(body, *, mode, rates, gap_seconds, ...)`: returns a `Plan`, or `None` when `mode` is `off`. Never raises, never
   returns or modifies a body.
@@ -224,7 +227,69 @@ and starts the count over, so an `on` mode would need a memo that only ever adds
 
 ## 7. Tests, mutations and latency
 
-Filled in with the code commit.
+**Files.** `cli/assets/gateway/app/context_pack.py` (689 lines) and `cli/assets/gateway/tests/test_context_pack.py` (44
+test functions, 65 cases once parametrized). Nothing else is edited: no `layer_kit.py`, `features.py`, `app.py`, `router.py`,
+`fingerprints_*`, effort code, `tagline.js` or `dashboard.html`.
+
+**Blast radius, derived by grep and not recalled.** The module is imported by nothing (a test pins that). It imports `layer_kit`
+and `cache_prefix`, which it does not change. So the selected set is its own file plus the two modules it reads, as a sanity
+check: `test_context_pack.py`, `test_layer_kit.py`, `test_cache_prefix.py`. Not run: the rest of the gateway suite, the CLI
+tests, any browser check; none of them can reach this file.
+
+**What the tests pin** (every protection has a negative control: the same array without the trait IS selected):
+the pairing and fail-closed rule (6 malformed shapes, plus one bad pair among good ones); the spec's own test (a high-priority
+block is kept and a low-priority one is dropped when space is tight, by threshold and by `must_remove_tokens`); each score input
+(a later user mention, the latest human turn before the exchange, a later `Edit`, the model's immediate comment not counting, a
+common key not counting, filler scoring low, recency halving); each protection (error by flag and by text, open item, keep tool,
+client breakpoint, non-text, too small, recent, thinking prefix with both thinking block types); that a preview keeps every pair,
+role, untouched message (the same object), the thinking block and the text riding with a parallel result, and does not mutate
+its input; that text, system and tools are never candidates; the net arithmetic for each cache state, the break-even counts
+(22, 47, 97), unknown priced as warm, unknown rates staying unknown; the cache state from the gap and from a 1-hour lifetime; the
+plan tying its own `net` to its own fields; the off switch reading nothing; `on` equal to `shadow`; a fault swallowed into a
+blocked plan; the size bounds; that no gateway file imports the module; that the event claims no saving and holds no text from
+the request; and the 200 ms budget.
+
+**Proof of record.** `heavy-run.py --local` pytest on those three files, summary line read unpiped. **Status at this writing:
+not yet run to completion.** The local line held about 40 runs behind a Mac at memory pressure 2 with 16 GB of swap (the
+heavy-run start limit is pressure 1 and swap under 8 GB), and the remote host (`fmp-2022-1`, Python 3.9.6) has no pytest
+(observed). The result is recorded in the board row and the PR, not here.
+
+**Hand loop (a debug aid, not the proof of record).** A 30-line script in the scratchpad calls each test function directly
+(parametrize and `monkeypatch` handled) and reports pass or fail. Observed: **65 passed, 0 failed** on the committed module.
+
+**Mutation checks (same hand loop, on a scratch copy of the gateway; the repo files were never edited).** 22 mutations, each of
+the form "break the line the assertion reads"; the control with no mutation is clean (65 passed, 0 failed); **none survived**.
+Mutations and the first test each turned red:
+
+| Mutation | A test that went red |
+|---|---|
+| thinking-prefix protection removed | `test_nothing_before_the_last_thinking_block_is_touched_and_what_follows_is_eligible` |
+| `reference_hits` always 0 | six, among them `test_a_later_user_mention_keeps_an_old_block_that_an_unmentioned_twin_loses` |
+| warm rewrite penalty removed | `test_net_effect_warm_pays_the_rewrite_and_breaks_even_after_the_documented_number_of_later_calls` |
+| error, open-item, client-breakpoint, keep-tool, non-text, too-small, recent protections removed (7 runs) | `test_each_protection_holds_and_its_absence_lets_the_block_go` (the parametrized case of that reason), or `test_the_most_recent_exchanges_are_never_candidates` |
+| unmatched-pair check disabled | `test_an_unmatched_pair_blocks_the_whole_request_and_nothing_is_selected` |
+| preview mutates the caller's list | `test_a_preview_keeps_every_pair_role_and_untouched_message_and_only_replaces_selected_content` |
+| `none` cache state never returned; 1-hour lifetime ignored | `test_cache_state_none_unknown_warm_cold_and_the_one_hour_lifetime` |
+| tail estimator no longer high | `test_the_estimator_undercounts_the_saving_and_overcounts_the_tail` |
+| latest human turn no longer seeds references | `test_the_latest_human_turn_counts_even_when_it_comes_before_the_exchange` |
+| unknown priced as a free drop | `test_net_effect_unknown_is_priced_as_warm_and_labelled_unknown` |
+| event claims an avoided-tokens figure | `test_the_event_is_a_shadow_row_that_claims_no_saving_and_holds_no_text` |
+| mode gate lets any mode through | `test_anything_but_shadow_or_on_does_nothing_and_reads_nothing` |
+| common-key filter removed | `test_a_key_in_most_exchanges_is_not_a_reference_to_any_of_them` |
+| break-even counts the change call too | `test_a_cheaper_read_makes_the_drop_slower_to_pay` |
+| the model's immediate comment counted | `test_the_models_immediate_comment_on_a_result_is_not_a_reference` |
+
+**Latency (`layer_kit.timed`, observed on a Mac under heavy load, load average 18 to 40, so a quiet machine should be
+faster: inferred).** A profile first found 0.15 s of a 0.27 s run in the error and open-item regexes, and `_specific` called
+62,232 times; a substring precheck and one precompiled search fixed both. Wall time per `shadow_plan`, ten runs each:
+**400 exchanges, 2.4 million characters: 65 to 70 ms** (was 212 to 247 ms); **150 exchanges, 0.9 million characters: 24 to
+25 ms** (was 78 to 85 ms). The 400-exchange array is about 600,000 tokens, so past any window: a stress case, not a typical
+request. The test asserts the p95 of twelve runs of it is under 200 ms (`layer_kit.LATENCY_BUDGET_MS`). The fixture is random
+lowercase words, which gives many candidate tokens; real code may behave differently (unverified).
+
+**What shadow cannot measure.** Whether a drop would have been *wrong*. That needs the call to be repeated after a real drop
+(section 4.4), which needs an `on` arm and a holdout. The shadow numbers say how much mass the scorer would move and what it
+would net; they say nothing about quality.
 
 ## 8. Not verified, and decisions for the owner
 
@@ -248,5 +313,8 @@ plan = context_pack.shadow_plan(body, mode=mode, rates=rates, gap_seconds=gap, s
 ```
 
 and `context_pack.plan_event(plan, session)` to the existing sink. `rates` is `pricing.rates_for(pricing.resolve_model(model),
-input_tokens)`; `gap` is the age of the session's last `PrefixTracker` state (`cache_prefix.py:276-310`). The decide-path owner
-decides whether this goes in (board rule 1).
+input_tokens)` (a test pins that its output has the three keys `net_effect` reads); `gap` is the age of the session's last
+`PrefixTracker` state (`cache_prefix.py:276-310`). Because it only observes, it can run after the upstream call has started
+(for example inside the `on_complete` closure that `apply_more` already returns), so its 25 to 70 ms never sits on the
+critical path; that is a suggestion for the seam's owner, not something tested. The decide-path owner decides whether this
+goes in (board rule 1), and `test_nothing_in_the_gateway_calls_the_module_yet` must then be updated.
