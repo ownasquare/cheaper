@@ -752,7 +752,8 @@ class Metrics:
         Dollars are valued HERE, on the served model's own rate at the row's own local day
         (the same price-date frame `decisions` uses). `token_class` names the rate the avoided
         tokens are valued at: 'cache_read' for trimming, because the tokens the provider
-        cleared would otherwise have been read from the prompt cache. A model outside the
+        cleared would otherwise have been read from the prompt cache; 'out_tok' for tokens the
+        model would have written (output rate); anything else is the fresh input rate. A model outside the
         catalog stores `dollars_avoided` as NULL -- unknown is stored as unknown, never as 0 --
         and `layer_summary` counts those events separately.
 
@@ -784,7 +785,16 @@ class Metrics:
         if _PRICING and model and avoided > 0:
             day = _pday(row_ts, row_tzo)
             if day:
-                kw = {"cache_read": avoided} if token_class == "cache_read" else {"in_tok": avoided}
+                # `out_tok`: tokens the model would have WRITTEN (a layer that shortens the answer).
+                # They are billed at the output rate, several times the input rate, so valuing them
+                # at the input rate understates the saving 5x on the current catalog. Any other
+                # class keeps its old meaning: `cache_read`, else the fresh input rate.
+                if token_class == "cache_read":
+                    kw = {"cache_read": avoided}
+                elif token_class == "out_tok":
+                    kw = {"out_tok": avoided}
+                else:
+                    kw = {"in_tok": avoided}
                 dollars = cost_of_model(str(model), at=day, **kw)
         detail_json = None
         if detail is not None:
