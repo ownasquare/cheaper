@@ -212,3 +212,23 @@ ceiling near zero, like `const_fold`; a boundary doc that says so is a valid res
 - Open a PR to `dev`. Do not merge your own PR; the owner decides. Remove your worktree once it is contained in
   `origin/dev`. End the last message with `LANE DONE` only when the PR is open (or the boundary doc is on `origin/dev`),
   CI is read back, the board row is updated and nothing is left unreported; otherwise `LANE OPEN: <what is left>`.
+
+## 7. Working rules for the six sub-threads
+
+- **The board gate.** Every tool call is blocked until you Read `docs/alignment/2026-12-20-thread-alignment-board.md` (the
+  main checkout's copy is enough) at the board's current `origin/dev` commit, and that commit changes every few minutes.
+  Put a narrow Read (`limit` 3) in the SAME message as each other call, and keep a call's payload short: a long one is
+  generated after the Read has run, and can still lose the race. A blocked call runs nothing; resend the same content.
+- **Pushing.** Merge `origin/dev` into your branch, then `git push origin HEAD:dev` for docs. Judge it by the exit code
+  and by `git merge-base --is-ancestor HEAD origin/dev` after a `git fetch`: a rejected push prints the same
+  `HEAD -> dev` text as a success. Code goes to a PR against `dev`; never merge your own PR.
+- **Worktree.** Your session worktree may be a full checkout cut from an older base: `git fetch`, then fast-forward it
+  to `origin/dev`, and narrow it with `git sparse-checkout set --cone <dirs>` (the lean-worktrees skill). Never edit the
+  main checkout. Remove your worktree once its commits are contained in `origin/dev`.
+- **Hands off.** `router.py`, `decide`, `fingerprints_*`, `app.py` handlers, `metrics.py`, `tagline.js`, `dashboard.html`.
+  An `app.py` seam is a `git apply` patch plus a cover note. Do not message other sessions; record what you found in your
+  doc and your board row.
+- **Your files.** `cli/assets/gateway/app/<layer>.py`, `cli/assets/gateway/tests/test_<layer>.py`,
+  `docs/infra-savings/2026-12-21-array-trunc-set-<layer>.md`, and your own board row (that file alone, explicit path).
+  Commit each finished file at once with explicit paths. Pytest through heavy-run with `--local --reason`, explicit
+  paths, summary line read unpiped. A boundary doc with evidence is a valid result when nothing is left to build.
