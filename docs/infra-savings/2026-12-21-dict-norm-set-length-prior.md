@@ -8,7 +8,7 @@ something observed; **unverified** means I did not check it.
 ## 0. Verdict
 
 **No layer is built. No module, no `LAYERS` name, no `features.py` row, no seam patch.** What ships is this doc and one
-read-only measurement script with its tests (`scripts/length_prior_measure.py`). Five reasons, each sourced below:
+read-only measurement script with its tests (`scripts/length_prior_measure.py`), **neither of which has run locally yet** (section 5). Five reasons, each sourced below:
 
 1. **The "short system note" cannot be built as written.** Caches are built `tools`, `system`, `messages`, and a change
    at one level "invalidate[s] that level and all subsequent levels" (section 3). The shipped `budget` layer already
@@ -45,7 +45,7 @@ What would turn this into a go is in section 7. Nothing here claims a saving: no
 None of the six dict-norm module names is on `origin/dev`: `git grep -l -i length_prior origin/dev` matched only the
 board and this set's spec and survey (positive control: `output_budget` matched 21 files). No sibling has landed code
 in this family: `budget` is the only shipped layer here; `max_tokens_adapt`, `short_answer`, `stop_extend`, `topp_adapt`
-and `freq_adapt` have worktrees with 0 commits ahead of `origin/dev` and a clean tree when I looked (read-only).
+and `freq_adapt` had worktrees with 0 commits ahead of `origin/dev` and a clean tree when I looked (read-only); `freq_adapt` has since landed a boundary doc, still no code.
 
 | Sibling | What it owns | Where `length_prior` sits |
 |---|---|---|
@@ -103,9 +103,50 @@ count, which includes thinking tokens (the cost page, footnote 26: "its tokens a
 
 So the answer to "does any task class have a median under 120 tokens in the real ledger" is: **it cannot be computed.**
 Task class is derived by `task_class.classify` from the last user turn at request time (`task_class.py:87`) and written
-nowhere. What the store can say is in section 5, labelled for what it is.
+nowhere. What a measurement of the store could add, and why it did not run, is in section 5.
 
-<<MEASURED-SECTION-5-PENDING>>
+## 5. The ceiling, and why the spec's gate points at the wrong end
+
+**The hard ceiling for any layer that shortens answers is the whole output bill.** On the one real population (137,749
+Claude Code calls, 264 sessions, provider-reported usage; step-one report, sections 2 and 3.2) output is **9.82% of total
+spend**, with a mean of 876 tokens per call. Even a note on every call that removed every output token cannot exceed
+that. What a real note saves is that figure times `f`, the share of output it removes, times `a`, the share of output in
+calls it can reach. Arithmetic, not measurement (`f` and `a` are both unmeasured):
+
+| `f` | `a` = 1.0 (every call reachable) | `a` = 0.1 |
+|---|---|---|
+| 5% | 0.49% of spend | 0.05% |
+| 10% | 0.98% | 0.10% |
+| 25% | 2.46% | 0.25% |
+
+**`f` is small where the spec points.** A note removes tokens the model would have written past its target, and the
+target cannot go below `MIN_TARGET = 50` (`output_budget.py:60`). A class whose median is under 120 has a typical answer
+of under 120 tokens, so at the floor target the most a typical call can shed is about 70 tokens, against a mean call of 876.
+The gate selects the calls with the least to remove. The classes that do carry output (`explain` 800, `review` 600,
+`summarize` 400 in `output_budgets.json`) are exactly the ones the gate excludes.
+
+**`a` is bounded by `budget`'s own gates, and nobody has counted it.** `plan_budget` refuses any request with `tools`, any
+last turn that carries a `tool_result`, a critical class and any class outside `hint_classes` (`output_budget.py:137-163`),
+and its docstring says why: "a request with `tools` (every agent call: the turn is a step in a loop and a shortened answer
+can truncate a tool call's reasoning)". The class comes from the last user turn's TEXT (`task_class.py:87`,
+`layer_kit.py:230-241`: `tool_result` blocks contribute nothing), so a tool-result turn classifies as `default` and is
+never hinted. In the measured traffic half the calls are sub-agent calls (50.06%), so the reach is probably small. The
+store keeps no `tools` field, so this is inferred. Only the counters in section 7 can settle it. Also, `apply_more` is
+called once, from `messages()` (`app.py:1084`), so none of this reaches the OpenAI-compatible route.
+
+**What I could not measure.** `scripts/length_prior_measure.py` prints the per-call output distribution, the share of
+output tokens in calls under 120, and a split by main thread or sub-agent, served family and the router's content tier.
+**It has NOT run on the real store.** Heavy-run answered `NOT RUN ... Report this rather than retrying` (exit 75) after
+30 minutes: swap stayed at 8.5 to 16 GB against its 8 GB start limit. The same wrapper held the new tests and a mutation
+check, so those have not run locally either (section 9). To run it later:
+
+```bash
+HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run python3 /Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason lp-measure -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 scripts/length_prior_measure.py --since 2026-08-01
+```
+
+Read its output with three limits in mind. `out` counts thinking tokens, so a short call is often a tool-call turn and not a
+short answer. Calls under 120 bound the SHORT CALLS, not the long calls inside a class whose median is short. And no
+number from it is a class median, because no class is stored (section 4).
 
 ## 6. Dollars: no honest `layer_events` row exists for this layer
 
@@ -117,7 +158,7 @@ page: Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable 5.2 and 5.1; the catalog agrees: `c
 price. The `stop_opt` doc found the same line. `metrics.py` is not this thread's, and a new class is a schema-adjacent
 change on the ledger writer.
 
-Second, there is nothing to record. `budget`'s own doc states the rule: "No per-request saving is claimed, because the
+Second, there is nothing to record. `output_budget.py`'s docstring states the rule: "No per-request saving is claimed, because the
 counterfactual (what the model would have written) does not exist". A tokens-avoided figure for one request would be
 invented. The honest figure is the population difference between the hinted (`on`) and unhinted (`shadow`) groups,
 which `compare_groups` returns only after 30 calls each. So this thread records no `layer_events` row, and the spec's
@@ -144,6 +185,8 @@ which `compare_groups` returns only after 30 calls each. So this thread records 
 
 ## 8. Unverified
 
+- That the new tests pass, and fail where they should. Heavy-run exited 75, so nothing ran locally (section 5); the PR's
+  Linux CI is the first run, and the 11-mutant check is unrun.
 - Whether any task class on real traffic has a median under 120 tokens. No store holds a class (section 4).
 - What share of real requests pass `budget`'s gates (tool-free, no `tool_result` turn, a hinted class). The event store
   keeps no `tools` field. "Every agent call carries `tools`" is the `output_budget.py` docstring's statement, not a
@@ -166,7 +209,8 @@ which `compare_groups` returns only after 30 calls each. So this thread records 
   `CHEAPER_LAYERS_DISABLE=1`, `x-cheaper-layers-off`) already govern the only note there is.
 - Tests: `test_length_prior_measure.py` (known answers computed by hand and from the catalog's own rates, an exclusion
   fixture, the strict `< 120` boundary, an empty store, a read-only check, a privacy check, and a subprocess run with
-  no `PYTHONPATH`). Heavy-run `--local` only; see the board row for the result and the mutation check.
+  no `PYTHONPATH`). **Not run locally:** heavy-run exited 75 (section 5), so the tests, the real-store measurement and the mutation check
+  (11 mutants, driver kept in the shared notes folder) are unrun.
 - Lock-step phases: the selector ran and the ten phases are recorded in the board's Process-deviation row. The
   independent `reviewer`, `reviewer-qa`, `uat-releaser` and `auditor` phases did not run; one advisor read of the
   transcript stood in for review. Each skipped phase is N/A, not done.
