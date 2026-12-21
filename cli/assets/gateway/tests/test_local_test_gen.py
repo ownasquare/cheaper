@@ -12,6 +12,7 @@ import layer_kit as lk  # noqa: E402
 import local_test_gen as g  # noqa: E402
 import pytest  # noqa: E402
 
+REGISTERED = g.LAYER in lk.LAYERS          # captured at import, before the fixture below can patch it
 ON = {"CHEAPER_LAYER_LOCAL_TEST_GEN": "on"}
 SHADOW = {"CHEAPER_LAYER_LOCAL_TEST_GEN": "shadow"}
 EQ = "Write an assert that add(2, 3) equals 5."
@@ -465,7 +466,7 @@ def test_a_huge_conversation_is_refused_without_scanning_it_into_a_pattern():
 
 
 def test_the_name_is_a_registered_layer_with_a_kill_switch():
-    assert g.LAYER in lk.LAYERS
+    assert REGISTERED, "local_test_gen must be in layer_kit.LAYERS (checked before the fixture patches it)"
     assert lk.layer_mode(g.LAYER, env={}) == "off"
     assert lk.layer_mode(g.LAYER, env=ON) == "on" and lk.layer_mode(g.LAYER, env=SHADOW) == "shadow"
 
