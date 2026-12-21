@@ -128,6 +128,7 @@ FEATURES: tuple = (
               "without outcome evidence and none exists (no learning.db). The saving is a list-price "
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
+    Feature(
         id="multi_probe", label="Multi-provider probe", group="Model choice",
         summary="Models what sending one request to two or three providers at once would cost. A pure "
                 "library: it sends and cancels nothing, and its estimate is a net token loss, because "
