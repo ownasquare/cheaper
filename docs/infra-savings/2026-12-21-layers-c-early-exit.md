@@ -216,6 +216,13 @@ the real `Metrics` and reads `dollars_avoided` back as NULL.
   18 failed, 3,936 passed, 2 xfailed, and its 18 failing ids are the **same 18 names** (compared by `comm`). `CI (Windows)`
   passed. The Linux job's Playwright step is `skipped` because the pytest step failed before it, so CI holds no
   browser evidence either way.
+- **CI at the next head (`57a3fd5`, docs and a docstring only):** the gateway pytest step ran again: 17 failed, 4,397
+  passed, 2 xfailed. All 17 failing names are in the control's 18. The 18th, `test_the_listing_shape_and_defaults`,
+  failed at `1e0b43e` and passed at `57a3fd5` with no code change between them, so it is **flaky or
+  environment-dependent** (cause unverified). CI totals differ between the two runs (3,954 and 4,414 tests) probably because
+  a pull-request run builds the PR merged with the **current** `dev` (standard GitHub behaviour; the workflow file was
+  not read here), which other lanes keep moving; the local control is
+  pinned to one commit and is the cleaner comparison.
 - **Tests run:** **not yet reconciled.** The branch ran 1,823 tests (18 failed + 1,805 passed) and the control 1,783. This branch's two new files add 52, so
   the files both trees ran show **12 fewer** tests on the branch than on the control, which nothing in this change should cause. A
   collect-only job that lists the test ids on both sides is queued; its result is added below when it lands. The failure-name
