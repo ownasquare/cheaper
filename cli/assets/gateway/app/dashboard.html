@@ -4450,7 +4450,6 @@
     });
   })();
 
-<<<<<<< HEAD
   // ---------- Account / paid tier (Cheaper desktop app only) ----------
   //
   // The desktop preload attaches window.cheaper to every page its window loads, including
@@ -4622,7 +4621,7 @@
     if (typeof b.onChanged === 'function') b.onChanged(function(){ refreshAccount(); });
     refreshAccount();
   }
-=======
+
   // The basis line's floor must exist BEFORE the first render paints (see reserveBasisLine),
   // and must follow the container's width when it changes.
   reserveBasisLine();
@@ -4633,7 +4632,6 @@
       t = setTimeout(function(){ t = null; reserveBasisLine(); }, 150);
     });
   })();
->>>>>>> origin/dev
 
   // Initial empty render so panels aren't blank before first data arrives
   render({});
