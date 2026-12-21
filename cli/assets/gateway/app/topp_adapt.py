@@ -11,7 +11,8 @@ nothing does. Findings, boundary and the owner decision: docs/infra-savings/2026
 
 The deterministic-request classifier is `deterministic_cues`, a small pure function written once from the
 fragment spec's own cues (section 3.2). The planner takes it as a parameter so `temp_adapt`'s function
-can replace it without a test changing. Not registered in `layer_kit.LAYERS` and not called by `apply_more`.
+can replace it without a test changing. Registered in `layer_kit.LAYERS` and `features.py` (`wired=False`);
+not called by `apply_more`, so the admin switch changes nothing yet.
 """
 
 from __future__ import annotations
@@ -118,19 +119,10 @@ def apply_topp(body: dict, plan: ToppPlan) -> dict:
 
 
 def mode_for(headers: Any = None, env: Optional[Mapping[str, str]] = None) -> str:
-    """off | shadow | on, fail-closed. Delegates to `layer_kit.layer_mode` once the name is registered;
-    until then it applies the same three rules itself: the global disable, the `x-cheaper-layers-off`
-    header (this name or `all`) and `CHEAPER_LAYER_TOPP_ADAPT`."""
-    if LAYER in lk.LAYERS:
-        return lk.layer_mode(LAYER, headers, env)
-    env = lk._default_env() if env is None else env
-    if str(env.get(lk.ENV_DISABLE_ALL, "")).strip().lower() in ("1", "true", "yes", "on"):
-        return "off"
-    kill = lk.header(headers, lk.KILL_HEADER)
-    if kill is not None and {p.strip().lower() for p in kill.split(",")} & {"all", "1", "true", "yes", LAYER}:
-        return "off"
-    raw = str(env.get(lk.ENV_PREFIX + LAYER.upper(), "off")).strip().lower()
-    return raw if raw in lk.MODES else "off"
+    """off | shadow | on, fail-closed: the global disable (`CHEAPER_LAYERS_DISABLE`), the per-request
+    `x-cheaper-layers-off` header (this name or `all`) and `CHEAPER_LAYER_TOPP_ADAPT`, all read by
+    `layer_kit.layer_mode` (this name is registered in `layer_kit.LAYERS`). The Features tab applies too."""
+    return lk.layer_mode(LAYER, headers, env)
 
 
 @dataclass
