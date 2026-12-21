@@ -1,0 +1,201 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 483b13a..0033c35 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -45,6 +45,7 @@ import more_layers
+ import pricing
+ import reporting
+ import store
++import template_select
+ import analytics
+ from auth import require_token
+ from model_discovery import extract_available_ids, select_model_map
+@@ -1075,6 +1076,15 @@ async def messages(request: Request):
+     up_body, headers, _layers_done = layers.apply_request(
+         body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
+         model=decision.model, record_event=METRICS.record_layer_event)
++    # Template selection (docs/infra-savings/2026-12-21-template-select.md). Off unless
++    # CHEAPER_LAYER_TEMPLATE_SELECT is set, and with no approved variant it changes nothing. The HEAD
++    # (a system block or a tool description a human approved a shorter variant of) is swapped BEFORE
++    # the cache layers, so hoist and delta digest the head that is actually sent; the TAIL (Cheaper's
++    # own budget hint) is swapped after them, because the budget layer appends it. Both edit `up_body`
++    # only, and take the ORIGINAL `request.headers` for the kill switch and `x-cheaper-template`.
++    _ts = template_select.begin(request.headers, session=session, model=decision.model,
++                                record_event=METRICS.record_layer_event)
++    up_body = _ts.head(up_body)
+     # The same shape, chained: the "more" layers that transform the request (hoist, delta,
+     # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
+     # ORIGINAL `request.headers` because `headers` above had every `x-cheaper-*` stripped by
+@@ -1084,6 +1094,7 @@ async def messages(request: Request):
+     up_body, headers, _more_done = more_layers.apply_more(
+         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
+         model=decision.model, record_event=METRICS.record_layer_event)
++    up_body = _ts.tail(up_body)
+     new_raw = json.dumps(up_body).encode()
+     # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
+     # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
+@@ -1105,6 +1116,7 @@ async def messages(request: Request):
+         # row, and a failing layer write must never reach the routing write.
+         _layers_done(u)
+         _more_done(u)
++        _ts.complete(u)
+         _learn_done(u)
+         METRICS.record(
+             tier=decision.tier or "passthrough", model=decision.model,
+diff --git a/cli/assets/gateway/tests/test_template_select_seam.py b/cli/assets/gateway/tests/test_template_select_seam.py
+new file mode 100644
+index 0000000..930466c
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_template_select_seam.py
+@@ -0,0 +1,151 @@
++"""`template_select.begin` in `messages()`, driven through the real route.
++
++Ships WITH the app.py patch (docs/infra-savings/2026-12-21-template-select-seam.patch) and fails without it.
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import delta_context  # noqa: E402
++import hoist  # noqa: E402
++import httpx  # noqa: E402
++import layers  # noqa: E402
++import more_layers as ml  # noqa: E402
++import prefetch  # noqa: E402
++import pytest  # noqa: E402
++import template_select as ts  # noqa: E402
++from template_select_fixtures import HEAD_MEDIUM, HEAD_SHA, HEAD_TEXT, feed  # noqa: E402
++
++NOTE = "Please summarize this note: the quarterly numbers were flat and the team shipped two features."
++BODY = {"model": "claude-opus-4-6", "max_tokens": 4096, "messages": [{"role": "user", "content": NOTE}]}
++HEAD_BODY = {**BODY, "system": HEAD_TEXT}
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json",
++        "x-session-id": "sess-1"}
++USAGE = {"input_tokens": 12, "output_tokens": 3, "cache_read_input_tokens": 3000,
++         "cache_creation_input_tokens": 400}
++ANSWER = {"id": "msg_s", "type": "message", "role": "assistant", "content": [],
++          "model": "claude-haiku-4-5", "usage": USAGE}
++OK = lambda t: {"text": t, "approved_by": "owner"}                                   # noqa: E731
++DOC = {"version": 1,
++       "tail": [{"template": "budget_hint", "variants": {"medium": OK("Be concise: about {target} tokens.")}}],
++       "system": [{"full_sha256": HEAD_SHA, "variants": {"medium": OK(HEAD_MEDIUM)}}]}
++
++
++def adopted_selector():
++    sel = ts.Selector(ts.Registry.from_document(DOC), arm=lambda cell, key: 0.5)
++    for t in (sel.registry.tail["budget_hint"], sel.registry.system[HEAD_SHA]):
++        sel.choose(t, "summarize", "warm", session="warm", conversation_start=True)
++        feed(sel, "full", 100, 100, t=t, cls="summarize")
++        feed(sel, "medium", 52, 52, t=t, cls="summarize")
++    return sel
++
++
++@pytest.fixture()
++def rig(monkeypatch):
++    import app as app_module
++    from fastapi.testclient import TestClient
++
++    class Rig:
++        pass
++
++    r = Rig()
++    r.sent, r.routing_rows, r.layer_rows, r.fallback_bodies = [], [], [], []
++
++    def handler(request):
++        if request.url.path != "/v1/messages":
++            return httpx.Response(200, json={"data": []})
++        r.sent.append(request)
++        return httpx.Response(200, headers={"anthropic-request-id": "req_seam"}, json=ANSWER)
++
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: r.routing_rows.append(kw))
++    monkeypatch.setattr(app_module.METRICS, "record_layer_event", lambda *a, **kw: r.layer_rows.append((a, kw)))
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
++    monkeypatch.setattr(app_module, "_meta_fallback_for",
++                        lambda request, body, *a, **k: r.fallback_bodies.append(body))
++    for mod in (hoist, delta_context, prefetch):
++        monkeypatch.setattr(mod, "_DEFAULT", None)
++    for name in ("HOIST", "DELTA", "BUDGET", "PREFETCH", "CASCADE", "DECOMPOSE", "TEMPLATE_SELECT"):
++        monkeypatch.delenv(f"CHEAPER_LAYER_{name}", raising=False)
++    monkeypatch.delenv("CHEAPER_LAYERS_DISABLE", raising=False)
++    monkeypatch.delenv(ts.FORCE_ENV, raising=False)
++    monkeypatch.setitem(ts._default, "sel", adopted_selector())
++    ml.COUNTERS.reset()
++    ts.COUNTERS.reset()
++    r.client, r.app = TestClient(app_module.app), app_module
++    r.env = lambda **kw: [monkeypatch.setenv(f"CHEAPER_LAYER_{k.upper()}", v) for k, v in kw.items()]
++    r.post = lambda body=BODY, headers=None: r.client.post(
++        "/v1/messages", headers={**HDRS, **(headers or {})}, content=json.dumps(body))
++    yield r
++    ml.COUNTERS.reset()
++    ts.COUNTERS.reset()
++
++
++def sent_body(rig, i=-1):
++    return json.loads(rig.sent[i].content)
++
++
++def test_off_sends_exactly_what_the_gateway_sent_before_this_seam_existed(rig):
++    r = rig.post(HEAD_BODY)
++    assert rig.sent[-1].content == json.dumps({**HEAD_BODY, "model": r.headers["x-router-model"]}).encode()
++    assert rig.layer_rows == [] and ts.COUNTERS.snapshot() == {}
++
++
++def test_the_tail_variant_reaches_the_wire_and_no_routing_fact_moves(rig):
++    rig.env(budget="on")
++    off = rig.post()
++    off_row = dict(rig.routing_rows[-1])
++    rig.env(template_select="on")
++    on = rig.post()
++    assert sent_body(rig)["messages"][0]["content"] == NOTE + "\n\n" + "Be concise: about 400 tokens."
++    for h in ("x-router-tier", "x-router-model", "x-router-original-model", "x-router-reason"):
++        assert on.headers[h] == off.headers[h], h
++    assert dict(rig.routing_rows[-1]) == off_row
++    (args, kw), = rig.layer_rows
++    assert args == ("template_select",) and kw["token_class"] == "in_tok" and kw["tokens_avoided"] == 8
++    assert kw["basis"] == ts.BASIS_TAIL and kw["request_id"] == "req_seam" and kw["session"] == "sess-1"
++
++
++def test_a_head_variant_is_swapped_at_the_conversation_start_and_frozen_for_the_session(rig):
++    rig.env(template_select="on")
++    rig.post(HEAD_BODY)
++    assert sent_body(rig)["system"] == HEAD_MEDIUM
++    (args, kw), = rig.layer_rows
++    assert kw["token_class"] == "cache_read" and kw["basis"] == ts.BASIS_HEAD
++    later = {**HEAD_BODY, "messages": [{"role": "user", "content": NOTE}, {"role": "assistant", "content": "ok"},
++                                       {"role": "user", "content": "And the headcount?"}]}
++    rig.post(later)
++    assert sent_body(rig)["system"] == HEAD_MEDIUM                      # pinned, whatever the later turn is
++    rig.post(later, headers={"x-session-id": "sess-late"})
++    assert sent_body(rig)["system"] == HEAD_TEXT                        # first seen mid-conversation
++
++
++def test_the_users_force_full_and_the_kill_header_reach_the_layer_and_are_not_forwarded(rig):
++    rig.env(template_select="on")
++    for h in ({"x-cheaper-template": "full"}, {"x-cheaper-layers-off": "template_select"}):
++        rig.post(HEAD_BODY, headers={**h, "x-session-id": "sess-" + next(iter(h))})
++        assert sent_body(rig)["system"] == HEAD_TEXT
++        assert next(iter(h)) not in rig.sent[-1].headers
++    rig.post(HEAD_BODY, headers={"x-session-id": "sess-control"})
++    assert sent_body(rig)["system"] == HEAD_MEDIUM
++
++
++def test_the_meta_fallback_never_receives_a_variant(rig):
++    rig.env(template_select="on", budget="on")
++    rig.post(HEAD_BODY)
++    assert sent_body(rig)["system"] == HEAD_MEDIUM
++    assert rig.fallback_bodies and rig.fallback_bodies[-1]["system"] == HEAD_TEXT
++    assert rig.fallback_bodies[-1]["messages"][0]["content"] == NOTE      # no hint, no variant
++
++
++def test_a_failing_ledger_write_cannot_stop_the_answer_or_the_routing_row(rig, monkeypatch):
++    def boom(*a, **k):
++        raise RuntimeError("disk full")
++    monkeypatch.setattr(rig.app.METRICS, "record_layer_event", boom)
++    rig.env(template_select="on")
++    r = rig.post(HEAD_BODY)
++    assert r.status_code == 200 and len(rig.routing_rows) == 1
++    assert ts.COUNTERS.snapshot()["template_select.record_error"] == 1
