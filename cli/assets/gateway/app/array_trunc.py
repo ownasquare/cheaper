@@ -60,6 +60,7 @@ import layer_kit as lk
 LAYER = "array_trunc"
 VERSION = "1"                      # bump on ANY change to the bytes produced: it is a prefix flip
 ENV_TOOLS = "CHEAPER_ARRAY_TRUNC_TOOLS"
+LITERAL_HEADER = "x-cheaper-literal"
 BASIS = "chars_div_4_low"
 MARKER = "... {omitted} of {total} items omitted ..."
 CHARS_PER_TOKEN_LOW = 4
@@ -109,6 +110,21 @@ def mode_for(req_headers: Any = None, env: Optional[Mapping[str, str]] = None) -
 
 def tool_allowed(name: Any, patterns: tuple) -> bool:
     return isinstance(name, str) and any(fnmatch.fnmatchcase(name, p) for p in patterns)
+
+
+def literal_marks(req_headers: Any = None) -> tuple:
+    """`(all_literal, tool_names)` from `x-cheaper-literal`: `all` (or 1, true, yes) keeps every result of
+    this request whole; otherwise a comma list of exact tool names whose results stay whole. This is the
+    spec's "content marked as needing full fidelity". No sibling had landed such a marker when this was
+    written, so this layer proposes it. Like the kill header it is a PER-REQUEST switch, so changing it
+    between calls of one session is a prefix flip: the caller must keep it the same for a session."""
+    raw = lk.header(req_headers, LITERAL_HEADER)
+    if raw is None:
+        return False, frozenset()
+    parts = {p.strip() for p in raw.split(",") if p.strip()}
+    if {p.lower() for p in parts} & {"all", "1", "true", "yes"}:
+        return True, frozenset()
+    return False, frozenset(parts)
 
 
 # ------------------------------------------------------------------- the pure function
@@ -253,9 +269,12 @@ def _skip(s: dict, why: str) -> None:
     return None
 
 
-def _result_block(b: dict, name: Optional[str], mode: str, cfg: Config, s: dict) -> Optional[dict]:
+def _result_block(b: dict, name: Optional[str], mode: str, cfg: Config, s: dict,
+                  literal: frozenset = frozenset()) -> Optional[dict]:
     """The replacement for one `tool_result` block, or None to leave it alone."""
     s["seen"] += 1
+    if name is not None and name in literal:
+        return _skip(s, "literal")
     if b.get("is_error"):
         return _skip(s, "is_error")
     c = b.get("content")
@@ -296,7 +315,7 @@ def _result_block(b: dict, name: Optional[str], mode: str, cfg: Config, s: dict)
     return {**b, "content": [{**x, "text": r.text} if r.changed else x for x, r in zip(c, results)]}
 
 
-def _walk(body: dict, mode: str, cfg: Config, s: dict) -> dict:
+def _walk(body: dict, mode: str, cfg: Config, s: dict, literal: frozenset = frozenset()) -> dict:
     """Copy-on-write over the messages in order. A tool name is read only from EARLIER assistant turns, so
     block i never depends on a later block: the output for a prefix is the same however long the rest is."""
     msgs = body["messages"]
@@ -321,7 +340,7 @@ def _walk(body: dict, mode: str, cfg: Config, s: dict) -> dict:
                 if not (isinstance(b, dict) and b.get("type") == "tool_result"):
                     continue
                 tid = b.get("tool_use_id")
-                nb = _result_block(b, names.get(tid) if isinstance(tid, str) else None, mode, cfg, s)
+                nb = _result_block(b, names.get(tid) if isinstance(tid, str) else None, mode, cfg, s, literal)
                 if nb is not None:
                     new = list(content) if new is None else new
                     new[k] = nb
@@ -332,16 +351,21 @@ def _walk(body: dict, mode: str, cfg: Config, s: dict) -> dict:
 
 
 def rewrite_body(body: Any, *, mode: str, cfg: Optional[Config] = None, sink: Any = None,
-                 session: str = "", env: Optional[Mapping[str, str]] = None) -> tuple:
+                 session: str = "", env: Optional[Mapping[str, str]] = None,
+                 req_headers: Any = None) -> tuple:
     """`(body, summary)`. The caller's own `body` unless `mode` is 'on' and a block was shortened;
     'shadow' computes everything, records it and changes nothing. Never raises."""
     s = new_summary()
     try:
         if mode not in ("shadow", "on") or not lk.is_anthropic_messages(body):
             return body, s
+        lit_all, lit_names = literal_marks(req_headers)
+        if lit_all:
+            s["skips"]["literal"] = 1
+            return body, s
         cfg = cfg or config_from_env(env)
         with lk.timed() as tm:
-            out = _walk(body, mode, cfg, s)
+            out = _walk(body, mode, cfg, s, lit_names)
         if s["candidates"] or s["applied"]:
             applied = s["applied"] > 0
             action = "apply" if applied else "shadow"
