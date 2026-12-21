@@ -96,6 +96,19 @@ write the log. Tests: ptStamp, formatLogLines, the `--log` flag end to end, and 
 breaks turn a named test red (log skip rows, wrong report label, `--log` not writing, overwriting, telling
 the model to write it).
 
+## The watchdog cleans up after itself
+
+Each scheduled run is a session, so three more appeared every 30 minutes: by 2026-12-21 04:50 UTC 15 of the
+24 open sessions were finished watchdog runs, and the owner asked why so many threads were still open. A
+finished run is now archived by the NEXT run: `classify` returns action `archive` (code `WATCHER_DONE`) for
+a session whose title is exactly `Cheaper (app|desktop|web) thread watchdog`, that is not running, not
+waiting on the owner, and idle at least `archiveWatcherAfterMinutes` (10, registry default). Anything
+else, including a human thread that merely mentions a watchdog in its title, is never archived. The prompt's
+step 7 calls `archive_session` for those rows only; archive rows are not logged. Archiving is reversible
+(`unarchive_session`). The 15 existing runs were archived by hand on the owner's word.
+Tests: 36 pass (7 new); 5 deliberate breaks each turn a named test red. Not observed live yet: the first
+scheduled run on the new prompt.
+
 ## Limits, said plainly
 
 - Scheduled tasks run only while the Claude desktop app is open and the Mac is awake.
@@ -107,7 +120,7 @@ the model to write it).
 
 ## Proof
 
-33 of 33 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
+36 of 36 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
 properties each turn a named test red (resume a thread that asks the owner, answer `needs_input`,
 ignore the idle threshold, ignore `never`, ignore a limit, ignore the daily cap, ignore spacing, skip
 the tail read, give a "nothing left" thread the idle cap). A dry run against the real session list of 20 produced 7 WORKING, 10 RECENT, 1
