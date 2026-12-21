@@ -51,6 +51,7 @@ LAYERS = (
     "tool_subset",
     "array_trunc",
     "loop_unroll",
+    "branch_prune",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
