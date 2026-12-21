@@ -26,7 +26,7 @@ in admin settings, on the desktop app and the web app. Labels: **observed** (a c
 | Feature | Switchable here | Why |
 | --- | --- | --- |
 | hoist, delta, budget, prefetch (off / shadow / on) | **yes, takes effect on the next request** | `layer_kit.layer_mode` reads its environment per request and the gateway calls it |
-| cascade, decompose | no: "Not wired" | libraries with no caller in the gateway; a switch would do nothing |
+| cascade, decompose, multi_probe | no: "Not wired" | libraries with no caller in the gateway; a switch would do nothing |
 | trim, terminate sentinel, Grok effort routing, Meta fallback (off / on) | no: "Needs restart" | read once at gateway start (`LAYER_TRIM_CFG`, `GROK_EFFORT_ROUTING`, the Meta gateway). Making one live means rebuilding its configuration per request in `app.py`, the decide-path owner's ground (board rule 1); not done here |
 | any layer while `CHEAPER_LAYERS_DISABLE` is set | no: "Locked" | the environment kill switch always wins; an override cannot defeat it |
 
