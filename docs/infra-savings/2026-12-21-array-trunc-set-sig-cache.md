@@ -195,30 +195,35 @@ at `8a6b2b7`; later commits move the file-based numbers.
 
 ## 11. Test and mutation record
 
-**Proof of record: not obtained when this section was written.** The pytest run (`heavy-run --local`, the test file
-above, with the baseline and the 9 mutants batched in one job) was still queued behind other runs (8 ahead at 02:22 PT,
-about one job every ten minutes). This section gets the pytest summary line when that job returns. Until then nothing
-here is a pytest result.
+**Proof of record (observed 2026-12-21 about 02:32 PT): pytest through `heavy-run --local`, one job, exit 0, peak memory
+70 MB.** Command inside the job: `python3 -m pytest cli/assets/gateway/tests/test_sig_cache_ceiling.py -q` on a scratch
+copy of the tree, first unmutated, then once per mutant of `scripts/sig_cache_ceiling.py`, then restored. Unmutated:
+**`11 passed in 0.03s`**. Restored: **`11 passed in 0.03s`**. All 9 mutants were killed by their named test, none
+survived (9 KILLED lines, 0 SURVIVED lines in the log). An earlier plain-function hand-run, which is not pytest, gave the
+same table; this run replaces it as the proof.
 
-**Early signal, a hand-run and not pytest (observed 2026-12-21 about 02:30 PT):** a 20-line runner that calls every
-`test_*` function in the file with no pytest (kept in the session scratchpad, not in the repository) gave **11 passed,
-0 failed** on the unmutated script. Each mutant below was applied to a scratch copy of `scripts/sig_cache_ceiling.py`
-and turned its named test red; the restored copy was 11 of 11 again. Five mutants (M2, M3, M4, M7, M9) also turned other
-tests red, which is expected: they break a rule several tests read.
+| Mutant | Named test that went red | pytest summary for the mutant |
+|---|---|---|
+| M1 drop the `max(..., 0)` clamp | `test_a_pointer_that_is_not_shorter_than_its_head_saves_nothing_not_a_negative` | 1 failed, 10 passed |
+| M2 never remember a head | `test_first_occurrence_stays_full_and_each_later_one_nets_the_hand_counted_saving` | 3 failed, 8 passed |
+| M3 key heads by name only | `test_a_changed_signature_is_not_a_repeat_negative_control` | 2 failed, 9 passed |
+| M4 heads limited to one line | `test_scan_finds_single_line_async_and_multi_line_heads` | 2 failed, 9 passed |
+| M5 grep prefix not stripped | `test_prefix_strippers_known_answers` | 1 failed, 10 passed |
+| M6 legend never charged | `test_first_occurrence_stays_full_and_each_later_one_nets_the_hand_counted_saving` | 1 failed, 10 passed |
+| M7 every head counts as a repeat | `test_no_repeats_means_zero_and_a_stated_zero_is_not_an_empty_scan` | 6 failed, 5 passed |
+| M8 AST key made as strict as the text | `test_only_the_ast_key_sees_a_reformatted_signature` | 1 failed, 10 passed |
+| M9 parse gate always passes | `test_scan_rejects_a_truncated_head_and_a_non_def_that_looks_like_one` | 3 failed, 8 passed |
 
-| Mutant | Named test that went red |
-|---|---|
-| M1 drop the `max(..., 0)` clamp | `test_a_pointer_that_is_not_shorter_than_its_head_saves_nothing_not_a_negative` |
-| M2 never remember a head | `test_first_occurrence_stays_full_and_each_later_one_nets_the_hand_counted_saving` |
-| M3 key heads by name only | `test_a_changed_signature_is_not_a_repeat_negative_control` |
-| M4 heads limited to one line | `test_scan_finds_single_line_async_and_multi_line_heads` |
-| M5 grep prefix not stripped | `test_prefix_strippers_known_answers` |
-| M6 legend never charged | `test_first_occurrence_stays_full_and_each_later_one_nets_the_hand_counted_saving` |
-| M7 every head counts as a repeat | `test_no_repeats_means_zero_and_a_stated_zero_is_not_an_empty_scan` |
-| M8 AST key made as strict as the text | `test_only_the_ast_key_sees_a_reformatted_signature` |
-| M9 parse gate always passes | `test_scan_rejects_a_truncated_head_and_a_non_def_that_looks_like_one` |
+Mutants that turn several tests red (M2, M3, M4, M7, M9) break a rule more than one test reads, which is expected. The
+control for the run itself: the unmutated baseline is green first and the restored copy is green last, so a red in
+between is the mutant's.
 
-Not covered by a mutant: the 30-token legend text itself, the minimum-pointer variant and the corpus and scenario
-builders, which read the repository and `git` and are not tested here. CI may not add a result of record: relayed from
-the board, `dev` is red at the CLI step on `no script spawns a LITERAL interpreter name`, which skips the gateway pytest
-step; this PR's own run is read back in the PR, not here.
+Not covered by a mutant: the 30-token legend text, the minimum-pointer variant, and the corpus and scenario builders,
+which read the repository and `git` and are not tested here.
+
+**CI adds no result of record, and says so (observed 2026-12-21 at `aa6ebce`).** This PR's Linux run `50779832837` fails
+at the CLI test step on exactly one test, `not ok 462 - no script spawns a LITERAL interpreter name`, and skips the
+gateway pytest step; `dev` run `50772772223` has the same single failing name and the same step conclusions (the two
+failing-name lists were diffed: identical). The Windows launcher job (run `50779823620`) fails on the same test, 7 passed and 1 failed, as
+`dev` run `50772772211`. This PR changes no JavaScript file. The pytest log above is therefore the only execution of
+these tests.
