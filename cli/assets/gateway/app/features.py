@@ -129,6 +129,14 @@ FEATURES: tuple = (
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
     Feature(
+        id="path_norm", label="Path prefix stripping (path_norm)", group="Tool output",
+        summary="Strips the leading ./ from the path field of find and grep -n output, only where the "
+                "command that produced it is known. Never rewrites a tool_use, file content or a grep hit's text.",
+        states=MODES, env="CHEAPER_LAYER_PATH_NORM", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The ceiling is a "
+              "per-block share on an assumed one token per strip; how often such blocks occur is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-multiline-set-path-norm.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
