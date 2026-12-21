@@ -71,8 +71,9 @@ Tokenizers: OpenAI's `cl100k_base` and `o200k_base`, read from the vocabulary fi
 They are **proxies: Claude's tokenizer is not public and its figures are unverified.** Instrument checks, observed: both
 tables give `hello world` 2 tokens and `tiktoken is great!` 6; `hello` and ` world` have ranks 15339 and 1917 in
 `cl100k` (24912 and 2375 in `o200k`), the values I know from the published tables. The files hold 100,239 and 199,991
-tokens; the published tables have, to my recollection (unverified), 100,256 and 199,998, so a handful of rare tokens are
-missing; the lines compared here are short and ordinary. `\p{L}` and `\p{N}` in the split patterns are approximated with
+tokens and the parse consumes each file exactly (one token in each is 128 bytes of spaces); the published tables have, to
+my recollection (unverified), 100,256 and 199,998, and why the counts differ was not established. The `cl100k` ranks I
+could check equal their index in the file (` the` 279, ` and` 323, ` of` 315, `,` 11, `.` 13, `def` 755). `\p{L}` and `\p{N}` in the split patterns are approximated with
 `\w` classes (ASCII-exact for code). The layer's own size gate, `layer_kit.est_tokens` (3.5 chars per token), is reported
 beside them.
 
@@ -100,21 +101,24 @@ saving is 1 token on 7 lines and 2 tokens on 38 (mean 1.84); on the 2 repo lines
 
 | | repo tip `b993fff` | `origin/dev` history | all refs of the main clone | Python 3.11.0 stdlib |
 |---|---|---|---|---|
-| `.py` files (versions for history) | 121 | 329 | 855 | 674 (tests, `idlelib` skipped) |
-| characters | 2,209,818 | 10,588,647 | 19,696,688 | 11,302,879 |
-| cl100k / o200k tokens | 575,764 / 578,006 | 2,670,636 / 2,680,880 | 5,061,798 / 5,082,470 | 2,804,805 / 2,834,465 |
-| slices (multi-line) | 167 (0) | 1,098 (0) | 2,744 (1) | 2,150 (3) |
+| `.py` files (versions for history) | 121 | 329 | 887 | 674 (tests, `idlelib` skipped) |
+| characters | 2,209,818 | 10,588,647 | 20,085,433 | 11,302,879 |
+| cl100k / o200k tokens | 575,764 / 578,006 | 2,670,636 / 2,680,880 | 5,166,263 / 5,187,291 | 2,804,805 / 2,834,465 |
+| slices (multi-line) | 167 (0) | 1,098 (0) | 2,810 (1) | 2,150 (3) |
 | qualifying, strict / loose | 0 / 2 | 0 / 2 (distinct) | 0 / 3 | 0 / 45 |
 | forms | `lower_zero` 2 | `lower_zero` 2 | `lower_zero` 3 | `lower_zero` 45 |
-| excluded though qualifying | 0 | 0 | 4 (array library) | 0 |
+| excluded though qualifying | 0 | 0 | 0 | 0 |
 | blocked by a negative or unknown step | 0 | 0 | 0 | 0 |
-| characters removed; est gate sum | 2; 1 | 2; 1 | not read | 45; 19 |
-| tokens saved, cl100k (o200k) | 3 (3) | 3 (3) | not read | 83 (82) |
+| characters removed; est gate sum | 2; 1 | 2; 1 | 3; 2 | 45; 19 |
+| tokens saved, cl100k (o200k) | 3 (3) | 3 (3) | 4 (4) | 83 (82) |
 | share of the corpus | 0.00052% | n/a | n/a | 0.00296% |
 
 The history row counts each persistent site once (identity: path, line text, forms): both repo sites sit in exactly one
-file version. The all-refs column walks every ref of the main clone, unmerged lane branches included, and was run once
-before the pinned scan. The largest file holds no site and does not dominate: `test_reporting.py` is 6.6% of the repo
+file version. The all-refs column walks every ref of the main clone (unmerged lane branches included; not pinned to a sha) with this
+lane's own files left out (`--exclude slice_simplify`). A first run included them: this lane's test file has `r[0:3]` lines
+(the recording `__getitem__` test) and mentions numpy in a fixture string, so the array-library guard counted 4 of its own
+sites as "excluded". The third site there, `cli/assets/gateway/tests/test_early_exit.py:389` (`sink.events[0::2]`), is on a
+sibling lane's branch. The largest file holds no site and does not dominate: `test_reporting.py` is 6.6% of the repo
 characters (removing it moves the share to 0.00056%), `pydoc_data/topics.py` is 6.7% of the standard library (removing it
 moves it to 0.00314%, with the same 45 sites). The step guard is conservative (it also blocks a lone `None` bound); the
 "blocked" row says that costs 0 sites here.
@@ -130,9 +134,11 @@ moves it to 0.00314%, with the same 45 sites). The step guard is conservative (i
 `grep -rEn` over the same standard-library files: `\[ *0 *:` finds 51 lines; the analyzer finds 45 sites, **0 sites that grep
 missed**, and the 6 grep-only lines are docstrings and comments (`difflib.py` 103, 514, 515, `random.py` 460,
 `re/_compiler.py` 410, 412). The patterns for the other forms find nothing real: `[None:` 0 lines; step `1` (`:x:1]`) 0;
-an empty step colon (`:x:]`) 0; `:None]` 4 lines, all docstring text `[default: None]` in `ftplib.py`. (A first attempt
-returned 0 for every pattern including the control because zsh does not split an unquoted `$G`; the control `[0:` caught
-it, and it was rerun with the command written out.)
+an empty step colon (`:x:]`) 0; `:None]` 4 lines, all docstring text `[default: None]` in `ftplib.py`. Two instruments failed on the way and were caught by controls: a first run returned 0 for every pattern, the control
+`[0:` included, because zsh does not split an unquoted `$G`; and the step-`1` and empty-colon patterns then errored in
+`ugrep` (`[^][:]` reads as a character-class opener) with stderr discarded, so their 0 was an error, not a count. Those
+two were rerun as `grep -P` patterns with the exit status and stderr kept: a fixture line matches each (2 and 2), and the
+standard library gives exit 1 (no match), 0 stderr bytes, 0 lines.
 
 ### 3.5 The 30-token floor under both readings
 
@@ -179,7 +185,7 @@ The hazard (survey section 5): the model copies `old_string` for an edit from th
 ## 6. Boundaries with the sibling layers (read-only; nothing of theirs was edited)
 
 - **`paren_reduce`** (array-truncation set, section 6, "blocks under 60 tokens"): no code on `origin/dev`. `git grep -n -F`
-  of `paren_reduce`, `partial_eval` and `type_strip` over `cli/assets`, `scripts` and `cli/src` at `origin/dev` printed
+  of `paren_reduce`, `partial_eval` and `type_strip` over `cli/assets`, `scripts` and `cli/src` at `origin/dev` `c68a39f` printed
   nothing, while the control `hoist` matched 6 files in `cli/assets/gateway/app`; the worktree branch
   `claude/layer-paren-reduce-a90a55` had no diff against `origin/dev` when read. Parentheses are theirs: `x[(0):n]` is
   left alone here (a test). If both ever run, each re-parses its own input, so order only decides whether `x[(0):n]` becomes
@@ -195,7 +201,36 @@ The hazard (survey section 5): the model copies `old_string` for an edit from th
 
 ## 7. Verification
 
-<!-- VERIFICATION-RESULTS -->
+What each run is, and is not. Rows marked **pending** are queued in heavy-run behind other sessions' runs (about one
+place every 14 minutes at the time of writing) and are updated here when they finish.
+
+| Check | Result | What it is |
+|---|---|---|
+| Every test function called once in-process (real `pytest` imported for its marks and `MonkeyPatch`, no pytest session) | 74 cases ok, 0 failed, 0 skipped (the local-vocabulary test ran) | by hand, on this Mac, Python 3.11.0. **Not a pytest result.** |
+| Mutation check, `--by-hand` runner | control 74 ran; **21 mutants, 21 killed by their own named test**, 0 survived | `scripts/slice_simplify_mutants.py --by-hand`. **Not a pytest result.** |
+| pytest on the test file | **pending** (heavy-run `--local`, 26 ahead) | the proof of record |
+| Mutation check under pytest | **pending** (heavy-run `--local`, 35 ahead) | the proof of record |
+| Repo scan on Python 3.9.6 and 3.11.0 | the same 2 sites both times | `--tip` under `/usr/bin/python3` and `python3` |
+| PR CI at `93d62a4` | red, **identical to `dev`**, see below | read from the run logs once, not polled |
+
+**PR CI.** Both jobs fail on one test, `no script spawns a LITERAL interpreter name`: Linux `# tests 853 # pass 852`
+(`not ok 462`), Windows launcher-contract tests `# tests 11 # pass 7 # fail 1` (`not ok 2`). The latest completed `dev`
+runs, at `8bed6268`, show the same name and the same counts on both. That test reads `cli/scripts/*.js` and this PR touches
+no file there. **In that Linux job the `Gateway pytest suite` step is `skipped`, as it is on `dev`: CI has not run this
+lane's tests.** The local-vocabulary test also skips wherever VS Code is absent, so on CI no BPE count would be checked
+even if the step ran.
+
+**Found while building** (each fixed before the run that would have counted it): a test of mine asserted a negative step
+differs at `n = 10`, where both selections are empty; the first merge-order fixture counted 2 tokens under either order, so
+the "highest rank first" mutant would have survived (the advisor caught it; the new ranks give 2 against 3); a grep
+cross-check printed 0 for every pattern because of an unsplit zsh variable, and two of its patterns then errored in `ugrep`
+with stderr discarded (section 3.4); and a first all-refs scan counted this lane's own test file (section 3.2).
+
+**Mutants (21), one line broken each:** the step guard; the tuple, `.loc`-indexer, f-string and array-library guards; the
+UTF-8 byte-column read; line splitting as text instead of as the parser does; `1` taken for a default; the lambda guard; the
+verification flag fixed to true; the multi-line guard; the empty step colon, `None` lower bound and `None` upper bound
+no longer dropped; `ListComp` no longer strict; the est-gate sum; the merge taking the highest rank; any text taken for
+line-numbered; the 30-token floor; the exposure count; the history dedupe by version.
 
 ## 8. Not verified
 
@@ -205,7 +240,7 @@ The hazard (survey section 5): the model copies `old_string` for an edit from th
   content.
 - Code outside this repo and the standard library (`site-packages` and other human-written code were not scanned), and any
   language but Python (a JavaScript `slice(0, n)` is a call, not a slice expression).
-- The all-refs history column was run once, before the pinned scan, and only the 3 sites and the counts above were kept.
+- The all-refs history column is not pinned to a sha (the clone's refs move).
 - The vocabulary files lack a few rare tokens (section 3), and the other harnesses' read formats (section 5).
 
 ## 9. Recommendation and open decisions
