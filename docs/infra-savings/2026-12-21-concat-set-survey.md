@@ -175,3 +175,28 @@ Layer names equal module names: `concat_collapse`, `const_expr`, `freq_anneal`, 
   rebase. Remove your worktree once it is contained in `origin/dev`. End the last message with `LANE DONE` only when the
   PR is open (or the boundary doc is on `origin/dev`), CI is read back, the board row is updated and nothing is left
   unreported; otherwise `LANE OPEN: <what is left>`.
+
+## 7. Addendum: what landed on `origin/dev` while this was written (observed on the merge `0416413`)
+
+Sections 1 to 6 were checked before this merge. Where they say "none has landed", this section governs.
+
+- `layer_kit.LAYERS` is now ten names, one per line (`model_switch`, `tool_subset`, `array_trunc` and `loop_unroll` were
+  added in that style), and `features.py` holds 14 `Feature(` rows. Add your name on its own line.
+- **Sampling.** `presence_adapt.py` and `temp_adapt.py` landed. Both are planners that never write their field unless
+  the caller passes `allow_write=True`, and nothing does. `presence_adapt` exposes `plan_presence`, `apply_presence`,
+  `pre_forward`, `post_usage`, a holdout arm (`arm_for`), `compare` and `harm_upper`; `temp_adapt.py` quotes the provider
+  docs on why `temperature` is rejected. So the writer is a gated planner, not an absent one. `freq_anneal` reads both and
+  adds only its schedule and its field name; it writes no second holdout or comparison. Three more sampling specs landed
+  as docs (format set: top-k annealing; gen set: temperature annealing; split set: typical-p reduction), so the family is
+  now a dozen layers.
+
+- **Python span editing.** `loop_unroll.py`, `set_norm.py` and `env_collapse.py` landed and each uses `ast` for positions
+  only, with exact-span replacements and no `ast.unparse` (`env_collapse.py:10`, `set_norm.py:26`, `loop_unroll.py:8`).
+  Read their offset helpers (`_off` in `set_norm.py`, `off` in `env_collapse.py`) before you write one.
+- **Not landed (my grep for the names did not match; the module listing agrees):** `partial_eval`, `const_fold`,
+  `dict_update_collapse` and its `find_runs`, `set_add_collapse`, `fragment_cache`, `const_table`, `substring_hoist`,
+  `string_intern`, `tool_result_cache`, `session_tool_share`. The docs-only sets that landed since (format, gen, split)
+  add increment collapsing and pop collapsing beside `append_collapse`, and generator expansion and subscript collapsing
+  beside the evaluator family. Re-run the boundary check before step one and again before your PR.
+- None of the six names of this set exists in code or docs other than the spec and this survey (grep over `cli` and
+  `docs` at `0416413`; the control in the same session matched `presence_penalty` in `presence_adapt.py`).
