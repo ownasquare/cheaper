@@ -26,10 +26,11 @@ class _Headers:
         return self._d.items()
 
 
-def test_six_layers_exactly():
+def test_the_original_six_layers_keep_their_names_and_order_and_every_name_is_unique():
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert "prefix_fork" in lk.LAYERS         # later layers are appended after the first six, one name per line
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+    assert "tool_subset" in lk.LAYERS
+    assert "prefix_fork" in lk.LAYERS
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
