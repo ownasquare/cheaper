@@ -527,3 +527,18 @@ def test_a_decimal_exponent_is_never_normalised():
 def test_the_if_elif_chain_keeps_the_taken_branch_text():
     r = mod("if_elif_simplify").transform_source(PAD + CASES["if_elif_simplify"][1][0])
     assert "elif 1" not in r.text and "else:\n        y = 3" in r.text and "y = 4" not in r.text
+
+
+def test_the_oracle_never_evaluates_request_text(tmp_path, monkeypatch):
+    """A nested call or attribute chain is not a literal shape, so it must never be executed (a sentinel file proves it)."""
+    monkeypatch.chdir(tmp_path)
+    src = "import pathlib\n\n\ndef f(x):\n    return [pathlib.Path('sentinel_touch').touch()] + [1]\n"
+    mod("const_list_simplify").transform_source(PAD + src)
+    mod("const_range_pack").transform_source(PAD + "def f(x):\n    return range(0, len(open('sentinel_touch', 'w').name))\n")
+    assert not (tmp_path / "sentinel_touch").exists()
+
+
+def test_a_datetime_keyword_for_a_dropped_parameter_keeps_its_error():
+    src = IMP["datetime"] + "def f(x):\n    return datetime(2020, 1, 2, 0, 0, hour=3)\n"
+    r = mod("const_datetime_simp").transform_source(PAD + src)
+    assert r.changed is False and r.text == PAD + src
