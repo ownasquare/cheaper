@@ -16,9 +16,9 @@ independent reasons, each sourced below:
 2. **The spec's premise is unproven and cannot be measured with what is stored.** No `stop_reason` or
    `finish_reason` is stored anywhere (event store, gateway ledger) and `app.py` never reads one (section 2.1).
 3. **The spec's evidence source for the table does not exist.** "Updated only from logged successful early stops"
-   needs the gateway to tell a fired stop from a natural end. Three of the four vendors whose pages I read verbatim
-   return the same finish value for both (section 3), and the matched text is removed from the output, so the
-   output cannot show it either.
+   needs the gateway to tell a fired stop from a natural end. Of the four vendors whose finish value I read
+   verbatim (Anthropic, OpenAI, DeepSeek, Gemini), three return the same value for both (section 3), and the matched
+   text is removed from the output, so the output cannot show it either.
 4. **A wrong stop is not recoverable by the gateway, and the provider pages do not say where a match counts.** None
    of the pages I read says whether a match inside a tool call's arguments or inside thinking text fires (section 4).
 
@@ -80,7 +80,9 @@ fractions nobody has measured:
 
 Anthropic through the Claude Platform docs tools (verbatim). The other vendors by three fetch sub-agents whose
 reports I read; **each row says what was read verbatim and what is a fetch summary**. A fetch summary is weaker
-evidence than a verbatim read. Three fetches were blocked by the alignment-board gate, not by a site.
+evidence than a verbatim read. Seven of the sub-agents' fetches (four xAI and OpenAI pages, two DeepSeek and Kimi
+caching guides, one Meta schema page) were blocked by the alignment-board gate, not by a site, and are listed as
+unread below where they matter.
 
 | Vendor (gateway family) | Parameter | Limit | Matched text | Finish value on a match | Stated for tool args / thinking | Unsupported models | Cache |
 |---|---|---|---|---|---|---|---|
@@ -131,8 +133,9 @@ What this changes, each one traceable to a cell above:
 
 1. **Record the stop value on every call.** One line in the stream and body parsers (`app.py`, decide-path
    owner ground, so a patch and a cover note and not an edit) so `on_complete` carries it. Several layers already
-   want this: `output_budget.post_usage` takes it and is never given it, and the third-wave and fourth-wave rows on the
-   board name the same gap. It is not `stop_opt`'s to own; I raise it, I do not write it.
+   want this: `output_budget.post_usage` takes it and is never given it, and the structured-output row on the board
+   names the same gap ("`on_complete(usage)` carries counts only, no `stop_reason`"). It is not `stop_opt`'s to own;
+   I raise it, I do not write it.
 2. **Run the instrument that already exists.** `CHEAPER_LAYER_TERMINATE_SHADOW=1` makes the shipped sentinel record,
    per stream, how many characters follow a stable closing fence; `Metrics.layer_shadow_summary()` returns
    `share_of_analysed_output`, the first real measure of `f` for answers with code fences. This Mac has no
