@@ -41,7 +41,8 @@ MUTANTS = [
     ("a tiny result is droppable", LIB, "elif bchars < MIN_BLOCK_CHARS:", "elif False:"),
     ("thinking does not stand the layer down", LIB, "elif thinking_in_play(body):", "elif False:"),
     ("context_management does not stand the layer down", LIB,
-     'elif isinstance(body.get("context_management"), dict):', "elif False:"),
+     'if isinstance(body.get("context_management"), dict):\n                    plan = ResizePlan(False, "trim_active")',
+     'if False:\n                    plan = ResizePlan(False, "trim_active")'),
     ("the memo is never re-applied", LIB, "    if not sess.memo:\n        return body, 0, 0, 0",
      "    if True:\n        return body, 0, 0, 0"),
     ("the memo is never written", LIB, "sess.memo[c.key] = (txt, c.chars)", "_ = (txt, c.chars)"),
@@ -58,6 +59,11 @@ MUTANTS = [
     ("the trigger threshold is off", LIB,
      "if t_est <= over * (1.0 + TRIGGER_MARGIN):", "if False:"),
     ("a partial shed is accepted", LIB, "if got < need:", "if False:"),
+    ("the value threshold never binds", LIB,
+     "eligible = [c for c in sc.cands if c.density <= theta]", "eligible = list(sc.cands)"),
+    ("a thinking or trim stand-down drops the memo too", LIB,
+     "if mode == \"on\":\n                    # The memo is re-applied BEFORE",
+     "if mode == \"on\" and not thinking_in_play(body) and not isinstance(body.get(\"context_management\"), dict):\n                    # The memo is re-applied BEFORE"),
     ("a missing anchor is not a skip", LIB,
      "if sess is None or not sess.anchor_tokens or not sess.anchor_chars:",
      "if sess is None:"),
@@ -95,6 +101,10 @@ MUTANTS = [
      "c.tin > thr", "c.tin >= thr"),
     ("ceiling: the rewrite is charged on the wrong tokens", SCRIPT,
      "rewrite = cr_after / 1e6", "rewrite = c.cr / 1e6"),
+    ("ceiling: the what-if sensitivity selects everything", SCRIPT,
+     '[n for n in rows if n["need"] <= f]', '[n for n in rows if n["need"] <= 1.0]'),
+    ("ceiling: the what-if call count is off by one", SCRIPT,
+     'out["calls_over"] = len(rows)', 'out["calls_over"] = len(rows) + 1'),
 ]
 
 
