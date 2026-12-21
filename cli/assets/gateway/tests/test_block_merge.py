@@ -35,13 +35,6 @@ def pair(a="alpha\n", b="beta\n", head=HDR):
     return body(user(T(head + a), T(head + b)))
 
 
-@pytest.fixture()
-def registered(monkeypatch):
-    """The kill-switch tests go through `layer_mode`, which answers `off` for a name not in LAYERS."""
-    if bm.LAYER not in lk.LAYERS:
-        monkeypatch.setattr(lk, "LAYERS", lk.LAYERS + (bm.LAYER,))
-
-
 def user_runs(plan):
     return [r for r in plan.runs if r.zone == "user_text"]
 
@@ -301,7 +294,15 @@ def test_the_activation_exposure_counts_every_message_from_the_first_run_on():
 # ------------------------------------------------------------------------------------------ kill switches
 
 
-def test_default_is_off_and_the_env_selects_the_mode(registered):
+def test_it_is_registered_with_an_unwired_switch_so_the_kill_tests_below_go_through_layer_mode():
+    import features
+    assert bm.LAYER in lk.LAYERS, "layer_mode answers off for a name that is not registered"
+    f = features.BY_ID[bm.LAYER]
+    assert (f.wired, f.live, f.env, f.default, f.states) == (False, True, "CHEAPER_LAYER_BLOCK_MERGE", "off", lk.MODES)
+    assert lk.layer_mode(bm.LAYER, env={"CHEAPER_LAYER_BLOCK_MERGE": "shadow"}) == "shadow"
+
+
+def test_default_is_off_and_the_env_selects_the_mode():
     sink = lk.MemorySink()
     assert bm.pre_forward(pair(), env={}, sink=sink)[1] is None and sink.events == []
     bm.pre_forward(pair(), env={"CHEAPER_LAYER_BLOCK_MERGE": "shadow"}, sink=sink)
@@ -311,7 +312,7 @@ def test_default_is_off_and_the_env_selects_the_mode(registered):
 
 
 @pytest.mark.parametrize("flag", ["1", "true", "yes", "on"])
-def test_the_global_kill_switch_wins(registered, flag):
+def test_the_global_kill_switch_wins(flag):
     env = {"CHEAPER_LAYER_BLOCK_MERGE": "on", "CHEAPER_LAYERS_DISABLE": flag}
     sink = lk.MemorySink()
     assert bm.pre_forward(pair(), env=env, sink=sink)[1] is None and sink.events == []
@@ -319,7 +320,7 @@ def test_the_global_kill_switch_wins(registered, flag):
 
 @pytest.mark.parametrize("off, killed", [("block_merge", True), ("all", True), ("budget, block_merge", True),
                                          ("budget", False)])
-def test_the_per_request_header_kills_only_what_it_names(registered, off, killed):
+def test_the_per_request_header_kills_only_what_it_names(off, killed):
     sink = lk.MemorySink()
     bm.pre_forward(pair(), env={"CHEAPER_LAYER_BLOCK_MERGE": "shadow"}, headers={"X-Cheaper-Layers-Off": off}, sink=sink)
     assert (sink.events == []) is killed
