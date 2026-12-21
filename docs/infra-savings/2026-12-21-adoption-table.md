@@ -149,3 +149,20 @@ constrained_decode, context_pack, elision, external_memory, field_prune, packing
 schema_delta, template_select). The row is `wired=False`, `live=False`, on/off only, so the gateway Features tab, the desktop panel and the
 web admin list it under "Not wired yet" with its reason and a disabled switch: a switch can never claim an effect it does not have. A layer
 leaves `HELD_ROWS` when it gains a `pre_forward` and moves to `ADOPTED` or `ROWS`. Test: `tests/test_layer_held_rows.py` (written, not run).
+
+## `incremental_inject` (added 2026-12-21, the held incremental-tools seam)
+
+The 1,010-line manifest-injection library (branch `claude/layer-incremental-tools-add073`, commit `4ef8123`) was held
+because the old patch gave it its own call in `app.py`. It is now adopted: module `incremental_inject.py`, one
+`NEW_ROWS` entry (group Tools, with a row-level `proof` text the generic `feature_kwargs` now honours) and one
+`ADOPTED_DIRECT` id. **`app.py` is not edited at all.** The generic stage already does what the old seam did: it runs
+after resize and before hoist and delta, it takes the ORIGINAL request headers for `x-cheaper-layers-off`, it hands the
+layer `session`, `sink` and `env`, and it calls `post_usage(ctx, usage, record_event=, model=, request_id=)` after a 200
+whose usage the provider reported. The one difference was in the module: its `post_usage` insisted on the raw
+`status`/`usage_source` keys, which the stage's normalised usage does not carry; it now accepts a normalised dict and
+still rejects a raw one that says `status != 200` or `usage_source != "body"`.
+
+It is a different layer from the shadow `incremental_tools` already in the catalog (a 106-line advisor that edits
+nothing, kind `advise`, kept as it is with its tests). The two share no module, no env variable and no ledger layer.
+Doc: `2026-12-21-incremental-inject.md`. Tests: `test_incremental_inject.py` (99), `test_incremental_inject_route.py` (8, the
+real `/v1/messages` route including a layer that raises in `pre_forward` and in `post_usage`).
