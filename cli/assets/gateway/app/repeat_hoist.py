@@ -46,6 +46,7 @@ class Cand:
     label: str
     render: Optional[Callable[[str], str]] = None     # ref label -> replacement text; None = count only
     eol: bool = True                                  # the rest of the end line must be blank or a comment
+    skip: str = ""                                    # non-empty: leave this occurrence intact, count it in skipped[skip]
 
 
 class _State:
@@ -72,6 +73,9 @@ def _rewrite_block(src: str, detect, st: _State, threshold: int, measure_only: b
     for c in cands:
         if c.start < hole_end:
             continue                                   # inside a span already rewritten: never counted, never a reference
+        if c.skip:                                     # a named layer's honest refusal: left intact, never counted
+            skipped[c.skip] = skipped.get(c.skip, 0) + 1
+            continue
         n = st.counts.get(c.key, 0) + 1
         st.counts[c.key] = n
         if n == 1:
