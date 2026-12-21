@@ -192,8 +192,9 @@ What the merge changed beyond a textual merge, and why:
   neon opus, hydrogen sonnet, no cache rate, from the owner's Antigravity spec, tiers pinned by
   `test_router_gemini_parity.py`). Git merged both cleanly, leaving three ids defined twice, which priced them
   twice and read 103 / 89 / $2161.30 in the same-tier pins. The `origin/dev` entries were kept because they were
-  already landed and tested. **Open decision (owner):** which tier reading is right for neon and hydrogen. Tiers
-  decide what these models are capped to and which callers they substitute for, so this is not cosmetic.
+  already landed and tested. **Decided (owner, 2026-12-21): keep `origin/dev`'s tiers** (carbon opus, neon opus, hydrogen sonnet,
+  no cache rates). The refresh's sonnet / haiku readings are superseded. Tiers decide what these models are
+  capped to and which callers they substitute for, so reopening this means re-pinning the same-tier totals.
 - **Pinned totals** in `policy_parity.test.js` re-derived on the merged tree: 94 / 78 / $2072.30
   (`origin/dev` alone: 76 / 60 / $2041.50), reconciled pair by pair in the test's comment.
 - **`test_codex_routing.py`** asserted that an OpenAI caller on `gpt-5-mini` is served `gpt-5-mini`, true only while

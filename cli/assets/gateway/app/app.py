@@ -32,6 +32,7 @@ import auth
 import export_fmt
 import fingerprints_grok
 import fingerprints_meta
+import layers
 import meta_gateway
 import pricing
 import reporting
@@ -976,7 +977,7 @@ class _SseUsageSniffer:
     figure rather than contributing a half-parsed number.
     """
 
-    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed")
+    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits")
 
     def __init__(self):
         self._buf = b""
@@ -984,6 +985,9 @@ class _SseUsageSniffer:
         self.message_id = None
         self.saw_body = False
         self.overflowed = False
+        # The provider's `context_management.applied_edits`, which rides on the final
+        # `message_delta` (not inside `usage`). Observation only, same as the usage reads.
+        self.applied_edits: list = []
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -1030,6 +1034,9 @@ class _SseUsageSniffer:
             if isinstance(u, dict):
                 # message_delta.usage.output_tokens is CUMULATIVE, so the last one wins.
                 self._merge(_usage_from_body(u))
+            edits = layers.extract_applied_edits(obj)
+            if edits:
+                self.applied_edits = edits
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -1128,6 +1135,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["usage_source"] = "body"
                 if sniffer.message_id:
                     usage["message_id"] = sniffer.message_id
+                if sniffer.applied_edits:
+                    usage["applied_edits"] = sniffer.applied_edits
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
@@ -1150,6 +1159,9 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
             u = (parsed.get("usage") or {}) if isinstance(parsed, dict) else {}
             if isinstance(parsed, dict) and parsed.get("id"):
                 usage["message_id"] = _sanitize_model(parsed.get("id"))
+            edits = layers.extract_applied_edits(parsed)
+            if edits:
+                usage["applied_edits"] = edits
             if u:
                 usage.update(_usage_from_body(u))
                 # 'body' only when the provider actually reported a token count. A
