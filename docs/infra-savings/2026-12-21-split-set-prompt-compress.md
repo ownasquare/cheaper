@@ -100,7 +100,7 @@ mid-conversation) is not, because the next request carries a different `system` 
 Inputs, all read from `2026-12-21-step-one-traffic-measurement.md` sections 3.2 and 3.4 (137,749 Claude Code calls, 264 sessions; I did
 not re-run its analyzer): mean prompt 339,466 tokens, median prompt 256,116; cache reads are 98.19% of input tokens and 68.84% of total
 spend (76.33% of input spend); median session 203 calls. `r` is the read multiplier and `w` the 5-minute write multiplier, nominally
-0.1 and 1.25. The arithmetic is the library's `session_saving_share` and `switch_penalty` (the Python snippet in section 10 reproduces it).
+0.1 and 1.25. The arithmetic is the library's `session_saving_share` and `switch_penalty` (the Python snippet in section 11 reproduces it).
 
 **Regime A, pinned from call 1 and independent of the task class.** Removing `d` head tokens before the first call means they are written
 once and read on every later call. As a share of total spend, per 1,000 tokens:
@@ -244,12 +244,13 @@ cd cli/assets/gateway/app && python3 -c "import prompt_compress as pc; print(pc.
 HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run /Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason prompt_compress-tests -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest cli/assets/gateway/tests/test_prompt_compress.py -q -p no:cacheprovider
 ```
 
-The mutation check is the command in the header of `scripts/prompt_compress_mutation_check.py`.
+The mutation check is the command in the header of `scripts/prompt_compress_mutation_check.py`; the latency figures come from
+`python3 scripts/prompt_compress_latency.py` (pytest must be importable).
 
 ## 12. Lock-step status and process deviations
 
 Issue-reporter, backlog-groomer and sprint-planner ran as the dispatcher's survey. Dev-implementer, qa-runner (tests, mutation check,
-latency) ran here. **Not run:** an independent reviewer (reviewer-qa) other than one advisor consult before writing, UAT and the
+latency) ran here. **Not run:** an independent reviewer (reviewer-qa) other than two advisor consults (before writing and before the PR), UAT and the
 auditor lanes (nothing is wired, so there is no hosted surface). **Deviations:** this lane used the full worktree the app created
 (`.claude/worktrees/prompt-compress-acd42f`) and not a sparse one under General-Cache; it did not register the layer (section 7); it left the alignment board's own pinned-test finding unverified; and
 it wrote no post-chat handoff `.mdc` to the Beladed docs repo, because this is a Cheaper lane (the record is this doc, the board row and
