@@ -120,6 +120,16 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="cluster", label="Cheap-signal clustering (cluster)", group="Observation",
+        summary="Observer only: records a text-free structural signature of each human turn and how "
+                "often it recurred in another session. It stores no prompt text and no template, "
+                "offers nothing to a user and never changes a request.",
+        states=MODES, env="CHEAPER_LAYER_CLUSTER", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Whether a "
+              "one-line skeleton could save anything is NOT established, and the replacement it "
+              "describes cannot be done safely by the gateway.",
+        docs="docs/infra-savings/2026-12-21-cluster.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
