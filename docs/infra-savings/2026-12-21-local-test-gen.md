@@ -187,5 +187,24 @@ over a size cap, and generated text that does not compile or does not re-parse t
 | `request_collapse`, response-cache reuse | Reuse a model answer that already existed. This answer never existed. |
 | `budget` | Adds a hint to a request that is still sent; its classes are `summarize`, `explain`, `review`. "Write tests" is `code_gen`, which `budget` leaves alone, so the two never act on one request. |
 
-<!-- RESULTS -->
+## 10. Results (2026-12-21, FMP host, Python 3.11.0, pytest 9.0.2, through heavy-run `--remote-only`)
+
+| What | Result |
+|---|---|
+| Library `app/local_test_gen.py` | Pure; imports `layer_kit` and `layers` only. No `app.py`, `router.py`, tagline or dashboard edit. |
+| `tests/test_local_test_gen.py` | **99 passed, 0 failed.** The generated assert, pytest and unittest text is executed, and shown to fail against a wrong function. The stream is fed to the gateway's own `_SseUsageSniffer`. 39 unsupported or ambiguous strings fall through. |
+| Mutation check `scripts/local_test_gen_mutations.py` | **27 of 27 mutants killed** (control 99 passed). The first run killed 25: the `tool_result` gate and the persona format-word check survived because no test named their reason code; both are pinned now. |
+| Latency | p95 **0.078 ms** over 200 calls on typical requests; every adversarial input (400 spaces, nested brackets, 370 quotes, a 3 MB prompt) refused in under 200 ms (`LATENCY_BUDGET_MS`). Measured on the FMP host, not this Mac. |
+| Registration | `local_test_gen` on its own line in `layer_kit.LAYERS` and one `Feature` row (`wired=False`). The pinned tests already derive from `LAYERS`, so none needed an edit. Blast radius (31 files: those that mention `LAYERS`, `FEATURES` or `layer_mode`, and `test_max_tokens_adapt.py`, which a `LAYERS` grep misses): 2,611 passed, 17 failed. **The 17 are `test_max_tokens_adapt.py` ids, identical by name at a control** (a `git archive` of `origin/dev`, whose `layer_kit.py` has no `local_test_gen`): 17 failed, 418 passed in that file. |
+| Seam patch (not applied) | `+162 -0`; 13 seam tests; 384 passed over the handler-area files with it applied; 7 of the 13 fail without the hook; 7 of 7 hook mutants killed. See the cover note. |
+
+**Real traffic: not measured.** To measure it, set `CHEAPER_LAYER_LOCAL_TEST_GEN=shadow` once the hook is
+applied and read `GET /api/v1/layers`, `counters.more`: `local_test_gen.examined`, `matched.<pattern>`,
+`would_answer` and `refused.<reason>`. `matched` minus `would_answer` is the share a stricter gate cost
+(for example `unknown_field` for every request that carries `tools`), and tells the owner whether
+loosening one gate is worth a decision. Until then the saving is unknown and the layer stays off.
+
+**Process deviations (also on the board):** the independent `reviewer`, `reviewer-qa` and UAT phases
+were not run, and neither were the two plan sub-agents or the account team; each is N/A, not done.
+
 
