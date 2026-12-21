@@ -142,6 +142,11 @@ def test_the_output_is_a_pure_function_of_the_text_and_the_config():
     assert at.truncate_array_text(text).text == first               # warm memo
     assert cut(text, at.Config(tools=("a", "b"))).text == first     # the allowlist does not change bytes
     assert cut(text, at.Config(min_elements=20)).text == first      # a floor that still admits it
+    for k in range(5):                                              # whatever was seen before must not matter
+        at.clear_memo()
+        for i in range(k):
+            at.truncate_array_text(arr(40 + i, size=200))
+        assert at.truncate_array_text(text).text == first, k
 
 
 def test_one_text_under_two_configs_gets_two_answers_from_a_warm_memo():
@@ -271,6 +276,17 @@ def test_a_growing_transcript_keeps_the_bytes_of_its_shared_prefix():
     out, s = run(mk(*full[:8], thinking, {"role": "user", "content": "more"}))
     assert json.dumps(out["messages"][:8]) == json.dumps(outs[4])
     assert s["thinking_in_history"] is True and s["applied"] == 2     # counted, never a stand-down
+
+
+def test_a_thinking_block_before_a_result_does_not_make_the_layer_stand_down():
+    think = {"type": "thinking", "thinking": "t", "signature": "s"}
+    msgs = []
+    for i in (1, 2, 3):
+        turn = use(i, "Grep")
+        turn["content"] = [think] + turn["content"]
+        msgs += [turn, res(i, arr(40 + i))]
+    out, s = run(mk(*msgs))
+    assert s["thinking_in_history"] is True and s["applied"] == 3     # counted, never a stand-down
 
 
 # -------------------------------------------------------------------- modes, events and privacy
