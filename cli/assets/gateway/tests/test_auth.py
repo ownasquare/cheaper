@@ -23,7 +23,7 @@ import pytest  # noqa: E402
 
 # Routes that must NEVER be reachable without the token. `/report` and `/dashboard`
 # are in here deliberately: the page is as sensitive as the payload it renders.
-GATED = ["/metrics", "/peek", "/logs", "/report", "/dashboard"]
+GATED = ["/metrics", "/peek", "/logs", "/report", "/dashboard", "/analytics/v1"]
 
 
 @pytest.fixture()
@@ -105,7 +105,9 @@ def test_every_data_route_declares_the_dependency():
         path = getattr(route, "path", None)
         if not path or path in OPEN or path in IN_HANDLER:
             continue
-        if not path.startswith(("/api", "/metrics", "/peek", "/logs", "/report")):
+        # "/analytics" was missing: the prefix list is what makes this guard structural,
+        # so a data route outside it is simply never checked.
+        if not path.startswith(("/api", "/metrics", "/peek", "/logs", "/report", "/analytics")):
             continue
         deps = getattr(route, "dependencies", []) or []
         if not any(getattr(d, "dependency", None) is require_token for d in deps):
