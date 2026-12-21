@@ -1,0 +1,24 @@
+--- a/cli/assets/gateway/app/app.py	2026-12-21 01:57:09
++++ b/cli/assets/gateway/app/app.py	2026-12-21 01:57:18
+@@ -29,6 +29,7 @@
+ from starlette.middleware.trustedhost import TrustedHostMiddleware
+ 
+ import auth
++import depth_limit
+ import export_fmt
+ import features
+ import fingerprints_deepseek
+@@ -1084,6 +1085,13 @@
+     up_body, headers, _more_done = more_layers.apply_more(
+         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
+         model=decision.model, record_event=METRICS.record_layer_event)
++    # Layers C, depth_limit (docs/infra-savings/2026-12-21-layers-c-depth-limit.md): OBSERVE ONLY.
++    # Off unless CHEAPER_LAYER_DEPTH_LIMIT is set. It returns nothing the request uses, never raises
++    # and never changes a body or header. It reads `body` (the conversation as the client sent it),
++    # not `up_body`, so a layer's own edit cannot change what counts as the loop. Nothing reads the
++    # advice yet: shadow only scores it against the round that just ran.
++    depth_limit.apply_depth(body, headers, req_headers=request.headers, family="anthropic",
++                            session=session, model=decision.model)
+     new_raw = json.dumps(up_body).encode()
+     # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
+     # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
