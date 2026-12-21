@@ -795,12 +795,12 @@ class Metrics:
             day = _pday(row_ts, row_tzo)
             if day:
                 # `out_tok`: tokens the model would have WRITTEN (a layer that shortens the answer).
-                # They are billed at the output rate, several times the input rate, so valuing them
+                # (`output` is accepted as an alias of `out_tok`.) They are billed at the output rate, several times the input rate, so valuing them
                 # at the input rate understates the saving 5x on the current catalog. Any other
                 # class keeps its old meaning: `cache_read`, else the fresh input rate.
                 if token_class == "cache_read":
                     kw = {"cache_read": avoided}
-                elif token_class == "out_tok":
+                elif token_class in ("out_tok", "output"):
                     kw = {"out_tok": avoided}
                 else:
                     kw = {"in_tok": avoided}
