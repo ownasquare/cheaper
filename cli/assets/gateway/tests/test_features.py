@@ -21,7 +21,7 @@ import features as F  # noqa: E402
 import layer_kit  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
-LIVE = {"hoist", "delta", "budget", "prefetch"}
+LIVE = {"hoist", "delta", "budget", "prefetch", "midstream_cap"}
 
 
 @pytest.fixture(autouse=True)
@@ -53,7 +53,7 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
     assert {f.id for f in F.FEATURES if f.states == F.MODES} == set(layer_kit.LAYERS)
 
 
-def test_exactly_the_four_called_layers_are_live_and_the_two_libraries_are_not_wired():
+def test_exactly_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
     assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose"}
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
