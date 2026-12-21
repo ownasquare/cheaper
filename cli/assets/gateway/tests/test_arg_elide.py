@@ -188,6 +188,9 @@ def test_an_oversized_history_is_skipped_not_guessed(monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(ae, "MAX_BLOCKS", 5)
     assert ae.analyze(hist(10)).plan.skip == "too_large"
+    monkeypatch.undo()
+    monkeypatch.setattr(ae, "MAX_MESSAGES", 5)
+    assert ae.analyze(hist(10)).plan.skip == "too_large"
 
 
 # ------------------------------------------------------- the cache break: a change of the set
