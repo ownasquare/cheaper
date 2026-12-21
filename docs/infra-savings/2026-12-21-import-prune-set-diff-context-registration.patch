@@ -1,0 +1,268 @@
+diff --git a/cli/assets/gateway/app/features.py b/cli/assets/gateway/app/features.py
+index daa556d..9c98a5b 100644
+--- a/cli/assets/gateway/app/features.py
++++ b/cli/assets/gateway/app/features.py
+@@ -106,6 +106,15 @@ FEATURES: tuple = (
+                 "gateway holds no key of its own and there is no semantic cache to store a result in.",
+         states=MODES, env="CHEAPER_LAYER_PREFETCH", live=True, wired=True,
+         proof="Claims no saving and writes no saving row.", docs=_MORE.format("prefetch")),
++    Feature(
++        id="diff_context", label="Repeated-read diff (diff_context)", group="Context size",
++        summary="Sends a re-read of a file as a diff against the earlier read of the same file in the "
++                "same request, only when the change is under 40% and the diff is clearly shorter. "
++                "Shadow records what it would do and changes nothing.",
++        states=MODES, env="CHEAPER_LAYER_DIFF_CONTEXT", live=True, wired=True,
++        proof="Characters saved are measured per request; tokens are an estimate (chars / 4, gross of "
++              "cache effects). Whether a model edits correctly from the diff is NOT measured: shadow first.",
++        docs="docs/infra-savings/2026-12-21-import-prune-set-diff-context.md"),
+     Feature(
+         id="cascade", label="Cheap-model-first cascade", group="Model choice",
+         summary="Answers with the cheap model first and re-fires one tier up when its confidence is "
+diff --git a/cli/assets/gateway/app/layer_kit.py b/cli/assets/gateway/app/layer_kit.py
+index 801f0f3..cba98c8 100644
+--- a/cli/assets/gateway/app/layer_kit.py
++++ b/cli/assets/gateway/app/layer_kit.py
+@@ -40,7 +40,7 @@ from contextlib import contextmanager
+ from dataclasses import asdict, dataclass, field
+ from typing import Any, Iterable, Mapping, Optional
+ 
+-LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
++LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "diff_context")
+ MODES = ("off", "shadow", "on")
+ ENV_PREFIX = "CHEAPER_LAYER_"
+ ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"
+diff --git a/cli/assets/gateway/app/more_layers.py b/cli/assets/gateway/app/more_layers.py
+index 0dd07ed..ebce825 100644
+--- a/cli/assets/gateway/app/more_layers.py
++++ b/cli/assets/gateway/app/more_layers.py
+@@ -47,6 +47,7 @@ from typing import Any, Callable, Mapping, Optional
+ 
+ import cache_prefix as cp
+ import delta_context
++import diff_context
+ import hoist
+ import layer_kit as lk
+ import layers
+@@ -107,7 +108,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+     try:
+         if family != "anthropic" or not isinstance(body, dict):
+             return body, headers, _noop
+-        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
++        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch", "diff_context")}
+         if all(m == "off" for m in modes.values()):
+             return body, headers, _noop
+     except Exception:
+@@ -115,7 +116,18 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+         return body, headers, _noop
+ 
+     sink = _Sink(record_event, model, session)
+-    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
++    cur, ctx_h, ctx_d, ctx_b, ctx_x = body, None, None, None, None
++    if modes["diff_context"] != "off":
++        # A body transform, so it runs before the cache layers (strip, then diff, then mark): they see the
++        # final text. Its output is a pure function of the client's own blocks, so their next-call
++        # comparison is as stable as it was.
++        try:
++            cur, ctx_x = diff_context.pre_forward(
++                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
++        except Exception:
++            COUNTERS.bump("more.error")
++            cur, ctx_x = body, None
++    after_diff = cur
+     if modes["hoist"] != "off" or modes["delta"] != "off":
+         try:
+             if isinstance(body.get("context_management"), dict):
+@@ -126,7 +138,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+                     headers=req_headers, session=session, sink=sink, env=env)
+         except Exception:
+             COUNTERS.bump("more.error")
+-            cur, ctx_h, ctx_d = body, None, None
++            cur, ctx_h, ctx_d = after_diff, None, None
+     if ctx_h is not None and ctx_d is not None and ctx_h.applied and ctx_d.applied:
+         # One response's cache read can be credited once. When both breakpoints were placed
+         # the later one (delta) carries the row; hoist still updates its own self-disable.
+@@ -155,6 +167,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+             hoist.post_usage(ctx_h, norm, sink=sink)
+             delta_context.post_usage(ctx_d, norm, sink=sink)
+             output_budget.post_usage(ctx_b, norm, sink=sink)
++            diff_context.post_usage(ctx_x, norm, sink=sink)
+         except Exception:
+             COUNTERS.bump("more.record_error")
+ 
+diff --git a/cli/assets/gateway/tests/test_features.py b/cli/assets/gateway/tests/test_features.py
+index 7251300..dc783b5 100644
+--- a/cli/assets/gateway/tests/test_features.py
++++ b/cli/assets/gateway/tests/test_features.py
+@@ -21,7 +21,7 @@ import features as F  # noqa: E402
+ import layer_kit  # noqa: E402
+ 
+ REPO = Path(__file__).resolve().parents[4]
+-LIVE = {"hoist", "delta", "budget", "prefetch"}
++LIVE = {"hoist", "delta", "budget", "prefetch", "diff_context"}
+ 
+ 
+ @pytest.fixture(autouse=True)
+diff --git a/cli/assets/gateway/tests/test_layer_kit.py b/cli/assets/gateway/tests/test_layer_kit.py
+index b20379c..a4f7319 100644
+--- a/cli/assets/gateway/tests/test_layer_kit.py
++++ b/cli/assets/gateway/tests/test_layer_kit.py
+@@ -26,9 +26,9 @@ class _Headers:
+         return self._d.items()
+ 
+ 
+-def test_six_layers_exactly():
+-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+-    assert len(set(lk.LAYERS)) == 6
++def test_the_six_original_layers_come_first_and_every_name_is_unique():
++    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
++    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+ 
+ 
+ @pytest.mark.parametrize("layer", lk.LAYERS)
+@@ -86,7 +86,7 @@ def test_per_request_header_kills_only_the_named_layers():
+     h = {"x-cheaper-layers-off": "budget, hoist"}
+     got = {x: lk.layer_mode(x, headers=h, env=env) for x in lk.LAYERS}
+     assert got["budget"] == "off" and got["hoist"] == "off"
+-    assert [x for x, m in got.items() if m == "on"] == ["prefetch", "delta", "cascade", "decompose"]
++    assert [x for x, m in got.items() if m == "on"] == [x for x in lk.LAYERS if x not in ("budget", "hoist")]
+ 
+ 
+ def test_header_name_is_case_insensitive_with_a_starlette_style_object():
+diff --git a/cli/assets/gateway/tests/test_layers_endpoint.py b/cli/assets/gateway/tests/test_layers_endpoint.py
+index 858c958..466e334 100644
+--- a/cli/assets/gateway/tests/test_layers_endpoint.py
++++ b/cli/assets/gateway/tests/test_layers_endpoint.py
+@@ -58,7 +58,7 @@ def test_it_is_answered_locally_and_never_proxied_upstream(rig):
+ def test_the_body_shape_and_defaults(rig):
+     j = rig.get().json()
+     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
+-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == 6
++    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS)
+     assert isinstance(j["trim_enabled"], bool)
+     assert j["counters"] == {"trim": {}, "more": {}}
+     assert j["counters_scope"] == "this process since start"
+diff --git a/cli/assets/gateway/tests/test_more_layers_diff_context.py b/cli/assets/gateway/tests/test_more_layers_diff_context.py
+new file mode 100644
+index 0000000..e63a8df
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_more_layers_diff_context.py
+@@ -0,0 +1,119 @@
++"""more_layers: the diff_context stage runs first, is off by default and never breaks the cache stage."""
++
++import cache_prefix as cp
++import delta_context
++import diff_context as dc
++import hoist
++import more_layers as ml
++import prefetch
++import pytest
++from layer_fixtures import system_blocks
++
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01"}
++ON = {"CHEAPER_LAYER_DIFF_CONTEXT": "on"}
++USAGE = {"status": 200, "usage_source": "body", "request_id": "req_1", "input_tokens": 50,
++         "output_tokens": 10, "cache_read": 3000, "cache_create_5m": 400, "cache_create_1h": 0}
++
++
++def src(tag):
++    return "".join(f"def f_{i}(x):  # {tag}\n    return x + {i} * {i} - len('item_{i}')\n" for i in range(150))
++
++
++def numbered(text):
++    lines = text.split("\n")[:-1]
++    return "\n".join(f"{n:>6}\u2192{ln}" for n, ln in enumerate(lines, 1))
++
++
++def two_reads(**kw):
++    a = src("v")
++    b = a.replace("    return x + 40 * 40", "    log(x)\n    return x + 40 * 41", 1)
++    msgs = [{"role": "user", "content": "look at it"}]
++    for tid, text in (("toolu_1", numbered(a)), ("toolu_2", numbered(b))):
++        msgs.append({"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "Read",
++                                                       "input": {"file_path": "/w/app.py"}}]})
++        msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": text}]})
++    b = {"model": "claude-sonnet-5-5", "max_tokens": 4096, "messages": msgs}
++    b.update(kw)
++    return b
++
++
++@pytest.fixture(autouse=True)
++def fresh(monkeypatch):
++    for mod in (hoist, delta_context, prefetch):
++        monkeypatch.setattr(mod, "_DEFAULT", None)
++    dc.clear_memo()
++    ml.COUNTERS.reset()
++    seen = []
++    orig = ml._Sink.record
++
++    def spy(self, ev):
++        seen.append(ev)
++        return orig(self, ev)
++    monkeypatch.setattr(ml._Sink, "record", spy)
++    yield seen
++    ml.COUNTERS.reset()
++
++
++def run(body, env, headers=None):
++    return ml.apply_more(body, HDRS, req_headers=headers or {}, session="s", model="m",
++                         record_event=lambda *a, **k: None, env=env)
++
++
++def last_result(body):
++    return body["messages"][-1]["content"][0]["content"]
++
++
++def test_off_by_default_returns_the_callers_own_objects():
++    b = two_reads()
++    out, h, done = run(b, {})
++    assert out is b and h is HDRS and done(USAGE) is None
++
++
++def test_on_rewrites_the_reread_and_counts_it(fresh):
++    b = two_reads()
++    out, h, done = run(b, ON)
++    assert out is not b and h is HDRS
++    assert last_result(out).startswith(dc.MARKER) and not last_result(b).startswith(dc.MARKER)
++    assert [e.action for e in fresh if e.layer == "diff_context"] == ["apply"]
++    assert ml.COUNTERS.snapshot()["diff_context.apply"] == 1
++
++
++def test_shadow_and_the_header_leave_the_request_alone(fresh):
++    b = two_reads()
++    assert run(b, {"CHEAPER_LAYER_DIFF_CONTEXT": "shadow"})[0] is b
++    assert run(b, ON, headers={"x-cheaper-layers-off": "diff_context"})[0] is b
++    assert [e.action for e in fresh if e.layer == "diff_context"] == ["shadow"]
++
++
++def test_the_usage_callback_records_the_group(fresh):
++    out, h, done = run(two_reads(), ON)
++    done(USAGE)
++    obs = [e for e in fresh if e.layer == "diff_context" and e.action == "observe"]
++    assert len(obs) == 1 and obs[0].observed["cache_read"] == 3000 and obs[0].applied
++
++
++def test_with_the_cache_layers_on_the_diff_stays_and_the_markers_still_land():
++    env = {**ON, "CHEAPER_LAYER_HOIST": "on", "CHEAPER_LAYER_DELTA": "on"}
++    b = two_reads(system=system_blocks(3000))
++    run(b, env)                                         # a first call, so the second has a stable prefix
++    out, _, _ = run(two_reads(system=system_blocks(3000)), env)
++    assert last_result(out).startswith(dc.MARKER)
++    assert cp.count_breakpoints(out) >= 1
++    assert ml.COUNTERS.snapshot().get("more.error", 0) == 0
++
++
++def test_a_fault_in_the_diff_stage_leaves_the_callers_body(monkeypatch):
++    def boom(*a, **k):
++        raise RuntimeError("boom")
++    monkeypatch.setattr(dc, "pre_forward", boom)
++    b = two_reads()
++    out, _, _ = run(b, ON)
++    assert out is b and ml.COUNTERS.snapshot()["more.error"] == 1
++
++
++def test_a_cache_stage_fault_keeps_the_diff_that_already_applied(monkeypatch):
++    def boom(*a, **k):
++        raise RuntimeError("boom")
++    monkeypatch.setattr(cp, "run_cache_layers", boom)
++    out, _, _ = run(two_reads(), {**ON, "CHEAPER_LAYER_HOIST": "on"})
++    assert last_result(out).startswith(dc.MARKER) and ml.COUNTERS.snapshot()["more.error"] == 1
