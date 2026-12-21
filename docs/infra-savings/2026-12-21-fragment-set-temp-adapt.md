@@ -192,6 +192,22 @@ Identical failures at `dev` and at my head, by step and test name and error text
 `thread-watchdog.js`, which this PR does not touch. So CI gives no gateway result at this head, and the local A/B
 above is the evidence for the gateway suite.
 
+## 8c. Landed on `origin/dev`, and the proof at the landed commit
+
+On the dispatcher's relayed owner rule (2026-12-21: land on `origin/dev` first, run proof only at the landed commit,
+raise no PR before landing) the branch was merged with `origin/dev` and pushed as `git push origin
+wt/fragment-temp-adapt:dev`. The first push was rejected as non-fast-forward (`dev` moved); a second merge and push
+landed it, `500ee4f..b547d4f`.
+
+- **Read back from `origin/dev`:** the merge `b547d4f`; my commits `32bedb9`, `9e9c463`, `7901cab` and `73cca73` are
+  all contained in it; `temp_adapt.py`, `test_temp_adapt.py` and this doc are byte-identical blobs on `origin/dev`
+  (`afc95d6`, `77d7465`, `077e8c5`). GitHub closed PR #30 as merged.
+- **Proof run after landing, at exactly `b547d4f`** (one heavy-run `--local` job): my suite **73 passed, 0 failed**;
+  mutation check **0 of 16 survived** (control copy 73 passed); the four sibling suites **17 failed, 549 passed**, and
+  the 17 failing ids are identical by name to the 17 recorded at the pre-landing head (0 only now, 0 only before).
+- I did not find the owner rule written in the board (my search used guessed phrases, so that is "did not match"), but
+  sibling lanes of this set landed merges on `dev` the same way (for example `d498654` for `fragment-cache`).
+
 ## 9. Not verified
 
 - Any live provider call: whether a lowered `temperature` changes output length on the four models, and whether
@@ -199,7 +215,7 @@ above is the evidence for the gateway suite.
 - Whether real traffic carries `temperature` at all, on which models, or at which API version (the ledger holds no
   bodies; section 4).
 - The parameter's own reference text, and every model outside the sampling table.
-- A green CI on this PR. At the merged head the CLI step fails on a test that fails identically on `dev` (section
+- A green CI for this change (PR #30 is merged). At the head before landing the CLI step fails on a test that fails identically on `dev` (section
   8b), and the Gateway pytest step is skipped behind it, so it stays red and silent about the gateway until
   `thread-watchdog.js` is fixed. The earlier gateway red (`test_max_tokens_adapt`) is the next one behind it.
 - That the wiring in section 7 passes the three pinned layer tests once the name is registered; not tried.
