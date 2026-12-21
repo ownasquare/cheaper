@@ -246,8 +246,19 @@ should exist. This is recorded as a process deviation on the board.
 
 ## 10. Validation
 
-RESULT-PENDING: the planner and its tests are written after this doc (lane rule 5a before 5b). This section is replaced
-with the measured results (test counts, mutation check, p95) in the commit that adds them.
+**Where it ran.** On the remote host `fmp-2022-1` through `heavy-run --remote-only` (Python 3.11.0, pytest 9.0.2), not on
+this Mac: the local queue held about 20 runs ahead of mine and moved by one in ten minutes, so I stopped the queued local
+job unrun. Records: `20261221T022457-42419` (tests, mutation check, patch check) and `20261221T022623-48722` (the patch
+check again with its second probe). "Remote hosts have no pytest" is true of `/usr/bin/python3` (3.9.6) and not of
+`/Library/Frameworks/Python.framework/Versions/3.11/bin/python3`, which is what these runs used.
+
+| Check | Result (observed) |
+|---|---|
+| Tests | `test_presence_adapt.py` (46 test functions, 116 cases) with `test_layer_kit.py` and `test_task_class.py`, the two unchanged files that share `layer_kit` and `task_class`: **201 passed in 0.70 s**, exit 0. No test enumerates `app/*.py`, so no other file is in the blast radius. |
+| Mutation check | 32 mutants, one at a time on a scratch copy: step, cap, at-cap boundary, allow list, passthrough, caller value both ways, critical and default class, rate and n boundaries, default range, salt, control writes, the no-key draw, write flag, shadow writes, three kill switches, eligible arm, group naming, sum of squares, conservative edge, guardrail gate, loss as saving, minimum n, design effect, guardrail bound and floor, the copy, the planner fault. **32 of 32 turned the test named for them red; 0 survivors;** the unmutated control passed 116 of 116. The first draft of the planner-fault mutant survived (the handler wraps the planner too), so that test now also calls the planner directly. `post_usage` and `CountSink` both reject a bool or negative token count, so mutating one is masked by the other; no kill is claimed there. |
+| p95 added latency | `pre_forward` in `shadow` on an 801-message conversation (about 1.3 million characters), 100 calls, timed with `layer_kit.timed`: **p95 0.019 ms, max 0.042 ms** against the 200 ms budget. Measured on the remote host, not this Mac. |
+| Patch check | On scratch copies only. The patched `app.py` with the Qwen, Gemini and Meta wiring tests (77, unchanged) and two probes: **79 passed with the layer off and in `shadow`**; the original `app.py`: 77 passed both ways. Probe 1: a Qwen request carrying `temperature` reaches the upstream with only `model` changed; off adds no `presence_adapt.*` counter and `shadow` adds `skip:not_allowed` once. Probe 2 (allow list and class table faked by monkeypatch): an eligible call adds `observe` 1, `out_n` 1 and `out_sum` 2 (the fixture's completion tokens) and no `presence_penalty` reaches the upstream, which shows `_record(u)` carries `output_tokens` on this route. No wiring test exists for the OpenAI or Mistral families (`ls tests` shows three wiring files: Gemini, Meta, Qwen). |
+| `git apply --check` | Clean on this branch (base `b180b97`) when the patch was written; re-run against the current `origin/dev` before merge. |
 
 ## 11. Not verified
 
@@ -259,8 +270,9 @@ with the measured results (test counts, mutation check, p95) in the commit that 
 - Whether any real traffic uses `/v1/chat/completions` at all. The ledger holds no bodies.
 - That pooling by class is acceptable: the holdout's cell is (served model, class), and the shipped sink and patch do not
   split by model.
-- That the patch passes the three wiring tests with the layer in `shadow` on a family whose allow list is non-empty:
-  with the empty list it changes nothing, which the planner's tests assert.
+- The patch on a real OpenAI or Mistral route: no wiring test exists for either, and probe 2 faked the allow list and
+  class table on the Qwen route. A streaming response through `post_usage` was not probed. The tests ran on the remote
+  host, not this Mac.
 - CI for this PR (read it before relying on it).
 
 ## 12. Recommendation
