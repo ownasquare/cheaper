@@ -3,9 +3,9 @@
 Spec section 3 of `2026-12-21-layers-c-spec.md`; survey section 5 item 3. Written 2026-12-21 on a branch cut
 from `origin/dev`, then merged with `origin/dev` `fdc5659`. Labels: **observed** = read in a file or a provider
 page this session, source named. **inferred** = follows from observed facts, no control run. **unverified** = not
-checked. Measurement of real traffic is in section 6 and is **pending** until it is filled in.
+checked. **measured** = a number a command produced on the real store (section 6).
 
-## 1. Verdict (draft until section 6 is filled)
+## 1. Verdict
 
 **Not possible as specified, and mostly already captured.** Nothing can be sent "by reference", so the spec's
 "cached once and forked by reference" has no wire form. The part that survives, a byte-identical prefix shared
@@ -13,6 +13,13 @@ across sessions, is what the provider already does: its cache key is a hash of t
 (section 2). What is left is a small, named residue (section 3), and none of it is reachable by a body edit in
 the current seam for the client this gateway mostly serves. So this lane ships a **shadow-only observer** that
 measures the residue on live traffic, and wires nothing.
+
+**Measured on the real store (section 6.2):** the provider already shares the head for 79% of first calls that
+have a live peer. What is left, as a ceiling over about three months of one developer's traffic ($31,280 list
+price): **$82 (0.26% of spend) across sessions** and **$184 (0.59%) across sibling sub-agents**, or $16 (0.05%)
+and $69 (0.22%) if only the head is recoverable. The sub-agent part needs followers held for seconds, which the
+200 ms rule forbids. **Recommendation: leave it off and unwired.** It is "already captured" for sessions and
+"not worth the latency" for fan-out; the observer exists so live traffic can overturn that.
 
 | Spec premise | Verdict |
 |---|---|
@@ -107,16 +114,80 @@ across sessions for two thirds of session starts with no help from us. That leav
   **0.05% of spend at H = 20,000 tokens and 0.53% at H = 200,000**. H is an assumption here; the probe below
   measures it from the first calls that did read.
 
-### 6.2 Probe on the real event store (PENDING)
+### 6.2 Probe on the real event store (measured)
 
-`scripts/prefix_share_analysis.py` reads the same local store through the same fold, and bounds the cold-start
-write premium that has a live peer: a different session for cold first calls, a sibling sub-agent call for cold
-sub-agent calls, on the same model, inside 300 s (and 3,600 s). It also prints the control: the warm rate of a
-first call with and without a live peer. Test: `test_prefix_share_analysis.py`, a hand-computed fixture.
+`scripts/prefix_share_analysis.py`, run through heavy-run (`--local`, run exit 0, peak 372.5 MB) on
+2026-12-21 over `~/.cheaper/events` (645,014 lines folded to 180,903 calls; Claude Code, provider-reported
+usage, 2xx, from 2026-08-01). It reproduces step one exactly: **137,749 calls, 264 sessions, 177 of 264 first
+calls warm (67.05%)**, so the instrument reads the same population. Dollars are catalog list-price
+equivalents, total **$31,280.22**; a premium is write price minus read price on the call's own mix of 5-minute
+and 1-hour writes. Every dollar figure is a **ceiling**: the store has no prefix hash, so a live peer is
+necessary, never sufficient.
 
-**It was queued in `heavy-run` (`--local`, the store is on this Mac) behind other lanes and had not started when
-this section was last written.** Until it runs, the cross-session number is the bound above and the sub-agent
-number (case B) is **unmeasured**. `ts` in the store is the transcript line's own timestamp
-(`cli/src/peek/adapters.js`, `parseTs(o.timestamp)`), so it is response-logged time, not request-start time:
-a gap bin of 2 seconds or less does not isolate a parallel race. Warm first calls may include a resumed session
-reading its own earlier write; the probe cannot tell and neither can this doc.
+| Question | Result |
+|---|---|
+| Median head the provider already shared (cache read of the 177 warm first calls) | **40,721 tokens**. An upper bound on a head: a resumed session also reads its own earlier conversation. |
+| Warm rate of a first call with a live peer session inside 5 min | **146 of 184 = 79.35%** |
+| ... peer only inside 1 hour (so the 5-minute entry is gone) | 9 of 49 = 18.37% |
+| ... no peer inside 1 hour in this store | 22 of 31 = 70.97% (resumed sessions or peers outside this store; unresolved) |
+
+| Case | Calls | Written tokens | Premium ceiling | Share of spend | Head-only (40,721) | Share |
+|---|---|---|---|---|---|---|
+| **A** cold first calls, any | 87 | 18,702,883 | $210.47 | 0.67% | $39.73 | 0.13% |
+| A with a peer session inside 5 min | **38** | 7,618,557 | **$82.44** | **0.26%** | $16.49 | 0.05% |
+| A with a peer session inside 1 h | 78 | 16,550,677 | $190.01 | 0.61% | $36.18 | 0.12% |
+| **B** cold sub-agent calls, any | 730 of 68,957 | 90,580,104 | $451.89 | 1.44% | $142.83 | 0.46% |
+| B with a sibling sub-agent call inside 5 min | **334** | 34,524,067 | **$183.58** | **0.59%** | $69.48 | 0.22% |
+
+- **Case A** is smaller than the step-one bound predicted (section 6.1) and agrees with it: 87 cold first
+  calls (264 - 177, matching), and at most **$82 (0.26% of spend)** with a live peer, **$16 (0.05%)** if only the
+  head is recoverable. Provider sharing already works: a first call with a peer inside the TTL is warm four
+  times in five, and with the peer past it only one time in five.
+- **Case B** is the larger of the two and still small: **$184 (0.59%)** whole-write ceiling, **$69 (0.22%)**
+  head-only, over about three months on one developer's traffic. The gap to the nearest sibling (response-logged
+  time): 183 of 334 within 2 s, 89 within 10 s, 27 within 60 s, 35 within 300 s, so about four in five are
+  within 10 s, which is what fan-out looks like. It is **consistent with** parallel spawns, not proof of them.
+- **What B would take.** The only lever is to make the followers wait for the first response to start, which is
+  seconds against the 200 ms latency rule (spec section 8). That is a handler change with a latency waiver, for
+  at most 0.22 to 0.59% of spend. Not recommended.
+- **Sibling definition.** The store carries no agent id and a sub-agent shares its parent's session id there,
+  so a "sibling" is any earlier sub-agent call of the session, including the same agent's own. That can only
+  overstate B. Sub-agents may also run a different head from the main thread, so the 40,721-token head-only
+  figure is borrowed from first calls and is not a sub-agent measurement.
+
+## 7. What is built (shadow only, wires nothing)
+
+`cli/assets/gateway/app/prefix_fork.py`, tests `test_prefix_fork.py`, one `Feature` row (`wired=False`) and the
+layer name. No stage in `more_layers.apply_more`, nothing in `app.py`, no edit to `router.py`, `fingerprints_*`
+or effort code. `pre_forward` returns the caller's own body object in every mode, `on` included (counted as
+`on_unsupported`, behaves as `shadow`); a fault is counted and swallowed; no text, nothing on disk.
+
+- **Fingerprint.** `cache_prefix.analyze` over `{tools, system}` only: position-aware digests that exclude
+  `cache_control`, so moving a marker never changes the identity. Kept: a head hash, a tools-only hash (so a
+  shared tools prefix is not hidden by a different system block), the head token estimate, the marker
+  positions as a separate layout signature, and a hash of the cache knobs (model, speed, thinking, effort).
+- **Registry.** Bounded: 512 heads (LRU), 16 parties per head, expiry at the 300 s TTL. A party is
+  (session, agent); an empty scope is never a session (`no_session`).
+- **Classes.** Each first sighting of a head is one of `own_repeat` (hoist's case), `first_of_head`,
+  `peer_other_model`, `peer_other_knobs`, `parallel_peer` (a peer under 5 s, an assumption, every event carries
+  the real gap), `peer_unmarked`, `layout_mismatch`, `already_captured`, `client_has_breakpoints`,
+  `would_align`. Only `would_align` could ever become a body edit.
+- **Provider outcome.** `post_usage` records whether the provider read at least 80% of the head estimate, per
+  class. That is the number the store cannot give: of requests with a live peer, how many the provider already
+  served, measured live and per class.
+
+## 8. Accounting
+
+- **Net, as a ceiling, a floor and a break-even, never a guess.** A marker that hits turns a fresh head into a
+  read: +0.9 x head tokens. One that misses pays the 5-minute write premium for nothing: -0.25 x head tokens.
+  It pays only above a hit rate of 0.25 / 1.15 = **21.7%**. `report()` gives the ceiling and the floor from the
+  `would_align` tokens; `net_estimate(hit_rate)` needs a rate the caller names and is `None` otherwise.
+- **Shadow events carry `est_tokens_avoided=None`.** The hypothetical figures sit in `detail`, so nothing that
+  totals the ledger can read a shadow as a saving (the way `hoist` and `delta` set it only for a call they marked).
+- **Dollars.** `Metrics.record_layer_event` (`metrics.py` about 744 to 812) values `dollars_avoided` on write
+  from `model`, `tokens_avoided` and `token_class`, and stores NULL for a model outside the catalog. It prices
+  only `cache_read` and `in_tok`, so whoever wires this passes a write-to-read conversion as fresh-input
+  equivalents with `token_class="in_tok"` and the routed model. Nothing is derived in a reader. (The batch
+  survey's "no dollar column" line was corrected by the dispatcher; this doc follows the code.)
+- **Latency.** Only the head is digested, not the messages. The test runs a request with about 2 MB of
+  messages and asserts p95 well under the 200 ms budget; the measured figure is in section 9.
