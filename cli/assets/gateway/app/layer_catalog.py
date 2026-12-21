@@ -165,7 +165,6 @@ ROWS: tuple = (
 HELD_ROWS: tuple = (
     {"id": "budget_allocator", "label": "Session budget allocator (budget_allocator)", "why": "advice for other layers, no request entry"},
     {"id": "cheap_validate", "label": "Cheap-model stream validator (cheap_validate)", "why": "it watches the response stream, which the request stage cannot see"},
-    {"id": "constrained_decode", "label": "Constrained decoding (constrained_decode)", "why": "it needs the response stream"},
     {"id": "context_pack", "label": "Context-window packing (context_pack)", "why": "a scorer that returns a plan and records no event"},
     {"id": "elision", "label": "Predictive tool-call elision (elision)", "why": "an observer; the client harness runs the tools"},
     {"id": "external_memory", "label": "External conversation memory (external_memory)", "why": "a per-session store with its own ingest and no mode switch"},
@@ -188,6 +187,34 @@ def held_kwargs(row: dict) -> dict:
                 states=("off", "on"), env=env_name(row["id"]), live=False, wired=False,
                 proof="Held, not wired: " + why + ". See the adoption table for the evidence.",
                 docs="docs/infra-savings/2026-12-21-adoption-table.md")
+
+
+# ---------------------------------------------------------------------------------------------
+# SEAM ROWS. A layer that is wired by its OWN small call in `app.py` rather than by the generic request stage,
+# because what it watches is not the request body (here the response stream). It has no `pre_forward`, so it is
+# NOT in `NAMES` or `RUN_NAMES` and the stage never calls it; it does get a Feature row (wired, live), a name in
+# `layer_kit.LAYERS` (so `layer_mode` answers for it) and a doc. `module` is the importable module when it differs
+# from the layer id (the id is the name `layer_kit` and the env variable use).
+# ---------------------------------------------------------------------------------------------
+SEAM_ROWS: tuple = (
+    {"id": "constrain", "module": "constrained_decode", "label": "Grammar-completion detector (constrain, shadow only)",
+     "group": "Observation", "states": ("off", "shadow"), "doc": "docs/infra-savings/2026-12-21-constrained-decode.md",
+     "summary": "Observer only: for a request that declares a grammar (the x-cheaper-grammar header, or "
+                "output_config.format), notes when the streamed JSON value or label closed and how much "
+                "text followed. It cannot suppress a token or close the stream.",
+     "proof": "Shadow estimates only; no saving is claimed or recorded. On one user's Claude Code "
+              "traffic the text after the last grammar-valid token was about 0.0065% of output tokens; "
+              "gateway-served traffic with a declared grammar is unmeasured until the flag has run."},
+)
+SEAM_NAMES: tuple = tuple(r["id"] for r in SEAM_ROWS)
+
+
+def seam_kwargs(row: dict) -> dict:
+    """The keyword arguments `features.Feature` takes for one seam row."""
+    return dict(id=row["id"], label=row["label"], group=row["group"], summary=row["summary"],
+                states=tuple(row["states"]), env=env_name(row["id"]), live=True, wired=True,
+                proof=row["proof"], docs=row["doc"])
+
 
 
 def _family_rows(have: set) -> tuple:
