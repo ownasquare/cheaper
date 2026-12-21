@@ -176,6 +176,29 @@ or effort code. `pre_forward` returns the caller's own body object in every mode
   class. That is the number the store cannot give: of requests with a live peer, how many the provider already
   served, measured live and per class.
 
+### Proof of record (heavy-run `--local`, 2026-12-21)
+
+- **Gateway pytest at `c2b5d27`, 13 files** (the readers and importers of `layer_kit` and `features`, plus
+  the two new files): **271 passed, 4 failed.** One failure was this lane's: the probe test compared a
+  rounded premium with a rounded total on a 26-cent fixture (fixed in `7febf6f`, the probe rounds to six
+  places). Three were environmental: `test_layers_endpoint::test_the_body_shape_and_defaults` and two
+  `test_more_layers_seam` tests read the real `~/.cheaper/features.json`, which holds `{"overrides":
+  {"hoist": "on"}}` (assertion output: `{'hoist': 'on'} != {'hoist': 'off'}`, `{'hoist.skip:first_call': 1}
+  == {}`).
+- **The same three files at `7febf6f` with `CHEAPER_FEATURES_FILE` pointed at a nonexistent path: 24 passed.**
+  That is the falsifier for the cause above: the three would have kept failing if the override file were not
+  the cause. No control at a tree without this change was run.
+- **Mutation check at `092614b`: control 29 passed, 18 of 18 mutants caught, each by the test predicted for
+  it.** The first run (at `7febf6f`) caught 17 of 17 required mutants; its 18th, which digests the whole body
+  instead of the head, was caught by a different test than the latency one it was aimed at. The latency
+  assertion cannot show head-only digesting, so `test_only_the_head_is_digested_never_the_messages` (a spy on
+  `cache_prefix.analyze`) now does, and the mutant is required.
+- **Not one run of everything at the final commit.** Each file has a green run, but at different commits
+  (the 13-file set at `c2b5d27`; the probe test and the two environment-dependent files at `7febf6f`;
+  `test_prefix_fork` at `092614b` as the mutation control). The rest of the gateway suite was not run.
+- **Latency:** the test asserts p95 under a quarter of the 200 ms budget on a request with about 2 MB of
+  messages; the figure was not recorded, and it is not measured on live traffic.
+
 ## 8. Accounting
 
 - **Net, as a ceiling, a floor and a break-even, never a guess.** A marker that hits turns a fresh head into a
