@@ -47,6 +47,15 @@ cli/assets/gateway/tests/test_features.py
 cli/assets/gateway/tests/test_layers_endpoint.py
 ```
 
+## Result of that run (2026-12-21, heavy-run `--local`, on temp copies)
+
+With the patch applied to a copy of `origin/dev`: **201 passed** over those seven files, with the features store
+pointed at an absent file. With the home store as it is on this Mac, one test fails,
+`test_layers_endpoint.py::test_the_body_shape_and_defaults` (`{'hoist': 'on'} != {'hoist': 'off'}`), and it fails
+identically on a pristine `origin/dev` with no patch; `~/.cheaper/features.json` holds `{'hoist': 'on'}`, and
+redirecting the store turns it green both ways (evidence in the main doc, section 5). The new stage test against the
+UNPATCHED tree: 6 failed, 1 passed (the off-by-default test).
+
 ## What turning it on changes on the wire, and what it costs
 
 `on` rewrites an earlier `tool_result` in `messages`. The rewrite is a pure function of the client's own blocks, so
