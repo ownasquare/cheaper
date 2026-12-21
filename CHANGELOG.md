@@ -10,6 +10,18 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Qwen can be routed on the OpenAI-compatible route (opt-in, off unless you set it).** With
+  `OPENAI_COMPAT_FAMILY=qwen` and `OPENAI_UPSTREAM_URL` pointing at your Qwen host, a request that names a
+  Qwen model is answered by the cheapest Qwen model that fits it: simple requests go to `qwen3.8-flash`,
+  implementation work to `qwen4-max`, `qwen3.8-max-0902` is never chosen, and a model you named is never
+  upgraded unless you allowed upgrades. An open-weight model you named stays that model. A request naming
+  any non-Qwen model is forwarded untouched. If your host spells the ids differently, set
+  `ROUTER_QWEN_MODEL_MAP`. Nothing changes for any other setup. **What it does not do yet:** it sets no
+  reasoning effort on your request, it cannot pick between hosts (it forwards to the one upstream you
+  configured), and it does not use live prices, a Coding Plan, or retry counts, so it prices from a built-in
+  table. Those prices and model names come from a specification and have not been checked against any
+  provider; `peek` reports no dollar saving for Qwen rows. Details in
+  `docs/qwen-routing/2026-12-21-app-wiring.md`.
 - **`peek` shows the Grok CLI's own cost figure for Grok Build.** Grok Build runs its models under ids
   like `grok-4.7-build`, which have no published price, so peek used to withhold every dollar for a
   Grok user and show only tokens. The Grok CLI records its own cost for each call, and peek now prints
@@ -37,7 +49,7 @@ is `cheaper@0.4.2`.
   Moonshot route (`OPENAI_COMPAT_FAMILY=moonshot`, or an `api.moonshot.ai` / `api.moonshot.cn`
   upstream), not a tiered route-target family, so the price catalog and its route-target rules are
   unchanged and `kimi-k3.1-pro` is never labelled a cheap-tier model. A K2-series id gets a clean
-  HTTP 410 before any request is sent. It is applied
+  HTTP 410 before any request is sent, and each refusal is counted in the usage log (never priced). It is applied
   (`docs/model-catalog/2026-12-20-kimi-upstream-app.patch`), so a gateway started with that setting
   now sends Kimi requests to Moonshot using your own key; nothing changes for other setups. **What this costs:** `peek` will report $0 saved on Kimi rows while the gateway
   really moves `kimi-k3` to `kimi-k3.1-pro`, because the savings estimator has no route targets for
@@ -108,6 +120,11 @@ is `cheaper@0.4.2`.
     `docs/model-catalog/2026-12-20-mistral-route-targets.md`.
 
 ### Fixed
+- **`cheaper gateway serve` no longer dies of a stop signal that arrives while it is starting the
+  gateway.** It registered its SIGTERM/SIGINT/SIGHUP handlers a moment after launching uvicorn, so a
+  stop landing in that gap killed the launcher and left uvicorn holding the port. The handlers now
+  exist before uvicorn is launched, and a stop that arrives first is passed on once uvicorn exists.
+  Details in `docs/ci/2026-12-21-sigterm-flake-cause.md`.
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
 - **xAI (Grok) reasoning calls were recorded with too few output tokens.** xAI reports its

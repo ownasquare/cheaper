@@ -359,9 +359,16 @@ merged tree, 7 of 7 killed.
   ("release heading does not match ... `## Unreleased`", line 10). It is therefore not caused by
   this lane, and the page cannot be checked until the CHANGELOG has a release heading in place of
   `Unreleased`. That belongs to whoever cuts the release.
-* **A 410 is not written to `METRICS` (default taken).** No upstream call is made and nothing is
-  spent, and a metrics row needs a served model and tier that a refusal does not have. The refusal
-  is visible to the caller as the 410. Reverse it if the owner wants refusals counted.
+* **A 410 is counted in `METRICS` (owner, 2026-12-20: "Count 410s", reversing the default I had
+  taken).** Each refusal writes one row: tier `passthrough`, the model the caller asked for in both
+  model columns, status 410, NULL tokens (no upstream was called), no request id so refusals are not
+  de-duplicated. `metrics.row_is_priceable` excludes any non-2xx status ("non_2xx"), so the row adds
+  to counts and never to a dollar figure. A metrics failure is swallowed so it cannot turn the 410
+  into a 500, and a request sent with `x-router-bypass` is forwarded, not refused, so it is not
+  counted. Tests: 4 added (one row per refusal, never priced, metrics failure survives, bypass not
+  counted); 5 of 5 mutants on the new code killed (record call removed, status stored as 200, the
+  swallow narrowed, tier `haiku`, tokens booked as 0). The dollar-figure test guards
+  `row_is_priceable` rather than this code, and no mutant of this code reaches it.
 * **No membership source for `KimiContext` (default taken).** The gateway has nothing that knows a
   caller's Kimi Code tier, and `select_model` treats `None` as "no gating" by design. Not built
   rather than invented.

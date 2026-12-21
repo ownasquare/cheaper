@@ -850,8 +850,67 @@ class Metrics:
             }
         return {"layers": layers}
 
+    def layer_shadow_summary(self, layer: str = "terminate_shadow", *,
+                             session: str | None = None, since_ts: float | None = None,
+                             max_rows: int = 100000) -> dict:
+        """What a SHADOW layer says it would have saved, from the `detail` of its rows.
+
+        Nothing here is a saving. A shadow row stores `tokens_avoided = 0`, so `layer_summary`
+        and every dollar figure ignore it; the hypothetical numbers live in `detail` and are
+        only ever read here. Rows without a readable detail are counted as `unreadable`.
+
+        `share_of_analysed_output` is `tokens_after_est` over the provider's `output_tokens` for
+        the streams that were analysed. The numerator is a characters-over-four estimate of text
+        only; the denominator includes thinking tokens, so the share errs LOW, the safe direction
+        for deciding whether the layer is worth building.
+        """
+        where, params = ["layer = ?"], [layer]
+        if session is not None:
+            where.append("session = ?")
+            params.append(session)
+        if since_ts is not None:
+            where.append("ts >= ?")
+            params.append(float(since_ts))
+        sql = ("SELECT detail FROM layer_events WHERE " + " AND ".join(where) +
+               " ORDER BY ts DESC LIMIT ?")
+        params.append(int(max_rows))
+        with closing(self._conn()) as c:
+            rows = c.execute(sql, params).fetchall()
+        out = {"streams": 0, "analysed": 0, "would_fire": 0, "no_fire": 0, "incomplete": 0,
+               "skipped": {}, "unreadable": 0, "chars_total": 0, "chars_after": 0,
+               "tokens_after_est": 0, "output_tokens": 0,
+               "share_of_analysed_output": None}
+        for (detail,) in rows:
+            out["streams"] += 1
+            try:
+                d = json.loads(detail) if detail else None
+            except (TypeError, ValueError):
+                d = None
+            if not isinstance(d, dict):
+                out["unreadable"] += 1
+                continue
+            status = d.get("status")
+            if status == "skipped":
+                reason = str(d.get("reason") or "unknown")
+                out["skipped"][reason] = out["skipped"].get(reason, 0) + 1
+            elif status == "incomplete":
+                out["incomplete"] += 1
+            elif status in ("would_fire", "no_fire"):
+                out["analysed"] += 1
+                out[status] += 1
+                out["chars_total"] += int(d.get("chars_total") or 0)
+                out["output_tokens"] += int(d.get("output_tokens") or 0)
+                if status == "would_fire":
+                    out["chars_after"] += int(d.get("chars_after") or 0)
+                    out["tokens_after_est"] += int(d.get("tokens_after_est") or 0)
+            else:
+                out["unreadable"] += 1
+        if out["output_tokens"] > 0:
+            out["share_of_analysed_output"] = out["tokens_after_est"] / out["output_tokens"]
+        return out
+
     def logs(self, *, limit: int = 100, offset: int = 0,
-             session: str | None = None) -> dict:
+             session: str | None = None, include_effort: bool = False) -> dict:
         """Paginated, most-recent-first feed of routing decisions for the Logs table.
 
         Each row prices BOTH legs at their exact models so the table can show the real
@@ -869,6 +928,11 @@ class Metrics:
 
         `session` mirrors summary()'s semantics: None = whole ledger; a present value
         (including "") scopes to that chat and never silently widens.
+
+        `include_effort` (default False) adds ONE key per row, `requested_effort`: what the
+        caller ASKED for, as stored (none|low|medium|high), or None when the row predates
+        the column. It is opt-in so `/logs`, `/api/v1/logs` and the exports, whose column
+        sets other tools pin, are unchanged; only analytics.py asks for it.
         """
         try:
             limit = int(limit)
@@ -889,12 +953,12 @@ class Metrics:
                 "in_tokens, out_tokens, "
                 "COALESCE(cache_read,0), COALESCE(cache_create_5m,0), COALESCE(cache_create_1h,0), "
                 "COALESCE(session,''), COALESCE(status,0), COALESCE(usage_source,''), "
-                "COALESCE(request_id,''), tzo "
+                "COALESCE(request_id,''), tzo, requested_effort "
                 "FROM decisions" + where + " ORDER BY ts DESC LIMIT ? OFFSET ?",
                 sp + (limit, offset)).fetchall()
         rows = []
         for (ts, tier, served, om, rtier, reason, src, it, ot, cr, c5, c1,
-             sess, status, usrc, rid, tzo) in raw:
+             sess, status, usrc, rid, tzo, req_effort) in raw:
             it = it or 0
             ot = ot or 0
             # NOT COALESCE(tzo,0): a NULL offset means "not recorded", and reading it
@@ -970,6 +1034,9 @@ class Metrics:
                 "cache_create_5m": c5 or 0,
                 "cache_create_1h": c1 or 0,
             })
+            if include_effort:
+                # NULL stays None: "not recorded" is not "the caller asked for none".
+                rows[-1]["requested_effort"] = req_effort if req_effort else None
         return {"rows": rows, "total": total}
 
     def summary(self, *, ts_bucket: int = 3600, max_rows: int = 5000,

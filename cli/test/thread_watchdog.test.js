@@ -64,10 +64,42 @@ test('idle under the threshold is not stopped', () => {
   assert.deepEqual([r.action, r.code], ['leave', 'RECENT']);
 });
 
-test('a dead, archived or watcher session is skipped', () => {
+test('a dead or archived session is skipped, and a RECENT watcher run is left alone', () => {
   assert.equal(one(sess({ live: false })).code, 'NOT_LIVE');
   assert.equal(one(sess({ isArchived: true })).code, 'ARCHIVED');
-  assert.equal(one(sess({ title: 'Cheaper app thread watchdog' })).code, 'WATCHER');
+  const r = one(sess({ title: 'Cheaper app thread watchdog', lastActivityAt: minsAgo(3) }));
+  assert.deepEqual([r.action, r.code], ['skip', 'WATCHER']);
+});
+
+test('a FINISHED watchdog run is archived; a running, waiting or just-finished one never is', () => {
+  const title = 'Cheaper web thread watchdog';
+  const done = one(sess({ title, lastActivityAt: minsAgo(15), state: 'unread', live: false }));
+  assert.deepEqual([done.action, done.code], ['archive', 'WATCHER_DONE']);
+  for (const over of [{ isRunning: true, state: 'working' }, { state: 'working' }, { state: 'needs_input' },
+                      { lastActivityAt: minsAgo(9) }, { lastActivityAt: 'garbage' }]) {
+    const r = one(sess({ title, lastActivityAt: minsAgo(15), ...over }));
+    assert.equal(r.action, 'skip', JSON.stringify(over));
+  }
+});
+
+test('only a session TITLED as a watchdog run can be archived: a long-idle ordinary thread is held or resumed, never archived', () => {
+  for (const title of ['Cheaper router thread', 'Thread watcher notes', 'Watchdog design',
+                       'Cheaper thread watchdog design', 'Cheaper app thread watchdog: review the log']) {
+    const rows = W.classify({ sessions: [sess({ title, lastActivityAt: minsAgo(500) })], registry: REG, now: NOW });
+    assert.ok(rows.every((r) => r.action !== 'archive'), title);
+  }
+});
+
+test('the archive action is never logged, and the prompt tells the watcher to archive only those rows', () => {
+  const rows = [{ action: 'archive', repo: 'cheaper-app', sessionId: 'local_a', title: 'T', code: 'WATCHER_DONE', reason: 'x' }];
+  assert.deepEqual(W.formatLogLines(rows, 'resume', NOW), []);
+  for (const mode of ['report', 'resume']) {
+    const p = W.buildPrompt({ ...W.loadRegistry(), mode }, 'cheaper-web');
+    assert.match(p, /archive_session/);
+    assert.match(p, /Archive only a session whose action is "archive"/);
+    assert.match(p, /mcp__ccd_session_mgmt__archive_session`/);
+    assert.match(p, /7\. For each session whose action is "archive" \(a FINISHED watchdog run, never anything else\), call\s+archive_session with its sessionId and the reason "finished watchdog run"/);
+  }
 });
 
 test('registry never and done skip with the recorded reason, even when the thread is working', () => {
@@ -174,6 +206,63 @@ test('the prompt clears old tails first, so a stale tail is never read as curren
 
 test('the prompt reads enough events to get past the trailing result line', () => {
   assert.match(W.buildPrompt(W.loadRegistry(), 'cheaper-app'), /list_events with limit 8/);
+});
+
+test('ptStamp is Pacific, minute precision, one shape', () => {
+  assert.equal(W.ptStamp(new Date('2026-12-21T03:05:00Z')), '2026-12-20 19:05 PT');
+  assert.equal(W.ptStamp(new Date('2026-07-01T07:00:00Z')), '2026-07-01 00:00 PT');
+});
+
+test('formatLogLines logs holds and resumes only, labels report mode would-resume, and cannot be split by a pipe in a title', () => {
+  const at = new Date('2026-12-21T03:05:00Z');
+  const rows = [
+    { action: 'resume', repo: 'cheaper-app', sessionId: 'local_a', title: 'A | B\nC', code: 'IDLE', reason: 'idle 40 min' },
+    { action: 'hold', repo: 'cheaper-web', sessionId: 'local_b', title: 'T', code: 'NEEDS_INPUT', reason: 'waiting' },
+    { action: 'skip', repo: 'cheaper-app', sessionId: 'local_c', title: 'W', code: 'WATCHER', reason: 'x' },
+    { action: 'leave', repo: 'cheaper-app', sessionId: 'local_d', title: 'W', code: 'WORKING', reason: 'x' },
+    { action: 'inspect', repo: 'cheaper-app', sessionId: 'local_e', title: 'W', code: 'NEEDS_TAIL', reason: 'x' },
+  ];
+  const report = W.formatLogLines(rows, 'report', at);
+  assert.equal(report.length, 2);
+  assert.equal(report[0], '2026-12-20 19:05 PT | cheaper-app | local_a | A B C | would-resume | IDLE | idle 40 min');
+  assert.match(report[1], /\| hold \| NEEDS_INPUT \|/);
+  assert.match(W.formatLogLines(rows, 'resume', at)[0], /\| resume \| IDLE \|/);
+  for (const l of report) assert.equal(l.split(' | ').length, 7, 'seven fields, every line');
+  assert.deepEqual(W.formatLogLines([], 'resume', at), []);
+});
+
+test('classify --log appends the lines itself; without --log it writes nothing; leave and skip never reach the log', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-log-'));
+  const reg = path.join(dir, 'r.json');
+  const logPath = path.join(dir, 'sub', 'log.md');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'report', statePath: path.join(dir, 'state.json'), logPath, sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  const row = (id, state, run, mins, title) => [id, state, run, 'true', 'false', minsAgo(mins), '-', WEB, title].join('\t');
+  fs.writeFileSync(f, [row('local_a', 'idle', 'false', 120, 'Stopped'), row('local_b', 'needs_input', 'false', 120, 'Waiting'),
+    row('local_c', 'working', 'true', 1, 'Busy'), row('local_d', 'idle', 'false', 120, 'Cheaper web thread watchdog')].join('\n') + '\n');
+  const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+  fs.writeFileSync(path.join(tails, 'local_a.txt'), 'Pushed a step.');
+  const io = { log: () => {}, err: () => {}, stdin: () => '' };
+  const base = ['classify', '--repo', 'cheaper-web', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()];
+  W.main(base, io);
+  assert.equal(fs.existsSync(logPath), false, 'no --log, no log');
+  W.main([...base, '--log'], io);
+  const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /\| local_a \| Stopped \| would-resume \| IDLE \|/);
+  assert.match(lines[1], /\| local_b \| Waiting \| hold \| NEEDS_INPUT \|/);
+  W.main([...base, '--log'], io);
+  assert.equal(fs.readFileSync(logPath, 'utf8').trim().split('\n').length, 4, 'appends, never overwrites');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the prompt ends with one FINAL classify that writes the log, and never asks the model to format it', () => {
+  for (const mode of ['report', 'resume']) {
+    const p = W.buildPrompt({ ...W.loadRegistry(), mode }, 'cheaper-web');
+    assert.match(p, /classify --repo cheaper-web --sessions \S+ --tails \S+ --log/);
+    assert.match(p, /Do not write the log yourself/);
+    assert.doesNotMatch(p, /Append one line per session/);
+  }
 });
 
 test('parseReset reads ISO, "Dec 22 at 10am", and "at 3:30pm"', () => {
