@@ -55,6 +55,7 @@ LAYERS = (
     "error_template",
     "structured_output",
     "arg_elide",
+    "block_merge",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

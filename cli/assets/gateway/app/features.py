@@ -222,6 +222,15 @@ FEATURES: tuple = (
               "traffic that sits in abandoned rounds is NOT measured (the store holds no message content). "
               "A drop invalidates every thinking block after it, so a thinking session keeps nothing.",
         docs="docs/infra-savings/2026-12-21-layers-c-branch-prune.md"),
+    Feature(
+        id="block_merge", label="Shared-opening measurement for adjacent text blocks (block_merge)",
+        group="Context size",
+        summary="Measurement only: counts the tokens that shortening a repeated opening of adjacent user text "
+                "blocks to a one-line reference would save. It never changes a request; on is treated as shadow.",
+        states=MODES, env="CHEAPER_LAYER_BLOCK_MERGE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No real-traffic count "
+              "exists and no model has been shown to read the shortened form.",
+        docs="docs/infra-savings/2026-12-21-multiline-set-block-merge.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
