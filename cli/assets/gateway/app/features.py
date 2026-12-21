@@ -376,6 +376,18 @@ FEATURES: tuple = (
               "one-line skeleton could save anything is NOT established, and the replacement it "
               "describes cannot be done safely by the gateway.",
         docs="docs/infra-savings/2026-12-21-cluster.md"),
+    Feature(
+        id="resize", label="Long-context cliff resize", group="Context size",
+        summary="Replaces old tool output with a one-line pointer, but only when that brings a call "
+                "back under its model's long-context price tier and the estimated net saving is "
+                "positive. Shadow records what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_RESIZE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Measured "
+              "ceiling: $0 recovered on the harness history (0 of 137,755 priced calls crossed a tier; "
+              "the one Claude model with a tier served none) and at most about $134 gross had every "
+              "call been routed to it. It needs a session id the real gateway ledger does not carry "
+              "(0 of 94 rows), and the net saving is an estimate. Whether eliding old results hurts "
+              "the answers is not measured.", docs="docs/infra-savings/2026-12-21-resize.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
