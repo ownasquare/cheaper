@@ -861,3 +861,32 @@ def test_the_reason_survives_the_ceiling_and_the_dollar_ceiling():
     assert d2.tier == "sonnet"
     assert d2.reason.startswith("no escalation signal matched")
     assert "raised to min_tier" in d2.reason
+
+
+# --- 2026-12-15: Claude 5.5 callers are routed, not collapsed ----------------
+# With the old 4.5/5 targets, a caller naming claude-opus-5-5 ($24 on the rank basket)
+# would see an opus target (claude-opus-5, $30) priced ABOVE its own model, so the
+# dollar ceiling walked an auto-escalated request down a tier -- the collapse this
+# module's header documents. The 5.5 targets are each tier's cheapest Claude.
+
+def test_router_tier_models_are_claude_5_5():
+    cfg = RouterConfig()
+    assert cfg.models == {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5",
+                          "opus": "claude-opus-5-5"}
+    assert R._FALLBACK_MODELS == cfg.models  # fallback literals stay in step
+
+
+@pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-fable-5-2", "claude-opus-5"])
+def test_autoescalate_on_new_top_models_is_served_opus(model):
+    cfg = RouterConfig()
+    d = decide(body("Diagnose this deadlock between two locks and prove the fix is correct.",
+                    model=model), cfg)
+    assert d.tier == "opus"
+    assert d.model == "claude-opus-5-5"
+
+
+def test_simple_request_on_sonnet_5_5_downgrades_to_haiku_5_5():
+    cfg = RouterConfig()
+    d = decide(body("What's 2+2?", model="claude-sonnet-5-5"), cfg)
+    assert d.tier == "haiku"
+    assert d.model == "claude-haiku-5-5"

@@ -447,6 +447,10 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // and xAI entries and updating the active targets moves this measured set to
   // 71 substitutions, 59 dollar-moving pairs, and $2,039.50. Newly catalogued models
   // remain priceable but do not become automatic route targets until quality approval.
+  // CATALOG REFRESH (2026-12-15): Claude 5.5 targets, GPT-6.x / Gemini 4 / Grok 4.7 /
+  // Mistral Large 4 rows (all quarantined, but still CALLERS whose tier routes), the
+  // OpenAI cheap target moved to gpt-5.6-luna and gpt-5.6-sol restored to $5/$30:
+  // measured 95 substitutions, 83 dollar-moving pairs, $2,115.80.
   //
   // 71 / 59 / $2039.50 -> 76 / 60 / $2041.50 ON 2026-12-20, when the four Gemini 4 ids
   // (carbon, neon, helium, hydrogen) were catalogued as quarantined callers. They are
@@ -459,9 +463,25 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   //   gemini-4-neon adds NOTHING: its target (gemini-3.1-pro, $22) is dearer than Neon's
   //   own $18 basket, so the dollar ceiling stops the route and it is not a substitution.
   //   +5 substitutions, +1 dollar-moving pair, +$2.00.
-  assert.equal(n, 76, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 60, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2041.50) < 1e-6,
+  //
+  // MERGE OF THE CATALOG REFRESH WITH 2026-12-20's origin/dev: 76 / 60 / $2041.50 (origin/dev,
+  // measured on a clean `git archive`) -> 94 / 78 / $2072.30. The two branches each pinned
+  // against a base the other had moved, so neither side's figure was right; this is the
+  // measured union, reconciled pair by pair (18 enter, none leave, 40 re-price):
+  //   entered, 18 pairs, +$111.35: claude-3-5-haiku x3 at 1.80, claude-haiku-4-5 x3 at 3.00,
+  //     claude-fable-5-2 and claude-mythos-5-2 /opus at 24.00, claude-opus-5/opus 6.00,
+  //     gpt-5-mini x3 at 0.05, gpt-6.2-astra and gpt-6.3-astra /opus at 21.00,
+  //     mistral-large-4/opus 0.80, claude-sonnet-5 x2 and grok-4.7/opus at 0.00.
+  //   re-priced, 40 pairs, -$80.55: twelve Claude opus-tier callers +6.00 (target opus-5 ->
+  //     opus-5-5, $30 -> $36 basket) = +72.00; nine OpenAI opus callers -17.00 as gpt-5.6-sol's
+  //     long-context basket rose (-153.00); nine gpt-5-mini-priced callers +0.05 (luna) = +0.45.
+  //   111.35 - 80.55 = +30.80. n: 76 + 18. moved: 60 + 15 non-zero entrants + 4 (opus-4-5..4-8
+  //     0 -> 6) - 1 (gpt-5.5/opus 17 -> 0) = 78.
+  // The Gemini 4 rows are catalogued ONCE (the Antigravity block); an earlier merge draft had
+  // both copies and read 103 / 89 / $2161.30, i.e. three ids priced twice.
+  assert.equal(n, 94, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 78, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2072.30) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
@@ -1097,13 +1117,15 @@ test('estimateCall honours min_tier — the claim SHRINKS or is VOIDED, per call
   assert.equal(opusFloored.downgraded, true, 'an opus caller still gets a downgrade');
   assert.ok(opusFloored.saved < opusDefault.saved,
     `floored ${opusFloored.saved} must be below default ${opusDefault.saved}`);
-  assert.ok(Math.abs(opusDefault.saved - 24) < 1e-9, 'saved=' + opusDefault.saved);
+  // Since 2026-12-15: opus-5 $30 -> haiku-5-5 $3 (>100k tier) = $27; floored to
+  // sonnet-5-5 $12 = $18. The sonnet caller: $12 -> $3 = $9, floored to $12 -> $12 = $0.
+  assert.ok(Math.abs(opusDefault.saved - 27) < 1e-9, 'saved=' + opusDefault.saved);
   assert.ok(Math.abs(opusFloored.saved - 18) < 1e-9, 'saved=' + opusFloored.saved);
 
   const sonDefault = estimateCall('claude-sonnet-5', 1e6, 1e6, 'haiku');
   const sonFloored = estimateCall('claude-sonnet-5', 1e6, 1e6, 'haiku', { router: floor });
   assert.equal(sonDefault.downgraded, true);
-  assert.ok(Math.abs(sonDefault.saved - 6) < 1e-9, 'saved=' + sonDefault.saved);
+  assert.ok(Math.abs(sonDefault.saved - 9) < 1e-9, 'saved=' + sonDefault.saved);
   assert.equal(sonFloored.downgraded, false, 'the sonnet caller LOSES the claim entirely');
   assert.equal(sonFloored.routedTier, 'sonnet');
   assert.equal(sonFloored.saved, 0);
@@ -1118,13 +1140,18 @@ test('estimateCall honours allow_upgrade — the spend peek could not express', 
   assert.equal(up.models, null, 'the route map must stay shipped-default here');
   const capped = estimateCall('claude-haiku-4-5', 1e6, 1e6, 'opus');
   assert.equal(capped.routedTier, 'haiku');
-  assert.equal(capped.saved, 0);
+  // Capped at haiku, but since 2026-12-15 the haiku target (claude-haiku-5-5, $3 on this
+  // >100k call) is cheaper than the caller's claude-haiku-4-5 ($6): a same-tier
+  // substitution books $3, and still no extra spend.
+  assert.equal(capped.downgraded, false);
+  assert.ok(Math.abs(capped.saved - 3) < 1e-9, 'saved=' + capped.saved);
   assert.equal(capped.extra, 0);
   const upgraded = estimateCall('claude-haiku-4-5', 1e6, 1e6, 'opus', { router: up });
   assert.equal(upgraded.routedTier, 'opus');
   assert.equal(upgraded.routedModel, ROUTE_TARGET_BY_TIER.anthropic.opus);
   assert.ok(upgraded.saved < 0, 'an upgrade is a SPEND: saved=' + upgraded.saved);
-  assert.ok(Math.abs(upgraded.extra - 24) < 1e-9, 'extra=' + upgraded.extra);
+  // haiku-4-5 $6 -> opus-5-5 $24 = $18 of real extra spend (was $24 against opus-5).
+  assert.ok(Math.abs(upgraded.extra - 18) < 1e-9, 'extra=' + upgraded.extra);
 });
 
 test('a live tier map is used for the family it serves, and NEVER for another', () => {

@@ -1,0 +1,266 @@
+'use strict';
+// Tests for cli/scripts/thread-watchdog.js. Every safety property in its header is pinned here.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const W = require('../scripts/thread-watchdog.js');
+
+const NOW = new Date('2026-12-21T12:00:00.000Z');
+const minsAgo = (m) => new Date(NOW.getTime() - m * 60000).toISOString();
+const APP = '/Users/x/Documents/Github/ownasquare.com/cheaper-app';
+const WEB = '/Users/x/Documents/Github/ownasquare.com/cheaper-web';
+const DESK = '/Users/x/Documents/Github/ownasquare.com/cheaper-desktop';
+const REG = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 }, sessions: {} };
+
+let n = 0;
+function sess(over = {}) {
+  n += 1;
+  return { sessionId: `local_${String(n).padStart(8, '0')}-0000-0000-0000-000000000000`, title: `thread ${n}`, cwd: APP,
+    state: 'idle', isRunning: false, live: true, isArchived: false, lastActivityAt: minsAgo(120), ...over };
+}
+function one(s, extra = {}) {
+  const rows = W.classify({ sessions: [s], registry: REG, now: NOW, ...extra });
+  assert.equal(rows.length, 1, 'exactly one decision for one in-scope session');
+  return rows[0];
+}
+const tailed = (s, tail, extra = {}) => one(s, { tails: { [s.sessionId]: tail }, ...extra });
+
+test('repoOf maps the three repos, worktrees included, and nothing else', () => {
+  assert.equal(W.repoOf(APP), 'cheaper-app');
+  assert.equal(W.repoOf(`${APP}/.claude/worktrees/kimi-upstream-6fbba2`), 'cheaper-app');
+  assert.equal(W.repoOf('/Volumes/General-Cache/worktrees/ownasquare/cheaper-app/gemini-router'), 'cheaper-app');
+  assert.equal(W.repoOf(WEB), 'cheaper-web');
+  assert.equal(W.repoOf(DESK + '/'), 'cheaper-desktop');
+  assert.equal(W.repoOf('/Users/x/Documents/Github/ownasquare.com/number-prediction-engine'), null);
+  assert.equal(W.repoOf('/Users/x/Documents/Github/ownasquare.com/cheaper-app-old'), null);
+  assert.equal(W.repoOf(undefined), null);
+});
+
+test('a session in another repo is not even decided about', () => {
+  const rows = W.classify({ sessions: [sess({ cwd: '/Users/x/number-prediction-engine' })], registry: REG, now: NOW });
+  assert.deepEqual(rows, []);
+});
+
+test('--repo filters to that repo only', () => {
+  const sessions = [sess({ cwd: APP }), sess({ cwd: WEB }), sess({ cwd: DESK })];
+  assert.deepEqual(W.classify({ sessions, registry: REG, now: NOW, repo: 'cheaper-web' }).map((r) => r.repo), ['cheaper-web']);
+  assert.equal(W.classify({ sessions, registry: REG, now: NOW, repo: 'all' }).length, 3);
+});
+
+test('a working or running thread is left alone', () => {
+  assert.equal(one(sess({ state: 'working', isRunning: true })).code, 'WORKING');
+  assert.equal(one(sess({ isRunning: true })).action, 'leave');
+});
+
+test('a thread waiting on the owner is held, never resumed', () => {
+  const r = one(sess({ state: 'needs_input' }));
+  assert.deepEqual([r.action, r.code], ['hold', 'NEEDS_INPUT']);
+});
+
+test('idle under the threshold is not stopped', () => {
+  const r = one(sess({ lastActivityAt: minsAgo(10) }));
+  assert.deepEqual([r.action, r.code], ['leave', 'RECENT']);
+});
+
+test('a dead, archived or watcher session is skipped', () => {
+  assert.equal(one(sess({ live: false })).code, 'NOT_LIVE');
+  assert.equal(one(sess({ isArchived: true })).code, 'ARCHIVED');
+  assert.equal(one(sess({ title: 'Cheaper app thread watchdog' })).code, 'WATCHER');
+});
+
+test('registry never and done skip with the recorded reason, even when the thread is working', () => {
+  const s = sess({ state: 'working', isRunning: true });
+  const reg = { ...REG, sessions: { [s.sessionId]: { policy: 'never', reason: 'owner stopped it' } } };
+  const r = W.classify({ sessions: [s], registry: reg, now: NOW })[0];
+  assert.deepEqual([r.action, r.code, r.reason], ['skip', 'POLICY_NEVER', 'owner stopped it']);
+  const d = sess();
+  const reg2 = { ...REG, sessions: { [d.sessionId]: { policy: 'done', reason: 'row is landed' } } };
+  assert.equal(W.classify({ sessions: [d], registry: reg2, now: NOW })[0].code, 'POLICY_DONE');
+});
+
+test('registry ask holds a stopped thread for the owner', () => {
+  const s = sess();
+  const reg = { ...REG, sessions: { [s.sessionId]: { policy: 'ask', reason: 'billing work' } } };
+  const r = W.classify({ sessions: [s], registry: reg, tails: { [s.sessionId]: 'Finished the parser.' }, now: NOW })[0];
+  assert.deepEqual([r.action, r.code], ['hold', 'POLICY_ASK']);
+});
+
+test('an idle thread is first INSPECTED, and resumed only after its last turn is read', () => {
+  const s = sess();
+  assert.equal(one(s).action, 'inspect');
+  const r = tailed(s, 'Pushed 4599cdb. Next I will wire the route.');
+  assert.deepEqual([r.action, r.code], ['resume', 'IDLE']);
+});
+
+test('a last turn that asks the owner a question is held, not resumed', () => {
+  const r = tailed(sess(), 'Both options work.\n\nShould hard work default to Neon xhigh?');
+  assert.deepEqual([r.action, r.code], ['hold', 'AWAITING_OWNER']);
+});
+
+test('"decision needed" anywhere near the end is held', () => {
+  const r = tailed(sess(), 'Landed.\nDecision needed: which seam to apply.\nDone for now.');
+  assert.equal(r.code, 'AWAITING_OWNER');
+});
+
+test('a failed thread is resumed even when its text ends in a question', () => {
+  const s = sess({ state: 'failed', lastActivityAt: minsAgo(5) });
+  const r = tailed(s, 'API error. Should I retry?');
+  assert.deepEqual([r.action, r.code], ['resume', 'FAILED']);
+});
+
+test('a usage limit with a future reset is held, and resumed once it passes', () => {
+  const s = sess();
+  const future = 'You have hit your usage limit. resets 2026-12-21T17:00:00Z';
+  const past = 'You have hit your usage limit. resets 2026-12-21T09:00:00Z';
+  const held = tailed(s, future);
+  assert.deepEqual([held.action, held.code], ['hold', 'LIMITED']);
+  assert.match(held.reason, /2026-12-21T17:00:00/);
+  const back = tailed(s, past);
+  assert.deepEqual([back.action, back.code], ['resume', 'LIMIT_RESET']);
+});
+
+test('an unreadable limit reset holds until 5 h after the last turn', () => {
+  const recent = sess({ lastActivityAt: minsAgo(60) });
+  const r = tailed(recent, 'Rate limit reached.');
+  assert.equal(r.code, 'LIMITED');
+  assert.match(r.reason, /5 h after/);
+  const old = sess({ lastActivityAt: minsAgo(400) });
+  assert.equal(tailed(old, 'Rate limit reached.').action, 'resume');
+});
+
+test('resume cap per day, merged-PR cap, and spacing', () => {
+  const s = sess();
+  const stamp = (m) => new Date(NOW.getTime() - m * 60000).toISOString();
+  const three = { [s.sessionId]: { resumes: [stamp(600), stamp(400), stamp(200)] } };
+  assert.equal(tailed(s, 'Done a step.', { state: three }).code, 'CAP');
+  const merged = sess({ prState: 'MERGED' });
+  const one1 = { [merged.sessionId]: { resumes: [stamp(600)] } };
+  const m = tailed(merged, 'Done a step.', { state: one1 });
+  assert.deepEqual([m.code], ['CAP']);
+  assert.match(m.reason, /merged/);
+  const recent = sess();
+  const gapState = { [recent.sessionId]: { resumes: [stamp(20)] } };
+  assert.equal(tailed(recent, 'Done a step.', { state: gapState }).code, 'GAP');
+  const old = sess();
+  assert.equal(tailed(old, 'Done a step.', { state: { [old.sessionId]: { resumes: [stamp(1500)] } } }).action, 'resume');
+});
+
+test('signalsFromTail: empty is quiet, a trailing question and a limit are read', () => {
+  assert.deepEqual(W.signalsFromTail(''), { limit: false, resetsAt: null, awaitingOwner: false, settled: false });
+  assert.equal(W.signalsFromTail('All pushed.').awaitingOwner, false);
+  assert.equal(W.signalsFromTail('Want me to continue?').awaitingOwner, true);
+  assert.equal(W.signalsFromTail('Usage limit reached').limit, true);
+});
+
+test('a thread that says nothing is left to do is resumed at the merged rate: once a day', () => {
+  const s = sess();
+  const settled = 'No action needed on that message. K1 itself has not changed.';
+  assert.equal(W.signalsFromTail(settled).settled, true);
+  assert.deepEqual([tailed(s, settled).action, tailed(s, settled).code], ['resume', 'IDLE']);
+  const used = { [s.sessionId]: { resumes: [new Date(NOW.getTime() - 600 * 60000).toISOString()] } };
+  const r = tailed(s, settled, { state: used });
+  assert.deepEqual([r.action, r.code], ['hold', 'CAP']);
+  assert.match(r.reason, /nothing was left/);
+  const busy = sess();
+  assert.equal(tailed(busy, 'Pushed a step.', { state: { [busy.sessionId]: { resumes: [new Date(NOW.getTime() - 600 * 60000).toISOString()] } } }).action, 'resume');
+});
+
+test('the prompt clears old tails first, so a stale tail is never read as current', () => {
+  const p = W.buildPrompt(W.loadRegistry(), 'cheaper-web');
+  assert.match(p, /mkdir -p \S+\/cheaper-web\/tails && rm -f \S+\/cheaper-web\/tails\/\*\.txt/);
+});
+
+test('the prompt reads enough events to get past the trailing result line', () => {
+  assert.match(W.buildPrompt(W.loadRegistry(), 'cheaper-app'), /list_events with limit 8/);
+});
+
+test('parseReset reads ISO, "Dec 22 at 10am", and "at 3:30pm"', () => {
+  const at = new Date('2026-12-21T12:00:00');
+  assert.equal(W.parseReset('resets 2026-12-22T10:00:00Z', at).toISOString(), '2026-12-22T10:00:00.000Z');
+  const md = W.parseReset('limit hit, resets Dec 22 at 10am', at);
+  assert.deepEqual([md.getMonth(), md.getDate(), md.getHours()], [11, 22, 10]);
+  const t = W.parseReset('resets at 3:30pm', at);
+  assert.deepEqual([t.getHours(), t.getMinutes()], [15, 30]);
+  assert.equal(W.parseReset('nothing here', at), null);
+});
+
+test('parseSessions reads TSV, JSON and rejects short lines', () => {
+  const line = ['local_a', 'idle', 'false', 'true', 'false', minsAgo(90), 'MERGED', APP, 'A title'].join('\t');
+  const [s] = W.parseSessions(`# header\n${line}\n`);
+  assert.deepEqual([s.sessionId, s.isRunning, s.live, s.prState, s.title], ['local_a', false, true, 'MERGED', 'A title']);
+  assert.equal(W.parseSessions('[{"sessionId":"x"}]')[0].sessionId, 'x');
+  assert.equal(W.parseSessions(['l', 'idle', 'false', 'true', 'false', 'x', '-', APP, 't'].join('\t'))[0].prState, undefined);
+  assert.throws(() => W.parseSessions('a\tb\tc'), /9 tab-separated/);
+});
+
+test('the shipped registry loads, is report-only, and never-lists the stopped paid-tier thread', () => {
+  const cfg = W.loadRegistry();
+  assert.equal(cfg.mode, 'report');
+  assert.equal(cfg.sessions['local_0d587ff2-ff37-4dde-830d-8263fb3389f0'].policy, 'never');
+  assert.ok(Object.keys(cfg.sessions).length >= 1);
+});
+
+test('the registry loader rejects a bad mode, id, policy, and a policy with no reason', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-'));
+  const write = (o) => { const p = path.join(tmp, 'r.json'); fs.writeFileSync(p, JSON.stringify(o)); return p; };
+  const good = 'local_0d587ff2-ff37-4dde-830d-8263fb3389f0';
+  assert.throws(() => W.loadRegistry(write({ mode: 'x', sessions: {} })), /mode/);
+  assert.throws(() => W.loadRegistry(write({ mode: 'report', sessions: { nope: { policy: 'auto' } } })), /bad session id/);
+  assert.throws(() => W.loadRegistry(write({ mode: 'report', sessions: { [good]: { policy: 'bogus' } } })), /bad policy/);
+  assert.throws(() => W.loadRegistry(write({ mode: 'report', sessions: { [good]: { policy: 'never' } } })), /needs a reason/);
+  fs.rmSync(tmp, { recursive: true });
+});
+
+test('the prompt names the mode, the script, the owner-protection rules, and sends nothing in report mode', () => {
+  const cfg = { ...W.loadRegistry(), mode: 'report' };
+  const p = W.buildPrompt(cfg, 'cheaper-web');
+  assert.match(p, /MODE: report/);
+  assert.match(p, /send NO messages/);
+  assert.ok(!p.includes('send_message (at most one message'), 'report mode has no send step');
+  assert.match(p, /classify --repo cheaper-web/);
+  assert.match(p, /Never answer for the owner/);
+  assert.match(p, /Never create or relaunch sessions/);
+  const r = W.buildPrompt({ ...cfg, mode: 'resume' }, 'cheaper-web');
+  assert.match(r, /MODE: resume/);
+  assert.ok(r.includes(W.RESUME_MESSAGE));
+  assert.match(r, /record --session/);
+});
+
+test('install writes one SKILL.md per repo; check passes, then fails on a stale file', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-home-'));
+  const out = [];
+  const io = { log: (m) => out.push(m), err: () => {}, stdin: () => '' };
+  assert.equal(W.main(['install', '--repo', 'all', '--home', home], io), 0);
+  for (const r of W.REPOS) assert.ok(fs.existsSync(path.join(home, '.claude/scheduled-tasks', `${r}-thread-watchdog`, 'SKILL.md')));
+  assert.equal(W.main(['check', '--repo', 'all', '--home', home], io), 0);
+  fs.appendFileSync(path.join(home, '.claude/scheduled-tasks/cheaper-web-thread-watchdog/SKILL.md'), 'drift');
+  assert.equal(W.main(['check', '--repo', 'all', '--home', home], io), 1);
+  fs.rmSync(home, { recursive: true });
+});
+
+test('classify end to end through main: sessions file in, one JSON line per session out', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-e2e-'));
+  const reg = path.join(dir, 'r.json');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'report', statePath: path.join(dir, 'state.json'), sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  fs.writeFileSync(f, ['local_a', 'idle', 'false', 'true', 'false', minsAgo(120), '-', WEB, 'A thread'].join('\t') + '\n');
+  const out = [];
+  const code = W.main(['classify', '--repo', 'cheaper-web', '--sessions', f, '--registry', reg, '--now', NOW.toISOString()],
+    { log: (m) => out.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
+  assert.equal(code, 0);
+  assert.deepEqual(out.map((r) => [r.action, r.code, r.mode]), [['inspect', 'NEEDS_TAIL', 'report']]);
+  const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+  fs.writeFileSync(path.join(tails, 'local_a.txt'), 'Pushed. Next: the route.');
+  const out2 = [];
+  W.main(['classify', '--repo', 'cheaper-web', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()],
+    { log: (m) => out2.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
+  assert.deepEqual(out2.map((r) => r.action), ['resume']);
+  W.main(['record', '--session', 'local_a', '--registry', reg, '--now', minsAgo(10)], { log: () => {}, err: () => {}, stdin: () => '' });
+  const out3 = [];
+  W.main(['classify', '--repo', 'cheaper-web', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()],
+    { log: (m) => out3.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
+  assert.deepEqual(out3.map((r) => r.code), ['GAP'], 'a recorded resume spaces the next one out');
+  fs.rmSync(dir, { recursive: true });
+});

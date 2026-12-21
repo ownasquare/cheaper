@@ -68,52 +68,53 @@ conclusion does not depend on the exact figures.
 
 | Tier | Model | Input $/Mtok | Output $/Mtok |
 |------|-------|--------------|---------------|
-| haiku | `claude-haiku-4-5` | 1 | 5 |
-| sonnet | `claude-sonnet-5` | 2 | 10 |
-| opus | `claude-opus-5` | 5 | 25 |
+| haiku | `claude-haiku-5-5` | 0.1 | 0.5 |
+| sonnet | `claude-sonnet-5-5` | 2 | 10 |
+| opus | `claude-opus-5-5` | 4 | 20 |
 
 Worked example, all four numbers stated up front so the sum is checkable: an Opus
 session, a **2,000**-token request, an **1,100**-token answer, a **500**-token
 triage contract prepended to the triage prompt, and a **100**-token verdict.
 
 **Baseline — the session model just answers it:**
-2,000 × $5/M + 1,100 × $25/M = $0.0100 + $0.0275 = **$0.0375**
+2,000 × $4/M + 1,100 × $20/M = $0.0080 + $0.0220 = **$0.0300**
 
 **One "cheap" Haiku triage pass:**
 
 | Leg | Tokens × rate | Cost |
 |-----|---------------|------|
-| you author the Agent prompt (request + contract) | 2,500 out × $25/M | $0.0625 |
-| Haiku reads it and returns a verdict | 2,500 in × $1/M + 100 out × $5/M | $0.0030 |
-| you read the verdict back | 100 in × $5/M | $0.0005 |
-| **triage pass total** | | **$0.0660** |
+| you author the Agent prompt (request + contract) | 2,500 out × $20/M | $0.0500 |
+| Haiku reads it and returns a verdict | 2,500 in × $0.1/M + 100 out × $0.5/M | $0.0003 |
+| you read the verdict back | 100 in × $4/M | $0.0004 |
+| **triage pass total** | | **$0.0507** |
 
 An earlier version of this document called that "almost nothing" — because it
-counted only the middle row, Haiku's own $0.0030. The pass costs **22x** that
-($0.0660 ÷ $0.0030), and **1.76x** the cost of simply answering the request
-outright ($0.0660 ÷ $0.0375). A step whose entire purpose is to save money costs
-76% more than the thing it is deciding about, before any work is done.
+counted only the middle row, Haiku's own $0.0003. The pass costs **169x** that
+($0.0507 ÷ $0.0003), and **1.69x** the cost of simply answering the request
+outright ($0.0507 ÷ $0.0300). A step whose entire purpose is to save money costs
+69% more than the thing it is deciding about, before any work is done.
 
 **The full three-rung ladder** (Haiku triage → escalate to Sonnet → re-escalate to
 Opus), same numbers, notes assumed negligible:
 
 | # | Leg | Cost |
 |---|-----|------|
-| 1 | author triage prompt (2,500 out × $25/M) | $0.0625 |
-| 2 | Haiku triages (2,500 in × $1/M + 100 out × $5/M) | $0.0030 |
-| 3 | read verdict (100 in × $5/M) | $0.0005 |
-| 4 | author Sonnet prompt (2,000 out × $25/M) | $0.0500 |
+| 1 | author triage prompt (2,500 out × $20/M) | $0.0500 |
+| 2 | Haiku triages (2,500 in × $0.1/M + 100 out × $0.5/M) | $0.0003 |
+| 3 | read verdict (100 in × $4/M) | $0.0004 |
+| 4 | author Sonnet prompt (2,000 out × $20/M) | $0.0400 |
 | 5 | Sonnet solves (2,000 in × $2/M + 1,100 out × $10/M) | $0.0150 |
-| 6 | read Sonnet's answer (1,100 in × $5/M) | $0.0055 |
-| 7 | author Opus prompt (2,000 out × $25/M) | $0.0500 |
-| 8 | Opus solves (2,000 in × $5/M + 1,100 out × $25/M) | $0.0375 |
-| 9 | read Opus's answer (1,100 in × $5/M) | $0.0055 |
-| 10 | relay the answer to the user (1,100 out × $25/M) | $0.0275 |
-| | **total** | **$0.2570** |
+| 6 | read Sonnet's answer (1,100 in × $4/M) | $0.0044 |
+| 7 | author Opus prompt (2,000 out × $20/M) | $0.0400 |
+| 8 | Opus solves (2,000 in × $4/M + 1,100 out × $20/M) | $0.0300 |
+| 9 | read Opus's answer (1,100 in × $4/M) | $0.0044 |
+| 10 | relay the answer to the user (1,100 out × $20/M) | $0.0220 |
+| | **total** | **$0.2065** |
 
-$0.2570 ÷ $0.0375 = **6.85x the direct cost.** And the ladder's *best* case still
+$0.2065 ÷ $0.0300 = **6.88x the direct cost.** And the ladder's *best* case still
 loses: if Haiku answers on the first pass (`HANDLED`, nothing escalates), you pay
-$0.0625 + $0.0030 + $0.0055 + $0.0275 = **$0.1035**, or **2.76x** direct — because
+$0.0500 + Haiku's 2,500-in/1,100-out answer (under a tenth of a cent) + $0.0044 +
+$0.0220 = **$0.0772**, or **2.57x** direct — because
 the answer crosses the boundary twice at the session rate no matter who wrote it.
 
 **The break-even rule.** Write `o_in`/`o_out` for the orchestrator's rates,
@@ -130,8 +131,8 @@ W · (o_in − w_in) = P · (o_out + w_in − o_in) + A · (w_out + o_in)
 ```
 
 For an Opus session delegating to Haiku with the numbers above:
-`W × (5−1) = 2,000 × (25+1−5) + 1,100 × (5+5)` → `4W = 42,000 + 11,000` →
-**W = 13,250 tokens**. To Sonnet instead: **W = 20,167 tokens**. And when the
+`W × (4−0.1) = 2,000 × (20+0.1−4) + 1,100 × (0.5+4)` → `3.9W = 32,200 + 4,950` →
+**W = 9,526 tokens**. To Sonnet instead: **W = 25,700 tokens**. And when the
 worker is not cheaper on input than you are (same tier, or a pricier one),
 `o_in − w_in ≤ 0` and **there is no break-even at all** — that delegation cannot
 save money on any input, only isolate context.
@@ -139,7 +140,7 @@ save money on any input, only isolate context.
 **So: delegation pays only when the subagent's private churn far exceeds the
 prompt and answer that cross the boundary.** Genuine fan-out research — a worker
 that reads twenty files, runs a dozen tools, and hands back a paragraph — clears
-13,250 tokens easily, and clears it N times over when you fan out. A triage pass
+9,526 tokens easily, and clears it N times over when you fan out. A triage pass
 has `W ≈ 0`: it reads your prompt and writes a verdict. It can never break even.
 Delegate *reading*, not *writing*.
 
@@ -167,7 +168,7 @@ above** — not reflexively.
     because you'd have to read a lot of material to do it. It answers a genuinely
     trivial task outright, else emits the escalation verdict. **Not** for
     classifying a request that is already sitting in your context: see the
-    arithmetic above — that pass costs 22x Haiku's own bill and 1.76x just
+    arithmetic above — that pass costs 169x Haiku's own bill and 1.69x just
     answering the thing.
   - `router-solver-sonnet` (sonnet) — handle moderate work whose churn clears the bar.
   - `router-solver-opus` (opus) — handle hard / correctness-critical work. Note that
@@ -392,7 +393,7 @@ hook measures this exact chat every turn and injects the finished line into your
 context; append that text verbatim as the final line of your reply. It already
 names the models that did the work plus the real tokens and dollars saved, e.g.:
 
-> Cheaper.app saved 🟢 about $0.42 and 18.3K tokens by running 7 calls on claude-haiku-4-5 and 2 calls on claude-sonnet-5 instead of claude-opus-5, at list API rates. See logs: http://localhost:8787/dashboard
+> Cheaper.app saved 🟢 about $0.42 and 18.3K tokens by running 7 calls on claude-haiku-5-5 and 2 calls on claude-sonnet-5-5 instead of claude-opus-5-5, at list API rates. See logs: http://localhost:8787/dashboard
 
 The shape of that example is not decorative and is not yours to adjust. It names
 concrete MODELS rather than tiers (a tier is not checkable by the reader, and after
@@ -417,14 +418,14 @@ Rules:
 
 - **Delegate churn, not decisions.** A dispatch pays for itself only when the
   subagent's private reading, tool output and drafting dwarf the prompt and answer
-  that cross the boundary — see the break-even numbers above (13,250 tokens of
+  that cross the boundary — see the break-even numbers above (9,526 tokens of
   private churn for an Opus→Haiku hop; more for Opus→Sonnet; never, for a hop that
   isn't cheaper on input). Fan-out research clears that bar. Classifying a request
   you already have does not, and never will.
 
   *(This replaces an earlier "Don't skip triage — Haiku deciding 'escalate to Opus'
   costs almost nothing" rule. That rule priced only Haiku's own tokens and ignored
-  the orchestrator's; the pass costs 22x what it claimed and 1.76x simply answering
+  the orchestrator's; the pass costs 169x what it claimed and 1.69x simply answering
   the request. It is deleted, not softened.)*
 
 - **Don't re-reason in the main loop.** If you delegate and then redo the work
