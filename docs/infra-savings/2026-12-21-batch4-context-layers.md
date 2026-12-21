@@ -1,4 +1,4 @@
-# Batch 4 context family: 12 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
+# Batch 4 context family: 18 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
 
 Inventory: `2026-12-21-batch4-context.md`. Playbook: `2026-12-21-layer-build-playbook.md`. Rows: `app/rows_b4_context.py`.
 Shared code: `app/b4_context.py` (metrics and three rule helpers); engine: `app/context_advice.py`.
@@ -49,6 +49,12 @@ message blocks need only the request.
 | `fieldentropy_truncate` | Tools | High-entropy fields (identifiers, digests, encoded blobs) nobody referenced, in results over 40 tokens. | `app/fieldentropy_truncate.py` |
 | `toolerror_cache` | Tools | Repeat tool errors of one exception type. Errors are in the keep-set, so this layer only measures how many repeats and tokens a reference to the first error would cover. | `app/toolerror_cache.py` |
 | `density_value_trunc` | Context | Low information density (repeated words) times low recent value (no reference in the last 3 turns). | `app/density_value_trunc.py` |
+| `sys_drop` | Context | System segments with zero references over the last 4 turns. A segment holding a directive (always, never, must, ...) is keep-set and is never marked by a drop layer. | `app/sys_drop.py` |
+| `lowfreq_drop` | Context | System segments referenced in under 20 percent of the turns. A segment holding a directive (always, never, must, ...) is keep-set and is never marked by a drop layer. | `app/lowfreq_drop.py` |
+| `lowdensity_drop` | Context | System segments whose unique words per total words is under 0.4 (unique tokens per total). A segment holding a directive (always, never, must, ...) is keep-set and is never marked by a drop layer. | `app/lowdensity_drop.py` |
+| `sys_reorder` | Context | Higher reference frequency first when it lowers truncation risk. A length cap cuts the tail of the system prompt, so the advice is only recorded when moving the often-referenced segments earlier removes a share of that risk. | `app/sys_reorder.py` |
+| `recency_reorder2` | Context | A near-duplicate of recency_reorder (last-access recency first). It differs only in the tie-break: blocks last referenced in the same turn are ordered by how many later blocks referred to them, instead of by request order. | `app/recency_reorder2.py` |
+| `freq_reorder2` | Context | Message blocks by access frequency derived from the request itself. freq_reorder orders SYSTEM segments from a logged history rate only; this one needs no history. | `app/freq_reorder2.py` |
 
 ## Not done, on purpose
 
