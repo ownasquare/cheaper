@@ -88,7 +88,7 @@ TTL_1H_SECONDS = 3600
 
 _THINKING = frozenset({"thinking", "redacted_thinking"})
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_./\\-]{6,}")
-_CAMEL_RE = re.compile(r"[a-z][A-Z]")
+_SPECIFIC_RE = re.compile(r"[_/\\.0-9]|[a-z][A-Z]")      # a separator, a digit, or a camelCase seam
 _SPLIT_RE = re.compile(r"[/\\.\-]")
 _PATH_SPLIT_RE = re.compile(r"[/\\]")
 # Over-protective on purpose: a false protect costs a missed saving, a false drop costs a re-fetch or a wrong answer.
@@ -96,6 +96,11 @@ _ERROR_RE = re.compile(
     r"traceback \(most recent call last\)|\berror:|\bexception\b|\bfatal\b|\bpanic:|segmentation fault"
     r"|exit code [1-9]|exited with [1-9]|command not found|permission denied|\bfailed\b", re.I)
 _OPEN_RE = re.compile(r"\bTODO\b|\bFIXME\b|- \[ \]|in_progress|\bpending\b", re.I)
+# A case-insensitive alternation over 4,000 characters costs ~0.2 ms; a substring test costs microseconds. The
+# precheck runs first and the precise regex only when it hits, so the common (clean) result is cheap.
+_ERROR_PRE = ("traceback", "error:", "exception", "fatal", "panic:", "segmentation fault", "exit code",
+              "exited with", "command not found", "permission denied", "failed")
+_OPEN_PRE = ("todo", "fixme", "- [ ]", "in_progress", "pending")
 
 PROTECTED_REASONS = ("thinking_prefix", "recent", "error", "open_item", "keep_tool",
                      "client_breakpoint", "non_text", "too_small")
@@ -159,11 +164,20 @@ def _result_text(content: Any) -> tuple:
     return "", True
 
 
+def _error_hit(head: str) -> bool:
+    low = head.lower()
+    return any(s in low for s in _ERROR_PRE) and _ERROR_RE.search(head) is not None
+
+
+def _open_hit(head: str) -> bool:
+    low = head.lower()
+    return any(s in low for s in _OPEN_PRE) and _OPEN_RE.search(head) is not None
+
+
 def _specific(raw: str) -> bool:
     """A token worth matching on: a path, a dotted or snake_case name, something with a digit, or camelCase.
     A plain lowercase word ("function", "message") is not, so ordinary prose cannot create a reference."""
-    return (any(c in raw for c in "_/\\.") or any(c.isdigit() for c in raw)
-            or bool(_CAMEL_RE.search(raw)))
+    return _SPECIFIC_RE.search(raw) is not None
 
 
 def _keys(text: str, limit: int) -> list:
@@ -337,7 +351,7 @@ def segment(body: Any) -> Segmentation:
                 "result_msg": i + 1, "result_idx": idx, "use_msg": i, "id": b["tool_use_id"],
                 "name": u.get("name") if isinstance(u.get("name"), str) else "",
                 "chars": len(text), "non_text": non_text, "is_error": b.get("is_error") is True,
-                "error_hit": bool(_ERROR_RE.search(head)), "open_hit": bool(_OPEN_RE.search(head)),
+                "error_hit": _error_hit(head), "open_hit": _open_hit(head),
                 "cc": "cache_control" in b or (isinstance(content, list) and any(
                     isinstance(x, dict) and "cache_control" in x for x in content)),
                 "zratio": zratio, "keys": list(dict.fromkeys(keys))[:MAX_KEYS]})
