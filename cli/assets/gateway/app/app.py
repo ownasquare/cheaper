@@ -35,6 +35,7 @@ import fingerprints_kimi
 import fingerprints_meta
 import layers
 import meta_gateway
+import more_layers
 import pricing
 import reporting
 import store
@@ -846,6 +847,15 @@ async def messages(request: Request):
     up_body, headers, _layers_done = layers.apply_request(
         body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
         model=decision.model, record_event=METRICS.record_layer_event)
+    # The same shape, chained: the "more" layers that transform the request (hoist, delta,
+    # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
+    # ORIGINAL `request.headers` because `headers` above had every `x-cheaper-*` stripped by
+    # `_fwd_headers`, and the per-request kill and opt-in headers live there. It reads and
+    # replaces `up_body` only: `body` is still never rebound, so the Meta quota fallback below
+    # keeps the caller's own body and never sees a hint or a `cache_control`.
+    up_body, headers, _more_done = more_layers.apply_more(
+        up_body, headers, req_headers=request.headers, family="anthropic", session=session,
+        model=decision.model, record_event=METRICS.record_layer_event)
     new_raw = json.dumps(up_body).encode()
 
     extra = {
@@ -859,6 +869,7 @@ async def messages(request: Request):
         # First, and it cannot raise: a failing routing write below must not skip the layer
         # row, and a failing layer write must never reach the routing write.
         _layers_done(u)
+        _more_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),

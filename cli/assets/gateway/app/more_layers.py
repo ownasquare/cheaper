@@ -1,0 +1,150 @@
+"""The "more" token-saving layers, behind the seam's own shape.
+
+`layers.apply_request` (the landed seam) takes `(body, headers, ...)` and returns
+`(body, headers, on_complete)`. `apply_more` has the same shape, so `messages()` calls it right
+after the trim seam and calls `on_complete(usage)` right after the trim one.
+
+WHICH SIX BECAME FOUR
+---------------------
+Only layers that TRANSFORM THE REQUEST fit a seam that sits before `_forward`:
+  hoist, delta     one `cache_control` breakpoint each (via `cache_prefix.run_cache_layers`)
+  budget           one brevity sentence on the last user turn
+  prefetch         observes only; it never changes the body and never fires
+`cascade` and `decompose` REPLACE the upstream call (they return a response of their own), so they
+cannot be a body transform. They are not part of this seam and are not wired.
+
+ORDER MATTERS: hoist, delta, then budget. The cache layers digest the client's ORIGINAL turns, so
+their next-call comparison is not broken by our own hint; and a breakpoint lands on the client's
+block with the hint after it, in the uncached tail. Budget before delta would put the marker on the
+hint and miss the cache on the next call.
+
+PER-REQUEST SWITCHES NEED THE ORIGINAL HEADERS. `_fwd_headers` strips every `x-cheaper-*`, so the
+caller passes `req_headers=request.headers` for `x-cheaper-layers-off`, `x-cheaper-output-budget`
+and the rest. `headers` (the upstream set) is returned unchanged: these layers never edit headers.
+
+WHAT IS RECORDED
+----------------
+Every decision is counted in `COUNTERS` (this module's own, not `layers.COUNTERS`, so the trim
+seam's exact-count tests are untouched). A `layer_events` row is written only for `delta` and
+`hoist`, only when the provider reported usage, and only for a call whose estimate exists:
+`tokens_avoided` is the NET estimate (reads at 0.9 minus the write premium), valued as fresh input
+(`token_class="in_tok"`), basis `net_cache_estimate`. A net loss goes in `tokens_spent`, never as
+a negative or as 0 avoided. When both cache layers marked the same request, one cache read is
+credited once, to the later breakpoint (delta). budget and prefetch claim no saving: no row.
+
+WHAT IT DOES NOT DO
+-------------------
+Nothing when every layer is off (one env read each, no analysis, no counters). Nothing for a
+non-Anthropic family. No cache layer when a `context_management` edit is already on the body: clearing
+tool results invalidates the cached prefix, so the two are not stacked until someone measures it.
+Never raises. Each stage is isolated: a fault in one is counted (`more.error`) and the others still
+run; if the cache stage fails the budget stage sees the caller's own body.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable, Mapping, Optional
+
+import cache_prefix as cp
+import delta_context
+import hoist
+import layer_kit as lk
+import layers
+import output_budget
+import prefetch
+
+COUNTERS = layers.Counters()
+BASIS = "net_cache_estimate"
+_ROW_LAYERS = ("delta", "hoist")
+_USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
+
+
+def _noop(_usage) -> None:
+    return None
+
+
+class _Sink:
+    """Counts every layer event; turns a delta or hoist `observe` estimate into one ledger row."""
+
+    def __init__(self, record_event: Callable, model: str, session: str) -> None:
+        self.record_event, self.model, self.session = record_event, model, session
+        self.request_id: Optional[str] = None
+        self.suppress: set = set()          # layers whose row is carried by another layer
+
+    def record(self, ev: lk.LayerEvent) -> None:
+        COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        if ev.action == "observe" and ev.layer in self.suppress:
+            COUNTERS.bump(f"{ev.layer}.observe_shared")
+            return
+        if ev.action != "observe" or ev.layer not in _ROW_LAYERS or ev.est_tokens_avoided is None:
+            return
+        est = int(ev.est_tokens_avoided)
+        try:
+            self.record_event(
+                ev.layer, tokens_avoided=max(est, 0), tokens_spent=max(-est, 0), model=self.model,
+                token_class="in_tok", request_id=self.request_id, session=self.session, basis=BASIS,
+                detail={"observed": ev.observed, "marked": ev.detail.get("marked")})
+            COUNTERS.bump(f"{ev.layer}.recorded")
+        except Exception:
+            COUNTERS.bump("more.record_error")
+
+
+def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model: str,
+               record_event: Callable, family: str = "anthropic",
+               env: Optional[Mapping[str, str]] = None) -> tuple:
+    """Returns `(body, headers, on_complete)`; the caller's own objects when nothing applied."""
+    try:
+        if family != "anthropic" or not isinstance(body, dict):
+            return body, headers, _noop
+        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
+        if all(m == "off" for m in modes.values()):
+            return body, headers, _noop
+    except Exception:
+        COUNTERS.bump("more.error")
+        return body, headers, _noop
+
+    sink = _Sink(record_event, model, session)
+    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
+    if modes["hoist"] != "off" or modes["delta"] != "off":
+        try:
+            if isinstance(body.get("context_management"), dict):
+                COUNTERS.bump("more.cache_skipped_trim_active")
+            else:
+                cur, (ctx_h, ctx_d) = cp.run_cache_layers(
+                    cur, [hoist.default(), delta_context.default()], provider=family,
+                    headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+            cur, ctx_h, ctx_d = body, None, None
+    if ctx_h is not None and ctx_d is not None and ctx_h.applied and ctx_d.applied:
+        # One response's cache read can be credited once. When both breakpoints were placed
+        # the later one (delta) carries the row; hoist still updates its own self-disable.
+        sink.suppress.add("hoist")
+    if modes["budget"] != "off":
+        try:
+            cur, ctx_b = output_budget.pre_forward(
+                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+    if modes["prefetch"] != "off":
+        try:
+            prefetch.pre_forward(body, provider=family, headers=req_headers, session=session,
+                                 sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+
+    def on_complete(usage: Any) -> None:
+        try:
+            u = usage if isinstance(usage, Mapping) else {}
+            if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
+                COUNTERS.bump("more.usage_unreported")        # unknown stays unknown
+                return
+            sink.request_id = u.get("request_id")
+            norm = {k: u.get(k) for k in _USAGE_KEYS}
+            hoist.post_usage(ctx_h, norm, sink=sink)
+            delta_context.post_usage(ctx_d, norm, sink=sink)
+            output_budget.post_usage(ctx_b, norm, sink=sink)
+        except Exception:
+            COUNTERS.bump("more.record_error")
+
+    return cur, headers, on_complete
