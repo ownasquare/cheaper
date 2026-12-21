@@ -91,6 +91,21 @@ asked once, stale-after-failure, each failure message, 404 goes quiet, one bad l
 the rest); peek bars. `tests/e2e/analytics.spec.js` (Playwright, real gateway with `/healthz` and
 `/analytics/v1` stubbed by `page.route`).
 
+## Verification (2026-12-20)
+
+* `cli/test/html.test.js`: 167/167 (23 new analytics/peek tests). 19 mutants of the page code, each killed by
+  a named test; one survivor (the ordering test used an already-alphabetical case) exposed a gap and was
+  fixed with a case where dollars and the alphabet disagree.
+* Playwright (Chromium 1223, real gateway, `/healthz` and `/analytics/v1` stubbed with `page.route`):
+  `analytics.spec.js` + `account.spec.js` 34/34 in `desktop-dark` and `desktop-light`, including a
+  not-advertised gateway that is never asked for the route (no request, no console error), a free plan
+  that stays locked although the gateway sent the score, and axe scoped to the new panels with
+  `color-contrast` shown to have been evaluated.
+* Looked at, dark 1000 px and light 375 px (screenshots kept in the session scratchpad): bars, the red
+  "extra" escalation, per-family effort columns, readiness pills, no overlap or clipping.
+* The existing whole-page light-theme axe failure on `#provenance > b` is unrelated and predates this
+  (control run at the base commit, see `2026-12-20-account-tab.md`).
+
 **Not verified:** a real gateway (none serves the route; every non-empty chart is driven by
 fixtures written from the assumed contract), the visual result in the desktop window, and the
 tablet/mobile projects.

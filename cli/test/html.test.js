@@ -5376,6 +5376,19 @@ test('dashboard.html analytics: waterfall — families grouped, ordered by dolla
   for (const r of v.rows) assert.ok(Math.abs(r.geo.actual + r.geo.saved - r.geo.track) < 0.11, 'paid + saved reconcile to the ceiling');
 });
 
+test('dashboard.html analytics: waterfall — order follows dollars saved, NOT the alphabet', () => {
+  const A = anLift();
+  const v = A.anWaterfallView(A.anNormalize({ waterfall: [
+    WF({ vendorFamily: 'alpha', actualCost: 9, counterfactualCost: 10 }),
+    WF({ vendorFamily: 'zeta', actualCost: 1, counterfactualCost: 30 }),
+    WF({ vendorFamily: 'mid', actualCost: 2, counterfactualCost: 10 }),
+  ] }));
+  assert.deepStrictEqual(v.rows.map((r) => r.key), ['zeta', 'mid', 'alpha']);
+  // equal savings fall back to the name, so the order is stable between refreshes
+  const tie = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ vendorFamily: 'b' }), WF({ vendorFamily: 'a' })] }));
+  assert.deepStrictEqual(tie.rows.map((r) => r.key), ['a', 'b']);
+});
+
 test('dashboard.html analytics: waterfall — an escalation is red and says "extra", never "saved"', () => {
   const A = anLift();
   const v = A.anWaterfallView(A.anNormalize({ waterfall: [WF({ actualCost: 12, counterfactualCost: 10 })] }));
