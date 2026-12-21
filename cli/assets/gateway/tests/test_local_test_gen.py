@@ -70,6 +70,14 @@ def test_strings_lists_dicts_none_and_bools_round_trip():
         exec(gen("Write an assert that " + tail), env)
 
 
+def test_none_true_and_false_are_compared_with_is():
+    assert gen("Write an assert that noop() returns None") == "assert noop() is None"
+    assert gen("Write an assert that ok(1) returns True") == "assert ok(1) is True"
+    assert gen("Write an assert that ok(0) returns False") == "assert ok(0) is False"
+    assert "self.assertIsNone(noop())" in gen("Write a unittest test that noop() returns None")
+    assert "self.assertIs(ok(1), True)" in gen("Write a unittest test that ok(1) returns True")
+
+
 def test_pytest_style_defines_a_test_function_that_runs():
     code = gen("Write a pytest test checking that add(2, 3) returns 5")
     env = {"add": lambda a, b: a + b}
@@ -180,6 +188,7 @@ GATED = [
     ("context_management", dict(context_management={"edits": []}), "unknown_field"),
     ("long system", dict(system="You are a careful engineer. " * 20), "system"),
     ("format system", dict(system="You are a helpful assistant. Reply in JSON."), "system"),
+    ("persona with a format word", dict(system="You are a json only assistant"), "system"),
     ("block system", dict(system=[{"type": "text", "text": "A" * 90}]), "system"),
     ("small max_tokens", dict(max_tokens=3), "max_tokens"),
     ("bool max_tokens", dict(max_tokens=True), "max_tokens"),
@@ -209,7 +218,11 @@ def test_history_and_non_text_content_refuse():
     assert g.plan(img).reason == "content_block"
     tr = body()
     tr["messages"][0]["content"] = [{"type": "tool_result", "tool_use_id": "t1", "content": EQ}]
-    assert g.plan(tr).answer is None
+    assert g.plan(tr).answer is None                                    # no user text at all: no match
+    both = body()
+    both["messages"][0]["content"] = [{"type": "text", "text": EQ},
+                                      {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]
+    assert (g.plan(both).pattern, g.plan(both).reason) == ("equality_assert", "tool_result")
     ok = body()
     ok["messages"][0]["content"] = [{"type": "text", "text": EQ, "cache_control": {"type": "ephemeral"}}]
     assert g.plan(ok).reason == "ok"
