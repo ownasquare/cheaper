@@ -161,6 +161,11 @@ not block, the session stops, does not fix, and appends a pending entry to this 
 SHA, the observed output, and the time. It appends and does not overwrite, the same way the waiver's
 pending line was kept as evidence.
 
+**Partial results.** A probe result missing either the fresh restart or the literal pre-read `echo gate-probe`
+is recorded as **partial**, never counted toward verification. A block observed from a session that was not
+restarted is deployment-side but uncontrolled. It is not a pass, and it is not a failure either. Example: the
+Codex row, `e73231e`.
+
 Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
 `CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
 if the owner wants the origin, and it has to run per group, since the groups are independent.
