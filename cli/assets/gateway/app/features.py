@@ -129,6 +129,14 @@ FEATURES: tuple = (
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
     Feature(
+        id="array_trunc", label="Long-array shortening (array_trunc)", group="Context size",
+        summary="Keeps the first and last three elements of a tool result that is one JSON array and "
+                "says how many were omitted. Default-deny: no tool is admitted until an operator names one.",
+        states=MODES, env="CHEAPER_LAYER_ARRAY_TRUNC", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Only counts and "
+              "sizes are recorded; no traffic share, need rate or quality effect is measured.",
+        docs="docs/infra-savings/2026-12-21-array-trunc-set-array-trunc.md"),
+    Feature(
         id="loop_unroll", label="Small-loop unrolling", group="Code size",
         summary="Rewrites a Python for-loop over a small literal range, tuple or list into its body repeated, "
                 "in a python fence of an explain, summarize or review message, when the text gets shorter. "
