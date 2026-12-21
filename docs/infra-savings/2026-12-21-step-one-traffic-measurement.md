@@ -304,7 +304,7 @@ All ceilings are inferred upper bounds, not forecasts.
 - The share of 1-hour writes, and the effect of the real model mix on the split.
 - Any effect of a layer. Nothing was built.
 
-## 8. Decisions (one decided, one done, one open)
+## 8. Decisions (one decided, one done, one moot)
 
 1. **Fold this spec into the six-layer thread? Decided 2026-12-21 by the owner, in chat: yes.**
    Layer one becomes that plan's layer 6 (default off, behind the seam). Layers two and three are
@@ -314,7 +314,8 @@ All ceilings are inferred upper bounds, not forecasts.
    6.9% across sessions, and the chance control puts the real cross-session repeat rate near 0.08% of
    calls, so the port needs a reason other than hit rate.
 2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
-   answer spec question three and size a persistent index.
+   answer spec question three and size a persistent index. **Moot as of the fold:** its only consumer
+   was layer three, which was dropped as specified. Revisit it only if the owner revives that layer.
 3. **Who fixes the `store.fold` parity defect** (section 6). Done: `dec151a` on `origin/dev`,
    started by the owner as session `fix-store-fold-keyerror` (`local_32ee8b2f`) and checked
    independently in section 6.
