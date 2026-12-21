@@ -290,8 +290,39 @@ test('a project-local file that already existed as an empty object is kept after
 });
 
 test('the process counter counts a real match, counts zero for no match, and does not guess', () => {
-  assert.ok(T.countProcesses('tool_diet.test') >= 1, 'this very test process matches its own file name');
+  const marker = 'cheaper-td-marker-' + process.pid + '-' + Date.now();
+  const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(function () {}, 6000)', marker], { stdio: 'ignore' });
+  try {
+    let n = 0;
+    for (let i = 0; i < 40 && n < 1; i++) { n = T.countProcesses(marker); if (n < 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }
+    assert.ok(n >= 1, 'a process this test started is counted');
+  } finally { child.kill(); }
   assert.equal(T.countProcesses('no-such-process-cheaper-tool-diet-xyz'), 0);
+});
+
+test('the one-line summary names what Cheaper switched off, says the memory is an estimate, and is empty when nothing is off', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  assert.equal(T.line(T.status(r.o)), '', 'nothing switched off yet: no line, no filler');
+  T.apply(r.o);
+  const l = T.line(T.status(r.o));
+  assert.match(l, /^Cheaper\.app tool diet: chrome-devtools off, so new sessions start about 185 MB lighter/);
+  assert.match(l, /registry estimate, not read from this machine/);
+  assert.equal(T.line(T.status(Object.assign({}, r.o, { env: { CHEAPER_TOOL_DIET: 'off' } }))), '');
+  assert.equal(cli(['tools', '--line'], r.home).out.trim(), l);
+  const none = rig({ enabledPlugins: {} });
+  assert.equal(cli(['tools', '--line'], none.home).out, '', 'prints nothing at all');
+});
+
+test('the default install set, as install.js exports it, contains tool-diet and every default key has a component', () => {
+  const I = require('../src/install');
+  assert.ok(I.DEFAULT_KEYS.includes('tool-diet'), 'tool-diet is in the default set');
+  for (const k of I.DEFAULT_KEYS) assert.ok(I.COMPONENTS.some((x) => x.key === k), 'no component for ' + k);
+});
+
+test('the process counter reports unknown, not zero, when pgrep cannot run', () => {
+  const saved = process.env.PATH;
+  process.env.PATH = '/nonexistent-cheaper-td';
+  try { assert.equal(T.countProcesses('anything'), null); } finally { process.env.PATH = saved; }
 });
 
 test('applying again after the user re-enabled the server records one entry for it, not two', () => {

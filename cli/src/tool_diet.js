@@ -358,6 +358,15 @@ function render(s) {
   return lines.join('\n');
 }
 
+// One plain line, for a harness hook to append: nothing when Cheaper switched nothing off. The memory
+// is the registry's measurement and the line says so; it is never a figure read from this machine.
+function line(s) {
+  const off = s.servers.filter((v) => v.byCheaper);
+  if (!s.enabled || !off.length || !(s.savedMbPerNewSession > 0)) return '';
+  return 'Cheaper.app tool diet: ' + off.map((v) => v.id).join(', ') + ' off, so new sessions start about ' +
+    s.savedMbPerNewSession + ' MB lighter (a registry estimate, not read from this machine).';
+}
+
 function say(r, okText) {
   if (!r.ok) { console.log('  ' + c.red('✗ ') + r.error + (r.how ? '\n    ' + r.how : '')); process.exitCode = 1; return; }
   console.log('  ' + c.green('✓ ') + okText);
@@ -373,7 +382,9 @@ function run(argv, opts) {
   if (typeof pd === 'string') o.projectDir = pd;
   if (sub === 'status') {
     const s = status(o);
-    if (a.includes('--json')) console.log(JSON.stringify(s, null, 2)); else console.log(render(s));
+    if (a.includes('--json')) console.log(JSON.stringify(s, null, 2));
+    else if (a.includes('--line')) { const l = line(s); if (l) console.log(l); }
+    else console.log(render(s));
     return;
   }
   if (sub === 'apply') {
@@ -402,6 +413,6 @@ function run(argv, opts) {
 }
 
 module.exports = {
-  run, status, apply, restore, turnOn, turnOff, setOptOut, loadRegistry, resolvePaths, render,
+  run, status, apply, restore, turnOn, turnOff, setOptOut, loadRegistry, resolvePaths, render, line,
   countProcesses, envOff, REGISTRY_FILE,
 };

@@ -139,6 +139,8 @@ def copy_tree(src, dst, ignore=("__pycache__", "node_modules", ".pytest_cache"))
 
 
 def mutate(root, rel, old, new):
+    if old is None:                       # the unmutated control
+        return None
     p = os.path.join(root, rel)
     s = open(p, encoding="utf-8").read()
     n = s.count(old)
@@ -182,6 +184,8 @@ def check(mid, rule, kind, rel, old, new, frag, tmp):
         r = run(["node", "--test", "test/tool_diet.test.js"], root)
         out = r.stdout + r.stderr
         fails = failing_names(out)
+    if old is None:
+        return (mid, rule, "control green", "") if r.returncode == 0 else (mid, rule, "CONTROL RED", out[-400:])
     if r.returncode == 0:
         return mid, rule, "SURVIVED", "every test stayed green"
     hit = [f for f in fails if frag.lower() in f.lower().replace(" ", "_").replace("-", "_")]
@@ -196,19 +200,27 @@ def main(argv):
         only = set(argv[argv.index("--only") + 1].split(","))
     rows = []
     with tempfile.TemporaryDirectory(prefix="tool-diet-mut-") as tmp:
+        # The controls come first: a mutant is only "killed" if the same tests pass on the same copy
+        # without it. A red control means the check itself is broken, whatever the mutants say.
+        if only is None or "C-py" in only:
+            rows.append(check("C-py", "the unmutated Python copy passes", "py", TD, None, None, "", tmp))
+        if only is None or "C-js" in only:
+            rows.append(check("C-js", "the unmutated Node copy passes", "js", TJ, None, None, "", tmp))
         for mid, rule, rel, old, new, frag in PY:
             if only is None or mid in only:
                 rows.append(check(mid, rule, "py", rel, old, new, frag, tmp))
         for mid, rule, rel, old, new, frag in JS:
             if only is None or mid in only:
                 rows.append(check(mid, rule, "js", rel, old, new, frag, tmp))
-    bad = [r for r in rows if r[2] != "killed"]
+    bad = [r for r in rows if r[2] not in ("killed", "control green")]
     if "--json" in argv:
         print(json.dumps([dict(id=a, rule=b, result=c, detail=d) for a, b, c, d in rows], indent=1))
     else:
         for a, b, c, d in rows:
             print(f"{a:4} {c:12} {b}\n       {d}")
-        print(f"\n{len(rows) - len(bad)} of {len(rows)} mutants killed by the named test")
+        mutants = [r for r in rows if not r[0].startswith("C-")]
+        print(f"\n{sum(1 for r in mutants if r[2] == 'killed')} of {len(mutants)} mutants killed by the named test; "
+              f"{sum(1 for r in rows if r[2] == 'control green')} of {len(rows) - len(mutants)} controls green")
     return 1 if bad or not rows else 0
 
 
