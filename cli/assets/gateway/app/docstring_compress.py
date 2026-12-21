@@ -72,7 +72,7 @@ LAYER = "docstring_compress"
 EST_BASIS = "chars_over_3.5_not_cache_adjusted"
 
 MIN_BLOCK_CHARS = 1200          # below this a block is not worth a parse
-MAX_BLOCK_CHARS = 200_000       # a pure size cap, so a huge block is skipped the same way every turn
+MAX_BLOCK_CHARS = 80_000        # a pure size cap (about 30 ms to parse), so a huge block is skipped identically every turn
 WINDOW_MSGS = 6                 # messages at or before the block that count as "recent"
 MAX_SUMMARY_LINES = 3           # a first sentence longer than this is not cut
 MIN_SAVE_CHARS = 120            # an edit must remove this much, net of the marker
@@ -123,7 +123,7 @@ ANCHOR_KEYS = ("old_string", "old_str", "old_text", "old", "search", "find", "ma
 
 def protect_reasons(text: str, rules: Optional[tuple] = None) -> list:
     """Names of every protect rule that `text` triggers, in rule order."""
-    return [n for n, rx in (rules or PROTECT_RULES) if rx.search(text)]
+    return [n for n, rx in (PROTECT_RULES if rules is None else rules) if rx.search(text)]
 
 
 def _digest(s: str) -> bytes:
@@ -451,12 +451,19 @@ def _strings(obj: Any, out: list, limit: int = 4000) -> None:
             stack.extend(o)
 
 
-def prompt_text(msg: Any) -> str:
+def _clean(text: str, own: bool) -> str:
+    text = _SYS_REMINDER_RE.sub("", text)
+    return _FENCE_RE.sub("", text) if own else text
+
+
+def prompt_text(msg: Any, own: bool = False) -> str:
     """The prompt side of one message: text blocks and tool_use inputs. Never a tool_result body
-    (it holds the code itself), never thinking, and never an injected <system-reminder> block."""
+    (it holds the code itself), never thinking, and never an injected <system-reminder> block.
+    `own` is for the message that holds the block being judged: its python fences ARE the block,
+    so the names inside them cannot count as a mention of themselves."""
     c = msg.get("content") if isinstance(msg, dict) else None
     if isinstance(c, str):
-        return _SYS_REMINDER_RE.sub("", c)
+        return _clean(c, own)
     if not isinstance(c, list):
         return ""
     parts: list = []
@@ -464,7 +471,7 @@ def prompt_text(msg: Any) -> str:
         if not isinstance(b, dict):
             continue
         if b.get("type") == "text" and isinstance(b.get("text"), str):
-            parts.append(_SYS_REMINDER_RE.sub("", b["text"]))
+            parts.append(_clean(b["text"], own))
         elif b.get("type") == "tool_use":
             _strings(b.get("input"), parts)
     return "\n".join(parts)
@@ -483,29 +490,29 @@ class Window:
     def _range(self, i: int) -> range:
         return range(max(0, i - WINDOW_MSGS), i + 1)
 
-    def text(self, j: int) -> str:
-        if j not in self._text:
-            self._text[j] = prompt_text(self.msgs[j])
-        return self._text[j]
+    def text(self, j: int, own: bool = False) -> str:
+        if (j, own) not in self._text:
+            self._text[(j, own)] = prompt_text(self.msgs[j], own)
+        return self._text[(j, own)]
 
     def key(self, i: int) -> tuple:
         out = []
         for j in self._range(i):
-            if j not in self._dig:
-                self._dig[j] = _digest(self.text(j))
-            out.append(self._dig[j])
+            if (j, j == i) not in self._dig:
+                self._dig[(j, j == i)] = _digest(self.text(j, j == i))
+            out.append(self._dig[(j, j == i)])
         return tuple(out)
 
     def words(self, i: int) -> frozenset:
         acc: set = set()
         for j in self._range(i):
-            if j not in self._words:
-                self._words[j] = words_of(self.text(j))
-            acc |= self._words[j]
+            if (j, j == i) not in self._words:
+                self._words[(j, j == i)] = words_of(self.text(j, j == i))
+            acc |= self._words[(j, j == i)]
         return frozenset(acc)
 
     def doc_intent(self, i: int) -> bool:
-        return any(DOC_INTENT_RE.search(self.text(j)) for j in self._range(i)
+        return any(DOC_INTENT_RE.search(self.text(j, j == i)) for j in self._range(i)
                    if isinstance(self.msgs[j], dict) and self.msgs[j].get("role") == "user")
 
 
