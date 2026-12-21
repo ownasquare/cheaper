@@ -11,7 +11,7 @@ THE RULE
 --------
 Nothing happens unless `CHEAPER_ADMIN_ORIGINS` names at least one origin (comma separated, exact, no wildcard). With it
 unset `install()` adds no middleware at all: zero overhead and zero new surface. With it set:
-  * only the two real routes are touched, by exact path AND method: `GET`/`HEAD /api/v1/features` and
+  * only the two real routes are touched, by exact path AND method: `GET /api/v1/features` and
     `PUT /api/v1/features/<id>` (id: one segment of `[a-z0-9_-]`, 1 to 80 characters). Every other path or method under
     the prefix (`GET /api/v1/features/<id>`, `POST`, `DELETE`, `/api/v1/features/x/y`, a trailing slash) is NOT one of
     those routes: it falls through to the `/{path:path}` catch-all, which proxies upstream with no token, so it must never
@@ -47,7 +47,7 @@ MAX_AGE = "600"
 _ORIGIN = re.compile(r"^(https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?|http://(localhost|127\.0\.0\.1)(:\d{1,5})?)$")
 _ITEM = re.compile(r"^/api/v1/features/[a-z0-9_-]{1,80}$")
 # (methods an actual request may use, the method a preflight may ask for, the request headers it may send)
-_LIST_ROUTE = (("GET", "HEAD"), "GET", "x-cheaper-token")
+_LIST_ROUTE = (("GET",), "GET", "x-cheaper-token")
 _ITEM_ROUTE = (("PUT",), "PUT", "x-cheaper-token, x-cheaper-admin, content-type")
 
 
