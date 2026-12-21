@@ -324,3 +324,27 @@ really gives, whether `moved on` means success, the latency of a stripper that d
 analyzer's 137,755-call population is the population this layer would see through the gateway (it is transcript ingest,
 not gateway traffic).
 
+## 11. As decided and built (added after the owner's reply)
+
+The owner's reply to section 9, verbatim: "pick the best one or a hybrid approach based on deterministic patterns".
+I read it as a delegation of the verdict and a request for rules, not a model, and built a hybrid that is stricter
+than Stage A. The reading is mine; the owner can veto it by asking for the no-go. Layer doc:
+`docs/infra-savings/2026-12-21-pattern-cache.md`. What changed against sections 3 to 7:
+
+| Section | Designed | As built |
+|---|---|---|
+| 4.4, 4.5 storage | 0600 `patterns.db`, 30-day retention, purge command | **Deferred.** Memory only: no file, no database, lost at a restart. Bounded by 2,000 cores, 20,000 remembered turns and a 7-day TTL |
+| 4.4 what is kept | hash, sketch, counts, advisory columns | Per core: counts, the smallest filler length seen, up to 16 salted 32-bit conversation hashes, advisory label counts. No sketch of the core is kept in the table (one is kept per remembered turn, to label the previous turn) |
+| 4.4 logging | a `layer_events` row per hit with 8 hex of `skel_hash` | **No ledger rows.** Fixed-name counters and a 256-entry ring of (sequence, kind, tokens). No hash is logged |
+| 3.1 matching | same placeholder types, guard words, class, verb, 8 tokens and 15% shorter | A match is an **identical core**: the skeleton with filler removed, order kept. Guards include `in on of by at as for with and or`, so wording must match up to filler. The 8-token and 15% floor is kept for counting a saving |
+| 3.3 worked example | "could you please ... and fix the ..." matches "fix the failing test in ..." | **It does not**: `and` and the word order differ. `test_known_answer_filler_is_removed_and_counted` pins the real result |
+| 4.2 rule 5 | collapse runs of one placeholder | **Not collapsed.** Two unknown words stay two `<W>`, so a core with a different count does not match |
+| 4.6 `on` | clamped to `shadow` | Same, counted as `on_clamped` |
+| 4.7 advisory | read by no request path | Same, enforced by an AST test: only `note` and `report` touch it |
+| 5 usable | 5 conversations and 80% moved on | Same defaults, still unvalidated; a restart resets them |
+| 7 tests | listed | Built; see the layer doc for the run and the mutation result |
+
+Consequence for the ceiling: because the only difference between two matching turns is filler, the most any
+instantiation can save is the turn's filler. The counter `tok_save_zero_filler` is exactly that figure, so it is a
+hard upper bound for this layer, not an estimate of a learned template.
+
