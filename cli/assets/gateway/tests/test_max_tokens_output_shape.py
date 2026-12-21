@@ -17,6 +17,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts"))
 
+import pytest  # noqa: E402
+
 import pricing  # noqa: E402  (path added by conftest)
 import max_tokens_output_shape as shape_mod  # noqa: E402
 
@@ -91,7 +93,8 @@ def test_the_dollar_shares_agree_with_the_token_shares_and_the_catalog(tmp_path)
 def test_thresholds_and_the_zero_output_share(tmp_path):
     r = shape_mod.analyze(fixture(tmp_path), "2026-08-01")
     t = r["share_of_calls_longer_than"]
-    assert t["64"] == 1.0 and t["256"] == round(10 / 30, 4) and t["1024"] == 0.0
+    # over 256: the ten September calls of 300 and the one August call of 1000; 1000 is not over 1024
+    assert t["64"] == 1.0 and t["256"] == round(11 / 30, 4) and t["1024"] == 0.0
     assert r["share_of_calls_with_zero_output"] == 0.0
 
 
@@ -100,6 +103,18 @@ def test_it_prints_aggregates_only_and_never_an_id(tmp_path, capsys):
     text = capsys.readouterr().out
     assert json.loads(text)["population"]["calls"] == 30
     assert SESS not in text and "rid:" not in text
+
+
+def test_a_non_integer_output_count_is_excluded_and_counted_never_silently_dropped(tmp_path):
+    d = tmp_path / "events"
+    d.mkdir()
+    rows = [row(f"n{i}", i, 100) for i in range(10)] + [row("frac", 50, 12.5)]
+    (d / "2026-08.testinst.cli.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    r = shape_mod.analyze(str(d), "2026-08-01")
+    assert r["population"]["calls"] == 10 and r["population"]["excluded"] == {"non_integer_output": 1}
+    assert r["all"]["calls"] == 10 and r["all"]["max"] == 100
+    with pytest.raises(ValueError):
+        shape_mod.cap_for([100, 12.5])
 
 
 def test_an_empty_store_gives_none_not_a_crash(tmp_path):
