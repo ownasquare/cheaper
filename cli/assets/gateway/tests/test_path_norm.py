@@ -130,7 +130,8 @@ ACCEPT = [
 ]
 REJECT = [
     "cat paths.txt", "cat ./notes/files.txt | head", "find . -exec cat {} \\;", "find . -print0",
-    "find . -printf '%p\\n'", "find . | xargs cat", "find . > out.txt", "find . 2>&1", "echo $(find .)",
+    "find . -printf '%p\\n'", "find . -exec cat {} +", "find . -execdir cat {} +",
+    'find "$HOME" -type f', "find `pwd` -type f", "find . | xargs cat", "find . > out.txt", "find . 2>&1", "echo $(find .)",
     "grep -r foo .", "grep -rhn foo .", "grep -rcn foo .", "rg -nI foo .", "grep -rn foo . | cat",
     "cd cli && find .", "find . ; ls", "ls -R .", "git ls-files", "", "   ", "find\n.", None, 12,
 ]
