@@ -26,8 +26,10 @@ THE DEFINITIONS (heuristics, none validated on real tool results)
             seen earlier in the turn. A repeated result brings nothing; a result is never kept,
             only an 8-byte `blake2b` digest, so the same input gives the same answer anywhere.
   open      the count of non-completed items in the latest `TodoWrite` call, if any.
-  LOW       a round is low-value when its novel tokens are under max(floor, ratio * the step's
-            cost) AND the open count did not fall. An explicit completion phrase in the
+  LOW       a round is judged only when EVERY tool in it is read-only (READ_ONLY_TOOLS): a write,
+            an edit or a shell command can be the productive step whatever one line it returns.
+            Such a round is low-value when its novel tokens are under max(floor, ratio * the
+            step's cost) AND the open count did not fall. An explicit completion phrase in the
             assistant words also makes it low, unless something is still open or the result was
             an error.
   cost      input-equivalent tokens of the step's request, from provider-reported usage only

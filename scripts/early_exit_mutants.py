@@ -88,7 +88,7 @@ MUTANTS += [
     ("lookahead window ignored", ANA, "for i in later[:lookahead]", "for i in later",
      "test_the_lookahead_window_is_exact"),
     ("the two-lows-before count loses a term", ANA, "if k >= 3 and low_flags[k - 2] and low_flags[k - 1]:",
-     "if k >= 3 and low_flags[k - 1]:", "test_growth_signal_known_answer"),
+     "if k >= 3 and low_flags[k - 1]:", "test_two_lows_before_means_both"),
     ("the last exit wins, not the first", ANA, "if exit_at is None and k >= 2 and low_flags[k - 1]",
      "if k >= 2 and low_flags[k - 1]", "test_growth_signal_known_answer"),
     ("an exit at the run's end not counted", ANA, "exits_at_end += 1\n            continue",
