@@ -221,13 +221,26 @@ def test_a_thinking_block_before_the_run_does_not_matter():
     assert ids(out) == [] and bp._valid(out["messages"])
 
 
-def test_a_replayed_decision_is_dropped_when_a_thinking_block_later_follows_it():
+def test_a_decision_keeps_replaying_after_a_thinking_block_follows_it():
+    # that thinking was produced against the pruned prefix; un-dropping the run would invalidate it
     memo, msgs = bp.Memo(), convo()
     calls(msgs, T0, T0 + GAP, memo=memo)
-    later = msgs + [think("new turn"), user("next")]
-    b = body(later)
+    b = body(msgs + [think("new turn"), user("next")])
     out, oc = bp.prune_branches(b, mode="on", session="s", now=T0 + GAP + 5, memo=memo)
-    assert out is b and oc.mismatches == 1 and not oc.applied
+    assert oc.kind == "replay" and oc.applied and out is not b
+
+
+def test_a_pinned_decision_survives_a_cold_call():
+    memo, msgs = bp.Memo(), convo()
+    calls(msgs, T0, T0 + GAP, memo=memo)
+    b = body(msgs + [think("new turn"), user("next")])
+    out, oc = bp.prune_branches(b, mode="on", session="s", now=T0 + GAP + 2000.0, memo=memo)
+    assert oc.cold and oc.kind == "replay" and oc.applied      # not recomputed: the thinking is bound to it
+
+
+def test_a_thinking_request_gets_no_new_decision():
+    b, out, oc = cold(convo(), thinking={"type": "enabled", "budget_tokens": 1024})
+    assert out is b and oc.reason == "thinking_enabled" and not oc.applied
 
 
 # ----------------------------------------------- when it may decide, and what a replay guarantees
@@ -431,9 +444,10 @@ def test_a_warm_decision_needs_allow_warm_and_a_short_break_even():
 
 def test_the_memo_is_bounded():
     memo = bp.Memo(max_sessions=3)
+    b = body(convo())
     for i in range(6):
-        bp.prune_branches(body(convo()), mode="shadow", session=f"s{i}", now=T0, memo=memo)
-    assert len(memo) == 3 and memo.get("s0") is None and memo.get("s5") is not None
+        bp.prune_branches(b, mode="shadow", session=f"s{i}", now=T0, memo=memo)
+    assert len(memo) == 3 and memo.get(bp._key(b, "s0")) is None and memo.get(bp._key(b, "s5")) is not None
 
 
 def test_events_and_counters_hold_counts_never_prompt_text():
@@ -481,3 +495,66 @@ def test_one_oversized_result_keeps_its_round():
     big = "def f_" + "y" * 10 + "(v): return v\n" * 40_000
     b, out, oc = cold(convo(opts={2: {"text": big}}))
     assert oc.applied and "toolu_0002" in ids(out) and oc.protected["oversized"] == 1
+
+
+
+# ------------------------------------------------- findings of the independent review, each with a test
+
+
+def test_a_top_level_one_hour_breakpoint_is_a_one_hour_entry():
+    (_, _, c1), (b2, o2, c2) = calls(convo(), T0, T0 + GAP, cache_control={"type": "ephemeral", "ttl": "1h"})
+    assert c2.lifetime_s == bp.LONG_LIFETIME_S and not c2.cold and o2 is b2
+
+
+def test_a_request_that_stood_down_still_refreshes_the_clock():
+    memo, msgs = bp.Memo(), convo()
+    bp.prune_branches(body(msgs), mode="on", session="s", now=T0, memo=memo)                  # first sight
+    b = body(copy.deepcopy(msgs))
+    bp.prune_branches(b, mode="on", session="s", now=T0 + 250.0, memo=memo, headers={"x-cheaper-literal": "1"})
+    c = body(copy.deepcopy(msgs))
+    out, oc = bp.prune_branches(c, mode="on", session="s", now=T0 + 450.0, memo=memo)
+    assert not oc.cold and out is c                          # 200 s after the literal call, not 450 s
+    bp.pre_forward(body(copy.deepcopy(msgs)), env={}, session="s", now=T0 + 700.0, memo=memo)   # layer off
+    out, oc = bp.prune_branches(body(copy.deepcopy(msgs)), mode="on", session="s", now=T0 + 900.0, memo=memo)
+    assert not oc.cold                                       # an off request refreshed it too
+
+
+def test_a_replay_never_reaches_into_the_protected_tail():
+    msgs = convo()
+    for rewound in (msgs[:13], msgs[:13] + [asst("hm"), user("what now")]):
+        memo = bp.Memo()
+        calls(msgs, T0, T0 + GAP, memo=memo)                  # the cold commit
+        b = body(copy.deepcopy(rewound))
+        out, oc = bp.prune_branches(b, mode="on", session="s", now=T0 + GAP + 5, memo=memo)
+        assert out is b and not oc.applied and oc.mismatches == 1    # the run is now inside the last 12
+
+
+def test_a_failure_after_the_plan_leaves_no_decision_behind(monkeypatch):
+    memo, msgs = bp.Memo(), convo()
+    monkeypatch.setattr(bp, "_apply", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    (_, _, _), (b, out, oc) = calls(msgs, T0, T0 + GAP, memo=memo)
+    assert out is b and oc.reason == "error:RuntimeError" and oc.avoided_tokens == 0 and oc.rounds == 0
+    monkeypatch.undo()
+    (b3, out3, c3), = calls(msgs, T0 + GAP + 10.0, memo=memo)
+    assert out3 is b3 and c3.reason == "warm_no_memo"        # nothing was committed by the failed call
+
+
+def test_a_side_call_in_the_same_session_does_not_erase_the_memo():
+    memo, msgs = bp.Memo(), convo()
+    calls(msgs, T0, T0 + GAP, memo=memo)
+    side = body([user("write a title for this chat")])
+    out, oc = bp.prune_branches(side, mode="on", session="s", now=T0 + GAP + 5, memo=memo)
+    assert out is side and oc.reason == "first_call"
+    (_, _, c3), = calls(msgs, T0 + GAP + 10.0, memo=memo)
+    assert c3.kind == "replay" and c3.applied
+
+
+def test_paths_match_across_prose_punctuation_and_absolute_prefixes():
+    a = bp._anchors("Read /repo/src/Foo.cs and Dockerfile")
+    assert a & bp._anchors("edit src/Foo.cs.") and a & bp._anchors("update the Dockerfile please")
+    # an extension the file-name list does not know, so only the path anchors can match
+    assert bp._anchors("see src/data.zzz.") & bp._anchors("Read src/data.zzz")          # sentence dot stripped
+    assert bp._anchors("Read /repo/src/data.zzz") & bp._anchors("check src/data.zzz")   # relative names absolute
+    msgs = convo(opts={2: {"path": "/repo/src/Foo.cs"}})
+    msgs[-1] = user("also check src/Foo.cs.")
+    assert "toolu_0002" in ids(cold(msgs)[1])
