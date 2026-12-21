@@ -120,6 +120,16 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="substring_hoist", label="Repeated-text shorthand (substring_hoist)", group="Context size",
+        summary="Replaces text a session repeats (long path prefixes, boilerplate paragraphs) with a short "
+                "pointer defined once inline at its first use. Shadow measures and changes nothing; on "
+                "rewrites only your own text unless the operator also names tool results.",
+        states=MODES, env="CHEAPER_LAYER_SUBSTRING_HOIST", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Savings are "
+              "estimates (no tokenizer in the tree); whether a model reads and writes pointers "
+              "correctly is NOT measured, which is why tool results stay off.",
+        docs="docs/infra-savings/2026-12-21-substring-hoist.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
