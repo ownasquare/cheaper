@@ -398,3 +398,28 @@ def test_the_end_record_is_written_once():
     inst.finish("s1", sink)
     inst.finish("s1", sink)
     assert sink.actions.count("loop_end") == 1
+
+
+# ---- only read-only rounds are ever judged ---------------------------------------------------
+
+def test_a_run_of_successful_writes_is_never_advised():
+    """An edit, a write or a shell command returns a short line ("ok") and may be the productive step."""
+    edits = [rnd(TINY, 1, name="Edit"), rnd(TINY + ".", 2, name="Write"), rnd(TINY + "..", 3, name="Bash")]
+    _, sink, _ = run(edits)
+    assert sink.actions == ["continue"] * 4
+    assert sink.events[-1].detail["low_streak"] == 0
+
+
+def test_one_write_in_a_round_keeps_the_whole_round_unjudged():
+    asst = {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Read", "input": {}},
+                                             {"type": "tool_use", "id": "b", "name": "Edit", "input": {}}]}
+    user = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "a", "content": "x"},
+                                        {"type": "tool_result", "tool_use_id": "b", "content": "y"}]}
+    inst = ee.EarlyExit()
+    inst.pre_forward(body([asst, user], [asst, user]), session="s1", mode="shadow")
+    assert inst.current("s1").low_streak == 0
+
+
+def test_a_completion_phrase_does_not_make_a_write_round_low():
+    _, sink, _ = run([rnd(big(1), 1, name="Bash", said="All tests pass, the task is complete.")])
+    assert sink.events[-1].detail["low_streak"] == 0
