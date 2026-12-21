@@ -1,0 +1,88 @@
+diff --git a/cli/assets/gateway/app/features.py b/cli/assets/gateway/app/features.py
+index daa556d..16299db 100644
+--- a/cli/assets/gateway/app/features.py
++++ b/cli/assets/gateway/app/features.py
+@@ -119,6 +119,15 @@ FEATURES: tuple = (
+         states=MODES, env="CHEAPER_LAYER_DECOMPOSE", live=True, wired=False,
+         proof="A library with no caller in the gateway yet: switching it does nothing.",
+         docs=_MORE.format("decompose")),
++    Feature(
++        id="template_select", label="Shorter approved prompt variants (template select)", group="Context size",
++        summary="Serves a shorter variant of Cheaper's own hint, or of a system block or tool description "
++                "a human approved, once a variant has kept its success rate within 5 points of the full "
++                "one. Nothing is approved by default, and it needs an outcome feed that does not exist yet.",
++        states=MODES, env="CHEAPER_LAYER_TEMPLATE_SELECT", live=True, wired=False,
++        proof="A library with no caller in the gateway yet: switching it does nothing. A head variant "
++              "is worth about 0.22% of spend per 1,000 tokens, and only if pinned from a session's first "
++              "call.", docs="docs/infra-savings/2026-12-21-template-select.md"),
+     Feature(
+         id="trim", label="Old tool-result clearing (trim)", group="Context size",
+         summary="Asks the provider to clear old tool results itself (a context_management edit); "
+diff --git a/cli/assets/gateway/app/layer_kit.py b/cli/assets/gateway/app/layer_kit.py
+index 801f0f3..bc70a08 100644
+--- a/cli/assets/gateway/app/layer_kit.py
++++ b/cli/assets/gateway/app/layer_kit.py
+@@ -40,7 +40,7 @@ from contextlib import contextmanager
+ from dataclasses import asdict, dataclass, field
+ from typing import Any, Iterable, Mapping, Optional
+ 
+-LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
++LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "template_select")
+ MODES = ("off", "shadow", "on")
+ ENV_PREFIX = "CHEAPER_LAYER_"
+ ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"
+diff --git a/cli/assets/gateway/tests/test_features.py b/cli/assets/gateway/tests/test_features.py
+index 7251300..fd1e737 100644
+--- a/cli/assets/gateway/tests/test_features.py
++++ b/cli/assets/gateway/tests/test_features.py
+@@ -53,9 +53,9 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
+     assert {f.id for f in F.FEATURES if f.states == F.MODES} == set(layer_kit.LAYERS)
+ 
+ 
+-def test_exactly_the_four_called_layers_are_live_and_the_two_libraries_are_not_wired():
++def test_exactly_the_four_called_layers_are_live_and_the_libraries_are_not_wired():
+     assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
+-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose"}
++    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "template_select"}
+     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
+         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
+ 
+diff --git a/cli/assets/gateway/tests/test_layer_kit.py b/cli/assets/gateway/tests/test_layer_kit.py
+index b20379c..d552da9 100644
+--- a/cli/assets/gateway/tests/test_layer_kit.py
++++ b/cli/assets/gateway/tests/test_layer_kit.py
+@@ -26,9 +26,9 @@ class _Headers:
+         return self._d.items()
+ 
+ 
+-def test_six_layers_exactly():
+-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+-    assert len(set(lk.LAYERS)) == 6
++def test_the_original_six_layers_come_first_and_every_name_is_unique():
++    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
++    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+ 
+ 
+ @pytest.mark.parametrize("layer", lk.LAYERS)
+@@ -86,7 +86,7 @@ def test_per_request_header_kills_only_the_named_layers():
+     h = {"x-cheaper-layers-off": "budget, hoist"}
+     got = {x: lk.layer_mode(x, headers=h, env=env) for x in lk.LAYERS}
+     assert got["budget"] == "off" and got["hoist"] == "off"
+-    assert [x for x, m in got.items() if m == "on"] == ["prefetch", "delta", "cascade", "decompose"]
++    assert {x for x, m in got.items() if m == "on"} == set(lk.LAYERS) - {"budget", "hoist"}
+ 
+ 
+ def test_header_name_is_case_insensitive_with_a_starlette_style_object():
+diff --git a/cli/assets/gateway/tests/test_layers_endpoint.py b/cli/assets/gateway/tests/test_layers_endpoint.py
+index 858c958..466e334 100644
+--- a/cli/assets/gateway/tests/test_layers_endpoint.py
++++ b/cli/assets/gateway/tests/test_layers_endpoint.py
+@@ -58,7 +58,7 @@ def test_it_is_answered_locally_and_never_proxied_upstream(rig):
+ def test_the_body_shape_and_defaults(rig):
+     j = rig.get().json()
+     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
+-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == 6
++    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS)
+     assert isinstance(j["trim_enabled"], bool)
+     assert j["counters"] == {"trim": {}, "more": {}}
+     assert j["counters_scope"] == "this process since start"
