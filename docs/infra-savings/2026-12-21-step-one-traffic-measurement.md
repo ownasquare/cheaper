@@ -154,6 +154,13 @@ All ceilings are inferred upper bounds, not forecasts.
   this layer on a hit rate above 10%. It is not cleared for Claude Code traffic. Codex and other
   harnesses are **unmeasured** (their usage is estimated). This agrees with the approved plan, which
   puts the cache last and default off.
+- **An exact-response cache already exists, unmerged.** Board row 55 reports it, and I confirmed the
+  branch: `wt/gw-safeguards` is local-only, 3 commits, 108 behind `origin/dev`, with `cache.py` (561
+  lines), `safeguards.py` (853), coalescing, budgets and race tests, 3,582 lines in all, and it edits
+  `app.py` and `router.py`. Its own doc says the exact cache rarely fires at default sampling, which
+  the bound above supports. **I read its file list, module headings and doc defaults, not its code.**
+  My bound covers the exact-cache component only. Its coalescing, idempotency and batch routing are
+  **unmeasured**. A third implementation of layer one would duplicate it.
 - **The spec's Q2 rule misleads on dollars.** It says retrieval is the highest-leverage layer when
   boilerplate is over 40% of input tokens. That fires at 98.2%, but those tokens bill at the cache-read
   rate (a tenth of the fresh rate or less in the catalog entries I read) and are 76% of input spend. Removing a fraction f of the context, without
@@ -172,7 +179,8 @@ All ceilings are inferred upper bounds, not forecasts.
   current models and the prefix cache, and conflicts with "never silently drop content"), or exposing
   the index as a tool the model calls (changes harness behaviour, and its saving cannot be estimated
   from this data). The provider-native `context_management` edits in the approved plan reach the same
-  dollars without either.
+  dollars without either. The repo's own catalog agrees on where retrieval lives: items 45 and 97 of
+  `docs/strategy/2026-12-15-token-savings-catalog.md` are classed as **harness** items.
 - **Half of all calls are sub-agent calls (50.06%).** That is the one measured fact that favours a
   persistent index or a shared read cache over per-call retrieval: sub-agents plausibly start with
   cold context and re-read (inferred). It is not enough to size one, because file-level re-reads are
@@ -214,7 +222,10 @@ All ceilings are inferred upper bounds, not forecasts.
 ## 8. Decisions needed
 
 1. **Fold this spec into the six-layer thread?** Layer one becomes that plan's phase three
-   (default off, behind the seam). Layers two and three are dropped as specified.
+   (default off, behind the seam). Layers two and three are dropped as specified. The owner decision
+   already open on board row 55 (land, rebase or retire `wt/gw-safeguards` and `wt/gateway-optimizer`)
+   should read section 3.3: for the exact cache the ceiling is 0.44% of spend within a session and
+   6.9% across sessions on Claude Code traffic.
 2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
    answer spec question three and size a persistent index.
 3. **Who fixes the `store.fold` parity defect** (section 6).

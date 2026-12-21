@@ -1121,3 +1121,236 @@ def decide_for_vendor(body: dict, cfg: RouterConfig, triage_tier: Optional[str] 
         from fingerprints_gemini import decide_gemini  # noqa: WPS433 - deliberate (cycle)
         return decide_gemini(body, cfg, gemini_ctx)
     return decide(body, cfg, triage_tier=triage_tier, models=models)
+
+
+# =============================================================================
+# QWEN ROUTE -- ADDITIVE. `decide()` above is not modified.
+#
+# Same shape as the Meta route: its own entry point that REUSES the shared classifier
+# (`_content_tier`, `routable_text`) and applies the same two invariants, with the Qwen
+# price book in `fingerprints_qwen.py`. Qwen is not in `model_prices.json` on purpose
+# (open weights have no single list price; see that module), so `decide()`'s own dollar
+# ceiling cannot price it.
+#
+#   * allow_upgrade_above_requested=False is a CEILING. Tier cap first, then a dollar cap
+#     computed from the price book WITH any live quotes, because a live quote can make the
+#     router's target dearer than the caller's own model (a caller on qwen3.8-max-0902 whose
+#     provider quotes it below qwen4-max); that case walks down or passes through.
+#   * the quality floor: a hard classification is never walked down to a cheap model.
+#
+# WHAT IS DIFFERENT FROM META, AND WHY.
+#   - An open-weight model is KEPT, never swapped for a closed one (different hosting, data
+#     agreement and price basis), and a closed one is never moved onto open weights: the
+#     only open-weight decision is WHICH PROVIDER serves it.
+#   - The Coding Plan is a routing CONSTRAINT with its own quota, an excluded-model list and
+#     a harness allow-list. A request it cannot serve is `refused`, which is NOT a
+#     passthrough: a passthrough means "forward the caller's own model", a refusal means
+#     "do not send this request". A dispatcher must not forward a refused route.
+#   - Effort has named presets (see `effort_for`); it is EMITTED and never applied.
+#
+# THE v2 REGISTRY TOO. `dev` now has both conventions: `fingerprints_claude/codex` behind a
+# `Fingerprint` registry and `decide(vendor=...)`, and standalone routes (Meta, Gemini). Qwen
+# is in both: registered in the vendor tables below (so `decide(vendor="qwen")` and
+# `rung_for("qwen", ...)` work and `_fingerprint_for("qwen")` is not the Claude fallback),
+# and `decide_qwen` carries the (vendor, model, effort) triple on its Decision. It does not
+# edit `decide()` or any of its callers, so the decide-path owner's rule (alignment board,
+# hard rule 1) is untouched.
+#
+# `decide_qwen` IS NOT CALLED FROM app.py. The gateway has no Qwen upstream, and where the
+# live quotes, the Coding Plan counters and the retry number come from is a separate
+# change. Until then this is a tested decision function and nothing in a request path moves.
+# =============================================================================
+import logging as _logging  # noqa: E402
+
+import fingerprints_qwen as _fq  # noqa: E402
+
+_QWEN_LOG = _logging.getLogger("cheaper.router.qwen")
+
+# Register Qwen in the v2 vendor tables WITHOUT editing their literals (Codex's lines are
+# untouched, and another vendor adding its own line below cannot conflict with this one).
+# After this, `_fingerprint_for("qwen")` is Qwen's own fingerprint rather than the silent
+# Claude fallback, `rung_for("qwen", tier)` / `canonical_tier("qwen", rung)` answer, and
+# `decide(body, cfg, vendor="qwen", models=...)` classifies with it. `decide_qwen` below is
+# the richer entry: the same classifier plus the price book, the Coding Plan and the effort
+# presets, returning the Decision's (vendor, model, effort) triple filled in.
+_FINGERPRINTS["qwen"] = _build_fingerprint(_fq)
+VENDOR_TIERS["qwen"] = _fq.RUNGS
+_RUNG_TO_TIER["qwen"] = _fq.RUNG_TO_TIER
+_TIER_TO_RUNG["qwen"] = _fq.TIER_TO_RUNG
+
+
+@dataclass
+class QwenRoute:
+    """A Qwen routing result. `decision` is the caller-facing part and carries no provider;
+    `provider` is internal and is what the forwarder would dial (on the Coding Plan it is
+    the literal "coding-plan")."""
+    decision: Decision
+    provider: Optional[str] = None
+    route: str = "api"                 # "api" | "coding-plan"
+    refused: bool = False              # True = do NOT forward; see the block comment
+    price_basis: str = ""              # "live" | "bundled-spec" | "flat-rate subscription" | "unpriced"
+    providers_compared: tuple = ()     # ((provider, basket $), ...) cheapest first
+    notes: tuple = ()                  # every override / cap / ignored input, as logged
+    harness_note: Optional[str] = None
+
+    @property
+    def tier(self) -> Optional[str]:
+        return self.decision.tier
+
+    @property
+    def model(self) -> str:
+        return self.decision.model
+
+    @property
+    def reason(self) -> str:
+        return self.decision.reason
+
+    @property
+    def effort(self) -> Optional[str]:
+        """The emitted effort preset; it lives on the Decision, the v2 triple's third part."""
+        return self.decision.effort
+
+
+def decide_qwen(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None, *,
+                quotes: Optional[dict] = None, plan=None, harness: Optional[str] = None,
+                task_kind: Optional[str] = None, attempt: int = 0,
+                basket: Optional[tuple] = None) -> QwenRoute:
+    """Choose the Qwen model, provider and effort for a request that names a Qwen model.
+
+    Pure: every moving input is an argument.
+      quotes     {(provider, model): (in $/M, out $/M)}, laid over the bundled spec table.
+                 Pass fresh ones on every call -- the bundled rows are a dated fallback.
+      plan       a `fingerprints_qwen.CodingPlan` when the request would go through the
+                 subscription; None for the metered API.
+      harness    the client harness, used for advice only (the plan reads `plan.harness`).
+      task_kind  "classification" | "bulk" | "implementation" | None. Explicit and never
+                 inferred -- see `fingerprints_qwen.TASK_KINDS`.
+      attempt    0 for a first try, n for the n-th retry: effort steps DOWN, never up.
+      basket     (in tokens, out tokens) used to compare providers; the router's fixed
+                 1M/1M basket by default.
+
+    A request naming another vendor's model is refused like `decide()`'s vendor guard, and
+    a Qwen id this table cannot place is passed through, because with no tier and no price
+    there is no ceiling to hold -- `decide()` once upgraded `claude-tiny-9` for exactly that
+    reason.
+    """
+    Q = _fq
+    raw = str(body.get("model") or "")
+    req_id = Q.canonical_id(raw)
+    kind = task_kind if task_kind in Q.TASK_KINDS else None
+    try:
+        attempt = max(int(attempt or 0), 0)
+    except (TypeError, ValueError):
+        attempt = 0
+    route_kind = "coding-plan" if plan is not None else "api"
+
+    def passthrough(why: str) -> QwenRoute:
+        return QwenRoute(Decision(tier=None, model=raw, reason=why, vendor="qwen",
+                                  rung=None, effort=None), route=route_kind)
+
+    # --- the vendor guard, for Qwen's own entry point ---------------------------------
+    if raw and req_id is None:
+        fam = detect_family(raw) if _PRICING else None
+        if fam and fam != "qwen":
+            return passthrough(f"requested model is a '{fam}' model and this is the Qwen "
+                               f"route -- cross-vendor substitution refused, passthrough")
+        if Q.is_qwen_id(raw):
+            return passthrough(f"'{raw}' is a Qwen model id not in the routing table: no "
+                               f"ceiling can be established, passthrough")
+        return passthrough(f"'{raw}' is not a Qwen model id -- passthrough")
+
+    min_tier = cfg.min_tier if cfg.min_tier in TIERS else TIERS[0]
+    text = routable_text(body)
+    if triage_tier in TIERS:
+        tier, reason = triage_tier, "cheap-model triage verdict"
+        hard = triage_tier == "opus"
+    else:
+        tier, reason, hard = _content_tier(text, cfg, _fingerprint_for("qwen"))
+    floor = tier if hard else min_tier
+
+    # --- the requested-model ceiling: tier ---------------------------------------------
+    req = Q.MODELS[req_id] if req_id else None
+    if req is not None and not cfg.allow_upgrade_above_requested:
+        if _rank(tier) > _rank(req.tier):
+            reason = f"{reason}; capped to requested '{req.tier}' (upgrades disabled)"
+            tier = req.tier
+    if _rank(tier) < _rank(min_tier):
+        tier = min_tier
+        reason = f"{reason}; raised to min_tier '{min_tier}'"
+    if _rank(floor) < _rank(min_tier):
+        floor = min_tier
+
+    # --- which model -------------------------------------------------------------------
+    if req is not None and req.open_weight:
+        model = req.id
+        reason = f"{reason}; open-weight {model} kept as requested (provider chosen by price)"
+    else:
+        model = Q.TIER_TARGET[tier]
+        if req is not None and req.never_select:
+            reason = f"{reason}; {req.id} is never selected for new tasks ({req.evidence})"
+        if hard and tier == "opus":
+            reason = (f"{reason}; served on {model}, the top of the Qwen ladder -- not an "
+                      f"Opus substitute for jointly constrained multi-file refactors (spec)")
+
+    # --- the requested-model ceiling: dollars, from the price book with live quotes ------
+    book, ignored = Q.price_book(quotes)
+    basket = basket or Q.DEFAULT_BASKET
+    if req is not None and model != req.id and not cfg.allow_upgrade_above_requested:
+        req_cost = Q.unit_cost(req.id, book, basket)
+        cand_cost = Q.unit_cost(model, book, basket)
+        if req_cost is not None and cand_cost is not None and cand_cost > req_cost + 1e-12:
+            for t in TIERS[_rank(floor):_rank(tier)][::-1]:
+                m = Q.TIER_TARGET[t]
+                c = Q.unit_cost(m, book, basket)
+                if c is not None and c <= req_cost + 1e-12:
+                    reason = f"{reason}; dollar ceiling: {m} costs <= requested"
+                    tier, model = t, m
+                    break
+            else:
+                return passthrough(f"{reason}; no Qwen route is both cheaper than requested "
+                                   f"and at/above the '{floor}' quality floor -- passthrough")
+
+    # --- route: the Coding Plan, or the metered API --------------------------------------
+    notes: list = []
+    compared: tuple = ()
+    if plan is not None:
+        refusals = Q.plan_refusals(plan, model)
+        if refusals:
+            for r in refusals:
+                _QWEN_LOG.info("qwen coding-plan refusal: %s", r)
+            return QwenRoute(
+                Decision(tier=None, model=raw or model,
+                         reason=f"{reason}; refused: " + "; ".join(refusals),
+                         vendor="qwen", rung=None, effort=None),
+                route="coding-plan", refused=True, notes=tuple(refusals))
+        route, provider, basis = "coding-plan", "coding-plan", "flat-rate subscription"
+    else:
+        best, compared = Q.cheapest_quote(model, book, basket)
+        route, provider = "api", (best.provider if best else None)
+        basis = best.source if best else "unpriced"
+        if ignored:
+            notes.append("ignored malformed quote(s): " + ", ".join(ignored))
+        if len(compared) > 1:
+            shown = ", ".join(f"{p} ${c:.2f}" for p, c in compared)
+            reason = f"{reason}; provider {provider} is cheapest of {len(compared)} ({shown})"
+
+    # --- effort --------------------------------------------------------------------------
+    effort, effort_notes = Q.effort_for(model, Q.requested_effort(body), attempt, kind)
+    notes.extend(effort_notes)
+
+    h = (harness or (plan.harness if plan is not None else None) or "").strip().lower()
+    harness_note = (Q.QWEN_CODE_NOTE
+                    if h == Q.QWEN_CODE_HARNESS and Q.MODELS[model].open_weight else None)
+    if harness_note:
+        notes.append(harness_note)
+
+    for n in notes:
+        _QWEN_LOG.info("qwen routing: %s", n)
+    if notes:
+        reason = f"{reason}; " + "; ".join(notes)
+
+    return QwenRoute(Decision(tier=tier, model=model, reason=reason, vendor="qwen",
+                              rung=rung_for("qwen", tier), effort=effort),
+                     provider=provider, route=route, price_basis=basis,
+                     providers_compared=compared, notes=tuple(notes),
+                     harness_note=harness_note)
