@@ -497,7 +497,7 @@ def test_the_measurement_script_counts_a_known_positive_and_a_known_negative():
 
 
 def test_the_measurement_script_reads_fences_and_prefixes_like_the_module():
-    segs = dict(M.fences(join("prose here", "```python", "x = 1", "```", "more prose")))
-    assert segs["python"] == "x = 1" and "prose here" in segs["prose"]
+    segs = M.fences(join("prose here", "```python", "x = 1", "```", "more prose"))
+    assert segs == [("prose", "prose here"), ("python", "x = 1"), ("prose", "more prose")]
     for ln in ("     12→text here", "12\ttext here", "no prefix here"):
         assert M.strip_number(ln) == d.number_key(ln)
