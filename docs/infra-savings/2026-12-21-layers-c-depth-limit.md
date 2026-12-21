@@ -108,7 +108,52 @@ per-session table and the result is the same on every request.
 rounds, 60,000 characters and 2,000 lines per result). `on` behaves as `shadow` and counts
 `depth_limit.on_is_shadow`, because acting is not built.
 
-<!-- SECTION-7-MEASUREMENT -->
+## 7. Measurement on the real local store (2026-12-21, heavy-run `--local`, read-only)
+
+`scripts/depth_analysis.py` over `~/.cheaper/events`. **Instrument check:** 645,014 raw log lines (the
+same count step one reported) fold to 180,903 rows and 137,755 Claude Code calls with provider-reported
+usage (43,148 other-harness rows excluded, 0 unplaced), against step one's 137,749: 6 more calls, cause
+not determined. Main thread 68,796 calls, sub-agent 68,959. Peak memory 437 MB.
+
+**What the store can say.** It has no tool name, result or stop reason, so `depth_limit`'s own definition
+of a low-value call cannot be evaluated on it at all. Two proxies are used and both are labelled in the
+output: a **run** is consecutive calls of one session and thread at most GAP seconds apart (a longer gap is
+read as a person), and a call's **new input** is `tin - (previous tin + previous output)`, which in a loop
+is the tool result. Both are wrong in known directions (a quick human reply merges runs; a tool slower
+than GAP splits one; a small result is as likely a successful `Edit` as a useless `Read`).
+
+| Main thread, gap | Runs | Length p50 / p90 / p99 / max | One-call runs | Calls beyond depth 10 | Spend beyond depth 10 | Beyond 10 with a result under 200 tokens: calls / spend |
+|---|---|---|---|---|---|---|
+| 30 s | 12,093 | 3 / 14 / 41 / 148 | 30% | 27.6% | 21.1% | 12.0% / 9.3% |
+| 60 s | 5,335 | 6 / 31 / 97 / 282 | 15% | 52.7% | 42.8% | 23.2% / 18.8% |
+| 120 s | 3,001 | 11 / 57 / 161 / 312 | 7% | 67.2% | 55.9% | 29.0% / 24.0% |
+
+Shares are of the main-thread population's calls and spend. Read it three ways:
+
+1. **Loops are deep, so a depth ceiling is not moot.** At any gap the median loop is several rounds and
+   the 90th percentile 14 to 57. Spend beyond depth 10 is 21% to 56% of main-thread spend, an answer that
+   moves 2.6x with the one number the store cannot fix (the gap).
+2. **A near-zero ceiling is not what was measured, and that proves little.** About 43% to 44% of calls
+   beyond depth 10 added under 200 tokens (8,239 of 18,964 at 30 s; 15,940 of 36,221 at 60 s), 9% to 24%
+   of spend. That is a size proxy only. It cannot tell a useless `Read` from a successful `Edit`, and it
+   says nothing about whether the task was near complete.
+3. **The realisable share is unmeasured and smaller by construction.** The layer would act only on a
+   read-only call, with a completion signal, a stalled novelty and nothing open. None of those three
+   factors is in the store. The honest bound is "at most 9% to 24% of main-thread spend sits where the
+   layer could ever speak", and the only way to learn the real fraction and the false-rejection rate is
+   the shadow counters on real requests (the seam patch).
+
+**Sub-agents.** 50.1% of calls. Their loops read as enormous (p50 9, p99 886, max 2,832 at 60 s) because
+concurrent sub-agents of one session share one `(session, thread)` key here, so the figures are unusable
+beyond saying the population is half the traffic. Calls beyond depth 10 with a result under 200 tokens
+are only 5% to 7% of all sub-agent calls (12% to 29% for the main thread): a sub-agent's result is
+usually a large one. Whether the gateway can tell sub-agent requests
+apart (a distinct `x-session-id`) is unread.
+
+**Not measured:** tool names, the share of read-only calls, completion and open-item phrases, result
+novelty, the task class of any real loop, and the false-rejection rate of the policy. No transcript was
+opened.
+
 
 ## 8. Kill switch, override, ledger and latency
 
