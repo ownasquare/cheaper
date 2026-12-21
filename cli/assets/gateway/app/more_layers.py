@@ -38,11 +38,21 @@ Nothing when every layer is off (one env read each, no analysis, no counters). N
 non-Anthropic family. No cache layer when a `context_management` edit is already on the body: clearing
 tool results invalidates the cached prefix, so the two are not stacked until someone measures it.
 Never raises. Each stage is isolated: a fault in one is counted (`more.error`) and the others still
-run; if the cache stage fails the budget stage sees the caller's own body.
+run; if the cache stage fails the budget stage sees the body as the resize stage left it.
+
+THE RESIZE STAGE (docs/infra-savings/2026-12-21-resize.md) runs FIRST, ahead of hoist and delta, so
+the cache layers analyse the bytes that will be sent. It replaces old `tool_result` content with a
+one-line pointer only when that brings the call back under the model's long-context tier and the net
+saving is positive, and it reproduces its drops byte for byte on every later turn of the session. Its
+ledger row carries its own net dollars (`dollars_avoided`, passed explicitly because a cliff saving is a
+repricing, not avoided tokens at one rate); a net loss is a `tokens_spent` row. `resize` shadow writes
+no row, and its `est_net_usd` per call must not be summed: shadow never sheds, so it re-fires on every
+call over the threshold.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any, Callable, Mapping, Optional
 
 import cache_prefix as cp
@@ -50,11 +60,13 @@ import delta_context
 import hoist
 import layer_kit as lk
 import layers
+import marginal_resize
 import output_budget
 import prefetch
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
+BASIS_RESIZE = "cliff_counterfactual"
 ESTIMATED_LAYERS = ("delta", "hoist")      # the layers whose layer_events rows are net estimates
 _ROW_LAYERS = ESTIMATED_LAYERS
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
@@ -62,6 +74,18 @@ _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m",
 
 def _noop(_usage) -> None:
     return None
+
+
+def _input_token_equivalent(model: str, usd: float) -> int:
+    """A dollar loss as fresh-input tokens of the served model at its BASE sheet (the unit every
+    `tokens_spent` figure here uses). 0 when the model has no price, which `usd` itself implies it has."""
+    try:
+        import pricing
+        entry = pricing.resolve_model(str(model or ""))
+        rt = pricing.rates_for(entry, input_tokens=0.0) if entry else None
+        return int(math.ceil(usd / rt["in"] * 1e6)) if rt and rt["in"] else 0
+    except Exception:
+        return 0
 
 
 class _Sink:
@@ -72,8 +96,44 @@ class _Sink:
         self.request_id: Optional[str] = None
         self.suppress: set = set()          # layers whose row is carried by another layer
 
+    def _record_resize(self, ev: lk.LayerEvent) -> None:
+        """One ledger row for a call the resize layer CHANGED, from the net its `post_usage` computed.
+
+        A cliff saving is a repricing of the remaining tokens and of the output, so `dollars_avoided`
+        is the layer's own net figure, passed explicitly (the ledger would otherwise value the avoided
+        tokens at one rate and misstate it). `tokens_avoided` is the estimated count kept off the wire.
+        A net LOSS is a `tokens_spent` row in fresh-input-token equivalents with no avoided dollars,
+        never a zero-avoided row and never a negative one. A shadow call, or a call that changed
+        nothing, writes no row: a would-save is not a saving."""
+        if ev.action != "observe" or not ev.applied:
+            return
+        net = ev.detail.get("net_usd")
+        if not isinstance(net, (int, float)) or isinstance(net, bool) or not math.isfinite(net):
+            COUNTERS.bump("resize.no_net")
+            return
+        detail = {"observed": ev.observed, "net_usd": net, "crossed_back": ev.detail.get("crossed_back"),
+                  "elided_est_tokens": ev.detail.get("elided_est_tokens")}
+        try:
+            if net > 0:
+                self.record_event(
+                    "resize", tokens_avoided=int(ev.est_tokens_avoided or 0), dollars_avoided=net,
+                    model=self.model, token_class="in_tok", request_id=self.request_id,
+                    session=self.session, basis=BASIS_RESIZE, detail=detail)
+                COUNTERS.bump("resize.recorded")
+            else:
+                self.record_event(
+                    "resize", tokens_spent=_input_token_equivalent(self.model, -net),
+                    dollars_avoided=0.0, model=self.model, token_class="in_tok",
+                    request_id=self.request_id, session=self.session, basis=BASIS_RESIZE, detail=detail)
+                COUNTERS.bump("resize.recorded_loss")
+        except Exception:
+            COUNTERS.bump("more.record_error")
+
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        if ev.layer == marginal_resize.LAYER:
+            self._record_resize(ev)
+            return
         if ev.layer == "budget" and ev.action == "observe":
             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
             # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
@@ -107,7 +167,8 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
     try:
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
-        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
+        modes = {n: lk.layer_mode(n, req_headers, env)
+                 for n in ("hoist", "delta", "budget", "prefetch", "resize")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -115,7 +176,19 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_r = body, None, None, None, None
+    if modes["resize"] != "off":
+        # FIRST: a body transform comes before the cache layers, so they analyse the bytes that will
+        # actually be sent. Its drops are memoized per session and reproduced byte for byte, so the
+        # prefix the cache layers compare turn to turn is stable after the call that fires.
+        try:
+            cur, ctx_r = marginal_resize.pre_forward(
+                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env,
+                model=model)
+        except Exception:
+            COUNTERS.bump("more.error")
+            cur, ctx_r = body, None
+    after_resize = cur
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
             if isinstance(body.get("context_management"), dict):
@@ -126,7 +199,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                     headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
             COUNTERS.bump("more.error")
-            cur, ctx_h, ctx_d = body, None, None
+            cur, ctx_h, ctx_d = after_resize, None, None     # keep resize's memoized drops
     if ctx_h is not None and ctx_d is not None and ctx_h.applied and ctx_d.applied:
         # One response's cache read can be credited once. When both breakpoints were placed
         # the later one (delta) carries the row; hoist still updates its own self-disable.
@@ -152,6 +225,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 return
             sink.request_id = u.get("request_id")
             norm = {k: u.get(k) for k in _USAGE_KEYS}
+            marginal_resize.post_usage(ctx_r, norm, sink=sink)
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)
             output_budget.post_usage(ctx_b, norm, sink=sink)
