@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import itertools
 import json
+import random
 
 import pytest
 
@@ -192,6 +193,35 @@ def test_a_duplicate_planted_in_a_real_gateway_set_is_cut_back_out_byte_for_byte
     assert planted != orig and ast.parse(planted) and ast.parse(orig)
     r = sn.dedupe_source(planted)
     assert (r.text, r.changed, r.dups_removed) == (orig, True, 1)
+
+
+def test_random_layouts_with_planted_duplicates_are_cut_to_exactly_the_expected_tree():
+    rnd = random.Random(20261221)
+    atoms = ["1", "2", "3", "-4", "0x1F", "'a'", '"b"', "'é'", "'x y'", "b'z'", "None", "True", "1.5", "(1, 2)",
+             "'#'", "'{,}'", "...", "NAME", "mod.ATTR"]
+    seps = [", ", ",", " , ", ",\n    ", ",\n", ",\r\n  ", ",\t"]
+    leads, trails = ["{", "{ ", "{\n    "], ["}", " }", ",}", ",\n}", "\n}"]
+    edited = untouched = 0
+    for _ in range(600):
+        elts = [rnd.choice(atoms) for _ in range(rnd.randint(5, 12))]
+        for _ in range(rnd.choice([0, 1, 1, 2, 3])):
+            elts.insert(rnd.randint(1, len(elts)), rnd.choice(elts))
+        src = "X = " + rnd.choice(leads) + rnd.choice(seps).join(elts) + rnd.choice(trails) + "\n"
+        node = ast.parse(src).body[0].value
+        kept, seen = [], set()
+        for e in node.elts:
+            if ast.dump(e) not in seen:
+                seen.add(ast.dump(e))
+                kept.append(e)
+        r = sn.dedupe_source(src)
+        assert ast.dump(ast.parse(r.text).body[0].value) == ast.dump(ast.Set(elts=kept)), src
+        if len(kept) == len(node.elts):
+            assert r.text == src and not r.changed
+            untouched += 1
+        else:
+            assert r.changed and r.dups_removed == len(node.elts) - len(kept)
+            edited += 1
+    assert edited >= 300 and untouched >= 20, "the generator stopped producing both kinds of case"
 
 
 # ------------------------------------------------------------- the request body, modes and kill switches
