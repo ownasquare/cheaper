@@ -68,8 +68,12 @@ MUTANTS += [
      "test_assistant_text_is_never_edited"),
     ("anchor_always", "anchor_hit = anchor_hit or key in ANCHOR_KEYS", "anchor_hit = anchor_hit or True",
      "test_a_dropped_line_outside_an_anchor_key"),
-    ("doc_intent_off", '    if win.doc_intent(i):\n        stats.skip("doc_intent")',
+    ("doc_intent_off", '    if win.doc_intent(i, skip):\n        stats.skip("doc_intent")',
      '    if False:\n        stats.skip("doc_intent")', "test_documentation_requests_leave_the_block_alone"),
+    ("fetching_call_counts", "self._text[k] = prompt_text(self.msgs[j], own, skip_id)",
+     "self._text[k] = prompt_text(self.msgs[j], own)", "test_the_fetching_call_is_not_a_mention_of_the_module"),
+    ("request_anchor_dropped", "a = self._anchor(i)\n", "a = None\n",
+     "test_the_request_many_rounds_back_still_counts"),
 ]
 
 

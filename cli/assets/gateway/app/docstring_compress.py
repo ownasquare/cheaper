@@ -456,11 +456,12 @@ def _clean(text: str, own: bool) -> str:
     return _FENCE_RE.sub("", text) if own else text
 
 
-def prompt_text(msg: Any, own: bool = False) -> str:
+def prompt_text(msg: Any, own: bool = False, skip_id: Optional[str] = None) -> str:
     """The prompt side of one message: text blocks and tool_use inputs. Never a tool_result body
     (it holds the code itself), never thinking, and never an injected <system-reminder> block.
     `own` is for the message that holds the block being judged: its python fences ARE the block,
-    so the names inside them cannot count as a mention of themselves."""
+    so the names inside them cannot count as a mention of themselves. `skip_id` leaves out the one
+    tool_use that fetched the block: its path names the file, which is a fetch and not a mention."""
     c = msg.get("content") if isinstance(msg, dict) else None
     if isinstance(c, str):
         return _clean(c, own)
@@ -472,7 +473,7 @@ def prompt_text(msg: Any, own: bool = False) -> str:
             continue
         if b.get("type") == "text" and isinstance(b.get("text"), str):
             parts.append(_clean(b["text"], own))
-        elif b.get("type") == "tool_use":
+        elif b.get("type") == "tool_use" and (skip_id is None or b.get("id") != skip_id):
             _strings(b.get("input"), parts)
     return "\n".join(parts)
 
@@ -487,33 +488,48 @@ class Window:
         self._words: dict = {}
         self._dig: dict = {}
 
-    def _range(self, i: int) -> range:
-        return range(max(0, i - WINDOW_MSGS), i + 1)
+    def text(self, j: int, own: bool = False, skip_id: Optional[str] = None) -> str:
+        k = (j, own, skip_id)
+        if k not in self._text:
+            self._text[k] = prompt_text(self.msgs[j], own, skip_id)
+        return self._text[k]
 
-    def text(self, j: int, own: bool = False) -> str:
-        if (j, own) not in self._text:
-            self._text[(j, own)] = prompt_text(self.msgs[j], own)
-        return self._text[(j, own)]
+    def _anchor(self, i: int) -> Optional[int]:
+        """The latest user message at or before i that carries real prose: in an agent loop that is
+        the request, many rounds back, and the last six messages alone would never see it."""
+        for j in range(i, -1, -1):
+            m = self.msgs[j]
+            if isinstance(m, dict) and m.get("role") == "user" and self.text(j, j == i).strip():
+                return j
+        return None
 
-    def key(self, i: int) -> tuple:
+    def _members(self, i: int, skip: Optional[tuple]) -> list:
+        """(message index, own, skip_id) for every message that counts as recent for block i."""
+        idx = set(range(max(0, i - WINDOW_MSGS), i + 1))
+        a = self._anchor(i)
+        if a is not None:
+            idx.add(a)
+        return [(j, j == i, skip[1] if skip and skip[0] == j else None) for j in sorted(idx)]
+
+    def key(self, i: int, skip: Optional[tuple] = None) -> tuple:
         out = []
-        for j in self._range(i):
-            if (j, j == i) not in self._dig:
-                self._dig[(j, j == i)] = _digest(self.text(j, j == i))
-            out.append(self._dig[(j, j == i)])
+        for m in self._members(i, skip):
+            if m not in self._dig:
+                self._dig[m] = _digest(self.text(*m))
+            out.append(self._dig[m])
         return tuple(out)
 
-    def words(self, i: int) -> frozenset:
+    def words(self, i: int, skip: Optional[tuple] = None) -> frozenset:
         acc: set = set()
-        for j in self._range(i):
-            if (j, j == i) not in self._words:
-                self._words[(j, j == i)] = words_of(self.text(j, j == i))
-            acc |= self._words[(j, j == i)]
+        for m in self._members(i, skip):
+            if m not in self._words:
+                self._words[m] = words_of(self.text(*m))
+            acc |= self._words[m]
         return frozenset(acc)
 
-    def doc_intent(self, i: int) -> bool:
-        return any(DOC_INTENT_RE.search(self.text(j, j == i)) for j in self._range(i)
-                   if isinstance(self.msgs[j], dict) and self.msgs[j].get("role") == "user")
+    def doc_intent(self, i: int, skip: Optional[tuple] = None) -> bool:
+        return any(DOC_INTENT_RE.search(self.text(*m)) for m in self._members(i, skip)
+                   if isinstance(self.msgs[m[0]], dict) and self.msgs[m[0]].get("role") == "user")
 
 
 class Memo:
@@ -565,19 +581,19 @@ class Stats:
 
 
 def run_block(text: str, i: int, stem: Optional[str], win: Window, stats: Stats,
-              memo: Memo, hits: list) -> Optional[str]:
+              memo: Memo, hits: list, skip: Optional[tuple] = None) -> Optional[str]:
     """Compress one candidate text at message i. Returns the new text, or None to leave it whole."""
     if len(text) < MIN_BLOCK_CHARS or not ('"""' in text or "'''" in text):
         return None                                   # not a candidate: not counted, not parsed
     stats.seen += 1
-    if win.doc_intent(i):
+    if win.doc_intent(i, skip):
         stats.skip("doc_intent")
         return None
     key = (hashlib.blake2b(text.encode("utf-8", "replace"), digest_size=16).digest(),
-           stem or "", win.key(i))
+           stem or "", win.key(i, skip))
     res = memo.get(key)
     if res is None:
-        res = compress_text(text, win.words(i), stem)
+        res = compress_text(text, win.words(i, skip), stem)
         if not res.edits:
             res.text = ""                             # do not keep an unchanged original alive
         memo.put(key, res)
@@ -633,7 +649,7 @@ def _walk(body: dict, memo: Memo) -> tuple:
                 if isinstance(b, dict) and b.get("type") == "tool_use" and isinstance(b.get("id"), str):
                     strs: list = []
                     _strings(b.get("input"), strs, 200)
-                    uses[b["id"]] = strs
+                    uses[b["id"]] = (i, strs)
             continue
         if msg.get("role") != "user":
             continue
@@ -669,13 +685,15 @@ def _block(b: Any, i: int, uses: dict, win: Window, stats: Stats, memo: Memo, hi
                (isinstance(p, dict) and p.get("type") == "text" and len(p.get("text") or "") >= MIN_BLOCK_CHARS)
                for p in pieces):
         return None
-    stem = _py_stem(uses.get(b.get("tool_use_id")))
+    use = uses.get(b.get("tool_use_id"))
+    skip = (use[0], b.get("tool_use_id")) if use else None
+    stem = _py_stem(use[1] if use else None)
     if stem is None:
         stats.skip("no_py_hint")
         return None
 
     def one(t: str) -> Optional[str]:
-        return run_block(t, i, stem, win, stats, memo, hits)
+        return run_block(t, i, stem, win, stats, memo, hits, skip)
 
     if isinstance(inner, str):
         new = one(inner)

@@ -4,7 +4,7 @@ import pytest
 
 import docstring_compress as dc
 import layer_kit as lk
-from docstring_fixtures import PLAIN, PLAIN_BODY_LINE, PLAIN_FIRST, body, conv, mod, result_text
+from docstring_fixtures import FILLER, PLAIN, PLAIN_BODY_LINE, PLAIN_FIRST, body, conv, listing, mod, result_text
 
 ON = {"CHEAPER_LAYER_DOCSTRING_COMPRESS": "on"}
 SRC = mod(PLAIN)
@@ -98,6 +98,40 @@ def test_a_name_in_a_tool_use_input_keeps_that_docstring_too():
     msgs[1]["content"][1]["input"] = {"file_path": "/r/app/widgets.py", "note": "look at render_widget"}
     out, _, _ = run(body(msgs))
     assert PLAIN_BODY_LINE in result_text(out)
+
+
+MOD_SRC = ('"""Widget helpers for the layout code.\n\n' + "A long second paragraph of prose about layout. " * 12 +
+           '\n"""\n\n' + FILLER)
+
+
+def test_the_fetching_call_is_not_a_mention_of_the_module():
+    # the Read call's path names `widgets`; that is how the file was fetched, not a mention of it
+    out, _, _ = run(body(conv(MOD_SRC)))
+    assert "[docstring trimmed" in result_text(out)
+    kept = body(conv(MOD_SRC, user="Look at widgets please."))
+    assert run(kept)[0] is kept
+
+
+def _loop(first_user, rounds=8, src=SRC):
+    msgs = [{"role": "user", "content": first_user}]
+    for k in range(rounds):
+        msgs += [{"role": "assistant", "content": [{"type": "tool_use", "id": f"u{k}", "name": "Read",
+                                                    "input": {"file_path": f"/r/app/other{k}.py"}}]},
+                 {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"u{k}", "content": "ok"}]}]
+    msgs += [{"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Read",
+                                                "input": {"file_path": "/r/app/widgets.py"}}]},
+             {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": listing(src)}]}]
+    return body(msgs)
+
+
+def test_the_request_many_rounds_back_still_counts():
+    review = _loop("Please review the docstrings in this module.")
+    out, _, sink = run(review)
+    assert out is review and sink.by_layer(dc.LAYER)[0].detail["skips"] == {"doc_intent": 1}
+    named = _loop("Fix render_widget so hidden nodes show.")
+    assert run(named)[0] is named
+    plain = _loop("Fix the layout bug.")
+    assert PLAIN_BODY_LINE not in result_text(run(plain)[0], len(plain["messages"]) - 1)
 
 
 def test_the_blocks_own_text_does_not_make_it_referenced():

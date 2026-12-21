@@ -82,6 +82,6 @@ def test_registered_in_layer_kit_and_listed_in_features_as_not_wired():
     import features
     assert REGISTERED, "docstring_compress is not in layer_kit.LAYERS"
     f = features.BY_ID[dc.LAYER]
-    assert f.env == "CHEAPER_LAYER_DOCSTRING_COMPRESS" and f.states == features.MODES
+    assert f.env == "CHEAPER_LAYER_DOCSTRING_COMPRESS" and f.states == ("off", "shadow")
     assert f.wired is False and f.live is True and f.default == "off"
     assert lk.layer_mode(dc.LAYER, env={}) == "off"
