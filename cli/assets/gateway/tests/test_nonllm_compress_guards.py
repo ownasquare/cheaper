@@ -167,3 +167,9 @@ def test_more_tool_result_text_than_the_scan_limit_is_a_counted_stand_down(monke
 def test_when_nothing_is_eligible_the_action_says_so_not_ok():
     out, ctx, sink = run(conv(step("t1", text="short")))
     assert sink.events[0].action == "skip:nothing_eligible"
+
+
+def test_a_redacted_thinking_block_alone_also_blocks_a_thinking_disabled_checked_model():
+    b = conv(step("t1"), model=CHECKED_MODEL, thinking={"type": "disabled"})
+    b["messages"][1]["content"].insert(0, {"type": "redacted_thinking", "data": "x"})
+    assert not shortened(run(b)[0])

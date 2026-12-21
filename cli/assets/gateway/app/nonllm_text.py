@@ -40,6 +40,7 @@ MIN_SAVING = 0.25           # keep the shortened text only if it is at least thi
 
 _STRONG = re.compile(
     r"\b(?:error|exception|traceback|fatal|panic|failed|failure|assert(?:ion)?)\b"
+    r"|(?-i:[A-Za-z](?:Error|Exception)\b)|\bERR!"
     r"|^[ \t]*File \".+\", line \d+|^[ \t]*at .+:\d+|:\d+:\d+:[ \t]", re.I)
 _WEAK = re.compile(r"\bwarn(?:ing)?\b", re.I)
 _ADVICE = ("If running the same call again is safe, re-run it for the full output; "

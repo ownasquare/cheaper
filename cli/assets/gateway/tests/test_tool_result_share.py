@@ -196,3 +196,49 @@ def test_the_walk_does_not_descend_past_the_depth_limit(tmp_path):
     (tmp_path / "d0" / "ok.jsonl").write_text("{}\n")
     got = trs.find_files(str(tmp_path), since_days=1, max_files=50)
     assert [os.path.basename(p) for p in got] == ["ok.jsonl"]
+
+
+import time  # noqa: E402
+
+
+def test_find_files_orders_newest_first_and_honours_the_cap(tmp_path):
+    now, names = time.time(), []
+    for k, age in enumerate((300, 200, 100)):
+        p = tmp_path / f"f{k}.jsonl"
+        p.write_text("{}\n")
+        os.utime(p, (now - age, now - age))
+        names.append(str(p))
+    assert trs.find_files(str(tmp_path), since_days=1, max_files=10) == [names[2], names[1], names[0]]
+    assert trs.find_files(str(tmp_path), since_days=1, max_files=2) == [names[2], names[1]]
+
+
+def test_a_tool_use_without_a_name_does_not_stop_the_scan_and_other_names_are_bucketed(tmp_path):
+    assert trs._name(None) == "other" and trs._name(["x"]) == "other" and trs._name("Bash") == "Bash"
+    rows = [{"type": "assistant", "message": {"id": "m1", "usage": dict(USAGE), "model": "claude-sonnet-5-5",
+                                              "content": [{"type": "tool_use", "id": "t1", "input": {}}]}},
+            res("t1", "y" * 5000)]
+    assert scan(write(tmp_path, rows))["results_large"] == 1
+
+
+def test_shorten_mode_credits_no_saving_to_an_error_result(tmp_path):
+    log = "\n".join(f"row {i:04d} filler filler filler" for i in range(600))
+    rows = [asst("m1", use("t1", "Bash", {})), res("t1", log, is_error=True), asst("m2", {"type": "text", "text": "x"})]
+    r = trs.report(_shorten_agg(write(tmp_path, rows)), 4.0)
+    assert r["results_large"] == 1 and r["chars_saved_by_layer_text_rules"] == 0
+
+
+def test_a_repeat_is_counted_once_even_when_a_later_repeat_follows_a_small_result(tmp_path):
+    rows = [asst("m1", use("t1", "Bash", {"command": "a"})), res("t1", "y" * 6000),
+            asst("m2", use("t2", "Bash", {"command": "a"})), res("t2", "short"),
+            asst("m3", use("t3", "Bash", {"command": "a"})), res("t3", "short")]
+    assert scan(write(tmp_path, rows))["by_tool"]["Bash"]["reissued"] == 1
+
+
+def test_a_compact_boundary_line_also_resets_the_history(tmp_path):
+    rows = [asst("m1", use("t1", "Bash", {})), res("t1", "y" * 8000),
+            {"type": "system", "subtype": "compact_boundary"}, asst("m2", {"type": "text", "text": "x"})]
+    assert scan(write(tmp_path, rows))["history_large_tokens_upper_bound"] == 0
+
+
+def test_a_boolean_token_count_is_not_a_count():
+    assert trs._tok({"input_tokens": True, "cache_read_input_tokens": 5}) == 5
