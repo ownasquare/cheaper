@@ -15,7 +15,9 @@ Three hunks in `cli/assets/gateway/app/app.py`, 11 added lines, all in or beside
    family="anthropic", session=session, model=decision.model, record_event=METRICS.record_layer_event)`.
 3. Second line of the `_record` closure, after `_layers_done(u)`: `_more_done(u)`.
 
-One new module, `app/more_layers.py` (150 lines), and four test files. `decide`, the fingerprints, effort
+One new module, `app/more_layers.py` (150 lines), and four test files. The same diff is on `dev` as
+`docs/infra-savings/2026-12-21-more-layers-seam.patch` (6 files, 719 lines; `git apply --check` passed against
+`dev` when it was made) so it can be applied without fetching the branch. `decide`, the fingerprints, effort
 selection, the `x-router-*` headers, the routing row, the bypass path and the non-JSON path are not touched.
 `body` is never rebound (the review finding of PR #10): the edit lives in `up_body`, so the Meta quota fallback
 keeps the caller's own body. `chat_completions()` is not edited.
