@@ -257,6 +257,8 @@ def test_summarize_counts_decisions_reasons_arms_and_ignores_other_layers():
         ta.post_usage(ctx, {"output_tokens": 10}, sink=sink)
     ta.post_usage(ta.ToppCtx("on", ta.ToppPlan(True, "ok"), "", True), {"output_tokens": True}, sink=sink)
     lk.emit(sink, lk.LayerEvent("budget", "on", "apply", True))
+    lk.emit(sink, lk.LayerEvent(ta.LAYER, "on", "observe", True, observed={"output_tokens": True},
+                                detail={"applied": True, "task_class": "default"}))   # hand-built: bool
     s = ta.summarize(sink.events)
     assert s["decisions"] == 6 and s["would_apply_by_class"] == {"default": 2}
     assert s["skips"] == {"not_deterministic": 1, "model_unsupported": 1, "critical_class": 1, "api_version": 1}
@@ -268,7 +270,8 @@ def test_a_non_integer_output_count_is_unknown_not_zero():
     _, ctx, sink = run(body())
     ta.post_usage(ctx, {"output_tokens": "9"}, sink=sink)
     ta.post_usage(ctx, None, sink=sink)
-    assert [e.observed["output_tokens"] for e in sink.events[1:]] == [None, None]
+    ta.post_usage(ctx, {"output_tokens": True}, sink=sink)     # a bool is an int in Python, not a count
+    assert [e.observed["output_tokens"] for e in sink.events[1:]] == [None, None, None]
     assert ta.summarize(sink.events)["observed_by_arm"]["shadow"] == {"n": 0, "out_sum": 0}
 
 
