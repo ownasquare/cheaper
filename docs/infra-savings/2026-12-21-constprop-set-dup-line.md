@@ -151,4 +151,54 @@ no figure here nets out.
 each with its own constant. `dup_line` reads it the way `array_trunc` does (`literal_marks`). A shared home for the
 constant in `layer_kit.py` is a one-line follow-up for the owner of that file.
 
-<!-- PART-5 -->
+## 5. Accounting and latency
+
+**Tokens only, in `layer_events`.** `pre_forward` emits one `LayerEvent` per request when the layer is not off:
+`est_tokens_avoided` with `est_basis = "chars_div_3_5_proxy_net_of_marker"`, `overhead_ms`, and `detail` holding
+counts (blocks, runs, lines removed, found runs and tokens, skipped reasons). No text and no dollars: the repo has
+no dollar column, and dollars are derived from the catalog in the reader. `more_layers._Sink` writes ledger rows
+only for `delta` and `hoist` today, so the wiring change adds `dup_line` there with `token_class="in_tok"`. Nothing
+is blended into routing savings.
+
+**Latency (observed, a scratch bench, cold scans, memo cleared each time, this Mac under memory pressure).** A
+request of four 109 KB tool results (435 KB) with runs: p50 4.9 ms, p95 5.3 ms, max 7.9 ms. The same size with no
+runs: p50 4.0 ms, p95 4.9 ms. A memo hit: 0.2 ms. A block over `MAX_BLOCK_CHARS` (500,000) is refused in 0.4 ms.
+The spec's ceiling is 200 ms at p95; the test asserts under the budget and under 100 ms. The cost is linear in the
+characters scanned and bounded by the 500,000-character block cap and the 4,000,000-character request cap.
+
+## 6. Wiring, left for its own small change
+
+Not done here, by the survey's rule (library, tests and doc first). `dup_line` is already in `layer_kit.LAYERS` and
+has a `wired=False` row in `features.py`, so switching it does nothing until a caller exists. The wiring change is:
+
+- in `more_layers.apply_more`, read `modes["dup_line"]` with the others and, when it is not off, call
+  `dup_line.pre_forward(cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)` on the
+  body the earlier stages left, **after `tool_compress` and `branch_prune`, before `substring_hoist`** (the fixed
+  stage order in the layers-c survey, section 3). It returns `(body, event)`; the event goes to the sink.
+- add `dup_line` to `_ROW_LAYERS` and write its row with `token_class="in_tok"` and basis `EST_BASIS`;
+- flip `wired=True` in the `features.py` row and add the id to `LIVE` in `test_features.py`.
+
+`apply_more` is not on the hard-rule-1 list (`app.py` handlers are), but another stage may land first: follow
+whichever order landed first and record it, as the survey says.
+
+**For `tool_compress`.** Import, do not copy: `from dup_line import find_runs, collapse_text`. `find_runs(lines,
+min_run=3, min_len=10, key=None)` returns `Run(start, count, text)`; `collapse_text(text)` returns a `Collapse`
+(`text`, `changed`, `reason`, `est_tokens_avoided`). Both are pure. Collapsing identical lines loses nothing, so
+it should run on a log before any lossy reduction.
+
+## 7. What is unverified
+
+- The share of real tool output that holds a run, and so the saving. Everything measured is this repository's own
+  text plus two generated tracebacks.
+- How often a model copies text out of a collapsed command result into a later exact-match edit.
+- The cache cost of the first turn after the layer is switched on (old blocks change bytes once).
+- The marker's wording against a real model: it is Python's own phrase, which models know, but no run with a model
+  was made.
+- Sibling code: I read PR text and diff greps, not `substring_hoist.py` or `tokenizer_norm.py` in full.
+- The Read tool's prefix: I match `NNN→` and `cat -n`'s tab form; another harness's numbering (`NNN:`) is not
+  recognised, so its numbered blocks would be treated as plain text.
+- The file-tool words and shell tools are a conservative guess, not a list taken from a real harness; an unknown
+  tool is skipped, which is the safe direction.
+
+<!-- PART-8 -->
+
