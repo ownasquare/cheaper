@@ -167,6 +167,22 @@ one and again before you land; if a sibling lands first, reuse its function.
   section 6), `ternary_flat`. The constant-condition analyzer exists once (`dead_branch`, `const_fold`); do not write a second.
 
 
+### 7.1 Three more sibling sets (listed in `docs/infra-savings` on `origin/dev` at `85c7674`, headings read only)
+
+- Join set (`2026-12-21-join-set-spec.md`, survey beside it). Its layer 2 is `static_extract.py`, and its section 2 reads
+  "The same static-method definition is repeated across multiple classes", the same text as your section 2: **a strict
+  duplicate candidate, so `staticmethod_extract` starts by checking which spec landed first.** Its eta-cutoff reduction
+  (3), discard collapsing (4) and while-else simplification (6) sit in the families of `length_freq`, `reverse_collapse`
+  and `ternary_to_if`.
+- Ljust set (`2026-12-21-ljust-set-spec.md`, `-lane-rules.md`): `classmethod_extract` (2), top-p reduction by session
+  length (3, the same schedule as `length_freq`), set-clear collapsing (4), lambda-to-def (6), and ljust collapsing (1),
+  the pad family of `rjust_collapse`.
+- Lstrip set (`2026-12-21-lstrip-set-spec.md`, survey beside it): `inst_extract` (2), mirostat-eta reduction (3), insert
+  collapsing (4), age-density dropping (5, the family of `sim_merge`), with-else simplification (6), lstrip collapsing (1).
+
+Not one of these sets holds code on `origin/dev` yet that I know of (I read headings, not modules). Whoever lands a
+module first owns the mechanism; the others reuse it or end at a boundary doc.
+
 ## 8. Working rules for every lane
 
 Read `docs/infra-savings/2026-12-21-center-set-lane-rules.md` and follow it as written, with this set's names in place
