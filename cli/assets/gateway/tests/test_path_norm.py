@@ -316,12 +316,15 @@ def test_disable_all_and_the_request_header_beat_the_env():
 # ------------------------------------------------------------------------- latency
 
 
-def _big(blocks=30, lines=4000):
+def _big(blocks=12, lines=3500):
+    """12 DISTINCT blocks of 3,500 paths (about 190k characters each, under the 200k cap): identical
+    blocks would let the memo answer all but one and make the timing look better than it is."""
     msgs = [{"role": "user", "content": "list everything"},
             {"role": "assistant", "content": [{"type": "tool_use", "id": f"t{i}", "name": "Bash",
                                                "input": {"command": "find . -type f"}} for i in range(blocks)]}]
-    text = "".join(f"./cli/assets/gateway/app/dir_{j:04d}/file_{j:05d}.py\n" for j in range(lines))
-    msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": text}
+    texts = ["".join(f"./cli/assets/gateway/app/b{i:02d}/dir_{j:04d}/file_{j:05d}.py\n" for j in range(lines))
+             for i in range(blocks)]
+    msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": texts[i]}
                                              for i in range(blocks)]})
     return {"messages": msgs}
 
@@ -332,5 +335,5 @@ def test_cold_p95_is_far_under_the_200_ms_budget_on_a_huge_history():
         with lk.timed() as t:
             new, st = pn.transform(body, "on", memo=pn.Memo())     # a cold memo each time
         times.append(t.ms)
-    assert st["changed_blocks"] == 30 and st["paths"] == 30 * 4000
+    assert st["changed_blocks"] == 12 and st["paths"] == 12 * 3500 and st["skipped"] == {}
     assert lk.p95(times) < lk.LATENCY_BUDGET_MS, lk.p95(times)
