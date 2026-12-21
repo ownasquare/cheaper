@@ -397,6 +397,14 @@ def test_kimi_is_catalogued_but_quarantined_and_is_not_a_route_target():
     assert pricing.resolve_model("kimi-k2.7-code") is None       # retiring series is unpriced
 
 
+def test_the_servable_ids_are_exactly_the_catalogue_moonshot_ids():
+    # Option C serves Kimi through `decide_kimi`, so FINGERPRINTS is the allowlist of what the
+    # gateway may route to. It must equal the catalogue's moonshot ids: an id that is priced
+    # but not servable (or servable but unpriced) is a silent hole in the ceiling or the route.
+    catalogued = {e["id"] for e in pricing.CATALOG if e.get("family") == "moonshot"}
+    assert catalogued and set(K.FINGERPRINTS) == catalogued
+
+
 def test_the_dollar_ceiling_can_now_price_kimi_ids():
     assert R._unit_cost("kimi-k3.1-pro") == 12.0 and R._unit_cost("kimi-k3") == 18.0
 

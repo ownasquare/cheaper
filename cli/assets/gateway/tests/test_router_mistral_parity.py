@@ -152,58 +152,105 @@ def test_every_cell_is_labelled_unverified_and_names_where_it_came_from():
 
 # --- (c) quiet traffic goes to Nano, through the real router ----------------------------
 
-def test_suggested_map_sends_quiet_work_to_nano_moderate_to_flash_hard_to_large_4():
-    cfg = RouterConfig()
-    m = dict(M.SUGGESTED_ROUTE_MAP)
+def mistral_map():
+    """The SHIPPED map, read from where routing reads it -- this module keeps no copy."""
+    return dict(pricing.ROUTE_TARGETS["mistral"])
+
+
+def test_the_shipped_map_is_nano_flash_large_4_in_dollar_order():
+    """Owner decision 2026-12-20. Pinned by id AND by the basket each slot costs, so a
+    re-point that silently reorders the price ladder fails here and not in a savings report."""
+    m = mistral_map()
+    assert m == {"haiku": "mistral-5-nano", "sonnet": "mistral-5-flash",
+                 "opus": "mistral-large-4"}
+    basket = {t: R._unit_cost(mid) for t, mid in m.items()}
+    assert basket["haiku"] == pytest.approx(0.405)
+    assert basket["sonnet"] == pytest.approx(0.81)
+    assert basket["opus"] == pytest.approx(2.8)
+    assert basket["haiku"] < basket["sonnet"] < basket["opus"]
+
+
+def test_the_deprecated_models_are_no_longer_targets_but_are_still_priced():
+    targets = set(mistral_map().values())
+    for mid in ("mistral-medium-3.5", "mistral-large-3", "ministral-3-8b"):
+        assert mid not in targets, mid
+        assert R._unit_cost(mid) is not None, f"{mid} must stay priceable so history prices"
+    # ...and the module agrees they are deprecated, so the two cannot drift apart silently.
+    for mid in ("mistral-medium-3.5", "mistral-large-3"):
+        assert M.lifecycle(mid, TODAY) == "deprecated", mid
+
+
+def test_the_shipped_map_sends_quiet_work_to_nano_moderate_to_flash_hard_to_large_4():
+    cfg, m = RouterConfig(), mistral_map()
     assert decide(chat(QUIET), cfg, models=m).model == "mistral-5-nano"
     assert decide(chat(MODERATE), cfg, models=m).model == "mistral-5-flash"
-    assert decide(chat(HARD), cfg, models=m).model == "mistral-large-4-0"
+    assert decide(chat(HARD), cfg, models=m).model == "mistral-large-4"
 
 
-def test_suggested_map_is_one_vendor_so_the_vendor_guard_can_read_it():
-    assert R._map_family(dict(M.SUGGESTED_ROUTE_MAP)) == "mistral"
+def test_the_shipped_map_is_one_vendor_so_the_vendor_guard_can_read_it():
+    assert R._map_family(mistral_map()) == "mistral"
 
 
 def test_a_cross_vendor_request_is_refused_not_ranked_against_mistral():
     """The brief's rule 'route Flash ahead of Kimi / DeepSeek' is a cross-vendor substitution.
     The vendor guard refuses it by design; it is not implemented as a ranking either."""
     for model in ("claude-opus-5", "deepseek-v4-pro", "grok-4.5"):
-        d = decide(chat(QUIET, model=model), RouterConfig(), models=dict(M.SUGGESTED_ROUTE_MAP))
+        d = decide(chat(QUIET, model=model), RouterConfig(), models=mistral_map())
         assert d.tier is None and d.model == model, model
         assert "cross-vendor substitution refused" in d.reason
 
 
-def test_a_hard_request_is_not_cut_to_nano_by_the_suggested_map():
-    d = decide(chat(HARD, model="mistral-large-3"), RouterConfig(),
-               models=dict(M.SUGGESTED_ROUTE_MAP))
-    assert d.model != "mistral-5-nano"
+def test_a_caller_on_the_deprecated_large_3_is_not_upgraded_into_dearer_large_4():
+    """The vendor says 'use Large 4', but Large 4 ($2.80 basket) costs MORE than Large 3
+    ($2.00). The money invariant wins: a hard request has no cheaper model at or above its
+    quality floor, so it passes through on the caller's own model."""
+    d = decide(chat(HARD, model="mistral-large-3"), RouterConfig(), models=mistral_map())
+    assert d.tier is None and d.model == "mistral-large-3"
+    assert "'opus' quality floor" in d.reason and "passthrough" in d.reason
+
+
+def test_a_caller_on_the_deprecated_medium_3_5_is_routed_down_not_up():
+    cfg, m = RouterConfig(), mistral_map()
+    quiet = decide(chat(QUIET, model="mistral-medium-3.5"), cfg, models=m)
+    assert quiet.tier == "haiku" and quiet.model == "mistral-5-nano"
+    # a hard request from a sonnet-tier caller is capped to its own tier, never raised
+    hard = decide(chat(HARD, model="mistral-medium-3.5"), cfg, models=m)
+    assert hard.tier == "sonnet" and hard.model == "mistral-5-flash"
+    assert "capped to requested 'sonnet'" in hard.reason
+
+
+@pytest.mark.parametrize("model", ["devstral-small-2", "ministral-3-14b", "mistral-nemo",
+                                   "ministral-3-8b", "ministral-3-3b"])
+def test_a_cheaper_mistral_caller_is_never_served_the_dearer_nano(model):
+    """Every one of these has a basket at or under Nano's $0.405, so the dollar ceiling must
+    pass the call through. Before the re-point the target was Ministral 3 8B ($0.30)."""
+    assert R._unit_cost(model) <= R._unit_cost("mistral-5-nano"), model
+    d = decide(chat(QUIET, model=model), RouterConfig(), models=mistral_map())
+    assert d.tier is None and d.model == model, (model, d)
+    assert "passthrough" in d.reason
 
 
 def test_every_id_the_module_knows_belongs_to_the_mistral_vendor_guard():
-    ids = set(M._FP_INDEX) | set(M._DEP_INDEX) | set(M.SUGGESTED_ROUTE_MAP.values())
-    assert ids, "id set must not be empty"
+    ids = set(M._FP_INDEX) | set(M._DEP_INDEX) | set(mistral_map().values())
+    assert len(ids) >= 10, "id set must not be empty"
     for mid in ids:
         assert pricing.detect_family(mid) == "mistral", mid
 
 
-def test_suggested_map_blockers_are_exactly_the_ids_with_no_dollar_ceiling():
-    """The invariant that makes the map unsafe to switch on today: an id the catalogue cannot
-    price yields no dollar ceiling, so `decide()` could serve it as an upgrade."""
-    blockers = set(M.suggested_route_blockers())
-    for mid in M.SUGGESTED_ROUTE_MAP.values():
-        priced = R._unit_cost(mid) is not None
-        assert (mid in blockers) == (not priced), mid
-    assert "mistral-5-flash" in blockers and "mistral-5-nano" in blockers
+def test_route_map_blockers_are_exactly_the_ids_with_no_dollar_ceiling(monkeypatch):
+    """A route target the catalogue cannot price has no dollar ceiling, so `decide()` could
+    serve it as an upgrade. The shipped map has none; a map with an unpriced id must name it."""
+    assert M.route_map_blockers() == []
+    broken = dict(mistral_map(), sonnet="mistral-9-imaginary")
+    monkeypatch.setitem(pricing.ROUTE_TARGETS, "mistral", broken)
+    assert M.route_map_blockers() == ["mistral-9-imaginary"]
+    assert R._unit_cost("mistral-9-imaginary") is None
 
 
-def test_every_fingerprinted_model_is_priced_except_the_ones_named():
-    """Flash and Nano are not in the catalogue, and Large 4 lands with the catalogue refresh on
-    wt/catalog-refresh. Report them instead of passing silently, and fail on any OTHER gap."""
-    gaps = set(M.catalog_gaps())
-    known = {"mistral-5-flash", "mistral-5-nano", "mistral-large-4-0"}
-    assert gaps <= known, f"unexpected catalogue gap: {sorted(gaps - known)}"
-    if gaps:
-        pytest.skip(f"not priceable in this catalogue yet: {sorted(gaps)}")
+def test_every_fingerprinted_model_is_priced():
+    """The catalogue holds every id this module fingerprints. Nano, Flash and Large 4 were
+    gaps until the 2026-12-20 re-point; any new gap must be named and fixed, not skipped."""
+    assert M.catalog_gaps() == []
 
 
 # --- (d) deprecated and retired ids -----------------------------------------------------
