@@ -21,8 +21,8 @@ WHAT MAKES IT SAFE
   * Prefix stability. The client re-sends its history every turn, so the same two blocks must give
     the same bytes on every later turn. The decision for result k reads only results before k; the
     base is the nearest earlier result with that key sent in full; a diffed block is never a base.
-    No clock, no randomness, no wall-clock abort: work is bounded by a deterministic cost model.
-    The memo is for speed only.
+    No clock, no randomness, no wall-clock abort: work is bounded by a line cap and by difflib's
+    autojunk (see `_opcodes`), and the worst case is tested. The memo is for speed only.
   * Exact-match edits. The model edits by copying `old_string` from text it was shown. Unchanged
     lines are the earlier result's lines byte for byte, changed lines are the `+` lines byte for
     byte. A Read result is `cat -n` form, where one inserted line renumbers every later line; the
@@ -73,7 +73,6 @@ MIN_SAVED_CHARS = 800          # a diff must remove at least this many character
 MAX_RATIO = 0.60               # ... and be at most this share of the block
 MAX_LINES = 4000               # per block; larger is sent in full
 MAX_CHARS = 400_000
-MAX_WORK = 400_000             # sum over lines of count_in_base * count_in_target after head/tail trim
 MAX_TOTAL_CHARS = 2_000_000    # per request, counted over diff attempts in message order
 MEMO_MAX = 256
 CHARS_PER_TOKEN = 4            # savings estimate: deliberately LOW (lk.est_tokens is the high size gate)
@@ -225,9 +224,14 @@ class _Fixed(difflib.SequenceMatcher):
         return self._ops
 
 
-def _opcodes(a: tuple, b: tuple) -> Optional[list]:
-    """Opcodes of a -> b after trimming the common head and tail, or None when the cost model says
-    the middle is too expensive to diff. A pure function of the two tuples."""
+def _opcodes(a: tuple, b: tuple) -> list:
+    """Opcodes of a -> b after trimming the common head and tail. A pure function of the two tuples.
+
+    Cost is bounded without a clock: with `autojunk` a line that makes up more than 1 % of a block of
+    200 or more lines (a blank line, a closing brace) is not an anchor, so no line has more than about
+    n / 100 candidate matches and the work is at most about n**2 / 100 steps; `MAX_LINES` caps n. The
+    price is a poorer diff when the edit is mostly in such lines, never a wrong one: the self-check
+    below applies the diff and compares."""
     n = min(len(a), len(b))
     h = 0
     while h < n and a[h] == b[h]:
@@ -236,14 +240,11 @@ def _opcodes(a: tuple, b: tuple) -> Optional[list]:
     while t < n - h and a[len(a) - 1 - t] == b[len(b) - 1 - t]:
         t += 1
     am, bm = a[h:len(a) - t], b[h:len(b) - t]
-    ca, cb = Counter(am), Counter(bm)
-    if sum(ca[k] * cb[k] for k in ca if k in cb) > MAX_WORK:
-        return None
     ops: list = []
     if h:
         ops.append(("equal", 0, h, 0, h))
     if am or bm:
-        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, am, bm, autojunk=False).get_opcodes():
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, am, bm, autojunk=True).get_opcodes():
             ops.append((tag, i1 + h, i2 + h, j1 + h, j2 + h))
     if t:
         ops.append(("equal", len(a) - t, len(a), len(b) - t, len(b)))
@@ -373,8 +374,8 @@ def _decide(base_id: str, base_text: str, text: str) -> Verdict:
     if max(len(a.lines), len(b.lines)) > MAX_LINES:
         return Verdict(None, "too_large")
     ops = _opcodes(a.lines, b.lines)
-    if ops is None:
-        return Verdict(None, "too_costly")
+    if all(tag == "equal" for tag, *_ in ops):
+        return Verdict(None, "identical")              # same content under different numbering
     changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in ops if tag != "equal")
     frac = changed / max(len(a.lines), len(b.lines), 1)
     if frac > CHANGE_LIMIT:
@@ -540,7 +541,9 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
     applied = new_body is not body
     saved = plan.chars_before - plan.chars_after
     if reason is None and not plan.edits:
-        reason = (plan.skips.most_common(1)[0][0] if plan.candidates else "no_rereads")
+        # The most common skip other than "first" (every file's first read is one), else nothing to compare.
+        rest = [k for k, _n in plan.skips.most_common() if k != "first"]
+        reason = rest[0] if rest else "no_rereads"
     action = ("apply" if applied else "shadow" if plan.edits else "skip:" + str(reason))
     est = saved // CHARS_PER_TOKEN if plan.edits else None
     first = min((e.msg_i for e in plan.edits), default=None)
