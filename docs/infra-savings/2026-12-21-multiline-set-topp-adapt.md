@@ -16,9 +16,11 @@ serve.** Five findings, each enough alone to stop a wired layer:
    `2023-06-01`, and no `temperature` in the request. With thinking on, the band is 0.95 to 1, so the spec's lowered
    value (section 5) is a 400, not a clamp (section 2).
 3. **The gateway does not serve those four.** `router._catalog_models()` resolves the tiers to `claude-haiku-5-5`,
-   `claude-sonnet-5-5` and `claude-opus-5-5` (run in this worktree; the same as `_FALLBACK_MODELS`). The only way a
-   legacy model reaches `apply_more` is a passthrough that keeps the caller's own model (`router.py:795` and `:886`
-   return `model=body["model"]` with `tier=None`), or an account model map from `/v1/models` (unread).
+   `claude-sonnet-5-5` and `claude-opus-5-5` (run in this worktree; the same as `_FALLBACK_MODELS`). A legacy model
+   can still reach `apply_more` by three routes: a passthrough that keeps the caller's own model (`router.py:795` and
+   `:886` return `model=body["model"]` with `tier=None`), a `ROUTER_MODEL_HAIKU`, `_SONNET` or `_OPUS` pin an operator
+   sets to a legacy id (`app.py:151`), or the account model map from `/v1/models` (`_account_model_map`, unread).
+   The `freq_adapt` writer rules forbid a write on a passthrough (rule 4), which removes the first route.
 4. **A second cost on exactly those models.** The Text watermark page's "Sampling settings" section lists Opus 4.6,
    Sonnet 4.6, Opus 4.5, Haiku 4.5 (and Sonnet 4.5, Opus 3) and says a non-default `top_p` might leave the output
    without the watermark.
@@ -63,7 +65,7 @@ gateway forwards to `ANTHROPIC_MSG_URL`); which `anthropic-version` real clients
 |---|---|---|
 | `temp_adapt` (fragment set, spec 3) | Open PR 30 (`wt/fragment-temp-adapt`): `temp_adapt.py`, 34 tests, doc. Not on `origin/dev`. It plans only, never writes, same four-model allowlist, same stand-downs. Recommends no write. | Same family, same corner. I do not copy from an unmerged branch (survey section 1). |
 | `typicalp_adapt` (split-collapse set) | Open PR 42: boundary doc, no code (title and diff stat only; I did not read it). | Another field. |
-| `freq_adapt` (list-expand set) | Landed boundary doc. Counts at least six sampling layers needing one field writer and gives five writer rules. | The rules apply to this lane unchanged. |
+| `freq_adapt` (list-expand set) | Landed boundary doc. Counts at least six sampling layers needing one field writer and gives five writer rules. | The rules apply. Rule 4 (never on a passthrough) removes the caller-named-model route of finding 3, so a write could only reach the `ROUTER_MODEL_*` pins and the account model map; this library does not test `decision.tier`, because nothing is wired. |
 | `max_tokens_adapt`, `budget`, `output_budget`, `task_class` | other fields or hint text | No overlap; the classes are imported, not copied. |
 | `presence_adapt`, `presence_anneal`, `complexity_temp` | spec only on `origin/dev` | Other fields. |
 
