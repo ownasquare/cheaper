@@ -6,7 +6,18 @@ Date: 2026-12-21. Base `origin/dev` `cb16da4`. Worktree `fs-model-switch`, branc
 **relayed** means a sibling doc or board row says it and I did not re-read the code; **inferred** is not checked.
 A grep that matched nothing is written "my grep did not match".
 
-**Status of this file:** step zero. Sections 1 to 7 are settled by reading. Section 8 (what the real event store says) and the library, tests, patch and cover note are added by later commits on this branch.
+**Status of this file:** findings and measurements are final; the proof-run results are not read yet (section 10).
+
+## 0. Verdict: partial, and not ruled out by the cache
+
+- **(a) The cache.** It does not carry across models, so a switch pays one cache write. On the real traffic that cost
+  is small and repaid fast (section 8), so the cache economics do NOT rule the switch out. The traffic sits on
+  `claude-opus-5` (cache read 0.50 per MTok) and the targets read at 0.10 and 0.01.
+- **(b) The evidence.** None exists, so the layer can recommend nothing today. That, not price, is the gate.
+- **(c) The anchor.** The gateway has no "current model for the session"; the library advises about the next request
+  of a keyed conversation only.
+- **Shipped:** a pure library, a shadow recorder, a read-only ledger replay, a patch for the decide-path owner and a
+  cover note. **Not shipped:** any wiring, and any claim that a cheaper model does the same work.
 
 ## 1. What the spec asks, and the three premises it rests on
 
@@ -58,6 +69,8 @@ models, which is an assumption (the new model may think or write more). Break-ev
 | sonnet-5-5 to haiku-5-5 | 101,000 | 0.053 | 0.005 | 0.008 | 10.5 / 4.2 |
 | fable-5-2 to opus-5-5 | 60,000 | 0.288 | 0.000 | 0.020 | never / 14.4 |
 
+The break-even column is penalty over per-turn recovery. The library also counts the switch turn, so 23.0 here is 25 turns in total at zero growth.
+
 ## 4. What the curve says about the spec's design (observed arithmetic, inferred consequences)
 
 1. **The spec's trigger direction is not the curve's.** Penalty and context recovery both scale with `C`, so the
@@ -105,8 +118,7 @@ models, which is an assumption (the new model may think or write more). Break-ev
   conversation into the other model's cache (section 2).
 - **Observed: the router's price comparison is cache-blind.** `router.py` prices every candidate on a fixed basket,
   `_RANK_BASKET = 1,000,000 in and 1,000,000 out`, through `cost_of_model` with no cache-read or cache-write term.
-  Real traffic is cache-read dominated (relayed: 98.2% of input tokens). Whether the router's flips are costing
-  rewrites is measured in section 8.
+  Real traffic is cache-read dominated (relayed: 98.2% of input tokens). How often it flips is measured in section 8 only for the harness's own history.
 - **Relayed.** The gateway ledger has 94 rows and none carries a session id (resize row), so a per-session layer
   has no key. The learning store derives a conversation key from the first human message plus a salt; that is the
   only existing candidate, and it is the learning loop's, not mine.
@@ -121,6 +133,39 @@ blocks for that request, bills nothing for them and returns no error, so the che
 earlier reasoning. Upward moves (haiku or sonnet to opus-5-5) keep it. That is a quality cost on exactly the
 switches the spec wants, and it is a second reason the recommender needs outcome evidence rather than a price rule.
 
+## 8. What the real event store says (`scripts/model_switch_ceiling.py`)
+
+Observed. Run through heavy-run `--local` on 2026-12-21, exit 0, peak 391 MB, at the script of `a7a695f`; output kept
+in the lane's scratchpad. **Population:** 68,793 main-thread calls in 264 sessions (claude-code rows with
+provider-reported usage and a 2xx status; 68,959 sub-agent calls excluded), main-thread spend $22,347.29. **Control:**
+the replay's own re-pricing of those calls equals the analyzer's cost, ratio 1.0000.
+
+- **The traffic sits on one model.** Spend by served model: `claude-opus-5` $18,523 (82.9%), `claude-opus-4-8` $1,979,
+  `claude-fable-5-1` $1,644, everything else $201. So the "current model" is opus-5 (read 0.50, write 6.25), not
+  opus-5-5. From the catalog its break-even to sonnet-5-5 is about 5 turns on context alone, and to haiku-5-5 under one
+  turn below 100,000 tokens.
+- **Model changes inside a session are rare.** 6 of 68,793 calls changed the served model (3 of them warm), an
+  estimated $3.13 of extra cache rewrite. These rows come from the event store the peek CLI writes; I did not verify
+  whether any passed through the gateway. If `decide` had flipped tiers per human turn on this traffic far more than 6
+  changes would show, so either it was not routing these sessions or it rarely flips (inferred). The gateway's own
+  ledger has 94 rows (relayed), so `decide`'s flips are unmeasured.
+
+**Price ceiling for a downward switch** (same output tokens, no quality loss assumed; dollars at today's catalog):
+
+| Target | Oracle (best switch point, foresight) | Literal spec trigger (ratio at least 1.5) | Online, horizon 3 / 10 / 30 | Online, cold boundaries only |
+|---|---|---|---|---|
+| sonnet-5-5 | $16,717 (74.8% of spend), 258 of 264 sessions positive | $16,181; fired in 257 sessions, 22 lost money ($4.43 in all) | $16,178 / $16,181 / $16,181 | $12,233; fired in 166, 2 lost ($0.50) |
+| haiku-5-5 | $20,105 (90.0%), 264 of 264 positive | $19,525; fired in 263, none lost money | $19,524 / $19,525 / $19,525 | $14,812; fired in 172, 1 lost ($0.01) |
+
+What it says (the reading is inferred; the numbers are observed):
+- **The cache write is not the obstacle.** The first-opportunity rule loses money in 22 of 257 sessions and $4.43 in
+  total against about $16,000 gained, so the horizon barely matters (3, 10 and 30 turns pick the same sessions).
+- **The ceiling is the price gap between tiers applied to the same work**, the premise the router already rests on. It
+  is an upper bound on a price effect. No data here shows that the cheaper model does the same work, which is why
+  the layer needs outcome evidence before it can recommend anything.
+- Switching only when the cache is already cold keeps about 76% of the first-opportunity figure for both targets.
+- **Not run:** a cheaper model that emits more output tokens (`--out-mult` above 1.0), fast mode and service tiers.
+
 ## 9. Boundary with the siblings (read, not assumed)
 
 | Sibling | What it owns | Where `model_switch` stops |
@@ -132,12 +177,16 @@ switches the spec wants, and it is a second reason the recommender needs outcome
 | `success_bias` (second-wave layer 6, uncommitted) | Per-(class, model) outcome evidence and the threshold. | I take its answer through an injected callable and build no score. |
 | `router.py` / `decide` | The decide path, one owner (board rule 1). | I never import it; the patch is a proposal for that owner. |
 
-## 10. Next in this file
+## 10. What is not verified
 
-Section 8 (to come): a replay of the local event store with the existing `traffic_analysis` reader, main thread only:
-how often `served` already changes inside a session, the cache-read share on those calls, and a perfect-foresight
-ceiling for a downward switch. Then the library `model_switch.py`, its tests, the `git apply` patch and cover note,
-the `LAYERS` and `Feature` registration as a last small commit, and this file's final verdict.
+- **The proof run is not read yet.** It is one heavy-run job queued behind other local runs: pytest on a 24-file blast
+  radius, the patch with its seam test (and the same test red without it), and the 25-mutant check. Its results are
+  appended below when read; until then the only test result is a debug driver that is not a pytest result of record.
+- Behaviour against a real provider and a real gateway request; `/api/v1/layers` showing the counters; the Features
+  tab rendering the new row; Playwright.
+- Whether a cheaper model does the same work; a cheaper model that emits more output tokens; fast mode and service tiers.
+- The patch against a tip later than 2026-12-21; the conversation key under real traffic (no `x-session-id` arrives).
+- How often `decide` flips a conversation through the gateway: the gateway's own ledger is 94 rows.
 
 ## 11. What ships on this branch (library, tests, replay script)
 
