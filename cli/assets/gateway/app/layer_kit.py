@@ -54,6 +54,7 @@ LAYERS = (
     "branch_prune",
     "error_template",
     "structured_output",
+    "arg_elide",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
