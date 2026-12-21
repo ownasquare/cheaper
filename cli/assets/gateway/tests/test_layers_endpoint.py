@@ -58,11 +58,12 @@ def test_it_is_answered_locally_and_never_proxied_upstream(rig):
 def test_the_body_shape_and_defaults(rig):
     j = rig.get().json()
     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == 6
+    assert j["modes"] == {n: layer_kit.DEFAULT_MODES.get(n, "off") for n in layer_kit.LAYERS}
+    assert len(j["modes"]) == len(layer_kit.LAYERS) and j["modes"]["tool_diet"] == "shadow"
     assert isinstance(j["trim_enabled"], bool)
     assert j["counters"] == {"trim": {}, "more": {}}
     assert j["counters_scope"] == "this process since start"
-    assert j["estimated_layers"] == ["delta", "hoist"]
+    assert j["estimated_layers"] == ["delta", "hoist", "tool_diet"]
     assert isinstance(j["events"]["layers"], dict)
 
 

@@ -1,0 +1,308 @@
+'use strict';
+// `cheaper tools`: the host side of the tool diet. Every test runs against a temporary home, never the
+// real ~/.claude (that file is every session's configuration). Each safety rule has its own test.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const T = require('../src/tool_diet');
+const BIN = path.join(__dirname, '..', 'bin', 'cheaper.js');
+const CD = 'chrome-devtools-mcp@claude-plugins-official';
+
+function rig(settings, opts) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'td-'));
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const file = path.join(home, '.claude', 'settings.json');
+  if (settings !== undefined) fs.writeFileSync(file, typeof settings === 'string' ? settings : JSON.stringify(settings, null, 2) + '\n', { mode: 0o644 });
+  const project = path.join(home, 'proj');
+  fs.mkdirSync(project);
+  return Object.assign({
+    home, file, project,
+    o: Object.assign({ home, claudeDir: path.join(home, '.claude'), projectDir: project, env: {}, countProcesses: () => 0 }, opts || {}),
+  });
+}
+const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+
+test('the registry both halves read names the heavy servers and the app-managed ones', () => {
+  const reg = T.loadRegistry();
+  assert.equal(reg.error, null);
+  assert.deepEqual(reg.servers.map((s) => s.id).sort(), ['chrome-devtools', 'desktop-commander-extension', 'desktop-commander-plugin']);
+  assert.ok(reg.servers.every((s) => s.mbPerSession >= reg.thresholdMb));
+  const kinds = Object.fromEntries(reg.servers.map((s) => [s.id, s.claudeCode.kind]));
+  assert.deepEqual(kinds, { 'chrome-devtools': 'enabledPlugins', 'desktop-commander-plugin': 'app-managed', 'desktop-commander-extension': 'app-managed' });
+  assert.equal(T.loadRegistry('/nonexistent/x.json').servers.length, 0, 'a missing registry is no servers, not a crash');
+});
+
+test('apply switches only the heavy enabledPlugins key off and keeps every other key, the order and the indent', () => {
+  const r = rig({ model: 'x', enabledPlugins: { 'a@m': true, [CD]: true, 'playwright@m': true }, hooks: { Stop: [] } });
+  const res = T.apply(r.o);
+  assert.deepEqual(res.changes.map((c) => c.id), ['chrome-devtools']);
+  const s = read(r.file);
+  assert.deepEqual(s.enabledPlugins, { 'a@m': true, [CD]: false, 'playwright@m': true });
+  assert.deepEqual(Object.keys(s), ['model', 'enabledPlugins', 'hooks']);
+  assert.match(fs.readFileSync(r.file, 'utf8'), /^\{\n  "model"/, 'two-space indent kept');
+  assert.equal(fs.statSync(r.file).mode & 0o777, 0o644, 'file mode kept');
+});
+
+test('a tab-indented settings file stays tab-indented', () => {
+  const r = rig('{\n\t"enabledPlugins": {\n\t\t"' + CD + '": true\n\t}\n}\n');
+  T.apply(r.o);
+  assert.match(fs.readFileSync(r.file, 'utf8'), /^\{\n\t"enabledPlugins"/);
+});
+
+test('the original is copied to a backup before the first write, with the prior value recorded', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  const before = fs.readFileSync(r.file, 'utf8');
+  const res = T.apply(r.o);
+  assert.equal(fs.readFileSync(res.backup, 'utf8'), before);
+  assert.equal(fs.statSync(res.backup).mode & 0o777, 0o600);
+  const st = read(path.join(r.home, '.cheaper', 'tool-diet.json'));
+  assert.deepEqual(st.applied.map((a) => [a.key, a.prior, a.file]), [[CD, true, r.file]]);
+});
+
+test('apply is idempotent and a dry run writes nothing', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  const before = fs.readFileSync(r.file, 'utf8');
+  const dry = T.apply(Object.assign({ dryRun: true }, r.o));
+  assert.equal(dry.changes.length, 1);
+  assert.equal(fs.readFileSync(r.file, 'utf8'), before);
+  assert.ok(!fs.existsSync(path.join(r.home, '.cheaper')), 'a dry run creates no state');
+  T.apply(r.o);
+  const once = fs.readFileSync(r.file, 'utf8');
+  assert.equal(T.apply(r.o).changes.length, 0);
+  assert.equal(fs.readFileSync(r.file, 'utf8'), once);
+});
+
+test('a server already off, or not listed at all, is left alone and nothing is written', () => {
+  for (const ep of [{ [CD]: false }, {}, { 'other@m': true }]) {
+    const r = rig({ enabledPlugins: ep });
+    const before = fs.readFileSync(r.file, 'utf8');
+    const res = T.apply(r.o);
+    assert.equal(res.changes.length, 0);
+    assert.equal(fs.readFileSync(r.file, 'utf8'), before);
+    assert.ok(!fs.existsSync(path.join(r.home, '.cheaper', 'tool-diet-backups')));
+  }
+});
+
+test('a settings file that is not valid JSON, or has no file at all, is reported and left exactly as it was', () => {
+  const bad = rig('{ "enabledPlugins": { oops');
+  const before = fs.readFileSync(bad.file, 'utf8');
+  const res = T.apply(bad.o);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /not valid JSON/);
+  assert.equal(fs.readFileSync(bad.file, 'utf8'), before);
+  const none = rig(undefined);
+  const r2 = T.apply(none.o);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.skipped, 'no-settings-file');
+  assert.ok(!fs.existsSync(none.file), 'it never creates the user settings file');
+});
+
+test('desktop-app-managed servers are never written: apply touches no key for them and on says where the switch is', () => {
+  const r = rig({ enabledPlugins: { 'desktop-commander@knowledge-work-plugins': true } });
+  const before = fs.readFileSync(r.file, 'utf8');
+  T.apply(r.o);
+  assert.equal(fs.readFileSync(r.file, 'utf8'), before, 'the account-synced plugin key is not edited');
+  const on = T.turnOn('desktop-commander-plugin', r.o);
+  assert.equal(on.ok, false);
+  assert.equal(on.appManaged, true);
+  assert.match(on.how, /Claude desktop app/);
+  assert.ok(!fs.existsSync(path.join(r.project, '.claude')), 'nothing was written to the project either');
+  const st = T.status(r.o).servers.find((s) => s.id === 'desktop-commander-plugin');
+  assert.equal(st.state, 'app-managed');
+  assert.match(st.how, /Claude desktop app/);
+});
+
+test('restore puts the prior value back exactly, including a key that was absent', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  const original = fs.readFileSync(r.file, 'utf8');
+  T.apply(r.o);
+  assert.notEqual(fs.readFileSync(r.file, 'utf8'), original);
+  const res = T.restore(r.o);
+  assert.deepEqual(res.results.map((x) => x.action), ['restored']);
+  assert.equal(fs.readFileSync(r.file, 'utf8'), original, 'byte for byte');
+  assert.deepEqual(read(path.join(r.home, '.cheaper', 'tool-diet.json')).applied, []);
+});
+
+test('restore never overwrites a value the user changed after Cheaper wrote it', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  T.apply(r.o);
+  const s = read(r.file);
+  s.enabledPlugins[CD] = 'later-by-hand';
+  fs.writeFileSync(r.file, JSON.stringify(s, null, 2) + '\n');
+  const res = T.restore(r.o);
+  assert.equal(res.results[0].action, 'left-alone');
+  assert.equal(read(r.file).enabledPlugins[CD], 'later-by-hand');
+});
+
+test('opt-out restores what Cheaper switched off and keeps apply from running again; opt-in lifts it', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  T.apply(r.o);
+  const res = T.setOptOut(r.o, true);
+  assert.equal(res.optOut, true);
+  assert.equal(read(r.file).enabledPlugins[CD], true);
+  const again = T.apply(r.o);
+  assert.equal(again.skipped, 'opt-out');
+  assert.equal(read(r.file).enabledPlugins[CD], true);
+  assert.equal(T.status(r.o).enabled, false);
+  T.setOptOut(r.o, false);
+  assert.equal(T.apply(r.o).changes.length, 1);
+});
+
+test('CHEAPER_TOOL_DIET=off is honoured by apply and shown by status, and wins without any state file', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  const o = Object.assign({}, r.o, { env: { CHEAPER_TOOL_DIET: 'OFF' } });
+  assert.equal(T.apply(o).skipped, 'CHEAPER_TOOL_DIET');
+  assert.equal(read(r.file).enabledPlugins[CD], true);
+  const st = T.status(o);
+  assert.equal(st.enabled, false);
+  assert.equal(st.disabledBy, 'CHEAPER_TOOL_DIET');
+  assert.equal(T.envOff({ CHEAPER_TOOL_DIET: 'on' }), false);
+  assert.equal(T.envOff({}), false);
+});
+
+test('status reports what is off by Cheaper, the measured per-session memory and the live process count, and says the memory is the registry figure', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  T.apply(r.o);
+  const st = T.status(Object.assign({}, r.o, { countProcesses: () => 7 }));
+  const cd = st.servers.find((s) => s.id === 'chrome-devtools');
+  assert.equal(cd.state, 'off');
+  assert.equal(cd.byCheaper, true);
+  assert.equal(cd.processes, 7);
+  assert.equal(st.savedMbPerNewSession, 185, 'only what Cheaper itself switched off is claimed');
+  assert.match(st.note, /not read from this machine now/);
+  const unknown = T.status(Object.assign({}, r.o, { countProcesses: () => null }));
+  assert.equal(unknown.servers[0].processes, null, 'unknown stays unknown');
+  assert.match(T.render(unknown), /processes: unknown/);
+});
+
+test('a server that was already off before Cheaper is not claimed as a saving', () => {
+  const r = rig({ enabledPlugins: { [CD]: false } });
+  T.apply(r.o);
+  const st = T.status(r.o);
+  assert.equal(st.servers.find((s) => s.id === 'chrome-devtools').byCheaper, false);
+  assert.equal(st.savedMbPerNewSession, 0);
+});
+
+test('on writes one key into the project-local settings only, off puts it back and removes a file Cheaper created', () => {
+  const r = rig({ enabledPlugins: { [CD]: false } });
+  const userBefore = fs.readFileSync(r.file, 'utf8');
+  const on = T.turnOn('chrome-devtools', r.o);
+  assert.equal(on.ok, true);
+  const local = path.join(r.project, '.claude', 'settings.local.json');
+  assert.deepEqual(read(local), { enabledPlugins: { [CD]: true } });
+  assert.equal(fs.statSync(local).mode & 0o777, 0o600);
+  assert.equal(fs.readFileSync(r.file, 'utf8'), userBefore, 'the user-level file is never touched by on');
+  assert.equal(T.status(r.o).servers.find((s) => s.id === 'chrome-devtools').projectOn, true);
+  assert.equal(T.turnOn('chrome-devtools', r.o).already, true);
+  assert.equal(T.turnOff('chrome-devtools', r.o).ok, true);
+  assert.ok(!fs.existsSync(local), 'a file Cheaper created is removed when nothing else is in it');
+});
+
+test('off keeps a project-local file that already had other settings, and restores a prior false', () => {
+  const r = rig({});
+  const local = path.join(r.project, '.claude', 'settings.local.json');
+  fs.mkdirSync(path.dirname(local), { recursive: true });
+  fs.writeFileSync(local, JSON.stringify({ permissions: { allow: ['x'] }, enabledPlugins: { [CD]: false } }, null, 2) + '\n');
+  T.turnOn('chrome-devtools', r.o);
+  assert.equal(read(local).enabledPlugins[CD], true);
+  T.turnOff('chrome-devtools', r.o);
+  assert.deepEqual(read(local), { permissions: { allow: ['x'] }, enabledPlugins: { [CD]: false } });
+});
+
+test('off refuses to touch a project file Cheaper did not write, and an unknown server id is an error', () => {
+  const r = rig({});
+  const off = T.turnOff('chrome-devtools', r.o);
+  assert.equal(off.ok, false);
+  assert.match(off.error, /did not turn/);
+  const bad = T.turnOn('nope', r.o);
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /chrome-devtools/);
+});
+
+test('a project-local file that is not valid JSON is reported and left as it is', () => {
+  const r = rig({});
+  const local = path.join(r.project, '.claude', 'settings.local.json');
+  fs.mkdirSync(path.dirname(local), { recursive: true });
+  fs.writeFileSync(local, '{ nope');
+  const res = T.turnOn('chrome-devtools', r.o);
+  assert.equal(res.ok, false);
+  assert.equal(fs.readFileSync(local, 'utf8'), '{ nope');
+});
+
+// ---------------------------------------------------------------------------- through the real CLI
+
+function cli(args, home, extraEnv) {
+  const r = spawnSync(process.execPath, [BIN, ...args], {
+    encoding: 'utf8', timeout: 30000, cwd: home,
+    env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') }, extraEnv || {}),
+  });
+  const plain = (t) => String(t || '').replace(/\x1b\[[0-9;]*m/g, '');
+  return { status: r.status, out: plain(r.stdout) + plain(r.stderr) };
+}
+
+test('cheaper tools --json, apply, restore and the help entry work end to end in a temporary home', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  const st = JSON.parse(cli(['tools', '--json'], r.home).out);
+  assert.equal(st.enabled, true);
+  assert.equal(st.servers.find((s) => s.id === 'chrome-devtools').state, 'on');
+  assert.match(cli(['tools', 'apply'], r.home).out, /switched off: chrome-devtools/);
+  assert.equal(read(r.file).enabledPlugins[CD], false);
+  assert.match(cli(['tools'], r.home).out, /Tool diet/);
+  assert.match(cli(['tools', 'restore'], r.home).out, /restored/);
+  assert.equal(read(r.file).enabledPlugins[CD], true);
+  assert.match(cli(['tools', '--help'], r.home).out, /Tool diet/);
+  assert.equal(cli(['tools', 'bogus'], r.home).status, 1);
+});
+
+test('install applies the tool diet by default, --no-tool-diet and CHEAPER_TOOL_DIET=off skip it, uninstall restores it', () => {
+  const a = rig({ enabledPlugins: { [CD]: true } });
+  assert.match(cli(['install', 'tool-diet'], a.home).out, /switched off chrome-devtools/);
+  assert.equal(read(a.file).enabledPlugins[CD], false);
+  assert.match(cli(['uninstall', 'tool-diet'], a.home).out, /restored/);
+  assert.equal(read(a.file).enabledPlugins[CD], true);
+  const b = rig({ enabledPlugins: { [CD]: true } });
+  cli(['install', 'tool-diet'], b.home, { CHEAPER_TOOL_DIET: 'off' });
+  assert.equal(read(b.file).enabledPlugins[CD], true);
+  const c = rig({ enabledPlugins: { [CD]: true } });
+  cli(['install', 'tool-diet', '--no-tool-diet'], c.home);
+  assert.equal(read(c.file).enabledPlugins[CD], true);
+});
+
+test('the default install set names tool-diet, and the help says so', () => {
+  const help = cli(['--help'], fs.mkdtempSync(path.join(os.tmpdir(), 'td-')) ).out;
+  assert.match(help, /skill\+agents\+hook\+gateway\+cli\+stop-trippin\+tool-diet/);
+});
+
+test('a project-local file that already existed as an empty object is kept after off, not deleted', () => {
+  const r = rig({});
+  const local = path.join(r.project, '.claude', 'settings.local.json');
+  fs.mkdirSync(path.dirname(local), { recursive: true });
+  fs.writeFileSync(local, '{}\n');
+  T.turnOn('chrome-devtools', r.o);
+  T.turnOff('chrome-devtools', r.o);
+  assert.ok(fs.existsSync(local), 'a file the user made is not Cheaper\'s to delete');
+  assert.deepEqual(read(local), {});
+});
+
+test('the process counter counts a real match, counts zero for no match, and does not guess', () => {
+  assert.ok(T.countProcesses('tool_diet.test') >= 1, 'this very test process matches its own file name');
+  assert.equal(T.countProcesses('no-such-process-cheaper-tool-diet-xyz'), 0);
+});
+
+test('applying again after the user re-enabled the server records one entry for it, not two', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  T.apply(r.o);
+  const s = read(r.file);
+  s.enabledPlugins[CD] = true;
+  fs.writeFileSync(r.file, JSON.stringify(s, null, 2) + '\n');
+  T.apply(r.o);
+  const st = read(path.join(r.home, '.cheaper', 'tool-diet.json'));
+  assert.equal(st.applied.length, 1, 'one record per file and key');
+  T.restore(r.o);
+  assert.equal(read(r.file).enabledPlugins[CD], true);
+});

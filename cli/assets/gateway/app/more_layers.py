@@ -52,10 +52,11 @@ import layer_kit as lk
 import layers
 import output_budget
 import prefetch
+import tool_diet
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
-ESTIMATED_LAYERS = ("delta", "hoist")      # the layers whose layer_events rows are net estimates
+ESTIMATED_LAYERS = ("delta", "hoist", "tool_diet")      # the layers whose layer_events rows are net estimates
 _ROW_LAYERS = ESTIMATED_LAYERS
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
 
@@ -74,6 +75,8 @@ class _Sink:
 
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        if ev.layer == tool_diet.LAYER:
+            tool_diet.count(ev, COUNTERS.bump)       # its own sums, then the common row logic below
         if ev.layer == "budget" and ev.action == "observe":
             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
             # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
@@ -107,15 +110,29 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
     try:
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
-        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
-        if all(m == "off" for m in modes.values()):
+        modes = {n: lk.layer_mode(n, req_headers, env)
+                 for n in ("hoist", "delta", "budget", "prefetch", "tool_diet")}
+        active = [n for n, m in modes.items() if m != "off"]
+        if "tool_diet" in active and not body.get("tools"):
+            active.remove("tool_diet")      # no tools: nothing to diet, and nothing to count or time
+        if not active:
             return body, headers, _noop
     except Exception:
         COUNTERS.bump("more.error")
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_t = body, None, None, None, None
+    if "tool_diet" in active:
+        # FIRST: it edits `tools`, the head of the cached prefix, so the cache layers below analyse
+        # the bytes that will actually be sent. Shadow (the default) returns the caller's own body.
+        try:
+            cur, ctx_t = tool_diet.pre_forward(
+                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+            cur, ctx_t = body, None
+    after_diet = cur
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
             if isinstance(body.get("context_management"), dict):
@@ -126,7 +143,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                     headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
             COUNTERS.bump("more.error")
-            cur, ctx_h, ctx_d = body, None, None
+            cur, ctx_h, ctx_d = after_diet, None, None      # keep the diet's edit
     if ctx_h is not None and ctx_d is not None and ctx_h.applied and ctx_d.applied:
         # One response's cache read can be credited once. When both breakpoints were placed
         # the later one (delta) carries the row; hoist still updates its own self-disable.
@@ -152,6 +169,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 return
             sink.request_id = u.get("request_id")
             norm = {k: u.get(k) for k in _USAGE_KEYS}
+            tool_diet.post_usage(ctx_t, norm, sink=sink)
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)
             output_budget.post_usage(ctx_b, norm, sink=sink)

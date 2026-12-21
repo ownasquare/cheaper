@@ -291,6 +291,19 @@ function installStopTrippin() {
     : 'stop-trippin -> no supported harness detected';
 }
 
+// The host side of the tool diet (docs/tool-diet): switches heavy MCP servers off in Claude Code's
+// own settings, records every prior value, and is undone by `cheaper tools restore` or `uninstall`.
+// ON by default; opt out with `cheaper install --no-tool-diet`, `cheaper tools opt-out` or
+// CHEAPER_TOOL_DIET=off. It edits only `enabledPlugins` keys and reaches new sessions only.
+function installToolDiet() {
+  const r = require('./tool_diet').apply({});
+  if (r.skipped) return 'tool diet -> not applied (' + r.skipped + ')';
+  if (!r.ok) throw new Error(r.error);
+  return r.changes.length
+    ? 'tool diet -> switched off ' + r.changes.map((x) => x.id).join(', ') + ' for new sessions (undo: cheaper tools restore)'
+    : 'tool diet -> nothing to switch off';
+}
+
 const COMPONENTS = [
   { key: 'skill', label: 'Skill (routing procedure + rubric)', fn: installSkill },
   { key: 'agents', label: 'Agents (three tiered subagents: haiku/sonnet/opus)', fn: installAgents },
@@ -303,6 +316,7 @@ const COMPONENTS = [
   // own history for new patterns is a separate explicit command
   // (`cheaper stop-trippin scan`) and is never part of `--all`.
   { key: 'stop-trippin', label: 'Stop Trippin (rules that stop agents repeating avoidable mistakes)', fn: installStopTrippin },
+  { key: 'tool-diet', label: 'Tool diet (switch heavy MCP servers off in Claude Code; reversible)', fn: installToolDiet },
   // LAST on purpose: when several components are named in one run, the gateway and the
   // CLI copy it supervises must already be on disk before a login entry is pointed at
   // them (autostart.js refuses outright if ~/.cheaper/cli is missing).
@@ -346,7 +360,9 @@ const COMPONENTS = [
 // an agent that assumes instead of checking does the work twice, and the second
 // pass is billed. Note it INSTALLS rules only; scanning local history for new
 // patterns is `cheaper stop-trippin scan`, always explicit, never in `--all`.
-const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin'];
+// 'tool-diet' IS included (owner, 2026-12-21: on by default, documented opt-out). It starts no
+// process and opens no port; it flips `enabledPlugins` keys it has recorded and can put back.
+const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin', 'tool-diet'];
 
 // Accept plurals + synonyms so `install hooks`, `install agent`, `install rules`
 // don't silently abort with "Nothing selected". A token may expand to several
@@ -358,6 +374,7 @@ const ALIASES = {
   gateway: ['gateway'], proxy: ['gateway'],
   plugin: ['plugin'], bundle: ['plugin'],
   cli: ['cli'],
+  'tool-diet': ['tool-diet'], tooldiet: ['tool-diet'], tools: ['tool-diet'],
   'stop-trippin': ['stop-trippin'], stoptrippin: ['stop-trippin'], striptrippin: ['stop-trippin'],
   'stop-strippin': ['stop-trippin'], stopstrippin: ['stop-trippin'],
   trippin: ['stop-trippin'], 'stop-tripping': ['stop-trippin'], tripover: ['stop-trippin'],
@@ -554,6 +571,13 @@ async function run(argv) {
     console.log(c.dim(`  (plugin selected — it bundles skill+agents+hook, so those are installed via the plugin)`));
 
   console.log('');
+  // `--no-tool-diet` is the install-time opt-out: the component is simply not run.
+  if (rest.includes('--no-tool-diet')) chosen = chosen.filter((k) => k !== 'tool-diet');
+  if (!chosen.length) {
+    // install() treats an empty list as 'the default set', which would put tool-diet straight back.
+    console.log(c.dim('  Nothing left to install after --no-tool-diet.'));
+    return;
+  }
   const results = install({ components: chosen });
   for (const r of results)
     console.log('  ' + (r.ok ? c.green('✓') : c.red('✗')) + ' ' + (r.ok ? r.msg : `${r.key}: ${r.msg}`));

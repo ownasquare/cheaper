@@ -40,8 +40,21 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
-LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+LAYERS = (
+    "prefetch",
+    "budget",
+    "delta",
+    "cascade",
+    "hoist",
+    "decompose",
+    "tool_diet",
+)
 MODES = ("off", "shadow", "on")
+# A layer's mode when nothing says otherwise. Every layer is "off" except the ones named here.
+# `tool_diet` is `shadow`: it counts what it WOULD leave out and changes no request (owner, 2026-12-21:
+# the tool-diet feature is on by default; removing tools mid-conversation is not proven safe, so the
+# default is the measurement, not the edit. docs/tool-diet/2026-12-21-tool-diet-design.md, sec 3).
+DEFAULT_MODES = {"tool_diet": "shadow"}
 ENV_PREFIX = "CHEAPER_LAYER_"
 ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"
 KILL_HEADER = "x-cheaper-layers-off"
@@ -104,7 +117,8 @@ def layer_mode(layer: str, headers: Any = None, env: Optional[Mapping[str, str]]
         names = {p.strip().lower() for p in kill.split(",") if p.strip()}
         if names & {"all", "1", "true", "yes", layer}:
             return "off"
-    raw = str(env.get(ENV_PREFIX + layer.upper(), "off")).strip().lower()
+    raw = str(env.get(ENV_PREFIX + layer.upper(), DEFAULT_MODES.get(layer, "off"))).strip().lower()
+    # A typo is "off", never the layer's default: a mistyped switch must not turn a layer on.
     return raw if raw in MODES else "off"
 
 

@@ -158,7 +158,15 @@ function uninstallPlugin() {
   return `plugin -> unregistered ${P.PLUGIN_ID} (via ${via})`;
 }
 
+function uninstallToolDiet() {
+  const r = require('./tool_diet').restore({});
+  return r.results.length
+    ? 'tool-diet -> ' + r.results.map((x) => x.key + ' ' + x.action).join('; ')
+    : 'tool-diet -> (nothing switched off by Cheaper)';
+}
+
 const COMPONENTS = [
+  { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   { key: 'plugin', label: 'Plugin', fn: uninstallPlugin },
   { key: 'skill', label: 'Skill', fn: uninstallSkill },

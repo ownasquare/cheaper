@@ -107,6 +107,16 @@ FEATURES: tuple = (
         states=MODES, env="CHEAPER_LAYER_PREFETCH", live=True, wired=True,
         proof="Claims no saving and writes no saving row.", docs=_MORE.format("prefetch")),
     Feature(
+        id="tool_diet", label="Heavy-tool diet (tool_diet)", group="Context size",
+        summary="Counts the helper-server tools (Chrome DevTools, Desktop Commander) a request carries "
+                "that nothing in the conversation asks for. Shadow, the default, only counts. On leaves "
+                "them out of a request that asks for no thinking and has none in its history.",
+        states=MODES, env="CHEAPER_LAYER_TOOL_DIET", live=True, wired=True, default="shadow",
+        proof="Dropping tools edits the first block of the cached prefix, which the provider says "
+              "invalidates the whole cache, so On is opt-in. Shadow measures how often it could fire. "
+              "No measured saving on real traffic yet; sizes are estimates at 4 characters a token.",
+        docs="docs/tool-diet/2026-12-21-tool-diet-design.md"),
+    Feature(
         id="cascade", label="Cheap-model-first cascade", group="Model choice",
         summary="Answers with the cheap model first and re-fires one tier up when its confidence is "
                 "low. Needs the caller to opt in per request and cannot stream.",

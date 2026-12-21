@@ -21,7 +21,9 @@ import features as F  # noqa: E402
 import layer_kit  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
-LIVE = {"hoist", "delta", "budget", "prefetch"}
+LIVE = {"hoist", "delta", "budget", "prefetch", "tool_diet"}
+# Every layer defaults to off except the ones layer_kit.DEFAULT_MODES names (tool_diet: shadow).
+DEFAULT_STATE = {f.id: layer_kit.DEFAULT_MODES.get(f.id, "off") for f in F.FEATURES}
 
 
 @pytest.fixture(autouse=True)
@@ -70,8 +72,9 @@ def test_the_registry_makes_no_free_or_paid_claim():
 
 
 def test_every_feature_defaults_off():
-    assert all(f.default == "off" for f in F.FEATURES)
-    assert all(f["state"] == "off" and f["source"] == "default" for f in listing().values())
+    assert all(f.default == DEFAULT_STATE[f.id] for f in F.FEATURES)
+    assert all(f["state"] == DEFAULT_STATE[i] and f["source"] == "default" for i, f in listing().items())
+    assert [i for i, s in DEFAULT_STATE.items() if s != "off"] == ["tool_diet"], "one documented exception"
 
 
 # --- the hook: a switch changes the next request ------------------------------------------
@@ -184,7 +187,7 @@ def test_a_bad_store_means_no_overrides_and_says_so(store, content, needle):
     assert layer_kit.layer_mode("hoist") == "off"
     d = F.describe()
     assert needle in d["store"]["error"]
-    assert all(f["state"] == "off" for f in d["features"])
+    assert all(f["state"] == DEFAULT_STATE[f["id"]] for f in d["features"])
 
 
 def test_entries_that_are_invalid_today_are_dropped_not_obeyed(store):

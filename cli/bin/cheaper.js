@@ -11,9 +11,9 @@ const HELP = `
     cheaper <command> [options]
 
   ${c.bold('Commands')}
-    install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]
+    install [skill agents hook gateway plugin cli stop-trippin tool-diet autostart] [--all]
                         Install components into your Claude environment.
-                        The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin.
+                        The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin+tool-diet.
                         --all selects it; Enter selects it in the interactive picker.
                         "cli" puts a 'cheaper' command on your
                         PATH and is in the default set because everything else
@@ -23,6 +23,7 @@ const HELP = `
                         skill+agents+hook — install it instead of those three.
                         "autostart" is NOT in --all and never will be: a login
                         daemon is opt-in only. Name it, or use "autostart enable".
+                        --no-tool-diet skips the tool-diet component (see "tools").
     uninstall [components] [--purge]
                         Remove installed components (default: all). --purge
                         also deletes ~/.cheaper (including gateway metrics).
@@ -91,6 +92,13 @@ const HELP = `
                         --harness <key> targets one; --all-harnesses writes every
                         known target; --remove uninstalls. scan [--json] mines
                         local correction history explicitly; install never scans.
+    tools [command]     Tool diet: switch heavy MCP servers (Chrome DevTools, Desktop
+                        Commander) off in Claude Code's settings so new sessions do
+                        not launch them. On by default (cheaper install applies it).
+                        Default command: status (--json). Commands: apply [--dry-run],
+                        restore (puts every value back), on <id> [--project DIR] and
+                        off <id> (one project needs a server), opt-out, opt-in.
+                        CHEAPER_TOOL_DIET=off also switches it off.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
@@ -235,6 +243,8 @@ async function main() {
     }
     case 'taglines':
       return require('../src/tagline_install').run(rest);
+    case 'tools':
+      return require('../src/tool_diet').run(rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));
