@@ -310,11 +310,15 @@ class EarlyExit:
 
     def pre_forward(self, body: Any, *, provider: str = "anthropic", headers: Any = None,
                     session: str = "", sink: Any = None,
-                    env: Optional[Mapping[str, str]] = None) -> tuple:
+                    env: Optional[Mapping[str, str]] = None, mode: Optional[str] = None) -> tuple:
         """Never changes the body: returns the caller's own object. `(body, ctx)`; ctx is None
-        when the layer is off or the request was skipped."""
+        when the layer is off or the request was skipped. `mode` is for a caller that has
+        already decided (a direct test, before the layer's name is in `layer_kit.LAYERS`); the
+        wiring passes None, and then the env, `CHEAPER_LAYERS_DISABLE` and the per-request
+        `x-cheaper-layers-off` header decide."""
         try:
-            mode = lk.layer_mode(LAYER, headers, env)
+            mode = lk.layer_mode(LAYER, headers, env) if mode is None else (
+                mode if mode in lk.MODES else "off")
         except Exception:
             COUNTERS.bump("early_exit.error")
             return body, None
