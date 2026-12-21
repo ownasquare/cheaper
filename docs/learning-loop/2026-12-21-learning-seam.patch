@@ -1,39 +1,26 @@
 diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
-index 38a70d3..4d87d45 100644
+index fa6dfa2..9612dfb 100644
 --- a/cli/assets/gateway/app/app.py
 +++ b/cli/assets/gateway/app/app.py
-@@ -35,6 +35,7 @@ import fingerprints_kimi
- import fingerprints_meta
- import layer_kit
+@@ -38,2 +38,3 @@ import layer_kit
  import layers
 +import learning_store
  import meta_gateway
- import more_layers
- import pricing
-@@ -917,6 +918,12 @@ async def messages(request: Request):
-         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
-         model=decision.model, record_event=METRICS.record_layer_event)
+@@ -968,2 +969,9 @@ async def messages(request: Request):
      new_raw = json.dumps(up_body).encode()
 +    # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
 +    # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
-+    # not `up_body`: a layer's edit must not change what counts as the human turn.
++    # not `up_body`: a layer's edit must not change what counts as the human turn. Pinned by
++    # test_the_store_reads_the_conversation_not_the_layer_edited_body.
 +    _learn_done = learning_store.observe_request(
 +        body, family="anthropic", session=session, model=decision.model,
 +        tier=decision.tier, effort=effort)
  
-     extra = {
-         "x-router-tier": decision.tier or "passthrough",
-@@ -930,6 +937,7 @@ async def messages(request: Request):
-         # row, and a failing layer write must never reach the routing write.
-         _layers_done(u)
+@@ -981,2 +989,3 @@ async def messages(request: Request):
          _more_done(u)
 +        _learn_done(u)
          METRICS.record(
-             tier=decision.tier or "passthrough", model=decision.model,
-             original_model=str(original_model),
-@@ -1404,8 +1412,13 @@ async def chat_completions(request: Request):
-         if applied:
-             extra["x-router-effort"] = str(advice.effort)
+@@ -1471,4 +1480,9 @@ async def chat_completions(request: Request):
      new_raw = json.dumps(body).encode()
 +    # Phase A learning loop (see messages()): record-only, off by default, never raises.
 +    _learn_done = learning_store.observe_request(
@@ -43,14 +30,12 @@ index 38a70d3..4d87d45 100644
      def _record(u: dict) -> None:
 +        _learn_done(u)
          METRICS.record(
-             tier=decision.tier or "passthrough", model=decision.model,
-             original_model=str(original_model),
 diff --git a/cli/assets/gateway/tests/test_learning_seam.py b/cli/assets/gateway/tests/test_learning_seam.py
 new file mode 100644
-index 0000000..7027d4c
+index 0000000..088ced3
 --- /dev/null
 +++ b/cli/assets/gateway/tests/test_learning_seam.py
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,150 @@
 +"""The phase-A learning seam, end to end through the real handlers (mocked upstream).
 +
 +THIS FILE ONLY PASSES WHEN `docs/learning-loop/2026-12-21-learning-seam.patch` HAS BEEN APPLIED to
@@ -77,7 +62,13 @@ index 0000000..7027d4c
 +def gw(monkeypatch, tmp_path):
 +    import app as app_module
 +
++    captured = {}
++
 +    def handler(request: httpx.Request) -> httpx.Response:
++        try:
++            captured["body"] = json.loads(request.content.decode())
++        except Exception:
++            captured["body"] = None
 +        return httpx.Response(200, json={
 +            "id": "msg_1", "type": "message", "role": "assistant", "model": "m",
 +            "content": [{"type": "text", "text": "ok"}],
@@ -90,7 +81,9 @@ index 0000000..7027d4c
 +    monkeypatch.delenv(L.ENV_MODE, raising=False)
 +    L._stores.clear()
 +    from fastapi.testclient import TestClient
-+    return TestClient(app_module.app), tmp_path / "learning.db"
++    client = TestClient(app_module.app)
++    client.upstream = captured          # the body that actually left for the provider
++    return client, tmp_path / "learning.db"
 +
 +
 +def post(client, *texts, model="claude-opus-4-6"):
@@ -165,3 +158,31 @@ index 0000000..7027d4c
 +    rows = L.get_store(dict(os.environ)).rows()
 +    assert len(rows) == 1 and rows[0]["family"] == app_module.OPENAI_COMPAT_FAMILY
 +    assert rows[0]["status"] == 200
++
++
++def test_the_store_reads_the_conversation_not_the_layer_edited_body(gw, monkeypatch):
++    """The call site passes `body`, never `up_body`. With the layers OFF the two are the same
++    object, so only a layer that really edits the request can tell them apart: the trim layer adds
++    `context_management` to the FORWARDED body, and the recorder must not be handed that."""
++    import app as app_module
++    import layers
++    client, _db = gw
++    seen = {}
++    real = L.observe_request
++
++    def spy(body, **kw):
++        seen["body"] = body
++        return real(body, **kw)
++
++    monkeypatch.setattr(L, "observe_request", spy)
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=True))
++    monkeypatch.setenv(L.ENV_MODE, "record")
++    tool = {"name": "t", "description": "d", "input_schema": {"type": "object", "properties": {}}}
++    r = client.post("/v1/messages",
++                    headers={"x-api-key": "test", "anthropic-version": "2023-06-01"},
++                    json={"model": "claude-opus-4-6", "max_tokens": 16, "tools": [tool],
++                          "messages": [{"role": "user", "content": FIRST}]})
++    assert r.status_code == 200
++    assert "context_management" in client.upstream["body"], "the layer must really have edited it"
++    assert "body" in seen, "the recorder must have been called"
++    assert "context_management" not in seen["body"], "the recorder was handed the edited body"
