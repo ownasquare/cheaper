@@ -51,7 +51,9 @@ import budget_allocator as ba  # noqa: E402
 import store  # noqa: E402
 import traffic_analysis as ta  # noqa: E402
 
-BUDGETS = (1, 2, 5, 10, 20, 50, 100)     # dollars; plausible user-set session budgets
+# Dollars; plausible user-set session budgets. The real sessions are long (median 203 calls in the
+# step-one doc), so the list runs well past what a casual cap would be.
+BUDGETS = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000)
 TIGHTEN_FROM = 0.70                      # the ceiling starts to tighten at this depletion
 HINT_OUT_CUT = 0.39                      # provider-measured output-token cut for "be concise"
 TARGETS = {"summarize": 400, "review": 600, "explain": 800}   # output_budgets.json, hinted classes
