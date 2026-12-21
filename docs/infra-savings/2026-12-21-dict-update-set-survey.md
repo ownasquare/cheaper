@@ -150,6 +150,8 @@ Layer names equal module names: `dict_update_collapse`, `fmt_spec`, `presence_an
 
 ## 6. Definition of done
 
+- **Owner rule, 2026-12-20, no exceptions; it overrides the order below.** The minute your source, tests and docs are written, commit them (explicit paths), fetch and merge origin/dev, push to origin/dev and read it back. Run tests only after all your work is on origin/dev, never before; fix a failure forward with a new commit pushed at once. Open no PR until source, tests and docs are all committed and pushed to origin/dev. A boundary doc is committed and pushed the moment it is written.
+
 - Step-zero doc first, then code. Tests that fail without the change; a mutation check (break the line the assertion
   reads and see the named test go red); kill switches tested (env, header); p95 measured with `layer_kit.timed`
   (`LATENCY_BUDGET_MS = 200`).
