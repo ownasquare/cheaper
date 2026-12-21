@@ -18,7 +18,8 @@ model are worth about 36 of 528 tokens. The deliverable is this doc, a read-only
 
 Nothing in `origin/dev` implements this: `git grep -F -e num_compress -e numeric_compress -e NumCompress` over `*.py` on
 all 215 local and remote refs matched nothing, and the control `git grep -F -e layer_kit` over the same refs and
-pathspec matched in 173. Eight PRs were open and none is about numeric literals (titles only). The neighbours:
+pathspec matched in 173. Eight PRs were open when I listed them early in this session (`gh pr list`), and none is about
+numeric literals (titles only; I did not re-list them at the end). The neighbours:
 
 | Layer (spec) | What it covers | Verdict for `num_compress` |
 |---|---|---|
@@ -59,10 +60,11 @@ tokens as `1000000`. The stdlib holds 10 separator literals in 799 files and pip
 is this repo's house style (fingerprint tables and test fixtures; an earlier run of the instrument put 302 of 465 swaps in
 tests and 161 in the gateway app; `1_000_000` alone is 120), not a property of Python.
 
-**Why it is this small.** 464 of 7,565 literals (6.1%) have any shorter form, and each saves 2 to 4 characters. Code
-writes sizes and limits as named constants or round decimals (inferred, not read literal by literal). **Sensitivity.** A real tokenizer may count digits quite
-differently; even 10 times every saving stays near 0.55% of this repo's Python characters, so the conclusion does not
-rest on the model. **What this is not.** Yield per character of Python source, not a share of traffic.
+**Why it is this small.** 464 of 7,565 literals (6.1%) have any shorter form, and the average swap saves 2.4 characters (290 of the 464 save fewer than 3). Code
+writes sizes and limits as named constants or round decimals (inferred, not read literal by literal). **Sensitivity.** A
+real tokenizer may count digits quite differently; even 10 times every saving stays near 0.55% of this repo's Python
+characters, so the conclusion does not rest on the model. **What this is not.** Yield per character of Python source,
+not a share of traffic.
 
 **Hex.** The spec names hex. A hex literal is shorter than the decimal one only from 13 decimal digits and by 1 to 2
 characters up to 20 digits (computed over the ends of each decade, not sampled). The repo holds 34 int literals of 13 or
@@ -95,13 +97,24 @@ tokenizer offline for a measured table, yes or no; (b) fold this lane into `toke
 
 - **Controls.** `test_num_compress_ceiling.py` holds 12 known forms, 6 known non-forms, 9 context cases, a string, comment,
   f-string and bool case, the threshold, an unparsable file, a 4,000-digit literal and a real `git log -p` over a temporary
-  repo. PYTEST_RESULT
-- **Mutation.** MUTATION_RESULT
+  repo. **Result:** heavy-run `--local` on that file, 36 passed in 0.33s, exit 0 (it queued about 7 minutes behind other
+  runs). A hand loop over 33 of its assertions before that also passed; it is not a pytest result.
+- **Mutation.** Nine one-line mutants of `scripts/num_compress_ceiling.py`, each run through heavy-run with the same test
+  file; **all nine were killed by a named test, none survived, none had an anchor problem**. The unmutated baseline and the
+  restored file both gave 36 passed, and the script is byte-identical to its commit afterwards. Mutant, then the test that
+  went red: the `**` left-operand check removed, the `1000000 ** 2` context case; `10**{k}` made `10**{k+1}`, two known-form
+  cases and the const_fold property; an equal-length form allowed, five tests (`10_000`, `5000000`, `10000`, `1e6` and the
+  property); the f-string skip removed, the strings and f-strings test; separator characters not counted, the split test and
+  the JSON test; the operator-operand rule for `5*10**7` and `2**64-1` removed, the `50000000 * w` and `-50000000` cases;
+  the size threshold ignored, the threshold test; a bool counted as a literal, the strings and bools test; a diff header
+  counted as an added line, the `git log -p` test.
 - **Instrument bugs found on the way.** A first corpus run for pip returned empty output because zsh did not word-split a
   path list (a fact about my query, not the world); the rerun under bash gave 707 files. The retired scratch instrument and
   the committed script pick a different float form for 14 repo literals (`1.8e9` against `18e8`, one character apart);
   the committed script is the one quoted here.
-- **Not verified.** Real traffic and the share of Python in `text` and `system` blocks. Real tokens and dollars: per the
+- **Not verified.** The ceiling covers only the forms listed in section 2: the script never tries to turn an existing
+  hex, octal or binary literal into decimal (`0x1000` to `4096`), so it bounds those forms and not every shorter form.
+  Real traffic and the share of Python in `text` and `system` blocks. Real tokens and dollars: per the
   step-one traffic table new content bills at the cache-write rate (23.5% of input spend on 1.77% of tokens) and later
   turns at the cache-read rate (76.3% on 98.2%), so a saved token is worth about 13 average tokens on its first turn and
   about 0.8 afterwards (my arithmetic from that table). Other languages (no JS lexer; JSON is out by the check above).
