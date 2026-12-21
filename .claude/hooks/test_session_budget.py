@@ -397,7 +397,7 @@ class StaleHelpers(unittest.TestCase):
 
     def test_when_lsof_cannot_say_nothing_is_killed(self):
         stale = self.orphan()
-        looks_stale = r"printf 'p%s\nf0\ntCHR\nd0x1\nn/dev/null\n' \"$SB_FAKE_PID\""  # a helper with nothing to keep it alive
+        looks_stale = r'''printf 'p%s\nf0\ntCHR\nd0x1\nn/dev/null\n' "$SB_FAKE_PID"'''  # a helper with nothing to keep it alive
         cases = {
             "lsof dies after printing a plausible listing": (looks_stale + "; exit 3", "kept: could not list open files"),
             "lsof runs and lists nothing": ("exit 1", "kept: could not list open files"),
