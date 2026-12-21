@@ -27,6 +27,7 @@ fix, retest, final sweep. Nothing below ran before every family had landed on `o
 | 1 | `49886fd` | batch one 1774 passed; batch two 35 failed of 6000+ |
 | 2 | `3bfa1bb` | 17 failed, all `test_max_tokens_adapt` |
 | 3 | `6d54d7c` | `test_max_tokens_adapt` and the registry files: 1259 passed, 0 failed |
+| 4 (final sweep) | `725ea0b`, after `schema_delta` landed | batch one (21 files) 2255 passed; batch two 1638 + 1735 + 2409 passed, 1 xfailed (already xfail); 0 failed; 8037 passed over 139 of 224 gateway test files |
 
 An earlier first run of batch one had 8 failures (see "First run" below). cheaper-web: 49 of 49 (`admin-features`, `worker`, `trackers-data`).
 cheaper-desktop: `test-features` (all passed), `test-main-analytics` 6, `test-analytics` 84, `check-deeplink` 27, all passed.
@@ -47,6 +48,16 @@ Control: `a9e40af`, the commit before the first harvest merge, the same files an
 
 No source file was changed to make a test pass. The 12 failing files that do not exist at the control came in with the harvest and had
 never been run: their tests were written under the "do not run tests yet" instruction.
+
+## `schema_delta`: a half-built layer finished during the test phase
+
+`schema_delta.py` was a truncated work-in-progress snapshot (the table builder and walker, no proof, memo, modes or entry point) and its
+cited doc did not exist; the ledger's name-matching had hidden that. One subagent finished it (`430fa08`): a JSON array of three or more
+objects that mostly share the first row's keys becomes `{"columns","rows"}` with every cell a byte-slice of the original and a round-trip
+proof per array; the cross-block repeat and a quote-back probe stay measure-only; the spec's "reference to the prior schema" is not built
+because the gateway cannot answer a question. Its test file has 41 tests and six hand-made mutants each turned a named test red (the
+agent's report, not re-run here). The final sweep above ran its test at `725ea0b`. Not verified: how a model reads values-only rows;
+there is no quality test and no real-traffic measurement, which is why the layer defaults to off.
 
 ## Browser check (web admin, built-in browser, sandbox gateway)
 
