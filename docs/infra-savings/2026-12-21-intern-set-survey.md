@@ -39,11 +39,15 @@ with `git show origin/dev:<path>`: a new worktree may be cut from a stale local 
 
 ## 2. Overlap map: the "unique" claim fails for most layers (read this before step zero)
 
-Landed on `origin/dev`: batches A, B, C, `ast-diff-set`, `code-text-set`, `import-prune-set`, `dead-branch-set`.
-**Unlanded, read from disk:** `fragment-set` (`fragment_cache`, `boilerplate_extract`, `temp_adapt`, `ws_norm`,
-`model_switch`, `loop_unroll`; worktree `fragment-set-dispatch`) and `constprop-set` (constant propagation, adaptive
-max-tokens, duplicate-line collapse, tool-result compression by type, predictive eviction, format-string simplification;
-worktree `constprop-dispatch`). Neither has a board row yet. Reuse only what has landed; never copy an unmerged branch.
+Spec and survey docs are on `origin/dev` for batches A, B, C, `ast-diff-set`, `code-text-set`, `import-prune-set`,
+`dead-branch-set` and, re-checked at `3bfb69e` a few minutes before mine, `fragment-set` (`fragment_cache`,
+`boilerplate_extract`, `temp_adapt`, `ws_norm`, `model_switch`, `loop_unroll`) and `constprop-set` (`const_prop`,
+`fmt_simplify`, `tool_compress`, `dup_line`, adaptive max-tokens, predictive eviction). **Docs only:** none of those
+sets' code has landed, and the board has no row for the last two yet. Reuse only code that has landed; never copy an
+unmerged branch. **The fragment-set survey (its section 2) already gives the in-process content-hash memo to
+`fragment_cache` and any model-visible label scheme to `boilerplate_extract`.** So `string_intern` and
+`template_specialize` write neither a third memo nor a third label scheme: import theirs once landed, or end at a
+boundary doc.
 
 | Layer | Overlaps | Boundary you must state |
 |---|---|---|
