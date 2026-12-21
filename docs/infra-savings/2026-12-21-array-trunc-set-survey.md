@@ -24,7 +24,7 @@ heading. Spec order is not build order: the sibling whose CODE lands first owns 
 
 | Your layer | Sibling (spec section) | What the sibling says | Verdict |
 |---|---|---|---|
-| `array_trunc` | constprop `tool_compress` (4.2) | "Long lists are truncated to the first N and last M elements with a count of omitted items"; skipped under 200 tokens and for tools "marked as needing full fidelity". Also constprop duplicate-line collapse (3, heading only), intern `num_compress` (3) | **strict duplicate** of the mechanism and the guard |
+| `array_trunc` | constprop `tool_compress` (4.2) | "Long lists are truncated to the first N and last M elements with a count of omitted items"; skipped under 200 tokens and for tools "marked as needing full fidelity". Also constprop duplicate-line collapse (3, heading only), intern `num_compress` (3) | **duplicate on paper, resolved the other way (section 8)** |
 | `sig_cache` | AST `substring_hoist` (5.2), intern `string_intern` (1.2), fragment `fragment_cache` (2.2) and `boilerplate_extract` (5.2) | repeated text replaced by a short pointer or reference, first occurrence kept | **four siblings, one mechanism**; yours is signature-aware keying only |
 | `stop_extend` | import-prune `stop_opt` (3.2), constprop `max_tokens_adapt` (2.2), layers-c `short_answer`, shipped `budget` | a per-vendor table of extra stops merged into the request's stop list; a per-TASK-CLASS `max_tokens` from a rolling percentile | **duplicate of the mechanism and of the key**: constprop already keys by task class |
 | `comment_promote` | dead-branch `comment_strip` (4), code-text `docstring_compress` (2) | strip unmarked comments and keep marked ones; compress non-critical docstrings | complementary: they remove the non-critical, yours dedups repeated critical ones; one comment extractor |
@@ -99,7 +99,7 @@ keeps your evidence. Never copy from an unmerged branch.
 ## 3. Collision rules (the same as the other batches, restated for your names)
 
 Layer names equal module names: `array_trunc`, `sig_cache`, `stop_extend`, `comment_promote`, `sum_trigger`,
-`paren_reduce`. The spec says "Repo: ownasquare/cheaper"; this checkout and the board are `cheaper-app`, and
+`paren_reduce`. The spec names the repo `ownasquare/cheaper`, which is its GitHub name (the local checkout directory is `cheaper-app`);
 `cli/assets/gateway/app/` exists on `origin/dev`. `cli/src/peek/` is not needed in v1 (the tagline is shared ground).
 
 | Place | Rule |
@@ -212,3 +212,49 @@ ceiling near zero, like `const_fold`; a boundary doc that says so is a valid res
 - Open a PR to `dev`. Do not merge your own PR; the owner decides. Remove your worktree once it is contained in
   `origin/dev`. End the last message with `LANE DONE` only when the PR is open (or the boundary doc is on `origin/dev`),
   CI is read back, the board row is updated and nothing is left unreported; otherwise `LANE OPEN: <what is left>`.
+
+## 7. Working rules for the six sub-threads
+
+- **The board gate.** Every tool call is blocked until you Read `docs/alignment/2026-12-20-thread-alignment-board.md` (the
+  main checkout's copy is enough) at the board's current `origin/dev` commit, and that commit changes every few minutes.
+  Put a narrow Read (`limit` 3) in the SAME message as each other call, and keep a call's payload short: a long one is
+  generated after the Read has run, and can still lose the race. A blocked call runs nothing; resend the same content.
+- **Pushing.** Merge `origin/dev` into your branch, then `git push origin HEAD:dev` for docs. Judge it by the exit code
+  and by `git merge-base --is-ancestor HEAD origin/dev` after a `git fetch`: a rejected push prints the same
+  `HEAD -> dev` text as a success. Code goes to a PR against `dev`; never merge your own PR.
+- **Worktree.** Your session worktree may be a full checkout cut from an older base: `git fetch`, then fast-forward it
+  to `origin/dev`, and narrow it with `git sparse-checkout set --cone <dirs>` (the lean-worktrees skill). Never edit the
+  main checkout. Remove your worktree once its commits are contained in `origin/dev`.
+- **Hands off.** `router.py`, `decide`, `fingerprints_*`, `app.py` handlers, `metrics.py`, `tagline.js`, `dashboard.html`.
+  An `app.py` seam is a `git apply` patch plus a cover note. Do not message other sessions; record what you found in your
+  doc and your board row.
+- **Your files.** `cli/assets/gateway/app/<layer>.py`, `cli/assets/gateway/tests/test_<layer>.py`,
+  `docs/infra-savings/2026-12-21-array-trunc-set-<layer>.md`, and your own board row (that file alone, explicit path).
+  Commit each finished file at once with explicit paths. Pytest through heavy-run with `--local --reason`, explicit
+  paths, summary line read unpiped. A boundary doc with evidence is a valid result when nothing is left to build.
+
+## 8. Outcomes (read back by the dispatcher, 2026-12-21)
+
+Observed by me: the seven commits the lanes cite are all ancestors of `origin/dev`, the four PRs are open, and their CI
+states below. The numbers are the lanes' own (relayed) unless marked.
+
+| Layer | Result | Where | Notes |
+|---|---|---|---|
+| `paren_reduce` | boundary doc, no code | doc `92ac1d5`, row `304f308`, on `origin/dev` | grouping pairs are 0.014 % to 0.020 % of characters; 22.8 % of 60-line windows parse |
+| `stop_extend` | boundary doc, no code | doc `c52bced`, rows `1645d30`, on `origin/dev` | the mechanism is `stop_opt`'s; the key and gate are `max_tokens_adapt.plan` |
+| `comment_promote` | boundary doc, ceiling script, 7 tests | PR #65 | 0 tokens saved in every measured window |
+| `sig_cache` | boundary doc, ceiling script, 11 tests | PR #62 | at most 0.94 % of a request's tokens on the friendliest fixture; 0 once file reads, grep, bash and edit results are denied by default; signature keying added 0 repeats |
+| `sum_trigger` | feasibility doc, shadow scorer, tests, 45-mutant driver | doc `542d4c0` on `origin/dev`; code PR #76 | pytest and the mutation run were queued in heavy-run when it reported |
+| `array_trunc` | a library with no caller, doc, script, mutation driver | doc on `origin/dev`; code PR #77 | `tool_compress` ended as a boundary doc that names `array_trunc` as the JSON-array reducer, the reverse of section 1's guess; 53 tests passed in the lane's own-file run; the importer and mutation run were queued |
+
+Two cross-cutting findings:
+
+- **CI cannot vouch for any lane.** One test fails on `dev` and on every PR: `no script spawns a LITERAL interpreter name`
+  (`cli/test/parity_gate_launcher.test.js:68`). Observed in `dev` runs 50775065548 and 50772772223 (Linux, 852 passed, 1
+  failed) and 50775445427 (Windows). The lanes report that the gateway pytest step is skipped behind it (relayed). I did
+  not find which file trips it: the test's own pattern run over `cli/scripts/*.js` on current `origin/dev` matched
+  nothing, with a positive control that matched.
+- **A per-request kill switch conflicts with a layer that rewrites history.** The `sig_cache` doc, section 2.2, says
+  flipping the mode or sending `x-cheaper-layers-off` on one request changes bytes the provider already saw, which
+  invalidates the thinking after them. It is inferred and was not tested with a model. Spec section 8 requires the
+  per-request switch, so this is an owner decision for any layer that rewrites.

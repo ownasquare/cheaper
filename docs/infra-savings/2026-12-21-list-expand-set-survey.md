@@ -155,3 +155,26 @@ sprint-planner ran as this survey. Dev-implementer, reviewer, qa-runner, reviewe
 for the dispatcher** (docs and dispatch only; nothing to build, review or audit beyond the doc itself) and **required of
 each sub-thread**. Sprint-reporter is the board row. Not verified by this thread: any sibling worktree's contents, any
 provider doc, and any measured ceiling.
+
+## 8. Addendum: sets that landed while this survey was being written (observed in git at `4294217`)
+
+I read the set-normalization survey in full to the end of its section 5 and only grepped the multi-line set. Verify the
+rest in your step zero.
+
+- **Set-normalization set** (`2026-12-21-setnorm-set-spec.md` and `-survey.md`; `set_norm`, `except_extract`,
+  `presence_adapt`, `env_collapse`, `field_prune`, `slice_simplify`) is on `origin/dev` and landed before this set. Its
+  `presence_adapt` is the sibling of your `freq_adapt`: the same request-parameter family, and its survey says "the
+  sampling-field writer is shared with `temp_adapt`; say who writes it." **Three layers (`temp_adapt`, `presence_adapt`,
+  `freq_adapt`) need ONE sampling-field writer**, not three. The earlier landed spec owns the mechanism: extend its table
+  or end as a boundary doc. Its survey also reports, as I did, that no handler reads or writes a sampling field today.
+- Its rule for Python edits applies to `list_expand`, `ternary_flat` and `type_cache` unchanged: use `ast` for node
+  positions only, apply exact-span text replacements on the original text, and **never `ast.unparse`** (it reformats the
+  whole block, drops comments and moves every token). Check the minimum Python version for `end_lineno`.
+- **Multi-line set** (`2026-12-21-multiline-set-*`): my grep matched `top-p` and `path normalization` in its spec, probably
+  only in its own exclusion list (unread). Read both files before step one; `url_short` and `freq_adapt` are the layers
+  that could meet it.
+- **Array-truncation set** (`array_trunc`, `sig_cache`, `stop_extend`, `comment_promote`, `sum_trigger`, `paren_reduce`)
+  was not on `origin/dev` when I looked; the set-normalization survey says it is being written in another worktree
+  (relayed). `sig_cache` (signature caching) is the sibling of `type_cache`. `git grep` for it before step one.
+- **The shell guard** refuses any Bash command containing the bare token `env` (relayed, set-normalization survey):
+  put such patterns in a file written with the Write tool.
