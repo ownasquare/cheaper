@@ -10,9 +10,14 @@ Three hunks, all in `cli/assets/gateway/app/app.py`, all in or beside `messages(
 
 1. After `CFG = _config_from_env()`: `LAYER_TRIM_CFG = layers.trim_config_from_env()`. Read once at
    import. Off unless `CHEAPER_LAYER_TRIM` is set.
-2. After `decide(...)` and `body["model"] = decision.model`, before `new_raw = json.dumps(body).encode()`:
-   `body, headers, _layers_done = layers.apply_request(body, headers, cfg=LAYER_TRIM_CFG,
-   family="anthropic", session=session, model=decision.model, record_event=METRICS.record_layer_event)`.
+2. After `decide(...)` and `body["model"] = decision.model`, before the body is serialised:
+   `up_body, headers, _layers_done = layers.apply_request(body, headers, cfg=LAYER_TRIM_CFG,
+   family="anthropic", session=session, model=decision.model, record_event=METRICS.record_layer_event)`,
+   then `new_raw = json.dumps(up_body).encode()`. **The edited body has its own name and `body` is never
+   rebound** (review finding by the decide-path owner, 2026-12-21): `messages()` later hands `body` to
+   `_meta_fallback_for`, and `context_management` is an Anthropic-only field that must not travel to a
+   Meta provider. `headers` is rebound, which is safe: `_forward_meta` does not receive it and builds its
+   own with `META_GW.headers(...)`.
 3. First line of the `_record` closure: `_layers_done(u)`. It cannot raise, and it runs before the routing
    write so a failure in either ledger never skips the other.
 
@@ -32,22 +37,32 @@ path reviewable in ten seconds, and keeps each layer in its own module behind it
 
 ## Evidence
 
-Run through `heavy-run --local` on Python 3.11 (pytest, httpx, fastapi). Selected by blast radius:
-`test_layer_seam.py` (new, 13 tests through the real `/v1/messages` route), the three layer test files
-from PR #9, `test_forward_usage.py`, `test_app.py` and `test_auth.py` (the handler's neighbours and the
-structural auth test).
+Run through `heavy-run --local` on Python 3.11 (pytest, httpx, fastapi), on the tree after `origin/dev`
+was merged into PR #9 and #9 into this branch. Selected by blast radius, 17 files: `test_layer_seam.py`
+(13 tests through the real `/v1/messages` route) and `test_layer_seam_meta.py` (2 tests, the review
+regression), the three layer test files from PR #9, and every test file that imports `app.py` or
+`metrics.py` (computed with grep): `test_metrics`, `test_forward_usage`, `test_app`, `test_auth`,
+`test_app_meta_wiring`, `test_codex_routing`, `test_layer_kit`, `test_reporting`, `test_router`,
+`test_router_grok_parity`, `test_router_kimi_parity`, plus `test_router_meta_parity`.
 
-- **181 passed**, 1 deprecation warning from the test client.
+- **855 passed**, 1 deprecation warning from the test client. The decide-path owner independently ran
+  278 across nine of these files on a merged scratch tree and saw no failures.
 - Properties pinned: with the flag off the upstream body is byte-for-byte the caller's body with only
   `model` changed and no `anthropic-beta` header; with it on, the routed model, the `x-router-*`
   headers and the routing row are identical to the off run; a harness's own `context_management`, a
   request with no tools, `x-router-bypass` and a non-JSON body are forwarded untouched; one layer row is
   written from the provider's answer on the buffered and streamed paths; a failing layer write cannot stop
   the routing row or the response, and the reverse.
-- **Mutation check, 5 of 5 caught**, each in a scratch copy with the anchor asserted to occur once and
-  the new text asserted present: the completion callback never called, the edited body and headers thrown
-  away, the layer row written after the routing row, the seam ignoring the flag, the seam claiming the wrong
-  provider family. Each run failed and named its guarding test; the pristine control passed (13 tests).
+- **Mutation check, 7 of 7 caught**, each in a scratch copy with the anchor asserted to occur once and
+  the new text asserted present: the completion callback never called, the edited body thrown away, the
+  edited headers thrown away, the layer row written after the routing row, the seam ignoring the flag, the
+  seam claiming the wrong provider family, and **`body` rebound to the edited copy** (the review finding;
+  it turns `test_the_meta_fallback_receives_neither_the_edit_nor_the_beta` red). Each run failed and named
+  its guarding test; the pristine control passed (15 tests).
+- **The review regression** (`test_layer_seam_meta.py`, from the owner's probe): with the layer on and the
+  Meta quota fallback on, the Anthropic call carries `context_management` and the beta header (control: the
+  layer ran), the fallback reaches a Meta host (control: it fired), and the Meta call carries neither.
+  Against a fake upstream: what a real Meta provider does with an unknown field is unverified.
 
 Not covered: the rest of the gateway suite, CI, `chat_completions()` (unchanged), a real provider call, and
 speed. Nothing is deployed and the flag is off.
