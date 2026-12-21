@@ -1,0 +1,96 @@
+{
+  "by_output_size": [
+    {
+      "call_share": 0.074157,
+      "calls": 10215,
+      "cumulative_calls_share": 0.074157,
+      "cumulative_spend_share": 2.1e-05,
+      "out_tokens": 32330,
+      "out_tokens_per_call": "0-8",
+      "out_usd": null,
+      "spend_share": 2.1e-05
+    },
+    {
+      "call_share": 0.023136,
+      "calls": 3187,
+      "cumulative_calls_share": 0.097293,
+      "cumulative_spend_share": 5.9e-05,
+      "out_tokens": 57085,
+      "out_tokens_per_call": "9-32",
+      "out_usd": null,
+      "spend_share": 3.8e-05
+    },
+    {
+      "call_share": 0.027819,
+      "calls": 3832,
+      "cumulative_calls_share": 0.125112,
+      "cumulative_spend_share": 0.000309,
+      "out_tokens": 390320,
+      "out_tokens_per_call": "33-128",
+      "out_usd": null,
+      "spend_share": 0.00025
+    },
+    {
+      "call_share": 0.381709,
+      "calls": 52580,
+      "cumulative_calls_share": 0.50682,
+      "cumulative_spend_share": 0.012086,
+      "out_tokens": 15889086,
+      "out_tokens_per_call": "129-512",
+      "out_usd": null,
+      "spend_share": 0.011777
+    },
+    {
+      "call_share": 0.406311,
+      "calls": 55969,
+      "cumulative_calls_share": 0.913132,
+      "cumulative_spend_share": 0.056825,
+      "out_tokens": 55663948,
+      "out_tokens_per_call": "513-2048",
+      "out_usd": null,
+      "spend_share": 0.044738
+    },
+    {
+      "call_share": 0.086868,
+      "calls": 11966,
+      "cumulative_calls_share": 1.0,
+      "cumulative_spend_share": 0.098181,
+      "out_tokens": 48660974,
+      "out_tokens_per_call": ">2048",
+      "out_usd": null,
+      "spend_share": 0.041356
+    }
+  ],
+  "population": {
+    "calls": 137749,
+    "priced_calls": 137749,
+    "unpriced_calls": 0
+  },
+  "reading": "every spend_share is of TOTAL priced spend and counts a call's whole output as removable; it is a ceiling, not an estimate",
+  "small_output_calls_by_model_family": {
+    "haiku": 7,
+    "opus": 11884,
+    "other": 337,
+    "sonnet": 5006
+  },
+  "source": {
+    "excluded": {
+      "before_since": 6,
+      "other_harness": 43148
+    },
+    "folded_rows": 180903,
+    "raw_log_lines_read": 645014,
+    "since": "2026-08-01"
+  },
+  "subagent_calls": 68957,
+  "totals": {
+    "mean_out_tokens_per_call": 876.185983,
+    "median_out_tokens": 503,
+    "out_tokens": 120693743,
+    "out_usd": null,
+    "output_share_of_spend": 0.098181,
+    "p90_out_tokens": 1871,
+    "p99_out_tokens": 6638,
+    "spend_usd": null
+  }
+}
