@@ -9,7 +9,7 @@ influences a routing decision, and nothing is wired into `app.py`.**
 | File | What |
 |---|---|
 | `cli/assets/gateway/app/learning_store.py` | The store: turn identity, MinHash sketch, SQLite table, `observe_request()` entry point, `report`/`purge` CLI. |
-| `cli/assets/gateway/tests/test_learning_store.py` | 65 tests. |
+| `cli/assets/gateway/tests/test_learning_store.py` | 68 tests. |
 | `cli/assets/gateway/tests/conftest.py` | One added line: `CHEAPER_LEARNING_DB` defaults into the per-run temp dir, so no test can reach a real `~/.cheaper/learning.db`. |
 | `docs/learning-loop/2026-12-21-learning-seam.patch` | The call site, **for the decide-path owner** (below). |
 | this document | |
@@ -18,24 +18,31 @@ influences a routing decision, and nothing is wired into `app.py`.**
 
 Board hard rule 1: the decide-path owner owns `decide()` **and its callers**, and `messages()` and
 `chat_completions()` are the callers. Recording needs a call in both. So `app.py` is untouched here and
-the call site travels as `2026-12-21-learning-seam.patch` (13 added lines in `app.py` plus
-`tests/test_learning_seam.py`, 6 tests), the same protocol the Kimi and infra-layer threads used.
+the call site travels as `2026-12-21-learning-seam.patch` (14 added lines in `app.py` plus
+`tests/test_learning_seam.py`, 7 tests), the same protocol the Kimi and infra-layer threads used.
 
 ```
-git apply --check docs/learning-loop/2026-12-21-learning-seam.patch   # then drop --check
+git apply --3way docs/learning-loop/2026-12-21-learning-seam.patch
 ```
 
-Proven on a copy of `origin/dev` plus this PR's files: `git apply --check` clean, then the full gateway
-suite.
+`--3way` is the recommended invocation: `dev`'s import block changes often. The patch is also generated
+with one line of context (`git diff -U1`) so ordinary churn in that block does not break a plain
+`git apply`.
 
-**Regenerated 2026-12-21 against `origin/dev` `58eb1f5`.** The first version stopped applying once `dev`
-gained `import more_layers` and a chained `more_layers.apply_more(...)` after the first seam. The call
-now sits after that chain (still reading `body`, never `up_body`) and `_learn_done(u)` follows
-`_more_done(u)` in `_record`. Re-proven the same way on a pristine copy of that tip: `git apply --check`
-clean, then the full gateway suite with this PR's files and the patch: **1905 passed, 7 xfailed**. `dev`
-moves quickly; if it stops applying again, re-run the three edits it describes rather than forcing it. The seam sits after `layers.apply_request` and reads `body` (the conversation), not `up_body`, so a
-layer's edit can never change what counts as the human turn. It is one added line in `_record` per handler
-and cannot raise.
+The call sits after `layers.apply_request` and the chained `more_layers.apply_more`, and reads `body` (the
+conversation), never `up_body`, so a layer's edit cannot change what counts as the human turn. It is one
+call per handler plus one line in each `_record`, and it cannot raise.
+
+## Review findings (decide-path review on PR #13, 2026-12-21) and what was done
+
+| # | Finding | Response |
+|---|---|---|
+| 1 | The patch no longer applied (`dev` gained `import fingerprints_qwen`). | Regenerated against `origin/dev` `92b2eb9`. Plain `git apply --check` is clean on a pristine copy; it **also** applies after a simulated extra import added beside the existing ones (the exact failure that broke the previous patch). Generated with `-U1` so it breaks less often. It will still need re-making when `dev` changes the lines it touches. |
+| 2 | "Reads `body`, not `up_body`" was not pinned: swapping in `up_body` kept all 6 seam tests green, because with the layers off they are the same object. | New seam test `test_the_store_reads_the_conversation_not_the_layer_edited_body`: trim layer on, a request carrying `tools`, asserts the forwarded body gained `context_management` and the recorder was handed a body without it. **The reviewer's own mutant is now caught by it.** |
+| 3 | The conversation key was an unsalted hash of the first human message. | Mixed with a random per-install salt (16 bytes, kept in the same database file, kept across `purge`). **What this buys, stated plainly:** two installs or two copies of the file cannot be matched, and no precomputed table of first messages applies. **What it does not:** someone who holds this file also holds its salt and can still test a guessed first message against it, so the file stays protected like `metrics.db` (0600) and is not described as anonymous. A key kept in a separate file would not change that while both sit in `~/.cheaper`. |
+
+Not tested, as the reviewer noted: a store that raises mid-request through the real handlers beyond the
+patched-method case already covered.
 
 ## What is recorded, and what is not
 
@@ -64,20 +71,21 @@ turn arrives.
 
 ## Validation
 
-* `tests/test_learning_store.py`: 65 passed.
-* Mutation check on a scratch copy, 9 deliberate breaks, **all caught by a named test**: a typo of the mode
-  opens recording; the conversation key is raw text; silence counted in a rate's denominator; another hop
-  does not update its row; the file is world-readable; a request-path failure propagates; a closed turn is
-  re-closed; `off` still opens the store; the session ignored in the hash. One mutant (re-closing a turn)
-  first **survived** because a later hop recomputes the same similarity; it corrupts `ts_next` instead, so
-  the test was rewritten to pin `ts_next` and then caught it.
-* Full gateway suite, this tree (unwired): **1697 passed, 7 xfailed**.
-* Full gateway suite, `origin/dev` + this PR + the patch applied: **1703 passed, 7 xfailed** (the same plus
-  the 6 seam tests). Seam tests cover: default off creates no database; recording through the real
-  `/v1/messages` handler with the served tier, model and 200 status; the second turn closing the first;
-  routing headers and body identical with recording on and off; a failing store not failing the request; the
-  OpenAI front end recording under its own family.
-* Not run: the Node suites and parity gates (no JS changed), CI on this branch.
+* `tests/test_learning_store.py`: 68 passed (65, plus 3 for the salt: persistence and per-install
+  uniqueness, the key differing between installs, the limit being stated in the docstring).
+* Mutation checks on scratch copies: the original 9 breaks (a typo of the mode opens recording; the key is
+  raw text; silence in a rate's denominator; another hop not updating its row; a world-readable file; a
+  request-path failure propagating; a closed turn re-closed; `off` still opening the store; the session
+  ignored) **and 4 more for the review**: the reviewer's `up_body` mutant, the salt ignored, and each
+  handler's completion callback dropped. All caught by a named test. (One of the original 9 first
+  survived because a later hop recomputes the same similarity; it corrupts `ts_next`, so that test was
+  rewritten to pin `ts_next`.)
+* Full gateway suite on a pristine copy of `origin/dev` `92b2eb9` + this PR's files + the patch applied:
+  **1935 passed, 7 xfailed**. Seam tests cover: default off creates no database; recording through the real
+  handlers with the served tier, model and status; the second turn closing the first; routing headers and
+  body identical with recording on and off; a failing store not failing the request; the OpenAI front end
+  recording under its own family; and the layer-on `body` vs `up_body` case.
+* Not run: the Node suites and parity gates (no JS changed), CI on this branch since the review changes.
 
 ## Limits, stated
 
@@ -85,8 +93,9 @@ turn arrives.
   actually show up as high `sim_next` is the question phase B exists to answer, and the design's gate says
   it may answer "no".
 * **Two conversations that open with identical words collide** when the client sends no session id: they
-  share a key. The `x-session-id` header is mixed into the hash when present (tested), but how many clients
-  send it is unmeasured. Phase B should count rows whose hop counts look merged.
+  share a key (the per-install salt does not change that). The `x-session-id` header is mixed into the hash
+  when present (tested), but how many clients send it is unmeasured. Phase B should count rows whose hop
+  counts look merged.
 * **The sketch has 16 slots**, so similarity moves in steps of 1/16. That is coarse by design (small, cheap
   on the request path) and is a reason to treat the threshold as unvalidated.
 * **OpenAI-shaped bodies** are handled (text parts, `role: tool`) but tested only against hand-built bodies
