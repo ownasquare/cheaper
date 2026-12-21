@@ -106,6 +106,22 @@ are unverified as a cause. Merge of PR #3 is therefore blocked only by the same 
 `dev` itself, and the owner decides whether to waive it. The waiver needs a rationale on this board,
 like the lock-step skip.
 
+### Waiver: merge PR #3 with K1–K4 failing
+
+- **Decision:** owner (user), by voice instruction, 2026-12-21: merge PR #3 with the waiver. K1–K4 are
+  dev's debt, and blocking the decide-path owner on unrelated debt inverts the priority.
+- **Scope:** PR #3 (`9fe29d8f`, `wt/router-v2-codex`) merges into `dev`. The waiver covers K1–K4 only.
+  It does not cover any new failure. A failure outside K1–K4 still blocks.
+- **Confidence, read this before relying on it:**
+  - K1 match is by **shape name**, not test by test. The top two shapes and their counts (246x and
+    64x) match, but the third shape differs (55x on PR #3, 63x on dev), and the totals differ
+    (410 of 163,584 vs 418 of 162,000). A test-by-test identity check was not done.
+  - Sample windows are unequal: Linux, the last 25 `CI` runs on dev; Windows, the last 60
+    `CI (Windows)` runs on dev. Neither establishes the first failing commit.
+  - K2–K4 match by spec name and project on the sampled dev run.
+- **Not verified:** whether PR #3's own unit tests pass. The failing set is E2E and parity only.
+- **Reopen if:** a failure outside K1–K4 appears on PR #3, or K1 is shown to differ test by test.
+
 ## Open questions for the owner
 
 1. Resolved: PR #3 owns the router decide path (see the decision log). Its CI must go green first.
