@@ -121,8 +121,10 @@ like the lock-step skip.
   - K2–K4 match by spec name and project on the sampled dev run.
 - **Not verified:** whether PR #3's own unit tests pass. The failing set is E2E and parity only.
 - **Gap, tracked:** PR #3 gateway unit tests on the merged SHA (`test_app.py`, `test_codex_routing.py`,
-  `test_router_meta_parity.py`, `test_rubric_corpus_parity.py`): run pending on merged `dev`
-  (`f511ada`), result to follow. The waiver's scope is not confirmed until this is recorded.
+  `test_router_meta_parity.py`, `test_rubric_corpus_parity.py`): **PASSED, 180 passed, exit 0**,
+  run locally via heavy-run (`--local`) on the merged code at `f511ada`. Commits after `f511ada`
+  changed docs only (`990cdf1`, `82a6d02`), so the tested code is the merged code. Scope: these four
+  files only, not the whole gateway suite. The waiver's scope is confirmed for these files.
 - **Reopen if:** a failure outside K1–K4 appears on PR #3, or K1 is shown to differ test by test.
 
 ## Open questions for the owner
