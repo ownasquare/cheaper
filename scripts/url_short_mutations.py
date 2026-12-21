@@ -2,15 +2,16 @@
 """Mutation check for ``scripts/url_short_ceiling.py``: break the line a test reads, see the NAMED test go red.
 
 For each mutant it copies the script and its test into a scratch tree, applies one text replacement (asserted to match
-exactly once, and asserted to change the file), runs pytest there and requires that the named test fails. The scratch
+exactly once, and asserted to change the file), runs the test functions there and requires that the named test fails. The scratch
 tree is not a git checkout, so the one integration test is skipped in it; the control run says how many ran.
 
-Run through heavy-run (it starts pytest children):
+Run through heavy-run (it needs only python3, so a remote host can take it):
     python3 scripts/url_short_mutations.py
 Exit 0 only if the control is green with enough tests run and every mutant is killed by its named test.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -58,18 +59,45 @@ MUTANTS = [
 ]
 
 
-def run_pytest(tree: str) -> tuple[int, int, int, set[str], str]:
-    test = os.path.join(tree, "cli", "assets", "gateway", "tests", "test_url_short_ceiling.py")
-    r = subprocess.run([sys.executable, "-m", "pytest", test, "-q", "-rf", "-p", "no:cacheprovider", "--no-header"],
-                       cwd=tree, capture_output=True, text=True, timeout=180)
+# The tests are plain functions with `assert`, and use pytest for one thing, `mark.skipif`. This runner calls them
+# directly with a stub for that decorator, so the check needs only python3 (a remote heavy-run host has no pytest).
+# pytest runs the same file separately, in CI and under heavy-run; this runner is not a replacement for it.
+RUNNER = r'''
+import json, sys, types
+sys.path.insert(0, "cli/assets/gateway/tests")
+class _Mark:
+    def skipif(self, cond, reason=""):
+        def deco(fn):
+            fn._skip = bool(cond)
+            return fn
+        return deco
+stub = types.ModuleType("pytest")
+stub.mark = _Mark()
+sys.modules["pytest"] = stub
+import test_url_short_ceiling as t
+passed, failed, skipped = [], [], []
+for name in sorted(n for n in dir(t) if n.startswith("test_")):
+    fn = getattr(t, name)
+    if getattr(fn, "_skip", False):
+        skipped.append(name)
+        continue
+    try:
+        fn()
+        passed.append(name)
+    except BaseException:
+        failed.append(name)
+print("RESULT " + json.dumps({"passed": passed, "failed": failed, "skipped": skipped}))
+'''
+
+
+def run_tests(tree: str) -> tuple[int, int, int, set[str], str]:
+    r = subprocess.run([sys.executable, "-c", RUNNER], cwd=tree, capture_output=True, text=True, timeout=180)
     out = r.stdout + r.stderr
-
-    def num(word: str) -> int:
-        m = re.search(r"(\d+) " + word, out)
-        return int(m.group(1)) if m else 0
-
-    failed = set(re.findall(r"^FAILED \S+::(\w+)", out, flags=re.M))
-    return num("passed"), num("failed"), num("skipped"), failed, out
+    m = re.search(r"^RESULT (.*)$", out, flags=re.M)
+    if not m:
+        return 0, 1, 0, {"<runner crashed>"}, out
+    res = json.loads(m.group(1))
+    return len(res["passed"]), len(res["failed"]), len(res["skipped"]), set(res["failed"]), out
 
 
 def build_tree(script_text: str) -> str:
@@ -88,7 +116,7 @@ def main() -> int:
     ok = True
     tree = build_tree(original)
     try:
-        passed, failed, skipped, names, out = run_pytest(tree)
+        passed, failed, skipped, names, out = run_tests(tree)
     finally:
         shutil.rmtree(tree, ignore_errors=True)
     print(f"control: {passed} passed, {failed} failed, {skipped} skipped")
@@ -110,7 +138,7 @@ def main() -> int:
             continue
         tree = build_tree(mutated)
         try:
-            passed, failed, skipped, names, _ = run_pytest(tree)
+            passed, failed, skipped, names, _ = run_tests(tree)
         finally:
             shutil.rmtree(tree, ignore_errors=True)
         hit = named in names
