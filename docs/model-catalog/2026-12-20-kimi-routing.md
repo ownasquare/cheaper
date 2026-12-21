@@ -108,17 +108,43 @@ named K3 can be moved **down** to K3.1 Pro. This is an interpretation of "K3 sel
 
 ## Verification
 
-Derived test set (state the list, then run it): the new file; the other 11 gateway files, because
-`pricing.py` is imported by `app`, `metrics`, `reporting`, `model_discovery` and `router`; the JS
-catalogue gates, because `models.js` and `pricing.js` changed.
+Base for the final run: `origin/dev` d75cfe4 (includes the merged PR #3). Derived test set, stated before
+running: the new file; the other gateway files, because `pricing.py` is imported by `app`, `metrics`,
+`reporting`, `model_discovery` and `router`; the 13 JS test files that import `models.js` / `pricing.js`
+(computed with grep) plus the three parity gates `npm test` runs. Everything ran through `heavy-run`.
+Control = a detached worktree at exactly d75cfe4 with no Kimi code (checked: 0 `kimi` hits in its
+`models.js`).
 
 | Check | Result |
 | --- | --- |
-| Gateway suite at `origin/dev` 92559ba (baseline, same command) | 516 passed, 1 skipped |
-| Gateway suite after | RESULTS-AFTER |
-| `node cli/scripts/sync-prices.js --check` | price tables in sync; 91 ids agree across JS and Python |
-| JS and policy-parity gates | RESULTS-JS |
-| Mutation checks | RESULTS-MUT |
+| Gateway suite, control at d75cfe4 | 766 passed, 2 skipped, 0 failed |
+| Gateway suite, this branch (merged with d75cfe4) | 880 passed, 2 skipped, 0 failed |
+| Identity comparison, by test name | Nothing in the control is missing or changed; the 114 additions are all `test_router_kimi_parity`. |
+| Kimi parity file with the decide-path patch applied | 133 passed (114 + the 19 dispatch tests), then green again after every restore |
+| `sync-prices.js --check` | price tables in sync; 95 ids agree across JS and Python |
+| `check-period-parity.js`, `check-policy-parity.js` | both pass (policy parity 135 prompts x 98 models x 12 combos) |
+| JS, the 13 importer files | 459 tests, 457 pass, **2 fail, and both fail identically at the control** |
+| Mutation checks (10) | **10 killed, 0 survived**; restores verified by content; patch reversed and tree asserted clean |
+
+The two JS failures are `inject_tagline.test.js` "injects the rendered savings line, never a runnable
+command" and `store.test.js` "CONCURRENT MUTATORS: a coverage write can never erase a tombstone". Both
+fail by name at the control (d75cfe4, 88 of 90 pass in those two files in both trees) and the second also
+failed at the earlier base 92559ba. The store test is a 67-second concurrent-write test whose counts vary
+(38, 18 of 40 across runs), so it is load-sensitive. Neither is touched by this change.
+
+Mutations, each a single edit to the line the assertion reads, with the number of tests that went red:
+the `moonshot` family pattern removed (27), the K2 block made an exact list instead of a pattern (13),
+the context boundary `>` to `>=` (1), the no-upgrade consent rule removed (2), `max` collapsed to `high`
+(14), an unmeasured provider counted as meeting the uptime bar (2), the dispatcher branch deleted (16),
+an unranked membership treated as below the bar (12), `low` advised for a trivial request (3), K3
+applied over a named K3.1 Pro (2).
+
+**Environment notes that cost time and are worth knowing.** (1) A sparse worktree that omits `cli/assets/plugin`
+and `cli/bin` fails 32 of these JS tests with ENOENT; a first read of that as "my change broke 32 tests"
+would have been wrong, and widening the cone to `cli/` cleared 31 of them. (2) The first baseline run
+went to a remote Mac whose Xcode Python has no pytest; its exit 1 measured nothing. (3) zsh does not
+word-split an unquoted variable, so a `$FILES` list reached pytest as one path ("no tests ran", exit 4);
+a zero there is a fact about the command.
 
 ## Not verified
 
