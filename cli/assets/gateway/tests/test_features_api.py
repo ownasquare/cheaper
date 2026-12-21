@@ -116,6 +116,7 @@ def test_null_returns_to_the_environment(rig, monkeypatch):
     ("trim", {"state": "on"}, 409, "needs_restart"),
     ("grok_effort", {"state": "on"}, 409, "needs_restart"),
     ("cascade", {"state": "on"}, 409, "not_wired"),
+    ("pre_inject", {"state": "shadow"}, 409, "not_wired"),
 ])
 def test_refusals_have_a_status_and_a_code_and_write_nothing(rig, fid, body, code, err):
     r = rig.put(fid, body)
