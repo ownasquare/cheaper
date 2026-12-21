@@ -10,6 +10,8 @@ Only layers that TRANSFORM THE REQUEST fit a seam that sits before `_forward`:
   hoist, delta     one `cache_control` breakpoint each (via `cache_prefix.run_cache_layers`)
   budget           one brevity sentence on the last user turn
   prefetch         observes only; it never changes the body and never fires
+  session_tool_share  observes only: counts tool results byte-identical to an earlier one in the
+                   same request (docs/infra-savings/2026-12-20-session-tool-share-feasibility.md)
 `cascade` and `decompose` REPLACE the upstream call (they return a response of their own), so they
 cannot be a body transform. They are not part of this seam and are not wired.
 
@@ -67,6 +69,7 @@ import output_budget
 import prefetch
 import quota_scheduler
 import tool_subset
+import session_tool_share
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
@@ -183,7 +186,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             return body, headers, _noop
         modes = {n: lk.layer_mode(n, req_headers, env)
                  for n in ("hoist", "delta", "nonllm_compress", "budget", "prefetch", "tool_subset",
-                           "resize", "midstream_cap", "quota")}
+                           "resize", "midstream_cap", "quota", "session_tool_share")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -257,6 +260,14 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                                  sink=sink, env=env)
         except Exception:
             COUNTERS.bump("more.error")
+    ctx_s = None
+    if modes["session_tool_share"] != "off":
+        try:
+            # Reads `body` and never rebinds it: this layer observes and changes no byte.
+            ctx_s = session_tool_share.pre_forward(
+                body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
 
     ctx_m = None
     if modes["midstream_cap"] != "off":
@@ -277,6 +288,8 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 COUNTERS.bump("more.record_error")
         try:
             u = usage if isinstance(usage, Mapping) else {}
+            # Before the usage check below: this layer needs no provider usage, only the status.
+            session_tool_share.post_usage(ctx_s, u, record_event=record_event, model=model, sink=sink)
             if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
                 COUNTERS.bump("more.usage_unreported")        # unknown stays unknown
                 return
