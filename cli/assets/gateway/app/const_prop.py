@@ -120,11 +120,16 @@ def _shadows(n: ast.AST, name: str) -> bool:
     return isinstance(n, ast.ClassDef) and any(name in _binds(m) for m in _own(n))
 
 
-def _declared(scope: ast.AST, name: str) -> bool:
-    """`global` or `nonlocal` anywhere beneath, or a walrus on `name`: it can be rebound where we cannot see."""
-    return any((isinstance(n, (ast.Global, ast.Nonlocal)) and name in n.names)
-               or (isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name) and n.target.id == name)
-               for n in ast.walk(scope))
+def _declared_names(scope: ast.AST) -> frozenset:
+    """Names under `global` or `nonlocal` anywhere beneath `scope`, or bound by a walrus: rebindable out of sight.
+    One walk per scope, not one per candidate."""
+    out = set()
+    for n in ast.walk(scope):
+        if isinstance(n, (ast.Global, ast.Nonlocal)):
+            out.update(n.names)
+        elif isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
+            out.add(n.target.id)
+    return frozenset(out)
 
 
 # ------------------------------------------------------------------------------------ candidates
@@ -189,13 +194,14 @@ def _candidates(tree: ast.AST, src: bytes, starts: list) -> list:
             counts.update(_binds(n))
         if isinstance(sc, _FUNCS):
             counts.update(_arg_names(sc))
+        decl = _declared_names(sc)
         for st in sc.body:
             if not (isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name)):
                 continue
             name, kind = st.targets[0].id, _kind(st.value)
             if kind is None or counts[name] != 1 or name == "_" or (name.startswith("__") and name.endswith("__")):
                 continue
-            if st.value.lineno != st.value.end_lineno or _declared(sc, name):
+            if st.value.lineno != st.value.end_lineno or name in decl:
                 continue
             s, e = _span(st.value, starts)
             seg = src[s:e].decode("utf-8", "replace")
