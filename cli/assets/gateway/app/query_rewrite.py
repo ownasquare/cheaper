@@ -90,6 +90,7 @@ MEMO_MAX = 50_000
 CACHE_TTL_S = 300
 READ_RATE, WRITE_5M_RATE, WRITE_1H_RATE, FRESH_RATE = 0.1, 1.25, 2.0, 1.0
 BREAK_PENALTY = WRITE_5M_RATE - READ_RATE
+POS_SLACK = 0.5
 
 
 def est_tokens(chars: int) -> int:
@@ -233,6 +234,7 @@ _NEG = frozenset((
     "not", "no", "never", "none", "nothing", "cannot", "can't", "cant", "don't", "dont", "doesn't",
     "didn't", "won't", "shouldn't", "mustn't", "isn't", "aren't", "wasn't", "weren't", "without",
     "except", "unless", "only", "must", "shall", "should", "always", "avoid", "instead"))
+FACT_NAMES = ("tokens", "negations", "caps", "protected")   # the order `_facts` returns them in
 _WORD = re.compile(r"[A-Za-z'\u2019]+")
 _CAPS = re.compile(r"\b[A-Z]{2,}\b")
 _STRIP = ".,;:!?()[]{}\"'\u201c\u201d\u2019"
@@ -246,6 +248,7 @@ class Rewrite:
     chars_before: int
     chars_after: int
     rules: dict = field(default_factory=dict)
+    fact: str = ""                    # for reason "invariant": which survival checks differed
 
     @property
     def tokens_before(self) -> int:
@@ -392,8 +395,10 @@ def compress(text: Any) -> Rewrite:
                 return Rewrite(text, False, "slow", n, n)
         if cur == text:
             return Rewrite(text, False, "negligible", n, n)
-        if _facts(cur) != _facts(base):
-            return Rewrite(text, False, "invariant", n, n, dict(counts))
+        after, before = _facts(cur), _facts(base)
+        if after != before:
+            which = "+".join(k for k, a, b in zip(FACT_NAMES, after, before) if a != b)
+            return Rewrite(text, False, "invariant", n, n, dict(counts), which)
         saved = est_tokens(n) - est_tokens(len(cur))
         if saved < MIN_SAVING_TOKENS or saved < MIN_SAVING_FRACTION * est_tokens(n):
             return Rewrite(text, False, "negligible", n, n, dict(counts))
@@ -653,7 +658,10 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
             if provider != "anthropic":
                 new_body, ctx = body, RewriteCtx(mode, session, reason="provider")
             else:
-                new_body, ctx = _plan(body, mode, headers, session, memo or default_memo(env))
+                # `is not None`, never `or`: an EMPTY Memo has no length and is falsy, and would be
+                # replaced by the process-wide file-backed one (found by the stability tests).
+                new_body, ctx = _plan(body, mode, headers, session,
+                                      memo if memo is not None else default_memo(env))
         except Exception as exc:
             new_body, ctx = body, RewriteCtx(mode, session, reason="error:" + type(exc).__name__)
     ctx.overhead_ms = t.ms
@@ -704,9 +712,9 @@ def net_estimate(ctx: RewriteCtx, usage: Any, *, now: Optional[float] = None) ->
     gain, regions = 0.0, Counter()
     for b in ctx.blocks:
         pos = cum[b.i] * tpc if 0 <= b.i < len(cum) else float(prompt)
-        if pos <= cr:
+        if pos <= cr + POS_SLACK:                  # a position is an estimate: half a token of slack
             rate, region = READ_RATE, "read"
-        elif pos <= cr + c5 + c1:
+        elif pos <= cr + c5 + c1 + POS_SLACK:
             rate, region = write_rate, "write"
         else:
             rate, region = FRESH_RATE, "fresh"

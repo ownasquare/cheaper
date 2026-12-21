@@ -110,10 +110,16 @@ class Census:
         self.blocks = collections.Counter()      # all / ge_floor, by thread kind
         self.human_tokens = collections.Counter()
         self.reasons = collections.Counter()
+        self.reasons_by_kind = collections.Counter()
+        self.invariant_rules = collections.Counter()
         self.rules = collections.Counter()
         self.before = collections.Counter()      # est tokens before / after, by kind, applied only
         self.after = collections.Counter()
         self.value = collections.Counter()       # lifetime value, by kind
+        self.value_unchecked = collections.Counter()   # the same, for blocks the survival check refused
+        self.unchecked_n = collections.Counter()
+        self.unchecked_before = collections.Counter()
+        self.unchecked_after = collections.Counter()
         self.applied = collections.Counter()
         self.prefix_sum = 0.0
         self.prefix_n = 0
@@ -184,27 +190,56 @@ class Census:
                         continue
                     self.blocks[kind + ".ge_floor"] += 1
                     r = qr.compress(text)
-                    self.reasons[r.reason] += 1
+                    label = r.reason + (":" + r.fact if r.fact else "")
+                    self.reasons[label] += 1
+                    self.reasons_by_kind[kind + " " + label] += 1
+                    if r.reason == "invariant":
+                        self.invariant_rules.update(r.rules)     # which rules were running when it failed
                     self.sizes.append(r.tokens_before)
                     self.human_tokens[kind + ".ge_floor"] += r.tokens_before
-                    if not r.applied:
+                    unchecked = False
+                    if r.reason == "invariant":
+                        # What the rules WOULD have removed with the survival check off: an upper
+                        # bound on the compressor, not something that can ship.
+                        r, unchecked = _without_checks(text), True
+                        if not r.applied:
+                            continue
+                        self.unchecked_n[kind] += 1
+                        self.unchecked_before[kind] += r.tokens_before
+                        self.unchecked_after[kind] += r.tokens_after
+                    elif not r.applied:
                         continue
-                    self.rules.update(r.rules)
-                    self.applied[kind] += 1
-                    self.before[kind] += r.tokens_before
-                    self.after[kind] += r.tokens_after
-                    self.saved_frac.append((r.tokens_before - r.tokens_after) / max(1, r.tokens_before))
+                    else:
+                        self.rules.update(r.rules)
+                        self.applied[kind] += 1
+                        self.before[kind] += r.tokens_before
+                        self.after[kind] += r.tokens_after
+                        self.saved_frac.append((r.tokens_before - r.tokens_after) / max(1, r.tokens_before))
                     b = {"kind": kind, "saved": r.tokens_before - r.tokens_after,
-                         "calls_before": calls, "prefix": None}
+                         "calls_before": calls, "prefix": None, "unchecked": unchecked}
                     blocks.append(b)
                     pending.append(b)
         for b in blocks:
             later = calls - b["calls_before"]
+            v = b["saved"] * (WRITE_5M + READ * later)
+            if b["unchecked"]:
+                self.value_unchecked[b["kind"]] += v
+                continue
             self.later_calls.append(later)
-            self.value[b["kind"]] += b["saved"] * (WRITE_5M + READ * later)
+            self.value[b["kind"]] += v
             if b["prefix"]:
                 self.prefix_sum += b["prefix"]
                 self.prefix_n += 1
+
+
+def _without_checks(text):
+    """`compress` with its survival check switched off, for the upper bound only."""
+    real = qr._facts
+    qr._facts = lambda _t: ()
+    try:
+        return qr.compress(text)
+    finally:
+        qr._facts = real
 
 
 def _pct(vals, p):
@@ -237,7 +272,8 @@ def report(c):
         },
         "compression": {
             "ge_floor_blocks": len(c.sizes), "applied_blocks": n_applied,
-            "reasons": dict(c.reasons),
+            "reasons": dict(c.reasons), "reasons_by_thread_kind": dict(c.reasons_by_kind),
+            "rules_running_when_the_check_refused": dict(c.invariant_rules.most_common(15)),
             "tokens_before_applied": dict(c.before), "tokens_after_applied": dict(c.after),
             "saved_fraction_of_applied": {"p50": _r(_pct(c.saved_frac, 50)), "p90": _r(_pct(c.saved_frac, 90))},
             "saved_fraction_of_all_ge_floor_text": _r(
@@ -250,6 +286,14 @@ def report(c):
             "total_input_spend_equiv_tokens": round(c.spend),
             "share_of_input_spend": _r(value / c.spend if c.spend else None, 6),
             "later_calls_per_applied_block": {"p50": _pct(c.later_calls, 50), "p90": _pct(c.later_calls, 90)},
+        },
+        "unchecked_upper_bound": {
+            "note": "blocks the survival check refused, compressed with it off: a ceiling on the rules, not shippable",
+            "refused_blocks": sum(v for k, v in c.reasons.items() if k.startswith("invariant")),
+            "would_save_blocks": dict(c.unchecked_n),
+            "tokens_before": dict(c.unchecked_before), "tokens_after": dict(c.unchecked_after),
+            "lifetime_equiv_tokens": {k: round(v) for k, v in c.value_unchecked.items()},
+            "share_of_input_spend": _r(sum(c.value_unchecked.values()) / c.spend if c.spend else None, 6),
         },
         "break_even": {
             "mean_prefix_tokens_at_applied_blocks": _r(mean_prefix, 0),
@@ -273,6 +317,10 @@ def render_summary(r):
             cmp_["saved_fraction_of_all_ge_floor_text"]),
         "lifetime value %s equiv tokens = %s of input spend (%s)" % (
             sum(v["lifetime_equiv_tokens"].values()), v["share_of_input_spend"], v["total_input_spend_equiv_tokens"]),
+        "unchecked upper bound: %s blocks refused by the check, %s would save, %s tokens -> %s, %s of input spend" % (
+            r["unchecked_upper_bound"]["refused_blocks"], r["unchecked_upper_bound"]["would_save_blocks"],
+            r["unchecked_upper_bound"]["tokens_before"], r["unchecked_upper_bound"]["tokens_after"],
+            r["unchecked_upper_bound"]["share_of_input_spend"]),
         "one prefix miss ~ %s equiv tokens = %s applied blocks (mean value %s, mean prefix %s)" % (
             be["one_prefix_miss_cost_equiv_tokens"], be["applied_blocks_cancelled_by_one_miss"],
             be["mean_lifetime_value_per_applied_block"], be["mean_prefix_tokens_at_applied_blocks"]),

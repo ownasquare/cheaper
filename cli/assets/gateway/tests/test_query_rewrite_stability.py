@@ -84,13 +84,22 @@ def test_a_restart_replays_through_the_durable_memo_and_forgets_without_it(tmp_p
 
 
 def test_the_default_memo_is_the_durable_one(tmp_path):
+    default = rf.REAL_DEFAULT_MEMO
     path = str(tmp_path / "m")
-    m = qr.default_memo({"CHEAPER_REWRITE_MEMO": path})
-    assert m.path == path
+    assert default({"CHEAPER_REWRITE_MEMO": path}).path == path
     qr.reset_default()
-    assert qr.default_memo({"CHEAPER_REWRITE_MEMO": ""}).path is None
+    assert default({"CHEAPER_REWRITE_MEMO": ""}).path is None
     qr.reset_default()
-    assert qr.default_memo({}).path.endswith(os.path.join(".cheaper", "rewrite_memo"))
+    assert default({}).path.endswith(os.path.join(".cheaper", "rewrite_memo"))
+
+
+def test_an_empty_memo_is_still_the_callers_memo():
+    """An empty Memo is falsy (it has a length). `memo or default` once swapped it for the file-backed
+    process-wide one, so a caller's fresh memo was ignored and a real file was written."""
+    m = qr.Memo()
+    assert len(m) == 0 and not m
+    out, ctx = run(body(user(chatty(1))), memo=m)    # reaching default_memo would raise (see reset)
+    assert ctx.applied and len(m) == 1
 
 
 def test_the_memo_file_holds_digests_only_and_is_private(tmp_path):

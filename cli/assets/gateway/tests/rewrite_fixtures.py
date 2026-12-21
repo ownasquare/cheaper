@@ -6,14 +6,21 @@ import query_rewrite as qr
 ON = {"CHEAPER_LAYER_REWRITE": "on"}
 SHADOW = {"CHEAPER_LAYER_REWRITE": "shadow"}
 MEMO = qr.Memo()
+REAL_DEFAULT_MEMO = qr.default_memo
+
+
+def _no_default_memo(env=None):
+    raise AssertionError("a test reached the process-wide memo, which is a file under ~/.cheaper")
 
 
 def reset(monkeypatch):
-    """Register the layer's name (the wiring change does it for real) and start from empty state."""
+    """Register the layer's name (the wiring change does it for real), start from empty state and
+    make it impossible for a test to touch the real memo file by accident."""
     global MEMO
     if "rewrite" not in lk.LAYERS:
         monkeypatch.setattr(lk, "LAYERS", lk.LAYERS + ("rewrite",))
     qr.reset_default()
+    monkeypatch.setattr(qr, "default_memo", _no_default_memo)
     MEMO = qr.Memo()
 
 
