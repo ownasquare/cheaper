@@ -62,6 +62,7 @@ import layer_kit as lk
 import layers
 import marginal_resize
 import nonllm_compress
+import midstream_cap
 import output_budget
 import prefetch
 import tool_subset
@@ -181,7 +182,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             return body, headers, _noop
         modes = {n: lk.layer_mode(n, req_headers, env)
                  for n in ("hoist", "delta", "nonllm_compress", "budget", "prefetch", "tool_subset",
-                           "resize")}
+                           "resize", "midstream_cap")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -248,6 +249,15 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         except Exception:
             COUNTERS.bump("more.error")
 
+    ctx_m = None
+    if modes["midstream_cap"] != "off":
+        try:
+            # Observe-only: reads the ORIGINAL body (what the client asked for), never rebinds it.
+            ctx_m = midstream_cap.pre_forward(body, provider=family, headers=req_headers,
+                                              session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+
     def on_complete(usage: Any) -> None:
         try:
             u = usage if isinstance(usage, Mapping) else {}
@@ -255,6 +265,10 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 COUNTERS.bump("more.usage_unreported")        # unknown stays unknown
                 return
             sink.request_id = u.get("request_id")
+            # First: it needs the whole `usage` dict (the sentinel's result is not a usage field), it
+            # never raises, and a fault in a later layer must not skip it.
+            midstream_cap.post_usage(ctx_m, u, sink=sink, record_event=record_event, model=model,
+                                     request_id=sink.request_id)
             norm = {k: u.get(k) for k in _USAGE_KEYS}
             marginal_resize.post_usage(ctx_r, norm, sink=sink)
             hoist.post_usage(ctx_h, norm, sink=sink)
