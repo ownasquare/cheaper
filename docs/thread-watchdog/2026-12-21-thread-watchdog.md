@@ -84,6 +84,18 @@ send. If a run forgets, the thread is protected only by the 30-minute idle thres
 becomes active, so a repeat needs it to stay idle for 30 more minutes). To stop: set `"mode": "report"` in
 the registry and run `install --repo all`, or pause the three tasks in the app's Scheduled section.
 
+## The log is written by the script
+
+First live runs (6:10-6:44 PM PT) had the model format its own log lines: three timestamp shapes, and a
+`skip WATCHER` line per other watcher on every run. Now the last `classify` of a run takes `--log` and the
+script appends one uniform line per resume or hold:
+`2026-12-20 19:05 PT | <repo> | <sessionId> | <title> | resume or would-resume or hold | <code> | <reason>`.
+Leave, skip and inspect rows are never logged, titles cannot split a line (pipes and newlines are removed),
+the file is only ever appended to, and report mode says `would-resume`. The prompt tells the model not to
+write the log. Tests: ptStamp, formatLogLines, the `--log` flag end to end, and the prompt; 5 of 5 deliberate
+breaks turn a named test red (log skip rows, wrong report label, `--log` not writing, overwriting, telling
+the model to write it).
+
 ## Limits, said plainly
 
 - Scheduled tasks run only while the Claude desktop app is open and the Mac is awake.
@@ -95,7 +107,7 @@ the registry and run `install --repo all`, or pause the three tasks in the app's
 
 ## Proof
 
-27 of 27 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
+33 of 33 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
 properties each turn a named test red (resume a thread that asks the owner, answer `needs_input`,
 ignore the idle threshold, ignore `never`, ignore a limit, ignore the daily cap, ignore spacing, skip
 the tail read, give a "nothing left" thread the idle cap). A dry run against the real session list of 20 produced 7 WORKING, 10 RECENT, 1

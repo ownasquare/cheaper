@@ -176,6 +176,63 @@ test('the prompt reads enough events to get past the trailing result line', () =
   assert.match(W.buildPrompt(W.loadRegistry(), 'cheaper-app'), /list_events with limit 8/);
 });
 
+test('ptStamp is Pacific, minute precision, one shape', () => {
+  assert.equal(W.ptStamp(new Date('2026-12-21T03:05:00Z')), '2026-12-20 19:05 PT');
+  assert.equal(W.ptStamp(new Date('2026-07-01T07:00:00Z')), '2026-07-01 00:00 PT');
+});
+
+test('formatLogLines logs holds and resumes only, labels report mode would-resume, and cannot be split by a pipe in a title', () => {
+  const at = new Date('2026-12-21T03:05:00Z');
+  const rows = [
+    { action: 'resume', repo: 'cheaper-app', sessionId: 'local_a', title: 'A | B\nC', code: 'IDLE', reason: 'idle 40 min' },
+    { action: 'hold', repo: 'cheaper-web', sessionId: 'local_b', title: 'T', code: 'NEEDS_INPUT', reason: 'waiting' },
+    { action: 'skip', repo: 'cheaper-app', sessionId: 'local_c', title: 'W', code: 'WATCHER', reason: 'x' },
+    { action: 'leave', repo: 'cheaper-app', sessionId: 'local_d', title: 'W', code: 'WORKING', reason: 'x' },
+    { action: 'inspect', repo: 'cheaper-app', sessionId: 'local_e', title: 'W', code: 'NEEDS_TAIL', reason: 'x' },
+  ];
+  const report = W.formatLogLines(rows, 'report', at);
+  assert.equal(report.length, 2);
+  assert.equal(report[0], '2026-12-20 19:05 PT | cheaper-app | local_a | A B C | would-resume | IDLE | idle 40 min');
+  assert.match(report[1], /\| hold \| NEEDS_INPUT \|/);
+  assert.match(W.formatLogLines(rows, 'resume', at)[0], /\| resume \| IDLE \|/);
+  for (const l of report) assert.equal(l.split(' | ').length, 7, 'seven fields, every line');
+  assert.deepEqual(W.formatLogLines([], 'resume', at), []);
+});
+
+test('classify --log appends the lines itself; without --log it writes nothing; leave and skip never reach the log', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-log-'));
+  const reg = path.join(dir, 'r.json');
+  const logPath = path.join(dir, 'sub', 'log.md');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'report', statePath: path.join(dir, 'state.json'), logPath, sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  const row = (id, state, run, mins, title) => [id, state, run, 'true', 'false', minsAgo(mins), '-', WEB, title].join('\t');
+  fs.writeFileSync(f, [row('local_a', 'idle', 'false', 120, 'Stopped'), row('local_b', 'needs_input', 'false', 120, 'Waiting'),
+    row('local_c', 'working', 'true', 1, 'Busy'), row('local_d', 'idle', 'false', 120, 'Cheaper web thread watchdog')].join('\n') + '\n');
+  const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+  fs.writeFileSync(path.join(tails, 'local_a.txt'), 'Pushed a step.');
+  const io = { log: () => {}, err: () => {}, stdin: () => '' };
+  const base = ['classify', '--repo', 'cheaper-web', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()];
+  W.main(base, io);
+  assert.equal(fs.existsSync(logPath), false, 'no --log, no log');
+  W.main([...base, '--log'], io);
+  const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /\| local_a \| Stopped \| would-resume \| IDLE \|/);
+  assert.match(lines[1], /\| local_b \| Waiting \| hold \| NEEDS_INPUT \|/);
+  W.main([...base, '--log'], io);
+  assert.equal(fs.readFileSync(logPath, 'utf8').trim().split('\n').length, 4, 'appends, never overwrites');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the prompt ends with one FINAL classify that writes the log, and never asks the model to format it', () => {
+  for (const mode of ['report', 'resume']) {
+    const p = W.buildPrompt({ ...W.loadRegistry(), mode }, 'cheaper-web');
+    assert.match(p, /classify --repo cheaper-web --sessions \S+ --tails \S+ --log/);
+    assert.match(p, /Do not write the log yourself/);
+    assert.doesNotMatch(p, /Append one line per session/);
+  }
+});
+
 test('parseReset reads ISO, "Dec 22 at 10am", and "at 3:30pm"', () => {
   const at = new Date('2026-12-21T12:00:00');
   assert.equal(W.parseReset('resets 2026-12-22T10:00:00Z', at).toISOString(), '2026-12-22T10:00:00.000Z');
