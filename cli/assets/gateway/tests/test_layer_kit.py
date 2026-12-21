@@ -43,6 +43,9 @@ def test_the_registered_layers_exactly():
     assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "cluster")
     assert len(set(lk.LAYERS)) == 7
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+def test_six_layers_exactly():
+    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "substring_hoist")
+    assert len(set(lk.LAYERS)) == 7
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
@@ -108,6 +111,8 @@ def test_per_request_header_kills_only_the_named_layers():
     on = {x for x, m in got.items() if m == "on"}
     assert on >= {"prefetch", "delta", "cascade", "decompose"} and not on & {"budget", "hoist"}
     assert [x for x, m in got.items() if m == "on"] == ["prefetch", "delta", "cascade", "decompose", "cluster"]
+    assert [x for x, m in got.items() if m == "on"] == [
+        "prefetch", "delta", "cascade", "decompose", "substring_hoist"]
 
 
 def test_header_name_is_case_insensitive_with_a_starlette_style_object():

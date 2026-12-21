@@ -388,6 +388,16 @@ FEATURES: tuple = (
               "call been routed to it. It needs a session id the real gateway ledger does not carry "
               "(0 of 94 rows), and the net saving is an estimate. Whether eliding old results hurts "
               "the answers is not measured.", docs="docs/infra-savings/2026-12-21-resize.md"),
+    Feature(
+        id="substring_hoist", label="Repeated-text shorthand (substring_hoist)", group="Context size",
+        summary="Replaces text a session repeats (long path prefixes, boilerplate paragraphs) with a short "
+                "pointer defined once inline at its first use. Shadow measures and changes nothing; on "
+                "rewrites only your own text unless the operator also names tool results.",
+        states=MODES, env="CHEAPER_LAYER_SUBSTRING_HOIST", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Savings are "
+              "estimates (no tokenizer in the tree); whether a model reads and writes pointers "
+              "correctly is NOT measured, which is why tool results stay off.",
+        docs="docs/infra-savings/2026-12-21-substring-hoist.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
