@@ -1,7 +1,7 @@
 # Layer 5 of batch C: `short_answer` (step zero). Result: not built, overlap, dispatcher decides
 
 Date: 2026-12-21 (board time). Lane: `layers-c-short-answer`, branch `wt/layers-c-short-answer`, cut from `origin/dev`
-`96dd963`, re-fetched at `2b8d508` before this PR. Spec: `2026-12-21-layers-c-spec.md` section 5. Survey:
+`96dd963` and rebased onto `88ae41a` on 2026-12-20 (no PR is open: section 8 and the board row say why). Spec: `2026-12-21-layers-c-spec.md` section 5. Survey:
 `2026-12-21-layers-c-survey.md` sections 3 to 7.
 
 Labels: **observed** = read in this repo, in a sibling worktree, or in the provider docs (platform.claude.com, read
@@ -23,7 +23,8 @@ the layer off. Both apply:
 2. **The provider removes every other form.** Prefill is rejected on every Claude 4.6-and-later model. A stop
    sequence is matched only outside thinking and the tokens before it are billed. The only real grammar is
    `output_config.format`, which invalidates the thread's prompt cache. Section 2.
-3. **The measured ceiling is small and the part that matters is not measurable offline.** Section 4.
+3. **The ceiling is small by the earlier figures, and the part that matters is not measurable offline.** The ledger run
+   did not complete (queued behind heavy-run's memory gate). Section 4.
 4. **The spec's "proven high success rate" has no feed.** `on_complete` carries counts, never text or a stop reason,
    so no class can be proven on this gateway until a handler seam lands. Section 5.
 
@@ -34,10 +35,10 @@ dispatcher and the owner (section 6), and one correction to the survey about the
 
 | Premise (survey) | Result | Evidence |
 |---|---|---|
-| "There is no local decoding, so constrained means a request-side hint, stop sequences or prefill, whichever the docs allow" | Hint and stop sequence allowed; **prefill not allowed** on any model the gateway serves today except Haiku 4.5 and the deprecated Opus 4.5 | section 2 |
+| "There is no local decoding, so constrained means a request-side hint, stop sequences or prefill, whichever the docs allow" | Hint and stop sequence allowed; **prefill not allowed** on any model the docs list except Haiku 4.5 and the deprecated Opus 4.5 | section 2 |
 | "Never lower `max_tokens`" | Confirmed, and the provider repeats it: thinking counts toward `max_tokens`, so a cap of 1 or 5 can end a response with no text block | section 2 |
 | "Stop sequences end the output but the tokens up to the stop are billed" | Confirmed, and a stop sequence only fires on text the model was asked to write | section 2 |
-| "Sibling `structured-output`, `template-select` and batch B `constrain` may cover the mechanism" | `structured_output` and `template_select` cover it; `constrain` has no module yet | section 3 |
+| "Sibling `structured-output`, `template-select` and batch B `constrain` may cover the mechanism" | `budget` (shipped) plus `structured_output` and `template_select` (in flight) cover the machinery: hint, stop sequence, class gate, success window, control group. None has the status/yes-no class table. `constrain` has no module yet | section 3 |
 | "Measure class frequency and typical output length first" | Output length: ledger, section 4. **Class frequency: not in any local store** | section 4 |
 | "Correctness classes are left alone" | Already enforced by `task_class.CRITICAL` and the budget layer; nothing to add | `output_budget.py:160` |
 
@@ -54,7 +55,7 @@ dispatcher and the owner (section 6), and one correction to the survey about the
 ## 3. Overlap (observed)
 
 State of each sibling, read 2026-12-20 about 22:47 local. The two live siblings had uncommitted files at that
-moment; re-read before the PR and noted in section 8.
+moment; re-read at 22:52 and noted in section 8.
 
 | Sibling | Where | What it has | Spec sentence it covers |
 |---|---|---|---|
@@ -113,8 +114,8 @@ that, so its ceiling is a small fraction of 3 to 4 %. That is a bound, not an es
 unbuilt.
 
 The result of the run does not change the verdict: the ledger can bound output by size and cannot say which calls were
-short-answer requests (section 4.1). The advisor read the same way; a second copy of `constrain_measure.py`'s
-bucket table was not committed.
+short-answer requests (section 4.1). An advisor consult read it the same way. A second copy of
+`constrain_measure.py`'s bucket table was deliberately not committed.
 
 ### 4.3 How the missing numbers would be gathered (the instrument exists)
 
@@ -122,9 +123,11 @@ bucket table was not committed.
 `budget.skip:class_not_hinted` and the shadow group's output tokens per class
 (`budget.out_n.shadow.<class>`, `budget.out_sum.shadow.<class>`; `more_layers.py:77-86`). Run it in shadow
 (`CHEAPER_LAYER_BUDGET=shadow`; nothing is changed on the wire) and read `/api/v1/layers`. The share of requests with
-no `tools` bounds the population any short-answer class could ever reach; the `default` class's count and output
-tokens bound the part a new class could take. This lane did **not** turn it on: that is an operator switch on a live
-gateway.
+no `tools` bounds the population any short-answer class could ever reach; `budget.skip:class_not_hinted` (which is
+the `default` class: the critical classes have their own `skip:critical_class` counter) bounds the part a new class
+could take. **Limit:** `budget` records output tokens only for requests it would have hinted (`post_usage` returns
+for the rest), so it gives a count for the `default` class and no output length for it; a new class would need its own
+observe event. This lane did **not** turn the layer on: that is an operator switch on a live gateway.
 
 Reading it before it exists, **inferred**: in agent traffic every request carries `tools`, and a status check or a
 lookup almost always needs a tool to be answered at all, so the tool-free, class-matching, correctness-safe
@@ -149,7 +152,8 @@ shadow counters run.
    avoided OUTPUT token (this layer's only kind) would be recorded at the input rate, several times too low. So the
    instruction to log `tokens_avoided` with a `token_class` and derive dollars in the reader still stands for output
    layers, and the fix, an `out_tok` token class in `record_layer_event`, is a `metrics.py` change that is not this
-   lane's (the survey forbids it). `structured_output` documents the same limit in `est_savings`.
+   lane's (the survey's rule 2 keeps layers out of `metrics.py`). A second lane, `partial_eval`, recorded the same
+   correction on the board. `structured_output` documents the same limit in `est_savings`.
 4. **LAYERS and `features.py`.** Not touched. `layer_kit.LAYERS` was not edited, so there is no tiny last commit.
 
 ## 6. If the owner wants this class anyway (options, none started)
@@ -191,7 +195,11 @@ completed one. Recorded on the alignment board as a process deviation.
   `scripts/constrain_measure.py` and `test_constrain_measure.py`. None of `structured_output`, `template_select`,
   `short_answer` or `constrain` is on `origin/dev` (`d5115b2`; `git ls-tree -r` grep, with `output_budget` as the
   positive control). If one of them changes shape before this doc is read, section 3 is the part to redo.
-- That `budget` has ever run: no `layer_events` table exists in this Mac's installed gateway.
+- That `budget` has ever run: `~/.cheaper/metrics.db` has no `layer_events` table (a running gateway may write
+  elsewhere; unverified).
+- The ledger output-size run (section 4.2), still queued when this was written.
+- Whether `git push` for this branch can be done at all: the secret-safe launcher refused it (see the board row), so
+  the branch exists only in the lane's worktree and was never pushed.
 - The share of requests with no `tools`; the frequency of any short-answer class; whether a one-word answer is as good
   for the person. None is in a local store.
 - Provider behaviour for any non-Anthropic family: this lane read only the Anthropic docs.
