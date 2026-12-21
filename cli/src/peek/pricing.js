@@ -55,8 +55,14 @@ const BUCKET = { haiku: 'cheap', sonnet: 'mid', opus: 'top' };
 // incapable of showing any saving — a silent DEFLATION in the surface that feeds the
 // marketing pages. Both now name genuinely distinct, genuinely cheaper models.
 const BUNDLED_ROUTE_TARGET = {
-  anthropic: { cheap: 'claude-haiku-4-5', mid: 'claude-sonnet-5', top: 'claude-opus-5' },
-  openai:    { cheap: 'gpt-5-mini',       mid: 'gpt-5.4',         top: 'gpt-5.6-sol' },
+  // 2026-12-15: the 5.5 generation is Anthropic's current line and the cheapest model
+  // of each tier, so a caller naming any older Claude can never be priced BELOW its
+  // own tier's target (the dollar-ceiling collapse router.py documents).
+  anthropic: { cheap: 'claude-haiku-5-5', mid: 'claude-sonnet-5-5', top: 'claude-opus-5-5' },
+  // gpt-5-mini shut down 2026-12-11 (OpenAI deprecations page). gpt-5.6-luna is the
+  // newest routing-approved haiku-tier model; OpenAI's own replacement, gpt-6.1-terra,
+  // is sonnet-tier and still quarantined.
+  openai:    { cheap: 'gpt-5.6-luna',       mid: 'gpt-5.4',         top: 'gpt-5.6-sol' },
   google:    { cheap: 'gemini-2.5-flash-lite', mid: 'gemini-3.6-flash', top: 'gemini-3.1-pro' },
   // was cheap:'grok-4.3' === mid — grok-build-0.1 ($3/M blended) is the real cheap SKU.
   xai:       { cheap: 'grok-build-0.1',   mid: 'grok-4.3',        top: 'grok-4.5' },
@@ -210,6 +216,7 @@ function detectFamily(modelId) {
   if (/\bkimi|moonshot/.test(m)) return 'moonshot';
   if (/(llama|meta-llama)/.test(m)) return 'meta';
   if (/(mistral|mixtral|codestral|ministral|magistral|devstral)/.test(m)) return 'mistral';
+  if (/\bmai-/.test(m)) return 'microsoft'; // Microsoft MAI (mai-code-2, mai-code-2-flash)
   return null; // unrecognized -> unpriceable
 }
 

@@ -1001,8 +1001,8 @@ def promo_window_on(model_id: str, window: dict):
 OLD_DAY = "2019-06-15"
 OLD_DAY_TS = datetime(2019, 6, 15, 18, 0, tzinfo=timezone.utc).timestamp()
 OLD_DAY_TZO = -420
-# Deliberately unlike claude-opus-5's list sheet ($5 in / $25 out) so the two frames are
-# tellable apart by inspection: 1M in + 1M out is $3.00 on promo and $30.00 at list.
+# Deliberately unlike claude-opus-5-5's list sheet ($4 in / $20 out) so the two frames are
+# tellable apart by inspection: 1M in + 1M out is $3.00 on promo and $24.00 at list.
 OLD_DAY_PROMO = {"from": "2019-01-01", "until": "2019-12-31", "in": 1.0, "out": 2.0}
 
 
@@ -1012,20 +1012,20 @@ def test_the_top_representative_really_does_price_differently_on_the_two_days():
     below would go back to comparing a number against itself and would pass against the
     defect it exists to catch. Prove the disagreement BEFORE relying on it."""
     rep = pricing.representative_for("anthropic", "opus")
-    assert rep == "claude-opus-5", rep
+    assert rep == "claude-opus-5-5", rep  # opus target since 2026-12-15
     with promo_window_on(rep, OLD_DAY_PROMO):
         on_day = pricing.cost_of_model(rep, 1_000_000, 1_000_000, at=OLD_DAY)
         at_today = pricing.cost_of_model(rep, 1_000_000, 1_000_000, at=None)
         today_explicit = pricing.cost_of_model(
             rep, 1_000_000, 1_000_000, at=pricing.today_utc())
         assert abs(on_day - 3.0) < 1e-9, on_day
-        assert abs(at_today - 30.0) < 1e-9, at_today
+        assert abs(at_today - 24.0) < 1e-9, at_today
         # at=None IS at=today_utc(): that identity is what makes the defect a date-frame
         # substitution rather than a rounding difference.
         assert at_today == today_explicit
         assert on_day != at_today
     # ...and the window is really gone again, so no later test inherits it.
-    assert abs(pricing.cost_of_model(rep, 1_000_000, 1_000_000, at=OLD_DAY) - 30.0) < 1e-9
+    assert abs(pricing.cost_of_model(rep, 1_000_000, 1_000_000, at=OLD_DAY) - 24.0) < 1e-9
 
 
 def test_billed_top_is_priced_at_the_rows_own_day_not_at_today():
@@ -1037,7 +1037,7 @@ def test_billed_top_is_priced_at_the_rows_own_day_not_at_today():
 
     So the catalog is made to carry exactly that window for the length of this test, and
     the row is dated inside it while today is outside it. The assertion then DEPENDS on
-    `at`: it is $3.00 if the row is priced on its own day and $30.00 if it is priced at
+    `at`: it is $3.00 if the row is priced on its own day and $24.00 if it is priced at
     today, and no third answer is available.
     """
     rep = pricing.representative_for("anthropic", "opus")
