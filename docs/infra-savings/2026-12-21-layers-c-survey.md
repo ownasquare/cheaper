@@ -13,6 +13,8 @@ Read first, they apply to you unchanged:
   stored, honest results, definition of done.
 - `docs/infra-savings/2026-12-21-unique-layers-survey.md` (batch B): the sibling dispatcher's collision rules.
   This batch uses the same ones so three batches do not need three conventions.
+- `docs/infra-savings/2026-12-21-ast-diff-set-survey.md` (batch D, landed while this survey was written):
+  its overlap table and stage order. Section 2 and section 3 below merge it with this batch.
 - `docs/infra-savings/2026-12-21-six-layer-feasibility.md` and `2026-12-21-six-more-layers-feasibility.md`.
 
 ## 1. What the code shows (observed)
@@ -66,7 +68,16 @@ Reuse what has landed on `origin/dev`; never copy from an unmerged branch; recor
 | 5 `short_answer` | batch B `constrain`, `structured-output`, `template-select`, shipped `budget` | If a sibling covers your whole mechanism, stop and report; do not build a copy. |
 | 6 `early_exit` | shipped `ShadowSentinel`, batch B `validate`, `race` | Yours decides at the loop (between requests); the sentinel watches one stream. |
 
-## 3. Collision rules (the same as batches A and B, restated for your names)
+**Batch D** (`2026-12-21-ast-diff-set-*`: `ast_diff`, `relevance_decay`, `multi_probe`, `dead_code`,
+`substring_hoist`, `pre_inject`) landed after the table above was drafted. Added overlaps (inferred):
+`partial_eval` with `dead_code` (dead branches and redundant assignments are the same ground; state who owns
+which, and fold nothing `dead_code` already removes) and with `ast_diff`; `depth_limit` with `pre_inject` and
+`elide` (all three predict what the tool loop does next: agree one predictor, or defer); `prefix_fork` with
+`substring_hoist` (session text) and `hoist`; `branch_prune` with `relevance_decay` (a scorer you may reuse once
+it has landed, never before); `early_exit` with `multi_probe` (first-success cancel). If a sibling already
+covers your whole mechanism, stop and report to the dispatcher.
+
+## 3. Collision rules (the same as batches A, B and D, restated for your names)
 
 Layer names, one per layer, equal to the module name: `partial_eval`, `depth_limit`, `prefix_fork`,
 `branch_prune`, `short_answer`, `early_exit`.
@@ -74,7 +85,7 @@ Layer names, one per layer, equal to the module name: `partial_eval`, `depth_lim
 | Place | Rule |
 |---|---|
 | `layer_kit.LAYERS` | Add your own name in a tiny last commit rebased on `origin/dev`, one name per line (reformat the tuple to one name per line only if it is still on one line, and keep everyone else's). On a conflict keep both. Until then your code takes the mode as an argument and tests it directly. |
-| `more_layers.apply_more` | Only a layer that transforms the request body is a stage. Fixed order for ALL batches: `rewrite`, `partial_eval`, `toolsubset`, `prune`, `branch_prune`, then `hoist`, `delta`, then `budget`, then `short_answer`, then observers (`prefetch`, `prefix_fork`). `depth_limit` and `early_exit` act on the loop or the response, so they are a library plus a handler seam and never a body stage. Land the library, tests and doc first; the wiring is its own small commit or PR, rebased on `origin/dev` right before it. |
+| `more_layers.apply_more` | Only a layer that transforms the request body is a stage. Fixed order for ALL batches (batch D's `dead_code`, `ast_diff` and `substring_hoist` included): `rewrite`, `dead_code`, `partial_eval`, `ast_diff`, `toolsubset`, `prune`, `branch_prune`, `substring_hoist`, then `hoist`, `delta`, then `budget`, then `short_answer`, then observers (`prefetch`, `prefix_fork`). Reason: strip, then evaluate, then diff, then drop abandoned branches, and the cache layers see the final text. `depth_limit` and `early_exit` act on the loop or the response, so they are a library plus a handler seam and never a body stage. Land the library, tests and doc first; the wiring is its own small commit or PR, rebased on `origin/dev` right before it. |
 | `features.py` | Append one `Feature(...)` row in the same PR, `wired=False` until something calls the layer (a switch for an uncalled layer does nothing and is refused), and `proof=` says what is not measured. Owner rule 2026-12-20: every net-new token-saving feature gets an admin on/off control. |
 | `app.py` handlers, `_forward` | Not yours (board hard rule 1: the decide-path owner is `local_10d3b300`). Deliver a `git apply` patch plus a cover note under `docs/infra-savings/` the way earlier seams did. |
 | `cli/src/peek/tagline.js`, `dashboard.html` | Not edited in v1. Your layer logs `tokens_avoided` and a price basis so a reader can derive dollars; one follow-up owned by the dispatcher renders both categories, separately from routing savings. |
