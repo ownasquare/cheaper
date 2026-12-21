@@ -263,7 +263,7 @@ def test_a_fault_never_reaches_the_request(tmp_path):
     class Broken:
         salt = "x"
 
-        def note(self, *a, **k):
+        def submit(self, *a, **k):
             raise RuntimeError("disk on fire")
 
     sink = lk.MemorySink()
