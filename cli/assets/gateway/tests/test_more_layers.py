@@ -50,6 +50,7 @@ def test_every_layer_off_is_a_true_noop_with_no_analysis_and_no_counters(monkeyp
     b = turns(3, **HEAD)
     out, h, done, rows = call(b, {})
     assert out is b and h is HDRS and done(USAGE) is None
+    assert done is ml._noop, "off must return the shared no-op, not a per-request closure"
     assert ml.COUNTERS.snapshot() == {} and rows.rows == []
 
 

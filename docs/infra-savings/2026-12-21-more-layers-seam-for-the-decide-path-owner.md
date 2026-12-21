@@ -61,7 +61,41 @@ without reading it is adding two different things.
 
 ## Evidence
 
-EVIDENCE-PLACEHOLDER
+Run through `heavy-run --local` on Python 3.11 (pytest, httpx, fastapi), explicit paths, on the tree after
+`origin/dev` was merged into the branch. Selected by blast radius:
+
+- **The 34 new tests** (four files): `test_more_layers.py` and `test_more_layers_order.py` drive `apply_more`
+  directly; `test_more_layers_seam.py` drives the real `/v1/messages` route against a fake upstream (buffered and
+  streamed); `test_more_layers_meta.py` is the Meta-fallback regression, with its controls (the Anthropic call
+  carried the hint; the fallback reached a Meta host).
+- **Every test file that imports `app.py`**, computed by grep over `tests/*.py`: 15 files (`test_app`,
+  `test_app_kimi_upstream`, `test_app_meta_wiring`, `test_auth`, `test_codex_routing`, `test_forward_usage`,
+  `test_layer_applied_edits`, `test_layer_kit`, `test_layer_seam`, `test_layer_seam_meta`, `test_more_layers_meta`,
+  `test_more_layers_seam`, `test_reporting`, `test_router`, `test_router_grok_parity`), plus the sibling's
+  `test_layers.py` and `test_layer_events.py` and the layer modules' own suites (`test_cache_prefix`,
+  `test_delta_context`, `test_hoist`, `test_output_budget`, `test_prefetch`).
+- **Result:** **601 passed** across 21 files in one process, and **230 passed** in a second run of the three
+  importers that the first did not include (`test_app_kimi_upstream`, `test_reporting`, `test_router_grok_parity`)
+  plus the updated adapter test. No failures in either run. One `StarletteDeprecationWarning` from the test client,
+  also present in the sibling's runs.
+- **Mutation check, 11 of 11 caught**, each in a scratch copy with the anchor asserted to occur once and the new
+  text asserted present, the control green first: the fast path removed, the budget stage reading the original
+  body, both cache layers claiming one read, unreported usage recorded, a net loss hidden, the trim guard removed,
+  the wrong provider family claimed, the forwarded headers passed instead of the original ones, the completion
+  callback dropped, the trim edit discarded by chaining on `body`, and **`body` rebound to the edited copy** (turns
+  `test_the_meta_fallback_never_receives_the_hint` red). The first run caught 9 of 11: one anchor had the wrong
+  indentation, and one mutant (the fast path) was equivalent in effect, so the test now also asserts the off path
+  returns the shared no-op callback. The second run caught all 11.
+- **Properties pinned:** with every flag off the upstream body is byte for byte the caller's body with only `model`
+  rewritten and the trim seam's own counters are untouched; with the budget flag on the routed model, the
+  `x-router-*` headers and the routing row are identical to the off run; the per-request kill header reaches the
+  layer and is not forwarded upstream; `x-router-bypass` never reaches the layers; one `layer_events` row is written
+  from the provider's answer on the buffered and the streamed path, valued on the served model; a failing layer
+  write cannot stop the routing row or the response, and the reverse.
+
+Not covered: the rest of the gateway suite, CI (K1 to K4 still fail on `dev`), `chat_completions()` (unchanged),
+a real provider call, speed beyond the unit bounds in the layer suites, and what a real Meta provider does with a
+request body (the test proves only that Cheaper does not send the hint).
 
 ## Conflicts
 
