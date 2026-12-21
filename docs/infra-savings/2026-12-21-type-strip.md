@@ -159,6 +159,35 @@ This thread ran issue-report, groom, plan, implement, review, QA and report as o
 The independent reviewer, UAT and auditor phases are **not run**; the board row carries a Process-deviation entry. The
 `partial_eval`, `dead_code` and `ast_diff` overlaps are by documents and branch state only, not by running their code.
 
+## 8b. Verification (observed 2026-12-21 on this Mac)
+
+- **Tests.** `test_type_strip.py` (55 collected) and `test_type_strip_ceiling.py` (4), run through `heavy-run --local`. The unit file pins the
+  kept cases, the pure-deletion property with non-ASCII lines, the fail-closed check, the gates and their exact boundary,
+  both containers, prefix stability (cold and warm memo give the same bytes), the stateless counters and the latency
+  budget. The ceiling file is a known-answer test with every count worked out by hand.
+- **Mutation check, 24 of 24 caught, each by the test named for it.** Twenty-four one-line changes to `type_strip.py`
+  (type check, bool-as-int, verify skipped, class bodies as function scope, size floor, prefilter, consecutive numbers,
+  newest-message counting, quote keys, mutating the caller's list, shadow applying the rewrite, memo, same-line guards, rebound
+  builtins, keep marker, listing trailer, block keys, error results, assistant messages, fault containment, the estimate
+  divisor, the arrow form, the candidate cap, the fence language). A first run caught 19 of 20 and **missed** one: removing
+  the type-name check alone, because it is enforced twice (the AST comparison and the token match), so either guard alone is
+  enough. The mutation now removes both and is caught; the size-floor test was also too loose (it stayed green with the floor at
+  100) and was sharpened with a block between 100 and 1,000 characters and an exact boundary test.
+- **Fail-closed control on real code.** `analyze_code(gates=False)` over 2,561 Python files (the standard library,
+  `site-packages` and this repo): 2,552 had no candidate line, 8 were rewritten, 1 was left alone because it rebinds a builtin
+  type name, **0 failed the re-parse check, 0 errored**. The 19 sites stripped match the ceiling script's strict count (3 + 16 + 0),
+  and every output had the input's line count and length minus the removed characters.
+- **Blast radius.** Importers of `layer_kit`, `features` and `more_layers` in the test directory, 17 files, plus the two new
+  ones, run on this tree and on the `origin/dev` parent of the merge (`ea492b1`, archived, with `cli/package.json`), same
+  paths, same flags, `CHEAPER_FEATURES_FILE` pointing at a missing file so the developer's real store is not read. Compared by
+  test id, not count. The first run showed three failures that exist only on this tree: two tests that pinned the old tuple of
+  six (`test_layer_kit` and `test_layers_endpoint`, fixed in the registration commit) and a typo in my own registration test
+  (I asserted `type_strip` where the doc path has a hyphen). **Final run at `443b9c9`:** this tree 17 failed and 840 passed,
+  the control 17 failed and 777 passed; failing only on this tree: none; failing only on the control: none; failing on both:
+  the same 17 ids. The comparison is by test id and is what establishes "same on both sides"; the driver printed the count
+  and not the ids, so I do not name them here or say which file they are in. The 63 extra passes are 59 collected in the two
+  new files (55 + 4) and, presumably, 4 from existing tests parametrized over `LAYERS` (not checked one by one).
+
 ## 9. Reproduce
 
 ```bash
