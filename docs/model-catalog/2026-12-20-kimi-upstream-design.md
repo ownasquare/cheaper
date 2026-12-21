@@ -337,5 +337,12 @@ accepted in option C), and `decide_kimi` still has no JS twin.
 two runtimes are not comparing the same decision; the existing three parity gates are unchanged and
 were not re-run (no JS touched). The cost is recorded in `CHANGELOG.md` (Unreleased, Added).
 
-**Still open for the owner or the decide-path owner:** apply the patch; whether a 410 should be
-written to `METRICS`; a membership source for `KimiContext`.
+**Applied.** On the owner's instruction ("Apply the patch", 2026-12-20, in answer to whether the
+decide-path owner should apply it) the patch was applied to `origin/dev` 83465a4 by the Kimi
+thread, with that instruction as the authority for departing from board hard rule 1. It merged
+cleanly beside the Meta branch added after it was written. Gateway suite at 83465a4: control 1632
+passed, applied 1662 passed, identical by test name; the 7 `app.py` mutants were re-run on the
+merged tree, 7 of 7 killed.
+
+**Still open:** whether a 410 should be written to `METRICS`; a membership source for
+`KimiContext`; a real Moonshot request (everything above used a mock upstream).

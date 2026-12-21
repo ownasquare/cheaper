@@ -1110,6 +1110,31 @@ def test_log_rows_carry_non_hideable_basis_grain_and_unpriced_reason(client, aut
     assert bad["delta_usd"] is None and bad["actual_usd"] is None
 
 
+def test_a_weak_key_restatement_in_the_store_does_not_500_the_report_endpoints(
+        client, auth_headers, events_dir):
+    """A ``wk:`` id re-emitted by the same source at a higher rev used to raise
+    ``KeyError: 'source_mask'`` out of ``store.fold``, which every endpoint below reaches
+    first through ``unified_rows``. Nothing in ``app.py`` catches it, so the answer was a
+    500 on a store the CLI reads without complaint (found on the real event store).
+    ``raise_server_exceptions=False`` so it is the STATUS that is asserted, not a
+    re-raised exception."""
+    from fastapi.testclient import TestClient
+    first = ev(1, ts=NOW - DAY)
+    first["id"] = "wk:" + "d" * 24
+    second = dict(first, rev=2, out=first["out"] + 100)
+    write_segment(events_dir, [first, second])
+    write_state(events_dir, [{"kind": "observed", "from": 0, "to": NOW + DAY}])
+    lenient = TestClient(client.app, raise_server_exceptions=False)
+    params = {"session": "rpt-session", "tz": TZ}
+    urls = ("/api/v1/logs", "/api/v1/reports/periods", "/api/v1/reports/breakdown",
+            "/api/v1/reports/trend")
+    statuses = {u: lenient.get(u, params=params, headers=auth_headers).status_code
+                for u in urls}
+    assert statuses == {u: 200 for u in urls}, statuses
+    body = lenient.get("/api/v1/logs", params=params, headers=auth_headers).json()
+    assert [r["id"] for r in body["rows"]] == [first["id"]], "one call, not two log lines"
+
+
 def test_export_streams_csv_with_a_bom_a_preamble_and_a_row_digest(client, auth_headers,
                                                                    events_dir):
     write_segment(events_dir, [ev(i, ts=NOW - DAY + i * 1000) for i in range(1, 4)])
