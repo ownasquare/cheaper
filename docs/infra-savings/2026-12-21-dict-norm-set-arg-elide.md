@@ -188,9 +188,24 @@ real share and `class.write*` is the share of calls whose cache was cold (a chan
 | board row | This lane's row and a Process-deviation row. |
 | last commit | The `LAYERS` name and one `Feature(...)` row (`wired=False`), with the pinned tests relaxed (section 3). |
 
-**Results (observed).** INTERIM: the first run of the test file passed (76 tests, heavy-run `argelide`, before two
-later tests were added). The mutation check, the final run and the 18-file registration radius are queued behind other
-sessions' heavy runs; this paragraph is replaced with their figures before the PR is opened.
+**Results (observed).**
+- `test_arg_elide.py`: 77 passed (the mutation driver's baseline and restored runs, heavy-run `argelide-mut3`).
+- Mutation check: **24 of 24 mutants red**, each by the test named for it (appendix). The first corrected run was 23
+  of 24: the survivor was an equivalent mutant (a guard on a product that is already zero), which I removed and
+  replaced with a mutant that prices a cold call as a read.
+- Registration radius (18 gateway test files that import `layer_kit`, `features` or `more_layers`, with
+  `CHEAPER_FEATURES_FILE` pointed at a missing path): 18 failed, 857 passed. One failure was this PR's
+  (`test_layer_kit.py:89` listed the layers left on exactly), fixed in `54250a9`; the other 17 are in
+  `test_max_tokens_adapt.py`.
+- Control (six of those files; the dev commit `1645d30` this branch last merged, against `907fa7f`; same flags, from
+  `git archive` copies): 18 failed, 555 passed against 18 failed, 559 passed. The set comparison of the failing ids
+  printed no difference: 0 introduced, 0 fixed (the log keeps the counts, not the names). The 4 extra passes are the
+  new layer name's parametrized cases.
+- Latency: p95 5.0 ms (25 runs, a 194 KB body).
+- CI on PR #56 at `907fa7f`: Linux and Windows each fail the one JS test `no script spawns a LITERAL interpreter
+  name` (`cli/scripts/thread-watchdog.js` spawns `python3`, added in `97b2bbf`), by the same name and counts (852
+  pass, 1 fail on Linux) as completed dev runs `50774212870`, `50774535768` and, on Windows, `50774213233`. The
+  gateway pytest step does not run behind that failure, so CI does not vouch for the Python tests.
 
 Nothing under `router.py`, `decide`, `fingerprints_*`, effort code, `app.py`, `_forward`, `tagline.js` or
 `dashboard.html` is touched. The seam shape means wiring is one call after `apply_more` and one `_arg_done(u)` in
@@ -228,3 +243,37 @@ so no patch is attached.
 **Lock-step phases.** Issue, backlog, plan, implement, QA (the test run and the mutation check) ran. The reviewer
 phase was one advisor read of the transcript before the build, not a fresh reviewer context; `reviewer-qa`, UAT and
 the auditor lanes did not run. Each is N/A, not done, and is recorded in the board's Process-deviation table.
+
+## Appendix: the 24 mutants
+
+Each row replaces one line of `arg_elide.py` on a copy of the gateway directory, runs `tests/test_arg_elide.py`, and
+needs the named test to fail (all did; the unmutated copy passed 77 before and after).
+
+| # | One-line break | Test that went red |
+|---|---|---|
+| 1 | drop the required-parameter guard | `test_a_required_parameter_is_never_proposed...` |
+| 2 | drop the user-named guard | `test_a_parameter_the_user_named_is_kept` |
+| 3 | drop the used-parameter guard | `test_an_unused_optional_is_proposed_and_a_used_one_is_kept` |
+| 4 | evidence floor off by one | `test_the_evidence_floor_is_a_minimum_number_of_calls` |
+| 5 | charge the break every turn | `test_a_steady_turn_records_a_small_gain_and_no_break` |
+| 6 | price a read as fresh input | `test_estimate_known_answers_for_every_class_of_call` |
+| 7 | a shadow row writes the live columns | `test_the_live_shape_puts_a_net_loss_in_spent...` |
+| 8 | `off` mode still runs | `test_off_by_default_does_no_work...` |
+| 9 | history thinking not seen | `test_a_request_a_live_edit_must_stand_down_on...` |
+| 10 | `changed` always false | `test_changed_is_true_only_on_the_turn_the_proposed_set_moves` |
+| 11 | a non-object input keeps the tool's evidence | `test_a_call_with_a_non_object_input...` |
+| 12 | a dangling `#/properties/` ref allowed | `test_a_tool_the_layer_cannot_prove_safe...` |
+| 13 | the `tool_choice` tool not skipped | `test_the_tool_choice_tool_is_left_alone` |
+| 14 | the `top` list unbounded | `test_detail_stays_under_the_ledger_cut...` |
+| 15 | names stored in the clear | `test_detail_stays_under_the_ledger_cut_and_holds_no_names` |
+| 16 | a non-Anthropic family analysed | `test_a_family_other_than_anthropic_is_left_alone` |
+| 17 | a failed status recorded | `test_unreported_usage_records_nothing_and_is_counted` |
+| 18 | regret not counted | `test_a_late_use_restores_the_parameter...` |
+| 19 | restores not counted | `test_a_late_use_restores_the_parameter...` |
+| 20 | an unreported `cache_read` read as zero | `test_an_unreported_cache_read_is_unknown_never_zero` |
+| 21 | a blocked request recorded | `test_a_request_a_live_edit_must_stand_down_on...` |
+| 22 | duplicate tool names kept | `test_two_tools_with_one_name_are_both_left_alone` |
+| 23 | `defer_loading` ignored | `test_a_request_the_layer_must_not_touch_is_skipped_whole` |
+| 24 | a cold call priced as a read | `test_a_change_on_a_cold_cache_costs_nothing...` |
+
+The driver is a throwaway script (copy, replace one line, run, restore); it is not committed.
