@@ -100,7 +100,11 @@ def test_simple_request_is_downgraded_to_haiku(client_and_capture):
     r = _post(client, "What's 2+2?", model="claude-opus-4-6")
     assert r.status_code == 200
     assert r.headers["x-router-tier"] == "haiku"
-    assert captured["body"]["model"] == "claude-haiku-4-5"  # actually forwarded downgraded
+    # Actually forwarded downgraded, to the catalog's haiku target (claude-haiku-5-5 since
+    # 2026-12-15). The literal is pinned too, so a silent target change still goes red here.
+    import pricing
+    assert captured["body"]["model"] == pricing.representative_for("anthropic", "haiku")
+    assert captured["body"]["model"] == "claude-haiku-5-5"
     assert r.headers["x-router-original-model"] == "claude-opus-4-6"
 
 
@@ -137,6 +141,26 @@ def test_openai_chat_completions_routes(client_and_capture):
     import pricing
     assert captured["body"]["model"] == pricing.representative_for("openai", "haiku")
     assert r.headers["x-router-original-model"] == "gpt-4o"
+
+
+def test_the_openai_route_classifies_with_the_openai_fingerprint_and_the_claude_route_does_not(
+        client_and_capture):
+    client, captured = client_and_capture
+    text = "Review the memory safety of this unsafe block."   # an OpenAI-fingerprint hard term
+    r = client.post("/v1/chat/completions", headers={"authorization": "Bearer t"},
+                    json={"model": "gpt-5.6-sol", "max_tokens": 16,
+                          "messages": [{"role": "user", "content": text}]})
+    assert r.status_code == 200
+    assert r.headers["x-router-tier"] == "opus"
+    import pricing
+    assert captured["body"]["model"] == pricing.representative_for("openai", "opus")
+    # the same words on the Anthropic route keep the Claude vocabulary: no such term there
+    r2 = client.post("/v1/messages",
+                     headers={"x-api-key": "t", "anthropic-version": "2023-06-01"},
+                     json={"model": "claude-opus-5", "max_tokens": 16,
+                           "messages": [{"role": "user", "content": text}]})
+    assert r2.status_code == 200
+    assert r2.headers["x-router-tier"] == "haiku"
 
 
 def test_account_discovery_uses_the_first_reviewed_model_the_credential_can_access(monkeypatch):

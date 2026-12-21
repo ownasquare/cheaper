@@ -202,10 +202,14 @@ async function runningGateway(timeoutMs = 700) {
 //   scanLive() with live /healthz  $7,098.77 saved   43.45% off
 //
 // $470.08 of over-claim, 6.2%, on a gateway nobody had deliberately misconfigured. The
-// whole gap is the tier -> id map: peek priced the sonnet leg against `claude-sonnet-5`
-// and picked up its promotional rate, while the gateway routes to `claude-sonnet-4-5` at
-// list. That gap heals itself when the promo expires on 2026-09-01, which is the worst
-// kind of divergence — one that disappears before anyone can reproduce it.
+// whole gap was the tier -> id map: on that date peek priced the sonnet leg against
+// `claude-sonnet-5` and picked up its promotional rate, while the gateway then routed to
+// `claude-sonnet-4-5` at list. That gap healed itself when the promo expired on
+// 2026-09-01, which is the worst kind of divergence — one that disappears before anyone
+// can reproduce it. The ids above are that snapshot's, not today's: both runtimes now
+// read the tier -> id map from the same catalog `representative` (as of the 2026-12-15
+// refresh, claude-haiku-5-5 / claude-sonnet-5-5 / claude-opus-5-5), and a live gateway
+// that overrides it is exactly what scanLive() exists to ask about.
 //
 // Every knob moves the money. The figures below are a DATED SNAPSHOT, not a constant:
 // measured 2026-08-08 over 16,089 priceable rows of this machine's own chat history,

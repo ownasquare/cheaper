@@ -95,7 +95,7 @@ user's favour-sounding direction:
    costs almost nothing". That priced only Haiku's tokens. The orchestrator is the
    session model and pays top-tier OUTPUT to author each Agent-tool prompt (the
    request is re-emitted verbatim) and top-tier INPUT to read the result back — so
-   the pass costs 22x what was claimed, and 1.76x simply answering the request.
+   the pass costs 169x what was claimed, and 1.69x simply answering the request.
    `SKILL.md` now shows the full arithmetic and replaces the mandate with a
    break-even rule: delegate when the subagent's private churn dwarfs what crosses
    the boundary, which is fan-out research, not routing.
