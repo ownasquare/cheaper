@@ -49,7 +49,7 @@ MUTANTS = [
 MUTANTS += [
     ("shadow_applies", 'if new_msgs is not None and mode == "on":', 'if new_msgs is not None and mode != "off":',
      "test_shadow_plans_the_edit"),
-    ("quote_dedupe_off", "            seen[tid] = 1\n", "            pass\n",
+    ("quote_dedupe_off", "                seen[tid] = 1\n", "                pass\n",
      "test_a_tool_use_is_counted_once_per_session"),
     ("reminder_not_stripped", 'r"<system-reminder>.*?</system-reminder>", re.S)', 'r"(?!x)x", re.S)',
      "test_an_injected_system_reminder"),

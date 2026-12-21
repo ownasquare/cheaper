@@ -739,9 +739,10 @@ def quote_scan(msgs: list, hits: list, session: str = "") -> dict:
             tid = b.get("id") if isinstance(b, dict) and b.get("type") == "tool_use" else None
             if not isinstance(tid, str) or tid in seen:
                 continue
-            seen[tid] = 1
-            while len(seen) > _SEEN_IDS:
-                seen.popitem(last=False)
+            with _SEEN_LOCK:
+                seen[tid] = 1
+                while len(seen) > _SEEN_IDS:
+                    seen.popitem(last=False)
             cand = [r for i, r in hits if i < m]
             if not cand:
                 continue
