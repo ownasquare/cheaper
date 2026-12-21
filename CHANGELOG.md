@@ -33,6 +33,17 @@ is `cheaper@0.4.2`.
   The prices and benchmark figures are not read from Moonshot's own tables, and two of the
   brief's routing rules disagree with Moonshot's pages (a K3 context threshold and batch
   pricing). Details in `docs/model-catalog/2026-12-20-kimi-routing.md`.
+  **Serving Kimi (owner chose option C, 2026-12-20): written, not yet applied.** Kimi is a separate
+  Moonshot route (`OPENAI_COMPAT_FAMILY=moonshot`, or an `api.moonshot.ai` / `api.moonshot.cn`
+  upstream), not a tiered route-target family, so the price catalog and its route-target rules are
+  unchanged and `kimi-k3.1-pro` is never labelled a cheap-tier model. A K2-series id gets a clean
+  HTTP 410 before any request is sent. The `app.py` change is a patch awaiting the router's owner
+  (`docs/model-catalog/2026-12-20-kimi-upstream-app.patch`), so until it is applied no request
+  reaches Moonshot. **What this costs:** `peek` will report $0 saved on Kimi rows while the gateway
+  really moves `kimi-k3` to `kimi-k3.1-pro`, because the savings estimator has no route targets for
+  Moonshot; and the Kimi decision logic has no JavaScript twin, so the JS/Python policy-parity gate
+  cannot check it (its only guard is its own Python tests). Not verified against the real Moonshot
+  API. Design and measurements: `docs/model-catalog/2026-12-20-kimi-upstream-design.md`.
 - **Gemini 4 models priced; Gemini routing layer added but not wired.** Carbon, Neon, Helium
   and Hydrogen are now in the price catalog, so `peek` and the reports price usage of them
   (they used to be unpriceable) and the savings estimator now counts them. A separate decision
