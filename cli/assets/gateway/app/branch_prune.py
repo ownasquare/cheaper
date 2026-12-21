@@ -50,7 +50,7 @@ import layer_kit as lk
 import layers
 
 LAYER = "branch_prune"
-LITERAL_HEADER = "x-cheaper-literal"      # proposed marker (survey 3); not on dev yet, so read here
+LITERAL_HEADER = "x-cheaper-literal"      # the full-fidelity marker importance_prune and array_trunc read too
 READ_ONLY_TOOLS = frozenset({"Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch"})
 EST_CHARS_PER_TOKEN = 4.0
 LONG_LIFETIME_S = 3600.0
@@ -622,7 +622,7 @@ def _gate(body: Any, session: str, headers: Any, family: str, cfg: Config) -> st
         return "shape"
     if not session:
         return "no_session"
-    if str(lk.header(headers, LITERAL_HEADER) or "").strip().lower() in ("1", "true", "yes", "on"):
+    if str(lk.header(headers, LITERAL_HEADER) or "").strip().lower() in ("1", "true", "yes", "on", "all"):
         return "literal"
     if "context_management" in body:
         return "context_management"

@@ -350,9 +350,10 @@ def test_a_request_that_already_carries_context_management_is_left_alone():
     assert out is b and oc.reason == "context_management"
 
 
-def test_the_literal_marker_header_keeps_everything():
+@pytest.mark.parametrize("value", ["1", "true", "all"])
+def test_the_literal_marker_header_keeps_everything(value):
     out, oc = bp.prune_branches(body(convo()), mode="on", session="s", now=T0, memo=bp.Memo(),
-                                headers={"X-Cheaper-Literal": "1"})
+                                headers={"X-Cheaper-Literal": value})
     assert oc.reason == "literal"
 
 
