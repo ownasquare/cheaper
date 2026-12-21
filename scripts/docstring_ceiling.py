@@ -39,12 +39,14 @@ CONFIGS = {
 
 
 def measure(files, rules):
-    n_docs = src = doc = removed = 0
+    n_docs = src = doc = removed = over = over_chars = 0
     outcome, chars, by_rule, sole = Counter(), Counter(), Counter(), Counter()
     for p in files:
         text = p.read_text(encoding="utf-8", errors="replace")
         r = dc.compress_text(text, frozenset(), p.stem + "_not_in_any_window", rules)
         src += len(text)
+        if r.skip == "size" and len(text) > dc.MAX_BLOCK_CHARS:
+            over, over_chars = over + 1, over_chars + len(text)
         for o, _q, c in r.outcomes:
             n_docs += 1
             doc += c
@@ -59,6 +61,7 @@ def measure(files, rules):
                     sole[names[0]] += c
         removed += r.chars_removed
     return {"docstrings": n_docs, "source_chars": src, "docstring_chars": doc, "removed_chars": removed,
+            "files_over_size_cap": over, "chars_over_size_cap": over_chars,
             "removed_share_of_source": round(removed / src, 4) if src else 0.0,
             "outcome_count": dict(outcome), "outcome_chars": dict(chars),
             "protected_chars_by_rule_any": dict(by_rule), "protected_chars_by_rule_sole": dict(sole)}
@@ -68,7 +71,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", default=str(HERE.parent))
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--no-size-cap", action="store_true",
+                    help="lift MAX_BLOCK_CHARS, to see the share the cap gives up")
     a = ap.parse_args()
+    if a.no_size_cap:
+        dc.MAX_BLOCK_CHARS = 10 ** 9
     root, out = Path(a.root), {}
     for g, pat in GROUPS.items():
         files = sorted(root.glob(pat))
@@ -86,6 +93,8 @@ def main() -> int:
                   f"doc={m['docstring_chars']:7d} removed={m['removed_chars']:6d} "
                   f"({m['removed_share_of_source']:.1%} of source)")
         m = d["shipped (all rules)"]
+        print(f"  files over the {dc.MAX_BLOCK_CHARS}-char size cap (left whole): {m['files_over_size_cap']} "
+              f"({m['chars_over_size_cap']} chars)")
         print("  outcomes (shipped), chars:", {k: v for k, v in sorted(m["outcome_chars"].items(), key=lambda kv: -kv[1])})
         print("  protected chars by rule, any:", m["protected_chars_by_rule_any"])
         print("  protected chars by rule, sole:", m["protected_chars_by_rule_sole"])
