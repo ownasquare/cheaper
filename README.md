@@ -414,6 +414,16 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `ROUTER_MODE` | `heuristic` | `triage` classifies via a live cheap-model pass. |
 | `CHEAPER_PRICE_HAIKU` / `_SONNET` / `_OPUS` | `1` / `2` / `5` | Relative weights for the **legacy tier-weight estimate only** (`est_savings_units` / `est_savings_pct`) — not the real per-model dollars, which come from the active catalog per row. |
 | `CHEAPER_DB` | `~/.cheaper/metrics.db` | Gateway decision log (SQLite). |
+| `CHEAPER_HOST` | `127.0.0.1` | Interface the gateway binds to. Loopback by default: the gateway serves a per-call record of your AI usage, and on `0.0.0.0` every device on your network could read it. Set it only to expose the gateway on purpose, and pair it with `CHEAPER_ALLOWED_HOSTS`. |
+| `CHEAPER_ALLOWED_HOSTS` | `localhost,127.0.0.1,testserver` | Comma-separated `Host` header values the gateway accepts (a DNS-rebinding defence). `*` switches the check off, which only makes sense together with `CHEAPER_HOST`. IPv6 literals such as `::1` are not supported: use `localhost` or `127.0.0.1`. |
+| `CHEAPER_TOKEN_FILE` | `~/.cheaper/dash.token` | Where the dashboard and API token is read from. A rotated token takes effect without a restart. |
+| `CHEAPER_CATALOG_DISABLE_REFRESH` | unset | `1` or `true` stops the gateway's background catalog refresh (the same effect as `CHEAPER_CATALOG_REFRESH_INTERVAL=0`). |
+| `CHEAPER_CATALOG_DISABLE_RUNTIME` | unset | `1` or `true` ignores any runtime catalog and prices from the catalog bundled with the gateway only. |
+| `ROUTER_GROK_EFFORT_ROUTING` | `false` | `1`, `true` or `yes` lets the gateway set a reasoning effort on xAI requests whose caller wrote none. Off by default; it never overwrites an effort the caller wrote. |
+| `ROUTER_META_UPSTREAMS` | none | JSON object of Meta (Llama / Muse) providers, keyed by provider id. The Meta route is **off** unless this names at least one usable provider. See `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`. |
+| `ROUTER_META_FALLBACK` | `false` | `1`, `true` or `yes` lets a vendor's quota-exhausted answer (HTTP 402, or a 429 with no `retry-after` or one at or above `ROUTER_META_FALLBACK_MIN_RETRY_AFTER_S`) be re-sent to the Meta equivalent. Opt-in, logged, and visible as `x-router-meta-fallback`. Inert unless a Meta upstream is usable. |
+| `ROUTER_META_UNHEALTHY_TTL_S` | `300` | Seconds a Meta provider stays marked unhealthy after a failure before it is tried again. |
+| `ROUTER_META_FALLBACK_MIN_RETRY_AFTER_S` | `30` | A 429 whose `retry-after` is shorter than this is read as a rate-limit blip, not as exhaustion. |
 </details>
 
 <details>
@@ -424,6 +434,13 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `CHEAPER_PEEK_HOME` | Override `~` for the scan (point at an alternate profile or a fixture). |
 | `CLAUDE_CONFIG_DIR` | Non-default Claude Code config root. |
 | `CODEX_HOME` | Non-default Codex root. |
+| `CHEAPER_EVENTS_DIR` | Where the event log and `state.json` live. Default `~/.cheaper/events`. |
+| `CHEAPER_LEDGER_FILE` | The lifetime-savings ledger. Default `~/.cheaper/lifetime.json`. |
+| `CHEAPER_LEGACY_FILE` | The legacy per-chat file. Default `legacy_chats.json` next to the events directory. |
+| `CHEAPER_DASHBOARD_URL` | Dashboard URL the savings line's "See logs" link uses instead of the local gateway's. Taken as given: it is not checked against a running gateway. |
+| `CHEAPER_QUIET` | Any non-empty value silences the end-of-chat hook's stderr notices. |
+| `CHEAPER_FROM_HOOK` | Set to `1` by the Stop hook; do not set it yourself. It suppresses a repeated stderr warning and makes `cheaper compact` refuse to run, so a destructive operation never runs on the hot path. |
+| `GROK_HOME` | Non-default Grok CLI root; sessions are read from `$GROK_HOME/sessions` (default `~/.grok/sessions`). |
 </details>
 
 ---
