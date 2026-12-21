@@ -148,8 +148,7 @@ python3 .claude/hooks/session_budget.py orphans
 
 ## Not verified
 
-- That the `send_message` tool restarts a dead session the way the app's own `sendMessage` path does: inferred
-  from the app log, not yet exercised. The first watchdog resume of a failed thread is the test; read its log.
+- Observed 2026-12-21 01:14 to 01:16 PT: the first scheduled run on the new prompt resumed 10 failed threads and deferred the rest (`RUN_CAP`, 24 transcripts read, 5.5 GB reserved). The app restarted them: its log shows `Resuming session` and `Starting local session` for each, and `sendMessage on uninitialized session ...; cold-starting via startSession` for one; `local_2e0c0f2b` went from `failed` to `working`. Not yet checked: how many of them are still running an hour later.
 - The Documents-folder stall mechanism above.
 - Whether rate limiting contributed: 10 of the 82 timeouts ended on a `rate_limit_event`. The plan was at 49% of
   its weekly limit.
