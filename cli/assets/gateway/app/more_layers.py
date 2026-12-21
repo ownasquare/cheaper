@@ -206,8 +206,8 @@ class _Sink:
 
 
 def _code_modes(req_headers: Any, env: Optional[Mapping[str, str]]) -> dict:
-    """{name: mode} for the catalog's code layers that are not off. One environment read serves all of them."""
-    names = layer_catalog.CODE_NAMES
+    """{name: mode} for the catalog's layers that are not off. One environment read serves all of them."""
+    names = layer_catalog.NAMES          # every catalog kind: code rewrites, planners and advisory scorers
     if not names:
         return {}
     eff = env if env is not None else lk._default_env()
