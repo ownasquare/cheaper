@@ -97,7 +97,10 @@ removable, 0 with every interior line blank. 394 have one interior blank line, a
 rule keeps. The repo's literals carry no redundant whitespace to collapse.
 
 **Reproduce.** `python3 scripts/multiline_collapse_measure.py <rev> <repo>`; it needs the `regex` module, reads git blobs,
-writes nothing and runs its self-test first.
+writes nothing and runs its self-test first. The numbers above are its output at `07d14d4`; a second run of the
+committed script reproduced the corpus size, the per-kind table and the totals exactly. **Mutation check:** I broke
+five lines the self-test reads (the wrap lookbehind, the escaped-newline guard, `blank_collapse`, docstring detection
+and the desync report) and the self-test failed for all five, with the unmutated script passing.
 
 ## 3. Premise checks (survey section 4 and the survey's "inferred" items)
 
