@@ -558,3 +558,22 @@ def test_paths_match_across_prose_punctuation_and_absolute_prefixes():
     msgs = convo(opts={2: {"path": "/repo/src/Foo.cs"}})
     msgs[-1] = user("also check src/Foo.cs.")
     assert "toolu_0002" in ids(cold(msgs)[1])
+
+
+def test_the_kill_switches_reach_the_layer():
+    b = body(convo())
+    on = {"CHEAPER_LAYER_BRANCH_PRUNE": "on"}
+    out, oc = bp.pre_forward(b, env=on, session="s", now=T0, memo=bp.Memo())
+    assert oc is not None and oc.mode == "on"                           # the env selects the mode
+    out, oc = bp.pre_forward(b, env={"CHEAPER_LAYER_BRANCH_PRUNE": "shadow"}, session="s", now=T0,
+                             memo=bp.Memo())
+    assert oc.mode == "shadow"
+    for env, headers in (
+        ({}, None),                                                     # off by default
+        ({"CHEAPER_LAYER_BRANCH_PRUNE": "onn"}, None),                  # a typo is off, never on
+        ({**on, "CHEAPER_LAYERS_DISABLE": "1"}, None),                  # the kill-all switch
+        (on, {"x-cheaper-layers-off": "branch_prune"}),                 # per request, by name
+        (on, {"x-cheaper-layers-off": "all"}),
+    ):
+        out, oc = bp.pre_forward(b, env=env, headers=headers, session="s", now=T0, memo=bp.Memo())
+        assert out is b and oc is None

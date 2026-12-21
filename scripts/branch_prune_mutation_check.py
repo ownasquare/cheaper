@@ -68,8 +68,8 @@ PROT = "test_a_protected_round_survives_and_its_neighbours_go"
 MUTANTS = [
     ("thinking: run before a block", "if r.reason is None and r.start <= last_think:",
      "if r.reason is None and False:", THINK),
-    ("thinking: replay re-checked", "and d.start > last_think and ", "and ",
-     "test_a_replayed_decision_is_dropped_when_a_thinking_block_later_follows_it"),
+    ("thinking: pinned decision recomputed", "pinned = any(d.start <= _last_thinking(msgs) for d in good)",
+     "pinned = False", "test_a_pinned_decision_survives_a_cold_call"),
     ("recent tail", "elif r.reason is None and r.end > tail:", "elif r.reason is None and False:",
      "test_the_last_messages_are_never_dropped"),
     ("reference: any anchor keeps", "        if seen & live:", "        if False:",
@@ -154,6 +154,32 @@ MUTANTS += [
      "test_a_long_unbroken_token_is_scanned_in_linear_time"),
     ("oversized result kept", "if any(t is not None and len(t) > cfg.max_result_chars for t in texts):",
      "if False:", "test_one_oversized_result_keeps_its_round"),
+]
+
+MUTANTS += [
+    ("thinking request gets a decision", "can_plan = not lk.has_thinking(body)", "can_plan = True",
+     "test_a_thinking_request_gets_no_new_decision"),
+    ("replay reaches the tail", "d.start + d.length <= tail_limit", "d.start + d.length <= len(messages)",
+     "test_a_replay_never_reaches_into_the_protected_tail"),
+    ("memo keyed by session only", '    return session + "|" + _digest(body["messages"], 0, 1)', "    return session",
+     "test_a_side_call_in_the_same_session_does_not_erase_the_memo"),
+    ("stand-down keeps the old clock", "                st.last_seen = now", "                pass",
+     "test_a_request_that_stood_down_still_refreshes_the_clock"),
+    ("top-level 1h missed", '(isinstance(top, dict) and top.get("ttl") == "1h")', "False",
+     "test_a_top_level_one_hour_breakpoint_is_a_one_hour_entry"),
+    ("commit before apply", "    out_msgs = _apply(msgs, final)", "    st.decisions = final; out_msgs = _apply(msgs, final)",
+     "test_a_failure_after_the_plan_leaves_no_decision_behind"),
+    ("path punctuation kept", 'p = p.strip(".,;:+-~@")', "p = p",
+     "test_paths_match_across_prose_punctuation_and_absolute_prefixes"),
+    ("no relative suffix anchor", 'out.add("/".join(parts[-2:]))', "pass",
+     "test_paths_match_across_prose_punctuation_and_absolute_prefixes"),
+    ("stale figures after an abort", "oc.avoided_tokens = oc.spent_tokens = oc.rounds = oc.replayed = 0", "pass",
+     "test_a_failure_after_the_plan_leaves_no_decision_behind"),
+]
+
+MUTANTS += [
+    ("mode ignores the switches", "    mode = lk.layer_mode(LAYER, headers, env)", '    mode = "on"',
+     "test_the_kill_switches_reach_the_layer"),
 ]
 
 
