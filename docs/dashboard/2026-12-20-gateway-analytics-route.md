@@ -126,7 +126,8 @@ While this was written, another session was editing `wt/analytics-v1` (uncommitt
 `analytics.py`, edits to `app.py`, `metrics.py`, `reporting.py`, `test_auth.py`). Its docstring shows a
 different design: rows from `reporting.unified_rows`, one basis per response chosen by `?basis=`, and
 extra top-level `basis` and `gaps` keys. That is not this contract and its totals follow the unified
-store, not the Money card. Two designs for one route need an owner's choice before either merges.
+store, not the Money card. **Decided (owner, in chat, 2026-12-20): keep this build** (`wt/gateway-analytics-route`,
+exact contract, Money-card population). The sibling session was not told by this thread; its worktree was not touched.
 
 ## Verification
 
