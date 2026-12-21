@@ -207,6 +207,20 @@ def _anchors(text: str) -> set:
     return out
 
 
+def _strings(obj: Any, depth: int = 0) -> list:
+    """The string VALUES of a tool_use input. Never the keys: `file_path` is in every Read, so a key
+    counted as an anchor would make every later call "refer to" every earlier one."""
+    if depth > 6:
+        return []
+    if isinstance(obj, str):
+        return [obj]
+    if isinstance(obj, dict):
+        return [s for v in obj.values() for s in _strings(v, depth + 1)]
+    if isinstance(obj, list):
+        return [s for v in obj for s in _strings(v, depth + 1)]
+    return []
+
+
 def _authored_text(msg: Any) -> str:
     """What the model or the user wrote: text blocks and tool_use inputs, never a tool_result."""
     if not isinstance(msg, dict):
@@ -220,7 +234,7 @@ def _authored_text(msg: Any) -> str:
         if t == "text" and isinstance(b.get("text"), str):
             parts.append(b["text"])
         elif t == "tool_use":
-            parts.append(json.dumps(b.get("input"), sort_keys=True, default=str))
+            parts.extend(_strings(b.get("input")))
     return "\n".join(parts)
 
 
@@ -283,7 +297,9 @@ def _structure_reason(a: dict, uses: list, u: Any, cfg: Config) -> Optional[str]
         text_chars += len(s)
         open_item = open_item or bool(_OPEN_ITEM.search(s))
     if text_chars > cfg.max_assistant_text_chars:
-        return "open_item" if (open_item and cfg.max_assistant_text_chars > 0) else "narration"
+        return "narration"
+    if open_item:
+        return "open_item"
     if any(t is None for t in texts):
         return "binary"
     if _has_cache_control(a.get("content")) or _has_cache_control(u.get("content")):
@@ -538,7 +554,7 @@ def _regret(messages: list, decisions: list) -> int:
         later = set()
         for i in range(d.start + d.length, len(messages)):
             for b in _tool_uses(messages[i]):
-                later |= {hash(a) for a in _anchors(json.dumps(b.get("input"), sort_keys=True, default=str))}
+                later |= {hash(a) for a in _anchors("\n".join(_strings(b.get("input"))))}
         n += 1 if d.inputs & later else 0
     return n
 
