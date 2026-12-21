@@ -13,7 +13,7 @@ API contract and the decisions behind it.
 | --- | --- | --- |
 | Account tab | `<a data-tab="account" id="accountTab" hidden>` + `#tab-account` pane | Email, plan, renewal date, Sign in / Upgrade to Saver / Manage plan / Refresh subscription / Sign out; the savings-vs-fee card |
 | Tier badge + Upgrade pill | top nav, `#tierBadge`, `#upgradeBtn` | Badge shows the plan (amber when paid, a check mark for 10 s after an upgrade); Upgrade only for a signed-in free user |
-| Pitch line | `#pitchLine` above the basis line | Free + signed in + a measured saving: "Adaptive routing could have saved you $X a month (estimate)." plus "A $19 Saver plan would have paid for itself." **only when X >= 19** |
+| Pitch line | `#pitchLine` above the basis line | Free + signed in + a measured saving: "Adaptive routing could have saved you $X a month (estimate)." plus "A $19 Saver plan would have paid for itself." **only when the desktop's comparison says the saving covers the plan fee** (the page quotes the price only if the bridge supplies it; there is no default price in the page, because the billing contract belongs to `cheaper-web`) |
 | Fee card | `#feeCard` | Estimated monthly savings, plan fee, net. An absent figure is an explanation, never `$0.00`; a free plan's net is a dash |
 
 Everything is driven by `window.cheaper.account() / subscription() / upgrade() / onChanged()`,

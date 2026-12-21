@@ -4543,8 +4543,12 @@
     }
     var p = cmp.pitch;
     if (!p || (a && a.tier && a.tier !== 'free')) return '';
+    // The plan PRICE is quoted only when the bridge supplied it. There is deliberately no default here: a
+    // fallback number in this page would be a billing figure defined outside the web repo that owns the
+    // contract (alignment board hard rule 3), and the sentence is simply left out without one.
+    var fee = (typeof p.saverFee === 'number' && isFinite(p.saverFee) && p.saverFee > 0) ? p.saverFee : null;
     return 'Adaptive routing could have saved you ' + money(p.monthly) + ' a month (estimate).'
-      + (p.paysForItself ? ' A $' + num(p.saverFee, 19) + ' Saver plan would have paid for itself.' : '');
+      + (p.paysForItself && fee !== null ? ' A ' + money(fee).replace(/\.00$/, '') + ' Saver plan would have paid for itself.' : '');
   }
 
   function renderAccountUi(a, cmp){

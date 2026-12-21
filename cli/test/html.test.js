@@ -5363,6 +5363,23 @@ test('dashboard.html analytics: waterfall — savings come from the COSTS; a dis
   assert.strictEqual(ok.note, '');
 });
 
+test('dashboard.html account: the pitch never invents a plan price (no default fee in the page)', () => {
+  const P = acctPure();
+  // supplied by the bridge: quoted
+  const withFee = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 25, paysForItself: true } }, false);
+  assert.match(withFee, /A \$25 Saver plan would have paid for itself\./);
+  assert.match(P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 12.5, paysForItself: true } }, false), /A \$12\.50 Saver plan/);
+  // not supplied, or not a usable number: the sentence is left out, and NO price appears
+  for (const bad of [undefined, null, 0, -1, NaN, '19', Infinity]) {
+    const t = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: bad, paysForItself: true } }, false);
+    assert.match(t, /could have saved you \$40\.00 a month/);
+    assert.ok(!/Saver plan|paid for itself|\$19/.test(t), 'no invented price for saverFee=' + String(bad) + ': ' + t);
+  }
+  assert.ok(!/\b(19|49|129)\b/.test(fnSource(ACCT_JS(), 'accountPitchText').replace(/\/\/[^\n]*/g, '')), 'no plan-price literal in the pitch code');
+  // the card sentence goes through the same function
+  assert.ok(!/Saver plan/.test(P.feeCardHtml({ paid: false, monthly: 40, fee: 0, net: null, pitch: { monthly: 40, paysForItself: true } })));
+});
+
 test('dashboard.html analytics: waterfall — families grouped, ordered by dollars saved, one shared scale', () => {
   const A = anLift();
   const v = A.anWaterfallView(A.anNormalize({ waterfall: [
