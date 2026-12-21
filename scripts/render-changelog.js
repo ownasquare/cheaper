@@ -18,6 +18,11 @@
  *   1  --check only: the page is STALE, regenerate it
  *   2  an input could not be read or parsed, or a consistency gate failed
  *
+ * The one heading that is not a release is "## Unreleased". It is skipped BY NAME: exactly
+ * that text, once, and only ahead of the first release. Its notes are not published (they
+ * are not shipped yet), so the page lists published releases only. Every other heading that
+ * is not "## <semver> — <YYYY-MM-DD>" is still exit 2.
+ *
  * Only the region between the two GENERATED markers in changelog.html is touched. Every
  * byte outside them — head, nav, the page's own <style> block, the closing footnote,
  * the footer with its social SVGs, theme.js — is preserved exactly, because that chrome
@@ -121,6 +126,14 @@ function wrapHtml(s, width) {
    having existed. */
 const HEADING = /^## (\d+\.\d+\.\d+) — (\d{4}-\d{2}-\d{2})$/;
 
+/* The single named exception. CHANGELOG.md has carried "## Unreleased" since db7be20
+   (2026-12-15), and every release-heading check failed on it from then on, which made
+   `--check` useless as a gate. Unreleased notes are not a release and must not reach the
+   public page, so the section is skipped, but only by its exact name: one occurrence, ahead
+   of the first release. A second one, or one placed after a release, is a malformed file
+   and stays exit 2, so this cannot become a way to hide a release by renaming its heading. */
+const UNRELEASED_HEADING = /^## Unreleased$/;
+
 function cmpSemver(a, b) {
   const pa = a.split(".").map(Number);
   const pb = b.split(".").map(Number);
@@ -147,13 +160,31 @@ function parseChangelog(text, source) {
   if (!intro) throw new InputError(`${source}: no intro paragraph between the title and the first release`);
 
   const entries = [];
+  let sawUnreleased = false;
   for (; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line.startsWith("## ")) continue;
+    if (UNRELEASED_HEADING.test(line)) {
+      if (sawUnreleased) {
+        throw new InputError(`${source}:${i + 1}: a second "## Unreleased" heading; keep one section`);
+      }
+      if (entries.length) {
+        throw new InputError(
+          `${source}:${i + 1}: "## Unreleased" must come before the first release entry`
+        );
+      }
+      sawUnreleased = true;
+      /* Skip the section's body up to the next "## " heading; the outer loop's own
+         increment then lands on that heading, the same way the release body loop does. */
+      for (i += 1; i < lines.length && !lines[i].startsWith("## "); i += 1);
+      i -= 1;
+      continue;
+    }
     const m = HEADING.exec(line);
     if (!m) {
       throw new InputError(
-        `${source}:${i + 1}: release heading does not match "## <semver> — <YYYY-MM-DD>": ${line}`
+        `${source}:${i + 1}: release heading does not match "## <semver> — <YYYY-MM-DD>" ` +
+          `(the only other heading allowed is one "## Unreleased" before the first release): ${line}`
       );
     }
     const entry = { version: m[1], date: m[2], summaryLines: [], bullets: [] };
