@@ -214,11 +214,15 @@ the holdout; the decision rule of section 6; and the guardrail's upper bound.
 `docs/infra-savings/2026-12-21-setnorm-set-presence-adapt.patch`, checked with `git apply --check` on `origin/dev`.
 It imports the module, builds one `CountSink(more_layers.COUNTERS)`, calls `pre_forward` in `chat_completions` after
 `body["model"] = decision.model` and the Grok block and before `new_raw = json.dumps(body)`, and calls `post_usage` from
-`_record`. With the allow list empty and the mode off (the default) it changes no request and no counter.
+`_record`. With the allow list empty and the mode off (the default) it changes no request and no counter. The holdout
+unit key is the `x-session-id` header (empty means no draw, so no write); no salt is passed, the owner sets one; `rates`
+and `allowed` are the module's empty defaults, so until a class table and an allow-list entry exist the shadow census can
+only count stand-down reasons (`presence_adapt.skip:not_allowed` and the like, under `counters.more` in `/api/v1/layers`).
 
-**Cover note for the decide-path owner.** Apply it only after (1) the owner decides the sign question, (2) an allow-list
-entry exists for a served model that a live probe showed accepts a non-default value, and (3) the three wiring tests
-that pin "only `model` differs" still pass with the layer in `shadow`. It does not touch `decide`, `router.py` or any
+**Cover note for the decide-path owner.** Apply it only after (1) the owner decides the sign question and (2) an
+allow-list entry exists for a served model that a live probe showed accepts a non-default value. Condition (3), that the
+three wiring tests which pin "only `model` differs" still pass, is checked in section 10 on scratch copies with the
+layer off and in `shadow`. It does not touch `decide`, `router.py` or any
 fingerprint file, and it adds no response header: the freq doc's rule 3 asks for one when a field the caller never sent
 is written, and this layer never writes today.
 
