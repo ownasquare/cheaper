@@ -95,16 +95,19 @@ test('only a session TITLED as a watchdog run can be archived: a long-idle ordin
   }
 });
 
-test('the archive action is never logged, and the prompt tells the watcher to archive only those rows', () => {
+test('the archive of a finished watchdog run is never logged, and the prompt tells the watcher to archive only rows the script marked', () => {
   const rows = [{ action: 'archive', repo: 'cheaper-app', sessionId: 'local_a', title: 'T', code: 'WATCHER_DONE', reason: 'x' }];
   assert.deepEqual(W.formatLogLines(rows, 'resume', NOW), []);
   for (const mode of ['report', 'resume']) {
     const p = W.buildPrompt({ ...W.loadRegistry(), mode }, 'cheaper-web');
     assert.match(p, /archive_session/);
-    assert.match(p, /Archive only a session whose action is "archive"/);
+    assert.match(p, /Archive only a session whose action is "archive": the script proved it/);
     assert.match(p, /mcp__ccd_session_mgmt__archive_session`/);
-    assert.match(p, /7\. For each session whose action is "archive" \(a FINISHED watchdog run, never anything else\), call\s+archive_session with its sessionId and the reason "finished watchdog run"/);
   }
+  const resume = W.buildPrompt({ ...W.loadRegistry(), mode: 'resume' }, 'cheaper-web');
+  assert.match(resume, /5\. ARCHIVE FIRST, before any message[^\n]*call archive_session with/);
+  assert.match(resume, /Code WATCHER_DONE is a finished watchdog run/);
+  assert.match(W.buildPrompt({ ...W.loadRegistry(), mode: 'report' }, 'cheaper-web'), /5\. Archive only the rows with code WATCHER_DONE/);
 });
 
 test('registry never and done skip with the recorded reason, even when the thread is working', () => {
@@ -185,7 +188,7 @@ test('resume cap per day, merged-PR cap, and spacing', () => {
 });
 
 test('signalsFromTail: empty is quiet, a trailing question and a limit are read', () => {
-  assert.deepEqual(W.signalsFromTail(''), { limit: false, resetsAt: null, awaitingOwner: false, settled: false });
+  assert.deepEqual(W.signalsFromTail(''), { limit: false, resetsAt: null, awaitingOwner: false, settled: false, blocked: false, landed: null, ready: null });
   assert.equal(W.signalsFromTail('All pushed.').awaitingOwner, false);
   assert.equal(W.signalsFromTail('Want me to continue?').awaitingOwner, true);
   assert.equal(W.signalsFromTail('Usage limit reached').limit, true);
@@ -613,3 +616,528 @@ test('the shipped registry states the pacing defaults the doc quotes', () => {
   const cfg = W.loadRegistry();
   for (const k of ['maxResumesPerRun', 'maxInspectPerRun', 'maxResumesUnmeasured', 'ownerHeadroomSlots']) assert.equal(cfg.defaults[k], W.DEFAULTS[k], k);
 });
+
+// ---- Land and archive (2026-12-21): git evidence on real temporary repositories ----
+
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+  GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+function git(cwd, ...args) {
+  const r = spawnSync('git', ['-C', cwd, '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { encoding: 'utf8', env: GIT_ENV });
+  assert.equal(r.status, 0, `git ${args.join(' ')} in ${cwd}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+/** A bare origin on `dev`, the shared checkout <tmp>/ownasquare.com/cheaper-app, and linked worktrees under its .claude/worktrees. */
+function repoFixture() {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wd-git-')));
+  const origin = path.join(base, 'origin.git');
+  const main = path.join(base, 'ownasquare.com', 'cheaper-app');
+  fs.mkdirSync(main, { recursive: true });
+  git(base, 'init', '--bare', origin);
+  git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/dev');
+  git(main, 'init');
+  git(main, 'symbolic-ref', 'HEAD', 'refs/heads/dev');
+  git(main, 'remote', 'add', 'origin', origin);
+  fs.writeFileSync(path.join(main, '.git', 'info', 'exclude'), '.claude/\n');
+  fs.writeFileSync(path.join(main, 'a.txt'), 'one\n');
+  git(main, 'add', 'a.txt');
+  git(main, 'commit', '-m', 'base');
+  git(main, 'push', 'origin', 'dev');
+  return {
+    base, origin, main,
+    wt(name) { const p = path.join(main, '.claude', 'worktrees', name); git(main, 'worktree', 'add', '-b', `claude/${name}`, p, 'origin/dev'); return p; },
+    commit(cwd, file, text) { fs.writeFileSync(path.join(cwd, file), text); git(cwd, 'add', file); git(cwd, 'commit', '-m', `edit ${file}`); return git(cwd, 'rev-parse', 'HEAD'); },
+    push(cwd) { git(cwd, 'push', 'origin', 'HEAD:dev'); },
+    devTip() { return git(main, 'rev-parse', 'origin/dev'); },
+    clean() { fs.rmSync(base, { recursive: true, force: true }); },
+  };
+}
+const fixtures = [];
+function fxNew() { const f = repoFixture(); fixtures.push(f); return f; }
+test.after(() => fixtures.forEach((f) => f.clean()));
+const stoppedIn = (cwd, over = {}) => sess({ cwd, ...over }); // idle 120 minutes, state idle
+const evidenceOf = (sessions, extra = {}) => W.collectEvidence({ sessions, registry: REG, now: NOW, ...extra });
+
+test('archive evidence: a clean worktree whose own commits are all in origin/dev is archived, and the line says why', () => {
+  const fx = fxNew();
+  const w = fx.wt('landed');
+  fx.commit(w, 'f1.txt', 'x');
+  fx.push(w);
+  const s = stoppedIn(w);
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.equal(ev.archive, true, ev.line);
+  assert.match(ev.line, /worktree clean; 0 commit\(s\) ahead of origin\/dev; HEAD [0-9a-f]+, origin\/dev [0-9a-f]+; 1 own commit\(s\)/);
+  const row = one(s, { evidence: { [s.sessionId]: ev } });
+  assert.deepEqual([row.action, row.code, row.reason], ['archive', 'LANDED', ev.line]);
+});
+
+test('archive evidence: commits that are not in origin/dev keep the thread', () => {
+  const fx = fxNew();
+  const w = fx.wt('unlanded');
+  fx.commit(w, 'f2.txt', 'x');
+  const s = stoppedIn(w);
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.equal(ev.archive, false);
+  assert.match(ev.line, /1 of 1 commit\(s\) ahead of origin\/dev are not in it/);
+  assert.equal(one(s, { evidence: { [s.sessionId]: ev } }).action, 'inspect');
+});
+
+test('archive evidence: a dirty worktree is kept, untracked files included', () => {
+  const fx = fxNew();
+  const w = fx.wt('dirty');
+  fx.commit(w, 'f3.txt', 'x');
+  fx.push(w);
+  fs.writeFileSync(path.join(w, 'scratch.txt'), 'untracked');
+  const s = stoppedIn(w);
+  assert.match(evidenceOf([s])[s.sessionId].line, /uncommitted or untracked/);
+  fs.rmSync(path.join(w, 'scratch.txt'));
+  assert.equal(evidenceOf([s])[s.sessionId].archive, true, 'control: clean again, so it is archived');
+  fs.appendFileSync(path.join(w, 'f3.txt'), 'y');
+  assert.match(evidenceOf([s])[s.sessionId].line, /uncommitted or untracked/);
+});
+
+test('archive evidence: a worktree with no commit of its own is kept, flagged never-started, and its resume row carries the flag', () => {
+  const fx = fxNew();
+  const w = fx.wt('never');
+  const s = stoppedIn(w, { state: 'failed', lastActivityAt: minsAgo(5) });
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.deepEqual([ev.archive, ev.neverStarted, ev.markerCandidate], [false, true, true]);
+  const row = tailed(s, PUSHED, { evidence: { [s.sessionId]: ev } });
+  assert.deepEqual([row.action, row.neverStarted], ['resume', true]);
+  assert.ok(W.resumeMessageFor(row).includes(W.NEVER_STARTED_NOTE));
+  assert.equal(W.resumeMessageFor({ neverStarted: false }), W.RESUME_MESSAGE);
+  assert.match(W.NEVER_STARTED_NOTE, /your task was never started: do it first, then land/);
+});
+
+test('archive evidence: a single-commit squash or rebase merge counts as landed (git cherry), a multi-commit squash does not', () => {
+  const fx = fxNew();
+  const one1 = fx.wt('squash');
+  fx.commit(one1, 'sq.txt', 'squashed');
+  git(fx.main, 'merge', '--ff-only', 'origin/dev');
+  git(fx.main, 'merge', '--squash', 'claude/squash');
+  git(fx.main, 'commit', '-m', 'squash of claude/squash');
+  git(fx.main, 'push', 'origin', 'dev');
+  assert.equal(git(one1, 'rev-list', '--count', 'origin/dev..HEAD'), '1', 'control: by ancestry the commit is NOT in origin/dev');
+  const s = stoppedIn(one1);
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.equal(ev.archive, true, ev.line);
+  assert.match(ev.line, /1 commit\(s\) ahead of origin\/dev \(all patch-equivalent\)/);
+  const two = fx.wt('multi');
+  fx.commit(two, 'm1.txt', 'one');
+  fx.commit(two, 'm2.txt', 'two');
+  git(fx.main, 'merge', '--ff-only', 'origin/dev');
+  git(fx.main, 'merge', '--squash', 'claude/multi');
+  git(fx.main, 'commit', '-m', 'squash of claude/multi');
+  git(fx.main, 'push', 'origin', 'dev');
+  const m = stoppedIn(two);
+  const mev = evidenceOf([m])[m.sessionId];
+  assert.equal(mev.archive, false);
+  assert.match(mev.line, /2 of 2 commit\(s\) ahead of origin\/dev are not in it/);
+});
+
+test('archive evidence: a git error keeps the thread, and a failed fetch keeps every thread under that repository', () => {
+  const fx = fxNew();
+  const w = fx.wt('errors');
+  fx.commit(w, 'e1.txt', 'x');
+  fx.push(w);
+  const s = stoppedIn(w);
+  assert.equal(evidenceOf([s])[s.sessionId].archive, true, 'control: the same worktree archives with a working git');
+  const broken = (cwd, args) => (args[0] === 'rev-list' && args[1] === '--count' ? { ok: false, status: 128, out: '', err: 'boom' } : W.runGit(cwd, args));
+  const ev = evidenceOf([s], { git: broken })[s.sessionId];
+  assert.equal(ev.archive, false);
+  assert.match(ev.line, /git could not prove it landed \(rev-list: boom\)/);
+  const timedOut = (cwd, args) => (args[0] === 'status' ? { ok: false, status: null, out: '', err: 'ETIMEDOUT' } : W.runGit(cwd, args));
+  assert.match(evidenceOf([s], { git: timedOut })[s.sessionId].line, /ETIMEDOUT/);
+  const noFetch = (cwd, args) => (args.includes('fetch') ? { ok: false, status: 128, out: '', err: 'could not read from remote' } : W.runGit(cwd, args));
+  const s2 = stoppedIn(fx.wt('errors2'));
+  for (const [id, e] of Object.entries(evidenceOf([s, s2], { git: noFetch }))) {
+    assert.equal(e.archive, false, id);
+    assert.match(e.line, /git fetch origin dev failed \(could not read from remote\)/);
+  }
+});
+
+test('archive evidence: one fetch per repository, however many threads it holds', () => {
+  const a = fxNew();
+  const b = fxNew();
+  const sessions = [stoppedIn(a.wt('x1')), stoppedIn(a.wt('x2')), stoppedIn(a.wt('x3')), stoppedIn(b.wt('y1'))];
+  const fetched = [];
+  const spy = (cwd, args) => { if (args.includes('fetch')) fetched.push(cwd); return W.runGit(cwd, args); };
+  evidenceOf(sessions, { git: spy });
+  assert.deepEqual(fetched.sort(), [a.main, b.main].sort());
+});
+
+test('archive evidence: the shared checkout, and a worktree outside .claude/worktrees, are never judged', () => {
+  const fx = fxNew();
+  fx.commit(fx.main, 'm.txt', 'x');
+  fx.push(fx.main);
+  const outside = path.join(fx.main, 'elsewhere', 'wt');
+  git(fx.main, 'worktree', 'add', '-b', 'claude/outside', outside, 'origin/dev');
+  fx.commit(outside, 'o.txt', 'x');
+  fx.push(outside);
+  const sMain = stoppedIn(fx.main);
+  const sOut = stoppedIn(outside);
+  const ev = evidenceOf([sMain, sOut]);
+  assert.deepEqual(Object.keys(ev), [], 'no evidence at all, so nothing can be archived');
+  for (const s of [sMain, sOut]) assert.equal(one(s, { evidence: ev }).action, 'inspect');
+});
+
+test('archive evidence: a full clone under .claude/worktrees is not a worktree', () => {
+  const fx = fxNew();
+  const clone = path.join(fx.main, '.claude', 'worktrees', 'fullclone');
+  fs.mkdirSync(path.dirname(clone), { recursive: true });
+  git(fx.base, 'clone', fx.origin, clone);
+  fx.commit(clone, 'c.txt', 'x');
+  fx.push(clone);
+  const s = stoppedIn(clone);
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.equal(ev.archive, false);
+  assert.match(ev.line, /full clone or the shared checkout, not a linked worktree/);
+});
+
+test('archive evidence: a cwd below the worktree root is kept (git would answer for the root, not for it)', () => {
+  const fx = fxNew();
+  const w = fx.wt('sub');
+  fx.commit(w, 'f.txt', 'x');
+  fx.push(w);
+  fs.mkdirSync(path.join(w, 'inner'));
+  const atRoot = stoppedIn(w);
+  assert.equal(evidenceOf([atRoot])[atRoot.sessionId].archive, true, 'control: the worktree root itself archives');
+  const deeper = stoppedIn(path.join(w, 'inner'));
+  const ev = evidenceOf([deeper])[deeper.sessionId];
+  assert.equal(ev.archive, false);
+  assert.match(ev.line, /not the root of a worktree/);
+});
+
+test("archive evidence: a reused worktree does not count the previous owner's commits", () => {
+  const fx = fxNew();
+  const w = fx.wt('reuse');
+  fx.commit(w, 'old.txt', 'previous owner');
+  fx.push(w);
+  const s = stoppedIn(w);
+  assert.equal(evidenceOf([s])[s.sessionId].archive, true, "control: before the app resets it, that commit is the thread's own");
+  git(w, 'checkout', '--detach', `${fx.devTip()}^{commit}`); // what the app does when it hands the worktree to a new session
+  git(w, 'checkout', '-b', 'claude/new-session');
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.deepEqual([ev.archive, ev.neverStarted], [false, true]);
+  assert.match(ev.line, /no commit of its own since its worktree was set up/);
+  fx.commit(w, 'mine.txt', 'new owner');
+  fx.push(w);
+  assert.match(evidenceOf([s])[s.sessionId].line, /; 1 own commit\(s\)/);
+});
+
+test('archive evidence: own commits stranded on another branch keep a thread whose HEAD sits on origin/dev', () => {
+  const fx = fxNew();
+  const w = fx.wt('stray');
+  fx.commit(w, 's1.txt', 'x'); // never pushed: lives on claude/stray only
+  git(w, 'checkout', '-B', 'tmp-board', 'origin/dev'); // the lane habit for a board row
+  const s = stoppedIn(w);
+  const ev = evidenceOf([s])[s.sessionId];
+  assert.equal(ev.archive, false);
+  assert.match(ev.line, /1 of its own commit\(s\) are on another branch and not in origin\/dev/);
+  git(w, 'push', 'origin', 'claude/stray:dev');
+  assert.equal(evidenceOf([s])[s.sessionId].archive, true, 'control: once that branch is in origin/dev the thread archives');
+});
+
+test('archive evidence: a LANDED line stands in for a commit of its own only when its sha is in origin/dev', () => {
+  const fx = fxNew();
+  const s = stoppedIn(fx.wt('marker'));
+  const tip = fx.devTip();
+  const stray = fx.commit(fx.wt('marker2'), 'z.txt', 'z'); // exists, but only on another branch
+  const at = (tail) => evidenceOf([s], tail === undefined ? {} : { tails: { [s.sessionId]: tail } })[s.sessionId];
+  assert.deepEqual([at(undefined).archive, at(undefined).neverStarted], [false, true]);
+  const ok = at(`Done.\nLANDED ${tip.slice(0, 10)}`);
+  assert.equal(ok.archive, true, ok.line);
+  assert.match(ok.line, /no commit of its own, but its reported LANDED [0-9a-f]+ is in origin\/dev/);
+  for (const bad of [`LANDED ${stray.slice(0, 12)}`, 'LANDED 0123456789abcdef0123456789abcdef01234567']) {
+    const e = at(bad);
+    assert.deepEqual([e.archive, e.neverStarted], [false, false], bad);
+    assert.match(e.line, /its LANDED [0-9a-f]+ is not in origin\/dev/);
+  }
+  assert.equal(at(`LANDED ${tip}\nthanks for waiting`).archive, false, 'only a FINAL line counts');
+});
+
+test('archive evidence: a removed worktree is archived only on a verified LANDED line', () => {
+  const fx = fxNew();
+  const w = fx.wt('gone');
+  fx.commit(w, 'g.txt', 'x');
+  fx.push(w);
+  const sha = git(w, 'rev-parse', 'HEAD');
+  git(fx.main, 'worktree', 'remove', w);
+  assert.equal(fs.existsSync(w), false);
+  const s = stoppedIn(w);
+  const at = (tail) => evidenceOf([s], tail === undefined ? {} : { tails: { [s.sessionId]: tail } })[s.sessionId];
+  const none = at(undefined);
+  assert.deepEqual([none.archive, none.markerCandidate], [false, true]);
+  const ok = at(`LANDED ${sha}`);
+  assert.equal(ok.archive, true, ok.line);
+  assert.match(ok.line, /worktree already removed; its reported LANDED [0-9a-f]+ is in origin\/dev/);
+  assert.equal(at('LANDED 0123456789abcdef0123456789abcdef01234567').archive, false);
+  const stray = fx.commit(fx.wt('gone2'), 'z.txt', 'z');
+  assert.equal(at(`LANDED ${stray}`).archive, false, 'a sha that exists but is not in origin/dev');
+});
+
+test('worktreeRoot names the repository only for a session in its own .claude/worktrees folder', () => {
+  assert.equal(W.worktreeRoot(`${APP}/.claude/worktrees/layer-x-1a2b3c`), APP);
+  assert.equal(W.worktreeRoot(`${APP}/.claude/worktrees/layer-x-1a2b3c/cli`), APP);
+  const no = [APP, `${APP}/cli`, '/Volumes/General-Cache/worktrees/ownasquare/cheaper-app/gemini-router', `${APP}/.claude/worktrees`, `${APP}/.claude/worktrees/`, undefined];
+  for (const cwd of no) assert.equal(W.worktreeRoot(cwd), null, String(cwd));
+});
+
+test('landedClaim reads only a FINAL line of the form LANDED <sha>', () => {
+  assert.equal(W.landedClaim('LANDED abc1234'), 'abc1234');
+  assert.equal(W.landedClaim('All done.\n**LANDED ABC1234DEF**'), 'abc1234def');
+  assert.equal(W.landedClaim('`LANDED 0123456789abcdef0123456789abcdef01234567`.'), '0123456789abcdef0123456789abcdef01234567');
+  const no = ['LANDED <sha>', 'LANDED abc123', 'LANDED abc1234\nthen more', 'I will reply LANDED abc1234 soon', 'NOT LANDED abc1234', 'BLOCKED abc1234', '', undefined];
+  for (const tail of no) assert.equal(W.landedClaim(tail), null, String(tail));
+  assert.equal(W.signalsFromTail('Tests fail.\nBLOCKED test_a, test_b').blocked, true);
+  assert.equal(W.signalsFromTail('**BLOCKED** the board gate').blocked, true);
+  assert.equal(W.signalsFromTail('I was BLOCKED earlier but pushed it.').blocked, false);
+});
+
+test('ownCommitShas counts hand-made commits since the newest session start, once each', () => {
+  const l = (sha, subject) => `${sha}\t${subject}`;
+  const start = (c) => `checkout: moving from x to ${c.repeat(40)}^{commit}`;
+  const reflog = [l('c5', 'commit: five'), l('c4', 'commit (amend): four'), l('m1', 'merge origin/dev: Fast-forward'), l('c4', 'commit (merge): Merge x'),
+    l('p1', 'cherry-pick: x'), l('r1', 'rebase (pick): y'), l('x1', 'reset: moving to HEAD~1 after a bad commit'), l('s2', start('b')), l('c3', 'commit: three'), l('c2', 'commit (initial): two'), l('s1', start('a')), l('c1', 'commit: one')].join('\n');
+  assert.deepEqual(W.ownCommitShas(reflog), ['c5', 'c4']);
+  assert.deepEqual(W.ownCommitShas([l('c9', 'commit: nine'), l('k', 'checkout: moving from a to claude/b'), l('c8', 'commit: eight')].join('\n')), ['c9', 'c8'], 'a branch switch is not a session start');
+  assert.deepEqual(W.ownCommitShas(''), []);
+});
+
+const LANDED_EV = (s, line = 'worktree clean; 0 commit(s) ahead of origin/dev; HEAD abc, origin/dev def; 2 own commit(s)') =>
+  ({ [s.sessionId]: { archive: true, markerCandidate: false, neverStarted: false, line } });
+
+test('a thread git says landed is archived when it is idle or unread, and the row carries the evidence', () => {
+  for (const state of ['idle', 'unread']) {
+    const s = sess({ state });
+    const r = one(s, { evidence: LANDED_EV(s) });
+    assert.deepEqual([r.action, r.code], ['archive', 'LANDED'], state);
+    assert.match(r.reason, /2 own commit\(s\)/);
+  }
+});
+
+test('a landed thread is never archived while it is working, waiting on the owner, failed, archived or running', () => {
+  const cases = [[{ state: 'working', isRunning: true }, 'leave', 'WORKING'], [{ state: 'idle', isRunning: true }, 'leave', 'WORKING'],
+    [{ state: 'needs_input' }, 'hold', 'NEEDS_INPUT'], [{ state: 'failed' }, 'inspect', 'NEEDS_TAIL'], [{ isArchived: true }, 'skip', 'ARCHIVED']];
+  for (const [over, action, code] of cases) {
+    const s = sess(over);
+    const r = one(s, { evidence: LANDED_EV(s) });
+    assert.deepEqual([r.action, r.code], [action, code], JSON.stringify(over));
+  }
+});
+
+test('a thread that finished minutes ago is not archived under whoever started it', () => {
+  const fresh = sess({ lastActivityAt: minsAgo(5) });
+  assert.deepEqual([one(fresh, { evidence: LANDED_EV(fresh) }).action, one(fresh, { evidence: LANDED_EV(fresh) }).code], ['leave', 'RECENT']);
+  const edge = sess({ lastActivityAt: minsAgo(30) });
+  assert.equal(one(edge, { evidence: LANDED_EV(edge) }).action, 'archive', 'idle at the threshold is enough');
+});
+
+test('the registry holds a landed thread: ask, never and done are not archived, auto is', () => {
+  for (const policy of ['ask', 'never', 'done']) {
+    const s = sess();
+    const reg = { ...REG, sessions: { [s.sessionId]: { policy, reason: 'owner said so' } } };
+    const r = W.classify({ sessions: [s], registry: reg, now: NOW, evidence: LANDED_EV(s), tails: { [s.sessionId]: 'Pushed.' } })[0];
+    assert.notEqual(r.action, 'archive', policy);
+  }
+  const a = sess();
+  const reg = { ...REG, sessions: { [a.sessionId]: { policy: 'auto' } } };
+  assert.equal(W.classify({ sessions: [a], registry: reg, now: NOW, evidence: LANDED_EV(a) })[0].action, 'archive');
+});
+
+test('a thread that may be archived on its LANDED line keeps its transcript read even with no room in memory, under its own cap', () => {
+  const cand = sess({ lastActivityAt: minsAgo(200) });
+  const plain = sess({ lastActivityAt: minsAgo(300) });
+  const ev = { [cand.sessionId]: { archive: false, markerCandidate: true, neverStarted: true, line: 'x' } };
+  const rows = run({ sessions: [cand, plain], capacity: ROOM(0), evidence: ev });
+  const byId = Object.fromEntries(rows.map((r) => [r.sessionId, r]));
+  assert.deepEqual([byId[cand.sessionId].action, byId[cand.sessionId].markerCandidate], ['inspect', true]);
+  assert.deepEqual([byId[plain.sessionId].action, byId[plain.sessionId].code], ['defer', 'BUDGET']);
+  const many = Array.from({ length: 30 }, (_, i) => sess({ lastActivityAt: minsAgo(100 + i) }));
+  const evMany = Object.fromEntries(many.map((s) => [s.sessionId, { archive: false, markerCandidate: true, neverStarted: false, line: 'x' }]));
+  const capped = run({ sessions: many, capacity: ROOM(0), evidence: evMany });
+  assert.equal(by(capped, 'inspect').length, 12, 'the per-run read cap');
+  assert.ok(by(capped, 'defer').every((r) => r.code === 'INSPECT_CAP'));
+});
+
+test('archives come first, then resumes in priority order (failed first), then everything else as it arrived', () => {
+  const idle = sess({ lastActivityAt: minsAgo(400) });
+  const failed = sess({ state: 'failed', lastActivityAt: minsAgo(5) });
+  const landed = sess({ lastActivityAt: minsAgo(200) });
+  const busy = sess({ state: 'working', isRunning: true });
+  const tails = { [idle.sessionId]: PUSHED, [failed.sessionId]: PUSHED };
+  const rows = run({ sessions: [busy, idle, failed, landed], tails, capacity: ROOM(40), evidence: LANDED_EV(landed) });
+  assert.deepEqual(rows.map((r) => r.sessionId), [landed.sessionId, failed.sessionId, idle.sessionId, busy.sessionId]);
+});
+
+test('a thread that replied BLOCKED is held with its reason, and one that replied LANDED without proof is held too: neither is resumed again', () => {
+  const b = tailed(sess(), 'Tests fail.\nBLOCKED tests/test_x.py::test_a, tests/test_x.py::test_b fail only on my branch');
+  assert.deepEqual([b.action, b.code], ['hold', 'BLOCKED']);
+  assert.match(b.reason, /test_a, tests\/test_x\.py::test_b/);
+  const l = tailed(sess(), 'LANDED abc1234');
+  assert.deepEqual([l.action, l.code], ['hold', 'LANDED_UNVERIFIED']);
+  const s = sess();
+  const why = 'uncommitted or untracked files in its worktree';
+  const l2 = tailed(s, 'LANDED abc1234', { evidence: { [s.sessionId]: { archive: false, markerCandidate: false, neverStarted: false, line: why } } });
+  assert.match(l2.reason, /abc1234.*uncommitted or untracked files/);
+  for (const tail of ['BLOCKED x', 'LANDED abc1234']) assert.equal(tailed(sess({ state: 'failed', lastActivityAt: minsAgo(5) }), tail).action, 'resume', `a failed thread is resumed: ${tail}`);
+});
+
+test('a LANDED archive is logged with its git evidence (would-archive in report mode); a finished watchdog run is not', () => {
+  const row = { action: 'archive', repo: 'cheaper-app', sessionId: 'local_a', title: 'T | x', code: 'LANDED', reason: 'worktree clean; 0 commit(s) ahead of origin/dev; HEAD a, origin/dev b; 2 own commit(s)' };
+  const [line] = W.formatLogLines([row], 'resume', NOW);
+  assert.match(line, / \| archive \| LANDED \| worktree clean; 0 commit\(s\) ahead of origin\/dev/);
+  assert.equal(line.split(' | ').length, 7);
+  assert.match(W.formatLogLines([row], 'report', NOW)[0], / \| would-archive \| LANDED \|/);
+  assert.deepEqual(W.formatLogLines([{ ...row, code: 'WATCHER_DONE' }], 'resume', NOW), []);
+});
+
+test('the resume message carries the land protocol, one reply line, and no double quote', () => {
+  const m = W.RESUME_MESSAGE;
+  const parts = ['Run each git command as its own Bash call', 'git fetch origin dev', 'merge origin/dev', 'heavy-run', 'never the full suite, never Cypress',
+    'identical by test id at origin/dev is not yours', 'git push origin <your-branch>:dev as its own call', 'open a pull request instead (never merge it yourself) and make your one reply line READY <PR number> <sha>', 'contained in origin/dev',
+    'alignment board', 'Remove your worktree without force', 'exactly one line: LANDED <sha> or BLOCKED <reason and the failing test ids>',
+    'Do not start new work', 'do not archive yourself', 'do not message other threads'];
+  for (const part of parts) assert.ok(m.includes(part), part);
+  assert.ok(!m.includes('"') && !W.NEVER_STARTED_NOTE.includes('"') && !m.includes('\n'), 'the prompt wraps it in double quotes');
+});
+
+test('the prompt archives first, then resumes, names the LANDED archive and the owner\'s authorization, and sends the never-started note', () => {
+  const p = W.buildPrompt({ ...W.loadRegistry(), mode: 'resume' }, 'cheaper-app');
+  assert.ok(p.indexOf('5. ARCHIVE FIRST') > 0 && p.indexOf('5. ARCHIVE FIRST') < p.indexOf('6. For each session whose action is "resume"'));
+  assert.match(p, /Code LANDED is a thread whose own worktree is clean and whose work is in origin\/dev/);
+  assert.match(p, /owner explicitly authorized archiving a thread once its tests pass and its work is merged into origin\/dev/);
+  assert.match(p, /reversible with unarchive_session/);
+  assert.match(p, /When the row has "neverStarted": true[^\n]*sentence added at the end: "NOTE: your task was never started: do it first, then land/);
+  assert.match(p, /the resume message is the only thing that restarts a session whose process is gone, so never archive a session to clear it/);
+  const r = W.buildPrompt({ ...W.loadRegistry(), mode: 'report' }, 'cheaper-app');
+  assert.doesNotMatch(r, /ARCHIVE FIRST/);
+  assert.match(r, /For rows with code LANDED archive\n\s+nothing: list them as "would archive"/);
+  assert.doesNotMatch(r, /NOTE: your task was never started/);
+});
+
+test('collectEvidence runs git only for stopped threads in their own worktree, never for working, waiting, recent, held, archived or shared-checkout sessions', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-filter-'));
+  const root = path.join(base, 'ownasquare.com', 'cheaper-app');
+  fs.mkdirSync(root, { recursive: true });
+  const wtp = (n) => `${root}/.claude/worktrees/${n}`; // never created: a removed worktree runs no git without a LANDED line
+  const stopped = sess({ cwd: wtp('a') });
+  const never = sess({ cwd: wtp('g') });
+  const skipped = [sess({ cwd: wtp('b'), state: 'working', isRunning: true }), sess({ cwd: wtp('c'), state: 'needs_input' }),
+    sess({ cwd: wtp('d'), lastActivityAt: minsAgo(5) }), sess({ cwd: wtp('e'), isArchived: true }), sess({ cwd: root }),
+    sess({ cwd: wtp('f'), title: 'Cheaper app thread watchdog' }), sess({ cwd: '/Users/x/number-prediction-engine/.claude/worktrees/z' })];
+  const reg = { ...REG, sessions: { [never.sessionId]: { policy: 'never', reason: 'x' } } };
+  const calls = [];
+  const spy = (cwd, args) => { calls.push(args.join(' ')); return { ok: true, status: 0, out: '', err: '' }; };
+  const ev = W.collectEvidence({ sessions: [stopped, never, ...skipped], registry: reg, now: NOW, git: spy });
+  assert.deepEqual(Object.keys(ev), [stopped.sessionId]);
+  assert.equal(calls.length, 1, `only the fetch: ${calls.join(' | ')}`);
+  const failedRecent = sess({ cwd: wtp('h'), state: 'failed', lastActivityAt: minsAgo(1) });
+  assert.ok(W.collectEvidence({ sessions: [failedRecent], registry: REG, now: NOW, git: spy })[failedRecent.sessionId], 'a failed thread is looked at at once');
+  fs.rmSync(base, { recursive: true });
+});
+
+test('classify through main with real git: the landed thread is archived first and logged with its evidence, the never-ran thread is resumed with the flag, --no-git archives nothing', () => {
+  const fx = fxNew();
+  const landed = fx.wt('e2e-landed');
+  fx.commit(landed, 'e.txt', 'x');
+  fx.push(landed);
+  const never = fx.wt('e2e-never');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-e2e-git-'));
+  const reg = path.join(dir, 'r.json');
+  const logPath = path.join(dir, 'log.md');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath, defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  const tsv = (id, state, mins, cwd, title) => [id, state, 'false', 'true', 'false', minsAgo(mins), '-', cwd, title].join('\t');
+  fs.writeFileSync(f, [tsv('local_a', 'failed', 5, never, 'Never ran'), tsv('local_b', 'idle', 120, landed, 'Landed thread')].join('\n') + '\n');
+  const tails = path.join(dir, 'tails');
+  fs.mkdirSync(tails);
+  fs.writeFileSync(path.join(tails, 'local_a.txt'), PUSHED);
+  const args = ['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString(), '--no-budget'];
+  const go = (extra) => { const out = []; assert.equal(W.main([...args, ...extra], { log: (m) => out.push(JSON.parse(m)), err: () => {}, stdin: () => '' }), 0); return out; };
+  const rows = go(['--log']);
+  assert.deepEqual(rows.map((r) => [r.sessionId, r.action, r.code]), [['local_b', 'archive', 'LANDED'], ['local_a', 'resume', 'FAILED']]);
+  assert.equal(rows[1].neverStarted, true);
+  const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /\| local_b \| Landed thread \| archive \| LANDED \| worktree clean; 0 commit\(s\) ahead of origin\/dev/);
+  assert.deepEqual(go(['--no-git']).map((r) => [r.sessionId, r.action, r.neverStarted]), [['local_a', 'resume', undefined], ['local_b', 'inspect', undefined]]);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the script holds no quoted dash-c token: the parity guard would take it for a Python-driving gate and demand an unknown-flag exit 2', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'thread-watchdog.js'), 'utf8');
+  assert.ok(src.length > 10000, 'control: the file was read');
+  assert.doesNotMatch(src, /(['"`])-c\1/);
+});
+
+// ---- Pull requests (2026-12-21, from the orchestrator): READY, the PR message, and an open PR is never archived ----
+
+test('readyClaim reads only a FINAL line READY <PR number> <sha>', () => {
+  assert.deepEqual(W.readyClaim('READY 43 abc1234'), { pr: 43, sha: 'abc1234' });
+  assert.deepEqual(W.readyClaim('Refreshed.\n**READY #43 ABC1234DEF**'), { pr: 43, sha: 'abc1234def' });
+  const no = ['READY abc1234', 'READY 43', 'READY 43 abc123', 'READY 43 abc1234\nthen more', 'I am READY 43 abc1234', 'LANDED abc1234', '', undefined];
+  for (const tail of no) assert.equal(W.readyClaim(tail), null, String(tail));
+  assert.deepEqual(W.signalsFromTail('READY 7 deadbeef').ready, { pr: 7, sha: 'deadbeef' });
+});
+
+test('a thread that replied READY is held with its PR number and never resumed again, unless it failed', () => {
+  const r = tailed(sess({ prState: 'OPEN' }), 'Merged origin/dev, CI green.\nREADY 43 abc1234def');
+  assert.deepEqual([r.action, r.code], ['hold', 'READY']);
+  assert.match(r.reason, /READY 43 abc1234def/);
+  assert.equal(tailed(sess({ prState: 'OPEN', state: 'failed', lastActivityAt: minsAgo(5) }), 'READY 43 abc1234def').action, 'resume');
+});
+
+test('an open pull request is never archived, whatever git says; a merged, closed or absent one is', () => {
+  for (const prState of ['OPEN', 'DRAFT', 'open']) {
+    const s = sess({ prState });
+    const r = one(s, { evidence: LANDED_EV(s) });
+    assert.deepEqual([r.action, r.prOpen], ['inspect', true], prState);
+  }
+  for (const prState of ['MERGED', 'CLOSED', undefined]) {
+    const s = sess({ prState });
+    assert.equal(one(s, { evidence: LANDED_EV(s) }).action, 'archive', String(prState));
+  }
+});
+
+test('a PR state word is read as a word, not by exact match: "43 OPEN" is still an open pull request', () => {
+  for (const prState of ['43 OPEN', 'OPEN (draft)']) {
+    const s = sess({ prState });
+    assert.equal(one(s, { evidence: LANDED_EV(s) }).action, 'inspect', prState);
+  }
+});
+
+test('a thread with an open PR that reports LANDED is held, and the reason is the open PR', () => {
+  const s = sess({ prState: 'OPEN' });
+  const r = tailed(s, 'LANDED abc1234', { evidence: LANDED_EV(s) });
+  assert.deepEqual([r.action, r.code], ['hold', 'LANDED_UNVERIFIED']);
+  assert.match(r.reason, /pull request is still open/);
+});
+
+test('a resume row for an open pull request carries prOpen, and the PR resume message replaces the land message', () => {
+  const open = tailed(sess({ prState: 'OPEN', state: 'failed', lastActivityAt: minsAgo(5) }), PUSHED);
+  assert.deepEqual([open.action, open.prOpen], ['resume', true]);
+  assert.equal(W.resumeMessageFor(open), W.PR_RESUME_MESSAGE);
+  const plain = tailed(sess({ prState: 'MERGED', state: 'failed', lastActivityAt: minsAgo(5) }), PUSHED);
+  assert.equal(plain.prOpen, undefined);
+  assert.equal(W.resumeMessageFor(plain), W.RESUME_MESSAGE);
+  assert.equal(W.resumeMessageFor({ prOpen: true, neverStarted: true }), `${W.PR_RESUME_MESSAGE} ${W.NEVER_STARTED_NOTE}`);
+});
+
+test('the PR resume message: refresh the PR branch, never merge it or push to dev, reply READY or BLOCKED, no double quote', () => {
+  const m = W.PR_RESUME_MESSAGE;
+  const parts = ['your work is an open pull request. Do not merge it yourself', 'Run each git command as its own Bash call', 'merge origin/dev into your PR branch',
+    'runs again on a fresh merge ref', 'heavy-run', 'never the full suite, never Cypress', 'identical by test id at origin/dev is not yours',
+    'git push origin <your-branch>', 'Do not push your work to dev', 'READY <PR number> <sha> or BLOCKED <reason and the failing test ids>', 'do not archive yourself'];
+  for (const part of parts) assert.ok(m.includes(part), part);
+  assert.ok(!m.includes('"') && !m.includes('\n') && !m.includes(':dev'), 'no double quote, one line, never a push to dev');
+});
+
+test('the prompt sends the PR message for a prOpen row, says which column holds the PR state, and report mode sends nothing', () => {
+  const p = W.buildPrompt({ ...W.loadRegistry(), mode: 'resume' }, 'cheaper-app');
+  assert.match(p, /When the row has "prOpen": true \(its work is an open pull request\), send this message instead and nothing else: "Watchdog/);
+  assert.ok(p.includes(W.PR_RESUME_MESSAGE));
+  assert.match(p, /the pull request STATE word \(OPEN, DRAFT, MERGED or CLOSED\) or "-"/);
+  assert.match(p, /BLOCKED, LANDED_UNVERIFIED or READY is surfaced to the owner/);
+  assert.doesNotMatch(W.buildPrompt({ ...W.loadRegistry(), mode: 'report' }, 'cheaper-app'), /prOpen/);
+});
+
