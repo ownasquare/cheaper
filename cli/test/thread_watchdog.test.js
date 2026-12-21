@@ -188,7 +188,7 @@ test('resume cap per day, merged-PR cap, and spacing', () => {
 });
 
 test('signalsFromTail: empty is quiet, a trailing question and a limit are read', () => {
-  assert.deepEqual(W.signalsFromTail(''), { limit: false, resetsAt: null, awaitingOwner: false, settled: false, blocked: false, landed: null });
+  assert.deepEqual(W.signalsFromTail(''), { limit: false, resetsAt: null, awaitingOwner: false, settled: false, blocked: false, landed: null, ready: null });
   assert.equal(W.signalsFromTail('All pushed.').awaitingOwner, false);
   assert.equal(W.signalsFromTail('Want me to continue?').awaitingOwner, true);
   assert.equal(W.signalsFromTail('Usage limit reached').limit, true);
@@ -994,7 +994,7 @@ test('a LANDED archive is logged with its git evidence (would-archive in report 
 test('the resume message carries the land protocol, one reply line, and no double quote', () => {
   const m = W.RESUME_MESSAGE;
   const parts = ['Run each git command as its own Bash call', 'git fetch origin dev', 'merge origin/dev', 'heavy-run', 'never the full suite, never Cypress',
-    'identical by test id at origin/dev is not yours', 'git push origin <your-branch>:dev as its own call', 'docs-only or PR route', 'contained in origin/dev',
+    'identical by test id at origin/dev is not yours', 'git push origin <your-branch>:dev as its own call', 'open a pull request instead (never merge it yourself) and make your one reply line READY <PR number> <sha>', 'contained in origin/dev',
     'alignment board', 'Remove your worktree without force', 'exactly one line: LANDED <sha> or BLOCKED <reason and the failing test ids>',
     'Do not start new work', 'do not archive yourself', 'do not message other threads'];
   for (const part of parts) assert.ok(m.includes(part), part);
@@ -1068,5 +1068,76 @@ test('the script holds no quoted dash-c token: the parity guard would take it fo
   const src = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'thread-watchdog.js'), 'utf8');
   assert.ok(src.length > 10000, 'control: the file was read');
   assert.doesNotMatch(src, /(['"`])-c\1/);
+});
+
+// ---- Pull requests (2026-12-21, from the orchestrator): READY, the PR message, and an open PR is never archived ----
+
+test('readyClaim reads only a FINAL line READY <PR number> <sha>', () => {
+  assert.deepEqual(W.readyClaim('READY 43 abc1234'), { pr: 43, sha: 'abc1234' });
+  assert.deepEqual(W.readyClaim('Refreshed.\n**READY #43 ABC1234DEF**'), { pr: 43, sha: 'abc1234def' });
+  const no = ['READY abc1234', 'READY 43', 'READY 43 abc123', 'READY 43 abc1234\nthen more', 'I am READY 43 abc1234', 'LANDED abc1234', '', undefined];
+  for (const tail of no) assert.equal(W.readyClaim(tail), null, String(tail));
+  assert.deepEqual(W.signalsFromTail('READY 7 deadbeef').ready, { pr: 7, sha: 'deadbeef' });
+});
+
+test('a thread that replied READY is held with its PR number and never resumed again, unless it failed', () => {
+  const r = tailed(sess({ prState: 'OPEN' }), 'Merged origin/dev, CI green.\nREADY 43 abc1234def');
+  assert.deepEqual([r.action, r.code], ['hold', 'READY']);
+  assert.match(r.reason, /READY 43 abc1234def/);
+  assert.equal(tailed(sess({ prState: 'OPEN', state: 'failed', lastActivityAt: minsAgo(5) }), 'READY 43 abc1234def').action, 'resume');
+});
+
+test('an open pull request is never archived, whatever git says; a merged, closed or absent one is', () => {
+  for (const prState of ['OPEN', 'DRAFT', 'open']) {
+    const s = sess({ prState });
+    const r = one(s, { evidence: LANDED_EV(s) });
+    assert.deepEqual([r.action, r.prOpen], ['inspect', true], prState);
+  }
+  for (const prState of ['MERGED', 'CLOSED', undefined]) {
+    const s = sess({ prState });
+    assert.equal(one(s, { evidence: LANDED_EV(s) }).action, 'archive', String(prState));
+  }
+});
+
+test('a PR state word is read as a word, not by exact match: "43 OPEN" is still an open pull request', () => {
+  for (const prState of ['43 OPEN', 'OPEN (draft)']) {
+    const s = sess({ prState });
+    assert.equal(one(s, { evidence: LANDED_EV(s) }).action, 'inspect', prState);
+  }
+});
+
+test('a thread with an open PR that reports LANDED is held, and the reason is the open PR', () => {
+  const s = sess({ prState: 'OPEN' });
+  const r = tailed(s, 'LANDED abc1234', { evidence: LANDED_EV(s) });
+  assert.deepEqual([r.action, r.code], ['hold', 'LANDED_UNVERIFIED']);
+  assert.match(r.reason, /pull request is still open/);
+});
+
+test('a resume row for an open pull request carries prOpen, and the PR resume message replaces the land message', () => {
+  const open = tailed(sess({ prState: 'OPEN', state: 'failed', lastActivityAt: minsAgo(5) }), PUSHED);
+  assert.deepEqual([open.action, open.prOpen], ['resume', true]);
+  assert.equal(W.resumeMessageFor(open), W.PR_RESUME_MESSAGE);
+  const plain = tailed(sess({ prState: 'MERGED', state: 'failed', lastActivityAt: minsAgo(5) }), PUSHED);
+  assert.equal(plain.prOpen, undefined);
+  assert.equal(W.resumeMessageFor(plain), W.RESUME_MESSAGE);
+  assert.equal(W.resumeMessageFor({ prOpen: true, neverStarted: true }), `${W.PR_RESUME_MESSAGE} ${W.NEVER_STARTED_NOTE}`);
+});
+
+test('the PR resume message: refresh the PR branch, never merge it or push to dev, reply READY or BLOCKED, no double quote', () => {
+  const m = W.PR_RESUME_MESSAGE;
+  const parts = ['your work is an open pull request. Do not merge it yourself', 'Run each git command as its own Bash call', 'merge origin/dev into your PR branch',
+    'runs again on a fresh merge ref', 'heavy-run', 'never the full suite, never Cypress', 'identical by test id at origin/dev is not yours',
+    'git push origin <your-branch>', 'Do not push your work to dev', 'READY <PR number> <sha> or BLOCKED <reason and the failing test ids>', 'do not archive yourself'];
+  for (const part of parts) assert.ok(m.includes(part), part);
+  assert.ok(!m.includes('"') && !m.includes('\n') && !m.includes(':dev'), 'no double quote, one line, never a push to dev');
+});
+
+test('the prompt sends the PR message for a prOpen row, says which column holds the PR state, and report mode sends nothing', () => {
+  const p = W.buildPrompt({ ...W.loadRegistry(), mode: 'resume' }, 'cheaper-app');
+  assert.match(p, /When the row has "prOpen": true \(its work is an open pull request\), send this message instead and nothing else: "Watchdog/);
+  assert.ok(p.includes(W.PR_RESUME_MESSAGE));
+  assert.match(p, /the pull request STATE word \(OPEN, DRAFT, MERGED or CLOSED\) or "-"/);
+  assert.match(p, /BLOCKED, LANDED_UNVERIFIED or READY is surfaced to the owner/);
+  assert.doesNotMatch(W.buildPrompt({ ...W.loadRegistry(), mode: 'report' }, 'cheaper-app'), /prOpen/);
 });
 

@@ -36,8 +36,11 @@ files. 3 history blobs and 11 `Lib/test` files did not parse and are counted as 
   with dotted names, so the detector sees the increments that exist (447 - 315 = 132 attributes, exact). Of those, 16
   are adjacent to another increment and **0 on the same target**.
 - **Independent cross-check** (observed): a line-regex counter over the stdlib with tests found 11 adjacent same-name
-  pairs and 0 triples. All 11 sit in string literals in `test_coroutines.py`, `test_tokenize.py` and `test_asyncgen.py`
-  (source text a test compiles), which `ast` rightly does not read as statements. Both instruments say 0 triples.
+  pairs and 0 triples. None is two consecutive statements of one list: in every pair the two lines differ in
+  indentation (16 then 12, 20 then 12, and 4 then 2), so the second line is the first statement after a nested block
+  ended, which the finder rightly does not join. None sits inside a multi-line string either (checked against the
+  `ast` string spans; an earlier draft of this bullet said they did, and that was wrong). They are in
+  `test_coroutines.py` (8), `test_asyncgen.py` (2) and `test_tokenize.py` (1). Both instruments say 0 triples.
 - **Why it is rare** (inferred): a repeated increment is a loop's job, and a loop writes it once. Three copies need
   copy-paste, and a human who sees three copies writes `n += 3`. Generated code is the likely source; none is in these
   corpora, and the lane brief excluded transcripts, so the model's real `tool_result` traffic is **unmeasured**.
@@ -46,7 +49,7 @@ files. 3 history blobs and 11 `Lib/test` files did not parse and are counted as 
 
 One run of `k` statements `n += 1` at indent 4 is `6 + 11 (k - 1)` characters and becomes 6: by `est_tokens` that is
 7 tokens at k = 3, then 3 more per extra statement (10, 13, 16 for k = 4, 5, 6; asserted in the tests). Reaching 0.01% of
-this repo's 983,413 estimated tokens takes 14 triples; there are none. The layer would also parse every Python block
+this repo's 983,413 estimated tokens (98.3) takes 15 triples at 7 tokens each; there are none. The layer would also parse every Python block
 to find nothing, a cost I did not measure (unverified) because there is nothing for it to buy.
 
 ## 4. The survey's section 5 checks, one verdict each
@@ -55,7 +58,7 @@ to find nothing, a cost I did not measure (unverified) because there is nothing 
 |---|---|---|
 | The spec's premise: a run of increments is sent in full | **fails** | section 1: 0 runs in six corpora |
 | `dict_update_collapse`'s run-finder landed, so import it | **does not hold** | `git grep -n -F -e dict_update_collapse -e set_add_collapse -e pop_collapse -e find_runs -e incr_collapse origin/dev -- . ':!docs'` printed nothing; the control `git grep -l -F layer_kit origin/dev -- cli/assets/gateway/app` matched `app.py`, `array_trunc.py`, `cache_prefix.py` and more. So no second finder was written, as the survey asks |
-| Another finder on an unmerged branch | **relayed, not imported** | `dup_line.find_runs` on `claude/cp-dup-line-dd0f74` (`e64a4f1`, header read only) collapses byte-identical lines of 10+ trimmed characters: a text finder, not an `AugAssign` one, and unmerged code is not copied. It already covers the one overlap that exists: `count += 1` three times is identical lines |
+| Another finder on an unmerged branch | **relayed, not imported** | `dup_line.find_runs` on `claude/cp-dup-line-dd0f74` (`e64a4f1`, header read only) collapses byte-identical lines of 10+ trimmed characters: a text finder, not an `AugAssign` one, and unmerged code is not copied. Same shape for byte-identical lines only, and by its own header a line under 10 trimmed characters is never collapsed: `n += 1` three times (6 characters) is left alone there, `count += 1` (10) is not |
 | Minimum Python for `end_lineno` | **holds** | CI pins 3.11 (`.github/workflows/ci.yml:50`); `end_lineno` exists from 3.8 |
 | Exact spans on the original text, never `ast.unparse` | **holds** | the script slices the original bytes by `end_lineno` and `end_col_offset`; a test puts `é€` before a run to prove byte columns; `grep -n ast.unparse` matches only the docstring line |
 | JavaScript `i++` | **shadow only** | no JS parser in the tree; a line regex over 106 tracked files found 0 runs |
