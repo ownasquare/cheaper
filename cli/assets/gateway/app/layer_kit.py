@@ -51,6 +51,7 @@ LAYERS = (
     "tool_subset",
     "array_trunc",
     "loop_unroll",
+    "branch_prune",
     "topp_adapt",
 )
 MODES = ("off", "shadow", "on")
