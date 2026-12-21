@@ -110,7 +110,7 @@ def test_identical_results_in_one_round_count_once():
                                         {"type": "tool_result", "tool_use_id": "x2", "content": twin}]}
     inst = ee.EarlyExit()
     inst.pre_forward(body([asst, user]), session="s1", mode="shadow")
-    assert inst._loops["s1"].last_novel == 60                # 120 would clear the floor of 100
+    assert inst.current("s1").last_novel == 60                # 120 would clear the floor of 100
 
 
 # ---- the cost term and the estimate ----------------------------------------------------------
@@ -278,14 +278,14 @@ def test_state_is_bounded():
     inst = ee.EarlyExit(max_sessions=3)
     for i in range(10):
         inst.pre_forward(body(*LOW_PAIR), session="s%d" % i, mode="shadow")
-    assert list(inst._loops) == ["s7", "s8", "s9"]
+    assert [k[0] for k in inst._loops] == ["s7", "s8", "s9"]
     inst = ee.EarlyExit()                                    # 600 distinct results in one turn
     inst.pre_forward(body(*[rnd("r%d" % i, i) for i in range(600)]), session="s", mode="shadow")
-    assert len(inst._loops["s"].seen) == ee.MAX_DIGESTS
+    assert len(inst.current("s").seen) == ee.MAX_DIGESTS
     _, ctx = inst.pre_forward(body(), session="c", mode="shadow")
     for d in range(200):
         inst.post_usage(ee.ExitCtx("shadow", "c", ctx.key, d), usage(100))
-    assert len(inst._loops["c"].costs) == ee.MAX_COSTS
+    assert len(inst.current("c").costs) == ee.MAX_COSTS
 
 
 def test_a_turn_longer_than_the_scan_limit_is_skipped_not_scanned():
@@ -359,7 +359,7 @@ def test_a_turn_that_shrinks_is_started_again():
     long = [rnd(big(i), i) for i in range(1, 6)]
     inst.pre_forward(body(*long), session="s1", sink=sink, mode="shadow")
     inst.pre_forward(body(*long[:2]), session="s1", sink=sink, mode="shadow")
-    assert inst._loops["s1"].rounds == 2 and sink.actions[-1] == "continue"
+    assert inst.current("s1").rounds == 2 and sink.actions[-1] == "continue"
 
 
 def test_overhead_is_recorded_and_far_under_the_budget():
@@ -374,3 +374,27 @@ def test_on_behaves_like_shadow_and_says_so():
     _, on, _ = run(ADVISED, mode="on")
     assert on.actions == shadow.actions and {e.mode for e in on.events} == {"on"}
     assert ee.COUNTERS.snapshot()["early_exit.on_is_shadow"] == len(ADVISED) + 1
+
+
+# ---- state is keyed by (session, turn) ---------------------------------------------------------
+
+def test_two_loops_sharing_a_session_keep_their_own_counts():
+    """If a sub-agent sends its parent's x-session-id, the two must not reset each other. Each
+    request below alternates between the parent's turn and the sub-agent's."""
+    inst, sink = ee.EarlyExit(), Rec()
+    parent, sub = LOW_PAIR, [rnd(big(8), 8), rnd(big(9), 9)]
+    for d in range(3):
+        inst.pre_forward(body(*parent[:d]), session="s1", sink=sink, mode="shadow")
+        inst.pre_forward(body(*sub[:d], human="Review the module layout"), session="s1", sink=sink, mode="shadow")
+    parent_actions = [e.action for e in sink.events[0::2]]
+    sub_actions = [e.action for e in sink.events[1::2]]
+    assert parent_actions == ["continue", "continue", "would_exit"]
+    assert sub_actions == ["continue"] * 3
+
+
+def test_the_end_record_is_written_once():
+    inst, sink, _ = run(ADVISED)
+    inst.pre_forward(body(human=NEXT_TURN), session="s1", sink=sink, mode="shadow")
+    inst.finish("s1", sink)
+    inst.finish("s1", sink)
+    assert sink.actions.count("loop_end") == 1
