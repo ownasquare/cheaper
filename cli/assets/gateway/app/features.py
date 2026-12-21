@@ -148,6 +148,15 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="block_merge", label="Shared-opening measurement for adjacent text blocks (block_merge)",
+        group="Context size",
+        summary="Measurement only: counts the tokens that shortening a repeated opening of adjacent user text "
+                "blocks to a one-line reference would save. It never changes a request; on is treated as shadow.",
+        states=MODES, env="CHEAPER_LAYER_BLOCK_MERGE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No real-traffic count "
+              "exists and no model has been shown to read the shortened form.",
+        docs="docs/infra-savings/2026-12-21-multiline-set-block-merge.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
