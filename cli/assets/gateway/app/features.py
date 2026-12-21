@@ -148,6 +148,15 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="arg_elide", label="Tool-argument elision (shadow)", group="Context size",
+        summary="Measures which never-used optional tool parameters could be dropped from `tools` and "
+                "what that nets after the cache break it causes. Never changes a request.",
+        states=MODES, env="CHEAPER_LAYER_ARG_ELIDE", live=True, wired=False,
+        proof="A shadow library with no caller in the gateway yet: switching it does nothing. Nothing "
+              "is measured on real traffic; a change of `tools` rewrites the whole cached prefix, so "
+              "the net is estimated negative inside a typical session (doc section 5, unmeasured).",
+        docs="docs/infra-savings/2026-12-21-dict-norm-set-arg-elide.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
