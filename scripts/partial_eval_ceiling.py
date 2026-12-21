@@ -18,7 +18,7 @@ WHAT THE NUMBER MEANS, AND WHAT IT DOES NOT
     so in the output. Neither is real gateway traffic.
 
 Usage:
-    python3 -I scripts/partial_eval_ceiling.py --py repo=cli --py stdlib=/path/to/Lib --md docs=docs
+    python3 -I scripts/partial_eval_ceiling.py --py repo cli --py stdlib /path/to/Lib --md docs docs
         [--exclude-dir NAME ...] [--json-out FILE]
 """
 
@@ -125,8 +125,8 @@ def measure_md(root: str, exclude: tuple) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--py", action="append", default=[], metavar="LABEL=DIR")
-    ap.add_argument("--md", action="append", default=[], metavar="LABEL=DIR")
+    ap.add_argument("--py", action="append", default=[], nargs=2, metavar=("LABEL", "DIR"))
+    ap.add_argument("--md", action="append", default=[], nargs=2, metavar=("LABEL", "DIR"))
     ap.add_argument("--exclude-dir", action="append", default=[])
     ap.add_argument("--json-out")
     a = ap.parse_args()
@@ -134,9 +134,8 @@ def main() -> int:
     out: dict = {"min_block_chars": pe.MIN_BLOCK_CHARS, "min_gain_chars": pe.MIN_GAIN_CHARS,
                  "python": sys.version.split()[0], "py": {}, "md_fences": {}}
     for kind, specs, fn in (("py", a.py, measure_py), ("md_fences", a.md, measure_md)):
-        for spec in specs:
-            label, _, root = spec.partition("=")
-            if not root or not os.path.isdir(root):
+        for label, root in specs:
+            if not os.path.isdir(root):
                 print(f"skipped {kind} {label!r}: not a directory", file=sys.stderr)
                 continue
             out[kind][label] = fn(root, exclude)
