@@ -129,6 +129,15 @@ FEATURES: tuple = (
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
     Feature(
+        id="effort_downgrade", label="Reasoning-effort downgrade advice", group="Model choice",
+        summary="Advises, per request, whether a lower effort level would be safe, on the models that take a "
+                "cache-safe per-message effort. Advice only: it never changes a request or an effort.",
+        states=MODES, env="CHEAPER_LAYER_EFFORT_DOWNGRADE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. It recommends nothing "
+              "without outcome evidence and none exists (no learning.db, no success label). The saving is not "
+              "measured: no event carries an effort level.",
+        docs="docs/infra-savings/2026-12-21-intern-set-effort-downgrade.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
