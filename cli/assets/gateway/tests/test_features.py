@@ -64,6 +64,7 @@ def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
     assert {"cascade", "decompose", "model_switch", "branch_prune", "depth_limit"} <= {f.id for f in F.FEATURES if not f.wired}
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "early_exit"}
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "prefix_fork"}
+    assert {"cascade", "decompose"} <= {f.id for f in F.FEATURES if not f.wired}   # unwired layers may be added
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 

@@ -68,6 +68,7 @@ LAYERS = (
     "dup_line",
     "local_test_gen",
     "docstring_compress",
+    "relevance_decay",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
