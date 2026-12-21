@@ -207,9 +207,10 @@ class PrefixRegistry:
         same = {p: r for p, r in others.items() if r.model == model and r.knobs == fp.knobs}
         info = {"peers": len(others)}
         if not same:
-            if any(r.model != model for r in others.values()):
-                return OTHER_MODEL, info
-            return (OTHER_KNOBS if others else FIRST), info
+            # The nearer miss wins: a peer on this model with other knobs beats one on another model.
+            if any(r.model == model for r in others.values()):
+                return OTHER_KNOBS, info
+            return (OTHER_MODEL if others else FIRST), info
         gaps = {p: now - r.ts for p, r in same.items()}
         info["peer_gap_s"] = round(min(gaps.values()), 2)
         ready = [same[p] for p, g in gaps.items() if g >= AVAILABLE_AFTER_S]
