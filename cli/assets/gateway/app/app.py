@@ -37,6 +37,7 @@ import meta_gateway
 import pricing
 import reporting
 import store
+import analytics
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
 from router import RouterConfig, decide, decide_meta, meta_fallback_route, routable_text
@@ -524,7 +525,11 @@ async def healthz():
             # the gateway is open while it is in fact shut, and send a user hunting the
             # wrong problem.
             "auth_required": auth.enforcing(),
-            "token_private": auth.token_is_private()}
+            "token_private": auth.token_is_private(),
+            # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
+            # when this is true, so an older gateway is never probed (a 404 in every user's
+            # console) and a newer page degrades to "hidden", not to an error.
+            "analytics": True}
 
 
 @app.get("/metrics", dependencies=[Depends(require_token)])
@@ -565,6 +570,26 @@ async def logs(request: Request):
     session = qp.get("session")  # None when the param is absent -> whole ledger
     return JSONResponse(await asyncio.to_thread(
         METRICS.logs, limit=limit, offset=offset, session=session))
+
+
+@app.get("/analytics/v1", dependencies=[Depends(require_token)])
+async def analytics_v1():
+    """Savings-versus-cost views for the dashboard. READ-ONLY (a SELECT walk of the ledger).
+
+    The body is exactly `{waterfall, effortBreakdown}`; `tierReadiness` is ABSENT because no
+    readiness score exists (absent = "not reported", `[]` = "reported, nothing yet"). What
+    the body cannot carry (rows refused and why, whether the read hit its cap) rides in the
+    `X-Cheaper-Analytics-Coverage` header. See analytics.py.
+
+    Declared BEFORE the `/{path:path}` catch-all, which would otherwise proxy it upstream.
+    """
+    def work():
+        rows, truncated = analytics.collect(METRICS)
+        return analytics.build(rows, truncated=truncated)
+
+    payload, stats = await asyncio.to_thread(work)
+    return JSONResponse(payload, headers={
+        "X-Cheaper-Analytics-Coverage": analytics.coverage_header(stats)})
 
 
 _REPORT_PATH = Path(__file__).resolve().parent / "report.html"
