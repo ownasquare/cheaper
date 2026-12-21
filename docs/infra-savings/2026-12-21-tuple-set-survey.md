@@ -182,6 +182,19 @@ the expression machinery: take their analyzer and slot. The exact-match edit haz
    accepts the parameter). Phase two: `window_slide`, a feasibility doc and a shadow scorer, nothing wired. All six ship
    off by default; `shadow` never changes a request.
 
+## 5a. What arrived on `origin/dev` after this survey was written (observed in a merge diffstat, contents unread)
+
+Modules: `env_collapse.py`, `except_extract.py`, `presence_adapt.py`, `temp_adapt.py`, `loop_unroll.py`, `sum_trigger.py`,
+`set_norm.py`, `field_prune.py`, `importance_prune.py`, `model_switch.py`, `max_tokens_adapt.py`, `prompt_drop.py`.
+Specs and surveys for five newer groups (concat, dict-update, format, gen, split). Each repeats the same three shapes:
+"repeated X collapsing" (string concat, list append, dict update, set add, string format, counter increment, string
+split, dict pop, subscript), "session-level common X extraction" (constant expression, format specifier, magic method,
+logging statement, class method) and "adaptive sampling-parameter annealing" (frequency penalty, presence penalty,
+top-k, temperature, typical-p). So `attr_collapse`, `decorator_extract` and `rep_adapt` are each a later member of a
+family of six to eight. Read the landed module of your closest sibling before step one; **the earlier code owns the
+mechanism and your row in section 2 is a prediction, not a verdict.** The gen-set survey (line 58) already names
+`tuple_expand` as the likely sibling of `gen_expand` and `attr_collapse` as a sibling of its subscript layer.
+
 ## 6. Definition of done
 
 - Step-zero doc first, then code; it lands under rule 1 like everything else.
