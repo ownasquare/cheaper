@@ -221,6 +221,7 @@ def analyze(o: Obj, corpus: str) -> Optional[dict]:
     for name in VARIANTS:
         res[name] = unreferenced_bytes(info, hits[name]) if cited else None
     res["partial_quotes"] = partial_quote_misses(info, hits["name_or_value"], cited) if cited else None
+    res["referenced_leaves"] = sum(1 for p in hits["name_or_value"] if info[p].leaf) if cited else None
     return res
 
 
@@ -309,7 +310,13 @@ def summarize(rows: list) -> dict:
             for k, b in r["structural"].items():
                 classes[k] += b
         d["structural_share"] = {k: _share(b, reser_all) for k, b in sorted(classes.items())}
-        d["partial_quote_misses"] = {k: sum(r["partial_quotes"][k] for r in cited) for k in ("sha7", "iso_date", "bytes")}
+        pq = {k: sum(r["partial_quotes"][k] for r in cited) for k in ("sha7", "iso_date", "bytes")}
+        pq["referenced_leaves"] = sum(r["referenced_leaves"] for r in cited)
+        # A FLOOR on the proxy's false-negative rate for fields the text clearly used: short-SHA quotes it
+        # missed over everything it counted as referenced (coincidences included, which only lowers the rate)
+        # plus those misses. Dates are left out: one date is on most lines of the corpus.
+        pq["sha7_floor_rate"] = _share(pq["sha7"], pq["referenced_leaves"] + pq["sha7"])
+        d["partial_quote_misses"] = pq
         out[kind] = d
     return out
 

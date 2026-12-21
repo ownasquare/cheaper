@@ -109,7 +109,9 @@ def test_a_short_sha_and_a_date_quoted_in_part_are_misses_of_the_whole_value_pro
     row = fm.analyze(o, "PR #9 merged as abcdef1 on 2026-12-21 at 04:25Z")
     assert row["partial_quotes"] == {"sha7": 1, "iso_date": 1,
                                      "bytes": pair("merge_commit_sha", sha, False) + pair("merged_at", ts, False)}
-    assert fm.summarize([row])["pr"]["partial_quote_misses"]["sha7"] == 1
+    assert row["referenced_leaves"] == 1                                       # only `number` is referenced
+    pq = fm.summarize([row])["pr"]["partial_quote_misses"]
+    assert pq["sha7"] == 1 and pq["referenced_leaves"] == 1 and pq["sha7_floor_rate"] == 0.5   # 1 / (1 + 1)
 
 
 def test_an_object_nothing_cites_is_left_out_of_the_share_not_counted_as_fully_unreferenced():
