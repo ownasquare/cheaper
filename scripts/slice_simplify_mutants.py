@@ -65,8 +65,46 @@ def build(tmp):
         shutil.copy(os.path.join(ROOT, rel), os.path.join(tmp, rel))
 
 
+# `--by-hand`: call each test function once in-process (real `pytest` imported for its marks and `MonkeyPatch`,
+# but no pytest session). NOT a pytest result: a labelled stand-in for when a pytest run cannot be had.
+BY_HAND = r'''
+import inspect, os, pathlib, sys, tempfile
+import pytest
+sys.path[:0] = [os.path.join(sys.argv[1], "cli/assets/gateway/app"), os.path.join(sys.argv[1], "cli/assets/gateway/tests")]
+import test_slice_simplify_ceiling as T
+ok = 0
+for name, fn in vars(T).items():
+    marks = getattr(fn, "pytestmark", [])
+    if not name.startswith("test_") or not callable(fn) or any(m.name == "skipif" and m.args and m.args[0] for m in marks):
+        continue
+    cases = [{}]
+    for m in marks:
+        if m.name == "parametrize":
+            names = [n.strip() for n in m.args[0].split(",")]
+            cases = [dict(zip(names, v if len(names) > 1 else (v,))) for v in m.args[1]]
+    for kw in cases:
+        try:
+            with pytest.MonkeyPatch.context() as mp, tempfile.TemporaryDirectory() as td:
+                want = inspect.signature(fn).parameters
+                extra = {"monkeypatch": mp, "tmp_path": pathlib.Path(td)}
+                fn(**dict(kw, **{k: v for k, v in extra.items() if k in want}))
+            ok += 1
+        except Exception:
+            print("FAILED x::%s - failed" % name)
+print("%d ran" % ok)
+'''
+BY_HAND_MODE = "--by-hand" in sys.argv
+
+
 def run_tests(tmp):
     """(exit code, summary line, names of the failing tests)."""
+    if BY_HAND_MODE:
+        p = subprocess.run([sys.executable, "-c", BY_HAND, tmp], capture_output=True, text=True, cwd=tmp,
+                           env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+        out = p.stdout.strip().splitlines()
+        bad = [l for l in out if l.startswith("FAILED ")]
+        return (1 if bad or p.returncode else 0), "by hand: " + (out[-1] if out else p.stderr.strip()[-200:]), \
+            [re.sub(r"^FAILED \S+::", "", l).split(" - ")[0] for l in bad]
     p = subprocess.run([sys.executable, "-m", "pytest", os.path.join(tmp, TEST), "-q", "-p", "no:cacheprovider",
                         "--tb=no", "-rf"], capture_output=True, text=True, cwd=tmp,
                        env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
