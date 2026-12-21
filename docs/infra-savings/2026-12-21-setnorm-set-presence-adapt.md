@@ -273,7 +273,13 @@ check again with its second probe). "Remote hosts have no pytest" is true of `/u
 - The patch on a real OpenAI or Mistral route: no wiring test exists for either, and probe 2 faked the allow list and
   class table on the Qwen route. A streaming response through `post_usage` was not probed. The tests ran on the remote
   host, not this Mac.
-- CI for this PR (read it before relying on it).
+- CI for this PR is red, and the red is not this branch's, but CI also proves nothing about this branch's tests. Read back
+  at head `1332ec4` (runs 50777145926 Linux, 50777146057 Windows): Linux fails one test, `no script spawns a LITERAL
+  interpreter name` (852 of 853 pass); Windows fails the same name (7 of 11 pass). Completed runs on `dev` (50776324253
+  at `d8cdd49`, 50776904744 at `b893883`, neither containing this branch) show the same name and the same totals, so
+  the failure is not from this change (compared by test name and totals; I did not run that test myself). The gateway
+  pytest step is skipped behind it on both, so CI holds no evidence about `test_presence_adapt.py` either way. Runs for
+  the later commits were still queued when this was written.
 
 ## 12. Recommendation
 
