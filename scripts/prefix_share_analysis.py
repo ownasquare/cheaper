@@ -188,8 +188,8 @@ def _bucket(calls, head_tokens, total_usd):
         head += _premium(c, min(_write(c), head_tokens)) or 0.0
     return {
         "calls": n, "priced_calls": priced, "write_tokens": wt,
-        "premium_ceiling_usd": round(ceiling, 4),
-        "premium_head_only_usd": round(head, 4),
+        "premium_ceiling_usd": round(ceiling, 6),
+        "premium_head_only_usd": round(head, 6),
         "ceiling_share_of_total_spend": _ratio(ceiling, total_usd),
         "head_only_share_of_total_spend": _ratio(head, total_usd),
     }
@@ -257,7 +257,7 @@ def analyze(events_dir=None, since=None):
         "population": {
             "calls": len(calls), "calls_in_session_order": len(ordered),
             "sessions": len(sessions), "sub_agent_calls": len(subs),
-            "total_spend_usd": round(total_usd, 2),
+            "total_spend_usd": round(total_usd, 6),
             "unpriced_calls": sum(1 for c in calls if c.usd is None),
         },
         "shared_head_estimate": {
@@ -290,7 +290,7 @@ def render_summary(r):
     p, h, c = r["population"], r["shared_head_estimate"], r["control_first_call_warm_rate_by_live_peer"]
     a, b = r["A_cold_first_calls"], r["B_cold_sub_agent_calls"]
     lines = [
-        "calls %s in %s sessions (%s sub-agent); total spend $%s" % (
+        "calls %s in %s sessions (%s sub-agent); total spend $%.2f" % (
             p["calls"], p["sessions"], p["sub_agent_calls"], p["total_spend_usd"]),
         "first calls warm: %s of %s = %s ; shared head ~%s tokens" % (
             h["warm_first_calls"], h["first_calls"], h["warm_first_share"], h["tokens"]),
@@ -302,7 +302,7 @@ def render_summary(r):
                       ("A ... with peer session within 1h", a["with_peer_session_within_1h"]),
                       ("B cold sub-agent calls", b["all"]),
                       ("B ... with sibling within 5m", b["with_sibling_sub_agent_call_within_5m"])):
-        lines.append("%s: %s calls, %s written tokens, ceiling $%s (%s of spend), head-only $%s (%s)" % (
+        lines.append("%s: %s calls, %s written tokens, ceiling $%.2f (%s of spend), head-only $%.2f (%s)" % (
             name, blk["calls"], blk["write_tokens"], blk["premium_ceiling_usd"],
             blk["ceiling_share_of_total_spend"], blk["premium_head_only_usd"],
             blk["head_only_share_of_total_spend"]))
