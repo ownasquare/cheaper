@@ -198,12 +198,13 @@ byte-for-byte reproducible at a named revision.
 | `pytest`, the 18 tests that existed then, through `heavy-run --local` | this Mac, 02:03:47 board time | `18 passed in 0.32s` (this is before the listing fixture, `--rev` and the reproducibility test were added) |
 | the final 21 test functions called one by one in the checkout (not pytest) | this checkout, before the commit | 21 ok, 0 failed |
 | the final test file through the stdlib runner of the mutation driver, in an isolated copy, `heavy-run --remote-only` | `fmp-2022-1`, tree `61aa342`, 0 local changes | control: 19 passed, 0 failed, 2 skipped (the two that need a git checkout) |
-| `pytest` on the final 21-test file | the PR's CI | read back in the board row, not here |
+| `pytest` on the final 21-test file, through `heavy-run --local` | this Mac, 02:38:38 board time | `21 passed in 0.89s` |
+| CI, step "Gateway pytest suite" (`python3 -m pytest cli/assets/gateway/tests`), push run 50781708167 on `ebfaa18` | GitHub Actions, Linux | `17 failed, 3010 passed, 2 xfailed`. All 17 failures are in `test_max_tokens_adapt.py`, and the sorted list of ids is identical to the 17 failures of `dev` run 50758810495 (head `db770c1`); none is in this change |
 
-I did not get a `pytest` run of the final file through `heavy-run`: the local line showed the same five waiters ahead of
-mine for about 15 minutes, and a remote host has no pytest (relayed from a note of an earlier session in this repo; I did
-not check). The stdlib runner
-calls the same functions with the same assertions, but it is not pytest.
+The first `pytest` job waited about 30 minutes in the local line before it ran (a remote host has no pytest, relayed from a
+note of an earlier session in this repo; I did not check), and the line was stuck behind the same five waiters for about
+15 minutes in between. That is why the mutation driver carries its own stdlib runner: it calls the same test functions
+with the same assertions, so it could run on a remote host in 3 seconds, but it is not pytest.
 
 **Mutation check** (`scripts/url_short_mutations.py`, run through `heavy-run --remote-only` on `fmp-2022-1`, 3 seconds):
 the unmutated copy is green (19 passed, 2 skipped), each mutation is applied to a scratch copy after asserting that its
@@ -230,7 +231,8 @@ that saves nothing cannot net a positive amount), so a mutant of either is equiv
 * **PR #54 as it will land.** I read it at `2a6bfcf` and ran its path regex; the PR is open and may change.
 * **Other URL shapes**: the regex takes `https?://` up to whitespace, a quote, an angle bracket, a backtick, a closing
   bracket or a pipe, so URLs with parentheses in the path, `ftp:` and `file:` schemes and non-ASCII URLs are not counted.
-* **CI** on the PR is read back separately, in the board row.
+* **CI** beyond the push run quoted in section 6 (the `pull_request` runs, and any commit after `ebfaa18`) is read back in
+  the board row, not here.
 
 ## 8. Proposed follow-up (not started, and not this lane's)
 
