@@ -49,7 +49,7 @@ MUTANTS += [
      "r.cf = bill(ent, c.inn, c.cr, c.w5, c.w1, c.out, 0.0, out_mult)", "prices_a_call"),
     (SCRIPT, "penalty = 0.0 if cold else prev.sw - prev.cf", "penalty = 0.0", "horizon_is_too_short"),
     (SCRIPT, "return ca / cb if cb else 0.0", "return 1.0", "each_rule"),
-    (SCRIPT, "if prev is not None and prev.served != c.served:", "if False:", "router_switches"),
+    (SCRIPT, "if prev is not None and prev.served != c.served:", "if False:", "model_changes"),
     (SCRIPT, '"lost_money": sum(1 for g in got if g < 0)', '"lost_money": sum(1 for g in got if g > 0)', "fold"),
 ]
 
