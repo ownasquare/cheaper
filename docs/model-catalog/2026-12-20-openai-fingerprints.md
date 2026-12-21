@@ -39,6 +39,13 @@ one field, only when it is a documented rejection, only downward, only on a copy
    gpt-5.1, gpt-4.1, gpt-4.1-mini, gpt-4o (deprecated). `route_target_lifecycle()` lists them. Only
    the status label was read, not a date, and what the API actually returns for a shut-down id
    was not tested. Whether to change the route map is a product decision; it is not made here.
+   **Update 2026-12-21:** `dev` has since re-pointed the openai map to `gpt-5.6-luna` /
+   `gpt-5.4` / `gpt-5.6-sol` (read from `pricing.ROUTE_TARGETS` after merging `origin/dev` into
+   this branch), so the finding about the shipped cheap target is resolved. The test that pinned it
+   is now a guard (no shipped openai target may be Shut down) plus a positive control that puts
+   `gpt-5-mini` back and requires `route_target_lifecycle()` to name it. The other ids listed above
+   are still labelled by the helper; whether any is still reachable through `ROUTE_CANDIDATES` was
+   not re-checked here.
 2. **Every Codex id's Chat Completions row says "Not supported"**, and the guide says Chat
    Completions does not support function calling on GPT-6 Astra. `chat_blockers()` reports both.
    Neither is a current route target (the catalogue holds no Codex id).

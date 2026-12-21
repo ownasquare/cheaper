@@ -202,13 +202,24 @@ def test_gpt_6_astra_blocks_function_calling_only():
 
 # --- lifecycle and the catalogue ----------------------------------------------------------
 
-def test_the_current_cheap_route_target_is_labelled_shut_down_by_the_vendor():
-    """A finding, not an assertion about the router: ROUTE_TARGETS['openai']['haiku'] is
-    `gpt-5-mini`, and its model page carries Status: Shut down (read 2026-12-20)."""
-    target = pricing.ROUTE_TARGETS["openai"]["haiku"]
+def test_no_shipped_openai_route_target_is_labelled_shut_down_by_the_vendor():
+    """The shipped openai map must not route to an id the vendor has shut down. `gpt-5-mini`
+    (Status: Shut down, read 2026-12-20) used to be the cheap target; dev now ships
+    `gpt-5.6-luna`, so this is a guard, no longer a finding."""
+    shipped = list(pricing.ROUTE_TARGETS["openai"].values())
+    assert len(shipped) == 3 and "gpt-5-mini" not in shipped, shipped
     flagged = dict(C.route_target_lifecycle())
-    assert flagged, "route_target_lifecycle() returned nothing"
-    assert target == "gpt-5-mini" and flagged.get(target) == C.STATUS_SHUT_DOWN
+    assert not {i for i, s in flagged.items() if s == C.STATUS_SHUT_DOWN} & set(shipped), flagged
+
+
+def test_lifecycle_check_still_flags_a_shut_down_target_when_one_is_routed(monkeypatch):
+    """Positive control for the guard above: put the shut-down id back on the map and the
+    same helper must name it, so a silent `[]` cannot pass as 'nothing is shut down'."""
+    stale = {**pricing.ROUTE_TARGETS, "openai": {**pricing.ROUTE_TARGETS["openai"],
+                                                  "haiku": "gpt-5-mini"}}
+    monkeypatch.setattr(pricing, "ROUTE_TARGETS", stale)
+    flagged = dict(C.route_target_lifecycle())
+    assert flagged.get("gpt-5-mini") == C.STATUS_SHUT_DOWN, flagged
 
 
 def test_every_fingerprint_id_is_openai_family():
