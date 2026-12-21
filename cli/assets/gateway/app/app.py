@@ -31,6 +31,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import auth
 import export_fmt
 import features
+import fingerprints_deepseek
 import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
@@ -249,6 +250,17 @@ def _refuse_moonshot_pins(moonshot_route: bool, pinned: set) -> None:
 
 
 _refuse_moonshot_pins(OPENAI_COMPAT_FAMILY == fingerprints_kimi.FAMILY, OPENAI_PINNED)
+
+def _serve_cap(models: dict[str, str]) -> dict[str, str]:
+    """The map this route actually serves. On a DeepSeek route every UNPINNED tier that would
+    resolve to V4 Pro resolves to Flash instead: Pro is weaker than Flash at agentic coding
+    (see fingerprints_deepseek), so escalating a hard request to it is a downgrade that costs
+    more. An operator's explicit OPENAI_MODEL_* pin is honoured, Pro or not."""
+    if OPENAI_COMPAT_FAMILY != "deepseek":
+        return models
+    return fingerprints_deepseek.cap_model_map(models, OPENAI_PINNED)
+
+
 
 
 # QWEN IS SELECTED ONLY BY OPENAI_COMPAT_FAMILY=qwen, NEVER INFERRED FROM THE UPSTREAM URL.
@@ -581,8 +593,8 @@ async def healthz():
     # and it discloses no usage data. `auth_required` lets a client tell "this build
     # wants a token" apart from "this build predates tokens" without guessing.
     anthropic_models = _current_model_defaults("anthropic", CFG.models, ANTHROPIC_PINNED)
-    compatible_models = _current_model_defaults(
-        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED)
+    compatible_models = _serve_cap(_current_model_defaults(
+        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED))
     catalog = pricing.catalog_status()
     catalog["refresh_error"] = getattr(app.state, "catalog_refresh_error", None)
     return {"ok": True, "mode": MODE, "upstream": UPSTREAM, "models": anthropic_models,
@@ -1488,10 +1500,14 @@ async def chat_completions(request: Request):
             OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
             f"{OPENAI_UPSTREAM}/v1/models",
         )
-        # The OpenAI fingerprint classifies only when this route really serves OpenAI; xai /
-        # mistral / deepseek keep the Claude vocabulary they were always routed on.
+        openai_models = _serve_cap(openai_models)
+        # The OpenAI / DeepSeek fingerprints classify only when this route really serves that
+        # vendor; xai / mistral keep the Claude vocabulary they were always routed on. (DeepSeek's
+        # patterns are copies of Claude's, so its tier choice is unchanged; the rung and effort
+        # labels are what it adds.)
         decision = decide(body, CFG, models=openai_models,
-                          vendor="openai" if OPENAI_COMPAT_FAMILY == "openai" else None)
+                          vendor=(OPENAI_COMPAT_FAMILY
+                                  if OPENAI_COMPAT_FAMILY in ("openai", "deepseek") else None))
     body["model"] = decision.model
     # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
     # gateway's own advice were folded in first, the ledger would report Cheaper's choice as
