@@ -30,6 +30,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "..
 import alias_ceiling as ac  # noqa: E402
 import layer_kit  # noqa: E402  (path added by conftest)
 
+# The script tells a stdlib module from any other name with ``sys.stdlib_module_names`` (Python 3.10+). CI runs 3.11.
+pytestmark = pytest.mark.skipif(not hasattr(sys, "stdlib_module_names"),
+                                reason="alias_ceiling classifies stdlib modules and needs Python 3.10+")
+
 # Six uses of ``os.path`` through the plain ``import os.path``. The fresh alias is ``c`` (``a`` and ``b`` are taken).
 #   saving per use (chars) = len("os.path") - len("c") = 6, times 6 uses = 36; the new line costs 20: net 16.
 POS = "import os.path\n" + "".join(f"x{i} = os.path.join(a, b)\n" for i in range(6))
