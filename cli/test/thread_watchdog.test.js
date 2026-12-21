@@ -195,11 +195,28 @@ test('parseSessions reads TSV, JSON and rejects short lines', () => {
   assert.throws(() => W.parseSessions('a\tb\tc'), /9 tab-separated/);
 });
 
-test('the shipped registry loads, is report-only, and never-lists the stopped paid-tier thread', () => {
+test('the shipped registry loads, is in a valid mode, never-lists the stopped paid-tier thread and holds the coordinator thread', () => {
   const cfg = W.loadRegistry();
-  assert.equal(cfg.mode, 'report');
+  assert.ok(['report', 'resume'].includes(cfg.mode));
   assert.equal(cfg.sessions['local_0d587ff2-ff37-4dde-830d-8263fb3389f0'].policy, 'never');
-  assert.ok(Object.keys(cfg.sessions).length >= 1);
+  assert.equal(cfg.sessions['local_f3f1046a-cf15-49da-a222-6787ba1f9849'].policy, 'ask');
+  assert.ok(Object.keys(cfg.sessions).length >= 2);
+});
+
+test('the shipped registry in resume mode generates a prompt that sends and records, and in report mode one that does not', () => {
+  const cfg = W.loadRegistry();
+  const resume = W.buildPrompt({ ...cfg, mode: 'resume' }, 'cheaper-app');
+  const report = W.buildPrompt({ ...cfg, mode: 'report' }, 'cheaper-app');
+  assert.match(resume, /record --session/);
+  assert.doesNotMatch(report, /record --session/);
+  assert.match(W.buildPrompt(cfg, 'cheaper-app'), new RegExp('MODE: ' + cfg.mode));
+});
+
+test('the coordinator thread is held even when stopped and not asking a question', () => {
+  const id = 'local_f3f1046a-cf15-49da-a222-6787ba1f9849';
+  const s = sess({ sessionId: id });
+  const r = W.classify({ sessions: [s], registry: W.loadRegistry(), tails: { [id]: 'Dev is in sync.' }, now: NOW })[0];
+  assert.deepEqual([r.action, r.code], ['hold', 'POLICY_ASK']);
 });
 
 test('the registry loader rejects a bad mode, id, policy, and a policy with no reason', () => {
