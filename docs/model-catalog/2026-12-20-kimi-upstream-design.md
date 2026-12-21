@@ -330,5 +330,12 @@ assumptions of section 3, not facts. No JS code or JS test was touched, so the J
 and the three parity gates were not re-run. `peek` still reports $0 saved on Kimi rows (the cost
 accepted in option C), and `decide_kimi` still has no JS twin.
 
+**Gates added and gates that cannot be added.** Added: the servable-id allowlist test
+(`test_the_servable_ids_are_exactly_the_catalogue_moonshot_ids`, merged) and the 30 app-level tests
+(in the patch). **Cannot be added under option C:** a JS/Python policy-parity gate for Kimi, because
+`decide_kimi` has no JS port and `peek`'s `estimateCall` has no route targets for `moonshot`, so the
+two runtimes are not comparing the same decision; the existing three parity gates are unchanged and
+were not re-run (no JS touched). The cost is recorded in `CHANGELOG.md` (Unreleased, Added).
+
 **Still open for the owner or the decide-path owner:** apply the patch; whether a 410 should be
 written to `METRICS`; a membership source for `KimiContext`.
