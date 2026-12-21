@@ -71,6 +71,7 @@ LAYERS = (
     "relevance_decay",
     "partial_eval",
     "cluster",
+    "resize",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

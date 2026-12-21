@@ -42,6 +42,7 @@ def test_the_original_six_layers_lead_and_every_name_is_unique():
 def test_the_registered_layers_exactly():
     assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "cluster")
     assert len(set(lk.LAYERS)) == 7
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
