@@ -1,0 +1,250 @@
+# Step one: traffic measurement for the caching, retrieval and index spec
+
+Date: 2026-12-21. Branch: `dev`. Session: `local_21c881f1`. Status: **measured, no layer built.**
+This is the "step one" of the spec "Token-Saving Infrastructure Beyond Model Routing: Caching,
+Search, Indexing". It sits beside `2026-12-21-six-layer-feasibility.md`, which is another session's
+step one for an overlapping spec (the owner approved that plan on 2026-12-21, board decision log).
+Where the two disagree, section 4 says so.
+
+Labels: **observed** = measured by the analyzer or read in this repo, with the source named.
+**inferred** = follows from observed facts, no control run. **unmeasured** = the data cannot answer it.
+
+## 1. Bottom line
+
+| Question | Result | Reading |
+|---|---|---|
+| Does the gateway log every routed request? | **No, not here.** `~/.cheaper/metrics.db` holds 94 rows from about one day in August. All 645,014 event rows are transcript-derived (`prov: transcript`, writer `cli`). | The data is the harnesses' own usage records, not gateway traffic (observed). |
+| Q1: calls sharing a prefix over 1,000 tokens with an earlier call in the session | **99.4%** (136,663 of 137,485). | Measured with the provider's own `cache_read` counter. **It is not layer one's hit rate** (below). |
+| Layer one (exact response cache): hit-rate ceiling | **At most 0.45% within a session, at most 8.3% across sessions.** | Both under the 10% gate. **Gate not cleared** on this traffic. These are upper bounds. |
+| Q2: share of input tokens that are repeated boilerplate | **98.2% of input tokens** are cache reads. | The spec's 40% rule fires on tokens. In dollars the same tokens are **76% of input spend**, because they bill at the cache-read rate. |
+| Q3: files re-read across steps | **Unmeasured.** The store holds no content. | Proxies only: sessions are long (median 203 calls), prompts are large (median 256k tokens), half of all calls are sub-agent calls. |
+| Layers two and three | **No place to attach as specified** (section 5). | Shared finding with the six-layer doc: the gateway does not assemble context. |
+
+## 2. What was measured
+
+- **Source (observed):** `~/.cheaper/events`, five segments, 645,014 log lines, 0 bad, 0 partial tails.
+  Window 2026-08 to 2026-11 (last event 2026-11-19), plus 154 lines in a January segment (below).
+- **Fold first.** Lines are not calls: one API turn spans several lines and a session is restated on
+  every Stop. The analyzer folds through the product's own `store.fold`, which turns 645,014 lines
+  into **180,903** distinct calls. A line count overstates calls about 3.6 times overall and 5.5
+  times in September.
+- **Population:** Claude Code calls with provider-reported usage and a 2xx status, from
+  2026-08-01: **137,749 calls in 264 sessions.** Excluded and counted: 43,148 folded Codex rows
+  (usage is estimated and has no cache split) and 6 earlier rows.
+- **The 6 earlier rows** each carry exactly 1,000,000 input and 1,000,000 output tokens, all fresh.
+  They look like seed data (inferred). Including them moves the output share of spend from 9.8% to
+  10.5%, so the headline starts at 2026-08-01.
+- **The fold's own quarantine (observed):** it dropped up to 2,248 identities (1.2%) whose output
+  differed more than 2x between rows with the same provider id, and nulled 88 conflicting fields.
+  They are absent here as they are from the product's reports. Whether they skew the shares is
+  **unmeasured**.
+- **Dollars use the catalog** (`pricing.rates_for`: long-context tier, speed and service tier), split
+  exactly into fresh input, cache read, cache write and output. They are list-price equivalents, not
+  what was billed. Absolute totals are not reported; only shares.
+- **Tool:** `scripts/traffic_analysis.py`, read-only, prints aggregates and never an id or path.
+  Tests: `cli/assets/gateway/tests/test_traffic_analysis.py`, 18 pass. The expected values are
+  computed by hand from a fixture. **11 of 11 mutations were caught** by the test predicted for each
+  (boundary `>=` to `>`, fold skipped, unknown-TTL writes dropped, duplicate floor, cache TTL, reads
+  priced as fresh, harness exclusion, empty ratio, gap unit, the weak-key crash guard, 1h writes
+  left out of prompt size).
+
+## 3. Results (Claude Code, 2026-08-01 to 2026-11-19, 137,749 calls)
+
+### 3.1 Q1: provider-reported prefix sharing (a lower bound)
+
+| Calls | with `cache_read` of 1,000 or more |
+|---|---|
+| Later calls (an earlier call exists in the session) | 136,663 of 137,485 = **99.40%** |
+| ... within 5 minutes of the previous call | 135,556 of 136,323 = 99.44% |
+| ... more than 5 minutes after it | 1,107 of 1,162 = 95.27% |
+| ... main thread | 68,436 of 68,530 = 99.86% |
+| ... sub-agent | 68,227 of 68,955 = 98.94% |
+| First call of a session | 177 of 264 = 67.05% |
+
+- It is a lower bound: the provider matched at least that many tokens. A shared prefix that has
+  expired, or is under the provider's minimum cacheable length, would report zero (the provider's
+  rule was not checked here).
+- The match may come from another session. The 67% on first calls shows the system prompt and tool
+  definitions are shared across sessions (inferred: those calls have no earlier call of their own).
+- 95% still hit after 5 minutes, so longer cache lifetimes or refreshed writes are in play
+  (inferred; the split by TTL was not analysed).
+
+### 3.2 Q2: repeated input, in tokens and in dollars
+
+| | Tokens | Share of input spend | Share of total spend |
+|---|---|---|---|
+| Cache read | **98.19%** | **76.33%** | 68.84% |
+| Cache write (5m, 1h, unknown) | 1.77% | 23.54% | 21.23% |
+| Fresh input | 0.04% | 0.13% | 0.12% |
+| Output | n/a | n/a | 9.82% |
+
+Mean prompt 339,466 tokens per call; mean output 876.
+
+**Rewrite exposure:** if every cache read were instead a 5-minute write, spend would rise by 8.44
+times its current total (+844%). It is a bound for a layer that breaks the stable prefix on every
+call, not a forecast. The catalog's write-to-read price ratio is 12.5x for `claude-fable-5` (read 1,
+write 12.5 per Mtok) and 50x for `claude-fable-5-1` and `claude-mythos-5-1` (read 0.25). Those are the
+three entries I read, not the whole catalog.
+
+### 3.3 Exact-duplicate upper bound (what bounds layer one)
+
+A call counts as a candidate if its (served model, prompt size of 1,000 tokens or more) was already
+seen earlier. An identical request has an identical prompt size, so equal size is necessary and never
+sufficient: these are upper bounds.
+
+| Scope | Candidate calls | Share of calls | Share of spend |
+|---|---|---|---|
+| Within a session | 614 | **0.45%** | 0.44% |
+| Across sessions | 11,455 | **8.32%** | 6.93% |
+
+Even the loose across-session bound is under the spec's 10% gate. **Q1 and this are different
+numbers:** in an agent loop every request extends the last one, so the prefix matches (99.4%) while
+the whole request does not (at most 8.3%). Only the second bounds a response cache.
+
+### 3.4 Q3 proxies (not the question asked)
+
+| | |
+|---|---|
+| Sessions | 264 |
+| Calls per session | median 203, p90 1,201, p99 5,542, max 6,795 |
+| Calls in sessions of 50 or more calls | 99.44% (73.1% of sessions) |
+| Prompt size per call | median 256,116, p90 686,574, p99 931,705 tokens |
+| Resend factor (sum of prompt sizes over the sum of each session's largest) | 273.7 overall, per session median 112.2, p90 526.2 |
+| Sub-agent share of calls | **50.06%** |
+
+The resend factor says how many times an average context token is sent. **Which files** were re-read,
+and how much of the repo, needs content and is **unmeasured**.
+
+### 3.5 Stability by month
+
+| Month | Calls | Cache-read share of input | Mean input per call | Mean output per call | Q1 | Dup bound (within session) |
+|---|---|---|---|---|---|---|
+| 2026-08 | 59,699 | 97.91% | 243,701 | 699 | 99.29% | 0.56% |
+| 2026-09 | 53,854 | 98.47% | 386,862 | 916 | 99.50% | 0.48% |
+| 2026-10 | 7,304 | 98.00% | 485,323 | 1,649 | 99.55% | 0.05% |
+| 2026-11 | 16,892 | 98.06% | 463,745 | 1,042 | 99.42% | 0.09% |
+
+No month changes a conclusion. October is thin (7,304 calls).
+
+## 4. Comparison with `2026-12-21-six-layer-feasibility.md` section 3
+
+- **Its "Calls" column is raw log lines, not calls (observed).** My raw count of Claude Code lines is
+  296,330 for 2026-09 and 74,274 for 2026-11, matching its table exactly. Folded calls are 53,854 and
+  16,892. Its ratios reproduce on the line-weighted basis (98.25% and 98.73% against its 98.3% and
+  98.8%); on folded calls they are 98.47% and 98.06%.
+- **Mean input per call:** its 342,843 and 501,977 match the line-weighted 342,862 and 502,170; folded
+  they are 386,862 and 463,745.
+- **Its spend split is off by a few points.** It estimated reads 74 to 79%, writes 12 to 16%, output 8
+  to 10%, assuming `claude-opus-4-8` ratios and 5-minute writes only. With catalog rates per call the
+  split of total spend is reads 68.8%, writes 21.2%, output 9.8% (by month: reads 62.9 to 71.5%, writes
+  19.3 to 23.9%, output 9.3 to 13.2%). Writes weigh more than estimated. The cause is **unverified**:
+  1-hour writes at a higher rate and the real model mix are candidates.
+- **Its claim that 99% or more of calls sit in sessions of 50 or more calls holds:** 99.44%.
+- **Its claim that exact-duplicate prompts are rare was "inferred"; it is now bounded:** at most 0.45%
+  within a session and 8.3% across sessions.
+- **Its cache arithmetic still holds on these inputs.** Sessions are long (median 203 calls) and
+  prompts are large (median 256k tokens), so a one-time prefix rewrite is amortised, as it argued.
+
+## 5. What this says about each layer
+
+All ceilings are inferred upper bounds, not forecasts.
+
+- **Layer one, exact response cache.** The ceiling is 0.44% of spend within a session and 6.9% across
+  sessions, and the real hit rate is lower because equal size is not equal content. The spec gates
+  this layer on a hit rate above 10%. It is not cleared for Claude Code traffic. Codex and other
+  harnesses are **unmeasured** (their usage is estimated). This agrees with the approved plan, which
+  puts the cache last and default off.
+- **An exact-response cache already exists, unmerged.** Board row 55 reports it, and I confirmed the
+  branch: `wt/gw-safeguards` is local-only, 3 commits, 108 behind `origin/dev`, with `cache.py` (561
+  lines), `safeguards.py` (853), coalescing, budgets and race tests, 3,582 lines in all, and it edits
+  `app.py` and `router.py`. Its own doc says the exact cache rarely fires at default sampling, which
+  the bound above supports. **I read its file list, module headings and doc defaults, not its code.**
+  My bound covers the exact-cache component only. Its coalescing, idempotency and batch routing are
+  **unmeasured**. A third implementation of layer one would duplicate it.
+- **The spec's Q2 rule misleads on dollars.** It says retrieval is the highest-leverage layer when
+  boilerplate is over 40% of input tokens. That fires at 98.2%, but those tokens bill at the cache-read
+  rate (a tenth of the fresh rate or less in the catalog entries I read) and are 76% of input spend. Removing a fraction f of the context, without
+  disturbing the prefix, saves at most f times input spend, which is 90.2% of total spend. The spec's
+  30% target is therefore at most about 27% of spend, **before** the rewrite penalty above. A cut in
+  the middle of the context changes every token after it from a cheap read to a write, once.
+  **Recommendation:** replace the spec's success metric of input-token reduction with cache-weighted
+  cost per call, so a layer cannot "save" tokens while raising spend.
+- **Layers two and three have no seam as specified (observed: `app.py:690-755` and
+  `cli/src/harnesses.js:16-19`; the six-layer doc reaches the same reading).** The gateway is a
+  pass-through: it sets `body["model"]`, re-serialises and forwards. The harness assembles the context
+  and resends the full transcript. Nothing in the codebase sets `ANTHROPIC_BASE_URL`; the user must
+  export it, which fits the 94-row gateway ledger. A
+  retrieval layer "between the CLI input and the router" has nothing to sit between. Two ways to act
+  anyway both have costs: rewriting request bodies (breaks the provider's thinking-prefix check on
+  current models and the prefix cache, and conflicts with "never silently drop content"), or exposing
+  the index as a tool the model calls (changes harness behaviour, and its saving cannot be estimated
+  from this data). The provider-native `context_management` edits in the approved plan reach the same
+  dollars without either. The repo's own catalog agrees on where retrieval lives: items 45 and 97 of
+  `docs/strategy/2026-12-15-token-savings-catalog.md` are classed as **harness** items.
+- **Half of all calls are sub-agent calls (50.06%).** That is the one measured fact that favours a
+  persistent index or a shared read cache over per-call retrieval: sub-agents plausibly start with
+  cold context and re-read (inferred). It is not enough to size one, because file-level re-reads are
+  unmeasured.
+- **Router `decide` path.** None of this touches routing, and the board's rule 1 (callers of `decide`
+  are owned by `local_10d3b300`) still blocks any hook in `messages()` and `chat_completions()`.
+
+## 6. Defect found in the product: `store.fold` raises where its JS twin does not
+
+- **Observed.** The analyzer's first run on the real store raised `KeyError: 'source_mask'` at
+  `cli/assets/gateway/app/store.py:906`. Minimal repro on synthetic rows: two rows with the same
+  weak-key id (`wk:...`), same source, `rev` 1 then 2. Python `store.fold` raises. The JS
+  `reconcile.fold` returns one folded row. With a provider id (`rid:`) both succeed, and with
+  `source_mask` pre-set on the rows Python succeeds.
+- **Cause (observed in the source).** `merge()` returns the incoming row untouched for a same-source
+  restatement, so it has no `source_mask`; line 906 indexes it. The JS reads `m.source_mask & SRC.GW`
+  (`reconcile.js:162`), and `undefined & 2` is 0. `store.py` documents itself as behaviourally
+  identical to the JS.
+- **Reach.** The only caller in the gateway is `reporting.py:259`, which every report endpoint uses.
+  That those endpoints raise on this store is **inferred**: I did not call them, and I did not check
+  for a handler around the call.
+- **Not fixed here.** It is a parity fix in a shared, parity-gated reader and belongs in its own
+  change. The likely one-line fix is `(m.get("source_mask") or 0)` at lines 905 and 906, plus a parity
+  case in `tests/test_store_parity.py` for a weak-key restatement.
+- **The analyzer avoids it** by setting `source_mask` to `store.mask_of(row)`, the value `fold` would
+  compute anyway, and a test pins that (`test_a_weak_key_restatement_does_not_crash_the_fold`).
+
+## 7. Not measured
+
+- Which files are re-read and how much of the repo (spec question three). It needs content. A
+  counts-only pass over transcript tool-use paths could answer it, but raw transcripts can carry
+  credential-bearing output, so it would need an authorised, tested sanitizer. It was **not** run.
+- Codex and other harnesses: usage is estimated and has no cache split.
+- Gateway-side traffic: 94 rows, none with provider-reported usage.
+- Whether the 2,248 quarantined identities skew the shares.
+- The share of 1-hour writes, and the effect of the real model mix on the split.
+- Any effect of a layer. Nothing was built.
+
+## 8. Decisions needed
+
+1. **Fold this spec into the six-layer thread?** Layer one becomes that plan's phase three
+   (default off, behind the seam). Layers two and three are dropped as specified. The owner decision
+   already open on board row 55 (land, rebase or retire `wt/gw-safeguards` and `wt/gateway-optimizer`)
+   should read section 3.3: for the exact cache the ceiling is 0.44% of spend within a session and
+   6.9% across sessions on Claude Code traffic.
+2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
+   answer spec question three and size a persistent index.
+3. **Who fixes the `store.fold` parity defect** (section 6).
+
+## 9. Reproduce
+
+```bash
+python3 scripts/traffic_analysis.py --since 2026-08-01 --summary
+```
+
+Tests (the gateway suite needs the Python 3.11 interpreter that has pytest):
+
+```bash
+/Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason traffic-analyzer-tests -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest cli/assets/gateway/tests/test_traffic_analysis.py -q -p no:cacheprovider -rs
+```
+
+## 10. Task-support lock-step status
+
+This is step one of the spec: a read-only measurement, one script and its tests. The implementer,
+test and mutation steps ran. No independent reviewer, UAT or auditor phase ran, and no layer code was
+written. Each of those phases is **N/A or not run**, not done. Any layer build needs the full
+ten-phase lock-step, and nothing here claims it.

@@ -10,6 +10,11 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Meta (Llama / Muse) routing (opt-in, off by default).** Set `ROUTER_META_UPSTREAMS` to name the Meta
+  providers you can reach and a request that names a Meta model is routed to the cheapest healthy one, never
+  above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
+  from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
+  to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
 - **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
   and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
   vendor-guarded instead of being silently answered by another vendor's model. A decision layer
@@ -86,6 +91,12 @@ is `cheaper@0.4.2`.
 ### Fixed
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
+- **xAI (Grok) reasoning calls were recorded with too few output tokens.** xAI reports its
+  reasoning tokens beside `completion_tokens` instead of inside it, and the gateway read only
+  `completion_tokens`: a call billed for 120 output tokens was stored as 1. The gateway now adds
+  the reasoning tokens when the response's own `total_tokens` proves they were left out, so OpenAI
+  calls (where reasoning is already inside) are not double-counted. Older rows are not rewritten.
+  Details in `docs/model-catalog/2026-12-20-xai-reasoning-usage.md`.
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its
