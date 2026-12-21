@@ -111,6 +111,10 @@ def test_the_estimate_matches_a_hand_computation_and_the_exposure_bound():
     assert ttl_1h < as_sent
     assert e["observed_input_usd"] == pytest.approx(as_sent, abs=1e-6)
     assert e["sim_as_sent_vs_observed_input"] == 1.0
+    assert e["observed_tokens"] == {"read": 1000 * k, "written_5m": 2500 * k, "written_1h": 0}
+    assert e["cold_calls_5m_to_1h_gap"] == 1              # only the call after the 700 s gap
+    assert e["rescue_upper_bound_usd"] == pytest.approx(
+        1300 * k * (r["cacheWrite"] - r["cacheRead"]) / 1e6, abs=1e-6)
     writes5 = (1000 + 200 + 1300) * k
     assert e["worst_case_exposure_usd"] == pytest.approx(
         writes5 * (r["cacheWrite1h"] - r["cacheWrite"]) / 1e6, abs=1e-6)
@@ -128,6 +132,8 @@ def test_main_thread_only_leaves_sub_agent_streams_out():
     both = rp.spend(streams)
     main = rp.spend(streams, lambda k: not k[1])
     assert both["calls_priced"] == 6 and main["calls_priced"] == 3
+    assert rp.calibrate(streams, lambda k: not k[1])["calls_compared"] == 2
+    assert rp.calibrate(streams)["calls_compared"] == 4
     assert main["observed_input_usd"] == pytest.approx(both["observed_input_usd"] / 2, abs=1e-6)
 
 
