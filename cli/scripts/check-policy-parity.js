@@ -202,6 +202,32 @@ const HAND_WRITTEN = [
   'ロック security review',
   'contract 🔒 audit',
   'thread audit',                                 // non-breaking space
+  // --- rubric-parity tightening (router rubric parity PR) ------------------------------
+  // The words whose boundaries were closed, the weak word demoted from STRONG, the five
+  // query-plan/performance sonnet patterns and the deleted code-fence signal. Each is a
+  // question both runtimes must answer identically.
+  'what does this cryptocurrency ticker symbol stand for?',
+  'review the cryptographic key rotation',
+  'cryptographically secure',
+  'add a sanitizer flag to the build script',          // sanitiz is WEAK now: alone -> haiku
+  'sanitize the input to prevent injection',            // ...and escalates next to a risk cue
+  'diagnose why this unit test is flaky',                // bare stem no longer medical
+  'the diagnosis must be logged',                        // clinical form still is
+  'the clock on the block, the contractor, unlock it',
+  'explain the query plan and the cache misses',         // two query-plan signals -> sonnet
+  'n plus one and index scans',
+  'latency',                                             // exactly ONE signal -> haiku
+  'refactor this\n```\ncode\n```',                        // a fence is no longer a signal
+  // --- seventh fix: the rubric's remaining Tier 2 / Tier 3 shapes -----------------------
+  'our service deadlocks under load',                     // inflected strong term
+  'the lock deadlocked and then recovered',
+  'a deadline, not a deadlock',                           // the singular still escalates
+  'design the sharding and consistency model',            // multiword strong term
+  'a consistency check',                                  // look-alike: no model
+  'why this SQL query is slow and suggest indexes',       // two sonnet signals
+  'the query is slowly returning',                        // look-alike: one boundary
+  'summarize these notes into action items',              // two sonnet signals
+  'action items',                                         // exactly ONE signal -> haiku
 ];
 
 // Best-effort probe string for one regex source. It does not have to match — an
@@ -301,7 +327,22 @@ import json, sys
 sys.path.insert(0, ${JSON.stringify(PY_DIR)})
 import pricing
 from router import RouterConfig, decide, requested_tier
-payload = json.loads(sys.stdin.read())
+# READ STDIN AS BYTES AND DECODE IT AS UTF-8 -- NEVER sys.stdin.read(). Node writes this
+# payload as UTF-8 (spawnSync encoding utf8), but sys.stdin.read() decodes with the process's
+# LOCALE code page, which on Windows is cp1252 (a stock windows-latest runner sets neither
+# PYTHONUTF8 nor PYTHONIOENCODING). Every non-ASCII byte then arrives as mojibake, and
+# mojibake is not neutral: a UTF-8 non-breaking space (C2 A0) becomes U+00C2 + NBSP, and
+# U+00C2 is a LETTER, i.e. a word character. So the corpus prompt 'thread<NBSP>audit' reached
+# router.py as 'thread<U+00C2><NBSP>audit', the word boundary after 'thread' vanished, and
+# Python answered haiku where JavaScript (reading the true text) answered opus. The accented
+# prompt 'elock' fails the other way (U+00C3 U+00A9 puts a boundary where none exists).
+# Measured: the Windows job reported 418 disagreements, and forcing PYTHONIOENCODING=cp1252
+# on an otherwise-green macOS run reproduces the SAME 418 in the SAME six shapes. This is the
+# gate's own harness mis-decoding its input, not a routing difference, so the fix is in how
+# the input is READ and the comparison is untouched. (stdout needs no change: json.dumps
+# escapes non-ASCII.) KEEP THIS COMMENT ASCII AND BACKTICK-FREE: this whole script is a JS
+# template literal passed to the interpreter on the command line.
+payload = json.loads(sys.stdin.buffer.read().decode('utf-8'))
 maps = payload['maps']
 cfgs = payload['cfgs']
 model_ids = payload['model_ids']

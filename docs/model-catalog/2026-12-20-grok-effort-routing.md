@@ -41,10 +41,16 @@ Read 2026-12-20 on docs.grok.com (docs.x.ai and cursor.com/docs now redirect the
 | Composer is routable | The Composer page documents it only as an in-product model; no HTTP API is mentioned. | Catalogued and priced but `routingEligible: false`: nothing routes **to** it, a request **naming** it is priced and tier-capped. |
 | Spec cites `decide` line 397 | Stale (guard is ~line 678). | Anchored on the code, not the number. |
 
-Unverified and labelled so in code: the **chat-completions wire name** of the effort field
-(the guide shows Responses-API `reasoning.effort`; SDK `reasoning_effort`), whether
-`grok-build-0.1` accepts any effort, grok-4.6/4.5 context windows, and the VulcanBench numbers
-themselves (the owner's, not re-run).
+Unverified and labelled so in code: whether `grok-build-0.1` accepts any effort, grok-4.6/4.5
+context windows, and the VulcanBench numbers themselves (the owner's, not re-run).
+
+**Verified live (2026-12-20):** the chat-completions wire name is `reasoning_effort`. On both
+`api.grok.com` and `api.x.ai`, `grok-4.7` with `"low"` returned 200 and reported reasoning
+tokens; `"bogus"` returned 400 `Invalid reasoning effort.` (the control: an ignored field would
+have been 200). Only `low` was sent live. xAI's own `cost_in_usd_ticks` also matched the
+catalogue price exactly ($2 in / $0.50 cached / $6 out, 1 USD = 1e10 ticks: 15,080,000 and
+11,780,000 recomputed to the tick), which confirms grok-4.7's price and that reasoning tokens
+bill at the output rate.
 
 ## The effort rules, and the one place this differs from the brief
 
@@ -116,14 +122,27 @@ the file is byte-identical and green):
   `test_low_is_never_chosen_by_the_router_only_by_the_caller`.
 
 Not run: the rest of `cli/test` and `cli/assets/gateway/tests` (blast-radius selection, not a
-baseline), Playwright, any live call to xAI. The wire field name `reasoning_effort` on
-`/v1/chat/completions` has never been sent to xAI.
+baseline), Playwright. Live xAI calls: two valid-effort and two invalid-effort requests, one pair
+per host, `low` only (see above); medium/high/xhigh were not sent.
 
 ## Status
 
 Committed on `wt/grok-routing`. Not deployed; no hosted-dev surface exists for this repo's gateway
-beyond the local package, so hosted proof is N/A. Follow-ups: send one real chat-completions call
-with `reasoning_effort` to confirm the wire name; land the `grok-4.7` entry (via the catalogue
+beyond the local package, so hosted proof is N/A. Follow-ups: the wire name is now confirmed (see above); land the `grok-4.7` entry (via the catalogue
 refresh branch) and re-run `test_every_fingerprinted_model_is_priced_except_the_ones_named` so
 its skip becomes a pass; decide whether to measure medium-effort token spend before enabling
 injection by default.
+
+## Observed 2026-12-20: xAI usage does not fold reasoning into `completion_tokens`
+
+The same live responses report `completion_tokens: 1` next to
+`completion_tokens_details.reasoning_tokens` of 119 (api.grok.com) and 64 (api.x.ai), and
+`total_tokens` equals prompt + completion + reasoning (1258 + 1 + 119 = 1378). xAI's billed cost
+matches output = completion + reasoning exactly. The gateway's usage normaliser
+(`app.py`, the `output_tokens` / `completion_tokens` fallback) treated reasoning as already inside
+`completion_tokens`, which is true for OpenAI and is not true here, so an xAI reasoning call was
+recorded with its reasoning tokens missing from output.
+
+**Fixed in `wt/xai-reasoning-usage`** (reasoning is added only when `total_tokens` proves it was
+left out). The Grok CLI collector in `adapters.js` was measured and is correct as written. Details,
+tests, mutations and the unverified edges: `2026-12-20-xai-reasoning-usage.md`.

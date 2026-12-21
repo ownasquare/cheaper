@@ -82,13 +82,13 @@ test('install is atomic, keeps last-good, and refuses a rollback', () => {
   assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, bundled.as_of);
 
   const newer = clone(bundled);
-  newer.as_of = '2026-09-10';
+  newer.as_of = '2026-12-16';
   catalog.installDocument(JSON.stringify(newer), env);
   const backup = path.join(path.dirname(first.path), 'last-good.json');
   assert.strictEqual(JSON.parse(fs.readFileSync(backup)).as_of, bundled.as_of);
 
   assert.throws(() => catalog.installDocument(JSON.stringify(bundled), env), /older than installed/);
-  assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, '2026-09-10');
+  assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, '2026-12-16');
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -114,7 +114,7 @@ test('runtime loader activates a validated newer file and reports malformed file
   const file = env.CHEAPER_CATALOG_FILE;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const newer = clone(bundled);
-  newer.as_of = '2026-09-10';
+  newer.as_of = '2026-12-16';
   newer.models.unshift({
     id: 'future-test-model', family: 'openai', tier: 'sonnet', in: 1, out: 2,
     routingEligible: true,
@@ -124,7 +124,7 @@ test('runtime loader activates a validated newer file and reports malformed file
   const { loadRuntimeCatalog } = require('../src/peek/models');
   const active = loadRuntimeCatalog(env);
   assert.strictEqual(active.source, 'operator-file');
-  assert.strictEqual(active.as_of, '2026-09-10');
+  assert.strictEqual(active.as_of, '2026-12-16');
   assert.strictEqual(active.models[0].id, 'future-test-model');
 
   fs.writeFileSync(file, '{bad json');
@@ -143,4 +143,139 @@ test('catalog status makes the routing quarantine visible', () => {
   assert.strictEqual(current.routing_eligible_count + current.quarantined_count, current.model_count);
   assert.ok(current.quarantined_models.includes('gpt-6-astra'));
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+// ---- 2026-12-15 refresh -----------------------------------------------------
+// NEWEST_BY_FAMILY is pinned by hand from the providers' official pages
+// (docs/model-catalog/2026-12-15-catalog-refresh.md), deliberately NOT derived from the
+// catalog: every catalogued id resolves by construction, so a list read back from the
+// catalog could never fail on the gap this guards (a current id the catalog lacks).
+// When a provider ships a newer model, add it here first and watch this test go red.
+const NEWEST_BY_FAMILY = {
+  anthropic: { 'claude-opus-5-5': 'opus', 'claude-sonnet-5-5': 'sonnet',
+    'claude-haiku-5-5': 'haiku', 'claude-fable-5-2': 'opus', 'claude-mythos-5-2': 'opus' },
+  openai: { 'gpt-6.3-astra': 'opus', 'gpt-6.2-sol': 'opus', 'gpt-6.1-terra': 'sonnet',
+    'gpt-6-luna': 'haiku' },
+  // Tiers are the Antigravity block's (owner's 2026-12-20 spec). The 2026-12-15 refresh read neon as
+  // sonnet and hydrogen as haiku off Google's page; that disagreement is open (see the refresh doc).
+  google: { 'gemini-4-carbon': 'opus', 'gemini-4-neon': 'opus', 'gemini-4-hydrogen': 'sonnet' },
+  xai: { 'grok-4.7': 'opus' },
+  mistral: { 'mistral-large-4': 'opus', 'mistral-5-flash': 'sonnet', 'mistral-5-nano': 'haiku' },
+  // GitHub Copilot model picker (github/docs models-and-pricing table, 2026-12-15).
+  microsoft: { 'mai-code-2': 'opus', 'mai-code-2-flash': 'haiku' },
+};
+
+test('every family\'s newest official model id resolves with its reviewed tier', () => {
+  const { resolveModel } = require('../src/peek/models');
+  for (const [family, ids] of Object.entries(NEWEST_BY_FAMILY)) {
+    for (const [id, tier] of Object.entries(ids)) {
+      const entry = resolveModel(id, { at: '2026-12-15' });
+      assert.ok(entry, id + ' must resolve (newest ' + family + ' model is unpriceable)');
+      assert.strictEqual(entry.family, family, id + ' family');
+      assert.strictEqual(entry.tier, tier, id + ' tier');
+    }
+  }
+  // The projected JSON (what the Python gateway loads) carries the same rows.
+  const projected = new Map(bundled.models.map((entry) => [entry.id, entry]));
+  for (const ids of Object.values(NEWEST_BY_FAMILY)) {
+    for (const [id, tier] of Object.entries(ids)) {
+      assert.ok(projected.has(id), id + ' missing from model_prices.json');
+      assert.strictEqual(projected.get(id).tier, tier);
+    }
+  }
+});
+
+test('Claude 5.5 rows carry Anthropic\'s published 2026-12-15 rates', () => {
+  const { resolveModel, ratesFor } = require('../src/peek/models');
+  // Cache rates are products of float multipliers (0.1 * 1.25), so compare within 1e-12.
+  const near = (actual, expected, label) => expected.forEach((want, i) =>
+    assert.ok(Math.abs(actual[i] - want) < 1e-12, label + '[' + i + ']=' + actual[i] + ' want ' + want));
+  const opus = resolveModel('claude-opus-5-5');
+  near([opus.in, opus.out, opus.cacheRead, opus.cacheWrite, opus.cacheWrite1h],
+    [4, 20, 0.2, 5, 8], 'opus-5-5');
+  assert.deepStrictEqual(opus.speed.fast, { in: 8, out: 40 });
+  const sonnet = resolveModel('claude-sonnet-5-5');
+  near([sonnet.in, sonnet.out, sonnet.cacheRead, sonnet.cacheWrite, sonnet.cacheWrite1h],
+    [2, 10, 0.1, 2.5, 4], 'sonnet-5-5');
+  const haiku = resolveModel('claude-haiku-5-5');
+  near([haiku.in, haiku.out, haiku.cacheRead, haiku.cacheWrite, haiku.cacheWrite1h],
+    [0.1, 0.5, 0.01, 0.125, 0.2], 'haiku-5-5');
+  // Over 100k prompt tokens Haiku 5.5 bills every category at 5x.
+  const long = ratesFor(haiku, { inputTokens: 100001 });
+  near([long.in, long.out, long.cacheRead, long.cacheWrite, long.cacheWrite1h],
+    [0.5, 2.5, 0.05, 0.625, 1], 'haiku-5-5 long');
+  assert.strictEqual(ratesFor(haiku, { inputTokens: 100000 }).in, 0.1);
+  const fable = resolveModel('claude-fable-5-2');
+  near([fable.in, fable.out, fable.cacheRead, fable.cacheWrite, fable.cacheWrite1h],
+    [8, 40, 0.2, 10, 16], 'fable-5-2');
+  assert.strictEqual(fable.routingEligible, false);
+  assert.strictEqual(resolveModel('global.anthropic.claude-fable-5-2').id, 'claude-fable-5-2');
+  assert.strictEqual(resolveModel('anthropic.claude-opus-5-5').id, 'claude-opus-5-5');
+  const sol = resolveModel('gpt-5.6-sol');
+  near([sol.in, sol.out, sol.cacheRead, sol.cacheWrite], [5, 30, 0.5, 6.25], 'gpt-5.6-sol');
+});
+
+test('Copilot MAI and GPT-6 Luna carry GitHub\'s published rates, promo window included', () => {
+  const { resolveModel } = require('../src/peek/models');
+  const { detectFamily } = require('../src/peek/pricing');
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  const rates = (e) => [e.in, e.out, e.cacheRead];
+  const check = (id, at, want, promo) => {
+    const e = resolveModel(id, { at });
+    assert.ok(e, id + ' resolves at ' + at);
+    assert.ok(rates(e).every((v, i) => near(v, want[i])), id + ' @' + at + ': ' + rates(e));
+    assert.strictEqual(Boolean(e.promotional), promo, id + ' promotional @' + at);
+    assert.strictEqual(e.routingEligible, false, id + ' is quarantined');
+  };
+  // "until May 17, 2027" -> promo through 2027-05-16; "Starting May 17, 2027" -> standard.
+  check('mai-code-2', '2026-12-15', [0.5, 2.5, 0.025], true);
+  check('mai-code-2', '2027-05-16', [0.5, 2.5, 0.025], true);
+  check('mai-code-2', '2027-05-17', [1, 5, 0.05], false);
+  check('mai-code-2-flash', '2026-12-15', [0.05, 0.25, 0.005], true);
+  check('mai-code-2-flash', '2027-05-17', [0.1, 0.5, 0.01], false);
+  assert.strictEqual(detectFamily('mai-code-2'), 'microsoft');
+  assert.strictEqual(detectFamily('mai-code-2-flash'), 'microsoft');
+  assert.strictEqual(detectFamily('gemini-4-carbon'), 'google', 'the mai- pattern does not swallow other ids');
+  const luna = resolveModel('gpt-6-luna', { at: '2026-12-15' });
+  assert.deepStrictEqual([luna.in, luna.out, luna.cacheRead, luna.cacheWrite], [0.1, 0.5, 0.01, 0.125]);
+  assert.deepStrictEqual([luna.longContext.over, luna.longContext.in, luna.longContext.out, luna.longContext.cacheRead],
+    [272000, 0.2, 0.75, 0.02]);
+});
+
+test('Anthropic route targets are the 5.5 generation and OpenAI cheap leaves gpt-5-mini', () => {
+  assert.deepStrictEqual(bundled.route_targets.anthropic,
+    { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' });
+  assert.strictEqual(bundled.route_targets.openai.haiku, 'gpt-5.6-luna');
+  // `mistral-large-4` is NOT on this list any more: the owner approved it for routing on
+  // 2026-12-20 (it was quarantined pending exactly that review) and it is now Mistral's opus
+  // target -- pinned by the Mistral test below, which fails if it is ever quarantined again.
+  for (const id of ['claude-fable-5-2', 'claude-mythos-5-2', 'gpt-6.3-astra', 'gemini-4-carbon',
+    'grok-4.7']) {
+    const entry = bundled.models.find((model) => model.id === id);
+    assert.strictEqual(entry.routingEligible, false, id + ' must stay quarantined');
+  }
+});
+
+test('Mistral route targets are Nano / Flash / Large 4, priced, approved and tier-matched', () => {
+  // Owner decision 2026-12-20: re-point off the ids Mistral lists as deprecated
+  // (mistral-medium-3.5, mistral-large-3). Rates read the same day from docs.mistral.ai.
+  assert.deepStrictEqual(bundled.route_targets.mistral,
+    { haiku: 'mistral-5-nano', sonnet: 'mistral-5-flash', opus: 'mistral-large-4' });
+  const want = {
+    'mistral-5-nano': { tier: 'haiku', in: 0.105, out: 0.3, cacheRead: 0.0125 },
+    'mistral-5-flash': { tier: 'sonnet', in: 0.21, out: 0.6, cacheRead: 0.025 },
+    'mistral-large-4': { tier: 'opus', in: 0.7, out: 2.1, cacheRead: 0.07 },
+  };
+  assert.strictEqual(Object.keys(want).length, 3, 'the expectation table must not be empty');
+  for (const [id, exp] of Object.entries(want)) {
+    const entry = bundled.models.find((model) => model.id === id);
+    assert.ok(entry, id + ' must be in the bundled catalog');
+    assert.strictEqual(entry.routingEligible, true, id + ' is a route target, so it is approved');
+    for (const [k, v] of Object.entries(exp)) assert.strictEqual(entry[k], v, id + '.' + k);
+  }
+  // The deprecated models stay PRICED -- history must not become unpriceable -- but are not targets.
+  for (const id of ['mistral-medium-3.5', 'mistral-large-3', 'ministral-3-8b']) {
+    assert.ok(bundled.models.find((model) => model.id === id), id + ' must stay priced');
+    assert.ok(!Object.values(bundled.route_targets.mistral).includes(id), id + ' is no longer a target');
+  }
 });
