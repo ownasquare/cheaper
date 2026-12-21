@@ -111,6 +111,25 @@ is present (the cue is the evidence, since the class says nothing).
 3. **Spend on an experiment?** Only the four models can take part, and only with a randomized per-session split.
 4. **Wire `pre_forward` in `shadow` for the census** (section 4)? Cheap, changes no request, ends the question with data.
 
+## 6b. The shared sampling-field writer
+
+The dict-update survey (its `presence_anneal` row: "one family, at least nine layers, one field writer") says whoever lands a writer
+first owns it, and the `freq_adapt` boundary doc (`2026-12-21-list-expand-set-freq-adapt.md`, section 4) gives rules
+for it. Both were read after this module was written, from the merged tree at `1113ef6`; they agree with it. This PR
+lands a writer, for `temperature` only, so by that rule it owns it:
+
+- `apply_temp` is the only function that sets a sampling field, and nothing calls it with writing enabled
+  (`allow_write` defaults to False). Rule 1, default deny: the four-model allowlist comes from the docs table, not
+  from a live probe per served model, so the write stays off until one is run.
+- Rule 2: the caller's value is never touched, stricter than the rule (any caller value, not only those below 0 or at
+  or above 1.0). Rule 3: an absent field means the provider default, 1.0, so a write adds a field the caller never
+  sent; it is recorded on the layer event (`write_enabled`, target). The response header the rule asks for is not built.
+- Rules 4 and 5: classes come from `task_class.classify`; shadow first; the kill switches are the standard three.
+- `complexity_temp` (dict-update layer 5) is the same field with different defaults (0.2, floor 0.1): it should add
+  its schedule or target to `plan_temp` and not a second writer. `presence_adapt`, `freq_adapt` and `topp_adapt` are
+  other fields, and I did not generalize into a `set_field(body, field, value)`: range, accepted families and the
+  400 behaviour differ per field (the `freq_adapt` support matrix), and one shared allowlist would hide that.
+
 ## 7. Wiring, not done (its own small PR, only if decision 4 is yes)
 
 No handler change is needed, so there is no `git apply` patch: the stage lives in `more_layers.apply_more`, which
