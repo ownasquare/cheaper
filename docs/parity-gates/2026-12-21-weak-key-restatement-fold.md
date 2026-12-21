@@ -101,22 +101,38 @@ they go green. Two mutants of the fix, each restored byte-identical afterwards:
 ## Not changed
 
 - **JS and the golden fixture.** No JS file changed and no fixture row was added.
-- **`scripts/traffic_analysis.py` keeps its workaround** (it pre-sets `source_mask` to
-  `store.mask_of(row)` at lines 132-138, the value `fold` computes anyway). It is now unnecessary
-  and can be removed in the analyzer's own change; `test_traffic_analysis.py::test_a_weak_key_restatement_does_not_crash_the_fold` still passes either way.
+- **`scripts/traffic_analysis.py`'s workaround** (it pre-set `source_mask` to `store.mask_of(row)`)
+  was left alone in `dec151a` and removed in the follow-up below.
 - **The restated row is still the incoming row, raw.** It carries whatever the writer put on it and
   none of the fields `fold` stamps on a first row (`source_mask`, normalised `conflicts` and
   `sessions`). The JS does the same, so both runtimes agree; whether that should change is a separate
   question and was not touched here.
 
-## Follow-ups
+## Follow-ups (all three done, in the commit after `dec151a`)
 
-1. Section 6 of `docs/infra-savings/2026-12-21-step-one-traffic-measurement.md` still says
-   "Not fixed here". Its owner (`local_21c881f1`) can point it at this entry.
-2. Remove the analyzer workaround above, with its comment.
-3. Unverified, not looked for: whether another place in `store.py` or `reporting.py` indexes a key
-   the JS reads with `undefined` semantics. The real-store run covered the readers listed above and
-   nothing else.
+1. **Step-one report.** Section 6 of `docs/infra-savings/2026-12-21-step-one-traffic-measurement.md`
+   now says the defect was fixed and points here, instead of "Not fixed here".
+2. **Analyzer workaround removed.** `scripts/traffic_analysis.py` no longer pre-sets `source_mask`.
+   - Over one in-memory read of the real store (645,014 rows, 180,903 folded, 137,755 calls), the
+     analysis is identical with the old workaround applied and without it: no differing path.
+   - `test_a_weak_key_restatement_does_not_crash_the_fold` now drives the product fold. With the
+     pre-set in place it could not reach the crash (inferred from the code; not run that way).
+     Against a `store.py` reverted to its pre-fix version it is the one failing test in
+     `test_traffic_analysis.py` (1 failed, 19 passed), and with the fix it passes (70 passed with
+     `test_store_parity.py`). `store.py` was restored byte-identical afterwards.
+3. **Sweep for other indexed reads.** Found none that is unguarded on a field a writer can omit.
+   - Scope: every indexed string-key read in `store.py` (33), `reporting.py` (70) and `export_fmt.py`
+     (0), grouped by the variable it is on.
+   - Inside `fold` and `merge`, the only reads are `e["id"]` (the loop skips an event with no id) and
+     `out[...]` keys assigned just above. Outside them, every read is on a dict the code builds with
+     fixed keys: the `row_view` output (built with `.get`, `session` and `sessions` included), the
+     `derive_row` result, the parsed filters, coverage records, accumulators, the pagination cursor,
+     segment descriptors, and the `fold`, `read_all` and `metrics_events` return values.
+   - Limits: classified by variable name. Only `row_view` was opened to confirm its keys; the other
+     builders were not each read. The JS has no reads of `source_mask`, `conflicts` or `sessions`
+     outside `reconcile.js`.
+   - Backed by the real-store run: 79,757 rows with no `source_mask` went through every reader
+     listed above without an exception.
 
 ## Deploy
 

@@ -271,6 +271,15 @@ All ceilings are inferred upper bounds, not forecasts.
   the value `fold` computes anyway, and is still on `origin/dev`. I have not removed it. My mutation
   check that deletes it will now report a miss, because the fixed `fold` no longer crashes without it
   (inferred, not run).
+- **Update from the fix session, after the check above.** The analyzer's workaround is removed
+  (`scripts/traffic_analysis.py`). Over one in-memory read of the real store (645,014 rows) the
+  analysis is identical with and without it. `test_a_weak_key_restatement_does_not_crash_the_fold`
+  now drives the product fold: against a `store.py` reverted to its pre-fix version it is the one
+  failing test in `test_traffic_analysis.py` (1 failed, 19 passed). A mutation check that deletes the
+  pre-set has no line left to delete. The search the bullet above says nobody made was made: no other
+  unguarded indexed read of a field a writer can omit in `store.py`, `reporting.py` or
+  `export_fmt.py`, classified by variable name (follow-up 3 in
+  `docs/parity-gates/2026-12-21-weak-key-restatement-fold.md`).
 
 ## 7. Not measured
 
