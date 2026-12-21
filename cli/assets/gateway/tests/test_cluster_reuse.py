@@ -21,6 +21,7 @@ import re
 import sqlite3
 import stat
 import sys
+import threading
 import time
 
 import pytest
@@ -137,6 +138,7 @@ def test_no_text_enters_the_store(tmp_path):
         _, ctx = c.pre_forward(rich, headers=None, session="session-" + SENTINEL + str(i % 2),
                                env=SHADOW)
         assert ctx.action == "observe"
+    assert st.flush()                                    # the writer thread has put every row on disk
     data = _all_bytes(st.path).lower()
     needle = SENTINEL.lower()
     assert len(data) > 1000                              # the file really was read
@@ -150,6 +152,7 @@ def test_every_stored_value_has_a_fixed_shape(tmp_path):
     c, st = clusterer(tmp_path)
     for i in range(6):
         c.pre_forward(body("fix the bug %d" % i, tools=(SENTINEL, "Read")), session="s%d" % (i % 3), env=SHADOW)
+    assert st.flush()
     with sqlite3.connect(st.path) as db:
         assert {r[1] for r in db.execute("PRAGMA table_info(obs)")} == {
             "id", "day", "sh", "tc", "lenb", "ctxb", "toolb", "tsh", "chars"}
@@ -167,6 +170,7 @@ def test_two_prompts_of_one_class_and_length_leave_identical_rows_so_nothing_is_
     c, st = clusterer(tmp_path)
     c.pre_forward(body("fix the crash in alpha"), session="s", env=SHADOW, now=1_800_000_000.0)
     c.pre_forward(body("fix the crash in omega"), session="s", env=SHADOW, now=1_800_000_000.0)
+    assert st.flush()
     with sqlite3.connect(st.path) as db:
         rows = db.execute("SELECT day, sh, tc, lenb, ctxb, toolb, tsh, chars FROM obs").fetchall()
     assert len(rows) == 2 and rows[0] == rows[1]
@@ -181,14 +185,14 @@ def test_events_carry_counts_and_a_fixed_label_never_text(tmp_path):
     for ev in sink.events:
         assert ev.layer == "cluster" and ev.applied is False and ev.est_tokens_avoided is None
         assert SENTINEL not in json.dumps(ev.to_dict())
-    assert sink.events[0].detail["earlier_in_other_sessions"] == 0
-    assert sink.events[1].detail["earlier_in_other_sessions"] == 1
+    assert [e.detail["queued"] for e in sink.events] == [True, True]
 
 
 def test_the_database_file_is_0600_and_its_directory_0700(tmp_path):
     path = tmp_path / "sub" / "clusters.db"
     st = cr.ClusterStore(str(path))
     cr.Clusterer(store_for=lambda env: st).pre_forward(body(), session="s", env=SHADOW)
+    assert st.flush()
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
     for suffix in ("-wal", "-shm"):
@@ -280,7 +284,7 @@ def test_the_default_store_opens_from_the_env_path_and_is_reused(tmp_path):
     cr.pre_forward(body(), session="s1", env=env)
     cr.pre_forward(body(), session="s2", env=env)
     st = cr.get_store(env)
-    assert st is cr.get_store(env) and len(st.observations()) == 2
+    assert st.flush() and st is cr.get_store(env) and len(st.observations()) == 2
     assert cr.get_store({"CHEAPER_CLUSTER_DB": "/nonexistent-root-dir/x/c.db"}) is None
 
 
@@ -297,27 +301,36 @@ def test_the_overhead_stays_far_under_the_200_ms_budget(tmp_path):
     assert lk.p95(times) < lk.LATENCY_BUDGET_MS / 4         # a quarter of the budget, on a 300-message body
 
 
-def test_a_second_session_sees_the_first_and_the_same_session_does_not_count_as_other(tmp_path):
+def put(st, sig, session, now):
+    """Write one observation the way the writer thread does, but on the calling thread."""
+    st._insert([st._row(sig, session, now)], now)
+
+
+def test_each_observation_is_a_row_keyed_by_a_salted_session_hash_in_arrival_order(tmp_path):
     _, st = clusterer(tmp_path)
     sig, _ = cr.structure_signature(body(), st.salt)
-    assert st.note(sig, "a", 1000.0) == (0, 0)
-    assert st.note(sig, "a", 1001.0) == (0, 1)
-    assert st.note(sig, "b", 1002.0) == (2, 0)
+    put(st, sig, "a", 1000.0)
+    put(st, sig, "a", 1001.0)
+    put(st, sig, "b", 1002.0)
+    obs = st.observations()
+    assert [o.sess for o in obs] == [st.session_hash("a"), st.session_hash("a"), st.session_hash("b")]
+    assert "a" not in {o.sess for o in obs} and "b" not in {o.sess for o in obs}   # never the session id
+    assert [o.order for o in obs] == sorted(o.order for o in obs)
 
 
 def test_retention_drops_old_days_and_keeps_new_ones(tmp_path):
     _, st = clusterer(tmp_path)
     sig, _ = cr.structure_signature(body(), st.salt)
     day = 86400.0
-    st.note(sig, "a", 100 * day)
-    st.note(sig, "b", 120 * day)
+    put(st, sig, "a", 100 * day)
+    put(st, sig, "b", 120 * day)
     assert st.purge(days=30, now=141 * day) == 1            # day 100 is older than 30 days at day 141
     assert len(st.observations()) == 1
 
 
-def test_one_connection_serves_every_call_so_no_disk_flush_lands_on_the_request_path(tmp_path, monkeypatch):
-    """Measured: a connection per call cost p95 237 ms on a slow volume (docs section 6); one kept
-    connection costs 0.05 ms on every disk. The count is the disk-independent form of that fact."""
+def test_one_connection_serves_every_write_and_read(tmp_path, monkeypatch):
+    """Measured: a connection per call cost p95 237 ms on a loaded external volume (docs section 6).
+    The count is the disk-independent form of that fact."""
     opened = []
     real = sqlite3.connect
 
@@ -329,65 +342,91 @@ def test_one_connection_serves_every_call_so_no_disk_flush_lands_on_the_request_
     c, st = clusterer(tmp_path)
     for i in range(6):
         c.pre_forward(body("fix the crash %d" % i), session="s%d" % (i % 3), env=SHADOW)
-    assert len(st.observations()) == 6
-    assert len(opened) == 1, opened                        # the store's own, opened once
+    assert st.flush() and len(st.observations()) == 6
+    assert len(opened) == 1, opened                         # the store's own, opened once
     st.close()
     c.pre_forward(body("fix again"), session="s9", env=SHADOW)    # a later call opens a fresh one
-    assert len(opened) == 2 and len(st.observations()) == 7
+    assert st.flush() and len(st.observations()) == 7
+    assert len(opened) == 2
+    st.close()
 
 
-def test_a_failed_observation_is_rolled_back_so_the_kept_connection_stays_clean(tmp_path, monkeypatch):
+def test_a_failed_write_is_rolled_back_so_the_kept_connection_stays_clean(tmp_path, monkeypatch):
     _, st = clusterer(tmp_path)
     sig, _ = cr.structure_signature(body(), st.salt)
     monkeypatch.setattr(cr, "RETENTION_DAYS", None)        # the purge step raises AFTER the insert
     with pytest.raises(TypeError):
-        st.note(sig, "a", 1_800_000_000.0)                 # far enough from 0 that the purge step runs
+        put(st, sig, "a", 1_800_000_000.0)                 # far enough from 0 that the purge step runs
     monkeypatch.setattr(cr, "RETENTION_DAYS", 30)
     assert st.observations() == []                         # the half-written row did not survive
-    assert st.note(sig, "b", 1_800_000_001.0) == (0, 0)    # and it is not counted as an earlier one
+    put(st, sig, "b", 1_800_000_001.0)
     assert len(st.observations()) == 1
 
 
-def test_the_request_connection_never_checkpoints(tmp_path):
-    """Measured on a loaded external volume over 60,000 calls: p99 0.40 ms, p99.9 2,360 ms, worst
-    4,784 ms, because SQLite's default hands the checkpoint (and its flush) to whichever commit
-    crosses 1000 pages. This is the disk-independent form of that fact."""
-    _, st = clusterer(tmp_path)
-    assert st._conn().execute("PRAGMA wal_autocheckpoint").fetchone()[0] == 0
+def test_the_request_path_never_waits_for_the_disk(tmp_path, monkeypatch):
+    """Four synchronous designs each had a disk-bound tail (docs section 6: a connection per call,
+    p95 237 ms; a kept connection, p99.9 2,360 ms; a checkpoint thread, p99 249 ms and a 1 GB log).
+    This is the disk-independent form: stall the writer and the observer must not notice."""
+    c, st = clusterer(tmp_path)
+    real_insert = st._insert
+    gate = threading.Event()
+
+    def stalled(rows, now):
+        gate.wait(0.3)
+        return real_insert(rows, now)
+
+    monkeypatch.setattr(st, "_insert", stalled)
+    sink = lk.MemorySink()
+    t0 = time.perf_counter()
+    for i in range(20):
+        c.pre_forward(body("fix the crash %d" % i), session="s%d" % (i % 5), sink=sink, env=SHADOW)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 0.25, elapsed                         # a synchronous write would have waited 20 x 0.3 s
+    assert len(sink.events) == 20 and all(e.detail["queued"] is True for e in sink.events)
+    assert st.dropped == 0
+    gate.set()
+    assert st.flush(10) and len(st.observations()) == 20   # nothing is lost once the disk answers
+    st.close()
 
 
-def test_a_background_connection_flushes_the_log_into_the_database_file(tmp_path):
-    st = cr.ClusterStore(str(tmp_path / "c.db"), checkpoint_every_s=0.05)
+def test_a_full_queue_drops_and_counts_and_never_blocks(tmp_path, monkeypatch):
+    st = cr.ClusterStore(str(tmp_path / "c.db"), queue_max=3)
     c = cr.Clusterer(store_for=lambda env: st)
-    before = os.path.getsize(st.path)
-    for i in range(300):
-        c.pre_forward(body("fix the crash %d" % i), session="s%d" % (i % 5), env=SHADOW,
-                      now=1_800_000_000.0 + i)
-    seen = st.checkpoints
-    deadline = time.time() + 15
-    while st.checkpoints < seen + 2 and time.time() < deadline:     # two cycles that began after the last commit
-        time.sleep(0.02)
-    assert st.checkpoints >= seen + 2
-    assert os.path.getsize(st.path) > before                       # the rows are in the file itself now
+    real_insert = st._insert
+    entered, release = threading.Event(), threading.Event()
+
+    def stalled(rows, now):
+        entered.set()
+        release.wait(3)
+        return real_insert(rows, now)
+
+    monkeypatch.setattr(st, "_insert", stalled)
+    sink = lk.MemorySink()
+    c.pre_forward(body("fix 0"), session="s0", sink=sink, env=SHADOW)   # the writer takes this and stalls on it
+    assert entered.wait(5)                                              # its batch is fixed now
+    for i in range(1, 11):
+        c.pre_forward(body("fix %d" % i), session="s%d" % i, sink=sink, env=SHADOW)
+    assert st.dropped == 7                                              # 10 offered, 3 fit
+    assert [e.reason for e in sink.events].count("queue_full") == 7
+    assert sum(1 for e in sink.events if e.action == "observe") == 4    # the first plus the three that fit
+    assert all(e.detail["queued"] is (e.action == "observe") for e in sink.events)
+    release.set()
+    assert st.flush(10) and len(st.observations()) == 4
     st.close()
 
 
-def test_close_stops_the_checkpoint_thread_and_a_later_call_restarts_it(tmp_path):
-    st = cr.ClusterStore(str(tmp_path / "c.db"), checkpoint_every_s=0.05)
-    first = st._ckpt_thread
-    assert first is not None and first.is_alive()
-    st.close()
-    first.join(5)
-    assert not first.is_alive()
+def test_close_drains_and_stops_the_writer_and_a_later_submit_starts_a_new_one(tmp_path):
+    c, st = clusterer(tmp_path)
     sig, _ = cr.structure_signature(body(), st.salt)
-    st.note(sig, "a", 1_800_000_000.0)                              # reopens the connection ...
-    assert st._ckpt_thread is not first and st._ckpt_thread.is_alive()   # ... and the checkpointer with it
+    assert st.submit(sig, "a", 1_800_000_000.0)
+    first = st._writer
     st.close()
-
-
-def test_a_store_with_checkpointing_disabled_starts_no_thread(tmp_path):
-    st = cr.ClusterStore(str(tmp_path / "c.db"), checkpoint_every_s=0)
-    assert st._ckpt_thread is None
+    assert not first.is_alive()
+    assert len(st.observations()) == 1                     # close drained the queue before stopping
+    assert st.submit(sig, "b", 1_800_000_001.0)
+    assert st._writer is not first and st._writer.is_alive()
+    assert st.flush(5) and len(st.observations()) == 2
+    st.close()
 
 
 # ---------------------------------------------------------------- the analysis, by hand
@@ -535,6 +574,7 @@ def test_a_store_round_trips_into_the_same_analysis(tmp_path):
     c, st = clusterer(tmp_path)
     for i in range(300):
         c.pre_forward(body("fix the crash %d" % i, history=i % 3), session="s%d" % (i % 25), env=SHADOW)
+    assert st.flush(10)
     obs = st.observations()
     assert len(obs) == 300 and all(len(o.signals) == len(cr.SIGNALS) for o in obs)
     r = cr.analyze(obs)
