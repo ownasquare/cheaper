@@ -1028,7 +1028,8 @@ class _SseUsageSniffer:
     figure rather than contributing a half-parsed number.
     """
 
-    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits")
+    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
+                 "sentinel")
 
     def __init__(self):
         self._buf = b""
@@ -1039,6 +1040,9 @@ class _SseUsageSniffer:
         # The provider's `context_management.applied_edits`, which rides on the final
         # `message_delta` (not inside `usage`). Observation only, same as the usage reads.
         self.applied_edits: list = []
+        # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
+        # text the stream already carries; it has no way to cancel or alter the stream.
+        self.sentinel = layers.new_sentinel()
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -1088,6 +1092,23 @@ class _SseUsageSniffer:
             edits = layers.extract_applied_edits(obj)
             if edits:
                 self.applied_edits = edits
+        elif typ == "content_block_start":
+            # Only plain text and thinking are analysable. Any other block (tool_use above
+            # all) means the response is not safe to reason about cutting.
+            if self.sentinel is not None:
+                cb = obj.get("content_block")
+                if not (isinstance(cb, dict)
+                        and cb.get("type") in ("text", "thinking", "redacted_thinking")):
+                    self.sentinel.note_unsafe_block()
+        elif typ == "content_block_delta":
+            if self.sentinel is not None:
+                d = obj.get("delta")
+                if isinstance(d, dict) and d.get("type") == "text_delta" \
+                        and isinstance(d.get("text"), str):
+                    self.sentinel.feed(d["text"])
+        elif typ == "message_stop":
+            if self.sentinel is not None:
+                self.sentinel.mark_complete()
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -1188,6 +1209,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["message_id"] = sniffer.message_id
                 if sniffer.applied_edits:
                     usage["applied_edits"] = sniffer.applied_edits
+                if sniffer.sentinel is not None:
+                    usage["shadow_terminate"] = sniffer.sentinel.result(usage.get("output_tokens"))
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
