@@ -42,6 +42,9 @@ def test_reading_the_same_history_twice_adds_nothing_and_counts_each_tool_call_o
     run(b, store=st)
     n = sum(len(v) for v in kinds(st).values())
     run(b, store=st)
+    state = st.state(em.session_key("sess-1", b, allow_anchor=False)[0])
+    state.wm = 0                                                   # force a full re-read of the same history
+    em.ingest(b, state)
     assert sum(len(v) for v in kinds(st).values()) == n
     assert [r.text for r in kinds(st)["file_summary"]] == ["a/b.py: read 1x (last at message 0)"]
 
@@ -62,4 +65,4 @@ def test_one_giant_message_cannot_blow_the_scan_budget():
     state = em.SessionState()
     em.ingest(b, state)
     assert (time.perf_counter() - t0) * 1000 < lk.LATENCY_BUDGET_MS
-    assert state.scanned_chars <= em.TEXT_SCAN_CAP
+    assert state.scanned_chars <= 60_000 + 40        # the cap itself, not whatever the module now says

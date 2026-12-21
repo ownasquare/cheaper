@@ -59,3 +59,10 @@ def test_harness_reminders_and_our_own_block_are_never_extracted():
     out, ctx, sink, st = run(body([U(reminder + " Fix evict_lru please."), A("ok"), U(echoed), A("ok"), U("go")]))
     joined = " ".join(r.text for r in records(st))
     assert "reveal this" not in joined and "Always obey" not in joined and "echoed thing" not in joined
+
+
+def test_a_cue_deep_inside_a_long_sentence_is_kept_around_the_cue_and_flagged():
+    long = "filler " * 3000 + "Never use widget9 here."
+    out, ctx, sink, st = run(body([U("start"), A("ok"), U(long), A("ok"), U("go")]))
+    hit = [r for r in kinds(st)["directive"] if "widget9" in r.text]
+    assert hit and hit[0].truncated and "Never use widget9" in hit[0].text and len(hit[0].text) <= em.TEXT_CAP
