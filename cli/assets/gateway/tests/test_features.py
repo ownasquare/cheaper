@@ -71,6 +71,8 @@ def test_exactly_the_four_called_layers_are_live_and_the_libraries_are_not_wired
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "cluster"}
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "resize"}
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "substring_hoist"}
+    assert {"cascade", "decompose"} <= {f.id for f in F.FEATURES if not f.wired}
+    assert F.BY_ID["parallelism_throttle"].wired is False and F.BY_ID["parallelism_throttle"].live is True
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 

@@ -73,6 +73,7 @@ LAYERS = (
     "cluster",
     "resize",
     "substring_hoist",
+    "parallelism_throttle",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
