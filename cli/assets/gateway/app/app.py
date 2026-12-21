@@ -32,12 +32,14 @@ import auth
 import export_fmt
 import features
 import fingerprints_deepseek
+import fingerprints_gemini
 import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
 import fingerprints_qwen
 import layer_kit
 import layers
+import learning_store
 import meta_gateway
 import more_layers
 import pricing
@@ -204,10 +206,10 @@ OPENAI_UPSTREAM = os.environ.get("OPENAI_UPSTREAM_URL", "https://api.openai.com"
 def _compatible_family() -> str:
     explicit = os.environ.get("OPENAI_COMPAT_FAMILY", "").strip().lower()
     if explicit:
-        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot", "qwen"):
+        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot", "qwen", "google"):
             raise ValueError(
                 "OPENAI_COMPAT_FAMILY must be openai, xai, mistral, deepseek, moonshot, "
-                "or qwen")
+                "qwen, or google")
         return explicit
     if "api.x.ai" in OPENAI_UPSTREAM:
         return "xai"
@@ -307,6 +309,67 @@ _refuse_qwen_pins(OPENAI_COMPAT_FAMILY == fingerprints_qwen.VENDOR, OPENAI_PINNE
 QWEN_MODEL_MAP, _QWEN_MAP_WARNINGS = _qwen_model_map_from_env(os.environ)
 for _w in _QWEN_MAP_WARNINGS:
     logging.getLogger("cheaper.qwen").warning(_w)
+
+
+# GEMINI IS SELECTED ONLY BY OPENAI_COMPAT_FAMILY=google, NEVER INFERRED FROM THE UPSTREAM URL
+# (Gemini is reachable through more than one host and credential). `decide_gemini` chooses its
+# own models, so a tier pin names a slot nothing reads: refuse it loudly. `router.decide()` must
+# NEVER see a Gemini request: it would serve a Gemini 4 caller an older model.
+def _refuse_gemini_pins(gemini_route: bool, pinned: set) -> None:
+    if gemini_route and pinned:
+        raise ValueError(
+            "OPENAI_MODEL_CHEAP / OPENAI_MODEL_MID / OPENAI_MODEL_TOP do not apply to the "
+            "google route (decide_gemini chooses its own models); unset them, and rename a "
+            "model for your host with ROUTER_GEMINI_MODEL_MAP")
+
+
+def _gemini_model_map_from_env(environ) -> tuple[dict, list]:
+    """ROUTER_GEMINI_MODEL_MAP: a JSON object {routing id: the id THIS upstream spells it as}.
+
+    Same contract as ROUTER_QWEN_MODEL_MAP: a malformed value is ignored with a warning, never
+    fatal; keys the router cannot emit are dropped; values are sanitised."""
+    raw = (environ.get("ROUTER_GEMINI_MODEL_MAP") or "").strip()
+    if not raw:
+        return {}, []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}, ["ROUTER_GEMINI_MODEL_MAP is not valid JSON: ignored"]
+    if not isinstance(parsed, dict):
+        return {}, ["ROUTER_GEMINI_MODEL_MAP must be a JSON object: ignored"]
+    emit = set(fingerprints_gemini.MODELS) | {fingerprints_gemini.ORCHESTRATOR}
+    out, warnings = {}, []
+    for key, val in parsed.items():
+        if key in emit and isinstance(val, str) and val.strip():
+            out[key] = _sanitize_model(val.strip())
+        else:
+            warnings.append(f"ROUTER_GEMINI_MODEL_MAP entry {key!r} ignored")
+    return out, warnings
+
+
+def _gemini_context_from_env(environ, state) -> "fingerprints_gemini.GeminiContext":
+    """The per-deployment facts `decide_gemini` needs, from the environment.
+
+    ROUTER_GEMINI_CREDENTIAL (api | antigravity, default api), ROUTER_GEMINI_PLAN (free | plus
+    | pro | ultra; Antigravity needs one), ROUTER_GEMINI_API_FALLBACK (true when an API key
+    exists for requests over Antigravity's 512K context). Nothing is validated here on purpose:
+    `decide_gemini` passes a request through, with the reason, on an unknown credential or plan,
+    so a typo can never route anything."""
+    def _truthy(name):
+        return (environ.get(name) or "").strip().lower() in ("1", "true", "yes")
+    return fingerprints_gemini.GeminiContext(
+        credential=(environ.get("ROUTER_GEMINI_CREDENTIAL") or "api").strip().lower(),
+        plan=(environ.get("ROUTER_GEMINI_PLAN") or "").strip().lower() or None,
+        api_fallback_available=_truthy("ROUTER_GEMINI_API_FALLBACK"),
+        state=state)
+
+
+_refuse_gemini_pins(OPENAI_COMPAT_FAMILY == fingerprints_gemini.FAMILY, OPENAI_PINNED)
+GEMINI_MODEL_MAP, _GEMINI_MAP_WARNINGS = _gemini_model_map_from_env(os.environ)
+for _w in _GEMINI_MAP_WARNINGS:
+    logging.getLogger("cheaper.gemini").warning(_w)
+GEMINI_STATE = fingerprints_gemini.AccountState()
+GEMINI_CTX = _gemini_context_from_env(os.environ, GEMINI_STATE)
 ANTHROPIC_MSG_URL = f"{UPSTREAM}/v1/messages"
 OPENAI_CHAT_URL = f"{OPENAI_UPSTREAM}/v1/chat/completions"
 
@@ -1022,6 +1085,13 @@ async def messages(request: Request):
         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
         model=decision.model, record_event=METRICS.record_layer_event)
     new_raw = json.dumps(up_body).encode()
+    # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
+    # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
+    # not `up_body`: a layer's edit must not change what counts as the human turn. Pinned by
+    # test_the_store_reads_the_conversation_not_the_layer_edited_body.
+    _learn_done = learning_store.observe_request(
+        body, family="anthropic", session=session, model=decision.model,
+        tier=decision.tier, effort=effort)
 
     extra = {
         "x-router-tier": decision.tier or "passthrough",
@@ -1035,6 +1105,7 @@ async def messages(request: Request):
         # row, and a failing layer write must never reach the routing write.
         _layers_done(u)
         _more_done(u)
+        _learn_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
@@ -1495,6 +1566,19 @@ async def chat_completions(request: Request):
         decision = qroute.decision
         if decision.tier is not None:
             decision.model = QWEN_MODEL_MAP.get(decision.model, decision.model)
+    elif OPENAI_COMPAT_FAMILY == fingerprints_gemini.FAMILY:
+        # Gemini: `decide_gemini` picks the model; what else it computes is NOT acted on here.
+        #   * effort is EMITTED in the decision and never written into the request (the wire
+        #     field and its top level, `xhigh`, are unverified for the OpenAI-compatible host),
+        #     so the caller's own effort stands;
+        #   * a 400 naming THINKING_LEVEL_XHIGH, the Orchestrator handoff 400 and the
+        #     over-512K context move are not observed: no retry runs and GEMINI_STATE only
+        #     changes if a caller of `retry_without_xhigh` records one;
+        #   * no task class, token estimate or Carbon weekly meter reaches it.
+        # A passthrough (tier None) keeps the caller's own model and is never renamed.
+        decision = fingerprints_gemini.decide_gemini(body, CFG, GEMINI_CTX)
+        if decision.tier is not None:
+            decision.model = GEMINI_MODEL_MAP.get(decision.model, decision.model)
     else:
         openai_models = await _account_model_map(
             OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
@@ -1529,8 +1613,13 @@ async def chat_completions(request: Request):
         if applied:
             extra["x-router-effort"] = str(advice.effort)
     new_raw = json.dumps(body).encode()
+    # Phase A learning loop (see messages()): record-only, off by default, never raises.
+    _learn_done = learning_store.observe_request(
+        body, family=OPENAI_COMPAT_FAMILY, session=session, model=decision.model,
+        tier=decision.tier, effort=effort)
 
     def _record(u: dict) -> None:
+        _learn_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),

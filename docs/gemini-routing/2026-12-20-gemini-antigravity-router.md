@@ -71,7 +71,8 @@ Antigravity reads $12/$60 (3x), not $4/$20.
 - **Hazard for whoever adds a Google route:** `router.decide()` with a google map serves a
   Gemini 4 caller an OLDER model (measured: easy text -> `gemini-2.5-flash-lite`; hard text from
   Helium/Hydrogen -> `gemini-3.6-flash` at the same price). A Google route must call
-  `decide_for_vendor`, never `decide()`.
+  `decide_for_vendor` or `decide_gemini`, never `decide()`. The opt-in route in
+  `2026-12-21-app-wiring.md` calls `decide_gemini` directly.
 
 ## Effort ceiling (owner decision 2026-12-20: "cap at caller effort")
 
