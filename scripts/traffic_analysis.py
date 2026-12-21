@@ -463,6 +463,21 @@ def _q3(by_sess):
     }
 
 
+def _fold_stats(stats):
+    """The fold's counters, with `field_conflicts` renamed to say what it measures here.
+
+    `store.fold` counts a merge as a field conflict when two rows with one id disagree on
+    a field. This tool drops every field it does not read before folding (see KEEP), and a
+    dropped field cannot disagree, so its count is a LOWER BOUND on what the product's own
+    fold reports over full rows (on the real store the product reports several times as
+    many; the rest are conflicts only in fields this tool never reads). Printed as plain
+    `field_conflicts` it read as the total, and an earlier report quoted it as one.
+    """
+    out = dict(stats)
+    out["field_conflicts_in_fields_read"] = out.pop("field_conflicts", 0)
+    return out
+
+
 def analyze(events_dir=None, since=None):
     directory = events_dir or store.events_dir()
     read_stats = {"segments": 0, "rows": 0, "bad": 0, "partial_tail": 0,
@@ -499,7 +514,7 @@ def analyze(events_dir=None, since=None):
         "source": {
             "raw_log_lines_read": read_stats["rows"],
             "read_stats": read_stats,
-            "fold": folded["stats"],
+            "fold": _fold_stats(folded["stats"]),
             "folded_rows": len(folded["rows"]),
         },
         "population": {
