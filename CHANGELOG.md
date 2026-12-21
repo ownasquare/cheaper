@@ -15,6 +15,16 @@ is `cheaper@0.4.2`.
   above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
   from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
   to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
+- **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
+  and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
+  vendor-guarded instead of being silently answered by another vendor's model. A decision layer
+  picks between them (K3.1 Pro by default; K3 only for very long context or an explicit `max`
+  effort, and never as an upgrade over a model you named unless you allowed upgrades), and any
+  Kimi K2-series model is refused outright: Moonshot is retiring that series by the end of
+  December 2026. The gateway has no Moonshot-facing route yet, so no request reaches it today.
+  The prices and benchmark figures are not read from Moonshot's own tables, and two of the
+  brief's routing rules disagree with Moonshot's pages (a K3 context threshold and batch
+  pricing). Details in `docs/model-catalog/2026-12-20-kimi-routing.md`.
 - **Gemini 4 models priced; Gemini routing layer added but not wired.** Carbon, Neon, Helium
   and Hydrogen are now in the price catalog, so `peek` and the reports price usage of them
   (they used to be unpriceable) and the savings estimator now counts them. A separate decision

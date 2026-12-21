@@ -21,9 +21,8 @@ PROVENANCE. Every attribute is either read from the vendor docs on 2026-12-20 or
 low/medium/high; "On grok-4.5, requests with xhigh are treated as high"; default high on
 4.7/4.6/4.5), docs.grok.com/build/agents-window/models/cursor-composer-2-5 (no effort knob is
 listed; 200k context). NOT read anywhere: grok-4.6's context window, grok-4.5's context
-window, whether `grok-build-0.1` accepts an effort at all, and the chat-completions WIRE
-NAME of the effort field (the guide's examples are Responses-API `reasoning.effort`; the SDK
-spells it `reasoning_effort`). See `WIRE_FIELD`.
+window, and whether `grok-build-0.1` accepts an effort at all. The chat-completions WIRE
+NAME was confirmed LIVE on 2026-12-20; see `WIRE_FIELD`.
 
 THE CONSENT RULE (inherited from router.py, and the reason this is conservative)
 -------------------------------------------------------------------------------
@@ -52,12 +51,14 @@ except Exception:  # pragma: no cover - import-order safety
 
 FAMILY = "xai"
 
-# The field the gateway WRITES when it injects an effort. UNVERIFIED for /v1/chat/completions:
-# xAI's reasoning guide documents `reasoning_effort` as the parameter and shows the nested
-# `reasoning.effort` form on the Responses API; the guide never prints a chat-completions
-# body. `reasoning_effort` is the field the SDK and the OpenAI chat shape both use, and
-# `app._extract_effort` already reads it, so it is the one choice that cannot disagree with
-# the measurement path. If a live call shows xAI rejecting it, change this one constant.
+# The field the gateway WRITES when it injects an effort. VERIFIED LIVE 2026-12-20 on BOTH
+# api.grok.com and api.x.ai, POST /v1/chat/completions, model grok-4.7, with a key that
+# returned 200 on /v1/models:
+#   reasoning_effort="low"   -> HTTP 200, usage.completion_tokens_details.reasoning_tokens > 0
+#   reasoning_effort="bogus" -> HTTP 400 {"code":"invalid-argument","error":"Invalid reasoning effort."}
+# The 400 is the control: a field the server ignored would have returned 200. Only "low" was
+# sent live; medium/high/xhigh acceptance rests on the vendor docs, not on a call. The docs
+# also show a nested `reasoning.effort` on the Responses API, which this module does not use.
 WIRE_FIELD = "reasoning_effort"
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh")

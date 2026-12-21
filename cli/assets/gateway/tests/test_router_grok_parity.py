@@ -276,3 +276,23 @@ def test_app_leaves_the_callers_effort_alone_and_records_what_they_asked(xai_gat
     r = client.post("/v1/chat/completions", json=chat(QUIET, reasoning_effort="xhigh"))
     assert seen["body"]["reasoning_effort"] == "xhigh"
     assert "x-router-effort" not in r.headers
+
+
+# --- the wire name, as observed against the real API --------------------------------------------
+
+def test_wire_field_is_the_name_xai_accepted_live():
+    """2026-12-20, grok-4.7, /v1/chat/completions on api.grok.com AND api.x.ai:
+    reasoning_effort="low" -> HTTP 200 with reasoning tokens reported;
+    reasoning_effort="bogus" -> HTTP 400 {"error": "Invalid reasoning effort."}.
+    The 400 is what makes this a confirmation: a field the server ignored would be 200."""
+    assert G.WIRE_FIELD == "reasoning_effort"
+
+
+def test_the_measurement_path_reads_the_field_the_injection_path_writes():
+    """`requested_effort` is recorded by app._extract_effort. If it did not read what
+    inject_effort writes, an injected value would be invisible to the ledger (or, worse,
+    the two would drift apart the day one of them is renamed)."""
+    import app as app_module
+    out, _, applied = inject(chat(QUIET))
+    assert applied
+    assert app_module._extract_effort(out) == out[G.WIRE_FIELD] == "medium"
