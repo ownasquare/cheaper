@@ -93,7 +93,7 @@ def make_repo(root, files):
     git(root, "init", "-q")
     for name, src in files.items():
         os.makedirs(os.path.dirname(os.path.join(str(root), name)), exist_ok=True)
-        with open(os.path.join(str(root), name), "w", encoding="utf-8") as fh:
+        with open(os.path.join(str(root), name), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(src)
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "c")
@@ -145,7 +145,7 @@ def test_tree_mode_reads_a_directory_and_honours_skip_dir(tmp_path):
     for sub in ("keep", "skipme", "__pycache__"):
         os.makedirs(os.path.join(str(tmp_path), sub))
     for sub in ("keep", "skipme", "__pycache__"):
-        with open(os.path.join(str(tmp_path), sub, "a.py"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(str(tmp_path), sub, "a.py"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(copies())
     both = ce.run_tree(str(tmp_path), ())
     assert both["files"] == 2 and both["windows"] == {"file": 2, "dir": 0, "repo": 1}      # `__pycache__` is never read

@@ -35,7 +35,7 @@ _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 
 def git(repo: str, *args: str):
     """Stdout of one git call, or None when git exits non-zero (a path absent at that commit, say)."""
-    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="replace")
+    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return p.stdout if p.returncode == 0 else None
 
 
