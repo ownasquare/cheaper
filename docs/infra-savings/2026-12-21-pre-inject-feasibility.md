@@ -140,9 +140,12 @@ would size it sooner and is the owner's decision (`elide` step zero, decision 1)
 ## 9. Overlap and the shared contract
 
 One tool-call contract with `elide` and `tool_result_reuse`: key = tool name plus the hash of the canonical input,
-allowlist `Read`/`Glob`/`Grep`, epoch invalidation, no session id. A test pins it. `pre_inject` owns only the call
-predictor; when `tool_result_cache.py` or the `elide` module lands, `call_key`, `make_call` and `ALLOWLIST` are the
-ten lines to replace by an import. The contract note is in the shared notes folder.
+allowlist `Read`/`Glob`/`Grep`, epoch invalidation, no session id. A test pins my side of it. The agreement is in
+meaning, not in bytes: `elision.py` (`READ_ONLY_ALLOWLIST`, salted digests) and `tool_result_cache.py` (`call_key` is
+SHA-256 over tool, canonical input and cwd, and `READ_ONLY_DEFAULT` lists five names) were read on their unmerged
+branches on 2026-12-21, and neither is on `origin/dev`. `pre_inject` owns only the call predictor; whichever layer
+lands second adapts `make_call`, `call_key` and `ALLOWLIST` (about ten lines) rather than importing them. The contract
+note is in the shared notes folder.
 
 ## 10. What the last commit does, and what is not done
 

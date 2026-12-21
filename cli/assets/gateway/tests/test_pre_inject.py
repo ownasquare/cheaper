@@ -189,7 +189,7 @@ def test_a_mixed_turn_holds_nothing():
 
 def test_an_error_result_is_never_held():
     c = Conv()
-    for _ in range(10):
+    for _ in range(14):                       # a rule needs 2 repeats, then 3 scored trials, before it speaks
         c.turn(("Read", {"file_path": "/p/a.py"}), err=True)
     st, trials, s = run(c)
     assert st.valid == {} and s["predictions"] >= 5

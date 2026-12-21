@@ -21,7 +21,9 @@ checked; **unverified** = said plainly rather than guessed.
   which never changes the body. An `app.py` or `more_layers.py` hunk is not mine (board hard rule 1).
 - `layer_kit.LAYERS` is one line at `layer_kit.py:43`; `layer_mode()` returns `off` for an unregistered name.
   Registering `pre_inject` trips pins: `test_features.py:50` and `:53` (name in `LAYERS`), `:58` (not-wired set is
-  `{cascade, decompose}`), `test_layer_kit.py:30` and `:31` (the tuple and its length). The name, the `Feature` row
+  `{cascade, decompose}`), `test_layer_kit.py:30` and `:31` (the tuple and its length), and
+  `test_per_request_header_kills_only_the_named_layers`, which hard-codes the layers left on (a fourth pin, found
+  when registering). The name, the `Feature` row
   and the pin edits go in one tiny last commit, rebased right before the PR.
 - A text note on the last user turn has a precedent, `layer_kit.append_to_last_user` (`layer_kit.py:271`), but
   `output_budget` **refuses** a request with `tools` or a trailing `tool_result` turn. `pre_inject` lives exactly
@@ -69,14 +71,18 @@ next request pays the write again (inferred). v1 stands down on a body with a to
 
 | Sibling | State read | Decision |
 |---|---|---|
-| `elide` (`optimistic-dijkstra-62c7af`, `5c7fb01`, one doc, no code) | Read in full. Key `(tool name, hash of the input)`; allowlist `Read`, `Glob`, `Grep`; "any call not on the allowlist bumps a per-conversation epoch"; never key on the raw `session` (94 of 94 ledger rows empty); a pure function of conversation state; skipping a call and injecting a same-size result saves **no tokens**. | **Agree on that contract; own only the call predictor.** `elide` asks whether a call's result is the same as before; I ask which call comes next. Key, allowlist and epoch use its names, so one import replaces my copy. My saving is an avoided request, not an avoided execution, so its "no tokens saved" does not carry over; the feasibility doc prices mine. |
-| `tool_result_reuse` (`layer-tool-result-reuse-6d8d19`) | `tool_result_cache.py`, 563 lines, **uncommitted**: `call_key`, `READ_ONLY_DEFAULT`, `scan_history`. | Not copied (survey rule). Defer: when it lands, swap my local `_call_key` and `ALLOWLIST` for its `call_key` and `READ_ONLY_DEFAULT`. It owns the in-history duplicate scan. |
+| `elide` (`optimistic-dijkstra-62c7af`, `5c7fb01`, one doc, no code) | Read in full. Key `(tool name, hash of the input)`; allowlist `Read`, `Glob`, `Grep`; "any call not on the allowlist bumps a per-conversation epoch"; never key on the raw `session` (94 of 94 ledger rows empty); a pure function of conversation state; skipping a call and injecting a same-size result saves **no tokens**. | **Agree on that contract; own only the call predictor.** `elide` asks whether a call's result is the same as before; I ask which call comes next. Key, allowlist and epoch agree in meaning, not byte for byte: its `READ_ONLY_ALLOWLIST` (`elision.py`, commit `9674de0`, read 2026-12-21) holds the same three names, but its digests are salted and mine are not, so whichever lands second adapts `make_call` rather than importing it. My saving is an avoided request, not an avoided execution, so its "no tokens saved" does not carry over; the feasibility doc prices mine. |
+| `tool_result_reuse` (`layer-tool-result-reuse-6d8d19`) | `tool_result_cache.py`, 563 lines, **uncommitted**: `call_key`, `READ_ONLY_DEFAULT`, `scan_history`. | Not copied (survey rule). Defer: its `call_key` (SHA-256 over tool, canonical input and cwd; `None` when unkeyable) and `READ_ONLY_DEFAULT` (five names, mine has three) differ from mine, so the swap is an adaptation of `make_call`, not an import. It owns the in-history duplicate scan. Re-read 2026-12-21: now committed on its branch (1 ahead). |
 | `incremental-tools` | Board row; 0 commits, clean tree. | Different problem (slicing a result). |
 
 Not messaged (rule); the key contract is in the shared notes folder. Queries for `elide`: worktree names and
 branches, `git branch -r`, `gh pr list --state all` (no elide PR in the first 60 rows), and a scan of every
 worktree's `docs/infra-savings` for `elid|elision|step-zero` (positive control: it also finds the `ast-diff`,
-`dead-code`, `relevance-decay` and `validate` step-zero docs). Re-run before the PR.
+`dead-code`, `relevance-decay` and `validate` step-zero docs). Re-run before the PR (2026-12-21): `git ls-tree` of
+`origin/dev` `cli/assets/gateway/app/` matches none of `elid|elision|tool_result_cache|incremental|pre_inject`
+(positive control, the same command on `prefetch|layer_kit`: 2 matches); the worktree scan finds `elision.py` on
+`optimistic-dijkstra-62c7af` (2 commits ahead), `tool_result_cache.py` on `layer-tool-result-reuse-6d8d19` (1 ahead)
+and `incremental_tools.py` in `layer-incremental-tools-add073` (0 ahead); no PR mentions any of them.
 
 ## 7. Premise checks
 
