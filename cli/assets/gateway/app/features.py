@@ -148,6 +148,15 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="quota", label="Quota- and waste-aware scheduling", group="Observation",
+        summary="Observer only: records what it would do when the upstream's rate-limit headroom is "
+                "low (hold a background request, ask for a shorter answer, switch to a cheaper model) "
+                "and when a streamed answer loops after signing off. It acts on nothing.",
+        states=MODES, env="CHEAPER_LAYER_QUOTA", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Rate-limit "
+              "headroom, repetition and sign-off frequency are not measured on real traffic; the "
+              "ledger holds none of them.", docs="docs/infra-savings/2026-12-20-quota-scheduler.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
