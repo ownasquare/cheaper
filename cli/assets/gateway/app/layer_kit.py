@@ -79,6 +79,7 @@ LAYERS = (
     "const_prop",
     "tokenizer_norm",
     "pattern",
+    "multi_probe",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

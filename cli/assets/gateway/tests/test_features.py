@@ -159,6 +159,7 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("depth_limit", "shadow", "not_wired"),
     ("cluster", "shadow", "not_wired"),
     ("pre_inject", "on", "not_wired"),
+    ("multi_probe", "on", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)
