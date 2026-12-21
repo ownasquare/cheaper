@@ -330,6 +330,71 @@
   .navpill.love{color:var(--love-fg);}
   .navpill.gh{color:var(--text);}
 
+  /* ---- Savings analytics (Workstream 7, moved here from the retired desktop renderer).
+     Design rule: the GAP is the hero. What you paid is a muted bar, what you would have paid
+     is the faint track behind it, and the difference is green (the dashboard's saving colour).
+     An escalation draws red and is worded "extra", never "saved". Every row puts its label
+     ABOVE the bar so it reads at narrow widths. Only dashboard tokens are used, so light and
+     dark both follow the existing theme blocks. ---- */
+  #analyticsWrap[hidden]{display:none !important;}
+  .an-vh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;}
+  .an-vt{font-size:0.78rem;color:var(--green);font-weight:650;white-space:nowrap;}
+  .an-row,.an-fam{padding:8px 0;border-top:1px solid var(--line);}
+  .an-row:first-of-type,.an-fam:first-of-type{border-top:0;}
+  .an-l{display:flex;justify-content:space-between;gap:8px;font-size:0.82rem;margin-bottom:4px;}
+  .an-f{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .an-s{font-weight:650;color:var(--green);white-space:nowrap;}
+  .an-s.neg{color:var(--red-fg);}
+  .an-sub{font-size:0.74rem;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .an-bar{position:relative;height:10px;border-radius:5px;overflow:hidden;}
+  .an-bar i{position:absolute;top:0;bottom:0;display:block;transition:width .3s ease;}
+  .an-bar .trk{left:0;width:var(--t);background:var(--line);}
+  .an-bar .act{left:0;width:var(--a);background:var(--muted);}
+  .an-bar .sav{left:var(--a);width:var(--s);background:var(--green);}
+  .an-bar .ovr{left:calc(var(--a) - var(--o));width:var(--o);background:var(--red);}
+  .an-cols{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;}
+  .an-col{flex:1 1 0;min-width:44px;text-align:center;}
+  .an-col.nk{flex:1 1 auto;}
+  .an-pair{display:flex;align-items:flex-end;justify-content:center;gap:3px;height:56px;border-bottom:1px solid var(--line);}
+  .an-eb{display:block;width:12px;height:var(--h);border-radius:3px 3px 0 0;transition:height .3s ease;}
+  .an-eb.sp{--h:var(--sp);background:hsl(var(--hue) 55% var(--lt));}
+  .an-eb.sv{--h:var(--sv);background:var(--green);}
+  .an-eb.sv.ls{background:var(--red);}
+  .an-el{font-size:0.7rem;color:var(--text);margin-top:3px;white-space:nowrap;}
+  .an-ev{font-size:0.74rem;font-weight:650;color:var(--green);white-space:nowrap;}
+  .an-ev.weak{color:var(--red-fg);}
+  .an-evs{font-size:0.7rem;color:var(--muted);white-space:nowrap;}
+  .an-pills{display:flex;flex-wrap:wrap;gap:6px;}
+  .an-pill{max-width:100%;padding:3px 10px;border-radius:999px;border:1px solid var(--line);font-size:0.76rem;
+    overflow-wrap:anywhere;background:linear-gradient(90deg,color-mix(in srgb,var(--green) 24%,transparent) var(--p),transparent var(--p));}
+  /* Savings peek: a thin bar per harness (green = could have used a cheaper tier) and a micro
+     bar per ranked opportunity, scaled to the LARGEST, so rank reads before the numbers. */
+  .harness-row .hbar{flex:0 0 64px;height:6px;border-radius:3px;overflow:hidden;background:var(--line);}
+  .harness-row .hbar i{display:block;height:100%;width:var(--d);background:var(--green);}
+  .opp .mbar{height:4px;border-radius:2px;margin-top:4px;overflow:hidden;background:var(--line);}
+  .opp .mbar i{display:block;height:100%;width:var(--m);background:var(--green);border-radius:2px;}
+  @media (prefers-reduced-motion:reduce){.an-bar i,.an-eb{transition:none;}}
+  /* ---- Account / paid tier. Rendered ONLY inside the Cheaper desktop app, whose preload
+     bridge (window.cheaper.account/subscription/upgrade) is the sole data source, and only
+     once the desktop reports the paid tier enabled. In a plain browser none of this is ever
+     un-hidden, so `cheaper dashboard` is byte-for-byte the page it was. Author CSS beats the
+     UA's [hidden] rule (.navpill sets display), so each hideable element restates it. ---- */
+  .tierbadge[hidden],.navpill[hidden],.topnav .tabs a[hidden],.pitch-line[hidden]{display:none !important;}
+  .tierbadge{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;
+    padding:5px 11px;font-size:0.75rem;font-weight:700;color:var(--muted);}
+  .tierbadge.paid{color:var(--amber);border-color:var(--amber);}
+  .pitch-line{border:1px solid var(--line);border-left-width:4px;border-left-color:var(--green);
+    border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:0.82rem;color:var(--muted);}
+  .acct-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;
+    border-bottom:1px solid var(--line);font-size:0.86rem;}
+  .acct-row:last-child{border-bottom:none;}
+  .acct-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+  .acct-btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);
+    border-radius:8px;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;}
+  .acct-btn:hover{border-color:var(--muted);}
+  .acct-btn.primary{color:var(--green);border-color:var(--green);}
+  .acct-btn.danger{color:var(--red-fg);}
+
   /* ---- focus ----
      Every control needs a visible focus ring or the page is unusable without a mouse,
      and a screenshot suite can never catch it because a screenshot has no focus.
@@ -578,6 +643,8 @@
        omitted three of four sections would be worse than no print support. */
     .tabpane{display:block !important;page-break-before:always;}
     .tabpane:first-of-type{page-break-before:avoid;}
+    /* An email address and plan are not part of a savings report someone may hand on. */
+    #tab-account,.tierbadge,.pitch-line{display:none !important;}
     .panel{border:1px solid #d4d4d8;break-inside:avoid;page-break-inside:avoid;
       box-shadow:none;margin-bottom:12px;}
     table{font-size:9pt;}
@@ -610,6 +677,7 @@
     <a href="#reports" data-tab="reports">Reports</a>
     <a href="#logs" data-tab="logs">Logs</a>
     <a href="#monitor" data-tab="monitor">Monitor</a>
+    <a href="#account" data-tab="account" id="accountTab" hidden>Account</a>
   </div>
   <div class="right">
     <!-- setStatus() mutates #statusText as the WebSocket connects/drops/reconnects, and
@@ -620,6 +688,8 @@
          the moment the socket drops, so the dashboard keeps updating on the fallback
          path while this text merely narrates the transport underneath it. -->
     <span class="status" role="status" aria-live="polite"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></span>
+    <span class="tierbadge" id="tierBadge" hidden></span>
+    <button type="button" class="navpill" id="upgradeBtn" hidden>Upgrade</button>
     <button type="button" class="navpill" id="themeToggle" aria-label="Toggle light or dark theme">&#9728; Light</button>
     <a class="navpill gh" href="https://github.com/ownasquare/cheaper" target="_blank" rel="noopener">&#9733; GitHub</a>
     <a class="navpill love" href="https://cheaper.app/love" target="_blank" rel="noopener">&#9825; Love</a>
@@ -652,6 +722,7 @@
        It is deliberately NOT conditional on something being wrong: a banner that appears
        only on failure teaches a reader that its absence means nothing, and "this gateway
        reports no basis at all" is precisely the state that has to be visible. -->
+  <div id="pitchLine" class="pitch-line" hidden></div>
   <div id="basisLine" class="basis-line"></div>
 
   <!-- ============================ DASHBOARD ============================ -->
@@ -668,6 +739,14 @@
         <button type="button" data-baseline="historical">vs your history</button>
       </div>
       <div class="dim-grid" id="dimGrid"></div>
+    </div>
+
+    <!-- Savings analytics: shown only once the gateway answers /analytics/v1 (a gateway without
+         the route leaves this block hidden, so nothing about this page changes for it). -->
+    <div id="analyticsWrap" hidden>
+      <div class="panel" id="anWaterfall"></div>
+      <div class="panel" id="anEffort"></div>
+      <div class="panel" id="anReadiness"></div>
     </div>
 
     <!-- Sits directly under the money it qualifies: this is the population those figures
@@ -918,6 +997,27 @@
           <tbody id="recentBody"></tbody>
         </table>
       </div>
+    </div>
+  </section>
+
+  <!-- ============================= ACCOUNT ============================= -->
+  <!-- Desktop app only: hidden (the tab link, this pane's slot in TABS) until the preload
+       bridge reports the paid tier enabled. Nothing here ever touches a card or a token:
+       the bridge returns {email, tier, expiresAt, ...} and Upgrade opens the Own a Square
+       checkout in the user's OWN browser. -->
+  <section class="tabpane" id="tab-account">
+    <div class="panel">
+      <h2>Account</h2>
+      <div id="accountBody"><div class="empty-note">Loading account&hellip;</div></div>
+      <div class="acct-actions" id="accountActions"></div>
+    </div>
+    <div class="panel">
+      <h2>Estimated savings vs your plan</h2>
+      <div id="feeCard"></div>
+      <div class="empty-note">Your savings figures are computed on this machine from your local
+        chat logs and are never uploaded. The only request this makes is a read-only fetch of
+        your subscription status from Own a Square. Payment happens on the Own a Square
+        checkout in your browser &mdash; this app never sees card details.</div>
     </div>
   </section>
 </main>
@@ -3276,6 +3376,16 @@
         }
         html += '<span class="hlabel">' + esc(h.label || h.key || 'unknown') + '</span>';
         html += '<span class="hcalls">' + num(h.calls,0).toLocaleString('en-US') + ' calls</span>';
+        // The bar is the share of calls that could have used a CHEAPER TIER. It is labelled
+        // "tier moves" in the tooltip on purpose: scan.js documents that `downgradable` (tier
+        // rank) and the dollars (served model) are different, non-nested populations, so a bare
+        // "10/40" beside "$4.20" would invite reading them as one population.
+        var hCalls = num(h.calls, 0), hDown = Math.min(Math.max(num(h.downgradable, 0), 0), hCalls);
+        if (hCalls > 0){
+          html += '<span class="hbar" role="img" style="--d:' + (Math.round((hDown / hCalls) * 1000) / 10) + '%" title="'
+            + hDown + ' of ' + hCalls + ' calls could have moved to a cheaper tier"'
+            + ' aria-label="' + hDown + ' of ' + hCalls + ' calls could have moved to a cheaper tier"><i></i></span>';
+        }
         // A harness row with no dollarsSaved is an ABSENT figure sitting inside a
         // COMPARISON: "Claude Code  10 calls  $0.00" printed beside a real "Codex  3 calls
         // $1.25" fabricates a measured result for the row that has none, and the reader
@@ -3299,6 +3409,9 @@
     });
     opps.sort(function(a,b){ return num(b.saved,0) - num(a.saved,0); });
     opps = opps.slice(0, 5);
+    // Micro bars are scaled to the LARGEST entry so rank reads before the numbers.
+    var oppMax = 0;
+    opps.forEach(function(o){ oppMax = Math.max(oppMax, num(o.saved, 0)); });
     if (opps.length){
       html += '<div style="margin-top:6px;"><div class="label" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Biggest opportunities</div>';
       opps.forEach(function(o){
@@ -3315,6 +3428,7 @@
                 : money(oSaved.value))
             + '</span>' +
           '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(truncate(o.reason, 90)) : '') + '</div>' +
+          (oppMax > 0 ? '<div class="mbar" aria-hidden="true" style="--m:' + (Math.round((Math.max(num(o.saved, 0), 0) / oppMax) * 1000) / 10) + '%"><i></i></div>' : '') +
           '</div>';
       });
       html += '</div>';
@@ -3331,6 +3445,7 @@
     api('/peek').then(function(r){ return r.ok ? r.json() : {available:false}; }).then(function(j){
       lastPeek = j;
       renderPeek(j);
+      refreshAccount();
       if (baselineChoice === 'historical') renderDims(lastData || {});
     }).catch(function(){
       renderPeek({available:false});
@@ -3338,6 +3453,339 @@
   }
   fetchPeek();
   setInterval(fetchPeek, 60000);
+
+  // ---------- Savings analytics (/analytics/v1) ----------
+  //
+  // Moved here from the desktop's retired renderer (Workstream 7). The page is served BY the
+  // gateway, so it fetches /analytics/v1 itself through api() (token on the request, same
+  // origin); no bridge and no IPC are involved except to learn the plan for the paid card.
+  //
+  // THE CONTRACT IS ASSUMED, NOT VERIFIED: no gateway route exists yet. Every field is
+  // validated; a record that fails is dropped and COUNTED; a missing key means "this gateway
+  // does not report it" and an empty array means "reported, nothing yet" -- they render
+  // differently. A 404 (a gateway without the route) hides the whole block rather than
+  // printing a "not available" card on every dashboard. No number is ever invented here:
+  // percentages and costs are the gateway's, and `savings` is recomputed from the costs.
+  var AN_PATH = '/analytics/v1';
+  var AN_MONEY_FLOOR = 0.005;
+  var AN_MAX_RECORDS = 500;
+  var AN_MAX_ROWS = 8;
+  var AN_MAX_PILLS = 12;
+  var AN_LEVEL_ORDER = ['none', 'low', 'medium', 'high', 'xhigh'];
+  var AN_LEVEL_LIGHT = { none: 36, low: 46, medium: 57, high: 68, xhigh: 78, unset: 42 };
+  var AN_NO_KNOB = 'no-effort-knob';
+  var AN_FAMILIES = {
+    claude: { label: 'Claude', hue: 265 }, anthropic: { label: 'Claude', hue: 265 },
+    openai: { label: 'OpenAI', hue: 160 }, codex: { label: 'Codex', hue: 160 },
+    grok: { label: 'Grok', hue: 200 }, xai: { label: 'xAI', hue: 200 },
+    meta: { label: 'Meta', hue: 225 }, mistral: { label: 'Mistral', hue: 330 },
+    composer: { label: 'Composer', hue: 300 }, gemini: { label: 'Gemini', hue: 190 },
+    deepseek: { label: 'DeepSeek', hue: 215 }, qwen: { label: 'Qwen', hue: 285 },
+    kimi: { label: 'Kimi', hue: 140 },
+    // The gateway's own family names (pricing.py _FAMILY_PATTERNS) -- the route emits THESE, so each needs
+    // an explicit label or it renders as a bare capitalised word with a hashed colour.
+    google: { label: 'Google', hue: 190 }, moonshot: { label: 'Moonshot', hue: 140 },
+    microsoft: { label: 'Microsoft', hue: 250 }
+  };
+  var anLast = null;       // last GOOD normalized payload
+  var anFail = '';         // '' | 'gateway-down' | 'unauthorized' | 'bad-shape'
+  var anRoute = null;      // null unknown, false = this gateway does not advertise analytics, true = it does
+
+  function anIsNum(v){ return typeof v === 'number' && isFinite(v); }
+  function anPct(n){ return anIsNum(n) ? Math.max(0, Math.min(100, n)) : 0; }
+  function anR1(n){ return Math.round(n * 10) / 10; }
+  function anStr(v, max){ var s = typeof v === 'string' ? v.trim() : ''; return s && s.length <= (max || 80) ? s : ''; }
+  // null = "no effort knob" (valid); a clean lowercase token = a level; undefined = malformed.
+  function anLevel(v){
+    if (v === null || v === undefined) return null;
+    var s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+    return /^[a-z0-9_-]{1,16}$/.test(s) ? s : undefined;
+  }
+  function anHash(s){ var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return 60 + (h % 300); }
+  function anFamily(key){
+    var k = String(key || '').toLowerCase();
+    if (AN_FAMILIES.hasOwnProperty(k)) return AN_FAMILIES[k];
+    return { label: k ? k.charAt(0).toUpperCase() + k.slice(1) : 'Unknown', hue: anHash(k) };
+  }
+  function anCapWord(s){ var t = String(s || ''); return /^[a-z]+$/.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+
+  function anNormList(arr, one){
+    if (!Array.isArray(arr)) return { list: null, dropped: 0 };
+    var list = [], dropped = 0, cap = Math.min(arr.length, AN_MAX_RECORDS);
+    for (var i = 0; i < cap; i++){
+      var r = arr[i] && typeof arr[i] === 'object' ? one(arr[i]) : null;
+      if (r) list.push(r); else dropped++;
+    }
+    return { list: list, dropped: dropped + Math.max(0, arr.length - AN_MAX_RECORDS) };
+  }
+  function anNormWaterfallRec(o){
+    var modelId = anStr(o.modelId), fam = anStr(o.vendorFamily, 40);
+    if (!modelId || !fam) return null;
+    if (!anIsNum(o.actualCost) || o.actualCost < 0 || !anIsNum(o.counterfactualCost) || o.counterfactualCost < 0) return null;
+    var lvl = anLevel(o.topEffortLevel);
+    if (lvl === undefined) return null;
+    var derived = o.counterfactualCost - o.actualCost;
+    return {
+      modelId: modelId, vendorFamily: fam.toLowerCase(),
+      actualCost: o.actualCost, counterfactualCost: o.counterfactualCost,
+      // The costs are the evidence; a `savings` that disagrees with them is the gateway
+      // contradicting itself, and the bars are drawn from the costs either way.
+      savings: derived,
+      savingsDisagrees: anIsNum(o.savings) && Math.abs(o.savings - derived) > AN_MONEY_FLOOR,
+      topEffortLevel: lvl, topSaving: anIsNum(o.topSaving) ? o.topSaving : null
+    };
+  }
+  function anNormEffortRec(o){
+    var fam = anStr(o.vendorFamily, 40);
+    if (!fam) return null;
+    var lvl = anLevel(o.effortLevel);
+    if (lvl === undefined) return null;
+    if (!anIsNum(o.spend) || o.spend < 0 || !anIsNum(o.savings)) return null;
+    return { vendorFamily: fam.toLowerCase(), effortLevel: lvl, spend: o.spend, savings: o.savings,
+             callCount: anIsNum(o.callCount) && o.callCount >= 0 ? Math.round(o.callCount) : 0 };
+  }
+  function anNormReadinessRec(o){
+    var fam = anStr(o.vendorFamily, 40), from = anStr(o.fromTier, 40), to = anStr(o.toTier, 40);
+    if (!fam || !from || !to) return null;
+    if (!anIsNum(o.readyPercent) || o.readyPercent < 0 || o.readyPercent > 100) return null;
+    return { vendorFamily: fam.toLowerCase(), fromTier: from, toTier: to, readyPercent: o.readyPercent };
+  }
+  // A payload that is not an object is rejected whole. Otherwise each key is validated on its
+  // own: one malformed list must not blank the other charts.
+  function anNormalize(payload){
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, reason: 'bad-shape' };
+    var w = anNormList(payload.waterfall, anNormWaterfallRec);
+    var e = anNormList(payload.effortBreakdown, anNormEffortRec);
+    var t = anNormList(payload.tierReadiness, anNormReadinessRec);
+    return { ok: true, waterfall: w.list, effortBreakdown: e.list, tierReadiness: t.list,
+             dropped: { waterfall: w.dropped, effortBreakdown: e.dropped, tierReadiness: t.dropped } };
+  }
+
+  var AN_NO_KEY = 'This gateway does not report this yet.';
+
+  function anWaterfallView(norm){
+    if (!norm || !norm.ok || norm.waterfall === null) return { state: 'unavailable', message: AN_NO_KEY, rows: [] };
+    var fam = {}, order = [];
+    norm.waterfall.forEach(function(r){
+      var f = fam[r.vendorFamily];
+      if (!f){ f = fam[r.vendorFamily] = { key: r.vendorFamily, actual: 0, cf: 0, recs: [] }; order.push(f); }
+      f.actual += r.actualCost; f.cf += r.counterfactualCost; f.recs.push(r);
+    });
+    if (!order.length) return { state: 'empty', message: 'No priced calls yet \u2014 savings appear here once routed traffic is priced.', rows: [] };
+    var list = order.map(function(f){ f.saved = f.cf - f.actual; return f; })
+      .sort(function(a, b){ return (b.saved - a.saved) || (a.key < b.key ? -1 : 1); }).slice(0, AN_MAX_ROWS);
+    // One shared scale, so a $50 bar is visibly bigger than a $5 bar.
+    var scale = 0;
+    list.forEach(function(f){ scale = Math.max(scale, f.actual, f.cf); });
+    function pct(n){ return scale > 0 ? anPct(anR1((n / scale) * 100)) : 0; }
+    var rows = list.map(function(f){
+      var info = anFamily(f.key), top = null, topVal = -Infinity;
+      f.recs.forEach(function(r){
+        var v = r.topSaving !== null ? r.topSaving : r.savings;
+        if (v > topVal){ top = r; topVal = v; }
+      });
+      var lvl = top && top.topEffortLevel && top.topEffortLevel !== 'none' ? top.topEffortLevel : '';
+      // A best saving that is not positive is "nothing saved here yet", never a label claiming one.
+      var topLabel = top && topVal > AN_MONEY_FLOOR
+        ? top.modelId + (lvl ? ' \u00b7 ' + lvl : '') + ' \u00b7 ' + money(topVal) + ' saved' : '';
+      var over = f.saved < 0;
+      return {
+        key: f.key, family: info.label, hue: info.hue,
+        actualText: money(f.actual), ceilingText: money(f.cf), savedText: money(over ? -f.saved : f.saved), negative: over,
+        topLabel: topLabel,
+        geo: { track: pct(Math.max(f.actual, f.cf)), actual: pct(f.actual),
+               saved: over ? 0 : pct(f.cf - f.actual), over: over ? pct(f.actual - f.cf) : 0 },
+        aria: info.label + ': paid ' + money(f.actual) + ', would have paid ' + money(f.cf)
+          + (over ? ', cost ' + money(-f.saved) + ' more' : ', saved ' + money(f.saved))
+      };
+    });
+    var tA = 0, tC = 0;
+    list.forEach(function(f){ tA += f.actual; tC += f.cf; });
+    var disagree = norm.waterfall.some(function(r){ return r.savingsDisagrees; });
+    return {
+      state: 'ok', rows: rows,
+      totals: { savedText: money(tC - tA), savedPct: tC > 0 ? Math.round(((tC - tA) / tC) * 100) : null, negative: tC - tA < 0 },
+      note: (norm.dropped.waterfall ? norm.dropped.waterfall + ' unreadable record(s) skipped. ' : '')
+        + (disagree ? 'Some savings figures were recomputed from the costs.' : '')
+    };
+  }
+
+  function anLevelRank(l){ var i = AN_LEVEL_ORDER.indexOf(l); return i === -1 ? AN_LEVEL_ORDER.length : i; }
+  function anEffortView(norm){
+    if (!norm || !norm.ok || norm.effortBreakdown === null) return { state: 'unavailable', message: AN_NO_KEY, rows: [], groups: [] };
+    var fams = {}, order = [];
+    norm.effortBreakdown.forEach(function(r){
+      var f = fams[r.vendorFamily];
+      if (!f){ f = fams[r.vendorFamily] = { key: r.vendorFamily, levels: {}, keys: [] }; order.push(f); }
+      var k = r.effortLevel === null ? '\u0000null' : r.effortLevel;
+      var c = f.levels[k];
+      if (!c){ c = f.levels[k] = { lvl: r.effortLevel, spend: 0, savings: 0, calls: 0 }; f.keys.push(k); }
+      c.spend += r.spend; c.savings += r.savings; c.calls += r.callCount;
+    });
+    if (!order.length) return { state: 'empty', message: 'No effort data yet \u2014 it appears once routed calls carry a reasoning level.', rows: [], groups: [] };
+    order.forEach(function(f){
+      f.total = { spend: 0, savings: 0 };
+      f.keys.forEach(function(k){ f.total.spend += f.levels[k].spend; f.total.savings += f.levels[k].savings; });
+    });
+    var famList = order.sort(function(a, b){ return (b.total.savings - a.total.savings) || (a.key < b.key ? -1 : 1); }).slice(0, AN_MAX_ROWS);
+    var rows = [], groups = [];
+    famList.forEach(function(f){
+      var info = anFamily(f.key);
+      var entries = f.keys.map(function(k){ return f.levels[k]; });
+      var hasKnob = entries.some(function(c){ return c.lvl !== null; });
+      entries.forEach(function(c){ c.label = c.lvl === null ? (hasKnob ? 'unset' : AN_NO_KNOB) : c.lvl; });
+      entries.sort(function(a, b){
+        var ra = a.lvl === null ? 99 : anLevelRank(a.lvl), rb = b.lvl === null ? 99 : anLevelRank(b.lvl);
+        return (ra - rb) || (a.label < b.label ? -1 : 1);
+      });
+      // One scale PER FAMILY: the question is how a family's levels compare with each other.
+      var scale = 0;
+      entries.forEach(function(c){ scale = Math.max(scale, c.spend, Math.abs(c.savings)); });
+      function pct(n){ return scale > 0 ? anPct(anR1((Math.abs(n) / scale) * 100)) : 0; }
+      groups.push({ key: f.key, label: info.label, hue: info.hue, noKnob: !hasKnob, spendText: money(f.total.spend), savedText: money(f.total.savings) });
+      entries.forEach(function(c){
+        var loss = c.savings < -AN_MONEY_FLOOR;
+        // A level whose calls cost money but saved none is the one worth noticing.
+        var weak = c.spend > AN_MONEY_FLOOR && c.savings <= AN_MONEY_FLOOR;
+        rows.push({
+          familyKey: f.key, family: info.label, hue: info.hue, level: c.label,
+          light: AN_LEVEL_LIGHT[c.lvl === null ? 'unset' : c.lvl] || 55, noKnob: !hasKnob,
+          spendText: money(c.spend), savedText: money(c.savings), loss: loss, weak: weak,
+          geo: { spend: pct(c.spend), save: pct(c.savings) },
+          aria: info.label + ' ' + c.label + ': spent ' + money(c.spend) + ', '
+            + (loss ? 'lost ' + money(-c.savings) : 'saved ' + money(c.savings)) + ' over ' + c.calls + ' calls'
+        });
+      });
+    });
+    return { state: 'ok', rows: rows, groups: groups, note: norm.dropped.effortBreakdown ? norm.dropped.effortBreakdown + ' unreadable record(s) skipped.' : '' };
+  }
+
+  // Paid plans only. FAILS CLOSED: an unknown plan is "locked". This is a DISPLAY gate -- the
+  // gateway sends the same payload to the page either way, so enforcement belongs server-side.
+  function anReadinessView(norm, paid){
+    if (!paid) return { state: 'locked', message: 'Tier migration readiness is included with paid plans.', pills: [] };
+    if (!norm || !norm.ok) return { state: 'unavailable', message: AN_NO_KEY, pills: [] };
+    if (norm.tierReadiness === null) return { state: 'unavailable', message: 'This gateway does not report tier readiness yet.', pills: [] };
+    if (!norm.tierReadiness.length) return { state: 'empty', message: 'No readiness scores reported yet.', pills: [] };
+    var pills = norm.tierReadiness.slice()
+      .sort(function(a, b){ return (b.readyPercent - a.readyPercent) || (a.vendorFamily < b.vendorFamily ? -1 : 1); })
+      .slice(0, AN_MAX_PILLS).map(function(r){
+        var pct = Math.round(r.readyPercent);
+        return { text: anFamily(r.vendorFamily).label + ' ' + anCapWord(r.fromTier) + ' \u2192 ' + anCapWord(r.toTier) + ': ' + pct + '% ready', fill: anPct(r.readyPercent) };
+      });
+    return { state: 'ok', pills: pills, note: norm.dropped.tierReadiness ? norm.dropped.tierReadiness + ' unreadable record(s) skipped.' : '' };
+  }
+
+  function anPc(n){ return anPct(Number(n)).toFixed(1) + '%'; }
+  function anInt(n, lo, hi){ n = Number(n); return Math.max(lo, Math.min(hi, isFinite(n) ? Math.round(n) : lo)); }
+  function anHead(title, right){
+    return '<div class="an-vh"><h2 style="margin:0">' + esc(title) + '</h2>' + (right ? '<span class="an-vt">' + esc(right) + '</span>' : '') + '</div>';
+  }
+  function anMsg(title, text){ return anHead(title) + '<div class="empty-note">' + esc(text) + '</div>'; }
+
+  function anWaterfallHtml(view){
+    var title = 'Where the savings came from';
+    if (!view || view.state !== 'ok') return anMsg(title, (view && view.message) || 'Loading\u2026');
+    var t = view.totals || {};
+    var right = t.savedText ? (t.negative ? 'cost ' : 'saved ') + t.savedText + (t.savedPct !== null && t.savedPct !== undefined ? ' \u00b7 ' + t.savedPct + '%' : '') : '';
+    var rows = view.rows.map(function(r){
+      var g = r.geo || {};
+      var style = '--t:' + anPc(g.track) + ';--a:' + anPc(g.actual) + ';--s:' + anPc(g.saved) + ';--o:' + anPc(g.over);
+      return '<div class="an-row" role="img" aria-label="' + esc(r.aria) + '" style="' + style + '">'
+        + '<div class="an-l"><span class="an-f">' + esc(r.family) + '</span>'
+        + '<span class="an-s' + (r.negative ? ' neg' : '') + '">' + esc(r.savedText) + (r.negative ? ' extra' : ' saved') + '</span></div>'
+        + '<div class="an-bar"><i class="trk"></i><i class="act"></i><i class="sav"></i><i class="ovr"></i></div>'
+        + '<div class="an-sub">paid ' + esc(r.actualText) + ' of ' + esc(r.ceilingText) + '</div>'
+        + (r.topLabel ? '<div class="an-sub" title="' + esc(r.topLabel) + '">' + esc(r.topLabel) + '</div>' : '')
+        + '</div>';
+    }).join('');
+    return anHead(title, right) + rows + (view.note ? '<div class="empty-note">' + esc(view.note) + '</div>' : '');
+  }
+
+  function anEffortHtml(view){
+    var title = 'Savings by requested effort';
+    if (!view || view.state !== 'ok') return anMsg(title, (view && view.message) || 'Loading\u2026');
+    var body = view.groups.map(function(g){
+      var cols = view.rows.filter(function(r){ return r.familyKey === g.key; }).map(function(r){
+        // Hue and lightness arrive as numbers and are rebuilt into hsl() here, so no colour
+        // string from the gateway is ever interpolated into CSS.
+        var style = '--sp:' + anPc(r.geo.spend) + ';--sv:' + anPc(r.geo.save) + ';--hue:' + anInt(r.hue, 0, 359) + ';--lt:' + anInt(r.light, 20, 90) + '%';
+        return '<div class="an-col' + (r.noKnob ? ' nk' : '') + '" role="img" aria-label="' + esc(r.aria) + '" style="' + style + '">'
+          + '<div class="an-pair"><i class="an-eb sp"></i><i class="an-eb sv' + (r.loss ? ' ls' : '') + '"></i></div>'
+          + '<div class="an-el">' + esc(r.level) + '</div>'
+          + '<div class="an-ev' + (r.weak ? ' weak' : '') + '">' + esc(r.savedText) + '</div>'
+          + '<div class="an-evs">' + esc(r.spendText) + '</div></div>';
+      }).join('');
+      return '<div class="an-fam"><div class="an-l"><span class="an-f">' + esc(g.label) + '</span>'
+        + '<span class="an-sub" style="margin:0">' + esc(g.spendText) + ' spent \u00b7 ' + esc(g.savedText) + ' saved</span></div>'
+        + '<div class="an-cols">' + cols + '</div></div>';
+    }).join('');
+    return anHead(title) + body + (view.note ? '<div class="empty-note">' + esc(view.note) + '</div>' : '');
+  }
+
+  function anReadinessHtml(view){
+    var title = 'Tier migration readiness';
+    if (!view || view.state !== 'ok') return anMsg(title, (view && view.message) || 'Loading\u2026');
+    var pills = view.pills.map(function(p){
+      return '<span class="an-pill" style="--p:' + anPc(p.fill) + '" title="' + esc(p.text) + '">' + esc(p.text) + '</span>';
+    }).join('');
+    return anHead(title) + '<div class="an-sub" style="white-space:normal;margin:0 0 8px">Share of your current traffic that could drop one tier.</div>'
+      + '<div class="an-pills">' + pills + '</div>' + (view.note ? '<div class="empty-note">' + esc(view.note) + '</div>' : '');
+  }
+
+  var AN_FAIL_TEXT = {
+    'gateway-down': 'Gateway not reachable \u2014 savings analytics will return when it is.',
+    unauthorized: 'The gateway refused the dashboard token.',
+    'bad-shape': 'The gateway sent analytics this version of Cheaper cannot read.'
+  };
+  function anPaid(){ return !!(acctLast && acctLast.signedIn && acctLast.tier && acctLast.tier !== 'free'); }
+
+  function anRender(){
+    var wrap = document.getElementById('analyticsWrap');
+    if (!wrap) return;
+    // No route and nothing ever received: stay out of the page entirely.
+    if (anRoute === false && !anLast){ wrap.hidden = true; return; }
+    if (anRoute === null && !anLast && !anFail){ wrap.hidden = true; return; }
+    wrap.hidden = false;
+    var w = document.getElementById('anWaterfall'), e = document.getElementById('anEffort'), t = document.getElementById('anReadiness');
+    var failText = AN_FAIL_TEXT[anFail] || '';
+    if (!anLast){
+      if (w) w.innerHTML = anMsg('Where the savings came from', failText || 'Loading\u2026');
+      if (e) e.innerHTML = anMsg('Savings by requested effort', failText || 'Loading\u2026');
+      if (t) t.innerHTML = anReadinessHtml(anReadinessView(null, anPaid()));
+      return;
+    }
+    // After a good fetch a later failure keeps the last charts and says they are stale.
+    var stale = failText ? '<div class="empty-note">' + esc(failText) + ' Showing the last data received.</div>' : '';
+    if (w) w.innerHTML = anWaterfallHtml(anWaterfallView(anLast)) + stale;
+    if (e) e.innerHTML = anEffortHtml(anEffortView(anLast));
+    if (t) t.innerHTML = anReadinessHtml(anReadinessView(anLast, anPaid()));
+  }
+
+  // The route is probed ONLY when the gateway advertises it (`analytics: true` in /healthz, an
+  // unauthenticated route this page may always read). Probing blind would log a failed
+  // request on every load of every gateway that predates the route, in every user's console.
+  function anAdvertised(){
+    return api('/healthz').then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ return !!(j && j.analytics === true); }, function(){ return false; });
+  }
+  function fetchAnalytics(){
+    if (anRoute === false) return Promise.resolve();
+    if (anRoute === null){
+      return anAdvertised().then(function(yes){ anRoute = yes; return yes ? fetchAnalytics() : anRender(); });
+    }
+    return api(AN_PATH).then(function(r){
+      if (r.status === 404){ anRoute = false; return null; }
+      if (r.status === 401 || r.status === 403){ anFail = 'unauthorized'; return null; }
+      if (!r.ok){ anFail = 'gateway-down'; return null; }
+      return r.json().then(function(body){
+        var norm = anNormalize(body);
+        if (norm.ok){ anLast = norm; anFail = ''; } else anFail = 'bad-shape';
+      });
+    }).catch(function(){ if (anRoute !== false) anFail = 'gateway-down'; }).then(anRender);
+  }
+  fetchAnalytics();
+  setInterval(fetchAnalytics, 60000);
 
   // ---------- Logs tab (dedicated /logs table, paginated) ----------
   var LOGS_LIMIT = 100;
@@ -3881,6 +4329,7 @@
       else refreshReports(false);
     }
     if (name === 'monitor') refreshMonitor(true);
+    if (name === 'account') refreshAccount();
   }
   window.addEventListener('hashchange', function(){ showTab(currentTab()); });
 
@@ -4005,6 +4454,182 @@
     });
   })();
 
+  // ---------- Account / paid tier (Cheaper desktop app only) ----------
+  //
+  // The desktop preload attaches window.cheaper to every page its window loads, including
+  // this one. In a plain browser (`cheaper dashboard`) there is no bridge, acctBridge()
+  // returns null, and NOTHING below touches the DOM -- the page is unchanged.
+  //
+  // Money rule: a savings figure is shown only when it was MEASURED. `cmp.monthly` is null
+  // when peek.json carries no annualizedSaved, and that renders as an explanation, never as
+  // a $0.00 -- the same absent-vs-zero discipline renderPeek() applies to its own figures.
+  var acctLast = null;
+  var acctCelebrate = null;
+
+  function acctBridge(){
+    try {
+      var b = (typeof window !== 'undefined') ? window.cheaper : null;
+      if (b && typeof b.account === 'function' && typeof b.subscription === 'function'
+            && typeof b.upgrade === 'function') return b;
+    } catch (e){ /* a hostile or half-built bridge is treated as absent */ }
+    return null;
+  }
+  function capTier(t){ t = String(t === null || t === undefined ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
+
+  function accountBodyHtml(a){
+    if (!a || a.enabled === false) return '';
+    if (!a.signedIn){
+      return a.signInPending
+        ? '<div class="empty-note">Finish signing in in your browser&hellip;'
+          + (a.signInPending.userCode ? ' Code: <b>' + esc(a.signInPending.userCode) + '</b>' : '') + '</div>'
+        : '<div class="empty-note">Not signed in. Free-tier analytics work without an account.</div>';
+    }
+    var sub = a.subscription || null;
+    var renews = sub && sub.renewsAt ? new Date(sub.renewsAt) : null;
+    var html = '<div class="acct-row"><span>Email</span><span>' + esc(a.email) + '</span></div>'
+      + '<div class="acct-row"><span>Plan</span><span' + (a.tier !== 'free' ? ' class="green"' : '') + '>'
+      + esc(capTier(a.tier)) + '</span></div>';
+    if (renews && isFinite(renews.getTime())){
+      html += '<div class="acct-row"><span>Renews</span><span>' + esc(renews.toLocaleDateString('en-US')) + '</span></div>';
+    }
+    if (a.persisted === false){
+      html += '<div class="empty-note">The OS keychain is unavailable, so you will need to sign in again after restarting.</div>';
+    }
+    return html;
+  }
+
+  // Buttons carry data-act and ONE delegated listener dispatches them; no handler closes over
+  // account data, and an unknown data-act does nothing.
+  function accountActionsHtml(a){
+    if (!a || a.enabled === false) return '';
+    if (!a.signedIn){
+      return a.signInPending ? '' : '<button type="button" class="acct-btn primary" data-act="signin">Sign in</button>';
+    }
+    var html = a.tier === 'free'
+      ? '<button type="button" class="acct-btn primary" data-act="upgrade">Upgrade to Saver</button>'
+      : '<button type="button" class="acct-btn" data-act="manage">Manage plan</button>';
+    if (a.upgradePollTimedOut) html += '<button type="button" class="acct-btn" data-act="refresh">Refresh subscription</button>';
+    return html + '<button type="button" class="acct-btn danger" data-act="signout">Sign out</button>';
+  }
+
+  function feeCardHtml(cmp){
+    if (!cmp || cmp.monthly === null || cmp.monthly === undefined){
+      return '<div class="empty-note">No savings figure yet. The desktop app scans your chat history every few minutes; '
+        + 'once it has one, it is compared with your plan here.</div>';
+    }
+    var netNum = measuredValue(cmp.net);
+    var netCls = netNum.missing ? '' : (netNum.value >= 0 ? 'green' : 'red');
+    var sub = accountPitchText(null, cmp, true);
+    return '<div class="grid">'
+      + '<div class="card"><div class="label">Est. monthly savings</div><div class="value green">' + money(cmp.monthly) + '</div></div>'
+      + '<div class="card"><div class="label">Plan fee</div><div class="value">' + (cmp.paid ? money(cmp.fee) : money(0)) + '</div></div>'
+      + '<div class="card"><div class="label">Net</div><div class="value ' + netCls + '">'
+      + (cmp.paid && !netNum.missing ? money(netNum.value) : '<span class="nodata">&mdash;</span>') + '</div></div>'
+      + '</div>'
+      + (sub ? '<div class="empty-note">' + esc(sub) + '</div>' : '');
+  }
+
+  // The one sentence the whole conversion mechanic rests on. It quotes the user's OWN
+  // estimated savings, and says a plan "would have paid for itself" only when the numbers
+  // actually say so. `forCard` selects the wording used under the fee card.
+  function accountPitchText(a, cmp, forCard){
+    if (!cmp) return '';
+    if (cmp.paid){
+      if (!forCard) return '';
+      var n = measuredValue(cmp.net);
+      if (n.missing) return '';
+      return n.value >= 0 ? 'You are net positive by ' + money(n.value) + ' this month.'
+        : 'Estimated savings are ' + money(-n.value) + ' short of your plan this month.';
+    }
+    var p = cmp.pitch;
+    if (!p || (a && a.tier && a.tier !== 'free')) return '';
+    // The plan PRICE is quoted only when the bridge supplied it. There is deliberately no default here: a
+    // fallback number in this page would be a billing figure defined outside the web repo that owns the
+    // contract (alignment board hard rule 3), and the sentence is simply left out without one.
+    var fee = (typeof p.saverFee === 'number' && isFinite(p.saverFee) && p.saverFee > 0) ? p.saverFee : null;
+    return 'Adaptive routing could have saved you ' + money(p.monthly) + ' a month (estimate).'
+      + (p.paysForItself && fee !== null ? ' A ' + money(fee).replace(/\.00$/, '') + ' Saver plan would have paid for itself.' : '');
+  }
+
+  function renderAccountUi(a, cmp){
+    acctLast = a || null;
+    var on = !!(a && a.enabled !== false);
+    var tab = document.getElementById('accountTab');
+    if (tab) tab.hidden = !on;
+    // 'account' is a routable tab only while enabled; otherwise #account falls back to
+    // Dashboard exactly like any other unknown hash.
+    if (typeof TABS !== 'undefined' && TABS){
+      var at = TABS.indexOf('account');
+      if (on && at < 0){ TABS.push('account'); if ((location.hash || '') === '#account') showTab(currentTab()); }
+      if (!on && at >= 0) TABS.splice(at, 1);
+    }
+    var badge = document.getElementById('tierBadge');
+    var up = document.getElementById('upgradeBtn');
+    var pitch = document.getElementById('pitchLine');
+    if (!on){
+      if (badge) badge.hidden = true;
+      if (up) up.hidden = true;
+      if (pitch){ pitch.hidden = true; pitch.textContent = ''; }
+      return;
+    }
+    if (badge){
+      var celebrating = a.signedIn && num(a.celebrateUntil, 0) > Date.now();
+      badge.hidden = !a.signedIn;
+      badge.className = 'tierbadge' + (a.signedIn && a.tier !== 'free' ? ' paid' : '');
+      badge.textContent = celebrating ? '\u2713 ' + capTier(a.tier) + ' is active' : capTier(a.tier);
+      if (acctCelebrate){ clearTimeout(acctCelebrate); acctCelebrate = null; }
+      if (celebrating) acctCelebrate = setTimeout(refreshAccount, num(a.celebrateUntil, 0) - Date.now() + 50);
+    }
+    if (up) up.hidden = !(a.signedIn && a.tier === 'free');
+    var text = a.signedIn ? accountPitchText(a, cmp, false) : '';
+    if (pitch){ pitch.hidden = !text; pitch.textContent = text; }
+    var body = document.getElementById('accountBody');
+    var acts = document.getElementById('accountActions');
+    var fee = document.getElementById('feeCard');
+    if (body) body.innerHTML = accountBodyHtml(a);
+    if (acts) acts.innerHTML = accountActionsHtml(a);
+    if (fee) fee.innerHTML = feeCardHtml(cmp);
+  }
+
+  function refreshAccount(){
+    var b = acctBridge();
+    if (!b) return Promise.resolve();
+    var opts = {};
+    // Peek totals as the desktop wrote them to ~/.cheaper/peek.json (all history), so the
+    // window is 0 and the monthly figure is annualizedSaved / 12 -- computed in the main
+    // process, where it is tested, not re-derived here.
+    if (lastPeek && lastPeek.available !== false && lastPeek.totals) opts.peek = { totals: lastPeek.totals, sinceDays: 0 };
+    return Promise.resolve(b.subscription(opts)).then(function(r){
+      if (r && r.account) renderAccountUi(r.account, r.comparison);
+    }).catch(function(e){
+      // Leave whatever was rendered and never throw into the page -- but say so: a silent
+      // catch here once made "the render threw" indistinguishable from "the bridge said no".
+      try { console.warn('account refresh failed: ' + (e && e.message ? e.message : e)); } catch (_){ /* no console */ }
+    });
+  }
+
+  function initAccountUi(){
+    var b = acctBridge();
+    if (!b) return;
+    var acts = document.getElementById('accountActions');
+    if (acts) acts.addEventListener('click', function(ev){
+      var t = ev.target && ev.target.closest ? ev.target.closest('button[data-act]') : null;
+      if (!t) return;
+      var act = t.getAttribute('data-act'), p = null;
+      if (act === 'signin') p = b.account('signin');
+      else if (act === 'upgrade') p = b.upgrade();
+      else if (act === 'manage') p = b.account('manage');
+      else if (act === 'signout') p = b.account('clear');
+      else if (act === 'refresh') p = b.subscription({ refresh: true });
+      else return;
+      Promise.resolve(p).then(refreshAccount, refreshAccount);
+    });
+    var up = document.getElementById('upgradeBtn');
+    if (up) up.addEventListener('click', function(){ Promise.resolve(b.upgrade()).then(refreshAccount, refreshAccount); });
+    if (typeof b.onChanged === 'function') b.onChanged(function(){ refreshAccount(); });
+    refreshAccount();
+  }
+
   // The basis line's floor must exist BEFORE the first render paints (see reserveBasisLine),
   // and must follow the container's width when it changes.
   reserveBasisLine();
@@ -4022,5 +4647,6 @@
   // Honour the initial hash (default to #dashboard) and activate that tab.
   if (!location.hash) location.hash = '#dashboard';
   showTab(currentTab());
+  initAccountUi();
 })();
 </script>
