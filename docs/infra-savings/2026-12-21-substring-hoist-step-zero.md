@@ -58,6 +58,14 @@ others, plus `gh pr list --base dev`. The shared notes folder was empty.
 
 Nothing on `origin/dev` or in any worktree implements text substitution. No code was copied from an unmerged branch.
 
+**Addendum, after a second `git fetch` (53 commits, docs only).** Six later sets landed specs and surveys that
+propose "repeated text becomes a pointer" again: intern `string_intern`, fragment `fragment_cache` and
+`boilerplate_extract`, dict-norm `const_table`, constprop `dup_line`, dead-branch `entity_coref`, array-trunc
+`sig_cache`, dict-expand `assert_extract`, list-expand `url_short`. Their own surveys name `substring_hoist` as the
+mechanism owner or ask for "one reference-table mechanism, not five" (the intern survey requests an owner decision on
+the board). None has code. This layer is the only one with a library, so the recommendation in the doc
+(`2026-12-21-substring-hoist.md`, section 8) is that they import `plan_rewrite` and bring only what it does not cover.
+
 ## 4. Premise checks
 
 **(a) The table lives in the request, so it moves the cached prefix. Derived design.** Prefix caching is by prefix and the
@@ -72,7 +80,8 @@ the multipliers `cache_prefix.py` already uses; no provider call was made.
 
 **(b) Where a pointer may appear. Decided; model behaviour unverified.** Never touched: `system`, `tools`, `tool_use`
 (model-written input), `thinking`/`redacted_thinking` (signed), images, documents, text blocks that carry `citations`;
-`cache_control` keys are copied through. Two zones are rewritable: `text` (user or assistant prose) and `tool_result`
+`cache_control` keys are copied through. Two zones are rewritable, both inside USER messages only (the model's own words are never rewritten, so it has no
+pointer to imitate): `text` (the user's own prose) and `tool_result`
 text. `tool_result` is the **quoted** zone: the model reads a path in a result and writes it into its next tool call. It
 is off by default in `on` and measured in `shadow`. A copy is detectable from the next request alone (a `§` inside a
 `tool_use` input), which is why a collision stops the rewrite (4d). Whether the model expands a pointer when it writes a
