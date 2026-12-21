@@ -160,9 +160,20 @@ path so the leaked home file cannot turn `test_layers_endpoint` red).
   API routes in the tests): 19 files, 905 tests. **888 passed, 17 failed, and all 17 are in
   `test_max_tokens_adapt.py`** (one `est.samples == 31` assertion and 16 cases of
   `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination[budget-...]`), a sibling's file that does not
-  import `const_prop`. That they also fail without this change is **unverified until the control run finishes**
-  (the same 19 explicit files at the merge-base with `origin/dev`, compared by failing id); the result is added
-  below, and no "pre-existing" is claimed before it.
+  import `const_prop`. **Control, run on a tree without this change:** the same files
+  (all but `test_const_prop.py`, which does not exist there) at the merge-base `ea492b179`, from a whole
+  `git archive` that holds no `const_prop`: 829 passed, 17 failed, and the 17 failing ids are identical by name to
+  the 17 above (introduced: none, fixed: none, common: 17). So those 17 are **pre-existing**, not caused by this
+  change. The first control attempt archived too little, hit a collection error (`fmt_simplify_ceiling` lives in
+  `scripts/`), ran zero tests and compared against nothing; it was discarded, and the script now refuses a control
+  that ran fewer than 500 tests. The 59 extra passes here are this PR's 55 tests plus 4 that are inferred (not
+  checked) to be cases parametrized over `layer_kit.LAYERS`, which gains a name.
+- **CI, read back 2026-12-21:** all four checks on PR 75 (two Ubuntu "Test suite", two Windows) fail on one node
+  test, `no script spawns a LITERAL interpreter name`, whose message names `cli/scripts/thread-watchdog.js`
+  (`spawnSync('python3`), a file this branch does not touch (it changes the nine files listed in section 6). The
+  same test fails with the same message on the Windows run `50775841514` and on the 12 most recent completed
+  dev Ubuntu runs. The failed-step log does not show whether the gateway pytest step ran after it, so CI says
+  nothing either way about these tests; the local control above does.
 
 ## 6. What it touches, and the wiring that is NOT in this PR
 
