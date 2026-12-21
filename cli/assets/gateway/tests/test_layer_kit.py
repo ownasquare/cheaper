@@ -26,42 +26,16 @@ class _Headers:
         return self._d.items()
 
 
-def test_the_original_six_layers_keep_their_names_and_order_and_every_name_is_unique():
-    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert "ast_diff" in lk.LAYERS            # later layers are appended after the first six, one name per line
-    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-    assert "tool_subset" in lk.LAYERS and "arg_elide" in lk.LAYERS
-    assert "tool_subset" in lk.LAYERS
-    assert "topp_adapt" in lk.LAYERS
-    assert "prefix_fork" in lk.LAYERS
-def test_the_original_six_layers_are_present_and_names_are_unique():
-    assert set(lk.LAYERS) >= {"prefetch", "budget", "delta", "cascade", "hoist", "decompose"}
-def test_the_original_six_layers_lead_and_every_name_is_unique():
+def test_the_original_six_layers_lead_and_every_name_is_unique_and_registered():
+    # Registry-derived (the old tests pinned the whole tuple, so every new layer broke them): the original six lead,
+    # every name is unique, every catalog layer is registered, and the layers other lanes registered stay registered.
+    import layer_catalog
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-def test_the_registered_layers_exactly():
-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "cluster")
-    assert len(set(lk.LAYERS)) == 7
-    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-def test_six_layers_exactly():
-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "substring_hoist")
-    assert len(set(lk.LAYERS)) == 7
-def test_the_original_six_layers_lead_the_tuple_and_every_name_is_unique():
-    # Registry-derived: each new layer appends its own name, so the tuple's length is not pinned.
-    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-    assert "parallelism_throttle" in lk.LAYERS
-def test_the_original_six_layers_are_first_and_every_name_is_unique():
-    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert len(set(lk.LAYERS)) == len(lk.LAYERS) >= 6
-def test_the_original_six_layers_come_first_and_every_name_is_unique():
-    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert "type_strip" in lk.LAYERS
-    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-def test_the_original_six_layers_lead_and_every_name_is_unique():
-    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-    assert "quota" in lk.LAYERS
+    assert set(layer_catalog.NAMES) <= set(lk.LAYERS)
+    for name in ("tool_subset", "arg_elide", "topp_adapt", "prefix_fork", "parallelism_throttle", "type_strip",
+                 "ast_diff", "quota", "cluster", "substring_hoist", "resize"):
+        assert name in lk.LAYERS, name
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
