@@ -47,6 +47,11 @@ LAYERS = (
     "cascade",
     "hoist",
     "decompose",
+    "model_switch",
+    "tool_subset",
+    "array_trunc",
+    "loop_unroll",
+    "branch_prune",
     "quota",
 )
 MODES = ("off", "shadow", "on")

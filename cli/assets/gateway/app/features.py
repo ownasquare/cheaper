@@ -120,6 +120,32 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="model_switch", label="Cache-aware model-switch advice", group="Model choice",
+        summary="Advises, per request of a keyed conversation, whether a cheaper model would repay the cache "
+                "re-write a switch costs. Advice only: it never changes a request or the router's choice.",
+        states=MODES, env="CHEAPER_LAYER_MODEL_SWITCH", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. It recommends nothing "
+              "without outcome evidence and none exists (no learning.db). The saving is a list-price "
+              "estimate; whether a cheaper model does the same work is NOT measured.",
+        docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
+    Feature(
+        id="array_trunc", label="Long-array shortening (array_trunc)", group="Context size",
+        summary="Keeps the first and last three elements of a tool result that is one JSON array and "
+                "says how many were omitted. Default-deny: no tool is admitted until an operator names one.",
+        states=MODES, env="CHEAPER_LAYER_ARRAY_TRUNC", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Only counts and "
+              "sizes are recorded; no traffic share, need rate or quality effect is measured.",
+        docs="docs/infra-savings/2026-12-21-array-trunc-set-array-trunc.md"),
+    Feature(
+        id="loop_unroll", label="Small-loop unrolling", group="Code size",
+        summary="Rewrites a Python for-loop over a small literal range, tuple or list into its body repeated, "
+                "in a python fence of an explain, summarize or review message, when the text gets shorter. "
+                "Shadow counts what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_LOOP_UNROLL", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Measured ceiling is "
+              "zero over 7,651 loops (the text grows); how much Python reaches the gateway is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-fragment-set-loop-unroll.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
@@ -148,6 +174,26 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="tool_subset", label="Tool-schema subset (shadow only)", group="Context size",
+        summary="Observer only: decides which tools it would keep and what dropping the rest would "
+                "be worth net of the cache break a change causes. It never removes a tool.",
+        states=("off", "shadow"), env="CHEAPER_LAYER_TOOL_SUBSET", live=True, wired=True,
+        proof="Shadow estimates only; no saving is claimed or recorded. There is no sound signal "
+              "that a model needed a tool it was not sent, and the tool block is the first block "
+              "of the cached prefix, so removal stays off. Schema size, change rate and client "
+              "deferral are unmeasured until the flag has run on real traffic.",
+        docs="docs/infra-savings/2026-12-20-tool-subset-layer.md"),
+    Feature(
+        id="branch_prune", label="Abandoned tool-round pruning (branch_prune)", group="Context size",
+        summary="Drops runs of read-only tool rounds that nothing written later names. It decides only at "
+                "a cold-cache call and replays the decision on later calls. Shadow records what it would "
+                "drop and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_BRANCH_PRUNE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The share of real "
+              "traffic that sits in abandoned rounds is NOT measured (the store holds no message content). "
+              "A drop invalidates every thinking block after it, so a thinking session keeps nothing.",
+        docs="docs/infra-savings/2026-12-21-layers-c-branch-prune.md"),
     Feature(
         id="quota", label="Quota- and waste-aware scheduling", group="Observation",
         summary="Observer only: records what it would do when the upstream's rate-limit headroom is "
@@ -307,9 +353,11 @@ def _truthy(v: Any) -> bool:
 
 
 def _state_of(f: Feature, env: Mapping[str, str]) -> str:
-    if f.states == MODES:
+    if "shadow" in f.states:
         import layer_kit  # lazy: layer_kit imports this module for its default environment
-        return layer_kit.layer_mode(f.id, None, env)
+        mode = layer_kit.layer_mode(f.id, None, env)
+        # A shadow-only feature reads an environment 'on' as shadow (it cannot act), so say so.
+        return mode if mode in f.states else "shadow"
     return "on" if _truthy(env.get(f.env)) else "off"
 
 
@@ -328,7 +376,7 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
             source = "env"
         else:
             source = "default"
-        locked = KILL_ENV if (killed and f.states == MODES) else None
+        locked = KILL_ENV if (killed and "shadow" in f.states) else None
         out.append({
             "id": f.id, "label": f.label, "group": f.group, "summary": f.summary,
             "states": list(f.states), "default": f.default, "state": state,

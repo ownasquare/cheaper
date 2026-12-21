@@ -10,6 +10,23 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **The closing line and the dashboard show what the token-saving layers did, apart from routing
+  savings.** After a chat that went through the gateway, the line can add one clause, for example
+  "Token-saving layers, each on its own basis and apart from routing (gateway calls only): trim 12.4K
+  tokens (provider-reported, gross, about $0.09)", and the Dashboard tab ends with a matching panel.
+  Layers are never added to your routing savings or to each other. A layer's dollar value shows only when
+  every event could be priced and the layer spent no tokens, and nothing prints until a layer has
+  recorded a saving (today only `trim`, `delta` and `hoist` do, each off unless you switch it on). The
+  chat is found by the provider request ids in its transcript, and that join has not yet been confirmed
+  on a real chat. Details in `docs/infra-savings/2026-12-21-per-layer-savings-tagline-dashboard.md`.
+
+- **A tool-schema observer (`tool_subset`, off by default, shadow only).** With
+  `CHEAPER_LAYER_TOOL_SUBSET=shadow`, or the new switch on the Features tab, the gateway records per request
+  how large your tool definitions are, how often a session's tool set changes, and which tools it would keep,
+  with what dropping the rest would be worth after the cost of the cache break a change causes. It never
+  removes a tool and never edits a request: the tool block is the first block of the provider's cached
+  prefix, and nothing the gateway can see says a model needed a tool it was not sent. Details in
+  `docs/infra-savings/2026-12-20-tool-subset-layer.md`.
 - **A Features tab in the dashboard, with an on/off control for each token-saving feature.** The four
   caching and length layers (`hoist`, `delta`, `budget`, `prefetch`) can be set to off, shadow or on
   and the change applies to the next request; the features the gateway reads only when it starts show

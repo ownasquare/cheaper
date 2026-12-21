@@ -1,0 +1,42 @@
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -42,6 +42,7 @@
+ import learning_store
+ import meta_gateway
+ import more_layers
++import presence_adapt
+ import pricing
+ import reporting
+ import store
+@@ -1490,6 +1491,10 @@
+                     media_type=upstream.headers.get("content-type"))
+     _fire()
+     return (resp, usage) if want_usage else resp
++
++
++# presence_adapt (setnorm batch, layer 3): its counters ride in the "more" group of /api/v1/layers.
++_PRESENCE_SINK = presence_adapt.CountSink(more_layers.COUNTERS)
+ 
+ 
+ @app.post("/v1/chat/completions")
+@@ -1612,6 +1617,12 @@
+             enabled=GROK_EFFORT_ROUTING, allow_upgrade=CFG.allow_upgrade_above_requested)
+         if applied:
+             extra["x-router-effort"] = str(advice.effort)
++    # presence_adapt: off unless CHEAPER_LAYER_PRESENCE_ADAPT is set, and its allow list is empty, so it only
++    # plans and counts. allow_write is never passed, so it cannot change the request.
++    # docs/infra-savings/2026-12-21-setnorm-set-presence-adapt.md
++    body, _presence_ctx = presence_adapt.pre_forward(
++        body, family=OPENAI_COMPAT_FAMILY, served_model=decision.model, tier=decision.tier,
++        headers=request.headers, session=session, sink=_PRESENCE_SINK, unit_key=session or None)
+     new_raw = json.dumps(body).encode()
+     # Phase A learning loop (see messages()): record-only, off by default, never raises.
+     _learn_done = learning_store.observe_request(
+@@ -1620,6 +1631,7 @@
+ 
+     def _record(u: dict) -> None:
+         _learn_done(u)
++        presence_adapt.post_usage(_presence_ctx, u, sink=_PRESENCE_SINK)
+         METRICS.record(
+             tier=decision.tier or "passthrough", model=decision.model,
+             original_model=str(original_model),
