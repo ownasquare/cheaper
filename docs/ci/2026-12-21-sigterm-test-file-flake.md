@@ -60,7 +60,10 @@ requires. Cost: the apt install on every run (not measured) and a negligible tra
   not yet confirmed:** strace cuts every string at 32 characters by default, which truncates
   `.../cli/test/install.test.js`. The wrapper now passes `-s 512`, and the report prints up to four raw `execve`
   lines mentioning "test" whenever it recognises none, so the next run shows the real format either way.
-  **Whether N is above 0 after `-s 512` is checked on the next CI run.**
+  **Confirmed on the next real run (`push` 50719499200, green, commit `f42e1c9`): N went from 0 to 29** across
+  5,116 trace lines (80 kill-family calls, 99 signal deaths, all of them the suite's own fakes; no test file was
+  killed in that run). That is observed; the string-truncation explanation is now supported by the effect of the
+  fix, not by a look at the trace.
 * **Still unverified:** that strace's `--- SIGTERM {... si_pid=N ...} ---` delivery lines parse as written. No
   real trace containing one for a test file has been seen; the parser's reading is only tested on hand-written lines.
 
