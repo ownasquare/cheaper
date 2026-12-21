@@ -59,8 +59,9 @@ def test_an_unpriced_model_is_skipped_and_models_are_kept_apart():
 
 
 def test_the_hypothetical_bound_is_q_times_output_spend_and_says_it_is_unmeasured():
-    r = ec.summarize(ec.shares([[call(out=1_000_000)]], resolve, rates))
+    r = ec.summarize(ec.shares([[call(inn=1_000_000, out=1_000_000)]], resolve, rates))   # output $20, total $24
     assert r["ceiling_if_q"]["0.10"]["usd"] == 2.0 and r["ceiling_if_q"]["0.50"]["usd"] == 10.0
+    assert r["ceiling_if_q"]["0.10"]["share_of_total"] == pytest.approx(2.0 / 24.0, abs=1e-4)
     text = ec.render({**r, "population": {"calls": 1, "sessions": 1, "sub_agent_calls_excluded": 0}})
     assert "HYPOTHETICAL" in text and "unmeasured" in text
 
