@@ -483,6 +483,8 @@ def test_1h_pays_after_a_long_gap_and_costs_a_premium_when_there_is_no_gap():
 
     slow = stream(700.0)
     assert pk.simulate(slow, "ttl_1h")[2][0] == 1200            # read instead of a rewrite
+    assert pk.simulate(slow, "ttl_1h")[0] == (0, 0, 1000)       # the premium starts with the first write
+    assert pk.simulate(slow, "as_sent")[0] == (0, 1000, 0)
     assert total(slow, "ttl_1h") < total(slow, "as_sent")
     fast = stream(60.0)
     assert total(fast, "ttl_1h") > total(fast, "as_sent")       # same reads, dearer writes
@@ -557,20 +559,41 @@ def test_unknown_usage_stays_unknown_and_adds_nothing():
     assert ev.detail["cache_status"] == "unknown" and ev.est_tokens_avoided is None
 
 
-def test_the_shadow_estimate_is_a_premium_on_a_fast_call_and_a_saving_after_a_gap():
-    layer = exploit_layer()
-    sink = lk.MemorySink()
-    env = SHADOW
+CALLS = [(0.0, {"cache_read": 0, "cache_create_5m": 5000, "cache_create_1h": 0}),
+         (10.0, {"cache_read": 5000, "cache_create_5m": 200, "cache_create_1h": 0}),
+         (710.0, {"cache_read": 0, "cache_create_5m": 5200, "cache_create_1h": 0})]
+
+
+def run_calls(layer, sink, env, session="e"):
     body = corpus()["system_tools_last"]
-    u1 = {"input_tokens": 10, "cache_read": 0, "cache_create_5m": 5000, "cache_create_1h": 0}
-    u2 = {"input_tokens": 10, "cache_read": 0, "cache_create_5m": 5200, "cache_create_1h": 0}
-    _, c1 = layer.pre_forward(body, session="e", env=env, now=NOW)
-    layer.post_usage(c1, u1, sink=sink, now=NOW)
-    _, c2 = layer.pre_forward(body, session="e", env=env, now=NOW + 700)
-    layer.post_usage(c2, u2, sink=sink, now=NOW + 700)
-    first, second = [e for e in sink.events if e.action == "observe"]
-    assert first.est_tokens_avoided < 0 and second.est_tokens_avoided > 0
-    assert second.est_basis == pk.EST_BASIS and second.detail["est_dollars_avoided"] > 0
+    for dt, u in CALLS:
+        _, ctx = layer.pre_forward(body, session=session, sink=sink, env=env, now=NOW + dt)
+        layer.post_usage(ctx, {"input_tokens": 10, **u}, sink=sink, now=NOW + dt)
+    return [e for e in sink.events if e.action != "observe"], [e for e in sink.events if e.action == "observe"]
+
+
+def test_the_shadow_estimate_is_a_premium_while_warm_and_a_saving_after_a_gap():
+    sink = lk.MemorySink()
+    _pre, (first, second, third) = run_calls(exploit_layer(), sink, SHADOW)
+    assert first.est_tokens_avoided < 0 and second.est_tokens_avoided < 0     # the 1h premium on writes
+    assert third.est_tokens_avoided > 0                                       # the rewrite it avoided
+    assert third.est_basis == pk.EST_BASIS and third.detail["est_dollars_avoided"] > 0
+    est = third.detail["shadow_estimates"]
+    assert set(est) == {"ttl_1h", "ttl_1h_slow"} and est["ttl_1h_slow"]["usd"] < 0
+
+
+def test_shadow_collects_an_estimate_for_every_challenger_even_when_the_selector_says_fallback():
+    layer = pk.PackingLayer(window=pk.Window(), policy=POL)          # an empty window: thin metrics
+    sink = lk.MemorySink()
+    pre, obs = run_calls(layer, sink, SHADOW)
+    assert all(e.action == "skip:identity" and e.detail["selector_reason"] == "thin_metrics" for e in pre)
+    assert obs[-1].est_tokens_avoided is None                       # nothing was selected to credit
+    assert set(obs[-1].detail["shadow_estimates"]) == {"ttl_1h", "ttl_1h_slow"}
+    at = NOW + 800
+    for tid in ("as_sent", "ttl_1h", "ttl_1h_slow"):
+        assert layer.window.arm("anthropic", tid, at, POL.window_s, "estimated").calls == 3
+    assert layer.window.arm("anthropic", "ttl_1h", at, POL.window_s, "observed").calls == 0
+    assert layer.recommendation("anthropic", at).basis == "estimated"
 
 
 def test_it_never_raises_and_leaves_every_other_family_alone():
@@ -611,7 +634,7 @@ def test_overhead_stays_far_inside_the_200ms_budget_on_a_large_body():
     assert lk.p95(walls) < lk.LATENCY_BUDGET_MS / 4, lk.p95(walls)
 
 
-def test_selection_over_a_full_window_is_fast():
+def test_selection_over_a_full_window_stays_inside_the_budget():
     w = pk.Window()
     for s in range(pk.MAX_SESSIONS):
         for tid in (pk.FALLBACK, "ttl_1h", "ttl_1h_slow"):

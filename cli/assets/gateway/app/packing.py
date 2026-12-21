@@ -461,11 +461,12 @@ class EntrySim:
     replay's calibration compares this model with what the provider reported.
     """
 
-    __slots__ = ("entries",)
+    __slots__ = ("entries", "started")
     KEEP = 8
 
     def __init__(self) -> None:
         self.entries: list = []          # [extent, ttl_s, touched_at]
+        self.started = False             # True once the stream's first call has been taken as reported
 
     def step(self, ts: float, extent: int, tag: str) -> tuple:
         alive = [e for e in self.entries if ts - e[2] <= e[1]]
@@ -496,23 +497,35 @@ def _template_tag(template_id: str, obs: Obs, gap_s: Optional[float]) -> str:
     return obs.tag
 
 
+def _step(sim: EntrySim, c: Obs, template_id: str, gap_s: Optional[float]) -> tuple:
+    """One call under `template_id`: `(read, write_5m, write_1h)`. The first call of a stream is not
+    simulated, because the provider already said what it read, so it is taken as reported and only
+    the TTL its writes carry follows the template (the 1h premium is paid from the first write)."""
+    tag = _template_tag(template_id, c, gap_s)
+    if not sim.started:
+        sim.started = True
+        sim.seed(c.ts, c.cache_read, c.tag)            # what was already cached when the stream began
+        written = c.write_5m + c.write_1h
+        if written > 0:
+            sim.entries.append([c.extent, TTL_1H_S if tag == "1h" else TTL_5M_S, c.ts])
+        if template_id == FALLBACK:
+            return c.cache_read, c.write_5m, c.write_1h
+        return c.cache_read, (written if tag == "5m" else 0), (written if tag == "1h" else 0)
+    read, written = sim.step(c.ts, c.extent, tag)
+    return read, (written if tag == "5m" else 0), (written if tag == "1h" else 0)
+
+
 def simulate(calls: list, template_id: str) -> list:
     """Per call `(read, write_5m, write_1h)` for one stream (sorted by ts, one model and one
-    prefix lineage) under `template_id`. The first call is seeded from what the provider reported
-    for it, so every policy starts from the same state."""
+    prefix lineage) under `template_id`. Every policy starts from what the provider reported for the
+    first call, so they differ only by what each would have done from then on."""
     sim = EntrySim()
     out: list = []
     prev_ts: Optional[float] = None
-    for i, c in enumerate(calls):
+    for c in calls:
         gap = None if prev_ts is None else c.ts - prev_ts
         prev_ts = c.ts
-        if i == 0:
-            sim.seed(c.ts, c.extent, c.tag)
-            out.append((c.cache_read, c.write_5m, c.write_1h))
-            continue
-        tag = _template_tag(template_id, c, gap)
-        read, written = sim.step(c.ts, c.extent, tag)
-        out.append((read, written if tag == "5m" else 0, written if tag == "1h" else 0))
+        out.append(_step(sim, c, template_id, gap))
     return out
 
 
@@ -728,6 +741,7 @@ class PackCtx:
     family: str
     model: str
     reason: str
+    gap: Optional[float] = None
 
 
 class PackingLayer:
@@ -748,7 +762,7 @@ class PackingLayer:
             if s is None:
                 s = self._sims[k] = EntrySim()
             self._sims.move_to_end(k)
-            while len(self._sims) > 2 * MAX_SESSIONS:
+            while len(self._sims) > 4 * MAX_SESSIONS:
                 self._sims.popitem(last=False)
             return s
 
@@ -780,7 +794,7 @@ class PackingLayer:
                         "verdict": v.get("kind")}
                 would = sel.template if info["reason"] == "ok" else FALLBACK
                 ctx = PackCtx(m, sel.template, would, new_body is not body, session, fam, model,
-                              info["reason"])
+                              info["reason"], gap)
             except Exception as exc:         # a layer fault never reaches the request
                 new_body, info = body, {"reason": "error:" + type(exc).__name__}
                 ctx = None
@@ -805,39 +819,58 @@ class PackingLayer:
             known = None not in (cr, w5, w1, inn)
             observed = {"cache_read": cr, "cache_create_5m": w5, "cache_create_1h": w1,
                         "input_tokens": inn}
-            est_tok, est_usd = None, None
+            est_tok, est_usd, shadow = None, None, {}
             if known:
                 # Intent to treat: the outcome belongs to the template assigned to the request.
                 # In shadow nothing was changed, so it belongs to the control arm.
                 arm_t = ctx.template if ctx.mode == "on" else FALLBACK
                 self.window.add(Outcome(ctx.family, arm_t, ctx.session, now, ctx.model, inn, cr,
                                         w5, w1, "observed"))
-                if ctx.would != FALLBACK and ctx.family == "anthropic":
-                    est_tok, est_usd = self._estimate(ctx, now, inn, cr, w5, w1)
+                if ctx.family == "anthropic":
+                    shadow = self._shadow(ctx, now, inn, cr, w5, w1)
+                    if ctx.would != FALLBACK:
+                        est_tok, est_usd = shadow.get(ctx.would, (None, None))
             lk.emit(sink, lk.LayerEvent(
                 LAYER, ctx.mode, "observe", ctx.applied, session=ctx.session, reason="usage",
                 observed=observed, est_tokens_avoided=est_tok,
                 est_basis=EST_BASIS if est_tok is not None else None,
                 detail={"family": ctx.family, "model": ctx.model, "template": ctx.template,
-                        "cache_status": status, "est_dollars_avoided": est_usd}))
+                        "cache_status": status, "est_dollars_avoided": est_usd,
+                        "shadow_estimates": {t: {"tokens": v[0], "usd": v[1]} for t, v in shadow.items()},
+                        "shadow_basis": EST_BASIS if shadow else None}))
         except Exception:
             return
 
-    def _estimate(self, ctx: PackCtx, now: float, inn: int, cr: int, w5: int, w1: int) -> tuple:
-        """Estimated saving of `ctx.would` against as_sent for this call, from the two simulators."""
+    def _shadow(self, ctx: PackCtx, now: float, inn: int, cr: int, w5: int, w1: int) -> dict:
+        """What each challenger would have saved against as_sent on THIS call, whatever the selector
+        chose: `{template: (tokens, dollars)}`, positive = cheaper. It also feeds the ESTIMATED
+        outcomes into the window, which is how `recommendation()` gets data with no history of
+        the other layouts. An estimate from the per-session simulators, never a measurement."""
         c = Obs(now, ctx.model, inn, cr, w5, w1)
-        extent = c.extent
-        alt_tag = "1h" if ctx.would in ("ttl_1h", "ttl_1h_slow") else c.tag
-        base = self._sim(ctx.session, FALLBACK)
-        alt = self._sim(ctx.session, ctx.would)
-        r0, wr0 = base.step(now, extent, c.tag)
-        r1, wr1 = alt.step(now, extent, alt_tag)
-        a = price_call(c, r0, wr0 if c.tag == "5m" else 0, wr0 if c.tag == "1h" else 0)
-        b = price_call(c, r1, wr1 if alt_tag == "5m" else 0, wr1 if alt_tag == "1h" else 0)
-        rates = _rates(ctx.model, inn + extent, now)
-        if a is None or b is None or not rates or not rates["in"]:
-            return None, None
-        return int(round((a - b) * 1e6 / rates["in"])), round(a - b, 8)
+        rates = _rates(ctx.model, inn + c.extent, now)
+        if not rates or not rates["in"]:
+            return {}
+        base = _step(self._sim(ctx.session, FALLBACK), c, FALLBACK, ctx.gap)
+        a = price_call(c, *base)
+        if a is None:
+            return {}
+        self.window.add(Outcome(ctx.family, FALLBACK, ctx.session, now, ctx.model, inn, *base,
+                                "estimated"))
+        out: dict = {}
+        for t in _challengers(ctx.family):
+            split = _step(self._sim(ctx.session, t.id), c, t.id, ctx.gap)
+            b = price_call(c, *split)
+            if b is None:
+                continue
+            self.window.add(Outcome(ctx.family, t.id, ctx.session, now, ctx.model, inn, *split,
+                                    "estimated"))
+            out[t.id] = (int(round((a - b) * 1e6 / rates["in"])), round(a - b, 8))
+        return out
+
+    def recommendation(self, family: Optional[str], now: Optional[float] = None) -> Recommendation:
+        """What the estimated outcomes favour, for a report. Never an instruction."""
+        return recommend(self.window, family, self.policy or Policy.from_env(),
+                         time.time() if now is None else now)
 
 
 _DEFAULT: Optional[PackingLayer] = None
