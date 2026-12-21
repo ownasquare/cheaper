@@ -49,3 +49,24 @@ to `~/.cheaper/peek.json`; the gateway already serves it as `/peek`).
   browser shows nothing; disabled bridge same; free and paid tabs; Upgrade/Manage reach the
   bridge; zero savings shows `$0.00` with no pitch; print; axe WCAG 2.1 A/AA in the project's theme.
 * Real Electron: `cheaper-desktop/scripts/verify-account-electron.js` (manual).
+
+## Verification (2026-12-20)
+
+| Layer | Result |
+| --- | --- |
+| `cli/test/html.test.js` | 144/144 (15 account tests). 13 dashboard mutants, each killed by a named test; baseline 14 account tests passing. |
+| Real Electron + this dashboard + the real gateway, stubbed keychain and Own a Square | 14/14: bridge present on the remote gateway page; `cheaper://account` routes to the tab; badge Free; Upgrade opens the checkout with the account id and no token; fee card shows $40.00/month for $480/yr of peek savings. Screenshots inspected. |
+| `tests/e2e/account.spec.js` (Playwright 1.60.0 against Chromium 1223, real gateway, stub bridge) | 18/18 in `desktop-dark` and `desktop-light`. |
+
+A defect the real run found, fixed on the desktop side (`cheaper-desktop` 455bee8): a scan of zero
+calls rendered "$0.00" estimated savings under this page's own "No dollar figure is claimed"
+banner. Zero calls is now "no figure".
+
+**Pre-existing, not caused by this change:** `tests/e2e/a11y.spec.js` fails in `desktop-light` on all
+four existing tabs (`color-contrast`, `#provenance > b:nth-child(2)`, the red "catalog is over 45
+days old" text). A control run at the unmodified base `53727da` fails identically (same rule, same
+node, 4/4 tabs); it depends on the date (the catalog is dated 2026-09-09). The Account spec scopes
+its axe scan to its own elements and asserts `color-contrast` was evaluated on them.
+
+**Not verified:** the Own a Square API (assumed; another session is settling the contract), a
+packaged app, real keychain access, and the other Playwright projects (tablet/mobile) for the new spec.
