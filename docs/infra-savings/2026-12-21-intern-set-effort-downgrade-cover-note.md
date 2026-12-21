@@ -45,7 +45,9 @@ land in different places, so only that one hunk conflicts.
 
 ## After you apply it
 
-- Flip the `effort_downgrade` `Feature` row to `wired=True` and drop it from the pinned unwired set in `test_features.py`.
+- Flip the `effort_downgrade` `Feature` row to `wired=True`, and add the id to `LIVE` in `test_features.py` and to the
+  editable list in `test_features_api.py`, the two tests that list the wired features (the unwired check there is
+  already a subset check and needs no edit).
 - To make it recommend anything, pass `evidence=` to `observe_request`: a callable `(task class, model, level)` that
   answers True, False or None. It is the same kind of callable `model_switch` takes with a level where that one has a
   target model, and the same owner supplies it (`success_bias`, or the learning loop once a label is validated). No
