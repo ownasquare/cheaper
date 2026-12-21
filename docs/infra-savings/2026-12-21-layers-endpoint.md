@@ -46,7 +46,9 @@ recorded in the board row and the landing commit message.
 ## Not verified
 
 - A running gateway: every test is in-process against a fake upstream.
-- That `counters.more` is enough to decide anything; it counts decisions, not outcomes. The budget layer's observed
-  output tokens are counted as `budget.observe` but not retained, so the hinted-versus-unhinted comparison that
-  `output_budget.compare_groups` was written for cannot yet be computed from this seam. That is the remaining gap in
-  measuring budget; delta and hoist already write `layer_events` rows with the provider's cache usage in `detail`.
+- That `counters.more` is enough to decide anything. For budget it now holds the outcome too: per group (`on`
+  hinted, `shadow` unhinted control) and task class, `budget.out_n.<group>.<class>` and `budget.out_sum.<group>.<class>`
+  are the count and the sum of provider-reported output tokens, so each mean is one division. Counts and sums only, no
+  text. A call whose output tokens are unknown adds to neither. Delta and hoist write `layer_events` rows with the
+  provider's cache usage in `detail`. Whether the difference between the two means is large enough to matter, and
+  whether the shorter answers are as good, is not measured here: there is no quality measure.

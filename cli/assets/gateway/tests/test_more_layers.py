@@ -78,8 +78,25 @@ def test_budget_hints_a_tool_free_summarize_turn_and_writes_no_ledger_row():
     assert out["messages"][0]["content"].startswith("Please summarize this.\n\nKeep your answer concise")
     assert out["max_tokens"] == 4096 and b["messages"][0]["content"] == "Please summarize this."
     done(USAGE)
-    assert ml.COUNTERS.snapshot() == {"budget.apply": 1, "budget.observe": 1}
+    assert ml.COUNTERS.snapshot() == {"budget.apply": 1, "budget.observe": 1,
+                                      "budget.out_n.on.summarize": 1, "budget.out_sum.on.summarize": 10}
     assert rows.rows == []                                    # no saving is claimed
+
+
+def test_budget_keeps_a_count_and_a_sum_of_reported_output_per_group_and_class():
+    b = {"model": "m", "max_tokens": 4096, "messages": [{"role": "user", "content": "Please summarize this."}]}
+    for env, group in (({"CHEAPER_LAYER_BUDGET": "on"}, "on"), ({"CHEAPER_LAYER_BUDGET": "shadow"}, "shadow")):
+        ml.COUNTERS.reset()
+        for out_tokens in (10, 30):
+            _, _, done, _ = call(b, env)
+            done({**USAGE, "output_tokens": out_tokens})
+        snap = ml.COUNTERS.snapshot()
+        assert snap[f"budget.out_n.{group}.summarize"] == 2
+        assert snap[f"budget.out_sum.{group}.summarize"] == 40       # the two means are one division away
+    ml.COUNTERS.reset()
+    _, _, done, _ = call(b, {"CHEAPER_LAYER_BUDGET": "on"})
+    done({**USAGE, "output_tokens": None})
+    assert not any(k.startswith("budget.out_") for k in ml.COUNTERS.snapshot()), "unknown stays unknown"
 
 
 def test_two_cache_layers_mark_the_second_call_and_one_row_is_written_to_the_later_layer():
