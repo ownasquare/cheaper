@@ -344,6 +344,17 @@ def test_the_same_set_is_rederived_after_a_restart():
     assert r2[1].decision.keep_digest == r1[1].decision.keep_digest
 
 
+def test_the_base_does_not_follow_the_latest_text_even_with_no_registry_entry():
+    """Without the registry's pin only the derivation keeps the set stable: it must read the FIRST
+    user message, so a later message that names another tool cannot move the base."""
+    r1 = run(body())
+    more = used("NotebookEdit") + [{"role": "assistant", "content": "done"},
+                                   {"role": "user", "content": "now deploy the service"}]
+    r2 = run(body(more=more), reg=ts.Registry())          # a fresh registry: nothing to replay
+    assert r2[1].decision.keep_digest == r1[1].decision.keep_digest
+    assert "deploy_service" in r2[1].decision.dropped
+
+
 def test_no_registry_entry_with_a_non_empty_history_still_keeps_what_was_used():
     b2 = body(more=used("deploy_service") + [{"role": "assistant", "content": "ok"},
                                               {"role": "user", "content": "go on"}])
