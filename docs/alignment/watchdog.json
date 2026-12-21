@@ -1,5 +1,5 @@
 {
-  "mode": "report",
+  "mode": "resume",
   "cron": "*/30 * * * *",
   "cronLabel": "30 min",
   "statePath": "/Volumes/Harness-Cache/tmp/fortunevieyra/cheaper-watchdog/state.json",
@@ -16,6 +16,11 @@
       "name": "Cheaper desktop paid tier spec",
       "policy": "never",
       "reason": "stopped on the owner's instruction (alignment board, 'Not in this queue' note); paid-tier branch is frozen"
+    },
+    "local_f3f1046a-cf15-49da-a222-6787ba1f9849": {
+      "name": "So we have several different threads",
+      "policy": "ask",
+      "reason": "the owner's coordinator thread (inferred: 1,358 messages and its turns sync dev with main); a watchdog message would inject a turn into the owner's own chat"
     }
   }
 }

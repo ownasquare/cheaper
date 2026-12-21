@@ -23,6 +23,9 @@ What is here
   streamed `message_delta`, clamping every field it keeps.
 * `Counters`: in-process counts of how many requests each layer considered, applied or
   skipped, and for what reason. Coverage you cannot see is coverage you cannot trust.
+* `ShadowSentinel` (layer 3, early termination): observe-only. It notes when a closing code
+  fence and a stable tail would both have held in a streamed answer, and never cancels
+  anything. Off by default (`CHEAPER_LAYER_TERMINATE_SHADOW`).
 
 What is NOT here, on purpose
 ----------------------------
@@ -40,6 +43,7 @@ doc, section 4.5, for the break-even arithmetic and the holdout needed to prove 
 from __future__ import annotations
 
 import os
+import re
 import threading
 from dataclasses import dataclass
 from typing import Mapping, Optional
@@ -275,31 +279,179 @@ def _noop(_usage) -> None:
     return None
 
 
-def apply_request(body, headers, *, cfg: TrimConfig, family: str, session: str,
-                  model: str, record_event):
-    """The single entry point a handler calls. Returns `(body, headers, on_complete)`.
+# ---------------------------------------------------------------------------------------------
+# Layer 3, early termination: the SHADOW sentinel.
+#
+# It watches a streamed answer for the moment two independent signals both hold, and RECORDS
+# that moment. It cannot cancel anything: there is no cancel method on it, nothing in this
+# module touches the upstream call, and the sniffer that feeds it only observes the bytes it
+# already relays. The point is to measure, before anyone is allowed to cut a stream, how many
+# tokens follow that moment. Output is only about 8 to 10 % of spend, so the answer decides
+# whether the layer is worth building at all.
+#
+# The two signals (spec 3.2 and 3.3):
+#   1. a CLOSING CODE FENCE: the count of ``` fences is even and at least two;
+#   2. STABILITY: the next `tail_chars` characters after that fence restate what came before
+#      (at most `novelty_max` of their word trigrams are new), so nothing new was said.
+# Either alone is not enough. A long valid answer with a fence in the middle, or a summary that
+# follows a code block with new content, must not count.
+#
+# Never analysed, and recorded as skipped: any response with a block other than text or
+# thinking (a tool_use cut mid-block would corrupt an agent step), a stream that did not reach
+# message_stop (a disconnect, so "after" is unknowable), and text over MAX_TEXT_CHARS.
+# ---------------------------------------------------------------------------------------------
 
-    * `cfg` is built once at import by the caller (`trim_config_from_env`), so a request pays
-      no environment parsing.
-    * `record_event` is `Metrics.record_layer_event`, passed in so this module never imports
-      the ledger.
-    * `on_complete(usage)` takes the `usage` dict `_forward` hands to its completion callback.
-      It records ONE `layer_events` row when the provider reports it cleared tokens, and nothing
-      when the edit was sent but nothing needed clearing (counted, not recorded).
+LAYER_TERMINATE_SHADOW = "terminate_shadow"
+MAX_TEXT_CHARS = 65536          # a longer answer is skipped, not analysed: memory stays bounded
+_REFERENCE_CHARS = 20000        # how much earlier text the novelty check compares against
+_FENCE = "```"
+_CHARS_PER_TOKEN = 4            # an ESTIMATE, not a tokenizer; see the doc, section on the sentinel
+_WORD = re.compile(r"\w+")
 
-    Never raises, and every outcome is counted. The returned body and headers are the caller's
-    own objects when nothing was applied.
-    """
+
+def _float_env(env: Mapping[str, str], name: str, default: float, lo: float, hi: float) -> float:
+    raw = env.get(name)
+    if raw is None or str(raw).strip() == "":
+        return default
     try:
-        plan = plan_trim(body, cfg, family=family)
-        COUNTERS.bump("trim." + plan.reason)
-        if not plan.applied:
-            return body, headers, _noop
-        new_body, new_headers = apply_trim(body, headers, plan)
-    except Exception:
-        COUNTERS.bump("trim.error")
-        return body, headers, _noop
+        v = float(str(raw).strip())
+    except ValueError:
+        return default
+    return v if lo <= v <= hi else default
 
+
+@dataclass(frozen=True)
+class ShadowConfig:
+    enabled: bool = False
+    tail_chars: int = 200
+    novelty_max: float = 0.25
+
+
+def shadow_config_from_env(env: Optional[Mapping[str, str]] = None) -> ShadowConfig:
+    """Off unless CHEAPER_LAYER_TERMINATE_SHADOW is truthy. A bad value falls back, never raises."""
+    env = os.environ if env is None else env
+    return ShadowConfig(
+        enabled=_truthy(env.get("CHEAPER_LAYER_TERMINATE_SHADOW")),
+        tail_chars=_int_env(env, "CHEAPER_LAYER_TERMINATE_TAIL_CHARS", 200, lo=20),
+        novelty_max=_float_env(env, "CHEAPER_LAYER_TERMINATE_NOVELTY", 0.25, 0.0, 1.0),
+    )
+
+
+# Read once at import, like LAYER_TRIM_CFG. Tests replace it with monkeypatch.
+SHADOW_CFG = shadow_config_from_env()
+
+
+def _trigrams(text: str):
+    words = _WORD.findall(text.lower())
+    return [(words[i], words[i + 1], words[i + 2]) for i in range(len(words) - 2)]
+
+
+def _novelty(window: str, reference: str) -> float:
+    """Share of the window's word trigrams that do not occur in the reference text.
+
+    1.0 when the window is too short to judge (fewer than three words): "cannot tell" must
+    count as "new information", so the sentinel never fires on a window it cannot assess.
+    """
+    win = _trigrams(window)
+    if not win:
+        return 1.0
+    seen = set(_trigrams(reference[-_REFERENCE_CHARS:]))
+    return sum(1 for t in win if t not in seen) / len(win)
+
+
+class ShadowSentinel:
+    """Observe a streamed answer's text and note when both signals would have fired.
+
+    Feed it each `text_delta` in order. It is deterministic in the text alone: feeding the same
+    text in one piece, one character at a time, or in any other chunking gives the same result,
+    because fences are found by position and a candidate is judged on a fixed slice.
+    """
+
+    __slots__ = ("_tail", "_novelty_max", "_text", "_scan_from", "fences", "_cand_end",
+                 "_evaluated", "fire_char", "skip", "complete")
+
+    def __init__(self, tail_chars: int = 200, novelty_max: float = 0.25):
+        self._tail = tail_chars
+        self._novelty_max = novelty_max
+        self._text = ""
+        self._scan_from = 0
+        self.fences = 0
+        self._cand_end = None       # end index of the closing fence of the live candidate
+        self._evaluated = False
+        self.fire_char = None       # char offset at which both signals first held
+        self.skip = None            # why this stream is not analysable, or None
+        self.complete = False
+
+    def note_unsafe_block(self) -> None:
+        """A block that is not plain text or thinking appeared (e.g. tool_use)."""
+        self.skip = self.skip or "tool_use"
+
+    def mark_complete(self) -> None:
+        self.complete = True
+
+    def _maybe_evaluate(self, limit: int) -> None:
+        if (self.fire_char is None and self._cand_end is not None and not self._evaluated
+                and limit - self._cand_end >= self._tail):
+            self._evaluated = True
+            window = self._text[self._cand_end:self._cand_end + self._tail]
+            if _novelty(window, self._text[:self._cand_end]) <= self._novelty_max:
+                self.fire_char = self._cand_end + self._tail
+
+    def feed(self, text: str) -> None:
+        if self.skip or not text:
+            return
+        self._text += text
+        n = len(self._text)
+        if n > MAX_TEXT_CHARS:
+            self.skip = "too_long"
+            self._text = ""
+            return
+        pos = self._scan_from
+        while True:
+            j = self._text.find(_FENCE, pos)
+            if j < 0:
+                break
+            # Judge the live candidate on the text BEFORE this fence, so the outcome does not
+            # depend on whether a later fence arrived in the same chunk.
+            self._maybe_evaluate(j)
+            self.fences += 1
+            pos = j + 3
+            if self.fences % 2 == 0:
+                self._cand_end, self._evaluated = pos, False     # a block just closed
+            else:
+                self._cand_end = None                            # a block opened: candidate void
+        # A fence may straddle the next chunk, so re-scan the last two characters next time.
+        self._scan_from = max(pos, n - 2)
+        self._maybe_evaluate(n)
+
+    def result(self, output_tokens=None) -> dict:
+        """What was observed. `status` is one of would_fire, no_fire, skipped, incomplete."""
+        out = {"status": None, "reason": None, "fences": self.fences,
+               "chars_total": None, "fire_char": None, "chars_after": None,
+               "tokens_after_est": None, "output_tokens": _nonneg_int(output_tokens) or None}
+        if self.skip:
+            out.update(status="skipped", reason=self.skip)
+            return out
+        out["chars_total"] = len(self._text)
+        if not self.complete:
+            out.update(status="incomplete", reason="stream_not_finished")
+        elif self.fire_char is None:
+            out.update(status="no_fire", reason="signals_not_both_met")
+        else:
+            after = max(0, len(self._text) - self.fire_char)
+            out.update(status="would_fire", reason="fence_closed_and_tail_stable",
+                       fire_char=self.fire_char, chars_after=after,
+                       tokens_after_est=after // _CHARS_PER_TOKEN)
+        return out
+
+
+def new_sentinel() -> Optional[ShadowSentinel]:
+    """A sentinel for one stream, or None while the layer is off (the default)."""
+    cfg = SHADOW_CFG
+    return ShadowSentinel(cfg.tail_chars, cfg.novelty_max) if cfg.enabled else None
+
+
+def _make_trim_done(cfg: TrimConfig, model: str, session: str, record_event):
     def on_complete(usage) -> None:
         try:
             edits = (usage or {}).get("applied_edits")
@@ -319,5 +471,75 @@ def apply_request(body, headers, *, cfg: TrimConfig, family: str, session: str,
             COUNTERS.bump("trim.recorded")
         except Exception:
             COUNTERS.bump("trim.record_error")
+    return on_complete
+
+
+def _make_shadow_done(body, family: str, model: str, session: str, record_event):
+    """The shadow layer's completion hook, or `_noop` when it is off or does not apply."""
+    if not SHADOW_CFG.enabled:
+        return _noop
+    if family != "anthropic" or not isinstance(body, dict) or not body.get("stream"):
+        COUNTERS.bump("shadow.not_applicable")
+        return _noop
+    COUNTERS.bump("shadow.watching")
+
+    def on_complete(usage) -> None:
+        try:
+            r = (usage or {}).get("shadow_terminate")
+            if not isinstance(r, dict):
+                COUNTERS.bump("shadow.no_result")
+                return
+            COUNTERS.bump("shadow." + str(r.get("status")))
+            # tokens_avoided is 0 ON PURPOSE: nothing was avoided, the stream ran to the end.
+            # The hypothetical figures live in `detail` and are read by layer_shadow_summary,
+            # so a shadow row can never add a dollar to the layer savings.
+            record_event(
+                LAYER_TERMINATE_SHADOW, tokens_avoided=0, model=model,
+                request_id=(usage or {}).get("request_id"), session=session,
+                basis="shadow_estimate", detail=r)
+        except Exception:
+            COUNTERS.bump("shadow.record_error")
+    return on_complete
+
+
+def apply_request(body, headers, *, cfg: TrimConfig, family: str, session: str,
+                  model: str, record_event):
+    """The single entry point a handler calls. Returns `(body, headers, on_complete)`.
+
+    * `cfg` is built once at import by the caller (`trim_config_from_env`), so a request pays
+      no environment parsing.
+    * `record_event` is `Metrics.record_layer_event`, passed in so this module never imports
+      the ledger.
+    * `on_complete(usage)` takes the `usage` dict `_forward` hands to its completion callback.
+      It records ONE `layer_events` row when the provider reports it cleared tokens, and nothing
+      when the edit was sent but nothing needed clearing (counted, not recorded). When the
+      shadow sentinel is on and the request streams, it also records one `terminate_shadow` row.
+
+    Never raises, and every outcome is counted. The returned body and headers are the caller's
+    own objects when nothing was applied. The shadow layer never changes the request.
+    """
+    new_body, new_headers, trim_done = body, headers, _noop
+    try:
+        plan = plan_trim(body, cfg, family=family)
+        COUNTERS.bump("trim." + plan.reason)
+        if plan.applied:
+            new_body, new_headers = apply_trim(body, headers, plan)
+            trim_done = _make_trim_done(cfg, model, session, record_event)
+    except Exception:
+        COUNTERS.bump("trim.error")
+        new_body, new_headers, trim_done = body, headers, _noop
+
+    try:
+        shadow_done = _make_shadow_done(body, family, model, session, record_event)
+    except Exception:
+        COUNTERS.bump("shadow.error")
+        shadow_done = _noop
+
+    if trim_done is _noop and shadow_done is _noop:
+        return new_body, new_headers, _noop
+
+    def on_complete(usage) -> None:
+        trim_done(usage)
+        shadow_done(usage)
 
     return new_body, new_headers, on_complete

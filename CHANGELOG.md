@@ -23,23 +23,23 @@ is `cheaper@0.4.2`.
   above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
   from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
   to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
-- **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
+- **Kimi K3 routing layer (reachable only through the opt-in Moonshot route below).** `kimi-k3.1-pro`
   and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
   vendor-guarded instead of being silently answered by another vendor's model. A decision layer
   picks between them (K3.1 Pro by default; K3 only for very long context or an explicit `max`
   effort, and never as an upgrade over a model you named unless you allowed upgrades), and any
   Kimi K2-series model is refused outright: Moonshot is retiring that series by the end of
-  December 2026. The gateway has no Moonshot-facing route yet, so no request reaches it today.
+  December 2026. The Moonshot-facing route is described next.
   The prices and benchmark figures are not read from Moonshot's own tables, and two of the
   brief's routing rules disagree with Moonshot's pages (a K3 context threshold and batch
   pricing). Details in `docs/model-catalog/2026-12-20-kimi-routing.md`.
-  **Serving Kimi (owner chose option C, 2026-12-20): written, not yet applied.** Kimi is a separate
+  **Serving Kimi (owner chose option C and ordered it applied, 2026-12-20): live on the gateway when configured.** Kimi is a separate
   Moonshot route (`OPENAI_COMPAT_FAMILY=moonshot`, or an `api.moonshot.ai` / `api.moonshot.cn`
   upstream), not a tiered route-target family, so the price catalog and its route-target rules are
   unchanged and `kimi-k3.1-pro` is never labelled a cheap-tier model. A K2-series id gets a clean
-  HTTP 410 before any request is sent. The `app.py` change is a patch awaiting the router's owner
-  (`docs/model-catalog/2026-12-20-kimi-upstream-app.patch`), so until it is applied no request
-  reaches Moonshot. **What this costs:** `peek` will report $0 saved on Kimi rows while the gateway
+  HTTP 410 before any request is sent. It is applied
+  (`docs/model-catalog/2026-12-20-kimi-upstream-app.patch`), so a gateway started with that setting
+  now sends Kimi requests to Moonshot using your own key; nothing changes for other setups. **What this costs:** `peek` will report $0 saved on Kimi rows while the gateway
   really moves `kimi-k3` to `kimi-k3.1-pro`, because the savings estimator has no route targets for
   Moonshot; and the Kimi decision logic has no JavaScript twin, so the JS/Python policy-parity gate
   cannot check it (its only guard is its own Python tests). Not verified against the real Moonshot
