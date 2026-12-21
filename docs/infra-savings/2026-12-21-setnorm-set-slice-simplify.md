@@ -210,14 +210,27 @@ What each run is, and is not. Both heavy-run runs have finished; nothing is pend
 | pytest on the test file | **74 passed in 1.03s**, exit 0, no skips | heavy-run `--local` at 02:36 on this Mac, Python 3.11.0, at `8c2f611` with a clean tree: the proof of record |
 | Mutation check under pytest | control 74 passed; **21 mutants, 21 killed by their own named test**, 0 survived, exit 0 | heavy-run `--local` at 02:42, `scripts/slice_simplify_mutants.py` at `7c44ac8` (the three files unchanged since 02:25): the proof of record |
 | Repo scan on Python 3.9.6 and 3.11.0 | the same 2 sites both times | `--tip` under `/usr/bin/python3` and `python3` |
-| PR CI at `93d62a4` | red, **identical to `dev`**, see below | read from the run logs once, not polled |
+| PR CI at `93d62a4` and `7c44ac8` | red, **identical to `dev`** (the same CLI test; at `7c44ac8` also 17 gateway ids, A/B below) | read from the run logs, not polled |
+| A/B of those 17 ids | **identical by name** on a clean `origin/dev`, on this branch, and on this branch with this lane's file | heavy-run `--local`, 02:57, see below |
 
-**PR CI.** Both jobs fail on one test, `no script spawns a LITERAL interpreter name`: Linux `# tests 853 # pass 852`
-(`not ok 462`), Windows launcher-contract tests `# tests 11 # pass 7 # fail 1` (`not ok 2`). The latest completed `dev`
-runs, at `8bed6268`, show the same name and the same counts on both. That test reads `cli/scripts/*.js` and this PR touches
-no file there. **In that Linux job the `Gateway pytest suite` step is `skipped`, as it is on `dev`: CI has not run this
-lane's tests.** The local-vocabulary test also skips wherever VS Code is absent, so on CI no BPE count would be checked
-even if the step ran.
+**PR CI** (read from the run logs). At `93d62a4`, and on the push runs at `7c44ac8`, both jobs fail on one test, `no script
+spawns a LITERAL interpreter name`: Linux `# tests 853 # pass 852` (`not ok 462`), Windows launcher-contract tests `# tests 11
+# pass 7 # fail 1` (`not ok 2`); `dev` at `8bed6268` shows the same name and counts. That test reads `cli/scripts/*.js` and
+this PR touches none. In those runs the `Gateway pytest suite` step is `skipped` behind it. The pull_request run at
+`7c44ac8` (a merge with a newer `dev`) got past it and its Windows job passed; its Linux job ran `python3 -m pytest
+cli/assets/gateway/tests -q` and ended `17 failed, 3062 passed, 1 skipped, 2 xfailed`. All 17 are in
+`test_max_tokens_adapt.py` (16 of `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination[...]` and
+`test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`), none in this lane's file. That
+directory run includes this lane's test file, but `-q` prints no per-file names, so its collection there is inferred, not
+read.
+
+**A/B of the 17** (heavy-run `--local`, 02:57, `CHEAPER_FEATURES_FILE` pointed at an absent path in every arm):
+`test_max_tokens_adapt.py` on a clean detached `origin/dev` `858a91a` (no lane file): 17 failed, 418 passed; on this branch:
+17 failed, 418 passed; on this branch together with this lane's test file in one session: 17 failed, 492 passed (74 more, all
+this lane's, all passing). The 17 ids are identical by name in all three arms, none outside `test_max_tokens_adapt.py`, so
+they pre-date this PR and it does not change them (another lane's note records the same 17 for `dev`; this A/B is my own
+control). The local-vocabulary test skips wherever VS Code is absent, so CI would not check a BPE count even where the
+file is collected.
 
 **Found while building** (each fixed before the run that would have counted it): a test of mine asserted a negative step
 differs at `n = 10`, where both selections are empty; the first merge-order fixture counted 2 tokens under either order, so
