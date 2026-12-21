@@ -53,7 +53,7 @@ from collections import Counter, defaultdict
 
 CHARS_PER_TOKEN = 3.5  # layer_kit.est_tokens: "deliberately high", i.e. the optimistic direction for savings
 ESTIMATORS = ("chars", "pieces", "words")
-STDLIB = frozenset(sys.stdlib_module_names)
+STDLIB = frozenset(getattr(sys, "stdlib_module_names", ()))  # Python 3.10+; empty before, so no Q_module is found
 NO_FIND_SPEC = frozenset({"antigravity", "this"})  # importing these runs code with side effects
 RESERVED = frozenset(keyword.kwlist) | frozenset(dir(builtins)) | {"self", "cls"}
 CLASSES = ("R_plain", "R_from", "R_realias", "Q_module", "Q_any")
