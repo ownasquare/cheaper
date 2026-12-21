@@ -21,7 +21,7 @@ import features as F  # noqa: E402
 import layer_kit  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
-LIVE = {"hoist", "delta", "budget", "prefetch"}
+LIVE = {"hoist", "delta", "budget", "prefetch", "nonllm_compress"}
 
 
 @pytest.fixture(autouse=True)
