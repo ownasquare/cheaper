@@ -94,8 +94,15 @@ their change matches the stated scope.
   of `refs/heads/fix/desktop-paid-tier` from that clone and exits 1. Tested: frozen push refused; `dev` allowed.
 - **Limits:** it protects only that clone. It does not stop a push from another machine or clone. Branch
   protection cannot apply until the branch exists on `origin`.
-- **Lift:** after web ratifies or overrides the contract, delete `.git/hooks/pre-push` in that clone and record
-  the lift here, with the ratifying commit.
+- **Lift: three gates, in order. Each one is recorded here as it clears, so the board shows which gate holds.**
+  - **Gate 1, ratification:** web ratifies or overrides the billing contract. Record: ratifying file and commit.
+    Status: **HOLDING** (waiting on the web pricing-spec session, `local_0510c30f`).
+  - **Gate 2, fallback price rewrite:** desktop removes the hard-coded fees (`src/account.js` lines 28 and 31) and
+    consumes the contract from gate 1 instead of defining it. Record: rewrite commit. Status: **NOT STARTED**
+    (blocked on gate 1).
+  - **Gate 3, hook lift:** delete `.git/hooks/pre-push` in the cheaper-desktop clone, then push the branch under
+    the normal rules. Record: the deletion and the push. Status: **NOT STARTED** (blocked on gates 1 and 2).
+  - Ratification alone does not lift the freeze. The price rewrite must land first.
 
 ## Known debt on dev (pre-existing, not PR #3)
 
