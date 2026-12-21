@@ -372,6 +372,7 @@ def test_a_planner_fault_stands_down_and_the_request_is_untouched(monkeypatch):
     def boom(_body):
         raise RuntimeError("classifier fault")
     monkeypatch.setattr(pa.tc, "classify", boom)
+    assert plan().reason == "error:RuntimeError"                    # the planner itself never raises
     b, out, ctx, sink = run(env=ON, allow_write=True)
     assert out is b and ctx.plan.reason == "error:RuntimeError" and sink.events[0].action.startswith("skip:error")
 
