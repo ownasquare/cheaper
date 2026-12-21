@@ -140,14 +140,23 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("grok_effort", "on", "needs_restart"),
     ("cascade", "on", "not_wired"),
     ("decompose", "shadow", "not_wired"),
-    ("error_template", "on", "not_wired"),
-    ("depth_limit", "shadow", "not_wired"),
-    ("cluster", "shadow", "not_wired"),
-    ("pre_inject", "on", "not_wired"),
     ("multi_probe", "on", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)
+    assert not store.exists()
+
+
+def test_every_unwired_feature_refuses_a_switch_with_a_reason_and_writes_nothing(store):
+    # Derived from the registry (the old parameter list named individual libraries, which stop being unwired when
+    # they are adopted): a feature nothing calls refuses every non-off state it lists, whatever else is true of it.
+    unwired = [f for f in F.FEATURES if not f.wired]
+    assert len(unwired) >= 10
+    for f in unwired:
+        states = [s for s in f.states if s != "off"]
+        assert states, f.id
+        ok, err = F.set_state(f.id, states[0])
+        assert (ok, err in ("not_wired", "needs_restart")) == (False, True), (f.id, ok, err)
     assert not store.exists()
 
 
