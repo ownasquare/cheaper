@@ -10,7 +10,18 @@ observed facts, no control run. **unverified** = not checked.
 
 ## 1. Bottom line
 
-@@BOTTOM_LINE@@
+**Not possible as specified; buildable only as advice, and the advice has no reader. The layer ships as a shadow-only
+library, off and unwired, with no handler seam.**
+
+| Question | Answer |
+|---|---|
+| Can the gateway "exit the loop and return the best result so far"? | **No.** The loop is the client's, and a returned result would be a model answer nobody gave. The only product is advice (section 2). |
+| Who reads the advice? | **Nothing today.** The one channel that could end a loop is a harness-side hook, which is unverified; the only reader that exists is the model, through a body change this lane forbids (section 3). |
+| Does it fold into `depth_limit` or the sentinel? | **Into `depth_limit`, for the signals** (the same loop reads, a different decision rule); **not into the sentinel**, which skips every stream with a `tool_use` and so never sees this traffic (section 4). If both land, one shared extractor. |
+| What did real traffic say? | On 137,749 Claude Code calls the size proxy marks 18.9% of main-thread steps low (`net` under 100). After two low steps the next is low 42% of the time (base 19%). A 3,000-token step follows the would-exit point within three steps in 6% of cases and later in the run in 26%. The 18% to 41% "ceiling" depends on how long a loop is assumed to last and is not a saving (section 6). |
+| What was built? | `early_exit.py`, 49 library and analyzer tests, a 34-mutant check, the analyzer, one `Feature` row (`wired=False`) and the `LAYERS` name (section 7). |
+| Correction to the brief | `layer_events` has `dollars_avoided`, valued on write from `tokens_avoided`; a shadow row books `tokens_avoided=0` (section 7). |
+| Next | Nothing to wire. Revisit when advice has a reader and `depth_limit` has run in shadow (section 11). |
 
 ## 2. What the spec asks, and the premise it cannot meet (observed)
 
@@ -91,7 +102,57 @@ was worthless.
 
 ## 6. Real-traffic measurement
 
-@@MEASUREMENT@@
+**Source (observed).** `python3 scripts/early_exit_analysis.py --since 2026-08-01` over `~/.cheaper/events`, run through
+`heavy-run --local` on 2026-12-21: 645,014 log lines folded to 180,903 rows; population **137,749 Claude Code calls**
+with provider-reported usage and a 2xx status, all priced (43,148 Codex rows excluded: estimated usage). Dollars are
+the catalog's **list price**, $31,280 over the population, not what was billed. The output holds counts and dollars
+only; no session id, path or text (tested).
+
+**What the store can and cannot say.** It holds tokens and times, no content. A "step" is a call. `growth` is a call's
+prompt size minus the previous call's in the same stream; `net` is growth minus the previous call's output tokens,
+floored at 0, which is the closest thing to the size of the tool result. A **run** is calls of one stream at most
+`gap` seconds apart, ending at a prompt that shrank. A step is **low** when its value is under the floor. Digest
+novelty, open items and completion phrases are **not measurable here**.
+
+**Main thread, gap 60 s** (68,792 steps in 5,374 runs, median run 6 steps; 5,068 runs ended by the gap and 42 by a
+shrinking prompt, so the stream is clean). Step size: `growth` p10 429, p50 1,157, p90 3,131 tokens; `net` p10 66, p50
+262, p90 1,536.
+
+| signal, floor | low steps | P(low) after one low | after two lows | would-exit points | big step within 3 / anywhere later | ceiling, share of all spend |
+|---|---|---|---|---|---|---|
+| growth, 100 | 0.13% | 0.12 | 0.22 | 6 | 20% / 80% | 0.05% |
+| growth, 300 | 4.1% | 0.21 | 0.39 | 228 | 12% / 55% | 4.5% |
+| growth, 1,000 | 42% | 0.55 | 0.60 | 2,362 | 17% / 48% | 32% |
+| **net, 100** | **18.9%** | **0.32** | **0.42** | **1,220** | **6% / 26%** | **18.0%** |
+| net, 300 | 54% | 0.64 | 0.68 | 2,947 | 7% / 24% | 37.8% |
+| net, 1,000 | 84% | 0.88 | 0.90 | 3,660 | 9% / 26% | 45.6% |
+
+"Big step" is one that added 3,000 tokens or more. The floors were fixed before the run (100, 300, 1,000, 3,000); the
+bold row is the closest to the library's default of 100 estimated tokens of result. Sweep of the gap for that row:
+18.0% of spend at 60 s, **31.0% at 300 s, 40.9% at 1,800 s** (1,220, 853 and 569 would-exit points).
+
+**What it shows (observed, then inferred).**
+
+1. **The library's default floor is almost never reached by whole-prompt growth** (0.13% of steps): the median main-thread
+   step adds 1,157 tokens of context. By the closer size proxy (`net`, about a tool result) 18.9% of steps are under 100.
+2. **Two low steps in a row predict the next one only weakly.** At `net`/100 the base rate is 0.19; after one low step it is
+   0.32 and after two it is 0.42. So the rule carries information (about 2.2 times the base rate), and still **58% of the
+   steps after two low ones are not low**.
+3. **A stop at those points would have cut off a large result about a quarter of the time.** A 3,000-token step follows the
+   would-exit point within three steps in 6% of cases and somewhere later in the run in 26% (`net`/100). That is a size
+   proxy for regret: a big result is not necessarily a useful one, and a small one may be (a one-line "tests pass").
+4. **The ceiling is not a saving.** 18.0% of all spend at a 60 s gap, 31.0% at 300 s and 40.9% at 1,800 s is the cost of
+   every step after the first would-exit point of a run, and it moves with how long a run is assumed to last, so it
+   measures that assumption. It also assumes the 58% of later steps that were not low were worthless. Any real saving is
+   some unmeasured fraction of it, and only for a client that honours advice, which none does (section 3).
+5. **The sub-agent stream cannot be used.** 24,905 of its 68,957 steps start a new run because the prompt shrank (several
+   sub-agents of one session pooled), median run 2 steps. Its numbers are in the JSON and support no conclusion.
+6. **Not measured at all:** digest novelty (a loop reading the same file again), open items, completion phrases, task
+   class, and where a loop really ends. The size proxy is the weakest of the library's signals.
+
+**Reading.** The size signal alone neither supports nor kills the layer: it finds a real, clustered tail of low steps and
+cannot say that tail is worthless. The deciding evidence (digest repeats and completion phrases) needs the library to run
+on a seam, which section 11 argues against until advice has a reader.
 
 ## 7. What was built, and what it affects
 
