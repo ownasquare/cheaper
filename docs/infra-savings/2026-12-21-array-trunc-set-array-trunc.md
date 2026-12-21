@@ -103,11 +103,63 @@ files, positive control `hoist`: 22), so this layer proposes `x-cheaper-literal:
 names (`literal_marks`). It is a per-request header, so like `x-cheaper-layers-off` it is a prefix flip if it changes
 between calls of one session.
 
-**Tests, mutation check and blast radius.** See section 7 (filled from the heavy-run proof of record).
+**Tests, blast radius and mutation check (observed; heavy-run `--local`, 2026-12-21 03:24 PST, PR head `0b3a9fb`).**
+`python3 -m pytest` under heavy-run, explicit paths, `CHEAPER_FEATURES_FILE` pointed at an absent file (the real
+`~/.cheaper/features.json` leaks into `test_layers_endpoint`).
+
+- **Own file:** `tests/test_array_trunc.py`, 54 passed in 0.42 s. Run through `layer_kit.timed` and `layer_kit.p95`
+  where the budget is asserted (600 KB and 3.5 MB results, p95 under 100 ms).
+- **Blast radius, with a control.** The 36 test files that mention `layer_kit`, `features` or `more_layers` (computed by
+  grep in the tree, not recalled), same explicit paths and flags in two trees: this branch, and a sparse detached
+  worktree at `4a7d033` (the `origin/dev` this branch had merged; its `layer_kit.py` holds no `array_trunc`, checked in
+  the script). Control: 17 failed, 2,046 passed. This branch: 17 failed, 2,050 passed (the 4 extra passes are the new
+  name in four parametrized `test_layer_kit` tests). The 17 failing ids are identical by name and none is introduced or
+  fixed. They are 16 cases of `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination` and
+  `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`, all in
+  `test_max_tokens_adapt.py`. Cause not isolated (the test passes `budget` as the kill header to both modules, which
+  kills only the reference: inferred).
+- **CI on the same head (read with `gh`):** Windows passes; Linux fails only at "Gateway pytest suite" with
+  `17 failed, 4243 passed, 2 xfailed`, and its 17 ids are identical by name to the control's (compared with a
+  space-safe pattern; a first `grep -o` cut the ids that contain ` ON ` at the space and read as 4 false differences).
+  Earlier heads failed one step sooner, at the CLI test `no script spawns a LITERAL interpreter name` (it names
+  `thread-watchdog.js`, identical on two `origin/dev` runs), with the gateway pytest step skipped.
+- **Mutation check (`scripts/array_trunc_mutants.py`, 22 mutants, each must be killed by its NAMED test):** 22 of 22 killed,
+  against a green control of 54. The first run killed 20 of 22. Two tests were too weak and were rewritten: the purity
+  test never varied what was in the memo beforehand (mutant `output_depends_on_state`), and the thinking test put its
+  thinking block after the results (mutant `thinking_stands_down`, which a new test now kills; the driver named the
+  wrong test and now prints the red tests of any survivor).
 
 ## 6. Not verified
 
 The provider's prefix-check and `tool_use` pages (relayed, not re-read); any traffic share of JSON-array results (never
 measured; the relayed bounds are Bash 69% and Read 26% of large results, and `field_prune` puts JSON-object results at
 about 3% of spend if every large Bash result were one); the need rate (how often a model needs an omitted element); any
-quality effect; other harnesses. Touches no `decide`, `router.py`, `app.py`, `metrics.py`, tagline or dashboard code.
+quality effect; other harnesses; Python 3.9 (the code avoids 3.10-only syntax, but every run above used 3.11); the
+exact tool names an MCP list tool reports in a real session (my fixtures follow the provider's `tool_use` shape,
+relayed). Touches no `decide`, `router.py`, `app.py`, `metrics.py`, tagline or dashboard code.
+
+## 7. Wiring (not done) and owner decisions
+
+PR #77 landed the library with nothing calling it; `array_trunc` is off, default-deny and unwired. To wire it:
+
+1. A body stage in `more_layers.apply_more`, ahead of the cache layers (the survey's order: strip stages, then caches,
+   then request parameters), calling `array_trunc.rewrite_body(body, mode=..., req_headers=..., session=..., sink=...)`.
+   It is its own small PR and needs the decide-path owner for any `app.py` change.
+2. **Pin per session.** On a thinking-checked model a rewrite is safe only while the SAME bytes go out on every request
+   of a session from its first. Pin `mode_for(...)` and `Config.digest()` at the first request and fail closed (send
+   whole) on any change. Off to on, a config change, `x-cheaper-layers-off` and `x-cheaper-literal` changing between
+   calls are all flips. The library cannot detect them; it is a pure function and keeps no session.
+3. **Money.** Events carry `est_tokens_avoided` on basis `chars_div_4_low`, GROSS of cache effects and of the re-run a
+   model pays when it needed the omitted part. Nothing is valued. A saving claim needs a `token_class` choice
+   (`cache_read` for a block inside a cached prefix), net tokens, and the need rate, which is unmeasured.
+4. **Admission.** The allowlist is empty. An operator names tools in `CHEAPER_ARRAY_TRUNC_TOOLS`. Shadow records which
+   tools produce array results over the floor (counts and sizes, tool names capped at 64 characters, never content), which
+   is the measurement that decides the allowlist.
+
+Owner decisions: (1) whether `x-cheaper-literal` is the shared full-fidelity marker (this layer proposed it; nobody else
+had one); (2) whether to keep the 4,000-character floor; (3) who owns text results if `nonllm_compress` lands (it can
+call `truncate_array_text` for arrays and keep its line compressor for the rest); (4) the shared pins, now relaxed in
+`test_layer_kit.py`, `test_features.py` and `test_layers_endpoint.py`. Two sibling registrations (`model_switch`, then
+`tool_subset`) landed while this was open and each conflicted with mine on the `LAYERS` tuple; both were resolved by
+keeping every name, and `model_switch`'s own relaxation of the `test_layer_kit.py` pin replaced mine. Expect the same
+conflict for any layer that registers next.
