@@ -125,8 +125,10 @@ Modules with no Feature row that stay without one (13); none is in `layer_catalo
 * `presence_adapt`: held (`pre_forward` requires `family`, `served_model` and `tier`, which only the decide path
   knows). `presence_adapt.py:158`.
 * `prompt_drop`: held (library, phase two, no `pre_forward`). `prompt_drop.py:1`, `session_gain` at `:324`.
-* `schema_delta`: held (no public entry point). `schema_delta.py` defines only `_no_dups` (`:86`) and
-  `_reject_constant` (`:92`) before its logic.
+* `schema_delta`: **no longer held (2026-12-21).** It now has an entry point, `schema_delta.pre_forward`, and a catalog row
+  (`kind: "code"`, group Tools) run by the generic stage; its `HELD_ROWS` entry is removed. It rewrites a JSON array of similar
+  objects as `{"columns", "rows"}` inside one text block, with a round-trip proof per array; the cross-block repeat and the
+  spec's schema reference are shadow measurement only. See `2026-12-21-dead-branch-set-schema-delta.md`.
 * `template_select`: held (`begin(req_headers, session=, model=, record_event=)` picks a system-prompt template for
   a router; needs the outcome row). `template_select.py:981`.
 
