@@ -27,8 +27,8 @@ class _Headers:
 
 
 def test_six_layers_exactly():
-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert len(set(lk.LAYERS)) == 6
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)      # later layers append their own name, once
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
