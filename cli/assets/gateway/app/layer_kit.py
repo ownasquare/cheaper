@@ -66,6 +66,7 @@ LAYERS = (
     "effort_downgrade",
     "var_elision",
     "dup_line",
+    "local_test_gen",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
