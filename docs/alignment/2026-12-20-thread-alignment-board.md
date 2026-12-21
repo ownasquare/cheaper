@@ -109,6 +109,12 @@ Each K has exactly one owner. Status for all: assigned, unfixed.
 K2–K4 share one session because only two sessions are idle. If that session is busy when a fix
 starts, the owner reassigns that item on this board and nowhere else.
 
+**Gate probe rule.** An owner starts a fix only after the gate probe passes: `echo gate-probe` is
+blocked before a board read and passes after it, both at the SHA the owner cites. If the probe does
+not block, the session stops, does not fix, and appends a pending entry to this section with the
+SHA, the observed output, and the time. It appends and does not overwrite, the same way the waiver's
+pending line was kept as evidence.
+
 Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
 `CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
 if the owner wants the origin, and it has to run per group, since the groups are independent.
