@@ -42,7 +42,7 @@ Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
 | Qwen routing spec for Cheaper Router v2 (`local_ff5ce366`) | cheaper-app | Qwen provider routing | `wt/qwen-routing` (worktree sits under `cheaper/`, not `cheaper-app/`) | active | last activity 23:55 UTC | Patch-only on decide path. Fix worktree location. |
 | Cheaper Router v2 Meta Muse spec (`local_e3bd273c`) | cheaper-app | Meta routing | `wt/meta-router` | active | last activity 23:55 UTC | Patch-only on decide path. Meta routing merged into dev per recent commits. |
 | Cheaper Router v2 Mistral Vibe routing (`local_8d773dab`) | cheaper-app | Mistral routing | `wt/mistral-targets` (worktree at `d2cab0f`, per `git worktree list`) | **stalled** (not running, state working) | last activity 23:54 UTC | **Decision needed:** resume or kill. Dev history has Mistral commits (`3d103ae`, `3266b60`, `06e1343`), so check whether this worktree is still needed. |
-| Cheaper tagline lifetime branding and referral (`local_24d0980b`) | cheaper-app | tagline lifetime line, referral | `wt/tagline-referral` | active | uncommitted edits to `cli/src/peek/tagline.js` and its test on `dev` (verified by `git status`) | **Hard rule 2 applies.** Owner must commit to a branch or revert before any other `cli/src/peek/` merge. |
+| Cheaper tagline lifetime branding and referral (`local_24d0980b`) | cheaper-app | tagline lifetime line, referral | `wt/tagline-referral` | landed | `fe72712` on `origin/dev`: lifetime-only line names the brand. `cli/test/tagline.test.js` 30/30 pass via heavy-run (run `20261220T160320-74019`). Committed from another session's uncommitted diff at the owner's instruction. | Hard rule 2 is satisfied. The tagline-referral thread should confirm the commit is complete. |
 | Model savings waterfall visualization (`local_4855546d`) | cheaper-desktop | savings waterfall UI | none verified | active | last activity 23:55 UTC | Consumer of router output only. No billing contract changes. |
 | Cheaper desktop paid tier spec (`local_0d587ff2`) | cheaper-desktop | paid tier spec | none verified | active | last activity 23:55 UTC | **Consumer of billing contract.** Must follow `cheaper-web` as source of truth. |
 | Cheaper paid tier pricing spec (`local_0510c30f`) | cheaper-web | pricing spec | none verified | active | last activity 23:55 UTC | **Source of truth for billing API contract.** Its decisions go in the decision log below. |
@@ -79,8 +79,10 @@ Nothing here is decided yet except the hard rules above.
 ## How to update this board
 
 1. Read this file on `origin/dev` before changing a router, billing or tagline file. A PreToolUse
-   gate (`.claude/settings.json` and `.claude/hooks/alignment_board_gate.py`) blocks tool calls in
-   cheaper-app sessions until the session has Read this file at the commit currently on
-   `origin/dev`. It covers only cheaper-app sessions, not cheaper-desktop or cheaper-web.
+   gate blocks tool calls until the session has Read this file at the commit currently on
+   `origin/dev`. It runs in cheaper-app (`.claude/`), cheaper-desktop (`5b9787b`, `b94bf65`)
+   and cheaper-web (`b755b53`, `0e13ef9`). Desktop and web read this board from the cheaper-app
+   checkout on this Mac. Sessions already running in those repos may need a restart to load the
+   new settings; that is not verified.
 2. Change only your own row. Commit this file alone with an explicit path.
 3. Push to `origin/dev` and read back `git log origin/dev -1 -- docs/alignment/`.
