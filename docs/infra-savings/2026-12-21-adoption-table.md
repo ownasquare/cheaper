@@ -139,3 +139,11 @@ new test file (13 tests), and the import and registry smoke. `tests/test_feature
 as unwired; its one line was updated to the new state. `tests/test_layers_endpoint.py` compares to the list itself.
 Any other test that counts `layer_kit.LAYERS` (177 now) or `features.FEATURES` (181 now) is for the later test pass.
 A decision seen in shadow on a synthetic request is not a measured saving on real traffic.
+
+## Held rows in the Features tab (added after the adoption pass)
+
+Every held library that had no `Feature` row now has one, from `layer_catalog.HELD_ROWS` (thirteen: budget_allocator, cheap_validate,
+constrained_decode, context_pack, elision, external_memory, field_prune, packing, prefetch_elide, presence_adapt, prompt_drop,
+schema_delta, template_select). The row is `wired=False`, `live=False`, on/off only, so the gateway Features tab, the desktop panel and the
+web admin list it under "Not wired yet" with its reason and a disabled switch: a switch can never claim an effect it does not have. A layer
+leaves `HELD_ROWS` when it gains a `pre_forward` and moves to `ADOPTED` or `ROWS`. Test: `tests/test_layer_held_rows.py` (written, not run).
