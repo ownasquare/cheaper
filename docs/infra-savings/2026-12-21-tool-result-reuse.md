@@ -149,3 +149,58 @@ owner's call once shadow data exists.
   (an upper bound from that total, not a separate measurement). The scan hashes every eligible result once, so cost
   is linear in tool-result bytes and the 24-million-character cap bounds it.
 - **Not run:** the rest of the gateway suite, CI, any real provider, any real harness request, a seam.
+
+## 7. The seam (not built) and decisions for the owner
+
+**No `app.py` or `more_layers.py` edit and no seam patch ship with this change.** The only reason to wire it is the
+measurement in section 4, and the decide-path owner and the survey's collision rules put `messages()` and `apply_more`
+out of this thread's reach. The shape, so the choice is concrete: one stage in `more_layers.apply_more` before
+`run_cache_layers` (so the cache layers digest the bytes that will be sent), `modes["tool_result_reuse"]` beside the
+others, `tool_result_cache.pre_forward(body, provider=family, headers=req_headers, session=session, sink=sink, env=env)`,
+and `post_usage(ctx, norm, sink=sink)` in `on_complete`. `ESTIMATED_LAYERS` should NOT gain the name until shadow data
+shows the estimate is worth a ledger row.
+
+1. **Wire a shadow-only stage?** It is the only way to learn the repeat rate from real traffic without reading raw
+   transcripts. I can write the patch, a cover note and its seam tests on request.
+2. **Authorise a sanitized, counts-only transcript pass?** Faster than waiting for shadow data; needs a tested sanitizer
+   that discards tool-output bodies and prints counts only. Not started, because the step-one report names this as the
+   owner's decision.
+3. **A harness-side hook to skip an execution (phase two).** The only place an execution can be skipped. Cheaper already
+   writes a hook entry into the harness settings (`install.js:105-110`), so an install path exists. Risks, none tested:
+   a deny is visible to the model and can loop, compaction can make "already seen" false, each harness needs its own
+   probe. Not built.
+4. **`elide` should import this module** (`scan_history`, `call_key`, `Policy`) instead of rebuilding the measurement.
+5. **Confirm the default allowlist** (`Read`, `Grep`, `Glob`, `LS`, `NotebookRead`). These are the read tools as I know
+   them from Claude Code; they are named nowhere in this repo, so the names are **unverified**, and another harness gets no
+   benefit until its names are added through `CHEAPER_TOOL_REUSE_ALLOW`.
+
+## 8. Not verified
+
+- That a real harness sends results in the shape tested (`tool_use` in assistant content, `tool_result` blocks in user
+  content carrying `tool_use_id`). It is the Messages API shape and matches `layer_kit.last_user_has_tool_result`, but no
+  real request was captured here.
+- What the provider does with the rewritten bytes. The claim that the prefix stays warm is argued from determinism and
+  pinned on our own output; no provider call was made, and the 1.25x and 0.1x rates are the feasibility doc's ratios,
+  not re-read from the provider's price table.
+- Answer quality with a pointer in place of a result, and the retry rate it causes. Unmeasured.
+- Whether `Grep`, `Glob` and `LS` collapse safely in practice. They are in the default allowlist because an identical
+  result is identical, but a model may treat a repeated search differently from a repeated file read.
+- The repeat rate itself, the share of tool-result characters that are duplicates, and the dollar value. None exists.
+- CI, the rest of the gateway suite, and a seam.
+
+## 9. Task-support lock-step status
+
+Application code, so the full lock-step applies; this table is the record of what ran.
+
+| Phase | State | Evidence or reason |
+|---|---|---|
+| issue-reporter | done | sections 1 and 2 (premises, overlaps) |
+| backlog-groomer | done | section 7 (decisions) and the board row |
+| sprint-planner | done | the build order: policy and keys, fingerprints, cache, scan and rewrite, memo, layer |
+| dev-implementer | done | `tool_result_cache.py` and its test file |
+| reviewer | **not run** | author only; the advisor was rate-limited and gave no review |
+| qa-runner | done, scoped | section 5 |
+| reviewer-qa | **not run** | no independent review of the test selection or the mutants |
+| uat-releaser | N/A | nothing is wired or user-visible; the layer is off and uncalled |
+| auditor | partial | section 8 lists what was not verified; no separate audit pass |
+| sprint-reporter | this table | the account and community teams and both plan sub-agents did not run: a skipped phase, not a completed one |
