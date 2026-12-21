@@ -9,7 +9,11 @@
     "idleMinutes": 30,
     "maxResumesPerDay": 3,
     "mergedMaxResumesPerDay": 1,
-    "minGapMinutes": 60
+    "minGapMinutes": 60,
+    "maxResumesPerRun": 10,
+    "maxInspectPerRun": 24,
+    "maxResumesUnmeasured": 2,
+    "ownerHeadroomSlots": 4
   },
   "sessions": {
     "local_0d587ff2-ff37-4dde-830d-8263fb3389f0": {
