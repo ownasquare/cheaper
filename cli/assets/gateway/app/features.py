@@ -680,6 +680,12 @@ def _truthy(v: Any) -> bool:
 
 
 def _state_of(f: Feature, env: Mapping[str, str]) -> str:
+    if f.states == SHADOW_ONLY:
+        # Its own `layer_mode` treats `on` as `shadow`; show the same state it would run in. Read here
+        # from the environment because such a layer may not be in `layer_kit.LAYERS` yet.
+        if _truthy(env.get(KILL_ENV)):
+            return "off"
+        return "shadow" if str(env.get(f.env, "")).strip().lower() in ("shadow", "on") else "off"
     if "shadow" in f.states:
         import layer_kit  # lazy: layer_kit imports this module for its default environment
         mode = layer_kit.layer_mode(f.id, None, env)
