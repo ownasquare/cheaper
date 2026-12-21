@@ -68,15 +68,19 @@ Nothing here is decided yet except the hard rules above.
 | Date | Decision | Owner | Evidence |
 |---|---|---|---|
 | 2026-12-20 | Hard rules 1 to 5 adopted on the owner's instruction. | owner (user) | this file |
+| 2026-12-20 | **Router `decide` owner: Codex session `local_10d3b300`, PR #3, branch `wt/router-v2-codex`.** Evidence at PR #3 head `9fe29d8f3a86dab034368333ec5ee582e3764f87` (`cli/assets/gateway/app/router.py`): `def decide` at line 713 takes the new `vendor` parameter; line 733 `fp = _fingerprint_for(vendor)`; line 734 `req_effort = requested_effort(body)`; line 796 `_content_tier(text, cfg, fp)`; line 799 `effort = choose_effort(tier, req_effort)`; lines 878 and 881 return `Decision(... vendor=vendor, rung=..., effort=effort)`. PR #5 head `6b5d0374fd98d5989fd43b78a3d303a8255339da` changes three files (`fingerprints_codex.py`, `test_fingerprints_codex.py`, one doc) and not `router.py`, so it has no decide edit to submit. PR #3 CI is red on Linux (Playwright a11y, perf and timezone-promo specs) and on Windows (launcher). Router unit tests are not verified. Merge is blocked until CI is green. Whether those failures also occur on `dev` is unverified. | owner (user), by voice instruction | `gh pr diff 3`, `gh pr diff 5`, `gh pr checks 3` and `5` |
 
 ## Open questions for the owner
 
-1. Which capability-matched session owns the router decide path: PR #3 (Codex) or PR #5?
+1. Resolved: PR #3 owns the router decide path (see the decision log). Its CI must go green first.
 2. Resume or kill the stalled sessions: Gemini Antigravity (duplicate spec) and Mistral Vibe?
 3. Who owns the uncommitted tagline edits on `dev`: the Tagline row's session, or someone else?
 
 ## How to update this board
 
-1. Read this file on `origin/dev` before changing a router, billing or tagline file.
+1. Read this file on `origin/dev` before changing a router, billing or tagline file. A PreToolUse
+   gate (`.claude/settings.json` and `.claude/hooks/alignment_board_gate.py`) blocks tool calls in
+   cheaper-app sessions until the session has Read this file at the commit currently on
+   `origin/dev`. It covers only cheaper-app sessions, not cheaper-desktop or cheaper-web.
 2. Change only your own row. Commit this file alone with an explicit path.
 3. Push to `origin/dev` and read back `git log origin/dev -1 -- docs/alignment/`.
