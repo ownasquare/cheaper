@@ -5,10 +5,11 @@ Feasibility and design: `docs/infra-savings/2026-12-21-parallelism-throttle.md`.
 `app.py`, `decompose.py` or `more_layers.py`; this is the change that would, written and checked, for the owner
 to apply or refuse.
 
-## What the patch does (16 added lines, 2 removed, two files)
+## What the patch does (16 source lines added, 2 removed, in two files; plus one new test file)
 
 | File | Change |
 |---|---|
+| `tests/test_parallelism_throttle_seam.py` (new, 140 lines) | pins the two call sites: `apply_more` counts calls and returns the caller's own objects, gives the slot back when the call failed or reported no usage, survives a fault in the observer; `decompose` runs 4 wide with the throttle off, in shadow, with a high or unknown budget, and 1 wide in `on` with a low budget |
 | `more_layers.py` | imports the module; adds `parallelism_throttle` to the `modes` tuple in `apply_more`; one observer stage after the `prefetch` stage (same shape: never changes `cur`); `parallelism_throttle.post_usage(ctx_t)` as the FIRST line of `on_complete` |
 | `decompose.py` | imports the module; the semaphore width is `advised_concurrency(CONCURRENCY, ...)` instead of the constant |
 

@@ -61,3 +61,148 @@ index 0dd07ed..d03bd32 100644
          try:
              u = usage if isinstance(usage, Mapping) else {}
              if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
+diff --git a/cli/assets/gateway/tests/test_parallelism_throttle_seam.py b/cli/assets/gateway/tests/test_parallelism_throttle_seam.py
+new file mode 100644
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_parallelism_throttle_seam.py
+@@ -0,0 +1,140 @@
++"""parallelism_throttle at its two call sites: `more_layers.apply_more` (the observer) and
++`decompose.run_decomposition` (the one controller). This file ships inside the wiring patch,
++`docs/infra-savings/2026-12-21-parallelism-throttle-seam.patch`, and only passes with it applied.
++"""
++
++import asyncio
++import re
++
++import pytest
++
++import decompose as dp
++import layer_kit as lk
++import more_layers as ml
++import parallelism_throttle as pt
++
++SHADOW = {"CHEAPER_LAYER_PARALLELISM_THROTTLE": "shadow"}
++ON = {"CHEAPER_LAYER_PARALLELISM_THROTTLE": "on"}
++BODY = {"model": "m", "messages": [{"role": "user", "content": "hello"}]}
++LOW = {pt.BUDGET_HEADER: "1000", pt.REMAINING_HEADER: "50"}
++HIGH = {pt.BUDGET_HEADER: "1000", pt.REMAINING_HEADER: "900"}
++
++
++@pytest.fixture(autouse=True)
++def fresh():
++    pt.tracker().reset()
++    ml.COUNTERS.reset()
++    yield
++    pt.tracker().reset()
++    ml.COUNTERS.reset()
++
++
++def seam(env, headers=None, session="s1"):
++    rows = []
++    out = ml.apply_more(BODY, {"x-api-key": "k"}, req_headers=headers or {}, session=session, model="m",
++                        record_event=lambda *a, **k: rows.append((a, k)), env=env)
++    return out, rows
++
++
++# ---- apply_more: the observer ---------------------------------------------------------------
++
++def test_off_leaves_apply_more_exactly_as_it_was():
++    (body, headers, done), rows = seam({})
++    assert body is BODY and done is ml._noop and rows == [] and ml.COUNTERS.snapshot() == {}
++
++
++def test_shadow_counts_each_arriving_call_and_hands_back_the_callers_own_objects():
++    hdr = {"x-api-key": "k"}
++    outs = [ml.apply_more(BODY, hdr, req_headers=LOW, session="s1", model="m",
++                          record_event=lambda *a, **k: pytest.fail("no ledger row for an advisory layer"),
++                          env=SHADOW) for _ in range(3)]
++    assert all(o[0] is BODY and o[1] is hdr for o in outs)
++    c = ml.COUNTERS.snapshot()
++    assert c["parallelism_throttle.observe"] == 1 and c["parallelism_throttle.would_throttle"] == 2
++    assert pt.tracker().count("s1") == 3                    # nothing was held back or dropped
++
++
++def test_the_slot_is_given_back_when_the_call_failed_or_reported_no_usage():
++    (_b, _h, done), _ = seam(SHADOW)
++    assert pt.tracker().count("s1") == 1
++    done({"status": 500})                                   # the early return in on_complete
++    assert pt.tracker().count("s1") == 0
++    assert ml.COUNTERS.snapshot()["more.usage_unreported"] == 1
++    (_b, _h, done), _ = seam(SHADOW)
++    done({"status": 200, "usage_source": "body", "input_tokens": 3, "output_tokens": 4})
++    assert pt.tracker().count("s1") == 0
++    (_b, _h, done), _ = seam(SHADOW)
++    done(None)
++    assert pt.tracker().count("s1") == 0
++
++
++def test_a_fault_in_the_observer_is_counted_and_the_call_still_goes(monkeypatch):
++    def boom(*_a, **_k):
++        raise RuntimeError("x")
++    monkeypatch.setattr(pt, "pre_forward", boom)
++    (body, _h, done), _ = seam(SHADOW)
++    assert body is BODY and ml.COUNTERS.snapshot()["more.error"] == 1
++    done({"status": 200})                                   # a ctx of None is harmless
++
++
++def test_the_kill_header_turns_the_observer_off_per_request():
++    (_b, _h, done), _ = seam(SHADOW, headers={"x-cheaper-layers-off": "parallelism_throttle"})
++    assert done is ml._noop and pt.tracker().entered == 0
++
++
++# ---- decompose: the one controller ----------------------------------------------------------
++
++def _body(n=400):
++    text = "\n\n".join(f"Paragraph {i}. " + "word " * 100 for i in range(n))
++    return {"model": "mid", "max_tokens": 800,
++            "messages": [{"role": "user", "content": "Please summarize this report:\n\n" + text}]}
++
++
++class Gauge:
++    """Answers every part and the merge; records the most parts in flight at once."""
++
++    def __init__(self):
++        self.now = self.max = self.parts = 0
++
++    async def __call__(self, b):
++        text = b["messages"][0]["content"]
++        if not re.match(r"This is part", text):
++            return {"type": "message", "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1},
++                    "content": [{"type": "text", "text": "FINAL"}]}
++        self.parts += 1
++        self.now += 1
++        self.max = max(self.max, self.now)
++        await asyncio.sleep(0.01)
++        self.now -= 1
++        return {"type": "message", "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1},
++                "content": [{"type": "text", "text": "result"}]}
++
++
++def width(throttle_mode, budget):
++    g, sink = Gauge(), lk.MemorySink()
++    env = {"CHEAPER_LAYER_DECOMPOSE": "on", "CHEAPER_LAYER_PARALLELISM_THROTTLE": throttle_mode}
++    res = asyncio.run(dp.run_decomposition(
++        _body(), call=g, cheap_model="cheap", mid_model="mid", windows={"cheap": 10_000, "mid": 100_000},
++        headers={"x-cheaper-decompose": "1", **budget}, env=env, sink=sink, session="s"))
++    assert res.response is not None and g.parts >= 5, "the premise: enough parts to fill a width of 4"
++    return g.max, sink
++
++
++def test_decompose_runs_four_wide_when_the_throttle_is_off_or_the_budget_is_high():
++    assert width("off", LOW)[0] == 4
++    assert width("on", HIGH)[0] == 4
++    assert width("on", {})[0] == 4                          # an unknown budget never throttles
++
++
++def test_decompose_runs_one_wide_when_the_throttle_is_on_and_the_budget_is_low():
++    got, sink = width("on", LOW)
++    assert got == 1
++    ev = [e for e in sink.events if e.layer == pt.LAYER]
++    assert [(e.action, e.applied, e.detail["advised"]) for e in ev] == [("advise", True, 1)]
++
++
++def test_in_shadow_decompose_stays_four_wide_and_only_says_what_it_would_have_done():
++    got, sink = width("shadow", LOW)
++    assert got == 4
++    ev = [e for e in sink.events if e.layer == pt.LAYER]
++    assert [(e.action, e.applied, e.detail["advised"]) for e in ev] == [("advise", False, 1)]

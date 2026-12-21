@@ -171,9 +171,10 @@ def test_advise_resolves_the_base_the_override_and_the_budget():
     assert pt.advise(env={}).width == 4
     assert pt.advise(env={pt.BASE_ENV: "6"}).base == 6
     assert pt.advise(base=3, env={pt.BASE_ENV: "6"}).base == 3
-    low = pt.advise(base=8, remaining=100, total=1000, env={})
-    assert (low.width, low.lowered, low.frac, low.overridden) == (1, True, 0.1, False)
-    ov = pt.advise(base=8, remaining=100, total=1000, headers={pt.WIDTH_HEADER: "5"}, env={})
+    low = pt.advise(base=8, remaining=50, total=1000, env={})          # 8 * 0.05 / 0.5 = 0.8 -> 1
+    assert (low.width, low.lowered, low.frac, low.overridden) == (1, True, 0.05, False)
+    assert pt.advise(base=8, remaining=100, total=1000, env={}).width == 2    # 8 * 0.1 / 0.5 = 1.6 -> 2
+    ov = pt.advise(base=8, remaining=50, total=1000, headers={pt.WIDTH_HEADER: "5"}, env={})
     assert (ov.width, ov.overridden) == (5, True)
-    ignored = pt.advise(base=8, remaining=100, total=1000, headers={pt.WIDTH_HEADER: "zero"}, env={})
+    ignored = pt.advise(base=8, remaining=50, total=1000, headers={pt.WIDTH_HEADER: "zero"}, env={})
     assert (ignored.width, ignored.overridden) == (1, False)

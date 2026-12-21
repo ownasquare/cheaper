@@ -70,6 +70,13 @@ never reads the table (a leaked slot could otherwise over-throttle).
 | The ledger | `Metrics.summary(session=...)` (`metrics.py:1042`) returns per-session `in_tokens` and `out_tokens` sums by tier, but runs four queries and a Python pass over up to 5,000 rows. | A spent figure exists, uncached tokens only. Its cost on the request path is **not measured**, so nothing here calls it. A caller may pass `spent=`. |
 | The user | a total or remaining token budget in a header or an env var | The only source that is honestly "the session budget", because the user is the one who has one. |
 
+**Re-read at `origin/dev` `3ef873e` (2026-12-21, after merging it into this branch):** still no session-token
+budget source. New on `dev` since I started: `max_tokens_adapt.py` (an output `max_tokens` estimator, not a
+budget) and `docs/session-budget/2026-12-21-session-memory-budget.md` (it is about the Claude app's RAM, not
+tokens). My grep for `remaining.*budget|session budget|budget_tokens|session_budget` over `app/*.py` hit
+`app.py`, `fingerprints_qwen.py`, `prefetch.py` (the speculative-spend cap), `router.py` and this module; I did
+not open the first, second and fourth hits for that phrase.
+
 **How `messages()` derives `session`:** `request.headers.get("x-session-id") or ""` (`app.py:1034`, and `:1507`
 for chat completions). Producers of `x-session-id` in `cli/src`, `cli/bin`, `cli/assets` and `cli/scripts`:
 none (my grep matched only the two reads and a comment at `app.py:496`). The ledger's session comes later from
