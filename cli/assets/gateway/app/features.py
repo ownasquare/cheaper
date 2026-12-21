@@ -120,6 +120,17 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="resize", label="Long-context cliff resize", group="Context size",
+        summary="Replaces old tool output with a one-line pointer, but only when that brings a call "
+                "back under its model's long-context price tier and the estimated net saving is "
+                "positive. Shadow records what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_RESIZE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Its ceiling on "
+              "the real ledger is $0 (0 of 137,755 priced calls crossed a tier; the one Claude model "
+              "with a tier served none), it needs a session id the real gateway ledger does not carry "
+              "(0 of 94 rows), and the net saving is an estimate. Whether eliding old results hurts "
+              "the answers is not measured.", docs="docs/infra-savings/2026-12-21-resize.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
