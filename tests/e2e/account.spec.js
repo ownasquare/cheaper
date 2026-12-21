@@ -17,7 +17,7 @@ const FREE = { enabled: true, signedIn: true, accountId: 'acct_e2e', email: 'fre
 const PAID = { enabled: true, signedIn: true, accountId: 'acct_e2e', email: 'paid.user@example.com', tier: 'saver', celebrateUntil: 0,
                subscription: { tier: 'saver', status: 'active', renewsAt: '2027-02-01T00:00:00Z', priceMonthly: 19 } };
 const CMP_FREE = { tier: 'free', paid: false, state: 'free', monthly: 40, fee: 0, net: null,
-                   pitch: { monthly: 40, saverFee: 19, paysForItself: true } };
+                   pitch: { monthly: 40, saverFee: 19 } };
 const CMP_FREE_ZERO = { tier: 'free', paid: false, state: 'free', monthly: 0, fee: 0, net: null, pitch: null };
 const CMP_PAID = { tier: 'saver', paid: true, state: 'net-positive', monthly: 100, fee: 19, net: 81, pitch: null };
 
@@ -66,7 +66,9 @@ test.describe('account tab', () => {
       await expect(page.locator('#tierBadge')).toHaveText('Free');
       await expect(page.locator('#upgradeBtn')).toBeVisible();
       await expect(page.locator('#pitchLine')).toContainText('could have saved you $40.00 a month');
-      await expect(page.locator('#pitchLine')).toContainText('A $19 Saver plan would have paid for itself.');
+      await expect(page.locator('#pitchLine')).toContainText('That is what routing already saves on the free plan, not what Saver adds.');
+      await expect(page.locator('#pitchLine')).toContainText('Saver is $19 a month.');
+      await expect(page.locator('#pitchLine')).not.toContainText('for itself');
       await expect(page.locator('#accountBody')).toContainText('free.user@example.com');
       await expect(page.locator('#feeCard')).toContainText('$40.00');
       const text = await page.locator('#tab-account').innerText();
