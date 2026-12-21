@@ -673,3 +673,58 @@ def test_config_from_env_reads_the_documented_names_and_falls_back_on_bad_values
                               "CHEAPER_PRUNE_KEEP_PATHS": "everything", "CHEAPER_PRUNE_COLD_MARGIN_S": "x"})
     assert (bad.threshold, bad.keep_recent, bad.keep_paths, bad.cold_margin_s) == (0.15, 4, "human", 30.0)
     assert ip.config_from_env({"CHEAPER_PRUNE_THRESHOLD": "7"}).threshold == 0.15
+
+
+# --------------------------------------------------------------------------- the scorer, pinned
+
+
+def test_the_threshold_is_inclusive():
+    msgs = story("The legacy payments API is off limits, sandbox keys only")
+    at = ip.PruneConfig(**{**LOOSE.__dict__, "scorer": lambda ex, ov, w: 0.15})
+    new, plan = ip.prune_messages(msgs, at)
+    assert plan.reason == "nothing_to_prune" and plan.counts["kept_score"] == 5     # every candidate scores the threshold
+    below = ip.PruneConfig(**{**LOOSE.__dict__, "scorer": lambda ex, ov, w: 0.1499})
+    assert ip.prune_messages(msgs, below)[1].counts["pruned"] == 5
+
+
+def test_an_open_task_raises_an_exchange_over_the_threshold():
+    ids = itertools.count(1)
+    msgs = exchange(ids, "Set up the repo layout", "kitchen", 1)
+    msgs += exchange(ids, "plan the garden work", "garden", 1, close="TODO: wire the compost exporter")
+    for _ in range(3):
+        msgs += exchange(ids, "tell me more about the weather", "weather", 2, chars=3000)
+    msgs += exchange(ids, "recent one", "music", 1) + exchange(ids, "recent two", "music", 1)
+    msgs += [human("refactor the billing ledger refund")]
+    kept, plan = ip.prune_messages(msgs, LOOSE)
+    assert plan.counts["kept_score"] == 1 and "mulch" in flat(kept)                 # 0 overlap + 0.2 open task >= 0.15
+    blind = ip.PruneConfig(**{**LOOSE.__dict__, "weights": ip.Weights(1.0, 0.2, 0.0)})
+    assert "mulch" not in flat(ip.prune_messages(msgs, blind)[0])
+
+
+def test_a_rare_shared_word_outweighs_a_common_one():
+    df, q = {"rare": 1, "common": 8}, {"rare", "common"}
+    assert ip.overlap_of(frozenset({"rare"}), q, df, 8) > ip.overlap_of(frozenset({"common"}), q, df, 8)
+    assert ip.overlap_of(frozenset(), q, df, 8) == 0.0 and ip.overlap_of(frozenset(q), q, df, 8) == 1.0
+    assert ip.overlap_of(frozenset({"rare"}), set(), df, 8) == 0.0
+
+
+def test_the_request_is_read_from_the_human_turn_and_the_assistants_work_not_from_tool_results():
+    msgs = story("The legacy payments API is off limits, sandbox keys only")
+    msgs += [asst_use(["tzz"], "checking the ledger"), tool_res(["tzz"], filler("weather", 6000))]   # an open tool loop
+    assert ip.validate_messages(msgs) is None
+    new, plan = ip.prune_messages(msgs, LOOSE)
+    assert plan.counts["pruned"] == 5 and "barometer" not in flat(new[:-2])     # a loud tool result must not make the weather relevant
+
+
+def test_a_pruned_list_that_fails_validation_is_never_returned(monkeypatch):
+    msgs = story("The legacy payments API is off limits, sandbox keys only")
+    monkeypatch.setattr(ip, "apply_runs", lambda m, r: list(m)[1:])                 # starts with an assistant message
+    new, plan = ip.prune_messages(msgs, LOOSE)
+    assert new is msgs and plan.reason == "invariant_violation"
+
+
+def test_a_replay_that_would_break_the_transcript_passes_the_original_through(monkeypatch):
+    layer, msgs, _ = decided()
+    monkeypatch.setattr(ip, "apply_runs", lambda m, r: list(m)[1:])
+    b, out, ctx, _ = call(layer, msgs, T0 + 7260, cfg=NO_RESTORE)
+    assert out is b and ctx.reason == "invariant_violation"
