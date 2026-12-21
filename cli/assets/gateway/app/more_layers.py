@@ -65,6 +65,7 @@ import nonllm_compress
 import midstream_cap
 import output_budget
 import prefetch
+import quota_scheduler
 import tool_subset
 
 COUNTERS = layers.Counters()
@@ -182,7 +183,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             return body, headers, _noop
         modes = {n: lk.layer_mode(n, req_headers, env)
                  for n in ("hoist", "delta", "nonllm_compress", "budget", "prefetch", "tool_subset",
-                           "resize", "midstream_cap")}
+                           "resize", "midstream_cap", "quota")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -190,7 +191,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b, ctx_c, ctx_t, ctx_r = body, None, None, None, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_c, ctx_t, ctx_r, ctx_q = body, None, None, None, None, None, None, None
     if modes["resize"] != "off":
         # FIRST: a body transform comes before the cache layers, so they analyse the bytes that will
         # actually be sent. Its drops are memoized per session and reproduced byte for byte, so the
@@ -242,6 +243,14 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
             COUNTERS.bump("more.error")
+    if modes["quota"] != "off":
+        # AFTER budget, so a budget hint already on `cur` is seen and the soft-stop never stacks with it.
+        # Observation by default: `shadow` records the decision and never changes `cur`.
+        try:
+            cur, ctx_q = quota_scheduler.pre_forward(
+                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env, model=model)
+        except Exception:
+            COUNTERS.bump("more.error")
     if modes["prefetch"] != "off":
         try:
             prefetch.pre_forward(body, provider=family, headers=req_headers, session=session,
@@ -259,6 +268,13 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             COUNTERS.bump("more.error")
 
     def on_complete(usage: Any) -> None:
+        if modes["quota"] != "off":
+            # BEFORE the 200-only guard below: a 429 is exactly the signal the tracker needs.
+            try:
+                quota_scheduler.observe_response(usage, model=model)
+                quota_scheduler.post_usage(ctx_q, usage, record_event=record_event, model=model, sink=sink)
+            except Exception:
+                COUNTERS.bump("more.record_error")
         try:
             u = usage if isinstance(usage, Mapping) else {}
             if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
