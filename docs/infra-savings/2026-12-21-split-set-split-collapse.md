@@ -7,7 +7,7 @@ Written 2026-12-21 on `origin/dev` `d7d9979`. Spec: `2026-12-21-split-set-spec.m
 ## Result
 
 No `split_collapse.py` is built. Under the spec's own gate (a chain of three or more splits whose arguments are pure)
-**0 chains were found in four corpora, about 8.7 million estimated tokens of Python** (section 2; the tracked-files row is part of the blob row, so it is not added). The one shape a
+**0 chains were found in four corpora, about 8.7 million estimated tokens of Python** (section 2; the blob row re-counts versions of the same files and the tracked row is part of it, so the distinct Python is nearer 6.4 million: the tracked, stdlib and pip rows). The one shape a
 rewriter could turn into a literal, a chain rooted in a string literal, was found 15 times, every time a single
 `.split()` and never a chain. The layer has no input, so nothing is wired, no `Feature` row or `LAYERS` name is added and
 no PR carries code. The deliverable is this doc, a board row and `LANE DONE`.
@@ -23,6 +23,12 @@ the text is rewritten, so there is nothing to emit.
 The spec's other possible reading, several `s.split(...)` calls on one name in one scope (a **fan-out**), also has no
 emittable result: three different separators give three different values. A fan-out repeating the same separator is
 `method_collapse`'s ground (section 4). I counted fan-outs and chains separately.
+
+**Outside the definition, not measured.** A string method between two splits (`s.split(a)[0].strip().split(b)`) breaks a
+chain here, and a literal behind `.strip()` or in parentheses is rooted in `other`. The loose regex found no extra
+single-line case, but multi-line ones were not checked, and the `root=other` bucket (6 repo, 60 stdlib, 57 pip chains)
+was not opened, so the 15 literal-rooted splits below are a floor. The headline survives: the only chain of depth 3
+anywhere is rooted in a name, and the regex count of lines with three splits agrees (1, 0, 0).
 
 ## 2. How often it occurs (observed)
 
@@ -78,7 +84,7 @@ be collapsed.
 - In real code (the 15 literal-rooted splits, all depth 1) 4 shrink, 1 is level and 10 grow. The only meaningful gain,
   8 est. tokens, is one `pyparsing` line (`""" ...whitespace... """.split()`), and it comes from indentation inside a
   triple-quoted literal, not from split semantics; it exists three times because three packages vendor it. Unique
-  savings over all corpora: **9 est. tokens of about 5.8 million (0.00016%)**.
+  savings: **9 est. tokens of the about 5.8 million in the stdlib and pip rows (0.00016%)**; the two repo rows hold no pure chain.
 - This is yield per token of Python source, not a share of traffic. How much Python reaches the gateway outside
   `tool_result` is not measurable here.
 
@@ -105,7 +111,7 @@ printed nothing at `d7d9979`; the same command shape with `more_layers` printed 
   exact-match edit (the harness copies `old_string` from what the model was shown), so `tool_result` stays out of scope,
   as `partial_eval` already decides. Moot here.
 - **Guardrails** (skip under three, honour the full-fidelity marker): the marker is `x-cheaper-literal`, and its only
-  reader is `partial_eval`'s. I add no second reader. p95, kill switches and mutation check: not applicable, no code.
+  reader is `partial_eval`'s (relayed from the `const_fold` doc; I did not grep for others). I add no second reader. p95, kill switches and mutation check: not applicable, no code.
 
 ## 6. Recommendation (not applied, the dispatcher's and `partial_eval`'s call)
 
