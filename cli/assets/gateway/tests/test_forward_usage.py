@@ -216,6 +216,133 @@ def test_openai_terminal_usage_chunk_is_read(monkeypatch, recorded):
     assert kw["in_tokens"] == 9 and kw["out_tokens"] == 21
 
 
+# ---- reasoning tokens: xAI bills them but does NOT count them in completion_tokens ----
+#
+# Observed live 2026-12-20 on api.grok.com and api.x.ai (grok-4.7, reasoning_effort=low):
+#   prompt_tokens=1258  completion_tokens=1  total_tokens=1378
+#   completion_tokens_details.reasoning_tokens=119
+# 1258 + 1 + 119 = 1378, and xAI's own cost_in_usd_ticks matched completion + reasoning
+# priced at the $6/M output rate to the tick. OpenAI is the opposite: reasoning is INSIDE
+# completion_tokens (total = prompt + completion). The only thing that tells them apart on
+# the wire is the arithmetic of total_tokens, so that is what the normaliser tests.
+
+def _xai_usage(**over):
+    u = {"prompt_tokens": 1258, "completion_tokens": 1, "total_tokens": 1378,
+         "completion_tokens_details": {"reasoning_tokens": 119}}
+    u.update(over)
+    return u
+
+
+def test_usage_from_body_adds_reasoning_when_total_proves_it_is_excluded():
+    import app as app_module
+    out = app_module._usage_from_body(_xai_usage())
+    assert out["output_tokens"] == 120
+    assert out["input_tokens"] == 1258
+
+
+def test_usage_from_body_does_not_double_count_openai_included_reasoning():
+    import app as app_module
+    # OpenAI shape: reasoning (100) is already inside completion (150); total = 20 + 150.
+    u = {"prompt_tokens": 20, "completion_tokens": 150, "total_tokens": 170,
+         "completion_tokens_details": {"reasoning_tokens": 100}}
+    assert app_module._usage_from_body(u)["output_tokens"] == 150
+
+
+def test_usage_from_body_leaves_output_alone_when_total_is_missing():
+    import app as app_module
+    u = _xai_usage()
+    del u["total_tokens"]
+    # Ambiguous: could be either vendor. Under-count is the safe side; a guess that
+    # double-counts OpenAI reasoning would overstate every o-series bill.
+    assert app_module._usage_from_body(u)["output_tokens"] == 1
+
+
+def test_usage_from_body_leaves_output_alone_when_total_matches_neither_reading():
+    import app as app_module
+    # An extra billed component we do not understand: do not guess.
+    assert app_module._usage_from_body(_xai_usage(total_tokens=1400))["output_tokens"] == 1
+
+
+def test_usage_from_body_ignores_zero_and_malformed_reasoning():
+    import app as app_module
+    zero = _xai_usage(completion_tokens_details={"reasoning_tokens": 0}, total_tokens=1259)
+    assert app_module._usage_from_body(zero)["output_tokens"] == 1
+    for bad in ("119", None, True, -5, 1.5, [119]):
+        u = _xai_usage(completion_tokens_details={"reasoning_tokens": bad})
+        assert app_module._usage_from_body(u)["output_tokens"] == 1, bad
+    assert app_module._usage_from_body(_xai_usage(completion_tokens_details=None))["output_tokens"] == 1
+    assert app_module._usage_from_body(_xai_usage(completion_tokens_details="x"))["output_tokens"] == 1
+
+
+def test_usage_from_body_does_not_treat_a_bool_as_a_reasoning_count():
+    import app as app_module
+    # True == 1 in Python, and 1258 + 1 + True == 1260. A bool is not a token count even
+    # when the arithmetic happens to line up.
+    u = _xai_usage(completion_tokens_details={"reasoning_tokens": True}, total_tokens=1260)
+    assert app_module._usage_from_body(u)["output_tokens"] == 1
+
+
+def test_usage_from_body_counts_reasoning_when_completion_is_zero():
+    import app as app_module
+    # A genuine 0 completion is a measurement, not "missing": reasoning alone is billed.
+    u = {"prompt_tokens": 10, "completion_tokens": 0, "total_tokens": 60,
+         "completion_tokens_details": {"reasoning_tokens": 50}}
+    assert app_module._usage_from_body(u)["output_tokens"] == 50
+
+
+def test_usage_from_body_passes_a_non_numeric_completion_through_unchanged():
+    import app as app_module
+    # Provider quirks must not start raising: the pre-fix code passed the value along.
+    u = _xai_usage(completion_tokens="1")
+    assert app_module._usage_from_body(u)["output_tokens"] == "1"
+
+
+def test_usage_from_body_never_touches_anthropic_output_tokens():
+    import app as app_module
+    # Anthropic reports output_tokens (thinking included). Even if a response carried
+    # OpenAI-looking extras, the Anthropic key wins and is never adjusted.
+    # Every OpenAI-side field is present AND would satisfy the reasoning arithmetic
+    # (1258 + 1 + 119 == 1378), so only the Anthropic-key precedence keeps this at 40.
+    u = {"input_tokens": 5, "output_tokens": 40,
+         "prompt_tokens": 1258, "completion_tokens": 1, "total_tokens": 1378,
+         "completion_tokens_details": {"reasoning_tokens": 119}}
+    assert app_module._usage_from_body(u)["output_tokens"] == 40
+
+
+def test_buffered_xai_chat_completion_books_reasoning_as_output(monkeypatch, recorded):
+    def handler(request):
+        return httpx.Response(200, headers={"x-request-id": "req_xai_1"},
+                              json={"id": "chatcmpl-xai-1", "choices": [],
+                                    "usage": _xai_usage()})
+
+    c = _client(monkeypatch, handler)
+    c.post("/v1/chat/completions", headers={"authorization": "Bearer t"},
+           json={"model": "grok-4.7", "max_tokens": 8,
+                 "messages": [{"role": "user", "content": "whats 2+2"}]})
+    kw = recorded[0]
+    assert kw["usage_source"] == "body"
+    assert kw["in_tokens"] == 1258 and kw["out_tokens"] == 120
+
+
+def test_streamed_xai_terminal_usage_chunk_books_reasoning_as_output(monkeypatch, recorded):
+    def handler(request):
+        return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                              content=_sse([
+                                  b'data: {"id":"chatcmpl-x","choices":[{"delta":{"content":"h"}}]}\n\n',
+                                  b'data: {"id":"chatcmpl-x","choices":[],"usage":'
+                                  b'{"prompt_tokens":1258,"completion_tokens":1,"total_tokens":1378,'
+                                  b'"completion_tokens_details":{"reasoning_tokens":119}}}\n\n',
+                                  b'data: [DONE]\n\n']))
+
+    c = _client(monkeypatch, handler)
+    c.post("/v1/chat/completions", headers={"authorization": "Bearer t"},
+           json={"model": "grok-4.7", "stream": True,
+                 "messages": [{"role": "user", "content": "hi"}]})
+    kw = recorded[0]
+    assert kw["usage_source"] == "body"
+    assert kw["in_tokens"] == 1258 and kw["out_tokens"] == 120
+
+
 # ---- the fail-closed price gate --------------------------------------------
 
 def test_row_is_priceable_rules():

@@ -130,7 +130,7 @@ def _catalog_canonical(value: object) -> str:
     """Validation-time canonicalization, byte-equivalent to models.js::canonical."""
     model_id = str(value or "").lower().strip()
     model_id = re.sub(r"^[a-z0-9_-]+/", "", model_id)
-    model_id = re.sub(r"^(?:[a-z]{2}\.)?anthropic\.", "", model_id)
+    model_id = re.sub(r"^(?:[a-z]{2}\.|global\.)?anthropic\.", "", model_id)
     model_id = re.sub(r"@\d{8}$", "", model_id)
     model_id = re.sub(r"-\d{8}$", "", model_id)
     model_id = re.sub(r"-(?:latest|preview|exp)$", "", model_id)
@@ -432,7 +432,7 @@ def normalize_id(model_id: str | None) -> str:
     if not m:
         return ""
     m = re.sub(r"^[a-z0-9_-]+/", "", m)
-    m = re.sub(r"^(?:[a-z]{2}\.)?anthropic\.", "", m)
+    m = re.sub(r"^(?:[a-z]{2}\.|global\.)?anthropic\.", "", m)
     m = re.sub(r"@\d{8}$", "", m)
     m = re.sub(r"-\d{8}$", "", m)
     m = re.sub(r"-(?:latest|preview|exp)$", "", m)
@@ -776,6 +776,8 @@ _FAMILY_PATTERNS: list[tuple[str, re.Pattern]] = [
     # is silent: a family the JS recognises but Python does not reports $0 saved on the
     # gateway path, which is the path that prints no "about" qualifier.
     ("mistral", re.compile(r"(mistral|mixtral|codestral|ministral|magistral|devstral)", re.IGNORECASE)),
+    # Microsoft MAI (mai-code-2, mai-code-2-flash); lock-step with detectFamily in pricing.js.
+    ("microsoft", re.compile(r"\bmai-", re.IGNORECASE)),
 ]
 
 

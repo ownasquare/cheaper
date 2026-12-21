@@ -10,6 +10,11 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Meta (Llama / Muse) routing (opt-in, off by default).** Set `ROUTER_META_UPSTREAMS` to name the Meta
+  providers you can reach and a request that names a Meta model is routed to the cheapest healthy one, never
+  above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
+  from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
+  to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
 - **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
   and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
   vendor-guarded instead of being silently answered by another vendor's model. A decision layer
@@ -26,8 +31,9 @@ is `cheaper@0.4.2`.
   layer picks a Gemini model and thinking level per task, prices Carbon inside Antigravity at
   its 3x quota weight and carries the Gemini 3.8 Flash price doubling on 2027-01-01, but the
   gateway has no Google-facing route, so no request reaches that layer today. The model
-  figures are the owner's and were not checked against Google's docs. Details, and one open
-  spend question, in `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
+  figures are the owner's and were not checked against Google's docs. A route never raises
+  effort above the one you sent, or the named model's default when you sent none. Details in
+  `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
 - **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
   and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
   It never overwrites an effort you set, never touches a passthrough, and never raises effort
@@ -67,6 +73,12 @@ is `cheaper@0.4.2`.
 ### Fixed
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
+- **xAI (Grok) reasoning calls were recorded with too few output tokens.** xAI reports its
+  reasoning tokens beside `completion_tokens` instead of inside it, and the gateway read only
+  `completion_tokens`: a call billed for 120 output tokens was stored as 1. The gateway now adds
+  the reasoning tokens when the response's own `total_tokens` proves they were left out, so OpenAI
+  calls (where reasoning is already inside) are not double-counted. Older rows are not rewritten.
+  Details in `docs/model-catalog/2026-12-20-xai-reasoning-usage.md`.
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its

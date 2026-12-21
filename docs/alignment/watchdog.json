@@ -1,0 +1,21 @@
+{
+  "mode": "report",
+  "cron": "*/30 * * * *",
+  "cronLabel": "30 min",
+  "statePath": "/Volumes/Harness-Cache/tmp/fortunevieyra/cheaper-watchdog/state.json",
+  "logPath": "/Volumes/Harness-Cache/tmp/fortunevieyra/cheaper-watchdog/log.md",
+  "workDir": "/Volumes/Harness-Cache/tmp/fortunevieyra/cheaper-watchdog/work",
+  "defaults": {
+    "idleMinutes": 30,
+    "maxResumesPerDay": 3,
+    "mergedMaxResumesPerDay": 1,
+    "minGapMinutes": 60
+  },
+  "sessions": {
+    "local_0d587ff2-ff37-4dde-830d-8263fb3389f0": {
+      "name": "Cheaper desktop paid tier spec",
+      "policy": "never",
+      "reason": "stopped on the owner's instruction (alignment board, 'Not in this queue' note); paid-tier branch is frozen"
+    }
+  }
+}
