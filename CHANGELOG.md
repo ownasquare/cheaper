@@ -46,6 +46,24 @@ is `cheaper@0.4.2`.
     CLI help plus README agree that the default set is exactly
     skill+agents+hook+gateway+cli+stop-trippin (never autostart).
 
+### Changed
+- **Mistral routing now targets Mistral 5 Nano, Mistral 5 Flash and Mistral Large 4**
+  (cheap / mid / top; `$0.105/$0.30`, `$0.21/$0.60`, `$0.70/$2.10` per million tokens),
+  replacing Ministral 3 8B, Mistral Medium 3.5 and Mistral Large 3. Mistral lists Medium 3.5 and
+  Large 3 as deprecated; both stay **priced**, so old transcripts still price, but nothing is
+  routed to them. What you will notice on a Mistral route:
+  - A Mistral model whose own price is at or under Nano's (Devstral Small 2, Ministral 3 14B / 8B
+    / 3B, Mistral Nemo) is **passed through**, not moved onto a dearer model. A caller on the
+    deprecated Large 3 asking a hard question is passed through too: Large 4 costs more, and the
+    price ceiling wins over the vendor's "use Large 4".
+  - Mid-tier Mistral models (Medium 3.5, Magistral Medium, Devstral 2, Codestral, Mixtral 8x22B)
+    are now routed to Flash instead of passing through or dropping a tier, so their estimated
+    saving appears where it used to be absent. Savings estimates for Mistral callers change in
+    both directions. Nano and Flash are in Public Preview and Mistral can change them under the
+    same id. Rates were read from docs.mistral.ai on 2026-12-20; no live request has been sent
+    with these ids. Details, the reconciliation and what is unverified are in
+    `docs/model-catalog/2026-12-20-mistral-route-targets.md`.
+
 ### Fixed
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
