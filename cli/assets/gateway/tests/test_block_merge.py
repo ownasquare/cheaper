@@ -95,6 +95,28 @@ def test_a_run_grows_while_the_net_does_not_fall_and_stops_when_it_would():
     assert r.blocks == 2 and r.prefix_chars == len(HDR)
 
 
+def test_pairs_counts_each_adjacent_pair_once_even_after_a_rescan():
+    s = "p" * 149 + "\n"                                # 150 shared chars: over the pair floor, under the net floor
+    plan = bm.plan_body(body(user(T(s + "a\n"), T(s + "b\n"), T(s + "c\n"))))
+    z = plan.zones["user_text"]
+    assert (z.pairs, z.below_floor, z.runs) == (2, 2, 0), "three blocks hold two adjacent pairs"
+
+
+def test_identical_is_not_claimed_for_blocks_that_were_cut_for_comparison():
+    big = bm.MAX_COMPARE_CHARS
+    z = bm.plan_body(body(user(T("x" * big + "AAAA"), T("x" * big + "BBBB")))).zones["user_text"]
+    assert z.pairs == 1 and z.identical == 0
+    z = bm.plan_body(body(user(T(HDR), T(HDR)))).zones["user_text"]
+    assert z.identical == 1
+
+
+def test_shared_characters_after_the_last_shared_line_break_are_counted_as_unusable():
+    tail = "T\n" + "q" * 5000                           # a short first line, then one long shared line
+    z = bm.plan_body(body(user(T(tail + "1"), T(tail + "2")))).zones["user_text"]
+    assert z.no_line_boundary == 1 and z.runs == 0
+    assert bm.plan_body(pair()).zones["user_text"].no_line_boundary == 0
+
+
 def test_a_non_text_block_between_two_texts_ends_the_run():
     img = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}
     plan = bm.plan_body(body(user(T(HDR + "a\n"), img, T(HDR + "b\n"))))
@@ -185,6 +207,7 @@ def _hist():
 def test_appending_messages_never_changes_the_decision_for_earlier_ones():
     h = _hist()
     full = bm.plan_body(body(*h))
+    assert [r.msg for r in user_runs(full)] == [0, 4], "the property ran over real runs, not an empty plan"
     for k in range(1, len(h) + 1):
         part = bm.plan_body(body(*h[:k]))
         assert part.runs == tuple(r for r in full.runs if r.msg < k), k
@@ -194,6 +217,7 @@ def test_the_same_input_gives_the_same_plan_cold_or_warm():
     b = body(*_hist())
     bm._MEMO._d.clear()
     cold = bm.plan_body(b)
+    assert len(user_runs(cold)) == 2
     hits = bm._MEMO.hits
     warm = bm.plan_body(b)
     assert bm._MEMO.hits > hits and warm.runs == cold.runs and warm.detail() == cold.detail()
@@ -206,6 +230,31 @@ def test_the_memo_is_bounded_and_holds_numbers_only():
     assert len(memo) == 3
     blob = json.dumps([list(map(str, v)) for v in memo._d.values()])
     assert MARK not in blob and all(isinstance(k, bytes) for k in memo._d)
+
+
+def test_the_memo_key_is_salted_so_it_is_not_a_dictionary_hash_of_the_text():
+    import hashlib
+    memo = bm._Memo(cap=3)
+    texts = [HDR + "a\n", HDR + "b\n"]
+    memo.runs(texts)
+    plain = hashlib.blake2b(digest_size=12)
+    for t in texts:
+        plain.update(len(t).to_bytes(8, "big"))
+        plain.update(t.encode("utf-8", "surrogatepass"))
+    (key,) = memo._d
+    assert key != plain.digest() and len(key) == 12
+
+
+def test_a_sequence_with_very_many_runs_is_recomputed_and_never_kept():
+    many = []
+    for k in range(bm.MEMO_MAX_RUNS + 6):                      # each pair opens with its own 300-char line
+        head = "%06d" % k + "z" * 300 + "\n"
+        many += [head + "x\n", head + "y\n"]
+    memo = bm._Memo(cap=8)
+    found, *_ = memo.runs(many)
+    assert len(found) == bm.MEMO_MAX_RUNS + 6 and len(memo) == 0
+    memo.runs([HDR + "a\n", HDR + "b\n"])
+    assert len(memo) == 1
 
 
 # --------------------------------------------------------------------------- the proposed form, round trip
@@ -237,6 +286,15 @@ def test_render_then_expand_loses_nothing_and_the_saving_is_exact():
             assert sum(map(len, part)) - sum(map(len, out)) == (n - 1) * (p - lab)
             checked += 1
     assert checked >= 20, "the property ran over real runs, not an empty set"
+
+
+def test_the_single_line_label_round_trips_too():
+    one = "o" * 300 + "\n"
+    blocks = [one + "tail a\n", one + "tail b\n"]
+    (s, n, p), = bm._form_runs(blocks)[0]
+    out = bm.render_run(blocks, p)
+    assert out[1].startswith("[The first line is the same as in the first similar text above.]\n")
+    assert bm.expand_run(out) == blocks
 
 
 def test_expand_refuses_a_block_that_was_not_rendered():
@@ -361,6 +419,8 @@ def _big_body(rng, mb=1.0):
         msgs.append(user(_result("t1", a), _result("t2", b), T(HDR + junk(400)), T(HDR + junk(400))))
         msgs.append({"role": "assistant", "content": [T(junk(300))]})
         size += len(a) + len(b) + 2 * len(HDR) + 1000
+    shared = "s" * 60_000                                 # adversarial: two results that share 60 KB, with no line break
+    msgs.append(user(_result("t1", shared + "1"), _result("t2", shared + "2"), T(HDR + "end 1\n"), T(HDR + "end 2\n")))
     return body(*msgs)
 
 
@@ -370,8 +430,9 @@ def test_p95_on_a_one_megabyte_body_is_far_under_the_budget():
     for _ in range(15):
         bm._MEMO._d.clear()                                   # cold every time: the memo is not what is measured
         with lk.timed() as t:
-            bm.plan_body(b)
+            plan = bm.plan_body(b)
         samples.append(t.ms)
+    assert len(user_runs(plan)) >= 10 and plan.zones["tool_result_pair"].pairs >= 10, "it planned real work"
     assert lk.p95(samples) < lk.LATENCY_BUDGET_MS
 
 
