@@ -134,6 +134,7 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("grok_effort", "on", "needs_restart"),
     ("cascade", "on", "not_wired"),
     ("decompose", "shadow", "not_wired"),
+    ("error_template", "on", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)
