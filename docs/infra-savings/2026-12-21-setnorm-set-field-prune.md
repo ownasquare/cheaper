@@ -17,12 +17,18 @@ re-run it. **inferred** = reasoning I did not check. No raw transcript was read;
    "referenced" is read from the NEXT request's assistant blocks. A result sits in the re-sent prefix, so the decision is taken
    once, when the result first appears in the LAST user message, and is memoized by (session, `tool_use_id`, content digest).
    That is what `field_prune.py` does, in shadow.
-3. **The ceiling is near zero (inferred upper bound, chain in section 5):** at most about 0.2% of input spend, before any harm.
-   Reach is the limit, not the unreferenced share: JSON-object results are a sliver of what the harness sends (relayed: Bash
-   69% and Read 26% of large-result tokens), and a result in history is billed at the cache-read rate.
+3. **The ceiling is small and its upper bound is loose (inferred, chain in section 5):** outside Bash and Read results, at most
+   about 0.2% of input spend. Counting every large Bash result as a possible JSON object (`gh api`, `curl` and `cat file.json`
+   all reach the model as Bash results) the bound is about 3%; the JSON-object share of Bash results is unmeasured, so the
+   expected value is unknown and almost certainly far lower. Reach and price are the limit, not the unreferenced share (relayed:
+   Bash 69% and Read 26% of large-result tokens; a result in history is billed at the cache-read rate). The verdict does not
+   rest on this number: items 1, 4 and 5 stand without it.
 4. **The reference proxy could not be validated from this repo's data.** A negative control (each result followed by another
    object's citations) produced as many late references as the real pairing (section 4.3). I do not report a false-negative
-   rate. I report what is measured, what is constructed, and the shadow protocol that would measure it.
+   rate. I report what is measured, what is constructed, and the shadow protocol that would measure it. The one rate the data
+   supports is a floor: the proxy missed at least 4.1% of the pull-request fields the text clearly used (36 short-SHA quotes
+   against 851 fields it counted as referenced, section 4.4). The control shows the proxy's FALSE-POSITIVE side, which is why
+   the late-reference counts cannot be read as a loss.
 5. **`on` is blocked, and I did not build it** (section 8): a decision lost on a restart or an eviction sends the original
    text, which fails the provider's prefix check on a thinking-checked model; there is no session header; no recovery path.
 
@@ -36,7 +42,7 @@ What it is good for: a way to learn, on real traffic and at no risk, whether any
 | `cli/assets/gateway/tests/test_field_prune.py` | The library's tests, including the spec's own ("an unused field is omitted, a used field is kept"). |
 | `scripts/field_prune_measure.py` | Read-only measurement: `capture` (gh api) and `measure` (shares, replay, control). |
 | `cli/assets/gateway/tests/test_field_prune_measure.py` | Known-answer tests for the script. |
-| `scripts/field_prune_mutants.py` | The mutation check: 25 one-line mutants, each must turn its named test red (section 11). |
+| `scripts/field_prune_mutants.py` | The mutation check: 26 one-line mutants, each must turn its named test red (section 11). |
 | this doc | Premises, measurements, boundary, blockers, how to reproduce. |
 
 Not done, on purpose: no `layer_kit.LAYERS` name, no `features.py` row, no `more_layers` stage, no `app.py` change (board hard
@@ -49,7 +55,7 @@ the registration commit (tested both ways).
 |---|---|---|---|
 | 1 | Results hold fields the model has not accessed (spec 5.1) | **holds as an echo ceiling, for REST-shaped objects only** | 91% of PR-object bytes are neither named nor quoted in the repo's own citations (98% under a strict proxy); 65% of the bytes are URL-valued fields before any reference test (section 4). Not shown for any real tool or any model. |
 | 2 | The gateway can track which fields the model referenced (spec 5.2) | **holds, through history only** | `on_complete(usage)` carries counts, not text (`more_layers.py:147-159`, read); the next request re-sends the assistant turn. References live in text, in `tool_use` inputs and in thinking text. A thinking block sent back with no text is a blind spot the provider's own rule creates: its prefix-checks page says to return each assistant turn exactly as received, empty thinking blocks included. |
-| 3 | Tracking is per session (spec 5.2) | **holds only with a session id, which is absent** | `session = request.headers.get("x-session-id") or ""` (`app.py:1034`, `:1507`). My `git grep -i x-session-id` over `cli/src`, `cli/bin` and `cli/assets` outside tests matched only those two lines, so nothing here sends it (the board's external-memory row relays that 0 of 94 ledger rows carry one). The library no-ops on an empty session, as `delta_context` does (`no_session`). Whether Claude Code sends its own header is unverified. |
+| 3 | Tracking is per session (spec 5.2) | **holds only with a session id, which is absent** | `session = request.headers.get("x-session-id") or ""` (`app.py:1034`, `:1507`). My `git grep -i x-session-id` over `cli/src`, `cli/bin` and `cli/assets` outside tests matched three lines (a comment at `:496` and the two reads), so nothing here sends it (the board's external-memory row relays that 0 of 94 ledger rows carry one). The library no-ops on an empty session, as `delta_context` does (`no_session`). Whether Claude Code sends its own header is unverified. |
 | 4 | Zero-access fields are omitted from the next result (spec 5.2) | **buildable in shadow, not safe** | One decision at first sight, memoized (section 2). Sections 4.3 and 4.4: a field can decide something without being quoted, and a quoted field can be missed. |
 | 5 | The full result remains in the local cache (spec 5.2) | **fails** | No wire path (verdict item 1). Survey section 4 says the same for every set. Nothing here keeps a copy of a field name, a value or a text; state is tool names, session and tool-use ids, digests, 6-byte path hashes, sizes and counts. |
 | 6 | Never pruned if the user marked the field required (spec 5.3) | **holds** | `CHEAPER_FIELD_PRUNE_REQUIRED="tool:path,path;other:path"` or the `required=` argument; a bare name protects every key of that name, a dotted path protects its subtree, `*` is every tool; a required descendant also protects its ancestors. "The user marks" has no UI: v1 is an operator setting. |
@@ -57,7 +63,7 @@ the registration commit (tested both ways).
 | 8 | All prunings are logged (spec 5.3) | **built as counts** | `COUNTERS` and one `LayerEvent` per decision, `applied=False`, an estimate only with its basis. No `record_event` ledger row: nothing is applied, and `tokens_avoided` would claim a saving that did not happen (the `budget` and `prefetch` precedent). |
 | 9 | A result is part of the re-sent prefix, so the decision must be memoized per `tool_use_id` (survey 5) | **holds, and the id alone is not enough** | Prefix check page: the check fails when `system`, `tools` or an earlier message changes after Claude produced a block. Async tools may send several results under one id (handle-tool-calls page), so the key is (session, id, digest). A result first seen in history is never decided. |
 | 10 | "Referenced" is a proxy; measure its false-negative rate (survey 5) | **not measurable from this repo's data** | Section 4.3: the negative control. What is measured instead: the proxy's blind spots by class (4.4) and the shadow protocol (6). |
-| 11 | A thinking-checked model rejects a rewritten history (inherited) | **holds, relayed and read** | Prefix-checks page (read 2026-12-21): 400 on Fable 5.2, Mythos 5.1 and 5.2; "possible 400" on Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5. Relayed (unmerged `nonllm_compress` doc, `fe7e108`): 24,109 of 24,109 calls in the owner's 14-day sample ran on such a model. |
+| 11 | A thinking-checked model rejects a rewritten history (inherited) | **holds, relayed and read** | Prefix-checks page (read 2026-12-21): 400 on Fable 5.2, Mythos 5.1 and 5.2; "possible 400" on Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5. Relayed (the `nonllm_compress` doc, `fe7e108`, on the remote branch `origin/wt/nonllm-compress` and not on `origin/dev`): 24,109 of 24,109 calls in the owner's 14-day sample ran on such a model. |
 | 12 | p95 added under 200 ms (spec 8) | **holds on the replay** | 5.5 to 5.9 ms p95 per request with one assistant turn scanned and 8.9 to 9.3 ms with four, on a 31-request session of 19 KB results, with every tracked earlier result re-scanned (`FieldPruner.p95_ms`, `layer_kit.timed`). A unit test pins it below 200 ms on a 20 KB result. |
 
 ## 2. How one decision works (what `field_prune.py` does; each step has a test)
@@ -152,8 +158,9 @@ decided.
 pruned paths, because a path name can be an ordinary word (`labels`, `draft`, `archived`, `disabled` are among the most
 frequent) and a value can be shared across objects (inferred for `base.label` and `head.label`, which I expect hold the same
 owner and branch text on most pull requests; I did not open them). So these late-reference counts are NOT a loss rate and I do not
-quote them as one. What the replay does show: the mechanism runs end to end on real shapes, it would remove 75% of the bytes of
-a pull-request result, and a name-or-value proxy cannot tell a reference from a coincidence on this corpus. The control is also
+quote them as one. What the replay does show: the mechanism runs end to end on real shapes, it would remove 75% of the bytes
+across the 31 results (83% of each result it decides on: 16,074 of 19,329 bytes on average, the figure section 5 uses), and a
+name-or-value proxy cannot tell a reference from a coincidence on this corpus: the control is its false-positive side. The control is also
 imperfect: one board row can name many pull requests, so "other" text may still describe the right object. I did not build a
 cleaner one.
 
@@ -161,9 +168,13 @@ cleaner one.
 
 - **Quoted in part.** On the 28 cited pull requests, 36 leaves hold a hex string whose first 7 characters appear in the cited
   text (a short SHA, the usual way a commit is named) and that the proxy still calls unreferenced, since it needs the whole
-  value: 1.3 per cited pull request, 6,514 bytes in all. The 6 cited runs hold 12 and the 4 cited check lists 4. (The same test on
-  the date of an ISO timestamp found 127 on pull requests, but one date is on most lines of the corpus, so that count is
-  mostly coincidence and is not used.)
+  value: 1.3 per cited pull request, 6,514 bytes in all. The 6 cited runs hold 12 and the 4 cited check lists 4. **A floor on the
+  false-negative rate:** short-SHA quotes missed over the fields the proxy counted as referenced plus those misses, which is
+  36 / (851 + 36) = **4.1%** on pull requests (runs 12 / (30 + 12) = 29%, check lists 4 / (17 + 4) = 19%). It is a floor because
+  coincidences inflate the 851, and because it counts one class only. It is also selected upward: the citation windows were found
+  partly by searching for the object's short SHA, so a short SHA is more likely to sit in them than another quoted field. (The
+  same test on the date of an ISO timestamp found 127 on pull requests, but one date is on most lines of the corpus, so that
+  count is mostly coincidence and is not used.)
 - **Decided, never quoted (constructed, not a rate).** `test_a_field_used_to_branch_is_never_quoted_...`: a consumer decides
   "ready to merge" from `state`, `draft` and `mergeable_state`; the reply "PR 3 is called change-3 and is ready to merge" names
   none of them; the library prunes all three; flipping any one flips the answer; the pruned copy cannot be asked (`KeyError`).
@@ -176,12 +187,16 @@ cleaner one.
 
 | Link | Value | Source |
 |---|---|---|
-| **Reach**: results of any tool except Bash and Read, as a share of billed prompt tokens | **at most 0.29%** (5% of 5.8%) | **relayed**: the unmerged `nonllm_compress` doc (`fe7e108`, worktree `nonllm-compress`): large results (4,000+ characters) re-sent in history are at most 5.8% of billed prompt tokens; by tool Bash 69%, Read 26%, all others under 5% together. Its sampler read raw transcripts; I did not. Results under 4,000 characters were not in it, and JSON objects are an unmeasured part of "others" (the event store holds no tool name). |
+| **Reach, outside Bash and Read**: large results of any other tool, as a share of billed prompt tokens | **at most 0.29%** (5% of 5.8%) | **relayed**: the `nonllm_compress` doc (`fe7e108`, on the remote branch `origin/wt/nonllm-compress`, not on `origin/dev`): large results (4,000+ characters) re-sent in history are at most 5.8% of billed prompt tokens; by tool Bash 69%, Read 26%, all others under 5% together. Its sampler read raw transcripts; I did not. **Results under 4,000 characters are outside this figure**, and the JSON-object share of "others" is unmeasured (the event store holds no tool name). |
+| **Reach, Bash** | **at most 4.0%** (69% of 5.8%) | same source. A Bash result can be one JSON object (`gh api`, `curl`, `npm view --json`, and `cat file.json`, which is a file read under another name). This repo's own fixtures are `gh api` output. The share of Bash results that parse as one object is **unmeasured**. |
 | **Unreferenced** share of a REST object | up to 91% (bytes-weighted, section 4.2) | observed; an echo ceiling |
 | **Price**: a result in history is billed at the cache-read rate | a history token costs about 0.78 of an average input token | **relayed**: cache reads are 98.2% of input tokens and 76.3% of input spend (board; step-one report) |
-| Chain | 0.29% x 0.91 x 0.78, **at most about 0.2% of input spend** | **inferred**; it assumes every such result is a REST-shaped object, none is trimmed upstream and nothing goes wrong |
+| Chain, outside Bash and Read | 0.29% x 0.91 x 0.78 = **about 0.2% of input spend** | **inferred**; it assumes every such result is a REST-shaped object and nothing goes wrong |
+| Chain, with Bash | (0.29% + 4.0%) x 0.91 x 0.78 = **about 3% of input spend** | **inferred**; it assumes EVERY large Bash result is one JSON object, which is far from true, so this is a loose bound and its expected value is unknown |
 
-A ceiling of 0.2% before harm is "near zero, the layer stays off" by the survey's own rule.
+So the bound is about 0.2% outside Bash and Read and about 3% if all of Bash were in play, and the second number is not a
+forecast. The verdict does not depend on either: no recovery path, an unvalidated proxy, the harm arithmetic below and the
+durability blocker in section 8 each stand alone.
 
 **What harm costs.** Rates are the repo's (`pricing.py:983-986`: cache read 0.1x, 5-minute write 1.25x of the input rate). Let
 T be the tokens one decision removes (16,074 bytes on average in the replay, which is 4,592 at `layer_kit.est_tokens`'
@@ -206,7 +221,7 @@ a cut field in 3 results of 10 makes it a net loss before any quality effect, an
 | Class | Meaning | Here | A shadow run sees it as |
 |---|---|---|---|
 | cited later | a pruned path is named or quoted by a later turn | counted in 4.3, **not interpretable** (the control) | `late_ref.paths`, `late_ref.decisions` |
-| quoted in part | a short SHA or a date is quoted, the whole value is not | 36 short-SHA quotes on 28 pull requests (4.4) | **not counted**: a blind spot of the proxy, listed so nobody trusts a zero |
+| quoted in part | a short SHA or a date is quoted, the whole value is not | 36 short-SHA quotes on 28 pull requests: a **floor of 4.1%** of the fields the text clearly used (4.4) | **not counted**: a blind spot of the proxy, listed so nobody trusts a zero |
 | decided, never quoted | the field is used to branch, compare or aggregate | constructed existence proof (4.4) | `reissue.after_prune`: the same call made again after a would-prune decision |
 | prediction error | a field nobody needed in the last 5 results is needed in this one | mixed into "cited later" | `late_ref.*` |
 | thinking only | the reference is in thinking, which may be sent back empty | not measurable | `obs.thinking_empty` counts the turns where the proxy was blind |
@@ -221,9 +236,12 @@ holdout with the re-issue rate and tool-error rate as outcomes, which needs the 
 
 ## 7. Boundary against the layers that also touch a tool result
 
-Each row says what decides the cut, what is cut, and what a model could do about it. "Code" is what I read; none of the five
-siblings below has a module on `origin/dev` (my `git ls-tree` of `cli/assets/gateway/app` shows none of `tool_compress`,
-`schema_delta`, `elision`, `tool_result_cache`, `field_prune`; control: `layer_kit.py` is listed).
+Each row says what decides the cut, what is cut, and what a model could do about it. "Code" is what I read, 2026-12-21 after
+the app restart; none of the five siblings below has a module on `origin/dev` (my `git ls-tree` of `cli/assets/gateway/app` at
+`a1ea203` shows none of `tool_compress`, `schema_delta`, `elision`, `tool_result_cache`, `field_prune`; control: `layer_kit.py`
+is listed). The open pull requests at that time (#25 and #27 to #33, read by title only) include none of the five; #33
+`diff_context` rewrites a repeated Read result with a line diff, so it is a sixth rewriter of tool-result text with the same
+one-rewriter hazard below, for a JSON file read through Read.
 
 | Layer (spec) | Decides by | Cuts | Recoverable by the model | Code, read-only |
 |---|---|---|---|---|
@@ -252,7 +270,9 @@ to decide; I have not decided it and neither module is wired.
 2. **A session id** on every request (absent today, section 1 row 3).
 3. **A re-issue is served in full** and the tool is switched off for the session (the `nonllm_compress` doc's rule 6). Without
    it a cut field that is needed is cut again on the second fetch.
-4. **An allowlist of read-only tools,** not every tool whose result parses as an object.
+4. **An allowlist of read-only tools by name, never by content.** Eligibility here is by content, so a Bash result that parses
+   as one object qualifies, and `cat some.json` through Bash is a file read under another name: pruning it breaks a later
+   exact-match edit of that file. Bash, Read and every tool that returns file contents stay off the list.
 5. **Stand down** when `context_management` is on the body (the provider-native trim owns old results; `more_layers.py` does
    the same), and for a non-Anthropic family.
 6. **The `app.py` seam and a `more_layers` stage** (board hard rule 1), as a patch and a cover note.
@@ -292,13 +312,14 @@ five siblings (state only). Python 3.9.6, the interpreter on the FMP host, ran o
   reference to a pruned field was never counted. Now such a result is skipped and counted (`obs.result_absent`), with a test
   and a mutant for it.
 - **Mutation check** (`scripts/field_prune_mutants.py`, one heavy-run command): it copies the sources to a temp tree, breaks one
-  line, runs the owning test file and requires the NAMED test to go red. **25 of 25 killed by their named test**, 19 on
+  line, runs the owning test file and requires the NAMED test to go red. Last run at code commit `d88d688` (docs-only commits
+  follow it): baseline 69 and 12 passed, **26 of 26 killed by their named test**, 19 on
   `field_prune.py` (the minimum-results count, the required override, the all-descendants rule, the memo lookup, a result first
   seen in history, the late-reference count, a boolean matching by value, a short key matching by name, error and status
   results, `on` not clamped, an empty session, the re-issue count, the session bound, the digest in the memo key, an
   unobserved result counting, thinking text, `tool_use` input, a referenced path being dead, an absent result ending tracking)
-  and 6 on the script (a descendant counted twice, the short-SHA needle, window merging, the control offset, URL bytes filed as
-  content, the short-SHA miss).
+  and 7 on the script (a descendant counted twice, the short-SHA needle, window merging, the control offset, URL bytes filed as
+  content, the short-SHA miss, the referenced-leaf count behind the floor).
 - **One equivalent mutant, not counted.** Removing the early return `if len(obs) < self.min_obs:` survived (the first run had it
   as L01). The per-path test below it, `n >= self.min_obs`, enforces the same bound, so no test can tell them apart. L01 now
   mutates that per-path count instead, and `test_a_path_seen_in_fewer_than_min_obs_results_is_never_pruned` kills it.
@@ -307,7 +328,15 @@ five siblings (state only). Python 3.9.6, the interpreter on the FMP host, ran o
 
 ## 12. Status of this change
 
-Code, tests and this doc are on branch `wt/field-prune`. Nothing is on `origin/dev` from this lane except the board row. The PR
-is not merged by this thread. Decisions that belong to the owner or the decide-path owner are in sections 7 and 8: who owns
-JSON-object results (`tool_compress` or `field_prune`), whether decision hashes may be persisted, and whether a session id
-should be required on the wire.
+Code, tests and this doc are on branch `wt/field-prune`; the PR is not merged by this thread. Nothing from this lane is on
+`origin/dev` except the board row.
+
+**Lane step 5(d) is not done, on purpose:** no `layer_kit.LAYERS` name and no `features.py` row (`wired=False`). This lane's
+brief says the layer is phase two and "wires nothing", and registering a module nothing calls adds a switch that does nothing.
+A bare `LAYERS` append also breaks three pinned tests (relayed by sibling rows and the survey, not re-run here), and the
+`session-tool-share` branch already edits those same tests (observed in its worktree diff). `mode_for` works with and without
+the name, and a test pins both. Whoever lands the first name should make the pinned tests registry-derived.
+
+Decisions that belong to the owner or the decide-path owner (sections 7 and 8): who owns JSON-object results (`tool_compress`
+or `field_prune`), whether decision hashes may be persisted, whether a session id should be required on the wire, and whether
+to run the shadow protocol in section 6 at all, given the bound in section 5.
