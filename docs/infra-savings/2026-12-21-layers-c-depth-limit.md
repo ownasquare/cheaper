@@ -162,7 +162,7 @@ opened.
 | Kill switch | `CHEAPER_LAYER_DEPTH_LIMIT` (`off` default, `shadow`, `on`), `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off: depth_limit`, all through `layer_kit.layer_mode` once the name is in `layer_kit.LAYERS` (the last commit). Until then the library takes `mode` as an argument and the tests monkeypatch the registration. |
 | Override | `x-router-bypass: 1` (the whole gateway skips layers), `x-cheaper-layers-off`, and `x-cheaper-depth-limit: N` which only raises the floor (1 to 200). A malformed value is ignored and counted (`depth_limit.override_ignored`). |
 | Ledger | **No row in any mode** (section 2). `token_class` is `in_tok` and the model is in `LayerEvent.detail` so a reader can value the would-be figure with the catalog; `Metrics.record_layer_event` would value dollars itself on a real row. |
-| p95 added latency | Measured by `layer_kit.timed` into a 512-entry window (`latency_p95()`); `test_p95_added_latency_on_a_deep_loop_is_far_below_the_200_ms_budget` drives 120 rounds of 80 lines. Result in section 7. |
+| p95 added latency | Measured by `layer_kit.timed` into a 512-entry window (`latency_p95()`); a test asserts p95 under the 200 ms budget on 120 rounds of 80 lines. Plain-script timing on a loaded Mac, 25 runs each: 30 rounds x 40 lines (62 kB of results) p95 0.9 ms; 120 rounds x 80 lines (499 kB) 6.2 ms; the 200-round cap with 400 lines per round (about 7 MB) 50.2 ms. It would run synchronously on the event loop. |
 | Dashboard, tagline | Not edited (survey section 3). Counters live in `depth_limit.COUNTERS`; `GET /api/v1/layers` does not expose them yet (it reads `layers` and `more_layers` only), which a follow-up owns. |
 
 ## 9. Not verified, and decisions for the owner
