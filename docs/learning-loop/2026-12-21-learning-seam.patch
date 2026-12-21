@@ -1,0 +1,167 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 0390ed0..61be573 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -33,6 +33,7 @@ import export_fmt
+ import fingerprints_grok
+ import fingerprints_meta
+ import layers
++import learning_store
+ import meta_gateway
+ import pricing
+ import reporting
+@@ -824,6 +825,12 @@ async def messages(request: Request):
+         body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
+         model=decision.model, record_event=METRICS.record_layer_event)
+     new_raw = json.dumps(up_body).encode()
++    # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
++    # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
++    # not `up_body`: a layer's edit must not change what counts as the human turn.
++    _learn_done = learning_store.observe_request(
++        body, family="anthropic", session=session, model=decision.model,
++        tier=decision.tier, effort=effort)
+ 
+     extra = {
+         "x-router-tier": decision.tier or "passthrough",
+@@ -836,6 +843,7 @@ async def messages(request: Request):
+         # First, and it cannot raise: a failing routing write below must not skip the layer
+         # row, and a failing layer write must never reach the routing write.
+         _layers_done(u)
++        _learn_done(u)
+         METRICS.record(
+             tier=decision.tier or "passthrough", model=decision.model,
+             original_model=str(original_model),
+@@ -1261,8 +1269,13 @@ async def chat_completions(request: Request):
+         if applied:
+             extra["x-router-effort"] = str(advice.effort)
+     new_raw = json.dumps(body).encode()
++    # Phase A learning loop (see messages()): record-only, off by default, never raises.
++    _learn_done = learning_store.observe_request(
++        body, family=OPENAI_COMPAT_FAMILY, session=session, model=decision.model,
++        tier=decision.tier, effort=effort)
+ 
+     def _record(u: dict) -> None:
++        _learn_done(u)
+         METRICS.record(
+             tier=decision.tier or "passthrough", model=decision.model,
+             original_model=str(original_model),
+diff --git a/cli/assets/gateway/tests/test_learning_seam.py b/cli/assets/gateway/tests/test_learning_seam.py
+new file mode 100644
+index 0000000..7027d4c
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_learning_seam.py
+@@ -0,0 +1,114 @@
++"""The phase-A learning seam, end to end through the real handlers (mocked upstream).
++
++THIS FILE ONLY PASSES WHEN `docs/learning-loop/2026-12-21-learning-seam.patch` HAS BEEN APPLIED to
++app.py. It ships INSIDE that patch and is not in the tree until the decide-path owner applies it
++(board hard rule 1: the handlers that call decide() are theirs to edit).
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import httpx  # noqa: E402
++import pytest  # noqa: E402
++
++import learning_store as L  # noqa: E402
++
++FIRST = "please refactor the payment module so the retry logic lives in one place and add tests"
++OTHER = "what is the capital of australia and how many people live there roughly today"
++
++
++@pytest.fixture()
++def gw(monkeypatch, tmp_path):
++    import app as app_module
++
++    def handler(request: httpx.Request) -> httpx.Response:
++        return httpx.Response(200, json={
++            "id": "msg_1", "type": "message", "role": "assistant", "model": "m",
++            "content": [{"type": "text", "text": "ok"}],
++            "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}}],
++            "usage": {"input_tokens": 5, "output_tokens": 2}})
++
++    monkeypatch.setattr(app_module, "_client",
++                        httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setenv(L.ENV_DB, str(tmp_path / "learning.db"))
++    monkeypatch.delenv(L.ENV_MODE, raising=False)
++    L._stores.clear()
++    from fastapi.testclient import TestClient
++    return TestClient(app_module.app), tmp_path / "learning.db"
++
++
++def post(client, *texts, model="claude-opus-4-6"):
++    msgs = []
++    for i, t in enumerate(texts):
++        msgs.append({"role": "user", "content": t})
++        if i < len(texts) - 1:
++            msgs.append({"role": "assistant", "content": "ok"})
++    return client.post("/v1/messages",
++                       headers={"x-api-key": "test", "anthropic-version": "2023-06-01"},
++                       json={"model": model, "max_tokens": 16, "messages": msgs})
++
++
++def test_default_is_off_and_creates_no_database(gw):
++    client, db = gw
++    r = post(client, FIRST)
++    assert r.status_code == 200
++    assert r.headers.get("x-router-tier")            # the router still routed
++    assert not db.exists()
++
++
++def test_record_mode_writes_the_turn_with_the_served_tier_and_status(gw, monkeypatch):
++    client, db = gw
++    monkeypatch.setenv(L.ENV_MODE, "record")
++    r = post(client, FIRST)
++    assert r.status_code == 200
++    rows = L.get_store(dict(os.environ)).rows()
++    assert len(rows) == 1
++    assert rows[0]["tier"] == r.headers["x-router-tier"]
++    assert rows[0]["model"] == r.headers["x-router-model"]
++    assert rows[0]["family"] == "anthropic" and rows[0]["status"] == 200
++
++
++def test_the_second_turn_closes_the_first(gw, monkeypatch):
++    client, db = gw
++    monkeypatch.setenv(L.ENV_MODE, "record")
++    post(client, FIRST)
++    post(client, FIRST, OTHER)
++    rows = L.get_store(dict(os.environ)).rows()
++    assert [r["turn_idx"] for r in rows] == [0, 1]
++    assert rows[0]["sim_next"] is not None and rows[0]["sim_next"] <= 0.25
++
++
++def test_recording_never_changes_the_response_or_the_routing(gw, monkeypatch):
++    client, _db = gw
++    off = post(client, FIRST)
++    monkeypatch.setenv(L.ENV_MODE, "record")
++    on = post(client, FIRST)
++    for h in ("x-router-tier", "x-router-model", "x-router-reason"):
++        assert off.headers.get(h) == on.headers.get(h), h
++    assert off.json() == on.json()
++
++
++def test_a_failing_store_does_not_fail_the_request(gw, monkeypatch):
++    client, _db = gw
++    monkeypatch.setenv(L.ENV_MODE, "record")
++
++    def boom(*a, **k):
++        raise RuntimeError("disk full")
++    monkeypatch.setattr(L.LearningStore, "note_turn", boom)
++    monkeypatch.setattr(L.LearningStore, "set_status", boom)
++    assert post(client, FIRST).status_code == 200
++
++
++def test_the_openai_front_end_records_under_its_own_family(gw, monkeypatch):
++    import app as app_module
++    client, _db = gw
++    monkeypatch.setenv(L.ENV_MODE, "record")
++    r = client.post("/v1/chat/completions", headers={"authorization": "Bearer test"},
++                    json={"model": "gpt-5.4", "messages": [{"role": "user", "content": FIRST}]})
++    assert r.status_code == 200
++    rows = L.get_store(dict(os.environ)).rows()
++    assert len(rows) == 1 and rows[0]["family"] == app_module.OPENAI_COMPAT_FAMILY
++    assert rows[0]["status"] == 200
