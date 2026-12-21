@@ -43,6 +43,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+import fingerprints_claude
+import fingerprints_codex
+
 # Real-dollar pricing, so the requested-model ceiling can be enforced in money rather
 # than in capability rank. Guarded: the router still works without it, minus the
 # dollar ceiling. `representative_for` is the catalog's own tier -> model id answer;
@@ -111,9 +114,9 @@ def _rank(tier: str) -> int:
 # The stale opus id (`claude-opus-4-6`) was COST-NEUTRAL, not part of the collapse:
 # it and `claude-opus-5` both price $5/$25. It is fixed here for staleness only.
 _FALLBACK_MODELS = {
-    "haiku": "claude-haiku-4-5",
-    "sonnet": "claude-sonnet-5",
-    "opus": "claude-opus-5",
+    "haiku": "claude-haiku-5-5",
+    "sonnet": "claude-sonnet-5-5",
+    "opus": "claude-opus-5-5",
 }
 
 
@@ -138,83 +141,145 @@ def _catalog_models() -> dict:
     return out
 
 
-# --- Category signals -------------------------------------------------------
-# Word-boundary regexes so "auth" doesn't fire on "author", etc.
-#
-# FIRST-MATCH-WINS IS GONE, and tightening the patterns is NOT the fix. Measured on the
-# author's real traffic: dropping the four most-suspected patterns
-# (contract/lock/financial/architecture) recovered 1.28% of spend, because
-# `_content_tier` returned on the FIRST match and escalated traffic matched several
-# patterns at once -- the false positives were mutually REDUNDANT, which made every
-# individual pattern look free to keep and the whole set impossible to tune. Reaching
-# 31.6% needed 17 of 39 patterns deleted.
-#
-# So the patterns are split by how much weight one match can carry:
-#
-#   STRONG -- multiword or unambiguous technical terms. One match is enough. These are
-#   the terms whose incidental rate is near zero: nobody writes "SQL injection" or "ABA
-#   problem" in passing.
-#
-#   WEAK -- bare domain words with measured incidental rates of 80-96% (proof 96.0%,
-#   thread 89.4%, diagnos 86.8%, security 80.2%). One match means almost nothing. They
-#   escalate only with corroboration: either K independent DOMAINS fire, or the word
-#   appears within `cooccurrence_window` characters of a risk cue (the "domain noun +
-#   risk verb" shape). A bare word on its own no longer escalates anything.
-#
-# Grouping is by domain so that "thread" + "lock" (both concurrency) counts ONCE, not
-# twice -- corroboration has to be independent to mean anything.
-_STRONG_PATTERNS = [
-    # concurrency
-    r"\brace condition\b", r"\bdeadlock\b", r"\bmutex\b", r"\bsemaphore\b",
-    r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
-    # security
-    r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
-    r"\bsanitiz",
-    # verification
-    r"\bprove that\b", r"\bprovably\b", r"\bformal(?:ly)? (?:correct|verif)",
-    # irreversible / high-stakes
-    r"\bproduction outage\b", r"\birreversible\b", r"\bdistributed system",
-    r"\bdosage\b",
-]
+# --- Category signals: one FINGERPRINT per vendor -----------------------------------
+# The pattern lists, and the long block comment explaining the STRONG / WEAK split and why
+# first-match-wins is gone, live in `fingerprints_claude.py` (moved verbatim) and, for the
+# OpenAI-compatible route, `fingerprints_codex.py`. What stays HERE is the vendor-agnostic
+# machinery: the co-occurrence window, the thresholds, the floor and the ceilings.
 
-_WEAK_GROUPS = {
-    "concurrency": [r"\bconcurren(?:t|cy)\b", r"\bthread(?:s|ing|-safe)?\b",
-                    r"\block(?:s|ing)?\b", r"\batomic(?:s|ity)?\b"],
-    "security": [r"\bsecurity\b", r"\bcrypto(?:graph)?",
-                 r"\bauth(?:entication|orization)\b"],
-    "verification": [r"\bproof\b", r"\binvariant\b"],
-    "legal": [r"\blegal(?:ly)?\b", r"\bcontract\b", r"\bliab(?:le|ility)\b", r"\bregulat"],
-    "money": [r"\bfinanc(?:e|ial)\b", r"\btax(?:es|ation)?\b"],
-    "medical": [r"\bmedical\b", r"\bdiagnos"],
-    "architecture": [r"\barchitect(?:ure|ing)?\b", r"\bconsensus\b", r"\bsharding\b"],
+
+@dataclass(frozen=True)
+class Fingerprint:
+    """One vendor's compiled vocabulary. Built once at import by `_build_fingerprint`."""
+    vendor: str
+    strong: tuple
+    weak: dict
+    risk_cue: "re.Pattern[str]"
+    moderate: tuple
+    multistep: tuple
+    # Weak groups that fire only beside a risk cue and never corroborate each other.
+    cue_only: frozenset = frozenset()
+
+
+def _build_fingerprint(mod) -> Fingerprint:
+    return Fingerprint(
+        vendor=mod.VENDOR,
+        strong=tuple(re.compile(p, re.I) for p in mod.STRONG_PATTERNS),
+        weak={g: [re.compile(p, re.I) for p in ps] for g, ps in mod.WEAK_GROUPS.items()},
+        risk_cue=re.compile(mod.RISK_CUE_PATTERN, re.I),
+        moderate=tuple(re.compile(p, re.I) for p in mod.SONNET_PATTERNS),
+        multistep=tuple(re.compile(p, re.I) for p in mod.MULTISTEP_PATTERNS),
+        cue_only=frozenset(getattr(mod, "CUE_ONLY_GROUPS", ())),
+    )
+
+
+_CLAUDE_FP = _build_fingerprint(fingerprints_claude)
+_CODEX_FP = _build_fingerprint(fingerprints_codex)
+_FINGERPRINTS = {"anthropic": _CLAUDE_FP, "openai": _CODEX_FP}
+
+
+def _fingerprint_for(vendor: Optional[str]) -> Fingerprint:
+    """The vendor's fingerprint; anything without one (xai, mistral, deepseek, None) gets
+    the Claude vocabulary, which is what every vendor was routed on before dispatch."""
+    return _FINGERPRINTS.get(vendor or "anthropic", _CLAUDE_FP)
+
+
+# Legacy private names. `cli/scripts/check-policy-parity.js` introspects exactly these off
+# the imported module (and warns "sources: 0 from router.py" if they vanish), and the
+# pattern tests import them; they are the CLAUDE lists, unchanged.
+_STRONG_PATTERNS = fingerprints_claude.STRONG_PATTERNS
+_WEAK_GROUPS = fingerprints_claude.WEAK_GROUPS
+_RISK_CUE_PATTERN = fingerprints_claude.RISK_CUE_PATTERN
+_SONNET_PATTERNS = fingerprints_claude.SONNET_PATTERNS
+_MULTISTEP_PATTERNS = fingerprints_claude.MULTISTEP_PATTERNS
+_STRONG_RES = list(_CLAUDE_FP.strong)
+_WEAK_RES = _CLAUDE_FP.weak
+_RISK_CUE_RE = _CLAUDE_FP.risk_cue
+_SONNET_RES = list(_CLAUDE_FP.moderate)
+_MULTISTEP_RES = list(_CLAUDE_FP.multistep)
+
+# --- Vendor ladders -----------------------------------------------------------------
+# `TIERS` above is the CANONICAL three-tier vocabulary every other layer speaks (metrics,
+# `x-router-tier`, pricing.model_tier, the OPENAI_MODELS map, classify.js). VENDOR_TIERS is
+# the vendor's own ladder. decide() compares RANKS, never strings, and a vendor rung
+# resolves to a canonical tier before any comparison -- so adding a rung can never make
+# `_rank()` raise. See fingerprints_codex.py for why five OpenAI rungs sit on three models.
+VENDOR_TIERS = {
+    "anthropic": TIERS,
+    "openai": fingerprints_codex.RUNGS,
+}
+_RUNG_TO_TIER = {
+    "anthropic": {t: t for t in TIERS},
+    "openai": fingerprints_codex.RUNG_TO_TIER,
+}
+_TIER_TO_RUNG = {
+    "anthropic": {t: t for t in TIERS},
+    "openai": fingerprints_codex.TIER_TO_RUNG,
 }
 
-# The "risk verb" half of the co-occurrence rule: what someone is DOING to the domain
-# noun that makes being wrong expensive.
-_RISK_CUE_PATTERN = (
-    r"\b(?:audit|review|safe|unsafe|secure|insecure|correct|incorrect|verify|"
-    r"guarantee|ensure|prevent|harden|threat|attack|breach|corrupt|leak|bypass|"
-    r"race|fail|break|bug|risk|violat|compliance|exploit|inject|escalat|privileg)\w*"
-)
 
-_SONNET_PATTERNS = [
-    r"\brefactor\b", r"\bimplement\b", r"\bpaginat", r"\bendpoint\b", r"\bmigrat",
-    r"\bsummar(?:ize|y)\b", r"\banalyz", r"\bdebug\b", r"\bwrite tests?\b",
-    r"\bunit test", r"\bintegrat(?:e|ion)\b", r"\balgorithm\b", r"\boptimi[sz]e\b",
-]
+def canonical_tier(vendor: Optional[str], rung: Optional[str]) -> Optional[str]:
+    """Vendor rung -> canonical tier, or None for a rung the vendor does not have."""
+    return _RUNG_TO_TIER.get(vendor or "anthropic", _RUNG_TO_TIER["anthropic"]).get(rung)
 
-# Multi-step / dense signals that nudge from haiku up to sonnet.
-_MULTISTEP_PATTERNS = [
-    r"\bstep \d\b", r"\bfirst,.*then\b", r"\band then\b", r"\bafterwards?\b",
-]
 
-_STRONG_RES = [re.compile(p, re.I) for p in _STRONG_PATTERNS]
-_WEAK_RES = {g: [re.compile(p, re.I) for p in ps] for g, ps in _WEAK_GROUPS.items()}
-_RISK_CUE_RE = re.compile(_RISK_CUE_PATTERN, re.I)
-_SONNET_RES = [re.compile(p, re.I) for p in _SONNET_PATTERNS]
-_MULTISTEP_RES = [re.compile(p, re.I) for p in _MULTISTEP_PATTERNS]
+def rung_for(vendor: Optional[str], tier: Optional[str]) -> Optional[str]:
+    """Canonical tier -> the rung emitted for it (None for a passthrough)."""
+    if tier is None:
+        return None
+    return _TIER_TO_RUNG.get(vendor or "anthropic", _TIER_TO_RUNG["anthropic"]).get(tier)
 
-_CODE_FENCE = re.compile(r"```")
+
+# --- Reasoning effort: a first-class axis, EMITTED and never applied ------------------
+_EFFORT_ORDER = ("low", "medium", "high")
+_EFFORT_BY_TIER = fingerprints_codex.EFFORT_BY_TIER
+_EFFORT_ALIASES = {"minimal": "none", "off": "none", "disabled": "none", "false": "none",
+                   "0": "none", "max": "high", "maximum": "high", "xhigh": "high",
+                   "extra": "high"}
+
+
+def requested_effort(body: dict) -> str:
+    """none|low|medium|high: the effort the CALLER asked for.
+
+    A deliberate mirror of app.py `_extract_effort` + metrics.normalize_effort, which
+    router.py cannot import (metrics opens SQLite and imports periods; this module has no
+    framework or storage imports). test_codex_routing.py pins the two to the same answer.
+    """
+    if not isinstance(body, dict):
+        return "none"
+
+    def norm(v) -> str:
+        if v is None:
+            return "none"
+        t = str(v).strip().lower()
+        t = _EFFORT_ALIASES.get(t, t)
+        return t if t in ("none",) + _EFFORT_ORDER else "none"
+
+    if body.get("reasoning_effort"):
+        return norm(body["reasoning_effort"])
+    r = body.get("reasoning")
+    if isinstance(r, dict) and r.get("effort"):
+        return norm(r["effort"])
+    th = body.get("thinking")
+    if isinstance(th, dict) and (th.get("type") == "enabled" or th.get("budget_tokens")):
+        bt = th.get("budget_tokens") or 0
+        return "high" if bt >= 8000 else "medium" if bt >= 2000 else "low"
+    return "none"
+
+
+def choose_effort(content_tier: str, requested: str) -> str:
+    """Effort for a task of this content tier, never ABOVE what the caller requested.
+
+    The same no-upgrade rule as the tier ceiling: reasoning effort is billed output, so an
+    emitted effort above the caller's own would be a spend they did not agree to. A caller
+    who sent no effort at all has set no ceiling, and the task-class effort stands.
+    """
+    eff = _EFFORT_BY_TIER.get(content_tier, "low")
+    if requested in _EFFORT_ORDER and _EFFORT_ORDER.index(eff) > _EFFORT_ORDER.index(requested):
+        return requested
+    return eff
+
+
 
 
 @dataclass
@@ -273,66 +338,93 @@ class Decision:
     tier: Optional[str]
     model: str
     reason: str
+    # --- the (vendor, model, effort) triple (Router v2). All defaulted so every existing
+    # three-field construction keeps working. `effort` is EMITTED, never applied: app.py
+    # does not rewrite the request's reasoning parameters, and `rung` is the vendor's own
+    # name for `tier` (None on a passthrough).
+    vendor: str = "anthropic"
+    rung: Optional[str] = None
+    effort: Optional[str] = None
 
 
-def _risk_cue_near(text: str, rgx, window: int) -> bool:
+def _risk_cue_near(text: str, rgx, window: int, cue_re=None) -> bool:
     """True when a risk cue sits within `window` chars of a match of `rgx`.
 
     The matched term itself is excluded from the scan (the two flanks are searched
     separately), so a domain word can never corroborate itself.
     """
+    cue = cue_re or _RISK_CUE_RE
     for m in rgx.finditer(text):
         lo = max(0, m.start() - window)
         hi = min(len(text), m.end() + window)
-        if _RISK_CUE_RE.search(text[lo:m.start()]) or _RISK_CUE_RE.search(text[m.end():hi]):
+        if cue.search(text[lo:m.start()]) or cue.search(text[m.end():hi]):
             return True
     return False
 
 
-def _hard_signals(text: str, cfg: RouterConfig) -> list[str]:
+def _hard_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None) -> list[str]:
     """EVERY auto-escalate signal in the text, not the first one.
 
     Collecting all of them is what makes the pattern set tunable at all: under
     first-match-wins the function returned as soon as anything matched, so a redundant
     false positive was invisible in any measurement and deleting it changed nothing.
     """
+    fp = fp or _CLAUDE_FP
     sigs: list[str] = []
-    for rgx in _STRONG_RES:
+    for rgx in fp.strong:
         if rgx.search(text):
             sigs.append(f"unambiguous risk term /{rgx.pattern}/")
 
     # One hit per DOMAIN: two words from the same domain are one signal, not two.
     domains: list[tuple[str, "re.Pattern[str]"]] = []
-    for group, rs in _WEAK_RES.items():
+    for group, rs in fp.weak.items():
         for r in rs:
             if r.search(text):
                 domains.append((group, r))
                 break
 
-    if len(domains) >= cfg.min_hard_domains:
-        sigs.append("independent risk domains: " + "+".join(g for g, _ in domains))
+    # A cue-only group (a vendor's very common vocabulary) never corroborates another
+    # domain: it can only escalate by sitting next to a risk cue.
+    corroborating = [(g, r) for g, r in domains if g not in fp.cue_only]
+    if len(corroborating) >= cfg.min_hard_domains:
+        sigs.append("independent risk domains: " + "+".join(g for g, _ in corroborating))
+        rest = [(g, r) for g, r in domains if g in fp.cue_only]
     else:
         # Too few domains to corroborate each other, so fall back to the other form of
         # corroboration: the domain noun has to be near a risk verb.
-        for group, r in domains:
-            if _risk_cue_near(text, r, cfg.cooccurrence_window):
-                sigs.append(f"{group} term /{r.pattern}/ next to a risk cue")
+        rest = domains
+    for group, r in rest:
+        if _risk_cue_near(text, r, cfg.cooccurrence_window, fp.risk_cue):
+            sigs.append(f"{group} term /{r.pattern}/ next to a risk cue")
     return sigs
 
 
-def _moderate_signals(text: str, cfg: RouterConfig) -> list[str]:
-    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`."""
-    sigs = [f"/{r.pattern}/" for r in _SONNET_RES if r.search(text)]
+def _moderate_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None) -> list[str]:
+    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`.
+
+    `text` IS THE CURRENT HUMAN USER TURN AND NOTHING ELSE (decide() -> routable_text() ->
+    _content_tier() -> here), so the length rule below measures what the USER typed and a
+    long harness system prompt cannot make haiku unreachable (rubric, section 2).
+
+    THERE IS NO CODE-FENCE SIGNAL, ON PURPOSE. A bare ``` used to append "contains code
+    block" here. A fence says the message contains code, not that the task is hard -- "fix
+    this typo" inside a fence is rubric Tier 1 -- and as one of only two signals it bought
+    the mid tier for text that did not need it. Do not re-add it, and do not stand in a
+    replacement for the delimiter: a code signal, if ever wanted, must be tied to a verb
+    ("debug", "why does this crash"), not to the formatting (rubric, "Classify the task,
+    not the formatting").
+    """
+    fp = fp or _CLAUDE_FP
+    sigs = [f"/{r.pattern}/" for r in fp.moderate if r.search(text)]
     if len(text) >= cfg.long_request_chars:
         sigs.append(f"long/dense request ({len(text)} chars)")
-    if _CODE_FENCE.search(text):
-        sigs.append("contains code block")
-    if any(r.search(text) for r in _MULTISTEP_RES):
+    if any(r.search(text) for r in fp.multistep):
         sigs.append("multi-step request")
     return sigs
 
 
-def _content_tier(text: str, cfg: RouterConfig) -> tuple[str, str, bool]:
+def _content_tier(text: str, cfg: RouterConfig,
+                  fp: Optional[Fingerprint] = None) -> tuple[str, str, bool]:
     """Tier implied by the request content alone (ignoring the requested model).
 
     Returns (tier, reason, hard). `hard` marks an auto-escalate classification and is
@@ -341,10 +433,10 @@ def _content_tier(text: str, cfg: RouterConfig) -> tuple[str, str, bool]:
     down to a lower tier while the floor still has to stop the dollar ceiling cutting
     further.
     """
-    hard = _hard_signals(text, cfg)
+    hard = _hard_signals(text, cfg, fp)
     if hard:
         return "opus", "auto-escalate: " + "; ".join(hard[:3]), True
-    mod = _moderate_signals(text, cfg)
+    mod = _moderate_signals(text, cfg, fp)
     if len(mod) >= cfg.min_moderate_signals:
         return "sonnet", "moderate task signals: " + "; ".join(mod[:3]), False
 
@@ -619,7 +711,7 @@ def _map_family(model_map: dict) -> Optional[str]:
 
 
 def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
-           models: Optional[dict] = None) -> Decision:
+           models: Optional[dict] = None, vendor: Optional[str] = None) -> Decision:
     """Choose the tier for this request and resolve it to a concrete model id.
 
     triage_tier: optional override from a live cheap-model triage pass (app.py may
@@ -629,8 +721,17 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
     NOTE that this map also decides WHICH VENDOR this call may be answered by: a request
     naming a model from a different vendor than the map serves is passed through
     untouched rather than substituted. See the vendor guard below.
+    vendor: whose FINGERPRINT classifies the text ("anthropic" -- the default, so every
+    existing caller is unchanged -- or "openai"). It selects vocabulary and the ladder the
+    Decision's `rung` is named from; it does NOT choose the model map and does not relax
+    the vendor guard, which is decided by `models` and the requested model alone.
+    The returned Decision carries the (vendor, model, effort) triple: `effort` is the
+    task-class reasoning effort, capped at the caller's own and emitted, never applied.
     """
     model_map = models or cfg.models
+    vendor = vendor or "anthropic"
+    fp = _fingerprint_for(vendor)
+    req_effort = requested_effort(body)
 
     # An unknown min_tier is CLAMPED, not fatal. `_rank()` raises ValueError on a tier
     # name it does not know, and `cfg.min_tier` comes straight from the ROUTER_MIN_TIER
@@ -681,7 +782,9 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
         return Decision(
             tier=None, model=(body.get("model") or ""),
             reason=f"requested model is a '{req_family}' model and this route map serves "
-                   f"'{served_family}' -- cross-vendor substitution refused, passthrough")
+                   f"'{served_family}' -- cross-vendor substitution refused, passthrough",
+            vendor=vendor, rung=None,
+            effort=choose_effort(_content_tier(routable_text(body), cfg, fp)[0], req_effort))
 
     text = routable_text(body)
     if triage_tier in TIERS:
@@ -690,7 +793,10 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
         # it is strictly better evidence than a regex, so it arms the same floor.
         hard = triage_tier == "opus"
     else:
-        tier, reason, hard = _content_tier(text, cfg)
+        tier, reason, hard = _content_tier(text, cfg, fp)
+    # The task's own class, BEFORE any ceiling lowers `tier`: effort follows the work, and
+    # `choose_effort` applies the caller's effort ceiling separately.
+    effort = choose_effort(tier, req_effort)
 
     # --- The QUALITY floor ----------------------------------------------------
     # The tier below which this request must not be served, no matter what the money
@@ -768,6 +874,483 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
                 return Decision(tier=None, model=(body.get("model") or ""),
                                 reason=f"{reason}; no configured model is both cheaper "
                                        f"than requested and at/above the '{floor}' "
-                                       f"quality floor -- passthrough")
+                                       f"quality floor -- passthrough",
+                                vendor=vendor, rung=None, effort=effort)
 
-    return Decision(tier=tier, model=model_map[tier], reason=reason)
+    return Decision(tier=tier, model=model_map[tier], reason=reason,
+                    vendor=vendor, rung=rung_for(vendor, tier), effort=effort)
+
+
+# =============================================================================
+# META (Llama / Muse) ROUTE -- ADDITIVE. `decide()` above is not modified.
+#
+# WHY A SEPARATE ENTRY POINT AND NOT A BRANCH INSIDE `decide()`. `decide()` is the one
+# function `cli/scripts/check-policy-parity.js` compares against the CLI's port, and its
+# vendor handling is a GUARD (refuse a cross-vendor substitution), not a dispatch table:
+# there is no claude/codex/grok/gemini branch to extend. Routing Meta traffic inside it
+# would also need `detect_family` to recognise `meta/muse-*` (its meta pattern only knows
+# "llama") and Meta prices in `model_prices.json` -- which `pricing.py` asserts must stay
+# unpriceable -- and both are lock-step changes with the JS side. So Meta gets its own
+# function that REUSES the shared classifier (`_content_tier`, `routable_text`) and
+# applies the same two invariants, with the Meta price sheet in `fingerprints_meta.py`:
+#
+#   * allow_upgrade_above_requested=False is a CEILING. Tier cap first, then a dollar
+#     cap. Price rank and tier rank disagree for Meta (on the 1M/1M basket Ember is
+#     $0.42, Scout $0.40, Maverick $1.25), so an Ember caller with light tool-using
+#     content would PAY MORE on Maverick; that case passes through. The tier cap alone
+#     would have routed it.
+#   * the quality floor: a hard classification is never walked down to a cheap model.
+#
+# NO EFFORT DIAL. Llama has none and Wonder is fixed at "max", so no effort is invented
+# (`MetaRoute.effort`). The provider is chosen per request from an injected health table
+# and lives on `MetaRoute.provider`, NOT on the caller-facing `Decision`: the spec says
+# the provider is invisible to the caller (section 4) and also that it is returned
+# (section 6); the reading kept here is "returned internally, never forwarded to the
+# caller".
+#
+# `meta_fallback_route` IS THE ONLY CROSS-VENDOR PATH, and it is opt-in. The vendor guard
+# above calls silent cross-vendor substitution the worst failure mode, and this does not
+# overturn it: the flag defaults False, a substitution is never silent (it returns a
+# `substitution` record and logs it), and nothing in `app.py` calls it -- the gateway has
+# no Meta upstream or quota signal yet.
+# =============================================================================
+import json as _json  # noqa: E402
+import logging as _logging  # noqa: E402
+import time as _time  # noqa: E402
+
+from fingerprints_meta import (  # noqa: E402
+    MODEL_FINGERPRINTS, ProviderChoice, effort_for as _meta_effort_for,
+    resolve_meta_model, route_target as _meta_route_target, select_provider,
+    unit_cost as _meta_unit_cost,
+)
+
+_META_LOG = _logging.getLogger("cheaper.meta_fallback")
+
+
+@dataclass
+class MetaRoute:
+    """A Meta routing result. `decision` is the caller-facing part and carries no
+    provider; `provider` is internal and is what the forwarder would dial."""
+    decision: Decision
+    provider: Optional[ProviderChoice] = None
+    effort: Optional[str] = None
+    substitution: Optional[dict] = None
+
+    @property
+    def tier(self) -> Optional[str]:
+        return self.decision.tier
+
+    @property
+    def model(self) -> str:
+        return self.decision.model
+
+    @property
+    def reason(self) -> str:
+        return self.decision.reason
+
+
+def _body_has_tools(body: dict) -> bool:
+    return bool(body.get("tools") or body.get("functions"))
+
+
+def _meta_passthrough(body: dict, reason: str) -> MetaRoute:
+    return MetaRoute(Decision(tier=None, model=(body.get("model") or ""), reason=reason))
+
+
+def _meta_core(body: dict, cfg: RouterConfig, triage_tier: Optional[str],
+               req_tier: Optional[str], req_cost: Optional[float],
+               provider_health, now, usable=None) -> MetaRoute:
+    """Tier -> Meta model under a requested-model ceiling (tier and dollars).
+
+    `req_tier` / `req_cost` are the CALLER'S model's tier and unit cost, however the
+    caller got them (a Meta fingerprint for `decide_meta`, the shared catalog for a
+    fallback from another vendor). None means "no ceiling known".
+    """
+    min_tier = cfg.min_tier if cfg.min_tier in TIERS else TIERS[0]
+    text = routable_text(body)
+    if triage_tier in TIERS:
+        tier, reason = triage_tier, "cheap-model triage verdict"
+        hard = triage_tier == "opus"
+    else:
+        tier, reason, hard = _content_tier(text, cfg)
+    floor = tier if hard else min_tier
+    tools = _body_has_tools(body)
+
+    if req_tier is not None and not cfg.allow_upgrade_above_requested:
+        if _rank(tier) > _rank(req_tier):
+            reason = f"{reason}; capped to requested '{req_tier}' (upgrades disabled)"
+            tier = req_tier
+    if _rank(tier) < _rank(min_tier):
+        tier = min_tier
+        reason = f"{reason}; raised to min_tier '{min_tier}'"
+    if _rank(floor) < _rank(min_tier):
+        floor = min_tier
+
+    model = _meta_route_target(tier, tools)
+    if req_cost is not None and not cfg.allow_upgrade_above_requested:
+        cand_cost = _meta_unit_cost(model)
+        if cand_cost is not None and cand_cost > req_cost:
+            for t in TIERS[_rank(floor):_rank(tier)][::-1]:
+                m = _meta_route_target(t, tools)
+                c = _meta_unit_cost(m)
+                if c is not None and c <= req_cost:
+                    reason = f"{reason}; dollar ceiling: {m} costs <= requested"
+                    tier, model = t, m
+                    break
+            else:
+                return _meta_passthrough(
+                    body, f"{reason}; no Meta route is both cheaper than requested "
+                          f"and at/above the '{floor}' quality floor -- passthrough")
+
+    provider = select_provider(model, provider_health, now, usable=usable)
+    if provider is None:
+        return _meta_passthrough(
+            body, f"{reason}; no usable provider is known for {model} -- passthrough")
+    return MetaRoute(Decision(tier=tier, model=model, reason=reason),
+                     provider=provider, effort=_meta_effort_for(model))
+
+
+def decide_meta(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
+                provider_health=None, now: Optional[float] = None,
+                usable=None) -> MetaRoute:
+    """Choose a Meta model (and provider) for a request that names a Meta model.
+
+    A request naming another vendor's model is refused, like `decide()`'s vendor guard;
+    `meta_fallback_route` is the explicit, opt-in way across. A model this table cannot
+    place is passed through while upgrades are disabled, because with no tier and no
+    price there is no ceiling to hold -- `decide()` once upgraded `claude-tiny-9` for
+    exactly that reason.
+    """
+    raw = body.get("model")
+    key = resolve_meta_model(raw)
+    if key is None:
+        fam = detect_family(raw) if _PRICING else None
+        if fam and fam != "meta":
+            return _meta_passthrough(
+                body, f"requested model is a '{fam}' model and this is the Meta route "
+                      f"-- cross-vendor substitution refused, passthrough")
+        if not cfg.allow_upgrade_above_requested:
+            return _meta_passthrough(
+                body, "requested model is not a recognised Meta model, so no ceiling "
+                      "can be applied and upgrades are disabled -- passthrough")
+        return _meta_core(body, cfg, triage_tier, None, None, provider_health, now,
+                          usable)
+    fp = MODEL_FINGERPRINTS[key]
+    return _meta_core(body, cfg, triage_tier, fp.router_tier, _meta_unit_cost(key),
+                      provider_health, now, usable)
+
+
+def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool = False,
+                        quota_exhausted: bool = False,
+                        triage_tier: Optional[str] = None, provider_health=None,
+                        now: Optional[float] = None, log=None,
+                        usable=None) -> MetaRoute:
+    """Substitute the Meta equivalent for ANOTHER vendor's model on quota exhaustion.
+
+    Opt-in twice over: `meta_fallback` must be True (default False) AND the caller must
+    report `quota_exhausted`. Anything else returns a passthrough `MetaRoute` whose
+    reason says why, so a decline is as visible as a substitution. A substitution is
+    never silent: it sets `.substitution` and is logged for cost reconciliation (through
+    `log(record)` if given, else the `cheaper.meta_fallback` logger).
+
+    The caller's own tier and dollar price are the ceiling, so the overflow can only be
+    equal-or-cheaper, and a hard request is still not walked below its quality floor.
+    The spec's "do not route hard tasks to Meta on first attempt" is the
+    `quota_exhausted` gate: the frontier tiers have to be gone first.
+    """
+    raw = body.get("model")
+    if not meta_fallback:
+        return _meta_passthrough(body, "meta_fallback is off -- passthrough")
+    if not quota_exhausted:
+        return _meta_passthrough(
+            body, "meta_fallback is on but quota is not exhausted -- passthrough")
+    fam = detect_family(raw) if _PRICING else None
+    if resolve_meta_model(raw) is not None or fam == "meta":
+        return _meta_passthrough(
+            body, "requested model is already a Meta model -- nothing to substitute")
+    req_tier = requested_tier(body, cfg)
+    if req_tier is None and not cfg.allow_upgrade_above_requested:
+        return _meta_passthrough(
+            body, "meta_fallback declined: the requested model has no known tier, so no "
+                  "equivalent Meta tier or ceiling can be chosen -- passthrough")
+    route = _meta_core(body, cfg, triage_tier, req_tier, _unit_cost(raw),
+                       provider_health, now, usable)
+    if route.tier is None:
+        route.decision.reason = f"meta_fallback declined: {route.decision.reason}"
+        return route
+    record = {
+        "event": "meta_fallback",
+        "at": _time.time() if now is None else now,
+        "from_model": raw, "from_family": fam or "unknown",
+        "to_model": route.model, "to_provider": route.provider.provider,
+        "tier": route.tier,
+        "from_unit_cost": _unit_cost(raw), "to_unit_cost": _meta_unit_cost(route.model),
+        "reason": route.reason,
+    }
+    route.substitution = record
+    route.decision.reason = (f"{route.reason}; meta_fallback: quota exhausted on "
+                             f"{fam or 'requested vendor'}, substituted {route.model}")
+    if log is not None:
+        log(record)
+    else:
+        _META_LOG.warning("meta_fallback %s", _json.dumps(record, sort_keys=True))
+    return route
+
+
+# --- VENDOR DISPATCH -----------------------------------------------------------------
+# A THIN, ADDITIVE SEAM FOR GEMINI. `decide()` above is untouched on purpose: it is the
+# Claude cascade, `test_router_rubric_parity.py` asserts on its source text, and its vendor
+# guard (which passes a Gemini-named request through when the route map serves another
+# vendor) is the behaviour every caller of `decide()` relies on. This is NOT a table over
+# every vendor: Meta has its own entry (`decide_meta`, above) and xai is routed by
+# `decide()` itself with `fingerprints_grok` advising effort. Only Google is dispatched here.
+#
+# NOT YET REACHABLE FROM THE WIRE: app.py has no Google-facing route and calls `decide()`
+# directly, so nothing forwards to Google today. This function is the entry a future
+# route calls. It is exercised by test_router_gemini_parity.py, not by traffic.
+def decide_for_vendor(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
+                      models: Optional[dict] = None, gemini_ctx=None) -> Decision:
+    """Dispatch on the REQUESTED model's vendor; fall through to `decide()` otherwise.
+
+    The family test is `pricing.detect_family`, the same one the vendor guard uses, so
+    the dispatcher and the guard cannot disagree about who a model belongs to. The import
+    of the Gemini module is lazy: it imports this module, so a top-level import here
+    would be a cycle."""
+    fam = detect_family(body.get("model")) if _PRICING else None
+    if fam == "google":
+        from fingerprints_gemini import decide_gemini  # noqa: WPS433 - deliberate (cycle)
+        return decide_gemini(body, cfg, gemini_ctx)
+    return decide(body, cfg, triage_tier=triage_tier, models=models)
+
+
+# =============================================================================
+# QWEN ROUTE -- ADDITIVE. `decide()` above is not modified.
+#
+# Same shape as the Meta route: its own entry point that REUSES the shared classifier
+# (`_content_tier`, `routable_text`) and applies the same two invariants, with the Qwen
+# price book in `fingerprints_qwen.py`. Qwen is not in `model_prices.json` on purpose
+# (open weights have no single list price; see that module), so `decide()`'s own dollar
+# ceiling cannot price it.
+#
+#   * allow_upgrade_above_requested=False is a CEILING. Tier cap first, then a dollar cap
+#     computed from the price book WITH any live quotes, because a live quote can make the
+#     router's target dearer than the caller's own model (a caller on qwen3.8-max-0902 whose
+#     provider quotes it below qwen4-max); that case walks down or passes through.
+#   * the quality floor: a hard classification is never walked down to a cheap model.
+#
+# WHAT IS DIFFERENT FROM META, AND WHY.
+#   - An open-weight model is KEPT, never swapped for a closed one (different hosting, data
+#     agreement and price basis), and a closed one is never moved onto open weights: the
+#     only open-weight decision is WHICH PROVIDER serves it.
+#   - The Coding Plan is a routing CONSTRAINT with its own quota, an excluded-model list and
+#     a harness allow-list. A request it cannot serve is `refused`, which is NOT a
+#     passthrough: a passthrough means "forward the caller's own model", a refusal means
+#     "do not send this request". A dispatcher must not forward a refused route.
+#   - Effort has named presets (see `effort_for`); it is EMITTED and never applied.
+#
+# THE v2 REGISTRY TOO. `dev` now has both conventions: `fingerprints_claude/codex` behind a
+# `Fingerprint` registry and `decide(vendor=...)`, and standalone routes (Meta, Gemini). Qwen
+# is in both: registered in the vendor tables below (so `decide(vendor="qwen")` and
+# `rung_for("qwen", ...)` work and `_fingerprint_for("qwen")` is not the Claude fallback),
+# and `decide_qwen` carries the (vendor, model, effort) triple on its Decision. It does not
+# edit `decide()` or any of its callers, so the decide-path owner's rule (alignment board,
+# hard rule 1) is untouched.
+#
+# `decide_qwen` IS NOT CALLED FROM app.py. The gateway has no Qwen upstream, and where the
+# live quotes, the Coding Plan counters and the retry number come from is a separate
+# change. Until then this is a tested decision function and nothing in a request path moves.
+# =============================================================================
+import logging as _logging  # noqa: E402
+
+import fingerprints_qwen as _fq  # noqa: E402
+
+_QWEN_LOG = _logging.getLogger("cheaper.router.qwen")
+
+# Register Qwen in the v2 vendor tables WITHOUT editing their literals (Codex's lines are
+# untouched, and another vendor adding its own line below cannot conflict with this one).
+# After this, `_fingerprint_for("qwen")` is Qwen's own fingerprint rather than the silent
+# Claude fallback, `rung_for("qwen", tier)` / `canonical_tier("qwen", rung)` answer, and
+# `decide(body, cfg, vendor="qwen", models=...)` classifies with it. `decide_qwen` below is
+# the richer entry: the same classifier plus the price book, the Coding Plan and the effort
+# presets, returning the Decision's (vendor, model, effort) triple filled in.
+_FINGERPRINTS["qwen"] = _build_fingerprint(_fq)
+VENDOR_TIERS["qwen"] = _fq.RUNGS
+_RUNG_TO_TIER["qwen"] = _fq.RUNG_TO_TIER
+_TIER_TO_RUNG["qwen"] = _fq.TIER_TO_RUNG
+
+
+@dataclass
+class QwenRoute:
+    """A Qwen routing result. `decision` is the caller-facing part and carries no provider;
+    `provider` is internal and is what the forwarder would dial (on the Coding Plan it is
+    the literal "coding-plan")."""
+    decision: Decision
+    provider: Optional[str] = None
+    route: str = "api"                 # "api" | "coding-plan"
+    refused: bool = False              # True = do NOT forward; see the block comment
+    price_basis: str = ""              # "live" | "bundled-spec" | "flat-rate subscription" | "unpriced"
+    providers_compared: tuple = ()     # ((provider, basket $), ...) cheapest first
+    notes: tuple = ()                  # every override / cap / ignored input, as logged
+    harness_note: Optional[str] = None
+
+    @property
+    def tier(self) -> Optional[str]:
+        return self.decision.tier
+
+    @property
+    def model(self) -> str:
+        return self.decision.model
+
+    @property
+    def reason(self) -> str:
+        return self.decision.reason
+
+    @property
+    def effort(self) -> Optional[str]:
+        """The emitted effort preset; it lives on the Decision, the v2 triple's third part."""
+        return self.decision.effort
+
+
+def decide_qwen(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None, *,
+                quotes: Optional[dict] = None, plan=None, harness: Optional[str] = None,
+                task_kind: Optional[str] = None, attempt: int = 0,
+                basket: Optional[tuple] = None) -> QwenRoute:
+    """Choose the Qwen model, provider and effort for a request that names a Qwen model.
+
+    Pure: every moving input is an argument.
+      quotes     {(provider, model): (in $/M, out $/M)}, laid over the bundled spec table.
+                 Pass fresh ones on every call -- the bundled rows are a dated fallback.
+      plan       a `fingerprints_qwen.CodingPlan` when the request would go through the
+                 subscription; None for the metered API.
+      harness    the client harness, used for advice only (the plan reads `plan.harness`).
+      task_kind  "classification" | "bulk" | "implementation" | None. Explicit and never
+                 inferred -- see `fingerprints_qwen.TASK_KINDS`.
+      attempt    0 for a first try, n for the n-th retry: effort steps DOWN, never up.
+      basket     (in tokens, out tokens) used to compare providers; the router's fixed
+                 1M/1M basket by default.
+
+    A request naming another vendor's model is refused like `decide()`'s vendor guard, and
+    a Qwen id this table cannot place is passed through, because with no tier and no price
+    there is no ceiling to hold -- `decide()` once upgraded `claude-tiny-9` for exactly that
+    reason.
+    """
+    Q = _fq
+    raw = str(body.get("model") or "")
+    req_id = Q.canonical_id(raw)
+    kind = task_kind if task_kind in Q.TASK_KINDS else None
+    try:
+        attempt = max(int(attempt or 0), 0)
+    except (TypeError, ValueError):
+        attempt = 0
+    route_kind = "coding-plan" if plan is not None else "api"
+
+    def passthrough(why: str) -> QwenRoute:
+        return QwenRoute(Decision(tier=None, model=raw, reason=why, vendor="qwen",
+                                  rung=None, effort=None), route=route_kind)
+
+    # --- the vendor guard, for Qwen's own entry point ---------------------------------
+    if raw and req_id is None:
+        fam = detect_family(raw) if _PRICING else None
+        if fam and fam != "qwen":
+            return passthrough(f"requested model is a '{fam}' model and this is the Qwen "
+                               f"route -- cross-vendor substitution refused, passthrough")
+        if Q.is_qwen_id(raw):
+            return passthrough(f"'{raw}' is a Qwen model id not in the routing table: no "
+                               f"ceiling can be established, passthrough")
+        return passthrough(f"'{raw}' is not a Qwen model id -- passthrough")
+
+    min_tier = cfg.min_tier if cfg.min_tier in TIERS else TIERS[0]
+    text = routable_text(body)
+    if triage_tier in TIERS:
+        tier, reason = triage_tier, "cheap-model triage verdict"
+        hard = triage_tier == "opus"
+    else:
+        tier, reason, hard = _content_tier(text, cfg, _fingerprint_for("qwen"))
+    floor = tier if hard else min_tier
+
+    # --- the requested-model ceiling: tier ---------------------------------------------
+    req = Q.MODELS[req_id] if req_id else None
+    if req is not None and not cfg.allow_upgrade_above_requested:
+        if _rank(tier) > _rank(req.tier):
+            reason = f"{reason}; capped to requested '{req.tier}' (upgrades disabled)"
+            tier = req.tier
+    if _rank(tier) < _rank(min_tier):
+        tier = min_tier
+        reason = f"{reason}; raised to min_tier '{min_tier}'"
+    if _rank(floor) < _rank(min_tier):
+        floor = min_tier
+
+    # --- which model -------------------------------------------------------------------
+    if req is not None and req.open_weight:
+        model = req.id
+        reason = f"{reason}; open-weight {model} kept as requested (provider chosen by price)"
+    else:
+        model = Q.TIER_TARGET[tier]
+        if req is not None and req.never_select:
+            reason = f"{reason}; {req.id} is never selected for new tasks ({req.evidence})"
+        if hard and tier == "opus":
+            reason = (f"{reason}; served on {model}, the top of the Qwen ladder -- not an "
+                      f"Opus substitute for jointly constrained multi-file refactors (spec)")
+
+    # --- the requested-model ceiling: dollars, from the price book with live quotes ------
+    book, ignored = Q.price_book(quotes)
+    basket = basket or Q.DEFAULT_BASKET
+    if req is not None and model != req.id and not cfg.allow_upgrade_above_requested:
+        req_cost = Q.unit_cost(req.id, book, basket)
+        cand_cost = Q.unit_cost(model, book, basket)
+        if req_cost is not None and cand_cost is not None and cand_cost > req_cost + 1e-12:
+            for t in TIERS[_rank(floor):_rank(tier)][::-1]:
+                m = Q.TIER_TARGET[t]
+                c = Q.unit_cost(m, book, basket)
+                if c is not None and c <= req_cost + 1e-12:
+                    reason = f"{reason}; dollar ceiling: {m} costs <= requested"
+                    tier, model = t, m
+                    break
+            else:
+                return passthrough(f"{reason}; no Qwen route is both cheaper than requested "
+                                   f"and at/above the '{floor}' quality floor -- passthrough")
+
+    # --- route: the Coding Plan, or the metered API --------------------------------------
+    notes: list = []
+    compared: tuple = ()
+    if plan is not None:
+        refusals = Q.plan_refusals(plan, model)
+        if refusals:
+            for r in refusals:
+                _QWEN_LOG.info("qwen coding-plan refusal: %s", r)
+            return QwenRoute(
+                Decision(tier=None, model=raw or model,
+                         reason=f"{reason}; refused: " + "; ".join(refusals),
+                         vendor="qwen", rung=None, effort=None),
+                route="coding-plan", refused=True, notes=tuple(refusals))
+        route, provider, basis = "coding-plan", "coding-plan", "flat-rate subscription"
+    else:
+        best, compared = Q.cheapest_quote(model, book, basket)
+        route, provider = "api", (best.provider if best else None)
+        basis = best.source if best else "unpriced"
+        if ignored:
+            notes.append("ignored malformed quote(s): " + ", ".join(ignored))
+        if len(compared) > 1:
+            shown = ", ".join(f"{p} ${c:.2f}" for p, c in compared)
+            reason = f"{reason}; provider {provider} is cheapest of {len(compared)} ({shown})"
+
+    # --- effort --------------------------------------------------------------------------
+    effort, effort_notes = Q.effort_for(model, Q.requested_effort(body), attempt, kind)
+    notes.extend(effort_notes)
+
+    h = (harness or (plan.harness if plan is not None else None) or "").strip().lower()
+    harness_note = (Q.QWEN_CODE_NOTE
+                    if h == Q.QWEN_CODE_HARNESS and Q.MODELS[model].open_weight else None)
+    if harness_note:
+        notes.append(harness_note)
+
+    for n in notes:
+        _QWEN_LOG.info("qwen routing: %s", n)
+    if notes:
+        reason = f"{reason}; " + "; ".join(notes)
+
+    return QwenRoute(Decision(tier=tier, model=model, reason=reason, vendor="qwen",
+                              rung=rung_for("qwen", tier), effort=effort),
+                     provider=provider, route=route, price_basis=basis,
+                     providers_compared=compared, notes=tuple(notes),
+                     harness_note=harness_note)

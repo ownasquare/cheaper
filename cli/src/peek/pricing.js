@@ -55,8 +55,14 @@ const BUCKET = { haiku: 'cheap', sonnet: 'mid', opus: 'top' };
 // incapable of showing any saving — a silent DEFLATION in the surface that feeds the
 // marketing pages. Both now name genuinely distinct, genuinely cheaper models.
 const BUNDLED_ROUTE_TARGET = {
-  anthropic: { cheap: 'claude-haiku-4-5', mid: 'claude-sonnet-5', top: 'claude-opus-5' },
-  openai:    { cheap: 'gpt-5-mini',       mid: 'gpt-5.4',         top: 'gpt-5.6-sol' },
+  // 2026-12-15: the 5.5 generation is Anthropic's current line and the cheapest model
+  // of each tier, so a caller naming any older Claude can never be priced BELOW its
+  // own tier's target (the dollar-ceiling collapse router.py documents).
+  anthropic: { cheap: 'claude-haiku-5-5', mid: 'claude-sonnet-5-5', top: 'claude-opus-5-5' },
+  // gpt-5-mini shut down 2026-12-11 (OpenAI deprecations page). gpt-5.6-luna is the
+  // newest routing-approved haiku-tier model; OpenAI's own replacement, gpt-6.1-terra,
+  // is sonnet-tier and still quarantined.
+  openai:    { cheap: 'gpt-5.6-luna',       mid: 'gpt-5.4',         top: 'gpt-5.6-sol' },
   google:    { cheap: 'gemini-2.5-flash-lite', mid: 'gemini-3.6-flash', top: 'gemini-3.1-pro' },
   // was cheap:'grok-4.3' === mid — grok-build-0.1 ($3/M blended) is the real cheap SKU.
   xai:       { cheap: 'grok-build-0.1',   mid: 'grok-4.3',        top: 'grok-4.5' },
@@ -80,9 +86,20 @@ const BUNDLED_ROUTE_TARGET = {
   // says price and capability invert. The price assertion is gone; the slots now name
   // the tier they are sold as, and the tier gate in sync-prices.js enforces it.
   //
-  // mistral-large-3 is both the correct opus-tier target AND cheaper than the model it
-  // replaces ($0.5/$1.5 vs $1.5/$7.5), so this raises capability and lowers cost.
-  mistral:   { cheap: 'ministral-3-8b',   mid: 'mistral-medium-3.5', top: 'mistral-large-3' },
+  // RE-POINTED 2026-12-20 (owner decision) off ids Mistral now lists as deprecated:
+  // mistral-medium-3.5 (since 2026-10-31, "Use Mistral Large 4") and mistral-large-3
+  // (since 2026-10-31, retires 2027-04-30). The slots still name the tier each model is
+  // sold as, so the tier gate in sync-prices.js holds: nano haiku, flash sonnet, large-4 opus.
+  //
+  // WHAT IT COSTS, on the ranking basket (1M in + 1M out), because two slots got dearer:
+  //   cheap  ministral-3-8b  $0.30  -> mistral-5-nano   $0.405   (+35%)
+  //   mid    medium-3.5      $9.00  -> mistral-5-flash  $0.81    (-91%)
+  //   top    mistral-large-3 $2.00  -> mistral-large-4  $2.80    (+40%)
+  // so the order is still cheap < mid < top and the savings gate in peek.test.js holds, but
+  // the cheap and top slots reduce the saving a downgrade books and the mid slot raises it.
+  // The two preview models are routing targets while still in Public Preview, which is the
+  // owner's call; Large 4 (GA) is the opus slot so a hard request is never floored on a preview.
+  mistral:   { cheap: 'mistral-5-nano',   mid: 'mistral-5-flash', top: 'mistral-large-4' },
 };
 
 function tierTargetsFromBuckets(table) {
@@ -199,11 +216,18 @@ function detectFamily(modelId) {
   if (/(claude|haiku|sonnet|opus|fable|mythos|anthropic)/.test(m)) return 'anthropic';
   if (/(gpt|davinci|babbage|chatgpt|\bo1\b|-o1|\bo3\b|-o3|\bo4\b|-o4|openai)/.test(m)) return 'openai';
   if (/(gemini|palm|bison|gemma)/.test(m)) return 'google';
-  if (/grok/.test(m)) return 'xai';
+  // `composer-N` is Grok Build's own model (ex-Cursor Composer): without this it was
+  // family-less, so an xai route map holding it made _map_family() return null and switched
+  // the cross-vendor guard OFF for every request on that route. Lock-step with pricing.py.
+  if (/grok|\bcomposer-\d/.test(m)) return 'xai';
   if (/deepseek/.test(m)) return 'deepseek';
   if (/qwen|qwq/.test(m)) return 'qwen';
+  // Moonshot AI's Kimi. `\bkimi` so a word that merely contains the letters is not claimed.
+  // Lock-step with _FAMILY_PATTERNS in pricing.py.
+  if (/\bkimi|moonshot/.test(m)) return 'moonshot';
   if (/(llama|meta-llama)/.test(m)) return 'meta';
   if (/(mistral|mixtral|codestral|ministral|magistral|devstral)/.test(m)) return 'mistral';
+  if (/\bmai-/.test(m)) return 'microsoft'; // Microsoft MAI (mai-code-2, mai-code-2-flash)
   return null; // unrecognized -> unpriceable
 }
 
