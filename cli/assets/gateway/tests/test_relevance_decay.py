@@ -451,9 +451,12 @@ def test_a_bound_makes_the_plan_a_no_op_never_a_partial_edit(cfg, why):
     p = plan(conv(30), cfg=cfg)
     assert p.aborted == why and p.items == () and p.delta_tokens == 0 and not p.levels
     memo = rd.DecayMemo()
-    decide(conv(25), memo, 0.0, cfg=rd.DecayConfig(**cfg))
-    d = decide(conv(30), memo, 5000.0, cfg=rd.DecayConfig(**cfg))
-    assert d.reason == "abort:" + why and d.levels == {} and memo.get("s").commit_step == 0
+    decide(conv(25), memo, 0.0)
+    assert decide(conv(30), memo, 5000.0).levels and memo.get("s").commit_step == 30   # a checkpoint is in force
+    d = decide(conv(31), memo, 5010.0, cfg=rd.DecayConfig(**cfg))                       # then a bound is hit
+    assert d.reason == "abort:" + why and d.levels == {} and d.equiv == 0.0
+    assert memo.get("s").commit_step == 0                    # this request went out undecayed: do not flip it back
+    assert decide(conv(32), memo, 5020.0).reason == "warm_hold"
 
 
 ODD = {"role": "assistant", "content": [None, {"type": "tool_result"}, {"type": "text", "text": 5},
