@@ -15,7 +15,23 @@ import layer_kit as lk
 # name: tuple of collapsible sources. The container is always `x`; line 0 binds it, the rest are the sequence.
 CASES = {
     "insert_collapse": ("x = [1]\nx.insert(0, 0)\nx.insert(2, 5)\nx.insert(1, 9)\n",),
-    # @@NEXT-CASE@@
+    "append_collapse": ("x = []\nx.append(1)\nx.append(2)\nx.append(3)\n",
+                        "x = [[1], 'a']\nx.append((2, 'b'))\nx.append(None)\nx.append(-4)\n"),
+    "set_add_collapse": ("x = set()\nx.add(1)\nx.add(2)\nx.add(3)\n",
+                         "x = {'z'}\nx.add('b')\nx.add('a')\nx.add((1, 2))\n"),
+    "discard_collapse": ("x = {1, 2, 3, 4}\nx.discard(1)\nx.discard(2)\nx.discard(9)\n",),
+    "clear_collapse": ("x = [9]\nx.append(1)\nx.clear()\nx.append(2)\nx.clear()\nx.clear()\nx.append(7)\n",
+                       "x = [1, 2]\nx.clear()\nx.clear()\nx.clear()\n",
+                       "x = list(range(3))\nx.insert(0, 5)\nx.clear()\nx.extend([1, 2])\nx.clear()\nx.clear()\n"),
+    "set_clear_collapse": ("x = {5}\nx.add(1)\nx.clear()\nx.add(2)\nx.clear()\nx.clear()\nx.add(7)\n",
+                           "x = {1, 2}\nx.clear()\nx.clear()\nx.clear()\n"),
+    "dict_update_collapse": ("x = {}\nx.update({'a': 1})\nx.update(b=2)\nx.update({'a': 3})\n",),
+    "dict_clear_collapse": ("x = {'k': 0}\nx.update(a=1)\nx.clear()\nx.update(b=2)\nx.clear()\nx.clear()\nx.update(c=3)\n",
+                            "x = {'a': 1}\nx.clear()\nx.clear()\nx.clear()\n"),
+    "reverse_collapse": ("x = [1, 2, 3]\nx.reverse()\nx.reverse()\nx.reverse()\n",
+                         "x = list(range(3))\nx.reverse()\nx.reverse()\nx.reverse()\nx.reverse()\n",
+                         "x = list(range(3))\nx.reverse()\nx.reverse()\nx.reverse()\n"),
+    "pop_collapse": ("x = {'a': 1, 'b': 2, 'c': 3}\nx.pop('a')\nx.pop('b')\nx.pop('z', None)\n",),
 }
 NAMES = tuple(CASES)
 
@@ -91,3 +107,58 @@ def test_shadow_changes_nothing_and_on_rewrites_a_python_fence(name, i):
     plain = {**body, "messages": [{"role": "user", "content": src}]}      # no python fence: never guessed at
     same, _ = mod(name).pre_forward(plain, sink=sink, env={"CHEAPER_LAYER_" + name.upper(): "on"})
     assert same is plain
+
+
+def test_a_nested_block_keeps_its_indentation():
+    src = "def f():\n    x = []\n    x.append(1)\n    x.append(2)\n    x.append(3)\n    return x\n"
+    r = mod("append_collapse").transform_source(src)
+    assert r.text == "def f():\n    x = [1, 2, 3]\n    return x\n"
+
+
+def test_a_parameter_receiver_is_not_provably_a_list():
+    src = "def f(x):\n    x.reverse()\n    x.reverse()\n    x.reverse()\n    return x\n"
+    r = mod("reverse_collapse").transform_source(src)
+    assert r.changed is False and r.text == src and r.skipped.get("not_provable") == 1
+
+
+def test_a_name_rebound_elsewhere_is_not_provable():
+    src = "x = [1]\nx.clear()\nx.clear()\nx.clear()\nfor x in range(2):\n    pass\n"
+    src = src.replace("x = [1]\nx.clear()\nx.clear()\nx.clear()\n", "x = [1]\nx.append(0)\nx.clear()\nx.clear()\nx.clear()\n")
+    r = mod("clear_collapse").transform_source(src)
+    assert r.changed is False and r.text == src and r.skipped.get("not_provable") == 1
+
+
+def test_a_call_that_would_raise_is_left_alone():
+    src = "x = {'a': 1}\nx.pop('a')\nx.pop('b')\nx.pop('c')\n"
+    r = mod("pop_collapse").transform_source(src)
+    assert r.changed is False and r.text == src and r.skipped.get("would_raise") == 1
+
+
+def test_an_unhashable_set_element_is_left_alone():
+    src = "x = set()\nx.add([1])\nx.add(2)\nx.add(3)\n"
+    r = mod("set_add_collapse").transform_source(src)
+    assert r.changed is False and r.text == src
+
+
+def test_a_set_literal_is_rendered_in_a_stable_order():
+    src = "x = set()\nx.add('b')\nx.add('c')\nx.add('a')\n"
+    r = mod("set_add_collapse").transform_source(src)
+    assert r.text == "x = {'a', 'b', 'c'}\n"
+
+
+def test_an_even_reverse_run_that_is_the_whole_body_is_left_alone():
+    src = "x = [1, 2]\nif x:\n    x.reverse()\n    x.reverse()\n    x.reverse()\n    x.reverse()\n"
+    r = mod("reverse_collapse").transform_source(src)
+    assert r.changed is False and r.text == src
+
+
+def test_a_rebound_container_constructor_is_not_trusted():
+    src = "set = frozenset\nx = set()\nx.add(1)\nx.add(2)\nx.add(3)\n"
+    r = mod("set_add_collapse").transform_source(src)
+    assert r.changed is False and r.text == src
+
+
+def test_dead_operations_before_the_last_clear_are_dropped_and_the_tail_is_kept():
+    src = "x = [4]\nx.append(1)\nx.clear()\nx.append(2)\nx.clear()\nx.clear()\nx.append(7)\nx.append(8)\n"
+    r = mod("clear_collapse").transform_source(src)
+    assert r.text == "x = [4]\nx.clear()\nx.append(7)\nx.append(8)\n"
