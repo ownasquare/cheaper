@@ -157,6 +157,16 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="tool_subset", label="Tool-schema subset (shadow only)", group="Context size",
+        summary="Observer only: decides which tools it would keep and what dropping the rest would "
+                "be worth net of the cache break a change causes. It never removes a tool.",
+        states=("off", "shadow"), env="CHEAPER_LAYER_TOOL_SUBSET", live=True, wired=True,
+        proof="Shadow estimates only; no saving is claimed or recorded. There is no sound signal "
+              "that a model needed a tool it was not sent, and the tool block is the first block "
+              "of the cached prefix, so removal stays off. Schema size, change rate and client "
+              "deferral are unmeasured until the flag has run on real traffic.",
+        docs="docs/infra-savings/2026-12-20-tool-subset-layer.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
@@ -305,9 +315,11 @@ def _truthy(v: Any) -> bool:
 
 
 def _state_of(f: Feature, env: Mapping[str, str]) -> str:
-    if f.states == MODES:
+    if "shadow" in f.states:
         import layer_kit  # lazy: layer_kit imports this module for its default environment
-        return layer_kit.layer_mode(f.id, None, env)
+        mode = layer_kit.layer_mode(f.id, None, env)
+        # A shadow-only feature reads an environment 'on' as shadow (it cannot act), so say so.
+        return mode if mode in f.states else "shadow"
     return "on" if _truthy(env.get(f.env)) else "off"
 
 
@@ -326,7 +338,7 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
             source = "env"
         else:
             source = "default"
-        locked = KILL_ENV if (killed and f.states == MODES) else None
+        locked = KILL_ENV if (killed and "shadow" in f.states) else None
         out.append({
             "id": f.id, "label": f.label, "group": f.group, "summary": f.summary,
             "states": list(f.states), "default": f.default, "state": state,
