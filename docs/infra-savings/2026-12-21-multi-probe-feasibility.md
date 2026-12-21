@@ -190,6 +190,13 @@ serves the same weights, the check guards against a provider failing, not agains
   cheaper model and the next tier, 20 % cap). Its worktree had 0 commits and a clean tree when read, so nothing was
   folded or duplicated. `Leg`, `probe_cost`, `ProbeState` and `break_even_failure_rate` are written over any list of
   priced legs, so a race can import them and set its own cap. Its eligible classes are the same set.
+- **`race`, re-read at PR time (read-only).** Its worktree is still 0 commits ahead but now holds two untracked files,
+  `scripts/race_cost_model.py` (303 lines) and `tests/test_race_cost_model.py`: a catalog cost model for a cheap model
+  against the next tier with a pass rate `p` and a loser fraction `f`, reading the event store. I read its docstring
+  and function list only. It reaches the same structural point (every leg bills the full prompt, each with its own
+  cache) over a different candidate set, so the two do not duplicate each other: no shared file, no shared line, and
+  mine adds same-model provider legs, the unknown-loser rule, the 15 % window and the planner. Whoever lands second
+  should check that `Leg`, `probe_cost` and `break_even_failure_rate` are not rebuilt there.
 - **`validate`** (unique-layers spec section 3): watches one stream and cancels it. A different mechanism, no code to
   share, and I found no worktree, branch or PR by that name.
 - **`cascade`**: sequential by design, so it pays one extra call only when confidence is low. It is the cost-bounded
