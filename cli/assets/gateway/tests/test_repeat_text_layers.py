@@ -271,3 +271,109 @@ def test_the_output_is_a_pure_function_of_the_ordered_blocks(name):
     mod(name).clear_memo()
     b, _ = run_texts(name, texts)
     assert a == b
+
+
+# ---- prose-level fixtures --------------------------------------------------------------------------------------------------
+LINE = "Review the diff for file src/app/main.py and report at most 5 findings with severity labels."
+PLAIN = "Please be careful and thorough while reviewing every single change in the pull request."
+PARA = ("Always answer in the tone of a careful senior engineer. Explain the reasoning step by step before giving the final answer, "
+        "mention every assumption you make, and finish with a short checklist of follow-up actions for the reader to verify.")
+PATH = "src/components/auth/LoginForm.tsx"
+URL = "https://docs.example.com/guides/getting-started/installation/linux/ubuntu?ref=abc123"
+PROSE_CASES.update({
+    "template_specialize": (["Rules.\n" + LINE + "\n" + LINE + "\n", "Task.\n" + LINE + "\n" + LINE + "\nTail.\n"],
+                            ["Rules.\n```\n" + (LINE + "\n") * 4 + "```\n" + (PLAIN + "\n") * 4, "Use `" + LINE + "` and `" + LINE + "`.\n" + (PLAIN + "\n") * 3], 1),
+    "boilerplate_extract": (["Rules.\n\n" + PARA + "\n\n" + PARA + "\n\n", "Task.\n\n" + PARA + "\n\n" + PARA + "\n\n" + PARA + "\n\nTail.\n"],
+                            ["Rules.\n```\n" + (PARA + "\n\n") * 5 + "```\n", ("Short repeated paragraph of little size.\n\n") * 6, PARA + "\n\n" + PARA + "\n\n" + PARA + "\n"], 1),
+    "entity_coref": (["Edit " + PATH + " first.\n", "Then update " + PATH + " and " + PATH + " again.\n"],
+                     ["Edit src/a/b/index.ts and src/c/d/index.ts first.\n", "Then src/a/b/index.ts, then `" + PATH + "` and `" + PATH + "`.\n```\n" + PATH + "\n" + PATH + "\n```\n"], 1),
+    "url_short": (["See " + URL + " for details.\n", "Again " + URL + " please. And " + URL + ".\n"],
+                  ["See https://example.com/short/path.html and https://example.com/short/path.html and https://example.com/short/path.html\n",
+                   "Use `" + URL + "` and `" + URL + "`.\n```\n" + URL + "\n" + URL + "\n```\n" + URL + "\n"], 1),
+    "synonym_compress": (["In order to run it, we need a large number of items. Due to the fact that it fails, retry prior to the start.\n"],
+                         ["```\nin order to keep\n```\nUse `due to the fact that`.\nSay \"in order to\" exactly.\n[literal]\nin order to run\n"], 0),
+})
+
+
+@pytest.mark.parametrize("name", PROSE)
+def test_prose_handled_case_is_shortened_and_the_first_copies_are_byte_identical(name):
+    texts, _, k = PROSE_CASES[name]
+    out, agg = run_texts(name, texts)
+    assert agg.changed and agg.edits >= 1
+    assert out[:k] == texts[:k], "the first copies stay in full"
+    assert sum(len(o) for o in out) < sum(len(t) for t in texts)
+    assert agg.chars_removed == sum(len(t) - len(o) for t, o in zip(texts, out))
+
+
+@pytest.mark.parametrize("name", PROSE)
+def test_prose_guarded_cases_are_left_intact(name):
+    _, guarded, _ = PROSE_CASES[name]
+    out, agg = run_texts(name, guarded)
+    assert out == guarded and not agg.changed and agg.blocks == len(guarded)
+
+
+@pytest.mark.parametrize("name", PROSE + PY_SESSION)
+def test_earlier_output_never_changes_when_later_texts_are_added(name):
+    texts = handled_texts(name)
+    full, _ = run_texts(name, texts)
+    for n in range(1, len(texts)):
+        mod(name).clear_memo()
+        part, _ = run_texts(name, texts[:n])
+        assert part == full[:n], "texts 0..%d must be the same with or without the later texts" % (n - 1)
+
+
+def test_the_prose_reader_skips_fences_inline_code_and_indented_code():
+    import repeat_text as rt
+    t = "a `b` c\n```\nfenced\n```\n    indented\nd ``e`f`` g\n~~~\nunclosed fence runs to the end\n"
+    got = "".join(t[a:b] for a, b in rt.prose_spans(t))
+    assert "fenced" not in got and "indented" not in got and "unclosed" not in got and "`" not in got
+    assert got.startswith("a ") and " c\n" in got and "d " in got and " g\n" in got
+
+
+def test_template_specialize_needs_two_full_copies_first_and_quotes_a_head():
+    out, _ = run_texts("template_specialize", ["A\n" + LINE + "\n" + LINE + "\n"])
+    assert out[0] == "A\n" + LINE + "\n" + LINE + "\n", "two full copies stay"
+    out, agg = run_texts("template_specialize", ["A\n" + (LINE + "\n") * 3])
+    assert agg.edits == 1 and out[0].count(LINE) == 2 and '[same as "Review the diff for file' in out[0] and out[0].rstrip().endswith("above]")
+
+
+def test_boilerplate_extract_skips_when_the_total_saving_is_under_eighty_tokens():
+    three = ["x\n\n" + PARA + "\n\n" + PARA + "\n\n" + PARA + "\n"]
+    out, agg = run_texts("boilerplate_extract", three)
+    assert out == three and agg.skipped.get("under_total") == 1
+    five = ["x\n\n" + (PARA + "\n\n") * 5]
+    out, agg = run_texts("boilerplate_extract", five)
+    assert agg.edits == 2 and out[0].count(PARA) == 3 and 'same paragraph as "Always answer in the' in out[0]
+    block = PARA[:100]
+    short = ["x\n\n" + (block + "\n\n") * 8]
+    assert run_texts("boilerplate_extract", short)[0] == short, "under 40 tokens is never extracted"
+
+
+def test_entity_coref_shortens_a_path_after_one_full_mention_and_never_a_lone_mention():
+    out, agg = run_texts("entity_coref", ["Edit " + PATH + " and then " + PATH + ".\n"])
+    assert out[0] == "Edit " + PATH + " and then .../LoginForm.tsx.\n" and agg.edits == 1
+    lone = ["Edit " + PATH + " only.\n"]
+    assert run_texts("entity_coref", lone)[0] == lone
+    dotted = ["Call pkg.billing.InvoiceBuilder.build_total first, then pkg.billing.InvoiceBuilder.build_total again.\n"]
+    out, agg = run_texts("entity_coref", dotted)
+    assert agg.edits == 1 and out[0].endswith("then ...build_total again.\n") is False and "...InvoiceBuilder.build_total" in out[0]
+    host = ["Open docs.example.com and docs.example.com or my_app.config.json and my_app.config.json.\n"]
+    assert run_texts("entity_coref", host)[0] == host, "host names and file names are not entities"
+
+
+def test_url_short_quotes_a_unique_head_and_leaves_ambiguous_urls_alone():
+    out, agg = run_texts("url_short", ["See " + URL + ".\n", "Again " + URL + "\n"])
+    assert agg.edits == 1 and '[=URL above "https://docs.example.com' in out[1] and URL not in out[1] and URL in out[0]
+    longer = URL + "&more=1"
+    amb = ["See " + longer + " then " + URL + "\n", "Again " + URL + "\n"]
+    assert run_texts("url_short", amb)[0] == amb, "a URL that is a prefix of another earlier one cannot be quoted by a head"
+
+
+def test_synonym_compress_dictionary_is_small_reviewed_and_the_pass_is_prose_only():
+    import repeat_prose as rp
+    assert 20 <= len(rp.SYNONYMS) <= 40 and all(len(r) == 4 and r[2] for r in rp.SYNONYMS)
+    assert all(len(r[1]) < len(r[0]) for r in rp.SYNONYMS), "every entry must be shorter"
+    out, agg = run_texts("synonym_compress", PROSE_CASES["synonym_compress"][0])
+    assert out[0].startswith("To run it, we need many items. Because it fails, retry before the start.")
+    keep = ["The majority of the users, in order to stay, will be able to go.\n"]
+    assert run_texts("synonym_compress", keep)[0] == ["The majority of the users, to stay, will be able to go.\n"]
