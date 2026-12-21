@@ -18,6 +18,7 @@ The existing classes are pinned here too, because the change touched the branch 
 output class did not move either of them.
 """
 
+import copy
 import os
 import sqlite3
 import sys
@@ -91,9 +92,26 @@ def test_layer_summary_sums_output_dollars_per_layer_and_keeps_layers_apart(m):
         "an output-rate layer must not move another layer's dollars"
 
 
+def _stable(summary):
+    """summary() minus the two fields that are a function of the wall clock, not the ledger (the
+    same helper `test_layer_events.py` uses; without it two reads a millisecond apart differ)."""
+    s = copy.deepcopy(summary)
+    s["timeseries"].pop("now")
+    s["freshness"].pop("age_seconds")
+    return s
+
+
 def test_the_output_class_cannot_reach_routing_savings(m):
-    """The ledger stays apart from `summary()`: an output-token layer row adds nothing to it."""
-    before = m.summary()
-    m.record_layer_event("structured_output", tokens_avoided=M, model=MODEL,
-                         token_class="out_tok", request_id="r1", ts=TS)
-    assert m.summary() == before
+    """The ledger stays apart from `summary()`: an output-token layer row adds nothing to it, even
+    one that shares a request id with a routed call. The output rate is the largest rate a layer row
+    can carry, so this is the class most able to leak a large figure into routing if the tables met."""
+    m.record(tier="haiku", model="claude-haiku-4-5", original_model="claude-opus-4-6",
+             requested_tier="opus", reason="t", source="test", in_tokens=1000,
+             out_tokens=100, status=200, session="s", request_id="shared-id", usage_source="body")
+    before, again = _stable(m.summary()), _stable(m.summary())
+    assert before == again, "control: summary() must be stable or this test proves nothing"
+    assert before["timeseries"]["points"], "control: the routed call must actually be counted"
+    m.record_layer_event("structured_output", tokens_avoided=9_999_999, model=MODEL, session="s",
+                         token_class="out_tok", request_id="shared-id", ts=TS)
+    assert _stable(m.summary()) == before, "an output-token layer event leaked into routing savings"
+    assert m.layer_summary()["layers"]["structured_output"]["events"] == 1
