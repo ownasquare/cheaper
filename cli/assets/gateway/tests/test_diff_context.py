@@ -405,10 +405,30 @@ def test_errors_non_text_and_other_shapes_are_skipped():
     m = convo(("toolu_1", TA), ("toolu_2", TB))
     m[-1]["content"][0]["content"] = [{"type": "text", "text": TB}, {"type": "text", "text": "more"}]
     b = body(m)
-    assert run(b)[0] is b
+    out, _, sink = run(b)
+    assert out is b and sink.events[0].detail["skips"]["non_text"] == 1
     m = convo(("toolu_1", TA), ("toolu_2", TB))
     m[-1]["content"][0]["content"] = [{"type": "image", "source": {}}]
     assert run(body(m))[0]["messages"] == m
+
+
+def test_cache_control_on_a_string_result_is_kept():
+    msgs = convo(("toolu_1", TA), ("toolu_2", TB))
+    msgs[-1]["content"][0]["cache_control"] = {"type": "ephemeral"}
+    out, _, _ = run(body(msgs))
+    blk = out["messages"][-1]["content"][0]
+    assert blk["cache_control"] == {"type": "ephemeral"} and blk["content"].startswith(dc.MARKER)
+    assert blk["type"] == "tool_result" and blk["tool_use_id"] == "toolu_2"
+
+
+def test_a_small_block_is_not_worth_a_diff():
+    a = "".join(f"line {i}\n" for i in range(30))
+    b = a.replace("line 7\n", "line seven\n")
+    v = dc.decide("toolu_A", read_fmt(a), read_fmt(b))
+    assert v.reason == "not_shorter" and v.rendered is None
+    big = body(convo(("toolu_1", read_fmt(a)), ("toolu_2", read_fmt(b))))
+    out, _, sink = run(big)
+    assert out is big and sink.events[0].reason == "not_shorter"
 
 
 def test_another_layers_block_is_never_a_target_or_a_base():
