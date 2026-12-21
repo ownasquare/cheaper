@@ -41,7 +41,7 @@ MUTANTS = [
     ("run keeps growing as net falls", " or _net(n + 1, p2) < net:", ":", ["test_a_run_grows_while_the_net_does_not_fall"]),
     ("a copy is returned", "        return body, plan\n    except Exception:", "        return dict(body), plan\n    except Exception:",
      ["test_the_request_is_never_changed_in_shadow_and_on_is_clamped"]),
-    ("blocked request still claims", "est = plan.est_net_tokens if", "est = plan.would_net_tokens if",
+    ("blocked request still claims", "plan.est_net_tokens > 0 else None", "plan.would_net_tokens > 0 else None",
      ["test_an_unclaimable_request_logs_a_skip"]),
     ("kill switch ignored", "m = lk.layer_mode(LAYER, headers, env) if mode is None else", "m = 'shadow' if mode is None else",
      ["test_default_is_off", "test_the_global_kill_switch_wins", "test_the_per_request_header_kills_only"]),
