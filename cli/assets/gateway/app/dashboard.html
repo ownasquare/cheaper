@@ -741,14 +741,6 @@
       <div class="dim-grid" id="dimGrid"></div>
     </div>
 
-    <!-- Savings analytics: shown only once the gateway answers /analytics/v1 (a gateway without
-         the route leaves this block hidden, so nothing about this page changes for it). -->
-    <div id="analyticsWrap" hidden>
-      <div class="panel" id="anWaterfall"></div>
-      <div class="panel" id="anEffort"></div>
-      <div class="panel" id="anReadiness"></div>
-    </div>
-
     <!-- Sits directly under the money it qualifies: this is the population those figures
          were computed over, and which rows were left out of them. -->
     <div class="panel">
@@ -766,6 +758,22 @@
     <div class="panel">
       <h2>Savings over time</h2>
       <div id="sparkWrap"></div>
+    </div>
+
+    <!-- Savings analytics: shown only once the gateway answers /analytics/v1 (a gateway without
+         the route leaves this block hidden, so nothing about this page changes for it).
+
+         IT IS THE LAST BLOCK IN THIS TAB ON PURPOSE. It starts hidden and takes ~490px the moment
+         the route answers, a few hundred ms after first paint. Anywhere above another panel that
+         pushes that panel (and everything under it) down while the reader is looking at it: a
+         layout shift of about 0.05 per stage, which together put the page over the 0.1 budget
+         perf.spec.js asserts (CI read 0.104 with the block between the money and the panels
+         below it). At the end of the tab it displaces nothing that has been painted. To put it
+         higher, reserve its height from first paint first (a skeleton), or the shift returns. -->
+    <div id="analyticsWrap" hidden>
+      <div class="panel" id="anWaterfall"></div>
+      <div class="panel" id="anEffort"></div>
+      <div class="panel" id="anReadiness"></div>
     </div>
   </section>
 
