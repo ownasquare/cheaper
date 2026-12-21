@@ -423,6 +423,17 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing. Payload injection is "
               "not possible at the gateway. Accuracy is measured on seeded fixtures only, never on real traffic.",
         docs="docs/infra-savings/2026-12-21-pre-inject-feasibility.md"),
+    Feature(
+        id="const_prop", label="Constant propagation of pasted Python (const_prop)", group="Context size",
+        summary="Replaces later uses of a name assigned one literal once (WRITE_ATTEMPTS = 3 becomes 3 at each "
+                "use) in Python the user pasted into a fence, in a message that asks to explain, summarize or "
+                "review it. Keeps the assignment. Never touches a tool result, an assistant turn or another "
+                "language. Shadow records what it would replace and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_CONST_PROP", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The ceiling on real "
+              "source is about 0.1% of tokens, all of it module-level names. Not measured: how much pasted "
+              "Python real traffic carries, and whether a model shown 3 answers as well as one shown "
+              "WRITE_ATTEMPTS.", docs="docs/infra-savings/2026-12-21-constprop-set-const-prop.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
