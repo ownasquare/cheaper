@@ -57,11 +57,24 @@ blocked, say "done" and mark its row landed if finished, then record the next co
 improvement inside its scope as a proposed follow-up rather than starting unrelated work, and not to
 message other threads.
 
-## Install (not done by this change)
+## Stale tails
 
-Nothing is scheduled by merging this. `install` writes the three task files; a desktop session must then
-create each task with cron `*/30 * * * *`. `mode` ships as `report`: the first runs only say what they
-would resume. Switching to `resume` is a one-line registry edit plus `install`, then `check`.
+Each watcher run first clears `<workDir>/<repo>/tails/*.txt`. Without that, a tail written by an earlier run
+would be found for a session that needs a fresh read and treated as current (`classify` only checks that a
+tail file exists). Pinned by `the prompt clears old tails first`; removing the clearing turns it red.
+
+## Installed (2026-12-21, report mode, on the owner's word)
+
+Three scheduled tasks exist: `cheaper-app-thread-watchdog`, `cheaper-desktop-thread-watchdog`,
+`cheaper-web-thread-watchdog`, cron `*/30 * * * *` (the app adds up to ~15 min of jitter), saved in Auto
+mode. `install --repo all` wrote the exact generated SKILL.md over each, and `check --repo all` exits 0.
+They read the registry through the script in the `cheaper-app` main checkout, so that checkout must stay
+on a branch that has `cli/scripts/thread-watchdog.js`. `mode` is `report`: each run only logs what it WOULD
+resume to `/Volumes/Harness-Cache/tmp/fortunevieyra/cheaper-watchdog/log.md`.
+
+To go automatic: set `"mode": "resume"` in `docs/alignment/watchdog.json`, commit it, run
+`node cli/scripts/thread-watchdog.js install --repo all` from the main checkout, then `check`. Do it only
+after reading the report logs. To stop: pause or delete the three tasks in the app's Scheduled section.
 
 ## Limits, said plainly
 
@@ -74,7 +87,7 @@ would resume. Switching to `resume` is a one-line registry edit plus `install`, 
 
 ## Proof
 
-26 of 26 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
+27 of 27 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
 properties each turn a named test red (resume a thread that asks the owner, answer `needs_input`,
 ignore the idle threshold, ignore `never`, ignore a limit, ignore the daily cap, ignore spacing, skip
 the tail read, give a "nothing left" thread the idle cap). A dry run against the real session list of 20 produced 7 WORKING, 10 RECENT, 1

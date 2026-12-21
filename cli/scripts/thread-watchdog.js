@@ -238,7 +238,7 @@ function buildPrompt(cfg, repo) {
     '`select:mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__list_events,mcp__ccd_session_mgmt__send_message`.',
     '',
     'Steps:',
-    `1. mkdir -p ${dir}/tails with Bash.`,
+    `1. Run with Bash: mkdir -p ${dir}/tails && rm -f ${dir}/tails/*.txt (stale tails from an earlier run must never be read).`,
     '2. Call list_sessions with limit 100. Write one tab-separated line per session to',
     `   ${dir}/sessions.tsv with these 9 columns: sessionId, state, isRunning, live, isArchived, lastActivityAt,`,
     '   prNumber state or "-", cwd, title. (A heredoc is fine. Do not retype the JSON; project it.)',

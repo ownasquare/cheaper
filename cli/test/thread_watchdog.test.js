@@ -167,6 +167,11 @@ test('a thread that says nothing is left to do is resumed at the merged rate: on
   assert.equal(tailed(busy, 'Pushed a step.', { state: { [busy.sessionId]: { resumes: [new Date(NOW.getTime() - 600 * 60000).toISOString()] } } }).action, 'resume');
 });
 
+test('the prompt clears old tails first, so a stale tail is never read as current', () => {
+  const p = W.buildPrompt(W.loadRegistry(), 'cheaper-web');
+  assert.match(p, /mkdir -p \S+\/cheaper-web\/tails && rm -f \S+\/cheaper-web\/tails\/\*\.txt/);
+});
+
 test('the prompt reads enough events to get past the trailing result line', () => {
   assert.match(W.buildPrompt(W.loadRegistry(), 'cheaper-app'), /list_events with limit 8/);
 });
