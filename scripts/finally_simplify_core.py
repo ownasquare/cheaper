@@ -56,7 +56,6 @@ class Site:
     stmt_tokens: int         # est_tokens of the whole statement
     clause_tokens: int       # est_tokens of the `finally:` clause alone (0 when it could not be located)
     saved: int               # est_tokens(old) - est_tokens(new) when form is set, else 0
-    upper: int               # saved if dedent hazards were ignored (== saved unless skip is a dedent hazard)
     key: str                 # 12 hex of sha1 over the dedented statement text
 
 
@@ -105,23 +104,21 @@ def _indent(s: str) -> str:
 
 
 def _rewrite(lines, n, fin):
-    """(form, skip, new text, upper-bound text) for the noop try `n` whose `finally` keyword is on line `fin`."""
-    head = lines[n.lineno - 1:fin - 1]
+    """(form, skip, new text) for the noop try `n` whose `finally` keyword is on line `fin`."""
     if n.handlers:
-        return "drop_clause", None, "\n".join(head), "\n".join(head)
+        return "drop_clause", None, "\n".join(lines[n.lineno - 1:fin - 1])
     body = lines[n.lineno:fin - 1]
-    bare = "\n".join(body)  # the body left at its own indent: what unwrapping saves if dedent were free
     first = n.body[0].lineno
     t, b = _indent(lines[n.lineno - 1]), _indent(lines[first - 1])
     if first == n.lineno:
-        return None, "inline_body", None, bare
+        return None, "inline_body", None
     if not b.startswith(t) or len(b) <= len(t):
-        return None, "odd_indent", None, bare
+        return None, "odd_indent", None
     if any(x.strip() and not x.startswith(b) for x in body):
-        return None, "irregular_indent", None, bare
+        return None, "irregular_indent", None
     if _multiline_string(n.body):
-        return None, "multiline_string", None, bare
-    return "unwrap", None, "\n".join(t + x[len(b):] if x.strip() else x for x in body), bare
+        return None, "multiline_string", None
+    return "unwrap", None, "\n".join(t + x[len(b):] if x.strip() else x for x in body)
 
 
 def _site(lines, n) -> Site:
@@ -131,15 +128,14 @@ def _site(lines, n) -> Site:
     fin = _located(lines, n) if tier == "noop" else None
     clause = est_tokens(len("\n".join(lines[fin - 1:n.end_lineno]))) if fin else 0
     form = skip = new = None
-    saved = upper = 0
+    saved = 0
     if tier == "noop":
         if fin is None:
             skip = "unlocated"
         else:
-            form, skip, new, bare = _rewrite(lines, n, fin)
-            upper = st - est_tokens(len(bare))
+            form, skip, new = _rewrite(lines, n, fin)
             saved = st - est_tokens(len(new)) if new is not None else 0
-    return Site(n.lineno, n.end_lineno, tier, bool(n.handlers), form, skip, new, st, clause, saved, upper, key)
+    return Site(n.lineno, n.end_lineno, tier, bool(n.handlers), form, skip, new, st, clause, saved, key)
 
 
 def find_sites(text, max_chars: Optional[int] = None):
