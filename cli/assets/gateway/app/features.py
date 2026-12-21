@@ -469,6 +469,16 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing. Rate-limit "
               "headroom, repetition and sign-off frequency are not measured on real traffic; the "
               "ledger holds none of them.", docs="docs/infra-savings/2026-12-20-quota-scheduler.md"),
+    Feature(
+        id="dead_code", label="Unused-import stripping (dead_code)", group="Context size",
+        summary="In a whole-file Python read, hides unused imports and unreachable statements from the "
+                "model's copy and says so in one line; the file on disk is untouched and a second read of "
+                "the same file is never stripped. Shadow records what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_DEAD_CODE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The saving is a "
+              "lower-bound estimate from file history, not measured on real traffic, and not netted "
+              "against cache effects. A model asked which imports are unused can be misled once.",
+        docs="docs/infra-savings/2026-12-21-dead-code.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
