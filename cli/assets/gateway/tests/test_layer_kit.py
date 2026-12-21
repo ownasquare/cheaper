@@ -26,7 +26,7 @@ class _Headers:
         return self._d.items()
 
 
-def test_the_original_six_layers_are_registered_and_every_name_is_unique():
+def test_the_original_six_layers_keep_their_names_and_order_and_every_name_is_unique():
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 

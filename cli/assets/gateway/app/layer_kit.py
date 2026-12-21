@@ -47,6 +47,7 @@ LAYERS = (
     "cascade",
     "hoist",
     "decompose",
+    "model_switch",
     "tokenizer_norm",
 )
 MODES = ("off", "shadow", "on")
