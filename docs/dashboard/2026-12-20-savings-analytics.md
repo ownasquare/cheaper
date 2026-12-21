@@ -117,13 +117,22 @@ this page against the real gateway, no stubs, 4/4 in dark and light, with the an
 reconciling to `/metrics` (saved 0.746 / spent 1.324 on its seeded rows). My own Playwright specs above
 still use `page.route` stubs.
 
-**Known gaps and merge notes (observed 2026-12-21):**
-* `dashboard.html` on this branch **conflicts with current `origin/dev`** (`git merge-tree`: one content
-  conflict, same file); the merge needs a human pass before it can land.
-* The route can emit families (`google`, `moonshot`, `microsoft`) that `AN_FAMILIES` does not label; they
-  render with a capitalised name and a hashed colour (cosmetic).
-* Past 5,000 priced rows the route's totals can diverge from the Money card (the route reads up to
-  20,000 rows, `summary()` the newest 5,000), per the route's author; not exercised here.
+**Merged with `origin/dev` and re-verified (2026-12-21, `origin/dev` 88bfe42):**
+* One content conflict in `dashboard.html` (two adjacent insertions: my account block and dev's
+  `reserveBasisLine` call); both sides kept. A first merge commit (`6dc4861`) went in with the markers
+  still in the file because my resolution script's assertion failed and the commit ran anyway; `25c1466`
+  fixes it. Both inline scripts parse.
+* `html.test.js` 168/168 (it now also reads `pricing.py` and fails if the gateway gains a vendor family
+  that `AN_FAMILIES` has no label for; `google`, `moonshot` and `microsoft` were added).
+* Playwright `account.spec.js`, `analytics.spec.js` and the new `analytics-real.spec.js` (no `page.route`:
+  the real `/healthz` flag, the real token-gated `/analytics/v1`, the panels checked against the real
+  response) in desktop-dark, desktop-light, tablet and mobile: all pass.
+* The existing `a11y.spec.js` in desktop-light now passes 4/4: dev fixed the `#provenance` contrast
+  (`--red-fg`), so the failure recorded in `2026-12-20-account-tab.md` is gone on the merged tree.
+* The "not advertised" test had to learn that the real gateway now sends the flag itself: it removes it.
+
+**Known gap:** past 5,000 priced rows the route's totals can diverge from the Money card (the route reads
+up to 20,000 rows, `summary()` the newest 5,000), per the route's author; not exercised here.
 
 **Not verified:** the visual result inside the desktop window, and the tablet/mobile projects.
 
