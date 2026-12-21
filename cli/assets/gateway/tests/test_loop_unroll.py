@@ -448,7 +448,7 @@ def test_a_tool_result_is_counted_and_never_rewritten_in_any_mode():
 
 
 @pytest.mark.parametrize("content", [
-    {"role": "assistant", "content": "Here:\n" + fenced()},
+    {"role": "assistant", "content": "Let me explain this code:\n" + fenced()},   # explain-class on purpose
     user("Explain:\n" + fenced(tag="")),
     user("Explain:\n" + fenced(tag="javascript")),
     user("Explain:\n" + fenced(tag="text")),
