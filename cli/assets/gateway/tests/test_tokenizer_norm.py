@@ -416,3 +416,13 @@ def test_overhead_is_far_inside_the_critical_path_budget():
     assert lk.p95(cold) < lk.LATENCY_BUDGET_MS / 2, lk.p95(cold)
     assert lk.p95(warm) < lk.LATENCY_BUDGET_MS / 4, lk.p95(warm)
 
+
+
+def test_the_layer_is_a_known_name_and_has_a_features_row():
+    """The registration commit: layer_kit.LAYERS names it and features.py lists it, unwired."""
+    import features
+    assert _REGISTERED, "tokenizer_norm is missing from layer_kit.LAYERS"
+    row = features.BY_ID["tokenizer_norm"]
+    assert row.wired is False and row.env == "CHEAPER_LAYER_TOKENIZER_NORM" and row.states == features.MODES
+    listed = {f["id"]: f for f in features.describe({})["features"]}
+    assert listed["tokenizer_norm"]["wired"] is False and listed["tokenizer_norm"]["editable"] is False
