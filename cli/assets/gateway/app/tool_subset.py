@@ -310,6 +310,7 @@ class Entry:
     keep: frozenset
     keep_digest: str
     ts: float
+    sent: str = ""               # what the layer would have SENT: the kept digest, or "full"
 
 
 class Registry:
@@ -436,7 +437,6 @@ def decide(body: Any, headers: Any, *, session: str, env: Mapping, registry: Reg
     kept = tuple(n for n in cand_names if n in keep_names)
     dropped = tuple(n for n in cand_names if n not in keep_names)
     keep_digest = _blake("\x1f".join(kept))
-    changed = prev is not None and prev.keep_digest != keep_digest
 
     # A would-be miss: a candidate the base did not choose that the conversation then needed,
     # newly so on this request. It is what the shadow run measures in place of a capability-loss
@@ -453,18 +453,25 @@ def decide(body: Any, headers: Any, *, session: str, env: Mapping, registry: Reg
             if n in cand_set and n not in base and n not in static_keep
             and n not in from_header and (prev is None or n not in prev.keep)]
 
-    entry = Entry(frozenset(base), frozenset(keep_names), keep_digest, now)
-    common = dict(shape, kept=kept, keep_digest=keep_digest, changed=changed,
-                  miss_reasons=tuple(sorted(miss)))
-    if not base:
-        return Decision("no_signal", dropped=(), **common), entry
-    if not dropped:
-        return Decision("nothing_to_drop", dropped=(), **common), entry
     dropped_set = set(dropped)
     drop_tok = sum(est_tokens_of(t) for t in cand if _name(t) in dropped_set)
-    if drop_tok < min_drop:
-        return Decision("below_min_drop", dropped=dropped, drop_tokens_est=drop_tok, **common), entry
-    return Decision("ok", dropped=dropped, drop_tokens_est=drop_tok, **common), entry
+    if not base:
+        reason, dropped, drop_tok = "no_signal", (), 0
+    elif not dropped:
+        reason = "nothing_to_drop"
+    elif drop_tok < min_drop:
+        reason = "below_min_drop"
+    else:
+        reason = "ok"
+    # What the layer would have SENT: the kept subset only when it would act, else the client's own
+    # full set. A turn on which that differs from the previous turn's is a break, whichever way
+    # (a widening, a fall below the floor, or a subset starting mid-conversation).
+    sent = keep_digest if reason == "ok" else "full"
+    changed = prev is not None and prev.sent != sent
+    entry = Entry(frozenset(base), frozenset(keep_names), keep_digest, now, sent)
+    common = dict(shape, kept=kept, keep_digest=keep_digest, changed=changed,
+                  miss_reasons=tuple(sorted(miss)))
+    return Decision(reason, dropped=dropped, drop_tokens_est=drop_tok, **common), entry
 
 
 # ------------------------------------------------------------------------ the accounting
@@ -594,7 +601,7 @@ def post_usage(ctx: Optional[ToolSubsetCtx], usage: Any, *, sink: Any = None) ->
         counters["input_tokens_with_usage_sum"] = sum(u)
         counters["tools_tokens_est_with_usage_sum"] = d.tools_tokens_est
         counters["usage_requests"] = 1
-    est = net_estimate(d.drop_tokens_est, d.changed, usage) if d.reason == "ok" else None
+    est = net_estimate(d.drop_tokens_est, d.changed, usage) if (d.reason == "ok" or d.changed) else None
     if est is not None:
         counters["shadow_gross_est_sum"] = est["gross"]
         counters["shadow_loss_est_sum"] = est["loss"]
