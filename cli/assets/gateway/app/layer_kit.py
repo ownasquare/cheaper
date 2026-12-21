@@ -77,6 +77,7 @@ LAYERS = (
     "pre_inject",
     "type_strip",
     "const_prop",
+    "tokenizer_norm",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
