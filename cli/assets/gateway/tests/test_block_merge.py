@@ -352,11 +352,11 @@ def test_the_activation_exposure_counts_every_message_from_the_first_run_on():
 # ------------------------------------------------------------------------------------------ kill switches
 
 
-def test_it_is_registered_with_an_unwired_switch_so_the_kill_tests_below_go_through_layer_mode():
+def test_it_is_registered_with_a_wired_switch_so_the_kill_tests_below_go_through_layer_mode():
     import features
     assert bm.LAYER in lk.LAYERS, "layer_mode answers off for a name that is not registered"
     f = features.BY_ID[bm.LAYER]
-    assert (f.wired, f.live, f.env, f.default, f.states) == (False, True, "CHEAPER_LAYER_BLOCK_MERGE", "off", lk.MODES)
+    assert (f.wired, f.live, f.env, f.default, f.states) == (True, True, "CHEAPER_LAYER_BLOCK_MERGE", "off", lk.MODES)
     assert lk.layer_mode(bm.LAYER, env={"CHEAPER_LAYER_BLOCK_MERGE": "shadow"}) == "shadow"
 
 

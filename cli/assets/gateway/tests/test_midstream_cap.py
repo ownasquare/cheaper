@@ -34,10 +34,13 @@ class Rows:
         self.rows.append((layer, kw))
 
 
-def run(b, env=SHADOW, usage=None, **kw):
+_FIRED = object()      # "the sentinel fired": distinct from None, which is "no usage object at all"
+
+
+def run(b, env=SHADOW, usage=_FIRED, **kw):
     sink, rows = lk.MemorySink(), Rows()
     ctx = mc.pre_forward(b, sink=sink, env=env, session="s", **kw)
-    mc.post_usage(ctx, {"shadow_terminate": FIRE} if usage is None else usage, sink=sink,
+    mc.post_usage(ctx, {"shadow_terminate": FIRE} if usage is _FIRED else usage, sink=sink,
                   record_event=rows, model="m", request_id="req_1")
     return ctx, sink, rows
 

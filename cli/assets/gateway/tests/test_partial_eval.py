@@ -594,5 +594,5 @@ def test_the_layer_is_registered_with_a_switch_and_is_off_by_default():
     assert lk.layer_mode(pe.LAYER, {"x-cheaper-layers-off": "partial_eval"},
                          {"CHEAPER_LAYER_PARTIAL_EVAL": "on"}) == "off"
     row = features.BY_ID[pe.LAYER]
-    assert (row.env, row.wired, row.live, row.states) == ("CHEAPER_LAYER_PARTIAL_EVAL", False, True, features.MODES)
-    assert row.default == "off" and row.tier is None and "no caller" in row.proof
+    assert (row.env, row.wired, row.live, row.states) == ("CHEAPER_LAYER_PARTIAL_EVAL", True, True, features.MODES)
+    assert row.default == "off" and row.tier is None and row.proof

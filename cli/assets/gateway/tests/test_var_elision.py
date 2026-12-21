@@ -49,12 +49,12 @@ def test_the_whole_history_is_scanned_inside_the_latency_budget():
     assert lk.p95(times) < lk.LATENCY_BUDGET_MS, (lk.p95(times), max(times))
 
 
-def test_the_name_is_registered_off_by_default_and_not_wired():
+def test_the_name_is_registered_off_by_default_and_wired():
     import features
     assert ve.LAYER in REAL_LAYERS          # read at import, before the autouse fixture can add the name
     assert lk.layer_mode(ve.LAYER, None, {}) == "off"
     rows = [f for f in features.FEATURES if f.id == ve.LAYER]
-    assert len(rows) == 1 and rows[0].wired is False and rows[0].env == "CHEAPER_LAYER_VAR_ELISION"
+    assert len(rows) == 1 and rows[0].wired is True and rows[0].env == "CHEAPER_LAYER_VAR_ELISION"
     assert rows[0].default == "off" and "shadow" in rows[0].states
 
 
