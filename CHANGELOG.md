@@ -37,7 +37,7 @@ is `cheaper@0.4.2`.
   Moonshot route (`OPENAI_COMPAT_FAMILY=moonshot`, or an `api.moonshot.ai` / `api.moonshot.cn`
   upstream), not a tiered route-target family, so the price catalog and its route-target rules are
   unchanged and `kimi-k3.1-pro` is never labelled a cheap-tier model. A K2-series id gets a clean
-  HTTP 410 before any request is sent. It is applied
+  HTTP 410 before any request is sent, and each refusal is counted in the usage log (never priced). It is applied
   (`docs/model-catalog/2026-12-20-kimi-upstream-app.patch`), so a gateway started with that setting
   now sends Kimi requests to Moonshot using your own key; nothing changes for other setups. **What this costs:** `peek` will report $0 saved on Kimi rows while the gateway
   really moves `kimi-k3` to `kimi-k3.1-pro`, because the savings estimator has no route targets for
