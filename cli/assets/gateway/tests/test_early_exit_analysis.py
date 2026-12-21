@@ -220,3 +220,11 @@ def test_the_output_names_no_session_and_states_what_it_cannot_measure(real):
     r, _ = real
     assert S1 not in json.dumps(r)
     assert any("content hash" in x for x in r["not_measured"])
+
+
+def test_two_lows_before_means_both_of_the_two_steps_before():
+    """Flags (growth under 100): high, low, low, high. Only the fourth step has two lows before it;
+    counting the third step as having them too (it has one) would give 2 triples and 1 low."""
+    run = [(1000, 0, 1.0), (2000, 0, 1.0), (2010, 0, 1.0), (2020, 0, 1.0), (5000, 0, 1.0)]
+    p = floor_of(ee.analyze_runs([run], floors=(100,)), "growth", 100)["persistence"]
+    assert p["triples"] == 1 and p["p_low_given_two_previous_low"] == 0.0
