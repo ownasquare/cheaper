@@ -104,6 +104,8 @@ Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
 
 ## Known issues to resolve
 
+- **Session starts time out when the Mac is overloaded (measured 2026-12-20, 23:05 PT).** Start wait in `~/Library/Logs/Claude/main.log` grew from about 1.4 s before 22:00 to 5.5 s (22:20), 29 s (22:30) and 70 s (22:40), then every start failed at about 41 s: the CLI printed "Can't read the current directory (EINTR)" and the app logged `startup failure reason cwd_unavailable` (54 failure lines, 17 sessions, 12 of them the dict-update set). At 23:05 there were 94 live `claude` processes and 419 `node` processes holding 23 GB: `chrome-devtools-mcp` 258 processes and 12.9 GB, `desktop-commander` 132 processes and 8.9 GB, `pdf` 26 processes and 1.3 GB, on a 36 GB Mac with swap 12 GB of 13 GB used and load average 17 to 29 (all observed with `top` and `pgrep -f`). The log has 0 EPERM or EACCES lines and macOS reported `claude-code` as allowed (`authValue=2`), so a Documents permission is not the cause. Not tested: whether the shared repo matters, since every start since 22:30 was in cheaper-app. Until the owner decides a fix: start sessions one at a time, read `state` in `list_sessions` before reporting a session as running, and do not mass-resume stopped threads (each resume cold-starts a CLI plus its helper servers). Owner decisions pending: which plugin servers stop starting per session, and which idle sessions to close.
+
 - **Worktree sprawl.** 27 linked worktrees under `/Volumes/General-Cache/worktrees/ownasquare/`
   (checked 2026-12-20). Several names duplicate: `router-v2-codex`, `deepseek-routing`,
   `kimi-routing`, `meta-router`, `mistral-targets`, `qwen-routing`. Owners must remove their
