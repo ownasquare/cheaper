@@ -38,8 +38,8 @@
       "id": "desktop-commander-extension",
       "label": "Desktop Commander (desktop app extension)",
       "mb_per_session": null,
-      "mb_source": "not measured: 0 processes matched its install path (desktopcommandermcp) on 2026-12-21, so it is not running on the measured machine",
-      "process_patterns": ["desktopcommandermcp"],
+      "mb_source": "not measured: no process pattern can see a desktop extension. On 2026-12-21 the install-path pattern matched 0 processes for this extension and also for the three ENABLED ones (figma, chrome-control, osascript), so how the app hosts extensions is unobserved",
+      "process_patterns": [],
       "tool_prefixes": ["mcp__Desktop_Commander__"],
       "mentions": ["desktop commander", "desktop-commander", "desktop_commander"],
       "claude_code": {

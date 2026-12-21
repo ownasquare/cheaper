@@ -21,7 +21,7 @@ cache and capability risk that the provider's own pages describe.
 **Measured today (section 7):** in the 76 live sessions on this Mac, Chrome DevTools' processes held a
 median **153 MB per session** (the 37 sessions that have it) and the Desktop Commander **plugin's** processes
 **137 MB per session** (all 76), about a third of each session's footprint apiece. The Desktop Commander
-**extension** has no process at all. Cheaper can switch only the Chrome DevTools half, which was already off by
+**extension** cannot be seen by any process pattern (nor can the enabled ones), so its cost is unmeasured. Cheaper can switch only the Chrome DevTools half, which was already off by
 hand here, so what `apply` adds on this Mac today is 0 MB. The per-request token saving is **unverified**: the
 gateway ledger cannot see tool schemas, and this client already defers most MCP schemas.
 
@@ -168,7 +168,20 @@ issue, #722, reports this on the remote path). Not checked: a community stdio-to
 terminal visibility. I do not build what I cannot verify, and the hazard alone is a reason not to. What the
 sessions already have covers the same ground without a process: Bash for commands and processes, Read, Edit and
 Write for files, Grep and Glob for search. The saving is the one this feature makes: do not start it unless a
-task needs it. The full report is in the shared notes folder (`desktop-commander-transport.md`).
+task needs it. The full report is in the shared notes folder (`desktop-commander-transport.md`); the
+per-harness survey (`2026-12-21-per-harness-tool-survey.md`, section 4) reached the same transport answer
+independently and lists, tool by tool, which of the 26 Bash, Read, Write and Edit already cover (18), which are
+the server's own settings (6) and the two that have no equivalent (`interact_with_process`, `write_pdf`).
+
+**One lead I could not close, and it is the owner's to test.** The question was whether ONE Desktop Commander
+could serve all sessions. Through its own transport, no. But the Claude desktop app hosts *extensions*, and no
+process pattern here can see any extension (0 matches for the enabled ones too), so an enabled extension may be
+hosted once by the app for every session rather than once per session. If so, enabling the Desktop Commander
+**extension** and switching the **plugin** off would replace the plugin's 76 per-session copies with one hosted
+copy, which would be the broker the owner asked about, built by the app. That is **unverified**: it needs the
+extension turned on in the app, a new session started, and `scripts/tool_diet_measure.py` run before and after
+(the plugin's `desktop-commander` roots per session are the readback; zero new ones confirms the plugin is gone,
+and whether the tools still answer is the other half). I did not build or run it.
 
 ## 7. Measurements
 
@@ -183,14 +196,17 @@ footprint 417 MB**.
 |---|---|---|---|---|---|
 | Chrome DevTools (`chrome-devtools-mcp`) | 111 | 37 of 76 | **153 MB** (150 to 158) | 3 processes | median 36% |
 | Desktop Commander **plugin** (`desktop-commander`) | 152 | 76 of 76 | **137 MB** (135 to 144) | 2 processes | median 33% |
-| Desktop Commander **extension** (`desktopcommandermcp`, its install path) | **0** | 0 of 76 | not running | | |
+| Desktop Commander **extension** (install-path pattern `desktopcommandermcp`) | 0, **and 0 for the three enabled extensions too** | n/a | **not measurable this way** | | |
 | Playwright MCP (control, not on the diet; earlier read) | 2 | 2 of 79 | 58 MB | 1 process | median 13% |
 
 - **The two Desktop Commander variants are not one cost.** A first read matched the pattern `desktop-commander`
-  and called it "both variants together". The extension's own install-path pattern matches **no process at all**,
-  so the 137 MB is the account-synced **plugin** alone (the npx wrapper and the node server, 2 per session).
-  The extension's tools still appear in this session's tool list, so whether they can be called was not tested
-  (**unverified**); its memory is recorded as unmeasured, not copied from the plugin.
+  and called it "both variants together". The 137 MB is processes whose command line names the npm package: the
+  account-synced **plugin** (the npx wrapper and the node server, 2 per session). The extension is a different
+  thing, and **no process pattern can see an extension here**: the install-path pattern matches 0 processes for
+  the Desktop Commander extension *and* for the three extensions that are enabled (Figma, Chrome control,
+  osascript; the per-harness survey found the same). So "the extension is not running" is **not** established;
+  its process model is unobserved. Its tools still appear in this session's tool list. Its memory is recorded as
+  unmeasured, not copied from the plugin.
 - **Before and after, observed as populations.** Chrome DevTools is `off` in the user settings (`cheaper tools
   --json`), yet 37 sessions hold it. Their start times (libproc `pbi_start_tvsec`) and those of the 39 sessions
   without it are **disjoint ranges: every session without it started after every session with it**, which fits
@@ -289,6 +305,12 @@ Decisions for the owner:
    the user re-enabled? It is recorded as it behaves today.
 5. **The tagline segment** is wired (section 7.3) on the tagline owner's file under board rule 2; the owner of that
    line may want it worded or placed differently. `cheaper tools --line` prints the same sentence alone.
+6. **Playwright and the pdf viewer are not in the registry.** The per-harness survey measured 116 to 151 MB per
+   root for each, in about 70% of new sessions (01:44 to 01:56 PT); my 02:41 read found `@playwright/mcp` in 2
+   sessions, so their share moves and is unexplained. The workspace mandates Playwright for browser checks, so
+   whether it is a per-session or a per-task server is the survey's decision 1. Adding either is one registry row
+   and one `enabledPlugins` key; `apply` would then switch it off for new sessions and `cheaper tools on` would
+   bring it back per project.
 
 Follow-ups, not started: other harnesses (after the survey), a capture of a real request to measure schema
 tokens, and the same stage for `chat_completions` (it needs the decide-path owner).
