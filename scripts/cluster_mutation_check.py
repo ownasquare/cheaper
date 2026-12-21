@@ -42,8 +42,11 @@ MUTANTS = [
      ["test_the_z_threshold_and_the_excess_floor_both_gate_the_report"]),
     ("excess floor removed", [(GATE, "reported = bool(observed and z >= z_min)")],
      ["test_the_z_threshold_and_the_excess_floor_both_gate_the_report"]),
+    # Only the shape test can see this one: the byte search looks for 6-character windows of a planted
+    # sentinel, and the first 8 characters of the sorted, joined names ("Read,qzx") hold just 3 of them.
     ("tool names stored in clear", [('toolset=_h(salt, "tools", names, 8) if names else "-",',
-                                     'toolset=",".join(names)[:8] if names else "-",')], NO_TEXT_TESTS),
+                                     'toolset=",".join(names)[:8] if names else "-",')],
+     ["test_every_stored_value_has_a_fixed_shape"]),
     ("prompt text stored as the label", [("task_class=tc.classify(body).name,", "task_class=text[:12],")],
      NO_TEXT_TESTS),
     ("store file mode 0644", [("fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)",
@@ -103,6 +106,13 @@ MUTANTS = [
      ["test_the_ceiling_prices_only_the_calls_that_carry_both_figures"]),
     ("ceiling net adds the penalty", [("round(both_saved - both_penalty, 4)", "round(both_saved + both_penalty, 4)")],
      ["test_tokens_and_dollars_come_out_net_of_the_skeleton_and_as_separate_fields"]),
+    ("request connection auto-checkpoints", [('conn.execute("PRAGMA wal_autocheckpoint=0")', "pass")],
+     ["test_the_request_connection_never_checkpoints"]),
+    ("no background checkpointer", [("if not self._ckpt_every or self._ckpt_every <= 0:", "if True:")],
+     ["test_a_background_connection_flushes_the_log_into_the_database_file",
+      "test_close_stops_the_checkpoint_thread_and_a_later_call_restarts_it"]),
+    ("close leaves the checkpointer running", [("self._ckpt_stop.set()", "pass")],
+     ["test_close_stops_the_checkpoint_thread_and_a_later_call_restarts_it"]),
 ]
 
 
@@ -152,6 +162,7 @@ def main():
             ok = rc != 0 and not missing
             print("%-6s %-38s %s%s" % ("caught" if ok else "ALIVE", name, line,
                                        "" if ok else "   did not fail: %s" % ", ".join(missing)))
+            print("         failed: %s" % (", ".join(sorted(failed)) or "none"))
             if not ok:
                 survivors.append(name)
         print("%d of %d mutants caught" % (len(MUTANTS) - len(survivors), len(MUTANTS)))

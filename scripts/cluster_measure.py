@@ -100,6 +100,17 @@ def measure(events_dir=None, since=DEFAULT_SINCE, skeleton_tokens=cr.SKELETON_TO
                     "request text could ever touch, and mostly tool results and generated text, "
                     "which a skeleton cannot replace"),
     }
+    # The ceiling as SHARES, the convention of the step-one report (absolute spend is not published).
+    c = (result.get("gross") or {}).get("if_every_recurrence_were_real") or {}
+    saved, penalty, net = c.get("dollars_saved_on_the_turn"), c.get("rewrite_penalty_dollars"), c.get("net_dollars")
+    spend = tot["usd"]
+    result["population_totals"].update(
+        ceiling_saving_share_of_spend=round(saved / spend, 4) if saved is not None and spend else None,
+        ceiling_cache_miss_share_of_saving=round(penalty / saved, 4) if penalty is not None and saved else None,
+        ceiling_net_share_of_spend=round(net / spend, 4) if net is not None and spend else None,
+        ceiling_reading=("if EVERY recurrence were real and EVERY non-cached token were typed prompt "
+                         "text, neither of which holds; the cache-miss cost is priced at the 5-minute "
+                         "write rate, so the net is an upper bound"))
     return result
 
 
