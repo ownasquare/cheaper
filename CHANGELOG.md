@@ -120,6 +120,11 @@ is `cheaper@0.4.2`.
     `docs/model-catalog/2026-12-20-mistral-route-targets.md`.
 
 ### Fixed
+- **`cheaper gateway serve` no longer dies of a stop signal that arrives while it is starting the
+  gateway.** It registered its SIGTERM/SIGINT/SIGHUP handlers a moment after launching uvicorn, so a
+  stop landing in that gap killed the launcher and left uvicorn holding the port. The handlers now
+  exist before uvicorn is launched, and a stop that arrives first is passed on once uvicorn exists.
+  Details in `docs/ci/2026-12-21-sigterm-flake-cause.md`.
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
 - **xAI (Grok) reasoning calls were recorded with too few output tokens.** xAI reports its

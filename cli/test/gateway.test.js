@@ -156,8 +156,41 @@ function waitExit(ch, ms = 4000) {
   });
 }
 
+// --- NO TEST IN THIS FILE MAY SIGNAL A PROCESS IT DID NOT SPAWN --------------------------
+//
+// stop() and restart() really call process.kill, and the tests below stub only the IDENTITY
+// check (`ps`), never the signal. So a test that records a made-up pid in gateway.pid and
+// lets stop() run is signalling whatever process on the machine owns that number.
+//
+// On a developer's Mac nothing does: the number is dead, stop() takes its "stale pid file"
+// branch and the test is green. On a fresh Linux CI VM pids are handed out one after another
+// from a few thousand, so for a fraction of a second during the run a live process (another
+// test FILE's process, a CLI child of one) owns each number. `restart() keeps polling` used
+// pid 4242: when it ran in that fraction of a second, stop() SIGTERMed that process, and the
+// run reported html.test.js, inject_tagline.test.js, install.test.js or one of their children
+// "killed by SIGTERM" while this file's own test PASSED. 14 of 21 failed CLI-step runs in the
+// 2026-12-20/21 window had that signature. See docs/ci/2026-12-21-sigterm-flake-cause.md.
+//
+// The tripwire below makes that outcome deterministic on every machine instead of one in
+// ten on CI. For a pid this file did not spawn and that an OS could hand out, a liveness
+// probe answers "alive" (the worst case) and a real signal is RECORDED and NOT SENT. The
+// afterEach hook then fails the test that aimed it. A test that wants "a pid that is gone"
+// must say so with a pid no OS can allocate: DEAD_PID.
+const MAX_ALLOCATABLE_PID = 4194304;               // Linux's pid_max ceiling; macOS stops at 99999
+const DEAD_PID = 2147483646;                       // above every pid_max: signalling it is always ESRCH
+const strangerSignals = [];
+const realKill = process.kill.bind(process);
+const isOwnPid = (pid) => pid === process.pid || strays.some((ch) => ch.pid === pid);
+process.kill = (pid, sig) => {
+  if (isOwnPid(pid) || !Number.isInteger(pid) || pid <= 1 || pid >= MAX_ALLOCATABLE_PID) return realKill(pid, sig);
+  if (sig === 0 || sig === '0') return true;       // the worst case: somebody owns that number right now
+  strangerSignals.push(`${sig || 'SIGTERM'} -> pid ${pid}, from ` +
+    new Error().stack.split('\n').slice(2, 5).map((l) => l.trim()).join(' <- '));
+  return true;
+};
+
 // `ps` answers, as spawnSync really shapes them.
-const psSays = (cmdline) => () => ({ status: 0, stdout: cmdline, stderr: '' });
+const psSays =(cmdline) => () => ({ status: 0, stdout: cmdline, stderr: '' });
 const psCannotRun = () => ({ status: null, stdout: '', error: Object.assign(new Error('spawn ps ENOENT'), { code: 'ENOENT' }) });
 
 // A `ps` answer that identifies the pid as our uvicorn — the state stop() is allowed to
@@ -185,7 +218,31 @@ test.beforeEach(() => {
 
 // The suite must not leave a non-zero code behind: node:test would report the whole
 // FILE as failed on a process that exits 1.
-test.afterEach(() => { process.exitCode = 0; });
+test.afterEach(() => {
+  process.exitCode = 0;
+  const aimed = strangerSignals.splice(0);
+  assert.deepStrictEqual(aimed, [],
+    'this test signalled a process it did not spawn. On a CI VM a live process owns that pid number, '
+    + 'and the signal lands on it. Use DEAD_PID for "a pid that is gone", or spawn a real dummyProcess().');
+});
+
+test('the stranger-signal tripwire records a signal aimed at a pid this file did not spawn, and does not send it', () => {
+  // Non-vacuity for the hook above: an afterEach that can never fail proves nothing. This is
+  // the failure it exists to catch, delivered on purpose, and then cleared so the hook passes.
+  const stranger = 4243;                           // allocatable, not ours: exactly what 4242 was
+  assert.strictEqual(process.kill(stranger, 0), true, 'a probe of a pid we did not spawn answers "alive"');
+  assert.strictEqual(process.kill(stranger, 'SIGTERM'), true, 'and the signal is swallowed, never sent');
+  assert.strictEqual(process.kill(stranger), true, 'including the no-argument form stop() uses');
+  assert.strictEqual(strangerSignals.length, 2);
+  assert.ok(/SIGTERM -> pid 4243/.test(strangerSignals[0]), strangerSignals[0]);
+
+  const mine = dummyProcess();
+  assert.doesNotThrow(() => process.kill(mine.pid, 0), 'a process this file spawned is signalled for real');
+  assert.throws(() => process.kill(DEAD_PID, 0), /ESRCH/, 'a pid no OS can allocate is really gone');
+  assert.strictEqual(strangerSignals.length, 2, 'neither of those is a stranger');
+  mine.kill('SIGKILL');
+  strangerSignals.length = 0;
+});
 
 // --------------------------------------------------------------------------
 // 1. Candidate selection (P1 — Windows Python discovery)
@@ -897,6 +954,47 @@ test('serve() forwards SIGTERM to uvicorn and exits 0 — a deliberate stop is n
     'the forwarder must be removed when serve returns, or every serve() leaks a listener');
 });
 
+test('serve() registers its signal forwarders BEFORE it spawns uvicorn, and forwards a stop that beat the child', async () => {
+  // THE RACE, as CI saw it: cli/test/autostart.test.js waits for the stub uvicorn to write
+  // its "started" marker and then sends SIGTERM. The stub is a separate process that runs from
+  // the instant spawn() returns, while the launcher still had to write the pid file and call
+  // process.on(). When the signal landed in that gap the launcher met the DEFAULT action and
+  // died of it, leaving uvicorn running: "serve must forward the signal and exit on its own;
+  // dying of the signal itself orphans uvicorn on the port (got signal SIGTERM)", 57 ms in.
+  //
+  // It cannot be provoked by timing in a unit test, so the signal is delivered at the one
+  // moment that matters: from inside spawn(), before the child exists. Registering the
+  // forwarders first is the fix; remembering the signal and passing it on once there is a
+  // child is what keeps it from being lost.
+  spawnSyncStub = () => ({ status: 0 });
+  const signals = [];
+  let child = null, exited = false, listenersAtSpawn = -1;
+  spawnStub = () => {
+    listenersAtSpawn = process.listenerCount('SIGTERM');
+    process.emit('SIGTERM');                       // the stop arrives while the child is being created
+    child = fakeChild(3139);
+    child.on('exit', () => { exited = true; });
+    // A real ChildProcess never reports 'exit' from inside kill(): it arrives on a later turn,
+    // after serve() has attached its own listener. Emitting synchronously here would be lost.
+    child.kill = (sig) => { signals.push(sig); setImmediate(() => child.emit('exit', null, sig)); };
+    return child;
+  };
+
+  const p = capture(() => gateway.serve([], servesCleanly()));
+  await tick();
+  // Release by hand so a regression reports by name instead of hanging the file.
+  if (!exited) child.emit('exit', null, 'SIGTERM');
+  await p;
+
+  assert.ok(listenersAtSpawn >= 1,
+    'a SIGTERM that arrives between spawn() and process.on() kills the launcher with uvicorn still '
+    + `running, so a handler must already exist when spawn() is called (listeners then: ${listenersAtSpawn})`);
+  assert.deepStrictEqual(signals, ['SIGTERM'],
+    'a stop that arrived before the child existed must be forwarded to it once it does, not lost');
+  assert.strictEqual(process.exitCode, 0, 'and it is a deliberate stop, so the launcher exits 0');
+  assert.strictEqual(process.listenerCount('SIGTERM'), 0, 'the forwarder must still be removed when serve returns');
+});
+
 test('serve() forwards SIGINT and SIGHUP on the same contract', async () => {
   for (const sig of process.platform === 'win32' ? ['SIGINT'] : ['SIGINT', 'SIGHUP']) {
     spawnSyncStub = () => ({ status: 0 });
@@ -1211,7 +1309,10 @@ test('restart() waits out the dying gateway and really starts a new one', async 
 });
 
 test('restart() keeps polling while the port frees SLOWLY — it does not assume 400ms', async () => {
-  gateway.writePidFile(4242, '18787');             // a pid that is gone: stop clears it
+  // A pid that is gone, stop clears it. It was 4242, which is only "gone" on a machine where
+  // nothing happens to own that number: on a CI VM a live process did, and this test, which
+  // lets stop() really signal what the pid file names, SIGTERMed it. DEAD_PID cannot be owned.
+  gateway.writePidFile(DEAD_PID, '18787');
   spawnSyncStub = psSays(PS_UVICORN);
   let spawned = 0, newUp = false;
   spawnStub = () => { spawned += 1; newUp = true; return fakeChild(7102); };
