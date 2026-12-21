@@ -39,11 +39,15 @@ with `git show origin/dev:<path>`: a new worktree may be cut from a stale local 
 
 ## 2. Overlap map: the "unique" claim fails for most layers (read this before step zero)
 
-Landed on `origin/dev`: batches A, B, C, `ast-diff-set`, `code-text-set`, `import-prune-set`, `dead-branch-set`.
-**Unlanded, read from disk:** `fragment-set` (`fragment_cache`, `boilerplate_extract`, `temp_adapt`, `ws_norm`,
-`model_switch`, `loop_unroll`; worktree `fragment-set-dispatch`) and `constprop-set` (constant propagation, adaptive
-max-tokens, duplicate-line collapse, tool-result compression by type, predictive eviction, format-string simplification;
-worktree `constprop-dispatch`). Neither has a board row yet. Reuse only what has landed; never copy an unmerged branch.
+Spec and survey docs are on `origin/dev` for batches A, B, C, `ast-diff-set`, `code-text-set`, `import-prune-set`,
+`dead-branch-set` and, re-checked at `3bfb69e` a few minutes before mine, `fragment-set` (`fragment_cache`,
+`boilerplate_extract`, `temp_adapt`, `ws_norm`, `model_switch`, `loop_unroll`) and `constprop-set` (`const_prop`,
+`fmt_simplify`, `tool_compress`, `dup_line`, adaptive max-tokens, predictive eviction). **Docs only:** none of those
+sets' code has landed, and the board has no row for the last two yet. Reuse only code that has landed; never copy an
+unmerged branch. **The fragment-set survey (its section 2) already gives the in-process content-hash memo to
+`fragment_cache` and any model-visible label scheme to `boilerplate_extract`.** So `string_intern` and
+`template_specialize` write neither a third memo nor a third label scheme: import theirs once landed, or end at a
+boundary doc.
 
 | Layer | Overlaps | Boundary you must state |
 |---|---|---|
@@ -61,6 +65,11 @@ valid result, not a failure. Before step one and again before your PR run `git f
 name and the sibling's on `origin/dev`, and `git -C <worktree> log origin/dev..HEAD --stat` (read only: never edit,
 commit in or remove another thread's worktree). **Owner decision requested (board):** which set owns the single
 "repeated text becomes a pointer" mechanism, or whether to fold all of them into `substring_hoist`.
+
+**Two later sets landed their docs while this survey was written** (`setnorm-set`, `multiline-set`, both spec only).
+Read their spec sections before step one: `multiline-set` 1 (multi-line string collapsing), 2 (error-message
+templating) and 6 (boolean expression simplification) touch the same ground as layers 1, 4 and 5 here, and its 3
+(adaptive top-p) and `setnorm-set` 3 (presence penalty) share layer 2's "write a sampling or effort field" problem.
 
 ## 3. Collision rules (the earlier surveys' rules, plus these)
 
