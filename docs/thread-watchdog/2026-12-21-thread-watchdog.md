@@ -57,6 +57,12 @@ blocked, say "done" and mark its row landed if finished, then record the next co
 improvement inside its scope as a proposed follow-up rather than starting unrelated work, and not to
 message other threads.
 
+## Stale tails
+
+Each watcher run first clears `<workDir>/<repo>/tails/*.txt`. Without that, a tail written by an earlier run
+would be found for a session that needs a fresh read and treated as current (`classify` only checks that a
+tail file exists). Pinned by `the prompt clears old tails first`; removing the clearing turns it red.
+
 ## Install (not done by this change)
 
 Nothing is scheduled by merging this. `install` writes the three task files; a desktop session must then
@@ -74,7 +80,7 @@ would resume. Switching to `resume` is a one-line registry edit plus `install`, 
 
 ## Proof
 
-26 of 26 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
+27 of 27 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
 properties each turn a named test red (resume a thread that asks the owner, answer `needs_input`,
 ignore the idle threshold, ignore `never`, ignore a limit, ignore the daily cap, ignore spacing, skip
 the tail read, give a "nothing left" thread the idle cap). A dry run against the real session list of 20 produced 7 WORKING, 10 RECENT, 1
