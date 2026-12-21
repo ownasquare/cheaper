@@ -58,6 +58,9 @@ def test_the_original_six_layers_come_first_and_every_name_is_unique():
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert "type_strip" in lk.LAYERS
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+def test_the_original_six_layers_lead_and_every_name_is_unique():
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
@@ -125,6 +128,8 @@ def test_per_request_header_kills_only_the_named_layers():
     assert [x for x, m in got.items() if m == "on"] == ["prefetch", "delta", "cascade", "decompose", "cluster"]
     assert [x for x, m in got.items() if m == "on"] == [
         "prefetch", "delta", "cascade", "decompose", "substring_hoist"]
+    on = {x for x, m in got.items() if m == "on"}
+    assert on >= {"prefetch", "delta", "cascade", "decompose"} and not on & {"budget", "hoist"}
 
 
 def test_header_name_is_case_insensitive_with_a_starlette_style_object():
