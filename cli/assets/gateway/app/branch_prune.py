@@ -171,7 +171,7 @@ def _msg_chars(msg: Any) -> int:
 def _lifetime_of(body: dict) -> float:
     """3,600 s when any block asks for a 1-hour cache entry, else the 5-minute default."""
     def walk(o: Any, depth: int = 0) -> bool:
-        if depth > 5:
+        if depth > 8:
             return False
         if isinstance(o, dict):
             cc = o.get("cache_control")
@@ -181,7 +181,9 @@ def _lifetime_of(body: dict) -> float:
         if isinstance(o, list):
             return any(walk(v, depth + 1) for v in o)
         return False
-    seen = walk([body.get("tools"), body.get("system"), body.get("cache_control"), body.get("messages")])
+    top = body.get("cache_control")                 # the top-level (automatic) breakpoint is a dict itself
+    seen = (isinstance(top, dict) and top.get("ttl") == "1h") or walk(
+        [body.get("tools"), body.get("system"), body.get("messages")])
     return LONG_LIFETIME_S if seen else float(cp.TTL_SECONDS)
 
 
@@ -192,10 +194,12 @@ def _lifetime_of(body: dict) -> float:
 # budget cannot interrupt a regex.
 _PATH = re.compile(r"(?<![\w.@~+\-])[\w.@~+\-]+(?:/[\w.@~+\-]+)+")
 _FILE = re.compile(r"(?<![\w\-])[\w\-]+\.(?:py|js|jsx|ts|tsx|json|md|go|rs|java|kt|c|h|cc|cpp|rb|sh|yml|"
-                   r"yaml|toml|css|html|txt|sql|swift)\b")
+                   r"yaml|toml|css|html|txt|sql|swift|cs|php|xml|mod|sum|lock|ini|cfg|conf|gradle|scala|"
+                   r"lua|vue|svelte|scss|rst|csv|log)\b")
+_BARE = re.compile(r"(?<![\w\-/.])(?:Dockerfile|Makefile|Gemfile|Rakefile|Procfile|Jenkinsfile|Vagrantfile)\b")
 _IDENT = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{8,}\b")
 _ERR_HEAD = re.compile(r"(?i)^\W*(error|traceback|fatal|exception|failed|cannot|permission denied|"
-                       r"no such file|not found)\b")
+                       r"no such file|not found|tool_use_error)\b")
 _OPEN_ITEM = re.compile(r"(?i)\?|\btodo\b|\bfixme\b|\bnext\b|still need|unresolved|\bremaining\b")
 
 
@@ -203,8 +207,15 @@ def _anchors(text: str) -> set:
     """Paths, file names and code-like identifiers named in `text`. Over-matching only keeps more."""
     if not text:
         return set()
-    out = {p for p in _PATH.findall(text) if len(p) >= 5}
+    out: set = set()
+    for p in _PATH.findall(text):
+        p = p.strip(".,;:+-~@")                      # the dot that ends a sentence is not part of a path
+        parts = p.lstrip("./").split("/")
+        if len(p) >= 5 and len(parts) >= 2:
+            out.add("/".join(parts))
+            out.add("/".join(parts[-2:]))            # "src/Foo.cs" names "/repo/src/Foo.cs"
     out.update(_FILE.findall(text))
+    out.update(_BARE.findall(text))
     for t in _IDENT.findall(text):
         if "_" in t or any(ch.isdigit() for ch in t) or any(ch.isupper() for ch in t[1:]):
             out.add(t)
@@ -388,6 +399,7 @@ def _mark_referenced(messages: list, rounds: list, check) -> None:
         if r is None:
             live |= _anchors(_authored_text(messages[j]))
             j -= 1
+            check()
             continue
         mine = _anchors(_authored_text(messages[r.start]))
         seen = set(mine)
@@ -434,11 +446,17 @@ def _plan(messages: list, cfg: Config, check, protected: Counter) -> list:
         inputs = frozenset(hash(a) for r in g for a in _anchors(_authored_text(messages[r.start])))
         out.append(Decision(s, e - s, _digest(messages, s - 1, e), mk, dropped, mt, len(g), inputs))
         check()
-    for r in rounds:
-        protected[r.reason or "dropped"] += 1
     if len(out) > MAX_DECISIONS:
         best = sorted(out, key=lambda d: (-d.net, d.start))[:MAX_DECISIONS]
         out = sorted(best, key=lambda d: d.start)
+    for r in rounds:
+        if r.reason:
+            protected[r.reason] += 1
+    dropped = sum(d.rounds for d in out)
+    protected["dropped"] = dropped
+    capped = sum(1 for r in rounds if r.reason is None) - dropped
+    if capped > 0:
+        protected["capped"] = capped              # droppable, but past MAX_DECISIONS: kept
     return out
 
 
@@ -484,14 +502,16 @@ class Memo:
 _DEFAULT_MEMO = Memo()
 
 
-def _verify(messages: list, decisions: list, last_think: int) -> tuple:
+def _verify(messages: list, decisions: list, tail_limit: int) -> tuple:
     """(decisions that still describe this history, how many did not). A decision is kept only when its
-    indices exist, the message that takes the marker is a user message after the previous dropped
-    slice, no thinking block now sits at or after it, and the content digest is unchanged."""
-    good, bad, prev_end, n = [], 0, 0, len(messages)
+    indices exist and end before the protected tail (a client that rewinds must not see the tail
+    dropped), the message that takes the marker is a user message after the previous dropped slice, and
+    the content digest is unchanged. A thinking block AFTER a decision does not drop it: that thinking
+    was produced against the pruned prefix, and un-dropping would invalidate it (provider prefix check)."""
+    good, bad, prev_end = [], 0, 0
     for d in sorted(decisions, key=lambda d: d.start):
-        ok = (d.start >= 1 and d.start - 1 >= prev_end and d.start + d.length <= n
-              and d.start > last_think and _role(messages[d.start - 1]) == "user"
+        ok = (d.start >= 1 and d.start - 1 >= prev_end and d.start + d.length <= tail_limit
+              and _role(messages[d.start - 1]) == "user"
               and _digest(messages, d.start - 1, d.start + d.length) == d.digest)
         if ok:
             good.append(d)
@@ -572,6 +592,7 @@ def _regret(messages: list, decisions: list) -> int:
 class Outcome:
     mode: str
     session: str = ""
+    key: str = ""                 # the memo key: the session and the digest of the first message
     kind: str = "none"            # none | cold_commit | warm_commit | replay
     reason: str = ""              # "ok" when decisions are in force, else why not
     applied: bool = False         # the returned body differs from the caller's
@@ -616,9 +637,27 @@ def _apart(x: Decision, y: Decision) -> bool:
     return b.start - 1 >= a.start + a.length
 
 
+def _key(body: dict, session: str) -> str:
+    """A session id names a conversation only roughly (a side call or a sub-agent may share it), so the
+    memo is keyed by the id and the digest of the first message."""
+    return session + "|" + _digest(body["messages"], 0, 1)
+
+
+def _touch(memo: Memo, body: Any, session: str, now: float) -> None:
+    """A request that reached the provider refreshed its cache entry, whatever this layer did with it."""
+    try:
+        if len(memo) and session and lk.is_anthropic_messages(body) and body["messages"]:
+            st = memo.get(_key(body, session))
+            if st is not None:
+                st.last_seen = now
+    except Exception:
+        COUNTERS.bump("record_error")
+
+
 def _run(body: dict, oc: Outcome, session: str, now: float, cfg: Config, memo: Memo) -> Any:
     """The whole decision. Returns the caller's own `body` unless the mode is `on` and a decision
-    stands. `oc` is filled in as it goes, so a late abort still reports what was learned."""
+    stands. `oc` is filled in as it goes. The deadline is enforced only while planning: aborting a
+    replay would send one unpruned history between two pruned ones, which is a cache miss for nothing."""
     deadline = time.perf_counter() + cfg.budget_ms / 1000.0
 
     def check() -> None:
@@ -626,14 +665,18 @@ def _run(body: dict, oc: Outcome, session: str, now: float, cfg: Config, memo: M
             raise _OverBudget()
 
     msgs, life = body["messages"], _lifetime_of(body)
-    prev = memo.get(session)
+    if not msgs:
+        oc.reason = "no_messages"
+        return body
+    key = oc.key = _key(body, session)
+    prev = memo.get(key)
     oc.cold = prev is not None and now - prev.last_seen > prev.lifetime_s
     oc.gap_s = None if prev is None else round(now - prev.last_seen, 1)
     if prev is not None and oc.mode == "on" and prev.mode != "on":
         prev.decisions = []                       # decisions made in shadow were never sent
     st = prev or SessionState(now, life, oc.mode)
     st.last_seen, st.lifetime_s, st.mode = now, max(st.lifetime_s, life), oc.mode
-    memo.put(session, st)
+    memo.put(key, st)
     oc.lifetime_s = st.lifetime_s
     if st.disabled or prev is None:
         oc.reason = "session_disabled" if st.disabled else "first_call"
@@ -641,20 +684,21 @@ def _run(body: dict, oc: Outcome, session: str, now: float, cfg: Config, memo: M
     if sum(_msg_chars(m) for m in msgs) > cfg.max_chars:
         oc.reason = "too_large"
         return body
-    check()
-    good, oc.mismatches = _verify(msgs, st.decisions, _last_thinking(msgs))
-    check()
+    good, oc.mismatches = _verify(msgs, st.decisions, len(msgs) - cfg.keep_last_messages)
+    can_plan = not lk.has_thinking(body)                 # a thinking request never gets a NEW decision
+    pinned = any(d.start <= _last_thinking(msgs) for d in good)   # thinking follows it: keep replaying
     protected: Counter = Counter()
-    planned = False
-    if oc.cold:                                   # the cache is dead: decide afresh, nothing extra is lost
-        decisions, planned = _plan(msgs, cfg, check, protected), True
+    planned, added = False, []
+    if oc.cold and not pinned:                    # the cache is dead: decide afresh, nothing extra is lost
+        decisions = _plan(msgs, cfg, check, protected) if can_plan else []
+        planned = can_plan
         oc.kind = "cold_commit" if decisions else "none"
         oc.avoided_tokens = sum(d.net for d in decisions)
         oc.token_class, oc.basis = "in_tok", "cold_write_avoided"
     else:                                         # warm: replay what was decided; maybe add, if it pays
-        decisions, added = list(good), []
+        decisions = list(good)
         oc.replayed = len(good)
-        if cfg.allow_warm:
+        if cfg.allow_warm and can_plan:
             for d in _plan(msgs, cfg, check, protected):
                 if not all(_apart(d, e) for e in decisions):
                     continue
@@ -669,18 +713,19 @@ def _run(body: dict, oc: Outcome, session: str, now: float, cfg: Config, memo: M
         oc.token_class, oc.basis = "cache_read", "replay_read_avoided"
         oc.regret_runs = _regret(msgs, good)
     oc.protected = dict(protected)
-    st.decisions = sorted(decisions, key=lambda d: d.start)
-    if not st.decisions:
-        oc.kind, oc.reason = "none", ("no_candidate" if planned else "warm_no_memo")
+    final = sorted(decisions, key=lambda d: d.start)
+    if not final:
+        st.decisions, oc.kind = [], "none"
+        oc.reason = "thinking_enabled" if not can_plan else ("no_candidate" if planned else "warm_no_memo")
         return body
-    oc.rounds = sum(d.rounds for d in st.decisions)
-    oc.dropped_tokens = sum(d.dropped_tokens for d in st.decisions)
-    oc.marker_tokens = sum(d.marker_tokens for d in st.decisions)
-    out_msgs = _apply(msgs, st.decisions)
-    check()
+    out_msgs = _apply(msgs, final)
     if not (_valid(msgs) and _valid(out_msgs)):
         st.decisions, oc.kind, oc.reason = [], "none", "invalid_structure"
         return body
+    st.decisions = final                          # committed only now: nothing above can abort after this
+    oc.rounds = sum(d.rounds for d in final)
+    oc.dropped_tokens = sum(d.dropped_tokens for d in final)
+    oc.marker_tokens = sum(d.marker_tokens for d in final)
     oc.would_apply, oc.reason = True, "ok"
     if oc.mode != "on":
         return body
@@ -704,11 +749,15 @@ def prune_branches(body: Any, *, mode: str, session: str = "", now: Optional[flo
     with lk.timed() as t:
         try:
             oc.reason = _gate(body, session, headers, family, cfg)
-            if not oc.reason:
+            if oc.reason:
+                _touch(memo, body, session, now)  # the request still reached the provider
+            else:
                 out = _run(body, oc, session, now, cfg, memo)
         except Exception as exc:                  # includes _OverBudget: a no-op, never a partial edit
             reason = "over_budget" if isinstance(exc, _OverBudget) else "error:" + type(exc).__name__
             out, oc.reason, oc.kind, oc.applied, oc.would_apply = body, reason, "none", False, False
+            oc.avoided_tokens = oc.spent_tokens = oc.rounds = oc.replayed = 0     # nothing was done
+            oc.dropped_tokens = oc.marker_tokens = 0
     oc.overhead_ms = t.ms
     _account(oc, sink)
     return out, oc
@@ -719,6 +768,10 @@ def pre_forward(body: Any, *, headers: Any = None, env: Optional[Mapping[str, st
     """The mode comes from `layer_kit.layer_mode`, so the env, the kill-all switch and the per-request
     header all apply. `layer_mode` says `off` until the name is in `layer_kit.LAYERS`."""
     mode = lk.layer_mode(LAYER, headers, env)
+    if mode == "off":                             # still a request that refreshed the provider's cache
+        _touch(_DEFAULT_MEMO if kw.get("memo") is None else kw["memo"], body, kw.get("session", ""),
+               time.time() if kw.get("now") is None else kw["now"])
+        return body, None
     return prune_branches(body, mode=mode, headers=headers, **kw)
 
 
@@ -753,7 +806,7 @@ def post_usage(oc: Optional[Outcome], usage: Any, *, memo: Optional[Memo] = None
     try:
         if oc is None or not oc.applied or oc.kind not in ("replay", "warm_commit"):
             return
-        st = (_DEFAULT_MEMO if memo is None else memo).get(oc.session)
+        st = (_DEFAULT_MEMO if memo is None else memo).get(oc.key)
         rd = usage.get("cache_read") if isinstance(usage, Mapping) else None
         if st is None or not isinstance(rd, int) or isinstance(rd, bool):
             return

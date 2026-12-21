@@ -48,9 +48,14 @@ from `model` and `token_class` (`:787-790`), storing NULL when the model is outs
 - **Prefix check on thinking** (`/docs/en/build-with-claude/preserved-thinking/prefix-checks`): "A change makes
   only the thinking that already follows it invalid. The thinking before it ... stay valid." "Changing, inserting,
   moving, or deleting an earlier message counts, whatever its role." Result on a failed check: 400 on Fable 5.2,
-  Mythos 5.1 and 5.2; "possible 400" on Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5. **Consequence:** a run may be
-  dropped only when no thinking or redacted-thinking block sits at or after it. The rule is applied to every model,
-  not just those named, because the gateway cannot be sure which model a caller will be routed to.
+  Mythos 5.1 and 5.2; "possible 400" on Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5. **Consequences:** (1) a run may
+  be DECIDED only when no thinking or redacted-thinking block sits at or after it, and never on a request that
+  enables thinking; (2) once decided, the run must keep being dropped on every later call, even after a thinking
+  block follows it, because that thinking was produced against the pruned prefix and un-dropping the run would
+  invalidate it (the independent review caught that the first draft did the reverse). The rules apply to every
+  model, because the gateway cannot be sure which one a caller will be routed to. The exposure that remains: a
+  lapse (gateway restart, memo eviction, a kill-switch or literal-header request) in a session whose thinking
+  follows a decision sends an unpruned prefix that thinking is not bound to.
 - **Tool results first** (`/docs/en/agents-and-tools/tool-use/handle-tool-calls`): in a user message holding tool
   results "the tool_result blocks must come FIRST in the content array. Any text must come AFTER all tool results."
   **Consecutive user messages are valid** and are merged (`.../tool-use/advisor-tool`, `.../async-tool-errors`).
@@ -72,11 +77,12 @@ model or the user wrote later names anything in it.
 |---|---|
 | `unmatched_pair` | the user message carries exactly the `tool_result` ids of the assistant message's `tool_use` ids. A request that fails the structure check as a whole (an orphan result, two assistant turns in a row) stands the layer down: `invalid_structure`. |
 | `not_read_only` | every tool name is in the read-only allowlist (`Read`, `Grep`, `Glob`, `LS`, `NotebookRead`, `WebFetch`, `WebSearch`). A write, an edit or a shell call is never dropped: its record is the model's memory of what it did. A read can be repeated. |
-| `error` | no `is_error` result, no result that opens with an error word (`Error`, `Traceback`, `Fatal`, `Exception`, `Failed`, `Cannot`, `Permission denied`, `No such file`, `Not found`), and no Python traceback inside one. An error word deep in a source file does not count: a read of code is full of them. |
+| `error` | no `is_error` result, no result that opens with an error word (`Error`, `Traceback`, `Fatal`, `Exception`, `Failed`, `Cannot`, `Permission denied`, `No such file`, `Not found`, `tool_use_error`), and no Python traceback inside one. An error word deep in a source file does not count: a read of code is full of them. |
 | `directive` | the user message holds nothing but `tool_result` blocks. Any text beside them could be a directive, so the round is kept. |
 | `narration` | the assistant message holds only `tool_use` blocks (`max_assistant_text_chars` is 0 by default). Assistant text carries findings and open items. |
 | `open_item` | if that limit is raised, text under it that holds `?`, `TODO`, `FIXME`, `next`, `still need`, `unresolved` or `remaining` still keeps the round |
-| `thinking` | no `thinking` or `redacted_thinking` block in the round, and none anywhere at or after the run (section 3) |
+| `thinking` | no `thinking` or `redacted_thinking` block in the round, none anywhere at or after the run, and the request does not enable thinking (`thinking_enabled`; section 3) |
+| `oversized` | no single result over `max_result_chars` (400,000). Such a token run is a cost risk for the anchor scan, and a result that large is unusual. |
 | `binary` | only text or string results; an image, a document or an unknown block type keeps the round |
 | `client_breakpoint` | no `cache_control` on any block of the round |
 | `recent` | not among the last `keep_last_messages` messages (default 12) |
@@ -84,8 +90,10 @@ model or the user wrote later names anything in it.
 | `no_gain` | the run's net saving (dropped tokens minus the marker) is at least `min_net_tokens` (default 2,000) |
 
 **Referenced, without a model.** A later message refers to a round when it shares an *anchor* with it. Anchors are
-paths (a token with a slash), file names with a known extension, and code-like identifiers (nine or more
-characters, containing `_`, a digit or an inner capital). The round's anchors come from the string VALUES of its
+paths (a token with a slash, sentence punctuation stripped, kept whole and as its last two components so a relative
+mention names an absolute path), file names with one of about 40 known extensions, `Dockerfile`, `Makefile` and
+their kin, and code-like identifiers (nine or more characters, containing `_`, a digit or an inner capital). The
+scan is linear in the length of a token run: a match can only start at the start of a token. The round's anchors come from the string VALUES of its
 `tool_use` input (never the keys: `file_path` is in every read, and counting it kept everything in the first
 test run) and from its results. Evidence of reference comes only from text the model or the user wrote: assistant text, `tool_use`
 input and user text. A later `tool_result` is not a reference: a tool returns what was asked for, which says
@@ -111,8 +119,11 @@ Dropping a middle round changes every byte after it, so a drop is a cache miss u
 The layer uses **both** mechanisms the survey allows, in this order:
 
 1. **Decide only at a conservatively cold call; replay the decision on every later call.** A decision is a
-   `(start, length, digest)` triple plus its marker, kept in a bounded in-memory memo per session. A later request
-   whose messages at those indices hash to the same digest gets the same replacement. The output of the layer is a
+   `(start, length, digest)` triple plus its marker, kept in a bounded in-memory memo keyed by the session id AND the
+   digest of the conversation's first message (a side call or a sub-agent that shares a session id has its own
+   state, and cannot erase another's). A later request whose messages at those indices hash to the same digest
+   gets the same replacement, provided the dropped slice still ends before the protected tail (a client that
+   rewinds its history loses the decision). The output of the layer is a
    pure function of the client's resent history and the memo, and the memo only grows between cold calls. The cold
    commit pays no extra miss: the cache was dead at that call, so the pruned prompt is written instead of the full
    one.
@@ -120,8 +131,10 @@ The layer uses **both** mechanisms the survey allows, in this order:
    that session has used.** The lifetime is 3,600 s when any earlier request carried `cache_control` with `ttl`
    `1h`, else `cache_prefix.TTL_SECONDS` (300 s). **A gap over 300 s is not proof of a cold cache**: the step-one
    traffic measurement (`2026-12-21-step-one-traffic-measurement.md` 3.1) found 95.27% of calls more than 5
-   minutes after the previous one still read the cache. First sight of a session, an empty `session`, and a lost
-   memo all count as warm: no decision, the caller's own body.
+   minutes after the previous one still read the cache. First sight of a conversation, an empty `session`, and a lost
+   memo all count as warm: no decision, the caller's own body. A request the layer stood down on (the literal
+   header, `context_management`, the kill switch) still refreshes the clock, because it still reached the provider.
+   A cold call does not recompute a decision that a later thinking block pins: it replays it.
 3. **Warm decisions are off by default** (`allow_warm=False`). When on, a warm decision is taken only when its
    break-even is short: one-time `extra = w*(T - d) - 0.1*T` (T = tokens from the first changed message to the end,
    d = dropped minus marker, w = 1.25 for a 5-minute write or 2.0 for a 1-hour write), saved `0.1*d` per later
@@ -220,9 +233,36 @@ there is no saving to record (shadow, a skip, a net loss). `pre_forward(...)` re
   share their parent's, a gap is measured against the latest call of any of them: that can only make a cold cache
   look warm, never the reverse.
 - Whether harnesses re-send the history verbatim after a tool-result round (assumed, as the other layers assume).
+- Shadow cannot mimic the zero-read self-disable: its provider reads describe the unpruned prefix, so a session
+  that `on` would have switched off keeps reporting would-drop figures in shadow.
+- Whether the provider's thinking binding survives a pruned prefix that a lapse later un-prunes (section 3): argued
+  from the prefix-check page, never exercised against a real model.
+- The marker's effect on answer quality: no model was asked. A dropped read that the model needed costs one extra
+  read round; the replay counts a dropped run whose tool input the model asks for again (`regret_runs`).
 - CI on `dev` (K1 to K4 still fail there); the whole gateway suite; any real provider call.
 - Real latency on a million-token body: measured only on generated fixtures.
 
-## 11. Task-support lock-step status
+## 11. Independent review: findings and what was done
+
+A fresh read-only subagent read the module and its tests with the Read tool only (it could not run code). Each
+finding is a lead; I checked each against the code before acting.
+
+| # | Finding | Checked | Disposition |
+|---|---|---|---|
+| F1 | a top-level `cache_control` with `ttl: "1h"` was not seen, so a one-hour entry looked cold | yes | fixed; `test_a_top_level_one_hour_breakpoint_is_a_one_hour_entry` |
+| F2 | a request the layer stood down on (literal header, `context_management`, the kill switch) never refreshed the clock | yes | fixed (`_touch`); `test_a_request_that_stood_down_still_refreshes_the_clock` |
+| F3 | replay did not re-check the protected tail, so a client rewind could expose it | yes | fixed (`tail_limit` in `_verify`); `test_a_replay_never_reaches_into_the_protected_tail` |
+| F4 | decisions were committed before steps that can still abort | yes | fixed (committed last); `test_a_failure_after_the_plan_leaves_no_decision_behind` |
+| F5 | the memo was keyed by session only, so a side call could erase it | plausible; whether handlers share ids is unread | fixed anyway: the key adds the digest of the first message; `test_a_side_call_in_the_same_session_does_not_erase_the_memo` |
+| F6 | anchors missed trailing punctuation, absolute against relative paths, other extensions, bare `Dockerfile`, `tool_use_error` | yes | fixed; `test_paths_match_across_prose_punctuation_and_absolute_prefixes`. `_OPEN_ITEM` being unreachable at the default limit of 0 is by design (the knob exists to measure it). |
+| F7 | regex cost is unbounded and the time budget cannot interrupt a regex | yes, and the first mutation run hung on it | fixed: token-start look-behinds, an `oversized` guard, a deadline check in every loop; `test_a_long_unbroken_token_is_scanned_in_linear_time` |
+| F8 | shadow cannot mimic the zero-read self-disable | true | documented (section 10) |
+| F9 | a replay could be aborted by the clock | yes | fixed: the deadline is enforced only while planning |
+| F10 | an aborted call left stale figures in its event | yes | fixed; asserted in `test_a_failure_after_the_plan_leaves_no_decision_behind` |
+| F11 | `protected.dropped` counted capped rounds | yes | fixed (`capped`). The latency test compares five wall-clock samples to the module's 200 ms budget and could flake on a loaded runner: left as is, and noted. |
+| U1 | un-dropping a run once a thinking block follows it | the reviewer was right to doubt it; **I had it backwards** | fixed: a decision keeps replaying, a cold call does not recompute a pinned one, a thinking request gets no new decision (section 3); the test that asserted the old rule was rewritten |
+| U2 | whether a top-level `cache_control` is a real Messages API field | not re-read; `cache_prefix.count_breakpoints` treats it as one | unverified |
+
+## 12. Task-support lock-step status
 
 Written last, once the build ends.
