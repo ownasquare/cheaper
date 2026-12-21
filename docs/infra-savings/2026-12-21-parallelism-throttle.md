@@ -134,5 +134,32 @@ budget came from); a test feeds a secret and prompt text through every input and
 
 `docs/infra-savings/2026-12-21-parallelism-throttle-seam-for-the-decide-path-owner.md` and
 `-seam.patch`: one stage in `more_layers.apply_more` (the observer, with `post_usage` at the top of
-`on_complete`, before its early returns) and one line in `decompose.run_decomposition`. Registration
-(`layer_kit.LAYERS`, a `features.py` row with `wired=False`) is the last commit of this PR.
+`on_complete`, before its early returns) and one line in `decompose.run_decomposition`, plus the seam test.
+Registration (`layer_kit.LAYERS`, a `features.py` row with `wired=False`, four pinned tests made
+registry-derived) is the last commit of this PR.
+
+## 7. What was run (heavy-run `--local`, Python 3.11, 2026-12-21)
+
+| Check | Result |
+|---|---|
+| The two new test files | **177 passed**, 0 failed. The first run had one wrong expectation of mine (base 8 at 10% remaining advises 2, since 8 * 0.1 / 0.5 = 1.6 rounds up; I had written 1). The module was right; the test was fixed. |
+| Mutation check on the module | **27 of 27 mutants caught**, each by a named test: floor ignored, floor above base, ceil to floor, rounding removed, override ignored, unknown budget throttles, high-water mark 1.0, non-monotone, unusable base returns 0, bool read as a number, fault raises, remaining argument ignored, `leave` a no-op, no stale purge, both tables unbounded, a `sleep` in the observer, body copied, event marked applied, shadow applies the advice, off-by-one at the throttle boundary, provider gate removed, off gate removed, headers leaked into an event, `post_usage` and `advised_concurrency` raising, unknown budget read as empty. Restored source sha256 equal. |
+| Latency | the observer's `pre_forward` plus `post_usage`, on a full table (512 sessions of 64 entries) with a 2 MB body: the test asserts p95 per call under 5 ms and under the 200 ms budget. The figure itself is not recorded; the call never reads the body. |
+| Registry blast radius | 20 files (every importer of `layer_kit`, `features`, `more_layers` or `decompose`, found by grep, plus the two new files), with `CHEAPER_FEATURES_FILE` pointed at a missing path: **960 passed, 17 failed** |
+| The 17 | all in `test_max_tokens_adapt.py` (16 `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination[budget-...]` and `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`). **Control:** a detached checkout of `3ef873e` (the base this branch merged; `parallelism_throttle.py` absent and the name absent from `layer_kit.py`, both read back) gives **17 failed, 418 passed over 435 tests**; this branch gives the same 17 failed and 418 passed over 435, with identical failure names and nothing only in either. They are not caused by this change. Their cause is not isolated here. |
+| Patch applied to a clean copy of this branch | 12 files, **365 passed**; 3 of 3 seam mutants turn the seam test red (`post_usage` below the early return, the observer stage skipped, `decompose` ignoring the advice); the patch then reverts and both source files and the removed test file match byte for byte |
+
+**Not run:** the whole gateway suite (blast-radius rule), the JS tests, CI, Playwright, a real gateway with
+real traffic, any real provider. The lock-step phases `reviewer`, `reviewer-qa`, UAT and `auditor` were not
+run as separate phases; the board's Process-deviations table says so. Pytest queued 10 to 12 minutes per
+heavy-run call behind other sessions, so the checks above ran as three chained calls.
+
+## 8. Open for the owner
+
+1. **Decide-path owner:** apply or refuse the patch (cover note). Nothing in this PR depends on it.
+2. **Per-session scope needs a client that sends `x-session-id`.** Until then the observer is gateway-wide.
+3. **Measure before building more.** Run the gateway with `CHEAPER_LAYER_PARALLELISM_THROTTLE=shadow` once the
+   patch is applied and read `parallelism_throttle.observe|parallel|would_throttle` from `GET /api/v1/layers`.
+   If `parallel` is rare, this layer has no ceiling worth a controller and stays off. A proposed follow-up, not
+   started: size the `parallel` share against the ledger's `sub` (subagent) rows once a start or duration field exists.
+4. **If `quota` or `allocate` lands a tracker,** pass its `(remaining, total)` to `throttle`; no change here.
