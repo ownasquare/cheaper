@@ -16,6 +16,7 @@ comment; this is the executable version of that comment for a much larger contra
 
 from __future__ import annotations
 
+import copy
 import gzip
 import json
 import math
@@ -278,6 +279,185 @@ def test_reconciliation_fold_agrees_on_quarantines_and_survivors(python_side, no
     set are the part that decides money, and those must match exactly."""
     assert _canonical(python_side["fold"]["stats"]) == _canonical(node_side["fold"]["stats"])
     assert python_side["fold"]["ids"] == node_side["fold"]["ids"]
+
+
+# ---------------------------------------------------------------------------
+# a WEAK-key row RESTATED at a higher rev
+# ---------------------------------------------------------------------------
+#
+# Found on the real event store (645,014 log lines folding to 180,903 calls):
+# ``store.fold`` raised ``KeyError: 'source_mask'`` on a ``wk:`` id that the same source
+# re-emitted at a higher ``rev``, where ``reconcile.js`` returned the row. That fold sits
+# behind every report endpoint, so a store holding one such id took all of them down.
+#
+# WHY THE GOLDEN FIXTURE NEVER SAW IT. ``merge()`` returns the INCOMING row untouched
+# for a same-source restatement, and no writer emits ``source_mask`` -- only the fold
+# stamps it, on the FIRST row of an id. A provider id (``rid:``/``mid:``) short-circuits
+# on ``is_strong_key`` before the line that reads it, and the fixture's one restatement
+# is a ``rid:``. Its weak-key rows that DO reach that line (case 3) have the mask
+# pre-set, which is exactly the workaround ``scripts/traffic_analysis.py`` used to carry.
+#
+# The cases are INLINE rather than rows in ``golden-events.json``: the derive/foldRows
+# gates over that file keep their exact inputs, and a regression here fails BY NAME
+# instead of erroring every test that shares the module-scoped fold.
+#
+# Both runtimes are executed and compared on the stats AND on each surviving row, which
+# the golden fold test deliberately does not do. The expectations beside each case are
+# there so that two runtimes agreeing on a WRONG answer still fails.
+
+_RESTATE_ID = "wk:" + "d" * 24
+_RESTATE_SESSION = "5c74ee86-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+_FOLD_STAT_KEYS = ("input", "folded", "weak_both", "weak_served_conflict", "pre_migration",
+                   "stale_writer", "outlier_2x", "field_conflicts", "quarantined")
+_RESTATE_ROW_KEYS = ("id", "rev", "prov", "in", "out", "cr", "c5", "c1", "cu", "served",
+                     "sess", "sessions", "conf", "conflicts", "source_mask",
+                     "weak_join_suppressed")
+
+
+def _wk_row(rev, out, **over):
+    row = {"v": 1, "id": _RESTATE_ID, "rev": rev, "w": "cli", "inst": "9a41c0d7",
+           "ts": 1786464000000, "tzo": -300, "pday": "2026-08-10", "prov": "transcript",
+           "usrc": "body", "conf": "estimated", "harness": "claude-code",
+           "sessions": [_RESTATE_SESSION], "sess": _RESTATE_SESSION, "sub": False,
+           "served": "claude-sonnet-5", "base": "claude-opus-5", "elig": True,
+           "in": 4000, "out": out, "cr": 0, "c5": 0, "c1": 0, "cu": 0,
+           "svc": "standard", "status": 200}
+    row.update(over)
+    return row
+
+
+_RESTATE_CASES = {
+    # THE CRASH. rev 2 supersedes rev 1 outright, and the row that survives is the
+    # incoming one, which carries no `source_mask`.
+    "restated_up": {
+        "rows": [_wk_row(1, 900), _wk_row(2, 1200)],
+        "stats": {"input": 2, "folded": 1, "quarantined": 0, "weak_both": 0},
+        "survivors": [{"rev": 2, "out": 1200}],
+    },
+    # Replay order must not change which restatement wins. This order never crashed, so
+    # it is the control: the same call, the same survivor, reached the other way.
+    "restated_in_reverse_order": {
+        "rows": [_wk_row(2, 1200), _wk_row(1, 900)],
+        "stats": {"input": 2, "folded": 1, "quarantined": 0, "weak_both": 0},
+        "survivors": [{"rev": 2, "out": 1200}],
+    },
+    # A second restatement lands on a stored row that ITSELF has no mask.
+    "restated_twice": {
+        "rows": [_wk_row(1, 900), _wk_row(2, 1200), _wk_row(3, 1500)],
+        "stats": {"input": 3, "folded": 1, "quarantined": 0},
+        "survivors": [{"rev": 3, "out": 1500}],
+    },
+    # A same-rev replay on top of a mask-less restated row takes the full-merge path and
+    # must stamp the mask there (`merge` reads it with a fallback).
+    "replayed_after_a_restatement": {
+        "rows": [_wk_row(1, 900), _wk_row(2, 1200), _wk_row(2, 1200)],
+        "stats": {"input": 3, "folded": 1, "quarantined": 0},
+        "survivors": [{"rev": 2, "out": 1200, "source_mask": 1}],
+    },
+    # BEHAVIOUR THE FIX MUST NOT CHANGE: the case-4 rule sits BELOW the crashing line.
+    # Two weak-key rows disagreeing on `served` are not the same call, so both go.
+    "restated_onto_a_different_served_model": {
+        "rows": [_wk_row(1, 900), _wk_row(2, 1200, served="claude-opus-5")],
+        "stats": {"input": 2, "folded": 0, "weak_served_conflict": 1, "quarantined": 2},
+        "survivors": [],
+    },
+    # BEHAVIOUR THE FIX MUST NOT CHANGE: when the incoming row DOES carry a mask that
+    # names both sources, the read is a real value and case 3 still falls back to the
+    # transcript row alone.
+    "restated_row_carrying_a_stored_both_source_mask": {
+        "rows": [_wk_row(1, 900), _wk_row(2, 1200, source_mask=3)],
+        "stats": {"input": 2, "folded": 1, "weak_both": 1, "quarantined": 0},
+        "survivors": [{"rev": 1, "out": 900, "source_mask": 1,
+                       "weak_join_suppressed": True}],
+    },
+}
+
+_RESTATE_HARNESS = r"""
+const reconcile = require(process.argv[1]);
+const cases = JSON.parse(process.argv[2]);
+const keys = JSON.parse(process.argv[3]);
+// `undefined` (an absent key) and `null` are the same thing to the Python projection.
+function proj(r) {
+  const o = {};
+  for (const k of keys) o[k] = (r[k] === undefined) ? null : r[k];
+  return o;
+}
+const out = {};
+for (const name of Object.keys(cases)) {
+  const g = reconcile.fold(cases[name]);
+  const s = g.stats;
+  out[name] = {
+    stats: { input: s.input, folded: s.folded, weak_both: s.weakBoth,
+             weak_served_conflict: s.weakServedConflict, pre_migration: s.preMigration,
+             stale_writer: s.staleWriter, outlier_2x: s.outlier2x,
+             field_conflicts: s.fieldConflicts, quarantined: s.quarantined },
+    rows: g.rows.map(proj),
+  };
+}
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def _py_fold_projection(rows):
+    try:
+        g = store.fold(copy.deepcopy(rows))
+    except Exception as exc:  # the crash this section exists for; keep it readable
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    s = g["stats"]
+    return {"stats": {k: s[k] for k in _FOLD_STAT_KEYS},
+            "rows": [{k: r.get(k) for k in _RESTATE_ROW_KEYS} for r in g["rows"]]}
+
+
+@pytest.fixture(scope="module")
+def restate_node():
+    return _node(_RESTATE_HARNESS, RECONCILE_JS,
+                 json.dumps({n: c["rows"] for n, c in _RESTATE_CASES.items()}),
+                 json.dumps(list(_RESTATE_ROW_KEYS)))
+
+
+@pytest.mark.parametrize("name", list(_RESTATE_CASES))
+def test_a_weak_key_restatement_folds_identically_in_both_runtimes(name, restate_node):
+    case = _RESTATE_CASES[name]
+    py = _py_fold_projection(case["rows"])
+    assert "error" not in py, (
+        f"{name}: the Python fold raised where the JS twin returned a row\n"
+        f"  python: {py.get('error')}\n  node:   {_canonical(restate_node[name])}")
+    assert _canonical(py) == _canonical(restate_node[name]), (
+        f"{name}: the runtimes diverged\n  python: {_canonical(py)}\n"
+        f"  node:   {_canonical(restate_node[name])}")
+    # Two runtimes can agree on a WRONG answer; pin the right one on the Python side.
+    for k, v in case["stats"].items():
+        assert py["stats"][k] == v, f"{name}: stats[{k!r}] = {py['stats'][k]!r}, want {v!r}"
+    assert len(py["rows"]) == len(case["survivors"]), (
+        f"{name}: {len(py['rows'])} surviving rows, want {len(case['survivors'])}")
+    for got, want in zip(py["rows"], case["survivors"]):
+        for k, v in want.items():
+            assert got[k] == v, f"{name}: survivor[{k!r}] = {got[k]!r}, want {v!r}"
+
+
+def test_the_restatement_table_still_reaches_the_row_with_no_source_mask():
+    """A case table can quietly stop testing what it was written for. The crash needs a
+    WEAK id, the SAME source, a higher rev, and NO stored mask on either row -- the exact
+    thing a well-meant ``source_mask=...`` added to "make the test pass" would remove."""
+    first, second = _RESTATE_CASES["restated_up"]["rows"]
+    assert str(first["id"]).startswith("wk:") and not store.is_strong_key(first["id"])
+    assert first["id"] == second["id"] and first["prov"] == second["prov"]
+    assert second["rev"] > first["rev"]
+    assert "source_mask" not in first and "source_mask" not in second
+
+
+def test_the_report_reader_survives_a_store_holding_a_weak_key_restatement(tmp_path):
+    """The reach: ``reporting.unified_rows`` is what every report endpoint calls first."""
+    import reporting
+    d = tmp_path / "events"
+    d.mkdir()
+    (d / "2026-08.testinst.cli.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in _RESTATE_CASES["restated_up"]["rows"]),
+        encoding="utf-8")
+    u = reporting.unified_rows(None, str(d))
+    assert u["read_stats"]["rows"] == 2, "the segment must actually have been read"
+    assert u["fold_stats"]["folded"] == 1
+    assert [r["out"] for r in u["rows"]] == [1200]
 
 
 # ---------------------------------------------------------------------------
@@ -957,11 +1137,16 @@ process.stdout.write(JSON.stringify(out));
 
 # Each row is a state the two runtimes could answer differently, and several are states
 # they DID answer differently:
-#   devstral-small-2 / haiku       the reachable NEGATIVE — the route target bills input
-#                                  at $0.15/Mtok against Devstral's $0.10, so an
-#                                  input-heavy call costs MORE on the "cheaper" model.
-#                                  The same pair at 1M/1M shows a SAVING, which is why
-#                                  the inversion survived every blended spot check.
+#   gemini-2.5-pro / sonnet 200k/1k   the reachable NEGATIVE — it sits just under its own
+#                                  long-context threshold, so the sonnet target
+#                                  gemini-3.6-flash costs MORE ($0.26 -> $0.3075) despite
+#                                  being cheaper on the 1M/1M basket. The same pair at 1M/1M
+#                                  shows a SAVING, which is why the inversion survived every
+#                                  blended spot check. (This was devstral-small-2 -> the
+#                                  ministral-3-8b haiku target until 2026-12-20; Mistral's
+#                                  cheap slot is now Nano, whose basket exceeds Devstral's, so
+#                                  that route is refused. The two devstral rows stay as
+#                                  PASS-THROUGH cases: the runtimes must agree on those too.)
 #   claude-fable-5 / claude-mythos-5   catalogued `opus`, named `sonnet`. A name-only
 #                                  tier picked the wrong ceiling AND the wrong target.
 #   gemini-3.5-flash               catalogued `sonnet`, named `haiku`.
@@ -974,6 +1159,8 @@ process.stdout.write(JSON.stringify(out));
 _ESTIMATE_CASES = [
     ["devstral-small-2", 100000, 10000, "haiku", None],
     ["devstral-small-2", 1000000, 1000000, "haiku", None],
+    ["gemini-2.5-pro", 200000, 1000, "sonnet", None],
+    ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None],
     ["gemini-2.5-pro", 100000, 10000, "haiku", None],
     ["gemini-3.5-flash", 100000, 10000, "haiku", None],
     ["gemini-3.1-pro", 300000, 20000, "sonnet", None],
@@ -1024,21 +1211,36 @@ def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(es
     undone: the route that would have cost the user MORE reads as a neutral $0.00 and
     leaves every total. The delta is signed and split into gross/extra at the edge.
 
-    The inversion is in the rate SHAPE, not in a mis-tiered name: devstral-small-2 bills
-    input at $0.10/Mtok and the haiku route target ministral-3-8b at $0.15."""
+    The inversion is in the rate SHAPE, not in a mis-tiered name: at 200k input Gemini 2.5
+    Pro is still on its base rates (it is not OVER its 200k long-context threshold), so the
+    sonnet target gemini-3.6-flash costs more on this mix while costing less on the basket.
+    (Instance changed from devstral-small-2 on 2026-12-20; see the case-list comment.)"""
     py, js = estimates
-    heavy = py[_ESTIMATE_CASES.index(["devstral-small-2", 100000, 10000, "haiku", None])]
-    assert heavy["priceable"] is True and heavy["downgraded"] is False
+    heavy = py[_ESTIMATE_CASES.index(["gemini-2.5-pro", 200000, 1000, "sonnet", None])]
+    assert heavy["priceable"] is True and heavy["downgraded"] is True
     assert float(heavy["saved"]) < 0, heavy
-    assert float(heavy["saved"]) == pytest.approx(0.013 - 0.0165, abs=1e-9)
+    assert float(heavy["saved"]) == pytest.approx(0.26 - 0.3075, abs=1e-9)
     assert float(heavy["gross"]) == 0.0
-    assert float(heavy["extra"]) == pytest.approx(0.0035, abs=1e-9)
+    assert float(heavy["extra"]) == pytest.approx(0.0475, abs=1e-9)
 
     # The SAME pair on a blended mix saves money. Both are true; a report that keeps only
     # the second is the one telling the story wrong.
     blended = py[_ESTIMATE_CASES.index(
-        ["devstral-small-2", 1000000, 1000000, "haiku", None])]
-    assert float(blended["saved"]) > 0, blended
+        ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None])]
+    assert float(blended["saved"]) == pytest.approx(8.5, abs=1e-9), blended
+
+
+def test_a_mistral_route_that_would_cost_more_on_the_basket_is_a_passthrough(estimates):
+    """The other half of the 2026-12-20 re-point. devstral-small-2's $0.40 basket is below
+    Nano's $0.405, so the ceiling refuses the route in BOTH runtimes: no saving and no
+    anti-saving is booked, instead of the old -$0.0035."""
+    py, js = estimates
+    for i in (["devstral-small-2", 100000, 10000, "haiku", None],
+              ["devstral-small-2", 1000000, 1000000, "haiku", None]):
+        row = py[_ESTIMATE_CASES.index(i)]
+        assert float(row["saved"]) == 0.0, (i, row)
+        assert row["downgraded"] is False and row["priceable"] is True
+        assert row["new_cost"] == row["baseline_cost"], (i, row)
 
 
 def test_the_historical_leg_and_the_counterfactual_do_not_share_a_date(estimates):

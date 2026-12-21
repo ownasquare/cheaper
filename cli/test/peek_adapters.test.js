@@ -167,3 +167,79 @@ test('a history over the 300-file cap says how many files it left out', () => {
   assert.equal(scoped.note, '', 'a scoped read is not reported as capped');
   fs.rmSync(path.join(HOME, '.claude'), { recursive: true, force: true });
 });
+
+// Regression: `peek --tagline --transcript <file>` is what the UserPromptSubmit hook runs
+// on every turn, under an 8 s timeout. It used to walk the WHOLE history root to find
+// the chat's sub-agent files by substring, so on a machine with a large ~/.claude it ran
+// past the timeout and the hook published nothing (inject_tagline.test.js:78 failed on
+// origin/dev 4f08981). Claude Code keeps a chat's sub-agents in the sibling <id>/ folder,
+// so that folder is all a transcript read may touch.
+test('--transcript reads the file and its sibling <id>/ folder, never the history root', () => {
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-transcript-cfg-'));
+  const proj = path.join(cfg, 'projects', 'demo');
+  const mk = (model) => JSON.stringify({ type: 'assistant', message: { id: 'm-' + model, role: 'assistant', model,
+    content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, output_tokens: 10 } },
+    timestamp: '2026-12-15T00:00:00Z' }) + '\n';
+  const put = (rel, model) => { const f = path.join(cfg, 'projects', rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, mk(model)); };
+  put('demo/sess.jsonl', 'claude-opus-5-5');                       // the transcript
+  put('demo/sess/subagents/agent-1.jsonl', 'claude-haiku-5-5');    // its own sub-agent
+  put('other/sessions/a.jsonl', 'decoy-substring-model');          // path contains "sess"
+  put('other/sess-old.jsonl', 'decoy-prefix-model');               // a different chat
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = cfg;
+  const listed = [];
+  const orig = fs.readdirSync;
+  fs.readdirSync = function (p, ...a) { listed.push(String(p)); return orig.call(this, p, ...a); };
+  try {
+    const r = collectHarness(def('claude-code'), { transcript: path.join(proj, 'sess.jsonl') });
+    assert.deepEqual(r.records.map((x) => x.model).sort(), ['claude-haiku-5-5', 'claude-opus-5-5']);
+    assert.ok(listed.length >= 1, 'the sibling folder was listed');
+    for (const p of listed) {
+      assert.ok(p.startsWith(path.join(proj, 'sess')), 'listed outside the chat: ' + p);
+    }
+  } finally {
+    fs.readdirSync = orig;
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved;
+    fs.rmSync(cfg, { recursive: true, force: true });
+  }
+});
+
+// Live Grok sessions (measured 2026-12-15, structure only): a prompt's prompt_index is its
+// turn's turnNumber - 1, turn numbers have gaps, and older prompts drop out of
+// chat_history. Position pairing gave most turns the wrong prompt and leaked LATER prompts
+// back onto earlier turns. This session mirrors that shape.
+test('grok: a turn gets the prompt with its prompt_index, else an earlier one, never a later one', () => {
+  const gh = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-grok-idx-'));
+  const mkSession = (id, rows, turnNumbers) => {
+    const d = path.join(gh, 'sessions', '%2Ftmp%2Fidx-project', id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'chat_history.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    fs.writeFileSync(path.join(d, 'usage.json'), JSON.stringify({ sessionId: id, turns: turnNumbers.map((n) => ({
+      turnNumber: n, endedAt: '2026-12-15T10:0' + n + ':00Z',
+      modelUsage: { 'grok-4.7-build': { inputTokens: 100, outputTokens: 10, cachedReadTokens: 0, cacheCreationTokens: 0 } } })) }));
+  };
+  mkSession('idx-a', [
+    { type: 'system', content: 'SYSTEM-PROMPT-SENTINEL' },
+    { type: 'user', content: 'first request' },                                   // unindexed head
+    { type: 'user', synthetic_reason: 'system_reminder', content: 'SYNTHETIC-PROMPT-SENTINEL' },
+    { type: 'user', prompt_index: 5, content: [{ type: 'text', text: 'sixth request' }] },
+    { type: 'user', prompt_index: 6, content: 'seventh request' },
+  ], [1, 2, 3, 4, 5, 6, 7]);
+  mkSession('idx-b', [
+    { type: 'user', content: 'opening request' },
+    { type: 'user', prompt_index: 4, content: 'fifth request' },
+  ], [1, 4, 5]);
+  const saved = process.env.GROK_HOME;
+  process.env.GROK_HOME = gh;
+  try {
+    const recs = collectHarness(def('grok'), {}).records;
+    const byTurn = (id) => recs.filter((x) => x.sessionId === id).sort((a, b) => a.ts - b.ts).map((x) => x.text);
+    assert.deepEqual(byTurn('idx-a'), ['first request', 'first request', 'first request', 'first request',
+      'first request', 'sixth request', 'seventh request']);
+    assert.deepEqual(byTurn('idx-b'), ['opening request', 'opening request', 'fifth request']);
+    for (const x of recs) assert.doesNotMatch(x.text, SENTINEL);
+  } finally {
+    if (saved === undefined) delete process.env.GROK_HOME; else process.env.GROK_HOME = saved;
+    fs.rmSync(gh, { recursive: true, force: true });
+  }
+});

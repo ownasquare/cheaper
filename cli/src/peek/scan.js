@@ -123,6 +123,16 @@ function scanHarness(def, opts) {
     // naming a model the catalog has never seen (an operator fine-tune, or anything
     // newer than CATALOG_AS_OF).
     unpricedRoute: 0, unpricedRouteTokens: 0, unpricedRouteModels: [],
+    // THE HARNESS'S OWN COST FIGURE, KEPT APART FROM EVERY CATALOGUE DOLLAR.
+    //
+    // A record may carry `reportedCostUsd`: what the vendor's own client says that call cost
+    // (today only the Grok CLI writes one). It is a MEASURED figure from a different source
+    // than the catalogue, so it accumulates here and nowhere else. It is never added to
+    // dollarsActual / dollarsBaseline / dollarsSaved (two sources must not be summed), it does
+    // not make an unpriced row priced, and it moves no saving: a counterfactual still needs
+    // a catalogue rate. `reportedCostCalls` / `reportedCostTokens` say how much of the scan
+    // the figure covers, because a figure over some rows must not read as the whole bill.
+    reportedCostUsd: 0, reportedCostCalls: 0, reportedCostTokens: 0,
     tokens: 0, tokensOnDowngradable: 0,
     // dollarsActual: HISTORICAL — each call at the rates in force on its own day.
     // dollarsBaseline: the same calls at TODAY's rates; the left leg of the prospective
@@ -179,6 +189,11 @@ function scanHarness(def, opts) {
     if (r.estimated) out.estimatedCalls++;
     const rowTokens = (r.inTokens || 0) + (r.outTokens || 0);
     out.tokens += rowTokens;
+    if (Number.isFinite(r.reportedCostUsd) && r.reportedCostUsd > 0) {
+      out.reportedCostUsd += r.reportedCostUsd;
+      out.reportedCostCalls++;
+      out.reportedCostTokens += rowTokens;
+    }
     if (est.priceable) {
       // SPEND is spend, whatever the vendor: both legs of the bill span every priceable
       // row. Only the SAVING is split by whether the gateway could have acted.
@@ -373,6 +388,7 @@ function scan(opts = {}) {
             unroutableByFamily: {}, examplesUnroutable: [],
             unpriced: 0, unpricedTokens: 0, tokens: 0,
             unpricedRoute: 0, unpricedRouteTokens: 0, unpricedRouteModels: [],
+            reportedCostUsd: 0, reportedCostCalls: 0, reportedCostTokens: 0,
             filesScanned: 0, examples: [], bySource: { user: 0, subagent: 0 },
             routedFrom: emptyTierMap(), routedTo: emptyTierMap(),
             timeSavedModelS: 0, timeSavedReasoningPotentialS: 0,
@@ -386,6 +402,9 @@ function scan(opts = {}) {
     a.tokensOnSubstituted += (h.tokensOnSubstituted || 0);
     a.unpriced += (h.unpriced || 0); a.unpricedTokens += (h.unpricedTokens || 0);
     a.unpricedRoute += (h.unpricedRoute || 0);
+    a.reportedCostUsd += (h.reportedCostUsd || 0);
+    a.reportedCostCalls += (h.reportedCostCalls || 0);
+    a.reportedCostTokens += (h.reportedCostTokens || 0);
     a.unpricedRouteTokens += (h.unpricedRouteTokens || 0);
     for (const id of h.unpricedRouteModels || []) {
       if (!a.unpricedRouteModels.includes(id)) a.unpricedRouteModels.push(id);
@@ -422,6 +441,7 @@ function scan(opts = {}) {
   }, { calls: 0, downgradable: 0, estimatedCalls: 0, unpriced: 0, unpricedTokens: 0,
        substituted: 0, tokensOnSubstituted: 0,
        unpricedRoute: 0, unpricedRouteTokens: 0, unpricedRouteModels: [],
+       reportedCostUsd: 0, reportedCostCalls: 0, reportedCostTokens: 0,
        tokens: 0, tokensOnDowngradable: 0,
        dollarsActual: 0, dollarsBaseline: 0, dollarsSaved: 0,
        dollarsGross: 0, dollarsExtra: 0, offsetCalls: 0,

@@ -24,11 +24,13 @@ is already vendor-neutral (the vendor guard plus a catalogue-driven map), so the
 dispatch. Mistral follows that precedent. It also avoids a second reason to leave `router.py`
 alone: `cli/src/peek/classify.js` is a port of it and `check-policy-parity.js` gates the pair.
 
-The catalogue is deliberately untouched. `wt/catalog-refresh` (7 commits, unmerged, another
-session) rewrites the same `models.js` region and re-pins the figures the tests assert. It already
-adds `mistral-large-4` as a **quarantined** row and records that the deprecated Mistral targets
-"stay the targets until `mistral-large-4` is reviewed for routing". Adding Mistral rows here would
-conflict with it and decide that review on its behalf.
+The catalogue was deliberately untouched **by this change**. `wt/catalog-refresh` (7 commits,
+unmerged, another session) rewrites the same `models.js` region and re-pins the figures the tests
+assert. It already adds `mistral-large-4` as a **quarantined** row and records that the deprecated
+Mistral targets "stay the targets until `mistral-large-4` is reviewed for routing". Adding Mistral
+rows here would have conflicted with it and decided that review on its behalf.
+**Superseded the same day:** the owner made that decision, and the re-point is done in a follow-up
+change stacked on that branch: see `2026-12-20-mistral-route-targets.md`.
 
 ## Where the brief and the vendor docs disagree (docs win)
 
@@ -70,6 +72,9 @@ by a named test.
   plan, on the Vibe surface, for a model on the unverified list. **Not wired to any ledger**:
   changing what counts as a saving belongs to the savings-truth work, not to a fingerprint file.
 * `SUGGESTED_ROUTE_MAP` (nano / flash / large-4-0): a reversible default that nothing reads.
+  **Removed in the follow-up change**: the owner approved that map, it is now the shipped route
+  target, and the module reads it from `pricing.ROUTE_TARGETS` instead of keeping a copy.
+  `suggested_route_blockers()` became `route_map_blockers()`.
 
 ## Practical reach, stated plainly
 
@@ -77,7 +82,9 @@ Nothing in the gateway imports this module. It changes no routing decision and n
 number today. What it gives you is a tested, labelled place for the Mistral facts the router and
 catalogue do not hold, so that wiring them later is a small step rather than a research project.
 
-**The suggested map is not safe to switch on yet**, and `suggested_route_blockers()` says why. The
+*As written when this change landed (the follow-up now prices all three ids and the map is the
+shipped one; `route_map_blockers()` is empty):* **the suggested map was not safe to switch on**,
+and `suggested_route_blockers()` said why. The
 router's dollar ceiling treats an unpriceable model as "no ceiling" (`_unit_cost` is `None`). On
 this base `mistral-5-flash`, `mistral-5-nano` and `mistral-large-4-0` are all unpriceable, so a
 caller who named a cheaper model could be served a dearer unpriced one with the money invariant
@@ -148,9 +155,8 @@ been sent to a Mistral endpoint by this repo.
 ## Status
 
 Committed on `wt/mistral-routing`. Not deployed; this repo's gateway has no hosted-dev surface
-beyond the local package, so hosted proof is N/A. Follow-ups: (1) after `wt/catalog-refresh`
-lands, add `mistral-5-flash` and `mistral-5-nano` to `models.js` (rates above, read from the
-pricing page) and regenerate `model_prices.json`, which turns the two `suggested_route_blockers`
-into passes; (2) review whether to re-point the Mistral route targets away from the deprecated
-ids; (3) read the Mistral batch and data-residency pages before encoding either; (4) send one real
-call with `reasoning_effort` to Flash to learn its accepted levels.
+beyond the local package, so hosted proof is N/A. Follow-ups: (1) **done** in
+`2026-12-20-mistral-route-targets.md` (rows added, targets re-pointed; pending its own landing
+behind `wt/catalog-refresh`); (2) **done**, same document; (3) read the Mistral batch and
+data-residency pages before encoding either; (4) send one real call with `reasoning_effort` to
+Flash to learn its accepted levels.

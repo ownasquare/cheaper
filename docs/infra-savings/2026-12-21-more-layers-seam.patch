@@ -1,0 +1,719 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 7629833..0eddd89 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -35,6 +35,7 @@ import fingerprints_kimi
+ import fingerprints_meta
+ import layers
+ import meta_gateway
++import more_layers
+ import pricing
+ import reporting
+ import store
+@@ -846,6 +847,15 @@ async def messages(request: Request):
+     up_body, headers, _layers_done = layers.apply_request(
+         body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
+         model=decision.model, record_event=METRICS.record_layer_event)
++    # The same shape, chained: the "more" layers that transform the request (hoist, delta,
++    # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
++    # ORIGINAL `request.headers` because `headers` above had every `x-cheaper-*` stripped by
++    # `_fwd_headers`, and the per-request kill and opt-in headers live there. It reads and
++    # replaces `up_body` only: `body` is still never rebound, so the Meta quota fallback below
++    # keeps the caller's own body and never sees a hint or a `cache_control`.
++    up_body, headers, _more_done = more_layers.apply_more(
++        up_body, headers, req_headers=request.headers, family="anthropic", session=session,
++        model=decision.model, record_event=METRICS.record_layer_event)
+     new_raw = json.dumps(up_body).encode()
+ 
+     extra = {
+@@ -859,6 +869,7 @@ async def messages(request: Request):
+         # First, and it cannot raise: a failing routing write below must not skip the layer
+         # row, and a failing layer write must never reach the routing write.
+         _layers_done(u)
++        _more_done(u)
+         METRICS.record(
+             tier=decision.tier or "passthrough", model=decision.model,
+             original_model=str(original_model),
+diff --git a/cli/assets/gateway/app/more_layers.py b/cli/assets/gateway/app/more_layers.py
+new file mode 100644
+index 0000000..b71e198
+--- /dev/null
++++ b/cli/assets/gateway/app/more_layers.py
+@@ -0,0 +1,150 @@
++"""The "more" token-saving layers, behind the seam's own shape.
++
++`layers.apply_request` (the landed seam) takes `(body, headers, ...)` and returns
++`(body, headers, on_complete)`. `apply_more` has the same shape, so `messages()` calls it right
++after the trim seam and calls `on_complete(usage)` right after the trim one.
++
++WHICH SIX BECAME FOUR
++---------------------
++Only layers that TRANSFORM THE REQUEST fit a seam that sits before `_forward`:
++  hoist, delta     one `cache_control` breakpoint each (via `cache_prefix.run_cache_layers`)
++  budget           one brevity sentence on the last user turn
++  prefetch         observes only; it never changes the body and never fires
++`cascade` and `decompose` REPLACE the upstream call (they return a response of their own), so they
++cannot be a body transform. They are not part of this seam and are not wired.
++
++ORDER MATTERS: hoist, delta, then budget. The cache layers digest the client's ORIGINAL turns, so
++their next-call comparison is not broken by our own hint; and a breakpoint lands on the client's
++block with the hint after it, in the uncached tail. Budget before delta would put the marker on the
++hint and miss the cache on the next call.
++
++PER-REQUEST SWITCHES NEED THE ORIGINAL HEADERS. `_fwd_headers` strips every `x-cheaper-*`, so the
++caller passes `req_headers=request.headers` for `x-cheaper-layers-off`, `x-cheaper-output-budget`
++and the rest. `headers` (the upstream set) is returned unchanged: these layers never edit headers.
++
++WHAT IS RECORDED
++----------------
++Every decision is counted in `COUNTERS` (this module's own, not `layers.COUNTERS`, so the trim
++seam's exact-count tests are untouched). A `layer_events` row is written only for `delta` and
++`hoist`, only when the provider reported usage, and only for a call whose estimate exists:
++`tokens_avoided` is the NET estimate (reads at 0.9 minus the write premium), valued as fresh input
++(`token_class="in_tok"`), basis `net_cache_estimate`. A net loss goes in `tokens_spent`, never as
++a negative or as 0 avoided. When both cache layers marked the same request, one cache read is
++credited once, to the later breakpoint (delta). budget and prefetch claim no saving: no row.
++
++WHAT IT DOES NOT DO
++-------------------
++Nothing when every layer is off (one env read each, no analysis, no counters). Nothing for a
++non-Anthropic family. No cache layer when a `context_management` edit is already on the body: clearing
++tool results invalidates the cached prefix, so the two are not stacked until someone measures it.
++Never raises. Each stage is isolated: a fault in one is counted (`more.error`) and the others still
++run; if the cache stage fails the budget stage sees the caller's own body.
++"""
++
++from __future__ import annotations
++
++from typing import Any, Callable, Mapping, Optional
++
++import cache_prefix as cp
++import delta_context
++import hoist
++import layer_kit as lk
++import layers
++import output_budget
++import prefetch
++
++COUNTERS = layers.Counters()
++BASIS = "net_cache_estimate"
++_ROW_LAYERS = ("delta", "hoist")
++_USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
++
++
++def _noop(_usage) -> None:
++    return None
++
++
++class _Sink:
++    """Counts every layer event; turns a delta or hoist `observe` estimate into one ledger row."""
++
++    def __init__(self, record_event: Callable, model: str, session: str) -> None:
++        self.record_event, self.model, self.session = record_event, model, session
++        self.request_id: Optional[str] = None
++        self.suppress: set = set()          # layers whose row is carried by another layer
++
++    def record(self, ev: lk.LayerEvent) -> None:
++        COUNTERS.bump(f"{ev.layer}.{ev.action}")
++        if ev.action == "observe" and ev.layer in self.suppress:
++            COUNTERS.bump(f"{ev.layer}.observe_shared")
++            return
++        if ev.action != "observe" or ev.layer not in _ROW_LAYERS or ev.est_tokens_avoided is None:
++            return
++        est = int(ev.est_tokens_avoided)
++        try:
++            self.record_event(
++                ev.layer, tokens_avoided=max(est, 0), tokens_spent=max(-est, 0), model=self.model,
++                token_class="in_tok", request_id=self.request_id, session=self.session, basis=BASIS,
++                detail={"observed": ev.observed, "marked": ev.detail.get("marked")})
++            COUNTERS.bump(f"{ev.layer}.recorded")
++        except Exception:
++            COUNTERS.bump("more.record_error")
++
++
++def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model: str,
++               record_event: Callable, family: str = "anthropic",
++               env: Optional[Mapping[str, str]] = None) -> tuple:
++    """Returns `(body, headers, on_complete)`; the caller's own objects when nothing applied."""
++    try:
++        if family != "anthropic" or not isinstance(body, dict):
++            return body, headers, _noop
++        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
++        if all(m == "off" for m in modes.values()):
++            return body, headers, _noop
++    except Exception:
++        COUNTERS.bump("more.error")
++        return body, headers, _noop
++
++    sink = _Sink(record_event, model, session)
++    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
++    if modes["hoist"] != "off" or modes["delta"] != "off":
++        try:
++            if isinstance(body.get("context_management"), dict):
++                COUNTERS.bump("more.cache_skipped_trim_active")
++            else:
++                cur, (ctx_h, ctx_d) = cp.run_cache_layers(
++                    cur, [hoist.default(), delta_context.default()], provider=family,
++                    headers=req_headers, session=session, sink=sink, env=env)
++        except Exception:
++            COUNTERS.bump("more.error")
++            cur, ctx_h, ctx_d = body, None, None
++    if ctx_h is not None and ctx_d is not None and ctx_h.applied and ctx_d.applied:
++        # One response's cache read can be credited once. When both breakpoints were placed
++        # the later one (delta) carries the row; hoist still updates its own self-disable.
++        sink.suppress.add("hoist")
++    if modes["budget"] != "off":
++        try:
++            cur, ctx_b = output_budget.pre_forward(
++                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
++        except Exception:
++            COUNTERS.bump("more.error")
++    if modes["prefetch"] != "off":
++        try:
++            prefetch.pre_forward(body, provider=family, headers=req_headers, session=session,
++                                 sink=sink, env=env)
++        except Exception:
++            COUNTERS.bump("more.error")
++
++    def on_complete(usage: Any) -> None:
++        try:
++            u = usage if isinstance(usage, Mapping) else {}
++            if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
++                COUNTERS.bump("more.usage_unreported")        # unknown stays unknown
++                return
++            sink.request_id = u.get("request_id")
++            norm = {k: u.get(k) for k in _USAGE_KEYS}
++            hoist.post_usage(ctx_h, norm, sink=sink)
++            delta_context.post_usage(ctx_d, norm, sink=sink)
++            output_budget.post_usage(ctx_b, norm, sink=sink)
++        except Exception:
++            COUNTERS.bump("more.record_error")
++
++    return cur, headers, on_complete
+diff --git a/cli/assets/gateway/tests/test_more_layers.py b/cli/assets/gateway/tests/test_more_layers.py
+new file mode 100644
+index 0000000..cbad6ba
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_more_layers.py
+@@ -0,0 +1,136 @@
++"""more_layers.apply_more: the adapter in the seam's own shape, without the HTTP route."""
++
++import cache_prefix as cp
++import delta_context
++import hoist
++import more_layers as ml
++import prefetch
++import pytest
++from layer_fixtures import blk, system_blocks, tool, turns
++
++HEAD = dict(system=system_blocks(3000))
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01"}
++ALL_ON = {"CHEAPER_LAYER_HOIST": "on", "CHEAPER_LAYER_DELTA": "on",
++          "CHEAPER_LAYER_BUDGET": "on", "CHEAPER_LAYER_PREFETCH": "shadow"}
++USAGE = {"status": 200, "usage_source": "body", "request_id": "req_1", "input_tokens": 50,
++         "output_tokens": 10, "cache_read": 3000, "cache_create_5m": 400, "cache_create_1h": 0}
++
++
++class Rows:
++    def __init__(self):
++        self.rows = []
++
++    def __call__(self, layer, **kw):
++        self.rows.append((layer, kw))
++
++
++@pytest.fixture(autouse=True)
++def fresh(monkeypatch):
++    for mod in (hoist, delta_context, prefetch):
++        monkeypatch.setattr(mod, "_DEFAULT", None)
++    ml.COUNTERS.reset()
++    yield
++    ml.COUNTERS.reset()
++
++
++def call(body, env, rows=None, headers=None, session="s", **kw):
++    rows = rows if rows is not None else Rows()
++    out, h, done = ml.apply_more(body, HDRS, req_headers=headers or {}, session=session, model="m",
++                                 record_event=rows, env=env, **kw)
++    return out, h, done, rows
++
++
++def two(prev, cur, env):
++    call(prev, env)
++    return call(cur, env)
++
++
++def test_every_layer_off_is_a_true_noop_with_no_analysis_and_no_counters(monkeypatch):
++    monkeypatch.setattr(cp, "analyze", lambda b: (_ for _ in ()).throw(AssertionError("analysed")))
++    b = turns(3, **HEAD)
++    out, h, done, rows = call(b, {})
++    assert out is b and h is HDRS and done(USAGE) is None
++    assert done is ml._noop, "off must return the shared no-op, not a per-request closure"
++    assert ml.COUNTERS.snapshot() == {} and rows.rows == []
++
++
++def test_cascade_and_decompose_are_not_part_of_this_seam():
++    b = turns(3, **HEAD)
++    out, h, done, rows = call(b, {"CHEAPER_LAYER_CASCADE": "on", "CHEAPER_LAYER_DECOMPOSE": "on"})
++    assert out is b and ml.COUNTERS.snapshot() == {}
++
++
++def test_another_provider_family_and_a_bad_body_are_untouched():
++    b = turns(3, **HEAD)
++    assert call(b, ALL_ON, family="openai")[0] is b
++    assert call("not a dict", ALL_ON)[0] == "not a dict"
++    assert ml.COUNTERS.snapshot() == {}
++
++
++def test_the_upstream_headers_are_always_the_callers_own_object():
++    for env in ({}, ALL_ON):
++        assert call(turns(3, **HEAD), env)[1] is HDRS
++
++
++def test_budget_hints_a_tool_free_summarize_turn_and_writes_no_ledger_row():
++    b = {"model": "m", "max_tokens": 4096, "messages": [{"role": "user", "content": "Please summarize this."}]}
++    out, h, done, rows = call(b, {"CHEAPER_LAYER_BUDGET": "on"})
++    assert out["messages"][0]["content"].startswith("Please summarize this.\n\nKeep your answer concise")
++    assert out["max_tokens"] == 4096 and b["messages"][0]["content"] == "Please summarize this."
++    done(USAGE)
++    assert ml.COUNTERS.snapshot() == {"budget.apply": 1, "budget.observe": 1}
++    assert rows.rows == []                                    # no saving is claimed
++
++
++def test_two_cache_layers_mark_the_second_call_and_one_row_is_written_to_the_later_layer():
++    env = {"CHEAPER_LAYER_HOIST": "on", "CHEAPER_LAYER_DELTA": "on"}
++    out, h, done, rows = two(turns(3, **HEAD), turns(4, **HEAD), env)
++    assert cp.count_breakpoints(out) == 2
++    done(USAGE)
++    (layer, kw), = rows.rows
++    assert layer == "delta"                                   # one cache read, credited once
++    assert kw["tokens_avoided"] == 2600 and kw["tokens_spent"] == 0
++    assert kw["token_class"] == "in_tok" and kw["basis"] == "net_cache_estimate"
++    assert kw["request_id"] == "req_1" and kw["session"] == "s" and kw["model"] == "m"
++    assert kw["detail"]["observed"]["cache_read"] == 3000 and kw["detail"]["marked"] is True
++    snap = ml.COUNTERS.snapshot()
++    assert snap["delta.recorded"] == 1 and snap["hoist.observe_shared"] == 1
++
++
++def test_hoist_alone_writes_its_own_row():
++    out, h, done, rows = two(turns(3, **HEAD), turns(4, **HEAD), {"CHEAPER_LAYER_HOIST": "on"})
++    done(USAGE)
++    assert [layer for layer, _ in rows.rows] == ["hoist"]
++
++
++def test_a_net_loss_is_spend_not_a_negative_saving():
++    out, h, done, rows = two(turns(3, **HEAD), turns(4, **HEAD), {"CHEAPER_LAYER_DELTA": "on"})
++    done({**USAGE, "cache_read": 0, "cache_create_5m": 4000})
++    (_, kw), = rows.rows
++    assert kw["tokens_avoided"] == 0 and kw["tokens_spent"] == 1000
++
++
++@pytest.mark.parametrize("usage", [
++    {**USAGE, "usage_source": "estimate"}, {**USAGE, "status": 429}, {}, None, "x"])
++def test_unreported_or_failed_calls_write_nothing(usage):
++    out, h, done, rows = two(turns(3, **HEAD), turns(4, **HEAD), {"CHEAPER_LAYER_DELTA": "on"})
++    done(usage)
++    assert rows.rows == [] and ml.COUNTERS.snapshot().get("more.usage_unreported") == 1
++
++
++def test_a_shadow_pair_records_the_control_group_with_no_estimate_and_no_row():
++    out, h, done, rows = two(turns(3, **HEAD), turns(4, **HEAD),
++                             {"CHEAPER_LAYER_HOIST": "shadow", "CHEAPER_LAYER_DELTA": "shadow"})
++    assert cp.count_breakpoints(out) == 0
++    done(USAGE)
++    assert rows.rows == [] and ml.COUNTERS.snapshot()["delta.observe"] == 1
++
++
++def test_a_failing_ledger_write_is_counted_and_never_raised():
++    def boom(layer, **kw):
++        raise RuntimeError("ledger down")
++    out, h, done, _ = two(turns(3, **HEAD), turns(4, **HEAD), {"CHEAPER_LAYER_DELTA": "on"})
++    out, h, done = ml.apply_more(turns(5, **HEAD), HDRS, req_headers={}, session="s", model="m",
++                                 record_event=boom, env={"CHEAPER_LAYER_DELTA": "on"})
++    done(USAGE)
++    assert ml.COUNTERS.snapshot().get("more.record_error", 0) == 1
+diff --git a/cli/assets/gateway/tests/test_more_layers_meta.py b/cli/assets/gateway/tests/test_more_layers_meta.py
+new file mode 100644
+index 0000000..5b4ce7b
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_more_layers_meta.py
+@@ -0,0 +1,55 @@
++"""The "more" seam must not carry its Anthropic-shaped edit into the Meta quota fallback.
++
++The same review finding as `test_layer_seam_meta.py`, for this seam: `messages()` hands `body` to
++`_meta_fallback_for`. If the call rebinds `body` to the edited copy, a quota-exhausted Anthropic answer
++overflows to a Meta provider carrying our brevity hint. The edit has its own name, `up_body`.
++
++Against a FAKE upstream: this proves the bytes each upstream receives, not what a real Meta provider
++does with them. Each property has its control: the Anthropic call really carried the hint, and the
++fallback really reached a Meta host.
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.dirname(__file__))
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import layers  # noqa: E402
++import meta_gateway as MG  # noqa: E402
++from test_app_meta_wiring import (  # noqa: E402,F401  (env is a fixture, imported by name)
++    HARD, META_HOSTS, MSG_HEADERS, env, make_gw, msgs, quota,
++)
++
++HINT = "Keep your answer concise"
++
++
++def _overflow(env, monkeypatch, on):
++    app_module, client, up, _ = env
++    monkeypatch.setattr(app_module, "META_GW", make_gw(api=MG.API_ANTHROPIC, fallback=True))
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
++    if on:
++        monkeypatch.setenv("CHEAPER_LAYER_BUDGET", "on")
++    else:
++        monkeypatch.delenv("CHEAPER_LAYER_BUDGET", raising=False)
++    up.plan["api.anthropic.com"] = [quota(402)]
++    body = msgs("claude-opus-5", HARD + " Please summarize your answer.")
++    body["max_tokens"] = 4096
++    r = client.post("/v1/messages", json=body, headers=MSG_HEADERS)
++    anthropic = [c for c in up.calls if c["host"] == "api.anthropic.com"][-1]
++    return r, anthropic, up.calls[-1]
++
++
++def test_the_meta_fallback_never_receives_the_hint(env, monkeypatch):
++    r, anthropic, meta = _overflow(env, monkeypatch, on=True)
++    assert HINT in json.dumps(anthropic["body"]), "control: the layer must have run on the Anthropic call"
++    assert meta["host"] in META_HOSTS, "control: the fallback must have fired"
++    assert r.status_code == 200
++    assert HINT not in json.dumps(meta["body"]), "the hint leaked to the Meta provider"
++
++
++def test_with_the_layer_off_neither_call_carries_a_hint(env, monkeypatch):
++    r, anthropic, meta = _overflow(env, monkeypatch, on=False)
++    assert meta["host"] in META_HOSTS and r.status_code == 200
++    assert HINT not in json.dumps(anthropic["body"]) and HINT not in json.dumps(meta["body"])
+diff --git a/cli/assets/gateway/tests/test_more_layers_order.py b/cli/assets/gateway/tests/test_more_layers_order.py
+new file mode 100644
+index 0000000..f4d70dd
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_more_layers_order.py
+@@ -0,0 +1,111 @@
++"""more_layers, second half: order, the trim interaction, kill switches, and fail-open."""
++
++import cache_prefix as cp
++import delta_context
++import hoist
++import more_layers as ml
++import output_budget
++import prefetch
++import pytest
++from layer_fixtures import blk, system_blocks
++
++CC = {"type": "ephemeral"}
++ENV3 = {"CHEAPER_LAYER_HOIST": "on", "CHEAPER_LAYER_DELTA": "on", "CHEAPER_LAYER_BUDGET": "on"}
++HDRS = {"x-api-key": "t"}
++
++
++def conv(k, chunk=2500):
++    """Every user turn asks to summarise, so the budget layer is eligible on every call."""
++    msgs = []
++    for i in range(k):
++        msgs.append({"role": "user", "content": [blk(f"Please summarize part {i}. " + "x" * chunk)]})
++        msgs.append({"role": "assistant", "content": [blk(f"a{i} " + "y" * chunk)]})
++    msgs.append({"role": "user", "content": [blk(f"Please summarize part {k}. " + "x" * chunk)]})
++    return {"model": "claude-sonnet-5-5", "max_tokens": 4096, "system": system_blocks(3000),
++            "messages": msgs}
++
++
++@pytest.fixture(autouse=True)
++def fresh(monkeypatch):
++    for mod in (hoist, delta_context, prefetch):
++        monkeypatch.setattr(mod, "_DEFAULT", None)
++    ml.COUNTERS.reset()
++    seen = []
++    orig = ml._Sink.record
++
++    def spy(self, ev):
++        seen.append(ev)
++        return orig(self, ev)
++    monkeypatch.setattr(ml._Sink, "record", spy)
++    yield seen
++    ml.COUNTERS.reset()
++
++
++def run(body, env, headers=None, session="s"):
++    return ml.apply_more(body, HDRS, req_headers=headers or {}, session=session, model="m",
++                         record_event=lambda *a, **k: None, env=env)
++
++
++def test_the_marker_is_on_the_clients_block_and_the_hint_follows_it_uncached():
++    run(conv(3), ENV3)
++    out, h, done = run(conv(4), ENV3)
++    last = out["messages"][-1]["content"]
++    assert len(last) == 2 and last[0]["cache_control"] == CC and last[0]["text"].startswith("Please summarize part 4.")
++    assert last[1]["text"].startswith("Keep your answer concise") and "cache_control" not in last[1]
++    assert out["system"][-1]["cache_control"] == CC and cp.count_breakpoints(out) == 2
++    assert out["max_tokens"] == 4096
++
++
++def test_our_own_hint_never_breaks_the_next_calls_stable_prefix(fresh):
++    for k in (3, 4, 5):
++        run(conv(k), ENV3)
++    deltas = [e for e in fresh if e.layer == "delta"]
++    assert [e.action for e in deltas] == ["skip:first_call", "apply", "apply"]
++    assert deltas[2].detail["pure_append"] is True            # the hint did not enter any digest
++    assert deltas[2].detail["stable_segments"] == 1 + 2 * 4 + 1
++
++
++def test_a_trim_edit_on_the_body_keeps_the_cache_layers_out_but_not_budget():
++    env = ENV3
++    run(conv(3), env)
++    cur = conv(4)
++    cur["context_management"] = {"edits": [{"type": "clear_tool_uses_20250919"}]}
++    out, h, done = run(cur, env)
++    assert cp.count_breakpoints(out) == 0
++    assert out["messages"][-1]["content"][-1]["text"].startswith("Keep your answer concise")
++    assert ml.COUNTERS.snapshot()["more.cache_skipped_trim_active"] == 1
++
++
++def test_per_request_headers_reach_the_layers_and_win_over_the_environment():
++    run(conv(3), ENV3)
++    out, _, _ = run(conv(4), ENV3, headers={"x-cheaper-layers-off": "budget, delta"})
++    assert cp.count_breakpoints(out) == 1                      # only hoist's
++    assert not out["messages"][-1]["content"][-1]["text"].startswith("Keep your answer")
++    out, _, _ = run(conv(5), ENV3, headers={"x-cheaper-layers-off": "all"})
++    assert out["messages"][-1]["content"][-1]["text"].startswith("Please summarize")
++    out, _, _ = run(conv(6), ENV3, headers={"x-cheaper-output-budget": "off"})
++    assert not out["messages"][-1]["content"][-1]["text"].startswith("Keep your answer")
++
++
++def test_prefetch_only_observes_and_never_touches_the_body(fresh):
++    b = conv(3)
++    out, h, done = run(b, {"CHEAPER_LAYER_PREFETCH": "shadow"})
++    assert out is b and h is HDRS
++    assert [e.layer for e in fresh] == ["prefetch"] and fresh[0].action == "noop"
++
++
++def test_a_layer_that_raises_fails_open_to_the_callers_own_objects(monkeypatch):
++    monkeypatch.setattr(output_budget, "pre_forward",
++                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
++    b = conv(3)
++    out, h, done = run(b, ENV3)
++    assert out is b and h is HDRS and done({"status": 200}) is None
++    assert ml.COUNTERS.snapshot()["more.error"] == 1
++
++
++def test_a_fault_in_one_stage_does_not_stop_the_others(monkeypatch):
++    monkeypatch.setattr(cp, "analyze", lambda b: (_ for _ in ()).throw(RuntimeError("boom")))
++    b = conv(3)
++    out, h, done = run(b, {"CHEAPER_LAYER_BUDGET": "on", "CHEAPER_LAYER_DELTA": "on"})
++    assert out is not b and out["messages"][-1]["content"][-1]["text"].startswith("Keep your answer")
++    assert cp.count_breakpoints(out) == 0 and ml.COUNTERS.snapshot()["more.error"] == 1
+diff --git a/cli/assets/gateway/tests/test_more_layers_seam.py b/cli/assets/gateway/tests/test_more_layers_seam.py
+new file mode 100644
+index 0000000..226567e
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_more_layers_seam.py
+@@ -0,0 +1,201 @@
++"""The second call in `messages()`: `more_layers.apply_more`, driven through the real route.
++
++What the trim seam's test pins for one layer, this pins for the "more" layers: the bytes sent
++upstream, the routing facts, the rows written, and that no failure crosses the boundary.
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import delta_context  # noqa: E402
++import hoist  # noqa: E402
++import httpx  # noqa: E402
++import layers  # noqa: E402
++import more_layers as ml  # noqa: E402
++import prefetch  # noqa: E402
++import pytest  # noqa: E402
++
++NOTE = "Please summarize this note: the quarterly numbers were flat and the team shipped two features."
++BODY = {"model": "claude-opus-4-6", "max_tokens": 4096, "messages": [{"role": "user", "content": NOTE}]}
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json",
++        "x-session-id": "sess-1"}
++USAGE = {"input_tokens": 12, "output_tokens": 3, "cache_read_input_tokens": 3000,
++         "cache_creation_input_tokens": 400}
++ANSWER = {"id": "msg_s", "type": "message", "role": "assistant", "content": [],
++          "model": "claude-haiku-4-5", "usage": USAGE}
++
++
++def big(k, chunk=9000):
++    """A growing transcript; big(k + 1) extends big(k). About 3k tokens per turn."""
++    msgs = []
++    for i in range(k):
++        msgs.append({"role": "user", "content": [{"type": "text", "text": f"u{i} " + "x" * chunk}]})
++        msgs.append({"role": "assistant", "content": [{"type": "text", "text": f"a{i} " + "y" * chunk}]})
++    msgs.append({"role": "user", "content": [{"type": "text", "text": f"u{k} " + "x" * chunk}]})
++    return {"model": "claude-opus-4-6", "max_tokens": 64, "messages": msgs}
++
++
++@pytest.fixture()
++def rig(monkeypatch):
++    import app as app_module
++    from fastapi.testclient import TestClient
++
++    class Rig:
++        answer = ANSWER
++        stream = None
++
++    r = Rig()
++    r.sent, r.routing_rows, r.layer_rows = [], [], []
++
++    def handler(request):
++        if request.url.path != "/v1/messages":
++            return httpx.Response(200, json={"data": []})
++        r.sent.append(request)
++        if r.stream is not None:
++            async def agen():
++                for e in r.stream:
++                    yield e
++            return httpx.Response(200, headers={"content-type": "text/event-stream",
++                                                "anthropic-request-id": "req_seam"}, content=agen())
++        return httpx.Response(200, headers={"anthropic-request-id": "req_seam"}, json=r.answer)
++
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: r.routing_rows.append(kw))
++    monkeypatch.setattr(app_module.METRICS, "record_layer_event", lambda *a, **kw: r.layer_rows.append((a, kw)))
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
++    for mod in (hoist, delta_context, prefetch):
++        monkeypatch.setattr(mod, "_DEFAULT", None)
++    for name in ("HOIST", "DELTA", "BUDGET", "PREFETCH", "CASCADE", "DECOMPOSE"):
++        monkeypatch.delenv(f"CHEAPER_LAYER_{name}", raising=False)
++    monkeypatch.delenv("CHEAPER_LAYERS_DISABLE", raising=False)
++    ml.COUNTERS.reset()
++    layers.COUNTERS.reset()
++    r.client, r.app = TestClient(app_module.app), app_module
++    r.env = lambda **kw: [monkeypatch.setenv(f"CHEAPER_LAYER_{k.upper()}", v) for k, v in kw.items()]
++    r.post = lambda body=BODY, headers=None: r.client.post(
++        "/v1/messages", headers={**HDRS, **(headers or {})}, content=json.dumps(body))
++    yield r
++    ml.COUNTERS.reset()
++    layers.COUNTERS.reset()
++
++
++def upstream(rig, i=-1):
++    return rig.sent[i]
++
++
++def last_block_text(sent):
++    c = json.loads(sent.content)["messages"][-1]["content"]
++    return c if isinstance(c, str) else c[-1]["text"]
++
++
++def test_off_sends_exactly_what_the_gateway_sent_before_this_seam_existed(rig):
++    r = rig.post()
++    up = upstream(rig)
++    assert up.content == json.dumps({**BODY, "model": r.headers["x-router-model"]}).encode()
++    assert rig.layer_rows == [] and ml.COUNTERS.snapshot() == {}
++    assert layers.COUNTERS.snapshot() == {"trim.disabled": 1}, "the trim seam's own counts are untouched"
++
++
++def test_budget_on_changes_only_the_last_turn_and_no_routing_fact(rig):
++    off = rig.post()
++    off_row = dict(rig.routing_rows[-1])
++    rig.sent.clear()
++    rig.env(budget="on")
++    on = rig.post()
++    assert on.headers["x-router-model"] == off.headers["x-router-model"]
++    for h in ("x-router-tier", "x-router-original-model", "x-router-reason"):
++        assert on.headers[h] == off.headers[h], h
++    assert dict(rig.routing_rows[-1]) == off_row, "the routing row must not move"
++    sent = json.loads(upstream(rig).content)
++    assert sent["messages"][0]["content"] == NOTE + "\n\n" + "Keep your answer concise: aim for no more than about 400 tokens."
++    assert {k: v for k, v in sent.items() if k != "messages"} == {
++        **{k: v for k, v in BODY.items() if k != "messages"}, "model": on.headers["x-router-model"]}
++    assert ml.COUNTERS.snapshot()["budget.apply"] == 1 and rig.layer_rows == []
++
++
++def test_the_per_request_kill_header_actually_reaches_the_layer_and_is_not_forwarded(rig):
++    rig.env(budget="on")
++    rig.post(headers={"x-cheaper-layers-off": "budget"})
++    killed = upstream(rig)
++    assert killed.content == json.dumps({**BODY, "model": json.loads(killed.content)["model"]}).encode()
++    assert "x-cheaper-layers-off" not in killed.headers
++    assert ml.COUNTERS.snapshot() == {}
++    rig.post()                                                        # control: without it the hint is there
++    assert "Keep your answer concise" in last_block_text(upstream(rig))
++
++
++def test_the_output_budget_header_override_reaches_the_layer(rig):
++    rig.env(budget="on")
++    rig.post(headers={"x-cheaper-output-budget": "250"})
++    assert "about 250 tokens" in last_block_text(upstream(rig))
++
++
++def test_delta_marks_the_second_call_and_writes_one_row_from_the_providers_answer(rig):
++    rig.env(delta="on")
++    rig.post(big(3))
++    assert rig.layer_rows == [] and "cache_control" not in upstream(rig).content.decode()
++    r = rig.post(big(4))
++    sent = json.loads(upstream(rig).content)
++    assert sent["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
++    (args, kw), = rig.layer_rows
++    assert args == ("delta",) and kw["tokens_avoided"] == 2600 and kw["tokens_spent"] == 0
++    assert kw["token_class"] == "in_tok" and kw["basis"] == "net_cache_estimate"
++    assert kw["model"] == r.headers["x-router-model"] and kw["request_id"] == "req_seam"
++    assert kw["session"] == "sess-1" and len(rig.routing_rows) == 2
++
++
++def test_a_streamed_answer_writes_its_row_after_the_stream_and_relays_it_byte_for_byte(rig):
++    rig.env(delta="on")
++    rig.post(big(3))
++    rig.stream = [
++        b'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_st","usage":'
++        + json.dumps(USAGE).encode() + b'}}\n\n',
++        b'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},'
++        b'"usage":{"output_tokens":9}}\n\n',
++        b'event: message_stop\ndata: {"type":"message_stop"}\n\n']
++    r = rig.post({**big(4), "stream": True})
++    assert r.content == b"".join(rig.stream)
++    (args, kw), = rig.layer_rows
++    assert args == ("delta",) and kw["tokens_avoided"] == 2600 and kw["request_id"] == "req_seam"
++
++
++def test_a_bypassed_request_never_reaches_the_layers(rig):
++    rig.env(budget="on", delta="on", hoist="on")
++    raw = json.dumps(BODY)
++    rig.client.post("/v1/messages", headers={**HDRS, "x-router-bypass": "1"}, content=raw)
++    assert upstream(rig).content == raw.encode() and ml.COUNTERS.snapshot() == {}
++
++
++def test_a_failing_layer_write_cannot_stop_the_routing_row_or_the_response(rig, monkeypatch):
++    rig.env(delta="on")
++    rig.post(big(3))
++
++    def boom(*a, **kw):
++        raise RuntimeError("layer ledger down")
++    monkeypatch.setattr(rig.app.METRICS, "record_layer_event", boom)
++    r = rig.post(big(4))
++    assert r.status_code == 200 and r.json() == ANSWER
++    assert len(rig.routing_rows) == 2 and ml.COUNTERS.snapshot()["more.record_error"] == 1
++
++
++def test_a_failing_routing_write_does_not_skip_the_layer_row(rig, monkeypatch):
++    rig.env(delta="on")
++    rig.post(big(3))
++    monkeypatch.setattr(rig.app.METRICS, "record", lambda **kw: (_ for _ in ()).throw(RuntimeError("x")))
++    rig.post(big(4))
++    assert len(rig.layer_rows) == 1, "the layer row is written before the routing write"
++
++
++def test_with_the_trim_seam_on_the_cache_layers_stand_down(rig, monkeypatch):
++    rig.env(delta="on")
++    monkeypatch.setattr(rig.app, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=True))
++    tools = [{"name": "Read", "input_schema": {"type": "object"}}]
++    rig.post({**big(3), "tools": tools})
++    rig.post({**big(4), "tools": tools})
++    sent = json.loads(upstream(rig).content)
++    assert "context_management" in sent, "control: the trim edit really rode on this request"
++    assert "cache_control" not in upstream(rig).content.decode()
++    assert ml.COUNTERS.snapshot()["more.cache_skipped_trim_active"] == 2

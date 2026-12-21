@@ -165,21 +165,36 @@ function sessionIdFor(def, opts) {
   } catch { return null; }
 }
 
+// An explicit --transcript names ONE chat, so read that file and the sibling <id>/
+// folder where Claude Code keeps the same chat's sub-agent transcripts, and nothing
+// else. This used to walk the whole history root and keep any path containing the id:
+// the hooks run this on every turn under an 8 s timeout, and on a large ~/.claude the
+// walk alone outran it, so the savings line silently vanished. The walk was also capped
+// at the 300 newest files (a chat's own older sub-agents could be dropped) and matched
+// by substring (a short id such as "sess" pulled in ".../sessions/..." from other chats).
+function transcriptFiles(transcript, exts, findOpts) {
+  const out = [];
+  const add = (f) => { if (!out.some((x) => x.file === f.file)) out.push(f); };
+  for (const p of (Array.isArray(transcript) ? transcript : [transcript])) {
+    const abs = p && expand(p);
+    if (!abs || !exists(abs)) continue;
+    add({ file: abs, size: 0, mtime: 0 });
+    const side = path.join(path.dirname(abs), sessionStem(abs));
+    if (exists(side)) for (const f of findFiles(side, exts, findOpts)) add(f);
+  }
+  out.skipped = 0;
+  return out;
+}
+
 // The files a harness adapter should read under the current scope: the whole session
 // (main transcript + its sub-agent transcripts), or all history when unscoped.
 function scopedFiles(dir, opts, exts, findOpts) {
   const o = opts || {};
+  if (o.transcript) return transcriptFiles(o.transcript, exts, findOpts);
   const all = findFiles(dir, exts, findOpts);
   const hit = filterFilesBySession(all, o);
   // Unscoped reads report what the file cap left out (see capNote).
   hit.skipped = hit === all ? Math.max(0, (all.total || all.length) - all.length) : 0;
-  // Guarantee an explicit --transcript file is present even if the walk/cap missed it.
-  if (o.transcript && Array.isArray(hit)) {
-    for (const p of (Array.isArray(o.transcript) ? o.transcript : [o.transcript])) {
-      const abs = p && expand(p);
-      if (abs && exists(abs) && !hit.some((f) => f.file === abs)) hit.push({ file: abs, size: 0, mtime: 0 });
-    }
-  }
   return hit;
 }
 
@@ -398,6 +413,8 @@ function grokRoot() {
   return expand(process.env.GROK_HOME ? path.join(process.env.GROK_HOME, 'sessions') : '~/.grok/sessions');
 }
 
+// The person's prompts in file order, as { idx, text }. `idx` is the row's
+// `prompt_index` when Grok wrote one, else null.
 function grokUserPrompts(dir) {
   const prompts = [];
   readJsonl(path.join(dir, 'chat_history.jsonl'), (o) => {
@@ -405,9 +422,36 @@ function grokUserPrompts(dir) {
     // output, file dumps) and must never reach the classifier or the event store.
     if (!o || o.type !== 'user' || o.synthetic_reason) return;
     const t = pullUserText(o.content);
-    if (t) prompts.push(t);
+    const idx = Number.isInteger(o.prompt_index) ? o.prompt_index : null;
+    if (t) prompts.push({ idx, text: t });
   });
   return prompts;
+}
+
+// The prompt a turn answered. Measured on live sessions 2026-12-15 (structure only, 15
+// multi-turn sessions, 92 turns): a prompt's `prompt_index` is its turn's turnNumber - 1
+// (15 of 16 indexed prompts), turn numbers have gaps ("1,4,5", "2,3,4,5,6"), and Grok
+// drops older prompts from chat_history, so only 15 of the 92 turns still had their own
+// prompt. Pairing by position therefore gave most turns the wrong text, and its "latest
+// prompt" fallback handed earlier turns words the person typed AFTER them.
+//   1. The prompt whose prompt_index is turnNumber - 1.
+//   2. Else the latest prompt typed before that turn: an indexed prompt with a smaller
+//      index, or an unindexed row that precedes the first indexed one. Never a later one.
+//   3. Sessions with no prompt_index at all (the older format) keep position order.
+function grokPromptFor(prompts, turnNumber) {
+  const n = Number(turnNumber) || 0;
+  if (!prompts.some((p) => p.idx !== null)) {
+    const p = prompts[n - 1] || prompts[prompts.length - 1];
+    return p ? p.text : '';
+  }
+  let pick = '';
+  let eff = -1; // an unindexed row inherits the index of the indexed row before it
+  for (const p of prompts) {
+    if (p.idx !== null) eff = p.idx;
+    if (p.idx === n - 1) return p.text;
+    if ((p.idx !== null ? p.idx < n - 1 : eff < n - 1)) pick = p.text;
+  }
+  return pick;
 }
 
 function grokChildren(dirs) {
@@ -445,6 +489,32 @@ function grokScopeId(dirs, children, o) {
   return pick ? pick.id : false;
 }
 
+// The Grok CLI writes its OWN cost for every model row: `costUsdTicks`, in 1e-10 USD.
+// The scale is measured, not assumed: one grok-4.7 API call on 2026-12-20 returned
+// 15,080,000 ticks, which is that call's tokens priced at the published $2 / $0.50 / $6
+// per M to the tick, and a plain `grok-4.7` row in a real usage.json came out at exactly
+// 1.0000 of the same arithmetic.
+//
+// WHY IT IS CARRIED AT ALL. Grok Build serves its models under ids like `grok-4.7-build`,
+// which the catalogue does not hold and xAI publishes no price for, so peek cannot price
+// those rows and withholds every dollar. This is the vendor client's own figure for them. It
+// is NOT a catalogue price and is never mixed into one: scan.js keeps it in its own
+// accumulators and render.js prints it on its own labelled line. On this machine it is
+// 0.34x the published grok-4.7 list for `-build` rows and 1.0x for the plain id, a factor no
+// xAI page states, which is exactly why it is labelled as the CLI's figure and not as a rate.
+//
+// ROW-LEVEL ONLY. `turns[].costUsdTicks` and `session.costUsdTicks` are roll-ups of these
+// rows, so reading them as well would double count. A zero, negative, non-finite or
+// non-number value is "not reported" (null), never $0.00, and a row the CLI itself flags
+// `usageIsIncomplete` reports nothing because its tokens, and so its cost, are partial.
+const GROK_TICKS_PER_USD = 1e10;
+function grokReportedCostUsd(m) {
+  if (!m || m.usageIsIncomplete === true) return null;
+  const t = m.costUsdTicks;
+  if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) return null;
+  return t / GROK_TICKS_PER_USD;
+}
+
 function collectGrok(opts) {
   const o = opts || {};
   const root = grokRoot();
@@ -467,10 +537,7 @@ function collectGrok(opts) {
     const ident = fileIdentity(d.file);
     const sub = children.has(d.id);
     for (const t of u.turns) {
-      // turnNumber is 1-based; pair it with the Nth prompt the person typed, falling back
-      // to the latest one when the counts disagree (a compaction can drop history rows).
-      const n = Number(t.turnNumber) || 0;
-      const text = prompts[n - 1] || prompts[prompts.length - 1] || '';
+      const text = grokPromptFor(prompts, t.turnNumber);
       for (const [model, m] of Object.entries(t.modelUsage || {})) {
         if (!model || !m || typeof m !== 'object') continue;
         const input = m.inputTokens || 0;
@@ -483,6 +550,7 @@ function collectGrok(opts) {
           cacheRead, cacheCreate, cacheCreate5m: 0, cacheCreate1h: 0,
           text, source: sub ? 'subagent' : 'user', estimated: false,
           sessionId: u.sessionId || d.id, sub,
+          reportedCostUsd: grokReportedCostUsd(m),
           sfile: ident.sfile, sbase: ident.sbase,
         });
       }
