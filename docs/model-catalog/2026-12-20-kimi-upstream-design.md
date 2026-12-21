@@ -289,3 +289,46 @@ the largest change, needing a decide-path edit)? Or none: leave Kimi priced and 
 Smaller defaults taken unless the owner says otherwise: Bearer pass-through of the caller's key,
 no Moonshot credential held by the gateway; no membership source; no effort injection; 410 returned
 before any upstream call.
+
+## 7. Decision and implementation (option C chosen, 2026-12-20)
+
+**Decided (owner, 2026-12-20): option C.** Moonshot is not a route-target family; Kimi is served
+through `fingerprints_kimi.decide_kimi` on its own route. The pricing contract, `models.js`,
+`pricing.js`, `pricing.py`, `sync-prices.js` and `model_prices.json` are **unchanged**, and the
+quarantine tripwire (`"moonshot" not in pricing.ROUTE_TARGETS`) stays green.
+
+Split by owner, per board hard rule 1:
+
+* **Merged (this thread's own files):** `test_the_servable_ids_are_exactly_the_catalogue_moonshot_ids`
+  in `test_router_kimi_parity.py`. `FINGERPRINTS` is the servable-id allowlist; it must equal the
+  catalogue's `moonshot` ids.
+* **A patch for the decide-path owner, not merged:**
+  `docs/model-catalog/2026-12-20-kimi-upstream-app.patch` (`app.py` plus
+  `tests/test_app_kimi_upstream.py`, 30 tests). Apply with
+  `git apply docs/model-catalog/2026-12-20-kimi-upstream-app.patch`. What it does, as designed in
+  section 3: `OPENAI_COMPAT_FAMILY` accepts `moonshot` (explicit, or detected from
+  `api.moonshot.ai` / `api.moonshot.cn`); `chat_completions` calls `decide_kimi` instead of
+  `_account_model_map` + `decide` when the route's family is `moonshot`; a K2 id returns
+  `err.to_error_body()` with `err.http_status` (410) before any upstream call, any `x-router-*`
+  header or any metrics row; `OPENAI_MODEL_CHEAP/MID/TOP` pins are refused at startup on this
+  route (`_refuse_moonshot_pins`); the caller's own key is forwarded unchanged; no effort is
+  written; `/healthz` reports `moonshot` as routable with an empty `openai_models`.
+
+**Verified** (this Mac's Python 3.11, through `heavy-run --local`, the full gateway directory, at
+`origin/dev` 5b871d1 with the patch applied to a clean detached worktree): control 1578 passed, 7
+xfailed; patched 1608 passed, 7 xfailed. Compared by test name: nothing missing, nothing changed,
+the 30 additions are all in `test_app_kimi_upstream`. Mutation checks on `app.py`, one edit each
+(moonshot dropped from the allowlist, the `.cn` origin undetected, the route branch forced off, the
+`DeprecationError` catch removed, 410 changed to 400, pins accepted, pins refused on every route):
+**7 of 7 killed** (1, 1, 19, 10, 10, 1, 1 red tests); an eighth mutant, the module-level route
+constant forced off, survived because the fixture overrode it, which is why the constant was removed
+and the branch now reads `OPENAI_COMPAT_FAMILY` at request time like the Grok branch.
+
+**Not verified:** a real request to Moonshot. The tests use a mock upstream, so `Authorization:
+Bearer`, the exact `api.moonshot.ai` path, region-locked keys and `GET /v1/models` are the
+assumptions of section 3, not facts. No JS code or JS test was touched, so the JS suite was not run
+and the three parity gates were not re-run. `peek` still reports $0 saved on Kimi rows (the cost
+accepted in option C), and `decide_kimi` still has no JS twin.
+
+**Still open for the owner or the decide-path owner:** apply the patch; whether a 410 should be
+written to `METRICS`; a membership source for `KimiContext`.
