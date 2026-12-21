@@ -194,6 +194,17 @@ FEATURES: tuple = (
               "traffic that sits in abandoned rounds is NOT measured (the store holds no message content). "
               "A drop invalidates every thinking block after it, so a thinking session keeps nothing.",
         docs="docs/infra-savings/2026-12-21-layers-c-branch-prune.md"),
+    Feature(
+        id="local_test_gen", label="Local test generation (local_test_gen)", group="Model choice",
+        summary="Answers one narrow kind of request (an equality assert on literals, or the boundary "
+                "values of a bounded int) with locally generated text and no provider call. Shadow only "
+                "counts what it would answer. Anything doubtful goes to the model.",
+        states=MODES, env="CHEAPER_LAYER_LOCAL_TEST_GEN", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. It needs a "
+              "handler hook that is the decide-path owner's (patch and cover note in docs/infra-savings). "
+              "The share of real requests it would answer is NOT measured, and the claim is a lower "
+              "bound with dollars unknown: the model's answer never existed.",
+        docs="docs/infra-savings/2026-12-21-local-test-gen.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
