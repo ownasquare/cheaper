@@ -148,6 +148,15 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="depth_limit", label="Tool-loop depth advice (depth_limit)", group="Observation",
+        summary="Observer only: reads the trailing tool rounds of a request, works out how far the loop "
+                "has got, and scores a would-be depth ceiling against the round that just ran. It "
+                "changes nothing, and nothing acts on the advice yet.",
+        states=MODES, env="CHEAPER_LAYER_DEPTH_LIMIT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet (the seam is an unapplied patch): switching it "
+              "does nothing. Its signals are heuristics, not validated on real tool results, and it "
+              "claims no saving.", docs="docs/infra-savings/2026-12-21-layers-c-depth-limit.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
