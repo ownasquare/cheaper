@@ -267,12 +267,14 @@ def test_the_harm_counters_are_exact():
     assert r["net_if_redone_tokens"] == -240                       # a redo always loses the caps
 
 
-def test_a_turn_is_judged_against_an_estimate_that_has_not_seen_it():
+def test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards():
     est = warm(tc.SUMMARIZE, 100)
     _, ctx, _ = run(body(), est)
+    assert ctx.plan.cap == 120
     mta.post_usage(ctx, {"output_tokens": 100000})
-    assert mta.COUNTERS.snapshot()["would_cap.summarize"] == 1
-    assert est.samples(tc.SUMMARIZE) == 31                         # learned after the judgement
+    s = mta.COUNTERS.snapshot()
+    assert s["would_cap.summarize"] == 1 and s["cut_sum.summarize"] == 100000 - 120
+    assert ctx.plan.cap == 120 and est.samples(tc.SUMMARIZE) == 31   # learned after the judgement
 
 
 def test_warmup_and_client_cap_lower_learn_without_judging():
