@@ -36,6 +36,20 @@ Before step one and again before your PR run `git fetch`, `git grep` your module
 `origin/dev`, and `git -C <worktree> log origin/dev..HEAD --stat` on any sibling worktree you overlap. Read sibling
 worktrees only: never edit, commit in or remove one. Reuse only what has landed; never copy from an unmerged branch.
 
+## 1b. Four newer sibling sets landed on `origin/dev` while this was written (inferred: I read their spec headings only)
+
+`setnorm-set`, `intern-set`, `multiline-set` and `array-trunc-set` (spec files under `docs/infra-savings/`; the intern,
+multiline and array-trunc surveys are also there and unread by me). Read the sections named below before step one.
+
+| Your layer | Newer sibling (spec section) | Verdict (inferred from the headings) |
+|---|---|---|
+| `dict_norm` | setnorm §1 "Local Set Literal Sorting and Deduplication"; array-trunc §1 array literal truncation; intern §3 numeric literal compression | **Twin mechanism, different container** (sets vs dicts): one sort-and-dedupe helper, not two. Agree with that thread who writes the literal parser; the later one imports the first. |
+| `const_table` | intern §1 `string_intern.py` ("Local String Internment for Repeated Literals"); multiline §2 error-message templating; setnorm §2 exception-handler extraction; intern §4 template specialization | **Likely strict duplicate of `string_intern`** (a repeated literal becomes a short reference). If it covers the mechanism your deliverable is a boundary doc. |
+| `length_prior` | constprop §2 adaptive max-tokens; array-trunc §3 stop-sequence extension; multiline §3 adaptive top-p; setnorm §3 presence-penalty | The request-side output-shaping family. Shipped `budget` plus constprop §2 own the mechanism. |
+| `regex_simplify` | multiline §6 boolean-expression simplification; array-trunc §6 parenthesization reduction; setnorm §6 slice simplification; constprop §6 format-string simplification | The "shorter equivalent expression" family. `ast.unparse` re-serializes a whole block and drops comments, so prefer an offset-based text-span rewrite; agree on one shared helper. |
+| `arg_elide` | setnorm §5 tool-result field pruning; intern §6 prefetch elision; multiline §5 context-block merging | Different targets (results, not definitions), both edits of `tool_result` or `tools`. |
+| `alias_control` | setnorm §4 env-var reference collapsing; multiline §4 path normalization | The "name and reference rewrite" family. |
+
 ## 2. What the code shows (observed at `a22fd08` unless marked)
 
 - `layer_kit.py:43`: `LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")`, one line.
