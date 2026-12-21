@@ -48,6 +48,7 @@ LAYERS = (
     "hoist",
     "decompose",
     "model_switch",
+    "nonllm_compress",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

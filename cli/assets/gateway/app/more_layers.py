@@ -50,12 +50,14 @@ import delta_context
 import hoist
 import layer_kit as lk
 import layers
+import nonllm_compress
 import output_budget
 import prefetch
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
-ESTIMATED_LAYERS = ("delta", "hoist")      # the layers whose layer_events rows are net estimates
+ESTIMATED_LAYERS = ("delta", "hoist", "nonllm_compress")   # layers whose layer_events rows are estimates
+BASIS_BY_LAYER = {"nonllm_compress": nonllm_compress.BASIS}     # every other row layer uses BASIS
 _ROW_LAYERS = ESTIMATED_LAYERS
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
 
@@ -74,6 +76,9 @@ class _Sink:
 
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        for k, v in (ev.detail.get("sums") or {}).items():     # integer sums a layer wants kept
+            if isinstance(v, int) and not isinstance(v, bool):
+                COUNTERS.bump(f"{ev.layer}.sum.{k}", v)
         if ev.layer == "budget" and ev.action == "observe":
             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
             # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
@@ -93,8 +98,10 @@ class _Sink:
         try:
             self.record_event(
                 ev.layer, tokens_avoided=max(est, 0), tokens_spent=max(-est, 0), model=self.model,
-                token_class="in_tok", request_id=self.request_id, session=self.session, basis=BASIS,
-                detail={"observed": ev.observed, "marked": ev.detail.get("marked")})
+                token_class="in_tok", request_id=self.request_id, session=self.session,
+                basis=BASIS_BY_LAYER.get(ev.layer, BASIS),
+                detail={"observed": ev.observed, "marked": ev.detail.get("marked"),
+                        **(ev.detail.get("row") or {})})
             COUNTERS.bump(f"{ev.layer}.recorded")
         except Exception:
             COUNTERS.bump("more.record_error")
@@ -107,7 +114,8 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
     try:
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
-        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
+        modes = {n: lk.layer_mode(n, req_headers, env)
+                 for n in ("hoist", "delta", "nonllm_compress", "budget", "prefetch")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -115,7 +123,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_c = body, None, None, None, None
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
             if isinstance(body.get("context_management"), dict):
@@ -131,6 +139,15 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         # One response's cache read can be credited once. When both breakpoints were placed
         # the later one (delta) carries the row; hoist still updates its own self-disable.
         sink.suppress.add("hoist")
+    if modes["nonllm_compress"] != "off":
+        # After the cache layers (they digest the client's ORIGINAL turns) and before budget. It
+        # edits only a tool result decided once and re-produced identically (nonllm_compress.py).
+        try:
+            cur, ctx_c = nonllm_compress.pre_forward(
+                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env,
+                model=model)
+        except Exception:
+            COUNTERS.bump("more.error")
     if modes["budget"] != "off":
         try:
             cur, ctx_b = output_budget.pre_forward(
@@ -154,6 +171,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             norm = {k: u.get(k) for k in _USAGE_KEYS}
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)
+            nonllm_compress.post_usage(ctx_c, norm, sink=sink)
             output_budget.post_usage(ctx_b, norm, sink=sink)
         except Exception:
             COUNTERS.bump("more.record_error")

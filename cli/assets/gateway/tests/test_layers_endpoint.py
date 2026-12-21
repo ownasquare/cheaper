@@ -62,7 +62,7 @@ def test_the_body_shape_and_defaults(rig):
     assert isinstance(j["trim_enabled"], bool)
     assert j["counters"] == {"trim": {}, "more": {}}
     assert j["counters_scope"] == "this process since start"
-    assert j["estimated_layers"] == ["delta", "hoist"]
+    assert j["estimated_layers"] == ["delta", "hoist", "nonllm_compress"]
     assert isinstance(j["events"]["layers"], dict)
 
 
