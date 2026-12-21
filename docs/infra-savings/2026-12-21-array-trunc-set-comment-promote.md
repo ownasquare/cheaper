@@ -1,6 +1,6 @@
 # `comment_promote` (array-trunc set, layer 4): step zero, boundary and ceiling
 
-Written 2026-12-21 against `origin/dev` `42e93da`. Spec section 4 and survey sections 1, 4 and 6:
+Written 2026-12-21 against `origin/dev` `1645d30`; every number was measured at `f36892b`. Spec section 4 and survey sections 1, 4 and 6:
 `2026-12-21-array-trunc-set-spec.md`, `-survey.md`. **observed** = read or run in this thread; **inferred** =
 reasoned, not checked; **unverified** = nothing here can check it. No transcript or harness history was read.
 
@@ -9,18 +9,21 @@ reasoned, not checked; **unverified** = nothing here can check it. No transcript
 **No module. A boundary doc, a measurement script with tests, and a board row.** Promoting a repeated critical comment
 saves nothing measurable, and the little that exists is a special case of a mechanism another set already owns.
 
-* **Ceiling (observed, section 4).** Over 2,446 stdlib files and this repo's 98 gateway and CLI files, a comment that
-  starts with an upper-case marker word and repeats three or more times in one request-sized window (1 to 20 files,
-  one directory) saved **0 tokens in every window**. Only one window, all 2,446 stdlib files at once (about 11.3 million
-  estimated tokens, 33 requests' worth), held one such comment, and promoting it nets **17 tokens**.
+* **Ceiling (observed, section 4).** Over 2,446 stdlib files and this repo's 112 `cli` files, a comment that starts with
+  an upper-case marker word and repeats three or more times across the distinct files of one request-sized window (1 to
+  20 files, or one directory) saved **0 tokens in every window**. One window, all 2,446 stdlib files at once (about
+  11.3 million estimated tokens, 33 requests' worth), held one such comment, and promoting it nets **17 tokens**.
+* **A bound that needs no window (observed).** Marked comments are 276 of 11.3 million estimated tokens in the stdlib
+  (0.0024%) and 82 of 590 thousand in `cli` (0.014%). That is the most ANY repetition of them could remove. It covers
+  the case the windows do not model, one file read several times in one transcript. That case is whole-block
+  duplication inside `tool_result`, the zone this layer may not touch, and `tool_result_reuse` and `diff_context` own it.
 * **Why it is small (inferred, confirmed by the numbers).** A critical marker is rare (15 of 132,362 stdlib comments,
-  4 of 4,815 here), and a rare comment repeating three times in one request is rarer. The comments that DO repeat are
-  licence headers, separator rules and `pragma` directives. Those are the class `comment_strip` removes, and
-  none is critical.
+  4 of 5,057 in `cli`), and a rare comment repeating three times in one request is rarer. The comments that DO repeat
+  are licence headers, separator rules and `pragma` directives, the class `comment_strip` removes, and none is critical.
 * **Mechanism owner (section 2).** The pointer form of this layer, "keep the first copies, replace a later copy with
   a short reference to text the model can see earlier in the same request", is `substring_hoist` (AST set spec
-  5.2) restricted to comment lines. Its library is on branch `claude/layer-substring-hoist-850bc5` (`0873d76`,
-  unmerged, not copied). The rule in survey section 1 applies: the earlier spec owns the mechanism.
+  5.2) restricted to comment lines. Its library is open as PR #54 (branch
+  `claude/layer-substring-hoist-850bc5`, not merged, nothing copied). The rule in survey section 1 applies: the earlier spec owns the mechanism.
 * **What would reopen it.** Live shadow counters from `substring_hoist` that show marked comments repeating, or a
   marker convention in users' own code that this list does not cover (section 3). Until then nothing is built.
 
@@ -55,9 +58,9 @@ their dollar value is the cache-read rate (about a tenth of the fresh rate), not
 
 | Sibling | State seen | Boundary |
 |---|---|---|
-| `comment_strip` (dead-branch set, layer 4) | No code on `origin/dev` (`git grep` for the name over `cli` matched 0 files; a positive control, `hoist`, matched 21). Its step-zero doc is untracked in worktree `layer-comment-strip-39989e`. Plan: strip unmarked `#` comments in fenced Python in user `text` and `system`, by `tokenize`; keep `keep`, `essential`, `cheaper: keep`, directives and attention words. | Complementary. It removes the unmarked; this layer would only see what it keeps, so it runs after it. The one comment extractor is its `tokenize` pass: this thread builds none. |
+| `comment_strip` (dead-branch set, layer 4) | No code on `origin/dev` (re-run at `1645d30`: `git grep -F` for `comment_strip`, `docstring_compress`, `substring_hoist`, `comment_promote` and `x-cheaper-literal` over `cli` matched 0 files each; the control, `hoist`, matched 22). Its step-zero doc is untracked in worktree `layer-comment-strip-39989e`. Plan: strip unmarked `#` comments in fenced Python in user `text` and `system`, by `tokenize`; keep `keep`, `essential`, `cheaper: keep`, directives and attention words. | Complementary. It removes the unmarked; this layer would only see what it keeps, so it runs after it. The one comment extractor is its `tokenize` pass: this thread builds none. |
 | `docstring_compress` (code-and-text set, layer 2) | No code on `origin/dev`. Per the `comment_strip` doc its header says "Comments are NOT touched". | Disjoint: docstrings, not `#` comments. |
-| `substring_hoist` (AST set, layer 5) | Library and step-zero doc, 2 commits on `claude/layer-substring-hoist-850bc5`, unmerged. An inline online dictionary: a shorthand is defined at its first rewritten use and block i depends on blocks 0..i only. Quoted `tool_result` text is off by default. | **Owns the mechanism.** A repeated comment line is a repeated unit it already finds, so this layer reduces to a marker filter on its unit selection. If it lands, import its planner; write no second one. |
+| `substring_hoist` (AST set, layer 5) | Library, step-zero doc and layer doc in open PR #54 (`claude/layer-substring-hoist-850bc5`), not merged. An inline online dictionary: a shorthand is defined at its first rewritten use and block i depends on blocks 0..i only. Quoted `tool_result` text is off by default. | **Owns the mechanism.** A repeated comment line is a repeated unit it already finds, so this layer reduces to a marker filter on its unit selection. If it lands, import its planner; write no second one. |
 | `x-cheaper-literal` | `git grep` over `cli` matched 0 files. | Not landed. Whoever wires a comment layer reuses it. |
 
 ## 3. The marker list (spec 4.2 "explicit critical marker"), closed and in code
@@ -77,26 +80,27 @@ script reports every number for ANY comment as well, so no result depends on thi
 Instrument: `scripts/comment_repeat_ceiling.py`, stdlib only, `tokenize` for `#` comments (own-line and trailing). A window
 is a set of files read together. Savings use the pointer form (copy 3 onward) and, as an upper bound, the spec's note
 form. Tokens are chars / 3.5 (the `layer_kit.est_tokens` basis, which overcounts repeated punctuation), a pointer is 4
-tokens, a note frame 8. Corpora: this repo's `cli` and `scripts` (101 files) and the Python 3.11.0 stdlib tree with its
+tokens, a note frame 8. Corpora: this repo's `cli` (112 files; `scripts`, 7 files and 77 comments with none marked, gives the same result) and the Python 3.11.0 stdlib tree with its
 bundled pip and setuptools (2,446 files). Random windows: seed 7, 2,000 trials on the repo, 500 on the stdlib.
 
-| | stdlib | this repo |
+| | stdlib | this repo, `cli` |
 |---|---|---|
-| comments, of them marked | 132,362; 15 (0.011%) | 4,875; 4 (0.08%) |
-| mean window size in est. tokens: file, 5, 10, 20 files | 4.6k, 23k, 45k, 92k | 5.6k, 28k, 56k, 112k |
-| **marked**: windows with a saving, one file | 0 of 2,446 | 0 of 98 |
+| files, comments, of them marked | 2,446; 132,362; 15 (0.011%) | 112; 5,057; 4 (0.08%) |
+| mean window size in est. tokens: file, 5, 10, 20 files | 4.6k, 23k, 45k, 92k | 5.3k, 27k, 52k, 105k |
+| **marked**: windows with a saving, one file | 0 of 2,446 | 0 of 112 |
 | **marked**: one directory | 0 of 196 | 0 of 2 |
 | **marked**: 5, 10, 20 random files | 0 of 500 each | 0 of 2,000 each |
-| **marked**: all files at once (11.3M, 0.55M tokens) | 1 window: 17 tokens (note form 22) | 0 |
-| any comment, share of window tokens: file, dir, 20 files, all | 0.10%, 0.95%, 0.10%, 1.10% | 0.50%, 0.59%, 0.55%, 0.60% |
+| **marked**: all files at once (11.3M and 0.59M tokens) | 1 window: 17 tokens (note form 22) | 0 |
+| **marked**: window-free bound, marked tokens / corpus tokens | 276 / 11.3M = 0.0024% | 82 / 590k = 0.014% |
+| any comment, share of window tokens: file, dir, 20 files, all | 0.10%, 0.95%, 0.10%, 1.10% | 0.46%, 0.55%, 0.51%, 0.56% |
 
 A mean request is 339,495 input tokens (relayed, step-one report, via board row 76), so a 20-file window is a quarter to a
-third of one, and the whole-corpus window is 33 requests. **The marker-gated ceiling is 0 tokens at request size.**
+third of one, and the whole-corpus window is 33 requests. **Across distinct files at request size the marker-gated ceiling is 0 tokens, and the window-free bound is 0.0024% to 0.014% of tokens.**
 
 **The "any comment" row is not a saving, and I checked what it is made of** (the first number I computed was a homemade
-detector's, so I looked at its top contributors before trusting it). In this repo 3,217 of the 3,275 tokens (98%) are
-four decorative rules of dashes or equals signs (141 copies of one 70-dash line): the estimate charges 23 tokens for a
-line a tokenizer spends a handful on. The rest is `pragma: no cover` and `type: ignore`. In the stdlib the top
+detector's, so I looked at its top contributors before trusting it). In `cli` 3,217 of about 3,290 tokens (98%) are
+four decorative rules of dashes or equals signs (141 copies of one 75-character dash line): the estimate charges 23
+tokens for a line a tokenizer spends a handful on. The rest is `pragma: no cover` and `type: ignore`. In the stdlib the top
 contributors are licence-header lines (78 copies of one, 32 of each line of an LGPL block), separator rules and
 `pragma: no cover` (201 copies). None is marked. All belong to `comment_strip`, which removes them outright.
 
@@ -110,8 +114,9 @@ over 15 one-line changes (result in section 6).
 
 * **Real traffic.** Both corpora are source trees, not requests. The event store holds no prompt text, so how often a
   request carries three copies of one marked comment is not measurable from stored data, and I read no transcript. The
-  corpora are an upper bound only because they ignore the tool allowlist and the fenced-Python gate, which can only
-  remove candidates.
+  windows model distinct files, so one file read several times in a transcript is not modelled: the window-free bound
+  in section 4 covers that case. The tool allowlist and the fenced-Python gate, which the corpora ignore, can only remove
+  candidates.
 * **Other languages.** Only `#` comments in Python were measured. `//` and `/* */` comments in other languages are not
   covered, and a layer for them would need a string-aware lexer per language.
 * **Fenced Python in user text.** How much Python reaches a request as user text or `system` rather than as a
@@ -132,5 +137,6 @@ over 15 one-line changes (result in section 6).
   (0.011% to 0.08% of comments).
 * For the `substring_hoist` owner: if you want a comment-only marker class, this doc's list and numbers are the evidence
   that it is worth almost nothing.
-
-# <<next>>
+* Checks run: **pending** at the time of this commit. The 7 tests and a 16-mutant check are queued in heavy-run
+  (`--local`, because the remote hosts have no pytest); the result is added here when it returns, or the section says
+  that the proof of record was not obtained.
