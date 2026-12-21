@@ -135,8 +135,39 @@ function mdcBody() {
     'alwaysApply: true',
     '---',
     '',
-    ruleBody(),
+    blockBody(),
   ].join('\n');
+}
+
+/**
+ * Token-thrift guidance for harnesses that have no hooks (Codex, Cursor, Copilot,
+ * Gemini, Grok, OpenCode, PI.dev). Claude Code gets the same guidance from the
+ * Cheaper plugin's skill, policy and hooks, so its rules file does NOT carry this
+ * section: ~/.claude/rules/*.md loads on every request, and a second copy there
+ * would cost tokens on every turn for nothing. Kept short for the same reason;
+ * cli/test/thrift_budget.test.js fails if it grows past its token budget.
+ */
+function thriftBody() {
+  return [
+    '# Spend fewer tokens',
+    '',
+    'Output costs about 5x input, and every turn re-sends the whole context.',
+    '',
+    '- Answer in the fewest words that are complete. No preamble, recap or restated question; one answer, not alternatives.',
+    '- Edit with targeted diffs. Never rewrite whole files or echo code the user already has. Write minimal code.',
+    '- Read line ranges or one function, not whole files. Filter logs to the error lines. Use quiet flags.',
+    '- Run independent tool calls together in one turn. Do deterministic work (search, count, sort) in code.',
+    '- Never poll whether background work is done. Fix a failing call instead of repeating it.',
+    '- Delegate only when the helper\'s private reading outweighs the brief and its result. Brief in a few lines, size its model to the task, and ask for conclusions, not dumps.',
+    '- Use a lower effort or thinking setting for mechanical work. Plan with a strong model, then execute with a cheap one.',
+    '- When the context gets long, summarise or compact at a natural break. Start a fresh session for a new task.',
+    '- Keep always-loaded instruction files short. Turn off tool servers you do not use; each one adds its schemas to every request.',
+  ].join('\n');
+}
+
+/** What the plain-markdown and .mdc targets carry: the rules plus the thrift section. */
+function blockBody() {
+  return ruleBody() + '\n\n' + thriftBody();
 }
 
 /**
@@ -222,7 +253,7 @@ function writeOwnedFile(file, body) {
 function writeTarget(t) {
   if (t.format === 'mdc') return writeOwnedFile(t.file, mdcBody());
   if (t.format === 'own') return writeOwnedFile(t.file, ruleBody());
-  return upsertMdBlock(t.file, ruleBody());
+  return upsertMdBlock(t.file, blockBody());
 }
 
 function removeTarget(t) {
@@ -328,7 +359,7 @@ function inspectTarget(t) {
     const range = managedBlockRange(existing);
     if (!range) return { key: t.key, label: t.label, file: t.file, installed: false, state: 'absent' };
     const actual = existing.slice(range.startIndex, range.endIndex + END.length);
-    const expected = START + '\n\n' + ruleBody() + '\n\n' + END;
+    const expected = START + '\n\n' + blockBody() + '\n\n' + END;
     return { key: t.key, label: t.label, file: t.file, installed: actual === expected, state: actual === expected ? 'current' : 'stale' };
   } catch (error) {
     return {
@@ -575,6 +606,8 @@ module.exports = {
   END,
   ruleBody,
   mdcBody,
+  thriftBody,
+  blockBody,
   targets,
   selectTargets,
   managedBlockRange,
