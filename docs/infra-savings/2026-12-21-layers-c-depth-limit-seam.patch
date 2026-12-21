@@ -1,5 +1,6 @@
---- a/cli/assets/gateway/app/app.py	2026-12-21 01:57:09
-+++ b/cli/assets/gateway/app/app.py	2026-12-21 01:57:18
+diff -ruN a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+--- a/cli/assets/gateway/app/app.py	2026-12-21 02:03:11
++++ b/cli/assets/gateway/app/app.py	2026-12-21 02:03:11
 @@ -29,6 +29,7 @@
  from starlette.middleware.trustedhost import TrustedHostMiddleware
  
@@ -8,7 +9,17 @@
  import export_fmt
  import features
  import fingerprints_deepseek
-@@ -1084,6 +1085,13 @@
+@@ -769,7 +770,8 @@
+     return JSONResponse({
+         "modes": {n: layer_kit.layer_mode(n) for n in layer_kit.LAYERS},
+         "trim_enabled": bool(getattr(LAYER_TRIM_CFG, "enabled", False)),
+-        "counters": {"trim": layers.COUNTERS.snapshot(), "more": more_layers.COUNTERS.snapshot()},
++        "counters": {"trim": layers.COUNTERS.snapshot(), "more": more_layers.COUNTERS.snapshot(),
++                     "depth_limit": depth_limit.COUNTERS.snapshot()},
+         "counters_scope": "this process since start",
+         "events": events,
+         "estimated_layers": list(more_layers.ESTIMATED_LAYERS),
+@@ -1084,6 +1086,13 @@
      up_body, headers, _more_done = more_layers.apply_more(
          up_body, headers, req_headers=request.headers, family="anthropic", session=session,
          model=decision.model, record_event=METRICS.record_layer_event)
@@ -22,3 +33,132 @@
      new_raw = json.dumps(up_body).encode()
      # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
      # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
+diff -ruN a/cli/assets/gateway/tests/test_depth_limit_seam.py b/cli/assets/gateway/tests/test_depth_limit_seam.py
+--- a/cli/assets/gateway/tests/test_depth_limit_seam.py	1969-12-31 16:00:00
++++ b/cli/assets/gateway/tests/test_depth_limit_seam.py	2026-12-21 02:03:12
+@@ -0,0 +1,97 @@
++"""The `depth_limit` seam in `messages()`: observe only, driven through the real route.
++
++The layer reads `body`, the conversation as the client sent it, and records what it would have
++advised. These tests pin that nothing about the request changes: not the bytes sent upstream, not the
++routing row, not the ledger, and that no failure inside the layer reaches the client.
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import depth_limit as dl  # noqa: E402
++import httpx  # noqa: E402
++import layers  # noqa: E402
++import more_layers as ml  # noqa: E402
++import pytest  # noqa: E402
++from test_depth_limit import explain_loop  # noqa: E402
++
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json",
++        "x-session-id": "sess-depth"}
++ANSWER = {"id": "msg_s", "type": "message", "role": "assistant", "content": [], "model": "claude-haiku-4-5",
++          "usage": {"input_tokens": 12, "output_tokens": 3}}
++
++
++@pytest.fixture()
++def rig(monkeypatch, auth_headers):
++    import app as app_module
++    from fastapi.testclient import TestClient
++
++    class Rig:
++        pass
++
++    r = Rig()
++    r.sent, r.routing_rows, r.layer_rows = [], [], []
++
++    def handler(request):
++        if request.url.path != "/v1/messages":
++            return httpx.Response(200, json={"data": []})
++        r.sent.append(request)
++        return httpx.Response(200, headers={"anthropic-request-id": "req_seam"}, json=ANSWER)
++
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: r.routing_rows.append(kw))
++    monkeypatch.setattr(app_module.METRICS, "record_layer_event", lambda *a, **kw: r.layer_rows.append((a, kw)))
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
++    monkeypatch.delenv("CHEAPER_LAYER_DEPTH_LIMIT", raising=False)
++    monkeypatch.delenv("CHEAPER_LAYERS_DISABLE", raising=False)
++    for c in (dl.COUNTERS, ml.COUNTERS, layers.COUNTERS):
++        c.reset()
++    r.client = TestClient(app_module.app)
++    r.shadow = lambda: monkeypatch.setenv("CHEAPER_LAYER_DEPTH_LIMIT", "shadow")
++    r.post = lambda headers=None: r.client.post(
++        "/v1/messages", headers={**HDRS, **(headers or {})}, content=json.dumps(explain_loop()))
++    r.layers = lambda: r.client.get("/api/v1/layers", headers=auth_headers)
++    yield r
++    for c in (dl.COUNTERS, ml.COUNTERS, layers.COUNTERS):
++        c.reset()
++
++
++def test_off_counts_nothing_and_shadow_changes_nothing_sent_or_recorded(rig):
++    rig.post()
++    off_bytes, off_row = rig.sent[-1].content, dict(rig.routing_rows[-1])
++    assert dl.COUNTERS.snapshot() == {}
++    rig.shadow()
++    r = rig.post()
++    assert r.status_code == 200
++    assert rig.sent[-1].content == off_bytes and dict(rig.routing_rows[-1]) == off_row
++    assert rig.layer_rows == [], "shadow writes no ledger row: a row would be valued in dollars"
++    c = dl.COUNTERS.snapshot()
++    assert c["depth_limit.advise"] == 1 and c["depth_limit.would_reject.stale"] == 1
++
++
++def test_the_kill_header_silences_it_and_neither_header_reaches_the_provider(rig):
++    rig.shadow()
++    rig.post(headers={"x-cheaper-layers-off": "depth_limit"})
++    assert dl.COUNTERS.snapshot() == {}
++    rig.post(headers={"x-cheaper-depth-limit": "20"})
++    assert dl.COUNTERS.snapshot()["depth_limit.advise"] == 1
++    for sent in rig.sent:
++        assert "x-cheaper-layers-off" not in sent.headers and "x-cheaper-depth-limit" not in sent.headers
++
++
++def test_a_fault_inside_the_layer_never_reaches_the_client(rig, monkeypatch):
++    rig.post()
++    clean = rig.sent[-1].content
++    rig.shadow()
++    monkeypatch.setattr(dl, "read_turn", lambda _b: (_ for _ in ()).throw(RuntimeError("boom")))
++    assert rig.post().status_code == 200 and rig.sent[-1].content == clean
++    assert dl.COUNTERS.snapshot()["depth_limit.error"] == 1
++
++
++def test_the_layers_endpoint_reports_the_counters(rig):
++    rig.shadow()
++    rig.post()
++    assert rig.layers().json()["counters"]["depth_limit"]["depth_limit.advise"] == 1
+diff -ruN a/cli/assets/gateway/tests/test_layers_endpoint.py b/cli/assets/gateway/tests/test_layers_endpoint.py
+--- a/cli/assets/gateway/tests/test_layers_endpoint.py	2026-12-21 02:03:11
++++ b/cli/assets/gateway/tests/test_layers_endpoint.py	2026-12-21 02:03:11
+@@ -15,6 +15,7 @@
+ import httpx  # noqa: E402
+ import pytest  # noqa: E402
+ 
++import depth_limit  # noqa: E402
+ import layer_kit  # noqa: E402
+ import layers  # noqa: E402
+ import more_layers  # noqa: E402
+@@ -42,6 +43,7 @@
+     monkeypatch.delenv("CHEAPER_LAYERS_DISABLE", raising=False)
+     layers.COUNTERS.reset()
+     more_layers.COUNTERS.reset()
++    depth_limit.COUNTERS.reset()
+     r.client, r.app = TestClient(app_module.app), app_module
+     r.get = lambda params=None: r.client.get("/api/v1/layers", params=params, headers=auth_headers)
+     yield r
+@@ -60,7 +62,7 @@
+     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
+     assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS)
+     assert isinstance(j["trim_enabled"], bool)
+-    assert j["counters"] == {"trim": {}, "more": {}}
++    assert j["counters"] == {"trim": {}, "more": {}, "depth_limit": {}}
+     assert j["counters_scope"] == "this process since start"
+     assert j["estimated_layers"] == ["delta", "hoist"]
+     assert isinstance(j["events"]["layers"], dict)
