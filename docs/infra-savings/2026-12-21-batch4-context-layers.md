@@ -1,4 +1,4 @@
-# Batch 4 context family: 18 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
+# Batch 4 context family: 24 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
 
 Inventory: `2026-12-21-batch4-context.md`. Playbook: `2026-12-21-layer-build-playbook.md`. Rows: `app/rows_b4_context.py`.
 Shared code: `app/b4_context.py` (metrics and three rule helpers); engine: `app/context_advice.py`.
@@ -55,6 +55,12 @@ message blocks need only the request.
 | `sys_reorder` | Context | Higher reference frequency first when it lowers truncation risk. A length cap cuts the tail of the system prompt, so the advice is only recorded when moving the often-referenced segments earlier removes a share of that risk. | `app/sys_reorder.py` |
 | `recency_reorder2` | Context | A near-duplicate of recency_reorder (last-access recency first). It differs only in the tie-break: blocks last referenced in the same turn are ordered by how many later blocks referred to them, instead of by request order. | `app/recency_reorder2.py` |
 | `freq_reorder2` | Context | Message blocks by access frequency derived from the request itself. freq_reorder orders SYSTEM segments from a logged history rate only; this one needs no history. | `app/freq_reorder2.py` |
+| `recency_freq_reorder` | Context | recency (1 / (1 + turns since last referenced)) times access frequency | `app/recency_freq_reorder.py` |
+| `dependency_reorder` | Context | Dependency strength is the summed identifier and rare-word overlap of the later blocks that reference a block: the blocks others build on come first. | `app/dependency_reorder.py` |
+| `density_reorder` | Context | Token density read as information density: repeated text (a log, a table of near-identical rows) goes later than varied prose. | `app/density_reorder.py` |
+| `toolref_reorder` | Context | the rate at which later tool calls referred to them (per turn carried) | `app/toolref_reorder.py` |
+| `density_recency_reorder` | Context | information density times recency | `app/density_recency_reorder.py` |
+| `freq_tokencount_reorder` | Context | access frequency per 100 estimated tokens | `app/freq_tokencount_reorder.py` |
 
 ## Not done, on purpose
 

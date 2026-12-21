@@ -1,4 +1,4 @@
-"""Tests for the Batch 4 CONTEXT advisory layers (18 layers; modules, rows and docs landed with this file).
+"""Tests for the Batch 4 CONTEXT advisory layers (24 layers; modules, rows and docs landed with this file).
 
 NOT YET RUN: the owner ordered every layer implemented first and tested last. Every fixture is built from words
 whose density, age and references are known by construction (DENSE, PROSE45, PROSE80, conv), so each expected
@@ -33,8 +33,14 @@ import lowdensity_drop as m_lowdensity_drop
 import sys_reorder as m_sys_reorder
 import recency_reorder2 as m_recency_reorder2
 import freq_reorder2 as m_freq_reorder2
+import recency_freq_reorder as m_recency_freq_reorder
+import dependency_reorder as m_dependency_reorder
+import density_reorder as m_density_reorder
+import toolref_reorder as m_toolref_reorder
+import density_recency_reorder as m_density_recency_reorder
+import freq_tokencount_reorder as m_freq_tokencount_reorder
 
-ALL = (m_size_sum, m_last_access_evict, m_last_access_sum, m_last_access_compress, m_last_access_drop, m_cost_drop, m_zero_ref_drop, m_freq_compress2, m_unusedfield_drop, m_fieldentropy_truncate, m_toolerror_cache, m_density_value_trunc, m_sys_drop, m_lowfreq_drop, m_lowdensity_drop, m_sys_reorder, m_recency_reorder2, m_freq_reorder2)
+ALL = (m_size_sum, m_last_access_evict, m_last_access_sum, m_last_access_compress, m_last_access_drop, m_cost_drop, m_zero_ref_drop, m_freq_compress2, m_unusedfield_drop, m_fieldentropy_truncate, m_toolerror_cache, m_density_value_trunc, m_sys_drop, m_lowfreq_drop, m_lowdensity_drop, m_sys_reorder, m_recency_reorder2, m_freq_reorder2, m_recency_freq_reorder, m_dependency_reorder, m_density_reorder, m_toolref_reorder, m_density_recency_reorder, m_freq_tokencount_reorder)
 
 
 MODEL = "claude-sonnet-5-5"
@@ -350,3 +356,27 @@ def test_recency_reorder2():
 
 def test_freq_reorder2():
     check_reorder(m_freq_reorder2)
+
+
+def test_recency_freq_reorder():
+    check_reorder(m_recency_freq_reorder)
+
+
+def test_dependency_reorder():
+    check_reorder(m_dependency_reorder)
+
+
+def test_density_reorder():
+    check_reorder(m_density_reorder)
+
+
+def test_toolref_reorder():
+    check_reorder(m_toolref_reorder)
+
+
+def test_density_recency_reorder():
+    check_reorder(m_density_recency_reorder)
+
+
+def test_freq_tokencount_reorder():
+    check_reorder(m_freq_tokencount_reorder)
