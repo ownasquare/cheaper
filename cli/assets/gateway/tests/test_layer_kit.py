@@ -30,6 +30,8 @@ def test_the_original_six_layers_keep_their_names_and_order_and_every_name_is_un
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
     assert "tool_subset" in lk.LAYERS and "arg_elide" in lk.LAYERS
+    assert "tool_subset" in lk.LAYERS
+    assert "topp_adapt" in lk.LAYERS
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)

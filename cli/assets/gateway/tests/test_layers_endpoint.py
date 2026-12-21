@@ -60,6 +60,7 @@ def test_the_body_shape_and_defaults(rig):
     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
     assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS)
     assert "tool_subset" in j["modes"] and "arg_elide" in j["modes"]
+    assert "tool_subset" in j["modes"] and "topp_adapt" in j["modes"]
     assert isinstance(j["trim_enabled"], bool)
     assert j["counters"] == {"trim": {}, "more": {}}
     assert j["counters_scope"] == "this process since start"

@@ -56,6 +56,7 @@ LAYERS = (
     "structured_output",
     "arg_elide",
     "block_merge",
+    "topp_adapt",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

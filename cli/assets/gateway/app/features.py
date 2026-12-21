@@ -120,6 +120,14 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="topp_adapt", label="Adaptive top-p (topp_adapt)", group="Output length",
+        summary="Shadow-only planner for a lowered top_p on deterministic requests. It never writes the "
+                "field: the provider rejects it on every current model and no saving is shown.",
+        states=MODES, env="CHEAPER_LAYER_TOPP_ADAPT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No saving is "
+              "claimed; whether a lower top_p shortens output or keeps quality is NOT measured.",
+        docs="docs/infra-savings/2026-12-21-multiline-set-topp-adapt.md"),
+    Feature(
         id="model_switch", label="Cache-aware model-switch advice", group="Model choice",
         summary="Advises, per request of a keyed conversation, whether a cheaper model would repay the cache "
                 "re-write a switch costs. Advice only: it never changes a request or the router's choice.",
