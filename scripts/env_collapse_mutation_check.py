@@ -34,7 +34,7 @@ MUTANTS = [
     ("the result is not re-checked", LIB, "if after.parse_failed or after.lookups != m.lookups - sum(len(g.uses) - 1 for g in ok):",
      "if False:", "test_a_collapse_that_does_not_parse"),
     ("numbered text is not skipped", LIB, "if numbered(code):", "if False:", "test_line_numbered_file_reads_are_skipped"),
-    ("the per-layer header is ignored", LIB, '{"all", "1", "true", "yes", NAME}', '{"all", "1", "true", "yes"}',
+    ("the per-layer header is ignored", LIB, '"all", "1", "true", "yes", NAME}', '"all", "1", "true", "yes"}',
      "test_off_by_default_and_every_kill_switch"),
     ("the disable-all variable is ignored", LIB, 'if str(e.get(lk.ENV_DISABLE_ALL, "")).strip().lower() in lk._TRUTHY:',
      "if False:", "test_off_by_default_and_every_kill_switch"),
