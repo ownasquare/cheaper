@@ -14,7 +14,8 @@ const minsAgo = (m) => new Date(NOW.getTime() - m * 60000).toISOString();
 const APP = '/Users/x/Documents/Github/ownasquare.com/cheaper-app';
 const WEB = '/Users/x/Documents/Github/ownasquare.com/cheaper-web';
 const DESK = '/Users/x/Documents/Github/ownasquare.com/cheaper-desktop';
-const REG = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 }, sessions: {} };
+const REG = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60,
+  maxResumesPerRun: 6, maxInspectPerRun: 12, ownerHeadroomSlots: 0 }, sessions: {} };
 
 let n = 0;
 function sess(over = {}) {
@@ -331,7 +332,7 @@ test('the prompt names the mode, the script, the owner-protection rules, and sen
   assert.ok(!p.includes('send_message (at most one message'), 'report mode has no send step');
   assert.match(p, /classify --repo cheaper-web/);
   assert.match(p, /Never answer for the owner/);
-  assert.match(p, /Never create or relaunch sessions/);
+  assert.match(p, /Never create a session/);
   const r = W.buildPrompt({ ...cfg, mode: 'resume' }, 'cheaper-web');
   assert.match(r, /MODE: resume/);
   assert.ok(r.includes(W.RESUME_MESSAGE));
@@ -452,12 +453,13 @@ test('transcript reads are capped per run too, so 30 failed threads cost 12 read
   assert.ok(by(rows, 'defer').every((r) => r.code === 'INSPECT_CAP'));
 });
 
-test('an unmeasured machine (ok:false or no capacity) falls back to the per-run cap only, never to zero', () => {
+test('an unmeasured machine (ok:false or no capacity) falls back to a lower per-run cap, never to zero and never to the full cap', () => {
   const { sessions, tails } = stopped(4);
   for (const capacity of [null, { ok: false, error: 'no app', slots: null }]) {
     const rows = run({ sessions, tails, capacity });
-    assert.equal(by(rows, 'resume').length, 6, JSON.stringify(capacity));
-    assert.equal(by(rows, 'defer').length, 2);
+    assert.equal(by(rows, 'resume').length, 2, JSON.stringify(capacity));
+    assert.equal(by(rows, 'defer').length, 6);
+    assert.ok(by(rows, 'defer').every((r) => /could not be measured/.test(r.reason)));
   }
 });
 
@@ -490,7 +492,7 @@ test('classify --capacity through main defers what does not fit, and the log say
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-cap-'));
   const reg = path.join(dir, 'r.json');
   const logPath = path.join(dir, 'log.md');
-  fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath, sessions: {} }));
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath, defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
   const f = path.join(dir, 's.tsv');
   const ids = ['local_a', 'local_b', 'local_c'];
   fs.writeFileSync(f, ids.map((id) => [id, 'failed', 'false', 'false', 'false', minsAgo(5), '-', APP, `T ${id}`].join('\t')).join('\n') + '\n');
@@ -517,13 +519,14 @@ test('contract with the real budget script: the watchdog reads its check output 
   Object.assign(process.env, env);
   try {
     const reg = path.join(dir, 'r.json');
-    fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath: path.join(dir, 'log.md'), sessions: {} }));
+    fs.writeFileSync(reg, JSON.stringify({ mode: 'resume', statePath: path.join(dir, 'state.json'), logPath: path.join(dir, 'log.md'), defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
     const f = path.join(dir, 's.tsv');
     const ids = ['local_a', 'local_b', 'local_c', 'local_d', 'local_e'];
     fs.writeFileSync(f, ids.map((id) => [id, 'failed', 'false', 'false', 'false', minsAgo(5), '-', APP, `T ${id}`].join('\t')).join('\n') + '\n');
     const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
     for (const id of ids) fs.writeFileSync(path.join(tails, `${id}.txt`), PUSHED);
-    const base = ['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString(), '--budget'];
+    // No --budget flag anywhere: resume mode must ask the budget by itself, because the installed prompts predate the flag.
+    const base = ['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()];
     const pass = (extra = []) => { const o = []; W.main([...base, ...extra], { log: (m) => o.push(JSON.parse(m)), err: () => {}, stdin: () => '' }); return o; };
     const peek = () => JSON.parse(spawnSync('python3', [BUDGET, 'check', '--json'], { encoding: 'utf8' }).stdout);
     const first = pass();
@@ -533,8 +536,68 @@ test('contract with the real budget script: the watchdog reads its check output 
     assert.equal(by(pass(['--log']), 'resume').length, 2);
     assert.equal(peek().reserved_gb, 1, 'the final pass reserved 2 x 0.5 GB');
     assert.equal(by(pass(['--log']), 'resume').length, 0, 'a second run sees the reservation and resumes nothing more');
+    assert.equal(by(pass(['--no-budget']), 'resume').length, 5, '--no-budget opts out of the memory check');
+    const regReport = path.join(dir, 'rr.json');
+    fs.writeFileSync(regReport, JSON.stringify({ mode: 'report', statePath: path.join(dir, 'state.json'), logPath: path.join(dir, 'log.md'), defaults: { ownerHeadroomSlots: 0 }, sessions: {} }));
+    const o = [];
+    W.main(['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', regReport, '--now', NOW.toISOString()],
+      { log: (m) => o.push(JSON.parse(m)), err: () => {}, stdin: () => '' });
+    assert.equal(by(o, 'resume').length, 5, 'report mode sends nothing, so it does not ask for room unless told to');
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+test('the owner always keeps headroom: with the built-in 4 slots held back, room for 6 resumes 2 and room for 4 resumes none', () => {
+  const { sessions, tails } = stopped(3);
+  const noPacing = { defaults: { idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 }, sessions: {} };
+  assert.equal(by(run({ sessions, tails, capacity: ROOM(6), registry: noPacing }), 'resume').length, 2);
+  const none = run({ sessions, tails, capacity: ROOM(4), registry: noPacing });
+  assert.equal(by(none, 'resume').length, 0);
+  assert.match(by(none, 'defer')[0].reason, /4 of them kept free for the owner/);
+});
+
+test('a swapping Mac reads as no room, and the reason says so', () => {
+  const { sessions, tails } = stopped(2);
+  const rows = run({ sessions, tails, capacity: ROOM(0, { swapping: true }) });
+  assert.equal(by(rows, 'defer').length, 4);
+  assert.ok(by(rows, 'defer').every((r) => /the Mac is swapping/.test(r.reason)));
+});
+
+test('transcript reads rotate: threads read recently go to the back, so held threads cannot starve the rest', () => {
+  const sessions = Array.from({ length: 30 }, (_, i) => sess({ state: 'failed', live: false, lastActivityAt: minsAgo(5 + i) }));
+  const top12 = sessions.slice(-12); // longest stopped = highest priority
+  const picked = (state) => new Set(by(run({ sessions, capacity: ROOM(40), state }), 'inspect').map((r) => r.sessionId));
+  const first = picked({});
+  assert.ok(top12.every((s) => first.has(s.sessionId)), 'control: with no history the top 12 by priority are the ones read');
+  const history = Object.fromEntries(top12.map((s) => [s.sessionId, { inspectedAt: minsAgo(10) }]));
+  const second = picked(history);
+  assert.equal(second.size, 12);
+  assert.ok(top12.every((s) => !second.has(s.sessionId)), 'the ones read last run wait their turn');
+});
+
+test('the final pass records which transcripts it read, and only those', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-rot-'));
+  const statePath = path.join(dir, 'state.json');
+  const reg = path.join(dir, 'r.json');
+  fs.writeFileSync(reg, JSON.stringify({ mode: 'report', statePath, logPath: path.join(dir, 'log.md'), sessions: {} }));
+  const f = path.join(dir, 's.tsv');
+  fs.writeFileSync(f, ['local_a', 'local_b'].map((id) => [id, 'failed', 'false', 'false', 'false', minsAgo(5), '-', APP, `T ${id}`].join('\t')).join('\n') + '\n');
+  const tails = path.join(dir, 'tails'); fs.mkdirSync(tails);
+  fs.writeFileSync(path.join(tails, 'local_a.txt'), PUSHED);
+  const args = ['classify', '--repo', 'cheaper-app', '--sessions', f, '--tails', tails, '--registry', reg, '--now', NOW.toISOString()];
+  const io = { log: () => {}, err: () => {}, stdin: () => '' };
+  W.main(args, io);
+  assert.equal(fs.existsSync(statePath), false, 'a pass without --log writes nothing');
+  W.main([...args, '--log'], io);
+  const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  assert.equal(st.local_a.inspectedAt, NOW.toISOString());
+  assert.equal(st.local_b, undefined);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the shipped registry states the pacing defaults the doc quotes', () => {
+  const cfg = W.loadRegistry();
+  for (const k of ['maxResumesPerRun', 'maxInspectPerRun', 'maxResumesUnmeasured', 'ownerHeadroomSlots']) assert.equal(cfg.defaults[k], W.DEFAULTS[k], k);
 });
