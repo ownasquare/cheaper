@@ -18,9 +18,11 @@ Two halves share one registry (`cli/assets/gateway/app/tool_diet_registry.json`)
 overrule (section 9). Making the edit default-on would trade a measured memory saving for an unmeasured
 cache and capability risk that the provider's own pages describe.
 
-**Measured today (section 7):** in the 79 live sessions on this Mac, Chrome DevTools' processes held a
-median **153 MB per session** (40 sessions) and Desktop Commander's **137 MB per session** (79 sessions),
-about a third of each session's footprint apiece. The per-request token saving is **unverified**: the
+**Measured today (section 7):** in the 76 live sessions on this Mac, Chrome DevTools' processes held a
+median **153 MB per session** (the 37 sessions that have it) and the Desktop Commander **plugin's** processes
+**137 MB per session** (all 76), about a third of each session's footprint apiece. The Desktop Commander
+**extension** has no process at all. Cheaper can switch only the Chrome DevTools half, which was already off by
+hand here, so what `apply` adds on this Mac today is 0 MB. The per-request token saving is **unverified**: the
 gateway ledger cannot see tool schemas, and this client already defers most MCP schemas.
 
 **Desktop Commander shared broker: not built.** The server is stdio-only (section 6).
@@ -174,33 +176,38 @@ task needs it. The full report is in the shared notes folder (`desktop-commander
 
 `python3 scripts/tool_diet_measure.py` reads the live process table: `pgrep -f -- <pattern>` for PIDs only, libproc
 `ri_phys_footprint` for size, each helper charged to the `claude` session CLI it descends from. It starts and
-signals nothing. Run on 2026-12-21 at about 02:13 local, with 79 session CLIs (median whole-session
-footprint 415 MB):
+signals nothing. One consistent snapshot, 2026-12-21 at 02:41 local: **76 session CLIs, median whole-session
+footprint 417 MB**.
 
-| Helper (pattern) | Processes | Sessions that have it | Per session, median (min to max) | Processes per session | Share of those sessions |
+| Helper (pattern) | Processes | Sessions that have it | Per session, median (min to max) | Per session | Share of those sessions |
 |---|---|---|---|---|---|
-| Chrome DevTools (`chrome-devtools-mcp`) | 120 | 40 of 79 | **153 MB** (150 to 158) | 3 | median 36% (31 to 37) |
-| Desktop Commander (`desktop-commander`, both variants together) | 161 | 79 of 79 | **137 MB** (134 to 143) | 2 | median 33% (27 to 54) |
-| Playwright MCP (control, not on the diet) | 2 | 2 of 79 | 58 MB | 1 | median 13% |
+| Chrome DevTools (`chrome-devtools-mcp`) | 111 | 37 of 76 | **153 MB** (150 to 158) | 3 processes | median 36% |
+| Desktop Commander **plugin** (`desktop-commander`) | 152 | 76 of 76 | **137 MB** (135 to 144) | 2 processes | median 33% |
+| Desktop Commander **extension** (`desktopcommandermcp`, its install path) | **0** | 0 of 76 | not running | | |
+| Playwright MCP (control, not on the diet; earlier read) | 2 | 2 of 79 | 58 MB | 1 process | median 13% |
 
-- The earlier figures (185 and 164 MB, 20 sessions, a different hour) are the same order; today's are the ones
-  measured on more sessions, so the registry keeps the older, larger numbers as its conservative starting
-  estimate and `cheaper tools` labels them "a registry estimate". Update them from this script.
-- **Before and after, observed as populations.** Chrome DevTools is switched off in the user settings (observed in
-  `cheaper tools --json`: `state: off`), yet 40 sessions still hold it, because they started before that. The 39
-  sessions that started after hold none. Median whole-session footprint: **427.6 MB with it (n=40, and both
-  helpers) against 294.5 MB without it (n=39, Desktop Commander only)**: a difference of 133 MB against the 153 MB
-  the processes themselves measure. That is an association (sessions differ in what they do); the per-process
-  footprint is the exact figure.
-- Both Desktop Commander variants are live in every session today despite the manual switch-off of Chrome
-  DevTools; Cheaper cannot switch them (section 5). This is the "before" for Desktop Commander.
-- **After, inferred, not observed:** a session with neither helper would sit near 295 - 137 = about 158 MB
-  against 415 MB. At the 32 GB ceiling (ignoring the app's own fixed share) that is about 79 sessions today
-  against about 200. This is arithmetic on the two medians, not a measurement.
+- **The two Desktop Commander variants are not one cost.** A first read matched the pattern `desktop-commander`
+  and called it "both variants together". The extension's own install-path pattern matches **no process at all**,
+  so the 137 MB is the account-synced **plugin** alone (the npx wrapper and the node server, 2 per session).
+  The extension's tools still appear in this session's tool list, so whether they can be called was not tested
+  (**unverified**); its memory is recorded as unmeasured, not copied from the plugin.
+- **Before and after, observed as populations.** Chrome DevTools is `off` in the user settings (`cheaper tools
+  --json`), yet 37 sessions hold it. Their start times (libproc `pbi_start_tvsec`) and those of the 39 sessions
+  without it are **disjoint ranges: every session without it started after every session with it**, which fits
+  "started before the switch" (observed; the switch time itself is not recorded, and `settings.json`'s mtime is
+  later than all of them, so it is not the switch moment). Median whole-session footprint: **428.9 MB with it
+  (n=37) against 300.2 MB without it (n=39)**, a difference of 129 MB against the 153 MB the processes measure.
+  That is an association (sessions differ in what they do); the per-process footprint is the exact figure.
+- **After, inferred, not observed:** a session with neither helper would sit near 300 - 137 = about 163 MB against
+  417 MB. At the 32 GB ceiling (ignoring the app's own fixed share) that is about 78 sessions today against about
+  200. This is arithmetic on two medians.
+- The registry carries today's medians (153 and 137 MB), lower than the session-budget doc's 185 and 164 MB (20
+  sessions, an earlier hour), because a savings claim should take the smaller figure.
 
-What Cheaper can switch today, on this Mac, is the Chrome DevTools half, and it was already off by hand. So the
-measured saving that Cheaper's own `apply` would add on this machine right now is **0 MB**: the value is for
-every other machine, and for the day the plugin is re-enabled. That is the honest reading of "saved".
+What Cheaper can switch today is the Chrome DevTools half, and it was already off by hand, so the memory that
+Cheaper's own `apply` adds on this Mac right now is **0 MB**. The value is for every other machine and for the day
+the plugin is turned back on. The Desktop Commander plugin, the larger live cost here, is app-managed and only the
+owner can switch it (section 5).
 
 ### 7.2 Tokens per request: unverified
 
@@ -211,18 +218,29 @@ the day it runs: counters `tool_diet.tools_tokens_est_with_usage_sum` and
 `blocked_tokens_est_sum` and `kept.<id>`, at `GET /api/v1/layers` (token-gated, `counters.more`). Sizes are
 estimates at 4 characters a token, a deliberately low count.
 
+**Read the zeros correctly.** The default path returns the shared no-op for any request with no registry-family
+tool, so a counter of zero means "no family tool reached the gateway in full", **not** "no tools were loaded". A
+client that withholds MCP schemas (as this one appears to) reads zero here while its tool names still cost a
+listing.
+
 ### 7.3 The savings line
 
-`cheaper peek --tagline` (`cli/src/peek/tagline.js`) renders realized routing savings and reads no layer rows;
-it is shared by every harness's Stop hook and is under board hard rule 2, so this change does not edit it. What
-exists instead:
+`cheaper peek --tagline` renders realized routing savings. It reads no layer rows, so a tool-diet token saving
+cannot appear in it; memory is not tokens in any case. What is wired:
 
-- `cheaper tools --line` prints one honest line, or nothing: "Cheaper.app tool diet: chrome-devtools off, so new
-  sessions start about 185 MB lighter (a registry estimate, not read from this machine)." It claims only what
-  Cheaper itself switched off, and a hook can append it.
+- **`cheaper peek --tagline` now ends with a tool-diet segment, only when Cheaper itself switched a server off**
+  (`toolDietSegment` in `cli/src/peek/tagline.js`, after the referral ask): "Tool diet: chrome-devtools off, so
+  new sessions start about 153 MB lighter (a registry estimate, not read from this machine)." It reads two local
+  files and spawns nothing (no process count: a Stop hook must not fork), it claims only what Cheaper switched
+  off, and it is the empty string when opted out, unreadable or nothing was switched. It rides on a line that
+  already prints, so a chat with no routing saving still prints nothing. Tested by `tool_diet.test.js` and a
+  mutant for its position and for the no-fork rule; the tagline suites (`tagline`, `tagline_referral`,
+  `tagline_install`, `inject_tagline`) pass with it. On this Mac the segment is **empty**, because Cheaper
+  switched nothing here.
+- `cheaper tools --line` prints the same sentence on its own.
 - In `on`, the gateway writes one ledger row per changed request as a net estimate in fresh-input-token
   equivalents (basis `net_cache_estimate`, class `in_tok`), a net loss as `tokens_spent`; `shadow` writes none.
-  A tagline that renders layer rows is the follow-up every layer shares.
+  Rendering those rows in the tagline is the follow-up every layer shares.
 
 ## 8. Tests and mutation checks
 
@@ -251,6 +269,11 @@ Not verified:
 - That `enabledPlugins` has no effect on the account-synced plugin (the docs are silent).
 - The Chrome DevTools tool-name prefixes in the registry.
 - Anything about a harness other than Claude Code, and the Electron app's behaviour when its extension is off.
+- **A known uncounted cache break.** If a conversation had the diet applied and a later turn requests thinking,
+  `on` stands down and the full tool list returns; that return is a cache break and no counter records it (the
+  layer keeps no memory of earlier requests). Only the `widened` break, which the body itself reveals, is
+  counted. It matters only for `on`, which is opt-in.
+- **Cursor, Codex and the other harnesses' tool loading** (the per-harness survey `local_3ad84e8c` owns it).
 
 Decisions for the owner:
 
@@ -261,8 +284,11 @@ Decisions for the owner:
 3. **Desktop Commander.** Cheaper cannot switch either variant. The owner switches them in the desktop app (the
    plugin list, and Settings, Extensions), or decides that account-synced plugins may be turned off by the
    documented `syncClaudeAiPlugins: false` (which turns off all of them).
-4. **A tagline segment** for the tool diet needs the tagline owner and rule 2; `cheaper tools --line` is the
-   hand-off.
+4. **Re-apply and a manual re-enable.** `cheaper tools apply` flips a key the user turned back on by hand after
+   an earlier switch-off (a test pins it), while `restore` leaves a changed key alone. Should `apply` skip a key
+   the user re-enabled? It is recorded as it behaves today.
+5. **The tagline segment** is wired (section 7.3) on the tagline owner's file under board rule 2; the owner of that
+   line may want it worded or placed differently. `cheaper tools --line` prints the same sentence alone.
 
 Follow-ups, not started: other harnesses (after the survey), a capture of a real request to measure schema
 tokens, and the same stage for `chat_completions` (it needs the decide-path owner).

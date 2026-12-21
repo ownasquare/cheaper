@@ -38,7 +38,16 @@ Nothing when every layer is off (one env read each, no analysis, no counters). N
 non-Anthropic family. No cache layer when a `context_management` edit is already on the body: clearing
 tool results invalidates the cached prefix, so the two are not stacked until someone measures it.
 Never raises. Each stage is isolated: a fault in one is counted (`more.error`) and the others still
-run; if the cache stage fails the budget stage sees the caller's own body.
+run; if the cache stage fails the budget stage sees the body as the tool-diet stage left it.
+
+THE TOOL-DIET STAGE (docs/tool-diet/2026-12-21-tool-diet-design.md) runs FIRST, ahead of hoist and delta, because
+it edits `tools`, the head of the cached prefix, and the cache layers must analyse the bytes that will be sent.
+Its default mode is `shadow` (`layer_kit.DEFAULT_MODES`): it counts what it WOULD leave out and returns the
+caller's own body. It returns at once, with no event and no counter, for a request that carries no registry-family
+tool, and `apply_more` then returns the shared no-op when nothing else is on, so the default adds no closure to a
+request it cannot touch. A zero in its counters therefore means "no family tool reached the gateway in full", not
+"no tools were loaded". In `on` it writes one net-estimate ledger row per request it changed, and it stands down
+(thinking requested or present, nothing left to send, an unread history).
 """
 
 from __future__ import annotations
