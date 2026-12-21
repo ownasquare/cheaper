@@ -90,7 +90,7 @@ zero, which sections 1 and 3 predict for current models and SDKs (inferred), the
 | 3(b) provider facts | Section 3. A lowered value is legal on four models, thinking off, API `2023-06-01`, no `top_p`. |
 | 3(c) whose value | The caller's `temperature` always wins, including 0, 1 and null (tested). With none sent, the target is the provider default less 0.3, so **0.7**, floored at 0.0 (tested). Whether 1.0 is what a harness expects is unverified. "Restore the original" has no meaning on a stateless request, so an open-ended request is simply not touched: no key is added. |
 | 3(d) correctness classes | **Recorded default: `code_fix` and `code_gen` are left alone**, the stance every other layer takes, via `task_class.CRITICAL`. `allow_critical=True` lifts it, and the spec's own "code generation gets a reduced temperature" test runs with it. `summarize` reports `critical_withheld`, so the owner sees what the stance costs. Owner decision, section 6. |
-| 3(e) shared classifier | `task_class.classify` is imported, not copied. `max_tokens_adapt` has no module on `origin/dev` at `523cc00` (`git ls-tree` found 0 files, `git grep -l -i` 0 hits; positive control `layer_kit` 22 hits), so there is nothing to share yet; if it lands with its own helper, import that. The only new code is the cue list (code fence, JSON-schema ask, an "exact" word, structured `output_config.format`), which neither sibling has. |
+| 3(e) shared classifier | `task_class.classify` is imported, not copied. `max_tokens_adapt` had no module on `origin/dev` at `523cc00` when this was written, and has landed since (`app/max_tokens_adapt.py`, 317 lines at `9d1e5f2`): it imports `task_class as tc` and calls `tc.classify(body)` (observed), exactly as this module does, so there is one classifier. It never mentions `temperature` (0 matches; the positive control `tc.classify` matched). The only new code is the cue list (code fence, JSON-schema ask, an "exact" word, structured `output_config.format`), which neither sibling has. |
 | exact-match edit hazard | N/A: the layer changes one scalar field and no content; `messages`, `system` and `tools` are the caller's own objects (tested by identity). |
 | prefix stability | `temperature` is not in the invalidation table (section 3), and the prefix objects are untouched. Unverified on the wire: no live call was made. |
 | net accounting | Nothing is claimed: no `tokens_avoided`, no `tokens_spent`, no `layer_events` row (the module never calls `record_event`). |
@@ -153,11 +153,44 @@ is a gateway module, not `app.py` or `_forward`.
 
 | Check | Result |
 |---|---|
-| Unit tests (`test_temp_adapt.py`, 34 functions) | RESULT-PENDING: queued in heavy-run `--local`; this Mac was at memory pressure 2 with 15 GB of swap, so local starts were refused while the run waited behind about 25 others. |
-| Mutation check, 16 mutants (model allowlist, dated ids, API-version gate, thinking gate, caller value, `apply_temp` overwrite, `top_p` gate, critical stance, write gate both ways, zero floor, head and tail bound, kill header, bool as tokens, group withholding, critical flag) | RESULT-PENDING. Anchors verified: each of the 16 old-text anchors occurs exactly once in the module (16 of 16, observed). The runner copies `app` and `tests` to a scratch directory, so the worktree is never mutated. |
+| Unit tests (`test_temp_adapt.py`, 34 functions, 73 cases) | **73 passed, 0 failed** at head `35b8bae`, one heavy-run `--local` job (Python 3.11.0, pytest 9.0.2). The Linux CI Gateway pytest step also passed at the first commit `32bedb9` (2298 passed, 2 xfailed, run 50747560837); that log is quiet and does not name my file. |
+| Mutation check, 16 mutants (model allowlist, dated ids, API-version gate, thinking gate, caller value, `apply_temp` overwrite, `top_p` gate, critical stance, write gate both ways, zero floor, head and tail bound, kill header, bool as tokens, group withholding, critical flag) | **0 of 16 survived.** The unmutated scratch copy passed 73; every mutant turned between 1 and 17 named tests red (for example the allowlist 17, caller value 5, critical stance 3, each write gate 1). Anchors: each of the 16 old-text anchors occurs exactly once in the module. The runner copies `app` and `tests` to a scratch directory, so the worktree is never mutated. |
 | p95 latency | **Measured 0.29 ms** (p50 0.26 ms, max 0.54 ms) for `pre_forward` over 300 calls in each of `shadow` and `on`, on an 801-turn body of about 1.25 million characters, via `layer_kit.timed`. Taken while the Mac was under pressure 2, so it is not a best case. Budget: 200 ms. |
 | Planner smoke test | A Haiku 4.5 request on `2023-06-01` with a JSON cue plans `apply=True`, target 0.7, class `summarize`; the same request on Sonnet 5.5 plans `model_unsupported`; with no version header, `api_version` (observed, before the suite was written). |
 | Syntax | The module and the test file parse; no sentinel text left in either (observed). |
+
+## 8b. The red CI run on this PR, compared by name
+
+**Claim, written before the check:** the 16 failures in CI run 50747851183 (head `94a75d0`) are not caused by this PR.
+
+| | Observed |
+|---|---|
+| The red | Linux "Gateway pytest suite": `16 failed, 2716 passed, 2 xfailed`. The job log (156597667876) holds 16 distinct `FAILED` ids, all `test_max_tokens_adapt.py::test_layer_mode_agrees_with_layer_kit_for_every_switch_combination[budget-<disable>-<env>]`, none in any other file. The same job passed at the first commit `32bedb9` (2298 passed). |
+| The control | A detached sparse worktree at `9d1e5f2`, the exact `origin/dev` commit my head merged. `git diff --name-status 9d1e5f2 HEAD` lists only `temp_adapt.py`, `test_temp_adapt.py`, the doc and the board; the control holds no `temp_adapt` file (0). |
+| The experiment | Same interpreter, flags and explicit paths in both trees, one job: `test_max_tokens_adapt.py`, `test_layer_kit.py`, `test_task_class.py`, `test_output_budget.py`. |
+| The result | Head: `17 failed, 545 passed`. Control: `17 failed, 545 passed`. **The 17 failing ids are identical by name: 0 only at head, 0 only at control.** They are the 16 above plus `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`. |
+
+So the failures are **pre-existing at `9d1e5f2`** (control run, by name), and none comes from a file this PR adds.
+Differences I did not explain: CI showed 16 and the local run 17 in both trees (the extra one is in the control too,
+so it is not mine), and CI's base was the older dev merge `1113ef6`. The cause of the 16 is **inferred** from
+reading the test: it hands the kill header `budget` unchanged to `max_tokens_adapt.layer_mode` while rewriting it for
+the reference, so the two disagree when the header names `budget`. That predicts exactly the 4 disable values by 4
+enabled env values the ids show (16), which held. It is that file's owner's to fix; I did not touch it.
+
+**CI at the merged head `35b8bae`** (Linux run 50774972785, Windows 50774973173, push 50774968864) is red for a
+different, earlier reason, compared by name against `dev` at `9d1e5f2` (Linux 50774479478, Windows 50774479579):
+
+| | My head `35b8bae` | `dev` at `9d1e5f2` |
+|---|---|---|
+| Linux failing step | CLI test suite | CLI test suite |
+| Linux failing test | `not ok 462 - no script spawns a LITERAL interpreter name` | the same, the only `not ok` |
+| Its error text | `thread-watchdog.js spawns a hardcoded interpreter (spawnSync('python3) ...` | the same line |
+| Windows failing step and test | Launcher-contract tests, `not ok 2`, same name | the same |
+| Gateway pytest suite step | skipped | skipped |
+
+Identical failures at `dev` and at my head, by step and test name and error text, and the file named in the error is
+`thread-watchdog.js`, which this PR does not touch. So CI gives no gateway result at this head, and the local A/B
+above is the evidence for the gateway suite.
 
 ## 9. Not verified
 
@@ -166,6 +199,7 @@ is a gateway module, not `app.py` or `_forward`.
 - Whether real traffic carries `temperature` at all, on which models, or at which API version (the ledger holds no
   bodies; section 4).
 - The parameter's own reference text, and every model outside the sampling table.
-- CI on this PR (the gateway pytest step has been skipped on recent Linux runs by an earlier Node step failing;
-  read the run before relying on it).
+- A green CI on this PR. At the merged head the CLI step fails on a test that fails identically on `dev` (section
+  8b), and the Gateway pytest step is skipped behind it, so it stays red and silent about the gateway until
+  `thread-watchdog.js` is fixed. The earlier gateway red (`test_max_tokens_adapt`) is the next one behind it.
 - That the wiring in section 7 passes the three pinned layer tests once the name is registered; not tried.
