@@ -76,11 +76,11 @@ def test_a_rule_does_not_fire_when_the_horizon_is_too_short_to_repay_the_penalty
 
 def test_fold_totals_count_fired_and_losing_sessions():
     per = [{"oracle": 5.0, "spend": 50.0, "a": 3.0}, {"oracle": 0.0, "spend": 20.0, "a": -2.0},
-           {"oracle": 1.0, "spend": 30.0, "a": None}]
+           {"oracle": 1.0, "spend": 30.0, "a": None}, {"oracle": 0.0, "spend": 10.0, "a": 4.0}]
     f = mc.fold(per, ["a"])
-    assert f["spend"] == 100.0 and f["sessions"] == 3
+    assert f["spend"] == 110.0 and f["sessions"] == 4
     assert f["oracle"] == {"saving": 6.0, "sessions_positive": 2}
-    assert f["a"] == {"fired": 2, "net": 1.0, "lost_money": 1, "lost": -2.0}
+    assert f["a"] == {"fired": 3, "net": 5.0, "lost_money": 1, "lost": -2.0}
 
 
 def test_the_replay_prices_a_call_exactly_as_the_library_does():
@@ -95,12 +95,12 @@ def test_the_replay_prices_a_call_exactly_as_the_library_does():
     assert r2.down is False and r2.cf == r2.sw == r2.base                   # a same-tier target replaces nothing
 
 
-def test_router_switches_today_counts_and_estimates_the_extra_rewrite():
+def test_model_changes_inside_a_session_are_counted_and_the_extra_rewrite_estimated():
     def call(model, gap, w5):
         return types.SimpleNamespace(served=model, tin=50_000, gap=gap, w5=w5, w1=0)
     session = [call(OPUS, None, 1_000_000), call(OPUS, 10.0, 1_000_000), call(SONNET, 10.0, 3_000_000),
                call(SONNET, 10.0, 1_000_000)]
-    out = mc.existing_switches([session])
+    out = mc.model_changes([session])
     assert out["priced_calls"] == 4 and out["switch_calls"] == 1 and out["warm_switch_calls"] == 1
     assert out["excess_rewrite_usd_estimate"] == pytest.approx(3.75)          # 7.5 on the switch, 3.75 on the others
 
