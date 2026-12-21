@@ -1,5 +1,5 @@
 diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
-index 483b13a..68e54f8 100644
+index ac4de2a..9834518 100644
 --- a/cli/assets/gateway/app/app.py
 +++ b/cli/assets/gateway/app/app.py
 @@ -42,6 +42,7 @@ import layers
@@ -10,7 +10,7 @@ index 483b13a..68e54f8 100644
  import pricing
  import reporting
  import store
-@@ -1265,9 +1266,9 @@ class _SseUsageSniffer:
+@@ -1288,9 +1289,9 @@ class _SseUsageSniffer:
      """
  
      __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
@@ -22,7 +22,7 @@ index 483b13a..68e54f8 100644
          self._buf = b""
          self.usage: dict = {}
          self.message_id = None
-@@ -1279,6 +1280,8 @@ class _SseUsageSniffer:
+@@ -1302,6 +1303,8 @@ class _SseUsageSniffer:
          # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
          # text the stream already carries; it has no way to cancel or alter the stream.
          self.sentinel = layers.new_sentinel()
@@ -31,7 +31,7 @@ index 483b13a..68e54f8 100644
  
      def feed(self, chunk: bytes) -> None:
          try:
-@@ -1312,6 +1315,7 @@ class _SseUsageSniffer:
+@@ -1335,6 +1338,7 @@ class _SseUsageSniffer:
          if not isinstance(obj, dict):
              return
          typ = obj.get("type")
@@ -39,7 +39,7 @@ index 483b13a..68e54f8 100644
          if typ == "message_start":
              msg = obj.get("message") or {}
              if isinstance(msg, dict):
-@@ -1417,13 +1421,14 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+@@ -1440,13 +1444,14 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                  return alt
          usage["status"] = upstream.status_code
          usage["request_id"] = _request_id(upstream)
@@ -55,7 +55,7 @@ index 483b13a..68e54f8 100644
  
          async def body_iter():
              try:
-@@ -1447,6 +1452,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+@@ -1470,6 +1475,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                      usage["applied_edits"] = sniffer.applied_edits
                  if sniffer.sentinel is not None:
                      usage["shadow_terminate"] = sniffer.sentinel.result(usage.get("output_tokens"))
@@ -63,7 +63,7 @@ index 483b13a..68e54f8 100644
                  _fire()
  
          resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
-@@ -1462,6 +1468,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+@@ -1485,6 +1491,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
              return alt
      usage["status"] = upstream.status_code
      usage["request_id"] = _request_id(upstream)
