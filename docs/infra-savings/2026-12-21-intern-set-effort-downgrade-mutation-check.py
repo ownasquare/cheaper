@@ -32,7 +32,7 @@ MUTANTS = [
     ("    if client_per_message:\n        return stay", "    if False:\n        return stay", "stand_down"),
     ("    if not session:\n        return stay", "    if False:\n        return stay", "stand_down"),
     ("if task_class not in ELIGIBLE_CLASSES:", "if False:", "critical_and_unclassified"),
-    ("    applied: bool = False\n\n    def detail", "    applied: bool = True\n\n    def detail",
+    ("    applied: bool = False                # always False", "    applied: bool = True                 # always False",
      "previously_successful"),
     ("action=action, applied=False,", "action=action, applied=True,", "shadow_records"),
     ("est_tokens_avoided=None, est_basis=None, observed=None,", "est_tokens_avoided=1, est_basis=None, observed=None,",
