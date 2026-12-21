@@ -67,6 +67,7 @@ LAYERS = (
     "var_elision",
     "dup_line",
     "local_test_gen",
+    "docstring_compress",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
