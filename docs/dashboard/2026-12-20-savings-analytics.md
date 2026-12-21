@@ -27,21 +27,27 @@ to 0..100 again at print time.
   Dropped on purpose: the desktop's 2.5 s TTL cache, the "hold geometry unless data moved >5 %"
   presenter, and the staggered entry animation. Those existed for a 3 s poll in a webview; here the
   panels redraw once a minute, and bars use a plain 0.3 s width transition (off under reduced motion).
-* **Capability-gated, not probed.** The route does not exist in the gateway yet. Probing it on
-  every load would log a failed request in every user's console and fail the e2e fixtures, so the
-  page first reads the unauthenticated `/healthz` and only asks for `/analytics/v1` when it says
-  `"analytics": true` (**assumed contract; the gateway must add both**). Until then the whole block
-  stays hidden and the dashboard is unchanged. An advertised route that then 404s also goes quiet.
+* **Capability-gated, not probed.** The page was written before the route existed (it has since
+  landed on `origin/dev`, see "The gateway side"). Probing blind would log a failed request in every
+  user's console on any gateway that predates the route, and fail the e2e fixtures, so the page first
+  reads the unauthenticated `/healthz` and only asks for `/analytics/v1` when it says
+  `"analytics": true`. A gateway without the flag leaves the whole block hidden and the dashboard
+  unchanged. An advertised route that then 404s also goes quiet. **Once this branch is merged,
+  these panels are visible to everyone on a gateway that advertises the flag** (the Account tab,
+  by contrast, stays dormant behind the desktop's paid-tier switch).
 * **Plan comes from the desktop bridge.** The readiness card is locked unless
   `window.cheaper.account()` reports a signed-in non-free plan (`acctLast`); an unknown plan, a
   plain browser or a missing bridge all fail closed to "included with paid plans" with no scores
   drawn. **This is a display gate only**: the gateway sends the same payload to the page either way,
   so real enforcement has to be server-side.
 
-## The data contract: ASSUMED, not verified
+## The data contract
 
-`/analytics/v1` does not exist (`cheaper-app` `app.py` has `/metrics /peek /logs /report /dashboard
-/api/v1/*`). The page validates every field and shows an explicit state instead of a half-drawn chart
+Written as an ASSUMED contract (no route existed). The gateway build now on `origin/dev`
+(`cli/assets/gateway/app/analytics.py`, merge `9116274`, doc
+`docs/dashboard/2026-12-20-gateway-analytics-route.md`) implements it as `{waterfall, effortBreakdown}`
+with `tierReadiness` omitted, plus an `X-Cheaper-Analytics-Coverage` response header that this page does
+not read. The page validates every field and shows an explicit state instead of a half-drawn chart
 (`unavailable` key absent, `empty` key present and `[]`, `gateway-down`, `unauthorized`, `bad-shape`;
 after one good fetch a later failure keeps the charts and says they are stale).
 
@@ -106,9 +112,20 @@ the rest); peek bars. `tests/e2e/analytics.spec.js` (Playwright, real gateway wi
 * The existing whole-page light-theme axe failure on `#provenance > b` is unrelated and predates this
   (control run at the base commit, see `2026-12-20-account-tab.md`).
 
-**Not verified:** a real gateway (none serves the route; every non-empty chart is driven by
-fixtures written from the assumed contract), the visual result in the desktop window, and the
-tablet/mobile projects.
+**Real gateway:** the session that built the route reports (I did not re-run it) a Playwright run of
+this page against the real gateway, no stubs, 4/4 in dark and light, with the analytics totals
+reconciling to `/metrics` (saved 0.746 / spent 1.324 on its seeded rows). My own Playwright specs above
+still use `page.route` stubs.
+
+**Known gaps and merge notes (observed 2026-12-21):**
+* `dashboard.html` on this branch **conflicts with current `origin/dev`** (`git merge-tree`: one content
+  conflict, same file); the merge needs a human pass before it can land.
+* The route can emit families (`google`, `moonshot`, `microsoft`) that `AN_FAMILIES` does not label; they
+  render with a capitalised name and a hashed colour (cosmetic).
+* Past 5,000 priced rows the route's totals can diverge from the Money card (the route reads up to
+  20,000 rows, `summary()` the newest 5,000), per the route's author; not exercised here.
+
+**Not verified:** the visual result inside the desktop window, and the tablet/mobile projects.
 
 ## The gateway side (decision recorded 2026-12-20)
 
@@ -118,7 +135,7 @@ The gateway route was built on local branch `wt/gateway-analytics-route` (commit
 A second implementation exists on `wt/analytics-v1` (`e9e3ec5`, another session) with a `?basis=` option and extra
 top-level `basis` / `gaps` keys that this page does not read. **The owner chose `wt/gateway-analytics-route`.** Nothing
 was done to `wt/analytics-v1`; if its behaviour is wanted later (a measured-vs-unmeasured basis is a real gap in the
-contract), it has to come as a contract change plus a page change together. Neither branch is pushed.
+contract), it has to come as a contract change plus a page change together. The gateway branch has since been merged and pushed to `origin/dev` (by the owner's instruction in that session); this branch has not.
 
 ## Spec items from the original workstream deliberately not implemented
 
