@@ -33,6 +33,7 @@ import export_fmt
 import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
+import layer_kit
 import layers
 import meta_gateway
 import more_layers
@@ -614,6 +615,40 @@ async def analytics_v1():
     payload, stats = await asyncio.to_thread(work)
     return JSONResponse(payload, headers={
         "X-Cheaper-Analytics-Coverage": analytics.coverage_header(stats)})
+
+
+@app.get("/api/v1/layers", dependencies=[Depends(require_token)])
+async def api_layers(request: Request):
+    """What the infrastructure layers did, so `shadow` mode can be read. READ-ONLY, token-gated.
+
+    `modes` is each "more" layer's mode as this process reads it now; `counters` are in-process
+    tallies since start (they reset on restart, and say so); `events` is `Metrics.layer_summary`,
+    which holds rows for trim, delta and hoist only. The delta and hoist rows are NET ESTIMATES
+    (basis `net_cache_estimate`), trim's are the provider's own gross figure, so `events` totals
+    must not be added across layers (`estimated_layers` names the estimated ones). budget and
+    prefetch claim no saving and write no row: read them in `counters`.
+
+    `?session=` scopes the events; `?since=` is epoch seconds. Declared BEFORE the `/{path:path}`
+    catch-all, which would otherwise proxy it upstream.
+    """
+    qp = request.query_params
+    since = None
+    if qp.get("since") not in (None, ""):
+        try:
+            since = float(qp["since"])
+        except ValueError:
+            return JSONResponse({"error": "since must be epoch seconds"}, status_code=400)
+    session = qp.get("session")
+    events = await asyncio.to_thread(
+        lambda: METRICS.layer_summary(session=session, since_ts=since))
+    return JSONResponse({
+        "modes": {n: layer_kit.layer_mode(n) for n in layer_kit.LAYERS},
+        "trim_enabled": bool(getattr(LAYER_TRIM_CFG, "enabled", False)),
+        "counters": {"trim": layers.COUNTERS.snapshot(), "more": more_layers.COUNTERS.snapshot()},
+        "counters_scope": "this process since start",
+        "events": events,
+        "estimated_layers": list(more_layers.ESTIMATED_LAYERS),
+    })
 
 
 _REPORT_PATH = Path(__file__).resolve().parent / "report.html"

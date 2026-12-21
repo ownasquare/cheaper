@@ -55,7 +55,8 @@ import prefetch
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
-_ROW_LAYERS = ("delta", "hoist")
+ESTIMATED_LAYERS = ("delta", "hoist")      # the layers whose layer_events rows are net estimates
+_ROW_LAYERS = ESTIMATED_LAYERS
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
 
 
