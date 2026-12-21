@@ -128,6 +128,7 @@ FEATURES: tuple = (
               "without outcome evidence and none exists (no learning.db). The saving is a list-price "
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
+    Feature(
         id="tokenizer_norm", label="Whitespace normalization (tokenizer_norm)", group="Prompt text",
         summary="Collapses redundant whitespace in the user's own prose (never code, fences, quotes or tool "
                 "results). Shadow counts what it would remove; on applies only the rules the owner approved "
