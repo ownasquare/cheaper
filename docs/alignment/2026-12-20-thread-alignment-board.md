@@ -83,6 +83,20 @@ their change matches the stated scope.
 |---|---|---|---|---|
 | 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
 
+## Freeze: paid-tier branch
+
+- **Branch:** `fix/desktop-paid-tier` in cheaper-desktop. It has 9 unpushed commits and does not exist on
+  `origin`. It was frozen 2026-12-21 because `src/account.js` declares billing shapes and prices
+  ($19/$49/$129 fallbacks, lines 28 and 31) that web has not ratified. See the web-session note.
+- **Session:** `local_0d587ff2` was stopped on the owner's instruction, 2026-12-21. Its turn ended. The session
+  stays open; the hold message is queued and runs when it next starts.
+- **Local enforcement:** `cheaper-desktop/.git/hooks/pre-push`, a local hook, not shared. It refuses any push
+  of `refs/heads/fix/desktop-paid-tier` from that clone and exits 1. Tested: frozen push refused; `dev` allowed.
+- **Limits:** it protects only that clone. It does not stop a push from another machine or clone. Branch
+  protection cannot apply until the branch exists on `origin`.
+- **Lift:** after web ratifies or overrides the contract, delete `.git/hooks/pre-push` in that clone and record
+  the lift here, with the ratifying commit.
+
 ## Known debt on dev (pre-existing, not PR #3)
 
 Four separate failure groups. Each has its own cause. Each reproduces on `dev`, so none is a
