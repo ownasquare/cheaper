@@ -50,3 +50,7 @@ test with its reason so it stays visible:
 ## Not verified
 
 * CI on this PR. Mutation results are in the PR text.
+
+## Update after PR #2 merged
+
+PR #2 added `test_router_rubric_extras.py`, which pins the same three gaps as strict xfails. On the merged tree they XPASSed and CI went red (3 failed, 2073 passed, 2 xfailed). The three markers are removed there; the file's docstring now says none remain. Observed: that file plus `test_router_rubric_parity`, `test_rubric_corpus_parity` and `test_codex_routing` give 239 passed, 2 xfailed (the permanent coupled-volume gap) on the merged tree.
