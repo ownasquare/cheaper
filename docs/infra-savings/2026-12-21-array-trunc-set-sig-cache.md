@@ -164,7 +164,7 @@ because no layer exists to log them.
    nothing) and `cli/assets/gateway/tests/test_sig_cache_ceiling.py` (11 known-answer tests, expected values counted
    by hand). The tests belong to the instrument, not to a layer: they show the script can say "repeat" and "no repeat".
 4. **Survey section 6 against this outcome:** the step-zero doc and tests that fail without the change (for the
-   instrument), yes; a mutation check, section 9; kill switches, p95 through `layer_kit.timed` and the prefix-stability
+   instrument), yes; a mutation check, section 11; kill switches, p95 through `layer_kit.timed` and the prefix-stability
    byte test, not applicable because no code rewrites a request. The prefix-causal property holds by construction of
    the rule measured here (a block's result is a function of the blocks before it), but it is not run against a
    rewrite, because none exists.
@@ -195,5 +195,30 @@ at `8a6b2b7`; later commits move the file-based numbers.
 
 ## 11. Test and mutation record
 
-Not run yet when this doc was first pushed. The commit that adds the tests fills in this section with the
-`heavy-run --local` summary line and the mutation result.
+**Proof of record: not obtained when this section was written.** The pytest run (`heavy-run --local`, the test file
+above, with the baseline and the 9 mutants batched in one job) was still queued behind other runs (8 ahead at 02:22 PT,
+about one job every ten minutes). This section gets the pytest summary line when that job returns. Until then nothing
+here is a pytest result.
+
+**Early signal, a hand-run and not pytest (observed 2026-12-21 about 02:30 PT):** a 20-line runner that calls every
+`test_*` function in the file with no pytest (kept in the session scratchpad, not in the repository) gave **11 passed,
+0 failed** on the unmutated script. Each mutant below was applied to a scratch copy of `scripts/sig_cache_ceiling.py`
+and turned its named test red; the restored copy was 11 of 11 again. Five mutants (M2, M3, M4, M7, M9) also turned other
+tests red, which is expected: they break a rule several tests read.
+
+| Mutant | Named test that went red |
+|---|---|
+| M1 drop the `max(..., 0)` clamp | `test_a_pointer_that_is_not_shorter_than_its_head_saves_nothing_not_a_negative` |
+| M2 never remember a head | `test_first_occurrence_stays_full_and_each_later_one_nets_the_hand_counted_saving` |
+| M3 key heads by name only | `test_a_changed_signature_is_not_a_repeat_negative_control` |
+| M4 heads limited to one line | `test_scan_finds_single_line_async_and_multi_line_heads` |
+| M5 grep prefix not stripped | `test_prefix_strippers_known_answers` |
+| M6 legend never charged | `test_first_occurrence_stays_full_and_each_later_one_nets_the_hand_counted_saving` |
+| M7 every head counts as a repeat | `test_no_repeats_means_zero_and_a_stated_zero_is_not_an_empty_scan` |
+| M8 AST key made as strict as the text | `test_only_the_ast_key_sees_a_reformatted_signature` |
+| M9 parse gate always passes | `test_scan_rejects_a_truncated_head_and_a_non_def_that_looks_like_one` |
+
+Not covered by a mutant: the 30-token legend text itself, the minimum-pointer variant and the corpus and scenario
+builders, which read the repository and `git` and are not tested here. CI may not add a result of record: relayed from
+the board, `dev` is red at the CLI step on `no script spawns a LITERAL interpreter name`, which skips the gateway pytest
+step; this PR's own run is read back in the PR, not here.
