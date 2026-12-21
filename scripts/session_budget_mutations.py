@@ -110,6 +110,7 @@ MUTANTS = [
     ("the archive step is no longer first", WD, "'5. ARCHIVE FIRST, before any message", "'8. ARCHIVE FIRST, before any message", JS, "the prompt archives first, then resumes"),
     ("--no-git is ignored", WD, "a.noGit ? {} : ", "", JS, "classify through main with real git"),
     ("the evidence never reaches classify", WD, "capacity, evidence });", "capacity });", JS, "classify through main with real git"),
+    ("the fetch gets a git config flag", WD, "git(root, ['fetch', 'origin', 'dev'])", "git(root, ['-c', 'gc.auto=0', 'fetch', 'origin', 'dev'])", JS, "the script holds no quoted dash-c token"),
 ]
 
 

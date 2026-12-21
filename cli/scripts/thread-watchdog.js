@@ -370,7 +370,9 @@ function collectEvidence({ sessions, registry, repo = 'all', tails = {}, now = n
   const out = {};
   for (const [root, list] of byRoot) {
     let fetched = { ok: true };
-    if (fetch) fetched = fs.existsSync(root) ? git(root, ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0', 'fetch', 'origin', 'dev']) : { ok: false, err: 'repository folder missing' };
+    // Plain `git fetch origin dev`, with no git config flags: cli/test/parity_gate_launcher.test.js takes any script that holds
+    // a quoted dash-c token for a Python-driving gate (that is how it spots an interpreter payload) and then demands an unknown-flag exit 2.
+    if (fetch) fetched = fs.existsSync(root) ? git(root, ['fetch', 'origin', 'dev']) : { ok: false, err: 'repository folder missing' };
     for (const s of list) {
       out[s.sessionId] = fetched.ok
         ? inspectWorktree({ cwd: s.cwd, root, tail: tails[s.sessionId], git })

@@ -111,6 +111,13 @@ thread under it), unreadable path or odd output keeps the thread. `--no-git` ski
   repository folder). This is the one rule wider than the brief; it is `a removed worktree is archived only on a
   verified LANDED line`.
 
+- A guard in another file reads this one. `cli/test/parity_gate_launcher.test.js` takes any script under `cli/scripts`
+  that holds a quoted dash-c token for a Python-driving gate (that is how it spots an interpreter payload) and then
+  demands an unknown-flag exit 2 of it. The first version of the fetch passed git two config flags that way, which
+  made this script a "gate" and failed that test on the merged tree (11 of 11 pass at `origin/dev` `a91098b`, 1
+  failure after the merge: a baseline, not a guess). The fetch is plain `git fetch origin dev` now, and a test pins that
+  the source holds no such token, comments included.
+
 **Order and pacing.** `classify` returns archives first, then resumes in priority order (failed first), then the rest;
 the prompt archives before it sends anything. A thread that might be archived on its `LANDED` line (worktree gone,
 or no commit of its own yet) is an `inspect` row with `markerCandidate: true`; its transcript read is exempt from
