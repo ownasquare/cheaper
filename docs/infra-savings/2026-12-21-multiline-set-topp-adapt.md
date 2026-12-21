@@ -116,6 +116,12 @@ traffic carries `top_p` or a legacy model, or which `anthropic-version` it sends
 account model map from `/v1/models`. Answer quality, which the gateway cannot measure (there is no retry-rate loop).
 Every item marked snippet in section 2.
 
-## 8. Status of the build
+## 8. Status of the build and validation
 
-Library, tests, mutation check, kill-switch tests and timing: see the sections added below once measured.
+| Check | Result |
+|---|---|
+| Files | `cli/assets/gateway/app/topp_adapt.py`; `cli/assets/gateway/tests/test_topp_adapt.py` (30 test functions, parametrized); this doc. `topp_adapt` is registered in `layer_kit.LAYERS` with one `Feature` row, `wired=False` (the 2026-12-20 owner rule: an admin control for every net-new layer; switching it changes nothing). Not touched: `router.py`, `fingerprints_*`, `app.py`, `more_layers.py`, `tagline.js`, `dashboard.html`, the store and metrics schema. |
+| Pinned assertions changed | `test_layer_kit` (the original six lead the registry), `test_layers_endpoint` (the modes count follows `LAYERS`), `test_features` (the unwired list names `topp_adapt`). Other lanes that register a name edit the same lines: keep both on a conflict. |
+| p95 overhead | **Measured 0.011 ms** (p50 0.008, max 0.028) for `pre_forward`, 300 calls each in `shadow` and `on`, on an 801-turn body of 1.2 million characters, via `layer_kit.timed` (plain script, not pytest). Budget 200 ms. The suite asserts under 20 ms. |
+| Kill switches | `CHEAPER_LAYER_TOPP_ADAPT` (off, a typo, shadow, on), `CHEAPER_LAYERS_DISABLE=1` and the `x-cheaper-layers-off` header (`all`, this name, another name, empty, a header object) are each a test. RESULT-PENDING until the run is read. |
+| Unit tests, mutation check (24 mutants) and the baseline compare of the six affected files against `origin/dev` | RESULT-PENDING: queued in heavy-run `--local` behind other runs; results are added here when they finish. |
