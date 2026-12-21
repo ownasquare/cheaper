@@ -221,6 +221,14 @@ result. Its `Feature` row is `wired=False` (section 9.4), so the admin switch is
   `69cafe5`, was 296 passed and 4 failed; one was my wrong expectation (the whole `(2 - 5) ** 2` folds to `9`), one a
   `LAYERS` pin I had missed in `test_layer_kit.py`, one my sparse checkout lacking `docs/model-catalog` and
   `docs/meta-routing`, and one the environment (next bullet). The three mine were fixed in `27d3a31`.
+- **CI on this PR, and the full importer set.** My first blast-radius list came from grepping `LAYERS` and `FEATURES`; the
+  importers of `layer_kit`, `features` and `more_layers` are 17 test files, and I had run 8. CI on `62472a6` failed
+  the gateway suite with 17 failures, all in `test_max_tokens_adapt.py` (a sibling's file already on `dev`). I ran the 17
+  files with the same flags and environment in three trees: my merge-base `541bb6c`, the `origin/dev` tip `a3254d2`
+  and my head. **The failure names are identical in all three** (17 at `541bb6c`, 17 at `a3254d2`, the same 17 at
+  `62472a6`, and the same 17 as CI's own FAILED lines), so they are pre-existing and not caused by this change. My head
+  adds 141 passing tests (755 to 896) and no failure. The sibling test compares its own `layer_mode` with
+  `layer_kit.layer_mode("budget", ...)` and also pins an estimator sample count; I did not diagnose it further.
 - **A failure that is not mine, with its control.** `test_layers_endpoint.py::test_the_body_shape_and_defaults` fails
   on this Mac whenever `~/.cheaper/features.json` holds an override: it holds `{"overrides": {"hoist": "on"}}`
   (86 bytes, written 2026-12-20 23:00, source not identified), and the test does not redirect the store.
