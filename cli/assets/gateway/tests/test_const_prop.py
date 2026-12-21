@@ -180,6 +180,20 @@ def test_attribute_call_and_subscript_sites():
     assert ns(orig) == ns(new)
 
 
+def test_an_identity_comparison_keeps_the_name():
+    orig, new, st = prop('''
+        BASE64_ENCODING = 2
+        NO_VALUE_SET = None
+        a = (x is BASE64_ENCODING, BASE64_ENCODING is not x, x == BASE64_ENCODING)
+        b = x is NO_VALUE_SET
+    ''')
+    assert new.endswith("a = (x is BASE64_ENCODING, BASE64_ENCODING is not x, x == 2)\nb = x is None\n")
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                      # the literal form would warn: "is" with a literal
+        compile(new, "<block>", "exec")
+
+
 def test_fstring_annotation_and_match_pattern_uses_are_left_alone():
     code = '''
         WRITE_ATTEMPTS = 3

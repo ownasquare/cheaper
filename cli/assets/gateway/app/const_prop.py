@@ -239,6 +239,12 @@ def _site_ok(n: ast.Name, p: ast.AST, c: _Cand) -> bool:
         return c.kind in ("str", "const") and isinstance(p.ctx, ast.Load)
     if isinstance(p, ast.Subscript) and p.value is n:
         return c.kind == "str" and isinstance(p.ctx, ast.Load)
+    if isinstance(p, ast.Compare) and c.kind != "const":
+        # `x is N` compares identity: the name is one object, a literal may be another, and CPython warns.
+        operands = [p.left] + p.comparators
+        if any(isinstance(op, (ast.Is, ast.IsNot)) and n in (operands[i], operands[i + 1])
+               for i, op in enumerate(p.ops)):
+            return False
     return not (c.kind == "signed" and isinstance(p, ast.BinOp) and isinstance(p.op, ast.Pow) and p.left is n)
 
 
