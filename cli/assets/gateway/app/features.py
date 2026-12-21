@@ -117,6 +117,14 @@ FEATURES: tuple = (
               "disconnect stops output billing is unverified; no real traffic measured.",
         docs="docs/infra-savings/2026-12-20-midstream-cap.md"),
     Feature(
+        id="session_tool_share", label="Repeated tool-result observer", group="Observation",
+        summary="Observer only: counts tool results that are byte-identical to an earlier one in the "
+                "same request, to size a later dedupe. Changes nothing; there is no rewrite to turn on.",
+        states=("off", "shadow"), env="CHEAPER_LAYER_SESSION_TOOL_SHARE", live=True, wired=True,
+        proof="Claims no saving: rows hold counts and sizes with tokens_avoided 0. How often a result "
+              "repeats on real traffic is NOT measured yet.",
+        docs="docs/infra-savings/2026-12-20-session-tool-share-layer.md"),
+    Feature(
         id="cascade", label="Cheap-model-first cascade", group="Model choice",
         summary="Answers with the cheap model first and re-fires one tier up when its confidence is "
                 "low. Needs the caller to opt in per request and cannot stream.",
@@ -264,6 +272,17 @@ FEATURES: tuple = (
               "of the cached prefix, so removal stays off. Schema size, change rate and client "
               "deferral are unmeasured until the flag has run on real traffic.",
         docs="docs/infra-savings/2026-12-20-tool-subset-layer.md"),
+    Feature(
+        id="prune", label="History pruning (shadow only)", group="Context size",
+        summary="Observer only: on a request that follows a cache-cold gap it scores each earlier turn against "
+                "the request and counts what it would drop, and what a thinking request or a clearing edit "
+                "kept it from measuring. It never edits a request.",
+        states=("off", "shadow"), env="CHEAPER_LAYER_PRUNE", live=True, wired=True,
+        proof="Counts and estimated tokens only; no saving is claimed or recorded. The removable share of a real "
+              "history and the share of requests free of thinking are unmeasured until the flag has run: the "
+              "ledger bounds the prize (about 4% of spend at a 20% share, before the thinking gate), not the "
+              "share. Answer quality with turns dropped is not measured, so `on` is not offered.",
+        docs="docs/infra-savings/2026-12-21-importance-prune.md"),
     Feature(
         id="branch_prune", label="Abandoned tool-round pruning (branch_prune)", group="Context size",
         summary="Drops runs of read-only tool rounds that nothing written later names. It decides only at "

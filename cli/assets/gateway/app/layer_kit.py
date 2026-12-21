@@ -49,6 +49,7 @@ LAYERS = (
     "decompose",
     "model_switch",
     "tool_subset",
+    "prune",
     "array_trunc",
     "loop_unroll",
     "branch_prune",
@@ -84,6 +85,7 @@ LAYERS = (
     "dead_code",
     "success_bias",
     "midstream_cap",
+    "session_tool_share",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
