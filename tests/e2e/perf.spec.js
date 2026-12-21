@@ -61,6 +61,35 @@ test.describe('page load', () => {
     // panels are resizing under the reader's cursor.
     expect(cls, 'cumulative layout shift').toBeLessThan(0.1);
   });
+
+  // THE FONT-DEPENDENT HALF OF THE SAME BUDGET. The test above passed on a Mac (0.081 in
+  // the system font) while CI's Linux browser read 0.112: the page's font stack falls back
+  // to an Arial-class face there, the basis statement wraps one or two lines further, and
+  // the reserved floor was too short for it. A budget that only holds in the author's font
+  // is not a budget, so this forces the wider face on any machine. Arial and Liberation
+  // Sans (CI's fallback) are metric-compatible, so this reproduces CI's wrapping here:
+  // measured 0.1108 locally with the fixed 80px floor, against CI's 0.1124.
+  test('there are no layout shifts after first paint in a wider fallback font',
+    async ({ dash, page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop-dark', 'measure once, on one profile');
+      await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const s = document.createElement('style');
+          s.textContent = 'body,body *{font-family:Arial,"Liberation Sans",sans-serif !important}';
+          document.head.appendChild(s);
+        });
+      });
+      await dash.open('dashboard');
+      const cls = await page.evaluate(() => new Promise((res) => {
+        let total = 0;
+        const po = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) if (!e.hadRecentInput) total += e.value;
+        });
+        po.observe({ type: 'layout-shift', buffered: true });
+        setTimeout(() => { po.disconnect(); res(total); }, 2500);
+      }));
+      expect(cls, 'cumulative layout shift in Arial').toBeLessThan(0.1);
+    });
 });
 
 test.describe('API budgets', () => {
