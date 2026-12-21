@@ -175,6 +175,8 @@ HELD_ROWS: tuple = (
     {"id": "prompt_drop", "label": "System-prompt segment dropping (prompt_drop)", "why": "a phase-two library with no pre_forward"},
     {"id": "schema_delta", "label": "Incremental schema inference (schema_delta)", "why": "no public entry point"},
     {"id": "template_select", "label": "Cost-aware prompt-template selection (template_select)", "why": "it picks a system-prompt template for the decide path"},
+    {"id": "regex_simplify", "label": "Regex literal simplification (regex_simplify)", "why": "a pure library with no request stage: its measured ceiling is near zero, so it has no mode and no counters"},
+    {"id": "env_collapse", "label": "Environment-lookup collapsing (env_collapse)", "why": "a shadow measurement and exact-span planner with no entry point in the request path"},
 )
 
 
