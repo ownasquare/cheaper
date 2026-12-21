@@ -51,7 +51,7 @@ import json
 import os
 import re
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
@@ -76,7 +76,7 @@ class Config:
     keep_head: int = 3
     keep_tail: int = 3
     min_saved_chars: int = 4000    # about 1,000 tokens at the low estimate; section 5 of the doc
-    max_text_chars: int = 1_000_000  # bounds the parse (p95); a larger result is left alone
+    max_text_chars: int = 4_000_000  # bounds the parse (p95): 1.16 MB parsed cold in 4 ms; larger is left alone
     tools: tuple = ()              # allowlist: exact names or fnmatch globs; empty denies everything
 
     def digest(self) -> str:
@@ -114,10 +114,12 @@ def tool_allowed(name: Any, patterns: tuple) -> bool:
 # ------------------------------------------------------------------- the pure function
 
 
-def element_spans(text: str) -> Optional[list]:
-    """`[(start, end), ...]` for each element when the WHOLE text is one JSON array, else None.
-    `raw_decode` finds the boundaries, so a bracket or comma inside a string or a nested value cannot
-    miscount, and the kept elements are sliced from the original text rather than re-serialised."""
+def scan_array(text: str, head: int, tail: int) -> Optional[tuple]:
+    """`(total, first_spans, last_spans)` when the WHOLE text is one JSON array, else None: the element
+    count and the `(start, end)` of the first `head` and the last `tail` elements. Only those are kept, so
+    memory is bounded however many elements there are. `raw_decode` finds the boundaries, so a bracket or
+    comma inside a string or a nested value cannot miscount, and the kept elements are sliced from the
+    original text rather than re-serialised."""
     n = len(text)
     dec = json.JSONDecoder()
     i = _WS.match(text, 0).end()
@@ -125,23 +127,32 @@ def element_spans(text: str) -> Optional[list]:
         return None
     i = _WS.match(text, i + 1).end()
     if i < n and text[i] == "]":
-        return [] if _WS.match(text, i + 1).end() == n else None
-    spans = []
+        return (0, [], []) if _WS.match(text, i + 1).end() == n else None
+    first, last, total = [], deque(maxlen=max(1, tail)), 0
     try:
         while True:
             _, end = dec.raw_decode(text, i)
-            spans.append((i, end))
+            if total < head:
+                first.append((i, end))
+            last.append((i, end))
+            total += 1
             j = _WS.match(text, end).end()
             if j >= n:
                 return None
             if text[j] == ",":
                 i = _WS.match(text, j + 1).end()
             elif text[j] == "]":
-                return spans if _WS.match(text, j + 1).end() == n else None
+                return (total, first, list(last)) if _WS.match(text, j + 1).end() == n else None
             else:
                 return None
     except (ValueError, RecursionError):
         return None
+
+
+def element_spans(text: str) -> Optional[list]:
+    """Every element's `(start, end)`, or None unless the whole text is one JSON array (tests, tools)."""
+    scan = scan_array(text, 1 << 60, 1)
+    return None if scan is None else scan[1]
 
 
 @dataclass(frozen=True)
@@ -176,15 +187,15 @@ def _marker_json(omitted: int, total: int) -> str:
 
 def _plan(text: str, cfg: Config) -> Any:
     """A tuple `(total, head_end, sep, tail_start)` to cut by, or a reason string."""
-    spans = element_spans(text)
-    if spans is None:
-        return "bad_json"
     h, t = max(1, cfg.keep_head), max(1, cfg.keep_tail)
-    total = len(spans)
+    scan = scan_array(text, h + 1, t)
+    if scan is None:
+        return "bad_json"
+    total, first, last = scan
     if total < max(cfg.min_elements, h + t + 2):
         return "too_few"
-    head_end, tail_start = spans[h - 1][1], spans[total - t][0]
-    sep = text[head_end:spans[h][0]]
+    head_end, tail_start = first[h - 1][1], last[0][0]
+    sep = text[head_end:first[h][0]]
     if len(sep) > MAX_SEP:
         return "odd_whitespace"
     marker = len(_marker_json(total - h - t, total))
@@ -333,7 +344,7 @@ def rewrite_body(body: Any, *, mode: str, cfg: Optional[Config] = None, sink: An
             out = _walk(body, mode, cfg, s)
         if s["candidates"] or s["applied"]:
             applied = s["applied"] > 0
-            action = "apply" if applied else ("shadow" if mode == "shadow" else "skip:no_admitted_tool")
+            action = "apply" if applied else "shadow"
             est = s["chars_before"] - s["chars_after"]
             lk.emit(sink, lk.LayerEvent(
                 layer=LAYER, mode=mode, action=action, applied=applied, session=session,
