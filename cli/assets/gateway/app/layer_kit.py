@@ -49,6 +49,7 @@ LAYERS = (
     "decompose",
     "model_switch",
     "tool_subset",
+    "prune",
     "array_trunc",
     "loop_unroll",
     "branch_prune",
