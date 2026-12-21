@@ -74,3 +74,49 @@ The observer counts A, B and D from live traffic so the table can be filled with
 - So the observer takes a scope key as an argument, never counts `""` as a session, and reads
   `x-session-id`, then `x-claude-code-session-id`, plus `x-claude-code-agent-id`, from the caller's headers.
   Wiring those into the handler is the decide-path owner's seam, and the same gap hits `hoist` and `delta`.
+
+## 5. Boundary with the layers around it
+
+Read on `origin/dev` after fetching on 2026-12-21. **None of the sibling layers below has landed**: `origin/dev`
+has no `tool_subset.py`, `substring_hoist.py` or `session_tool_share.py`. Their branches were read (`git log
+origin/dev..HEAD`), nothing was copied, and nothing here depends on them.
+
+| Layer | What it does | Boundary with `prefix_fork` |
+|---|---|---|
+| `hoist` (landed) | One breakpoint at the end of the head, from a session's SECOND call, tracked per session. | Mine is per head across sessions and agents, and observes only. It would only act on call 1, and only when a peer already marked the head. |
+| `delta` (landed) | One breakpoint at the end of the run identical to the previous call, per session. | Within one session. No overlap. |
+| `cache_prefix.analyze` (landed) | The digests both use. | Reused as is: `fingerprint` digests only `{tools, system}`, so the cost is the size of the head. |
+| `tool_subset` (branch, shadow) | Chooses which tool schemas to keep. Its own step zero notes Claude Code already defers most tools. | If it ever lands, two sessions can send different `tools` for one prompt and stop sharing a head. The observer hashes what it is given, so it must run after any such edit. |
+| `substring_hoist` (branch) | Replaces text repeated inside one session with a pointer. | Within one session, and in messages. No overlap with the head. |
+| `session_tool_share` (branch) | Counts byte-identical tool results inside one session. | Same. |
+
+## 6. Measurement
+
+### 6.1 Bound from the step-one report (inferred; the arithmetic is shown so it can be redone)
+
+`2026-12-21-step-one-traffic-measurement.md` (observed there, 137,749 Claude Code calls, 264 sessions): 177 of
+264 first calls (67.05%) already read a cached prefix of 1,000 or more tokens. So the provider shares the head
+across sessions for two thirds of session starts with no help from us. That leaves **87 cold first calls**.
+
+- A cold first call can gain at most its head, rewritten from a write to a read: 1.15 x head tokens at the
+  5-minute write rate, 1.9 x at the 1-hour rate, in fresh-input-token equivalents.
+- The population's total, in the same unit (tokens x 1.0 fresh, x 0.1 read, x 1.25 write, output at 5x the
+  input price): 137,749 calls x 339,466 mean prompt = 4.68e10 tokens; reads 98.19% x 0.1 = 4.59e9; writes
+  1.77% x 1.25 = 1.0e9; fresh 1.9e7; output 137,749 x 876 x 5 = 6.0e8. Total about **6.25e9**.
+- Even if all 87 had a live peer with the same head, and every write were 1-hour: 87 x 1.9 x H / 6.25e9 is
+  **0.05% of spend at H = 20,000 tokens and 0.53% at H = 200,000**. H is an assumption here; the probe below
+  measures it from the first calls that did read.
+
+### 6.2 Probe on the real event store (PENDING)
+
+`scripts/prefix_share_analysis.py` reads the same local store through the same fold, and bounds the cold-start
+write premium that has a live peer: a different session for cold first calls, a sibling sub-agent call for cold
+sub-agent calls, on the same model, inside 300 s (and 3,600 s). It also prints the control: the warm rate of a
+first call with and without a live peer. Test: `test_prefix_share_analysis.py`, a hand-computed fixture.
+
+**It was queued in `heavy-run` (`--local`, the store is on this Mac) behind other lanes and had not started when
+this section was last written.** Until it runs, the cross-session number is the bound above and the sub-agent
+number (case B) is **unmeasured**. `ts` in the store is the transcript line's own timestamp
+(`cli/src/peek/adapters.js`, `parseTs(o.timestamp)`), so it is response-logged time, not request-start time:
+a gap bin of 2 seconds or less does not isolate a parallel race. Warm first calls may include a resumed session
+reading its own earlier write; the probe cannot tell and neither can this doc.
