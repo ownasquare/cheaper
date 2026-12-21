@@ -14,7 +14,7 @@ repository's own files and real `git` output, never a measurement of traffic.
 * The spec's form ("session-level", "only the function name is sent") cannot be built (section 2). The only sound form
   is inside one request and prefix-causal: the first occurrence of a head stays full, a later identical head becomes a
   short plain-text pointer to text the model can see earlier in the same body.
-* That form is worth at most **0.94% of a request's tokens** on the most repetition-friendly fixture, **0.23%** if the
+* That form is worth at most **0.94% of a request's tokens (net of pointers and the legend)** on the most repetition-friendly fixture, **0.23%** (gross: repeated-head tokens before any pointer cost) if the
   whole repository were one request, and **0 once the exact-match edit hazard is applied**: in every fixture each
   tool result in which a Python head repeats is a result the model can copy an edit from (section 5).
 * Signature-aware keying, the only slice the spec leaves to this layer, finds **0 extra repeats** beyond exact text on
@@ -24,38 +24,46 @@ repository's own files and real `git` output, never a measurement of traffic.
 
 ## 2. Premise checks (survey section 4)
 
-**2.1 "Session-level" fails, and the reason is in the provider's own docs.** observed: `git grep -n tool_use_id` over
-`cli/assets/gateway/app` matches nothing, so the gateway keeps no per-session record of what a model was shown; relayed
-(six-layer feasibility doc, section 4): the harness resends the whole transcript every call with the original bytes. A
-gateway-side "already sent" flag would shorten the first occurrence on the very next call, move the cached prefix and
-leave a pointer to text the model no longer holds. Provider page "Prefix checks on thinking blocks" (read this session,
-platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks): a check "fails if `system`, `tools`, or
-an earlier message changed after Claude produced a block"; each block "is checked against its own record: the API
-compares what's before a block in this request with what its signature recorded"; JSON key order and `cache_control`
-do not count. So a rewrite is safe only when block i's output depends on block i and on the blocks before it, never on
-a later block and never on state that differs between call N and call N+1.
+**2.1 "Session-level" fails, and the reason is in the provider's own docs.** observed: `hoist.py` and `cache_prefix.py`
+keep bounded per-session state (`SessionState`, `MAX_SESSIONS`), so a gateway can remember a session; relayed (six-layer
+feasibility doc, section 4): the harness resends the whole transcript every call with the original bytes. So a pointer
+into what the gateway remembers refers to text the current request no longer contains. A gateway-side "already sent"
+flag would shorten the first occurrence on the very next call, move the cached prefix and leave the model a pointer to
+text it does not hold. Provider page "Prefix checks on thinking blocks" (read this session,
+platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks), paraphrased: the check fails when
+`system`, `tools` or an earlier message differs from what existed when Claude produced a thinking block; each block is
+compared with what its own signature recorded about what came before it, and the previous request plays no part; JSON
+key order and `cache_control` markers do not count. So a rewrite is safe only when block i's output depends on block i
+and on the blocks before it, never on a later block and never on state that differs between call N and call N+1.
 
-**2.2 A hazard the survey does not name: toggling.** observed (same page): "A change makes only the thinking that
-already follows it invalid." Without a `prefix_mismatch_behavior` setting, a failed check is a 400 on Fable 5.2, Mythos
-5.2 and Mythos 5.1, and "a 400 or no error, depending on the request" on Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5.
-inferred: any change in what a rewrite produces after a thinking block exists changes the bytes before that block. That
-covers flipping the mode, sending `x-cheaper-layers-off` on one request (spec section 8 requires a per-request kill
-switch) and a restart that loses memo state. `cache_prefix.py` keeps the same rule for its one rewrite (its docstring:
-a str becomes a one-block list "ONLY when the body holds no thinking block at all"). Every layer in this set that
-REWRITES the body (`array_trunc`, `comment_promote`, `paren_reduce`) and `substring_hoist` needs it: skip when the body
-holds a thinking block, or make the switch inert for history already rewritten. For the owner: the spec's kill switch
-and its rewriting layers conflict for sessions that think. A hand-over note is in the shared notes folder.
+**2.2 A hazard the survey does not name: changing what was already sent.** observed, paraphrased, from the same page and
+from "Change tools or instructions without failing the prefix check" (its sections on shortening old results and on
+libraries, proxies and gateways): a result or image may be shortened before it is first sent, but shortening, clearing
+or re-encoding one that was already sent makes the thinking after it invalid; a change affects only the thinking that
+follows it; a gateway's rewrites change the caller's history, the caller may not be able to see or fix them, and the
+page says to test with `prefix_mismatch_behavior` at `"error"`; and a release that changes the system prompt or tools
+is a change in conversations already running. With no setting, a failed check is a 400 on Fable 5.2, Mythos 5.2 and Mythos 5.1, and
+may be a 400 or no error on Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5. inferred: a rewrite is safe only if it is
+applied from the first send of a block and never changes afterwards, and a release that changes a rewrite is the same
+kind of change. Flipping the mode, sending `x-cheaper-layers-off`
+on one request (spec section 8 requires a per-request kill switch), changing the pointer text in a release, or a restart
+that loses memo state would each change bytes the provider saw before a thinking block. `cache_prefix.py` keeps the same
+rule for its one rewrite (its docstring: a str becomes a one-block list only when the body holds no thinking block at
+all). Every layer in this batch that rewrites the body (`array_trunc`, `comment_promote`, `paren_reduce`) and
+`substring_hoist` needs it: skip when the body holds a thinking block, or make the switch inert for history already
+rewritten. For the owner: the spec's kill switch and its rewriting layers conflict for sessions that think. A hand-over
+note for those lanes is in the shared notes folder (`sig-cache-prefix-toggle-hazard.md`).
 
-**2.3 "No provider accepts a block by reference" (relayed, `cache_prefix.py` docstring) is too broad and still right
-for this purpose.** observed (Files API page): a `document` or `image` block takes `{"type":"file","file_id":...}`;
-"File content used in Messages requests is priced as input tokens"; files are workspace-wide and not eligible for zero
-data retention. A reference form exists for documents, bills in full and cannot name a function head inside
-tool-result text. The pointer has to be plain text the model reads, and the model must trust it.
+**2.3 "No provider accepts a block by reference" (relayed, `cache_prefix.py` docstring) is too broad and still right for
+this purpose.** observed (Files API page), paraphrased: a `document` or `image` block can take `{"type":"file",
+"file_id":...}`; file content used in a Messages request is billed as input tokens; uploaded files are visible to the
+whole workspace and are not eligible for zero data retention. A reference form exists for documents, bills in full and
+cannot name a function head inside tool-result text. The pointer has to be plain text the model reads and trusts.
 
 **2.4 The tool name is joinable, but the gateway does not do it yet.** observed: the provider page "Handle tool calls"
-says a `tool_result` carries `tool_use_id`, "the id of the `tool_use` block that this result answers", and repo fixtures
-use `{"type": "tool_use", "id", "name", "input"}` (`test_layer_kit.py:212`, `test_layer_shadow_route.py:123`). The
-`tool_use_id` grep above matched nothing in `app/`, so a default-deny allowlist by tool name is new code.
+says a `tool_result` carries a `tool_use_id` naming the `tool_use` block it answers, and repo fixtures use
+`{"type": "tool_use", "id", "name", "input"}` (`test_layer_kit.py:212`, `test_layer_shadow_route.py:123`). `git grep -n
+tool_use_id` over `cli/assets/gateway/app` matches nothing, so a default-deny allowlist by tool name is new code.
 
 ## 3. Boundary with the pointer siblings (survey section 1)
 
@@ -78,7 +86,7 @@ these fixtures.
 
 ## 4. Measurement (ceiling on fixtures; `scripts/sig_cache_ceiling.py`, tests `test_sig_cache_ceiling.py`)
 
-Method, observed: the script reads this repository's 102 tracked `.py` files and runs real `git grep`, `git show` and
+Method, observed: the script reads this repository's 102 tracked `.py` files (at `8a6b2b7`, before this lane's script and test were added) and runs real `git grep`, `git show` and
 `git log -p`; it builds five "requests" in the shapes the tools print (`cat -n` with an arrow, `path:line:text` for grep,
 unified diff), strips the prefixes, finds complete function heads (a head counts only when `head + body` parses, so a
 head truncated by a diff hunk header does not), and applies the rule **first occurrence full, each later identical head a
@@ -105,9 +113,8 @@ LO estimates give the same shares to within 0.02 points. `min pointer` (`def f(â
 the function) raises the S5 net from 434 to 943 and S1 from 142 to 350; the ceiling then is about 2% of S5, and it needs
 the model to read a bare `(â€¦)` as "same as above" with no comment, which nothing here can show (inferred, unverified).
 
-Controls, observed: the scanner finds 5 heads in `more_layers.py` where `ast.walk` counts 5 (a test pins it); S2
-repeats exactly the 5 heads it should; S4 reports 0 and still inspected 25 heads; a changed signature (`def f(a, b)`
-against `def f(a, b, c)`) is not a repeat, which is the stale-pointer case; the AST key lifts 0 tokens on every
+Controls (the numbers come from the script run; the tests that pin them had not run when this was written, see section 11): the scanner finds 5 heads in `more_layers.py` where `ast.walk` counts 5 (a test pins it); S2
+repeats exactly the 5 heads it should; S4 reports 0 and still inspected 25 heads; a changed signature is not a repeat, the stale-pointer case, which only the unrun test covers; the AST key lifts 0 tokens on every
 fixture. That last 0 is partly by construction: the fixtures show the same source through different tools, so the text
 agrees. Real lift would need the same function printed with different spacing or comments, and then the file did not
 change, so the cost-benefit is the same as for exact text. Cost: the whole scan of S5 took 7.4 ms, S1 4.3 ms, one run
