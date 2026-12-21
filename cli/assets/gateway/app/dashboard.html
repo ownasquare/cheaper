@@ -795,6 +795,13 @@
       <div class="panel" id="anEffort"></div>
       <div class="panel" id="anReadiness"></div>
     </div>
+
+    <!-- Token-saving layers: what trim, delta and hoist kept out of requests, on their OWN bases and
+         apart from every routing figure on this page. Last in the tab and hidden until the gateway
+         has layer rows, for the same layout-shift reason as the analytics block above. It sits BELOW
+         that block, so its first fetch waits for the analytics block's first answer (see the script):
+         otherwise the analytics block could land above it after it had been painted. -->
+    <div class="panel" id="layerSavings" hidden></div>
   </section>
 
   <!-- ============================= REPORTS ============================= -->
@@ -3821,8 +3828,139 @@
       });
     }).catch(function(){ if (anRoute !== false) anFail = 'gateway-down'; }).then(anRender);
   }
-  fetchAnalytics();
+  var anFirstFetch = fetchAnalytics();   // the layer panel below waits for this one answer
   setInterval(fetchAnalytics, 60000);
+
+  // ---------- Token-saving layers (what the infrastructure layers did, all recorded calls) ----------
+  //
+  // ITS OWN PANEL, ON ITS OWN BASES. A layer saving is tokens a call did not send; every routing
+  // figure above is priced on tokens a call did send, so nothing here is added to them. Layers are
+  // not added to EACH OTHER either: trim's figure is the provider's own gross count, delta's and
+  // hoist's are net estimates, and the gateway stores which on every row (`bases`). The panel shows
+  // each layer with its own basis label and no total. The same rules as the closing tagline line
+  // (cli/src/peek/tagline.js): a dollar value only when the basis is known, the layer spent no
+  // tokens, and every event with avoided tokens was priced; otherwise a dash that says why.
+  var LS_PATH = '/api/v1/layers';
+  var LS_BASES = {
+    gross_cache_read: { label: 'provider-reported, gross', estimate: false },
+    net_cache_estimate: { label: 'net estimate', estimate: true }
+  };
+  var LS_MIN_USD = 0.01;
+  var lsLast = null;        // last GOOD normalized payload
+  var lsStale = false;      // the latest refresh failed after a good one
+  var lsInfoOpen = false;
+  var lsBound = false;
+  var lsPrevHtml = '';      // what the panel currently shows, so an unchanged refresh touches nothing
+
+  function lsNn(v){ return (typeof v === 'number' && isFinite(v) && v >= 0) ? v : 0; }
+
+  function lsNormalize(body){
+    var ev = body && typeof body === 'object' ? body.events : null;
+    var layers = ev && typeof ev === 'object' ? ev.layers : null;
+    if (!layers || typeof layers !== 'object' || Array.isArray(layers)) return { ok: false };
+    var rows = [];
+    Object.keys(layers).forEach(function(name){
+      if (!/^[a-z0-9_]{1,40}$/.test(name)) return;           // the name is printed into the page
+      var L = layers[name] || {};
+      var avoided = lsNn(L.tokens_avoided), spent = lsNn(L.tokens_spent);
+      if (avoided === 0 && spent === 0) return;               // a shadow row claims nothing
+      var bases = Array.isArray(L.bases) ? L.bases : [];
+      var known = (bases.length === 1 && Object.prototype.hasOwnProperty.call(LS_BASES, bases[0])) ? LS_BASES[bases[0]] : null;
+      var dollars = (typeof L.dollars_avoided === 'number' && isFinite(L.dollars_avoided)) ? L.dollars_avoided : null;
+      var why = '';
+      if (!known) why = 'The basis of this figure is not one this page knows, so it is not valued.';
+      else if (spent > 0) why = 'This layer also spent tokens, so valuing only the avoided ones would overstate it.';
+      else if (lsNn(L.events_unpriced) > 0) why = 'Some events used a model outside the price catalog.';
+      else if (dollars === null) why = 'No dollar value was recorded.';
+      else if (dollars < LS_MIN_USD) why = 'Worth under one cent.';
+      rows.push({
+        name: name, avoided: avoided, spent: spent, net: avoided - spent, events: lsNn(L.events),
+        basis: known ? known.label : null, estimate: known ? known.estimate : true,
+        dollars: why ? null : dollars, why: why
+      });
+    });
+    rows.sort(function(a, b){
+      return Math.abs(b.net) - Math.abs(a.net) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
+    return { ok: true, rows: rows };
+  }
+
+  function lsRowHtml(r){
+    var about = r.estimate ? 'about ' : '';
+    var neg = r.net < 0;
+    var netTitle = neg ? 'Cost ' + tokenCount(-r.net) + ' more tokens than it saved' : tokenCount(r.avoided) + ' avoided, ' + tokenCount(r.spent) + ' spent';
+    var value = r.dollars === null
+      ? '<td class="num muted" title="' + esc(r.why) + '">&mdash;</td>'
+      : '<td class="num">about ' + esc(money(r.dollars)) + '</td>';
+    return '<tr><td>' + esc(r.name) + '</td>'
+      + '<td class="num' + (neg ? ' money-neg' : '') + '" title="' + esc(netTitle) + '">' + esc(about + tokenCount(r.net)) + '</td>'
+      + value + '<td>' + esc(r.basis || 'basis not stated') + '</td></tr>';
+  }
+
+  function lsHtml(norm, infoOpen, stale){
+    if (!norm || !norm.ok || !norm.rows.length) return '';
+    return '<div class="an-vh"><h2 style="margin:0">Token-saving layers'
+      + '<button type="button" class="info-btn" id="lsInfoBtn" aria-expanded="' + (infoOpen ? 'true' : 'false')
+      + '" aria-controls="lsInfo" aria-label="How to read the layer figures">i</button></h2>'
+      + '<span class="an-vt">all recorded calls</span></div>'
+      + '<div class="info-pop" id="lsInfo"' + (infoOpen ? '' : ' hidden') + '><b>Kept apart on purpose.</b> '
+      + 'These are tokens a layer kept out of a request. Routing savings are priced on tokens a call did send, '
+      + 'so the two are never added. Layers are not added to each other either: <b>provider-reported, gross</b> is '
+      + 'the provider\u2019s own count before any cache re-write, and <b>net estimate</b> is this gateway\u2019s estimate '
+      + 'after the cache write premium. A dollar value shows only when the layer spent no tokens and every event '
+      + 'was priced; a dash says why on hover.</div>'
+      + '<div class="table-wrap" tabindex="0" role="region" aria-label="Token-saving layers (scrollable)"><table>'
+      + '<thead><tr><th>Layer</th><th class="num">Tokens, net</th><th class="num">Value</th><th>Basis</th></tr></thead>'
+      + '<tbody>' + norm.rows.map(lsRowHtml).join('') + '</tbody></table></div>'
+      + '<div class="unpriced-note">Separate from the routing savings above, and from each other.</div>'
+      + (stale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '');
+  }
+
+  function lsRender(){
+    var el = document.getElementById('layerSavings');
+    if (!el) return;
+    var html = lsHtml(lsLast, lsInfoOpen, lsStale);
+    if (!html){ el.hidden = true; el.innerHTML = ''; lsPrevHtml = ''; return; }
+    // Replace the markup only when it changed. A refresh every 60 s that rebuilt identical markup
+    // would drop keyboard focus from the info button and the scrollable table, and reset the scroll
+    // position of the table and the popover, under a reader who is using them.
+    if (html !== lsPrevHtml){ el.innerHTML = html; lsPrevHtml = html; }
+    el.hidden = false;
+    if (!lsBound){
+      lsBound = true;
+      el.addEventListener('click', function(ev){
+        var b = ev.target && ev.target.closest ? ev.target.closest('#lsInfoBtn') : null;
+        var pop = document.getElementById('lsInfo');
+        if (!b || !pop) return;
+        pop.hidden = !pop.hidden;
+        lsInfoOpen = !pop.hidden;
+        b.setAttribute('aria-expanded', lsInfoOpen ? 'true' : 'false');
+      });
+    }
+  }
+
+  // A failed refresh keeps the last good figures and says so; before any good one the panel stays out
+  // of the page entirely, and announces nothing.
+  //
+  // The route is asked for without a capability check, unlike the analytics block above. The page and
+  // the gateway ship together, so they match except when an older gateway process is still running
+  // against a newer page on disk; there the path would fall into the catch-all proxy as a GET that
+  // carries no credential (the proxy forwards an allowlist of headers, which excludes the cookie and
+  // the token) and no user data, and the answer is not this shape, so the panel stays hidden.
+  function fetchLayerSavingsPanel(){
+    return api(LS_PATH).then(function(r){
+      if (!r || !r.ok){ lsStale = !!lsLast; return null; }
+      return r.json().then(function(body){
+        var n = lsNormalize(body);
+        if (n.ok){ lsLast = n; lsStale = false; } else lsStale = !!lsLast;
+      });
+    }).catch(function(){ lsStale = !!lsLast; }).then(lsRender);
+  }
+  // The FIRST fetch waits for the analytics block's first answer. That block (about 490 px) is above
+  // this panel and appears when its own request settles; showing this one earlier would let it be
+  // painted and then pushed down. After that, refreshes run on their own clock.
+  Promise.resolve(anFirstFetch).then(fetchLayerSavingsPanel, fetchLayerSavingsPanel);
+  setInterval(fetchLayerSavingsPanel, 60000);
 
   // ---------- Logs tab (dedicated /logs table, paginated) ----------
   var LOGS_LIMIT = 100;
