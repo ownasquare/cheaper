@@ -30,8 +30,8 @@ the original set minus the removed elements; a mismatch, or any fault, returns t
 
 WHERE IT LOOKS
 --------------
-User `text` blocks and `system` text, inside a ```python fence or when the whole block parses as Python.
-NEVER a `tool_result`: the model copies `old_string` from what it was shown, and a file read that no longer
+User `text` blocks and `system` text, inside a fence tagged python (python, py, python3, py3). Text with no
+fence is never guessed at. NEVER a `tool_result`: the model copies `old_string` from what it was shown, and a file read that no longer
 matches the file on disk makes a later exact-match edit fail. See the step-zero doc for the measurement.
 
 HONEST NUMBERS
@@ -124,7 +124,7 @@ class Result:
     sets_edited: int = 0             # edited and verified
     dups_removed: int = 0
     chars_removed: int = 0
-    blocks: int = 0                  # sources parsed (a fence, or a whole text block)
+    blocks: int = 0                  # python-tagged fences parsed
     skipped: dict = field(default_factory=dict)
 
     @property
@@ -334,12 +334,9 @@ def _scan_text(text: str, min_elements: int) -> Result:
     res = Result(text, False)
     repl = []
     fences = [m for m in _FENCE.finditer(text) if m.group("lang").lower() in _PY_LANGS]
-    if fences:
-        sources = [(m.start("code"), m.end("code"), m.group("code")) for m in fences]
-    elif "```" not in text and "~~~" not in text:
-        sources = [(0, len(text), text)]          # no fence at all: the whole block may be code
-    else:
-        sources = []
+    # Only a fence tagged python is read. Text with no fence is not guessed at: `t = {1, 2, 2, 3, 4, 5}` is
+    # also a Lua array, where the repeat is data.
+    sources = [(m.start("code"), m.end("code"), m.group("code")) for m in fences]
     for a, b, code in sources:
         r = dedupe_source(code, min_elements)
         res.blocks += 1
@@ -357,8 +354,7 @@ def _scan_text(text: str, min_elements: int) -> Result:
 
 
 def process_text(text: Any, min_elements: int = MIN_ELEMENTS) -> Result:
-    """Deduplicate the set literals in the Python fences of `text` (or in `text` itself when it holds no
-    fence at all). A PURE function of (text, min_elements): no clock, no position, no budget, so the same
+    """Deduplicate the set literals in the python-tagged fences of `text`. A PURE function of (text, min_elements): no clock, no position, no budget, so the same
     block gives the same output on every turn and the provider's cached prefix does not move. Memoized by
     content hash. Never raises; on any fault the caller's text comes back."""
     if not isinstance(text, str):

@@ -6,17 +6,13 @@ Fixtures that need the word `env` or similar live here, not in a shell command (
 from __future__ import annotations
 
 import ast
-import glob
 import itertools
 import json
-import os
 
 import pytest
 
 import layer_kit as lk
 import set_norm as sn
-
-APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app")
 
 
 @pytest.fixture(autouse=True)
@@ -82,6 +78,8 @@ def test_a_set_under_five_elements_is_left_alone_and_five_is_the_threshold():
     assert d("X = {1, 1, 2, 3}\n") == "X = {1, 1, 2, 3}\n"
     assert d("X = {1, 1, 2, 3, 4}\n") == "X = {1, 2, 3, 4}\n"
     assert sn.dedupe_source("X = {1, 1, 2, 3}\n", min_elements=2).changed is True
+    r = sn.dedupe_source("X = {1, 1, 2, 3}\n")
+    assert (r.sets_seen, r.sets_eligible, r.sets_with_dup, r.sets_edited) == (1, 0, 0, 0)
 
 
 def test_equal_by_value_is_not_equal_as_text():
@@ -133,45 +131,67 @@ def test_a_wrong_edit_is_caught_by_the_reparse_and_the_callers_text_comes_back(m
     assert (r.text, r.changed, r.dups_removed) == (src, False, 0) and r.skipped == {"verify_failed": 1}
 
 
+def test_a_wrong_edit_that_still_parses_is_caught_by_the_tree_comparison(monkeypatch):
+    monkeypatch.setattr(sn, "_cut", lambda data, lo, hi, edits: data[lo:hi])      # no cut at all, still valid Python
+    src = "X = {1, 2, 3, 4, 5, 5}\n"
+    r = sn.dedupe_source(src)
+    assert (r.text, r.changed, r.dups_removed) == (src, False, 0) and r.skipped == {"verify_failed": 1}
+
+
+def test_only_python_tagged_fences_are_read():
+    code = "X = {1, 2, 3, 4, 5, 5}\n"
+    for tag in ("python", "py", "python3", "PY"):
+        assert sn.process_text(f"```{tag}\n{code}```\n").text == f"```{tag}\nX = {{1, 2, 3, 4, 5}}\n```\n"
+    for text in (code, f"```lua\n{code}```\n", f"```\n{code}```\n", f"~~~js\n{code}~~~\n"):
+        r = sn.process_text(text)
+        assert (r.text, r.changed, r.blocks) == (text, False, 0)
+    numbered = "```python\n     1\tX = {1, 2, 3, 4, 5, 5}\n```\n"
+    r = sn.process_text(numbered)
+    assert (r.text, r.changed, r.skipped) == (numbered, False, {"parse": 1})
+
+
 def test_a_permutation_costs_the_same_by_the_gateways_own_estimate():
     texts = {"{" + ", ".join(p) + "}" for p in itertools.permutations(["'aa'", "'bb'", "'cc'", "'dd'", "'ee'"])}
     assert len(texts) == 120 and len({lk.est_tokens(len(t)) for t in texts}) == 1
 
 
-# ----------------------------------------- the edit is verified against real code in this repository
+# ----------------------------- the edit on real code from this repository (frozen, so a sibling cannot move it)
 
-def _plant_and_restore(path):
-    src = open(path, encoding="utf-8").read()
-    if len(src) > sn.MAX_SOURCE_CHARS:
-        return 0                                  # the library skips a block this large by design
-    data, tree, n = src.encode("utf-8"), ast.parse(src), 0
-    starts = sn._starts(data)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Set) or len(node.elts) < sn.MIN_ELEMENTS:
-            continue
-        info = sn._inspect(node, data, starts, sn.MIN_ELEMENTS)
-        if info.dups or sn.elt_class(node.elts[0]) != "const":
-            continue
-        first = data[sn._off(starts, node.elts[0].lineno, node.elts[0].col_offset):
-                     sn._off(starts, node.elts[0].end_lineno, node.elts[0].end_col_offset)]
-        last_end = sn._off(starts, node.elts[-1].end_lineno, node.elts[-1].end_col_offset)
-        if data[last_end:].lstrip(b" \t\r\n")[:1] not in (b",", b"}"):
-            continue                              # a parenthesised last element: planting would change the syntax
-        planted = (data[:last_end] + b", " + first + data[last_end:]).decode("utf-8")
-        r = sn.dedupe_source(planted)
-        if r.skipped.get("comment") or r.skipped.get("gap"):
-            continue
-        assert r.text == src, f"{os.path.basename(path)}:{node.lineno} did not round-trip"
-        n += 1
-    return n
+# Each pair is (a statement as written in the gateway's own source, the same with its first element planted a
+# second time after the last). `scripts/set_norm_census.py --roundtrip` runs the same check over a whole tree.
+REAL_SETS = [
+    # test_fingerprints_deepseek.py, a set literal as written there
+    ('REQUIRED_KEYS = {\n    "tier_rank", "peak_price_in", "peak_price_out", "offpeak_price_in", "offpeak_price_out",\n    "cache_read_price", "context_window", "max_output", "tb4_1_score_by_harness",\n    "cost_per_task_range", "effort_dial_min", "effort_dial_max", "effort_presets",\n    "active_params", "total_params", "open_weights", "license", "peak_hours_utc",\n    "offpeak_multiplier", "parallel_tool_calls", "swe_bench_published", "notes",\n}\n',
+     'REQUIRED_KEYS = {\n    "tier_rank", "peak_price_in", "peak_price_out", "offpeak_price_in", "offpeak_price_out",\n    "cache_read_price", "context_window", "max_output", "tb4_1_score_by_harness",\n    "cost_per_task_range", "effort_dial_min", "effort_dial_max", "effort_presets",\n    "active_params", "total_params", "open_weights", "license", "peak_hours_utc",\n    "offpeak_multiplier", "parallel_tool_calls", "swe_bench_published", "notes", "tier_rank",\n}\n'),
+    # layer_kit.py, a set literal as written there
+    ('if names & {"all", "1", "true", "yes", layer}:\n    return "off"\n',
+     'if names & {"all", "1", "true", "yes", layer, "all"}:\n    return "off"\n'),
+    # test_analytics_build.py, a set literal as written there
+    ('WATERFALL_KEYS = {"modelId", "vendorFamily", "actualCost", "counterfactualCost", "savings",\n                  "topEffortLevel", "topSaving"}\n',
+     'WATERFALL_KEYS = {"modelId", "vendorFamily", "actualCost", "counterfactualCost", "savings",\n                  "topEffortLevel", "topSaving", "modelId"}\n'),
+    # test_analytics_build.py, a set literal as written there
+    ('EFFORT_KEYS = {"vendorFamily", "effortLevel", "spend", "savings", "callCount"}\n',
+     'EFFORT_KEYS = {"vendorFamily", "effortLevel", "spend", "savings", "callCount", "vendorFamily"}\n'),
+    # test_analytics_route.py, a set literal as written there
+    ('IDENTITY = {"ok", "mode", "auth_required", "token_private", "code_sha"}\n',
+     'IDENTITY = {"ok", "mode", "auth_required", "token_private", "code_sha", "ok"}\n'),
+    # test_analytics_route.py, a set literal as written there
+    ('assert {r["requested_effort"] for r in rows} == {"high", "low", "medium", "none", None}\n',
+     'assert {r["requested_effort"] for r in rows} == {"high", "low", "medium", "none", None, "high"}\n'),
+    # test_auth.py, a set literal as written there
+    ('OPEN = {"/healthz", "/v1/messages", "/v1/chat/completions", "/{path:path}", "/ws"}\n',
+     'OPEN = {"/healthz", "/v1/messages", "/v1/chat/completions", "/{path:path}", "/ws", "/healthz"}\n'),
+    # test_layers_endpoint.py, a set literal as written there
+    ('assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}\n',
+     'assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers", "modes"}\n'),
+]
 
 
-def test_a_duplicate_planted_in_every_real_gateway_set_is_cut_back_out_byte_for_byte():
-    here = os.path.dirname(os.path.abspath(__file__))
-    files = sorted(glob.glob(os.path.join(APP, "*.py")) + glob.glob(os.path.join(here, "*.py")))
-    checked = sum(_plant_and_restore(p) for p in files
-                  if os.path.basename(p) not in ("set_norm.py", "test_set_norm.py"))
-    assert checked >= 5, "the gateway holds too few set literals to prove the edit on real code"
+@pytest.mark.parametrize("orig, planted", REAL_SETS)
+def test_a_duplicate_planted_in_a_real_gateway_set_is_cut_back_out_byte_for_byte(orig, planted):
+    assert planted != orig and ast.parse(planted) and ast.parse(orig)
+    r = sn.dedupe_source(planted)
+    assert (r.text, r.changed, r.dups_removed) == (orig, True, 1)
 
 
 # ------------------------------------------------------------- the request body, modes and kill switches
