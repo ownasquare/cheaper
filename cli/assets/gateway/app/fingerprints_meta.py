@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Mapping, Optional
+from typing import Callable, Mapping, Optional
 
 AS_OF = "2026-12-20"
 PROVENANCE = ("owner-supplied spec paste (Cheaper Router v2 - Meta); not verified "
@@ -268,7 +268,9 @@ def _health_for(health: Optional[Mapping], model_id: str, provider: str):
 
 def select_provider(model_id: str, health: Optional[Mapping] = None,
                     now: Optional[float] = None,
-                    max_age_s: float = HEALTH_MAX_AGE_S) -> Optional[ProviderChoice]:
+                    max_age_s: float = HEALTH_MAX_AGE_S,
+                    usable: Optional[Callable[[str, str], bool]] = None
+                    ) -> Optional[ProviderChoice]:
     """The provider to serve `model_id`, chosen at REQUEST time, not config time.
 
     Walk the providers in rank order and take the first with a FRESH, HEALTHY record. A
@@ -281,8 +283,15 @@ def select_provider(model_id: str, health: Optional[Mapping] = None,
 
     `health` maps provider id (or (model id, provider id)) to ProviderHealth; it is
     injected so this stays pure and a test never needs a clock or a network.
+
+    `usable(model_id, provider)` narrows the candidates to providers the operator has
+    actually configured for this model (an upstream URL, a key, a model-id mapping). The
+    table lists every provider the spec priced; the gateway can only dial the ones it was
+    given, so ranking an unreachable provider first would route nowhere.
     """
     ranked = rank_providers(model_id)
+    if usable is not None:
+        ranked = [q for q in ranked if usable(model_id, q.provider)]
     if not ranked:
         return None
     t = time.time() if now is None else now

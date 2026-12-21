@@ -1,0 +1,35 @@
+#!/bin/sh
+# Pre-commit gate for the shared tagline files. Runs only when cli/src/peek/tagline.js or
+# cli/test/tagline.test.js is staged, and blocks the commit unless the tagline test passes.
+# A passing test is the rule: no judgment about how self-contained the change is.
+#
+# Test command: the heavy-run wrapper if it is installed (rules require heavy tests to go through
+# it), else node directly. Override for tests only with TAGLINE_TEST_CMD.
+# Install once per clone: git config core.hooksPath .githooks
+
+set -u
+
+TRIGGER=0
+for f in $(git diff --cached --name-only); do
+  case "$f" in
+    cli/src/peek/tagline.js|cli/test/tagline.test.js) TRIGGER=1 ;;
+  esac
+done
+[ "$TRIGGER" -eq 0 ] && exit 0
+
+HEAVY=/Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py
+if [ -n "${TAGLINE_TEST_CMD:-}" ]; then
+  CMD="$TAGLINE_TEST_CMD"
+elif [ -x "$HEAVY" ]; then
+  CMD="HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run $HEAVY -- node --test cli/test/tagline.test.js"
+else
+  CMD="node --test cli/test/tagline.test.js"
+fi
+
+echo "pre-commit: tagline files staged; running the tagline test." >&2
+if sh -c "$CMD"; then
+  echo "pre-commit: tagline test passed." >&2
+  exit 0
+fi
+echo "pre-commit: BLOCKED. The tagline test did not pass. Fix it, or unstage the tagline files." >&2
+exit 1

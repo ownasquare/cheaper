@@ -8,8 +8,8 @@ description: |-
   Use it when deciding the tier would require READING material you don't already
   have, or for mechanical fan-out legs. Do NOT use it to classify a request that is
   already in your context: dispatching costs the session model's OUTPUT rate to
-  re-emit the request plus its INPUT rate to read the verdict back, which is 22x this
-  agent's own bill and 1.76x simply answering the request. Classify in-loop instead —
+  re-emit the request plus its INPUT rate to read the verdict back, which is 169x this
+  agent's own bill and 1.69x simply answering the request. Classify in-loop instead —
   see the cost arithmetic in the adaptive-model-router skill.
 
   <example>

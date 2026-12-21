@@ -445,6 +445,32 @@ function grokScopeId(dirs, children, o) {
   return pick ? pick.id : false;
 }
 
+// The Grok CLI writes its OWN cost for every model row: `costUsdTicks`, in 1e-10 USD.
+// The scale is measured, not assumed: one grok-4.7 API call on 2026-12-20 returned
+// 15,080,000 ticks, which is that call's tokens priced at the published $2 / $0.50 / $6
+// per M to the tick, and a plain `grok-4.7` row in a real usage.json came out at exactly
+// 1.0000 of the same arithmetic.
+//
+// WHY IT IS CARRIED AT ALL. Grok Build serves its models under ids like `grok-4.7-build`,
+// which the catalogue does not hold and xAI publishes no price for, so peek cannot price
+// those rows and withholds every dollar. This is the vendor client's own figure for them. It
+// is NOT a catalogue price and is never mixed into one: scan.js keeps it in its own
+// accumulators and render.js prints it on its own labelled line. On this machine it is
+// 0.34x the published grok-4.7 list for `-build` rows and 1.0x for the plain id, a factor no
+// xAI page states, which is exactly why it is labelled as the CLI's figure and not as a rate.
+//
+// ROW-LEVEL ONLY. `turns[].costUsdTicks` and `session.costUsdTicks` are roll-ups of these
+// rows, so reading them as well would double count. A zero, negative, non-finite or
+// non-number value is "not reported" (null), never $0.00, and a row the CLI itself flags
+// `usageIsIncomplete` reports nothing because its tokens, and so its cost, are partial.
+const GROK_TICKS_PER_USD = 1e10;
+function grokReportedCostUsd(m) {
+  if (!m || m.usageIsIncomplete === true) return null;
+  const t = m.costUsdTicks;
+  if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) return null;
+  return t / GROK_TICKS_PER_USD;
+}
+
 function collectGrok(opts) {
   const o = opts || {};
   const root = grokRoot();
@@ -483,6 +509,7 @@ function collectGrok(opts) {
           cacheRead, cacheCreate, cacheCreate5m: 0, cacheCreate1h: 0,
           text, source: sub ? 'subagent' : 'user', estimated: false,
           sessionId: u.sessionId || d.id, sub,
+          reportedCostUsd: grokReportedCostUsd(m),
           sfile: ident.sfile, sbase: ident.sbase,
         });
       }

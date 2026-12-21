@@ -24,7 +24,7 @@ sends an unsupported effort or undercounts cost by 3x.
 
 ## Policy implemented (spec section 6)
 
-| Task class | Route |
+| Task class | Preferred route (served effort is capped at the ceiling below) |
 | --- | --- |
 | triage | Hydrogen low (Flash low only with `flash_solver=True` and only while cheaper than Hydrogen) |
 | implement | Hydrogen medium |
@@ -60,6 +60,41 @@ Antigravity reads $12/$60 (3x), not $4/$20.
 6. The spec calls Flash "tier 5 / triage"; the catalog tiers it `sonnet` by price. The catalog was
    not re-tiered, and `GeminiDecision.tier` is the catalog tier.
 
+## What is live and what is not
+
+- **Not reachable:** `decide_gemini` / `decide_for_vendor`. `app.py` accepts only openai, xai,
+  mistral or deepseek as the OpenAI-compatible family, and the Anthropic route's vendor guard
+  passes a Gemini request through. No wire path serves a google route map.
+- **Live in the catalog:** the four ids are now priced and tier-capped on both runtimes. The
+  CLI's estimator counts them (Carbon/opus -> `gemini-3.1-pro`, Helium and Hydrogen ->
+  `gemini-3.6-flash`; see the pin below). Catalog price is the API price, not Antigravity quota.
+- **Hazard for whoever adds a Google route:** `router.decide()` with a google map serves a
+  Gemini 4 caller an OLDER model (measured: easy text -> `gemini-2.5-flash-lite`; hard text from
+  Helium/Hydrogen -> `gemini-3.6-flash` at the same price). A Google route must call
+  `decide_for_vendor`, never `decide()`.
+
+## Effort ceiling (owner decision 2026-12-20: "cap at caller effort")
+
+The policy table above is the effort a class *prefers*. What is served is the lesser of that
+and a ceiling: the effort the caller sent, else the default of the model the caller named
+(the convention `fingerprints_grok.py` already uses). A route may lower effort and never
+raise it, because effort multiplies output tokens. So a Neon caller who sends no effort and
+asks something hard is served Neon at `medium`, not the spec's `xhigh`; a caller who sends
+`xhigh` gets `xhigh`.
+
+- A named model with no default effort (Hydrogen) and no effort sent has no provable ceiling,
+  so effort is left unset and the reason says so. The model choice is unaffected.
+- `allow_upgrade_above_requested=True` lifts the effort ceiling together with the model
+  ceiling, as before.
+- The Orchestrator still never carries an effort.
+- Proved by `test_effort_never_exceeds_the_callers_ceiling`,
+  `test_no_decision_ever_serves_more_effort_than_the_ceiling` (a property over the corpus x
+  requested model x requested effort x plan), `test_a_model_with_no_default_effort_and_no_request_gets_no_effort`
+  and `test_allow_upgrade_lifts_the_effort_ceiling_with_the_model_ceiling`. Four deliberate
+  breaks (cap only when the caller sent effort, keep route effort for a no-default model, cap
+  ignoring the upgrade flag, take the ceiling from the wrong model) each turn a named test red.
+- Consequence for callers: to get the spec's Neon `xhigh` on hard work, send `xhigh`.
+
 ## A pin that moved
 
 `policy_parity.test.js` "a same-tier route is priced as the SUBSTITUTION it is" pins
@@ -80,7 +115,7 @@ default effort, Carbon's Antigravity context cap, `carbon_guard_frac=0.85`, `dem
 ## Validation (local only)
 
 - `test_router_gemini_parity.py`: 39 passed. `test_router.py` at `origin/dev` before the change: 84 passed.
-- Python blast radius (router, grok parity, gemini parity, catalog runtime, metrics, reporting, store parity, app): 445 passed, 1 skipped.
+- Python blast radius (router, grok, gemini, meta and mistral parity, catalog runtime, metrics, reporting, store parity, app) on the tree merged with `origin/dev` 06e1343: 562 passed, 2 skipped (the skips were not individually examined).
 - Node blast radius (catalog, peek, peek_adapters, plugin_model_ids, policy_parity, savings, reports): 157 of 157. Control at `92559ba` with the identical selection: 157 of 157. An earlier run showed 5 failures; four were my own sparse checkout lacking `cli/assets/plugin` (passed once added) and one was the pin above.
 - `check-policy-parity.js --check`: 162,000 decisions agree. `sync-prices.js --check`: 93 ids agree, in sync.
 - Mutation check (red-green-red): 9 deliberate breaks (Carbon weight 3x to 1x, Carbon-xhigh redirect, Argon alias, Flash window moved in the catalog, Carbon window broken in the catalog, Helium/Hydrogen order, Orchestrator effort, Flash price guard, private tier band) each turned a named test red; every file was restored.

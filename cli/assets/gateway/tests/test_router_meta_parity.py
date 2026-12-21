@@ -270,8 +270,11 @@ def test_the_provider_is_not_on_the_caller_facing_decision():
 def test_decide_itself_was_not_touched():
     src = inspect.getsource(decide)
     assert "decide_meta" not in src and "fingerprints_meta" not in src
+    # `vendor` is the Router v2 dispatch parameter (selects the fingerprint; defaults to
+    # anthropic, so every existing call is unchanged). The Meta work still adds NOTHING to
+    # decide(): the source check above is what pins that, and this list pins the rest.
     assert list(inspect.signature(decide).parameters) == [
-        "body", "cfg", "triage_tier", "models"]
+        "body", "cfg", "triage_tier", "models", "vendor"]
 
 
 # --- providers --------------------------------------------------------------------
@@ -398,8 +401,13 @@ def test_the_fallback_logs_through_the_logger_when_no_sink_is_given(caplog):
     assert any("meta_fallback" in m for m in caplog.messages)
 
 
-def test_app_py_does_not_wire_the_fallback_into_the_forward_path():
-    # There is no Meta upstream and no quota signal in the gateway yet. If this ever
-    # fails, the wiring landed and needs its own proof -- delete this test then.
+def test_app_py_wires_the_meta_route_behind_the_meta_gateway_switch():
+    # Wired in test_app_meta_wiring.py's subject. What this pins is the SHAPE: every use of
+    # the Meta route in app.py is gated on META_GW (off unless ROUTER_META_UPSTREAMS is set)
+    # and the fallback passes meta_fallback=True only from the callback that
+    # `_meta_fallback_for` builds when META_GW.fallback is on.
     app_src = open(os.path.join(os.path.dirname(__file__), "..", "app", "app.py")).read()
-    assert "meta_fallback_route" not in app_src and "decide_meta" not in app_src
+    assert app_src.count("decide_meta(") == 2           # /v1/messages and /v1/chat/completions
+    assert app_src.count("META_GW.enabled and fingerprints_meta.resolve_meta_model") == 2
+    assert "if not (META_GW.fallback and META_GW.any_usable(api)):" in app_src
+    assert app_src.count("meta_fallback=True") == 1
