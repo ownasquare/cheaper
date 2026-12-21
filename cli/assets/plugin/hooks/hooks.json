@@ -1,13 +1,13 @@
 {
-  "description": "Adaptive model router — inject the routing policy on session start and every prompt so triage-and-escalate stays active, and hand the model the already-computed Cheaper.app savings line so it never has to run a command to close a reply.",
+  "description": "Adaptive model router — inject the routing policy at session start (then only a short reminder every CHEAPER_POLICY_REFRESH prompts, not the full policy every prompt), hand the model the already-computed Cheaper.app savings line, and apply the token-thrift hooks: compaction and stale-session nudges, compaction instructions, and opt-in (off by default) caps on tool calls and oversized Bash/MCP output.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/context/router-policy.md\"",
-            "timeout": 10
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" SessionStart",
+            "timeout": 15
           }
         ]
       }
@@ -17,13 +17,47 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/context/router-policy.md\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" UserPromptSubmit",
             "timeout": 10
           },
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-tagline-cmd.js\"",
             "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" PreToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" PreCompact",
+            "timeout": 5
           }
         ]
       }
