@@ -54,8 +54,13 @@ requires. Cost: the apt install on every run (not measured) and a negligible tra
   named yet**.
 * **Gap found by that run, then closed:** "no test file was killed" could not be told apart from "the parser never
   recognised a test-file process". The report now prints `test-file processes recognised in the trace: N` and
-  warns when it is 0 despite a non-empty trace (2 tests). Whether N is above 0 on real CI output is checked on
-  the next run.
+  warns when it is 0 despite a non-empty trace (2 tests).
+* **That control then fired on real CI (runs 50717852607 and 50717849842, both green): N was 0 in about 5,050
+  trace lines.** So the first version of this diagnostic could never have named a test file. **Inferred cause,
+  not yet confirmed:** strace cuts every string at 32 characters by default, which truncates
+  `.../cli/test/install.test.js`. The wrapper now passes `-s 512`, and the report prints up to four raw `execve`
+  lines mentioning "test" whenever it recognises none, so the next run shows the real format either way.
+  **Whether N is above 0 after `-s 512` is checked on the next CI run.**
 * **Still unverified:** that strace's `--- SIGTERM {... si_pid=N ...} ---` delivery lines parse as written. No
   real trace containing one for a test file has been seen; the parser's reading is only tested on hand-written lines.
 
