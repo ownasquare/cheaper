@@ -1,0 +1,63 @@
+diff --git a/cli/assets/gateway/app/decompose.py b/cli/assets/gateway/app/decompose.py
+index 996d192..26213c4 100644
+--- a/cli/assets/gateway/app/decompose.py
++++ b/cli/assets/gateway/app/decompose.py
+@@ -49,6 +49,7 @@ from dataclasses import dataclass, field
+ from typing import Any, Awaitable, Callable, Mapping, Optional
+ 
+ import layer_kit as lk
++import parallelism_throttle
+ import task_class as tc
+ 
+ LAYER = "decompose"
+@@ -288,7 +289,8 @@ async def run_decomposition(body: Any, *, call: Call, cheap_model: str, mid_mode
+     n, system = len(plan.subtasks), body.get("system")
+     usages: list = []
+     retries = 0
+-    sem = asyncio.Semaphore(CONCURRENCY)
++    sem = asyncio.Semaphore(parallelism_throttle.advised_concurrency(
++        CONCURRENCY, headers=headers, session=session, sink=sink, env=env))
+ 
+     async def do_piece(sub: Subtask):
+         nonlocal retries
+diff --git a/cli/assets/gateway/app/more_layers.py b/cli/assets/gateway/app/more_layers.py
+index 0dd07ed..d03bd32 100644
+--- a/cli/assets/gateway/app/more_layers.py
++++ b/cli/assets/gateway/app/more_layers.py
+@@ -51,6 +51,7 @@ import hoist
+ import layer_kit as lk
+ import layers
+ import output_budget
++import parallelism_throttle
+ import prefetch
+ 
+ COUNTERS = layers.Counters()
+@@ -107,7 +108,8 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+     try:
+         if family != "anthropic" or not isinstance(body, dict):
+             return body, headers, _noop
+-        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
++        modes = {n: lk.layer_mode(n, req_headers, env)
++                 for n in ("hoist", "delta", "budget", "prefetch", "parallelism_throttle")}
+         if all(m == "off" for m in modes.values()):
+             return body, headers, _noop
+     except Exception:
+@@ -143,8 +145,18 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+                                  sink=sink, env=env)
+         except Exception:
+             COUNTERS.bump("more.error")
++    ctx_t = None
++    if modes["parallelism_throttle"] != "off":
++        try:
++            _, ctx_t = parallelism_throttle.pre_forward(
++                body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
++        except Exception:
++            COUNTERS.bump("more.error")
+ 
+     def on_complete(usage: Any) -> None:
++        # FIRST, before the status and usage checks below return early: a call that failed or
++        # reported no usage is still finished, and its in-flight slot must be given back.
++        parallelism_throttle.post_usage(ctx_t)
+         try:
+             u = usage if isinstance(usage, Mapping) else {}
+             if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
