@@ -283,7 +283,7 @@ def test_the_event_and_counters_carry_numbers_and_never_a_line_of_the_text():
 
 def test_no_repeat_is_a_skip_event_and_not_an_error():
     sink = lk.MemorySink()
-    ex.scan_request(req(user("x = 1")), env=SHADOW, sink=sink)
+    ex.scan_request(req(user("# except except except\nx = 1")), env=SHADOW, sink=sink)   # passes the word gate
     assert (sink.events[0].action, sink.events[0].reason) == ("skip:no_repeat", "no_repeat")
 
 
