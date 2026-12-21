@@ -723,8 +723,16 @@ def _map_family(model_map: dict) -> Optional[str]:
 
 
 def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
-           models: Optional[dict] = None, vendor: Optional[str] = None) -> Decision:
+           models: Optional[dict] = None, vendor: Optional[str] = None, *,
+           bias_tier: Optional[str] = None) -> Decision:
     """Choose the tier for this request and resolve it to a concrete model id.
+
+    bias_tier: ADVISORY, from success_bias.py (docs/infra-savings/2026-12-20-success-bias.md).
+    Default None, and None is an early no-op: the decision is byte-identical to a call without
+    it. When it names the tier exactly ONE step below the content tier, and the content tier
+    came from the heuristic cascade (no triage verdict) and is NOT an auto-escalate
+    classification, `decide` takes it as the content tier. Every ceiling and floor below still
+    applies after it, effort is fixed before it, and it can never raise a tier or move two steps.
 
     triage_tier: optional override from a live cheap-model triage pass (app.py may
     supply it in "triage" mode); when given it replaces the heuristic content tier.
@@ -809,6 +817,14 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
     # The task's own class, BEFORE any ceiling lowers `tier`: effort follows the work, and
     # `choose_effort` applies the caller's effort ceiling separately.
     effort = choose_effort(tier, req_effort)
+    # --- ADVISORY success bias (see `bias_tier` above) ------------------------
+    # Placed after `effort` (effort follows the work, not the money) and before the floor:
+    # `hard` is False whenever this fires, so `floor` below is `min_tier` exactly as it was,
+    # and min_tier, the requested-model cap and the dollar ceiling all still run after it.
+    if (bias_tier is not None and bias_tier in TIERS and not hard
+            and triage_tier not in TIERS and _rank(tier) - _rank(bias_tier) == 1):
+        reason = f"{reason}; success_bias advice: one step down to '{bias_tier}'"
+        tier = bias_tier
 
     # --- The QUALITY floor ----------------------------------------------------
     # The tier below which this request must not be served, no matter what the money

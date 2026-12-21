@@ -21,7 +21,8 @@ import features as F  # noqa: E402
 import layer_kit  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
-LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset", "nonllm_compress", "constrain"}   # constrain: a seam row
+LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset", "nonllm_compress", "constrain",
+        "success_bias"}   # constrain, success_bias: seam rows
 
 
 @pytest.fixture(autouse=True)
