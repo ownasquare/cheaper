@@ -10,15 +10,18 @@ Written 2026-12-21 against `origin/dev` `1df0129`, branch `claude/layer-dead-bra
 The survey's own rule applies ("a layer whose ceiling is near zero ends at a doc"), and here the ceiling is zero.
 
 - **What is left after the siblings is nothing sound (observed).** The one ground that no sibling's code covers is an
-  `if <literal>:` that has an `else` or `elif`, and `while <false literal>:`. Over **3,524 real Python files and about
-  9.83 million tokens** (chars / 4) there are **0** of the first and **2** of the second, and both are the stdlib's
+  `if <literal>:` that has an `else` or `elif`, and `while <false literal>:`. Over **3,585 real Python files and about
+  9.06 million tokens** (chars / 4) there are **0** of the first and **2** of the second, and both are the stdlib's
   `while False: yield None` generator idiom (`_collections_abc.py`, 259 and 312), which it is **unsound to remove**
-  (section 4). **0 of 3,524 files** clear a net-positive gate (25 tokens after a 20-token marker).
+  (section 4). **0 of 3,585 files** clear a net-positive gate (25 tokens after a 20-token marker). Counting names bound once to a
+  literal as constant, 2 do, and both are flag names, which the survey excludes (section 3).
 - **The survey's boundary reading is half right (observed).** "Reachability" (code after `return`, `raise`, `break`,
   `continue`, and `if False:` with no else) is `dead_code`'s, not left over; and `partial_eval` removes **no** branch (it
   folds integer expressions and says "not a dead-branch or import remover"). Section 2 has the table.
 - **A finding for the `dead_code` owner (observed, section 4):** its draft at `34dd89e` strips a `yield` that follows a
-  `return`, which turns a generator function into a plain one. Not applied; reported.
+  `return`, so the copy the model is shown no longer matches a generator function (nothing executes; the file on disk is
+  untouched). Not applied; reported. Also: `cf_flatten`, `ternary_flat` and `bool_simplify` defer constant conditions to
+  `dead_branch`, so no lane owns them in code now.
 - **Unmeasured:** how much code reaches a model in a `tool_result` versus user text, and whether a later `tool_use`
   needs text that exists only in a removed arm (section 5). Neither can change the ceiling, which is zero for all code.
 - **Reopen** only on a corpus that shows 1% or more of files clearing the gate (section 8).
@@ -45,7 +48,7 @@ The survey's own rule applies ("a layer whose ceiling is near zero ends at a doc
 covers is `if <literal>` with an `else`, `elif <literal>`, and `while <false literal>`. That is small, and section 3 shows
 it is empty.
 
-## 3. Measured ceiling (observed, `scripts/dead_branch_ceiling.py`, commit `ed1b942`)
+## 3. Measured ceiling (observed, `scripts/dead_branch_ceiling.py` on this branch)
 
 Method: stdlib `ast` over `*.py` source, vendored and test directories skipped, one pass per file, a dead region is never
 searched again so nothing counts twice. Counts and sizes only; no path or text is printed or stored. Tokens are chars / 4,
@@ -53,16 +56,17 @@ low on purpose. A file counts as a hit only when its residual saves 25 tokens af
 
 | Corpus | Files | Tokens | `const_if_else` | `while_false` | `after_terminator` | `false_if_no_else` | `name_bound_once` | Hits |
 |---|---|---|---|---|---|---|---|---|
-| this repo (non-test) | 38 | 232,277 | 0 | 0 | 0 | 0 | 0 | 0 |
+| this repo (non-test) | 99 | 462,609 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CPython 3.11 stdlib | 656 | 2,691,161 | 0 | 2 (11 tokens) | 0 | 0 | 21 (279 t) | 0 |
 | pip and setuptools | 705 | 2,000,448 | 0 | 0 | 1 (10 t) | 0 | 3 (702 t) | 0 |
 | `local-coding-agents` | 1,461 | 1,206,317 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `warrior-army-core` | 102 | 178,705 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `fortune-media-empire` | 298 | 1,049,161 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `beladed-developer-tools` | 264 | 1,471,373 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **all** | **3,524** | **9,829,442** | **0** | **2** | **1** | **0** | **24** | **0** |
+| **all** | **3,585** | **9,059,776** | **0** | **2** | **1** | **0** | **24** | **0** |
 
-Not parsed, counted: 73 files with a syntax error (72 in `local-coding-agents`), 8 over the 200,000-character cap.
+Not parsed, counted: 73 files with a syntax error (72 in `local-coding-agents`), 8 over the 200,000-character cap. Counting names bound once to a literal as constant (the survey's wider
+definition), 2 of 3,585 files clear the gate, both flag names (section 4).
 
 - **Instrument checks.** A planted fixture with one of every category passes in the tool's own `--selftest` (and a test
   proves the selftest fails when the classifier is blind). An independent `grep` for `if|elif` on a literal outside test
@@ -70,9 +74,9 @@ Not parsed, counted: 73 files with a syntax error (72 in `local-coding-agents`),
   string), 0 elsewhere; the AST count of `const_if_else` is 0 in every corpus, which agrees. `cf_flatten` independently
   found 85 literal-condition sites in the stdlib, all in test code, which these runs skip by design.
 - **What a naive "constant" would have hit.** Branches guarded by `TYPE_CHECKING` (67), `sys.version_info`/`sys.platform`/
-  `os.name` (425) and `__debug__` (19) are not constant for every reader. The stdlib's 213 and pip's 211 version and
+  `os.name` (426) and `__debug__` (19) are not constant for every reader. The stdlib's 213 and pip's 211 version and
   platform guards are 1.5% and 1.7% of their tokens, about 75,000 tokens in all: about 75 times what `name_bound_once`
-  could ever remove (981 tokens, 0.010%). The survey's exclusion list is what keeps the layer from deleting code the reader needs.
+  could ever remove (981 tokens, 0.011%). The survey's exclusion list is what keeps the layer from deleting code the reader needs.
 - **JavaScript and TypeScript (no parser in the tree, so out of v1).** A grep for `if (<literal>)` outside tests and
   vendored folders: 0 lines in this repo's 102 JS/TS files and in `beladed-corporate-react` (about 13,500) and
   `beladed-live-react` (about 3,400); 60 in `local-coding-agents`, 49 of them under `artifacts/` (generated build
@@ -82,11 +86,13 @@ Not parsed, counted: 73 files with a syntax error (72 in `local-coding-agents`),
 
 | Premise (survey 5, point 1) | Result |
 |---|---|
-| Python only, stdlib `ast`; no JS or TS parser | **Holds.** `ast` is in the stdlib and parsed 3,524 of the 3,597 files it tried (72 of the 73 failures are in one repo); no JS parser is in the tree. Other languages end at the grep count in section 3. |
-| "Constant false" is a literal or a name bound once; never `TYPE_CHECKING`, `__debug__`, `sys.version_info`, `sys.platform`, a flag name | **Holds, and it is what decides the ceiling.** Literal: 0. Name bound once: 24 constructs, 981 tokens, 0.010%, and the survey itself excludes flag names. The guards it excludes are about 75 times larger (section 3). |
-| A removal shifts line numbers: a marker costs tokens, nothing leaves a gap | `dead_code` keeps every surviving line's own number and adds one marker (its doc: about 34 tokens, break-even about 60 removed tokens per file). **No file in 3,524 reaches 45 tokens (25 net plus a 20-token marker).** The marker alone ends it. |
+| Python only, stdlib `ast`; no JS or TS parser | **Holds.** `ast` is in the stdlib and parsed 3,585 of the 3,658 files it tried (72 of the 73 failures are in one repo); no JS parser is in the tree. Other languages end at the grep count in section 3. |
+| "Constant false" is a literal or a name bound once; never `TYPE_CHECKING`, `__debug__`, `sys.version_info`, `sys.platform`, a flag name | **Holds, and it is what decides the ceiling.** Literal: 0. Name bound once: 24 constructs, 981 tokens, 0.011%, and the survey excludes flag names; with those counted, 2 files clear the
+  gate, `pip/_vendor/__init__.py` (`DEBUNDLED = False`, one 656-token block) and `idlelib/colorizer.py` (`DEBUG = False`, 15
+  one-line arms), both flag names. The guards it excludes are about 75 times larger (section 3). |
+| A removal shifts line numbers: a marker costs tokens, nothing leaves a gap | `dead_code` keeps every surviving line's own number and adds one marker (its doc: about 34 tokens, break-even about 60 removed tokens per file). **No file in 3,585 holds 45 tokens of literal-condition residual (25 net plus a 20-token marker).** The marker alone ends it. |
 | Skip under 150 tokens, on a parse failure, or at a bound | Moot: nothing to skip. 73 files do not parse and are counted, not hidden. |
-| Latency under 200 ms at p95 (measured with `layer_kit.timed`) | **The analysis would fit:** `classify` over 2,894 files (stdlib, pip, two repos) is p50 0.38 ms, p95 5.2 ms, max 48.7 ms. This is the offline tool, not a layer on the request path. |
+| Latency under 200 ms at p95 (measured with `layer_kit.timed`) | **The analysis would fit:** `classify` over 3,086 parsed files (stdlib, pip and two repos) is p50 0.49 ms, p95 5.5 ms, max 49.3 ms. This is the offline tool, not a layer on the request path. |
 
 **Removing a dead arm is not always inert (observed by running it; pinned by `SoundnessTraps` in the test file).**
 1. A `yield` in code that never runs still makes the function a generator. The stdlib uses it on purpose:
@@ -116,6 +122,10 @@ a name binding. Its `on` mode touches only the first whole-file read, which limi
   (`claude-session-triposcope.py`) discards them, so it cannot answer it. I wrote none. The `partial_eval` lane stopped at
   the same line.
 - **No shadow counter exists to ask live traffic**, because no layer was built.
+- **An unmerged lead, not run:** `scripts/tool_result_share.py`, an untracked 277-line file in the `nonllm-compress` worktree.
+  Its docstring says it is a sanitizer over `~/.claude/projects` transcripts that emits only counts, sizes and tool names, with
+  canary tests. It reports `tool_result` sizes by tool, so it could bound how much arrives as a Read result. It cannot say
+  whether a result is code, what user text holds, or whether a model quotes a removed arm. Not landed, so not relied on.
 - **Structure, observed in this harness** (`dead_code` step zero): a Read comes back as a numbered listing and an Edit copies
   `old_string` from what was shown, so a removed arm that the model later quotes breaks an exact match and the retry costs
   more than the saving. That risk is real and unmeasured.
@@ -124,15 +134,16 @@ a name binding. Its `on` mode touches only the first whole-file read, which limi
 
 ## 6. Tests and mutation check (observed)
 
-- `cli/assets/gateway/tests/test_dead_branch_ceiling.py`: 22 tests, plain `unittest` so both runners collect it. Run directly
-  with the stdlib runner: 22 OK. Under pytest 9.0.2 through `heavy-run --remote-only` on the FMP host at commit `ed1b9424ff`
-  (Python 3.11 framework path, explicit test path): `22 passed in 0.06s`, exit 0, record
-  `/Volumes/Harness-Cache/harness/heavy-run/runs/20261221T032443-76882`.
-- `scripts/dead_branch_ceiling_mutants.py`: the control runs 22 tests clean, then 15 one-line mutants (arms swapped, a
+- `cli/assets/gateway/tests/test_dead_branch_ceiling.py`: 23 tests, plain `unittest` so both runners collect it. Run directly
+  with the stdlib runner: 23 OK. Under pytest 9.0.2 through `heavy-run --remote-only` on the FMP host at commit `31d7bd3cdc`
+  (Python 3.11 framework path, explicit test path; this doc was the staged tree's one local change): `23 passed in 0.07s`,
+  exit 0, record `/Volumes/Harness-Cache/harness/heavy-run/runs/20261221T033343-35547`. An earlier run at `ed1b9424ff`
+  passed 22 of 22, before the second hit gate and its test were added.
+- `scripts/dead_branch_ceiling_mutants.py`: the control runs 23 tests clean, then 16 one-line mutants (arms swapped, a
   terminator dropped, `while True` counted, a rebound name taken for a flag, `TYPE_CHECKING` unrecognised, the dead tail
   searched, the marker made free, test directories walked, syntax failures uncounted, an empty corpus passing, a selftest
   that cannot fail, `not` of a literal ignored, the newline uncounted, `if False` without else treated as residual,
-  nested statements unvisited). **15 of 15 are killed by the test named for each.** Each mutant's old text occurs exactly once.
+  nested statements unvisited, flag-guarded arms left out of the wider gate). **16 of 16 are killed by the test named for each.** Each mutant's old text occurs exactly once.
 - The spec's unit test ("a constant-false branch is removed and a live branch is preserved") has nothing to test: no
   remover exists. The tests that stand nearest are the two polarity tests (the dead arm of `if False ... else` is the body, of
   `if True ... else` the else arm) and the planted fixture.
@@ -149,13 +160,16 @@ a name binding. Its `on` mode touches only the first whole-file read, which limi
 - Code under test directories (skipped here; `cf_flatten` found 85 literal conditions in the stdlib's tests) and any
   language but Python.
 - Tokens are chars / 4, not a tokenizer; dollars are not computed.
+- Names bound once inside a function. `_flags` reads module-level bindings only, so a function-local `flag = False` followed by
+  `if flag:` (the survey's "same block" form) is not counted. Conditions built from several parts (`if 0 and x`) are the
+  `bool_simplify` and `const_fold` ground and are not counted either.
 - The 11 of 60 JS matches in `local-coding-agents` that were not located, and the shape of the other 49.
 - `dead_code`, `partial_eval`, `const_prop` and the docs were read at the commits named; any of them may have moved since.
 
 ## 8. What would reopen it
 
 Run `python3 scripts/dead_branch_ceiling.py --corpus <label>=<dir>` on a corpus the owner expects a model to read. Reopen
-only if 1% or more of its files clear the net gate in `const_if_else` plus `while_false` (the "hits" column), and only
+only if 1% or more of its files clear the net gate in `const_if_else` plus `while_false` (the "hits" column; the `with names bound once` line adds flag-guarded arms, which the survey still excludes), and only
 after the `dead_code` owner decides whether branch removal stays in that lane. A future builder keeps these constraints:
 Python only through `ast`; refuse an arm that holds a yield, a binding or a declaration; never treat `TYPE_CHECKING`,
 `__debug__`, `sys.version_info`, `sys.platform` or a flag name as constant; memoize by content hash so the cached prefix
