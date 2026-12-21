@@ -11,7 +11,7 @@ Patch: `docs/infra-savings/2026-12-21-layers-c-depth-limit-seam.patch` (a `git a
 | `app.py` `messages()` | `import depth_limit`, and one call after `more_layers.apply_more` and before `new_raw = json.dumps(up_body)`: `depth_limit.apply_depth(body, headers, req_headers=request.headers, family="anthropic", session=session, model=decision.model)` plus a 5-line comment. The return value is discarded. |
 | `app.py` `api_layers` | One key, `"depth_limit": depth_limit.COUNTERS.snapshot()`, in `counters`. Without it the shadow tallies cannot be read from a running gateway. |
 | `features.py` | The `depth_limit` row goes from `wired=False` to `wired=True` and its `proof` text changes: it is now called. |
-| tests | `test_layers_endpoint.py` (the exact `counters` pin gains `"depth_limit": {}`, the rig resets the counter), `test_features.py` (`LIVE` gains the id, the unwired set no longer names it, one refusal row removed), and a new `test_depth_limit_seam.py` (4 tests through the real route). |
+| tests | `test_layers_endpoint.py` (the exact `counters` pin gains `"depth_limit": {}`, the rig resets the counter), `test_features.py` (`LIVE` gains the id, the unwired-set check stops naming it, one refusal row removed), `test_features_api.py` (the editable-set literal gains the id), and a new `test_depth_limit_seam.py` (4 tests through the real route). The first scratch application found the `test_features_api.py` pin and a fixture flaw in the new test (it rebuilt the loop for each post, and the tool ids come from a counter), both fixed. |
 
 `chat_completions()` is not touched: the layer reads an Anthropic Messages body.
 
