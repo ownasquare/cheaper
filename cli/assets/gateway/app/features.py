@@ -129,6 +129,23 @@ FEATURES: tuple = (
               "estimate; whether a cheaper model does the same work is NOT measured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
     Feature(
+        id="array_trunc", label="Long-array shortening (array_trunc)", group="Context size",
+        summary="Keeps the first and last three elements of a tool result that is one JSON array and "
+                "says how many were omitted. Default-deny: no tool is admitted until an operator names one.",
+        states=MODES, env="CHEAPER_LAYER_ARRAY_TRUNC", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Only counts and "
+              "sizes are recorded; no traffic share, need rate or quality effect is measured.",
+        docs="docs/infra-savings/2026-12-21-array-trunc-set-array-trunc.md"),
+    Feature(
+        id="loop_unroll", label="Small-loop unrolling", group="Code size",
+        summary="Rewrites a Python for-loop over a small literal range, tuple or list into its body repeated, "
+                "in a python fence of an explain, summarize or review message, when the text gets shorter. "
+                "Shadow counts what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_LOOP_UNROLL", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Measured ceiling is "
+              "zero over 7,651 loops (the text grows); how much Python reaches the gateway is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-fragment-set-loop-unroll.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
@@ -167,6 +184,16 @@ FEATURES: tuple = (
               "of the cached prefix, so removal stays off. Schema size, change rate and client "
               "deferral are unmeasured until the flag has run on real traffic.",
         docs="docs/infra-savings/2026-12-20-tool-subset-layer.md"),
+    Feature(
+        id="branch_prune", label="Abandoned tool-round pruning (branch_prune)", group="Context size",
+        summary="Drops runs of read-only tool rounds that nothing written later names. It decides only at "
+                "a cold-cache call and replays the decision on later calls. Shadow records what it would "
+                "drop and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_BRANCH_PRUNE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The share of real "
+              "traffic that sits in abandoned rounds is NOT measured (the store holds no message content). "
+              "A drop invalidates every thinking block after it, so a thinking session keeps nothing.",
+        docs="docs/infra-savings/2026-12-21-layers-c-branch-prune.md"),
     Feature(
         id="depth_limit", label="Tool-loop depth advice (depth_limit)", group="Observation",
         summary="Observer only: reads the trailing tool rounds of a request, works out how far the loop "
