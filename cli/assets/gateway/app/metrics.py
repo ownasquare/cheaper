@@ -8,6 +8,7 @@ it's saving. SQLite (stdlib) keeps it durable across restarts with zero extra de
 from __future__ import annotations
 
 import json
+import math
 import os
 import sqlite3
 import threading
@@ -743,7 +744,8 @@ class Metrics:
 
     def record_layer_event(self, layer, *, tokens_avoided=0, tokens_spent=0,
                            calls_avoided=0, model=None, token_class="cache_read",
-                           request_id=None, session="", basis="", detail=None, ts=None):
+                           request_id=None, session="", basis="", detail=None, ts=None,
+                           dollars_avoided=None):
         """Append one infrastructure-layer saving. True = stored, False = a replay suppressed.
 
         Same idempotency discipline as `record`: `INSERT OR IGNORE` against a partial unique
@@ -760,6 +762,13 @@ class Metrics:
         `basis` labels HOW the figure was reached (e.g. 'gross_cache_read'). A gross figure is
         not a net one: clearing invalidates the cached prefix, so the request after a clear can
         pay a cache write. Nothing here nets that out.
+
+        `dollars_avoided`, when given, REPLACES the computed figure. It exists for a layer whose
+        saving is a repricing of the remaining tokens and the output (the long-context cliff), which
+        "avoided tokens at one rate" would misstate; that layer computes its own net and says how in
+        `basis`. A value that is not a finite number of at least 0 is ignored and the computed figure
+        stands, so a bad caller can never write a negative or NaN dollar. The default (None) leaves
+        every existing caller exactly as it was.
 
         Failures are retried, then counted in `layer_write_failures`, then raised, exactly like
         `record`; the caller sits inside a swallow-everything completion callback.
@@ -796,6 +805,13 @@ class Metrics:
                 else:
                     kw = {"in_tok": avoided}
                 dollars = cost_of_model(str(model), at=day, **kw)
+        if dollars_avoided is not None and not isinstance(dollars_avoided, bool):
+            try:
+                explicit = float(dollars_avoided)
+            except (TypeError, ValueError):
+                explicit = None
+            if explicit is not None and math.isfinite(explicit) and explicit >= 0:
+                dollars = explicit
         detail_json = None
         if detail is not None:
             try:
