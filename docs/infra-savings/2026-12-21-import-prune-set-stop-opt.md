@@ -37,6 +37,7 @@ neither (positive control: `message_delta` matched 7 times in `app.py`). The sur
 | layers-c `short_answer` | request-side limits per task class, "stop sequences or prefill, whichever the provider docs allow" (layers-c survey section 5, item 5) | **the same mechanism.** If `short_answer` is ever built, a stop table is one input to it, not a second layer |
 | `structured_output` (third wave) | forced output shape; shares the stop-sequence field | disjoint by class, same field: two layers must never both write `stop_sequences` |
 | `midstream_cap` (fourth wave) | would cut a stream after a measured tail; found the cut mechanism false | `stop_opt` has the same economics (tokens after a point) and the same missing instrument |
+| `stop_extend` (array-trunc set, spec section 4; `local_a4e4fb24` per the board) | the same mechanism written later: a per-task-class list of ending patterns merged into the stop list | **a duplicate of this layer, and the earlier spec owns it.** Its survey (item `stop_extend`, a to d) already expects a doc like this one. It should read sections 3 and 4 here, and claim no dollars: what it avoids are output tokens, and `Metrics.record_layer_event` prices every class except `cache_read` at the fresh-input rate (`metrics.py:787`, observed), which is a fifth of the output rate on the current models (Claude docs, read) |
 | shipped `ShadowSentinel` (`layers.py`, `terminate_shadow`) | observes how many tokens follow a stable closing fence | **the instrument that would measure this layer's ceiling**, off by default (section 5) |
 
 Per the survey's rule, the earlier spec owns the mechanism: `short_answer` and the sentinel own the two halves
@@ -74,7 +75,23 @@ fractions nobody has measured:
 - `f`, the share of output tokens that follow the first match of a safe stop string;
 - `a`, the share of output sitting in calls where a stop is safe to send.
 
-`<<PROBE>>`
+What the sensitivity looks like, as arithmetic and not as a measurement (saving as a share of total spend is
+`0.0982 x f x a`):
+
+| `f` (share of output after a match) | `a` = 1.0 (every call safe, an upper bound) | `a` = 0.1 |
+|---|---|---|
+| 1% | 0.10% of spend | 0.01% |
+| 5% | 0.49% | 0.05% |
+| 10% | 0.98% | 0.10% |
+| 25% | 2.5% | 0.25% |
+
+Even at an `f` of 10% with every call eligible the saving is about 1% of spend (the six-layer feasibility doc,
+section 4.3, reaches the same figure for early termination). `a` is the weak point in the spec's favour only if
+most output sits in calls with no tools; **I could not measure `a`**: the end-of-turn proxy I wrote (a call with
+no later request in its session within 30 to 300 seconds, a stand-in for "ended its turn", inferred and not a stop
+value) was queued through heavy-run on this Mac and was still waiting for room (swap 15 GB, load 55 to 66 on
+2026-12-20 22:37) when this section was committed. Nothing in this verdict depends on it. If it runs, its numbers
+go in a later commit to this file and are labelled as a proxy.
 
 ## 3. Step zero (2): what the provider pages say (read, not recalled)
 
