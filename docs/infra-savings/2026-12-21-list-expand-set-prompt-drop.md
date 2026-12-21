@@ -182,8 +182,8 @@ that doc's decision 5 and stays the owner's.
 
 ## 4. What is built
 
-`cli/assets/gateway/app/prompt_drop.py` (pure; imports `cache_prefix`, `layer_kit`, `layers`, `task_class`; nothing imports it, checked by
-`git grep` after the commit) and `cli/assets/gateway/tests/test_prompt_drop.py`. Off by default; `on` behaves exactly as `shadow`; the
+`cli/assets/gateway/app/prompt_drop.py` (pure; imports `cache_prefix`, `layer_kit`, `layers`, `task_class`; no module in `app/`
+imports it; `git grep` on the committed tree finds only its own test and the latency script) and `cli/assets/gateway/tests/test_prompt_drop.py`. Off by default; `on` behaves exactly as `shadow`; the
 caller's body object is never changed in any mode and `shadow()` returns nothing to apply.
 
 | Part | What it does |
@@ -251,7 +251,7 @@ The earlier spec owns the mechanism (import-prune survey, section 1). Read-only 
 - **Latency** (`scripts/prompt_drop_latency.py`, `layer_kit.timed`, a 60-section system of 100,910 characters, up to 301 messages, four
   sessions): on the FMP host, Python 3.9.6, p95 **0.12 ms** with nothing declared (today's traffic), **0.63 ms** with five segments declared, judged and recorded, and **3.5 ms** on a cold memo (a first sight of the system). On this Mac: pending, same job. The budget is 200 ms at p95 (`layer_kit.LATENCY_BUDGET_MS`); a test asserts it on a smaller body.
 - **Blast radius.** Nothing existing is edited, so no existing test can change. `git grep` for importers of `prompt_drop` finds only its own
-  test. The run also carries the neighbours the module imports (`test_layer_kit`, `test_cache_prefix`, `test_task_class`,
+  test and the latency script. The run also carries the neighbours the module imports (`test_layer_kit`, `test_cache_prefix`, `test_task_class`,
   `test_template_select_registry`) as a control that the environment is sound, with `CHEAPER_FEATURES_FILE` pointed at an absent file
   because one existing test reads the real override file.
 
