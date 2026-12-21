@@ -18,8 +18,8 @@ Labels: **observed** = read or run in this lane. **inferred** = follows from obs
 | `constrained_decode.py` | built; pure, incremental, injectable, **shadow only** (no `on`), never raises |
 | `test_constrained_decode.py` | 48 tests, hand-computed expectations |
 | Mutation check | see section 8 |
-| A caller in the gateway | **none**. The wiring is a patch plus a cover note for the decide-path owner (section 6), not applied |
-| `layer_kit.LAYERS` entry and `Feature` row | inside that patch, not applied: the brief says not to register a layer nothing calls |
+| A caller in the gateway | **wired (2026-12-21)**: `constrained_decode.plan` is called once in `messages()` and its observer rides the stream sniffer (section 6) |
+| `layer_kit.LAYERS` entry and `Feature` row | `layer_catalog.SEAM_ROWS` (id `constrain`, `wired=True`, states `off` and `shadow`); the `HELD_ROWS` entry is gone |
 | Real traffic | **none measured**: no gateway-served text exists to shadow |
 
 ## 1. What it watches
@@ -108,22 +108,24 @@ product was about 0.0006 %. Nothing in the gateway can act on this number yet.
   The worst p95 is about 760 times under the budget. A test asserts p95, max and total each stay under
   `LATENCY_BUDGET_MS` on these shapes. Timing on a loaded CI machine was not measured.
 
-## 6. The seam: a patch and a cover note, not applied
+## 6. The seam (applied 2026-12-21)
 
-Board hard rule 1 gives `app.py` handlers and `_forward` to `local_10d3b300`. Wiring a watcher onto the
-stream is a handler edit even though nothing is cut, so it is delivered as
-`docs/infra-savings/2026-12-21-constrain-seam.patch` plus
-`docs/infra-savings/2026-12-21-constrain-seam-for-the-decide-path-owner.md`. It was built and tested in a
-sparse scratch worktree on this branch's tip, never in this one. Applying it, in one commit:
+The held patch is now on `dev`, ported onto the catalog architecture. The generic request stage cannot host this layer
+(it watches the RESPONSE stream and has no `pre_forward`), so it is a catalog **seam row** and one small `app.py` seam, never
+the router `decide` path, `router.py` or `fingerprints_*.py`:
 
-1. `app.py`: `import constrained_decode`; `_SseUsageSniffer(constrain=None)` feeds the observer the same
-   text deltas it feeds the sentinel (the `content_block_delta` branch parses the delta once for both);
-   `_forward(..., observer=None)` stores `usage["constrain_shadow"]` at the end of the stream;
-   `messages()` calls `constrained_decode.plan(...)` and `_cd_done(u)` in `_record`.
-2. `layer_kit.py`: `"constrain"` in `LAYERS`. `features.py`: the `Feature` row (`wired=True`, states
-   `off` and `shadow`). `test_features.py`: `constrain` in `LIVE`.
-3. `test_constrained_decode.py`: the "not in LAYERS yet" test becomes "registered, and its mode agrees with
-   `layer_kit`". New `test_constrain_route.py`: 12 tests through the real route and sniffer.
+1. `layer_catalog.SEAM_ROWS` holds the row (`constrain`, module `constrained_decode`, group Observation, states `off` and
+   `shadow`); `layer_kit.LAYERS` and `features.FEATURES` are built from it, so the Features tab, the desktop panel and the web
+   admin list it as wired. `constrained_decode` left `HELD_ROWS`. It is not in `RUN_NAMES`: the stage never calls it.
+2. `app.py` `messages()`: `constrained_decode.plan(body, request.headers, stream=..., ...)` returns `(observer, on_complete)`,
+   `_forward(..., observer=)` hands the observer to `_SseUsageSniffer(constrain=)`, which feeds it the same text deltas it feeds
+   the sentinel; `usage["constrain_shadow"]` is stored at the end of the stream and `_record` calls the completion hook.
+   Every call into the layer is isolated (`_SseUsageSniffer._watch`, a `try` around `plan`, the result read and the hook), so a
+   fault in it cannot reach the relayed bytes, the usage parse or the routing row.
+3. Off (the default), non-streaming, or no declared grammar: `plan` returns `(None, _noop)`, nothing is read, counted or
+   written, and the request and the relayed stream are byte-identical to the layer-free gateway.
+4. Tests: `test_constrain_route.py` (17: the real route and sniffer, including an observer that raises while reading, in
+   `result`, a raising `plan` and a raising hook) and the registered-and-mode-agrees test in `test_constrained_decode.py`.
 
 ## 7. Overlaps (observed on `origin/dev` and in the sibling worktrees, 2026-12-21)
 

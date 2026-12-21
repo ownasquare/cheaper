@@ -38,6 +38,7 @@ import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
 import fingerprints_qwen
+import constrained_decode
 import layer_kit
 import layers
 import learning_store
@@ -1111,6 +1112,16 @@ async def messages(request: Request):
     up_body, headers, _more_done = more_layers.apply_more(
         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
         model=decision.model, record_event=METRICS.record_layer_event)
+    # The grammar-completion detector (layer `constrain`): SHADOW ONLY, off unless CHEAPER_LAYER_CONSTRAIN is
+    # shadow, and then it watches only a streamed request that declares a grammar (the `x-cheaper-grammar`
+    # header or `output_config.format`). It reads the caller's own `body` and the ORIGINAL headers, changes
+    # nothing, and returns an observer for `_forward` plus a completion hook. Never raises.
+    try:
+        _cd_obs, _cd_done = constrained_decode.plan(
+            body, request.headers, stream=bool(body.get("stream")), session=session,
+            model=decision.model, record_event=METRICS.record_layer_event)
+    except Exception:
+        _cd_obs, _cd_done = None, (lambda _u: None)
     new_raw = json.dumps(up_body).encode()
     # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
     # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
@@ -1132,6 +1143,10 @@ async def messages(request: Request):
         # row, and a failing layer write must never reach the routing write.
         _layers_done(u)
         _more_done(u)
+        try:
+            _cd_done(u)
+        except Exception:
+            pass
         _learn_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
@@ -1158,7 +1173,8 @@ async def messages(request: Request):
         stream=bool(body.get("stream")), want_usage=True, on_complete=_record,
         fallback=_meta_fallback_for(request, body, meta_gateway.API_ANTHROPIC,
                                     original_model, source, session, effort,
-                                    str(req_tier)))
+                                    str(req_tier)),
+        observer=_cd_obs)
     return resp
 
 
@@ -1292,9 +1308,9 @@ class _SseUsageSniffer:
     """
 
     __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
-                 "sentinel")
+                 "sentinel", "constrain")
 
-    def __init__(self):
+    def __init__(self, constrain=None):
         self._buf = b""
         self.usage: dict = {}
         self.message_id = None
@@ -1306,6 +1322,17 @@ class _SseUsageSniffer:
         # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
         # text the stream already carries; it has no way to cancel or alter the stream.
         self.sentinel = layers.new_sentinel()
+        # The `constrain` layer's shadow grammar observer for THIS request, or None (off, or no grammar
+        # declared). Same contract as the sentinel: it only reads text the stream already carries.
+        self.constrain = constrain
+
+    def _watch(self, method: str, *args) -> None:
+        """Call one method of the `constrain` observer. A fault is dropped here, so it can never reach the
+        usage parsing or the relayed stream (`feed` below resets its buffer on any exception)."""
+        try:
+            getattr(self.constrain, method)(*args)
+        except Exception:
+            pass
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -1363,15 +1390,25 @@ class _SseUsageSniffer:
                 if not (isinstance(cb, dict)
                         and cb.get("type") in ("text", "thinking", "redacted_thinking")):
                     self.sentinel.note_unsafe_block()
+            if self.constrain is not None:
+                cb = obj.get("content_block")
+                if not (isinstance(cb, dict)
+                        and cb.get("type") in ("text", "thinking", "redacted_thinking")):
+                    self._watch("note_unsafe_block")
         elif typ == "content_block_delta":
-            if self.sentinel is not None:
+            if self.sentinel is not None or self.constrain is not None:
                 d = obj.get("delta")
                 if isinstance(d, dict) and d.get("type") == "text_delta" \
                         and isinstance(d.get("text"), str):
-                    self.sentinel.feed(d["text"])
+                    if self.sentinel is not None:
+                        self.sentinel.feed(d["text"])
+                    if self.constrain is not None:
+                        self._watch("feed", d["text"])
         elif typ == "message_stop":
             if self.sentinel is not None:
                 self.sentinel.mark_complete()
+            if self.constrain is not None:
+                self._watch("mark_complete")
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -1407,7 +1444,8 @@ async def _try_fallback(fallback):
 
 
 async def _forward(url, raw, headers, request, extra_response_headers=None,
-                   stream=False, want_usage=False, on_complete=None, fallback=None):
+                   stream=False, want_usage=False, on_complete=None, fallback=None,
+                   observer=None):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -1450,7 +1488,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         if extra_response_headers:
             resp_headers.update(extra_response_headers)
 
-        sniffer = _SseUsageSniffer()
+        sniffer = _SseUsageSniffer(constrain=observer)
 
         async def body_iter():
             try:
@@ -1474,6 +1512,11 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["applied_edits"] = sniffer.applied_edits
                 if sniffer.sentinel is not None:
                     usage["shadow_terminate"] = sniffer.sentinel.result(usage.get("output_tokens"))
+                if sniffer.constrain is not None:
+                    try:
+                        usage["constrain_shadow"] = sniffer.constrain.result(usage.get("output_tokens"))
+                    except Exception:
+                        pass
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
