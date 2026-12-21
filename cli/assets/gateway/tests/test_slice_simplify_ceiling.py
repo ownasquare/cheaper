@@ -122,6 +122,13 @@ def test_a_multi_line_slice_a_lambda_and_a_syntax_error_are_not_rewritten():
     assert sc.analyze_source("print 'x'\ny = x[0:n]") is None      # not Python 3: counted as unparsed, never guessed
 
 
+def test_a_bare_lambda_in_a_slice_is_not_read_and_a_wrong_rewrite_does_not_verify(monkeypatch):
+    assert sc.plan("lambda: 0:1") == ([], [], [], "lambda")       # its colon is not a slice colon
+    monkeypatch.setattr(sc, "plan", lambda text: ([(0, 1), (2, 3)], ["lower_zero"], [], ""))
+    a = sc.analyze_source("x[0:n]", verify=True)                  # deletes `0` and `n`: not the default
+    assert a["verified"] is False
+
+
 def test_a_tuple_index_still_counts_only_the_slice_that_qualifies():
     a = sc.analyze_source("x[0:n, 1:2]")
     assert a["slices"] == 2 and a["skipped"] == {"tuple_index": 1}
@@ -174,8 +181,8 @@ def test_a_slice_with_a_negative_or_unknown_step_is_never_rewritten_at_all():
 
 
 def test_a_zero_lower_bound_is_not_the_default_when_the_step_is_negative():
-    # the reason for the guard above: dropping it changes the selection
-    for n in (0, 3, 10):
+    # the reason for the guard above: dropping it changes the selection (at n = 10 both happen to be empty)
+    for n in (0, 3):
         ns = {"d": list(range(10)), "n": n}
         assert eval("d[0:n:-1]", ns) != eval("d[:n:-1]", ns)
 
