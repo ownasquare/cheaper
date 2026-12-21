@@ -1,8 +1,8 @@
 # OpenAI fingerprints: effort axis, lifecycle status, Chat Completions blockers (2026-12-20)
 
 Branch `feat/fingerprints-codex`, cut from `dev` at `06e1343`. New files:
-`cli/assets/gateway/app/fingerprints_codex.py`, `cli/assets/gateway/tests/test_fingerprints_codex.py`.
-Nothing existing was edited. **The module is not wired into `app.py`** (same stance as
+`cli/assets/gateway/app/fingerprints_openai.py`, `cli/assets/gateway/tests/test_fingerprints_openai.py`.
+Nothing existing was edited. (First written as `fingerprints_codex.py`; renamed because `origin/dev` gained a different module of that name, the router's vocabulary and rung ladder.) **The module is not wired into `app.py`** (same stance as
 `fingerprints_mistral`), so this change cannot alter any routing decision or any request body.
 
 ## Why it exists
@@ -58,7 +58,7 @@ ordering `none < minimal < low < medium < high < xhigh < max` is inferred from t
 
 ## Validation
 
-* `tests/test_fingerprints_codex.py`: 50 passed (table facts, validator rules, guards, blockers,
+* `tests/test_fingerprints_openai.py`: 50 passed (table facts, validator rules, guards, blockers,
   catalogue cross-checks; every emptiness check has a non-empty companion).
 * Mutation check on a scratch copy, five deliberate breaks, all caught by a named test: lower picks
   the lowest level; validator allowed to raise; `enabled` guard removed; gpt-5-mini relabelled

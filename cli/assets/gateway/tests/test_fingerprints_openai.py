@@ -1,7 +1,7 @@
 """OpenAI fingerprints: the table, the effort validator, the guards, the catalogue cross-checks.
 
 Deterministic, no network. Every expectation is either a fact read from developers.openai.com on
-2026-12-20 (the model page named in fingerprints_codex.py) or a property of this repo's own router
+2026-12-20 (the model page named in fingerprints_openai.py) or a property of this repo's own router
 and catalogue; the test names say which. The module is NOT wired into app.py, so nothing here
 exercises the HTTP path.
 
@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 
 import pytest  # noqa: E402
 
-import fingerprints_codex as C  # noqa: E402
+import fingerprints_openai as C  # noqa: E402
 import pricing  # noqa: E402
 
 

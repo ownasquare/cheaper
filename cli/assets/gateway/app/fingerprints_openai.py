@@ -5,6 +5,12 @@ no FastAPI. NOT wired into `app.py`: nothing in the gateway calls this module ye
 `fingerprints_mistral` (see docs/model-catalog/2026-12-20-openai-fingerprints.md, "Practical
 reach").
 
+NAME. This was first written as `fingerprints_codex.py`. `origin/dev` then gained a module of that
+name (the vendor VOCABULARY and rung ladder `router.py` builds its classifier from), so this one is
+`fingerprints_openai.py` to avoid the collision. They are different things: that module decides
+which words escalate a request; this one records what each OpenAI model ACCEPTS. It does not import
+or replace it, and it has not been compared with that module's own `choose_effort`.
+
 WHAT THIS IS, AND IS NOT
 ------------------------
 `router.decide()` already routes the openai family: `pricing.ROUTE_TARGETS["openai"]` maps the
