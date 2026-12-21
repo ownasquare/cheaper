@@ -74,6 +74,6 @@ the same machine (`20261220T195818-23016`).
 
 - Windows and Linux CI have not run the edited test.
 - The old test's failure rate under a slow disk is 2 of 6 here, a small sample.
-- The edited file has not been run on this Mac, where the old test failed. That run
-  (`heavy-run --local`) was still queued behind other heavy runs when this was committed. The
-  slow-disk emulation on the remote machine stands in for it, and is not the same experiment.
+- The edited file was run once on this Mac, where the old test failed (`heavy-run --local`,
+  19:58 PT, load 10, exit 0, `CONCURRENT MUTATORS` ok). One green run on the machine where the
+  old test failed is not a failure rate; the slow-disk comparison above is the stronger evidence.
