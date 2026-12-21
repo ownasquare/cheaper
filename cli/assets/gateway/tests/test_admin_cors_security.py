@@ -24,11 +24,12 @@ A = "https://cheaper.app"
 
 
 def test_only_the_two_real_routes_get_cors_every_other_shape_under_the_prefix_is_untouched():
-    granted = [("GET", "/api/v1/features"), ("HEAD", "/api/v1/features"), ("PUT", "/api/v1/features/lstrip_collapse")]
+    granted = [("GET", "/api/v1/features"), ("PUT", "/api/v1/features/lstrip_collapse")]
     for method, path in granted:
         inner, _, h = call(mw(), method, path, headers=[("origin", A)])
         assert inner is True and h.get("access-control-allow-origin") == A, (method, path)
-    refused = [("GET", "/api/v1/features/hoist"), ("POST", "/api/v1/features/hoist"), ("DELETE", "/api/v1/features/hoist"),
+    # HEAD: the app answers 405 on the list route (FastAPI does not add HEAD), so it gets nothing either.
+    refused = [("HEAD", "/api/v1/features"), ("GET", "/api/v1/features/hoist"), ("POST", "/api/v1/features/hoist"), ("DELETE", "/api/v1/features/hoist"),
                ("PATCH", "/api/v1/features/hoist"), ("PUT", "/api/v1/features"), ("POST", "/api/v1/features"),
                ("GET", "/api/v1/features/"), ("PUT", "/api/v1/features/"), ("GET", "/api/v1/features/x/y"),
                ("PUT", "/api/v1/features/x/y"), ("GET", "/api/v1/features/../metrics"), ("PUT", "/api/v1/features/a b"),
@@ -92,6 +93,16 @@ def test_credentials_are_never_allowed_and_private_network_only_for_a_listed_ori
             assert "access-control-allow-credentials" not in h
             if o != A:
                 assert "access-control-allow-private-network" not in h and "access-control-allow-origin" not in h
+
+
+def test_every_feature_the_gateway_lists_has_an_id_the_item_route_pattern_accepts():
+    """The item pattern is deliberately narrow. If a new layer's id fell outside it, its web toggle would silently stop
+    working (the PUT would get no CORS answer), so the catalog and the pattern are pinned together here."""
+    import features
+    ids = [f["id"] for f in features.describe()["features"]]
+    assert len(ids) >= 100, len(ids)                         # the catalog really loaded
+    bad = [i for i in ids if not ac._ITEM.match(ac.PREFIX + "/" + i)]
+    assert bad == []
 
 
 def test_null_and_wildcards_in_the_env_list_are_dropped():
