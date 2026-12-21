@@ -13,7 +13,7 @@ router's sonnet or haiku target would have saved IF it had been free of quality 
   * ``oracle``: the best switch point per session, with perfect foresight (an upper bound, never a forecast);
   * ``online H``: a rule that sees only the calls before the switch and expects ``H`` more turns;
   * ``literal``: the spec's trigger as written, a cache-blind price ratio at or above a multiple;
-  * the switches the router ALREADY makes (``decide`` is stateless and recomputes the tier per human turn).
+  * the model changes the harness itself made inside a session (this ledger is the harness history, not the gateway's).
 
 WHAT IT CANNOT MEASURE, AND SAYS SO. Whether the cheaper model would have done the same work: the ledger
 holds tokens, not content or outcomes, and no learning.db exists. Every saving here assumes the same
@@ -173,8 +173,8 @@ def write_dollars(c):
     return (c.w5 * r["cacheWrite"] + c.w1 * r["cacheWrite1h"]) / 1e6
 
 
-def existing_switches(sessions):
-    """The switches the router already makes: a call whose served model differs from the session's previous
+def model_changes(sessions):
+    """Model changes inside a session: a call whose served model differs from the session's previous
     call. Compares the cache-write dollars on warm switch calls with warm non-switch calls (gap within the TTL)."""
     n = nsw = 0
     sw_w, ot_w = [], []
@@ -226,7 +226,7 @@ def analyze(events_dir=None, since=None, out_mult=1.0, multiple=1.5):
                           "sessions": len(sessions), "sub_agent_calls_excluded": sum(1 for c in calls if c.sub),
                           "excluded": dict(excluded)},
            "out_mult": out_mult, "literal_multiple": multiple,
-           "spend_by_served_model": spend_by_model(sessions), "router_switches_today": existing_switches(sessions),
+           "spend_by_served_model": spend_by_model(sessions), "model_changes_in_session": model_changes(sessions),
            "targets": {}}
     mine = sum(bill(pricing.resolve_model(c.served), c.inn, c.cr, c.w5, c.w1, c.out)
                for s in sessions for c in s if pricing.resolve_model(c.served) is not None)
@@ -245,7 +245,7 @@ def render_summary(r):
     p = r["population"]
     lines = ["main-thread calls %s in %s sessions (sub-agent calls excluded: %s); out_mult %s"
              % (p["calls"], p["sessions"], p["sub_agent_calls_excluded"], r["out_mult"]),
-             "router switches today: %s" % json.dumps(r["router_switches_today"], sort_keys=True),
+             "model changes inside a session: %s" % json.dumps(r["model_changes_in_session"], sort_keys=True),
              "spend by served model: %s" % json.dumps(r["spend_by_served_model"]),
              "baseline check: %s" % json.dumps(r["baseline_check"])]
     for target, t in r["targets"].items():
