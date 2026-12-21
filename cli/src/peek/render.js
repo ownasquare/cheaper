@@ -420,6 +420,28 @@ function render(report) {
       }
     }
   }
+  // A VENDOR CLIENT'S OWN COST FIGURE, ON ITS OWN LINE (today: the Grok CLI's `costUsdTicks`).
+  //
+  // Printed even when the catalogue dollars above are WITHHELD, which is the case it exists
+  // for: Grok Build's `-build` ids have no published price, so every catalogue dollar is
+  // withheld while the CLI's own figure is perfectly measured. It is labelled as that
+  // harness's figure, says how many of the harness's calls it covers, and says outright that
+  // it is not a catalogue price and not part of the lines above, because it is a different
+  // source: the CLI's number for `-build` rows is 0.34x the published list and no xAI page
+  // explains why. It is NOT worded as what the user paid (plan usage draws on a weekly pool).
+  //
+  // NOTHING is printed when the payload does not carry it or it covers no call: an absent
+  // figure is not $0.00, and an older build's `--json` is judged exactly as it was.
+  for (const h of report.harnesses || []) {
+    const rc = Number(h.reportedCostCalls);
+    if (h.error || !Number.isFinite(rc) || rc <= 0) continue;
+    const usd = money(h.reportedCostUsd);
+    if (usd === null) continue;
+    const name = String(h.label || h.key || 'harness');
+    L.push('  ' + c.dim(pad('Reported · ' + name, 18)) + ' ' + usd +
+      c.dim(`  · ${rc} of ${h.calls} calls · ${tokens(h.reportedCostTokens)} tokens`) +
+      c.dim(` — ${name}’s own cost figure; not a catalogue price and not part of the lines above`));
+  }
   if (T.annualizedSaved != null) {
     L.push('  ' + c.dim('Annualized        ') +
       (dollarCell(tst, T.annualizedSaved, loss ? c.red : c.green)) +
