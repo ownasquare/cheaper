@@ -39,7 +39,7 @@ not checked; **unverified** = said plainly rather than guessed.
 | Cache model | `cache_prefix.py:155-170` | `analyze` reads `tools` as the leading "head" segments of the prefix. |
 | Ledger | `metrics.py:744,822,853` | `record_layer_event`; `layer_summary` sums `tokens_avoided` AND `tokens_spent` for every layer name; `layer_shadow_summary`: "A shadow row stores `tokens_avoided = 0`". |
 | Provider | platform.claude.com, 2026-12-21 | "Tool use with prompt caching" (what invalidates your cache) and "Mid-conversation system messages and tool changes" (section 3). |
-| Siblings | worktrees, read only | `elide` (`optimistic-dijkstra-62c7af`, `5c7fb01`), `toolsubset` (`layer-toolsubset-b06cee`, `2522c1a`, `ef277ac`), `pre_inject` (`layer-pre-inject-dd5eaf`, `b051fb4`), `tool-result-reuse` (`8ce66b1`). None is on `origin/dev` and none has a PR (positive control `layer_kit`: 25 files). |
+| Siblings | worktrees, read only | `elide` (`optimistic-dijkstra-62c7af`, `5c7fb01`), `toolsubset` (`layer-toolsubset-b06cee`, `2522c1a`, `ef277ac`), `pre_inject` (`layer-pre-inject-dd5eaf`, `b051fb4`), `tool-result-reuse` (`8ce66b1`). When I first read them none was on `origin/dev` and none had a PR (positive control `layer_kit`: 25 files). **`toolsubset` landed as `tool_subset.py` while this PR was open** and is wired as a shadow stage in `apply_more` (`more_layers.py:116-173`); I read its header and the merge, not its tests. The others had still not landed. |
 | Real definitions | this session's own tool list | Bash, Read, Edit, Write at schema level: the only real `input_schema` data I may use. No transcript was read. |
 
 Not read: the code of PR #35 (`field_prune`, title only) and of any sibling beyond the files named above.
@@ -61,7 +61,7 @@ Not read: the code of PR #35 (`field_prune`, title only) and of any sibling beyo
 
 | Part of the request | Edited by | `arg_elide` |
 |---|---|---|
-| `tools[]` whole entries | `toolsubset` (`tool_subset.py`, unmerged, shadow-only: top-k tools, sticky registry keyed by session and tools digest) | Does not drop a tool. Decides per PROPERTY of the tools that stay. If both are ever wired, `toolsubset` runs first and the two must price ONE break between them (they rewrite the same block). |
+| `tools[]` whole entries | `toolsubset` (`tool_subset.py`, on `origin/dev`, a shadow stage of `apply_more`: top-k tools, sticky registry keyed by session and tools digest) | Does not drop a tool. Decides per PROPERTY of the tools that stay. If both are ever wired, `toolsubset` runs first and the two must price ONE break between them (they rewrite the same block). |
 | `tools[].input_schema.properties` | **Nobody else.** | This layer. |
 | Assistant `tool_use` calls | `elide` (`elision.py`, unmerged: predicts a repeated (tool, input-hash) call) | Reads the same blocks, edits none. It reads `input` KEYS only and never keeps a value. |
 | `tool_result` content | `tool-result-reuse`, `incremental-tools`, `field_prune` (setnorm section 5, PR #35), `tool_compress` (constprop section 4), `schema_delta` (dead-branch section 6) | Never read, never edited. |
@@ -238,7 +238,11 @@ so no patch is attached.
 3. **Dispatcher: correct the survey line** that says `arg_elide` overlaps `elide` on `tools`. It overlaps `toolsubset`
    only, and the two must price one break between them if both are ever wired (section 4).
 4. **`toolsubset` owner:** this library's `analyze` needs only the request body, so the combined accounting can be
-   one function over the final `tools` array when the time comes. I did not copy from the unmerged branch.
+   one function over the final `tools` array when the time comes. `tool_subset.py` has landed and I did not import
+   it: its accounting rests on a session registry, mine is recomputed from one body. Both charge
+   `(w - 0.1) x cache_read` for a change. Its shadow stage keeps counters only (`more_layers.py:78-80`: "never a
+   saving row") and mine writes a row with 0 in both token columns, so nothing double counts today. The question
+   appears only if either gets a live mode.
 
 **Lock-step phases.** Issue, backlog, plan, implement, QA (the test run and the mutation check) ran. The reviewer
 phase was one advisor read of the transcript before the build, not a fresh reviewer context; `reviewer-qa`, UAT and
