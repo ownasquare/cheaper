@@ -586,3 +586,37 @@ def test_added_latency_stays_inside_the_budget_on_a_large_request():
         times.append(t.ms)
     assert lk.p95(times) < lk.LATENCY_BUDGET_MS, times
 
+
+def test_the_mutation_table_still_matches_the_source_and_these_tests():
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts", "substring_hoist_mutations.py")
+    if not os.path.exists(path):
+        pytest.skip("only meaningful inside the repository (the mutation driver copies this file alone)")
+    spec = importlib.util.spec_from_file_location("sh_mutations", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    src = open(sh.__file__, encoding="utf-8").read()
+    names = [n for n in globals() if n.startswith("test_")]
+    assert len(mod.MUTANTS) >= 15
+    for name, old, new, expected in mod.MUTANTS:
+        assert src.count(old) == 1 and new != old, name
+        for frag in expected:
+            assert any(frag in n for n in names), (name, frag)
+
+
+def test_the_ceiling_script_measures_its_synthetic_fixtures_and_labels_the_zones_apart():
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts", "substring_hoist_ceiling.py")
+    if not os.path.exists(path):
+        pytest.skip("only meaningful inside the repository")
+    spec = importlib.util.spec_from_file_location("sh_ceiling", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.absolutize("cli/a.py:1\nnot a path\ndocs/b.md", "/r/") == "/r/cli/a.py:1\nnot a path\n/r/docs/b.md"
+    r = mod.measure(mod.fx_reminder())                                    # synthetic, no git needed
+    assert r["text"]["net_tok"] > 0 and r["tool_result_added"] == 0 and r["share_all"] > 0
+    q = mod.measure(mod.fx_tests(["a/b/test_x.py", "a/b/test_y.py"]))     # nothing above the length floor
+    assert q["entries"] == 0 and q["net_all_tok"] == 0
+
