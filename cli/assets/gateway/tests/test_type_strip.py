@@ -129,10 +129,17 @@ def test_non_ascii_text_before_and_on_the_line_does_not_skew_the_columns():
 
 
 def test_a_block_under_the_size_floor_is_skipped_even_with_a_site():
-    src = "def f():\n    x: int = 0\n    return x\n"
-    assert len(src) < ts.MIN_BLOCK_CHARS
+    src = "def f():\n    x: int = 0\n    return x\n" + "# pad\n" * 90          # about 600 characters
+    assert 100 < len(src) < ts.MIN_BLOCK_CHARS
     assert ts.analyze_cached(src).reason == "small" and ts.analyze_code(src).reason == "small"
     assert ts.analyze_code(src, gates=False).sites == 1          # the ceiling script's view
+
+
+def test_the_size_floor_is_exact_at_its_boundary():
+    base = "def f():\n    x: int = 0\n"
+    at = base + "#" * (ts.MIN_BLOCK_CHARS - len(base) - 1) + "\n"
+    assert len(at) == ts.MIN_BLOCK_CHARS and ts.analyze_cached(at).sites == 1
+    assert ts.analyze_cached(at[:-1]).reason == "small"
 
 
 def test_the_floor_uses_characters_over_five_not_the_over_counting_estimate():
@@ -279,7 +286,8 @@ def test_shadow_counts_but_never_changes_the_request():
     assert out is b and b == before and ctx.applied is False
     ev = sink.events[0]
     assert ev.action == "shadow" and ev.applied is False and ev.detail["sites_new"] == 2
-    assert ev.est_tokens_avoided and ev.est_basis == ts.EST_BASIS
+    # `: int` and `: str` are 10 characters, so the first-send estimate is 10 // 5 = 2 tokens
+    assert ev.detail["chars_new"] == 10 and ev.est_tokens_avoided == 2 and ev.est_basis == ts.EST_BASIS
 
 
 def test_on_rewrites_the_listing_and_leaves_every_other_object_alone():
