@@ -72,7 +72,7 @@ LITERAL_HEADER = "x-cheaper-literal"
 MAX_BLOCKS = 400                 # beyond this the request is skipped whole (a bound, so the cost stays flat)
 MAX_BLOCK_CHARS = 60_000         # a longer block is read at its two ends only
 MAX_WORDS_PER_BLOCK = 600
-RAW_ACTIONS = ("drop", "summarize", "compress", "reorder", "merge", "evict")
+RAW_ACTIONS = ("drop", "summarize", "compress", "reorder", "merge", "evict", "truncate")
 SHARED_PARAMS = {                # name: (default, low, high); every default is a PLACEHOLDER
     "min_tokens": (40, 1, 100_000),
     "rare_df": (3, 1, 50),
@@ -521,8 +521,9 @@ class AdviceLayer:
     table `{name: (default, low, high)}` (every default a PLACEHOLDER) and whether it reads system blocks."""
 
     def __init__(self, name: str, score: Callable, params: Optional[Mapping] = None, *,
-                 allow_system: bool = False) -> None:
+                 allow_system: bool = False, pairs: bool = True) -> None:
         self.name, self.score, self.params, self.allow_system = name, score, dict(params or {}), allow_system
+        self.pairs = pairs             # False: an in-place edit of one block (a truncation) never pulls in its pair
 
     def _sanitize(self, blocks: list, adv: Advice) -> tuple:
         """Defence in depth: whatever a scorer returns, a keep-set block, a bad index or action, a position
@@ -545,7 +546,7 @@ class AdviceLayer:
             else:
                 seen.add(i)
                 clean.append((i, act, str(why)))
-        if any(a != "reorder" for _, a, _ in clean):
+        if self.pairs and any(a != "reorder" for _, a, _ in clean):
             clean = close_pairs(blocks, clean)
         return clean, refused
 
@@ -624,7 +625,7 @@ def est_saved(b: Block, action: str, keep: float = 0.25) -> int:
     summary or a compression (`keep` is a PLACEHOLDER share that survives), none for a reorder."""
     if action in ("drop", "evict"):
         return b.tokens
-    if action in ("summarize", "compress"):
+    if action in ("summarize", "compress", "truncate"):
         return int(b.tokens * max(0.0, 1.0 - keep))
     return 0
 

@@ -1,0 +1,51 @@
+# Batch 4 context family: 6 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
+
+Inventory: `2026-12-21-batch4-context.md`. Playbook: `2026-12-21-layer-build-playbook.md`. Rows: `app/rows_b4_context.py`.
+Shared code: `app/b4_context.py` (metrics and three rule helpers); engine: `app/context_advice.py`.
+
+## Count
+
+The inventory header says 35 layers; the names it lists are 34 (12 + 4 + 9 + 9). No 35th was invented. If the paste held one
+more, it was not named in the inventory and is not built.
+
+## Engine changes (context_advice.py, additive, existing layers unchanged)
+
+- `truncate` joins `RAW_ACTIONS` and `est_saved` (an in-place cut of one block, estimated like a compression).
+- `AdviceLayer(..., pairs=False)` skips the tool-pair closure for an in-place edit of one result.
+  Every earlier layer keeps `pairs=True`, so its marks are unchanged.
+
+## Metrics (b4_context.metrics, all derived from the request)
+
+turns and refs (the engine's reference detector), freq (reference turns / turns carried), recent (reference turns in the
+last 3), recency (1 / (1 + age)), cost (tokens x turns carried), dep (summed overlap of referencers), info (distinct /
+total words), tool_refs / toolrate / tooldens (references from tool_use blocks). History: the layers on system segments
+use the history provider's logged `ref_rate` when one is installed and the request's own turns otherwise; the layers on
+message blocks need only the request.
+
+## Duplicates and near-duplicates (each id is one layer)
+
+- `recency_reorder2` is a near-duplicate of `recency_reorder`; it differs only in the tie-break (reference count).
+- `freq_reorder2` orders message blocks from the request; `freq_reorder` orders system segments from logged history only.
+- `freq_compress2` derives frequency from the request; `freq_compress` reads logged history only.
+- `last_access_*` (evict, sum, compress, drop) are four thresholds on one signal; `zero_ref_drop` is `last_access_drop`
+  without the age floor of 6 and with its own of 2.
+- `freq_tokencount_drop` and `freq_tokencount_truncate` are one rule with two thresholds and two actions.
+- `toolref_compress` / `lowtoolref_drop` / `tool_density_age_drop` / `toolref_trunc` share the tool-reference signal.
+- `toolerror_cache` is MEASURE ONLY: a tool error is keep-set, so it is never marked.
+
+## Layers
+
+| id | group | what it advises | file |
+| --- | --- | --- | --- |
+| `size_sum` | Context | Marks a large block (size) that the conversation rarely comes back to (low access rate) as a summary candidate. | `app/size_sum.py` |
+| `last_access_evict` | Context | The stricter last-access threshold: a block untouched for 8+ turns is an evict candidate, or a summary candidate if it was ever referenced. | `app/last_access_evict.py` |
+| `last_access_sum` | Context | A block not referenced for 4+ turns is a summary candidate. | `app/last_access_sum.py` |
+| `last_access_compress` | Context | A block not referenced for 3+ turns is a compression candidate. | `app/last_access_compress.py` |
+| `last_access_drop` | Context | A block untouched for 6+ turns that was never referenced is a drop candidate; a block that was referenced once is left to the summary layers. | `app/last_access_drop.py` |
+| `cost_drop` | Context | Cumulative token cost (tokens x turns the block has been resent) divided by its recent value (references in the last 3 turns). | `app/cost_drop.py` |
+
+## Not done, on purpose
+
+Nothing here edits a request; a pruning layer would have to act on the advice. No routing, effort or `decide` change.
+Thresholds are placeholders. Tests were written but not run (the owner ordered tests last); the pinned tests that count
+`LAYERS` or `FEATURES` are repaired in the later test pass.
