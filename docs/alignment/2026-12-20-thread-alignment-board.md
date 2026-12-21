@@ -45,7 +45,7 @@ Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
 | Cheaper Router v2 Grok routing spec (`local_296e32f7`) | cheaper-app | Grok provider routing | `wt/grok-wire-verified` (unverified mapping) | active | last activity 23:55 UTC | Patch-only on decide path. |
 | Qwen routing spec for Cheaper Router v2 (`local_ff5ce366`) | cheaper-app | Qwen provider routing | `wt/qwen-routing` (worktree sits under `cheaper/`, not `cheaper-app/`) | active | last activity 23:55 UTC | Patch-only on decide path. Fix worktree location. |
 | Cheaper Router v2 Meta Muse spec (`local_e3bd273c`) | cheaper-app | Meta routing | `wt/meta-router` | active | last activity 23:55 UTC | Patch-only on decide path. Meta routing merged into dev per recent commits. |
-| Cheaper Router v2 Mistral Vibe routing (`local_8d773dab`) | cheaper-app | Mistral routing | `wt/mistral-targets` (worktree at `d2cab0f`, per `git worktree list`) | **stalled** (not running, state working) | last activity 23:54 UTC | **Decision needed:** resume or kill. Dev history has Mistral commits (`3d103ae`, `3266b60`, `06e1343`), so check whether this worktree is still needed. |
+| Cheaper Router v2 Mistral Vibe routing (`local_8d773dab`) | cheaper-app | Mistral routing | `wt/mistral-targets`: **local branch only, not pushed**, tip `7c48be0`, stacked on the unmerged `wt/catalog-refresh` (`e6b485a`); worktree removed | **stalled**, waiting on `wt/catalog-refresh` to land | On `origin/dev`: `fingerprints_mistral.py`, its tests and doc (`3d103ae`, `3266b60`, `06e1343`). Owner-approved Mistral route-target re-point (Nano / Flash / Large 4) committed as `6241671` and `7c48be0`: policy parity agrees on 189,540 decisions, JS 404 of 405 and Python 380 of 380 pass, 7 of 7 mutants caught. The 1 failing JS test, `store.test.js:1092`, also fails before the change (cause unverified). Touches no `decide` code. Source: `docs/model-catalog/2026-12-20-mistral-route-targets.md`. | **Decision needed (owner, or the `wt/catalog-refresh` thread):** land `wt/catalog-refresh` on `origin/dev`. Then: merge `origin/dev` into `wt/mistral-targets`, re-run the gates, push. Not pushed now because the branch contains that thread's 7 commits, which are on no remote. |
 | Cheaper tagline lifetime branding and referral (`local_24d0980b`) | cheaper-app | tagline lifetime line, referral | `wt/tagline-referral` | landed | `fe72712` on `origin/dev`: lifetime-only line names the brand. `cli/test/tagline.test.js` 30/30 pass via heavy-run (run `20261220T160320-74019`). Committed from another session's uncommitted diff at the owner's instruction. | Hard rule 2 is satisfied. The tagline-referral thread should confirm the commit is complete. |
 | Model savings waterfall visualization (`local_4855546d`) | cheaper-desktop | savings waterfall UI | none verified | active | last activity 23:55 UTC | Consumer of router output only. No billing contract changes. |
 | Cheaper desktop paid tier spec (`local_0d587ff2`) | cheaper-desktop | paid tier spec | none verified | active | last activity 23:55 UTC | **Consumer of billing contract.** Must follow `cheaper-web` as source of truth. |
@@ -72,7 +72,7 @@ Nothing here is decided yet except the hard rules above.
 | Date | Decision | Owner | Evidence |
 |---|---|---|---|
 | 2026-12-20 | Hard rules 1 to 5 adopted on the owner's instruction. | owner (user) | this file |
-| 2026-12-20 | **Router `decide` owner: Codex session `local_10d3b300`, PR #3, branch `wt/router-v2-codex`.** Evidence at PR #3 head `9fe29d8f3a86dab034368333ec5ee582e3764f87` (`cli/assets/gateway/app/router.py`): `def decide` at line 713 takes the new `vendor` parameter; line 733 `fp = _fingerprint_for(vendor)`; line 734 `req_effort = requested_effort(body)`; line 796 `_content_tier(text, cfg, fp)`; line 799 `effort = choose_effort(tier, req_effort)`; lines 878 and 881 return `Decision(... vendor=vendor, rung=..., effort=effort)`. PR #5 head `6b5d0374fd98d5989fd43b78a3d303a8255339da` changes three files (`fingerprints_codex.py`, `test_fingerprints_codex.py`, one doc) and not `router.py`, so it has no decide edit to submit. PR #3 CI is red on Linux (Playwright a11y, perf and timezone-promo specs) and on Windows (launcher). Router unit tests are not verified. Merge is blocked until CI is green. Whether those failures also occur on `dev` is unverified. | owner (user), by voice instruction | `gh pr diff 3`, `gh pr diff 5`, `gh pr checks 3` and `5` |
+| 2026-12-20 | **Router `decide` owner: Codex session `local_10d3b300`, PR #3, branch `wt/router-v2-codex`.** Evidence at PR #3 head `9fe29d8f3a86dab034368333ec5ee582e3764f87` (`cli/assets/gateway/app/router.py`): `def decide` at line 713 takes the new `vendor` parameter; line 733 `fp = _fingerprint_for(vendor)`; line 734 `req_effort = requested_effort(body)`; line 796 `_content_tier(text, cfg, fp)`; line 799 `effort = choose_effort(tier, req_effort)`; lines 878 and 881 return `Decision(... vendor=vendor, rung=..., effort=effort)`. PR #5 head `6b5d0374fd98d5989fd43b78a3d303a8255339da` changes three files (`fingerprints_codex.py`, `test_fingerprints_codex.py`, one doc) and not `router.py`, so it has no decide edit to submit. PR #3 CI is red on Linux (Playwright a11y, perf and timezone-promo specs) and on Windows (launcher). Router unit tests are not verified. Merged as `e5fb021` on 2026-12-21 under the K1–K4 waiver (see Known debt). CI was red on K1–K4, which also fail on `dev`. | owner (user), by voice instruction | `gh pr diff 3`, `gh pr diff 5`, `gh pr checks 3` and `5` |
 
 ## Process deviations
 
@@ -82,6 +82,50 @@ their change matches the stated scope.
 | Date | Work | Skipped | Reason (scope) | Applies to other work? |
 |---|---|---|---|---|
 | 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
+
+## Known debt on dev (pre-existing, not PR #3)
+
+Four separate failure groups. Each has its own cause. Each reproduces on `dev`, so none is a
+PR #3 blocker. Each needs its own fix, owned by the thread that changed its code. No single bisect
+covers all four.
+
+| # | Failure | Where | Reproduces on dev? | Evidence |
+|---|---|---|---|---|
+| K1 | JS vs Python routing-policy parity gate disagrees on decisions (Windows only) | `scripts/check-policy-parity.js --check`, job `Python launcher + portable parity gates (windows-latest)` | Yes. `CI (Windows)` failed on every `dev` run sampled (60 runs back to 2026-08-10), no pass. Top shapes `js=opus:target vs haiku:target` (246x) and `js=sonnet:target vs haiku:target` (64x) match PR #3's shape names. Counts differ (PR #3 410 of 163,584; dev 418 of 162,000). | `gh run view 50698827842 --log-failed` (dev, `318a5fe`) |
+| K2 | axe-core color-contrast violations on `#dashboard`, `#reports`, `#logs`, `#monitor` | `tests/e2e/a11y.spec.js:26` (desktop-light, a11y projects) | Yes. Same four specs fail on dev's recent Linux runs. | `gh run view 50698092623 --log-failed` (dev) |
+| K3 | Promo-window timezone: a local 2025-12-31 23:30 -07:00 call priced at 12, expected 18.00 | `tests/e2e/regression.spec.js:18` (4 projects) | Yes. Same spec fails on dev. | same dev run, assertion `priced at 12, expected the standard 18.00` |
+| K4 | Layout shift after first paint (`perf.spec.js:49`) | desktop-dark, desktop-light, tablet, mobile | Yes. Fails on dev's Linux run `50698092623`. | same dev run |
+
+Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
+`CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
+if the owner wants the origin, and it has to run per group, since the groups are independent.
+
+PR #3 (`9fe29d8f`, `wt/router-v2-codex`) adds no failure identity the Linux and Windows runs above lack.
+Its failing Playwright specs match dev's list, and its Windows shapes match dev's. Count differences
+are unverified as a cause. Merge of PR #3 is therefore blocked only by the same known debt that blocks
+`dev` itself, and the owner decides whether to waive it. The waiver needs a rationale on this board,
+like the lock-step skip.
+
+### Waiver: merge PR #3 with K1–K4 failing
+
+- **Decision:** owner (user), by voice instruction, 2026-12-21: merge PR #3 with the waiver. K1–K4 are
+  dev's debt, and blocking the decide-path owner on unrelated debt inverts the priority.
+- **Scope:** PR #3 (`9fe29d8f`, `wt/router-v2-codex`) merges into `dev`. The waiver covers K1–K4 only.
+  It does not cover any new failure. A failure outside K1–K4 still blocks.
+- **Confidence, read this before relying on it:**
+  - K1 match is by **shape name**, not test by test. The top two shapes and their counts (246x and
+    64x) match, but the third shape differs (55x on PR #3, 63x on dev), and the totals differ
+    (410 of 163,584 vs 418 of 162,000). A test-by-test identity check was not done.
+  - Sample windows are unequal: Linux, the last 25 `CI` runs on dev; Windows, the last 60
+    `CI (Windows)` runs on dev. Neither establishes the first failing commit.
+  - K2–K4 match by spec name and project on the sampled dev run.
+- **Not verified:** whether PR #3's own unit tests pass. The failing set is E2E and parity only.
+- **Gap, tracked:** PR #3 gateway unit tests on the merged SHA (`test_app.py`, `test_codex_routing.py`,
+  `test_router_meta_parity.py`, `test_rubric_corpus_parity.py`): **PASSED, 180 passed, exit 0**,
+  run locally via heavy-run (`--local`) on the merged code at `f511ada`. Commits after `f511ada`
+  changed docs only (`990cdf1`, `82a6d02`), so the tested code is the merged code. Scope: these four
+  files only, not the whole gateway suite. The waiver's scope is confirmed for these files.
+- **Reopen if:** a failure outside K1–K4 appears on PR #3, or K1 is shown to differ test by test.
 
 ## Open questions for the owner
 

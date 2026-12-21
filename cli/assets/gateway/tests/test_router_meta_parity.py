@@ -270,8 +270,11 @@ def test_the_provider_is_not_on_the_caller_facing_decision():
 def test_decide_itself_was_not_touched():
     src = inspect.getsource(decide)
     assert "decide_meta" not in src and "fingerprints_meta" not in src
+    # `vendor` is the Router v2 dispatch parameter (selects the fingerprint; defaults to
+    # anthropic, so every existing call is unchanged). The Meta work still adds NOTHING to
+    # decide(): the source check above is what pins that, and this list pins the rest.
     assert list(inspect.signature(decide).parameters) == [
-        "body", "cfg", "triage_tier", "models"]
+        "body", "cfg", "triage_tier", "models", "vendor"]
 
 
 # --- providers --------------------------------------------------------------------

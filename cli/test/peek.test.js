@@ -58,10 +58,15 @@ test('the moderate band needs corroboration, not one signal', () => {
   assert.equal(contentTier('do this\n```\ncode\n```').tier, 'haiku',
     'a code fence alone is not difficulty');
 
-  // TWO independent signals -> the mid tier is earned. A long request that ALSO carries a
-  // code fence is corroborated by two unrelated observations, which is the whole rule.
-  assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'sonnet',
-    'long AND fenced is two independent signals');
+  // A code fence is NOT a signal at all any more (router.py dropped the bare-fence rule;
+  // rubric: "classify the task, not the formatting"), so long-AND-fenced is ONE signal.
+  assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'haiku',
+    'a fence adds nothing: long AND fenced is still one signal');
+
+  // TWO independent signals -> the mid tier is earned: a long request that ALSO carries a
+  // lexical task signal is corroborated by two unrelated observations, which is the rule.
+  assert.equal(contentTier('refactor this\n' + 'x'.repeat(5000)).tier, 'sonnet',
+    'long AND a lexical signal are two independent signals');
   assert.equal(contentTier('first, migrate the endpoint and then debug it').tier, 'sonnet',
     'several mid-tier lexical signals corroborate each other');
 
