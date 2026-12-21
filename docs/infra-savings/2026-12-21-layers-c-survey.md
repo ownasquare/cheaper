@@ -49,7 +49,10 @@ Read first, they apply to you unchanged:
   `test_layer_kit.py`, `test_features.py` and one file per layer). `scripts/traffic_analysis.py` measures real
   traffic from the local store.
 - `layer_events` rows written through `record_event` carry `tokens_avoided`, `tokens_spent`, `token_class`,
-  `basis` and `detail`. **No dollar column was seen** in the calls read (`more_layers.py:94-97`).
+  `basis` and `detail`. **CORRECTED 2026-12-21: the table DOES have a dollar column.** `Metrics.record_layer_event`
+  (`metrics.py` about lines 745 to 812) stores `dollars_avoided`, valued on write from `model`, `tokens_avoided`
+  and `token_class` (`cache_read` or `in_tok`), NULL when the model is not in the catalog. The `partial_eval`
+  lane found it; the calls read in `more_layers.py:94-97` simply do not pass dollars.
 
 ## 2. Sibling work already in flight (observed 0 commits, inferred scope)
 
@@ -100,9 +103,10 @@ Layer names, one per layer, equal to the module name: `partial_eval`, `depth_lim
    input spend (batch A survey, section 3).
 2. **Net accounting.** `tokens_avoided` is net of any cache write or miss the change causes; a net loss goes in
    `tokens_spent`. An estimate names its basis; a figure the gateway did not measure is stored as unknown.
-   **Dollars:** the spec asks for tokens and dollars as distinct categories. No dollar column exists (section 1), so
-   do NOT add one to `store.py` or `metrics.py`; log tokens plus `token_class` and the model, derive dollars from
-   the catalog in the reader, name the rate you used, and write this gap into your doc for the dispatcher.
+   **Dollars:** the spec asks for tokens and dollars as distinct categories. `layer_events.dollars_avoided`
+   exists (section 1, corrected 2026-12-21) and `record_layer_event` values it on write. Pass the model and the
+   `token_class` that matches what the saving is, do NOT add a column and do NOT derive dollars in a reader, and say
+   which `token_class` you chose and why. NULL means the model is not in the catalog: unknown, never 0.
 3. **Shadow first.** `shadow` records what the layer would have done and never changes the request; it is also
    the control group. Nothing defaults to `on`. The kill switch is the existing `CHEAPER_LAYER_<NAME>`,
    `CHEAPER_LAYERS_DISABLE` and `x-cheaper-layers-off`.
