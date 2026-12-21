@@ -160,3 +160,20 @@ figure the gateway did not measure is unknown, so the saving is a price delta in
 explain, review), the caller's expected remaining turns, positive evidence for that (class, target), and a
 cache-correct cost over the horizon, penalty included, at least `multiple` times cheaper with a net saving above
 `min_net_usd`. Every stand-down has a named reason in `Recommendation.reason`.
+
+## 12. The seam, the patch and the registration
+
+- **Seam in the library.** `observe_request(body, headers=, session=, model=, sink=)` is the one call a handler makes.
+  It keys the conversation (`x-session-id` when sent, else a salted hash of the first human turn, kept in memory
+  only), remembers each finished call's usage in a bounded `Tracker` (2,048 conversations, one hour), and on the next
+  request records one advice-only event from that usage and the gap since the call finished (so a cold cache is
+  detected from the call's end, not its start). It stands down on a router flip between the two calls
+  (`skip:model_changed`), a mid tool loop, a critical or unclassified class and a missing key, and it remembers a call
+  only if its usage was provider-reported and the status was 2xx.
+- **Patch.** `2026-12-21-fragment-set-model-switch.patch` is for the decide-path owner (board rule 1): three small
+  hunks in `app.py` (the import, one `observe_request` after the learning call, one `_switch_done(u)` in `_record`)
+  and `test_model_switch_seam.py`, which only passes with the patch applied. Cover note:
+  `2026-12-21-fragment-set-model-switch-cover-note.md`.
+- **Registration.** One name in `layer_kit.LAYERS`, one `Feature` row (`wired=False`, group "Model choice", so the admin
+  control exists and says it does nothing yet), and the three pinned assertions generalised exactly as the resize
+  layer's PR #49 generalised them, so the two branches merge cleanly on those lines.

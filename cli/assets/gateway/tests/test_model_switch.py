@@ -332,3 +332,108 @@ def test_the_module_never_imports_the_router_and_nothing_in_it_writes_a_request(
     for banned in ("import router", "from router", "import app", "from app", "import store", "import metrics",
                    "learning_store"):
         assert banned not in src, banned
+
+
+ON = {"CHEAPER_LAYER_MODEL_SWITCH": "shadow"}
+NORM = {"input_tokens": 100, "cache_read": 100_000, "cache_create_5m": 1_000, "cache_create_1h": 0,
+        "output_tokens": 1_000, "status": 200, "usage_source": "body"}
+
+
+def chat(first="please explain how the retry logic works", last=None):
+    msgs = [{"role": "user", "content": first}]
+    if last:
+        msgs += [{"role": "assistant", "content": "ok"}, {"role": "user", "content": last}]
+    return {"model": OPUS, "messages": msgs}
+
+
+class Clock:
+    def __init__(self, t=1_000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def test_the_gateways_normalised_usage_reads_like_the_providers():
+    a = ms.shape_from_usage(NORM)
+    b = ms.shape_from_usage(usage(ctx=100_000, new=1_000, fresh=100, out=1_000))
+    assert a == b
+
+
+def test_observe_off_by_default_changes_nothing_and_remembers_nothing():
+    tr, sink = ms.Tracker(), lk.MemorySink()
+    done = ms.observe_request(chat(), model=OPUS, sink=sink, env={}, tracker=tr)
+    done(NORM)
+    assert sink.events == [] and tr._d == {}
+
+
+def test_the_second_request_records_advice_from_the_first_calls_usage():
+    tr, sink, clock = ms.Tracker(), lk.MemorySink(), Clock()
+    ms.observe_request(chat(), model=OPUS, sink=sink, env=ON, tracker=tr, clock=clock, rates_fn=fake)(NORM)
+    assert sink.events == []                                   # nothing to advise on before a first call
+    clock.t += 30.0
+    body = chat(last="explain it again")
+    before = copy.deepcopy(body)
+    ms.observe_request(body, model=OPUS, sink=sink, env=ON, tracker=tr, clock=clock, rates_fn=fake)(NORM)
+    (ev,) = sink.by_layer("model_switch")
+    assert body == before and ev.applied is False and ev.action == "skip:no_evidence"
+    assert ev.detail["economics"]["cold"] is False and ev.detail["economics"]["break_even_turns"] == 11
+    clock.t += 400.0
+    ms.observe_request(chat(last="explain it once more"), model=OPUS, sink=sink, env=ON, tracker=tr, clock=clock,
+                       rates_fn=fake)
+    assert sink.events[-1].detail["economics"]["cold"] is True
+
+
+def seen(model_now, first_usage=NORM, last="explain it again", body=None, env=ON):
+    tr, sink, clock = ms.Tracker(), lk.MemorySink(), Clock()
+    ms.observe_request(chat(), model=OPUS, sink=sink, env=env, tracker=tr, clock=clock)(first_usage)
+    clock.t += 5.0
+    ms.observe_request(body or chat(last=last), model=model_now, sink=sink, env=env, tracker=tr, clock=clock,
+                       rates_fn=fake)
+    return tr, sink
+
+
+def test_a_router_flip_between_the_two_calls_is_recorded_not_advised_on():
+    _, sink = seen(SONNET)
+    assert [e.action for e in sink.events] == ["skip:model_changed"]
+
+
+def test_a_usage_that_is_an_estimate_or_a_failure_is_never_remembered():
+    for bad in (dict(NORM, usage_source="estimate"), dict(NORM, status=529), {"status": 200}):
+        tr, sink = seen(OPUS, first_usage=bad)
+        assert tr._d == {} and sink.events == []
+
+
+def test_a_tool_loop_turn_and_a_critical_turn_stand_down_with_their_reasons():
+    loop = chat(last="x")
+    loop["messages"][-1] = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}
+    assert seen(OPUS, body=loop)[1].events[0].action == "skip:mid_tool_loop"
+    assert seen(OPUS, last="fix this crash in the parser")[1].events[0].action == "skip:critical_class"
+
+
+def test_the_key_is_stable_per_conversation_and_stores_no_text():
+    a, b = ms.conversation_key(chat()), ms.conversation_key(chat(last="more"))
+    assert a == b and len(a) == 16 and a != ms.conversation_key(chat(first="something else entirely"))
+    assert ms.conversation_key({"messages": []}) == "" and ms.conversation_key(None) == ""
+    assert ms.conversation_key(chat(), session="sid-1") != a
+    _, sink = seen(OPUS)
+    blob = json.dumps([e.to_dict() for e in sink.events])
+    assert "retry logic" not in blob and "explain it again" not in blob
+
+
+def test_the_tracker_is_bounded_and_forgets_after_an_hour():
+    tr = ms.Tracker(maxlen=3, ttl_s=100.0)
+    s = ms.shape_from_usage(NORM)
+    for i in range(5):
+        tr.put("k%d" % i, 10.0, OPUS, s)
+    assert [tr.get("k%d" % i, 20.0) is not None for i in range(5)] == [False, False, True, True, True]
+    assert tr.get("k4", 111.0) is None and tr.get("k4", 20.0) is None      # expired entries are dropped
+
+
+def test_other_families_and_garbage_bodies_are_ignored_and_a_fault_is_counted():
+    sink = lk.MemorySink()
+    assert ms.observe_request(chat(), model=OPUS, family="openai", sink=sink, env=ON) is ms._noop
+    assert ms.observe_request("not a body", model=OPUS, sink=sink, env=ON) is ms._noop
+    before = ms.STATS["faults"]
+    ms.observe_request(chat(), model=OPUS, sink=sink, env=ON, tracker=object())(NORM)
+    assert ms.STATS["faults"] > before and sink.events == []
