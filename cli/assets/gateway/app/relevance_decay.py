@@ -90,7 +90,7 @@ class DecayConfig:
 
 # ------------------------------------------------------------- anchors (no model, no network)
 
-_PATH = re.compile(r"[\w.~-]*(?:/[\w.~-]+)+")
+_PATH = re.compile(r"(?<![\w.~/-])[\w.~-]*(?:/[\w.~-]+)+")     # start of a token only: linear, not quadratic
 _FILE = re.compile(r"\b[\w-]+\.(?:py|js|ts|tsx|jsx|json|md|toml|ya?ml|sh|html|css|go|rs|java|rb|cpp|sql|txt|lock|cfg|ini)\b")
 _IDENT = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{4,}\b")
 _INNER_CAP = re.compile(r"[a-z0-9][A-Z]")
@@ -112,8 +112,8 @@ def anchors(text: str, cap: int = 0, scan: int = 20_000) -> dict:
                 out[base] = 1.0
     for m in _FILE.findall(t):
         out[m] = 1.0
-    for m in _IDENT.findall(t):
-        if m in out:
+    for m in sorted(set(_IDENT.findall(t))):
+        if m in out or (m.islower() and m.isalpha()):     # plain words are never anchors
             continue
         shaped = "_" in m.strip("_") or _INNER_CAP.search(m) or (
             any(c.isdigit() for c in m) and any(c.isalpha() for c in m))
@@ -371,7 +371,7 @@ def _level(b: _Blk, own: dict, tok: int, age: int, cfg: DecayConfig) -> tuple:
     if not want:
         return KEEP, tok, score, "kept"
     for lv in ((DIGEST, COMPRESS) if want == DIGEST else (COMPRESS,)):
-        rt = lk.est_tokens(len(replacement(b.kind, b.text, lv, cfg)))   # a pure function of the text alone
+        rt = lk.est_tokens(len(replacement(b.kind, b.text, lv, cfg, own)))   # own: the text's own anchors
         if _gain_ok(tok, rt, cfg):
             return lv, rt, score, "decay"
     return KEEP, tok, score, "no_gain"
@@ -407,9 +407,10 @@ def _plan(body: Any, cfg: DecayConfig, as_of_step: Optional[int], literal: bool,
     for k, b in enumerate(blocks):
         if k % 64 == 63 and (time.perf_counter() - t0) * 1000.0 > cfg.budget_ms:
             return DecayPlan(as_of_step=c, now_step=total, aborted="timeout")
-        tok, why, own = lk.est_tokens(len(b.text)), _reason(b, cfg, literal, answered, first_user), {}
+        tok, why, own, an_text = lk.est_tokens(len(b.text)), _reason(b, cfg, literal, answered, first_user), {}, {}
         if not why:
-            own = dict(full.get(k, {}))
+            an_text = _cap(full.get(k, {}), cfg.max_anchors)
+            own = dict(an_text)
             for a, w in (by_use.get(b.ident, {}) if b.kind == "tool_result" else {}).items():
                 own[a] = max(w, own.get(a, 0.0))
             own = _cap(own, cfg.max_anchors)
@@ -421,7 +422,7 @@ def _plan(body: Any, cfg: DecayConfig, as_of_step: Optional[int], literal: bool,
             if age < cfg.keep_last_rounds:
                 why = "recent"
             else:
-                level, rtok, score, why = _level(b, own, tok, age, cfg)
+                level, rtok, score, why = _level(b, an_text, tok, age, cfg)
         counts[why] = counts.get(why, 0) + 1
         if level:
             counts[LEVEL_NAME[level]] = counts.get(LEVEL_NAME[level], 0) + 1
@@ -561,7 +562,7 @@ def decide(body: Any, *, session: str, memo: Optional[DecayMemo] = None, cfg: Op
            now: Optional[float] = None, literal: bool = False) -> DecayDecision:
     """Which levels apply to THIS request, given what the cache is doing. Only a cold call moves the
     checkpoint; a warm call replays it; a session's first call decides nothing."""
-    cfg, memo = cfg or DecayConfig(), memo or MEMO
+    cfg, memo = cfg or DecayConfig(), (MEMO if memo is None else memo)   # an empty memo is falsy
     now = time.time() if now is None else float(now)
     if not lk.is_anthropic_messages(body):
         return DecayDecision("shape", cfg=cfg)
@@ -644,7 +645,7 @@ def observe(body: Any, *, session: str, headers: Any = None, env: Optional[Mappi
 def observe_usage(session: str, usage: Any, memo: Optional[DecayMemo] = None) -> None:
     """Feed a response's usage back: it teaches the cache lifetime and trips the replay self-disable."""
     try:
-        (memo or MEMO).note_usage(session, usage)
+        (MEMO if memo is None else memo).note_usage(session, usage)
     except Exception:
         pass
 
