@@ -10,6 +10,13 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **A tool-schema observer (`tool_subset`, off by default, shadow only).** With
+  `CHEAPER_LAYER_TOOL_SUBSET=shadow`, or the new switch on the Features tab, the gateway records per request
+  how large your tool definitions are, how often a session's tool set changes, and which tools it would keep,
+  with what dropping the rest would be worth after the cost of the cache break a change causes. It never
+  removes a tool and never edits a request: the tool block is the first block of the provider's cached
+  prefix, and nothing the gateway can see says a model needed a tool it was not sent. Details in
+  `docs/infra-savings/2026-12-20-tool-subset-layer.md`.
 - **A Features tab in the dashboard, with an on/off control for each token-saving feature.** The four
   caching and length layers (`hoist`, `delta`, `budget`, `prefetch`) can be set to off, shadow or on
   and the change applies to the next request; the features the gateway reads only when it starts show
