@@ -63,6 +63,7 @@ LAYERS = (
     "early_exit",
     "prefix_fork",
     "path_norm",
+    "effort_downgrade",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
