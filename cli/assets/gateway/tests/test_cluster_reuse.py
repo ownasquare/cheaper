@@ -164,8 +164,8 @@ def test_every_stored_value_has_a_fixed_shape(tmp_path):
 
 def test_two_prompts_of_one_class_and_length_leave_identical_rows_so_nothing_is_derived_from_the_words(tmp_path):
     c, st = clusterer(tmp_path)
-    c.pre_forward(body("fix the crash in alpha"), session="s", env=SHADOW)
-    c.pre_forward(body("fix the crash in omega"), session="s", env=SHADOW)
+    c.pre_forward(body("fix the crash in alpha"), session="s", env=SHADOW, now=1_800_000_000.0)
+    c.pre_forward(body("fix the crash in omega"), session="s", env=SHADOW, now=1_800_000_000.0)
     with sqlite3.connect(st.path) as db:
         rows = db.execute("SELECT day, sh, tc, lenb, ctxb, toolb, tsh, chars FROM obs").fetchall()
     assert len(rows) == 2 and rows[0] == rows[1]
@@ -404,6 +404,14 @@ def test_a_planted_structure_across_sessions_is_detected():
     assert r["concentration"]["distinct_signatures"] == 6
     assert r["concentration"]["share_in_signatures_spanning_3_or_more_sessions"] == 1.0
     assert "CEILING" in r["verdict"]
+
+
+def test_the_z_threshold_and_the_excess_floor_both_gate_the_report():
+    obs = synth_planted()
+    assert cr.analyze(obs)["reuse_reported"] is True
+    low_z = cr.analyze(obs, z_min=1e6)                                  # the planted z is about 130
+    assert low_z["reuse_reported"] is False and low_z["tokens_avoided"] == 0
+    assert cr.analyze(obs, min_excess=10 ** 6)["reuse_reported"] is False   # a floor above any excess
 
 
 def test_the_shifted_size_control_finds_real_repeats_and_ignores_coincidence():
