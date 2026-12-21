@@ -10,6 +10,16 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
+  and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
+  vendor-guarded instead of being silently answered by another vendor's model. A decision layer
+  picks between them (K3.1 Pro by default; K3 only for very long context or an explicit `max`
+  effort, and never as an upgrade over a model you named unless you allowed upgrades), and any
+  Kimi K2-series model is refused outright: Moonshot is retiring that series by the end of
+  December 2026. The gateway has no Moonshot-facing route yet, so no request reaches it today.
+  The prices and benchmark figures are not read from Moonshot's own tables, and two of the
+  brief's routing rules disagree with Moonshot's pages (a K3 context threshold and batch
+  pricing). Details in `docs/model-catalog/2026-12-20-kimi-routing.md`.
 - **Gemini / Antigravity routing layer (dormant: not yet reachable from live traffic).**
   Four Gemini 4 models (Carbon, Neon, Helium, Hydrogen) are now priced, and a decision layer
   picks the model and thinking level per task, honours each model's top thinking level

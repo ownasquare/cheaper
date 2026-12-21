@@ -17,13 +17,13 @@ haiku-class model per family (a slot may only fall back to a LOWER tier), and Ki
 no small model. Labelling K3.1 Pro `haiku` to satisfy that check would mislabel it for every
 ceiling in the product. See docs/model-catalog/2026-12-20-kimi-routing.md.
 
-`router.py` gains ONE additive entry: `decide_for_vendor` dispatches a request whose model
-`pricing.detect_family` calls `moonshot` to `decide_kimi` here, exactly as it does for Gemini.
-That seam landed on `origin/dev` while this was being written; the brief's premise that it
-did not exist (it named siblings that live only on the unmerged `wt/router-v2-codex` line,
-068831b) was true at the start and is not now. No other part of `router.py` changed, and
-`decide()` itself is untouched. Like Gemini, Meta and Mistral, nothing in `app.py` calls the
-dispatcher yet, so this is reachable from code and tests and not from a live request.
+`router.py` is NOT changed by this branch. `router.decide_for_vendor` (the Gemini dispatcher that
+landed on `origin/dev`) is the seam that would reach `decide_kimi` on `detect_family == moonshot`,
+but it is part of the router decide path, which the thread alignment board gives to a single
+owner (hard rule 1): other threads submit a patch and do not merge one. The 13-line patch and its
+tests are in docs/model-catalog/2026-12-20-kimi-decide-for-vendor.patch. Until it is applied,
+nothing dispatches here, and like Gemini, Meta and Mistral nothing in `app.py` calls the
+dispatcher either, so this module is reachable from code and tests and not from a live request.
 
 THE K2 SERIES IS A HARD BLOCK, NOT A WARNING
 --------------------------------------------
@@ -32,10 +32,10 @@ end of December 2026" (platform.kimi.ai/docs/pricing/chat-k3, read 2026-12-20; t
 gives no day). One reseller notice dated 2026-12-18 says kimi-k2.5/k2.6/k2.7-code are
 ALREADY retired; that is a third party and unverified. The block therefore does NOT depend
 on today's date: any id matching the K2 pattern raises `DeprecationError`, listed or not.
-It is raised from `fingerprint_for`, `select_model` and `decide_kimi`, and propagates out of
-`router.decide_for_vendor`; it is never raised from `router.decide()`, so a route that only
-calls `decide()` cannot turn it into a 500. The first caller of the dispatcher must catch it
-(`http_status`, `to_error_body()`); today there is none.
+It is raised from `fingerprint_for`, `select_model` and `decide_kimi`, and would propagate out
+of `router.decide_for_vendor` once the dispatcher patch is applied; it is never raised from
+`router.decide()`, so a route that only calls `decide()` cannot turn it into a 500. The first
+caller of the dispatcher must catch it (`http_status`, `to_error_body()`); today there is none.
 
 CONSENT RULES (inherited from router.py)
 ----------------------------------------
@@ -446,7 +446,11 @@ SPEC_CONFLICTS = (
 
 def estimate_context_tokens(body: dict) -> int:
     """A ~chars/4 ESTIMATE of the request's text. Pass the real count to `select_model`
-    when the caller knows it: this ignores images, tool schemas and tokenizer effects."""
+    when the caller knows it: this ignores images, tool schemas and tokenizer effects.
+
+    Uses `router.extract_text` (the WHOLE conversation) on purpose. That accessor is marked
+    "not for routing" because classifying a long history by its vocabulary ratchets the tier
+    up; the SIZE of a conversation is a property of all of it, and nothing here classifies."""
     return math.ceil(len(R.extract_text(body)) / 4)
 
 
@@ -564,7 +568,8 @@ def decide_kimi(body: dict, cfg: "R.RouterConfig",
                 ctx: Optional[KimiContext] = None) -> KimiDecision:
     """Route a request that names a Kimi model. Raises DeprecationError for any K2 id.
 
-    The seam is `router.decide_for_vendor`, which reaches this on `detect_family == moonshot`.
+    The seam is `router.decide_for_vendor` on `detect_family == moonshot`, supplied as a patch
+    (see the module docstring); until it is applied, call this directly.
     A request naming a Kimi id this module does not know (e.g. `-highspeed`) is a passthrough
     with the caller's id untouched. Reports a harness and a provider alongside the model
     because the brief makes both routing inputs; neither changes the model chosen.

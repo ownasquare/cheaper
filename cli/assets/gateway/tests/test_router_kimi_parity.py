@@ -442,68 +442,54 @@ def test_the_unresolved_brief_conflicts_are_recorded_as_data():
     assert "scores" in K.FINGERPRINTS["kimi-k3.1-pro"].unverified
 
 
-# --- 12. the dispatcher seam: router.decide_for_vendor -> decide_kimi -------------------
+# --- 12. decide_kimi, called directly ---------------------------------------------------
+# The dispatcher that reaches it (router.decide_for_vendor) is a decide-path edit owned by
+# another thread; its tests live in test_router_kimi_dispatch.py and travel with that patch.
 
-def vendor(text=MODERATE, model=None, **kw):
-    ctx = kw.pop("kimi_ctx", None)
-    return R.decide_for_vendor(chat(text, model, **kw), RouterConfig(), kimi_ctx=ctx)
+def kd(text=MODERATE, model=None, ctx=None, **kw):
+    return K.decide_kimi(chat(text, model, **kw), RouterConfig(), ctx)
 
 
-def test_the_dispatcher_hands_a_kimi_request_to_decide_kimi():
-    d = vendor(model="kimi-k3.1-pro", reasoning_effort="high")
-    assert isinstance(d, K.KimiDecision)
+def test_decide_kimi_returns_a_decision_with_the_catalogues_price_class():
+    d = kd(model="kimi-k3.1-pro", reasoning_effort="high")
+    assert isinstance(d, R.Decision) and isinstance(d, K.KimiDecision)
     assert (d.model, d.tier, d.effort, d.passthrough) == ("kimi-k3.1-pro", "sonnet", "high", False)
 
 
 def test_a_kimi_decision_reports_harness_and_provider_without_changing_the_model():
-    d = vendor(model="kimi-k3.1-pro")
+    d = kd(model="kimi-k3.1-pro")
     assert d.harness == "kimi-code" and d.provider == "moonshot"
-    d2 = vendor(model="kimi-k3.1-pro", kimi_ctx=K.KimiContext(harness_preference="benchmark"))
+    d2 = kd(model="kimi-k3.1-pro", ctx=K.KimiContext(harness_preference="benchmark"))
     assert d2.harness == "mini-swe-agent" and d2.model == d.model
 
 
 def test_k3_carries_the_opus_price_class_and_its_triggers():
-    d = vendor(model="kimi-k3", reasoning_effort="max")
+    d = kd(model="kimi-k3", reasoning_effort="max")
     assert (d.model, d.tier, d.k3_triggers) == ("kimi-k3", "opus", ("max-effort",))
 
 
 def test_an_advised_k3_is_reported_on_the_decision_and_not_applied():
-    d = vendor(model="kimi-k3.1-pro", reasoning_effort="max")
+    d = kd(model="kimi-k3.1-pro", reasoning_effort="max")
     assert d.model == "kimi-k3.1-pro" and d.k3_advised is True
 
 
 def test_the_context_comes_from_the_kimi_context_when_the_caller_knows_it():
-    d = vendor(model="kimi-k3", kimi_ctx=K.KimiContext(context_tokens=500_000,
-                                                       membership="allegretto"))
+    d = kd(model="kimi-k3", ctx=K.KimiContext(context_tokens=500_000, membership="allegretto"))
     assert d.model == "kimi-k3" and d.k3_triggers == ("context",) and d.context_tokens == 500_000
 
 
-def test_a_request_naming_no_model_is_never_dispatched_to_kimi():
-    # The dispatcher routes on the REQUESTED model's vendor, so a nameless request takes the
-    # unchanged decide() path. select_model() on its own still treats it as "no ceiling".
-    d = vendor()
-    assert type(d) is R.Decision and not isinstance(d, K.KimiDecision)
-
-
 @pytest.mark.parametrize("model", LISTED_K2 + UNLISTED_K2)
-def test_the_dispatcher_raises_for_every_k2_id(model):
+def test_decide_kimi_raises_for_every_k2_id(model):
     with pytest.raises(K.DeprecationError):
-        vendor(model=model)
+        kd(model=model)
 
 
-def test_an_unknown_kimi_sku_through_the_dispatcher_is_a_passthrough_with_the_callers_id():
-    d = vendor(model="kimi-k3.1-pro-highspeed")
-    assert isinstance(d, K.KimiDecision) and d.passthrough
+def test_an_unknown_kimi_sku_is_a_passthrough_with_the_callers_id():
+    d = kd(model="kimi-k3.1-pro-highspeed")
+    assert d.passthrough and d.tier is None
     assert d.model == "kimi-k3.1-pro-highspeed" and "unrecognised Kimi" in d.reason
 
 
-def test_the_dispatcher_leaves_other_vendors_on_the_unchanged_path():
-    d = vendor(HARD, model="claude-opus-5")
-    assert type(d) is R.Decision                          # not a KimiDecision
-    assert d == decide(chat(HARD, "claude-opus-5"), RouterConfig())
-
-
-def test_the_dispatchers_family_test_is_the_vendor_guards():
-    # The dispatcher and the guard must agree on who owns a model: both read detect_family.
-    for m in ("kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code", "moonshotai/kimi-k3"):
-        assert pricing.detect_family(m) == "moonshot"
+def test_another_vendors_model_is_a_passthrough_with_the_callers_id():
+    d = kd(model="gpt-5.6-sol")
+    assert d.passthrough and d.model == "gpt-5.6-sol"
