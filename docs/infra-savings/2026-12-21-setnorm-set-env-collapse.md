@@ -162,11 +162,17 @@ mutants over the library, the script and the JavaScript scanner. Observed: every
 `features.py`, `more_layers.py` and the pinned registration tests are untouched, so the selected set is the two new test files; CI runs the whole gateway
 suite on the PR as the broader check.
 
-**Proof status at the time of writing: not obtained.** Gateway pytest runs only through heavy-run `--local`, which sat in line (37 to 39 ahead at
-02:26 on 2026-12-21, the Mac at load 13) for both the test run and the mutation check, so I have neither a pytest result nor a mutation result. I
-worked each expected value out by hand when writing it, re-read the library fixtures against the code once, and ran the library directly on six
-smoke fixtures, on the real corpora of section 4 and for the p95 of section 2. None of that is a pytest result and none is counted as one. This
-section is rewritten when the queued runs report.
+**Proof of record (observed 2026-12-21, heavy-run `--local`, which waited about 27 minutes in a line 38 deep).**
+- `python3 -m pytest -q cli/assets/gateway/tests/test_env_collapse.py`: **145 passed in 2.05 s**, run at 02:42.
+- `python3 scripts/env_collapse_mutation_check.py`: the control, which runs BOTH test files on the unmutated copy, was **green**, and **28 of 28
+  mutants were killed** by the test each one names (no survivor; every anchor matched exactly once). I did not read a per-file count for
+  `test_env_collapse_ceiling.py` on its own; its result is the green control and the kill of the nine mutants that name its tests.
+- The Linux CI run on PR #84 failed on one test, `no script spawns a LITERAL interpreter name` (`cli/test/parity_gate_launcher.test.js`; 852 of
+  853), and the Windows run on the same test (7 of 11 pass). The message names `cli/scripts/thread-watchdog.js`, which this PR does not touch
+  (0 of its 7 files), and `origin/dev` has since taken `3e99040 fix(watchdog): start the budget script through the shared launcher, not a
+  literal python3`. That is a lead, not a baseline: dev's own CI runs were all still queued when I looked. The gateway pytest step of CI was
+  **skipped** behind that failure, so CI has not run these tests. After merging the fixed `origin/dev` I re-run CI; the result is in the PR.
+- Hand checks that are NOT pytest results: six smoke fixtures, the corpus runs of section 4 and the p95 runs of section 2.
 
 ## 9. The boundary: common-subexpression naming of one runtime value in one function
 
