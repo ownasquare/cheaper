@@ -223,10 +223,12 @@ the real `Metrics` and reads `dollars_avoided` back as NULL.
   a pull-request run builds the PR merged with the **current** `dev` (standard GitHub behaviour; the workflow file was
   not read here), which other lanes keep moving; the local control is
   pinned to one commit and is the cleaner comparison.
-- **Tests run:** **not yet reconciled.** The branch ran 1,823 tests (18 failed + 1,805 passed) and the control 1,783. This branch's two new files add 52, so
-  the files both trees ran show **12 fewer** tests on the branch than on the control, which nothing in this change should cause. A
-  collect-only job that lists the test ids on both sides is queued; its result is added below when it lands. The failure-name
-  comparison above does not depend on it, and the CI whole-suite run is a second, independent comparison.
+- **Tests run (reconciled by id).** A collect-only job listed the test ids on both sides: 1,823 on the branch and 1,783 at the
+  control. **None is only in the control**; 40 are only in the branch: 36 from `test_early_exit.py` and 4 cases of
+  `test_layer_kit.py` that run once more because `LAYERS` has one more name. My earlier expectation of 52 was wrong:
+  `test_early_exit_analysis.py` (16 tests) imports none of the modules the selection grep names, so it is **not in that
+  selected set**. It ran in the first job's explicit list and in the mutation control (52 tests with the library file), and
+  the CI whole-suite run includes it.
 - **Mutants (`scripts/early_exit_mutants.py`):** control passes (52 tests); **35 of 35 caught**; the predicted test was among
   the failures for 34 (one prediction was stale and has been corrected). On the **first** run 33 of 34 were caught: the
   survivor changed the "two lows before" count and exposed a fixture that could not tell it from the real rule; the test
