@@ -64,7 +64,7 @@ from typing import Any, Sequence
 import layer_kit as lk
 
 LAYER = "dup_line"
-LITERAL_HEADER = "x-cheaper-literal"      # proposed here; no sibling had landed one (see the doc)
+LITERAL_HEADER = "x-cheaper-literal"      # the siblings' own (array_trunc, loop_unroll): same name, same reading
 MIN_RUN = 3                                # spec 3.2: "runs longer than two"
 MIN_LEN = 10                               # spec 3.3: shorter lines are skipped (measured trimmed)
 MIN_NET_CHARS = 16                         # a collapse must remove at least this many characters net
@@ -299,9 +299,18 @@ def collapse_text(text: str, *, min_run: int = MIN_RUN, min_len: int = MIN_LEN,
 # ------------------------------------------------------------------------ the request body
 
 
-def _literal(headers: Any) -> bool:
-    v = lk.header(headers, LITERAL_HEADER)
-    return v is not None and v.strip().lower() not in ("", "0", "false", "no", "off")
+def literal_marks(headers: Any = None) -> tuple:
+    """`(all_literal, tool_names)` from `x-cheaper-literal`, read the way `array_trunc` reads it:
+    `all` (or 1, true, yes) leaves the whole request as sent; `0`, `false`, `no`, `off` and an empty
+    value mean nothing; anything else is a comma list of tool names whose results stay whole. Like the
+    kill header it is per request, so a caller must keep it the same for a whole session."""
+    raw = lk.header(headers, LITERAL_HEADER)
+    if raw is None or raw.strip().lower() in ("", "0", "false", "no", "off"):
+        return False, frozenset()
+    parts = {p.strip().lower() for p in raw.split(",") if p.strip()}
+    if parts & {"all", "1", "true", "yes"}:
+        return True, frozenset()
+    return False, frozenset(parts)
 
 
 def _tool_uses(messages: list) -> dict:
@@ -353,7 +362,8 @@ def _targets(messages: list):
                         yield (mi, bi, si), "tool_result", tid, sb["text"]
 
 
-def scan(body: dict, *, apply_scopes=APPLY_SCOPES, numbered: str = "skip") -> tuple:
+def scan(body: dict, *, apply_scopes=APPLY_SCOPES, numbered: str = "skip",
+         literal_tools=frozenset()) -> tuple:
     """(edits, stats). `edits` maps a text's path to its collapsed text, for the blocks in
     `apply_scopes` only. `stats` holds counts and nothing that came from the prompt."""
     msgs = body["messages"]
@@ -367,6 +377,8 @@ def scan(body: dict, *, apply_scopes=APPLY_SCOPES, numbered: str = "skip") -> tu
     for path, scope, tid, text in _targets(msgs):
         if scope == "tool_result":
             why = "unknown_tool" if tid not in uses else _tool_skip(*uses[tid])
+            if not why and uses[tid][0] in literal_tools:
+                why = "literal_tool"
             if why:
                 skip(why)
                 continue
@@ -426,12 +438,14 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
         mode = lk.layer_mode(LAYER, headers, env)
         if mode == "off" or provider != "anthropic" or not lk.is_anthropic_messages(body):
             return body, None
-        if _literal(headers):
+        all_literal, literal_tools = literal_marks(headers)
+        if all_literal:
             ev = lk.LayerEvent(LAYER, mode, "skip:literal", False, session=session)
             lk.emit(sink, ev)
             return body, ev
         with lk.timed() as t:
-            edits, st = scan(body, apply_scopes=apply_scopes, numbered=numbered)
+            edits, st = scan(body, apply_scopes=apply_scopes, numbered=numbered,
+                             literal_tools=literal_tools)
             new = _rebuild(body, edits) if (mode == "on" and edits) else body
         applied = new is not body
         if applied:
