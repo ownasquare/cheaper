@@ -583,3 +583,15 @@ def test_no_prompt_text_reaches_an_event_a_counter_or_a_row():
     blob = json.dumps([e.to_dict() for e in sink.events]) + json.dumps(pe.COUNTERS.snapshot()) + json.dumps(rec.rows)
     for needle in ("SECONDS", "86400", "helper_", "padding", "explain what"):
         assert needle not in blob, needle
+
+
+def test_the_layer_is_registered_with_a_switch_and_is_off_by_default():
+    import features
+    assert pe.LAYER in lk.LAYERS
+    assert lk.layer_mode(pe.LAYER, env={}) == "off"
+    assert lk.layer_mode(pe.LAYER, env={"CHEAPER_LAYER_PARTIAL_EVAL": "on"}) == "on"
+    assert lk.layer_mode(pe.LAYER, {"x-cheaper-layers-off": "partial_eval"},
+                         {"CHEAPER_LAYER_PARTIAL_EVAL": "on"}) == "off"
+    row = features.BY_ID[pe.LAYER]
+    assert (row.env, row.wired, row.live, row.states) == ("CHEAPER_LAYER_PARTIAL_EVAL", False, True, features.MODES)
+    assert row.default == "off" and row.tier is None and "no caller" in row.proof
