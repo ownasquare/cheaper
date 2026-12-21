@@ -166,6 +166,16 @@ pointed at an absent path so the real `~/.cheaper/features.json` cannot colour t
   and was not in either cone. The same `os.path.isfile` check run by hand over `features.FEATURES` finds only that row
   missing, and `error_template`'s own doc present. That hand check is not pytest and is not the proof of record.
 
+**After the second merge with `dev`** (`93109a5`; conflicts in the `LAYERS` tuple, the `Feature` rows and the pinned
+tests, resolved by keeping both, with dev's generalized pins taken as they are): the same A/B over **every test file that
+imports `layer_kit`, `features`, `more_layers` or `layers`**, 40 files in my tree and 39 in the control (`a2058e4`, the dev
+side of the merge, again proved free of `error_template`; only `test_error_template.py` is mine alone), `docs/meta-routing`
+now in both cones: control **17 failed, 2,135 passed**; mine **17 failed, 2,171 passed**; **the 17 failing ids are identical
+by name**, all in `test_max_tokens_adapt.py`, and nothing in `test_error_template.py`, `test_features.py` (the doc-path test
+passes once the cone holds `docs/meta-routing`), `test_layer_kit.py` or `test_layers_endpoint.py` fails. The mutation check
+ran at `c861f63`; the merge left `error_template.py` byte-identical (`git diff` of it against the commit before the merge
+is empty), so it was not re-run. Not run: the rest of the gateway suite (files that do not import those four modules).
+
 ## 10. The wiring seam (not in this change)
 
 `error_template.apply(cur, headers=req_headers, session=session, sink=sink, env=env)` returns `(body, event)`. It
