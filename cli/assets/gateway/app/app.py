@@ -33,6 +33,7 @@ import export_fmt
 import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
+import fingerprints_qwen
 import layer_kit
 import layers
 import meta_gateway
@@ -43,7 +44,8 @@ import store
 import analytics
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
-from router import RouterConfig, decide, decide_meta, meta_fallback_route, routable_text
+from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
+                    routable_text)
 from metrics import Metrics, normalize_effort
 
 
@@ -200,9 +202,10 @@ OPENAI_UPSTREAM = os.environ.get("OPENAI_UPSTREAM_URL", "https://api.openai.com"
 def _compatible_family() -> str:
     explicit = os.environ.get("OPENAI_COMPAT_FAMILY", "").strip().lower()
     if explicit:
-        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot"):
+        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot", "qwen"):
             raise ValueError(
-                "OPENAI_COMPAT_FAMILY must be openai, xai, mistral, deepseek, or moonshot")
+                "OPENAI_COMPAT_FAMILY must be openai, xai, mistral, deepseek, moonshot, "
+                "or qwen")
         return explicit
     if "api.x.ai" in OPENAI_UPSTREAM:
         return "xai"
@@ -245,6 +248,52 @@ def _refuse_moonshot_pins(moonshot_route: bool, pinned: set) -> None:
 
 
 _refuse_moonshot_pins(OPENAI_COMPAT_FAMILY == fingerprints_kimi.FAMILY, OPENAI_PINNED)
+
+
+# QWEN IS SELECTED ONLY BY OPENAI_COMPAT_FAMILY=qwen, NEVER INFERRED FROM THE UPSTREAM URL.
+# Qwen is served by many hosts (and by Alibaba's own endpoints in more than one region), so a
+# URL pattern would route unrelated traffic; the operator names the family. `decide_qwen`
+# chooses its own models, so a tier pin names a slot that nothing reads: refuse it loudly.
+def _refuse_qwen_pins(qwen_route: bool, pinned: set) -> None:
+    if qwen_route and pinned:
+        raise ValueError(
+            "OPENAI_MODEL_CHEAP / OPENAI_MODEL_MID / OPENAI_MODEL_TOP do not apply to the "
+            "qwen route (decide_qwen chooses its own models); unset them, and rename a model "
+            "for your host with ROUTER_QWEN_MODEL_MAP")
+
+
+def _qwen_model_map_from_env(environ) -> tuple[dict, list]:
+    """ROUTER_QWEN_MODEL_MAP: a JSON object {routing id: the id THIS upstream spells it as}.
+
+    Qwen hosts name the same weights differently (a `qwen/` prefix, a dated suffix), and
+    `decide_qwen` emits the ids in `fingerprints_qwen.MODELS`. Without this map those ids go
+    upstream as written. A malformed value is IGNORED with a warning, never fatal: a typo
+    here must not stop the gateway, and an unmapped id is the behaviour the operator had
+    without setting it. Keys that are not a known Qwen id are dropped, so the map can only
+    rename what the router can emit.
+    """
+    raw = (environ.get("ROUTER_QWEN_MODEL_MAP") or "").strip()
+    if not raw:
+        return {}, []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}, ["ROUTER_QWEN_MODEL_MAP is not valid JSON: ignored"]
+    if not isinstance(parsed, dict):
+        return {}, ["ROUTER_QWEN_MODEL_MAP must be a JSON object: ignored"]
+    out, warnings = {}, []
+    for key, val in parsed.items():
+        if key in fingerprints_qwen.MODELS and isinstance(val, str) and val.strip():
+            out[key] = _sanitize_model(val.strip())
+        else:
+            warnings.append(f"ROUTER_QWEN_MODEL_MAP entry {key!r} ignored")
+    return out, warnings
+
+
+_refuse_qwen_pins(OPENAI_COMPAT_FAMILY == fingerprints_qwen.VENDOR, OPENAI_PINNED)
+QWEN_MODEL_MAP, _QWEN_MAP_WARNINGS = _qwen_model_map_from_env(os.environ)
+for _w in _QWEN_MAP_WARNINGS:
+    logging.getLogger("cheaper.qwen").warning(_w)
 ANTHROPIC_MSG_URL = f"{UPSTREAM}/v1/messages"
 OPENAI_CHAT_URL = f"{OPENAI_UPSTREAM}/v1/chat/completions"
 
@@ -1374,6 +1423,22 @@ async def chat_completions(request: Request):
             except Exception:
                 pass
             return JSONResponse(err.to_error_body(), status_code=err.http_status)
+    elif OPENAI_COMPAT_FAMILY == fingerprints_qwen.VENDOR:
+        # Qwen: `decide_qwen` picks the model; what else it computes is NOT acted on here.
+        #   * effort is EMITTED in the decision and never written into the request;
+        #   * the provider it names is advisory: this gateway forwards to ONE upstream
+        #     (OPENAI_UPSTREAM_URL), so the price comparison cannot dial a different host;
+        #   * no Coding Plan context, live quotes or retry number reach it yet, so it prices
+        #     from the bundled spec table on the metered route at attempt 0 -- which also
+        #     means it cannot return `refused` today; the branch is for the day it can.
+        # A refused route is never forwarded. A passthrough keeps the caller's own model.
+        qroute = decide_qwen(body, CFG)
+        if qroute.refused:
+            return JSONResponse(status_code=403, content={"error": {
+                "type": "cheaper_route_refused", "message": qroute.reason[:300]}})
+        decision = qroute.decision
+        if decision.tier is not None:
+            decision.model = QWEN_MODEL_MAP.get(decision.model, decision.model)
     else:
         openai_models = await _account_model_map(
             OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
