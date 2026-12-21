@@ -15,7 +15,9 @@ Rules: `2026-12-21-setnorm-set-lane-rules.md`. Reproduce with `scripts/method_ex
 **NO-GO for a `method_extract` layer. The lane ends as this boundary doc, a ceiling script and its known-answer
 tests. No layer module, no `LAYERS` name, no `Feature` row, no wiring, no `app.py` change, no second reference table.**
 
-The reopening rule, written before the first number was computed:
+The reopening rule. Fixed before any number was computed: the spec's three-copy guardrail, break-even under the
+hoist constants, and that `on` is out for file content and without a session id. The three-part wording below is mine
+and was written afterwards:
 
 > Build `method_extract.py` only if, in a window that could be one request, a group of three or more methods of one
 > tier clears break-even under the conservative cost set (`hoist_constants`, section 2), AND those copies sit in a zone
@@ -27,7 +29,8 @@ The reopening rule, written before the first number was computed:
 2. **The larger numbers are not class-method copy-paste (observed).** The n>=2 sensitivity rows that reach 0.5% of a
    window are the same file at two paths. With those groups removed, the same rows are 0 to 36 tokens.
 3. **A class-heavy corpus has a small mean and a real tail (observed).** CPython's standard library: 0.014% of tokens
-   for a one-file request at the strict tier; CPython's own test suite: 0.076%, but its best single file saves 20.5%.
+   for a one-file request at the strict tier, three copies, conservative set; CPython's own test suite: 0.076% (0.306%
+   at tier `names`), but its best single file saves 20.5%.
    Whether live traffic has that tail is `unverified` and cannot be measured without reading transcripts.
 4. **The copies are where the model quotes them back (inferred, section 4d), the table is not mine and not landed
    (observed, section 3), and no session key has reached the gateway (0 of 94 ledger rows, observed, section 4c).**
@@ -60,8 +63,9 @@ tag t, legend L and binding tokens b:
     request net = max(0, sum of the groups with net > 0  -  L)         (the legend is paid once)
 
 Exact copies cost no binding, so a group pays only when `(n-1) * (F - p) > t + L`. Two cost sets, both estimates
-(`chars_estimate`, no tokenizer is in the tree): **optimistic** 3.5 chars per token (the over-counting
-`layer_kit.est_tokens` ratio), p 2, t 2, L 20, an upper bound; **hoist_constants** 4.5 chars per token, p 4, t 5,
+(`chars_estimate`, no tokenizer is in the tree): **optimistic** 3.5 chars per token (the ratio of the
+over-counting `layer_kit.est_tokens`, applied as `ceil(chars / 3.5)`, not that function, which is `int(chars / 3.5) + 1`),
+p 2, t 2, L 20, an upper bound; **hoist_constants** 4.5 chars per token, p 4, t 5,
 L 60, the constants `substring_hoist` uses, repeated by value because its branch is not merged. A 15-token forwarder
 (the size of the four in `router.py`) needs seven copies to pay under the conservative set; a 100-token method needs
 two.
@@ -70,13 +74,17 @@ two.
 
 **The table I would share is `substring_hoist`'s inline online dictionary (observed, read-only, not copied).** Branch
 `claude/layer-substring-hoist-850bc5`, commits `4f9f789` (step zero) and `0873d76` (library, shadow-first, unwired); no
-pull request (`gh pr list` shows #1 to #34 and none is it); nothing of it on `origin/dev` (my `ls-tree` of
+pull request (`gh pr list` shows #1 to #42 and none is it); nothing of it on `origin/dev` (my `ls-tree` of
 `cli/assets/gateway/app/` printed no `substring_hoist.py`, and printed `max_tokens_adapt.py` as its positive control).
+That is as of `origin/dev` `31ac082`, which added only board rows after `db770c1`: the diff of `cli/assets/gateway/app`,
+`docs/infra-savings` and `scripts` between the two printed nothing.
 Its mechanism: a definition at the first rewritten use (`§n=text§`), later uses `§n§`, a legend once, a rewrite of block
 i that depends only on blocks 0 to i (so the prefix stays stable), a session gate keyed on the session id. Its units are
 a paragraph (160 characters or more, blank-line bounded, keyed by a digest of the text), a line of 48 or more, and a
 path prefix. `method_extract` would add exactly two things to it: **a unit finder** (the method as one unit, found by
-AST, which matters only when a method has a blank line inside) and **a parametrised use** for the renamed tiers. Both
+AST: the paragraph unit reaches a repeated method only when it is 160 characters or more and a paragraph by itself, and
+by that test none of the later members of `Lib/`'s 67 strict three-copy groups qualifies, 33 of `Lib/test`'s 259 do, and
+this repo has no such group) and **a parametrised use** for the renamed tiers. Both
 belong in that file, behind its kill switch, not in a second module with a second table.
 
 The owner decision of board row 103 (which set owns the one "repeated text becomes a pointer" mechanism; row numbers are
@@ -86,7 +94,7 @@ ceiling in section 5 does not.
 
 | neighbour | unit | state I saw | boundary |
 |---|---|---|---|
-| `substring_hoist` | paragraph, line, path prefix | library on an unmerged branch, no PR | the table; its paragraph unit already covers an exact method of 160 characters or more with no blank line inside, when nothing adjoins it (an upper bound) |
+| `substring_hoist` | paragraph, line, path prefix | library on an unmerged branch, no PR | the table; its paragraph unit covers an exact method only at 160 characters or more and alone in its paragraph (an upper bound; the counts are above), so it already covers few repeats |
 | `string_intern` (intern 1) | a literal inside a line | PR #31, boundary doc, ceiling 0.013% to 0.084% | a literal is not a method |
 | `assert_extract` (dict-expand 2) | an assertion pattern | spec and survey only | same family, same table, same quote-back problem; tests are where the model writes `old_string` |
 | `except_extract` (setnorm 2) | an except handler | a thread is running (board row 99) | same family |
@@ -98,9 +106,9 @@ ceiling in section 5 does not.
 
 | premise | verdict | evidence |
 |---|---|---|
-| (a) "the same class-method definition is repeated across multiple classes" | **fails here, small elsewhere** | section 5: 0 tokens at three copies in this repo; 0.014% to 0.28% in `Lib/` |
+| (a) "the same class-method definition is repeated across multiple classes" | **fails here, small elsewhere** | section 5: 0 tokens at three copies in this repo; 0.014% to 0.28% in `Lib/` at the strict tier (0.09% to 0.37% at `struct`) |
 | (b) a "short application" the model can see in the same request | **holds only with the first copy as the definition** | section 2. If a client compacts the first copy away, or the provider clears an old `tool_result` that held it (`layers.py` reads `context_management`), later pointers lose their definition (inferred, from `substring_hoist` step zero 4e). Whether the model applies `§n[old>new]§` exactly is `unverified`: nothing here can call a model |
-| (c) "session-level" | **no key exists** | below |
+| (c) "session-level" | **no session id has arrived; a conversation hash exists but no layer can read it** | below |
 | (d) text the model must quote back | **the zone is the problem** | below |
 | (e) "the original methods remain in the local cache" | **no recovery path** | the gateway runs no tool loop and the model cannot ask a proxy for anything. The only honest meaning is an in-memory, bounded measurement aid, never on disk. This lane stores nothing: the script reads git and writes only a counts file |
 | (f) real duplication is "usually inheritance, not copy-paste" | **not testable from text, but the split is measured** | below |
@@ -112,9 +120,15 @@ that is "absent for clients that don't send it"; the retired `x-cheaper-session`
 0 with a non-empty `session`**; `layer_events` has **0 rows**. That reproduces the board's relayed 0 of 94. My grep of
 `x-session-id` over `cli/` at `origin/dev` printed the two readers, one comment and three test files and no sender
 (positive control: `x-router-bypass` printed hits in at least five files); third-party clients are unread, so what they
-send is `unverified`, and the ledger's 0 of 94 is the only evidence of what has arrived. **No "conversation anchor" exists in code (observed):** my grep for `anchor` over
-`cli/assets/gateway/app` matched only week anchors in `metrics.py`, `periods.py`, `export_fmt.py` and `reporting.py`,
-so the survey's "shadow may key on the conversation anchor" names something nobody built. Both shipped
+send is `unverified`, and the ledger's 0 of 94 is the only evidence of what has arrived. The column is the request's
+`session`: `app.py:992` passes `session=session` to the record call and `metrics.py:690` stores `session or ""`
+(observed), so an empty column means no header arrived (inferred from that write path).
+**The nearest thing to a "conversation anchor" is `learning_store.turn_facts` (`learning_store.py:172`, observed):** a
+16-hex-character hash of the first human message, a per-install salt and the session id when there is one, used by
+`observe_request` (`app.py:1092`, `:1617`) for turn records and not exposed to any layer. Its docstring says a client
+with no session id "still collides on identical openers". My first grep (`anchor`) matched only week anchors; the term
+comes from the board row 74 lane, whose branch I did not read, so I cannot say it means this function. A layer keyed on
+that hash is stable only while the first human message is, which a client's compaction may change (`unverified`). Both shipped
 `cache_prefix.py:397` and the unmerged `substring_hoist` stand down with reason `no_session` when the header is
 missing, so **on the traffic the ledger shows they do nothing, shadow included** (observed in the code; the traffic
 claim is as good as the 0 of 94). A stateless per-request count is a pure function of one body and needs no session;
@@ -136,8 +150,11 @@ show is where the copies that survive sit, by the groups at the strict tier and 
 first, hoist ratio): `Lib/` 67 groups, 9,158 tokens, of which 38 groups and 8,084 tokens (88%) are in classes joined
 by a base class defined in the corpus (sibling overrides) and 29 groups and 1,074 tokens in classes with no such link;
 `Lib/test` 259 groups, 13,335 tokens: 144 groups and 6,155 tokens (46%) unlinked, 85 and 5,057 linked, 30 and 2,123 in
-one class; this repo: no group at all. So the survivors are mostly sibling overrides, not copy-paste, in library code,
-and about half unlinked fixture code in a test suite.
+one class; this repo: no group at all. So most surviving tokens in library code sit in classes related by a base, and
+about half of those in a test suite sit in unlinked classes. Whether a related pair is copy-paste between siblings (a
+refactor into the base would remove it) or deliberate overriding is my reading and not measured: identical text in
+sibling subclasses is still duplicated text. "Related" also matches bare class names, so two unrelated classes of one
+name that share a base name count as related.
 
 ## 5. Measurement
 
@@ -177,20 +194,32 @@ or more is `model` and `reason` across those two route classes (tier `names`, fo
 copy-paste and no class-method layer should claim it.
 
 **5.4 The same measurement on class-heavy corpora (observed; sensitivity, not this repo).** `--tree` reads a directory
-with no history, so only file, dir and tree windows exist. `exact` tier, three copies, conservative set, and the
-loosest corner (`struct`, two copies, optimistic), as a share of window tokens:
+with no history, so only file, dir and tree windows exist (CPython 3.11.0, the python.org build; the skip list is in
+section 8). Table A is the conservative set at three copies, a share of window tokens, at three tiers; the cell is
+`exact / names / struct`:
 
-| corpus | methods | file windows (mean 4.2k tok) | dir windows (mean 62k to 114k tok) | whole tree | best single window |
-|---|---|---|---|---|---|
-| this repo | 146 | 0.000%; loosest 0.006% | 0.000%; loosest 0.010% | 0.000%; loosest 0.013% | 0.000% (strict) |
-| `Lib/` without tests, 580 files | 11,148 | 0.014% (11 of 580 have a group); loosest 0.448% | 0.258%; loosest 0.856% | 0.280%; loosest 0.914% | 1.58% a file; 1.65% a dir |
-| `Lib/test`, 769 parsed of 771 | 30,172 | 0.076% (66 of 771); loosest 1.628% | 0.213%; loosest 1.981% | 0.222%; loosest 1.989% | **20.5%** a file; loosest 58.9% |
+| corpus | windows with a group (file) | file windows (mean 4.2k to 4.7k tok) | dir windows (mean 62k to 114k tok) | whole tree |
+|---|---|---|---|---|
+| this repo, 146 methods | 0 / 1 / 1 of 106 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| `Lib/` without tests, 580 files, 11,148 methods | 11 / 71 / 113 of 580 | 0.014% / 0.033% / 0.091% | 0.258% / 0.252% / 0.323% | 0.280% / 0.296% / 0.370% |
+| `Lib/test`, 769 parsed of 771, 30,172 methods | 66 / 152 / 240 of 771 | 0.076% / 0.306% / 0.473% | 0.213% / 0.511% / 0.762% | 0.222% / 0.526% / 0.782% |
 
-**5.5 Reading.** The mean is small everywhere: at most 0.28% of the tokens of a directory-sized window under the
-conservative set, and a directory of 62k tokens is a generous guess at one request. The tail is real: one CPython test
-file would shrink by a fifth at the strict tier, and its whole directory of fixtures by less than one percent. This
-repo, which is mostly module-level functions (methods are 6% of its Python), has no tail at all. What a customer's
-sessions look like is `unverified` and is the one question this lane cannot close.
+Table B is the loosest corner (`struct`, two copies, optimistic) and the best single window, which shows the tail:
+
+| corpus | loosest corner: file / dir / tree | best window, strict tier | best window, `struct` three copies | best window, loosest corner |
+|---|---|---|---|---|
+| this repo | 0.006% / 0.010% / 0.013% | 0.00% | 0.00% | 0.18% (a file) |
+| `Lib/` | 0.448% / 0.856% / 0.914% | 1.58% a file, 1.65% a dir | 5.60% a file, 1.29% a dir | 11.4% a file |
+| `Lib/test` | 1.628% / 1.981% / 1.989% | **20.5%** a file, 0.81% a dir | **54.9%** a file, 5.23% a dir | 58.9% a file |
+
+**5.5 Reading.** The mean is small everywhere: at most 0.78% of the tokens of a directory-sized window at three copies
+under the conservative set (at the loosest tier, `struct`; 0.28% at the strict one), and a directory of 62k to 114k
+tokens is a generous guess at one request. The tail is real: one CPython test file would shrink by a fifth at the strict
+tier and by about half at `struct`, and its best directory by under one percent and about five. This repo, which is
+mostly module-level functions (methods are 6% of its Python), has no tail at all. What a customer's sessions look like
+is `unverified` and is the one question this lane cannot close. The tiers above `exact` key on the AST, so two methods
+that differ only in comments or layout group together although their text differs; that overcounts, which is the safe
+direction for a NO-GO.
 
 ## 6. Not measured, and not claimed
 
@@ -216,7 +245,8 @@ sessions look like is `unverified` and is the one question this lane cannot clos
 1. **Counters in the table owner's shadow pass.** The one thing that answers the tail question is counts, not text:
    per request, how many method units form a group of three or more at each tier, and the net under the conservative
    set. It is a small addition to the pass that already walks the blocks, so it belongs to whoever lands the table.
-   A stateless per-request count needs no session id; only `on` needs one (4c).
+   A stateless per-request count needs no session id; only `on` needs one (4c). If the counters want a key anyway,
+   `learning_store.turn_facts` already derives one (4c), and exposing it is a decision for its owner.
 2. **The open owner decision** (board row 103): which set owns the one pointer mechanism. This lane has no second
    table to retire whichever way it goes.
 3. **If magic-method, property or decorator extraction is ever specified**, the `@property` forwarders in `router.py`
@@ -244,18 +274,31 @@ I propose no new session: item 1 changes another lane's unmerged file, and I may
   file-copy basename and same-path rules, the shared-base-must-be-defined rule, the 160-character paragraph floor, the
   pure-deletion range, the overlap `and`, the no-copy filter, the two-file commit window, the stats counter, the
   `__pycache__` skip and the one-corpus check. The mutation script is scratch and not committed.
-- **Reproduce** (the first two are the numbers in section 5; `<OUT-JSON>` and `<STDLIB>` are yours to choose):
+- **Reproduce.** The three commands below are the three corpora of section 5, run from a checkout that contains
+  `db770c1`, with CPython 3.11.0 (the python.org build, `Lib/` at
+  `/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11`; other versions have other libraries and other
+  numbers). Add `--json <FILE>` to any of them for the full rows. The output prints the table and the repeated-group
+  categories; the first line of each prints the denominators.
 
 ```bash
-python3 scripts/method_extract_ceiling.py --repo . --ref db770c14518c84657b49749a4f0aac4f53e055c5 --max-commits 5000 --json <OUT-JSON>
-python3 scripts/method_extract_ceiling.py --tree <STDLIB>/test --skip-dir site-packages --json <OUT-JSON>
+python3 scripts/method_extract_ceiling.py --repo . --ref db770c14518c84657b49749a4f0aac4f53e055c5 --max-commits 5000
+python3 scripts/method_extract_ceiling.py --tree "$(python3 -c 'import sysconfig;print(sysconfig.get_paths()["stdlib"])')" --skip-dir test --skip-dir tests --skip-dir site-packages --skip-dir idlelib --skip-dir lib2to3 --skip-dir turtledemo
+python3 scripts/method_extract_ceiling.py --tree "$(python3 -c 'import sysconfig;print(sysconfig.get_paths()["stdlib"])')/test" --skip-dir site-packages
 ```
+
+- **Caveats on the method.** The tiers above `exact` key on the AST, so they ignore comments and layout and overcount
+  against a text-keyed pointer, the safe direction for a NO-GO. `classify` compares bare class names, so "related" can
+  match two unrelated classes that happen to share a name. A same-named file at two paths is detected by its file name.
+  CI (`ci.yml`) collects `cli/assets/gateway/tests` on `ubuntu-latest` only (`ci-windows.yml` runs no gateway pytest),
+  and the git-backed tests write ASCII with explicit newlines and read git as UTF-8, so a Windows run would not change
+  a count either.
 
 ## 9. Lock-step status of this lane
 
 Ran, in substance: issue-reporter, backlog-groomer and sprint-planner (the survey and section 1's rule; the overlap and
 premise reads of sections 3 and 4), dev-implementer (the script, the `--tree` mode and the tests), qa-runner (21
-tests, the mutation check, the corpus runs), reviewer (one advisor review before the script, and one after the doc),
+tests, the mutation check, the corpus runs), reviewer (one advisor review before the script and one after the first commit; its twelve findings are fixed in the
+second commit),
 auditor (documentation-audit by self-check: every number here is from a run in section 8 or labelled), sprint-reporter
 (the board row). **Not run, so N/A or skipped:** the team MANIFESTO reads and the requirement-template reads (no product
 surface; the doc is the artefact), both AI plan sub-agents, and an independent `reviewer-qa`; `uat-releaser` and the
