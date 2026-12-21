@@ -185,8 +185,12 @@ completed one. Recorded on the alignment board as a process deviation.
 
 ## 8. Not verified
 
-- The two live siblings' final shape. Both were uncommitted working trees when read; `structured_output` had one
-  commit (`95c8036`, the `LAYERS` registration). Re-checked before the PR; the result is in the PR description.
+- The live siblings' final shape. Re-read at 22:52 on 2026-12-20 (second read; first at about 22:47): `structured_output`
+  still has one commit (`95c8036`, the `LAYERS` registration) and uncommitted module, test, doc and seam patch;
+  `template_select` has uncommitted module and six test files; batch B `constrain` has an uncommitted
+  `scripts/constrain_measure.py` and `test_constrain_measure.py`. None of `structured_output`, `template_select`,
+  `short_answer` or `constrain` is on `origin/dev` (`d5115b2`; `git ls-tree -r` grep, with `output_budget` as the
+  positive control). If one of them changes shape before this doc is read, section 3 is the part to redo.
 - That `budget` has ever run: no `layer_events` table exists in this Mac's installed gateway.
 - The share of requests with no `tools`; the frequency of any short-answer class; whether a one-word answer is as good
   for the person. None is in a local store.
