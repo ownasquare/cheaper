@@ -53,7 +53,11 @@ The spec says none of this was specified before; the survey's table already mark
 **Method.** `ast.parse` every `.py`; for each `BoolOp`, `not`, ternary, `if`, `while`, `assert` and comprehension
 filter, classify any `ast.Constant` operand by position (leading or later), by identity or dominant element and by
 context (boolean or value). Characters saved = the node's source length minus the rewritten length. **Control:** fixtures with 18 known sites (`and True`, `or None`, `True or f()`, `not not x`, `True if a else False`, `1 == 1`,
-`while 1`, and `(a and True) or b` as a value context) reproduced the expected counts after each fix.
+`while 1`, `not (a and True)`, `not (e.get("k") or 0)` and `(a and True) or b` as a value context; 23 sites in four
+files) reproduced the expected counts after each fix, and **five mutations of the script each changed the fixture
+output** (identity test inverted, `if` context dropped, `and`/`or` operands made a boolean context, constant filter
+narrowed to `True`/`False`, `not` context dropped). The fifth survived until I added the `not` fixtures, which are the
+form of the two repo sites. The script is in the dispatcher's shared notes folder, not in the repo.
 Python 3.11.0. Test directories excluded from the stdlib and site-packages walks, not from the repo.
 
 | Corpus | Files | Characters | Exact, boolean context | Leading constant | Value-select idioms (not exact) | Pure-constant expressions |
