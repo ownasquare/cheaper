@@ -30,17 +30,23 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
 import export_fmt
+import fingerprints_deepseek
 import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
+import fingerprints_qwen
+import layer_kit
 import layers
 import meta_gateway
+import more_layers
 import pricing
 import reporting
 import store
+import analytics
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
-from router import RouterConfig, decide, decide_meta, meta_fallback_route, routable_text
+from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
+                    routable_text)
 from metrics import Metrics, normalize_effort
 
 
@@ -197,9 +203,10 @@ OPENAI_UPSTREAM = os.environ.get("OPENAI_UPSTREAM_URL", "https://api.openai.com"
 def _compatible_family() -> str:
     explicit = os.environ.get("OPENAI_COMPAT_FAMILY", "").strip().lower()
     if explicit:
-        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot"):
+        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot", "qwen"):
             raise ValueError(
-                "OPENAI_COMPAT_FAMILY must be openai, xai, mistral, deepseek, or moonshot")
+                "OPENAI_COMPAT_FAMILY must be openai, xai, mistral, deepseek, moonshot, "
+                "or qwen")
         return explicit
     if "api.x.ai" in OPENAI_UPSTREAM:
         return "xai"
@@ -242,6 +249,63 @@ def _refuse_moonshot_pins(moonshot_route: bool, pinned: set) -> None:
 
 
 _refuse_moonshot_pins(OPENAI_COMPAT_FAMILY == fingerprints_kimi.FAMILY, OPENAI_PINNED)
+
+def _serve_cap(models: dict[str, str]) -> dict[str, str]:
+    """The map this route actually serves. On a DeepSeek route every UNPINNED tier that would
+    resolve to V4 Pro resolves to Flash instead: Pro is weaker than Flash at agentic coding
+    (see fingerprints_deepseek), so escalating a hard request to it is a downgrade that costs
+    more. An operator's explicit OPENAI_MODEL_* pin is honoured, Pro or not."""
+    if OPENAI_COMPAT_FAMILY != "deepseek":
+        return models
+    return fingerprints_deepseek.cap_model_map(models, OPENAI_PINNED)
+
+
+
+
+# QWEN IS SELECTED ONLY BY OPENAI_COMPAT_FAMILY=qwen, NEVER INFERRED FROM THE UPSTREAM URL.
+# Qwen is served by many hosts (and by Alibaba's own endpoints in more than one region), so a
+# URL pattern would route unrelated traffic; the operator names the family. `decide_qwen`
+# chooses its own models, so a tier pin names a slot that nothing reads: refuse it loudly.
+def _refuse_qwen_pins(qwen_route: bool, pinned: set) -> None:
+    if qwen_route and pinned:
+        raise ValueError(
+            "OPENAI_MODEL_CHEAP / OPENAI_MODEL_MID / OPENAI_MODEL_TOP do not apply to the "
+            "qwen route (decide_qwen chooses its own models); unset them, and rename a model "
+            "for your host with ROUTER_QWEN_MODEL_MAP")
+
+
+def _qwen_model_map_from_env(environ) -> tuple[dict, list]:
+    """ROUTER_QWEN_MODEL_MAP: a JSON object {routing id: the id THIS upstream spells it as}.
+
+    Qwen hosts name the same weights differently (a `qwen/` prefix, a dated suffix), and
+    `decide_qwen` emits the ids in `fingerprints_qwen.MODELS`. Without this map those ids go
+    upstream as written. A malformed value is IGNORED with a warning, never fatal: a typo
+    here must not stop the gateway, and an unmapped id is the behaviour the operator had
+    without setting it. Keys that are not a known Qwen id are dropped, so the map can only
+    rename what the router can emit.
+    """
+    raw = (environ.get("ROUTER_QWEN_MODEL_MAP") or "").strip()
+    if not raw:
+        return {}, []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}, ["ROUTER_QWEN_MODEL_MAP is not valid JSON: ignored"]
+    if not isinstance(parsed, dict):
+        return {}, ["ROUTER_QWEN_MODEL_MAP must be a JSON object: ignored"]
+    out, warnings = {}, []
+    for key, val in parsed.items():
+        if key in fingerprints_qwen.MODELS and isinstance(val, str) and val.strip():
+            out[key] = _sanitize_model(val.strip())
+        else:
+            warnings.append(f"ROUTER_QWEN_MODEL_MAP entry {key!r} ignored")
+    return out, warnings
+
+
+_refuse_qwen_pins(OPENAI_COMPAT_FAMILY == fingerprints_qwen.VENDOR, OPENAI_PINNED)
+QWEN_MODEL_MAP, _QWEN_MAP_WARNINGS = _qwen_model_map_from_env(os.environ)
+for _w in _QWEN_MAP_WARNINGS:
+    logging.getLogger("cheaper.qwen").warning(_w)
 ANTHROPIC_MSG_URL = f"{UPSTREAM}/v1/messages"
 OPENAI_CHAT_URL = f"{OPENAI_UPSTREAM}/v1/chat/completions"
 
@@ -528,8 +592,8 @@ async def healthz():
     # and it discloses no usage data. `auth_required` lets a client tell "this build
     # wants a token" apart from "this build predates tokens" without guessing.
     anthropic_models = _current_model_defaults("anthropic", CFG.models, ANTHROPIC_PINNED)
-    compatible_models = _current_model_defaults(
-        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED)
+    compatible_models = _serve_cap(_current_model_defaults(
+        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED))
     catalog = pricing.catalog_status()
     catalog["refresh_error"] = getattr(app.state, "catalog_refresh_error", None)
     return {"ok": True, "mode": MODE, "upstream": UPSTREAM, "models": anthropic_models,
@@ -547,7 +611,11 @@ async def healthz():
             # the gateway is open while it is in fact shut, and send a user hunting the
             # wrong problem.
             "auth_required": auth.enforcing(),
-            "token_private": auth.token_is_private()}
+            "token_private": auth.token_is_private(),
+            # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
+            # when this is true, so an older gateway is never probed (a 404 in every user's
+            # console) and a newer page degrades to "hidden", not to an error.
+            "analytics": True}
 
 
 @app.get("/metrics", dependencies=[Depends(require_token)])
@@ -588,6 +656,60 @@ async def logs(request: Request):
     session = qp.get("session")  # None when the param is absent -> whole ledger
     return JSONResponse(await asyncio.to_thread(
         METRICS.logs, limit=limit, offset=offset, session=session))
+
+
+@app.get("/analytics/v1", dependencies=[Depends(require_token)])
+async def analytics_v1():
+    """Savings-versus-cost views for the dashboard. READ-ONLY (a SELECT walk of the ledger).
+
+    The body is exactly `{waterfall, effortBreakdown}`; `tierReadiness` is ABSENT because no
+    readiness score exists (absent = "not reported", `[]` = "reported, nothing yet"). What
+    the body cannot carry (rows refused and why, whether the read hit its cap) rides in the
+    `X-Cheaper-Analytics-Coverage` header. See analytics.py.
+
+    Declared BEFORE the `/{path:path}` catch-all, which would otherwise proxy it upstream.
+    """
+    def work():
+        rows, truncated = analytics.collect(METRICS)
+        return analytics.build(rows, truncated=truncated)
+
+    payload, stats = await asyncio.to_thread(work)
+    return JSONResponse(payload, headers={
+        "X-Cheaper-Analytics-Coverage": analytics.coverage_header(stats)})
+
+
+@app.get("/api/v1/layers", dependencies=[Depends(require_token)])
+async def api_layers(request: Request):
+    """What the infrastructure layers did, so `shadow` mode can be read. READ-ONLY, token-gated.
+
+    `modes` is each "more" layer's mode as this process reads it now; `counters` are in-process
+    tallies since start (they reset on restart, and say so); `events` is `Metrics.layer_summary`,
+    which holds rows for trim, delta and hoist only. The delta and hoist rows are NET ESTIMATES
+    (basis `net_cache_estimate`), trim's are the provider's own gross figure, so `events` totals
+    must not be added across layers (`estimated_layers` names the estimated ones). budget and
+    prefetch claim no saving and write no row: read them in `counters`.
+
+    `?session=` scopes the events; `?since=` is epoch seconds. Declared BEFORE the `/{path:path}`
+    catch-all, which would otherwise proxy it upstream.
+    """
+    qp = request.query_params
+    since = None
+    if qp.get("since") not in (None, ""):
+        try:
+            since = float(qp["since"])
+        except ValueError:
+            return JSONResponse({"error": "since must be epoch seconds"}, status_code=400)
+    session = qp.get("session")
+    events = await asyncio.to_thread(
+        lambda: METRICS.layer_summary(session=session, since_ts=since))
+    return JSONResponse({
+        "modes": {n: layer_kit.layer_mode(n) for n in layer_kit.LAYERS},
+        "trim_enabled": bool(getattr(LAYER_TRIM_CFG, "enabled", False)),
+        "counters": {"trim": layers.COUNTERS.snapshot(), "more": more_layers.COUNTERS.snapshot()},
+        "counters_scope": "this process since start",
+        "events": events,
+        "estimated_layers": list(more_layers.ESTIMATED_LAYERS),
+    })
 
 
 _REPORT_PATH = Path(__file__).resolve().parent / "report.html"
@@ -846,6 +968,15 @@ async def messages(request: Request):
     up_body, headers, _layers_done = layers.apply_request(
         body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
         model=decision.model, record_event=METRICS.record_layer_event)
+    # The same shape, chained: the "more" layers that transform the request (hoist, delta,
+    # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
+    # ORIGINAL `request.headers` because `headers` above had every `x-cheaper-*` stripped by
+    # `_fwd_headers`, and the per-request kill and opt-in headers live there. It reads and
+    # replaces `up_body` only: `body` is still never rebound, so the Meta quota fallback below
+    # keeps the caller's own body and never sees a hint or a `cache_control`.
+    up_body, headers, _more_done = more_layers.apply_more(
+        up_body, headers, req_headers=request.headers, family="anthropic", session=session,
+        model=decision.model, record_event=METRICS.record_layer_event)
     new_raw = json.dumps(up_body).encode()
 
     extra = {
@@ -859,6 +990,7 @@ async def messages(request: Request):
         # First, and it cannot raise: a failing routing write below must not skip the layer
         # row, and a failing layer write must never reach the routing write.
         _layers_done(u)
+        _more_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
@@ -1017,7 +1149,8 @@ class _SseUsageSniffer:
     figure rather than contributing a half-parsed number.
     """
 
-    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits")
+    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
+                 "sentinel")
 
     def __init__(self):
         self._buf = b""
@@ -1028,6 +1161,9 @@ class _SseUsageSniffer:
         # The provider's `context_management.applied_edits`, which rides on the final
         # `message_delta` (not inside `usage`). Observation only, same as the usage reads.
         self.applied_edits: list = []
+        # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
+        # text the stream already carries; it has no way to cancel or alter the stream.
+        self.sentinel = layers.new_sentinel()
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -1077,6 +1213,23 @@ class _SseUsageSniffer:
             edits = layers.extract_applied_edits(obj)
             if edits:
                 self.applied_edits = edits
+        elif typ == "content_block_start":
+            # Only plain text and thinking are analysable. Any other block (tool_use above
+            # all) means the response is not safe to reason about cutting.
+            if self.sentinel is not None:
+                cb = obj.get("content_block")
+                if not (isinstance(cb, dict)
+                        and cb.get("type") in ("text", "thinking", "redacted_thinking")):
+                    self.sentinel.note_unsafe_block()
+        elif typ == "content_block_delta":
+            if self.sentinel is not None:
+                d = obj.get("delta")
+                if isinstance(d, dict) and d.get("type") == "text_delta" \
+                        and isinstance(d.get("text"), str):
+                    self.sentinel.feed(d["text"])
+        elif typ == "message_stop":
+            if self.sentinel is not None:
+                self.sentinel.mark_complete()
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -1177,6 +1330,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["message_id"] = sniffer.message_id
                 if sniffer.applied_edits:
                     usage["applied_edits"] = sniffer.applied_edits
+                if sniffer.sentinel is not None:
+                    usage["shadow_terminate"] = sniffer.sentinel.result(usage.get("output_tokens"))
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
@@ -1259,21 +1414,56 @@ async def chat_completions(request: Request):
         # Kimi: no tiered map, so neither `_account_model_map` (its discovery intersection
         # assumes one) nor `decide` (it indexes `model_map[tier]`). `decide_kimi` raises
         # DeprecationError for any K2-series id: answer it with its own clean 410 and do
-        # not forward, record or fall back (the series is closed to new accounts and
-        # retiring). The caller's own key goes upstream untouched, as on every route here.
+        # not forward or fall back (the series is closed to new accounts and retiring).
+        # The caller's own key goes upstream untouched, as on every route here.
         try:
             decision = fingerprints_kimi.decide_kimi(body, CFG)
         except fingerprints_kimi.DeprecationError as err:
+            # COUNTED, NEVER PRICED (owner, 2026-12-20: "Count 410s"). Status 410 is outside
+            # 2xx, so metrics.row_is_priceable() excludes the row from every dollar figure
+            # ("non_2xx"); the tokens are NULL because no upstream was called, and no model
+            # was served, so the model column carries the id the caller asked for. A
+            # metrics failure must never turn the refusal into a 500.
+            try:
+                METRICS.record(
+                    tier="passthrough", model=str(original_model),
+                    original_model=str(original_model), requested_tier="",
+                    reason=str(err), source=source, in_tokens=None, out_tokens=None,
+                    status=err.http_status, requested_effort=_extract_effort(body),
+                    session=session)
+                _notify_metrics()
+            except Exception:
+                pass
             return JSONResponse(err.to_error_body(), status_code=err.http_status)
+    elif OPENAI_COMPAT_FAMILY == fingerprints_qwen.VENDOR:
+        # Qwen: `decide_qwen` picks the model; what else it computes is NOT acted on here.
+        #   * effort is EMITTED in the decision and never written into the request;
+        #   * the provider it names is advisory: this gateway forwards to ONE upstream
+        #     (OPENAI_UPSTREAM_URL), so the price comparison cannot dial a different host;
+        #   * no Coding Plan context, live quotes or retry number reach it yet, so it prices
+        #     from the bundled spec table on the metered route at attempt 0 -- which also
+        #     means it cannot return `refused` today; the branch is for the day it can.
+        # A refused route is never forwarded. A passthrough keeps the caller's own model.
+        qroute = decide_qwen(body, CFG)
+        if qroute.refused:
+            return JSONResponse(status_code=403, content={"error": {
+                "type": "cheaper_route_refused", "message": qroute.reason[:300]}})
+        decision = qroute.decision
+        if decision.tier is not None:
+            decision.model = QWEN_MODEL_MAP.get(decision.model, decision.model)
     else:
         openai_models = await _account_model_map(
             OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
             f"{OPENAI_UPSTREAM}/v1/models",
         )
-        # The OpenAI fingerprint classifies only when this route really serves OpenAI; xai /
-        # mistral / deepseek keep the Claude vocabulary they were always routed on.
+        openai_models = _serve_cap(openai_models)
+        # The OpenAI / DeepSeek fingerprints classify only when this route really serves that
+        # vendor; xai / mistral keep the Claude vocabulary they were always routed on. (DeepSeek's
+        # patterns are copies of Claude's, so its tier choice is unchanged; the rung and effort
+        # labels are what it adds.)
         decision = decide(body, CFG, models=openai_models,
-                          vendor="openai" if OPENAI_COMPAT_FAMILY == "openai" else None)
+                          vendor=(OPENAI_COMPAT_FAMILY
+                                  if OPENAI_COMPAT_FAMILY in ("openai", "deepseek") else None))
     body["model"] = decision.model
     # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
     # gateway's own advice were folded in first, the ledger would report Cheaper's choice as

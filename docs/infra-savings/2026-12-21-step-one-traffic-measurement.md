@@ -39,20 +39,22 @@ Labels: **observed** = measured by the analyzer or read in this repo, with the s
   from the product's reports. Whether they skew the shares is **unmeasured**. The product's own fold
   over full rows also reports **442** merges with a conflicting field, which it nulls (Python and JS
   equal; section 6). This analyzer keeps only the fields it reads, so a conflict in a field it drops
-  cannot show: its own `fold.field_conflicts` prints 88, a lower bound. An earlier draft of this
-  report quoted 88 as the total, which was wrong. At most 88 of the 137,749 calls (0.06%) can be
+  cannot show: its output names that count `fold.field_conflicts_in_fields_read` (88 on the real
+  store), a lower bound. Until the analyzer was changed it printed plain `field_conflicts`, and an
+  earlier draft of this report quoted that 88 as the total, which was wrong. At most 88 of the 137,749 calls (0.06%) can be
   affected by a conflict in a field the analyzer reads, so no figure here moves by more than that,
   and no call in the population is unpriced, so none has a nulled `served`.
 - **Dollars use the catalog** (`pricing.rates_for`: long-context tier, speed and service tier), split
   exactly into fresh input, cache read, cache write and output. They are list-price equivalents, not
   what was billed. Absolute totals are not reported; only shares.
 - **Tool:** `scripts/traffic_analysis.py`, read-only, prints aggregates and never an id or path.
-  Tests: `cli/assets/gateway/tests/test_traffic_analysis.py`, 20 pass. The expected values are
-  computed by hand from a fixture. **14 of 14 mutations were caught** by the test predicted for each
+  Tests: `cli/assets/gateway/tests/test_traffic_analysis.py`, 21 pass. The expected values are
+  computed by hand from a fixture. **15 of 15 mutations were caught** by the test predicted for each
   (boundary `>=` to `>`, fold skipped, unknown-TTL writes dropped, duplicate floor, cache TTL, reads
   priced as fresh, harness exclusion, empty ratio, gap unit, the weak-key crash guard, 1h writes
   left out of prompt size, calls under the floor left out of the ceiling, the control counting
-  same-session pairs, the gate reading the flagged rate instead of the ceiling).
+  same-session pairs, the gate reading the flagged rate instead of the ceiling, the fold's conflict count printed under its old
+  unqualified name or beside the new one).
 - **Checks on this change (observed).** Collecting the whole gateway test directory finds 1,463 tests
   with no error. The four suites that share pricing and store state (`test_catalog_runtime`,
   `test_store_parity`, `test_reporting`, `test_metrics`) pass with this file, 279 passed, whether it
@@ -260,17 +262,24 @@ All ceilings are inferred upper bounds, not forecasts.
     analyzer's 180,903 folded rows and 2,248 quarantined agree with that.
   - **Not rerun by me:** the wrong-default mutant (the session reports 5 red), the 369-test blast
     radius, the JS store tests (the session reports 64 of 65 before and after, the known
-    `CONCURRENT MUTATORS` failure) and the live gateway over HTTP. Nobody has looked for other Python
-    reads that differ from the JS; a search of the gateway and CLI source shows nothing else indexes
-    `source_mask`.
+    `CONCURRENT MUTATORS` failure) and the live gateway over HTTP. When I wrote this nobody had
+    looked for other Python reads that differ from the JS (the fix session's later sweep is in the
+    update below); a search of the gateway and CLI source shows nothing else indexes `source_mask`.
   - **Who hit it (inferred).** The fix session's doc counts 43,148 weak-key ids, the same number as
     the folded Codex rows this report excludes. Equal counts from two different instruments suggest
     the crash came from the Codex rows and the Claude Code calls measured here never reached it. I
     did not check row by row.
-- **The analyzer's workaround is now unnecessary.** It sets `source_mask` to `store.mask_of(row)`,
-  the value `fold` computes anyway, and is still on `origin/dev`. I have not removed it. My mutation
-  check that deletes it will now report a miss, because the fixed `fold` no longer crashes without it
-  (inferred, not run).
+- **The analyzer's workaround was removed in `73674e2`, and I checked that change.** It deleted the
+  `source_mask` pre-set. On the real store the analyzer's result is unchanged: all 182 values of the
+  `--since 2026-08-01` output match my earlier run, apart from the one counter renamed below
+  (observed). With `store.py` taken from the parent of `dec151a`, asserted to lack the fix,
+  `test_a_weak_key_restatement_does_not_crash_the_fold` is the one failing test in
+  `test_traffic_analysis.py` (1 failed, 20 passed; observed), so it now guards the product fold and
+  not the analyzer. The analyzer also reports the fold's conflict count as
+  `fold.field_conflicts_in_fields_read`, a lower bound, and a test pins that with one pair that
+  conflicts in a field the analyzer keeps and one that conflicts only in a field it drops (the
+  product's fold counts both). The mutation check that deleted the pre-set no longer applies and was
+  replaced by two for that counter; all 15 are caught (observed).
 - **Update from the fix session, after the check above.** The analyzer's workaround is removed
   (`scripts/traffic_analysis.py`). Over one in-memory read of the real store (645,014 rows) the
   analysis is identical with and without it. `test_a_weak_key_restatement_does_not_crash_the_fold`
@@ -295,7 +304,7 @@ All ceilings are inferred upper bounds, not forecasts.
 - The share of 1-hour writes, and the effect of the real model mix on the split.
 - Any effect of a layer. Nothing was built.
 
-## 8. Decisions (one decided, one done, one open)
+## 8. Decisions (one decided, one done, one moot)
 
 1. **Fold this spec into the six-layer thread? Decided 2026-12-21 by the owner, in chat: yes.**
    Layer one becomes that plan's layer 6 (default off, behind the seam). Layers two and three are
@@ -305,7 +314,8 @@ All ceilings are inferred upper bounds, not forecasts.
    6.9% across sessions, and the chance control puts the real cross-session repeat rate near 0.08% of
    calls, so the port needs a reason other than hit rate.
 2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
-   answer spec question three and size a persistent index.
+   answer spec question three and size a persistent index. **Moot as of the fold:** its only consumer
+   was layer three, which was dropped as specified. Revisit it only if the owner revives that layer.
 3. **Who fixes the `store.fold` parity defect** (section 6). Done: `dec151a` on `origin/dev`,
    started by the owner as session `fix-store-fold-keyerror` (`local_32ee8b2f`) and checked
    independently in section 6.

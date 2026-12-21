@@ -26,7 +26,8 @@
  *
  * Usage: node cli/scripts/thread-watchdog.js <command> [options]
  *   classify --repo <cheaper-app|cheaper-desktop|cheaper-web|all> [--sessions <file>]
- *            [--tails <dir>] [--now <iso>]       decide; sessions are TSV or JSON on stdin or in a file
+ *            [--tails <dir>] [--now <iso>] [--log]  decide; sessions are TSV or JSON on stdin or in a file;
+ *                                                 --log appends one line per resume/hold to the log
  *   record   --session <id> [--now <iso>]        note that a resume was sent (cap and spacing)
  *   prompt   --repo <repo>                       print the scheduled-task prompt
  *   install  --repo <repo|all> [--home <dir>]    write the task SKILL.md files
@@ -138,11 +139,11 @@ function recentResumes(state, id, nowMs, windowMs) {
 /**
  * @param {object} input { sessions, registry, state, tails: {id: text}, repo, now }
  * @returns {Array<{sessionId,title,repo,action,code,reason}>} action is one of
- *   resume | inspect | hold | leave | skip. `inspect` means: fetch this thread's last turn and
+ *   resume | inspect | hold | leave | skip | archive. `inspect` means: fetch this thread's last turn and
  *   run again with its tail.
  */
 function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', now = new Date() }) {
-  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 },
+  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60, archiveWatcherAfterMinutes: 10 },
     (registry && registry.defaults) || {});
   const reg = (registry && registry.sessions) || {};
   const nowMs = now.getTime();
@@ -155,7 +156,23 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     const decide = (action, code, reason) => out.push({ ...base, action, code, reason });
     const entry = reg[s.sessionId] || {};
 
-    if (isWatcher(s.title)) { decide('skip', 'WATCHER', 'a watchdog run, never watched'); continue; }
+    if (isWatcher(s.title)) {
+      // The watchers' own runs pile up as sessions (3 every 30 minutes). A FINISHED one is
+      // archived by the next run so they never accumulate; one that is running, or only just
+      // finished, is left alone. Only a session titled as a watchdog run can ever reach this.
+      const wl = Date.parse(s.lastActivityAt);
+      const wIdle = Number.isFinite(wl) ? Math.floor((nowMs - wl) / MIN_MS) : null;
+      // Archiving is stricter than skipping: the title must be EXACTLY a scheduled run's title, so a
+      // human thread that merely mentions a watchdog in its name can never be archived by this.
+      const runTitle = /^Cheaper (app|desktop|web) thread watchdog$/i.test(String(s.title || '').trim());
+      if (runTitle && !s.isRunning && s.state !== 'working' && s.state !== 'needs_input'
+          && wIdle !== null && wIdle >= d.archiveWatcherAfterMinutes) {
+        decide('archive', 'WATCHER_DONE', `a finished watchdog run, idle ${wIdle} min`);
+      } else {
+        decide('skip', 'WATCHER', 'a watchdog run, never watched');
+      }
+      continue;
+    }
     if (s.isArchived) { decide('skip', 'ARCHIVED', 'archived'); continue; }
     if (s.live === false) { decide('skip', 'NOT_LIVE', 'no running process; a dead session cannot be messaged (relaunch is manual)'); continue; }
     if (entry.policy === 'never') { decide('skip', 'POLICY_NEVER', entry.reason || 'registry says never resume'); continue; }
@@ -203,6 +220,40 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
 }
 
 // ----------------------------------------------------------------------------------------
+// The log
+// ----------------------------------------------------------------------------------------
+
+/** "2026-12-20 19:05 PT": minute precision, Pacific, the same shape in every run. */
+function ptStamp(now) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} PT`;
+}
+
+/**
+ * One line per session the owner may care about: a resume (or, in report mode, a would-resume) and a
+ * hold. Leave, skip and inspect rows are never logged: they are the noise (every run skips every other
+ * watcher's session). The model does not format these; this does, so every run logs the same way.
+ */
+function formatLogLines(rows, mode, now = new Date()) {
+  const stamp = ptStamp(now);
+  return rows
+    .filter((r) => r.action === 'resume' || r.action === 'hold')
+    .map((r) => {
+      const verb = r.action === 'resume' ? (mode === 'resume' ? 'resume' : 'would-resume') : 'hold';
+      return `${stamp} | ${r.repo} | ${r.sessionId} | ${String(r.title).replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()} | ${verb} | ${r.code} | ${r.reason}`;
+    });
+}
+
+function appendLog(logPath, lines) {
+  if (!lines.length) return;
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  fs.appendFileSync(logPath, lines.join('\n') + '\n');
+}
+
+// ----------------------------------------------------------------------------------------
 // The scheduled-task prompt
 // ----------------------------------------------------------------------------------------
 
@@ -235,7 +286,7 @@ function buildPrompt(cfg, repo) {
       : 'Resume mode: send the resume message to each session the script says to resume.'),
     '',
     'Load the session tools first, in one ToolSearch call:',
-    '`select:mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__list_events,mcp__ccd_session_mgmt__send_message`.',
+    '`select:mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__list_events,mcp__ccd_session_mgmt__send_message,mcp__ccd_session_mgmt__archive_session`.',
     '',
     'Steps:',
     `1. Run with Bash: mkdir -p ${dir}/tails && rm -f ${dir}/tails/*.txt (stale tails from an earlier run must never be read).`,
@@ -243,10 +294,13 @@ function buildPrompt(cfg, repo) {
     `   ${dir}/sessions.tsv with these 9 columns: sessionId, state, isRunning, live, isArchived, lastActivityAt,`,
     '   prNumber state or "-", cwd, title. (A heredoc is fine. Do not retype the JSON; project it.)',
     `3. Run: node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv`,
-    '   It prints one JSON line per session: action is resume, inspect, hold, leave or skip.',
+    '   It prints one JSON line per session: action is resume, inspect, hold, leave or skip. This first run only',
+    '   finds the sessions to inspect.',
     '4. For every session whose action is "inspect": call list_events with limit 8, and write the text of its last',
     `   assistant message (skip "[result]" lines; at most 800 characters; empty if none) to ${dir}/tails/<sessionId>.txt.`,
-    `   Then run step 3 again with --tails ${dir}/tails added. Use only that second output.`,
+    `   (If none is "inspect", write nothing.) Then run the FINAL classify, which also writes the log:`,
+    `   node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv --tails ${dir}/tails --log`,
+    '   Use only that final output for every decision below.',
     ...(mode === 'resume' ? [
       '5. For each session whose action is "resume": send it the message below with send_message (at most one message',
       `   per session per run), then run: node ${script} record --session <sessionId>`,
@@ -254,11 +308,14 @@ function buildPrompt(cfg, repo) {
     ] : [
       '5. Do not send anything. List the sessions whose action is "resume" as "would resume".',
     ]),
-    `6. Append one line per session that is not "leave" or "skip" to ${cfg.logPath}: time (Pacific), session,`,
-    '   action, code, reason. Create the folder if missing.',
+    `6. The final classify already appended the log lines to ${cfg.logPath}. Do not write the log yourself.`,
+    '7. For each session whose action is "archive" (a FINISHED watchdog run, never anything else), call',
+    '   archive_session with its sessionId and the reason "finished watchdog run". This keeps the session list',
+    '   from filling with these runs. Do nothing for any other action.',
     '',
     'Rules:',
     '- Never message a session mid-turn, and never a session whose action is not "resume".',
+    '- Archive only a session whose action is "archive". Never archive a thread, a held session or your own run.',
     '- Never answer for the owner: hold and surface AWAITING_OWNER and NEEDS_INPUT sessions, do not resume them.',
     '- Never edit repository files, merge or push. Never create or relaunch sessions: a dead session is reported.',
     '- Never print credentials or environment variables.',
@@ -306,6 +363,7 @@ function parseArgs(argv) {
     else if (k === '--sessions') o.sessions = argv[++i];
     else if (k === '--tails') o.tails = argv[++i];
     else if (k === '--now') o.now = argv[++i];
+    else if (k === '--log') o.log = true;
     else if (k === '--session') o.session = argv[++i];
     else if (k === '--home') o.home = argv[++i];
     else if (k === '--registry') o.registry = argv[++i];
@@ -333,6 +391,7 @@ function main(argv, io = { log: console.log, err: console.error, stdin: () => fs
       const now = a.now ? new Date(a.now) : new Date();
       const rows = classify({ sessions: parseSessions(raw), registry: cfg, state: readState(cfg.statePath), tails: readTails(a.tails), repo: a.repo, now });
       for (const r of rows) io.log(JSON.stringify({ ...r, mode: cfg.mode }));
+      if (a.log) appendLog(cfg.logPath, formatLogLines(rows, cfg.mode, now));
       return 0;
     }
     case 'record': {
@@ -384,4 +443,4 @@ if (require.main === module) {
   try { process.exit(main(process.argv.slice(2))); } catch (e) { console.error(e.message); process.exit(2); }
 }
 
-module.exports = { repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };
+module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };

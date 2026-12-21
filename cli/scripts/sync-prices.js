@@ -248,7 +248,11 @@ function parityProbes() {
   const ids = CATALOG.map((e) => e.id);
   // Plus ids that must resolve to nothing, so a fail-open regression is caught too.
   return ids.concat(['claude-opus-4-9', 'gpt-5.6', 'o3-deep-research', 'llama-4-maverick',
-    'totally-made-up', 'us.anthropic.claude-opus-5', 'claude-opus-5-20260101']);
+    'totally-made-up', 'us.anthropic.claude-opus-5', 'claude-opus-5-20260101',
+    // NON-ASCII look-alikes (written as escapes so this file stays ASCII). They must also
+    // resolve to nothing, and they are the only probes whose BYTES differ between UTF-8 and a
+    // Windows locale code page: they are what makes a wrong stdin decoding visible.
+    'claude-opus-5\u00a0', 'cl\u00e1ude-opus-5']);
 }
 
 function jsAnswers(ids, at) {
@@ -273,7 +277,11 @@ function pyAnswers(py, ids, at) {
     'sys.path.insert(0, ' + JSON.stringify(GATEWAY) + ')',
     'sys.path.insert(0, ' + JSON.stringify(path.dirname(GATEWAY)) + ')',
     'from pricing import detect_family, is_priceable, cost_of_model',
-    'ids=json.loads(sys.stdin.read()); at=' + JSON.stringify(at),
+    // BYTES, decoded as UTF-8 -- never sys.stdin.read(). Node writes the ids as UTF-8, but
+    // sys.stdin.read() decodes with the process's LOCALE code page (cp1252 on a stock Windows
+    // runner), so a non-ASCII id arrives as mojibake and the answer comes back under a key
+    // JavaScript never asked about. Same defect, same fix as check-policy-parity.js (K1).
+    'ids=json.loads(sys.stdin.buffer.read().decode("utf-8")); at=' + JSON.stringify(at),
     'out={}',
     'for i in ids:',
     '    out[i]={"family":detect_family(i),"priceable":bool(is_priceable(i)),'
