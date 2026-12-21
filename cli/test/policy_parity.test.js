@@ -838,6 +838,24 @@ test('the gate EXITS 0 when the runtimes agree, and rejects an unknown flag', ()
   assert.match(bad.stderr, /unknown argument/);
 });
 
+// K1 (Windows): the gate's Python half read its stdin with the process LOCALE code page, which
+// is cp1252 on a stock Windows runner, so every non-ASCII corpus byte arrived as mojibake and
+// 418 decisions "disagreed" (e.g. 'thread<NBSP>audit': U+00C2 is a word character, so the
+// boundary after 'thread' vanished on the Python side only). Forcing that code page here
+// reproduces the Windows job on ANY OS: before the fix this exits 1 with the same 418 in the
+// same six shapes, so the test is red against the unfixed gate and green against the fix.
+// The comparison itself is untouched -- this only asserts the harness feeds Python the text
+// JavaScript saw.
+test('the gate agrees under a Windows-style cp1252 Python stdin (K1)', () => {
+  const r = spawnSync(process.execPath, [GATE, '--check'], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONIOENCODING: 'cp1252', PYTHONUTF8: '0' },
+  });
+  assert.equal(r.status, 0, 'gate disagreed under cp1252 stdin:\n' + r.stdout + r.stderr);
+  assert.match(r.stdout, /routing policy is in sync/);
+  assert.doesNotMatch(r.stdout + r.stderr, /disagree/);
+});
+
 // Run the gate against a MUTATED copy of router.py, from a scratch directory whose
 // `assets/gateway/app` holds the mutant plus symlinks to the real pricing module and
 // catalog. Nothing in the repo is touched and the JS side is the genuine one, so a
