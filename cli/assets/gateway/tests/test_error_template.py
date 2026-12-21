@@ -289,3 +289,18 @@ def test_a_block_over_the_length_cap_is_skipped():
     huge = res("big", "Error " + "x" * (et.MAX_BLOCK_CHARS + 10))
     new, ev = et.apply(body(user("go"), user(huge)), env=ON, mode="on")
     assert ev.detail["skip:too_long"] == 1 and ev.detail["eligible"] == 0
+
+
+def test_thinking_in_play_stands_the_layer_down_and_is_counted():
+    f = family(5)
+    b1 = body(user("go"), user(*f), thinking={"type": "enabled", "budget_tokens": 2000})
+    new, ev = et.apply(b1, env=ON, mode="on")
+    assert new is b1 and ev.action == "skip:thinking_in_play" and ev.detail["would_template"] == 2
+    assert ev.detail["thinking_in_play"] == 1 and len(et._MEMO._d) == 0
+    hist = body(user("go"), {"role": "assistant", "content": [{"type": "thinking", "thinking": "t", "signature": "s"},
+                                                               {"type": "text", "text": "x"}]}, user(*f))
+    assert et.apply(hist, env=ON, mode="on")[0] is hist
+    assert et.apply(b1, env={**ON, et.ENV_ALLOW_THINKING: "1"}, mode="on")[1].applied
+    s = et.apply(b1, env=SHADOW, mode="shadow")[1]
+    assert s.detail["thinking_in_play"] == 1 and s.detail["would_template"] == 2
+    assert et.apply(body(user("go"), user(*f)), env=ON, mode="on")[1].detail["thinking_in_play"] == 0
