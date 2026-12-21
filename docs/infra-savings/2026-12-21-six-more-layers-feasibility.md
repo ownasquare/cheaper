@@ -8,6 +8,33 @@ Labels: **observed** = read in this repo or in the provider docs (platform.claud
 with the place named. **inferred** = follows from observed facts, no control run. **unverified** = not
 checked.
 
+## 0. Status and evidence (2026-12-21)
+
+All six layers exist as pure libraries on `origin/dev`, default off, with no caller. `app.py`, `router.py`, every
+`fingerprints_*` and `store.py` / `metrics.py` are untouched by this work; nothing was deployed.
+
+| Commit | Contents | Per-layer doc |
+|---|---|---|
+| `28b2628` | `layer_kit.py`, `task_class.py`, this document | this file |
+| `428cf17` | `output_budget.py`, `output_budgets.json` | `2026-12-21-more-layers-budget.md` |
+| `9458afd` | `prefetch.py` | `2026-12-21-more-layers-prefetch.md` |
+| `c1f2361` | `cache_prefix.py`, `delta_context.py` | `2026-12-21-more-layers-delta.md` |
+| `0dcdc5a` | `hoist.py` | `2026-12-21-more-layers-hoist.md` |
+| `8d37c93` | `cascade.py` (+ two helpers in `layer_kit.py`) | `2026-12-21-more-layers-cascade.md` |
+| `892efa7` | `decompose.py` | `2026-12-21-more-layers-decompose.md` |
+
+- **Size:** 2,186 lines of source, 2,277 of tests and fixtures. **Tests:** the 11 new files, 308 tests, pass in
+  one process; with `test_app.py`, `test_forward_usage.py` and the sibling's `test_layers.py`,
+  `test_layer_events.py` and `test_layer_seam.py`, 446 pass (heavy-run `--local`, Python 3.11, explicit paths).
+- **Mutation check:** 23 single-line breaks of guard conditions, each in a scratch copy with the anchor asserted
+  to occur once and the new text asserted present. 23 of 23 failed a named test; the control was green. Examples:
+  the typo-means-on fail-open, a budget hint on a critical class, a `max_tokens` write, firing without a managed
+  key, the 70 % rule tripping on a partial window, ignoring a client's breakpoints, marking a thinking block,
+  an exclusive instead of inclusive floor, a cascade with no opt-in, a split of an atomic class, a merge around a
+  missing piece. This is a check of the tests, not of the layers' value.
+- **Not covered:** the rest of the gateway suite, CI (K1 to K4 still fail on `dev`), any real provider call, and
+  any real traffic. Every model call in the tests is a scripted fake.
+
 ## 1. Bottom line
 
 The spec could not be built as written. Five of its premises fail against this repo or the provider
@@ -91,8 +118,18 @@ owner. What each layer became:
 
 ## 6. Decisions needed from the owner
 
-1. **The seam.** Hand `local_10d3b300` (decide-path owner) one request that covers both threads: a single
-   call after `decide` in `messages()` and `chat_completions()`. Until it lands these layers have no caller.
+1. **Wiring.** The sibling thread's seam has landed on `dev` (PR #10): `layers.apply_request(body, headers,
+   cfg=..., family=..., session=..., model=..., record_event=METRICS.record_layer_event)` after `decide` in
+   `messages()`, returning `(body, headers, on_complete)`, trim-only and flag-gated. These layers are not wired
+   into it; doing so edits `messages()` again, so it is the decide-path owner's call (`local_10d3b300`). What
+   wiring needs, so the choice is concrete: (a) a second call beside `apply_request`, or `apply_request`
+   generalised to run a list of layers; (b) the ORIGINAL `request.headers`, because `_fwd_headers` strips every
+   `x-cheaper-*` header and the per-request kill, opt-in and override headers would never arrive; (c) the
+   `run_cache_layers([hoist, delta])` call for the two cache layers; (d) a sink: only the delta and hoist
+   `observe` events carry a net estimate and map onto `record_event(layer, tokens_avoided=..., token_class="in_tok",
+   basis="net_cache_estimate")`; budget, prefetch, cascade and decompose record decisions and cost estimates, not
+   token savings, and belong in the event `detail`, not in `layer_events.tokens_avoided`. `chat_completions()` has
+   nothing to do for any of them: every layer here skips non-Anthropic shapes.
 2. **Budget cap.** The spec asked to set `max_tokens`. The provider's own guidance says that wastes billed
    turns, so it is not built. Say so if a cap is wanted anyway.
 3. **Prefetch.** It cannot fire without a managed key and a response cache. Decide whether to keep the
@@ -104,14 +141,29 @@ owner. What each layer became:
 - Whether any provider offers a content-hash reference for context blocks. Docs search found none.
 - The share of gateway traffic that carries no `cache_control` and no `tools`.
 - Whether a caller's own cached-prefix entries are shared with a different credential (assumed not).
-- Minimum cacheable length for Sonnet 5.5 and Haiku 5.5 (the docs table row was cut off in my read;
-  `hoist` and `delta` default to the conservative 4,096 for any model not in their table).
+- (Resolved after the first draft of this file.) Minimum cacheable lengths were read in full from the docs
+  table: Sonnet 5.5 and Haiku 5.5 are 512 tokens, as are Opus 5.5, Opus 5, Fable 5.x and Mythos 5.x. A model
+  not in `cache_prefix._MIN_RULES` still gets 4,096.
+- Whether the sibling seam's `record_event` accepts `token_class="in_tok"` rows the way these layers would
+  write them: read in `metrics.py`, not run.
 - CI state of anything here beyond the local test files named in each module's section.
 
 ## 8. Task-support lock-step status
 
-Application code, so the full lock-step applies. This document is the issue-reporter, backlog-groomer and
-sprint-planner output. The implementer, reviewer and QA phases are recorded per module in
-`2026-12-21-more-layers-<layer>.md`. UAT and production phases are N/A: nothing here is wired or deployed.
-The account and community teams and the two AI plan sub-agents were not run; that is a skipped phase, not a
-completed one.
+Application code, so the full lock-step applies.
+
+| Phase | State | Evidence or reason |
+|---|---|---|
+| issue-reporter | done | sections 1 to 4 of this file |
+| backlog-groomer | done | the board row and the decisions in section 6 |
+| sprint-planner | done | the per-layer order of work and its seam constraint (sections 5 and 6) |
+| dev-implementer | done | the seven commits in section 0 |
+| reviewer | **not run** | author only; an advisor consult before the build is not an independent review |
+| qa-runner | done, scoped | 308 new tests, 446 beside the app tests, 23 of 23 mutants caught; scope in section 0 |
+| reviewer-qa | **not run** | no independent review of the test selection or the mutants |
+| uat-releaser | N/A | nothing is wired, deployed or user-visible; every layer is off by default |
+| auditor | partial | each per-layer doc lists what was not verified; no separate audit pass |
+| sprint-reporter | this table | the only record that the lock-step ran, including what did not |
+
+Not run: the account and community teams and the two AI plan sub-agents (requirements, teams). That is a
+skipped phase, not a completed one.
