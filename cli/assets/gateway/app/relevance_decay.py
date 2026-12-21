@@ -448,3 +448,255 @@ def plan_decay(body: Any, cfg: Optional[DecayConfig] = None, *, as_of_step: Opti
 def to_scores(plan: DecayPlan) -> dict:
     """The adapter for a consumer: key -> importance in [0, 1]. A keep-set item is 1.0 whatever its age."""
     return {i.key: (i.score if i.reason in ("decay", "kept", "no_gain") else 1.0) for i in plan.items}
+
+
+# ------------------------------------------------------------ cache awareness: when a decision may move
+
+
+@dataclass
+class _State:
+    commit_step: int = 0         # the checkpoint the replayed decisions are as of (0: none)
+    last_ts: float = 0.0
+    ttl_s: float = 3600.0
+    seen_1h: bool = False
+    last_reason: str = ""
+    zero_streak: int = 0
+    disabled: bool = False
+
+
+class DecayMemo:
+    """Bounded per-session memory: one checkpoint step and a clock. No text, no decisions: the decisions
+    are recomputed from the history, so they cannot go stale and a restart costs one cold start."""
+
+    def __init__(self, max_sessions: int = 200) -> None:
+        self.max_sessions = max_sessions
+        self._s: "OrderedDict[str, _State]" = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, session: str) -> Optional[_State]:
+        with self._lock:
+            st = self._s.get(session)
+            if st is not None:
+                self._s.move_to_end(session)
+            return st
+
+    def put(self, session: str, st: _State) -> None:
+        with self._lock:
+            self._s[session] = st
+            self._s.move_to_end(session)
+            while len(self._s) > self.max_sessions:
+                self._s.popitem(last=False)
+
+    def note_usage(self, session: str, usage: Any) -> None:
+        """Fold one response's provider-reported usage in: learn the cache lifetime, and switch the session
+        off after two replays that wrote the cache instead of reading it (the prefix moved)."""
+        st = self.get(session)
+        if st is None or not isinstance(usage, Mapping):
+            return
+
+        def num(k: str) -> int:
+            v = usage.get(k)
+            return v if isinstance(v, int) and not isinstance(v, bool) else 0
+        w1, w5 = num("cache_create_1h"), num("cache_create_5m")
+        if w1 > 0:
+            st.seen_1h, st.ttl_s = True, 3600.0
+        elif w5 > 0 and not st.seen_1h:
+            st.ttl_s = 300.0
+        if st.last_reason == "replay":
+            st.zero_streak = st.zero_streak + 1 if (num("cache_read") == 0 and w1 + w5 > 0) else 0
+            if st.zero_streak >= 2:
+                st.disabled = True
+
+    def __len__(self) -> int:
+        return len(self._s)
+
+
+MEMO = DecayMemo()
+
+
+@dataclass
+class DecayDecision:
+    reason: str
+    mode: str = ""
+    session: str = ""
+    cold: bool = False
+    commit_step: int = 0
+    now_step: int = 0
+    plan: Optional[DecayPlan] = None
+    levels: dict = field(default_factory=dict)   # item key -> level that applies to THIS request
+    delta_tokens: int = 0                        # tokens those levels remove from the wire
+    equiv: float = 0.0                           # fresh-input-token equivalents saved; negative = a loss
+    warm_net: Optional[float] = None
+    warm_breakeven: Optional[int] = None         # replays a warm checkpoint needs to pay for itself
+    act: bool = False                            # mode "on" and something to do: a consumer may apply
+    cfg: Optional[DecayConfig] = None
+
+
+def _tokens_from(body: dict, first: int) -> int:
+    msgs = body["messages"]
+    steps, _ = _steps(msgs)
+    return lk.est_tokens(sum(len(b.text) for b in _blocks(msgs, steps, len(msgs)) if b.mi >= first))
+
+
+def _price(d: DecayDecision, body: dict, cfg: DecayConfig, st: _State, c: int) -> None:
+    """Fill the net arithmetic of step zero, section 5, and move the checkpoint when it pays."""
+    plan, big_d = d.plan, d.plan.delta_tokens
+    if d.reason == "cold_checkpoint":
+        d.equiv, d.levels, st.commit_step = WRITE_EQ * big_d, plan.levels, c
+    elif d.reason == "replay":
+        d.equiv, d.levels = READ_EQ * big_d, plan.levels
+    else:                                           # a warm checkpoint moves the cached prefix
+        t = _tokens_from(body, plan.first_msg) if big_d else 0
+        net = READ_EQ * t - WRITE_EQ * (t - big_d) if big_d else 0.0
+        d.warm_net = net
+        d.warm_breakeven = (0 if net >= 0 else math.ceil(-net / (READ_EQ * big_d))) if big_d else None
+        if big_d and d.warm_breakeven is not None and d.warm_breakeven <= cfg.warm_horizon_calls:
+            d.equiv, d.levels, st.commit_step = net, plan.levels, c
+        else:
+            d.reason = "warm_no_gain"
+    d.delta_tokens = big_d if d.levels else 0
+
+
+def decide(body: Any, *, session: str, memo: Optional[DecayMemo] = None, cfg: Optional[DecayConfig] = None,
+           now: Optional[float] = None, literal: bool = False) -> DecayDecision:
+    """Which levels apply to THIS request, given what the cache is doing. Only a cold call moves the
+    checkpoint; a warm call replays it; a session's first call decides nothing."""
+    cfg, memo = cfg or DecayConfig(), memo or MEMO
+    now = time.time() if now is None else float(now)
+    if not lk.is_anthropic_messages(body):
+        return DecayDecision("shape", cfg=cfg)
+    if not session:
+        return DecayDecision("no_session", cfg=cfg)
+    total = _steps(body["messages"])[1]
+    st = memo.get(session)
+    if st is None:
+        memo.put(session, _State(last_ts=now, ttl_s=cfg.cold_gap_s, last_reason="first_sight"))
+        return DecayDecision("first_sight", session=session, now_step=total, cfg=cfg)
+    gap, st.last_ts = now - st.last_ts, now
+    if st.disabled:
+        st.last_reason = "self_disabled"
+        return DecayDecision("self_disabled", session=session, now_step=total, cfg=cfg)
+    if total < st.commit_step:
+        st.commit_step = 0                                  # the client compacted its history
+    cold = gap > st.ttl_s
+    if cold:
+        c, reason = total, "cold_checkpoint"
+    elif st.commit_step > 0:
+        c, reason = st.commit_step, "replay"
+    elif cfg.allow_warm:
+        c, reason = total, "warm_checkpoint"
+    else:
+        st.last_reason = "warm_hold"
+        return DecayDecision("warm_hold", session=session, now_step=total, cfg=cfg)
+    plan = plan_decay(body, cfg, as_of_step=c, literal=literal)
+    st.last_reason = reason
+    d = DecayDecision(reason, session=session, cold=cold, commit_step=c, now_step=total, plan=plan, cfg=cfg)
+    if plan.aborted:
+        d.reason, st.last_reason, st.commit_step = "abort:" + plan.aborted, "aborted", 0
+        return d
+    _price(d, body, cfg, st, c)
+    return d
+
+
+# ------------------------------------------------------------- the entry a gateway would call
+
+
+def _detail(d: DecayDecision) -> dict:
+    """Counts, sizes and hashes only: never an item's text."""
+    p = d.plan
+    return {"reason": d.reason, "now_step": d.now_step, "commit_step": d.commit_step, "cold": d.cold,
+            "items": len(p.items) if p else 0, "counts": dict(p.counts) if p else {},
+            "applied_items": len(d.levels), "delta_tokens": d.delta_tokens, "equiv": round(d.equiv),
+            "warm_breakeven": d.warm_breakeven, "plan_hash": p.plan_hash if p else ""}
+
+
+def observe(body: Any, *, session: str, headers: Any = None, env: Optional[Mapping[str, str]] = None,
+            sink: Any = None, memo: Optional[DecayMemo] = None, cfg: Optional[DecayConfig] = None,
+            now: Optional[float] = None) -> Optional[DecayDecision]:
+    """Mode switch, timer, event. `off` returns None before any analysis. `shadow` and `on` compute the
+    same decision; only `on` sets `act`, which tells a consumer it may apply `levels`. The body is never
+    touched, and a fault returns None with the event counted."""
+    try:
+        mode = lk.layer_mode(LAYER, headers, env)
+        if mode == "off":
+            return None
+        literal = str(lk.header(headers, LITERAL_HEADER) or "").strip().lower() in _TRUE
+    except Exception:
+        return None
+    d, err = None, ""
+    with lk.timed() as t:
+        try:
+            d = decide(body, session=session, memo=memo, cfg=cfg or DecayConfig.from_env(env), now=now,
+                       literal=literal)
+            d.mode, d.act = mode, (mode == "on" and bool(d.levels))
+        except Exception as exc:
+            err = type(exc).__name__
+    if d is None:
+        action, reason, detail = "skip:error", "error:" + err, {}
+    else:
+        action = ("advise" if mode == "on" else "shadow") if d.levels else "skip:" + d.reason
+        reason, detail = d.reason, _detail(d)
+    lk.emit(sink, lk.LayerEvent(LAYER, mode, action, False, session=session, reason=reason,
+                                overhead_ms=t.ms, detail=detail))
+    return d
+
+
+def observe_usage(session: str, usage: Any, memo: Optional[DecayMemo] = None) -> None:
+    """Feed a response's usage back: it teaches the cache lifetime and trips the replay self-disable."""
+    try:
+        (memo or MEMO).note_usage(session, usage)
+    except Exception:
+        pass
+
+
+def record_outcome(d: Optional[DecayDecision], usage: Any, *, record_event: Callable, model: str,
+                   session: str, request_id: Optional[str] = None, applied: bool = False) -> bool:
+    """One ledger row, only when a consumer says it applied the levels and the provider reported usage.
+    The figure is an ESTIMATE in fresh-input-token equivalents (basis `decay_net_estimate`); a net loss
+    goes in `tokens_spent`, never as a negative or as 0 avoided. True = a row was written."""
+    try:
+        if not applied or d is None or not d.act:
+            return False
+        u = usage if isinstance(usage, Mapping) else {}
+        if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
+            return False
+        eq = int(round(d.equiv))
+        record_event(LAYER, tokens_avoided=max(eq, 0), tokens_spent=max(-eq, 0), model=model,
+                     token_class="in_tok", request_id=request_id if request_id is not None else u.get("request_id"),
+                     session=session, basis=BASIS, detail=_detail(d))
+        return True
+    except Exception:
+        return False
+
+
+def reference_apply(body: Any, d: Optional[DecayDecision]) -> Any:
+    """A copy-on-write reference applier for consumers and tests; the gateway never calls it and this
+    module never calls it on a request. Returns the SAME object when nothing applies. An item whose
+    content no longer matches its recorded hash is skipped, so a stale decision never edits new text."""
+    try:
+        if d is None or not d.levels or d.plan is None:
+            return body
+        cfg = d.cfg or DecayConfig()
+        msgs = list(body["messages"])
+        changed = False
+        for it in d.plan.items:
+            if d.levels.get(it.key, KEEP) == KEEP:
+                continue
+            m = msgs[it.msg]
+            c = m.get("content")
+            if isinstance(c, str):
+                if content_hash(c) != it.h:
+                    continue
+                msgs[it.msg], changed = {**m, "content": replacement(it.kind, c, it.level, cfg)}, True
+            elif isinstance(c, list) and isinstance(c[it.blk], dict):
+                b = c[it.blk]
+                text = b.get("text") if it.kind == "assistant_text" else _result_text(b.get("content"))[0]
+                if not isinstance(text, str) or content_hash(text) != it.h:
+                    continue
+                new = replacement(it.kind, text, it.level, cfg)
+                blocks = list(c)
+                blocks[it.blk] = {**b, "text": new} if it.kind == "assistant_text" else {**b, "content": new}
+                msgs[it.msg], changed = {**m, "content": blocks}, True
+        return {**body, "messages": msgs} if changed else body
+    except Exception:
+        return body
