@@ -78,7 +78,9 @@ TTL_SHORT = cp.TTL_SECONDS            # 300 s, the default cache lifetime
 TTL_LONG = 3600                       # a `cache_control` with `ttl: "1h"`
 CHARS_PER_TOKEN = 4                   # an ESTIMATE, low on purpose: it under-states what is removed
 IMAGE_CHARS = 6000                    # an image or document block bills as roughly this much text
-MAX_SCAN_CHARS = 24000                # per text, so one huge tool result cannot cost seconds
+MAX_SCAN_CHARS = 24000                # per prose text, so one long message cannot cost seconds
+RESULT_HEAD = 2400                    # a tool result is read at its two ends only: the first and
+RESULT_TAIL = 800                     # last characters (headers and paths, then the final error line)
 MAX_TOKENS_PER_EXCHANGE = 2000
 MAX_KEYS_PER_RUN = 32
 MAX_QUERY_WORDS = 400
@@ -319,6 +321,15 @@ def _clip(text: str) -> str:
     return text[:MAX_SCAN_CHARS - 4000] + "\n" + text[-4000:]
 
 
+def _clip_result(text: str) -> str:
+    """A tool result, cut to its head and tail before any scan. Most of an agent history is tool
+    results and the cold decision reads all of it, so reading each one in full was 214 ms at 256k
+    tokens (measured); the middle of a long result is not read for words, errors or paths."""
+    if len(text) <= RESULT_HEAD + RESULT_TAIL:
+        return text
+    return text[:RESULT_HEAD] + "\n" + text[-RESULT_TAIL:]
+
+
 def _texts(msg: dict, *, human: bool = False) -> list:
     """The prose of one message: its text blocks (and, unless `human`, tool input values and
     tool result text). Order and content are deterministic."""
@@ -338,9 +349,9 @@ def _texts(msg: dict, *, human: bool = False) -> list:
         elif t == "tool_result":
             c = b.get("content")
             if isinstance(c, str):
-                out.append(c)
+                out.append(_clip_result(c))
             elif isinstance(c, list):
-                out.extend(x["text"] for x in c if isinstance(x, dict)
+                out.extend(_clip_result(x["text"]) for x in c if isinstance(x, dict)
                            and x.get("type") == "text" and isinstance(x.get("text"), str))
     return out
 
@@ -421,7 +432,7 @@ def _build_info(messages: Sequence[dict], s: int, e: int) -> ExchangeInfo:
     human_text = "\n".join(_texts(messages[s], human=True))
     blob = "\n".join(parts_all)
     prose = "\n".join(parts_prose)
-    ex.words = frozenset(sorted(ws)[:MAX_TOKENS_PER_EXCHANGE])
+    ex.words = frozenset(ws if len(ws) <= MAX_TOKENS_PER_EXCHANGE else sorted(ws)[:MAX_TOKENS_PER_EXCHANGE])
     ex.has_error = is_err or bool(_ERROR.search(_clip(blob)))
     ex.has_open = bool(_OPEN.search(_clip(blob)))
     ex.directive = bool(_DIRECTIVE.search(_clip(human_text)))
@@ -613,7 +624,9 @@ def _top_keys(group: Sequence[ExchangeInfo], df: Mapping[str, int], n: int) -> t
     ws: set = set()
     for ex in group:
         ws |= ex.words
-    ranked = sorted(((_idf(df.get(t, 1), n), t) for t in ws), key=lambda p: (-p[0], p[1]))
+    cache: dict = {}
+    ranked = sorted(((cache.setdefault(df.get(t, 1), _idf(df.get(t, 1), n)), t) for t in ws),
+                    key=lambda p: (-p[0], p[1]))
     return tuple((t, round(w, 3)) for w, t in ranked[:MAX_KEYS_PER_RUN])
 
 

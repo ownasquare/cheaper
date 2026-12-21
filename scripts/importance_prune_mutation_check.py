@@ -60,6 +60,8 @@ MUTANTS = [
      ["test_a_file_path_in_the_human_turn"]),
     ("any_path_ignored", '        elif cfg.keep_paths == "any" and ex.any_path:', "        elif False:",
      ["test_a_path_in_a_tool_result_alone"]),
+    ("result_clip_ignored", "    if len(text) <= RESULT_HEAD + RESULT_TAIL:\n        return text",
+     "    if True:\n        return text", ["test_a_tool_result_is_read_at_its_two_ends_only"]),
     # -- exchanges, validation, applying -------------------------------------------------------------------
     ("human_is_everything",
      '    return not any(isinstance(b, dict) and b.get("type") == "tool_result"\n                   for b in _blocks(msg.get("content")))',

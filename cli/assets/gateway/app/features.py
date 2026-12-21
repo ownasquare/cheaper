@@ -137,6 +137,15 @@ FEATURES: tuple = (
               "sizes are recorded; no traffic share, need rate or quality effect is measured.",
         docs="docs/infra-savings/2026-12-21-array-trunc-set-array-trunc.md"),
     Feature(
+        id="loop_unroll", label="Small-loop unrolling", group="Code size",
+        summary="Rewrites a Python for-loop over a small literal range, tuple or list into its body repeated, "
+                "in a python fence of an explain, summarize or review message, when the text gets shorter. "
+                "Shadow counts what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_LOOP_UNROLL", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Measured ceiling is "
+              "zero over 7,651 loops (the text grows); how much Python reaches the gateway is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-fragment-set-loop-unroll.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
