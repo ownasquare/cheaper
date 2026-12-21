@@ -59,6 +59,7 @@ def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
     assert {"cascade", "decompose", "model_switch", "branch_prune", "block_merge"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
     assert {"cascade", "decompose", "model_switch", "branch_prune"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
     assert "topp_adapt" in {f.id for f in F.FEATURES if not f.wired}
+    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "ast_diff"}
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 

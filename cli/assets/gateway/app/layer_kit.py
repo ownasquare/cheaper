@@ -58,6 +58,7 @@ LAYERS = (
     "block_merge",
     "topp_adapt",
     "nonllm_compress",
+    "ast_diff",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
