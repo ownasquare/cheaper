@@ -72,6 +72,7 @@ LAYERS = (
     "partial_eval",
     "cluster",
     "resize",
+    "substring_hoist",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
