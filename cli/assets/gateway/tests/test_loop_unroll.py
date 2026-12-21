@@ -620,9 +620,10 @@ def test_the_layer_is_registered_in_layer_kit_and_off_until_asked_for():
     assert lk.layer_mode("loop_unroll", env=both) == "off"
 
 
-def test_the_feature_row_lists_the_layer_and_says_nothing_calls_it():
+def test_the_feature_row_lists_the_layer_and_the_generic_stage_runs_it():
     import features as F
     (row,) = [f for f in F.FEATURES if f.id == "loop_unroll"]
-    assert row.states == F.MODES and row.live and not row.wired and row.tier is None
-    assert row.env == lk.ENV_PREFIX + "LOOP_UNROLL" and "no caller" in row.proof
-    assert F.set_state("loop_unroll", "on") == (False, "not_wired")       # refused before anything is written
+    assert row.states == F.MODES and row.live and row.wired and row.tier is None
+    assert row.env == lk.ENV_PREFIX + "LOOP_UNROLL" and row.proof
+    import layer_catalog as lc
+    assert "loop_unroll" in lc.ADOPTED        # wired by the adoption pass: a switch is accepted, so none is flipped here

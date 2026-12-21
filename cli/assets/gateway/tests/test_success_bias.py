@@ -153,9 +153,14 @@ def verdicts(rows, params):
 
 
 def test_at_the_owners_fifty_the_shipped_rule_cannot_say_anything_useful():
-    # 95 % vs 95 % at n=50: the 99 % one-sided bound is about -0.12, nowhere near -0.03.
+    # 95 % vs 95 % at n=50 PER ARM: the 99 % one-sided bound is about -0.12, nowhere near -0.03.
+    # A look fires on the 50th cheaper-arm row, so the control's 50 rows have to be in first.
     p = sb.Params(tau=0.8)
-    assert verdicts(stream(50, (19, 20), (19, 20)), p) == ["inconclusive"]
+    ctrl = [_row(i, CTRL, (i % 20) < 19) for i in range(50)]
+    bias = [_row(50 + i, BIAS, (i % 20) < 19) for i in range(50)]
+    assert verdicts(ctrl + bias, p) == ["inconclusive"]
+    # Interleaved, the 50th cheaper row arrives beside only 49 control rows: the look is refused, not decided.
+    assert verdicts(stream(50, (19, 20), (19, 20)), p) == ["insufficient"]
 
 
 def test_shipped_defaults_need_about_a_thousand_per_arm_at_equal_rates():

@@ -4,7 +4,7 @@ import pytest
 
 import docstring_compress as dc
 import layer_kit as lk
-from docstring_fixtures import FILLER, PLAIN, PLAIN_BODY_LINE, PLAIN_FIRST, body, conv, listing, mod, result_text
+from docstring_fixtures import FILLER, PLAIN, PLAIN_BODY_LINE, PLAIN_FIRST, body, conv, listing, mod, result_text, tool_use
 
 ON = {"CHEAPER_LAYER_DOCSTRING_COMPRESS": "on"}
 SRC = mod(PLAIN)
@@ -94,10 +94,19 @@ def test_a_name_in_the_users_request_keeps_that_docstring():
 
 
 def test_a_name_in_a_tool_use_input_keeps_that_docstring_too():
+    # A block's answer depends only on the messages at or before it, so the naming call has to come BEFORE the fetch.
+    msgs = conv(SRC)
+    msgs.insert(1, tool_use("t0", pattern="render_widget"))
+    out, _, _ = run(body(msgs))
+    assert PLAIN_BODY_LINE in result_text(out, msg=3)
+
+
+def test_the_fetching_tool_use_is_a_fetch_not_a_mention_of_the_function():
+    # `skip_id` leaves out the one call that fetched the block: its input names the file, not a mention.
     msgs = conv(SRC)
     msgs[1]["content"][1]["input"] = {"file_path": "/r/app/widgets.py", "note": "look at render_widget"}
     out, _, _ = run(body(msgs))
-    assert PLAIN_BODY_LINE in result_text(out)
+    assert PLAIN_BODY_LINE not in result_text(out)
 
 
 MOD_SRC = ('"""Widget helpers for the layout code.\n\n' + "A long second paragraph of prose about layout. " * 12 +

@@ -78,10 +78,10 @@ def test_malformed_bodies_do_not_raise_and_come_back_unchanged():
     assert run(b)[0] is b
 
 
-def test_registered_in_layer_kit_and_listed_in_features_as_not_wired():
+def test_registered_in_layer_kit_and_listed_in_features_as_wired():
     import features
     assert REGISTERED, "docstring_compress is not in layer_kit.LAYERS"
     f = features.BY_ID[dc.LAYER]
     assert f.env == "CHEAPER_LAYER_DOCSTRING_COMPRESS" and f.states == ("off", "shadow")
-    assert f.wired is False and f.live is True and f.default == "off"
+    assert f.wired is True and f.live is True and f.default == "off"
     assert lk.layer_mode(dc.LAYER, env={}) == "off"

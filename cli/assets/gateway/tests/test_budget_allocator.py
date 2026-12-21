@@ -286,7 +286,7 @@ def test_usage_dollars_refuses_what_it_cannot_price_instead_of_guessing():
 
 def test_usage_dollars_matches_the_catalogs_own_total():
     import pricing
-    u = usage(input_tokens=1200, output_tokens=800, cache_read=40000, cache_create_5m=3000)
+    u = usage(input_tokens=1200, output_tokens=800, cache_read=40000, cache_create_5m=3000, cache_create_1h=0)
     non_out, out_usd, _ = ba.usage_dollars(u, "claude-sonnet-4-5")
     total = pricing.cost_of_model("claude-sonnet-4-5", in_tok=1200, out_tok=800, cache_read=40000,
                                   cache_create_5m=3000)
@@ -307,7 +307,9 @@ def test_record_turn_counts_a_bad_figure_as_unpriced_and_changes_nothing_else():
 
 
 def primed_book(session="s1", n=4):
-    book = ba.SessionBook()
+    # A fixed clock: the stage reads the book's own clock, and the book sweeps a session idle longer than `idle_s`, so
+    # a state stamped now=1.0 under the real wall clock is evicted before the stage ever sees it.
+    book = ba.SessionBook(clock=lambda: 1.0)
     book.state_for(session, ba.BudgetSetting("usd", 1.0, "header"), now=1.0)
     for _ in range(n):
         book.observe(session, 0.01, 0.02, 400)

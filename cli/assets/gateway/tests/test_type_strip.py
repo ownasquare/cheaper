@@ -249,13 +249,13 @@ def test_fenced_python_in_user_text_is_rewritten_and_the_prose_is_not():
 # ------------------------------------------------------------------------- registration
 
 
-def test_the_layer_is_registered_and_the_switchboard_lists_it_as_not_wired(monkeypatch):
+def test_the_layer_is_registered_and_the_switchboard_lists_it_as_wired(monkeypatch):
     import features
     monkeypatch.undo()                              # drop the autouse patch: read the real tuple
     assert ts.LAYER in lk.LAYERS
     row = features.BY_ID[ts.LAYER]
     assert row.env == lk.ENV_PREFIX + ts.LAYER.upper() and row.states == features.MODES
-    assert row.wired is False and row.default == "off" and row.docs.endswith("-type-strip.md")
+    assert row.wired is True and row.default == "off" and row.docs.endswith("-type-strip.md")
     assert lk.layer_mode(ts.LAYER, env={}) == "off"
 
 
