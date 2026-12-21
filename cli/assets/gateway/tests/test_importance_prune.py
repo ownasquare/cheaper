@@ -747,3 +747,15 @@ def test_the_exchange_right_before_the_current_request_is_always_kept():
     new, plan = ip.prune_messages(msgs, zero)
     assert plan.reason == "ok" and new[-1] is msgs[-1]               # the digest never rides on the current request
     assert plan.counts["kept_recent"] == 1 and ip.validate_messages(new) is None
+
+
+def test_a_prune_decided_in_shadow_is_not_replayed_live_when_the_layer_is_switched_on():
+    layer = ip.PruneLayer()
+    msgs = story("Never call the legacy payments API")
+    cold_pair(layer, msgs, env=SHADOW)                                  # decided and remembered, never sent
+    b, out, ctx, _ = call(layer, msgs, T0 + 7260, env=ON)               # the cache still holds the FULL history
+    assert out is b and ctx.reason == "memo_not_applied"
+    b, out, ctx, _ = call(layer, msgs, T0 + 7260 + 9000, env=ON)        # the next cold call decides for real
+    assert ctx.reason == "pruned" and ctx.applied and out is not b
+    b, out, ctx, _ = call(layer, msgs, T0 + 7260 + 9060, env=ON)        # and that one IS replayed
+    assert ctx.reason == "replayed" and ctx.applied
