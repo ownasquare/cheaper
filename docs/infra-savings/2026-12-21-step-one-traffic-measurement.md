@@ -1,6 +1,6 @@
 # Step one: traffic measurement for the caching, retrieval and index spec
 
-Date: 2026-12-21. Branch: `dev`. Session: `local_21c881f1`. Status: **measured, no layer built.**
+Date: 2026-12-21. Branch: `dev`. Session: `local_21c881f1`. Status: **measured, no layer built; folded into the six-layer plan on the owner's word (2026-12-21).**
 This is the "step one" of the spec "Token-Saving Infrastructure Beyond Model Routing: Caching,
 Search, Indexing". It sits beside `2026-12-21-six-layer-feasibility.md`, which is another session's
 step one for an overlapping spec (the owner approved that plan on 2026-12-21, board decision log).
@@ -255,17 +255,19 @@ All ceilings are inferred upper bounds, not forecasts.
 - The share of 1-hour writes, and the effect of the real model mix on the split.
 - Any effect of a layer. Nothing was built.
 
-## 8. Decisions needed
+## 8. Decisions (one decided, one running, one open)
 
-1. **Fold this spec into the six-layer thread?** Layer one becomes that plan's phase three
-   (default off, behind the seam). Layers two and three are dropped as specified. The owner decision
-   already open on board row 55 (land, rebase or retire `wt/gw-safeguards` and `wt/gateway-optimizer`)
-   should read section 3.3: for the exact cache the flagged ceiling is 0.44% of spend within a
-   session and 6.9% across sessions, and the chance control puts the real cross-session repeat rate
-   near 0.08% of calls.
+1. **Fold this spec into the six-layer thread? Decided 2026-12-21 by the owner, in chat: yes.**
+   Layer one becomes that plan's layer 6 (default off, behind the seam). Layers two and three are
+   dropped as specified. The owner has since decided that `wt/gw-safeguards` and
+   `wt/gateway-optimizer` are reused as source and not landed (board decision log). A port of the
+   exact cache should read section 3.3: the flagged ceiling is 0.44% of spend within a session and
+   6.9% across sessions, and the chance control puts the real cross-session repeat rate near 0.08% of
+   calls, so the port needs a reason other than hit rate.
 2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
    answer spec question three and size a persistent index.
-3. **Who fixes the `store.fold` parity defect** (section 6).
+3. **Who fixes the `store.fold` parity defect** (section 6). Running: the owner started it as session
+   `fix-store-fold-keyerror` (`local_32ee8b2f`) on 2026-12-21.
 
 ## 9. Reproduce
 
