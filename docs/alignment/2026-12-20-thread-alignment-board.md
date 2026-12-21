@@ -74,6 +74,15 @@ Nothing here is decided yet except the hard rules above.
 | 2026-12-20 | Hard rules 1 to 5 adopted on the owner's instruction. | owner (user) | this file |
 | 2026-12-20 | **Router `decide` owner: Codex session `local_10d3b300`, PR #3, branch `wt/router-v2-codex`.** Evidence at PR #3 head `9fe29d8f3a86dab034368333ec5ee582e3764f87` (`cli/assets/gateway/app/router.py`): `def decide` at line 713 takes the new `vendor` parameter; line 733 `fp = _fingerprint_for(vendor)`; line 734 `req_effort = requested_effort(body)`; line 796 `_content_tier(text, cfg, fp)`; line 799 `effort = choose_effort(tier, req_effort)`; lines 878 and 881 return `Decision(... vendor=vendor, rung=..., effort=effort)`. PR #5 head `6b5d0374fd98d5989fd43b78a3d303a8255339da` changes three files (`fingerprints_codex.py`, `test_fingerprints_codex.py`, one doc) and not `router.py`, so it has no decide edit to submit. PR #3 CI is red on Linux (Playwright a11y, perf and timezone-promo specs) and on Windows (launcher). Router unit tests are not verified. Merge is blocked until CI is green. Whether those failures also occur on `dev` is unverified. | owner (user), by voice instruction | `gh pr diff 3`, `gh pr diff 5`, `gh pr checks 3` and `5` |
 
+## Process deviations
+
+Record every skipped task-support phase here with its reason. A reader applies the skip only if
+their change matches the stated scope.
+
+| Date | Work | Skipped | Reason (scope) | Applies to other work? |
+|---|---|---|---|---|
+| 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
+
 ## Open questions for the owner
 
 1. Resolved: PR #3 owns the router decide path (see the decision log). Its CI must go green first.
