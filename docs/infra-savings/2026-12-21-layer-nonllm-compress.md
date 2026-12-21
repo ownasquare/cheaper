@@ -28,25 +28,43 @@ fails the request (provider docs, "Change tools or instructions without failing 
 So a result may be shortened only the first time it is sent, and the same bytes must go out every
 time after. The layer therefore:
 
-1. decides a block only when it is in the **last user message**, and keeps the decision by
-   `tool_use_id` plus a digest of the text (process memory; ids, digests, names and counts, never text);
-2. re-produces the shortened text from the original on every later request: a pure function;
-3. never decides a block it first meets in the history;
+1. decides a block only when it is in the **last user message**, and keeps the decision under a
+   digest of the `tool_use_id` AND the text, with the output shape it had (a str stays a str).
+   Two conversations that reuse an id with different output never share a decision. The store is
+   process memory: digests, tool names and counts, never text, and bounded (entries, key size and
+   tool names; evictions are counted);
+2. stages every decision while the request is planned and commits it only after the new body has
+   been built, so a fault can never leave a decision on record for a request that went out whole;
+3. re-produces the shortened text from the original on every later request (a pure function), and
+   never decides a block it first meets in the history;
 4. **stands down** on a thinking-checked model unless `thinking` is explicitly disabled and no
    thinking block is in the body (an unrecognised model id counts as checked), on a body that
-   carries `context_management`, and for any provider but Anthropic;
-5. never shortens an error result, a result with a non-text block or a `cache_control` on an inner
-   block, anything under 4,000 characters, or a tool on the full-fidelity list (`Read`, `Edit`,
-   `MultiEdit`, `Write`, `NotebookEdit`, `TodoWrite`, plus `CHEAPER_NONLLM_FULL_TOOLS`).
+   carries `context_management`, for any provider but Anthropic, and when the body holds more than
+   3,000,000 characters of tool-result text (a latency valve; the history only grows, so a
+   conversation stays down);
+5. never shortens an error result, a result with a non-text block, with any inner key but `type`
+   and `text`, or with a `cache_control` on an inner block, anything under 4,000 characters, or a
+   tool on the full-fidelity list (`Read`, `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, `TodoWrite`,
+   plus `CHEAPER_NONLLM_FULL_TOOLS`).
+
+The shortening keeps the first 40 and the last 40 lines and up to 40 error-looking lines from the
+middle (errors before warnings; with more errors than slots, the first and the last of them), and
+the marker says how many were kept of how many. It tells the model "if running the same call again
+is safe, re-run it for the full output; otherwise run a narrower read-only command": a `terraform
+apply` or a `git push` is not safe to repeat, and `Bash` is where most large results come from.
 
 ## The miss signal, defined exactly (an inference, labelled)
 
 The model cannot ask the gateway for the full result, so a "compression miss" is **inferred**: a
 tool result whose `tool_use` has the same tool name and input digest as a `tool_use` whose result
-this layer shortened earlier. That result is passed through whole (the marker told the model to
-re-run the call), counted once against the tool, and the tool is switched off when it has at least
-20 shortened results and more than 10% misses. A legitimate re-run (running the tests twice) counts
-too, so the rate errs high and the switch errs off. The switch-off lives in process memory.
+this layer shortened earlier **in the same conversation** (the session header plus the first
+message). That result is passed through whole, counted once against the tool, and every later repeat
+of that call in the conversation is passed through whole too, uncounted. The tool is switched off
+when it has at least 20 shortened results and more than 10% misses (the counts halve past 400, so
+old history cannot pin the rate). Two identical calls in one request are not a miss of each other.
+A legitimate re-run (running the tests twice) counts too, so the rate errs high and the switch errs
+off. The switch-off lives in process memory, is counted (`nonllm_compress.sum.tools_disabled`), and
+lasts until a restart or `State.reset_tool`.
 
 ## What was measured, and what the layer would have saved (offline)
 
@@ -70,15 +88,20 @@ So the figure to quote is **"at most 1.3% of input spend, and none of it reachab
 traffic"**. It is an upper bound for three reasons (the transcript keeps the original output and
 the harness may already clear old results; the saving assumes every history token is a cache
 read at its observed average; the stand-downs remove the rest) and an estimate for one (four
-characters per token). It is not a measurement of any request the gateway served.
+characters per token: low for code and logs, which tokenize at three or fewer, but it can be HIGH
+for output that is mostly whitespace, dashes or table rules). It is not a measurement of any
+request the gateway served. (The sanitizer now reports only built-in tool names and buckets every
+MCP tool as `mcp`; the per-tool figures above were read before that change and name only `Read` and
+`Bash`, which are built in.)
 
 ## What the layer records, and how to read it
 
 * `on`: one `layer_events` row per request that shortened a result, only when the provider
   reported usage. `tokens_avoided` is the characters removed over four: a result decided in this
   request counts in full (fresh-input rate); one decided earlier and re-sent counts at 0.1 when the
-  provider reported a cache read in the same response, else in full. Basis `compress_est_chars_div_4`;
-  tokens and dollars stay out of the routing savings. The row's detail names the tools and the weight.
+  provider reported a cache read in the same response, else in full. Basis `gross_est_chars_div_4`:
+  it is GROSS, the cost of a re-run after a miss is not netted (the row's detail carries `misses`,
+  `gross: true`, the tools and the weight). Tokens and dollars stay out of the routing savings.
 * `shadow`: no saving row. `GET /api/v1/layers` shows `counters.more`:
   `nonllm_compress.shadow` (requests it would have changed), `.skip:thinking_checked_model` and the
   other skip reasons (how much traffic is eligible at all), and
@@ -95,6 +118,15 @@ characters per token). It is not a measurement of any request the gateway served
   `x-cheaper-layers-off` header) sends every block it had shortened whole again**: the earlier
   bytes change once, a cache rewrite on a model without the prefix check. That is what a kill
   switch means here; switch at a session boundary when you can.
+* Latency: the work is synchronous on the request path and scales with the tool-result text in the
+  body (a fresh reviewer's probe measured about 35 to 40 ms per megabyte before the valve existed,
+  161 ms for 4.1 MB). The 3,000,000-character valve keeps it inside the 200 ms budget; the unit
+  test pins a 40-step conversation far under it. A per-digest memo would cut it further and is not built.
+* `Bash` output is most of what could be shortened, and a command such as `terraform apply` or
+  `git push` must not be run twice. The marker says so, but a model can ignore it; add such tools
+  to `CHEAPER_NONLLM_FULL_TOOLS`, or leave the layer in shadow.
+* A sibling library, `array_trunc` (shortens one JSON array in a tool result), is registered and
+  not wired. If it is wired later, the two edit the same blocks and need an agreed order.
 * A change to `nonllm_text` that alters its output is a prefix change for every live session.
   `VERSION` is in the marker; bump it, and expect one cache rewrite per session.
 * **Not verified:** any real provider call; the quality effect of the shortening (nothing measures

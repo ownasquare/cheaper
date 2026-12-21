@@ -56,8 +56,9 @@ doc once it exists); any quality effect.
 ## What survives, and the design it forces
 
 1. **Decide at the first send; never change a decision.** A block is shortened only when it is
-   in the last user message, and the decision is stored by `tool_use_id` plus a content digest,
-   so every later request reproduces it. A block first seen in the history is left alone. A
+   in the last user message, and the decision is stored under a digest of the `tool_use_id` and
+   the text (with the output shape), staged and committed only after the body is built, so every
+   later request reproduces it. A block first seen in the history is left alone. A
    restart loses the store: one request then sends full text (a cache rewrite, on a model that
    does not check the prefix).
 2. **Stand down on every thinking-checked model**, unless `thinking` is explicitly disabled and
@@ -72,7 +73,8 @@ doc once it exists); any quality effect.
    error-looking lines from the middle, with an explicit elision marker. No clock, counter or
    model. Changing its output bumps the version and is a prefix flip for live sessions.
 6. **A re-issue is the miss signal and is served in full.** A result whose call repeats one we
-   shortened passes through unshortened and is counted against the tool.
+   shortened, in the same conversation, passes through unshortened and is counted once against
+   the tool; later repeats are served whole and not counted.
 
 ## Phase two, not built
 
