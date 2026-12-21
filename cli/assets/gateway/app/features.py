@@ -148,6 +148,17 @@ FEATURES: tuple = (
         states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
         proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
               "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+    Feature(
+        id="partial_eval", label="Constant folding of pasted Python (partial_eval)", group="Context size",
+        summary="Replaces pure integer-literal expressions (60 * 60 * 24 becomes 86400) in Python the user "
+                "pasted into a fence, in a message that asks to explain, summarize or review it. Never "
+                "touches a tool result, an assistant turn or another language. Shadow records what it "
+                "would fold and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_PARTIAL_EVAL", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Not measured: how "
+              "much pasted Python real traffic carries (the event store holds no content), and whether a "
+              "model shown 86400 answers as well as one shown 60 * 60 * 24. The yield on real source is "
+              "in the doc.", docs="docs/infra-savings/2026-12-21-layers-c-partial-eval.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
