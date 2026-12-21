@@ -194,9 +194,18 @@ or effort code. `pre_forward` returns the caller's own body object in every mode
   instead of the head, was caught by a different test than the latency one it was aimed at. The latency
   assertion cannot show head-only digesting, so `test_only_the_head_is_digested_never_the_messages` (a spy on
   `cache_prefix.analyze`) now does, and the mutant is required.
-- **Not one run of everything at the final commit.** Each file has a green run, but at different commits
-  (the 13-file set at `c2b5d27`; the probe test and the two environment-dependent files at `7febf6f`;
-  `test_prefix_fork` at `092614b` as the mutation control). The rest of the gateway suite was not run.
+- **After merging `origin/dev` (216 commits, which landed `tool_subset` and `model_switch`), at `1ecf11e`:
+  23 files, 909 passed, 0 failed**, with `CHEAPER_FEATURES_FILE` pointed at a nonexistent path. The 23 are
+  every test file that names `LAYERS`, `FEATURES` or `BY_ID`, plus the `more_layers`, `hoist` and
+  `delta_context` tests and the two new files. This is the proof of record for the final code tree.
+- **CI on the same head (read back with `gh pr checks 74`):** the Windows launcher and parity jobs pass; the
+  Linux "Test suite" fails at "Gateway pytest suite" with `18 failed, 4380 passed, 2 xfailed`: 17 ids in
+  `test_max_tokens_adapt.py` and `test_except_extract::test_p95_added_latency_is_under_the_budget_on_large_blocks_and_on_many_blocks`.
+  **The 18 ids are identical by name to dev run 50785239415**, and dev runs 50785312511 and 50784913731 show
+  the same 17 without the latency test, which is therefore a timing flake and not this change. Playwright is
+  skipped behind the red step. The 17 are the dev baseline recorded in the lane notes; this lane touches
+  neither file, and the cause of the 17 is not isolated here.
+- **Not run:** the rest of the gateway suite outside CI, and anything on live traffic.
 - **Latency:** the test asserts p95 under a quarter of the 200 ms budget on a request with about 2 MB of
   messages; the figure was not recorded, and it is not measured on live traffic.
 
