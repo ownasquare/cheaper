@@ -48,6 +48,9 @@ LAYERS = (
     "hoist",
     "decompose",
     "model_switch",
+    "tool_subset",
+    "array_trunc",
+    "loop_unroll",
     "nonllm_compress",
 )
 MODES = ("off", "shadow", "on")
