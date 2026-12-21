@@ -120,6 +120,14 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="pre_inject", label="Next-tool-call predictor (pre_inject)", group="Observation",
+        summary="Observer only: predicts the model's next tool call from the request's own history and scores "
+                "itself on the next request. It never edits a request; on behaves as shadow.",
+        states=MODES, env="CHEAPER_LAYER_PRE_INJECT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Payload injection is "
+              "not possible at the gateway. Accuracy is measured on seeded fixtures only, never on real traffic.",
+        docs="docs/infra-savings/2026-12-21-pre-inject-feasibility.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
