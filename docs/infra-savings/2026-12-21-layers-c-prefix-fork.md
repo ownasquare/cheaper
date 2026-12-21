@@ -191,3 +191,46 @@ or effort code. `pre_forward` returns the caller's own body object in every mode
   survey's "no dollar column" line was corrected by the dispatcher; this doc follows the code.)
 - **Latency.** Only the head is digested, not the messages. The test runs a request with about 2 MB of
   messages and asserts p95 well under the 200 ms budget; the measured figure is in section 9.
+
+## 9. Not verified
+
+- **Whether Claude Code sends the identity headers through this gateway**, and whether the three share the
+  hint-header gate (`CLAUDE_CODE_GATEWAY_HINT_HEADERS`). The protocol page was read from a fetch whose last
+  25,600 characters were a model summary. The session-key consequence for `hoist` and `delta` is **inferred**.
+- **Whether a sub-agent reuses its parent's session id** (the page does not say), and so whether two agents of
+  one session are two parties in the real gateway.
+- **The 5 s availability guard** is an assumption; the observer records the real gap on every event.
+- **Live shared-head rates and the provider outcome per class**: nothing calls the observer, so none exist.
+- **Per-model cache scope.** The caching page lists model, speed, thinking and effort among what invalidates
+  a cache, but never says in a line I read that entries are per model. The observer keys on the model that goes
+  upstream (`apply_more` is passed `decision.model`) and counts a different model apart.
+- **OpenAI-family `prompt_cache_key`**: from a search summary, not read from the page, and `apply_more` is
+  Anthropic-only, so it is out of scope here. It is the one place "the same cache key" has a wire form; Codex
+  rows in the store have no cache split, so it cannot be sized from this data.
+- **Whether the first system block differs between conversations** (the protocol page calls it stable only for
+  one conversation). The tools-only hash is kept apart so a shared tools prefix still shows.
+- **Latency on the live path.** Measured only by the test (about 2 MB of messages, p95 asserted under a quarter
+  of the budget), not on traffic.
+
+## 10. Reproduce
+
+```bash
+python3 scripts/prefix_share_analysis.py --since 2026-08-01 --summary
+python3 scripts/prefix_fork_mutations.py
+```
+
+Gateway tests need Python 3.11 with pytest and go through heavy-run (`--local`, the remote hosts lack pytest;
+the first command reads `~/.cheaper/events` and is local too). Explicit files, derived from the importers and
+readers of `layer_kit` and `features`: `test_prefix_fork`, `test_prefix_share_analysis`, `test_layer_kit`,
+`test_features`, `test_features_api`, `test_layers_endpoint`, `test_template_select_apply`,
+`test_more_layers`, `test_more_layers_order`, `test_more_layers_seam`, `test_more_layers_meta`, `test_hoist`,
+`test_delta_context`. Unrun by choice: the other layer suites (they use their own mode names, inferred
+unaffected by a new name), and the rest of the gateway.
+
+## 11. Task-support lock-step
+
+Run: the implement and test steps, a hand call of the 28 test functions (a scratch check, not a pytest result),
+and one advisor consult before the build. Not run, N/A and not done: the account and community teams, both plan
+sub-agents, an independent reviewer, UAT and the auditor lanes. The reason is scope: a feasibility doc, a
+read-only probe and a library nothing calls. Wiring it would need the full lock-step (board, process
+deviations).
