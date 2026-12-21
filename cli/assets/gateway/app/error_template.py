@@ -23,6 +23,12 @@ A block's decision depends only on the ORIGINAL blocks before it and on a memo o
 keyed on session, tool_use_id and a content digest, so a resent history rewrites to the same bytes. A block with no
 memo (first seen in history, or after a restart) stays in full. `shadow` writes no memo.
 
+THINKING (provider prefix-check page, read 2026-12-21): a thinking block records the prefix it was produced after, and
+a later change to an earlier message makes it invalid (a 400 on some models). A rewrite this layer made and then does
+not repeat (a restart, a mode flip, a client that compacts) is such a change. So in `on` the layer stands down when
+the request enables thinking or the history holds a thinking block, unless ALLOW_THINKING is set; `shadow` still
+counts what it would have done and says whether thinking was in play.
+
 NEVER touches a tool_use, an assistant turn, `system`, `tools`, an image or document, a block with a credential-
 shaped string, or a block that carries `citations`. Never raises. Writes nothing to disk. Event details hold
 counts and sizes only. Every figure is an ESTIMATE (BASIS): the gateway has no tokenizer.
@@ -54,6 +60,7 @@ CACHE_MAX = 4096
 BASIS = "est_cpt4.5_error_template"
 ENV_KEEP_NEWEST = "CHEAPER_ERROR_TEMPLATE_KEEP_NEWEST"
 ENV_SKIP_IS_ERROR = "CHEAPER_ERROR_TEMPLATE_SKIP_IS_ERROR"
+ENV_ALLOW_THINKING = "CHEAPER_ERROR_TEMPLATE_ALLOW_THINKING"   # default off: see THINKING in the docstring
 
 _ERROR_RE = re.compile(
     r"Traceback \(most recent|Error\b|Exception\b|\berror\b[:\[ ]|\bFAILED\b|\bfatal\b|\bpanic\b|npm ERR!"
@@ -241,6 +248,17 @@ def _collect(body: dict, session: str, stats: dict) -> list:
     return out
 
 
+def _thinking_in_play(body: dict) -> bool:
+    """True when the request enables thinking or any assistant turn carries a thinking block."""
+    if lk.has_thinking(body):
+        return True
+    for m in body["messages"]:
+        c = m.get("content") if isinstance(m, dict) and m.get("role") == "assistant" else None
+        if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking") for b in c):
+            return True
+    return False
+
+
 def _flag(env: Mapping[str, str], name: str) -> bool:
     return str(env.get(name, "1")).strip().lower() not in ("0", "false", "no", "off")
 
@@ -359,15 +377,19 @@ def _apply(body, headers, env, session, sink, mode):
     stats: dict = defaultdict(int, tool_results=0, eligible=0, candidates=0, candidate_est_tokens=0, would_template=0,
                               would_template_est_tokens=0, memo_hits=0, memo_misses=0)
     news: list = []
+    thinking = _thinking_in_play(body)
+    allow_thinking = str(e.get(ENV_ALLOW_THINKING, "")).strip().lower() in ("1", "true", "yes", "on")
+    can_rewrite = (m == "on") and (allow_thinking or not thinking)
     with lk.timed() as t:
         blocks = _collect(body, session, stats)
         edits = _decide(blocks, lk.last_user_index(body), keep_newest=keep_newest, skip_is_error=skip_is_error,
-                        use_memo=(m == "on"), stats=stats, news=news)
-        new_body = _rewrite(body, edits) if (m == "on" and edits) else body
-    if m == "on":
+                        use_memo=can_rewrite, stats=stats, news=news)
+        new_body = _rewrite(body, edits) if (can_rewrite and edits) else body
+    if can_rewrite:
         for b, tgt in news:
             _MEMO.put(b.key, tgt)
     detail = {k: v for k, v in stats.items() if not k.startswith("_")}
+    detail["thinking_in_play"] = int(thinking)
     detail["policy"] = "keep_newest=%d,skip_is_error=%d" % (keep_newest, skip_is_error)
     applied = new_body is not body
     est = None
@@ -375,7 +397,8 @@ def _apply(body, headers, env, session, sink, mode):
         saved = sum(len(b.text) - len(ref) for (ref, b) in edits.values())
         est = int(saved / CHARS_PER_TOKEN)
         detail["est_chars_saved"] = saved
-    action = "apply" if applied else ("shadow" if m == "shadow" else "skip:nothing_to_template")
+    action = "apply" if applied else ("shadow" if m == "shadow" else (
+        "skip:thinking_in_play" if (thinking and not allow_thinking) else "skip:nothing_to_template"))
     ev = _event(m, action, applied, session, detail, t.ms, est)
     lk.emit(sink, ev)
     return new_body, ev
