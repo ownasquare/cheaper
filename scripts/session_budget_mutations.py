@@ -73,7 +73,8 @@ MUTANTS = [
     ("resume mode no longer asks the budget by itself", WD, "const useBudget = !a.noBudget && (a.budget || cfg.mode === 'resume');", "const useBudget = !a.noBudget && a.budget;", JS, "contract with the real budget script"),
     ("--no-budget is ignored", WD, "const useBudget = !a.noBudget && (a.budget || cfg.mode === 'resume');", "const useBudget = (a.budget || cfg.mode === 'resume');", JS, "contract with the real budget script"),
     ("the final pass reserves nothing", WD, "rows = reserveResumes(rows);", "rows = rows;", JS, "contract with the real budget script"),
-    ("defer is not logged", WD, "r.action === 'hold' || r.action === 'defer')", "r.action === 'hold')", JS, "defer rows are logged"),
+    ("defer is not logged", WD, "(r.action === 'defer' && r.deferredFrom === 'resume'))", "false)", JS, "defer rows are logged"),
+    ("deferred transcript reads flood the log", WD, "(r.action === 'defer' && r.deferredFrom === 'resume'))", "r.action === 'defer')", JS, "deferred transcript read is not logged"),
     ("the prompt forgets the budget", WD, "--tails ${dir}/tails --log --budget`", "--tails ${dir}/tails --log`", JS, "both classify passes"),
     ("the registry stops stating the pacing defaults", RG, '"ownerHeadroomSlots": 4', '"ownerHeadroomSlots": 3', JS, "pacing defaults the doc quotes"),
 ]
