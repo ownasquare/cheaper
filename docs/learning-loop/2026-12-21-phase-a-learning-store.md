@@ -26,7 +26,14 @@ git apply --check docs/learning-loop/2026-12-21-learning-seam.patch   # then dro
 ```
 
 Proven on a copy of `origin/dev` plus this PR's files: `git apply --check` clean, then the full gateway
-suite. The seam sits after `layers.apply_request` and reads `body` (the conversation), not `up_body`, so a
+suite.
+
+**Regenerated 2026-12-21 against `origin/dev` `58eb1f5`.** The first version stopped applying once `dev`
+gained `import more_layers` and a chained `more_layers.apply_more(...)` after the first seam. The call
+now sits after that chain (still reading `body`, never `up_body`) and `_learn_done(u)` follows
+`_more_done(u)` in `_record`. Re-proven the same way on a pristine copy of that tip: `git apply --check`
+clean, then the full gateway suite with this PR's files and the patch: **1905 passed, 7 xfailed**. `dev`
+moves quickly; if it stops applying again, re-run the three edits it describes rather than forcing it. The seam sits after `layers.apply_request` and reads `body` (the conversation), not `up_body`, so a
 layer's edit can never change what counts as the human turn. It is one added line in `_record` per handler
 and cannot raise.
 
