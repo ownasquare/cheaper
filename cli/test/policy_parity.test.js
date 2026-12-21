@@ -322,16 +322,46 @@ test('estimateCall follows the DOLLAR ceiling, so a refused route books nothing'
 });
 
 test('a real anti-saving still survives — the ceiling is not a clamp', () => {
-  // Devstral Small 2 / Ministral 3 8B: the target is cheaper on the router's fixed
-  // basket, so it PASSES the dollar ceiling and the route is really taken — and on an
-  // input-heavy call it still costs more. Suppressing that in the
+  // Gemini 2.5 Pro answered by Gemini 3.6 Flash: the target is cheaper on the router's
+  // fixed 1M/1M basket, so it PASSES the dollar ceiling and the route is really taken — and
+  // on this input-heavy call it still costs more ($0.26 -> $0.3075). Suppressing that in the
   // arithmetic is the one thing this whole file exists to prevent.
-  const e = estimateCall('devstral-small-2', 1e5, 1e4, 'sonnet');
+  //
+  // THE INSTANCE CHANGED ON 2026-12-20, THE PROPERTY DID NOT. It was Devstral Small 2
+  // answered by Ministral 3 8B (target $0.30 basket vs the caller's $0.40). Re-pointing
+  // Mistral's cheap slot to Nano ($0.405 basket) makes that route dearer than the caller's
+  // own model on the basket, so the ceiling now REFUSES it (pinned by the next test). No
+  // catalogued Mistral model is anti-saved any more: each either has both rates above its
+  // slot's target or fails the ceiling (compared by rate, and swept over 8 token mixes on
+  // 2026-12-20 -- a sweep, not a proof for every possible mix).
+  const e = estimateCall('gemini-2.5-pro', 2e5, 1e3, 'sonnet');
   assert.equal(e.passthrough, false);
-  assert.equal(e.routedTier, 'haiku');
+  assert.equal(e.routedTier, 'sonnet');
+  assert.equal(e.routedModel, 'gemini-3.6-flash');
   assert.ok(e.saved < 0, 'saved=' + e.saved);
+  assert.ok(Math.abs(e.saved + 0.0475) < 1e-9, 'saved=' + e.saved);
   assert.equal(e.gross, 0);
   assert.ok(e.extra > 0, 'extra=' + e.extra);
+});
+
+test('a Mistral route that would cost MORE on the basket is refused by the ceiling, not booked', () => {
+  // Nano's basket is $0.105 + $0.30 = $0.405; Devstral Small 2's own is $0.10 + $0.30 = $0.40.
+  // The old cheap target (Ministral 3 8B, $0.30) undercut it, so the route was taken and
+  // booked a -$0.0035 anti-saving on an input-heavy call. Nano does not, so the router
+  // passes through: no route, no saving, and no anti-saving either.
+  const e = estimateCall('devstral-small-2', 1e5, 1e4, 'sonnet');
+  assert.equal(e.passthrough, true, JSON.stringify(e));
+  assert.equal(e.routedTier, null);
+  assert.equal(e.saved, 0);
+  assert.equal(e.gross, 0);
+  assert.equal(e.extra, 0);
+  assert.equal(e.newCost, e.baselineCost);
+  // ...and it is the router's own decision that says so, not only peek's estimate of it.
+  const d = routeDecision('please refactor the pagination endpoint', 'devstral-small-2',
+    { models: ROUTE_TARGET_BY_TIER.mistral });
+  assert.equal(d.tier, null, JSON.stringify(d));
+  assert.equal(d.model, 'devstral-small-2');
+  assert.match(d.reason, /passthrough/);
 });
 
 // ---------------------------------------------------------------------------
@@ -447,6 +477,10 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // and xAI entries and updating the active targets moves this measured set to
   // 71 substitutions, 59 dollar-moving pairs, and $2,039.50. Newly catalogued models
   // remain priceable but do not become automatic route targets until quality approval.
+  // CATALOG REFRESH (2026-12-15): Claude 5.5 targets, GPT-6.x / Gemini 4 / Grok 4.7 /
+  // Mistral Large 4 rows (all quarantined, but still CALLERS whose tier routes), the
+  // OpenAI cheap target moved to gpt-5.6-luna and gpt-5.6-sol restored to $5/$30:
+  // measured 95 substitutions, 83 dollar-moving pairs, $2,115.80.
   //
   // 71 / 59 / $2039.50 -> 76 / 60 / $2041.50 ON 2026-12-20, when the four Gemini 4 ids
   // (carbon, neon, helium, hydrogen) were catalogued as quarantined callers. They are
@@ -459,9 +493,61 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   //   gemini-4-neon adds NOTHING: its target (gemini-3.1-pro, $22) is dearer than Neon's
   //   own $18 basket, so the dollar ceiling stops the route and it is not a substitution.
   //   +5 substitutions, +1 dollar-moving pair, +$2.00.
-  assert.equal(n, 76, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 60, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2041.50) < 1e-6,
+  //
+  // MERGE OF THE CATALOG REFRESH WITH 2026-12-20's origin/dev: 76 / 60 / $2041.50 (origin/dev,
+  // measured on a clean `git archive`) -> 94 / 78 / $2072.30. The two branches each pinned
+  // against a base the other had moved, so neither side's figure was right; this is the
+  // measured union, reconciled pair by pair (18 enter, none leave, 40 re-price):
+  //   entered, 18 pairs, +$111.35: claude-3-5-haiku x3 at 1.80, claude-haiku-4-5 x3 at 3.00,
+  //     claude-fable-5-2 and claude-mythos-5-2 /opus at 24.00, claude-opus-5/opus 6.00,
+  //     gpt-5-mini x3 at 0.05, gpt-6.2-astra and gpt-6.3-astra /opus at 21.00,
+  //     mistral-large-4/opus 0.80, claude-sonnet-5 x2 and grok-4.7/opus at 0.00.
+  //   re-priced, 40 pairs, -$80.55: twelve Claude opus-tier callers +6.00 (target opus-5 ->
+  //     opus-5-5, $30 -> $36 basket) = +72.00; nine OpenAI opus callers -17.00 as gpt-5.6-sol's
+  //     long-context basket rose (-153.00); nine gpt-5-mini-priced callers +0.05 (luna) = +0.45.
+  //   111.35 - 80.55 = +30.80. n: 76 + 18. moved: 60 + 15 non-zero entrants + 4 (opus-4-5..4-8
+  //     0 -> 6) - 1 (gpt-5.5/opus 17 -> 0) = 78.
+  // The Gemini 4 rows are catalogued ONCE (the Antigravity block); an earlier merge draft had
+  // both copies and read 103 / 89 / $2161.30, i.e. three ids priced twice.
+  // MISTRAL RE-POINT (2026-12-20): cheap/mid/top went ministral-3-8b / mistral-medium-3.5 /
+  // mistral-large-3 -> mistral-5-nano / mistral-5-flash / mistral-large-4, so the basket
+  // targets went $0.30 / $9.00 / $2.00 -> $0.405 / $0.81 / $2.80. Measured 95 / 86 / $2,160.555,
+  // and every dollar reconciles by pair (the old state was reproduced first: 95 / 83 / $2,115.80):
+  //   LEFT the set, 10 pairs (-$1.40, 7 of them dollar-moving):
+  //     devstral-small-2 and ministral-3-14b, at all three contents: their $0.40 basket is
+  //       below Nano's $0.405, so the ceiling now passes them through; each booked $0.10
+  //       against Ministral 3 8B  ................................................ -$0.60
+  //     mistral-large-4, opus content: it IS the opus target now, so nothing is substituted;
+  //       it booked $0.80 against Large 3 ......................................... -$0.80
+  //     mistral-nemo x3: passes through too, but it booked $0.00 (same $0.30 basket as
+  //       the old target), so it leaves the count and not the dollar-moving count  ... $0.00
+  //   ENTERED the set, 10 pairs (+$47.10, all 10 dollar-moving), each now served Flash:
+  //     (codestral 0.39 + devstral-2 1.59 + magistral-medium 6.19 + mistral-medium-3.5 8.19
+  //      + mixtral-8x22b 7.19) x 2 contents = 2 x 23.55 ........................... +$47.10
+  //     Before, medium-3.5 was its own target, the other four walked DOWN to the haiku tier
+  //     (a tier downgrade, not counted here) and, on opus content, passed through under the
+  //     quality floor. Flash is cheaper than all five, so no walk-down or floor is needed.
+  //   RE-PRICED, 9 pairs, none enter or leave: mistral-small-4, magistral-small and
+  //     mixtral-8x7b at all three contents now land on Nano ($0.405) instead of Ministral 3 8B
+  //     ($0.30), so each books $0.105 less ........................................ -$0.945
+  //   $2,115.80 - 1.40 + 47.10 - 0.945 = $2,160.555;  83 - 7 + 10 = 86;  95 - 10 + 10 = 95.
+  // Note which way this cuts: this pinned total went UP, because the old $9.00 mid target
+  // made every sonnet-tier Mistral model a pass-through or a tier downgrade. It is a
+  // catalog-wide basket sum used as a regression pin, not a claim about anyone's savings.
+  //
+  // MISTRAL RE-POINT ON TOP OF THE LANDED CATALOG REFRESH (2026-12-21): 94 / 78 / $2072.30
+  // (origin/dev, measured on a clean `git archive`) -> 94 / 81 / $2117.055. The earlier
+  // 95 / 86 / $2160.555 above was measured on the pre-refresh base and is superseded; the
+  // same ten pairs leave and enter, reconciled against the merged base:
+  //   left (10): devstral-small-2 x3 and ministral-3-14b x3 at 0.10 (-0.60), mistral-large-4/opus
+  //     at 0.80, mistral-nemo x3 at 0.00.
+  //   entered (10): codestral, devstral-2, magistral-medium, mistral-medium-3.5 and mixtral-8x22b,
+  //     each at sonnet and opus: 2 x (0.39 + 1.59 + 6.19 + 8.19 + 7.19) = +47.10.
+  //   re-priced (9): mistral-small-4, magistral-small and mixtral-8x7b x3, -0.105 each = -0.945.
+  //   2072.30 - 1.40 + 47.10 - 0.945 = 2117.055. n: 94 - 10 + 10. moved: 78 - 7 + 10 = 81.
+  assert.equal(n, 94, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 81, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2117.055) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
@@ -838,6 +924,24 @@ test('the gate EXITS 0 when the runtimes agree, and rejects an unknown flag', ()
   assert.match(bad.stderr, /unknown argument/);
 });
 
+// K1 (Windows): the gate's Python half read its stdin with the process LOCALE code page, which
+// is cp1252 on a stock Windows runner, so every non-ASCII corpus byte arrived as mojibake and
+// 418 decisions "disagreed" (e.g. 'thread<NBSP>audit': U+00C2 is a word character, so the
+// boundary after 'thread' vanished on the Python side only). Forcing that code page here
+// reproduces the Windows job on ANY OS: before the fix this exits 1 with the same 418 in the
+// same six shapes, so the test is red against the unfixed gate and green against the fix.
+// The comparison itself is untouched -- this only asserts the harness feeds Python the text
+// JavaScript saw.
+test('the gate agrees under a Windows-style cp1252 Python stdin (K1)', () => {
+  const r = spawnSync(process.execPath, [GATE, '--check'], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONIOENCODING: 'cp1252', PYTHONUTF8: '0' },
+  });
+  assert.equal(r.status, 0, 'gate disagreed under cp1252 stdin:\n' + r.stdout + r.stderr);
+  assert.match(r.stdout, /routing policy is in sync/);
+  assert.doesNotMatch(r.stdout + r.stderr, /disagree/);
+});
+
 // Run the gate against a MUTATED copy of router.py, from a scratch directory whose
 // `assets/gateway/app` holds the mutant plus symlinks to the real pricing module and
 // catalog. Nothing in the repo is touched and the JS side is the genuine one, so a
@@ -1079,13 +1183,15 @@ test('estimateCall honours min_tier — the claim SHRINKS or is VOIDED, per call
   assert.equal(opusFloored.downgraded, true, 'an opus caller still gets a downgrade');
   assert.ok(opusFloored.saved < opusDefault.saved,
     `floored ${opusFloored.saved} must be below default ${opusDefault.saved}`);
-  assert.ok(Math.abs(opusDefault.saved - 24) < 1e-9, 'saved=' + opusDefault.saved);
+  // Since 2026-12-15: opus-5 $30 -> haiku-5-5 $3 (>100k tier) = $27; floored to
+  // sonnet-5-5 $12 = $18. The sonnet caller: $12 -> $3 = $9, floored to $12 -> $12 = $0.
+  assert.ok(Math.abs(opusDefault.saved - 27) < 1e-9, 'saved=' + opusDefault.saved);
   assert.ok(Math.abs(opusFloored.saved - 18) < 1e-9, 'saved=' + opusFloored.saved);
 
   const sonDefault = estimateCall('claude-sonnet-5', 1e6, 1e6, 'haiku');
   const sonFloored = estimateCall('claude-sonnet-5', 1e6, 1e6, 'haiku', { router: floor });
   assert.equal(sonDefault.downgraded, true);
-  assert.ok(Math.abs(sonDefault.saved - 6) < 1e-9, 'saved=' + sonDefault.saved);
+  assert.ok(Math.abs(sonDefault.saved - 9) < 1e-9, 'saved=' + sonDefault.saved);
   assert.equal(sonFloored.downgraded, false, 'the sonnet caller LOSES the claim entirely');
   assert.equal(sonFloored.routedTier, 'sonnet');
   assert.equal(sonFloored.saved, 0);
@@ -1100,13 +1206,18 @@ test('estimateCall honours allow_upgrade — the spend peek could not express', 
   assert.equal(up.models, null, 'the route map must stay shipped-default here');
   const capped = estimateCall('claude-haiku-4-5', 1e6, 1e6, 'opus');
   assert.equal(capped.routedTier, 'haiku');
-  assert.equal(capped.saved, 0);
+  // Capped at haiku, but since 2026-12-15 the haiku target (claude-haiku-5-5, $3 on this
+  // >100k call) is cheaper than the caller's claude-haiku-4-5 ($6): a same-tier
+  // substitution books $3, and still no extra spend.
+  assert.equal(capped.downgraded, false);
+  assert.ok(Math.abs(capped.saved - 3) < 1e-9, 'saved=' + capped.saved);
   assert.equal(capped.extra, 0);
   const upgraded = estimateCall('claude-haiku-4-5', 1e6, 1e6, 'opus', { router: up });
   assert.equal(upgraded.routedTier, 'opus');
   assert.equal(upgraded.routedModel, ROUTE_TARGET_BY_TIER.anthropic.opus);
   assert.ok(upgraded.saved < 0, 'an upgrade is a SPEND: saved=' + upgraded.saved);
-  assert.ok(Math.abs(upgraded.extra - 24) < 1e-9, 'extra=' + upgraded.extra);
+  // haiku-4-5 $6 -> opus-5-5 $24 = $18 of real extra spend (was $24 against opus-5).
+  assert.ok(Math.abs(upgraded.extra - 18) < 1e-9, 'extra=' + upgraded.extra);
 });
 
 test('a live tier map is used for the family it serves, and NEVER for another', () => {
@@ -1245,14 +1356,21 @@ function scanFixture(turns, scanOpts) {
 }
 
 test('scan: an unroutable vendor is kept OUT of the headline and reported IN FULL', () => {
-  // This Devstral row produces an anti-saving, and Mistral
-  // is a vendor the gateway has no endpoint for. Before this split it supplied the
-  // headline `dollarsSaved` with a loss no configuration of the gateway could inflict.
+  // This Gemini 2.5 Pro row produces an anti-saving, and Google is a vendor the gateway has
+  // no endpoint for. Before this split it supplied the headline `dollarsSaved` with a loss
+  // no configuration of the gateway could inflict.
+  //
+  // THE INSTANCE CHANGED ON 2026-12-20, THE PROPERTY DID NOT. It was a same-tier Devstral
+  // Small 2 -> Ministral 3 8B row; re-pointing Mistral's cheap slot to Nano made that route
+  // fail the dollar ceiling (see 'a Mistral route that would cost MORE ...'). The Google row
+  // is a TIER downgrade (opus -> sonnet), so it also counts in `downgradableUnroutable` and
+  // yields an example, where the same-tier row did neither; `est.substituted` is read
+  // independently of `est.downgraded` in scan.js, so it still counts as a substitution.
   //
   // MOVED, NOT ZEROED — the assertions below check BOTH halves, because a fix that simply
   // dropped the row would be a suppression wearing a split's clothes.
   const { rep, h } = scanFixture([
-    ['please refactor the pagination endpoint', 'devstral-small-2', 1e5, 1e4],
+    ['please refactor the pagination endpoint', 'gemini-2.5-pro', 2e5, 1e3],
   ]);
   assert.equal(h.calls, 1);
   assert.equal(h.unpriced, 0, 'the row is perfectly priceable — it is UNROUTABLE');
@@ -1266,23 +1384,27 @@ test('scan: an unroutable vendor is kept OUT of the headline and reported IN FUL
   assert.deepEqual(h.examples, []);
   // The other bucket carries the whole thing, signed and decomposed exactly as before.
   assert.equal(h.unroutableCalls, 1);
-  assert.equal(h.unroutableTokens, 1.1e5);
-  assert.equal(h.downgradableUnroutable, 0);
+  assert.equal(h.unroutableTokens, 2.01e5);
+  assert.equal(h.downgradableUnroutable, 1, 'a tier DID move (opus -> sonnet)');
   assert.equal(h.substitutedUnroutable, 1);
-  assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0035) < 1e-9, 'saved=' + h.dollarsSavedUnroutable);
+  assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0475) < 1e-9, 'saved=' + h.dollarsSavedUnroutable);
   assert.equal(h.dollarsGrossUnroutable, 0);
-  assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0035) < 1e-9, 'extra=' + h.dollarsExtraUnroutable);
+  assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0475) < 1e-9, 'extra=' + h.dollarsExtraUnroutable);
   assert.equal(h.offsetCallsUnroutable, 1);
-  assert.equal(h.examplesUnroutable.length, 0, 'same-tier substitutions are not tier-downgrade examples');
+  assert.equal(h.examplesUnroutable.length, 1, 'a tier downgrade is an example, in the unroutable list');
+  assert.equal(h.examplesUnroutable[0].family, 'google');
+  assert.equal(h.examplesUnroutable[0].from, 'opus');
+  assert.equal(h.examplesUnroutable[0].to, 'sonnet');
+  assert.ok(h.examplesUnroutable[0].saved < 0, 'the example keeps its sign');
   // Named by vendor, so the report can say WHICH endpoint would unlock it.
-  assert.deepEqual(Object.keys(h.unroutableByFamily), ['mistral']);
-  assert.equal(h.unroutableByFamily.mistral.calls, 1);
+  assert.deepEqual(Object.keys(h.unroutableByFamily), ['google']);
+  assert.equal(h.unroutableByFamily.google.calls, 1);
   // SPEND is spend: the user really paid for this call, so both bill legs still count it.
-  assert.ok(Math.abs(h.dollarsActual - 0.013) < 1e-9, 'dollarsActual=' + h.dollarsActual);
-  assert.ok(Math.abs(h.dollarsBaseline - 0.013) < 1e-9, 'dollarsBaseline=' + h.dollarsBaseline);
+  assert.ok(Math.abs(h.dollarsActual - 0.26) < 1e-9, 'dollarsActual=' + h.dollarsActual);
+  assert.ok(Math.abs(h.dollarsBaseline - 0.26) < 1e-9, 'dollarsBaseline=' + h.dollarsBaseline);
   // Totals fold both buckets, and the coverage ratio names the remedy.
   assert.equal(rep.totals.dollarsSaved, 0);
-  assert.ok(Math.abs(rep.totals.dollarsSavedUnroutable + 0.0035) < 1e-9);
+  assert.ok(Math.abs(rep.totals.dollarsSavedUnroutable + 0.0475) < 1e-9);
   assert.equal(rep.totals.unroutableRatio, 1, 'every token seen was unroutable');
   assert.equal(rep.totals.unpricedRatio, 0, 'and none of it was unpriceable — different fault');
   assert.equal(rep.totals.savedPct, 0);

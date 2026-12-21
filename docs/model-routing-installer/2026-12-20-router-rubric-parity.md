@@ -16,14 +16,14 @@ implementation. The merge result differs from `dev` in two files only.
 | 3 | No code-fence moderate signal | landed on dev (`_moderate_signals`: "THERE IS NO CODE-FENCE SIGNAL, ON PURPOSE"; `classify.js` mirrors it) |
 | 4 | Tighten security patterns | landed on dev, differently: `sanitiz` is weak and only "sanitize ... input/query/..." is strong; `crypto` has its trailing boundary |
 | 5 | Query-plan / performance Sonnet patterns | landed on dev, with broader shapes than the five originally specified |
-| 6 | Rubric parity gate | dev has `tests/test_rubric_corpus_parity.py` (the same 16 examples, anchored to the rubric text and pinning known divergences); this PR adds `tests/test_router_rubric_parity.py` alongside it |
+| 6 | Rubric parity gate | dev has `tests/test_rubric_corpus_parity.py` (the same 16 examples, anchored to the rubric text and pinning known divergences); this PR adds `tests/test_router_rubric_extras.py` alongside it |
 
 My own `router.py` comment inside `decide()` was dropped: the alignment board gives `decide` a single
 owner, and a comment inside it is still an edit to it.
 
 ## What this PR now contains
 
-* `cli/assets/gateway/tests/test_router_rubric_parity.py` (41 pass, 3 strict xfail). It overlaps
+* `cli/assets/gateway/tests/test_router_rubric_extras.py` (41 pass, 3 strict xfail). It overlaps
   dev's corpus test on the 16 examples, and adds checks dev's file does not: the source of `decide()`
   reads `routable_text(body)` and never `extract_text(` (comments stripped); a long system prompt
   cannot escalate; the fence is not a signal and a long fenced paste is one signal; each new
@@ -50,3 +50,12 @@ are fully superseded. Closing it is the owner's call.
 
 The JS suites and parity gate were not re-run on the merge result: no JS file differs from dev.
 Known dev debt (Windows parity gate, Playwright a11y/perf/timezone specs) is unchanged by this PR.
+
+## Update 2026-12-21: dev now owns the same test-file name
+
+A later round of `origin/dev` commits (0a8449a, ca12448, 9f87e99; "rubric parity gate and the tightened cascade",
+"seventh fix", "reconcile the rubric parity gate") added its own `test_router_rubric_parity.py` that
+covers all 19 rubric examples. The add/add conflict was resolved by keeping dev's file at that path and
+renaming this PR's version to `tests/test_router_rubric_extras.py`, unchanged apart from a header note.
+All three rubric test files pass together (162 passed, 10 strict xfails). This PR is now only that
+extra file and this document; its source changes were already fully superseded.
