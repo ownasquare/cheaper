@@ -138,3 +138,25 @@ Section 8 (to come): a replay of the local event store with the existing `traffi
 how often `served` already changes inside a session, the cache-read share on those calls, and a perfect-foresight
 ceiling for a downward switch. Then the library `model_switch.py`, its tests, the `git apply` patch and cover note,
 the `LAYERS` and `Feature` registration as a last small commit, and this file's final verdict.
+
+## 11. What ships on this branch (library, tests, replay script)
+
+All of it is off by default, advisory, and called by nothing. `router.py`, `app.py`, `metrics.py`, `store.py`,
+`tagline.js` and `dashboard.html` are untouched.
+
+| File | What it is |
+|---|---|
+| `cli/assets/gateway/app/model_switch.py` | Pure library. `analyse` prices the switch turn and every later turn through `pricing.rates_for`: penalty, steady saving, break-even in turns, net and ratio at a horizon, the spec's cache-blind ratio, whether the context crosses a price sheet, whether the target drops the current model's thinking. `recommend` adds the stand-downs and the injected evidence. `shadow` records one advice-only `LayerEvent` and never raises. `resolve_mode` is the kill switch. |
+| `cli/assets/gateway/tests/test_model_switch.py` | Known-answer tests on fake rate sheets (hand-computed), the direction of the spec's trigger, every stand-down reason, the cliff, a cold cache, evidence faults, shadow, kill switches, latency. |
+| `scripts/model_switch_ceiling.py` | Read-only replay of the local event store (main-thread calls only): spend by served model, the router's own model changes inside a session, and oracle, online and literal-spec ceilings for a downward switch, priced cache-correctly. |
+| `cli/assets/gateway/tests/test_model_switch_ceiling.py` | The replay arithmetic against a brute force, and its pricing against the library's. |
+
+**Rules it implements.** Spec 6.2 and 6.3 (a configurable multiple; never apply to a class with a recorded
+failure); the layers-c rule that code_fix, code_gen and unclassified turns are left alone; the decide path's
+"once per human turn, never mid tool loop"; spec section 8 (a kill switch, 200 ms); and the house rule that a
+figure the gateway did not measure is unknown, so the saving is a price delta in `detail`, never `tokens_avoided`.
+
+**What a recommendation needs.** A session key, a turn that is not mid tool loop, an eligible class (summarize,
+explain, review), the caller's expected remaining turns, positive evidence for that (class, target), and a
+cache-correct cost over the horizon, penalty included, at least `multiple` times cheaper with a net saving above
+`min_net_usd`. Every stand-down has a named reason in `Recommendation.reason`.
