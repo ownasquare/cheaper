@@ -146,6 +146,14 @@ test('family detection; unknown models are unpriceable (no phantom savings)', ()
   // cross-vendor guard off for any route map that held it; lock-step with pricing.py.
   assert.equal(detectFamily('composer-2.5'), 'xai');
   assert.equal(detectFamily('composer'), null, 'a bare word is not a Composer model id');
+  // Moonshot's Kimi: family-less, a kimi-* request on another vendor's route was never
+  // guarded. Lock-step with pricing.py; includes the retired K2 ids, which must still be
+  // recognised as moonshot even though they are unpriced.
+  assert.equal(detectFamily('kimi-k3.1-pro'), 'moonshot');
+  assert.equal(detectFamily('moonshotai/kimi-k3'), 'moonshot');
+  assert.equal(detectFamily('kimi-k2.7-code'), 'moonshot');
+  assert.equal(detectFamily('moonshot-v1-8k'), 'moonshot');
+  assert.equal(detectFamily('skimish'), null, 'letters inside a word are not a Kimi model id');
   // An unrecognized model must NOT be priced/downgraded — that would invent savings.
   const e = estimateCall('totally-made-up-model', 1e6, 1e6, 'haiku');
   assert.equal(e.saved, 0);

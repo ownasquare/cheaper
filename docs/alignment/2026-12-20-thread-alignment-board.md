@@ -41,7 +41,7 @@ Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
 | Gemini Antigravity capability-matched routing spec (`local_54ffc0a2`) | cheaper-app | duplicate of the capability-matched spec | `wt/` not verified | **stalled** (not running, state unread) | last activity 23:55 UTC (session list) | **Duplicate of the row above.** Decision needed: resume as a patch-only reviewer, or kill. |
 | Model router rubric parity fixes (`local_f47271a6`) | cheaper-app | rubric parity | PR #1 | pr-open, idle | last activity 23:24 UTC (session list) | Review and merge decision by owner. Does not touch decide path unless verified. |
 | Cheaper router v2 DeepSeek routing spec (`local_696a7a89`) | cheaper-app | DeepSeek provider routing | PR #4, `wt/deepseek-routing` | pr-open, active | last activity 23:55 UTC | Patch-only on decide path. |
-| Cheaper Router v2 Kimi routing (`local_b9d9dd75`) | cheaper-app | Kimi provider routing | `wt/kimi-routing` | active | last activity 23:55 UTC | Patch-only on decide path. |
+| Cheaper Router v2 Kimi routing (`local_b9d9dd75`) | cheaper-app | Kimi provider routing | landed on `origin/dev` as `b276f0b`; branch and worktrees removed | landed | Kimi K3 fingerprints, model selection, K2-series hard block (`DeprecationError`), and a priced `moonshot` family so the cross-vendor guard covers `kimi-*`. Gateway suite 880 passed vs 766 at a control on `d75cfe4` with no Kimi code, identical by test name (the 114 additions are the new file); 10 of 10 mutants caught; the 2 failing JS tests (`inject_tagline` savings line, `store.test.js` concurrent mutators) fail identically at the control. Touches no `decide` code; `router.py` equals `origin/dev`. Source: `docs/model-catalog/2026-12-20-kimi-routing.md`. | **Decisions needed:** (1) **decide-path owner:** apply `docs/model-catalog/2026-12-20-kimi-decide-for-vendor.patch` (11 added lines in `decide_for_vendor`, plus 10 tests); until then nothing dispatches to `decide_kimi`. (2) **owner:** the brief's K3 rules contradict Moonshot's page (all K3 models have a 1,048,576-token window, so a 262,144 threshold is not K3-only; max effort sends coding to the weaker coder); implemented literally and flagged. (3) **owner:** serve Kimi as an upstream? It needs a route-target contract that allows a family with no haiku-class model. K3 and K3.1 Pro prices were not read from Moonshot's tables (empty in the fetch). |
 | Cheaper Router v2 Grok routing spec (`local_296e32f7`) | cheaper-app | Grok provider routing | `wt/grok-wire-verified` (unverified mapping) | active | last activity 23:55 UTC | Patch-only on decide path. |
 | Qwen routing spec for Cheaper Router v2 (`local_ff5ce366`) | cheaper-app | Qwen provider routing | `wt/qwen-routing` (worktree sits under `cheaper/`, not `cheaper-app/`) | active | last activity 23:55 UTC | Patch-only on decide path. Fix worktree location. |
 | Cheaper Router v2 Meta Muse spec (`local_e3bd273c`) | cheaper-app | Meta routing | `wt/meta-router` | active | last activity 23:55 UTC | Patch-only on decide path. Meta routing merged into dev per recent commits. |
@@ -83,6 +83,52 @@ their change matches the stated scope.
 |---|---|---|---|---|
 | 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
 
+## Manual: relaunch queue for the gate probes
+
+**Owner: Fortune (the user).** Agents cannot relaunch sessions. This is the only item on the board an agent cannot
+run. Each session below must be restarted from the desktop app or terminal, then probed.
+
+**Probe rule, applies to every session below:** on the fresh start, run `echo gate-probe` **before any board read**.
+It must be blocked and name the current board head. Then read the board and run it again. It must pass. Record both
+outputs. A probe that does not block means the gate did not load in that session. Stop, and append a pending entry
+here. Do not overwrite.
+
+| Session | Repo | Owner | Why it probes | Status |
+|---|---|---|---|---|
+| `local_10d3b300` Codex capability-matched router spec | cheaper-app | Fortune | K1 owner. Said it cannot restart itself. | not relaunched |
+| ↳ `local_10d3b300`, partial | cheaper-app | n/a | Deployment side block observed, uncontrolled. Correct order: blocked twice before a read, passed after. No restart. No literal pre-read `echo gate-probe`. Not a pass, not a failure. | partial, not a controlled probe |
+| `local_f47271a6` Model router rubric parity fixes | cheaper-app | Fortune | K2–K4 owner. Probe was requested. | not relaunched |
+| `local_5cd7366e` Cheaper web repo upgrade spec | cheaper-web | Fortune | First probe request. Not yet reported. | not relaunched |
+| `local_4855546d` Model savings waterfall visualization | cheaper-desktop | Fortune | Desktop probe. Sent to the idle session. | not relaunched |
+
+**Not in this queue:** `local_0510c30f` (web pricing spec) owns gate 1 of the paid-tier freeze, not a probe.
+`local_0d587ff2` (paid tier, desktop) was stopped on the owner's instruction.
+
+Status stays "not relaunched" until the owner records the probe result here. Agents do not mark a session probed
+from its own output alone.
+
+## Freeze: paid-tier branch
+
+- **Branch:** `fix/desktop-paid-tier` in cheaper-desktop. It has 9 unpushed commits and does not exist on
+  `origin`. It was frozen 2026-12-21 because `src/account.js` declares billing shapes and prices
+  ($19/$49/$129 fallbacks, lines 28 and 31) that web has not ratified. See the web-session note.
+- **Session:** `local_0d587ff2` was stopped on the owner's instruction, 2026-12-21. Its turn ended. The session
+  stays open; the hold message is queued and runs when it next starts.
+- **Local enforcement:** `cheaper-desktop/.git/hooks/pre-push`, a local hook, not shared. It refuses any push
+  of `refs/heads/fix/desktop-paid-tier` from that clone and exits 1. Tested: frozen push refused; `dev` allowed.
+- **Limits:** it protects only that clone. It does not stop a push from another machine or clone. Branch
+  protection cannot apply until the branch exists on `origin`.
+- **Lift: three gates, in order. Each one is recorded here as it clears, so the board shows which gate holds.**
+  - **Gate 1, ratification:** web ratifies or overrides the billing contract. Record: ratifying file and commit.
+    Status: **HOLDING** (waiting on the web pricing-spec session, `local_0510c30f`).
+  - **Gate 2, fallback price rewrite:** desktop removes the hard-coded fees (`src/account.js` lines 28 and 31) and
+    consumes the contract from gate 1 instead of defining it. Record: rewrite commit. Status: **NOT STARTED,
+    UNASSIGNED.** Blocked on gate 1. The scope is not settled: web may override the shapes, which would change the
+    rewrite target. An owner is named when gate 1 clears, not before.
+  - **Gate 3, hook lift:** delete `.git/hooks/pre-push` in the cheaper-desktop clone, then push the branch under
+    the normal rules. Record: the deletion and the push. Status: **NOT STARTED** (blocked on gates 1 and 2).
+  - Ratification alone does not lift the freeze. The price rewrite must land first.
+
 ## Known debt on dev (pre-existing, not PR #3)
 
 Four separate failure groups. Each has its own cause. Each reproduces on `dev`, so none is a
@@ -108,6 +154,17 @@ Each K has exactly one owner. Status for all: assigned, unfixed.
 
 K2–K4 share one session because only two sessions are idle. If that session is busy when a fix
 starts, the owner reassigns that item on this board and nowhere else.
+
+**Gate probe rule.** An owner starts a fix only after the gate probe passes: `echo gate-probe` is
+blocked before a board read and passes after it, both at the SHA the owner cites. If the probe does
+not block, the session stops, does not fix, and appends a pending entry to this section with the
+SHA, the observed output, and the time. It appends and does not overwrite, the same way the waiver's
+pending line was kept as evidence.
+
+**Partial results.** A probe result missing either the fresh restart or the literal pre-read `echo gate-probe`
+is recorded as **partial**, never counted toward verification. A block observed from a session that was not
+restarted is deployment-side but uncontrolled. It is not a pass, and it is not a failure either. Example: the
+Codex row, `e73231e`.
 
 Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
 `CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
