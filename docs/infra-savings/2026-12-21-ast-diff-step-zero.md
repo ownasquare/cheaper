@@ -78,7 +78,7 @@ at 2026-12-21 (all siblings at 0 commits); it is repeated before the PR.
 | The base must be earlier in the same request | **Kept.** A base the model cannot see makes "unchanged" unverifiable. | Design rule 3 below. |
 | Output must be a pure function so later turns reproduce the same bytes | **Kept and sharpened.** The result for block k depends only on the request content up to k. No clock, no session state, no memo is needed for correctness. | Design rules 1 to 5. |
 | Prefix stability / net accounting | **Observed:** cache reads are 98.2% of input tokens and 76% of input spend (step-one measurement, section 1). A change inside a warm prefix is therefore expensive, and a change at the tail is free. | Section 7. |
-| Skip under 300 tokens | Kept: a block under 1,200 characters (300 tokens at the conservative 4 characters per token) is left alone. | Rule 8. |
+| Skip under 300 tokens | Kept: a block under 1,200 characters (300 tokens at the conservative 4 characters per token) is left alone. | Design rule 11. |
 | Full-fidelity marker | `x-cheaper-literal` has not landed anywhere (`grep -rn "cheaper-literal"` finds only the two survey lines). **Proposed here and implemented in this module** as a per-request header read from `req_headers`; a sibling that lands first wins and this reads the same name. | Rule 9. |
 
 ## 6. Design (the decisions that decide correctness)
@@ -108,10 +108,13 @@ at 2026-12-21 (all siblings at 0 commits); it is repeated before the PR.
    a cap, is skipped by size, which is a pure rule. The wall-clock budget (`LATENCY_BUDGET_MS`) is only a
    backstop; an abort leaves that block in full AND is remembered by content hash for the life of the
    process, so a block cannot time out on one turn and succeed on the next.
-9. **Full fidelity:** `x-cheaper-literal` (any value except `0`, `false`, `off`, `no`), or the layer name
-   inside it, makes the request untouched.
+9. **Full fidelity:** `x-cheaper-literal` with a truthy value (`1`, `true`, `yes`, `on`, `all`) or a list
+   that names `ast_diff` makes the request untouched. `0`, `false`, `off`, `no` and a list that names only
+   other layers do not.
 10. **Gain gate.** A block is rewritten only when the reduced text saves at least 100 tokens and at least
     15% of the block, after counting the header and the omitted-run markers. Otherwise it stays in full.
+11. **Floor.** A block under 300 tokens (1,200 characters at the conservative 4 per token) is left alone,
+    whatever the gain gate would say.
 
 ## 7. Accounting
 
