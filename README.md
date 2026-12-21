@@ -403,6 +403,7 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `ROUTER_MODEL_HAIKU` / `_SONNET` / `_OPUS` | current model ids | Concrete Anthropic model per tier. |
 | `OPENAI_COMPAT_FAMILY` | inferred from upstream (`openai`) | Catalog family served by the OpenAI-compatible front end: `openai`, `xai`, `mistral`, `deepseek`, `moonshot`, or `qwen`. `qwen` is never inferred from the upstream URL: set it explicitly. |
 | `ROUTER_QWEN_MODEL_MAP` | none | JSON object `{"qwen3.8-flash": "qwen/qwen3.8-flash"}` renaming the model ids Cheaper sends to your Qwen host. Only used with `OPENAI_COMPAT_FAMILY=qwen`; ids it does not list go upstream as written. |
+| `CHEAPER_FEATURES_FILE` | `~/.cheaper/features.json` | Where the dashboard's Features tab keeps the switches you set there (mode 0600). A switch set there overrides the matching `CHEAPER_LAYER_*` variable for the layers that read it per request; `CHEAPER_LAYERS_DISABLE` always wins. |
 | `OPENAI_MODEL_CHEAP` / `_MID` / `_TOP` | current catalog targets | Optional concrete model pins. Unset tiers follow the refreshed catalog and account availability. |
 | `CHEAPER_CATALOG_URL` | official repository catalog | HTTPS catalog channel used by the CLI and gateway. |
 | `CHEAPER_CATALOG_REFRESH_INTERVAL` | `86400` | Gateway refresh interval in seconds; `0` disables background refresh. |
