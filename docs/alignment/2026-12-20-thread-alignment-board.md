@@ -96,6 +96,19 @@ covers all four.
 | K3 | Promo-window timezone: a local 2025-12-31 23:30 -07:00 call priced at 12, expected 18.00 | `tests/e2e/regression.spec.js:18` (4 projects) | Yes. Same spec fails on dev. | same dev run, assertion `priced at 12, expected the standard 18.00` |
 | K4 | Layout shift after first paint (`perf.spec.js:49`) | desktop-dark, desktop-light, tablet, mobile | Yes. Fails on dev's Linux run `50698092623`. | same dev run |
 
+**Owners, one per item.** Assigned by the owner on 2026-12-21 to the lightest-loaded idle sessions.
+Each K has exactly one owner. Status for all: assigned, unfixed.
+
+| Item | Owner | Why this session |
+|---|---|---|
+| K1 routing parity (Windows) | `local_10d3b300` (Codex router spec) | Idle, PR #3 merged, has the router parity context. |
+| K2 axe color-contrast | `local_f47271a6` (model router rubric parity) | Idle, the lightest remaining session. Its PR #1 is still open, so check for a conflict first. |
+| K3 promo-window timezone | `local_f47271a6` | Same session as K2, by the same lightest-load rule. |
+| K4 layout shift (perf) | `local_f47271a6` | Same session as K2, by the same lightest-load rule. |
+
+K2–K4 share one session because only two sessions are idle. If that session is busy when a fix
+starts, the owner reassigns that item on this board and nowhere else.
+
 Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
 `CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
 if the owner wants the origin, and it has to run per group, since the groups are independent.
