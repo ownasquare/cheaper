@@ -28,7 +28,7 @@ the layer off. Both apply:
    sequence is matched only outside thinking and the tokens before it are billed. The only real grammar is
    `output_config.format`, which invalidates the thread's prompt cache. Section 2.
 3. **The ceiling is small by the earlier figures, and the part that matters is not measurable offline.** The ledger run
-   did not complete (queued behind heavy-run's memory gate). Section 4.
+   was NOT RUN: heavy-run gave up at 23:22 on 2026-12-20, with swap at 8.7 GB against its 8 GB start limit. Section 4.
 4. **The spec's "proven high success rate" has no feed.** `on_complete` carries counts, never text or a stop reason,
    so no class can be proven on this gateway until a handler seam lands. Section 5.
 
@@ -110,14 +110,22 @@ reason not to run two modules, not a detail to patch around.
 
 ### 4.2 Ledger run (output size, a ceiling, not an estimate)
 
-**Not run when this doc was committed.** The read-only script (about 100 lines, aggregates only: output-size buckets
+**Not run.** The read-only script (about 100 lines, aggregates only: output-size buckets
 with their share of spend, split by served family, main versus sub-agent and the `ctier` verdict, plus four "no more
 than" ceilings) was queued through heavy-run `--local` at 22:29 on 2026-12-20. It was still waiting for room at 22:51
 (`pressure 2, swap 16.3 GB`; the start rule needs pressure 1, swap under 8 GB and load under 28). It was not forced
 and not run bare: the guard exists because this Mac took a panic from unbounded parallel runs. It was re-queued with
 its output in the dispatcher's notes folder, as `short_answer_ledger.out.json` and `short_answer_ledger.err.log`
 beside the script `short_answer_ledger.py` (set `CHEAPER_CHECKOUT` to point it at another checkout). If those files
-are empty, the run has not been admitted.
+are empty, the run was not admitted.
+
+**Outcome (observed, the job's own log).** After 30 minutes in the re-queued job (the first one, queued from 22:29,
+was stopped by me at about 22:52 to move its output), heavy-run printed at 23:22:11
+`NOT RUN: free 63%, pressure 1, swap 8.7 GB, load 20.2: swap at 8 GB or more. Report this rather than retrying.`
+The output file is 0 bytes. Memory had recovered on every other measure (free 63 %, pressure 1, load 20) and missed
+only the swap limit, by 0.7 GB. I did not retry in a loop and did not run the script bare. A single re-run is cheap
+when swap is under 8 GB: `heavy-run.py --local --reason ... -- python3 short_answer_ledger.py`, output to the notes
+folder.
 
 What stands in its place, **taken from the step-one report and not recomputed here**
 (`2026-12-21-step-one-traffic-measurement.md`: the table row "Output ... 9.82%" at line 97 and "mean output 876" at line
@@ -225,7 +233,7 @@ completed one. Recorded on the alignment board as a process deviation.
   board's dispatcher rows.
 - That `budget` has ever run: `~/.cheaper/metrics.db` has no `layer_events` table (a running gateway may write
   elsewhere; unverified).
-- The ledger output-size run (section 4.2), still queued when this was written.
+- The ledger output-size run (section 4.2): NOT RUN, heavy-run exit at 23:22 (swap 8.7 GB over its 8 GB limit).
 - Whether `git push` for this branch can be done at all: the secret-safe launcher refused it (see the board row), so
   the branch exists only in the lane's worktree and was never pushed.
 - The share of requests with no `tools`; the frequency of any short-answer class; whether a one-word answer is as good
