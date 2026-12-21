@@ -423,14 +423,16 @@ app = FastAPI(title="cheaper-gateway", lifespan=_lifespan)
 # fails on any entry this middleware's host parsing can never match.
 _ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
     "CHEAPER_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()]
+# Opt-in cross-origin access for the two /api/v1/features routes ONLY, for the web admin page (cheaper-web). Default
+# off: with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules. Installed BEFORE the Host
+# guard on purpose: the last-added middleware is the outermost, so TrustedHostMiddleware runs first and an untrusted
+# Host never gets a CORS answer (tests/test_admin_cors_security.py pins the order).
+admin_cors.install(app)
 if "*" not in _ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
 # auth.origin_is_self() derives one accepted origin from the request's own Host header;
 # hand it the same list this middleware enforces so the two can never drift apart.
 auth.set_trusted_hostnames(_ALLOWED_HOSTS)
-# Opt-in cross-origin access for /api/v1/features ONLY, for the web admin page (cheaper-web). Default off:
-# with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules.
-admin_cors.install(app)
 
 # Mint the same-machine token BEFORE hardening perms, so a first run creates the file
 # 0600 and the chmod sweep then confirms it. Doing it at import means the CLI/desktop
@@ -810,7 +812,10 @@ async def api_layers_lookup(request: Request):
 # Token-gated like every /api/v1 route. The PUT changes state, so it additionally requires the
 # custom header `x-cheaper-admin: 1`: a custom header cannot be sent cross-origin without a CORS
 # preflight this gateway never grants, so a page on another origin cannot flip a switch with the
-# dashboard's session cookie (CSRF). Free-vs-paid gating is NOT decided here (billing contract is
+# dashboard's session cookie (CSRF). Exception: an origin the operator lists in CHEAPER_ADMIN_ORIGINS
+# (admin_cors.py) IS granted that preflight, so for it the barrier is the token alone: the cookie is
+# refused from any origin but the gateway's own (auth.origin_is_self) and is never sent cross-site
+# (SameSite=Strict, no Allow-Credentials). Free-vs-paid gating is NOT decided here (billing contract is
 # cheaper-web's, board rule 3). See features.py for what is live, what needs a restart and why.
 _FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
                    "needs_restart": 409, "store_unwritable": 500}
