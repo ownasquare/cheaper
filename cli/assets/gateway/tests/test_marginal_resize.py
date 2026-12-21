@@ -83,7 +83,8 @@ def usage_for(chars, ratio=0.25, out=800, fresh=500):
 def run(body, env=ON, tracker=None, session="s", sink=None, now=NOW, entry=ENTRY, model="m",
         headers=None, provider="anthropic"):
     return mr.pre_forward(body, provider=provider, headers=headers, session=session, sink=sink,
-                          env=env, model=model, tracker=tracker or mr.ResizeTracker(), now=now,
+                          env=env, model=model,
+                          tracker=mr.ResizeTracker() if tracker is None else tracker, now=now,
                           entry=entry)
 
 
@@ -150,8 +151,9 @@ def test_the_lowest_value_blocks_go_first_and_stop_once_the_target_is_reached():
 def test_density_falls_with_age_and_the_recent_window_is_never_a_candidate():
     sc = mr.scan(agent_body())
     assert [c.mi for c in sc.cands] == [2 + 2 * i for i in range(15)]
-    dens = [c.density for c in sc.cands]
-    assert dens == sorted(dens, reverse=True)                   # older (earlier) = lower value density
+    dens = [c.density for c in sc.cands]                        # listed oldest message first
+    assert dens == sorted(dens) and len(set(dens)) == len(dens)  # older = strictly lower value density
+    assert dens[0] < dens[-1] <= mr.PRIOR_TOOL_RESULT
     assert sc.kept["recent"] == 5 and all(c.age >= mr.RECENT_MESSAGES for c in sc.cands)
 
 
@@ -281,7 +283,8 @@ def test_the_threshold_rises_with_spend_and_with_the_long_context_premium():
     assert t0 == pytest.approx(0.25) and t1 == pytest.approx(0.30) and t0 < t1 < t5 <= mr.THETA_MAX
     assert mr.theta_for(ENTRY, 1e9) == mr.THETA_MAX
     five_x = {**ENTRY, "in": 0.1, "longContext": {**ENTRY["longContext"], "in": 0.5}}
-    assert mr.theta_for(five_x, 0.0) == pytest.approx(0.40) > t0
+    assert mr.theta_for(five_x, 0.0) == pytest.approx(0.40)
+    assert mr.theta_for(five_x, 0.0) > t0
 
 
 # ------------------------------------------------------------- when it must do nothing
@@ -316,6 +319,21 @@ def test_a_warm_cache_with_fast_growth_makes_the_drop_net_negative_and_a_cold_on
     anchor(cold, body, growth=5000.0, ts=NOW - 400)             # past the 300 s cache lifetime
     out2, ctx2 = run(body, ON, cold)
     assert out2 is not body and ctx2.plan.reason == "ok"
+
+
+def test_an_explicit_empty_tracker_is_used_and_the_module_global_is_not():
+    # ResizeTracker defines __len__, so an empty one is falsy: `tracker or _TRACKER` used to
+    # discard it and write the session into the process-wide tracker instead.
+    tr = mr.ResizeTracker()
+    assert len(tr) == 0 and not tr
+    body = agent_body()
+    out, ctx = mr.pre_forward(body, session="only-in-this-tracker", env=ON, model="m",
+                              tracker=tr, now=NOW, entry=ENTRY)
+    assert tr.get("only-in-this-tracker") is not None
+    assert mr._TRACKER.get("only-in-this-tracker") is None
+    mr.post_usage(ctx, usage_for(mr.body_chars(body)), tracker=tr, now=NOW)
+    assert tr.get("only-in-this-tracker").anchor_tokens == int(mr.body_chars(body) * 0.25)
+    assert mr._TRACKER.get("only-in-this-tracker") is None
 
 
 def test_no_anchor_means_no_action_and_the_first_usage_creates_one():

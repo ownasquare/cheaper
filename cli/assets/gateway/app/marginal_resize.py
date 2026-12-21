@@ -464,7 +464,7 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
     mode = lk.layer_mode(LAYER, headers, env)
     if mode == "off":
         return body, None
-    tracker = tracker or _TRACKER
+    tracker = _TRACKER if tracker is None else tracker       # `is None`: an empty tracker is falsy
     now = time.time() if now is None else now
     new_body, plan, ent = body, ResizePlan(False, "ineligible"), entry
     memo_hits = stale = elided_chars = 0
@@ -535,7 +535,7 @@ def post_usage(ctx: Optional[ResizeCtx], usage: Any, *, sink: Any = None,
     if ctx is None or not ctx.session or not isinstance(usage, Mapping):
         return
     try:
-        tracker = tracker or _TRACKER
+        tracker = _TRACKER if tracker is None else tracker   # `is None`: an empty tracker is falsy
         now = time.time() if now is None else now
         toks = {k: _i(usage.get(k)) for k in _TOKEN_KEYS}
         out = _i(usage.get("output_tokens"))
