@@ -66,11 +66,11 @@ Several specs ask for the same "repeated text becomes a pointer" mechanism with 
 
 | Spec (section) | Unit | State at `62af9e4` (observed) |
 |---|---|---|
-| `substring_hoist` (AST set 5) | a whole **paragraph** (160+ chars), a whole **line** (48+), a **directory prefix** of a path token (32+) | library on an unmerged branch, `claude/layer-substring-hoist-850bc5` tip `7ea4c8e`, unwired; its `LAYERS` name and `Feature` row are registered on that branch. Its doc recommends that the other pointer proposals import its planner. |
+| `substring_hoist` (AST set 5) | a whole **paragraph** (160+ chars), a whole **line** (48+), a **directory prefix** of a path token (32+) | PR #54, **open and unmerged**: a shadow-first library with code and tests, unwired (`claude/layer-substring-hoist-850bc5`; I read it at tip `7ea4c8e`, the `boilerplate_extract` doc read tip `2a6bfcf`); its `LAYERS` name and `Feature` row are registered on that branch. Its doc recommends that the other pointer proposals import its planner. |
 | `string_intern` (intern 1) | an identical literal inside **one block**, 16+ chars | boundary doc, PR #31 (`wt/intern-string-intern`): at most 0.084% of block tokens under the same constants, 0 for snippet-sized blocks |
-| `boilerplate_extract` (fragment 5), `fragment_cache` (fragment 2) | a multi-line block repeated, 80+ or 40+ tokens | docs only; `wt/fragment-cache` holds a doc, a script and tests and no module (PR #31's doc calls it a no-go; I listed the files and did not read that doc) |
-| `url_short` (list-expand 4) | a URL of 40+ chars | worktree `layer-url-short-b4be7f`, 0 commits ahead. This is my `url` kind. |
-| `error_template` (multiline 2) | a static message template, variable fields kept | worktree `error-template-9db4c5`, 0 commits ahead |
+| `boilerplate_extract` (fragment 5), `fragment_cache` (fragment 2) | a multi-line block repeated, 80+ or 40+ tokens | both ended at a **no-go with no module**, boundary docs now on `origin/dev` (`fragment-set-boilerplate-extract.md`: `substring_hoist` is the mechanism, 0 hits in 943 requests of 1 to 8 items; `fragment-set-fragment-cache.md`: nowhere a gateway-only layer avoids a billed token). I read the first 34 and 24 lines of them. |
+| `url_short` (list-expand 4) | a URL of 40+ chars | PR #83: boundary doc, ceiling script, tests and a 14-mutant check, no layer (title only). This is my `url` kind. |
+| `error_template` (multiline 2) | a static message template, variable fields kept | PR #72: a shadow-first library, off by default, unwired (title only; not read). Its unit is a message pattern with variable fields, not a verbatim literal. |
 | `fmt_spec` (dict-update 2) | a format specifier seen more than three times | its spec text is this layer's, word for word, with "specifier" for "constant"; docs only |
 | `assert_extract` (dict-expand 2), `except_extract` (setnorm 2) | a whole assertion or handler pattern | docs only |
 | `type_cache` (list-expand 2), `sig_cache` (array-trunc 2) | a type annotation, a function signature | docs only (`sig_cache` read by heading only) |
