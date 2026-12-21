@@ -834,21 +834,77 @@ class Metrics:
         if since_ts is not None:
             where.append("ts >= ?")
             params.append(float(since_ts))
-        sql = ("SELECT layer, COUNT(*), SUM(tokens_avoided), SUM(tokens_spent), "
-               "SUM(dollars_avoided), SUM(calls_avoided), "
-               "SUM(CASE WHEN dollars_avoided IS NULL AND tokens_avoided > 0 THEN 1 ELSE 0 END) "
-               "FROM layer_events" + (" WHERE " + " AND ".join(where) if where else "") +
+        sql = (self._LAYER_AGG_SQL + (" WHERE " + " AND ".join(where) if where else "") +
                " GROUP BY layer ORDER BY layer")
         with closing(self._conn()) as c:
             rows = c.execute(sql, params).fetchall()
         layers = {}
-        for layer, n, avoided, spent, dollars, calls, unpriced in rows:
-            layers[layer] = {
-                "events": n, "tokens_avoided": avoided or 0, "tokens_spent": spent or 0,
-                "dollars_avoided": dollars, "calls_avoided": calls or 0,
-                "events_unpriced": unpriced or 0,
-            }
+        self._fold_layer_rows(rows, layers)
         return {"layers": layers}
+
+    # One aggregate, two readers (`layer_summary`, `layer_summary_for_requests`), so a per-chat
+    # figure and a whole-ledger figure are computed by the same expression and cannot drift.
+    # `bases` is GROUP_CONCAT(DISTINCT COALESCE(basis, '')): the labels are gateway constants with no
+    # comma, and an event with no label contributes the empty string rather than vanishing, so a
+    # layer with some unlabelled events and some labelled ones reports TWO bases (mixed) and a
+    # client cannot read it as one known basis.
+    _LAYER_AGG_SQL = (
+        "SELECT layer, COUNT(*), SUM(tokens_avoided), SUM(tokens_spent), "
+        "SUM(dollars_avoided), SUM(calls_avoided), "
+        "SUM(CASE WHEN dollars_avoided IS NULL AND tokens_avoided > 0 THEN 1 ELSE 0 END), "
+        "GROUP_CONCAT(DISTINCT COALESCE(basis, '')) FROM layer_events")
+
+    @staticmethod
+    def _fold_layer_rows(rows, layers: dict) -> None:
+        """Add aggregate rows into `layers`. Summing is exact across disjoint row sets and
+        keeps `dollars_avoided` None until some event actually carried a dollar value."""
+        for layer, n, avoided, spent, dollars, calls, unpriced, bases in rows:
+            cur = layers.get(layer)
+            if cur is None:
+                cur = layers[layer] = {
+                    "events": 0, "tokens_avoided": 0, "tokens_spent": 0,
+                    "dollars_avoided": None, "calls_avoided": 0, "events_unpriced": 0,
+                    "bases": [],
+                }
+            cur["events"] += n
+            cur["tokens_avoided"] += avoided or 0
+            cur["tokens_spent"] += spent or 0
+            if dollars is not None:
+                cur["dollars_avoided"] = (cur["dollars_avoided"] or 0.0) + dollars
+            cur["calls_avoided"] += calls or 0
+            cur["events_unpriced"] += unpriced or 0
+            cur["bases"] = sorted(set(cur["bases"]) | set((bases or "").split(",")))
+
+    def layer_summary_for_requests(self, request_ids, *, max_ids: int = 20000) -> dict:
+        """Per-layer totals for exactly the provider requests named: one chat's layer savings.
+
+        `layer_events.session` is empty for any client that does not send `x-session-id`, and
+        Claude Code does not, so a chat cannot be read by session. The provider's own request id
+        is the join key the rest of the product uses (the transcript carries it as `requestId`,
+        the gateway stores it as `request_id`), and `(request_id, layer)` is unique, so each
+        event is read at most once and the chunks below never double count.
+
+        Same shape and the same rule as `layer_summary`: never added to routing savings. Also
+        returns what was asked and whether the list was cut, so a caller can say that the figure
+        covers only part of the chat. Ids that are not non-empty strings are ignored.
+        """
+        seen, ids = set(), []
+        for rid in request_ids or ():
+            if isinstance(rid, str) and rid and rid not in seen:
+                seen.add(rid)
+                ids.append(rid)
+        asked = len(ids)
+        read = ids[:max(0, int(max_ids))]
+        layers: dict = {}
+        chunk = 500   # well under SQLite's 999-variable floor on older builds
+        with closing(self._conn()) as c:
+            for i in range(0, len(read), chunk):
+                part = read[i:i + chunk]
+                sql = (self._LAYER_AGG_SQL + " WHERE request_id IN (%s)" %
+                       ",".join("?" * len(part)) + " GROUP BY layer")
+                self._fold_layer_rows(c.execute(sql, part).fetchall(), layers)
+        return {"layers": dict(sorted(layers.items())), "requests_asked": asked,
+                "requests_read": len(read), "truncated": asked > len(read)}
 
     def layer_shadow_summary(self, layer: str = "terminate_shadow", *,
                              session: str | None = None, since_ts: float | None = None,
@@ -1507,6 +1563,11 @@ class Metrics:
                     "age_days": _age_days(_catalog_as_of) if _PRICING else None}
         return {
             "catalog": _catalog,
+            # What THIS build can answer, so a client can ask before it asks. The tagline posts a
+            # chat's request ids to `POST /api/v1/layers/lookup` only when this says it exists:
+            # on an older gateway that path falls into the catch-all proxy, which would send the
+            # ids to the provider. Absent means "this build does not have it".
+            "capabilities": {"layer_lookup": True},
             "total": total,
             "by_tier": by_tier,
             "downgrade_rate": round(
