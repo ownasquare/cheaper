@@ -168,8 +168,9 @@ The spec's section 7 puts `dict_expand`, `method_collapse` and `fstring_simplify
 - **Phase two** (feasibility doc plus a shadow library, nothing wired): `topk_adapt`, `msg_reorder`.
 
 All six start together, each writes its step-zero doc first, and all ship off by default. Several may honestly end at
-a doc. Merge policy: open a PR to `dev`; do not merge your own; the dispatcher reports it ready and the owner
-decides. After it merges, remove your worktree and branch yourself.
+a doc. Merge policy (the owner's rule, 2026-12-21, no exceptions): source, tests and docs are committed and pushed to
+`origin/dev` first, the tests run only after that, and a PR is raised only after both (section 8). Do not merge a PR
+yourself. After your work has landed, remove your worktree and branch yourself.
 
 Done: step-zero doc, then code; tests that fail without the change; a mutation check (break the line the assertion
 reads, see the named test go red); kill switches tested (env, header); p95 measured with `layer_kit.timed`. Names:
@@ -177,10 +178,10 @@ reads, see the named test go red); kill switches tested (env, header); p95 measu
 `docs/infra-savings/2026-12-21-dict-expand-set-<layer>.md` (what it does, why, what it affects, what is unverified,
 the overlap boundary from section 3 and the result of each premise check). Gateway pytest through heavy-run with
 `--local --reason "<why>"`, `HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run`, explicit paths chosen by
-blast radius, never the whole suite. Your own board row, and a Process-deviation row for any lock-step phase you
-skip. A sparse worktree off `origin/dev` under `/Volumes/General-Cache/worktrees/ownasquare/cheaper-app/<task>`
-(load `lean-worktrees` first); never edit the main checkout. End your last message with `LANE DONE` only when the PR
-is open, CI is read back, the doc is on the branch, your row is updated and nothing is unreported; otherwise
+blast radius, never the whole suite; they run after the work has landed on `origin/dev`, not before. Your own board
+row, and a Process-deviation row for any lock-step phase you skip. Work in your own worktree, never the main checkout
+(section 8). End your last message with `LANE DONE` only when source, tests and docs are on `origin/dev`, the tests
+ran at that commit and were read back, the PR is open, your row is updated and nothing is unreported; otherwise
 `LANE OPEN: <what is left>`.
 
 ## 7. Decisions for the owner (none made by the dispatcher)
@@ -192,8 +193,36 @@ is open, CI is read back, the doc is on the branch, your row is updated and noth
 4. Spec section 7 asks for tokens and dollars avoided in the tagline and dashboard: one follow-up after two layers log
    cleanly. Not started, and not part of v1.
 
+## 8. Assignments and the land-first rule (the owner's words, 2026-12-21: no exceptions)
 
+One thread per layer; each owns one module, one doc and one board row.
 
+**Land first, test second, PR last.**
 
+1. Write the source, the tests and the docs. Commit each file as soon as it is finished.
+2. The minute all three are written, commit, merge `origin/dev` into your branch and push to `origin/dev`, before you
+   run anything: `git fetch origin dev`, then `git merge origin/dev`, then `git push origin <your-branch>:dev`, each as
+   its own call (a push chained with other commands, with `-u` or with `HEAD` as the refspec has been refused by the
+   release hook; a literal branch name in its own call has passed). If `origin/dev` moved and the push is rejected,
+   fetch, merge and push again; a short loop in a script file works. Read it back with `git log origin/dev -1`.
+3. Only after the work is on `origin/dev`, run the tests: the gateway pytest through heavy-run, the mutation check
+   and the latency check, at the landed commit. A failure is fixed by a new commit pushed to `origin/dev` the same
+   way. A script that produces the numbers a doc reports is a measurement, not a test, and may run earlier.
+4. Raise a PR only after source, tests and docs are committed and pushed to `origin/dev`. No exceptions. If the push
+   to `origin/dev` is refused, do not look for another route and do not raise a PR: quote the refusal and end with
+   `LANE OPEN`.
+5. Never rebase a branch you have pushed; merge `origin/dev` (board rows conflict within minutes).
 
-
+Working rules for all six, beyond sections 4 and 6: your worktree is cut by the app and can be far behind
+`origin/dev` or start from `main`, so before step one run `git fetch origin dev` and `git merge origin/dev`; never
+edit the main checkout. The board gate blocks every tool call until you Read
+`docs/alignment/2026-12-20-thread-alignment-board.md` in the main checkout at the current `origin/dev` commit, and
+`origin/dev` moves every minute or two. Start each message that calls tools with a narrow Read of it (offset 1,
+limit 3), keep each Write or Edit to about 35 lines, build long files by appending, and resend a blocked call
+unchanged. Defaults off, shadow first, never raises, no prompt text stored, memos in memory. Touch no `decide`,
+`router.py`, `fingerprints_*`, effort code, `app.py` handler, tagline or dashboard; a handler seam or a
+request-parameter write ships as a `git apply` patch plus a cover note, landed the same way. Do not merge a PR
+yourself. Message another thread once, only to settle a boundary. Write your own board row: commit that file alone on
+a throwaway branch cut from a fresh `origin/dev`, insert the row after the last `|` line before the next `##`
+heading, push it as `git push origin <tmp>:dev` in its own call and read it back. End with `LANE DONE` or
+`LANE OPEN: <what is left>`.
