@@ -108,4 +108,46 @@ per-session table and the result is the same on every request.
 rounds, 60,000 characters and 2,000 lines per result). `on` behaves as `shadow` and counts
 `depth_limit.on_is_shadow`, because acting is not built.
 
-<!-- SECTIONS-7-ON -->
+<!-- SECTION-7-MEASUREMENT -->
+
+## 8. Kill switch, override, ledger and latency
+
+| Item | State |
+|---|---|
+| Kill switch | `CHEAPER_LAYER_DEPTH_LIMIT` (`off` default, `shadow`, `on`), `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off: depth_limit`, all through `layer_kit.layer_mode` once the name is in `layer_kit.LAYERS` (the last commit). Until then the library takes `mode` as an argument and the tests monkeypatch the registration. |
+| Override | `x-router-bypass: 1` (the whole gateway skips layers), `x-cheaper-layers-off`, and `x-cheaper-depth-limit: N` which only raises the floor (1 to 200). A malformed value is ignored and counted (`depth_limit.override_ignored`). |
+| Ledger | **No row in any mode** (section 2). `token_class` is `in_tok` and the model is in `LayerEvent.detail` so a reader can value the would-be figure with the catalog; `Metrics.record_layer_event` would value dollars itself on a real row. |
+| p95 added latency | Measured by `layer_kit.timed` into a 512-entry window (`latency_p95()`); `test_p95_added_latency_on_a_deep_loop_is_far_below_the_200_ms_budget` drives 120 rounds of 80 lines. Result in section 7. |
+| Dashboard, tagline | Not edited (survey section 3). Counters live in `depth_limit.COUNTERS`; `GET /api/v1/layers` does not expose them yet (it reads `layers` and `more_layers` only), which a follow-up owns. |
+
+## 9. Not verified, and decisions for the owner
+
+- **Every signal is a heuristic, none validated on real tool results.** The completion and open-item
+  phrases are English regexes; the todo reader knows one harness's `TodoWrite` shape; novelty is a line
+  hash, so a result that merely reorders lines reads as old and a reformatted one as new. No real tool
+  result was read: the event store holds none and no raw transcript was opened (the sanitizer rule).
+- **The policy's precision is unknown.** Shadow is the only way to learn it, and it needs the seam in
+  the cover note (`2026-12-21-layers-c-depth-limit-seam.md`). Until a precision exists, no reader
+  should act on the advice.
+- **Sub-agents.** Whether a sub-agent's requests carry their own `x-session-id` is still unread; the
+  module does not depend on it (it reads one body), but a hook reader would.
+- **A read-only allowlist is a judgement.** `LS` and `NotebookRead` are on it, `WebFetch`, `WebSearch`
+  and every MCP tool are not.
+- **Owner decisions:** (1) whether to build a reader at all, and which one (a harness `PreToolUse` hook
+  is the only one on the tool-execution path); (2) whether the gateway may keep a per-session replay
+  memo of injected system messages, which the prefix-safe wire forms need; (3) the open question on
+  prompts on disk is untouched: nothing here stores any.
+
+## 10. Process deviations and how to reproduce
+
+Lock-step phases that ran in substance: issue, plan, implement, test, mutation check, a second reading
+of the transcript by the advisor before code, audit of the diff. **Not run as named phases:** the
+independent `reviewer` and `reviewer-qa`, UAT, the audit lanes beyond this doc, both plan sub-agents and
+the team MANIFESTO reads. Each is N/A, not done (the board's Process deviations table has the row).
+
+```
+# the measurement (needs the local store, so --local; reads only)
+python3 scripts/depth_analysis.py --summary --gaps 30,60,120
+# the tests (explicit paths; add the three that pin the layer tuple after registration)
+python3 -m pytest -q cli/assets/gateway/tests/test_depth_limit.py cli/assets/gateway/tests/test_depth_analysis.py cli/assets/gateway/tests/test_traffic_analysis.py
+```
