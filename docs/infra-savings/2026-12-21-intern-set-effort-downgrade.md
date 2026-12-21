@@ -94,14 +94,34 @@ loop or code, which stands down. **Inferred, not measured:** the real ceiling is
 layer therefore stays off, and its first product is the `COUNTS` measurement (how many requests carry the field, how
 often a conversation changes it), not a saving.
 
-## 6. Tests and mutation check: NOT YET READ
+## 6. Tests and mutation check (one heavy-run job, `--local`, 2026-12-21; read from its output file)
 
-The proof of record is one heavy-run job, queued 2026-12-21 03:03: the existing handler and registration tests on
-`bee6558` (the control), the same plus the new files on the registered tree, the seam test without the patch (must
-be red) and with it (must be green), then the 34-mutant check. At 03:17 it was still waiting for the Mac's memory
-pressure and load to fall and had printed nothing, so **no pytest result is claimed here**. What exists and is
-unrun: 29 test functions in `test_effort_downgrade.py` (some parametrized), 5 in `test_effort_downgrade_ceiling.py`,
-and 5 in the seam test that ships inside the patch. This section is replaced by the real output when the job prints it.
+The job was queued at 03:03 and started once the Mac's load fell. Control and tested tree are the same selection: 20
+files, chosen as every test that names `LAYERS`, `FEATURES`, the unwired or editable lists, or hard-codes
+`model_switch` or `tool_subset` outside its own file (`test_layer_kit`, `test_features`, `test_features_api`,
+`test_layers_endpoint`, `test_more_layers`, `test_more_layers_order`, `test_more_layers_seam`, `test_model_switch`,
+`test_query_rewrite_layer`, `test_reporting`, `test_set_norm`, `test_sum_trigger`, `test_template_select_apply`,
+`test_tool_subset`, `test_tool_subset_wiring`, `test_max_tokens_adapt`), plus the handler tests that drive the real
+app (`test_app`, `test_layer_seam`, `test_learning_seam`, `test_forward_usage`).
+
+| Step | Result |
+|---|---|
+| 1. Control: those 20 files on `bee6558` (dev tip, no registration, none of my files) | 19 failed, 1224 passed |
+| 2. Registered tree plus the two new test files | 19 failed, 1285 passed; newly failing against the control, by test name: none; fixed: none |
+| 3. The seam test WITHOUT the patch | 2 failed, 3 passed: red, as required |
+| 4. `git apply --check` of the patch on the registered tree | exit 0 |
+| 5. Patched tree, the 20 files plus the new ones plus the seam test | 19 failed, 1290 passed; newly failing against the control: none |
+
+The 19 failures are in the control tree too (dev's own tip without my change); the script compares them by name and
+the sets are identical. It does not print the names and I did not re-derive them, so I do not say which tests they are.
+Of the +61 passed in step 2, 57 are the new files' own tests (the mutation control counts 57); the other 4 I infer
+are cases parametrized over `LAYERS`, not checked. The +5 in step 5 match the five seam tests. Not run: the other test files that import `layer_kit` only to read one layer's mode.
+
+**Mutation check** (`...-mutation-check.py`, 34 single-line mutants, each must turn a test whose name contains the
+stated word red). First run: control green (57 passed), **32 killed, 2 survived**. One survivor was my own mistyped
+anchor (the `applied` mutant never ran); the other was a real weakness: the ceiling test used a call with no input
+tokens, so output dollars equalled the total and a mutant that used the total survived. Both are fixed (the test now
+has input tokens and asserts the share; the anchor is checked unique for all 34). Re-run: PENDING.
 
 ## 7. What it touches
 
