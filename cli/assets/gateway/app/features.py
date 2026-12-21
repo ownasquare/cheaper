@@ -130,7 +130,10 @@ FEATURES: tuple = (
               "the one Claude model with a tier served none) and at most about $134 gross had every "
               "call been routed to it. It needs a session id the real gateway ledger does not carry "
               "(0 of 94 rows), and the net saving is an estimate. Whether eliding old results hurts "
-              "the answers is not measured.", docs="docs/infra-savings/2026-12-21-resize.md"),
+              "the answers is not measured. Do not switch it off mid-session once it has dropped "
+              "something: that sends the original history back (a cache miss, and, inferred from the "
+              "provider's prefix-check rule, a possible refusal where thinking has been produced "
+              "since).", docs="docs/infra-savings/2026-12-21-resize.md"),
     Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "

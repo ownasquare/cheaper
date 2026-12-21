@@ -22,7 +22,8 @@ ML = "cli/assets/gateway/app/more_layers.py"
 MET = "cli/assets/gateway/app/metrics.py"
 TESTS = ["cli/assets/gateway/tests/test_more_layers_resize.py",
          "cli/assets/gateway/tests/test_layer_events_dollars.py",
-         "cli/assets/gateway/tests/test_more_layers.py", "cli/assets/gateway/tests/test_more_layers_order.py"]
+         "cli/assets/gateway/tests/test_more_layers.py", "cli/assets/gateway/tests/test_more_layers_order.py",
+         "cli/assets/gateway/tests/test_layers_endpoint.py"]
 
 MUTANTS = [
     ("a net loss is booked as a saving", ML, "            if net > 0:\n                self.record_event(",
@@ -31,6 +32,8 @@ MUTANTS = [
      "tokens_avoided=int(ev.est_tokens_avoided or 0), dollars_avoided=net,",
      "tokens_avoided=int(ev.est_tokens_avoided or 0),"),
     ("the resize stage never runs", ML, 'if modes["resize"] != "off":', "if False:"),
+    ("resize is not listed as an estimated layer", ML,
+     'ESTIMATED_LAYERS = ("delta", "hoist", "resize")', 'ESTIMATED_LAYERS = ("delta", "hoist")'),
     ("a cache-stage fault un-drops resize's body", ML,
      "cur, ctx_h, ctx_d = after_resize, None, None", "cur, ctx_h, ctx_d = body, None, None"),
     ("the loss is rounded down to zero tokens", ML, "int(math.ceil(usd / rt[\"in\"] * 1e6))",
