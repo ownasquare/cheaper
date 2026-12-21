@@ -169,10 +169,11 @@ def test_a_folded_program_computes_the_same_value(expr):
 
 
 def test_precedence_and_negative_results_survive_the_edit():
-    out, st = pe.fold(src("a = 5\nx = a * (1 - 6)\ny = (2 - 5) ** 2\nz = -2 ** 2\nq = a - 10 // 4"))
-    assert "x = a * (-5)" in out and "y = (-3) ** 2" in out and "z = -4" in out and "q = a - 2" in out
+    out, st = pe.fold(src("a = 5\nx = a * (1 - 6)\ny = (2 - 5) ** a\nz = -2 ** 2\nq = a - 10 // 4\nw = (2 - 5) ** 2"))
+    assert "x = a * (-5)" in out and "y = (-3) ** a" in out and "z = -4" in out and "q = a - 2" in out
+    assert "w = 9" in out                              # the whole expression is constant, so it folds whole
     ns = run_of(out)
-    assert (ns["x"], ns["y"], ns["z"], ns["q"]) == (-25, 9, -4, 3)
+    assert (ns["x"], ns["y"], ns["z"], ns["q"], ns["w"]) == (-25, -243, -4, 3, 9)
     assert st["reason"] == "ok"
 
 
