@@ -110,6 +110,16 @@ the rest); peek bars. `tests/e2e/analytics.spec.js` (Playwright, real gateway wi
 fixtures written from the assumed contract), the visual result in the desktop window, and the
 tablet/mobile projects.
 
+## The gateway side (decision recorded 2026-12-20)
+
+The gateway route was built on local branch `wt/gateway-analytics-route` (commits `7170d47`, `5051659`; its own doc is
+`docs/dashboard/2026-12-20-gateway-analytics-route.md` on that branch). It serves exactly the contract above:
+`/healthz` gains `analytics: true`, `/analytics/v1` returns `{waterfall, effortBreakdown}` and omits `tierReadiness`.
+A second implementation exists on `wt/analytics-v1` (`e9e3ec5`, another session) with a `?basis=` option and extra
+top-level `basis` / `gaps` keys that this page does not read. **The owner chose `wt/gateway-analytics-route`.** Nothing
+was done to `wt/analytics-v1`; if its behaviour is wanted later (a measured-vs-unmeasured basis is a real gap in the
+contract), it has to come as a contract change plus a page change together. Neither branch is pushed.
+
 ## Spec items from the original workstream deliberately not implemented
 
 | Spec | Status |
