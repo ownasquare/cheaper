@@ -120,6 +120,16 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="prefix_fork", label="Shared-prefix observer (prefix_fork)", group="Observation",
+        summary="Observer only: notes when two sessions or agents send the same tools and system "
+                "prompt inside the cache lifetime, and whether the provider already shared it. It "
+                "never changes a request; on behaves as shadow.",
+        states=MODES, env="CHEAPER_LAYER_PREFIX_FORK", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Measured on "
+              "the local store: what a lever could recover is at most 0.26% of spend across sessions "
+              "and 0.59% across sibling sub-agents (a ceiling); live shared-head rates are not "
+              "measured.", docs="docs/infra-savings/2026-12-21-layers-c-prefix-fork.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",

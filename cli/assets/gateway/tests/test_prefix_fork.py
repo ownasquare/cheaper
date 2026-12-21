@@ -333,3 +333,19 @@ def test_a_large_request_stays_far_inside_the_latency_budget():
         pf.pre_forward(big, session="s%d" % i, mode="shadow", registry=reg, now=T0 + i)
     p95 = reg.report()["overhead_p95_ms"]
     assert p95 is not None and p95 < lk.LATENCY_BUDGET_MS / 4     # only the head is digested
+
+
+# ------------------------------------------------------------------ the kill switches
+
+
+def test_the_layer_name_is_registered_and_the_kill_switches_reach_it():
+    assert "prefix_fork" in lk.LAYERS
+    on = {"CHEAPER_LAYER_PREFIX_FORK": "shadow"}
+    assert lk.layer_mode(pf.LAYER, env=on) == "shadow"
+    assert lk.layer_mode(pf.LAYER, headers={"x-cheaper-layers-off": "prefix_fork"}, env=on) == "off"
+    assert lk.layer_mode(pf.LAYER, env={**on, "CHEAPER_LAYERS_DISABLE": "1"}) == "off"
+    reg = pf.PrefixRegistry()
+    out, ctx = pf.pre_forward(body(), session="s", registry=reg, env=on, now=T0)
+    assert out is not None and ctx.mode == "shadow" and len(reg) == 1
+    off = pf.pre_forward(body(), session="s2", registry=reg, env={}, now=T0)
+    assert off[1] is None and len(reg) == 1                    # off by default: nothing recorded
