@@ -15,8 +15,9 @@ tool from a request in any mode. Five reasons, each below:
    how often a session's tool set changes, and whether the client already defers tools (section 3). The shadow
    counters are the instrument that can, so building the instrument is the first deliverable.
 2. `tools` is the first block of the cached prefix and the provider says that modifying tool definitions
-   invalidates the entire cache (section 2). On this traffic one such break costs several calls' worth of
-   saving (section 4), so the layer can only win if the set is chosen once and almost never widened.
+   invalidates the entire cache (section 2). On this traffic one such break costs 485 to 1,939 calls' worth of
+   saving (section 4), more than the median session runs (203 calls), so the layer could only win if the set
+   were chosen once and essentially never widened.
 3. The spec's "when the model asks for a missing tool, re-send the full set" has **no sound signal** for plain
    removal (section 6): the model can only call a tool it was sent.
 4. The provider already ships the cache-safe mechanism (`defer_loading` plus a tool-search tool, and
@@ -75,22 +76,40 @@ some other way is **unverified**: both leave the same candidates.
 
 ## 4. The ceiling on the real ledger
 
-**Pending: not measured when this was written.** `scripts/tool_subset_ceiling.py` prices, per call class on
-the real event ledger, what dropping `D` tool-schema tokens is worth (a call that read its prefix saves `D` at
-0.1x, one that wrote it at 1.25x or 2x) and what one change of the tool block costs (that call's own rewrite
-exposure). Its run was queued in heavy-run behind other lanes and had not started; the runner also refused it
-once while this Mac was at swap 19 GB (exit 70). Its known-answer tests are in `test_tool_subset_ceiling.py`.
-To produce the table:
+**Measured on 2026-12-21, on this Mac's event ledger,** by `scripts/tool_subset_ceiling.py` through heavy-run
+`--local` (exit 0): 137,755 priced in-session calls over 267 sessions, total spend $31,568.22 (input
+$28,257.08). The script prices, per call class, what dropping `D` tool-schema tokens is worth (a call that read
+its prefix saves `D` at 0.1x, one that wrote it at 1.25x or 2x) and what one change of the tool block costs
+(that call's own rewrite exposure). **`D` is an input, not a measurement**: the ledger cannot size the schemas
+(section 3). Calls per session: median 203, p90 1,201; 356 calls came after a gap over an hour. A session's
+first call carries 78,299 (p05) to 194,008 (median) prompt tokens, so the schemas are some slice of a large
+cached prefix; that is an upper bound, not a size. To reproduce:
 
 ```bash
 python3 scripts/tool_subset_ceiling.py --summary
 ```
 
-It reports, for `D` of 2,000, 4,000 and 8,000 tokens: the ideal saving as a share of total and input spend
-(the subset chosen on call 1 and never changed), `calls_to_repay_one_break` (how many calls one change costs),
-and the net when the set widens once on call 2, 10 or 40. The verdict in section 0 does not wait for it: it
-rests on the provider pages (section 2) and on the missing miss signal (section 6). What the table decides is
-only how large the phase-two prize could be, so it feeds gate 1 and gate 3 of section 7.
+| `D` dropped from every call | Ideal saving, share of total spend | share of input spend | Calls to repay ONE break | Net if widened once on call 2 | on call 10 | on call 40 |
+|---|---|---|---|---|---|---|
+| 2,000 | +0.43% | +0.48% | 1,939 | -1.40% | -1.08% | -1.05% |
+| 4,000 | +0.86% | +0.96% | 969 | -1.39% | -1.07% | -1.02% |
+| 8,000 | +1.72% | +1.93% | 485 | -1.38% | -1.04% | -0.95% |
+
+"Ideal" is a subset chosen on call 1 and never changed: no break and no capability lost. "Widened once" sends the
+full set from call `k`: calls before `k` save `D`, call `k` pays its own rewrite exposure, calls after save
+nothing. 195 to 263 of the 267 sessions have more than `k` calls and so widen.
+
+**Reading.** Even if the schemas were 8,000 tokens and the choice were never wrong, the ceiling is about 1.7%
+of spend. One break costs 485 to 1,939 calls of that saving, and the median session runs 203 calls (p90 1,201),
+so most sessions cannot repay a single break. Widening once per session turns every row negative, by about 1.0%
+to 1.4% of total spend, which is more than the ideal case gains. A subset would have to be wrong less than
+about once in 485 to 1,939 calls to break even, which is gate 3 of section 7.
+
+**Caveats, none of which flatters shipping.** The break is priced at the 5-minute write rate (traffic_analysis'
+rewrite exposure); a client that writes 1-hour caches pays 2x, so the table understates the loss. I did not
+measure the 1-hour share. Every call is assumed to carry the whole tool block, so a sub-agent with fewer tools
+would save less. The verdict in section 0 does not rest on this table: it rests on the provider pages
+(section 2) and on the missing miss signal (section 6). What the table adds is the size of the prize.
 
 
 ## 5. The cache risk, and why "sticky" is necessary but not enough
