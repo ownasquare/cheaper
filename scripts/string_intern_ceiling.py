@@ -73,10 +73,7 @@ def py_literals(src: str) -> list:
         for t in tokenize.generate_tokens(io.StringIO(src).readline):
             if t.type != tokenize.STRING:
                 continue
-            prefix = re.match(r"[A-Za-z]*", t.string).group(0).lower()
-            if "f" in prefix or "b" in prefix:
-                continue
-            try:
+            try:                               # an f-string does not literal_eval, and bytes fail the str check
                 value = ast.literal_eval(t.string)
             except (ValueError, SyntaxError):
                 continue
