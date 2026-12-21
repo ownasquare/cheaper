@@ -234,9 +234,11 @@ def test_the_30_token_floor_read_literally_keeps_nothing_and_read_as_a_block_kee
 # --- the BPE counter ----------------------------------------------------------------------------------
 
 def test_a_merge_takes_the_lowest_rank_first():
-    ranks = {b"a": 0, b"b": 1, b"c": 2, b"ab": 3, b"bc": 4}
+    # "abcd" has three mergeable pairs: ab (4), cd (5) and bc (6). Lowest first gives [ab][cd] = 2 tokens;
+    # highest first gives [a][bc][d] = 3, so the count tells the two orders apart.
+    ranks = {b"a": 0, b"b": 1, b"c": 2, b"d": 3, b"ab": 4, b"cd": 5, b"bc": 6}
     bpe = sc.Bpe(ranks, re.compile(r"[a-z]+"))
-    assert [bpe.count(t) for t in ("ab", "abc", "bcb", "abc abc", "")] == [1, 2, 2, 4, 0]
+    assert [bpe.count(t) for t in ("ab", "abcd", "abcd abcd", "")] == [1, 2, 4, 0]
 
 
 def test_both_vocabulary_layouts_load_to_the_same_ranks(tmp_path):
