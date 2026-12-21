@@ -53,6 +53,9 @@ import pricing  # noqa: E402
 import store  # noqa: E402
 
 FRACTIONS = (0.02, 0.05, 0.10, 0.20, 0.30, 0.50, 1.00)
+# The distinct `longContext.over` values in the catalog on 2026-12-21 (100,000 for the one Claude
+# model that has a tier, 200,000 for Gemini and Grok, 272,000 for GPT), used for the exposure table.
+OVER_VALUES = (100_000, 200_000, 272_000)
 
 
 def _bill(rt, inn, cr, w5, w1, out):
@@ -139,6 +142,20 @@ def analyze(events_dir=None, since=None):
     sessions = collections.defaultdict(list)
     for c, r, e, n in crossed:
         sessions[c.sess].append(c)
+    # Exposure: how big the prompts are, whichever model served them. If a router ever sent such a
+    # call to a model with a tier at that size, the cliff would apply. The ceiling above is what
+    # happened; this is what could.
+    exposure = []
+    for thr in OVER_VALUES:
+        sel = [c for c, _, _ in priced if c.tin > thr]
+        spend = sum(sum(c.cost[:4]) for c in sel)
+        exposure.append({
+            "over": thr, "calls": len(sel),
+            "share_of_priced_calls": (len(sel) / len(priced)) if priced else None,
+            "spend_usd": round(spend, 4),
+            "share_of_spend": (spend / total_spend) if total_spend else None,
+            "top_served": collections.Counter(str(c.served) for c in sel).most_common(5),
+        })
     return {
         "source": {"raw_log_lines_read": read_stats["rows"], "read_stats": read_stats,
                    "folded_rows": len(folded["rows"])},
@@ -163,6 +180,7 @@ def analyze(events_dir=None, since=None):
             "median_need": _median([x[3]["need"] for x in crossed]),
         },
         "sensitivity": sens,
+        "prompt_size_exposure": exposure,
         "cannot_measure": [
             "what share of a real prompt is removable without changing the answer (no content in the store)",
             "the saving on a call below `over`: that is the slope, the same arithmetic as pruning",
@@ -195,6 +213,11 @@ def render_summary(res):
     for name, m in t["by_model"].items():
         lines.append("    %-28s calls %6d  crossed %5d  over %7d  max prompt %8d" % (
             name, m["calls"], m["crossed"], m["over"], m["max_tin"]))
+    lines.append("  prompt-size exposure (any served model; what COULD hit a tier at that size):")
+    for x in res["prompt_size_exposure"]:
+        lines.append("    prompt > %7d: %6d calls (%s), $%.2f (%s of spend); top served: %s" % (
+            x["over"], x["calls"], _pct(x["share_of_priced_calls"]), x["spend_usd"],
+            _pct(x["share_of_spend"]), ", ".join("%s x%d" % t for t in x["top_served"]) or "none"))
     lines.append("  sensitivity (calls that must shed at most f of the prompt to get back under):")
     for s in res["sensitivity"]:
         lines.append("    f<=%-5s calls %5d  premium $%9.2f  gross $%9.2f  net of rewrite $%9.2f" % (
