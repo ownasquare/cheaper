@@ -168,8 +168,9 @@ function waitExit(ch, ms = 4000) {
 // test FILE's process, a CLI child of one) owns each number. `restart() keeps polling` used
 // pid 4242: when it ran in that fraction of a second, stop() SIGTERMed that process, and the
 // run reported html.test.js, inject_tagline.test.js, install.test.js or one of their children
-// "killed by SIGTERM" while this file's own test PASSED. 14 of 21 failed CLI-step runs in the
-// 2026-12-20/21 window had that signature. See docs/ci/2026-12-21-sigterm-flake-cause.md.
+// "killed by SIGTERM" while this file's own test PASSED. 12 of the 21 failed CLI-step runs in
+// the 2026-12-20/21 window had that signature (family B; 2 more were a separate serve() race,
+// family A, and 7 were deterministic). See docs/ci/2026-12-21-sigterm-flake-cause.md.
 //
 // The tripwire below makes that outcome deterministic on every machine instead of one in
 // ten on CI. For a pid this file did not spawn and that an OS could hand out, a liveness
