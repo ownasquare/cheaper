@@ -104,8 +104,8 @@ Never touched: `system`, `tools`, assistant turns (including their `thinking` bl
 Inside a touched block these lines and spans are left byte-for-byte: fenced code (an unclosed fence protects the rest of the block), 4-space
 or tab indented lines, table rows, block quotes, diff regions (a blank context line in a diff is one space, so trailing-space stripping would
 break a patch the model quotes), shell-prompt lines, JSON-looking lines, error and stack-trace lines, lines that start with a line number
-(`cat -n`, `12|`), columnar lines (two or more internal runs of 3+ spaces), lines over 1,200 characters, inline code, and double-quoted
-strings. A block that looks like code (3 or more code-looking lines and at least 20% of its non-blank lines) is skipped whole. A block
+(`cat -n`, `12|`), columnar lines (two or more internal gaps of 4+ spaces), lines starting with `-` or `+` (diff lines, bullets), lines over 1,200
+characters, inline code, and double-quoted strings. A block that looks like code (3 or more code-looking lines and at least 20% of its non-blank lines) is skipped whole. A block
 with a `\x00` in it is skipped. Whitespace-only blocks are skipped, and a rule can never turn a block into an empty one.
 
 ### 3.2 The rules, and the invariant that checks them
@@ -117,7 +117,7 @@ with a `\x00` in it is skipped. Whitespace-only blocks are skipped, and a rule c
 | `inline_ws` | I1 | a run of 2+ spaces or tabs, or a lone tab, inside a line becomes one space; leading indentation is kept | yes: one fewer whitespace pre-token per run |
 | `trailing_ws` | I1 | spaces and tabs at the end of a line are removed | none (absorbed by the newline piece) |
 | `blank_lines` | I1 | 2 or more consecutive blank lines become one | none (one pre-token) |
-| `edge_blank` | I1 | leading blank lines and trailing whitespace of the block are removed | none |
+| `edge_blank` | I1 | leading and trailing blank lines of the block are removed | none |
 | `space_before_punct` | **I2, observe-only** | a space before `, ; . ! ?` that is followed by whitespace or the end of the line is deleted | unknown |
 
 I1: `" ".join(a.split()) == " ".join(b.split())`, the spec's "whitespace-collapsed text is identical before and after". I2:
@@ -177,16 +177,63 @@ position is after `rewrite`, `partial_eval`, `dead_code`, `ast_diff`, `type_stri
 
 ## 5. What this change touches
 
-New: `cli/assets/gateway/app/tokenizer_norm.py`, `tokenizer_norm_approved.json`, `scripts/tokenizer_norm_measure.py`, tests, this doc.
-Last commit: `layer_kit.LAYERS`, one `features.py` row (`wired=False`), and the tests that pin the layer count. No edit to `app.py`, `router.py`,
-`fingerprints_*`, `more_layers.py`, the tagline or the dashboard.
+New: `cli/assets/gateway/app/tokenizer_norm.py`, `tokenizer_norm_approved.json` (empty), `scripts/tokenizer_norm_measure.py`,
+`scripts/tokenizer_norm_mutants.py`, `tests/test_tokenizer_norm.py`, `tests/test_tokenizer_norm_measure.py`, this doc.
+Last commit (registration): `layer_kit.LAYERS` (one name per line), one `features.py` row (`wired=False`), and the three tests that pinned the
+layer count (`test_layer_kit.py`, `test_features.py`, `test_layers_endpoint.py`), which now derive it from `LAYERS`. No edit to `app.py`,
+`router.py`, `fingerprints_*`, `more_layers.py`, the tagline or the dashboard. Importers of `layer_kit` and `features` are the 25 test files
+listed in section 8.
 
 ## 6. Measured ceiling
 
-(Filled in after the measurement run; see the end of this doc.)
+**Instrument:** `scripts/tokenizer_norm_measure.py --counter chars`, which runs the library's own `normalize`. **Corpus:** the 99
+`docs/**/*.md` files in the repo, 1,262,734 characters. Written by agents and by the owner (it includes the owner's pasted spec text),
+**not prompts**. Run 2026-12-21 on the rebased branch.
+
+| Rule | Changes outside protected regions |
+|---|---|
+| `crlf`, `nbsp`, `inline_ws`, `trailing_ws`, `blank_lines`, `space_before_punct` | **0** |
+| `edge_blank` | 98 of 99 files: the final newline of the file, an artifact of reading files (a typed prompt has none) |
+
+Controls, because a zero is a fact about the query until it is checked: before any protection the corpus holds 683 double-space runs, of which
+678 sit on lines the layer protects (tables, bullets, indented lines, fences) and 5 inside inline code on 3 lines; 1 trailing-space line; 24 runs of
+3+ newlines, all inside fences or protected lines; 0 tabs, 0 NBSP-family characters, 0 CRLF. A positive control through the same instrument
+(`a   b  \n\n\n\nc`) reports `inline_ws` 2, `trailing_ws` 1, `blank_lines` 2.
+
+**What this says:** on the only corpus available the ceiling of every rule is zero characters, so there is nothing to claim. **What it does not
+say:** whether real prompts are as clean. Text pasted from a word processor, a PDF or a web page, and typed chat messages, may carry NBSPs, trailing
+spaces and double spaces; that is **inferred, not measured**. I did not read raw session transcripts (the secret-safe rule forbids it without a named
+sanitizer), and the event store holds no text. The number that can settle it is the `shadow` count from real traffic, which needs the `apply_more`
+stage; that stage is the next small change and is **not built here** (spec rule: a near-zero ceiling ends at the doc and a shadow library).
+
+**Overhead (observed, this Mac, 15 runs each, shadow mode, `claude-opus-5-5`):** a request with 151,950 characters of messy user prose in 400 turns plus
+a 160 KB `tool_result`: cold p95 7.2 ms (empty memo), warm p95 2.1 ms; a 20-message body: 0.04 ms. The budget is 200 ms. The test pins cold p95 under
+100 ms and warm under 50 ms.
 
 ## 7. Decisions for the owner
 
 1. Run section 1.5 on real prompts for each model you use, then approve rules per tokenizer id. Until then `on` does nothing.
 2. Enable this layer, if ever, at the start of a session: flipping it mid-session moves the cached prefix once (3.5).
 3. Whether `space_before_punct` may ever leave observe-only: it deletes a character, so the whitespace-collapse test cannot vouch for it.
+4. Whether to build the `apply_more` stage now, in `shadow` only (counts, no change to any request), to get the real-traffic number the doc cannot.
+
+## 8. Verification record (2026-12-21)
+
+* **Tests that fail without the change:** `test_tokenizer_norm.py` (80 tests: meaning on a 2,500-string seeded fuzz corpus, idempotence, fast path equals
+  full path, each rule, protected spans, harness text, modes, thinking stand-down, prefix stability, memo, tokenizer ids, allowlist, latency, registration)
+  and `test_tokenizer_norm_measure.py` (13, known answers by hand, fake counters of known shape).
+* **Mutation check:** `scripts/tokenizer_norm_mutants.py`, **20 of 20 mutants killed**, control passed (heavy-run `--local`). Each mutant names the test that went red, e.g.
+  the fence mutant by `test_protected_text_is_returned_byte_for_byte`, the dropped meaning check by `test_a_rule_that_breaks_the_invariant_is_refused`, the removed
+  thinking guard by `test_it_stands_down_when_thinking_is_requested`. Red-green-red on one found defect: the call cap in the measurement script let a counted
+  variant overshoot `--max-calls` (20 calls against a cap of 10); the test caught it and the fix was made.
+* **Blast radius:** the 23 existing test files that import `layer_kit`, `features`, `layers` or `more_layers`, plus the two new files (25 in all), with
+  `CHEAPER_FEATURES_FILE` pointed at a missing path: **1,011 passed, 17 failed**. The 17 are all in `test_max_tokens_adapt.py` (one cap test and 16
+  `budget` mode-agreement cases) and fail **by the same names at `origin/dev` `e6050ca` without this change** (detached sparse worktree, same paths, same flags,
+  marker count `tokenizer_norm` in `layer_kit.py` there: 0). They belong to the `max_tokens_adapt` thread, not to this one.
+* **One regression of mine, found by that run and fixed:** `test_layer_kit.py::test_per_request_header_kills_only_the_named_layers` pinned the list of `on` layers, so the new name
+  broke it; it now derives the list from `LAYERS`.
+* **Environment on this Mac, not this change:** without the missing-path override, 3 more tests fail at the baseline as well
+  (`test_layers_endpoint.py::test_the_body_shape_and_defaults`, two in `test_more_layers_seam.py`): `~/.cheaper/features.json` (86 bytes, written 2026-12-20 23:00,
+  not by this thread) overrides `hoist` to `on`. Pointing `CHEAPER_FEATURES_FILE` at a missing path removes them.
+* **Not run / unverified:** the provider `count_tokens` measurement (no key used); any real-traffic shadow count; CI; the Node suites (nothing in `cli/` changed);
+  `reviewer`, `reviewer-qa`, UAT and the audit lanes as separate phases (recorded on the board).
