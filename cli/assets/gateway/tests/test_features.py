@@ -53,9 +53,9 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
     assert {f.id for f in F.FEATURES if f.states == F.MODES} == set(layer_kit.LAYERS)
 
 
-def test_exactly_the_four_called_layers_are_live_and_the_two_libraries_are_not_wired():
+def test_exactly_the_four_called_layers_are_live_and_the_libraries_are_not_wired():
     assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose"}
+    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "max_tokens_adapt"}
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 
@@ -134,6 +134,7 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("grok_effort", "on", "needs_restart"),
     ("cascade", "on", "not_wired"),
     ("decompose", "shadow", "not_wired"),
+    ("max_tokens_adapt", "shadow", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)
@@ -239,3 +240,28 @@ def test_a_restart_only_feature_shows_the_state_it_started_with_and_is_not_edita
 def test_every_row_says_what_is_proven():
     for r in F.describe()["features"]:
         assert len(r["summary"]) > 30 and len(r["proof"]) > 20, r["id"]
+
+
+# --- max_tokens_adapt: a shadow-only library row ------------------------------------------------
+
+def test_max_tokens_adapt_is_a_shadow_only_unwired_row_that_cannot_be_switched():
+    f = F.BY_ID["max_tokens_adapt"]
+    assert f.states == F.SHADOW_ONLY == ("off", "shadow") and f.wired is False
+    assert f.env == layer_kit.ENV_PREFIX + "MAX_TOKENS_ADAPT" and f.default == "off"
+    assert "max_tokens_adapt" not in layer_kit.LAYERS          # registration is the wiring PR's
+    assert listing()["max_tokens_adapt"]["editable"] is False
+    assert F.set_state("max_tokens_adapt", "off") == (False, "not_wired")
+
+
+@pytest.mark.parametrize("raw,state", [("", "off"), ("off", "off"), ("shadow", "shadow"),
+                                       ("on", "shadow"), (" Shadow ", "shadow"), ("typo", "off")])
+def test_the_listing_shows_the_state_the_layer_would_run_in(monkeypatch, raw, state):
+    monkeypatch.setenv("CHEAPER_LAYER_MAX_TOKENS_ADAPT", raw)
+    assert listing()["max_tokens_adapt"]["state"] == state
+
+
+def test_the_global_kill_switch_shows_a_shadow_only_feature_as_off(monkeypatch):
+    monkeypatch.setenv("CHEAPER_LAYER_MAX_TOKENS_ADAPT", "shadow")
+    assert listing()["max_tokens_adapt"]["state"] == "shadow"
+    monkeypatch.setenv(F.KILL_ENV, "1")
+    assert listing()["max_tokens_adapt"]["state"] == "off"
