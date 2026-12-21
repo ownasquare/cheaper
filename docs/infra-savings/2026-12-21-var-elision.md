@@ -154,3 +154,87 @@ were not copied, per the survey.
 5. The `apply_more` stage is its own small PR, after this one lands and the stage order is decided.
 
 Results, files touched, proof, and what is still unverified are appended below as each step lands.
+
+## 8. What landed
+
+| File | What it is |
+|---|---|
+| `cli/assets/gateway/app/var_elision.py` | The library: `scan` (the pure decision), `plan_request`, `apply_plan`, per-session memory, `pre_forward`, `post_usage`, `snapshot`. About 490 lines. Called by nothing. |
+| `cli/assets/gateway/tests/var_elision_cases.py` | 31 behavioural cases, each taking the module under test, shared by the two test files. |
+| `cli/assets/gateway/tests/test_var_elision.py` | The cases against the real module, a latency test on a 1.8 MB history, the registration test, an off-costs-nothing test. |
+| `cli/assets/gateway/tests/test_var_elision_mutation.py` | 23 mutants of the source, each breaking one protection; a control and an identity mutant that must stay green. |
+| `cli/assets/gateway/app/layer_kit.py`, `app/features.py` | One name on its own line in `LAYERS`; one `Feature` row, `wired=False`. |
+
+Not touched: `app.py`, `more_layers.py`, `router.py`, `fingerprints_*`, effort code, the tagline, the dashboard.
+
+## 9. The interface the wiring PR needs
+
+- `pre_forward(body, *, provider, headers, session, sink, env) -> (body, ctx | None)`, the same shape as
+  `output_budget.pre_forward`; `post_usage(ctx, usage, *, sink)`; `snapshot()` (the counters plus `ask_again_rate` and
+  `would_elide_share_of_tail`).
+- Stage position: after `prune` and `branch_prune`, before `substring_hoist` and hoist (section 4). `apply_more` would pass
+  `session` from `x-session-id`; with no session the layer stands down (`no_session`), so how many requests carry one is
+  itself a number the counters give (`skip.no_session`).
+- Events: an `apply` event carries `est_tokens_avoided` (first-time elisions only, net of the marker) with
+  `est_basis = "chars_div_3.5_net_of_marker"`, valued as fresh input (`token_class = "in_tok"`), which under-credits a
+  block that would have been cache-read later. A `shadow` event carries counts in `detail` and no saving. A replay is
+  counted (`replayed`) and never credited again.
+- `more_layers._Sink` writes a ledger row only for `delta` and `hoist` today. Recording `var_elision` rows is one more
+  entry there, plus `snapshot()` on `GET /api/v1/layers`. That is the wiring PR's job and is not done here.
+
+## 10. Proof
+
+- **Pytest of record:** not obtained when this section was first committed. `heavy-run --local` was queued behind about
+  30 other local runs at memory pressure 2, and the remote host has no pytest. The result of the queued run, or of the
+  PR's CI run, is appended at the end of this section as "Pytest result". Nothing below is a pytest result.
+- **Hand loop (a debugging aid, not the proof of record):** the 31 cases run one by one against the real module,
+  31 of 31 pass; the 23 mutants plus the control and the identity mutant, 23 of 23 killed, the control and identity clean.
+  The first run found a real hole, not a flake: the volatile-marker case used text that failed JSON parsing, so the kind
+  gate stopped it and the mutant that ignores `cheaper:volatile` survived. The case now keeps the block valid JSON and
+  has a control with the marker removed (commit `b96bbb8`).
+- **Latency (observed, `pre_forward` in `on`, extension calls, 21 calls per row, this Mac):**
+
+  | History | Median | p95 | Max | Elisions in the last call |
+  |---|---|---|---|---|
+  | 30 steps, 0.12 MB | 0.2 ms | 1.1 ms | 2.0 ms | 4 |
+  | 60 steps, 0.50 MB | 0.8 ms | 2.1 ms | 2.3 ms | 4 |
+  | 120 steps, 1.88 MB | 4.1 ms | 6.1 ms | 6.5 ms | 4 |
+  | 120 steps, 1.87 MB, no repeats | 2.6 ms | 4.0 ms | 4.3 ms | 0 |
+
+  Against the 200 ms budget (`layer_kit.LATENCY_BUDGET_MS`). The scan also carries its own 150 ms deadline (`DEADLINE_MS`):
+  past it the request goes through unchanged and `skip:deadline` is counted. The pytest latency test asserts
+  p95 under 200 ms on a 1.8 MB history.
+- **Prefix stability (observed, a test of the layer's own output):** for 8 growing histories of one repeated block the output
+  of call k is a byte prefix of the output of call k+1, and the pattern is full, elided, elided, elided, full, elided,
+  elided, elided. This proves the layer replays itself. That the provider's cache then HITS on the replayed bytes is
+  reasoned from the prompt-caching docs (a byte-identical prefix) and was not run against a provider.
+- **Blast radius run through heavy-run:** the two new files plus `test_features`, `test_features_api`, `test_layer_kit`,
+  `test_layers_endpoint` (they read the registry and `LAYERS`), `test_more_layers`, `test_more_layers_order` (the consumer
+  of the layer modules), `test_delta_context` and `test_output_budget` (the nearest siblings). Result in the first line of
+  this section.
+
+## 11. Not verified
+
+1. **The ceiling.** The share of tail tokens that are exact repeats of an earlier JSON or listing block is unmeasured
+   (section 6). Without it the layer may be worth nothing; the shadow counters are how it gets measured.
+2. **That the model reads the pointer as well as the text.** No model was asked. A wrong reading is a retry.
+3. **Thinking.** The rule that the layer never starts in a request that asks for or holds thinking comes from the
+   provider's prefix-check page, not from a request that was sent. Models that think without a `thinking` parameter, and
+   a switch-off in a session that gained thinking after the layer started, are untested against a provider.
+4. **That the provider's cache hits on the replayed bytes.** Reasoned, and tested only as byte-stability of our own output.
+5. **How many requests carry `x-session-id`.** Without one the layer stands down; `skip.no_session` counts it.
+6. **Forked lineages and concurrent calls.** Two calls that share a first message but not a history start a new epoch
+   (`new_epoch` counts them); what real harnesses do here was not observed.
+7. **The cost of a restart.** In-memory state is lost on restart or after 500 sessions; the next call re-sends the
+   original blocks once (section 3). The size of that cost on real sessions is unmeasured.
+8. **`kinds` beyond `json,listing`.** `other` is counted and never elided; whether it belongs to this layer or to
+   `tool-result-reuse` is the owner's decision.
+
+## 12. Decision for the owner
+
+Recommended: keep `var_elision` a shadow library with `wired=False`. The ceiling is unknown, the thinking gate may
+close most of Claude Code traffic (the counter `blocked.thinking.would_elide_net_tokens` would say how much), and
+every further step costs a cache-prefix risk. If the owner wants the number, the next step is a small wiring PR: one
+shadow-only stage in `apply_more` after `prune`, plus the ledger row and `snapshot()` on `/api/v1/layers`; run it for
+at least 30 sessions and apply the rule in section 6. `on` is a separate decision after that, with the thinking
+probe and a model-reads-the-pointer check first.
