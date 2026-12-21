@@ -184,6 +184,16 @@ FEATURES: tuple = (
               "of the cached prefix, so removal stays off. Schema size, change rate and client "
               "deferral are unmeasured until the flag has run on real traffic.",
         docs="docs/infra-savings/2026-12-20-tool-subset-layer.md"),
+    Feature(
+        id="branch_prune", label="Abandoned tool-round pruning (branch_prune)", group="Context size",
+        summary="Drops runs of read-only tool rounds that nothing written later names. It decides only at "
+                "a cold-cache call and replays the decision on later calls. Shadow records what it would "
+                "drop and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_BRANCH_PRUNE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The share of real "
+              "traffic that sits in abandoned rounds is NOT measured (the store holds no message content). "
+              "A drop invalidates every thinking block after it, so a thinking session keeps nothing.",
+        docs="docs/infra-savings/2026-12-21-layers-c-branch-prune.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
