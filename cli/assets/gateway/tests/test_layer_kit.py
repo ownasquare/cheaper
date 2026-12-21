@@ -36,6 +36,8 @@ def test_the_original_six_layers_keep_their_names_and_order_and_every_name_is_un
     assert "prefix_fork" in lk.LAYERS
 def test_the_original_six_layers_are_present_and_names_are_unique():
     assert set(lk.LAYERS) >= {"prefetch", "budget", "delta", "cascade", "hoist", "decompose"}
+def test_the_original_six_layers_lead_and_every_name_is_unique():
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 
 
@@ -99,6 +101,8 @@ def test_per_request_header_kills_only_the_named_layers():
     on = {x for x, m in got.items() if m == "on"}
     assert on == set(lk.LAYERS) - {"budget", "hoist"}                       # every layer the header did not name
     assert {"prefetch", "delta", "cascade", "decompose"} <= on
+    on = {x for x, m in got.items() if m == "on"}
+    assert on >= {"prefetch", "delta", "cascade", "decompose"} and not on & {"budget", "hoist"}
 
 
 def test_header_name_is_case_insensitive_with_a_starlette_style_object():

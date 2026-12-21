@@ -69,6 +69,7 @@ LAYERS = (
     "local_test_gen",
     "docstring_compress",
     "relevance_decay",
+    "partial_eval",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
