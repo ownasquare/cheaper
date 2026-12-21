@@ -126,15 +126,22 @@ Human text, assistant text, thinking and `system`/`tools` are **not blocks at al
 - **`recency`** = `0.5 ** (age / half_life)`, where `age` counts the exchanges after this one (0 for the latest) and
   `half_life` defaults to 8 exchanges. Counting exchanges, not messages, means a human turn does not age everything.
 - **`user_reference`** = `min(1, hits / 3)`, where `hits` is the number of the exchange's *keys* found in user-role text that comes
-  **after** it. Keys are the tool name's string arguments (paths, patterns, commands up to 300 characters) and the path-like and
-  identifier-like tokens of the first 2,000 characters of the result. A token counts once, case-insensitive. A key that appears in
+  **after** it, or in the **latest human turn wherever it sits** (a user message with text and no `tool_result`): the model is
+  still acting on that request, so an exchange that serves it counts even though the request came first. Keys are the string
+  arguments of the `tool_use` (paths, patterns, commands, each cut to 300 characters) and the path-like and identifier-like tokens
+  of the first 2,000 characters of the result. Only *specific* tokens are keys: a path, a snake_case or dotted name, or anything with
+  a digit or camelCase, six characters or more; plain prose words never are. A key counts once, case-insensitive, and is mentioned
+  by itself, by the file name of a path, or by a long part of a snake_case name. A key that appears in
   more than 30% of the exchanges is dropped as common (document frequency, applied only when there are at least 5 exchanges).
   User-role text includes harness text that rides in the same user message as a `tool_result` (system reminders); that can only
   add hits, which keeps more, the safe direction. This is the same primitive `prune` calls "lexical overlap with the current
   request" and `relevance_decay` calls "referenced"; it is exposed as `reference_hits(keys, later_tokens)` so they import it.
 - **`model_reference`**: the same count against assistant text and later `tool_use` inputs, so a file the model keeps editing
-  stays. It exists because the exact-match edit hazard (survey section 4) is real: a later `Edit` names the path of an earlier `Read`.
-- **`density`** = `min(1, zlib_ratio / 0.5)`, the compressed over raw size of the result text, a content-entropy proxy.
+  stays. The assistant message right after the result is left out: the model's immediate comment quotes the result and says
+  nothing about later need. It exists because the exact-match edit hazard (survey section 4) is real: a later `Edit` names the
+  path of an earlier `Read`.
+- **`density`** = `min(1, zlib_ratio / 0.5)`, the compressed over raw size of the first 4,000 characters of the result, a
+  content-entropy proxy.
   Repeated log lines and padding score near 0; code and prose score around 0.5 to 1. It says "how much of this is repetition",
   not "how valuable it is".
 - **`outcome`**: `None` in v1, weight 0.
@@ -196,8 +203,12 @@ as warm, because assuming a free drop would flatter the layer.
 `(write - read) / read` is the multiplier on `T / R`. From `model_prices.json` (computed, not recalled): 11.5 for most
 Anthropic models (read 0.1x), **24.0** for `claude-opus-5-5` and `claude-sonnet-5-5` (read 0.05x), **49.0** for
 `claude-fable-5-2`, `claude-mythos-5-2`, `claude-fable-5-1` and `claude-mythos-5-1` (read 0.025x). Example: removing 20,000
-tokens with 40,000 behind them on Opus 5.5 pays after `40,000 / 20,000 * 24 = 48` later calls. The cheaper the read, the
-longer a drop takes to pay, so the layer is weakest on exactly the models where each token matters most.
+tokens with 40,000 behind them on Opus 5.5 takes `40,000 / 20,000 * 24 = 48` calls in all to break even, which is **47 later
+calls** after the one that made the change (the change call saves `R * read` and pays `T * (write - read)`). The same drop
+needs 22 later calls at a 0.1x read and 97 at a 0.025x read with an 8-dollar input price (the tests pin these three).
+The cheaper the read, the longer a drop takes to pay, so the layer is weakest on exactly the models where each token matters
+most. All of this assumes the same drops are repeated on every later call; a decision that flips back moves the prefix again
+and starts the count over, so an `on` mode would need a memo that only ever adds drops (not built).
 
 ## 6. Boundary
 
