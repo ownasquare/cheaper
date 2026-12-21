@@ -460,6 +460,15 @@ FEATURES: tuple = (
         proof="Modelled from list prices, never observed: no Meta route row is in the ledger and no two "
               "providers have full prices in the repo. No caller in the gateway: switching it does nothing.",
         docs="docs/infra-savings/2026-12-21-multi-probe-feasibility.md"),
+    Feature(
+        id="quota", label="Quota- and waste-aware scheduling", group="Observation",
+        summary="Observer only: records what it would do when the upstream's rate-limit headroom is "
+                "low (hold a background request, ask for a shorter answer, switch to a cheaper model) "
+                "and when a streamed answer loops after signing off. It acts on nothing.",
+        states=MODES, env="CHEAPER_LAYER_QUOTA", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Rate-limit "
+              "headroom, repetition and sign-off frequency are not measured on real traffic; the "
+              "ledger holds none of them.", docs="docs/infra-savings/2026-12-20-quota-scheduler.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}

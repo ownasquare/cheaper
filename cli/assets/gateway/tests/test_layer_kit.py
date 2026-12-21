@@ -61,6 +61,7 @@ def test_the_original_six_layers_come_first_and_every_name_is_unique():
 def test_the_original_six_layers_lead_and_every_name_is_unique():
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+    assert "quota" in lk.LAYERS
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)

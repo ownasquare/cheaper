@@ -80,6 +80,7 @@ LAYERS = (
     "tokenizer_norm",
     "pattern",
     "multi_probe",
+    "quota",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
