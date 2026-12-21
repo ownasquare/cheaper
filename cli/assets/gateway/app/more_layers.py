@@ -74,6 +74,16 @@ class _Sink:
 
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        if ev.layer == "budget" and ev.action == "observe":
+            # The only outcome the budget layer has: provider-reported output tokens, kept as a count
+            # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
+            # reader of /api/v1/layers can take the two means. Counts and sums only; no text is kept.
+            out = (ev.observed or {}).get("output_tokens")
+            if isinstance(out, int) and not isinstance(out, bool):
+                key = f"{'on' if ev.detail.get('hinted') else 'shadow'}.{ev.detail.get('task_class', 'default')}"
+                COUNTERS.bump(f"budget.out_n.{key}")
+                COUNTERS.bump(f"budget.out_sum.{key}", out)
+            return
         if ev.action == "observe" and ev.layer in self.suppress:
             COUNTERS.bump(f"{ev.layer}.observe_shared")
             return
