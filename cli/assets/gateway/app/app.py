@@ -28,6 +28,7 @@ from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import admin_cors
 import auth
 import export_fmt
 import features
@@ -426,6 +427,9 @@ if "*" not in _ALLOWED_HOSTS:
 # auth.origin_is_self() derives one accepted origin from the request's own Host header;
 # hand it the same list this middleware enforces so the two can never drift apart.
 auth.set_trusted_hostnames(_ALLOWED_HOSTS)
+# Opt-in cross-origin access for /api/v1/features ONLY, for the web admin page (cheaper-web). Default off:
+# with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules.
+admin_cors.install(app)
 
 # Mint the same-machine token BEFORE hardening perms, so a first run creates the file
 # 0600 and the chmod sweep then confirms it. Doing it at import means the CLI/desktop
