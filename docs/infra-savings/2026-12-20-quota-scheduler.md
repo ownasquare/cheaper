@@ -52,8 +52,11 @@ No prompt or response text is stored, ever.
 
 ## What it does not do
 
-* It is called by nothing in the gateway yet. The feature row is `wired: false`, so the admin switch is refused.
-  Feeding it needs a handler patch (`2026-12-20-quota-scheduler-handler-seam.md` and its `.patch`).
+* It sees no headroom until the handler patch lands. The request seam (`more_layers.apply_more`) calls it, after
+  budget, and its completion callback feeds the tracker before the callback's 200-only guard (so a 429 counts), but
+  the upstream's headers reach `usage` only through the patch (`2026-12-20-quota-scheduler-handler-seam.md`).
+  Until then every decision is `none` and nothing is recorded. The feature row is `wired: true`, so the admin
+  switch works and changes only that unfed stage.
 * It does not delay, switch a model, or abort a stream. Those are handler code (board rule 1).
 * In `on` mode the only body change is the soft-stop hint, appended to the last user turn exactly where the budget
   layer's hint goes, with the same skips (a request with `tools`, a `tool_result` turn) and never stacked with it.
