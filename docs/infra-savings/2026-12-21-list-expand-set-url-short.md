@@ -199,6 +199,7 @@ byte-for-byte reproducible at a named revision.
 | the final 21 test functions called one by one in the checkout (not pytest) | this checkout, before the commit | 21 ok, 0 failed |
 | the final test file through the stdlib runner of the mutation driver, in an isolated copy, `heavy-run --remote-only` | `fmp-2022-1`, tree `61aa342`, 0 local changes | control: 19 passed, 0 failed, 2 skipped (the two that need a git checkout) |
 | `pytest` on the final 21-test file, through `heavy-run --local` | this Mac, 02:38:38 board time | `21 passed in 0.89s` |
+| **`pytest` at the landed state**: the same file on the clean worktree at `0c53e2d`, which is contained in `origin/dev`, through `heavy-run --local` | this Mac, 03:22:10 board time | `21 passed in 1.12s` (every run above this row ran before the branch landed) |
 | CI, step "Gateway pytest suite" (`python3 -m pytest cli/assets/gateway/tests`), push run 50781708167 on `ebfaa18` | GitHub Actions, Linux | `17 failed, 3010 passed, 2 xfailed`. All 17 failures are in `test_max_tokens_adapt.py`, and the sorted list of ids is identical to the 17 failures of `dev` run 50758810495 (head `db770c1`); none is in this change |
 
 The first `pytest` job waited about 30 minutes in the local line before it ran (a remote host has no pytest, relayed from a
