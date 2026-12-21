@@ -48,6 +48,7 @@ from typing import Any, Callable, Mapping, Optional
 import cache_prefix as cp
 import delta_context
 import hoist
+import importance_prune
 import layer_kit as lk
 import layers
 import output_budget
@@ -78,6 +79,10 @@ class _Sink:
         if ev.layer == tool_subset.LAYER:
             # A shadow observer: counts and sums only, never a saving row (see tool_subset.py).
             tool_subset.count(ev, COUNTERS.bump)
+            return
+        if ev.layer == importance_prune.LAYER:
+            # A shadow observer in v1: counts and sums of estimated tokens, never a saving row.
+            importance_prune.count(ev, COUNTERS.bump)
             return
         if ev.layer == "budget" and ev.action == "observe":
             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
@@ -113,7 +118,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
         modes = {n: lk.layer_mode(n, req_headers, env)
-                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset")}
+                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset", "prune")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -121,13 +126,21 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b, ctx_t = body, None, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_t, ctx_p = body, None, None, None, None, None
     # Stage order (survey section 2): rewrite (layer 1), tool subset, prune (layer 3), then hoist,
     # delta, budget. The tool subset only observes: it scores the caller's ORIGINAL `body`, as
     # prefetch does, and it never changes `cur`.
     if modes["tool_subset"] != "off":
         try:
             _same, ctx_t = tool_subset.pre_forward(
+                body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
+    if modes["prune"] != "off":
+        # Observes only in v1 (`on` is read as `shadow`): it scores the caller's ORIGINAL `body` and never
+        # changes `cur`, so a fault or a stand-down here cannot reach the stages after it.
+        try:
+            _same, ctx_p = importance_prune.pre_forward(
                 body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
             COUNTERS.bump("more.error")
@@ -171,6 +184,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             delta_context.post_usage(ctx_d, norm, sink=sink)
             output_budget.post_usage(ctx_b, norm, sink=sink)
             tool_subset.post_usage(ctx_t, norm, sink=sink)
+            importance_prune.post_usage(ctx_p, norm, sink=sink)
         except Exception:
             COUNTERS.bump("more.record_error")
 
