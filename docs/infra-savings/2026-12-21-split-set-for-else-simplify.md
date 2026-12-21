@@ -46,8 +46,10 @@ keyword, and the spec's phrase "the model must re-evaluate a decision that is al
 | "the original remains in the local cache" | survey section 5: the gateway runs no tool loop, so the model cannot ask a proxy for it | an in-memory measurement aid, never on disk; no wire form |
 
 - **No analyzer has landed (observed).** `git grep -n -i -E` for `partial_eval|dead_branch|for_else|const_fold|cf_flatten|loop_unroll|ternary_flat|try_simplify|bool_simplify`
-  over `cli/assets/gateway` and `cli/src` at `db770c1` did not match; a positive control on `layer_kit.py` matched. I
-  repeat it before the PR (see the end of section 6).
+  over `cli/assets/gateway` and `cli/src` at `db770c1` did not match; a positive control on `layer_kit.py` matched.
+  Repeated on the tip when the PR opened, `b74e81c`: it did not match again, a `more_layers` control matched `app.py` and
+  `max_tokens_adapt.py`, and `git ls-tree` of `cli/assets/gateway/app/` lists none of `partial_eval`, `dead_branch`,
+  `const_fold`, `cf_flatten`, `loop_unroll`, `ternary_flat`, `try_simplify`, `bool_simplify`, `for_else_simplify` or `dead_code`.
 - **No sibling code touches a `For` node (observed).** Over 224 local and `origin` ref tips, `git grep -n -E 'ast\.(For|AsyncFor)|visit_For|\.orelse'`
   in `cli/assets/gateway/app/*.py` printed one line, `dead_code.py:108`, which tests `.orelse` on an `ast.If`. Control: the
   same loop with `ast\.parse` lists `partial_eval.py`, `dead_code.py` and `ast_diff.py`. `loop_unroll` exists as a spec only.
