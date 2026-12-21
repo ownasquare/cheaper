@@ -22,7 +22,7 @@ CANNOT see the second half -- it has no notion of coupling, and the module docst
 router.py measures it at AUC ~0.5 as a difficulty predictor. That is recorded below as a
 strict xfail instead of being quietly left out.
 
-KNOWN DISAGREEMENTS (NOW ONE) ARE `xfail(strict=True)`, NOT SKIPPED AND NOT WEAKENED. A case the
+KNOWN DISAGREEMENTS ARE `xfail(strict=True)`, NOT SKIPPED AND NOT WEAKENED. A case the
 shipped cascade cannot yet answer the way the rubric does is marked with the reason it
 cannot. Strict means the moment someone makes the router agree, that case XPASSes, the
 run fails, and the marker has to be deleted -- so the list of known gaps can only shrink
@@ -66,9 +66,24 @@ _DECOUPLED_VOLUME = ("Reformat this list, one per line.\n"
 assert len(_DECOUPLED_VOLUME) >= 4000  # the rubric's point only holds if it is LONG
 
 # case id -> why the shipped cascade cannot yet answer it the way the rubric does.
-# (Four earlier entries -- summarize, slow SQL, deadlocks, sharding -- were retired by the
-# seventh fix; strict xfail forced their removal the moment the router agreed.)
+# The first three have a one-line proposed patch (docs/parity-gates/2026-12-20-router-rubric-
+# parity.md, "Fix 7: proposed patch"). It is NOT applied here: the board's hard rule 1 gives
+# the decide path, and the vocabulary files it routes on, one owner, and that owner's
+# pattern edits land through its own PR. Strict xfail means the case turns red the moment
+# the router starts agreeing, so whoever applies the patch must delete the marker.
 _GAPS = {
+    "t2-summarize": (
+        "rubric: Tier 2. Cascade: ONE moderate signal (/summar/) against "
+        "min_moderate_signals=2, so it routes haiku. Dropping the band to 1 was measured "
+        "ANTI-predictive (sonnet turns did LESS work than haiku turns). Proposed: an "
+        "`action items?` sonnet pattern as the second signal."),
+    "t3-deadlock": (
+        "rubric: Tier 3. The strong pattern is `\\bdeadlock\\b`, which does not match the "
+        "plural 'deadlocks'; 'thread' is one weak domain with no risk cue in range. "
+        "Proposed: `\\bdeadlock(?:s|ed|ing)\\b` beside the original."),
+    "t3-sharding": (
+        "rubric: Tier 3 (novel design). 'sharding' is ONE weak domain with no risk cue. "
+        "Proposed: the multiword strong term `\\bconsistency model\\b`."),
     "coupled-volume": (
         "rubric: jointly constrained volume is Tier 3 ('an omission anywhere corrupts "
         "the whole'). The cascade has no notion of coupling -- it routes on vocabulary, "
@@ -277,16 +292,22 @@ def _weak(text):
     return [(g, r.pattern) for g, rs in R._WEAK_RES.items() for r in rs if r.search(text)]
 
 
-def test_sanitiz_is_weak_not_strong():
-    assert not any("sanitiz" in p for p in R._STRONG_PATTERNS)
-    assert any(g == "security" and "sanitiz" in p for g, p in _weak("sanitize"))
+def test_bare_sanitiz_is_weak_and_only_the_verb_with_an_object_is_strong():
+    """origin/dev kept ONE strong form on purpose (fingerprints_claude.py): the VERB with a
+    security OBJECT ("sanitize this input", "sanitize the query"), which is a security
+    request whether or not a risk word appears. The bare stem is weak, and the noun
+    ("sanitizer", an ASan build flag) never matches the verb form."""
+    strong_with_stem = [p for p in R._STRONG_PATTERNS if "sanitiz" in p]
+    assert len(strong_with_stem) == 1 and "(?:e|es|ed|ing)" in strong_with_stem[0], strong_with_stem
+    assert any(g == "security" and p == r"\bsanitiz" for g, p in _weak("sanitize")), \
+        "the bare stem must still be a WEAK security word"
     cfg = RouterConfig()
-    # Alone: no escalation (the rubric's build-script example).
+    # The rubric's own example: build tooling, not a security request.
     assert R._content_tier("Add a sanitizer flag to the build script.", cfg)[2] is False
-    assert R._content_tier("sanitize the input", cfg)[2] is False
-    # With a risk cue near it, or a second independent domain: escalation.
-    assert R._content_tier("sanitize the input to prevent injection", cfg)[2] is True
-    assert R._content_tier("sanitize the input, this is a legal liability", cfg)[2] is True
+    assert R._content_tier("build with the address sanitizer enabled", cfg)[2] is False
+    # The verb with a security object, and the weak stem beside a risk cue, still escalate.
+    assert R._content_tier("sanitize this input before it reaches the query", cfg)[2] is True
+    assert R._content_tier("the sanitizer must prevent injection", cfg)[2] is True
 
 
 @pytest.mark.parametrize("text", [
@@ -319,7 +340,7 @@ def test_the_tightened_words_still_fire_on_their_own_meaning(text, stem):
 _NEW_SONNET = [
     "explain the query plan", "explain the execution plan", "explain the access plan",
     "index usage", "index scan", "index seek", "index scans",
-    "cache hit", "cache miss", "cache misses", "cache invalidation",
+    "cache hit rate", "cache miss", "cache misses", "cache invalidation",
     "N+1", "n plus one", "latency", "throughput", "benchmark", "benchmarks",
 ]
 
@@ -344,40 +365,4 @@ def test_two_new_signals_reach_sonnet_and_do_not_flag_hard():
     "n plus two", "n+2", "latencyx", "benchmarkable",
 ])
 def test_the_new_patterns_do_not_fire_on_look_alikes(text):
-    assert R._moderate_signals(text, RouterConfig()) == [], text
-
-
-# ===========================================================================
-# FIX 7 -- the rubric shapes the first six fixes left open
-# ===========================================================================
-
-@pytest.mark.parametrize("text,hard", [
-    ("our service deadlocks under load", True),
-    ("the lock deadlocked and then recovered", True),
-    ("we keep deadlocking in prod", True),
-    ("a deadlock", True),                        # the original spelling is untouched
-    ("design the sharding and consistency model", True),
-    ("a deadline is coming", False),
-    ("a consistency check", False),
-    ("the model is consistent", False),
-])
-def test_deadlock_inflections_and_consistency_model_are_strong(text, hard):
-    assert R._content_tier(text, RouterConfig())[2] is hard, text
-
-
-@pytest.mark.parametrize("text", [
-    "this query is slow", "the queries are slow today",
-    "suggest an index", "suggest indexes", "suggesting indices", "action item", "action items",
-])
-def test_each_seventh_fix_sonnet_pattern_is_one_signal(text):
-    cfg = RouterConfig()
-    assert len(R._moderate_signals(text, cfg)) == 1, text
-    assert R._content_tier(text, cfg)[0] == "haiku"
-
-
-@pytest.mark.parametrize("text", [
-    "the query is slowly returning", "suggest a name", "the index of the book",
-    "an action figure", "take action now",
-])
-def test_the_seventh_fix_patterns_do_not_fire_on_look_alikes(text):
     assert R._moderate_signals(text, RouterConfig()) == [], text

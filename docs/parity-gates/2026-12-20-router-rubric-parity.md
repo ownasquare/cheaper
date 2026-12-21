@@ -1,78 +1,81 @@
-# Router rubric parity: the gate, and seven fixes
+# Router rubric parity: the gate, and what is left after dev's merge
 
-**Date:** 2026-12-20 · **Branch:** `fix/router-rubric-parity` (off `main` at `ebe63f1`) · **Surface:** `cli/assets/gateway/app/router.py`, `cli/src/peek/classify.js`, `cli/assets/gateway/tests/test_router_rubric_parity.py`
+**Date:** 2026-12-20 · **Branch:** `fix/router-rubric-parity` · **Surface:** `cli/assets/gateway/tests/test_router_rubric_parity.py`, `cli/scripts/check-policy-parity.js`
 
-## What changed
+## What this adds
 
-`references/complexity-rubric.md` is the policy a model is told to apply; `router.py` is
-the regex cascade that decides the same question for API traffic. They had drifted because
-nothing compared them (rubric, "Where this rubric and the shipped gateway DISAGREE", item
-6). This change adds that comparison and closes the disagreements it lists.
+`references/complexity-rubric.md` is the policy a model applies; `router.py` is the regex cascade that decides the
+same question for API traffic. Nothing compared them, so they drifted (rubric, "Where this rubric and the shipped
+gateway DISAGREE", item 6). `test_router_rubric_parity.py` is that comparison: every worked example in the rubric,
+the tier the rubric assigns it, and the `hard` (auto-escalate) flag. If `decide()` drifts from the rubric again, a
+test in that file goes red.
 
-| # | Fix | Result |
+`decide()` is driven with a caller on the opus tier so the requested-model ceiling can never cap a verdict, and
+`hard` is read from `_content_tier`, because `Decision` does not carry it.
+
+## The six original fixes, and where each stands
+
+| # | Fix | Status |
 |---|-----|--------|
-| 1 | Hard auto-escalate signal is a floor the requested-model ceiling cannot push below | **Already true at `ebe63f1`.** `decide()` already sets `floor = tier if hard`. Checked over every catalog id × min_tier × hard text × allow_upgrade (924 decisions): 0 downgrades below the requested tier, 0 upgrades above it with upgrades off. No logic changed; a comment states the invariant and `test_the_hard_floor_*` pins it. |
-| 2 | Length rule measures the user turn only | **Already true.** `decide()` -> `routable_text(body)` -> `_content_tier` -> `_moderate_signals`; the system prompt, earlier turns, assistant prose and tool results never reach it. Comments pin it; `test_the_length_rule_measures_the_user_turn_only` fails if `extract_text` is reintroduced (mutation-checked). |
-| 3 | Bare code-fence moderate signal removed | `_CODE_FENCE` and its branch deleted, no replacement. |
-| 4 | Tightened domain words | `sanitiz` moved STRONG -> weak `security`. `crypto` closed on the right (cryptocurrency no longer matches). `diagnos` -> `diagnos(?:is\|es\|ed)\b`. `contract` and `lock` were already closed on both sides; pinned by test, not rewritten. |
-| 5 | Query-plan / performance sonnet patterns | Five patterns added to `_SONNET_PATTERNS`. They are moderate signals: one alone still routes haiku. |
-| 6 | Parity gate | `test_router_rubric_parity.py`. |
-| 7 | Close the rubric shapes 1-6 left open | Strong: `deadlock(?:s\|ed\|ing)` (added beside the original, which is untouched) and `consistency model`. Sonnet: `quer(y\|ies) (is\|are) slow`, `suggest(ing)? (an? )?(index(es)?\|indices)`, `action items?`. Mirrored in `classify.js` and the parity corpus. |
+| 1 | Hard signal is a floor the requested-model ceiling cannot push below | **Already true** at `ebe63f1`: `decide()` sets `floor = tier if hard`. Checked over every catalog id x min_tier x hard text x allow_upgrade (924 decisions): 0 downgrades below the requested tier, 0 upgrades above it. Pinned by `test_the_hard_floor_*`. |
+| 2 | Length check is user-turn only | **Already true** (`routable_text`). Pinned by `test_the_length_rule_measures_the_user_turn_only`, which fails if the full conversation is routed on (mutation-checked). |
+| 3 | Drop the bare code-fence signal | Landed on `origin/dev` in `fab9433`. Pinned here by `test_a_code_fence_is_not_a_moderate_signal`. |
+| 4 | Tighten `sanitiz`, `crypto`, `diagnos` (and check `contract`, `lock`) | Landed on `origin/dev` in `fab9433`, in dev's form: bare `sanitiz` is weak, but the verb with an object ("sanitize this input") stays strong. `contract` and `lock` were already closed on both sides. Pinned here. |
+| 5 | Query-plan / performance sonnet patterns | Landed on `origin/dev` in `fab9433`, in dev's form (it covers the rubric's slow-SQL example; the cache pattern is `cache hit rate`). Pinned here. |
+| 6 | The parity gate | This branch. |
 
-## Why classify.js changed too
+## Status after merging `origin/dev` (cc7ce34)
 
-`cli/src/peek/classify.js` is the Node port of `router.py`, and
-`cli/scripts/check-policy-parity.js` (GATE 2) requires the two runtimes to give the same
-(tier, model) answer. Changing `router.py` alone would have turned that gate red, so the
-pattern changes (3, 4, 5, 7) are mirrored there. The gate's corpus gained 21 probes for the
-changed words; it reports 177,288 decisions agreeing across both runtimes.
-
-## Existing tests edited, and why
-
-* `test_router.py::test_quality_is_not_regressed_on_canonical_hard_requests`: the sample
-  `we need to sanitize this input before it reaches the query` encoded `sanitiz` as
-  STRONG, which fix 4 deliberately removes. The sample now carries a risk cue
-  (`...to prevent injection reaching the query`). The bare form is asserted NOT hard in the
-  new file.
-* `cli/test/peek.test.js`: asserted that long-AND-fenced is two independent signals. A
-  fence is no longer a signal, so it now asserts that long-AND-fenced stays haiku and that
-  long-AND-a-lexical-signal reaches sonnet.
+Dev had landed its own form of fixes 3-5 and moved the vocabulary into `fingerprints_claude.py`, so the merge took
+dev's `router.py`, `classify.js`, `peek.test.js` and `test_router.py` whole. What this branch still adds on top of
+dev: the parity gate, its 21 probes in `check-policy-parity.js` (so a divergence between the two runtimes on these
+words is caught), and these docs.
 
 ## The rubric says 16 worked examples; it enumerates 19
 
-Counted from the file: 10 in the tier sections, 3 in the section-2 table, 6 in the
-section-3 table. All 19 are in the gate, plus one synthetic coupled-volume case.
+Counted from the file: 10 in the tier sections, 3 in the section-2 table, 6 in the section-3 table. All 19 are in
+the gate, plus one synthetic coupled-volume case.
 
 ## Known disagreements (strict xfail, not weakened)
 
-Fix 7 retired four of the five original gaps (summarize, slow SQL, "deadlocks", sharding
-design); strict xfail forced their markers out the moment the router agreed. One remains:
-jointly constrained long context (Tier 3). The cascade has no notion of coupling and no
-pattern honestly adds one, so it stays a strict xfail rather than a fitted pattern.
+Four cases are open and each is a strict `xfail`, which turns red the moment the router starts agreeing, so the list
+can only shrink on purpose. Three have a proposed patch (below). The fourth, jointly constrained long context
+(rubric Tier 3), stays open: the cascade has no notion of coupling and no pattern honestly adds one.
 
-Fix 7 is deliberately narrow and fits the rubric's own sentences. Each new sonnet pattern
-is one moderate signal and still needs a second to reach sonnet; `deadlock` inflections and
-`consistency model` are strong, but only because they are specific technical terms. It does
-not claim the ranking improved: router.py's measured AUC (~0.5) still says the cascade is not
-a difficulty oracle.
+| Case | Why it fails | Proposed patch |
+|---|---|---|
+| *Summarize these 6 meeting notes into themes with action items* (Tier 2) | one moderate signal against a two-signal band; lowering the band was measured anti-predictive | a sonnet pattern `\baction items?\b` |
+| *...our service deadlocks under load...* (Tier 3) | `\bdeadlock\b` does not match the plural | a strong pattern `\bdeadlock(?:s\|ed\|ing)\b`, beside the original |
+| *Design the sharding and consistency model...* (Tier 3) | `sharding` is one weak domain with no risk cue | a strong pattern `\bconsistency model\b` (a multiword term, which meets the STRONG bar) |
 
-## Validation
+### Fix 7: proposed patch, not applied
 
-* `pytest cli/assets/gateway/tests` (gateway package): baseline at `ebe63f1` was 2 failed,
-  458 passed. After: 2 failed, 570 passed, 2 xfailed. The same two tests fail both times
-  (`test_reporting.py::test_the_periods_response_carries_lifetime_legacy_and_comparisons`,
-  `test_store_parity.py::test_the_historical_leg_and_the_counterfactual_do_not_share_a_date`;
-  the latter is the promo-window price, 18.0 vs 12.0).
-* `node --test` on `peek`, `policy_parity`, `peek_reconciliation`, `html`: baseline at
-  `ebe63f1` was 4 failed of 263; after, the same 4 failed of 263, identical names.
-* `node cli/scripts/check-policy-parity.js`: green before and after.
-* Mutation check on the new file: re-adding the fence signal, restoring `sanitiz` to
-  STRONG, reopening `crypto`, reverting `diagnos`, routing on `extract_text` and deleting
-  a new sonnet pattern each turn it red; dropping each of the five fix-7 patterns also turns a test red. One mutant survives by design: lowering `floor`
-  to the requested tier is a documented no-op (see the comment in `decide()`).
+The three patterns above go in `fingerprints_claude.py` (`STRONG_PATTERNS`, `SONNET_PATTERNS`) and in the matching
+lists in `classify.js`, so `check-policy-parity.js` stays green. **They are not applied on this branch.** The board's
+hard rule 1 gives the decide path one owner (`local_10d3b300`), and that owner's pattern edits land through its own
+PR; applying them is that owner's call. When they are applied, the three matching `_GAPS` entries turn red under
+strict xfail, which is the cue to delete their markers.
+
+Measured on this branch before dev's restructure (not re-measured on dev's files): the patch closed those three
+cases, the parity gate stayed green over 177,288 decisions, and removing any one of the five patterns that version
+used turned a test red. Like fixes 3-5 it fits the rubric's own sentences; it does not claim the ranking improved
+(the cascade is still AUC ~0.5, per `router.py`'s docstring).
+
+## Validation (on the merged state, `219e233` plus the K2-K4 commits)
+
+* Gateway `pytest cli/assets/gateway/tests`: **853 passed, 2 skipped, 7 xfailed** (the 7 are the four open cases'
+  tier and hard-flag tests).
+* `node --test` on `peek`, `policy_parity`, `peek_reconciliation`, `html`: **263 of 263 passed**.
+* `node cli/scripts/check-policy-parity.js`: green, 195,600 decisions agree across both runtimes.
+* Mutation check on the gate (run on the earlier base): re-adding the fence signal, restoring `sanitiz` to strong,
+  reopening `crypto`, reverting `diagnos`, routing on `extract_text`, and deleting a new sonnet pattern each turned
+  a named test red. One mutant survives by design: lowering `floor` to the requested tier is a documented no-op in
+  `decide()`. These mutations were not re-run on dev's restructured files.
+* The two pytest failures and four Node failures seen at the old baseline `ebe63f1` are not present on merged dev.
+  That is observed; which dev commit fixed them was not established.
 
 ## Not verified
 
-* Hosted/production behaviour: this is a local routing-core change; nothing was deployed.
-* The rubric's own "Where this rubric and the shipped gateway DISAGREE" section is stale
-  against the scored classifier and was not edited here.
+* Hosted or production behaviour; nothing was deployed.
+* The rubric's own "Where this rubric and the shipped gateway DISAGREE" section is stale against the scored
+  classifier and was not edited.
