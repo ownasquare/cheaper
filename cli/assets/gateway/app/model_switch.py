@@ -34,8 +34,12 @@ x-cheaper-layers-off. `on` returns the same advice for a consumer; this module s
 
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
 import threading
+import time
+from collections import OrderedDict
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Mapping, Optional
 
@@ -93,16 +97,19 @@ def _num(v: Any) -> float:
 
 
 def shape_from_usage(usage: Any) -> Optional[Shape]:
-    """A Shape from an Anthropic `usage` object, or None when it carries no input at all."""
+    """A Shape from an Anthropic `usage` object or the gateway's normalised one (`cache_read`,
+    `cache_create_5m`, `cache_create_1h`), or None when it carries no input at all."""
     if not isinstance(usage, Mapping):
         return None
     cc = usage.get("cache_creation")
     if isinstance(cc, Mapping):
         n5, n1 = _num(cc.get("ephemeral_5m_input_tokens")), _num(cc.get("ephemeral_1h_input_tokens"))
+    elif "cache_create_5m" in usage or "cache_create_1h" in usage:
+        n5, n1 = _num(usage.get("cache_create_5m")), _num(usage.get("cache_create_1h"))
     else:
         n5, n1 = _num(usage.get("cache_creation_input_tokens")), 0.0
-    s = Shape(_num(usage.get("cache_read_input_tokens")), n5, n1, _num(usage.get("input_tokens")),
-              _num(usage.get("output_tokens")))
+    cr = usage.get("cache_read_input_tokens", usage.get("cache_read"))
+    s = Shape(_num(cr), n5, n1, _num(usage.get("input_tokens")), _num(usage.get("output_tokens")))
     return s if s.total_in > 0 else None
 
 
@@ -378,3 +385,101 @@ def shadow(*, mode: str, sink: Any = None, session: str = "", **kw) -> Optional[
         with _LOCK:
             STATS["faults"] += 1
         return None
+
+
+TRACK_MAX = 2048                # conversations remembered at once; the oldest is dropped first
+TRACK_TTL_S = 3600.0            # a cache entry lives at most an hour, so nothing older can be warm
+_SALT = secrets.token_hex(8)    # per process and in memory only: a key is a hash of text plus this salt
+
+
+def conversation_key(body: Any, session: str = "") -> str:
+    """A 16-hex key for one conversation: a hash of the session id when the client sends one, else of the
+    first human turn (at most 2,000 characters), salted per process. '' when there is nothing to hash. No text
+    is kept: the real gateway ledger carries no session id (relayed), so this is the only anchor available."""
+    basis = str(session or "")
+    if not basis and isinstance(body, dict) and isinstance(body.get("messages"), list):
+        for m in body["messages"]:
+            if isinstance(m, dict) and m.get("role") == "user":
+                basis = lk.content_text(m.get("content"))[:2000]
+                break
+    if not basis.strip():
+        return ""
+    return hashlib.blake2b((_SALT + basis).encode("utf-8", "replace"), digest_size=8).hexdigest()
+
+
+class Tracker:
+    """Bounded in-memory memo of each conversation's last finished call: when it ended, on which model, and
+    its token shape. Counts and ids only; nothing is written to disk."""
+
+    def __init__(self, maxlen: int = TRACK_MAX, ttl_s: float = TRACK_TTL_S) -> None:
+        self.maxlen, self.ttl_s = maxlen, ttl_s
+        self._d: "OrderedDict[str, tuple]" = OrderedDict()
+        self._lock = threading.Lock()
+
+    def put(self, key: str, finished_at: float, model: str, shape: Shape) -> None:
+        with self._lock:
+            self._d.pop(key, None)
+            self._d[key] = (finished_at, model, shape)
+            while len(self._d) > self.maxlen:
+                self._d.popitem(last=False)
+
+    def get(self, key: str, now: float) -> Optional[tuple]:
+        with self._lock:
+            hit = self._d.get(key)
+            if hit is None:
+                return None
+            if now - hit[0] > self.ttl_s:
+                del self._d[key]
+                return None
+            return hit
+
+
+TRACKER = Tracker()
+
+
+def _noop(_usage: Any = None) -> None:
+    return None
+
+
+def observe_request(body: Any, *, headers: Any = None, session: str = "", model: str = "",
+                    family: str = "anthropic", sink: Any = None, env: Optional[Mapping[str, str]] = None,
+                    evidence: Optional[Evidence] = None, tracker: Optional[Tracker] = None,
+                    clock: Callable[[], float] = time.time, rates_fn: RatesFn = catalog_rates
+                    ) -> Callable[[Any], None]:
+    """The one call a handler makes, after `decide` and the layers: record one advice-only recommendation for
+    THIS request from the conversation's previous finished call, and return `done(usage)` to remember this
+    call's usage for the next. Off by default (`resolve_mode`), Anthropic family only, never raises, never
+    changes the body, the headers or the decision. `model` is the model this request is being served on."""
+    mode = resolve_mode(headers, env)
+    if mode == "off" or family != "anthropic" or not isinstance(body, dict):
+        return _noop
+    tr = TRACKER if tracker is None else tracker
+    key = ""
+    try:
+        key = conversation_key(body, session)
+        prev = tr.get(key, clock()) if key else None
+        if prev is not None:
+            finished, prev_model, shape = prev
+            if _canon(prev_model) != _canon(model):
+                lk.emit(sink, lk.LayerEvent(layer=LAYER, mode=mode, action="skip:model_changed", applied=False,
+                                            session=key, reason="skip:model_changed",
+                                            detail={"previous": prev_model, "now": model}))
+            else:
+                shadow(mode=mode, sink=sink, session=key, current_model=model, usage=shape,
+                       gap_s=max(0.0, clock() - finished), task_class=tc.classify(body).name, session_key=key,
+                       mid_tool_loop=lk.last_user_has_tool_result(body), evidence=evidence, rates_fn=rates_fn)
+    except Exception:
+        with _LOCK:
+            STATS["faults"] += 1
+
+    def done(usage: Any) -> None:
+        try:
+            status = usage.get("status") if isinstance(usage, Mapping) else None
+            ok = status is None or (isinstance(status, int) and 200 <= status < 300)
+            shape = shape_from_usage(usage)
+            if key and ok and shape is not None and usage.get("usage_source", "body") == "body":
+                tr.put(key, clock(), model, shape)
+        except Exception:
+            with _LOCK:
+                STATS["faults"] += 1
+    return done
