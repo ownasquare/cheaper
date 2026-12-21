@@ -8,43 +8,63 @@
 const { test, expect } = require('./fixtures');
 
 test.describe('the timezone frame', () => {
-  // The catalog carries claude-sonnet-5 at a promotional $2/$10 from 2026-01-01 through
-  // 2026-08-31, against a standard $3/$15. The defect: pricing resolved on the UTC date
-  // while the calendar bucketed on LOCAL midnight, so one row could be priced in one
-  // month and reported in another — a live ±50% error on 1M-in/1M-out.
+  // The defect: pricing resolved on the UTC date while the calendar bucketed on LOCAL
+  // midnight, so one row could be priced in one month and reported in another -- a live
+  // +/-50% error on 1M-in/1M-out. It needs a model whose rates are date-scoped (`window`).
   //
-  // Both window boundaries are asserted, because they fail in OPPOSITE directions.
+  // WHICH model is NOT hardcoded any more. These two cases used to assert claude-sonnet-5's
+  // launch promo ($2/$10 through 2026-08-31, standard $3/$15, so "$18.00"). The catalog
+  // later recorded that rate as PERMANENT and dropped the window (db7be20), and the START
+  // case went red demanding a $18.00 standard price that no longer exists. The seeder now
+  // picks the fixtures from model_prices.json (tests/e2e/seed.js windowFixtures) and writes
+  // the expected dollars into seed.json, so this spec asserts the SAME numbers the seeder
+  // chose and cannot disagree with the catalog about them.
+  //
+  // Both window edges are asserted, because they fail in OPPOSITE directions.
 
-  test('the promo window START: a local 2025-12-31 23:30 -07:00 call is priced at the '
-     + 'STANDARD rate, not the promo the UTC date would have given it',
-    async ({ request, token }) => {
-      const rows = (await (await request.get('/api/v1/logs?limit=1000',
-        { headers: { 'x-cheaper-token': token } })).json()).rows || [];
-      const row = rows.find((x) => x.session === 'sess-promo-before');
-      expect(row, 'the promo-start fixture must be present').toBeTruthy();
-      // Local 2025-12-31 is UTC 2026-01-01 — the first day of the promo.
-      expect(row.pday, 'pday must be the LOCAL day, not the UTC one').toBe('2025-12-31');
-      // 1M in + 1M out at the STANDARD $3/$15 = $18.00. A UTC-framed implementation
-      // reads 2026-01-01, applies the $2/$10 promo, and reports $12.00 — a 33%
-      // UNDER-statement of spend and a corresponding over-statement of the saving.
-      expect(Math.abs(row.actual_usd - 18.0),
-        `priced at ${row.actual_usd}, expected the standard 18.00`).toBeLessThan(1e-6);
+  async function row(request, token, session) {
+    const rows = (await (await request.get('/api/v1/logs?limit=1000',
+      { headers: { 'x-cheaper-token': token } })).json()).rows || [];
+    return rows.find((x) => x.session === session);
+  }
+
+  test('the window START: a local call the evening BEFORE a window opens is priced at the '
+     + 'STANDARD rate, not the window rate the UTC date would have given it',
+    async ({ request, token, seed }) => {
+      const f = seed.tz && seed.tz.start;
+      test.skip(!f, 'no catalog model carries a date window with a past start edge, so '
+        + 'there is nothing to straddle (the END case below covers the other edge)');
+      // A window whose rates equal the standard ones cannot tell the two frames apart.
+      expect(f.expectedUsd, 'the fixture cannot distinguish the frames').not.toBe(f.wrongFrameUsd);
+      const r = await row(request, token, f.session);
+      expect(r, `the window-start fixture (${f.model}) must be present`).toBeTruthy();
+      // Local evening is UTC the next morning -- the first day of the window.
+      expect(r.pday, 'pday must be the LOCAL day, not the UTC one').toBe(f.pday);
+      // 1M in + 1M out at the STANDARD rates. A UTC-framed implementation reads the day the
+      // window opens and applies the window rate instead -- an UNDER-statement of spend and
+      // a corresponding over-statement of the saving.
+      expect(Math.abs(r.actual_usd - f.expectedUsd),
+        `${f.model} priced at ${r.actual_usd}, expected the standard ${f.expectedUsd} `
+        + `(the UTC frame would give ${f.wrongFrameUsd})`).toBeLessThan(1e-6);
     });
 
-  test('the promo window END: a local 2026-08-31 23:30 -07:00 call keeps the August '
-     + 'promo and buckets into August', async ({ request, token }) => {
-      const rows = (await (await request.get('/api/v1/logs?limit=1000',
-        { headers: { 'x-cheaper-token': token } })).json()).rows || [];
-      const promo = rows.find((x) => x.session === 'sess-promo');
-      // This instant is genuinely in the future until 2026-08-31, and a future-dated
-      // row is correctly quarantined by the skew guard — so seeding it early would test
-      // the quarantine, not the pricing. The START boundary above covers the same code
-      // path from the other side and runs unconditionally.
-      test.skip(!promo, 'the promo-end instant has not occurred yet; the promo-START '
-        + 'case above exercises the same one-time-frame rule and always runs');
-      expect(promo.pday).toBe('2026-08-31');
-      // 1M in + 1M out at the promo = $12.00; the standard rate would be $18.00.
-      expect(Math.abs(promo.actual_usd - 12.0), `priced at ${promo.actual_usd}`).toBeLessThan(1e-6);
+  test('the window END: a local call on the last day of a window keeps the window rate '
+     + 'and buckets into that day', async ({ request, token, seed }) => {
+      const f = seed.tz && seed.tz.end;
+      // An edge in the FUTURE is correctly quarantined by the skew guard, so the seeder
+      // only picks a window that has already closed; seeding it early would test the
+      // quarantine, not the pricing. The START case covers the same one-time-frame rule
+      // from the other side.
+      test.skip(!f, 'no catalog model carries a date window whose end edge has already '
+        + 'passed, so there is nothing to straddle (the START case covers the other edge)');
+      expect(f.expectedUsd, 'the fixture cannot distinguish the frames').not.toBe(f.wrongFrameUsd);
+      const r = await row(request, token, f.session);
+      expect(r, `the window-end fixture (${f.model}) must be present`).toBeTruthy();
+      expect(r.pday).toBe(f.pday);
+      // 1M in + 1M out at the WINDOW rate; the UTC date has already left the window.
+      expect(Math.abs(r.actual_usd - f.expectedUsd),
+        `${f.model} priced at ${r.actual_usd}, expected the window ${f.expectedUsd} `
+        + `(the UTC frame would give ${f.wrongFrameUsd})`).toBeLessThan(1e-6);
     });
 });
 
