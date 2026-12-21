@@ -3841,9 +3841,14 @@
   // (cli/src/peek/tagline.js): a dollar value only when the basis is known, the layer spent no
   // tokens, and every event with avoided tokens was priced; otherwise a dash that says why.
   var LS_PATH = '/api/v1/layers';
+  // The same table as LAYER_BASES in cli/src/peek/tagline.js; test_layer_display_bases.py fails when
+  // the two differ. `unit` names tokens that are not plain input tokens (output tokens are billed
+  // at a higher rate and must not read as the same currency).
   var LS_BASES = {
     gross_cache_read: { label: 'provider-reported, gross', estimate: false },
-    net_cache_estimate: { label: 'net estimate', estimate: true }
+    net_cache_estimate: { label: 'net estimate', estimate: true },
+    est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },
+    est_chars_div4_fresh: { label: 'characters/4 estimate, fresh input rate', estimate: true }
   };
   var LS_MIN_USD = 0.01;
   var lsLast = null;        // last GOOD normalized payload
@@ -3876,6 +3881,7 @@
       rows.push({
         name: name, avoided: avoided, spent: spent, net: avoided - spent, events: lsNn(L.events),
         basis: known ? known.label : null, estimate: known ? known.estimate : true,
+        unit: (known && known.unit) ? known.unit : '',
         dollars: why ? null : dollars, why: why
       });
     });
@@ -3888,12 +3894,13 @@
   function lsRowHtml(r){
     var about = r.estimate ? 'about ' : '';
     var neg = r.net < 0;
-    var netTitle = neg ? 'Cost ' + tokenCount(-r.net) + ' more tokens than it saved' : tokenCount(r.avoided) + ' avoided, ' + tokenCount(r.spent) + ' spent';
+    var unit = r.unit ? r.unit + ' ' : '';
+    var netTitle = neg ? 'Cost ' + tokenCount(-r.net) + ' more ' + unit + 'tokens than it saved' : tokenCount(r.avoided) + ' ' + unit + 'tokens avoided, ' + tokenCount(r.spent) + ' spent';
     var value = r.dollars === null
       ? '<td class="num muted" title="' + esc(r.why) + '">&mdash;</td>'
       : '<td class="num">about ' + esc(money(r.dollars)) + '</td>';
     return '<tr><td>' + esc(r.name) + '</td>'
-      + '<td class="num' + (neg ? ' money-neg' : '') + '" title="' + esc(netTitle) + '">' + esc(about + tokenCount(r.net)) + '</td>'
+      + '<td class="num' + (neg ? ' money-neg' : '') + '" title="' + esc(netTitle) + '">' + esc(about + tokenCount(r.net) + (r.unit ? ' ' + r.unit : '')) + '</td>'
       + value + '<td>' + esc(r.basis || 'basis not stated') + '</td></tr>';
   }
 
@@ -3907,7 +3914,8 @@
       + 'These are tokens a layer kept out of a request. Routing savings are priced on tokens a call did send, '
       + 'so the two are never added. Layers are not added to each other either: <b>provider-reported, gross</b> is '
       + 'the provider\u2019s own count before any cache re-write, and <b>net estimate</b> is this gateway\u2019s estimate '
-      + 'after the cache write premium. A dollar value shows only when the layer spent no tokens and every event '
+      + 'after the cache write premium. A <b>characters/4 estimate</b> is a size in characters divided by four, '
+      + 'not a count from the provider. A dollar value shows only when the layer spent no tokens and every event '
       + 'was priced; a dash says why on hover.</div>'
       + '<div class="table-wrap" tabindex="0" role="region" aria-label="Token-saving layers (scrollable)"><table>'
       + '<thead><tr><th>Layer</th><th class="num">Tokens, net</th><th class="num">Value</th><th>Basis</th></tr></thead>'

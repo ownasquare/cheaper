@@ -441,9 +441,20 @@ const LAYER_LOOKUP_MAX_IDS = 5000;
 
 // How a layer's figure was reached, keyed by the gateway's stored `basis`. A basis this build does
 // not know is not guessed at: the figure prints as an estimate with no dollars.
+//
+// `unit` is what the avoided tokens are, when they are not plain input tokens: a layer that
+// shortens the answer saves OUTPUT tokens, billed at several times the input rate, so its count must
+// say so rather than sit beside an input-token count as if the two were one currency. The dashboard
+// panel carries the same table (`LS_BASES` in dashboard.html); `test_layer_display_bases.py` fails
+// when the two disagree, or when a layer module on the tree writes a basis neither one names.
 const LAYER_BASES = {
   gross_cache_read: { label: 'provider-reported, gross', estimate: false },
   net_cache_estimate: { label: 'net estimate', estimate: true },
+  // template_select (template_select.py BASIS_HEAD and BASIS_TAIL): characters removed / 4, which is
+  // fewer tokens than the 3.5 chars per token the kit uses for size gates, on purpose. A head is
+  // valued at the cache-read rate, a tail at the fresh input rate.
+  est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },
+  est_chars_div4_fresh: { label: 'characters/4 estimate, fresh input rate', estimate: true },
 };
 
 // The chat's provider request ids, newest first so a cut drops the OLDEST calls, de-duplicated.
@@ -517,6 +528,7 @@ function layerSavingsFrom(body) {
       name, avoided, spent, net: avoided - spent, events: nn(L.events),
       basis: known ? known.label : null,
       estimate: known ? known.estimate : true,
+      unit: known && known.unit ? known.unit : '',
       dollars: showDollars ? dollars : null,
     });
   }
@@ -536,8 +548,9 @@ function layerSentence(ls, format, lead) {
   const shown = ls.layers.slice(0, 3).map((l) => {
     const tok = fmtTokens(Math.abs(l.net));
     const about = l.estimate ? 'about ' : '';
-    const head = l.net >= 0 ? `${l.name} ${about}${tok} tokens`
-      : `${l.name} cost ${about}${tok} more tokens than it saved`;
+    const unit = l.unit ? `${l.unit} ` : '';
+    const head = l.net >= 0 ? `${l.name} ${about}${tok} ${unit}tokens`
+      : `${l.name} cost ${about}${tok} more ${unit}tokens than it saved`;
     const dol = l.dollars !== null && l.dollars !== undefined ? `, about ${money(l.dollars)}` : '';
     return `${head} (${l.basis || 'basis not stated'}${dol})`;
   });
