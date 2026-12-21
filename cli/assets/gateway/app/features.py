@@ -107,6 +107,16 @@ FEATURES: tuple = (
         states=MODES, env="CHEAPER_LAYER_PREFETCH", live=True, wired=True,
         proof="Claims no saving and writes no saving row.", docs=_MORE.format("prefetch")),
     Feature(
+        id="midstream_cap", label="Mid-stream cap (observer)", group="Output length",
+        summary="Observe-only: for a tool-free, thinking-free, short-form streamed answer, records "
+                "where the early-termination sentinel says the answer was already complete. It "
+                "never cuts a stream, and on behaves exactly like shadow.",
+        states=MODES, env="CHEAPER_LAYER_MIDSTREAM_CAP", live=True, wired=True,
+        proof="Claims no saving (tokens_avoided is 0). Records nothing unless the sentinel "
+              "(CHEAPER_LAYER_TERMINATE_SHADOW, read at gateway start) is on. Whether a "
+              "disconnect stops output billing is unverified; no real traffic measured.",
+        docs="docs/infra-savings/2026-12-20-midstream-cap.md"),
+    Feature(
         id="cascade", label="Cheap-model-first cascade", group="Model choice",
         summary="Answers with the cheap model first and re-fires one tier up when its confidence is "
                 "low. Needs the caller to opt in per request and cannot stream.",

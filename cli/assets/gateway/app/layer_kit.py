@@ -83,6 +83,7 @@ LAYERS = (
     "quota",
     "dead_code",
     "success_bias",
+    "midstream_cap",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
