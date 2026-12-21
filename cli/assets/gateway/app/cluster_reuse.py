@@ -54,6 +54,7 @@ import hashlib
 import json
 import math
 import os
+import queue
 import random
 import sqlite3
 import sys
@@ -74,8 +75,8 @@ SKELETON_TOKENS = 24          # an assumed one-line skeleton (about 18 words): a
 RETENTION_DAYS = 30
 PURGE_EVERY_S = 6 * 3600
 MAX_ROWS = 200_000            # the file stays small whatever the traffic
-BUSY_TIMEOUT_S = 0.05         # a locked store drops the observation; it never stalls a request
-CHECKPOINT_EVERY_S = 60.0     # a background connection flushes the write-ahead log this often
+QUEUE_MAX = 10_000            # observations waiting for the writer thread; past this they are dropped and counted
+BATCH_MAX = 500               # rows the writer commits in one transaction
 
 SHUFFLES = 20
 SEED = 20261221
@@ -179,16 +180,33 @@ class ClusterStore:
     """Signals and salted hashes only. The file is mode 0600 BEFORE sqlite writes into it, in a
     0700 directory; the salt is per install, so two installs' files cannot be matched. Like
     `metrics.db` and `learning.db` it is derived from user traffic, so it is protected, not
-    called anonymous."""
+    called anonymous.
 
-    def __init__(self, path: str, checkpoint_every_s: float = CHECKPOINT_EVERY_S) -> None:
+    THE REQUEST PATH NEVER TOUCHES THE DISK. `submit` hashes the session, puts one tuple on a
+    bounded queue and returns; a daemon thread owns the connection, commits in batches and lets
+    SQLite checkpoint on its own terms. Three synchronous designs were measured on this machine
+    over 60,000 calls with signatures that vary (docs/infra-savings/2026-12-21-cluster.md, section
+    6) and each moved the stall instead of removing it: a connection per call (p95 237 ms on a
+    loaded external volume), one kept connection with the default checkpoint (p99.9 2,360 ms, worst
+    4,784 ms: the commit that crosses 1000 pages pays the flush) and one kept connection with the
+    checkpoint moved to a thread (p99 249 ms, and a 1 GB write-ahead log, because a log that a
+    writer keeps appending to is never reset). Any synchronous write has a tail on a loaded disk.
+
+    If the writer falls behind, the queue fills and `submit` DROPS and counts (`dropped`): a gap
+    in a shadow measurement, never a stalled request. Observations still queued when the process
+    exits are lost, which is acceptable for a measurement."""
+
+    def __init__(self, path: str, queue_max: int = QUEUE_MAX) -> None:
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()              # guards the connection
+        self._start_lock = threading.Lock()        # guards starting the writer
         self._last_purge = 0.0
-        self._ckpt_every = checkpoint_every_s
-        self._ckpt_stop = threading.Event()
-        self._ckpt_thread: Optional[threading.Thread] = None
-        self.checkpoints = 0
+        self._c: Optional[sqlite3.Connection] = None
+        self._q: "queue.Queue" = queue.Queue(maxsize=queue_max)
+        self._writer: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+        self.dropped = 0
+        self.write_errors = 0
         d = os.path.dirname(path)
         if d:
             os.makedirs(d, mode=0o700, exist_ok=True)
@@ -198,101 +216,83 @@ class ClusterStore:
             os.chmod(path, 0o600)
         except OSError:
             pass
-        self._c: Optional[sqlite3.Connection] = None
-        self._busy_ms = -1
         with self._lock:
-            c = self._conn(2.0)
+            c = self._conn()
             c.executescript(_SCHEMA)
             c.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('salt', ?)", (os.urandom(16).hex(),))
             c.commit()
             self.salt = c.execute("SELECT v FROM meta WHERE k='salt'").fetchone()[0]
 
-    def _conn(self, busy_s: float = BUSY_TIMEOUT_S) -> sqlite3.Connection:
-        """ONE connection for the life of the store. The caller holds `self._lock`.
-
-        A connection per call looked harmless and was not: closing the last connection to a WAL
-        database checkpoints and flushes the file, so on a slow volume every observation paid for a
-        disk flush on the request path. Measured here (docs/infra-savings/2026-12-21-cluster.md,
-        section 6): p95 0.98 ms on the internal disk but 237.5 ms (max 649) on an external volume,
-        against 0.05 ms for one persistent connection on both. Left open, a commit in WAL mode with
-        synchronous=NORMAL writes to the page cache and flushes only when the log is checkpointed.
-
-        THIS CONNECTION NEVER CHECKPOINTS (`wal_autocheckpoint=0`). By default SQLite checkpoints on
-        whichever commit pushes the log past 1000 pages, and that commit pays for the flush: over
-        60,000 calls on a loaded external volume p99 was 0.40 ms but p99.9 was 2,360 ms and the worst
-        call 4,784 ms (section 6 of the layer doc). A background connection does it instead."""
+    def _conn(self) -> sqlite3.Connection:
+        """ONE connection for the life of the store. The caller holds `self._lock`. Only the writer
+        thread and the offline readers use it; the request path never does."""
         conn = self._c
         if conn is None:
-            conn = sqlite3.connect(self.path, timeout=busy_s, check_same_thread=False)
+            conn = sqlite3.connect(self.path, timeout=2.0, check_same_thread=False)
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA wal_autocheckpoint=0")
-            self._c, self._busy_ms = conn, int(busy_s * 1000)
-            self._start_checkpointer()
-        ms = int(busy_s * 1000)
-        if ms != self._busy_ms:
-            conn.execute("PRAGMA busy_timeout=%d" % ms)
-            self._busy_ms = ms
+            self._c = conn
         return conn
-
-    def _start_checkpointer(self) -> None:
-        """One daemon thread per open store. It owns its connections and never takes `self._lock`,
-        so a slow flush can delay nothing but itself."""
-        if not self._ckpt_every or self._ckpt_every <= 0:
-            return
-        t = self._ckpt_thread
-        if t is not None and t.is_alive() and not self._ckpt_stop.is_set():
-            return
-        stop = self._ckpt_stop = threading.Event()
-        self._ckpt_thread = threading.Thread(target=self._checkpoint_loop, args=(stop, self._ckpt_every),
-                                             name="cluster-wal-checkpoint", daemon=True)
-        self._ckpt_thread.start()
-
-    def _checkpoint_loop(self, stop: threading.Event, every_s: float) -> None:
-        while not stop.wait(every_s):
-            self.checkpoint()
-
-    def checkpoint(self) -> bool:
-        """Move the write-ahead log into the database file, on a connection of its own. A PASSIVE
-        checkpoint never blocks the request connection's reads or writes. Never raises."""
-        try:
-            c = sqlite3.connect(self.path, timeout=30.0)
-            try:
-                c.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()
-            finally:
-                c.close()
-            self.checkpoints += 1
-            return True
-        except Exception:
-            return False
-
-    def close(self) -> None:
-        """Release the connection (tests, shutdown). A later call opens a fresh one."""
-        self._ckpt_stop.set()
-        with self._lock:
-            c, self._c = self._c, None
-        if c is not None:
-            try:
-                c.close()
-            except Exception:
-                pass
 
     def session_hash(self, session: str) -> str:
         return _h(self.salt, "sess", [session], 16)
 
-    def note(self, sig: Signature, session: str, now: float) -> tuple:
-        """Count the earlier observations with this signature in OTHER sessions and in THIS one,
-        then record this one. Returns `(others, same)`."""
-        sh = self.session_hash(session)
-        with self._lock:
-            c = self._conn(BUSY_TIMEOUT_S)
+    def _row(self, sig: Signature, session: str, now: float) -> tuple:
+        return (int(now // 86400), self.session_hash(session)) + sig.signals + (sig.chars,)
+
+    # ---- the request path -------------------------------------------------------------
+    def submit(self, sig: Signature, session: str, now: float) -> bool:
+        """Queue one observation. O(1), never blocks, never touches the disk. False when the
+        queue is full (the observation is dropped and counted)."""
+        try:
+            self._q.put_nowait(self._row(sig, session, now))
+        except queue.Full:
+            self.dropped += 1
+            return False
+        self._start_writer()
+        return True
+
+    # ---- the writer thread ------------------------------------------------------------
+    def _start_writer(self) -> None:
+        t = self._writer
+        if t is not None and t.is_alive() and not self._stop.is_set():
+            return
+        with self._start_lock:
+            t = self._writer
+            if t is not None and t.is_alive() and not self._stop.is_set():
+                return
+            stop = self._stop = threading.Event()
+            self._writer = threading.Thread(target=self._write_loop, args=(stop,),
+                                            name="cluster-writer", daemon=True)
+            self._writer.start()
+
+    def _write_loop(self, stop: threading.Event) -> None:
+        while True:
             try:
-                row = c.execute(
-                    "SELECT COALESCE(SUM(sh != ?), 0), COALESCE(SUM(sh = ?), 0) FROM obs "
-                    "WHERE tc=? AND lenb=? AND ctxb=? AND toolb=? AND tsh=?",
-                    (sh, sh) + sig.signals).fetchone()
-                c.execute("INSERT INTO obs (day, sh, tc, lenb, ctxb, toolb, tsh, chars) VALUES (?,?,?,?,?,?,?,?)",
-                          (int(now // 86400), sh) + sig.signals + (sig.chars,))
+                batch = [self._q.get(timeout=0.25)]
+            except queue.Empty:
+                if stop.is_set():
+                    return                      # drained, and asked to stop
+                continue
+            while len(batch) < BATCH_MAX:
+                try:
+                    batch.append(self._q.get_nowait())
+                except queue.Empty:
+                    break
+            try:
+                self._insert(batch, time.time())
+            except Exception:
+                self.write_errors += len(batch)
+            finally:
+                for _ in batch:
+                    self._q.task_done()
+
+    def _insert(self, rows: list, now: float) -> None:
+        with self._lock:
+            c = self._conn()
+            try:
+                c.executemany("INSERT INTO obs (day, sh, tc, lenb, ctxb, toolb, tsh, chars) "
+                              "VALUES (?,?,?,?,?,?,?,?)", rows)
                 if now - self._last_purge > PURGE_EVERY_S:
                     self._last_purge = now
                     c.execute("DELETE FROM obs WHERE day < ?", (int(now // 86400) - RETENTION_DAYS,))
@@ -306,11 +306,33 @@ class ClusterStore:
                 except Exception:
                     pass
                 raise
-        return int(row[0]), int(row[1])
 
+    def flush(self, timeout: float = 5.0) -> bool:
+        """Wait until everything queued so far is written (tests, shutdown, the report command)."""
+        deadline = time.monotonic() + timeout
+        while self._q.unfinished_tasks and time.monotonic() < deadline:
+            time.sleep(0.002)
+        return not self._q.unfinished_tasks
+
+    def close(self) -> None:
+        """Drain, stop the writer and release the connection. A later `submit` starts a new writer."""
+        self.flush(5.0)
+        self._stop.set()
+        t = self._writer
+        if t is not None:
+            t.join(5.0)
+        with self._lock:
+            c, self._c = self._c, None
+        if c is not None:
+            try:
+                c.close()
+            except Exception:
+                pass
+
+    # ---- offline readers --------------------------------------------------------------
     def observations(self) -> list:
         with self._lock:
-            rows = self._conn(2.0).execute(
+            rows = self._conn().execute(
                 "SELECT id, sh, tc, lenb, ctxb, toolb, tsh, chars FROM obs ORDER BY id").fetchall()
         return [Observation(sess=r[1], order=float(r[0]), signals=(r[2], r[3], r[4], r[5], r[6]),
                             size=r[7], new_tokens=lk.est_tokens(r[7])) for r in rows]
@@ -318,7 +340,7 @@ class ClusterStore:
     def purge(self, days: int = RETENTION_DAYS, now: Optional[float] = None) -> int:
         today = int((now if now is not None else time.time()) // 86400)
         with self._lock:
-            c = self._conn(2.0)
+            c = self._conn()
             n = c.execute("DELETE FROM obs WHERE day < ?", (today - days,)).rowcount
             c.commit()
             return n
@@ -575,13 +597,14 @@ class Clusterer:
                         if sig is None:
                             reason = why
                         else:
-                            others, same = st.note(sig, session, now if now is not None else time.time())
-                            action, reason = "observe", "on_is_shadow" if mode == "on" else "shadow"
+                            queued = st.submit(sig, session, now if now is not None else time.time())
+                            if queued:
+                                action, reason = "observe", "on_is_shadow" if mode == "on" else "shadow"
+                            else:
+                                reason = "queue_full"
                             detail = {"task_class": sig.task_class, "len_bucket": sig.len_bucket,
                                       "depth_bucket": sig.depth_bucket,
-                                      "tool_use_bucket": sig.tool_use_bucket,
-                                      "earlier_in_other_sessions": min(others, 9999),
-                                      "earlier_in_this_session": min(same, 9999)}
+                                      "tool_use_bucket": sig.tool_use_bucket, "queued": queued}
             except Exception as exc:        # a layer fault must never reach the request
                 action, reason, detail = "skip", "error:" + type(exc).__name__, {}
         _bump("cluster.%s.%s" % (action, reason.split(":")[0]))
