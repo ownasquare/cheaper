@@ -117,10 +117,11 @@ penalty is `P (w - r)` base-token equivalents, the gain is `d r` per later call,
 
 | Prompt size `P` | Penalty | Break-even, `d` = 1,000 | `d` = 10,000 | `d` that pays inside a median session |
 |---|---|---|---|---|
-| mean, 339,466 | 390,386 | 3,904 calls | 390 calls | 19,231 tokens |
-| median, 256,116 | 294,533 | 2,945 calls | 295 calls | 14,509 tokens |
+| mean, 339,466 | 390,386 | 3,904 calls | 391 calls | 19,231 tokens |
+| median, 256,116 | 294,533 | 2,946 calls | 295 calls | 14,509 tokens |
 
-The relayed 399 to 3,990 calls (10,000 to 1,000 tokens) is within 2.2% of the mean-prompt row. Both are from `r` = 0.1. The provider's
+Calls are rounded up (2,945.3 calls do not repay the penalty). The relayed 399 to 3,990 calls (10,000 to 1,000 tokens) is within 2.2% of
+the mean-prompt row. Both are from `r` = 0.1. The provider's
 table (section 4) gives newer models cheaper reads, and a cheaper read makes a token worth less while the rewrite penalty stays the same:
 at the median prompt and `d` = 10,000, break-even is 295 calls at `r` = 0.1, **615 at 0.05 and 1,255 at 0.025**. The `$1.92` mid-session
 switch is relayed and not re-derived.
@@ -148,4 +149,94 @@ Rule: the earlier spec owns the mechanism. Read-only look at sibling worktrees a
 | `docstring_compress` | Board row 88 (relayed). | Code in text. |
 | shipped `hoist` | `hoist.py` read in full. | Places a breakpoint at the end of the head and never edits text. |
 
-<!-- PART 3 -->
+## 7. What is built
+
+`cli/assets/gateway/app/prompt_compress.py` (pure; imports `cache_prefix`, `layer_kit`, `layers`, `task_class`; nothing imports it) and
+`cli/assets/gateway/tests/test_prompt_compress.py`. Off by default; `on` behaves as `shadow`; the caller's own body object comes back in
+every mode (the layer returns `(body, ctx)` and writes nothing).
+
+- **Segments and "required":** section 3. `plan()` is pure and reads the tracker. `pre_forward()` judges the turn against history that has
+  not seen it, then records its scores, and only on a judged request commits the would-compress digests (a tool-result turn or a skipped
+  turn leaves them alone).
+- **Per request it computes** the declared, not-required segments that were low relevance for the last `MIN_TURNS` (6) turns of the same
+  class, their ceiling in `est_tokens`, whether this is the first call, the prefix-check risk, the switch penalty if the would-compress
+  digests changed, the per-call gain, the break-even, and a verdict: `none`, `blocked_prefix_check`, `pin_candidate`, `held`,
+  `switch_pays_within_horizon` or `switch_over_horizon`.
+- **`report()`** answers, from counters only, what real traffic would show once something calls it: how many `system` blocks and how many
+  tokens a request carries (the two unmeasured numbers of section 5), the required share, how many turns are tool-result turns or
+  critical (inert), how often a marked segment was relevant to the very turn (`harm_rate`), how many switches the policy would have made
+  and their penalty against their gain. It claims no saving.
+- **Kill switches:** `CHEAPER_LAYER_PROMPT_COMPRESS`, `CHEAPER_LAYERS_DISABLE=1`, `x-cheaper-layers-off`, pinned equal to
+  `layer_kit.layer_mode` for 384 combinations. `x-cheaper-literal` (proposed, whole request) and `x-cheaper-compressible` (proposed,
+  per segment) are read from the request headers.
+- **Not registered, deliberately.** `max_tokens_adapt` has no `LAYERS` entry and no `features.py` row on `origin/dev` (my grep matched
+  neither file; control: `features.py` holds 10 `Feature(` rows), and this lane follows that precedent. Lane rule 5(d) would add both in
+  a tiny last commit. I did not, because the verdict is that nothing should switch this on, and the board's own `template_select` row
+  finds that registration breaks three pinned tests (`test_layer_kit.py:30-31`, `test_features.py:53`, `test_layers_endpoint.py:61`;
+  relayed, not run). No `app.py` patch and no cover note: nothing is wired.
+- **Memory:** `Tracker` keeps at most 500 sessions, 64 (class, digest) keys per session and 12 scores per key: integers 0 to 100, class
+  names and 12-hex digests. Never on disk (a test denies `open`). Events and counters carry counts and digests; a test searches
+  everything they and the tracker hold for a sentinel phrase from the prompt.
+
+## 8. Tests, mutation check, latency
+
+- **471 tests pass** in `test_prompt_compress.py` (heavy-run `--local`, explicit path; 384 of them are the switch-combination
+  agreement). They include the spec's pair (a low-relevance declared segment is marked, a relevant one is not), "a required segment is
+  never marked even at zero relevance", and "a cache_control block is required even when declared".
+- **The tests found a bug in my first version.** An empty `Tracker` has `__len__` 0, so `tracker or DEFAULT` silently swapped it for the
+  shared one. The regression test `test_an_empty_tracker_passed_in_is_used_and_not_replaced_by_the_shared_one` is red when the old
+  line is restored (mutation `empty_tracker_dropped`).
+- **Mutation check: 20 of 20 caught** by the test named for each, then the module restored with `git checkout --` and `git diff` empty
+  (`scripts/prompt_compress_mutation_check.py`, one heavy-run job). They cover the low bound, the minimum turns, the declaration, the
+  cache_control rule, the scoring skip, the size cap, the critical class, the first-call penalty, the horizon, the prefix check, both
+  price and risk tables, the empty-turn score, the relevance operator, the write premium, the commit-only-when-judged rule, the harm
+  count, the global kill switch, the empty tracker and the same-object guarantee.
+- **Latency, measured with `layer_kit.timed`:** a body of 988,934 characters (40 tools of 2,100 characters, 6 system blocks of about
+  26,000, 301 messages; the test asserts the head is at least 67,000 `est_tokens`). 120 requests each: nothing declared, today's
+  traffic, **p50 4.1 ms, p95 4.4 ms, max 4.6 ms**; three blocks declared and judged, **p50 5.1, p95 5.4, max 5.6 ms**. The 200 ms
+  budget is `layer_kit.LATENCY_BUDGET_MS`; the test asserts it. One machine, one run, a synthetic body.
+
+## 9. Decisions for the owner
+
+1. **Accept the verdict** and close `prompt_compress` (and, by the same arithmetic, `prompt_drop` and `msg_reorder`, which share sections 3
+   to 5) as "never worth it as specified", keeping the library only as a measuring device?
+2. **One marker design.** Five specs guard on "a segment the user has marked as required" and no marker exists. Define one pair now
+   (`x-cheaper-literal` for a whole request, `x-cheaper-compressible` for a segment) or leave every such layer inert?
+3. **Cheaper's own 263-token block.** The one head text Cheaper authors can be shortened at the source in `tagline_install.js`, for at
+   most 0.057% of spend, from call 1 of every new session. Worth a ticket to the thread that owns that file?
+4. **One lane for the three head layers.** `prompt_drop`, `prompt_compress` and `msg_reorder` share a segmenter, a tracker and a
+   verdict. Fold them into one thread so a single scorer lands?
+5. **Wire it as an observer for a week?** Only if the owner wants the two unmeasured numbers (block count and size of `system`, and the
+   harm rate) before closing the question. That is a seam change for the decide-path owner and is not started.
+
+## 10. What is unverified
+
+- The size and block structure of `system` on real traffic, the share of calls on a preserved-thinking model, the 1-hour write share and
+  any flip rate. The store holds totals, not parts, and reading transcripts to measure them is barred.
+- Where each harness puts the instruction file Cheaper writes (system, or the first user message).
+- That vocabulary overlap tracks anything a user would call relevant. No outcome label exists on the gateway (relayed, board row 72).
+- The `$1.92` mid-session switch, the 98.2% and 76.3% shares and the 137,749-call population: relayed from step-one, not re-run.
+- The contents of `template_select.py`, `relevance_decay.py` beyond its docstring, and the uncommitted `prune` scorer. The sibling
+  checks in section 6 are file lists, a docstring and a diffstat.
+- The pytest result in CI. Local result only; CI is read back after the PR is open.
+
+## 11. Reproduce
+
+```bash
+cd cli/assets/gateway/app && python3 -c "import prompt_compress as pc; print(pc.session_saving_share(1000), pc.breakeven_calls(256116, 10000, 0.1), pc.breakeven_calls(339466, 1000, 0.1))"
+```
+
+```bash
+HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run /Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason prompt_compress-tests -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest cli/assets/gateway/tests/test_prompt_compress.py -q -p no:cacheprovider
+```
+
+The mutation check is the command in the header of `scripts/prompt_compress_mutation_check.py`.
+
+## 12. Lock-step status and process deviations
+
+Issue-reporter, backlog-groomer and sprint-planner ran as the dispatcher's survey. Dev-implementer, qa-runner (tests, mutation check,
+latency) ran here. **Not run:** an independent reviewer (reviewer-qa) other than one advisor consult before writing, UAT and the
+auditor lanes (nothing is wired, so there is no hosted surface). **Deviations:** this lane used the full worktree the app created
+(`.claude/worktrees/prompt-compress-acd42f`) and not a sparse one under General-Cache; it did not register the layer (section 7); and
+it left the alignment board's own pinned-test finding unverified. No file named in the hard rules (`router.py`, `decide`,
+`fingerprints_*`, effort code, `tagline.js`, `dashboard.html`, any `app.py` handler) was touched.
