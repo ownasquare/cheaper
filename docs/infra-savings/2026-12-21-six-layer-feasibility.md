@@ -267,6 +267,24 @@ phase 0 ledger plus the trimming core in this change (neither branch has a `laye
 a provider-native `context_management` edit). **What I am holding:** layers 3 to 6 until the owner
 says whether the two branches are landed, rebased, or retired.
 
+### Owner decision and reuse map (2026-12-21)
+
+The owner chose **reuse as source**: neither branch is landed, neither is deleted, and code is
+ported layer by layer into new, tested modules on today's `dev`. Module inventories below are from
+`git diff --name-status` and `grep` of `def` and `class` lines; I have **not** read the line-level
+code of `optimize.py`, `safeguards.py`, `coalesce.py` or `budgets.py`, or run any of their tests.
+
+| Layer | Reuse | Not reused, and why |
+|---|---|---|
+| 6 response cache | `wt/gw-safeguards` `cache.py` (561 lines, mostly pure): `ExactCache` (LRU by entries and bytes), `request_key` (tenant, URL, headers, body), `cache_eligible`, `sampling_is_deterministic`, `buffered_is_complete`, `stream_is_complete`. Port as a new module with its own tests. | `SemanticIndex` (trigram, off by default), `PrefixTracker` and TTL advice (a different concern), and `safeguards.py`'s handler wiring. A cache that answers **before** the upstream call needs a second seam that can return a response, which `apply_request` cannot. |
+| 3 early termination | Nothing directly. `coalesce.py` cancels an upstream call when the last listener leaves, a different mechanism from a content sentinel. | The sentinel is new work, in shadow mode first. |
+| 5 trimming | Nothing. `optimize.py` `stale_tool_results` is lossy, off, and refuses requests that carry prompt caching. | The provider-native edit in PR #9 replaces it. |
+| 4 batching | `safeguards.py` Batch API routing (`batch_create`, `book_batch_results`) is for non-interactive work. | Not the 200 ms folding the spec describes, which stays blocked. Port only if the owner wants Batch API routing as its own item. |
+| ledger | None. | The branch's `service_tier` column and `batch_routes` table are not needed by any layer here. |
+
+Ported code is re-tested on current `dev` (the branches are 83 commits behind), and their test files
+are used as a source of cases, not as proof.
+
 ## 11. Task-support lock-step status
 
 This document is the issue-reporter, backlog-groomer and sprint-planner output for the spec. It is a
