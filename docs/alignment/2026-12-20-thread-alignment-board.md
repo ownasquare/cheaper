@@ -98,8 +98,9 @@ their change matches the stated scope.
   - **Gate 1, ratification:** web ratifies or overrides the billing contract. Record: ratifying file and commit.
     Status: **HOLDING** (waiting on the web pricing-spec session, `local_0510c30f`).
   - **Gate 2, fallback price rewrite:** desktop removes the hard-coded fees (`src/account.js` lines 28 and 31) and
-    consumes the contract from gate 1 instead of defining it. Record: rewrite commit. Status: **NOT STARTED**
-    (blocked on gate 1).
+    consumes the contract from gate 1 instead of defining it. Record: rewrite commit. Status: **NOT STARTED,
+    UNASSIGNED.** Blocked on gate 1. The scope is not settled: web may override the shapes, which would change the
+    rewrite target. An owner is named when gate 1 clears, not before.
   - **Gate 3, hook lift:** delete `.git/hooks/pre-push` in the cheaper-desktop clone, then push the branch under
     the normal rules. Record: the deletion and the push. Status: **NOT STARTED** (blocked on gates 1 and 2).
   - Ratification alone does not lift the freeze. The price rewrite must land first.
