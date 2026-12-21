@@ -101,7 +101,7 @@ def test_a_guard_word_or_a_question_mark_never_shares_a_core(a, b):
 
 def test_the_vocabulary_is_lowercase_ascii_and_the_three_roles_do_not_overlap():
     for w in pc.VOCAB:
-        assert re.fullmatch(r"[a-z]{2,}", w), w
+        assert re.fullmatch(r"[a-z]{2,}", w) or w == "a", w          # the article is the one single letter
     assert not (pc.GUARD & pc.FILLER) and not (pc.GUARD & (pc.VERBS | pc.NOUNS))
     assert not (pc.FILLER & (pc.VERBS | pc.NOUNS))
     assert 150 <= len(pc.VOCAB) <= 500
@@ -164,7 +164,7 @@ def test_known_answer_shadow_numbers_across_two_conversations():
     assert (c["zero_filler_turns"], c["tok_save_zero_filler"], c["tok_save_known"]) == (1, 10, 10)
     assert (c["tok_total"], c["tok_filler"]) == (41, 12)
     s = pc.summary(tb)
-    assert s["filler_share_of_typed_tokens"] == round(12 / 41, 4) and s["persisted"] is False
+    assert s["filler_fraction_of_typed_tokens"] == round(12 / 41, 4) and s["persisted"] is False
     json.dumps(s)
 
 

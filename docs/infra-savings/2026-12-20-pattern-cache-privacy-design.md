@@ -338,6 +338,7 @@ than Stage A. The reading is mine; the owner can veto it by asking for the no-go
 | 4.4 logging | a `layer_events` row per hit with 8 hex of `skel_hash` | **No ledger rows.** Fixed-name counters and a 256-entry ring of (sequence, kind, tokens). No hash is logged |
 | 3.1 matching | same placeholder types, guard words, class, verb, 8 tokens and 15% shorter | A match is an **identical core**: the skeleton with filler removed, order kept. Guards include `in on of by at as for with and or`, so wording must match up to filler. The 8-token and 15% floor is kept for counting a saving |
 | 3.3 worked example | "could you please ... and fix the ..." matches "fix the failing test in ..." | **It does not**: `and` and the word order differ. `test_known_answer_filler_is_removed_and_counted` pins the real result |
+| 4.2 rule 4 | no single letters | One exception, the article `a` (filler). The pronoun `i` is not in the list, so it becomes `<W>` |
 | 4.2 rule 5 | collapse runs of one placeholder | **Not collapsed.** Two unknown words stay two `<W>`, so a core with a different count does not match |
 | 4.6 `on` | clamped to `shadow` | Same, counted as `on_clamped` |
 | 4.7 advisory | read by no request path | Same, enforced by an AST test: only `note` and `report` touch it |
