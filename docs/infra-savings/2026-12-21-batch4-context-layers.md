@@ -1,4 +1,4 @@
-# Batch 4 context family: 6 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
+# Batch 4 context family: 12 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
 
 Inventory: `2026-12-21-batch4-context.md`. Playbook: `2026-12-21-layer-build-playbook.md`. Rows: `app/rows_b4_context.py`.
 Shared code: `app/b4_context.py` (metrics and three rule helpers); engine: `app/context_advice.py`.
@@ -43,6 +43,12 @@ message blocks need only the request.
 | `last_access_compress` | Context | A block not referenced for 3+ turns is a compression candidate. | `app/last_access_compress.py` |
 | `last_access_drop` | Context | A block untouched for 6+ turns that was never referenced is a drop candidate; a block that was referenced once is left to the summary layers. | `app/last_access_drop.py` |
 | `cost_drop` | Context | Cumulative token cost (tokens x turns the block has been resent) divided by its recent value (references in the last 3 turns). | `app/cost_drop.py` |
+| `zero_ref_drop` | Context | Zero references, not required: drop. The reference test is the engine's shared detector (an identifier or two rare words in a later message). | `app/zero_ref_drop.py` |
+| `freq_compress2` | Context | Low access frequency: an extra compression pass. Differs from freq_compress, which reads only a logged history rate and records skip:no_history without one; this reads the request's own turns. | `app/freq_compress2.py` |
+| `unusedfield_drop` | Tools | Tool-result fields never referenced afterwards. Reads the JSON keys and value sizes of a tool result (no value text is recorded) and only top-level fields of an object. | `app/unusedfield_drop.py` |
+| `fieldentropy_truncate` | Tools | High-entropy fields (identifiers, digests, encoded blobs) nobody referenced, in results over 40 tokens. | `app/fieldentropy_truncate.py` |
+| `toolerror_cache` | Tools | Repeat tool errors of one exception type. Errors are in the keep-set, so this layer only measures how many repeats and tokens a reference to the first error would cover. | `app/toolerror_cache.py` |
+| `density_value_trunc` | Context | Low information density (repeated words) times low recent value (no reference in the last 3 turns). | `app/density_value_trunc.py` |
 
 ## Not done, on purpose
 

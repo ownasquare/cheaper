@@ -1,4 +1,4 @@
-"""Tests for the Batch 4 CONTEXT advisory layers (6 layers; modules, rows and docs landed with this file).
+"""Tests for the Batch 4 CONTEXT advisory layers (12 layers; modules, rows and docs landed with this file).
 
 NOT YET RUN: the owner ordered every layer implemented first and tested last. Every fixture is built from words
 whose density, age and references are known by construction (DENSE, PROSE45, PROSE80, conv), so each expected
@@ -21,8 +21,14 @@ import last_access_sum as m_last_access_sum
 import last_access_compress as m_last_access_compress
 import last_access_drop as m_last_access_drop
 import cost_drop as m_cost_drop
+import zero_ref_drop as m_zero_ref_drop
+import freq_compress2 as m_freq_compress2
+import unusedfield_drop as m_unusedfield_drop
+import fieldentropy_truncate as m_fieldentropy_truncate
+import toolerror_cache as m_toolerror_cache
+import density_value_trunc as m_density_value_trunc
 
-ALL = (m_size_sum, m_last_access_evict, m_last_access_sum, m_last_access_compress, m_last_access_drop, m_cost_drop)
+ALL = (m_size_sum, m_last_access_evict, m_last_access_sum, m_last_access_compress, m_last_access_drop, m_cost_drop, m_zero_ref_drop, m_freq_compress2, m_unusedfield_drop, m_fieldentropy_truncate, m_toolerror_cache, m_density_value_trunc)
 
 
 MODEL = "claude-sonnet-5-5"
@@ -290,3 +296,27 @@ def test_last_access_drop():
 
 def test_cost_drop():
     check_old(m_cost_drop, "drop", small=True)
+
+
+def test_zero_ref_drop():
+    check_old(m_zero_ref_drop, "drop", referenced_old=True)
+
+
+def test_freq_compress2():
+    check_old(m_freq_compress2, "compress")
+
+
+def test_unusedfield_drop():
+    check_fields(m_unusedfield_drop, entropy=False)
+
+
+def test_fieldentropy_truncate():
+    check_fields(m_fieldentropy_truncate, entropy=True)
+
+
+def test_toolerror_cache():
+    check_errors(m_toolerror_cache)
+
+
+def test_density_value_trunc():
+    check_old(m_density_value_trunc, "truncate", prose=True)
