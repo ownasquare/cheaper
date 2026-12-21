@@ -92,7 +92,14 @@ Six threads run at once. These are the only places two of them can touch the sam
 
 - Step zero doc, then code, tests that fail without the change, and a mutation check.
 - A doc in `docs/infra-savings/` that records what it does, why, what it affects and what is unverified.
-- A PR to `dev`. Gateway pytest runs through heavy-run with `--local --reason` (the remote hosts lack
-  pytest). Do not merge your own PR; the owner decides.
+- **Landing (corrected 2026-12-21; the first version of this line said PR-only and was wrong).** The
+  owner's standing "Immediate Dev Checkpoint Rule" governs: as soon as source, tests and docs are
+  written, commit them with explicit paths and land them on `origin/dev` (merge `origin/dev` into your
+  branch, then `git push origin <branch>:dev` as its own call). Run no test, mutation check or other
+  proof until all of the work is on `origin/dev`; then run it at that exact commit and land any fix the
+  same way. Open a PR only if something is left for it to carry. A guard that refuses a push to `dev` is
+  a stop and a report, never a workaround. A layer whose measured ceiling is near zero lands its
+  library, tests and docs but not its wiring; the owner decides on the wiring.
+- Gateway pytest runs through heavy-run with `--local --reason` (the remote hosts lack pytest).
 - Your own board row, a Process-deviation row for any lock-step phase you skip, and your worktree removed
   after your branch is contained in `origin/dev`.
