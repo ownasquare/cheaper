@@ -47,6 +47,8 @@ LAYERS = (
     "cascade",
     "hoist",
     "decompose",
+    "model_switch",
+    "tool_subset",
     "prefix_fork",
 )
 MODES = ("off", "shadow", "on")
