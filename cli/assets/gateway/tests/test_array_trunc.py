@@ -65,7 +65,10 @@ def test_the_count_floor_is_twelve():
 
 
 def test_a_marker_cannot_eat_the_saving():
-    r = cut(json.dumps(list(range(12))), at.Config(min_saved_chars=1))   # dropping 6 numbers saves less than the marker
+    floor_one = at.Config(min_saved_chars=1)
+    r = cut(json.dumps(list(range(12))), floor_one)       # dropping 6 numbers costs more than the marker
+    assert not r.changed and r.reason == "skip:no_saving"
+    r = cut(json.dumps(["a" * 20] * 12), floor_one)       # saves about 110, under four markers (about 128)
     assert not r.changed and r.reason == "skip:no_saving"
 
 
@@ -139,6 +142,14 @@ def test_the_output_is_a_pure_function_of_the_text_and_the_config():
     assert at.truncate_array_text(text).text == first               # warm memo
     assert cut(text, at.Config(tools=("a", "b"))).text == first     # the allowlist does not change bytes
     assert cut(text, at.Config(min_elements=20)).text == first      # a floor that still admits it
+
+
+def test_one_text_under_two_configs_gets_two_answers_from_a_warm_memo():
+    at.clear_memo()
+    text = arr(40, size=80)
+    assert at.truncate_array_text(text).reason == "skip:no_saving"
+    assert at.truncate_array_text(text, at.Config(min_saved_chars=1000)).changed       # not the cached "no"
+    assert at.truncate_array_text(text).reason == "skip:no_saving"
 
 
 def test_every_knob_that_changes_the_bytes_changes_the_digest():
