@@ -35,9 +35,14 @@ Labels: **observed** = measured by the analyzer or read in this repo, with the s
   They look like seed data (inferred). Including them moves the output share of spend from 9.8% to
   10.5%, so the headline starts at 2026-08-01.
 - **The fold's own quarantine (observed):** it dropped up to 2,248 identities (1.2%) whose output
-  differed more than 2x between rows with the same provider id, and nulled 88 conflicting fields.
-  They are absent here as they are from the product's reports. Whether they skew the shares is
-  **unmeasured**.
+  differed more than 2x between rows with the same provider id. They are absent here as they are
+  from the product's reports. Whether they skew the shares is **unmeasured**. The product's own fold
+  over full rows also reports **442** merges with a conflicting field, which it nulls (Python and JS
+  equal; section 6). This analyzer keeps only the fields it reads, so a conflict in a field it drops
+  cannot show: its own `fold.field_conflicts` prints 88, a lower bound. An earlier draft of this
+  report quoted 88 as the total, which was wrong. At most 88 of the 137,749 calls (0.06%) can be
+  affected by a conflict in a field the analyzer reads, so no figure here moves by more than that,
+  and no call in the population is unpriced, so none has a nulled `served`.
 - **Dollars use the catalog** (`pricing.rates_for`: long-context tier, speed and service tier), split
   exactly into fresh input, cache read, cache write and output. They are list-price equivalents, not
   what was billed. Absolute totals are not reported; only shares.
@@ -221,7 +226,7 @@ All ceilings are inferred upper bounds, not forecasts.
 - **Router `decide` path.** None of this touches routing, and the board's rule 1 (callers of `decide`
   are owned by `local_10d3b300`) still blocks any hook in `messages()` and `chat_completions()`.
 
-## 6. Defect found in the product: `store.fold` raises where its JS twin does not
+## 6. Defect found in the product: `store.fold` raises where its JS twin does not (fixed in `dec151a`)
 
 - **Observed.** The analyzer's first run on the real store raised `KeyError: 'source_mask'` at
   `cli/assets/gateway/app/store.py:906`. Minimal repro on synthetic rows: two rows with the same
@@ -233,13 +238,39 @@ All ceilings are inferred upper bounds, not forecasts.
   (`reconcile.js:162`), and `undefined & 2` is 0. `store.py` documents itself as behaviourally
   identical to the JS.
 - **Reach.** The only caller in the gateway is `reporting.py:259`, which every report endpoint uses.
-  That those endpoints raise on this store is **inferred**: I did not call them, and I did not check
-  for a handler around the call.
-- **Not fixed here.** It is a parity fix in a shared, parity-gated reader and belongs in its own
-  change. The likely one-line fix is `(m.get("source_mask") or 0)` at lines 905 and 906, plus a parity
-  case in `tests/test_store_parity.py` for a weak-key restatement.
-- **The analyzer avoids it** by setting `source_mask` to `store.mask_of(row)`, the value `fold` would
-  compute anyway, and a test pins that (`test_a_weak_key_restatement_does_not_crash_the_fold`).
+  When I first wrote this I had only inferred that the endpoints raise. The fix session then observed
+  it: nothing in `app.py` catches the exception, and four report endpoints answer 500 before the fix
+  and 200 after on a synthetic store over HTTP. I did not reproduce the HTTP result; I observed the
+  test that asserts it fail on the unfixed `store.py` (below). The live gateway has not been called
+  on the real store, by the fix session or by me.
+- **Fixed separately, and checked.** Commit `dec151a` on `origin/dev` has four files: `store.py`
+  (+9/-1), two test files, and `docs/parity-gates/2026-12-21-weak-key-restatement-fold.md`. It reads
+  the mask as `m.get("source_mask") or 0` once, as the JS does, and changes nothing else in `fold`. I
+  reviewed that diff and ran my own check pinned to the commit with `git archive`:
+  - **Red and green (observed).** With `store.py` taken from the parent commit, asserted to lack the
+    fix, the new tests give **6 failed, 183 passed**: four of the six parity cases (`restated_up`,
+    `restated_twice`, `replayed_after_a_restatement`, `restated_onto_a_different_served_model`), the
+    `unified_rows` reach test and the four-endpoint HTTP test. The controls (`restated_in_reverse_order`,
+    the stored-mask case, the table guard) pass. At `dec151a` the two changed test files give 189
+    passed.
+  - **Real store (observed), the product's own `read_all` plus `fold`.** Before the fix: `KeyError:
+    'source_mask'`. After it, Python and JS both fold 645,014 lines to 180,903 rows with an identical
+    row digest (a digest I defined myself over id, rev, in, out, cr, c5, c1, cu, ts and served) and
+    equal values on all nine counters, including 2,248 quarantined and 442 field conflicts. My
+    analyzer's 180,903 folded rows and 2,248 quarantined agree with that.
+  - **Not rerun by me:** the wrong-default mutant (the session reports 5 red), the 369-test blast
+    radius, the JS store tests (the session reports 64 of 65 before and after, the known
+    `CONCURRENT MUTATORS` failure) and the live gateway over HTTP. Nobody has looked for other Python
+    reads that differ from the JS; a search of the gateway and CLI source shows nothing else indexes
+    `source_mask`.
+  - **Who hit it (inferred).** The fix session's doc counts 43,148 weak-key ids, the same number as
+    the folded Codex rows this report excludes. Equal counts from two different instruments suggest
+    the crash came from the Codex rows and the Claude Code calls measured here never reached it. I
+    did not check row by row.
+- **The analyzer's workaround is now unnecessary.** It sets `source_mask` to `store.mask_of(row)`,
+  the value `fold` computes anyway, and is still on `origin/dev`. I have not removed it. My mutation
+  check that deletes it will now report a miss, because the fixed `fold` no longer crashes without it
+  (inferred, not run).
 
 ## 7. Not measured
 
@@ -255,7 +286,7 @@ All ceilings are inferred upper bounds, not forecasts.
 - The share of 1-hour writes, and the effect of the real model mix on the split.
 - Any effect of a layer. Nothing was built.
 
-## 8. Decisions (one decided, one running, one open)
+## 8. Decisions (one decided, one done, one open)
 
 1. **Fold this spec into the six-layer thread? Decided 2026-12-21 by the owner, in chat: yes.**
    Layer one becomes that plan's layer 6 (default off, behind the seam). Layers two and three are
@@ -266,8 +297,9 @@ All ceilings are inferred upper bounds, not forecasts.
    calls, so the port needs a reason other than hit rate.
 2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
    answer spec question three and size a persistent index.
-3. **Who fixes the `store.fold` parity defect** (section 6). Running: the owner started it as session
-   `fix-store-fold-keyerror` (`local_32ee8b2f`) on 2026-12-21.
+3. **Who fixes the `store.fold` parity defect** (section 6). Done: `dec151a` on `origin/dev`,
+   started by the owner as session `fix-store-fold-keyerror` (`local_32ee8b2f`) and checked
+   independently in section 6.
 
 ## 9. Reproduce
 
