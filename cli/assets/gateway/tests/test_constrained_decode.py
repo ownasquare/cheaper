@@ -143,6 +143,12 @@ def test_a_candidate_that_does_not_parse_is_dropped_and_the_scan_goes_on():
     assert g.via == "live" and text[g.span[0]:g.span[1]] == '{"ok": true}'
 
 
+def test_a_failed_outer_candidate_does_not_hide_a_valid_inner_value():
+    text = '{x {"b": 1}} tail'                   # the outer `{x ...}` does not parse; the inner one does
+    g = scan(text)
+    assert g.via == "live" and text[g.span[0]:g.span[1]] == '{"b": 1}'
+
+
 def test_a_mismatched_closer_is_rejected():
     # `{"a": [1}` closes the wrong bracket; `[1}` fails the same way; `{"b": 2}` starts at 10.
     g = scan('{"a": [1} {"b": 2}')
@@ -541,11 +547,18 @@ def test_the_measurement_script_and_the_library_agree_on_what_a_value_is():
         assert cm.find_json_span(t) == cd.find_span(t), t
 
 
-def test_constrain_is_not_in_layers_until_a_seam_calls_it():
-    # Nothing calls this module. When the seam patch is applied, add "constrain" to
-    # layer_kit.LAYERS, add its Feature row (docs/infra-savings/2026-12-21-constrained-decode.md) and
-    # delete this test in the same commit.
-    assert "constrain" not in lk.LAYERS
-    assert lk.layer_mode("constrain", None, {cd.ENV: "shadow"}) == "off"
-    assert cd.mode(None, {cd.ENV: "shadow"}) == "shadow"
+def test_constrain_is_registered_only_once_a_seam_calls_it_and_its_mode_then_agrees_with_layer_kit():
+    # True in BOTH states, so the seam patch (docs/infra-savings/2026-12-21-constrain-seam.patch, which
+    # adds "constrain" to layer_kit.LAYERS) needs no edit to this file. Before it: not registered, so
+    # layer_kit calls the layer off whatever the environment says. After it: the two agree, except
+    # that `on` is `on` to layer_kit and `shadow` here, because this layer has nothing to switch on.
+    registered = "constrain" in lk.LAYERS
+    for value in ("off", "shadow", "typo", ""):
+        env = {cd.ENV: value}
+        expect = cd.mode(None, env) if registered else "off"
+        assert lk.layer_mode("constrain", None, env) == expect, (registered, value)
+    assert cd.mode(None, {cd.ENV: "on"}) == "shadow"
+    assert lk.layer_mode("constrain", None, {cd.ENV: "on"}) == ("on" if registered else "off")
+    killed = {cd.ENV: "shadow", lk.ENV_DISABLE_ALL: "1"}
+    assert cd.mode(None, killed) == lk.layer_mode("constrain", None, killed) == "off"
 
