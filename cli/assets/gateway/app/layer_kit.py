@@ -65,6 +65,7 @@ LAYERS = (
     "path_norm",
     "effort_downgrade",
     "var_elision",
+    "dup_line",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
