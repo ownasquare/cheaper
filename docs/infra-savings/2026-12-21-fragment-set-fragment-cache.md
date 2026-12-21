@@ -11,7 +11,7 @@ that matched nothing is written "my grep did not match".
 |---|---|
 | (a) Where are billed tokens avoided that shipped `hoist`, `delta_context` and `cache_prefix` do not cover? | **Nowhere a gateway-only layer can reach.** A reference a local assembler expands before the provider call puts the same bytes on the wire (section 3.1). The wire-legal levers are breakpoint placement (shipped) and a label the model reads (`substring_hoist`, `tool_result_reuse`, `session_tool_share`, `boilerplate_extract`). The one provider feature that removes tool-description tokens is `defer_loading`, which belongs to the tool-subsetting owner (section 3.4). |
 | (b) How much of the spec's stable fragments do the shipped layers already keep in the cached prefix? | On a client with no breakpoint: all of the head from the second call and the stable run from the third, by construction and pinned by tests. On the measured traffic the **client's own breakpoints** keep it: 99.40% of later calls read 1,000 tokens or more, the shared head is 30,123 to 40,721 tokens (about 12% of a 339,466-token mean prompt), and the shipped layers stand down (section 4). |
-| (c) Model-visible form | Not mine. `boilerplate_extract` owns any label scheme (survey section 2). No step-zero doc or branch for it exists yet (section 6). |
+| (c) Model-visible form | Not mine. `boilerplate_extract` owns any label scheme (survey section 2). Its PR #64 ended at a boundary doc too, with no table and no module (section 6). |
 | (d) The memo (content hash to fragment, per session, bounded, memory only) | **Not built.** Alone it avoids nothing, the shipped `PrefixTracker` already is that structure for what the cache layers need, and three siblings found a memo cannot promise the prefix stability a rewrite needs (section 5). |
 
 Touched: `scripts/fragment_head_size.py`, `cli/assets/gateway/tests/test_fragment_cache.py`, this file, and my board row.
@@ -126,13 +126,17 @@ reading 1,000 tokens or more, as that report has them. It prints counts, token t
 | Sibling | State seen | Boundary |
 |---|---|---|
 | shipped `hoist`, `delta_context`, `cache_prefix` | on `origin/dev` | breakpoint placement: this layer's only wire-legal effect |
-| `substring_hoist` | step-zero doc on `claude/layer-substring-hoist-850bc5` (`d0d76d5`); no code landed | text substitution inside one request, causal, no memo |
+| `substring_hoist` | step-zero doc read at `d0d76d5`; PR #54 now open with the library (tip `2a6bfcf`), not on `origin/dev`. I read its docs, not its code | text substitution inside one request, causal, no memo |
 | `tool_result_reuse` | local WIP library (`8ce66b1`) | duplicate `tool_result` blocks |
 | `session_tool_share` | shadow observer checkpoint (`8d89324`) | counts duplicates, rewrites nothing |
 | `skeleton-reuse`, `prefix_fork` | 0 commits ahead of `origin/dev` | not read; nothing landed to reuse |
-| `boilerplate_extract` | **no branch, worktree or doc seen.** My grep of `origin/dev` for `boilerplate_extract` and `fragment_cache` matched only the fragment-set spec, survey and board row and the survey docs that name them | owns any model-visible label scheme. It should read 3.3 and 5 first: a label scheme that keeps a table is the memo of section 5 |
+| `boilerplate_extract` | first seen with no branch or doc; **re-checked 2026-12-21 02:05 PST: PR #64** (`wt/boilerplate-extract`, `57d2035`) ended NO-GO with no module on the same wire fact, keeps no table, and cites this doc's section 5 | owns any model-visible label scheme; none is proposed. The two docs agree and neither builds a layer |
 
-Re-checked before the PR: see section 9.
+Re-checked 2026-12-21 02:05 PST at `origin/dev` `5c89371`: my `ls-tree` of `cli/assets/gateway/app` matched none of the
+module names `fragment_cache`, `boilerplate_extract`, `substring_hoist`, `session_tool_share`, `tool_result_cache`,
+`skeleton*`, `prefix_fork`, `loop_unroll`, `ws_norm`, `temp_adapt`, `model_switch` among 42 entries (positive control, same
+command: it lists `cache_prefix.py`, `delta_context.py` and `hoist.py`). Open PRs seen: #54 (`substring_hoist`), #61 (`ws_norm`, a boundary doc), #64
+(`boilerplate_extract`, a boundary doc), #30 (`temp_adapt`).
 
 ## 7. Shared lines, accounting, latency, privacy
 
@@ -156,3 +160,58 @@ Re-checked before the PR: see section 9.
 - Providers other than Anthropic: not examined. Only the `anthropic` family reaches `apply_more` (relayed by the surveys).
 - The population is one machine's Claude Code ledger, 2026-08 to 2026-11; Codex and other harnesses have estimated usage
   and no cache split (step one).
+
+## 9. Checks run (observed)
+
+One heavy-run job, `--local`, 2026-12-21 02:03 PST, at the committed tree `970f9e8` (the worktree was clean before and
+after). The outer command was a scratch driver that copies `app`, `tests` and `scripts` into a temp tree and runs pytest
+there, once unmutated, once per mutant and once restored, so the worktree was never edited. Pytest summary lines, read
+from the job's output file with no pipe, and heavy-run's own exit code (0):
+
+| Run | Result |
+|---|---|
+| control, unmutated | `6 passed in 0.20s` |
+| M1 `>=` to `>` on the first-call floor | red: `test_the_boundaries_are_inclusive_where_the_analyzer_says_so` |
+| M2 `<=` to `<` on the 5-minute lifetime | red: the same boundary test |
+| M3 median to mean for the head | red: the same boundary test (1,000, 2,000, 2,000 has median 2,000, mean 1,667) |
+| M4 `<` to `<=` on the full-miss floor | red: the same boundary test |
+| M5 premium counted on all misses, not those within 5 minutes | red: `test_the_dollar_ceilings_follow_from_the_fixtures_own_prices` |
+| M6 head read not capped at the head size | red: the same dollar test |
+| M7 first calls counted as later calls | 4 red: head, full-miss, boundary and end-to-end tests |
+| M8 `store.fold` bypassed | red: `test_the_command_folds_a_ledger_and_prints_counts_only` (six log lines, one restated, must fold to five calls) |
+| restored | `6 passed in 0.15s` |
+
+Four mutants share the boundary test, so a reader who wants one named test per boundary would split it. Not run: the whole
+gateway suite, and `test_hoist.py` and `test_delta_context.py`, which this change does not touch and which this doc cites as
+they stand. Two earlier attempts produced no result and **no figure here comes from them**: one exited NOT RUN after 30
+minutes (swap stayed over 8 GB), the other was killed when the session shut down. CI on the PR is read back in the PR.
+
+## 10. Follow-ups, named and not started
+
+1. **Attribute the 767 in-lifetime full misses** with the provider's cache diagnostics (section 8). It needs a seam in
+   the request and response handlers (not this lane's, board rule 1) and the owner's decision on provider-side
+   fingerprint retention. It is observability and avoids no token itself, but it decides whether any fragment-level
+   lever has headroom.
+2. **Size `defer_loading` on a real tool set**, with the tool-subsetting owner (section 3.4).
+3. **Measure in-request repeats** of blocks of 40 or more tokens: needs the owner to authorize a sanitized pass over
+   request text (step one, section 7). Without it `boilerplate_extract` has no measured ceiling.
+
+## 11. Reproduce
+
+```bash
+python3 scripts/fragment_head_size.py --since 2026-08-01
+```
+
+```bash
+HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run /Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --wait 3600 --reason fragment-cache-tests -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest cli/assets/gateway/tests/test_fragment_cache.py -q -p no:cacheprovider -rs
+```
+
+The first prints aggregates from the local ledger `~/.cheaper/events`; run it from the repository root.
+
+## 12. Task-support lock-step
+
+Run: the selector, the reads in section 2, step zero (this doc), the implementer (script and tests), the QA run (section 9).
+Not run: an independent reviewer and reviewer-qa, UAT, an audit beyond this doc, the account and community teams, and the
+two AI plan sub-agents. The reason is scope: no product code or layer changed, only a read-only script, its tests and docs.
+The advisor tool was rate-limited when called, so no second read of the transcript stood in for the reviewer. Recorded as a
+Process-deviation row on the board.
