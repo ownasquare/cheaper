@@ -56,6 +56,7 @@ STORE_VERSION = 1
 
 MODES = ("off", "shadow", "on")
 SWITCH = ("off", "on")
+SHADOW_ONLY = ("off", "shadow")     # a layer whose `on` would behave exactly as `shadow`
 _TRUE = ("1", "true", "yes", "on")
 
 
@@ -100,6 +101,15 @@ FEATURES: tuple = (
         states=MODES, env="CHEAPER_LAYER_BUDGET", live=True, wired=True,
         proof="Counts and provider-reported output tokens per group are kept; whether shorter "
               "answers are as good is NOT measured.", docs=_MORE.format("budget")),
+    Feature(
+        id="max_tokens_adapt", label="Output-cap estimator (max_tokens_adapt)", group="Output length",
+        summary="Observe-only: estimates a per-class output cap from past completions and counts how "
+                "many turns it would have cut. It never writes max_tokens (the provider bills the "
+                "discarded turns); `on` behaves as shadow.",
+        states=SHADOW_ONLY, env="CHEAPER_LAYER_MAX_TOKENS_ADAPT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. It claims no "
+              "saving and writes no saving row; what it measures is the harm rate.",
+        docs="docs/infra-savings/2026-12-21-constprop-set-max-tokens-adapt.md"),
     Feature(
         id="prefetch", label="Next-request predictor (prefetch)", group="Observation",
         summary="Observer only: records what it would predict. It cannot fire a call, because the "
