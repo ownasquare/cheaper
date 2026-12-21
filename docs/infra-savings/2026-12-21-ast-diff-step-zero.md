@@ -108,9 +108,11 @@ at 2026-12-21 (all siblings at 0 commits); it is repeated before the PR.
    a cap, is skipped by size, which is a pure rule. The wall-clock budget (`LATENCY_BUDGET_MS`) is only a
    backstop; an abort leaves that block in full AND is remembered by content hash for the life of the
    process, so a block cannot time out on one turn and succeed on the next.
-9. **Full fidelity:** `x-cheaper-literal` with a truthy value (`1`, `true`, `yes`, `on`, `all`) or a list
-   that names `ast_diff` makes the request untouched. `0`, `false`, `off`, `no` and a list that names only
-   other layers do not.
+9. **Full fidelity:** `x-cheaper-literal` present with any value except `0`, `false`, `no` or `off` makes
+   the request untouched. That is the reading `dead_code` (`dead_code.py` `_literal`, read in its worktree on
+   2026-12-21) uses; `substring_hoist` and `relevance_decay` read the same header with slightly different
+   rules, and the wiring owner should unify them. The header was first proposed here; no reader had landed on
+   `origin/dev` when this was written.
 10. **Gain gate.** A block is rewritten only when the reduced text saves at least 100 tokens and at least
     15% of the block, after counting the header and the omitted-run markers. Otherwise it stays in full.
 11. **Floor.** A block under 300 tokens (1,200 characters at the conservative 4 per token) is left alone,
