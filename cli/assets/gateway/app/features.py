@@ -434,6 +434,15 @@ FEATURES: tuple = (
               "source is about 0.1% of tokens, all of it module-level names. Not measured: how much pasted "
               "Python real traffic carries, and whether a model shown 3 answers as well as one shown "
               "WRITE_ATTEMPTS.", docs="docs/infra-savings/2026-12-21-constprop-set-const-prop.md"),
+    Feature(
+        id="tokenizer_norm", label="Whitespace normalization (tokenizer_norm)", group="Prompt text",
+        summary="Collapses redundant whitespace in the user's own prose (never code, fences, quotes or tool "
+                "results). Shadow counts what it would remove; on applies only the rules the owner approved "
+                "after measuring, and none is approved yet.",
+        states=MODES, env="CHEAPER_LAYER_TOKENIZER_NORM", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No tokenizer is bundled, so "
+              "no token saving is claimed or recorded; counts are characters and bytes.",
+        docs="docs/infra-savings/2026-12-21-tokenizer-norm.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
