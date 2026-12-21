@@ -44,6 +44,10 @@ VENDOR = "anthropic"
 STRONG_PATTERNS = [
     # concurrency
     r"\brace condition\b", r"\bdeadlock\b", r"\bmutex\b", r"\bsemaphore\b",
+    # Inflected forms of deadlock, beside the original rather than widening it: `\bdeadlock\b`
+    # cannot match "deadlocks" or "deadlocked", and the rubric's own Tier-3 example is "Our
+    # service deadlocks under load" (references/complexity-rubric.md).
+    r"\bdeadlock(?:s|ed|ing)\b",
     r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
     # security
     r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
@@ -62,6 +66,10 @@ STRONG_PATTERNS = [
     # irreversible / high-stakes
     r"\bproduction outage\b", r"\birreversible\b", r"\bdistributed system",
     r"\bdosage\b",
+    # A multiword distributed-systems term, which is the STRONG bar (nobody writes it in
+    # passing). Rubric Tier 3: "Design the sharding and consistency model for this multi-region
+    # datastore" -- `sharding` alone is one weak domain with no risk cue.
+    r"\bconsistency model\b",
 ]
 
 WEAK_GROUPS = {
@@ -90,6 +98,7 @@ RISK_CUE_PATTERN = (
 
 SONNET_PATTERNS = [
     r"\brefactor\b", r"\bimplement\b", r"\bpaginat", r"\bendpoint\b", r"\bmigrat",
+    r"\baction items?\b",
     r"\bsummar(?:ize|y)\b", r"\banalyz", r"\bdebug\b", r"\bwrite tests?\b",
     r"\bunit test", r"\bintegrat(?:e|ion)\b", r"\balgorithm\b", r"\boptimi[sz]e\b",
     # Query-plan / performance analysis (rubric section 1: "the one genuine cascade

@@ -154,6 +154,8 @@ function uword(rgx) {
 const STRONG_PATTERNS = [
   // concurrency
   /\brace condition\b/i, /\bdeadlock\b/i, /\bmutex\b/i, /\bsemaphore\b/i,
+  // Inflected deadlock + the multiword "consistency model": mirror fingerprints_claude.py.
+  /\bdeadlock(?:s|ed|ing)\b/i,
   /\baba problem\b/i, /\block[- ]free\b/i, /\bmemory[- ]order/i,
   // security
   /\bsql injection\b/i, /\bxss\b/i, /\bcsrf\b/i, /\bvulnerab/i, /\bexploit\b/i,
@@ -165,6 +167,7 @@ const STRONG_PATTERNS = [
   // irreversible / high-stakes
   /\bproduction outage\b/i, /\birreversible\b/i, /\bdistributed system/i,
   /\bdosage\b/i,
+  /\bconsistency model\b/i,
 ].map(uword);
 
 // Insertion order is load-bearing: router.py iterates `_WEAK_GROUPS.items()`, which is
@@ -195,6 +198,7 @@ const RISK_CUE_RE = uword(new RegExp(
 
 const SONNET_PATTERNS = [
   /\brefactor\b/i, /\bimplement\b/i, /\bpaginat/i, /\bendpoint\b/i, /\bmigrat/i,
+  /\baction items?\b/i,
   /\bsummar(?:ize|y)\b/i, /\banalyz/i, /\bdebug\b/i, /\bwrite tests?\b/i,
   /\bunit test/i, /\bintegrat(?:e|ion)\b/i, /\balgorithm\b/i, /\boptimi[sz]e\b/i,
   // Query-plan / performance analysis, mirroring router.py (same sources, same order).
