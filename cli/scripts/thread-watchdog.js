@@ -182,7 +182,7 @@ function pace(rows, { capacity = null, maxResumes = 6, maxInspect = 12, maxUnmea
     : '';
   const trim = (action, limit, code, why, cmp = byPriority) => {
     const picked = rows.map((r, i) => [r, i]).filter(([r]) => r.action === action).sort(([a], [b]) => cmp(a, b));
-    for (const [r, i] of picked.slice(limit)) rows[i] = { ...r, action: 'defer', code, reason: why };
+    for (const [r, i] of picked.slice(limit)) rows[i] = { ...r, action: 'defer', code, reason: why, deferredFrom: action };
   };
   const cap = measured || !asked ? maxResumes : Math.min(maxResumes, maxUnmeasured);
   const byRoom = slots < cap;
@@ -311,7 +311,8 @@ function ptStamp(now) {
 function formatLogLines(rows, mode, now = new Date()) {
   const stamp = ptStamp(now);
   return rows
-    .filter((r) => r.action === 'resume' || r.action === 'hold' || r.action === 'defer')
+    // A deferred transcript read says nothing about the thread (it was not read): only a wanted resume that waits is logged.
+    .filter((r) => r.action === 'resume' || r.action === 'hold' || (r.action === 'defer' && r.deferredFrom === 'resume'))
     .map((r) => {
       const verb = r.action === 'resume' ? (mode === 'resume' ? 'resume' : 'would-resume') : r.action;
       return `${stamp} | ${r.repo} | ${r.sessionId} | ${String(r.title).replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()} | ${verb} | ${r.code} | ${r.reason}`;
@@ -482,7 +483,7 @@ function reserveResumes(rows) {
   const r = spawnSync('python3', [BUDGET_SCRIPT, 'reserve', '--count', String(n), '--who', 'watchdog'], { encoding: 'utf8', timeout: 30000 });
   if (r.status === 0) return rows;
   return rows.map((x) => (x.action === 'resume'
-    ? { ...x, action: 'defer', code: 'BUDGET', reason: 'the watchdog could not reserve room for its resumes (the budget was taken, or could not be read); a later run picks it up' }
+    ? { ...x, action: 'defer', code: 'BUDGET', deferredFrom: 'resume', reason: 'the watchdog could not reserve room for its resumes (the budget was taken, or could not be read); a later run picks it up' }
     : x));
 }
 

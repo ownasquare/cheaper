@@ -76,10 +76,11 @@ So the memory at the peak was live sessions, not leftovers.
      scheduled prompt installed before `--budget` existed cannot resume blind. It resumes at most that many
      minus `ownerHeadroomSlots` (4, about 2 GB kept for the owner's own starts), at most `maxResumesPerRun` (10),
      failed threads first, then the longest idle. If the budget cannot be read the cap is
-     `maxResumesUnmeasured` (2). The rest are action `defer` (code `BUDGET`, `RUN_CAP`), logged, and picked up by
+     `maxResumesUnmeasured` (2). The rest are action `defer` (code `BUDGET`, `RUN_CAP`), logged one line each, and picked up by
      a later run. The final pass reserves what it resumed.
    - Transcript reads are capped at `maxInspectPerRun` (24) and rotate (`inspectedAt` in the state file), so held
-     threads cannot hold every read slot forever. With no room at all nothing is read.
+     threads cannot hold every read slot forever. With no room at all nothing is read. A deferred read is not logged (nothing was
+     learned about that thread); a wanted resume that has to wait is.
    - `list_sessions` limit 100 became 200: 161 sessions existed and the 100 most recent were all it saw.
    - The prompt no longer tells the watcher to "never relaunch sessions".
 4. **Stale helper cleanup** (`session_budget.py orphans` reports, `reap --apply` terminates). A helper is

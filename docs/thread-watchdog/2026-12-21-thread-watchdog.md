@@ -120,7 +120,8 @@ Restarting them all at once would rebuild that, so resumes are paced (details an
   32 GB ceiling (an installed prompt that predates `--budget` cannot resume blind; `--no-budget` opts out).
 - It resumes at most that many, minus `ownerHeadroomSlots` (4) kept free for the owner's own starts, and at most
   `maxResumesPerRun` (10) per run. If the budget cannot be read the cap is `maxResumesUnmeasured` (2).
-- Failed threads go first, then the longest idle. The rest are `defer` and are logged.
+- Failed threads go first, then the longest idle. The rest are `defer`: a wanted resume that waits is logged, a deferred
+  transcript read is not (the first live run wrote 245 lines before this).
 - Transcript reads are capped at `maxInspectPerRun` (24) and rotate: a thread read last run goes to the back, so
   threads that are held (limit, owner question, cap) cannot occupy every read slot. The final pass records
   `inspectedAt` in the state file.
