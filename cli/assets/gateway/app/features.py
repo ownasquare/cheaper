@@ -146,6 +146,14 @@ FEATURES: tuple = (
               "zero over 7,651 loops (the text grows); how much Python reaches the gateway is unmeasured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-loop-unroll.md"),
     Feature(
+        id="pattern", label="Typed-filler pattern counter (shadow only)", group="Observation",
+        summary="Counts, in memory only, how much of each typed turn is removable filler and how often the "
+                "same core recurs. It never changes a request, stores nothing on disk and sends nothing.",
+        states=MODES, env="CHEAPER_LAYER_PATTERN", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No match rate, typed "
+              "share or saving is measured; the table is lost at a gateway restart. `on` acts as shadow.",
+        docs="docs/infra-savings/2026-12-21-pattern-cache.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
