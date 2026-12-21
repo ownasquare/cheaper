@@ -236,7 +236,56 @@ that defaults off.
   compaction or context editing; I read only the Anthropic docs.
 - The test and CI state of any file named here; nothing was run.
 
-## 10. Task-support lock-step status
+## 10. Correction, 2026-12-21: existing work I did not read
+
+Sections 1 to 10 were written from `origin/dev` only. After the owner approved the plan I listed
+the repository's worktrees and branches, which I had not done. Observed:
+
+- `wt/gateway-optimizer` (tip `ec99d4c`) and `wt/gw-safeguards` (tip `0b28677`) exist on this
+  machine only (`git ls-remote --heads origin` returns nothing for either), cut from `origin/dev`
+  `8c9df97`, each 83 commits behind today's `origin/dev`.
+- `docs/strategy/2026-12-15-token-savings-catalog.md` is on `origin/dev` and already lists the
+  ideas in this spec: Batch API (item 10), compaction at a threshold (33), stale tool output (34),
+  loading tool schemas on demand (42), cancelling early (66), batching small questions (71).
+- From the first lines of each branch's doc (I did not read their code or run their tests):
+
+| Layer | What the branches already have | Effect on my plan |
+|---|---|---|
+| 3 early termination | `gw-safeguards`: cancel the upstream call when the last listener leaves | Different mechanism (client disconnect, not a content sentinel). The shadow-mode idea stands. |
+| 4 batching | `gw-safeguards`: Batch API routing for `x-cheaper-batch: 1`, plus routing and booking of client-submitted batches | The async Batch API route exists; my "fold requests in a window" design is a different thing and still blocked. |
+| 5 trimming | `gateway-optimizer`: `stale_tool_results` and `log_truncate`, lossy, **off**, and they refuse any request that carries prompt caching because rewriting earlier bytes forces a cache write | Agrees with my finding that rewriting history costs the cache. It does not use the provider's `context_management` edit, so phase 1 is still new. |
+| 6 semantic cache | `gw-safeguards`: an exact-response cache (on, `temperature: 0` only), a trigram semantic index (off), coalescing, idempotency keys | **Phase one of my layer 6 is largely built.** I should reuse it, not write another. |
+| ledger | `gw-safeguards` adds a `service_tier` column and a `batch_routes` table to `metrics.py`; `gateway-optimizer` has its own savings audit | Both touch `metrics.py` and `app.py`; expect merge work with this change. |
+
+This also means my line "No column records an infrastructure saving" (section 2) was true of
+`origin/dev` only. The two other live sessions titled "Token-saving caching, search, and indexing
+layers" and "Speculative prefetch and token-saving layers spec" are in the same folder and may be
+working on the same ground; I did not read them.
+
+**What stays valid:** the architecture read, the traffic mix, the provider constraints, and the
+phase 0 ledger plus the trimming core in this change (neither branch has a `layer_events` table or
+a provider-native `context_management` edit). **What I am holding:** layers 3 to 6 until the owner
+says whether the two branches are landed, rebased, or retired.
+
+### Owner decision and reuse map (2026-12-21)
+
+The owner chose **reuse as source**: neither branch is landed, neither is deleted, and code is
+ported layer by layer into new, tested modules on today's `dev`. Module inventories below are from
+`git diff --name-status` and `grep` of `def` and `class` lines; I have **not** read the line-level
+code of `optimize.py`, `safeguards.py`, `coalesce.py` or `budgets.py`, or run any of their tests.
+
+| Layer | Reuse | Not reused, and why |
+|---|---|---|
+| 6 response cache | `wt/gw-safeguards` `cache.py` (561 lines, mostly pure): `ExactCache` (LRU by entries and bytes), `request_key` (tenant, URL, headers, body), `cache_eligible`, `sampling_is_deterministic`, `buffered_is_complete`, `stream_is_complete`. Port as a new module with its own tests. | `SemanticIndex` (trigram, off by default), `PrefixTracker` and TTL advice (a different concern), and `safeguards.py`'s handler wiring. A cache that answers **before** the upstream call needs a second seam that can return a response, which `apply_request` cannot. |
+| 3 early termination | Nothing directly. `coalesce.py` cancels an upstream call when the last listener leaves, a different mechanism from a content sentinel. | The sentinel is new work, in shadow mode first. |
+| 5 trimming | Nothing. `optimize.py` `stale_tool_results` is lossy, off, and refuses requests that carry prompt caching. | The provider-native edit in PR #9 replaces it. |
+| 4 batching | `safeguards.py` Batch API routing (`batch_create`, `book_batch_results`) is for non-interactive work. | Not the 200 ms folding the spec describes, which stays blocked. Port only if the owner wants Batch API routing as its own item. |
+| ledger | None. | The branch's `service_tier` column and `batch_routes` table are not needed by any layer here. |
+
+Ported code is re-tested on current `dev` (the branches are 83 commits behind), and their test files
+are used as a source of cases, not as proof.
+
+## 11. Task-support lock-step status
 
 This document is the issue-reporter, backlog-groomer and sprint-planner output for the spec. It is a
 read-only analysis with no source change, so no tests apply. Application code in the phases above

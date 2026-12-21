@@ -1,0 +1,12 @@
+{
+  "_comment": "Per-task-class output LENGTH TARGETS in tokens, read by output_budget.py. A target becomes a one-line brevity hint on a tool-free request; it is NEVER written to max_tokens (the provider documents that a lower cap does not make the model economize and that capped turns are still billed). code_fix and code_gen are correctness-critical: their entries are recorded for tuning but the layer never hints them. Values outside 50..8000 fall back to the built-in default.",
+  "budgets": {
+    "summarize": 400,
+    "explain": 800,
+    "code_fix": 1200,
+    "code_gen": 2000,
+    "review": 600,
+    "default": 1000
+  },
+  "hint_classes": ["summarize", "explain", "review"]
+}

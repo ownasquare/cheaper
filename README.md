@@ -401,7 +401,8 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `ANTHROPIC_UPSTREAM_URL` | `https://api.anthropic.com` | Real Anthropic endpoint. |
 | `OPENAI_UPSTREAM_URL` | `https://api.openai.com` | Real OpenAI-compatible endpoint. |
 | `ROUTER_MODEL_HAIKU` / `_SONNET` / `_OPUS` | current model ids | Concrete Anthropic model per tier. |
-| `OPENAI_COMPAT_FAMILY` | inferred from upstream (`openai`) | Catalog family served by the OpenAI-compatible front end: `openai`, `xai`, `mistral`, or `deepseek`. |
+| `OPENAI_COMPAT_FAMILY` | inferred from upstream (`openai`) | Catalog family served by the OpenAI-compatible front end: `openai`, `xai`, `mistral`, `deepseek`, `moonshot`, or `qwen`. `qwen` is never inferred from the upstream URL: set it explicitly. |
+| `ROUTER_QWEN_MODEL_MAP` | none | JSON object `{"qwen3.8-flash": "qwen/qwen3.8-flash"}` renaming the model ids Cheaper sends to your Qwen host. Only used with `OPENAI_COMPAT_FAMILY=qwen`; ids it does not list go upstream as written. |
 | `OPENAI_MODEL_CHEAP` / `_MID` / `_TOP` | current catalog targets | Optional concrete model pins. Unset tiers follow the refreshed catalog and account availability. |
 | `CHEAPER_CATALOG_URL` | official repository catalog | HTTPS catalog channel used by the CLI and gateway. |
 | `CHEAPER_CATALOG_REFRESH_INTERVAL` | `86400` | Gateway refresh interval in seconds; `0` disables background refresh. |

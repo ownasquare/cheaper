@@ -590,6 +590,13 @@ def decide_gemini(body: dict, cfg: RouterConfig,
                        "(not adjustable)", ctx, at, task_class, corrections)
 
     # --- walk the class's preference list -------------------------------------------
+    # The effort ceiling: what the caller asked for, else what the model they named does by
+    # default (the same convention fingerprints_grok.py uses). None = nothing provable.
+    if req_eff:
+        effort_ceiling, effort_src = req_eff, "requested"
+    else:
+        effort_ceiling = MODELS.get(requested, {}).get("default_effort")
+        effort_src = f"{requested}'s default"
     skipped = []
     for model, effort, note in _candidates(task_class, ctx, at):
         if not _reachable(model, ctx):
@@ -603,13 +610,20 @@ def decide_gemini(body: dict, cfg: RouterConfig,
         reasons = [base] + ([note] if note else []) + skipped
         if c:
             reasons.append(c)
-        # effort is also a no-upgrade ceiling against what the caller asked for
-        if (ceiling_on and req_eff and effort
-                and _EFFORT_RANK.get(effort, 0) > _EFFORT_RANK.get(req_eff, 9)):
-            reasons.append(f"effort capped from '{effort}' to requested '{req_eff}' "
-                           "(upgrades disabled)")
-            effort = req_eff
-            model, effort, _ = clamp_effort(model, effort, state)
+        # Effort is a no-upgrade ceiling too (owner decision 2026-12-20): the caller's own
+        # effort, else the default of the model they named. A route may lower effort and
+        # never raise it, because effort multiplies output tokens.
+        if ceiling_on and effort:
+            if effort_ceiling is None:
+                reasons.append(f"effort '{effort}' not set: {requested} has no default "
+                               "effort and the caller sent none, so no ceiling is provable "
+                               "(upgrades disabled)")
+                effort = None
+            elif _EFFORT_RANK.get(effort, 0) > _EFFORT_RANK.get(effort_ceiling, 9):
+                reasons.append(f"effort capped from '{effort}' to {effort_src} "
+                               f"'{effort_ceiling}' (upgrades disabled)")
+                effort = effort_ceiling
+                model, effort, _ = clamp_effort(model, effort, state)
         # context cap on Antigravity
         cap = MODELS[model]["ctx_antigravity"] if ctx.credential == "antigravity" else None
         if cap and ctx.est_input_tokens and ctx.est_input_tokens > cap:
