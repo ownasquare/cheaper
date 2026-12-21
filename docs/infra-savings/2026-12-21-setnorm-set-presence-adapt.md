@@ -8,8 +8,9 @@ no X": every zero below has a positive control beside it.
 
 ## Result
 
-The layer can apply on at most two of the eight routes this gateway serves, nothing measured travels on either, and
-its premise points the wrong way in the one provider wording read verbatim. It stays off. Six findings, each enough
+The layer could plausibly apply on two of the eight routes this gateway serves (OpenAI and Mistral) and on Qwen only for
+models whose default is known; nothing measured travels on any of them, and its premise points the wrong way in the one
+provider wording read verbatim. It stays off. Six findings, each enough
 alone to stop a wiring decision:
 
 1. **The field does not exist on the route that carries all measured traffic.** The Anthropic Messages request schema
@@ -19,8 +20,8 @@ alone to stop a wiring decision:
 2. **On the compat routes a write breaks the caller's request or changes it unpredictably** (section 1): xAI Chat
    Completions and Kimi's fixed-at-0 models answer a non-default value with an error; DeepSeek ignores it; Qwen's
    default is 1.5 on many models, so "add 0.15 to the default" would *lower* the penalty there; Gemini is
-   unverified. Only OpenAI and Mistral list it without a stated restriction, and OpenAI's behaviour on its reasoning
-   models is unverified.
+   unverified. OpenAI, Mistral and Qwen list it without a stated restriction (Qwen's default varies by model), and
+   OpenAI's behaviour on its reasoning models is unverified.
 3. **The sign of the lever is not supported.** OpenAI's reference says a positive value raises "the model's likelihood
    to talk about new topics" (section 1). Raising it for classes that drift is, on that wording, the opposite of the
    spec's goal. No page read ties a presence penalty to staying on topic.
@@ -51,7 +52,8 @@ the handler owner (section 8). No `layer_kit.LAYERS` name and no `Feature` row (
 
 Two consequences. **"Absent means the provider default, which is 0" is false for Qwen** and unchecked elsewhere, so the
 planner takes the default from its allow list and never assumes it. And one process serves one compat family
-(`app.py:227`), so only OpenAI and Mistral are plausible, both unprobed per served model.
+(`app.py:227`), so OpenAI and Mistral are the plausible routes, and Qwen only with a known per-model default; all
+are unprobed per served model.
 
 ## 2. Gateway facts (observed at `b180b97`)
 
