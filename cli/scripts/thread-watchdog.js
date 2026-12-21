@@ -23,6 +23,14 @@
  *   - A thread that hit a usage limit is held until the limit resets.
  *   - Resumes are capped per day and spaced apart; a thread whose PR merged gets one a day.
  *   - mode "report" (the default) sends nothing: the script still says what it WOULD resume.
+ *   - A session whose process is gone is NOT skipped. The app restarts a dead session when a message
+ *     arrives ("sendMessage on uninitialized session ... restarting via startSession" in its log, 31 times
+ *     on 2026-12-20), and a failed or evicted thread is exactly the one that needs it. Until 2026-12-21 this
+ *     file skipped every `live: false` session as NOT_LIVE, which left all 101 failed threads unresumed.
+ *   - Resumes are paced, never a herd: at most maxResumesPerRun per run, at most what fits under the memory
+ *     ceiling (`classify --budget` asks .claude/hooks/session_budget.py), failed threads first, then the
+ *     longest idle. The rest become action `defer` and are picked up by a later run. Transcript reads are
+ *     capped the same way (maxInspectPerRun). See docs/session-budget/.
  *
  * Usage: node cli/scripts/thread-watchdog.js <command> [options]
  *   classify --repo <cheaper-app|cheaper-desktop|cheaper-web|all> [--sessions <file>]
@@ -37,8 +45,10 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const REGISTRY_PATH = path.join(__dirname, '..', '..', 'docs', 'alignment', 'watchdog.json');
+const BUDGET_SCRIPT = path.join(__dirname, '..', '..', '.claude', 'hooks', 'session_budget.py');
 const REPOS = ['cheaper-app', 'cheaper-desktop', 'cheaper-web'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
@@ -127,6 +137,40 @@ function parseSessions(raw) {
   });
 }
 
+/** Who goes first when there is not room for everyone: threads that FAILED (they lost work), then the longest idle, then id. */
+function byPriority(a, b) {
+  if (Boolean(a.failed) !== Boolean(b.failed)) return a.failed ? -1 : 1;
+  const ia = Number.isFinite(a.idleMin) ? a.idleMin : 0;
+  const ib = Number.isFinite(b.idleMin) ? b.idleMin : 0;
+  if (ia !== ib) return ib - ia;
+  return a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0;
+}
+
+/**
+ * Turn "everyone who wants a resume" into "everyone who fits". Rows past the limit become action `defer`
+ * (code BUDGET when the memory ceiling is what holds them back, RUN_CAP when the per-run cap is), and a
+ * later run picks them up. With no room at all nothing is even inspected: reading a transcript is wasted
+ * when its thread cannot be restarted. `capacity` is `session_budget.py check --json`; null or ok:false
+ * (unmeasured) leaves only the per-run caps, the same fail-open stance as the start gate.
+ */
+function pace(rows, { capacity = null, maxResumes = 6, maxInspect = 12 } = {}) {
+  const measured = Boolean(capacity) && capacity.ok !== false && Number.isFinite(capacity.slots);
+  const slots = measured ? Math.max(0, capacity.slots) : Infinity;
+  const room = measured
+    ? `the Claude app uses ${capacity.footprint_gb} of ${capacity.ceiling_gb} GB (${capacity.reserved_gb} GB reserved for starts in flight), room for ${capacity.slots} more session(s)`
+    : '';
+  const trim = (action, limit, code, why) => {
+    const picked = rows.map((r, i) => [r, i]).filter(([r]) => r.action === action).sort(([a], [b]) => byPriority(a, b));
+    for (const [r, i] of picked.slice(limit)) rows[i] = { ...r, action: 'defer', code, reason: why };
+  };
+  const byRoom = slots < maxResumes;
+  trim('resume', Math.min(maxResumes, slots), byRoom ? 'BUDGET' : 'RUN_CAP',
+    byRoom ? `memory ceiling: ${room}; a later run picks it up` : `${maxResumes} resumes already this run; a later run picks it up`);
+  trim('inspect', slots === 0 ? 0 : maxInspect, slots === 0 ? 'BUDGET' : 'INSPECT_CAP',
+    slots === 0 ? `memory ceiling: ${room}; not read until there is room to restart it` : `${maxInspect} transcripts already read this run; a later run picks it up`);
+  return rows;
+}
+
 function recentResumes(state, id, nowMs, windowMs) {
   const list = (state && state[id] && state[id].resumes) || [];
   return list.map((t) => Date.parse(t)).filter((t) => Number.isFinite(t) && nowMs - t < windowMs);
@@ -137,13 +181,15 @@ function recentResumes(state, id, nowMs, windowMs) {
 // ----------------------------------------------------------------------------------------
 
 /**
- * @param {object} input { sessions, registry, state, tails: {id: text}, repo, now }
+ * @param {object} input { sessions, registry, state, tails: {id: text}, repo, now, capacity }
  * @returns {Array<{sessionId,title,repo,action,code,reason}>} action is one of
- *   resume | inspect | hold | leave | skip | archive. `inspect` means: fetch this thread's last turn and
- *   run again with its tail.
+ *   resume | inspect | hold | defer | leave | skip | archive. `inspect` means: fetch this thread's last
+ *   turn and run again with its tail. `defer` means: wanted, but the memory ceiling or the per-run cap holds
+ *   it back this run. Resume and inspect rows also carry `failed`, `idleMin` and `restart` (no process).
  */
-function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', now = new Date() }) {
-  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60, archiveWatcherAfterMinutes: 10 },
+function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', now = new Date(), capacity = null }) {
+  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60, archiveWatcherAfterMinutes: 10,
+    maxResumesPerRun: 6, maxInspectPerRun: 12 },
     (registry && registry.defaults) || {});
   const reg = (registry && registry.sessions) || {};
   const nowMs = now.getTime();
@@ -153,7 +199,7 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     if (!sRepo) continue; // not one of the three repos
     if (repo !== 'all' && sRepo !== repo) continue;
     const base = { sessionId: s.sessionId, title: s.title, repo: sRepo };
-    const decide = (action, code, reason) => out.push({ ...base, action, code, reason });
+    const decide = (action, code, reason, extra) => out.push({ ...base, action, code, reason, ...(extra || {}) });
     const entry = reg[s.sessionId] || {};
 
     if (isWatcher(s.title)) {
@@ -174,7 +220,8 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
       continue;
     }
     if (s.isArchived) { decide('skip', 'ARCHIVED', 'archived'); continue; }
-    if (s.live === false) { decide('skip', 'NOT_LIVE', 'no running process; a dead session cannot be messaged (relaunch is manual)'); continue; }
+    // No `live === false` skip: the app restarts a session whose process is gone when a message arrives (see the
+    // header). A thread with no process is the common case after a failure or an eviction, not a reason to leave it.
     if (entry.policy === 'never') { decide('skip', 'POLICY_NEVER', entry.reason || 'registry says never resume'); continue; }
     if (entry.policy === 'done') { decide('skip', 'POLICY_DONE', entry.reason || 'registry says finished'); continue; }
     if (s.isRunning || s.state === 'working') { decide('leave', 'WORKING', 'mid-turn'); continue; }
@@ -183,6 +230,7 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     const last = Date.parse(s.lastActivityAt);
     const idleMin = Number.isFinite(last) ? Math.floor((nowMs - last) / MIN_MS) : null;
     const failed = s.state === 'failed';
+    const extra = { failed, idleMin, restart: s.live === false };
     if (!failed && (idleMin === null || idleMin < d.idleMinutes)) {
       decide('leave', 'RECENT', idleMin === null ? 'no activity time' : `idle ${idleMin} min, under ${d.idleMinutes}`);
       continue;
@@ -190,7 +238,7 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
 
     // Need the last turn to tell "stopped" from "asking the owner" from "limit hit".
     const hasTail = Object.prototype.hasOwnProperty.call(tails, s.sessionId);
-    if (!hasTail) { decide('inspect', 'NEEDS_TAIL', `idle ${idleMin} min; read its last turn before deciding`); continue; }
+    if (!hasTail) { decide('inspect', 'NEEDS_TAIL', `idle ${idleMin} min; read its last turn before deciding`, extra); continue; }
     const sig = signalsFromTail(tails[s.sessionId], now);
     if (sig.limit) {
       const until = sig.resetsAt ? sig.resetsAt.getTime() : (Number.isFinite(last) ? last + LIMIT_WINDOW_MS : null);
@@ -214,9 +262,10 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     if (gap.length) { decide('leave', 'GAP', `resumed ${Math.floor((nowMs - Math.max(...gap)) / MIN_MS)} min ago, spacing ${d.minGapMinutes}`); continue; }
 
     decide('resume', failed ? 'FAILED' : sig.limit ? 'LIMIT_RESET' : 'IDLE',
-      failed ? 'last turn failed' : sig.limit ? 'usage limit has reset' : `idle ${idleMin} min with its last turn not asking the owner`);
+      (failed ? 'last turn failed' : sig.limit ? 'usage limit has reset' : `idle ${idleMin} min with its last turn not asking the owner`)
+        + (extra.restart ? '; its process is gone, the message restarts it' : ''), extra);
   }
-  return out;
+  return pace(out, { capacity, maxResumes: d.maxResumesPerRun, maxInspect: d.maxInspectPerRun });
 }
 
 // ----------------------------------------------------------------------------------------
@@ -240,9 +289,9 @@ function ptStamp(now) {
 function formatLogLines(rows, mode, now = new Date()) {
   const stamp = ptStamp(now);
   return rows
-    .filter((r) => r.action === 'resume' || r.action === 'hold')
+    .filter((r) => r.action === 'resume' || r.action === 'hold' || r.action === 'defer')
     .map((r) => {
-      const verb = r.action === 'resume' ? (mode === 'resume' ? 'resume' : 'would-resume') : 'hold';
+      const verb = r.action === 'resume' ? (mode === 'resume' ? 'resume' : 'would-resume') : r.action;
       return `${stamp} | ${r.repo} | ${r.sessionId} | ${String(r.title).replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()} | ${verb} | ${r.code} | ${r.reason}`;
     });
 }
@@ -290,20 +339,22 @@ function buildPrompt(cfg, repo) {
     '',
     'Steps:',
     `1. Run with Bash: mkdir -p ${dir}/tails && rm -f ${dir}/tails/*.txt (stale tails from an earlier run must never be read).`,
-    '2. Call list_sessions with limit 100. Write one tab-separated line per session to',
+    '2. Call list_sessions with limit 200 (a limit of 100 hid the older sessions). Write one tab-separated line per session to',
     `   ${dir}/sessions.tsv with these 9 columns: sessionId, state, isRunning, live, isArchived, lastActivityAt,`,
     '   prNumber state or "-", cwd, title. (A heredoc is fine. Do not retype the JSON; project it.)',
-    `3. Run: node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv`,
-    '   It prints one JSON line per session: action is resume, inspect, hold, leave or skip. This first run only',
-    '   finds the sessions to inspect.',
+    `3. Run: node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv --budget`,
+    '   It prints one JSON line per session: action is resume, inspect, hold, defer, leave or skip. This first run only',
+    '   finds the sessions to inspect. "defer" means the memory ceiling or the per-run cap holds it back this run.',
     '4. For every session whose action is "inspect": call list_events with limit 8, and write the text of its last',
     `   assistant message (skip "[result]" lines; at most 800 characters; empty if none) to ${dir}/tails/<sessionId>.txt.`,
     `   (If none is "inspect", write nothing.) Then run the FINAL classify, which also writes the log:`,
-    `   node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv --tails ${dir}/tails --log`,
+    `   node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv --tails ${dir}/tails --log --budget`,
     '   Use only that final output for every decision below.',
     ...(mode === 'resume' ? [
       '5. For each session whose action is "resume": send it the message below with send_message (at most one message',
       `   per session per run), then run: node ${script} record --session <sessionId>`,
+      '   A row with "restart": true has no running process: the message makes the app start it again. The script has',
+      '   already limited the resumes to what fits under the memory ceiling and the per-run cap; do not add any.',
       `   Message: "${RESUME_MESSAGE}"`,
     ] : [
       '5. Do not send anything. List the sessions whose action is "resume" as "would resume".',
@@ -315,11 +366,12 @@ function buildPrompt(cfg, repo) {
     '',
     'Rules:',
     '- Never message a session mid-turn, and never a session whose action is not "resume".',
+    '- A session whose action is "defer" is neither messaged nor read: a later run picks it up. Count the deferred in the summary.',
     '- Archive only a session whose action is "archive". Never archive a thread, a held session or your own run.',
     '- Never answer for the owner: hold and surface AWAITING_OWNER and NEEDS_INPUT sessions, do not resume them.',
     '- Never edit repository files, merge or push. Never create or relaunch sessions: a dead session is reported.',
     '- Never print credentials or environment variables.',
-    '- End with a short summary: counts of resumed (or would-resume), held, left, skipped, and for every held',
+    '- End with a short summary: counts of resumed (or would-resume), held, deferred, left, skipped, and for every held',
     '  session its title and code, so the owner can see what is waiting on them.',
     '',
   ].join('\n');
@@ -367,6 +419,8 @@ function parseArgs(argv) {
     else if (k === '--session') o.session = argv[++i];
     else if (k === '--home') o.home = argv[++i];
     else if (k === '--registry') o.registry = argv[++i];
+    else if (k === '--budget') o.budget = true;
+    else if (k === '--capacity') o.capacity = argv[++i];
   }
   if (o.repo !== 'all' && !REPOS.includes(o.repo)) throw new Error(`--repo must be one of ${REPOS.join(', ')}, all`);
   return o;
@@ -381,6 +435,25 @@ function readTails(dir) {
   return out;
 }
 
+/** Room under the memory ceiling: `--capacity <file>` (a saved `session_budget.py check --json`) or `--budget` (ask it now). */
+function readCapacity(a) {
+  if (a.capacity) return JSON.parse(fs.readFileSync(a.capacity, 'utf8'));
+  if (!a.budget) return null;
+  const r = spawnSync('python3', [BUDGET_SCRIPT, 'check', '--json'], { encoding: 'utf8', timeout: 30000 });
+  try { return JSON.parse(r.stdout); } catch { return { ok: false, error: String(r.stderr || r.error || 'no output').slice(0, 200), slots: null }; }
+}
+
+/** After deciding to resume N, take N reservations so the next run and any session start see them. All or nothing. */
+function reserveResumes(rows) {
+  const n = rows.filter((r) => r.action === 'resume').length;
+  if (!n) return rows;
+  const r = spawnSync('python3', [BUDGET_SCRIPT, 'reserve', '--count', String(n), '--who', 'watchdog'], { encoding: 'utf8', timeout: 30000 });
+  if (r.status === 0) return rows;
+  return rows.map((x) => (x.action === 'resume'
+    ? { ...x, action: 'defer', code: 'BUDGET', reason: 'the room was taken by other starts before the watchdog could reserve it; a later run picks it up' }
+    : x));
+}
+
 function main(argv, io = { log: console.log, err: console.error, stdin: () => fs.readFileSync(0, 'utf8') }) {
   const a = parseArgs(argv);
   const cfg = loadRegistry(a.registry);
@@ -389,7 +462,9 @@ function main(argv, io = { log: console.log, err: console.error, stdin: () => fs
     case 'classify': {
       const raw = a.sessions ? fs.readFileSync(a.sessions, 'utf8') : io.stdin();
       const now = a.now ? new Date(a.now) : new Date();
-      const rows = classify({ sessions: parseSessions(raw), registry: cfg, state: readState(cfg.statePath), tails: readTails(a.tails), repo: a.repo, now });
+      const capacity = readCapacity(a);
+      let rows = classify({ sessions: parseSessions(raw), registry: cfg, state: readState(cfg.statePath), tails: readTails(a.tails), repo: a.repo, now, capacity });
+      if (a.budget && a.log && cfg.mode === 'resume' && capacity && capacity.ok !== false) rows = reserveResumes(rows);
       for (const r of rows) io.log(JSON.stringify({ ...r, mode: cfg.mode }));
       if (a.log) appendLog(cfg.logPath, formatLogLines(rows, cfg.mode, now));
       return 0;
@@ -443,4 +518,4 @@ if (require.main === module) {
   try { process.exit(main(process.argv.slice(2))); } catch (e) { console.error(e.message); process.exit(2); }
 }
 
-module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };
+module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, pace, byPriority, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };
