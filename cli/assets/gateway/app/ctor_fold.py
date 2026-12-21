@@ -6,8 +6,9 @@ each candidate before it is kept:
     once at module level (`from fractions import Fraction`, `import pathlib`); anything else is left alone;
   * the edit is an exact-span text edit on the original text (never `ast.unparse`); the edited text is re-parsed and its
     `ast.dump` must equal the original tree with the target replaced (by the finder's own `expect` node when it gives one);
-  * when the whole expression is closed over literals and proven names, ORACLE: the old and the new text are both EVALUATED
-    (empty builtins, only the proven names) and must agree in type, value and repr; an expression that raises stays as is;
+  * when the target is a pure literal shape (the proven constructor itself over literals, no nested call and no attribute but its
+    own `module.Class`), ORACLE: the old and the new text are both EVALUATED (empty builtins, only the proven names) and must
+    agree in type, value and repr; an expression that raises stays as is; any other target is never evaluated;
   * the new text must be shorter; a `# keep` comment on any line of the target, or any `#` inside its span, skips it.
 Pure: the output depends on the text only. Each rule's soundness note is in its finder's docstring and in the layer's doc.
 """
@@ -78,10 +79,28 @@ class Ctx:
                 and f.value.id == module and self.mod_import(module))
 
     def ns(self, node):
-        """The names `node` uses, resolved to real objects, or None when any is not a proven builtin or stdlib name."""
+        """The names `node` uses, resolved to real objects, or None when the expression is not a PURE LITERAL SHAPE: the only
+        calls allowed are the proven constructor that is the target itself (or the base of a `/` chain), its only attribute is
+        the `module.Class` callee, and everything else is a literal. Anything else is never evaluated (a nested call could run
+        request text, so the oracle refuses it)."""
+        calls = {id(node)} if isinstance(node, ast.Call) else set()
+        base = node
+        while isinstance(base, ast.BinOp) and isinstance(base.op, ast.Div):
+            base = base.left
+        if isinstance(base, ast.Call):
+            calls.add(id(base))
+        callee_attrs = set()
+        for c in ast.walk(node):
+            if isinstance(c, ast.Call) and id(c) in calls and isinstance(c.func, ast.Attribute):
+                f = c.func
+                if not (isinstance(f.value, ast.Name) and (f.value.id, f.attr) in STD.values()):
+                    return None
+                callee_attrs.add(id(f))
         out: dict = {}
         for x in ast.walk(node):
             if not isinstance(x, _TAME) or (isinstance(x, ast.BinOp) and not isinstance(x.op, (ast.Add, ast.Div))):
+                return None
+            if (isinstance(x, ast.Call) and id(x) not in calls) or (isinstance(x, ast.Attribute) and id(x) not in callee_attrs):
                 return None
             if isinstance(x, ast.Name) and x.id not in out:
                 i = x.id
@@ -94,7 +113,6 @@ class Ctx:
                 else:
                     return None
         return out
-
 
 def _expected(tree, parent, name, i, target, repl) -> str:
     """ast.dump of the whole tree with `target` swapped for `repl`; the tree is restored."""
@@ -441,6 +459,9 @@ def f_decimal(ctx: Ctx):
                     yield n, new, {}
 
 
+_DT_PARAMS = ("hour", "minute", "second", "microsecond", "tzinfo", "fold")
+
+
 def _dt_default(a, idx: int) -> bool:
     return is_none(a) if idx == 7 else intval(a) == 0
 
@@ -450,6 +471,8 @@ def f_datetime(ctx: Ctx):
     Year, month and day are required and stay."""
     for n in ast.walk(ctx.tree):
         if ctx.is_call(n, "datetime", "datetime") and 4 <= len(n.args) <= 8:
+            if any(k.arg is None or k.arg in _DT_PARAMS for k in n.keywords):
+                continue                            # a keyword for a parameter we would drop is a TypeError we must keep
             k = len(n.args)
             while k > 3 and _dt_default(n.args[k - 1], k - 1):
                 k -= 1

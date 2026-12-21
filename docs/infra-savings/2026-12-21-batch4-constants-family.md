@@ -13,7 +13,8 @@ the owner ordered every layer implemented first). Every layer is a thin module o
 - `ctor_fold.py` (constant constructors): a finder per layer yields `(node, new text, options)`; `edit` proves it. Proofs: the called name is
   a builtin not rebound anywhere in the block, or a stdlib class imported once at module level; the edit is an exact-span text edit whose
   re-parse equals the tree with the node swapped for the finder's `expect` node; an ORACLE evaluates old and new (empty builtins, proven names
-  only, tame node types only, at most 400 chars) and they must agree in type, value and repr; the new text must be shorter; `# keep` or any `#`
+  only) but ONLY when the target is a pure literal shape: the proven constructor itself over literals, no nested call, no attribute but its own
+  `module.Class` callee, at most 400 chars; any other target (for example `[a.b()] + [1]`) is never evaluated, so request text cannot run and they must agree in type, value and repr; the new text must be shorter; `# keep` or any `#`
   inside the span skips it.
 
 ## The 26 ids
