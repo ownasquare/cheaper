@@ -12,7 +12,7 @@ run. **unmeasured** = the data cannot answer it. A grep that matched nothing is 
 
 | Question | Answer |
 |---|---|
-| How many annotations can the strict rule remove? | **0 of 40,946 lines** in this repo's own 102 Python files; **16 sites (0.001% of characters)** in 709 vendored pip and setuptools files; **22 sites (0.0003%)** in the 2,439-file standard library (section 3, observed). |
+| How many annotations can the strict rule remove? | **0 of 40,946 lines** in this repo's own 102 Python files; **16 sites (0.001% of characters)** in 709 vendored pip and setuptools files; **19 sites (0.0003%)** in the 2,439-file standard library (section 3, observed, counted by `scripts/type_strip_ceiling.py`). |
 | What if every arguable annotation went (class fields, literal-default parameters, `-> None`, module constants)? | **0.06%, 0.13% and 0.03% of characters** on the same three corpora (section 3, observed). Even the loosest reading is a rounding error, so the result does not hinge on my scope rule. |
 | What does a site cost when it is quoted back? | A failed exact-match `Edit` plus a re-read. Break-even is one quote-back per roughly 1,500 to 3,000 sites seen (section 2, arithmetic on an **assumed** cost). |
 | Quote-back rate on real traffic? | **Unmeasured, not zero.** The gateway ledger holds 94 rows with no provider-reported usage (`2026-12-21-step-one-traffic-measurement.md` section 2), so shadow mode has no traffic to count yet. |
@@ -60,9 +60,9 @@ NamedTuple fields are not strippable at all), parameters whose default is a lite
 |---|---|---|---|---|---|---|---|
 | this repo (`git ls-files '*.py'`) | 102 | 40,946 | 1,965,548 | **0** | 0 | 1,194 | 0.061% |
 | `site-packages` (pip, setuptools, vendored) | 709 | 264,258 | 8,911,653 | 16 | 91 | 11,619 | 0.130% |
-| CPython 3.11 standard library | 2,439 | 1,101,581 | 39,578,763 | 22 (3 plain, 19 `self.x`) | 121 | 13,398 | 0.034% |
+| CPython 3.11 standard library (11 more files did not parse) | 2,439 | 1,101,581 | 39,578,763 | 19 | 106 | 13,383 | 0.034% |
 
-Positive control: the detector finds 16 and 22 sites in the second and third corpora, so the zero on this repo is a
+Positive control: the detector finds 16 and 19 sites in the second and third corpora, so the zero on this repo is a
 property of this repo's style, not of a broken query. This repo annotates parameters (865) and returns (554) and writes
 local variables unannotated or with non-literal values (170 of its 418 `AnnAssign` nodes; 195 are bare declarations that
 are never strippable; 53 are class fields).
@@ -108,7 +108,16 @@ layout. **Fail-closed check:** the output is re-parsed and its tree must equal t
 deliberate under-estimate: `layer_kit.est_tokens` over-counts on purpose (3.5 characters per token), and over-counting
 is the unsafe direction for a minimum-size gate. A block carrying the comment `# cheaper: keep-types` is skipped. A block
 over 400,000 characters is skipped by size, never by a time abort (a time abort is not a pure function and would move the
-cached prefix). Anything that does not parse is skipped.
+cached prefix). Anything that does not parse is skipped. A block with no line that could be a site (a regex for
+`target : T =` at a line start, which every accepted site matches) is never parsed, and a block with more than 500
+such lines is skipped, so the work per block is bounded by a pure function of its text.
+
+**Latency (measured on this Mac, 150 `Read` listings of about 4 KB each, 300 messages, `on` mode).** Cold memo, no
+site anywhere: **19.5 ms**. Cold memo, 15 of 150 files carrying 25 sites each: **77 ms**. Cold memo, every file carrying
+25 sites: **596 ms**, over the 200 ms budget; this is the first request after a gateway restart in a very long session
+with dense annotations, and each later request is warm. Warm memo, any of the three: **11 to 13 ms**, which is hashing
+the history. The budget test asserts the second case (77 ms against 200 ms) and the warm case; the third is reported, not
+asserted, and it is the reason a layer that is ever turned `on` should be warmed or limited. Shadow mode has the same cost.
 
 **Prefix stability.** The output is a pure function of the block text and the rule set, memoized by SHA-256, so a client
 that re-sends the same history gets the same bytes every turn. In `on` mode every eligible block in the history is
