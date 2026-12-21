@@ -6,6 +6,58 @@ corrections that make Cheaper's reported savings **smaller**: the old numbers we
 and we would rather say so plainly than quietly ship different figures. The current release
 is `cheaper@0.4.2`.
 
+
+## Unreleased
+
+### Added
+- **Gemini 4 models priced; Gemini routing layer added but not wired.** Carbon, Neon, Helium
+  and Hydrogen are now in the price catalog, so `peek` and the reports price usage of them
+  (they used to be unpriceable) and the savings estimator now counts them. A separate decision
+  layer picks a Gemini model and thinking level per task, prices Carbon inside Antigravity at
+  its 3x quota weight and carries the Gemini 3.8 Flash price doubling on 2027-01-01, but the
+  gateway has no Google-facing route, so no request reaches that layer today. The model
+  figures are the owner's and were not checked against Google's docs. Details, and one open
+  spend question, in `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
+- **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
+  and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
+  It never overwrites an effort you set, never touches a passthrough, and never raises effort
+  above what you asked for. Details, and what is not verified, in
+  `docs/model-catalog/2026-12-20-grok-effort-routing.md`.
+- **Composer 2.5 is priced** (`$0.50 / $2.50`; Fast `$3 / $15`) and recognised as an xAI model, so
+  a request naming it is vendor-guarded and tier-capped. It is not a routing target: the vendor
+  documents it only inside Grok Build, with no HTTP API.
+- **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
+  (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
+  avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.
+  - Included in `--all` deliberately, unlike `autostart`: it starts no process and opens no port.
+    It writes a managed, sentinel-delimited block that a re-run replaces and `--remove` deletes,
+    leaving surrounding user text intact. And it pays for itself in the thing this CLI exists for —
+    an agent that assumes instead of checking does the work twice, and the second pass is billed.
+  - `cheaper stop-trippin scan` mines this machine's own agent history for new patterns.
+    **Never part of `--all`**: reading local history is a far larger blast radius than writing a
+    rule file, and that has to be an explicit decision. The scan drops tool-call inputs and
+    tool-result bodies wholesale by shape, so no credential printed by a past command can reach the
+    output; credential-shaped strings in surviving narrative are redacted as a second net.
+  - Rule content derived from mining real agent transcripts: the dominant signals were
+    "pre-existing" (35.3% of all self-corrections) and "silently" (23.5%).
+  - Managed blocks now fail closed when their start/end markers are missing, reversed, or
+    duplicated. Reinstall and uninstall leave the whole file byte-for-byte unchanged instead of
+    guessing a range that could consume intervening user text.
+  - The scanner now reads current Codex `response_item` message envelopes while continuing to
+    reject tool-call arguments and tool-result payloads by shape.
+  - `--harness` now requires exactly one known value and exits non-zero for missing, flag-shaped,
+    conflicting, or unknown selectors; invalid targeting can no longer widen into every detected
+    harness.
+  - The install/status/uninstall lifecycle is complete: status verifies the exact installed rule,
+    default uninstall removes it, and scoped uninstall reports malformed state without mutation.
+  - The documented aliases now all dispatch, including the literal `stop-strippin` spelling, and
+    CLI help plus README agree that the default set is exactly
+    skill+agents+hook+gateway+cli+stop-trippin (never autostart).
+
+### Fixed
+- A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
+  request on that route (the id had no vendor family).
+
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its
 output telling you to run.

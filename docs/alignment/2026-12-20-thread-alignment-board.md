@@ -1,0 +1,158 @@
+# Cheaper thread alignment board
+
+Created 2026-12-20 on `dev`. One board for every live Cheaper thread across
+`cheaper-app`, `cheaper-desktop` and `cheaper-web`. Each thread updates its own row when it
+starts a step, finishes a step, opens or merges a PR, or stops. A row that has not changed in
+a day is stale and must be re-read before anyone relies on it.
+
+Evidence in this file comes from the session list, `git status`, `git worktree list` and
+`git log` on 2026-12-20. Transcripts were not read, so every "last doing" entry is marked
+`unverified` until its owning thread confirms it.
+
+## Hard rules
+
+1. **Router `decide` path has one owner.** The thread named in the Router row owns every edit
+   to the decide function and its callers. Every other thread submits a proposed patch as a
+   review comment on that thread's PR. No other thread merges a change to the decide path.
+2. **Tagline edits on `dev` land or revert before anything else merges.** `cli/src/peek/tagline.js`
+   and `cli/test/tagline.test.js` are shared across every harness Stop hook. Until the Tagline
+   row is `landed` or `reverted`, no other PR that touches `cli/src/peek/` merges.
+   **Enforced:** `.githooks/pre-commit` blocks any commit that stages `cli/src/peek/tagline.js` or
+   `cli/test/tagline.test.js` unless the tagline test passes (run through heavy-run). It is a
+   pass/fail check, not a judgment about the diff. Each clone must run
+   `git config core.hooksPath .githooks` once; it is not automatic.
+3. **Paid tier billing contract source of truth is `cheaper-web`.** `cheaper-desktop` is the
+   consumer. Desktop must not define or change billing API fields. Pricing changes start in
+   the web repo.
+4. **A half-finished spec is never silent.** A thread that stops mid-spec writes its row to
+   `stalled`, with the last step it finished, the next step, and a resume or kill decision
+   requested from the user.
+5. **Commit each finished file immediately** on `dev`, with explicit paths, then push to
+   `origin/dev` and read it back.
+
+## Thread rows
+
+Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
+
+| Thread (session) | Repo | Scope | Branch / PR | Status | Last doing (source) | Next / decision |
+|---|---|---|---|---|---|---|
+| Codex capability-matched router spec (`local_10d3b300`) | cheaper-app | capability-matched routing spec | PR #3, `wt/router-v2-codex` | pr-open, idle | last activity 2026-12-20 23:52 UTC (session list) | Owner of router decide path unless the Router row below names another. Review on PR #3. |
+| Cheaper Router v2 capability-matched routing spec (`local_13460011`) | cheaper-app | capability-matched routing | PR #5 | active | last activity 23:55 UTC (session list) | Candidate decide-path owner. **Decision needed:** confirm which of the two capability-matched sessions owns `decide`. |
+| Gemini Antigravity capability-matched routing spec (`local_54ffc0a2`) | cheaper-app | duplicate of the capability-matched spec | `wt/` not verified | **stalled** (not running, state unread) | last activity 23:55 UTC (session list) | **Duplicate of the row above.** Decision needed: resume as a patch-only reviewer, or kill. |
+| Model router rubric parity fixes (`local_f47271a6`) | cheaper-app | rubric parity | PR #1 | pr-open, idle | last activity 23:24 UTC (session list) | Review and merge decision by owner. Does not touch decide path unless verified. |
+| Cheaper router v2 DeepSeek routing spec (`local_696a7a89`) | cheaper-app | DeepSeek provider routing | PR #4, `wt/deepseek-routing` | pr-open, active | last activity 23:55 UTC | Patch-only on decide path. |
+| Cheaper Router v2 Kimi routing (`local_b9d9dd75`) | cheaper-app | Kimi provider routing | `wt/kimi-routing` | active | last activity 23:55 UTC | Patch-only on decide path. |
+| Cheaper Router v2 Grok routing spec (`local_296e32f7`) | cheaper-app | Grok provider routing | `wt/grok-wire-verified` (unverified mapping) | active | last activity 23:55 UTC | Patch-only on decide path. |
+| Qwen routing spec for Cheaper Router v2 (`local_ff5ce366`) | cheaper-app | Qwen provider routing | `wt/qwen-routing` (worktree sits under `cheaper/`, not `cheaper-app/`) | active | last activity 23:55 UTC | Patch-only on decide path. Fix worktree location. |
+| Cheaper Router v2 Meta Muse spec (`local_e3bd273c`) | cheaper-app | Meta routing | `wt/meta-router` | active | last activity 23:55 UTC | Patch-only on decide path. Meta routing merged into dev per recent commits. |
+| Cheaper Router v2 Mistral Vibe routing (`local_8d773dab`) | cheaper-app | Mistral routing | `wt/mistral-targets`: **local branch only, not pushed**, tip `7c48be0`, stacked on the unmerged `wt/catalog-refresh` (`e6b485a`); worktree removed | **stalled**, waiting on `wt/catalog-refresh` to land | On `origin/dev`: `fingerprints_mistral.py`, its tests and doc (`3d103ae`, `3266b60`, `06e1343`). Owner-approved Mistral route-target re-point (Nano / Flash / Large 4) committed as `6241671` and `7c48be0`: policy parity agrees on 189,540 decisions, JS 404 of 405 and Python 380 of 380 pass, 7 of 7 mutants caught. The 1 failing JS test, `store.test.js:1092`, also fails before the change (cause unverified). Touches no `decide` code. Source: `docs/model-catalog/2026-12-20-mistral-route-targets.md`. | **Decision needed (owner, or the `wt/catalog-refresh` thread):** land `wt/catalog-refresh` on `origin/dev`. Then: merge `origin/dev` into `wt/mistral-targets`, re-run the gates, push. Not pushed now because the branch contains that thread's 7 commits, which are on no remote. |
+| Cheaper tagline lifetime branding and referral (`local_24d0980b`) | cheaper-app | tagline lifetime line, referral | `wt/tagline-referral` | landed | `fe72712` on `origin/dev`: lifetime-only line names the brand. `cli/test/tagline.test.js` 30/30 pass via heavy-run (run `20261220T160320-74019`). Committed from another session's uncommitted diff at the owner's instruction. | Hard rule 2 is satisfied. The tagline-referral thread should confirm the commit is complete. |
+| Model savings waterfall visualization (`local_4855546d`) | cheaper-desktop | savings waterfall UI | none verified | active | last activity 23:55 UTC | Consumer of router output only. No billing contract changes. |
+| Cheaper desktop paid tier spec (`local_0d587ff2`) | cheaper-desktop | paid tier spec | none verified | active | last activity 23:55 UTC | **Consumer of billing contract.** Must follow `cheaper-web` as source of truth. |
+| Cheaper paid tier pricing spec (`local_0510c30f`) | cheaper-web | pricing spec | none verified | active | last activity 23:55 UTC | **Source of truth for billing API contract.** Its decisions go in the decision log below. |
+| Cheaper web repo upgrade spec (`local_5cd7366e`) | cheaper-web | web repo upgrade | none verified | active | last activity 23:55 UTC | Coordinate with the pricing spec above on any shared billing fields. |
+| Disk space exhaustion from stale worktrees (`local_9964fb05`) | scratch workspace | worktree cleanup | n/a | idle | last activity 2026-12-15 (session list) | Idle since 12-15. Its findings belong to the worktree sprawl item below. Close if nothing is pending. |
+
+## Known issues to resolve
+
+- **Worktree sprawl.** 27 linked worktrees under `/Volumes/General-Cache/worktrees/ownasquare/`
+  (checked 2026-12-20). Several names duplicate: `router-v2-codex`, `deepseek-routing`,
+  `kimi-routing`, `meta-router`, `mistral-targets`, `qwen-routing`. Owners must remove their
+  own worktrees after merge. No thread removes another thread's worktree.
+- **Qwen worktree path.** `qwen-routing` lives under `.../ownasquare/cheaper/` while every
+  other cheaper-app worktree lives under `.../ownasquare/cheaper-app/`.
+- **Uncommitted main checkout.** `cli/src/peek/tagline.js` and `cli/test/tagline.test.js` are
+  modified on `dev` in the main checkout, with no owner recorded in git.
+
+## Decision log
+
+Record every decision that another thread depends on, with date, owner and evidence.
+Nothing here is decided yet except the hard rules above.
+
+| Date | Decision | Owner | Evidence |
+|---|---|---|---|
+| 2026-12-20 | Hard rules 1 to 5 adopted on the owner's instruction. | owner (user) | this file |
+| 2026-12-20 | **Router `decide` owner: Codex session `local_10d3b300`, PR #3, branch `wt/router-v2-codex`.** Evidence at PR #3 head `9fe29d8f3a86dab034368333ec5ee582e3764f87` (`cli/assets/gateway/app/router.py`): `def decide` at line 713 takes the new `vendor` parameter; line 733 `fp = _fingerprint_for(vendor)`; line 734 `req_effort = requested_effort(body)`; line 796 `_content_tier(text, cfg, fp)`; line 799 `effort = choose_effort(tier, req_effort)`; lines 878 and 881 return `Decision(... vendor=vendor, rung=..., effort=effort)`. PR #5 head `6b5d0374fd98d5989fd43b78a3d303a8255339da` changes three files (`fingerprints_codex.py`, `test_fingerprints_codex.py`, one doc) and not `router.py`, so it has no decide edit to submit. PR #3 CI is red on Linux (Playwright a11y, perf and timezone-promo specs) and on Windows (launcher). Router unit tests are not verified. Merged as `e5fb021` on 2026-12-21 under the K1–K4 waiver (see Known debt). CI was red on K1–K4, which also fail on `dev`. | owner (user), by voice instruction | `gh pr diff 3`, `gh pr diff 5`, `gh pr checks 3` and `5` |
+
+## Process deviations
+
+Record every skipped task-support phase here with its reason. A reader applies the skip only if
+their change matches the stated scope.
+
+| Date | Work | Skipped | Reason (scope) | Applies to other work? |
+|---|---|---|---|---|
+| 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
+
+## Known debt on dev (pre-existing, not PR #3)
+
+Four separate failure groups. Each has its own cause. Each reproduces on `dev`, so none is a
+PR #3 blocker. Each needs its own fix, owned by the thread that changed its code. No single bisect
+covers all four.
+
+| # | Failure | Where | Reproduces on dev? | Evidence |
+|---|---|---|---|---|
+| K1 | JS vs Python routing-policy parity gate disagrees on decisions (Windows only) | `scripts/check-policy-parity.js --check`, job `Python launcher + portable parity gates (windows-latest)` | Yes. `CI (Windows)` failed on every `dev` run sampled (60 runs back to 2026-08-10), no pass. Top shapes `js=opus:target vs haiku:target` (246x) and `js=sonnet:target vs haiku:target` (64x) match PR #3's shape names. Counts differ (PR #3 410 of 163,584; dev 418 of 162,000). | `gh run view 50698827842 --log-failed` (dev, `318a5fe`) |
+| K2 | axe-core color-contrast violations on `#dashboard`, `#reports`, `#logs`, `#monitor` | `tests/e2e/a11y.spec.js:26` (desktop-light, a11y projects) | Yes. Same four specs fail on dev's recent Linux runs. | `gh run view 50698092623 --log-failed` (dev) |
+| K3 | Promo-window timezone: a local 2025-12-31 23:30 -07:00 call priced at 12, expected 18.00 | `tests/e2e/regression.spec.js:18` (4 projects) | Yes. Same spec fails on dev. | same dev run, assertion `priced at 12, expected the standard 18.00` |
+| K4 | Layout shift after first paint (`perf.spec.js:49`) | desktop-dark, desktop-light, tablet, mobile | Yes. Fails on dev's Linux run `50698092623`. | same dev run |
+
+**Owners, one per item.** Assigned by the owner on 2026-12-21 to the lightest-loaded idle sessions.
+Each K has exactly one owner. Status for all: assigned, unfixed.
+
+| Item | Owner | Why this session |
+|---|---|---|
+| K1 routing parity (Windows) | `local_10d3b300` (Codex router spec) | Idle, PR #3 merged, has the router parity context. |
+| K2 axe color-contrast | `local_f47271a6` (model router rubric parity) | Idle, the lightest remaining session. Its PR #1 is still open, so check for a conflict first. |
+| K3 promo-window timezone | `local_f47271a6` | Same session as K2, by the same lightest-load rule. |
+| K4 layout shift (perf) | `local_f47271a6` | Same session as K2, by the same lightest-load rule. |
+
+K2–K4 share one session because only two sessions are idle. If that session is busy when a fix
+starts, the owner reassigns that item on this board and nowhere else.
+
+Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
+`CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
+if the owner wants the origin, and it has to run per group, since the groups are independent.
+
+PR #3 (`9fe29d8f`, `wt/router-v2-codex`) adds no failure identity the Linux and Windows runs above lack.
+Its failing Playwright specs match dev's list, and its Windows shapes match dev's. Count differences
+are unverified as a cause. Merge of PR #3 is therefore blocked only by the same known debt that blocks
+`dev` itself, and the owner decides whether to waive it. The waiver needs a rationale on this board,
+like the lock-step skip.
+
+### Waiver: merge PR #3 with K1–K4 failing
+
+- **Decision:** owner (user), by voice instruction, 2026-12-21: merge PR #3 with the waiver. K1–K4 are
+  dev's debt, and blocking the decide-path owner on unrelated debt inverts the priority.
+- **Scope:** PR #3 (`9fe29d8f`, `wt/router-v2-codex`) merges into `dev`. The waiver covers K1–K4 only.
+  It does not cover any new failure. A failure outside K1–K4 still blocks.
+- **Confidence, read this before relying on it:**
+  - K1 match is by **shape name**, not test by test. The top two shapes and their counts (246x and
+    64x) match, but the third shape differs (55x on PR #3, 63x on dev), and the totals differ
+    (410 of 163,584 vs 418 of 162,000). A test-by-test identity check was not done.
+  - Sample windows are unequal: Linux, the last 25 `CI` runs on dev; Windows, the last 60
+    `CI (Windows)` runs on dev. Neither establishes the first failing commit.
+  - K2–K4 match by spec name and project on the sampled dev run.
+- **Not verified:** whether PR #3's own unit tests pass. The failing set is E2E and parity only.
+- **Gap, tracked:** PR #3 gateway unit tests on the merged SHA (`test_app.py`, `test_codex_routing.py`,
+  `test_router_meta_parity.py`, `test_rubric_corpus_parity.py`): **PASSED, 180 passed, exit 0**,
+  run locally via heavy-run (`--local`) on the merged code at `f511ada`. Commits after `f511ada`
+  changed docs only (`990cdf1`, `82a6d02`), so the tested code is the merged code. Scope: these four
+  files only, not the whole gateway suite. The waiver's scope is confirmed for these files.
+- **Reopen if:** a failure outside K1–K4 appears on PR #3, or K1 is shown to differ test by test.
+
+## Open questions for the owner
+
+1. Resolved: PR #3 owns the router decide path (see the decision log). Its CI must go green first.
+2. Resume or kill the stalled sessions: Gemini Antigravity (duplicate spec) and Mistral Vibe?
+3. Who owns the uncommitted tagline edits on `dev`: the Tagline row's session, or someone else?
+
+## How to update this board
+
+1. Read this file on `origin/dev` before changing a router, billing or tagline file. A PreToolUse
+   gate blocks tool calls until the session has Read this file at the commit currently on
+   `origin/dev`. It runs in cheaper-app (`.claude/`), cheaper-desktop (`5b9787b`, `b94bf65`)
+   and cheaper-web (`b755b53`, `0e13ef9`). Desktop and web read this board from the cheaper-app
+   checkout on this Mac. Sessions already running in those repos may need a restart to load the
+   new settings; that is not verified.
+2. Change only your own row. Commit this file alone with an explicit path.
+3. Push to `origin/dev` and read back `git log origin/dev -1 -- docs/alignment/`.

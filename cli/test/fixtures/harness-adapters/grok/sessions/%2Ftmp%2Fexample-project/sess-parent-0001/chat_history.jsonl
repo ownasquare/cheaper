@@ -1,0 +1,8 @@
+{"type":"system","content":"SYSTEM-PROMPT-SENTINEL"}
+{"type":"user","content":"rename this variable"}
+{"type":"reasoning","id":"r1","model_id":"grok-4.7-build","summary":[{"type":"summary_text","text":"REASONING-SENTINEL"}]}
+{"type":"assistant","id":"a1","model_id":"grok-4.7-build","status":"completed","content":"done","tool_calls":[{"id":"t1","name":"bash","arguments":"{}"}]}
+{"type":"tool_result","tool_call_id":"t1","content":"TOOL-OUTPUT-SENTINEL secret-looking dump"}
+{"type":"user","synthetic_reason":"continuation","content":"SYNTHETIC-PROMPT-SENTINEL"}
+{"type":"user","content":[{"type":"text","text":"audit this code for a security vulnerability"}]}
+{"type":"assistant","id":"a2","model_id":"grok-4.7-build","status":"completed","content":"ok"}

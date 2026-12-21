@@ -85,17 +85,58 @@ function rank(tier) { return TIERS.indexOf(tier); }
 // source in a reason string would read like a different pattern set.
 const UNICODE_WORD = '[\\p{L}\\p{N}_]';
 
+// True when `|` appears outside every group and character class. Such a pattern cannot
+// take the cheap leading/trailing-lookaround rewrite below: `(?<!W)A|B` binds the
+// lookbehind to the FIRST alternative only, which silently un-guards every other branch.
+function hasTopLevelAlternation(src) {
+  let depth = 0;
+  let inClass = false;
+  for (let i = 0; i < src.length; i += 1) {
+    const c = src[i];
+    if (c === '\\') { i += 1; continue; }
+    if (inClass) { if (c === ']') inClass = false; continue; }
+    if (c === '[') inClass = true;
+    else if (c === '(') depth += 1;
+    else if (c === ')') depth -= 1;
+    else if (c === '|' && depth === 0) return true;
+  }
+  return false;
+}
+
+// A full Unicode word boundary, for a `\b` that is not at an end of the pattern. Exactly
+// Python's `\b` for str patterns: a position where one side is a word character and the
+// other is not.
+const UNICODE_BOUNDARY =
+  `(?:(?<=${UNICODE_WORD})(?!${UNICODE_WORD})|(?<!${UNICODE_WORD})(?=${UNICODE_WORD}))`;
+
+function replaceEveryBoundary(src) {
+  let out = '';
+  for (let i = 0; i < src.length; i += 1) {
+    if (src[i] === '\\') {
+      if (src[i + 1] === 'b') out += UNICODE_BOUNDARY;
+      else out += src.slice(i, i + 2);
+      i += 1;
+    } else {
+      out += src[i];
+    }
+  }
+  return out;
+}
+
 function toUnicodeWordSource(src) {
+  // The common shape -- one `\b` at each end, no alternation at the top -- keeps the cheap
+  // rewrite, so every pattern that compiled before compiles to the same regex as before.
+  // A pattern that is an alternation of `\b...` branches, or has a `\b` in the middle, is
+  // rewritten at EVERY `\b` and wrapped, which is the only reading that cannot drop a guard.
+  const inner = src.replace(/^\\b/, '').replace(/\\b$/, '');
+  if (hasTopLevelAlternation(src) || inner.includes('\\b')) {
+    return `(?:${replaceEveryBoundary(src).split('\\w').join(UNICODE_WORD)})`;
+  }
   let s = src;
   const lead = s.startsWith('\\b');
   if (lead) s = s.slice(2);
   const trail = s.endsWith('\\b');
   if (trail) s = s.slice(0, -2);
-  if (s.includes('\\b')) {
-    // A `\b` anywhere but the two ends cannot be rewritten by inspection, and silently
-    // leaving it ASCII would put the divergence back exactly where it is hardest to see.
-    throw new Error(`classify.js: interior \\b in /${src}/ — extend toUnicodeWordSource()`);
-  }
   s = s.split('\\w').join(UNICODE_WORD);
   if (lead) s = `(?<!${UNICODE_WORD})` + s;
   if (trail) s += `(?!${UNICODE_WORD})`;
@@ -114,18 +155,16 @@ const STRONG_PATTERNS = [
   // concurrency
   /\brace condition\b/i, /\bdeadlock\b/i, /\bmutex\b/i, /\bsemaphore\b/i,
   /\baba problem\b/i, /\block[- ]free\b/i, /\bmemory[- ]order/i,
-  // Inflected deadlock + the multiword "consistency model": mirror router.py (rubric Tier 3).
-  /\bdeadlock(?:s|ed|ing)\b/i,
   // security
   /\bsql injection\b/i, /\bxss\b/i, /\bcsrf\b/i, /\bvulnerab/i, /\bexploit\b/i,
-  // `\bsanitiz` moved to the WEAK security group, mirroring router.py (rubric section 3):
-  // "add a sanitizer flag to the build script" is build tooling, not a security request.
+  // `\bsanitiz` moved to the WEAK security group, mirroring router.py (rubric section 3).
+  // ...but the verb with a security object stays strong, mirroring router.py.
+  /\bsanitiz(?:e|es|ed|ing)\b[^.?!\n]{0,30}\b(?:inputs?|user|untrusted|quer(?:y|ies)|html|sql|data)\b/i,
   // verification
   /\bprove that\b/i, /\bprovably\b/i, /\bformal(?:ly)? (?:correct|verif)/i,
   // irreversible / high-stakes
   /\bproduction outage\b/i, /\birreversible\b/i, /\bdistributed system/i,
   /\bdosage\b/i,
-  /\bconsistency model\b/i,
 ].map(uword);
 
 // Insertion order is load-bearing: router.py iterates `_WEAK_GROUPS.items()`, which is
@@ -134,15 +173,13 @@ const STRONG_PATTERNS = [
 const WEAK_GROUPS = {
   concurrency: [/\bconcurren(?:t|cy)\b/i, /\bthread(?:s|ing|-safe)?\b/i,
                 /\block(?:s|ing)?\b/i, /\batomic(?:s|ity)?\b/i],
-  // `crypto` is closed on the right (cryptocurrency / cryptos no longer fire) and
-  // `sanitiz` was demoted from STRONG -- both mirror router.py.
+  // `crypto` is closed on the right and `sanitiz` was demoted from STRONG (mirrors router.py).
   security: [/\bsecurity\b/i, /\bcrypto(?:graphy|graphic|graphically)?\b/i,
              /\bauth(?:entication|orization)\b/i, /\bsanitiz/i],
   verification: [/\bproof\b/i, /\binvariant\b/i],
   legal: [/\blegal(?:ly)?\b/i, /\bcontract\b/i, /\bliab(?:le|ility)\b/i, /\bregulat/i],
   money: [/\bfinanc(?:e|ial)\b/i, /\btax(?:es|ation)?\b/i],
-  // Clinical forms only (diagnosis / diagnoses / diagnosed): the bare stem also meant
-  // "diagnose why this test is flaky" and "diagnostic printout". Mirrors router.py.
+  // Clinical forms only; the bare stem was also "diagnose why this test is flaky".
   medical: [/\bmedical\b/i, /\bdiagnos(?:is|es|ed)\b/i],
   architecture: [/\barchitect(?:ure|ing)?\b/i, /\bconsensus\b/i, /\bsharding\b/i],
 };
@@ -160,16 +197,12 @@ const SONNET_PATTERNS = [
   /\brefactor\b/i, /\bimplement\b/i, /\bpaginat/i, /\bendpoint\b/i, /\bmigrat/i,
   /\bsummar(?:ize|y)\b/i, /\banalyz/i, /\bdebug\b/i, /\bwrite tests?\b/i,
   /\bunit test/i, /\bintegrat(?:e|ion)\b/i, /\balgorithm\b/i, /\boptimi[sz]e\b/i,
-  // Query-plan / performance vocabulary, mirroring router.py.
-  /\bexplain the (?:query|execution|access) plan\b/i,
-  /\bindex (?:usage|scan|seek)s?\b/i,
-  /\bcache (?:hit|miss|invalidation)(?:s|es)?\b/i,
-  /\bn(?:\+1| plus one)\b/i,
-  /\b(?:latency|throughput|benchmark)s?\b/i,
-  // Rubric Tier-2 shapes (slow SQL query + suggested indexes; summary with action items).
-  /\bquer(?:y|ies) (?:is|are) slow\b/i,
-  /\bsuggest(?:ing)? (?:an? )?(?:index(?:es)?|indices)\b/i,
-  /\baction items?\b/i,
+  // Query-plan / performance analysis, mirroring router.py (same sources, same order).
+  /\b(?:query|execution|access) plan\b|\bexplain analyze\b|\bslow (?:sql |database |db )?quer(?:y|ies)\b|\bquer(?:y|ies)\b[^.?!\n]{0,40}\bslow(?:er|ly)?\b/i,
+  /\b(?:suggest|recommend|add|create|missing|need)\w*\s+(?:\w+\s+){0,2}ind(?:ex|exes|ices)\b(?!\.\w)|\bind(?:ex|exes|ices) (?:usage|scan|seek)s?\b/i,
+  /\bn\s?\+\s?1\b|\bn plus one\b/i,
+  /\bcache (?:invalidation|stampede|misses|miss|hit rate)\b|\binvalidat\w* (?:the |a |our )?cach(?:e|es)\b/i,
+  /\b(?:latency|throughput|benchmark(?:s|ing|ed)?)\b/i,
 ].map(uword);
 // Multi-step / dense signals that nudge from haiku up to sonnet.
 const MULTISTEP_PATTERNS = [
@@ -299,6 +332,7 @@ function moderateSignals(text, cfg) {
   if (text.length >= cfg.longRequestChars) {
     sigs.push(`long/dense request (${text.length} chars)`);
   }
+  // No code-fence signal, mirroring router.py: a fence is formatting, not difficulty.
   if (MULTISTEP_PATTERNS.some((r) => r.test(text))) sigs.push('multi-step request');
   return sigs;
 }

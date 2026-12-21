@@ -26,6 +26,8 @@ _TMP = Path(tempfile.mkdtemp(prefix="cheaper-gwtest-"))
 os.environ.setdefault("CHEAPER_DB", str(_TMP / "metrics.db"))
 os.environ.setdefault("CHEAPER_TOKEN_FILE", str(_TMP / "dash.token"))
 os.environ.setdefault("CHEAPER_EVENTS_DIR", str(_TMP / "events"))
+os.environ.setdefault("CHEAPER_CATALOG_FILE", str(_TMP / "catalog" / "current.json"))
+os.environ.setdefault("CHEAPER_CATALOG_DISABLE_REFRESH", "true")
 
 import pytest  # noqa: E402
 

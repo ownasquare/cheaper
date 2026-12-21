@@ -235,8 +235,9 @@ async function runningGateway(timeoutMs = 700) {
 //                         where the real router would incur $290.15.
 //   ROUTER_LONG_CHARS     the long-request threshold — one signal in the classifier.
 //
-// /healthz publishes TWO of the five today (`mode`, `models`). The rest are read here IF
-// the gateway ever publishes them, and otherwise recorded in `assumed` / the DERIVED
+// /healthz publishes `mode`, both model maps, and the routable family list today. The
+// remaining policy knobs are read here IF the gateway ever publishes them, and otherwise
+// recorded in `assumed` / the DERIVED
 // `missingHealthzKeys`, so a caller can label the figure instead of silently shipping a
 // default. Deriving that list from the live payload rather than hardcoding it means this
 // file needs no edit when app.py starts answering: the list shrinks by itself, which is
@@ -259,7 +260,7 @@ const ROUTER_ASSUMED_DEFAULTS = Object.freeze({
 });
 
 // config key -> the /healthz key it would arrive under. The RIGHT-HAND side is the
-// contract app.py owes this file: the five marked MISSING are the exact key names the
+// contract app.py owes this file: the marked MISSING keys are the exact names the
 // gateway must start publishing before peek can stop assuming them, and until it does
 // they are what `missingHealthzKeys` reports at runtime. Listing a key here that app.py
 // does not serve costs nothing — it simply shows up as missing — and the day app.py does
@@ -267,11 +268,11 @@ const ROUTER_ASSUMED_DEFAULTS = Object.freeze({
 const HEALTHZ_ROUTER_KEY = Object.freeze({
   mode: 'mode',                                   // served today
   models: 'models',                               // served today (the /v1/messages map)
-  openaiModels: 'openai_models',                  // MISSING — app.py:152 OPENAI_MODELS
+  openaiModels: 'openai_models',                  // served today (the compatible map)
   minTier: 'min_tier',                            // MISSING — CFG.min_tier
   allowUpgradeAboveRequested: 'allow_upgrade',    // MISSING — CFG.allow_upgrade_above_requested
   longRequestChars: 'long_request_chars',         // MISSING — CFG.long_request_chars
-  routableFamilies: 'routable_families',          // MISSING — which vendor front ends exist
+  routableFamilies: 'routable_families',          // served today
 });
 
 // A tier -> model-id map is usable only when ALL THREE tiers name a non-empty id. A
