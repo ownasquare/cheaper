@@ -474,6 +474,42 @@ def test_post_usage_charges_the_changed_turn_in_the_counters():
     assert "tool_subset.shadow_gross_est_sum" not in c2      # a break claims no saving
 
 
+FLOOR = {**ENV, "CHEAPER_TOOL_SUBSET_MIN_DROP": "1500"}
+
+
+def test_a_drop_that_falls_below_the_floor_after_acting_is_a_break_and_is_charged():
+    """Turn 1 would drop four tools (above the floor); turn 2's history needs two of them, so the
+    drop is under the floor and the layer would send the client's full set: the tool block changes."""
+    r1 = run(body(), env=FLOOR)
+    assert r1[1].decision.reason == "ok" and r1[1].decision.changed is False
+    more = used("Agent", "a") + used("WebFetch", "b")
+    r2 = run(body(more=more), reg=r1[3], env=FLOOR)
+    assert r2[1].decision.reason == "below_min_drop" and r2[1].decision.changed is True
+    ts.post_usage(r2[1], USAGE, sink=r2[2])
+    c = folded(r2[2])
+    assert c["tool_subset.shadow_breaks"] == 1 and c["tool_subset.shadow_loss_est_sum"] == 11500
+    assert "tool_subset.shadow_gross_est_sum" not in c
+
+
+def test_two_turns_that_both_send_the_full_set_are_not_a_break():
+    r1 = run(body("zzz qqq"), env=FLOOR)                 # no basis: the full set both times
+    r2 = run(body("zzz qqq", more=used("Agent")), reg=r1[3], env=FLOOR)
+    assert r1[1].decision.reason == r2[1].decision.reason == "no_signal"
+    assert r2[1].decision.changed is False
+    ts.post_usage(r2[1], USAGE, sink=r2[2])
+    assert "tool_subset.shadow_breaks" not in folded(r2[2])
+
+
+def test_a_subset_that_starts_mid_conversation_is_a_break():
+    """The full set was sent while the drop was under the floor; once it clears the floor the tool
+    block would change, which is a break too."""
+    more = used("Agent", "a") + used("WebFetch", "b")
+    r1 = run(body(more=more), env=FLOOR)                 # two droppable tools: below the floor
+    assert r1[1].decision.reason == "below_min_drop"
+    r2 = run(body(more=more), reg=r1[3], env={**ENV, "CHEAPER_TOOL_SUBSET_MIN_DROP": "0"})
+    assert r2[1].decision.reason == "ok" and r2[1].decision.changed is True
+
+
 def test_the_measured_share_is_taken_over_the_same_requests():
     r1 = run(body())
     ts.post_usage(r1[1], USAGE, sink=r1[2])
