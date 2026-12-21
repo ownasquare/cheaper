@@ -339,13 +339,13 @@ def test_the_literal_header_and_the_provider_stand_the_layer_down():
     assert out is b and ctx is None
 
 
-def test_the_environment_switch_works_once_the_name_is_registered(monkeypatch):
+def test_the_environment_switch_is_layer_kits_and_a_typo_is_off():
     b = mbody(user(EXPLAIN + fence(CODE)))
-    env = {"CHEAPER_LAYER_CONST_PROP": "on"}
-    assert cp.pre_forward(b, env=env)[0] is b                      # not in layer_kit.LAYERS yet: fails closed
-    monkeypatch.setattr(lk, "LAYERS", lk.LAYERS + (cp.LAYER,))
-    assert cp.pre_forward(b, env=env)[0] is not b
+    assert cp.LAYER in lk.LAYERS
+    assert cp.pre_forward(b, env={"CHEAPER_LAYER_CONST_PROP": "on"})[0] is not b
     assert cp.pre_forward(b, env={"CHEAPER_LAYER_CONST_PROP": "shadow"})[0] is b
+    assert cp.pre_forward(b, env={"CHEAPER_LAYER_CONST_PROP": "yes"}) == (b, None)
+    assert cp.pre_forward(b, env={}) == (b, None)
 
 
 def test_usage_is_recorded_only_for_a_rewritten_call_with_provider_usage():
