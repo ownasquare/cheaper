@@ -15,10 +15,12 @@ read-only measurement script with its tests (`scripts/length_prior_measure.py`),
    puts its one-line hint on the last user turn for this reason, so a second sentence there would double-hint.
 2. **No store on this Mac can give a per-class median, so the spec's gate cannot be evaluated** (section 4). The gateway
    ledger has one table, 94 rows, no class and no usage source; the event store has no task class and no `tools` field.
-3. **The mechanism is owned.** `budget` writes the note; its `plan_budget` already takes `budgets=` and `hint_classes=`,
-   so a learned target needs no request-side code. The "rolling percentile of completion lengths per task class" is
-   `max_tokens_adapt`'s (constprop set, spec section 2.2), whose survey says v1 is "a pure percentile estimator"
-   and to "consider feeding `budget`'s per-class hint target instead" (constprop survey, `max_tokens_adapt`).
+3. **The mechanism is owned, and now built.** `budget` writes the note; its `plan_budget` already takes `budgets=` and
+   `hint_classes=`, so a learned target needs no request-side code. The per-class rolling percentile of completion
+   lengths is `max_tokens_adapt`'s (constprop spec 2.2) and it has LANDED on `origin/dev` (`74a6381`, `c3f43cc`):
+   `Estimator` keeps up to 500 per-call samples per task class, nearest rank, 30 samples before a class is known
+   (`max_tokens_adapt.py:98-143`). `Estimator(percentile=50)` is this spec's median with no new code, and its doc
+   (section 8, decision 2) already proposes feeding `budget`'s hint target from it, from the unhinted group only.
 4. **The ceiling is small and the gate points at the wrong end.** A note can only remove tokens the model would have
    written beyond it. Gating on a median under 120 selects exactly the calls with the least to remove (section 5).
 5. **Dollars cannot be recorded honestly.** `record_layer_event` prices every class but `cache_read` at the fresh-INPUT
@@ -36,21 +38,23 @@ What would turn this into a go is in section 7. Nothing here claims a saving: no
 | `metrics.py:744-830`, the `decisions` DDL | how a layer saving is priced and what the ledger holds |
 | `store.py:714-723`, `cli/src/peek/emit.js` | which fields the event store keeps |
 | `traffic_analysis.py` (all), step-one report (all) | the real-traffic numbers and the loader this reuses |
-| `constprop`, `array-trunc`, `multiline`, `import-prune`, `layers-c` specs; `constprop` survey; `stop_opt` doc | the sibling output-shaping layers |
+| `constprop`, `array-trunc`, `multiline`, `import-prune`, `layers-c` specs; `constprop` survey; `stop_opt` doc | the sibling output-shaping layers; after the merge also `max_tokens_adapt.py` in full, its doc and the header of `max_tokens_output_shape.py` |
 | Claude Platform docs: "Prompt caching" and "Optimizing for cost and intelligence" | the invalidation order and the only published brevity number |
 | board rows 56, 85, 90, 93 | who owns what |
 
 ## 2. Boundary with the siblings (observed in the docs and the code on `origin/dev`)
 
 None of the six dict-norm module names is on `origin/dev`: `git grep -l -i length_prior origin/dev` matched only the
-board and this set's spec and survey (positive control: `output_budget` matched 21 files). No sibling has landed code
-in this family: `budget` is the only shipped layer here; `max_tokens_adapt`, `short_answer`, `stop_extend`, `topp_adapt`
-and `freq_adapt` had worktrees with 0 commits ahead of `origin/dev` and a clean tree when I looked (read-only); `freq_adapt` has since landed a boundary doc, still no code.
+board and this set's spec and survey (positive control: `output_budget` matched 21 files). In this output-shaping family
+`budget` is the only shipped layer that changes a request, and `max_tokens_adapt` landed while I worked, as a shadow
+estimator that never writes (`74a6381` 23:01 PT, `c3f43cc` 23:13 PT). `short_answer`, `stop_extend` and `topp_adapt` had
+worktrees with 0 commits ahead of `origin/dev` and a clean tree when I looked (read-only); `freq_adapt` has since
+landed a boundary doc, still no code.
 
 | Sibling | What it owns | Where `length_prior` sits |
 |---|---|---|
 | shipped `budget` (`output_budget.py`) | one brevity sentence on the LAST user turn, per task class, default off; `plan_budget` takes `budgets=` and `hint_classes=` per call (`:134`, `:205`); target floor `MIN_TARGET = 50` (`:60`); `MIN_GROUP = 30` (`:62`) | **the same mechanism.** A "typical length" note is a second hint on the same turn: `_HINT_STEM` (`:165`) would not see it, so both would apply. A learned target is a `budgets=` value, not a layer |
-| constprop `max_tokens_adapt` (spec 2.2) | "a rolling percentile of actual completion lengths per task class" | **the learned table.** Its spec landed on `origin/dev` four minutes before this set's (`d2b7609`, 22:25 PT; `e006a12`, 22:29 PT), so by the survey's rule it owns the mechanism; its survey says v1 is "a pure percentile estimator" and to consider feeding `budget`'s hint target instead. I do not write a second estimator |
+| constprop `max_tokens_adapt` (spec 2.2) | "a rolling percentile of actual completion lengths per task class" | **the learned table, now landed.** Its spec landed four minutes before this set's (`d2b7609`, 22:25 PT; `e006a12`, 22:29 PT) and its code is on `origin/dev`: `Estimator` (`max_tokens_adapt.py:98-143`), a per-class deque of up to 500 completion lengths, nearest-rank percentile, 30 samples to be known, in memory only; `report()` already counts the reach (`has_tools_share`, `default_class_share`). Unwired: nothing in `more_layers.py` or `app.py` calls it. I write no second estimator |
 | layers-c `short_answer` (spec 5) | "status checks, simple lookups, yes/no": ultra-short grammars or stop sequences | the classes that really are short (title, label, yes/no) are its, and a grammar does what a note only asks for |
 | array-trunc `stop_extend`, import-prune `stop_opt` (no-go doc on `origin/dev`) | stop sequences per class or vendor | a request field, not a note; `stop_opt`'s section 2 already bounds output at 9.82% of spend |
 | multiline `topp_adapt`, fragment `temp_adapt`, setnorm/dict-update presence, list-expand `freq_adapt` | sampling parameters | not length. They need ONE sampling-field writer; I write none |
@@ -58,7 +62,8 @@ and `freq_adapt` had worktrees with 0 commits ahead of `origin/dev` and a clean 
 
 **Rule applied: the earlier spec owns the mechanism.** `budget` owns the note, `max_tokens_adapt` owns the
 percentile table. The slice this spec could add, "learned median per class, note only under 120", is a gate
-and a consumer of those two, and section 5 shows the gate has no population.
+and a consumer of those two (`Estimator(percentile=50).percentile_value(cls) < 120`, then `budgets=`), and sections 4
+and 5 show there is no measured population for the gate to open on.
 
 ## 3. The "short system note" (spec 3.2): not built, and why `budget`'s place is the only safe one
 
@@ -138,7 +143,9 @@ called once, from `messages()` (`app.py:1084`), so none of this reaches the Open
 output tokens in calls under 120, and a split by main thread or sub-agent, served family and the router's content tier.
 **It has NOT run on the real store.** Heavy-run answered `NOT RUN ... Report this rather than retrying` (exit 75) after
 30 minutes: swap stayed at 8.5 to 16 GB against its 8 GB start limit. The same wrapper held the new tests and a mutation
-check, so those have not run locally either (section 9). To run it later:
+check, so those have not run locally either (section 9). The `max_tokens_adapt` thread's
+`scripts/max_tokens_output_shape.py` measures the same population at fixed thresholds and is queued behind the same gate;
+its percentiles and mine should agree when both run. To run mine later:
 
 ```bash
 HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run python3 /Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason lp-measure -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 scripts/length_prior_measure.py --since 2026-08-01
@@ -169,17 +176,20 @@ which `compare_groups` returns only after 30 calls each. So this thread records 
 1. **Data.** Run `budget` in `shadow` on traffic that really passes its gates, then read `GET /api/v1/layers`: the
    counters `budget.skip:has_tools` against `budget.shadow` give the share of calls a note could ever reach (the number
    section 5 could not get), and `budget.out_n.shadow.<class>` with `budget.out_sum.shadow.<class>` give a MEAN per class.
-   A median needs per-call samples, which nothing keeps. This Mac's installed gateway has no `layer_events` table, so it
-   has produced none.
+   A median needs per-call samples: `max_tokens_adapt.Estimator` keeps them, but nothing calls it yet, so
+   nothing keeps them at runtime. This Mac's installed gateway has no `layer_events` table, so it has produced none.
 2. **A population.** One class with at least 30 unhinted samples (`MIN_GROUP`) and a median under 120 on tool-free
    traffic. Without it the spec's gate never opens.
-3. **Then a function, not a layer.** `propose_targets(samples_by_class)` returning `(budgets, hint_classes)` for the
-   existing `output_budget.pre_forward(..., budgets=, hint_classes=)` call at `more_layers.py:136`. Its rules, so nobody
-   has to re-derive them: learn only from the unhinted (`shadow`) group, because learning from hinted calls ratchets
-   the target down each cycle; per-call samples in a bounded in-memory store, never on disk; nearest-rank percentile
-   (the repo's `_pct`); a strict `< 120` gate and at least 30 samples; never a critical class (`task_class.CRITICAL`);
-   never below `MIN_TARGET = 50`; propose only, never write `output_budgets.json`. It belongs with `max_tokens_adapt`'s
-   estimator (section 2), and its wiring is a patch and a cover note for `more_layers.py`, not an edit from this thread.
+3. **Then a function, not a layer.** `Estimator(percentile=50)` already returns the median per class
+   (`percentile_value`: nearest rank, 30 samples, task classes only). A consumer is a gate over it that returns
+   `(budgets, hint_classes)` for the existing `output_budget.pre_forward(..., budgets=, hint_classes=)` call at
+   `more_layers.py:136`. Rules, so nobody has to re-derive them: a strict `< 120` gate; never a critical class
+   (`task_class.CRITICAL`); never below `MIN_TARGET = 50`; propose only, never write `output_budgets.json`; and learn
+   only from the unhinted (`shadow`) group, because learning from hinted calls ratchets the target down each cycle.
+   **That last rule is not met today:** `max_tokens_adapt.plan()` (`max_tokens_adapt.py:174-202`) never reads
+   `budget`'s mode, so with `budget` `on` its estimator would learn from hinted completions. Its doc proposes the same
+   feed (section 8, decision 2) and leaves it to the owner. The wiring is a patch and a cover note for `more_layers.py`,
+   not an edit from this thread.
 4. **A quality signal.** None exists on the gateway: `on_complete(usage)` carries counts and no `stop_reason`
    (`more_layers.py:157` calls `post_usage` without it), so a truncated answer and a finished one look the same.
 
@@ -196,8 +206,8 @@ which `compare_groups` returns only after 30 calls each. So this thread records 
 - That the content-tier split (`ctier`) says anything about task class. It is the router's verdict on how hard a request
   was, frozen when the row was written (classifier version in `cver`), and it is absent on rows the gateway wrote.
 - Every provider fact I did not read: only the prompt-caching and cost pages were read, and only for the lines quoted.
-- That `max_tokens_adapt`'s thread will build the estimator its survey describes. Its worktree had no commits when I
-  looked; re-check before relying on it (section 2).
+- That `max_tokens_adapt` is wired and runs. It is landed and unwired (no call in `more_layers.py` or `app.py`), and
+  its own tests and store measurement are also unrun (its doc, sections 6 and 7: heavy-run `NOT RUN`).
 
 ## 9. Files, kill switches and process
 
