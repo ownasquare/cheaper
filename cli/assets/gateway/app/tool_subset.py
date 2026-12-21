@@ -282,16 +282,18 @@ def score_tool(request_words: frozenset, tool: dict, keywords: Mapping) -> float
     return s
 
 
-def derive_base(tools: list, text: str, k: int, keywords: Mapping) -> frozenset:
+def derive_base(tools: list, text: str, k: int, keywords: Mapping,
+                skip: frozenset = frozenset()) -> frozenset:
     """The top-k candidate names by score against `text`; ties go to the client's own order.
     Only tools with a positive score qualify: with no overlap the base is empty and the caller
-    drops nothing."""
+    drops nothing. `skip` (lowercase) names the always-on tools: they are kept anyway, so they
+    must not use up one of the k slots."""
     rw = frozenset(_words(text))
     if not rw:
         return frozenset()
     scored = []
     for i, t in enumerate(tools):
-        if is_candidate(t):
+        if is_candidate(t) and _name(t).lower() not in skip:
             sc = score_tool(rw, t, keywords)
             if sc > 0:
                 scored.append((-sc, i, _name(t)))
@@ -420,7 +422,7 @@ def decide(body: Any, headers: Any, *, session: str, env: Mapping, registry: Reg
     min_drop = _int_env(env, ENV_MIN_DROP, DEFAULT_MIN_DROP_TOKENS, 0, 10_000_000)
     prev = registry.get((session, shape["full_digest"]))
     base = prev.base if prev is not None else derive_base(
-        tools, first_user_text(body.get("messages")), k, keywords)
+        tools, first_user_text(body.get("messages")), k, keywords, frozenset(always_static))
 
     used, refs = history_names(body.get("messages"))
     forced = forced_tool(body.get("tool_choice"))
