@@ -121,9 +121,20 @@ test.describe('account tab', () => {
       await stubBridge(page, cfg);
       await dash.open('account');
       await expect(page.locator('#feeCard .card').first()).toBeVisible();
-      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      // Scoped to the Account surface. The whole-page scan is a11y.spec.js's job, and in the
+      // LIGHT theme it currently fails on every tab at the unmodified base commit 53727da
+      // (control run, identical): `#provenance > b` -- the red "catalog is over 45 days old"
+      // text -- fails color-contrast once model_prices.json is >45 days stale. That defect
+      // is the catalog's, not this tab's, and must not mask or be blamed on it.
+      const r = await new AxeBuilder({ page })
+        .include('#tab-account').include('#accountTab').include('#tierBadge').include('#upgradeBtn').include('#pitchLine')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       const msg = r.violations.map((x) => `${x.id} (${x.impact}): ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`).join('\n  ');
       expect(r.violations, `${testInfo.project.name} ${label}:\n  ${msg}`).toEqual([]);
+      // Non-empty companion: a scan that matched no element passes vacuously. color-contrast is
+      // THE rule that fails page-wide in light mode, so it must be shown to have been evaluated
+      // (and passed) on these elements, not merely not reported.
+      expect(r.passes.map((x) => x.id), 'axe never evaluated color-contrast on the Account surface').toContain('color-contrast');
     });
   }
 });
