@@ -15,7 +15,7 @@ decisions in section 8 (1 to 3) are answered.** Phase two, so it wires nothing, 
   with the same whole lines. Shorten each later block to a one-line label plus its own remaining lines and keep the first
   block whole. No block is removed, merged or reordered, so no `tool_use`/`tool_result` pairing, block count or
   `cache_control` position moves. The decision reads one message and nothing else, so it is a pure function of that
-  message and needs no session state. Built and tested (52 tests, section 7).
+  message and needs no session state. Built and tested (43 test functions, six of them parametrised, section 7).
 * **What is not sound.** Merging tool results with each other (the wire forbids it). The spec's literal form, one merged
   block (it moves markers and block count and costs the same labels). Any rewrite of an assistant, `system` or
   `tool_result` text. Switching the layer on, or off, in the middle of a session: it is a cache miss, and on a model with
@@ -279,10 +279,12 @@ traffic, with `shadow` as the control group, before any default changes.
 
 | Check | Result |
 |---|---|
-| Tests, `--local` heavy-run, `test_block_merge.py` | 51 passed in 0.26 s before the census test was added; the run with it, and the mutation run, are recorded below |
-| Mutation check | MUTATION_RESULT |
-| p95 on a 1 MB body | 1.2 ms cold (section 5) |
+| Tests, heavy-run `--local`, nine files (this layer, `layer_kit`, `features`, `features_api`, `layers_endpoint`, `more_layers`, `more_layers_order`, `layers`, `layer_events`), at `5ee1ad4` | **282 passed, 2 failed**, both environmental, neither in this layer. (1) `test_every_doc_path_in_the_registry_exists` stopped at `grok_effort` because my sparse worktree lacked `docs/model-catalog`; its loop runs in registry order, so it never reached the `block_merge` row (the next run has `docs` checked out). (2) `test_layers_endpoint.py::test_the_body_shape_and_defaults` failed on `{'hoist': 'on'} != {'hoist': 'off'}`: the machine's real `~/.cheaper/features.json` holds `hoist: on` and the rig does not redirect `CHEAPER_FEATURES_FILE`; the board and my notes record the same failure on a pristine `origin/dev`. The diff in the message also shows `block_merge` listed as `off`, so the registration is visible. |
+| Tests, importer set | IMPORTERS_RESULT |
+| Mutation check | **23 of 23 killed**, control green, run in the same job as the nine files. History: the first run (15 mutants) left 2 alive, a vacuous lookalike test and an equivalent mutant; both fixed; then 15 of 15; then 18; the independent review added 5 more, and 23 of 23 were killed at `5ee1ad4` |
+| p95 on a 1.29 MB body with an adversarial pair | 1.5 ms cold (section 5) |
 | Kill switches | env, `CHEAPER_LAYERS_DISABLE`, the header, a typo: all tested through `layer_mode` |
+| CI on PR #58 | The CLI step fails on one test, `no script spawns a LITERAL interpreter name`: `cli/scripts/thread-watchdog.js` spawns `python3` (`:475`, `:483` on `origin/dev`). The same test fails in the `dev` runs 50776243942 (`8bed626`) and 50776011803 (`3fe27e0`). This PR changes no JavaScript file. **The gateway pytest step was skipped behind it, so CI says nothing about the Python here**; the local heavy-run is the proof of record. |
 
 ## 11. Unverified, stated now
 
