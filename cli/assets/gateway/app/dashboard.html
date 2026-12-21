@@ -4698,8 +4698,11 @@
   }
 
   // The one sentence the whole conversion mechanic rests on. It quotes the user's OWN
-  // estimated savings, and says a plan "would have paid for itself" only when the numbers
-  // actually say so. `forCard` selects the wording used under the fee card.
+  // estimated savings and says plainly what that figure is: what routing ALREADY saves on the free
+  // plan, not what Saver adds. It never says a plan "pays for itself": that would credit the paid
+  // plan with a saving the free plan already delivers (cheaper-web's pricing page makes the same
+  // point and makes no such claim). A `paysForItself` field from an older bridge is ignored.
+  // `forCard` selects the wording used under the fee card.
   function accountPitchText(a, cmp, forCard){
     if (!cmp) return '';
     if (cmp.paid){
@@ -4716,7 +4719,8 @@
     // contract (alignment board hard rule 3), and the sentence is simply left out without one.
     var fee = (typeof p.saverFee === 'number' && isFinite(p.saverFee) && p.saverFee > 0) ? p.saverFee : null;
     return 'Adaptive routing could have saved you ' + money(p.monthly) + ' a month (estimate).'
-      + (p.paysForItself && fee !== null ? ' A ' + money(fee).replace(/\.00$/, '') + ' Saver plan would have paid for itself.' : '');
+      + ' That is what routing already saves on the free plan, not what Saver adds.'
+      + (fee !== null ? ' Saver is ' + money(fee).replace(/\.00$/, '') + ' a month.' : '');
   }
 
   function renderAccountUi(a, cmp){

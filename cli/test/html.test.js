@@ -5139,22 +5139,27 @@ test('dashboard.html account: the fee card prints measured figures only, and the
     const h = P.feeCardHtml(cmp);
     assert.match(h, /No savings figure yet/); assert.ok(!/\$0\.00/.test(h));
   }
-  // Free + a pitch that DOES pay for itself.
-  const yes = P.feeCardHtml({ paid: false, monthly: 40, fee: 0, net: null, pitch: { monthly: 40, saverFee: 19, paysForItself: true } });
-  assert.match(yes, /\$40\.00/); assert.match(yes, /A \$19 Saver plan would have paid for itself\./);
+  // Free + a pitch: the figure, what it is, and the plan price the bridge supplied.
+  const yes = P.feeCardHtml({ paid: false, monthly: 40, fee: 0, net: null, pitch: { monthly: 40, saverFee: 19 } });
+  assert.match(yes, /\$40\.00/); assert.match(yes, /not what Saver adds\./); assert.match(yes, /Saver is \$19 a month\./);
+  assert.ok(!/(pays?|paid) for itself/.test(yes));
   assert.match(yes, /<span class="nodata">&mdash;<\/span>/, 'net is a dash on the free plan, not $0.00');
-  // Free + a pitch that does NOT: the second sentence must be absent.
+  // A small saving gets the same honest wording, and the legacy `paysForItself` flag changes nothing either way.
   const no = P.feeCardHtml({ paid: false, monthly: 10, fee: 0, net: null, pitch: { monthly: 10, saverFee: 19, paysForItself: false } });
-  assert.match(no, /could have saved you \$10\.00 a month/); assert.ok(!/paid for itself/.test(no));
+  assert.match(no, /could have saved you \$10\.00 a month/); assert.ok(!/(pays?|paid) for itself/.test(no));
+  const flagOn = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 10, saverFee: 19, paysForItself: true } }, false);
+  const flagOff = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 10, saverFee: 19, paysForItself: false } }, false);
+  assert.strictEqual(flagOn, flagOff, 'the legacy paysForItself flag must not change the sentence');
   // Paid: positive and negative nets.
   const pos = P.feeCardHtml({ paid: true, monthly: 100, fee: 19, net: 81 });
   assert.match(pos, /class="value green">\$81\.00/); assert.match(pos, /net positive by \$81\.00/);
   const neg = P.feeCardHtml({ paid: true, monthly: 30, fee: 49, net: -19 });
   assert.match(neg, /class="value red">-\$19\.00/); assert.match(neg, /\$19\.00 short of your plan/);
   // The header line: free only, signed-in sentence, never for a paid user.
-  assert.strictEqual(P.accountPitchText({ tier: 'saver' }, { paid: false, pitch: { monthly: 40, saverFee: 19, paysForItself: true } }, false), '');
+  assert.strictEqual(P.accountPitchText({ tier: 'saver' }, { paid: false, pitch: { monthly: 40, saverFee: 19 } }, false), '');
   assert.strictEqual(P.accountPitchText({ tier: 'saver' }, { paid: true, net: 5 }, false), '');
-  assert.match(P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 19, paysForItself: true } }, false), /^Adaptive routing could have saved you \$40\.00 a month \(estimate\)\. A \$19 Saver plan/);
+  assert.match(P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 19 } }, false),
+    /^Adaptive routing could have saved you \$40\.00 a month \(estimate\)\. That is what routing already saves on the free plan, not what Saver adds\. Saver is \$19 a month\.$/);
 });
 
 // The mount test: run renderAccountUi / refreshAccount / initAccountUi against a fake DOM and
@@ -5200,7 +5205,7 @@ test('dashboard.html account: stub bridge, free user — tab, badge, upgrade but
       account: { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free', celebrateUntil: 0 },
       subscription: null,
       comparison: { tier: 'free', paid: false, state: 'free', monthly: 40, fee: 0, net: null,
-                    pitch: { monthly: 40, saverFee: 19, paysForItself: true } } }; },
+                    pitch: { monthly: 40, saverFee: 19 } } }; },
   };
   const peek = { available: true, totals: { dollarsSaved: 99, annualizedSaved: 480, downgradable: 50 } };
   const m = mountDriver(bridge, peek, '#account');
@@ -5213,7 +5218,8 @@ test('dashboard.html account: stub bridge, free user — tab, badge, upgrade but
   assert.strictEqual(m.els.tierBadge.className, 'tierbadge');
   assert.strictEqual(m.els.upgradeBtn.hidden, false);
   assert.strictEqual(m.els.pitchLine.hidden, false);
-  assert.match(m.els.pitchLine.textContent, /saved you \$40\.00 a month[\s\S]*Saver plan would have paid for itself/);
+  assert.match(m.els.pitchLine.textContent, /saved you \$40\.00 a month[\s\S]*not what Saver adds/);
+  assert.ok(!/(pays?|paid) for itself/.test(m.els.pitchLine.textContent));
   assert.match(m.els.accountBody.innerHTML, /me@example\.com/);
   assert.match(m.els.accountActions.innerHTML, /data-act="upgrade"/);
   assert.match(m.els.feeCard.innerHTML, /\$40\.00/);
@@ -5366,18 +5372,19 @@ test('dashboard.html analytics: waterfall — savings come from the COSTS; a dis
 test('dashboard.html account: the pitch never invents a plan price (no default fee in the page)', () => {
   const P = acctPure();
   // supplied by the bridge: quoted
-  const withFee = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 25, paysForItself: true } }, false);
-  assert.match(withFee, /A \$25 Saver plan would have paid for itself\./);
-  assert.match(P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 12.5, paysForItself: true } }, false), /A \$12\.50 Saver plan/);
+  const withFee = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 25 } }, false);
+  assert.match(withFee, /Saver is \$25 a month\./);
+  assert.match(P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 12.5 } }, false), /Saver is \$12\.50 a month\./);
   // not supplied, or not a usable number: the sentence is left out, and NO price appears
   for (const bad of [undefined, null, 0, -1, NaN, '19', Infinity]) {
     const t = P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: bad, paysForItself: true } }, false);
     assert.match(t, /could have saved you \$40\.00 a month/);
-    assert.ok(!/Saver plan|paid for itself|\$19/.test(t), 'no invented price for saverFee=' + String(bad) + ': ' + t);
+    assert.ok(!/Saver is |\$19/.test(t), 'no invented price for saverFee=' + String(bad) + ': ' + t);
+    assert.match(t, /not what Saver adds\./, 'the honest framing stays when the price is left out');
   }
   assert.ok(!/\b(19|49|129)\b/.test(fnSource(ACCT_JS(), 'accountPitchText').replace(/\/\/[^\n]*/g, '')), 'no plan-price literal in the pitch code');
   // the card sentence goes through the same function
-  assert.ok(!/Saver plan/.test(P.feeCardHtml({ paid: false, monthly: 40, fee: 0, net: null, pitch: { monthly: 40, paysForItself: true } })));
+  assert.ok(!/Saver is /.test(P.feeCardHtml({ paid: false, monthly: 40, fee: 0, net: null, pitch: { monthly: 40 } })));
 });
 
 test('dashboard.html analytics: waterfall — families grouped, ordered by dollars saved, one shared scale', () => {
