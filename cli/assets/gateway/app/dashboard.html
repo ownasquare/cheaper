@@ -3481,7 +3481,11 @@
     meta: { label: 'Meta', hue: 225 }, mistral: { label: 'Mistral', hue: 330 },
     composer: { label: 'Composer', hue: 300 }, gemini: { label: 'Gemini', hue: 190 },
     deepseek: { label: 'DeepSeek', hue: 215 }, qwen: { label: 'Qwen', hue: 285 },
-    kimi: { label: 'Kimi', hue: 140 }
+    kimi: { label: 'Kimi', hue: 140 },
+    // The gateway's own family names (pricing.py _FAMILY_PATTERNS) -- the route emits THESE, so each needs
+    // an explicit label or it renders as a bare capitalised word with a hashed colour.
+    google: { label: 'Google', hue: 190 }, moonshot: { label: 'Moonshot', hue: 140 },
+    microsoft: { label: 'Microsoft', hue: 250 }
   };
   var anLast = null;       // last GOOD normalized payload
   var anFail = '';         // '' | 'gateway-down' | 'unauthorized' | 'bad-shape'

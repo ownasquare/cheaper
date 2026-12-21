@@ -5305,6 +5305,8 @@ function anVarSource(js, name) {
   for (let j = i + needle.length; j < js.length; j++) {
     const c = js[j];
     if (q) { if (c === '\\') j++; else if (c === q) q = ''; continue; }
+    // a `// comment` may contain an apostrophe ("gateway's"): skip to the end of the line, quotes and all
+    if (c === '/' && js[j + 1] === '/') { j = js.indexOf('\n', j); if (j < 0) break; continue; }
     if (c === "'" || c === '"') q = c;
     else if (c === '(' || c === '[' || c === '{') depth++;
     else if (c === ')' || c === ']' || c === '}') depth--;
@@ -5476,6 +5478,17 @@ test('dashboard.html analytics: gateway strings are escaped and only NUMBERS rea
   for (const html of [w, e]) for (const st of html.match(/style="[^"]*"/g) || []) assert.match(st, /^style="[-a-z0-9:;.%() ]*"$/, 'a style attribute carries only numbers and fixed tokens: ' + st);
   const huge = A.anWaterfallHtml({ state: 'ok', rows: [{ family: 'x', actualText: '', ceilingText: '', savedText: '', aria: '', geo: { track: 9e9, actual: -5, saved: NaN, over: 'x' } }] });
   assert.match(huge, /--t:100\.0%;--a:0\.0%;--s:0\.0%;--o:0\.0%/, 'out-of-range geometry is clamped again at print time');
+});
+
+test('dashboard.html analytics: every vendor family the gateway can emit has an explicit label', () => {
+  // The route's `vendorFamily` is pricing.detect_family(), so the names come from the gateway's own table.
+  // Reading that table here means a family added there without a label here fails this test instead of
+  // silently rendering as a hashed-colour word.
+  const src = fs.readFileSync(path.join(APP, 'pricing.py'), 'utf8');
+  const fams = [...src.matchAll(/\(\s*"([a-z0-9_-]+)",\s*re\.compile/g)].map((m) => m[1]);
+  assert.ok(fams.length >= 8, 'found only ' + fams.length + ' families in pricing.py: ' + fams.join(','));
+  const lit = anVarSource(ACCT_JS(), 'AN_FAMILIES');
+  for (const f of fams) assert.match(lit, new RegExp('\\b' + f + ':\\s*\\{'), `AN_FAMILIES has no entry for the gateway family "${f}"`);
 });
 
 test('dashboard.html analytics: unknown families get a stable hue, never a random one', () => {

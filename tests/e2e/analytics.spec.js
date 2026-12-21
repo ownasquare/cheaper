@@ -31,7 +31,9 @@ async function gateway(page, { advertise = true, status = 200, body = PAYLOAD } 
     seen.healthz++;
     const res = await route.fetch();
     const j = await res.json();
-    await route.fulfill({ response: res, json: advertise ? { ...j, analytics: true } : j });
+    // The real gateway now advertises the capability itself, so "not advertised" has to REMOVE the flag.
+    const { analytics, ...rest } = j;
+    await route.fulfill({ response: res, json: advertise ? { ...rest, analytics: true } : rest });
   });
   await page.route('**/analytics/v1*', async (route) => {
     seen.analytics++;
