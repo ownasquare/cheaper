@@ -12,7 +12,10 @@ Shipped instead: a pure library (`multi_probe.py`), tests, the cost-model script
 1. **A probe can never avoid a token.** Every leg bills its whole input and every leg has its own cache, so with equal
    prices the cost is the single call plus (k-1) times (input plus what the loser had generated). The library books it
    as `tokens_avoided=0` and the extra tokens as `tokens_spent`. It is a latency or availability hedge that has to
-   stay inside a cost cap, not a saving.
+   stay inside a cost cap, not a saving. With unequal prices the overhead against leg 0 can be slightly negative
+   (a leg with a cheaper output rate wins: -0.5 % in the catalog table), but a probe never costs less than its
+   cheapest leg called alone (a property test over 300 random price and usage shapes), so that is choosing a
+   provider, not probing.
 2. **On the measured harness call it costs +99 % to +100 % for k=2 even if the loser is cancelled instantly**
    (input is 99.2 % of the cost at the one fully priced Meta quote), and +926 % on catalog prices, because the
    baseline reads a warm cache and every extra leg pays the plain input rate.
@@ -99,18 +102,18 @@ bills at the plain rate.
 | deepseek-v4-flash | 0.14 | 0.28 | 0.0028 |
 | gemini-2.5-flash-lite | 0.1 | 0.4 | 0.01 |
 
-| request | k | g=0.05 best | g=1 best | g=1 worst winner |
+| request | k | g=0.05 best winner | g=0.05 worst winner | g=1 (any winner) |
 |---|---|---|---|---|
-| harness turn (observed mean, 98% cached) | 2 | 925.9% | 930.5% | 930.5% |
-| harness turn (observed mean, 98% cached) | 3 | 1587.5% | 1598.5% | 1598.5% |
-| small question | 2 | 86.5% | 118.8% | 118.8% |
-| small question | 3 | 149.6% | 227.9% | 227.9% |
-| document summary | 2 | 120.1% | 129.2% | 129.2% |
-| document summary | 3 | 206.3% | 228.4% | 228.4% |
-| long answer | 2 | 15.0% | 96.6% | 96.6% |
-| long answer | 3 | 28.8% | 226.8% | 226.8% |
-| output-heavy | 2 | 5.8% | 93.7% | 93.7% |
-| output-heavy | 3 | 13.2% | 226.7% | 226.7% |
+| harness turn (observed mean, 98% cached) | 2 | 925.6% | 925.9% | 930.5% |
+| harness turn (observed mean, 98% cached) | 3 | 1587.1% | 1589.1% | 1598.5% |
+| small question | 2 | 84.2% | 86.5% | 118.8% |
+| small question | 3 | 147.3% | 161.1% | 227.9% |
+| document summary | 2 | 119.5% | 120.1% | 129.2% |
+| document summary | 3 | 205.6% | 209.5% | 228.4% |
+| long answer | 2 | 9.2% | 15.0% | 96.6% |
+| long answer | 3 | 23.0% | 57.9% | 226.8% |
+| output-heavy | 2 | -0.5% | 5.8% | 93.7% |
+| output-heavy | 3 | 6.9% | 44.6% | 226.7% |
 
 ### Baseline failure rate above which a probe repays its overhead
 
@@ -145,6 +148,9 @@ bills at the plain rate.
 - **Harness traffic** (the only measured shape): input is 99.2 % of the cost, so `k=2` is +99 % to +100 % and `k=3` is
   +199 % to +200 % whatever `g` is. Against a warm cache the catalog legs are far worse (+926 % at `k=2`): the baseline
   pays $0.0125 per million for 98 % of its input and each extra leg pays $0.105.
+- **The lowest column can go negative** (output-heavy, `k=2`: -0.5 %): a leg with a cheaper output rate wins
+  (deepseek's $0.28 against mistral's $0.30), which is choosing a provider; it still costs more than that leg
+  called alone, which a property test over 300 shapes pins.
 - **The corner under 15 %** is `s + g * (1 - s) <= 0.15` at `k=2`. `long answer` (`s = 7.7 %`) needs `g <= 7.9 %`
   (12.3 % at `g = 0.05`); `output-heavy` needs `g <= 14 %`. At `k=3` the bound halves to 7.5 %, which `long answer`
   (`s = 7.7 %`) cannot meet at any `g`. Everything else, including every summary and every question, is over.
@@ -194,8 +200,10 @@ serves the same weights, the check guards against a provider failing, not agains
   `scripts/race_cost_model.py` (303 lines) and `tests/test_race_cost_model.py`: a catalog cost model for a cheap model
   against the next tier with a pass rate `p` and a loser fraction `f`, reading the event store. I read its docstring
   and function list only. It reaches the same structural point (every leg bills the full prompt, each with its own
-  cache) over a different candidate set, so the two do not duplicate each other: no shared file, no shared line, and
-  mine adds same-model provider legs, the unknown-loser rule, the 15 % window and the planner. Whoever lands second
+  cache) over a different candidate set, so the two do not duplicate each other. They share no new file; the shared lines
+  are the ones every layer touches (`layer_kit.LAYERS`, the `features.py` tuple, the four relaxed pins), which a
+  merge resolves by keeping both. Mine adds same-model provider legs, the unknown-loser rule, the 15 % window and
+  the planner. Whoever lands second
   should check that `Leg`, `probe_cost` and `break_even_failure_rate` are not rebuilt there.
 - **`validate`** (unique-layers spec section 3): watches one stream and cancels it. A different mechanism, no code to
   share, and I found no worktree, branch or PR by that name.
@@ -228,7 +236,7 @@ Re-open only when all of these hold:
 
 ## 10. What shipped, and how it was checked
 
-- `cli/assets/gateway/app/multi_probe.py` (pure, 514 lines): `Leg`, `Usage`, `probe_cost`, `predicted_overhead`,
+- `cli/assets/gateway/app/multi_probe.py` (pure, 561 lines): `Leg`, `Usage`, `probe_cost`, `predicted_overhead`,
   `equal_price_overhead`, `hedged_overhead`, `break_even_failure_rate`, `select_legs`, `ProbeState`, `quality_check`,
   `liveness_check`, `plan_probe`, `shadow_estimate`, `event_kwargs`. Imports only `layer_kit`, `task_class` and the
   standard library (a test reads the module's own imports and fails on anything else, and on any `async`).
@@ -240,12 +248,17 @@ Re-open only when all of these hold:
 - **Kill switches** (tested): `CHEAPER_LAYER_MULTI_PROBE` (off by default, `shadow`, `on`; a typo is off),
   `CHEAPER_LAYERS_DISABLE=1`, and the per-request `x-cheaper-layers-off: all|multi_probe`. A control case first proves
   the layer is registered and goes `on`, so none of the kill tests is vacuous.
-- **Tests:** 111 passed across the two new files, run through heavy-run (`--local`) on Python 3.11. The mutation
-  check applied 16 one-line mutants (unknown loser as zero, blind window removed, cap `>` to `>=`, unpriced leg kept,
+- **Tests:** 114 passed across the two new files, run through heavy-run (`--local`) on Python 3.11. The mutation
+  check applied 20 one-line mutants (unknown loser as zero, blind window removed, cap `>` to `>=`, unpriced leg kept,
   truncated answer accepted, stream not refused, extra legs priced warm, extra tokens without input, shadow applies,
-  saving booked as avoided, best winner instead of worst, opt-in not required, wrong break-even, full billing
-  ignored, layer not registered, class gate removed): **16 killed, 0 survived**, each by a named test; files restored
-  and 111 pass again.
+  saving booked as avoided, worst winner replaced by the best, a fault not counted, best winner pinned to leg 0, an
+  unreadable cost raising, a NaN cost accepted, opt-in not required, wrong break-even, full billing ignored, layer not
+  registered, class gate removed): **20 killed, 0 survived**, each by a named test; files restored and 114 pass again.
+- **Faults are counted.** `plan_probe`, `select_legs`, `quality_check`, `liveness_check`, `probe_cost`,
+  `shadow_estimate`, `ProbeState.record` and a malformed quote each bump `multi_probe.COUNTERS` (`fault.*`,
+  `legs.malformed_quote`) as well as returning a refusing result; counts only, never text.
+- **Final proof at the tip, feature overrides cleared:** the 21 derived files give 892 passed and 17 failed, the same
+  17 `test_max_tokens_adapt.py` names as the merge base; `node --test cli/test/html.test.js` gives 179 of 179.
 - **Latency:** planning a 400 KB request measured p95 0.79 ms (max 0.91 ms, 200 runs, `layer_kit.timed`). A real
   fan-out adds the wait for the first passing leg, which no test here measures.
 - **Not run:** the whole gateway suite (only the new files, `layer_kit`/`features` and their importers), the handler,

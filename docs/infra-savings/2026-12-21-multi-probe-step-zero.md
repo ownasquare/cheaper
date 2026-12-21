@@ -15,6 +15,11 @@ cheapest single leg, so it can never avoid a token. It is a latency or availabil
 
 ## 1. Insertion point (observed, `0983df6`)
 
+Line numbers below were read at `0983df6`. `git diff --stat` from there to the base this branch was rebased on is
+empty for `app.py`, `metrics.py`, `router.py`, `fingerprints_meta.py`, `meta_gateway.py`, `cascade.py`,
+`prefetch.py` and `more_layers.py`, so they hold on the final tree. `layer_kit.py` is the exception: registering
+this layer made `LAYERS` multi-line, so the `layer_mode` refusal of an unknown name is now at `:106`, not `:98`.
+
 - A probe REPLACES the upstream call, so it is a handler seam, not an `apply_more` stage (`more_layers.py:116` starts
   the stages; they only transform a body).
 - The only place the gateway holds a provider key is the Meta route. `messages()` enters it at `app.py:1046`
@@ -27,8 +32,8 @@ cheapest single leg, so it can never avoid a token. It is a latency or availabil
   probe must be chosen before byte one; the buffered path is `_client.post` (`:1457`).
 - `layer_kit.py:43` holds `LAYERS`; `layer_mode()` returns `off` for a name not in it (`:98`), so every kill-switch
   test is vacuous until `multi_probe` is registered. Registration is the tiny last commit; two tests pin the tuple
-  (`test_layer_kit.py:30-31`, `test_features.py:53,58`), so that commit relaxes them and conflicts with any sibling that
-  relaxes the same lines.
+  (`test_layer_kit.py:30-31` and `:89`, `test_features.py:53,58`, `test_layers_endpoint.py:61` which asserts `len(modes)
+  == 6`), so that commit relaxes them and conflicts with any sibling that relaxes the same lines.
 
 ## 2. Siblings (observed)
 
