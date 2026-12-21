@@ -141,7 +141,7 @@ MUTANTS += [
     ("context_management ignored", "    if \"context_management\" in body:", "    if False:",
      "test_a_request_that_already_carries_context_management_is_left_alone"),
     ("literal header ignored",
-     "    if str(lk.header(headers, LITERAL_HEADER) or \"\").strip().lower() in (\"1\", \"true\", \"yes\", \"on\"):",
+     "    if str(lk.header(headers, LITERAL_HEADER) or \"\").strip().lower() in (\"1\", \"true\", \"yes\", \"on\", \"all\"):",
      "    if False:", "test_the_literal_marker_header_keeps_everything"),
     ("empty session accepted", "    if not session:", "    if False:", "test_an_empty_session_and_another_provider_stand_down"),
     ("budget ignored", "        if time.perf_counter() > deadline:", "        if False:",
