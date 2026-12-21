@@ -356,6 +356,15 @@ def test_p95_is_under_the_spec_budget_on_a_two_hundred_turn_body():
 
 # ------------------------------------------------------------------------ the shared contract
 
+def test_registered_as_an_unwired_observer_the_admin_switch_refuses():
+    import features
+    assert "pre_inject" in lk.LAYERS
+    f = features.BY_ID["pre_inject"]
+    assert f.env == "CHEAPER_LAYER_PRE_INJECT" and f.default == "off" and f.states == features.MODES
+    assert f.wired is False and f.live is True and f.tier is None
+    assert features.set_state("pre_inject", "shadow") == (False, "not_wired")      # nothing calls it yet
+
+
 def test_the_shared_contract_with_elide_and_tool_result_reuse():
     assert pi.ALLOWLIST == {"Read", "Glob", "Grep"}
     a = pi.call_key("Read", {"file_path": "/a", "limit": 5})
