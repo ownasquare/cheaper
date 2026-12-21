@@ -393,7 +393,7 @@ def estimate(est_tokens: int, changed: bool, usage: Any) -> Optional[Estimate]:
                    else ("write5m", RATE_WRITE_5M) if w5 > 0 else ("fresh", RATE_FRESH))
     wr = RATE_WRITE_1H if w1 > 0 else RATE_WRITE_5M
     gross = int(round(est_tokens * rate))
-    brk = int(round((wr - RATE_READ) * rd)) if changed and rd > 0 else 0
+    brk = int(round((wr - RATE_READ) * rd)) if changed else 0      # a cold cache (rd == 0) has nothing to lose
     net = gross - brk
     return Estimate(klass, rate, wr, gross, brk, net, max(net, 0), max(-net, 0),
                     calls_to_repay(est_tokens, rd, wr) if rd > 0 else None, (fr or 0) + rd + w5 + w1)
