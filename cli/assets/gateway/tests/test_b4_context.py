@@ -1,4 +1,4 @@
-"""Tests for the Batch 4 CONTEXT advisory layers (12 layers; modules, rows and docs landed with this file).
+"""Tests for the Batch 4 CONTEXT advisory layers (18 layers; modules, rows and docs landed with this file).
 
 NOT YET RUN: the owner ordered every layer implemented first and tested last. Every fixture is built from words
 whose density, age and references are known by construction (DENSE, PROSE45, PROSE80, conv), so each expected
@@ -27,8 +27,14 @@ import unusedfield_drop as m_unusedfield_drop
 import fieldentropy_truncate as m_fieldentropy_truncate
 import toolerror_cache as m_toolerror_cache
 import density_value_trunc as m_density_value_trunc
+import sys_drop as m_sys_drop
+import lowfreq_drop as m_lowfreq_drop
+import lowdensity_drop as m_lowdensity_drop
+import sys_reorder as m_sys_reorder
+import recency_reorder2 as m_recency_reorder2
+import freq_reorder2 as m_freq_reorder2
 
-ALL = (m_size_sum, m_last_access_evict, m_last_access_sum, m_last_access_compress, m_last_access_drop, m_cost_drop, m_zero_ref_drop, m_freq_compress2, m_unusedfield_drop, m_fieldentropy_truncate, m_toolerror_cache, m_density_value_trunc)
+ALL = (m_size_sum, m_last_access_evict, m_last_access_sum, m_last_access_compress, m_last_access_drop, m_cost_drop, m_zero_ref_drop, m_freq_compress2, m_unusedfield_drop, m_fieldentropy_truncate, m_toolerror_cache, m_density_value_trunc, m_sys_drop, m_lowfreq_drop, m_lowdensity_drop, m_sys_reorder, m_recency_reorder2, m_freq_reorder2)
 
 
 MODEL = "claude-sonnet-5-5"
@@ -320,3 +326,27 @@ def test_toolerror_cache():
 
 def test_density_value_trunc():
     check_old(m_density_value_trunc, "truncate", prose=True)
+
+
+def test_sys_drop():
+    check_sys(m_sys_drop, "window")
+
+
+def test_lowfreq_drop():
+    check_sys(m_lowfreq_drop, "lowfreq")
+
+
+def test_lowdensity_drop():
+    check_sys(m_lowdensity_drop, "lowdensity")
+
+
+def test_sys_reorder():
+    check_sys(m_sys_reorder, "reorder")
+
+
+def test_recency_reorder2():
+    check_reorder(m_recency_reorder2)
+
+
+def test_freq_reorder2():
+    check_reorder(m_freq_reorder2)
