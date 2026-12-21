@@ -1,0 +1,56 @@
+# CI: whole `node --test` files killed by SIGTERM (diagnostic, not a fix)
+
+**Date:** 2026-12-21 · **Branch:** `ci/sigterm-diagnostic` · **Files:** `scripts/ci-trace-signals.sh`, `scripts/ci-signal-report.js`, `cli/test/ci_signal_report.test.js`, `.github/workflows/ci.yml`
+
+Labels: **observed** = a command's output; **inferred** = reasoning without a control.
+
+## The symptom
+
+* **Observed.** On the `CI` workflow's `CLI test suite` step, a whole test FILE's process was killed by
+  `SIGTERM` in five runs between 01:10 and 01:57 UTC on 2026-12-21: `html.test.js` (`5b871d1`),
+  `inject_tagline.test.js` (`9f61ed7`, `428cf17`) and `install.test.js` (`853e7bb`, and the push run of `e18e4f9`).
+  The TAP shows `failureType: 'testCodeFailure'`, `exitCode: ~`, `signal: 'SIGTERM'`, `duration_ms` 350 to
+  500, about 8 to 10 s after the step started. Nothing in the log says who sent the signal.
+* **Observed.** The same commit `e18e4f9` passed in its `pull_request` run (710 of 710 Node tests, Playwright
+  577 passed) and failed in its `push` run, so the failure is not a property of the code.
+* **Observed.** It is one failure family among several on those runs: of 12 failed Linux runs in that hour,
+  8 failed in the Node step (5 with this signature, 3 other tests) and 4 in Playwright.
+
+## What was tried, and what it ruled out
+
+* **Not reproduced.** 15 runs of `gateway`, `html`, `inject_tagline` and `install` together and 4 full
+  `node --test test/` passes at `--test-concurrency=1` (the default on a 2-vCPU runner) produced zero
+  signal kills on macOS. Two other failures did appear locally and are different: `inject_tagline.test.js:78`
+  timing out near 8 s under load (about 4 in 15), and `store.test.js:1092` ("CONCURRENT MUTATORS", `37 !== 40`,
+  4 of 4), which the alignment board already lists as failing before any change.
+* **Inferred, not the code's own guards.** `stop()` and `uninstall` signal a pid only when `ps` shows
+  `uvicorn|app:app` in its command line, which a test-file process does not.
+* **Inferred, unlikely a parallel sibling.** At concurrency 1 the files run one after another, so the sender is
+  more likely a leftover from an earlier file, the runner, or the VM. That is a guess and is the reason for this PR.
+
+## What this PR adds
+
+`scripts/ci-trace-signals.sh` runs the existing `npm test` under `strace -f` recording only `execve`, `kill`,
+`tkill` and `tgkill` (`--seccomp-bpf`, so only those syscalls are stopped on). strace prints each signal it
+delivers with the sender (`si_pid`), so one traced occurrence names the sender and what it was running.
+`scripts/ci-signal-report.js` turns the trace into one answer and a `::warning` annotation per killed test
+file; the raw trace is uploaded as `cli-signal-trace` when the CLI step fails.
+
+**It changes no result.** The step keeps its name and `npm test`, and the wrapper `exec`s it, so the exit status
+is the command's own. If strace cannot be installed (`sudo apt-get`) or rejects the flags, the same command runs
+untraced. The report step always exits 0. There is no `continue-on-error` and no `|| true`, as `ci.yml`'s header
+requires. Cost: the apt install on every run (not measured) and a negligible tracing overhead (not measured).
+
+## Validation
+
+* `cli/test/ci_signal_report.test.js`: 11 tests, all pass. They read hand-written strace lines in the documented
+  format, **not** output captured from a real run, and check the wrapper's exit status, argument passthrough and
+  usage error. Five mutants (ignore `si_pid`, drop `tgkill`, flag every death as a test file, swallow the exit
+  status, drop arguments) each turn named tests red.
+* **Not verified until the PR's own CI run:** that strace installs on `ubuntu-latest`, accepts these flags, and
+  prints lines in the format the parser reads. That run's `CLI test suite` and `Report` steps are the check.
+
+## Removal
+
+Delete the wrapper call, the two steps and the three files once the sender is named and the cause is fixed. This
+is a diagnostic, not a feature.

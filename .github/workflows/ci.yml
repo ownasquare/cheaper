@@ -78,9 +78,34 @@ jobs:
       # last in the chain in package.json, and the largest corpus of the three (144180
       # routing decisions across 89 models). The duplicated ~7s is the same cost the other
       # two steps already pay, for the same reason.
+      # DIAGNOSTIC, TIME-BOXED. Five runs between 01:10 and 01:57 UTC on 2026-12-21 had one
+      # whole `node --test` file killed by SIGTERM ~0.4s into its run (html, inject_tagline
+      # x2, install x2); the log never says who sent it and it has not reproduced locally.
+      # The command below is the SAME `npm test` with the SAME exit status; scripts/
+      # ci-trace-signals.sh only runs it under `strace -f` (signals + exec only) so the
+      # next occurrence names its sender. If strace cannot be installed it runs untraced.
+      # It loosens nothing: no `|| true`, no continue-on-error. Remove this wrapper, the
+      # report step and the upload once the sender is known. See
+      # docs/ci/2026-12-21-sigterm-test-file-flake.md.
       - name: CLI test suite (node --test + parity gates + --help smoke)
+        id: cli
         working-directory: cli
-        run: npm test
+        run: bash ../scripts/ci-trace-signals.sh "$RUNNER_TEMP/cli-signals.strace" npm test
+
+      # Reporting only: the script always exits 0, so a fault in the diagnostic can neither
+      # turn this job red nor hide a red one. `if: always()` so it runs after a failed CLI step.
+      - name: Report signal-killed test files (diagnostic only)
+        if: always()
+        run: node scripts/ci-signal-report.js "$RUNNER_TEMP/cli-signals.strace"
+
+      - name: Upload signal trace
+        if: failure() && steps.cli.conclusion == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-signal-trace
+          path: ${{ runner.temp }}/cli-signals.strace
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: JS<->Python price-catalog parity gate
         working-directory: cli
