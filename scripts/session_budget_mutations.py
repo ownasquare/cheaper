@@ -19,7 +19,11 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = [".claude/hooks/session_budget.py", ".claude/hooks/test_session_budget.py", ".claude/settings.json",
-         "cli/scripts/thread-watchdog.js", "cli/test/thread_watchdog.test.js", "docs/alignment/watchdog.json"]
+         "cli/scripts/thread-watchdog.js", "cli/test/thread_watchdog.test.js", "docs/alignment/watchdog.json",
+         # thread-watchdog.js starts the budget script through cli/src/gateway.js (pyExe) since 3e99040, and that file requires
+         # its three siblings at load time. Without them the unmutated copy fails and the control stops the whole check (observed
+         # at origin/dev a91098b, before this list had them).
+         "cli/src/gateway.js", "cli/src/paths.js", "cli/src/util.js", "cli/src/openurl.js"]
 PY, JS = "py", "js"
 
 SB, WD, ST, RG = ".claude/hooks/session_budget.py", "cli/scripts/thread-watchdog.js", ".claude/settings.json", "docs/alignment/watchdog.json"
@@ -77,6 +81,49 @@ MUTANTS = [
     ("deferred transcript reads flood the log", WD, "(r.action === 'defer' && r.deferredFrom === 'resume'))", "r.action === 'defer')", JS, "deferred transcript read is not logged"),
     ("the prompt forgets the budget", WD, "--tails ${dir}/tails --log --budget`", "--tails ${dir}/tails --log`", JS, "both classify passes"),
     ("the registry stops stating the pacing defaults", RG, '"ownerHeadroomSlots": 4', '"ownerHeadroomSlots": 3', JS, "pacing defaults the doc quotes"),
+    # --- land and archive (2026-12-21): classify
+    ("a failed thread can be archived", WD, "const mayArchive = !failed && (s.state === 'idle' || s.state === 'unread') && ", "const mayArchive = ", JS, "never archived while it is working"),
+    ("the registry hold is ignored when archiving", WD, " && (!entry.policy || entry.policy === 'auto');", ";", JS, "the registry holds a landed thread"),
+    ("a thread that just finished is archived", WD, "if (!failed && (idleMin === null || idleMin < d.idleMinutes)) {", "if (false) {", JS, "finished minutes ago"),
+    ("classify archives without git evidence", WD, "if (ev && mayArchive && ev.archive) {", "if (mayArchive) {", JS, "commits that are not in origin/dev keep the thread"),
+    ("archive-candidate reads wait for memory", WD, "if (ev && ev.markerCandidate && mayArchive) extra.markerCandidate = true;", "if (false) extra.markerCandidate = true;", JS, "keeps its transcript read even with no room"),
+    ("the never-started flag is lost", WD, "if (ev && ev.neverStarted) extra.neverStarted = true;", "if (false) extra.neverStarted = true;", JS, "resume row carries the flag"),
+    ("archives are not put first", WD, ".sort(([a, i], [b, j]) => rank(a) - rank(b) || (rank(a) === 1 ? byPriority(a, b) : 0) || i - j)", ".sort(([a, i], [b, j]) => i - j)", JS, "archives come first"),
+    ("BLOCKED is resumed again", WD, "if (sig.blocked && !failed) { decide('hold', 'BLOCKED'", "if (false) { decide('hold', 'BLOCKED'", JS, "a thread that replied BLOCKED is held"),
+    ("an unproven LANDED is resumed again", WD, "if (sig.landed && !failed) { decide('hold', 'LANDED_UNVERIFIED'", "if (false) { decide('hold', 'LANDED_UNVERIFIED'", JS, "a thread that replied BLOCKED is held"),
+    ("a failed thread that said BLOCKED is held", WD, "if (sig.blocked && !failed) {", "if (sig.blocked) {", JS, "a thread that replied BLOCKED is held"),
+    ("a LANDED archive is not logged", WD, "(r.action === 'archive' && r.code === 'LANDED') || ", "", JS, "a LANDED archive is logged"),
+    # --- land and archive: the git evidence
+    ("a dirty worktree is archived", WD, "if (must(git(cwd, ['status', '--porcelain']), 'status').trim() !== '') return keep(", "if (false) return keep(", JS, "a dirty worktree is kept"),
+    ("unlanded commits are archived", WD, "if (unmatched > 0) return keep(", "if (false) return keep(", JS, "commits that are not in origin/dev keep the thread"),
+    ("a squash merge is not recognised", WD, "const unmatched = ahead === 0 ? 0 : must(git(cwd, ['cherry', 'origin/dev', 'HEAD']), 'cherry').split('\\n').filter((l) => l.startsWith('+')).length;", "const unmatched = ahead;", JS, "a single-commit squash or rebase merge counts as landed"),
+    ("a git error counts as landed", WD, "if (!r.ok) throw new GitFail(", "if (false) throw new GitFail(", JS, "a git error keeps the thread"),
+    ("a failed fetch is ignored", WD, "      out[s.sessionId] = fetched.ok\n", "      out[s.sessionId] = true\n", JS, "a failed fetch keeps every thread under that repository"),
+    ("a worktree with no commit of its own is archived", WD, "    if (shas.length === 0) {", "    if (false) {", JS, "a worktree with no commit of its own is kept"),
+    ("an unverified LANDED line stands in for a commit", WD, "if (isAncestor(git, cwd, marker) !== true) return keep(", "if (false) return keep(", JS, "a LANDED line stands in for a commit of its own only when"),
+    ("a removed worktree is archived on an unverified LANDED line", WD, "if (gone !== true) return keep(", "if (false) return keep(", JS, "a removed worktree is archived only on a verified LANDED line"),
+    ("the shared checkout is judged", WD, "    if (!root) continue;\n", "", JS, "the shared checkout, and a worktree outside"),
+    ("a full clone passes for a worktree", WD, "if (real(top[1]) === real(top[2])) return keep(", "if (false) return keep(", JS, "a full clone under .claude/worktrees is not a worktree"),
+    ("a cwd below the worktree root is judged", WD, "if (real(top[0]) !== real(cwd)) return keep(", "if (false) return keep(", JS, "a cwd below the worktree root is kept"),
+    ("the previous owner's commits count", WD, "const mine = start === -1 ? entries : entries.slice(0, start);", "const mine = entries;", JS, "a reused worktree does not count"),
+    ("commits stranded on another branch are ignored", WD, "if (lost > 0) return keep(", "if (false) return keep(", JS, "own commits stranded on another branch keep a thread"),
+    ("a reflog line that merely mentions a commit counts", WD, "const COMMIT_ENTRY = /^commit(?: \\((?:initial|amend|merge)\\))?:/;", "const COMMIT_ENTRY = /commit/;", JS, "ownCommitShas counts"),
+    # --- land and archive: the message, the prompt and the command line
+    ("the resume message loses the land protocol", WD, "'8) Reply with exactly one line: LANDED <sha> or BLOCKED <reason and the failing test ids>. ' +", "'8) Reply done. ' +", JS, "the resume message carries the land protocol"),
+    ("the prompt stops archiving LANDED threads", WD, "Code LANDED is a thread whose own worktree is clean", "Code NOTHING is a thread whose own worktree is clean", JS, "the prompt archives first, then resumes"),
+    ("the archive step is no longer first", WD, "'5. ARCHIVE FIRST, before any message", "'8. ARCHIVE FIRST, before any message", JS, "the prompt archives first, then resumes"),
+    ("--no-git is ignored", WD, "a.noGit ? {} : ", "", JS, "classify through main with real git"),
+    ("the evidence never reaches classify", WD, "capacity, evidence });", "capacity });", JS, "classify through main with real git"),
+    ("the fetch gets a git config flag", WD, "git(root, ['fetch', 'origin', 'dev'])", "git(root, ['-c', 'gc.auto=0', 'fetch', 'origin', 'dev'])", JS, "the script holds no quoted dash-c token"),
+    # --- pull requests (2026-12-21, from the orchestrator)
+    ("an open pull request can be archived", WD, " && !s.isRunning && !prOpen && ", " && !s.isRunning && ", JS, "an open pull request is never archived"),
+    ("a PR state is read by exact match", WD, "/\\b(open|draft)\\b/i.test(String(s.prState || ''))", "/^(open|draft)$/i.test(String(s.prState || ''))", JS, "a PR state word is read as a word"),
+    ("the prOpen flag never reaches the row", WD, "if (prOpen) extra.prOpen = true;", "if (false) extra.prOpen = true;", JS, "a resume row for an open pull request carries prOpen"),
+    ("READY is resumed again", WD, "if (sig.ready && !failed) { decide('hold', 'READY'", "if (false) { decide('hold', 'READY'", JS, "a thread that replied READY is held"),
+    ("READY is not parsed", WD, "READY\\s+#?(\\d+)", "READYY\\s+#?(\\d+)", JS, "readyClaim reads only a FINAL line"),
+    ("an open PR gets the land message", WD, "const base = row && row.prOpen ? PR_RESUME_MESSAGE : RESUME_MESSAGE;", "const base = RESUME_MESSAGE;", JS, "the PR resume message replaces the land message"),
+    ("the prompt forgets the PR message", WD, '"prOpen": true (its work is an open pull request)', '"prNone": true (its work is an open pull request)', JS, "the prompt sends the PR message for a prOpen row"),
+    ("an open PR is told to push to dev", WD, "Do not push your work to dev. ", "Push your work to dev. ", JS, "the PR resume message: refresh the PR branch"),
 ]
 
 
