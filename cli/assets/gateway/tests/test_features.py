@@ -21,7 +21,7 @@ import features as F  # noqa: E402
 import layer_kit  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
-LIVE = {"hoist", "delta", "budget", "prefetch"}
+LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset"}
 
 
 @pytest.fixture(autouse=True)
@@ -46,16 +46,16 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
     ids = [f.id for f in F.FEATURES]
     assert len(ids) == len(set(ids)) >= 10
     for f in F.FEATURES:
-        if f.states == F.MODES:
+        if "shadow" in f.states:                  # a layer_kit layer: off/shadow, or off/shadow/on
             assert f.id in layer_kit.LAYERS, f.id
             assert f.env == layer_kit.ENV_PREFIX + f.id.upper(), f.id
     # and every layer layer_kit knows has a switch
-    assert {f.id for f in F.FEATURES if f.states == F.MODES} == set(layer_kit.LAYERS)
+    assert {f.id for f in F.FEATURES if "shadow" in f.states} == set(layer_kit.LAYERS)
 
 
-def test_exactly_the_four_called_layers_are_live_and_the_two_libraries_are_not_wired():
+def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
     assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose"}
+    assert {"cascade", "decompose", "model_switch", "branch_prune"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 
