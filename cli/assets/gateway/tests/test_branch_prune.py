@@ -467,3 +467,17 @@ def test_a_tool_use_key_is_not_a_reference():
     edit = rnd(6, name="Edit", path="docs/unrelated/notes.txt", text="ok")
     b, out, oc = cold(convo(mid=edit))
     assert ids(out) == ["toolu_0006"] and "referenced" not in oc.protected
+
+
+def test_a_long_unbroken_token_is_scanned_in_linear_time():
+    import time
+    for text in ("x" * 40_000, "a-" * 20_000, "x" * 40_000 + ".py"):
+        start = time.perf_counter()
+        bp._anchors(text)
+        assert time.perf_counter() - start < 1.0       # a quadratic scan of this much takes many seconds
+
+
+def test_one_oversized_result_keeps_its_round():
+    big = "def f_" + "y" * 10 + "(v): return v\n" * 40_000
+    b, out, oc = cold(convo(opts={2: {"text": big}}))
+    assert oc.applied and "toolu_0002" in ids(out) and oc.protected["oversized"] == 1
