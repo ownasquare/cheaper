@@ -23,10 +23,17 @@ Labels: **observed** = a command's output; **inferred** = reasoning without a co
   signal kills on macOS. Two other failures did appear locally and are different: `inject_tagline.test.js:78`
   timing out near 8 s under load (about 4 in 15), and `store.test.js:1092` ("CONCURRENT MUTATORS", `37 !== 40`,
   4 of 4), which the alignment board already lists as failing before any change.
-* **Inferred, not the code's own guards.** `stop()` and `uninstall` signal a pid only when `ps` shows
-  `uvicorn|app:app` in its command line, which a test-file process does not.
-* **Inferred, unlikely a parallel sibling.** At concurrency 1 the files run one after another, so the sender is
-  more likely a leftover from an earlier file, the runner, or the VM. That is a guess and is the reason for this PR.
+* **Correction (2026-12-21), superseding two inferences I first wrote here.** I inferred that `stop()` could not
+  signal a test process because it signals only a pid whose process-table entry matches `uvicorn|app:app`. **That was
+  wrong:** the sibling investigation in PR #18 found that `gateway.test.js` (`restart() keeps polling while the
+  port frees SLOWLY`) recorded the made-up pid `4242` and **stubbed that process-table check to say "gateway"**, so
+  the real `stop()` sent `SIGTERM` to whatever owned pid 4242 on a CI VM (11 of 21 failed CLI steps, by their
+  classification). I also guessed the sender was probably "a leftover from an earlier file, the runner, or the VM";
+  the first and third were not it. I did not read that test's stubbing, so I missed it. Their enumeration of every
+  signal site and a live-process control are the evidence, not my reading.
+* **What this diagnostic is for now.** PR #18 fixes that cause and records a falsifier: any SIGTERM-signature
+  failure after it merges means the single-sender claim is false, and the strace trace is the tool to name the
+  real sender. Until then this PR is insurance, not the investigation. Merge it or close it as the owner prefers.
 
 ## What this PR adds
 
