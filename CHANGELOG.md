@@ -10,6 +10,13 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Gemini can be routed on the OpenAI-compatible route (opt-in, off unless you set it).** With
+  `OPENAI_COMPAT_FAMILY=google` and `OPENAI_UPSTREAM_URL` pointing at your Google host, a request that
+  names a Gemini model is answered by the cheapest Gemini model that fits it, and a model you named is
+  never upgraded unless you allow it. A request that names another vendor's model is passed through
+  untouched. Thinking effort is advice only for now: it is not written into your request. The model
+  ids and prices are the owner's figures and were not checked against Google's docs. Details in
+  `docs/gemini-routing/2026-12-21-app-wiring.md`.
 - **Qwen can be routed on the OpenAI-compatible route (opt-in, off unless you set it).** With
   `OPENAI_COMPAT_FAMILY=qwen` and `OPENAI_UPSTREAM_URL` pointing at your Qwen host, a request that names a
   Qwen model is answered by the cheapest Qwen model that fits it: simple requests go to `qwen3.8-flash`,
