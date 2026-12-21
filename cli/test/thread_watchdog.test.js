@@ -472,10 +472,21 @@ test('who resumes does not depend on the order the sessions arrive in', () => {
 });
 
 test('defer rows are logged, so the owner can see what is waiting for room', () => {
-  const rows = [{ action: 'defer', repo: 'cheaper-app', sessionId: 'local_a', title: 'T', code: 'BUDGET', reason: 'memory ceiling: x' }];
+  const rows = [{ action: 'defer', deferredFrom: 'resume', repo: 'cheaper-app', sessionId: 'local_a', title: 'T', code: 'BUDGET', reason: 'memory ceiling: x' }];
   const lines = W.formatLogLines(rows, 'resume', NOW);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /\| defer \| BUDGET \| memory ceiling: x$/);
+});
+
+test('a deferred transcript read is not logged: 30 unread failed threads add no lines, a wanted resume that waits adds one', () => {
+  const sessions = Array.from({ length: 30 }, (_, i) => sess({ state: 'failed', live: false, lastActivityAt: minsAgo(5 + i) }));
+  const unread = run({ sessions, capacity: ROOM(40) });
+  assert.ok(by(unread, 'defer').length >= 18, 'control: there are deferred reads that must not be logged');
+  assert.deepEqual(W.formatLogLines(unread, 'resume', NOW), []);
+  const { sessions: wanted, tails } = stopped(4);
+  const lines = W.formatLogLines(run({ sessions: wanted, tails, capacity: ROOM(2) }), 'resume', NOW);
+  assert.equal(lines.filter((l) => /\| resume \|/.test(l)).length, 2);
+  assert.equal(lines.filter((l) => /\| defer \| BUDGET \|/.test(l)).length, 6);
 });
 
 test('both classify passes ask for the budget, and the prompt says what defer and restart mean', () => {
