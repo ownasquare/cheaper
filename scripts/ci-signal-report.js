@@ -92,6 +92,11 @@ function report(text) {
   out.push(`  test-file processes recognised in the trace: ${seen}`);
   if (lines > 0 && seen === 0) {
     out.push('  WARNING: no test-file process was recognised, so "no test file killed" below proves nothing; the trace format may differ from what this parser reads.');
+    // Show the raw material, so the next run says why instead of only that it failed.
+    const sample = String(text).split('\n').filter((l) => /execve\(/.test(l) && /test/.test(l)).slice(0, 4);
+    out.push(sample.length
+      ? '  sample execve lines mentioning "test":\n' + sample.map((l) => '    ' + l.slice(0, 260)).join('\n')
+      : '  no execve line in the trace mentions "test" at all');
   }
 
   const files = deaths.filter((d) => isTestFile(cmd.get(d.pid)));

@@ -30,7 +30,11 @@ fi
 trace_file=$1
 shift
 
-STRACE_FLAGS=(--seccomp-bpf -f -q -ttt -e trace=kill,tkill,tgkill,execve)
+# -s 512: strace cuts every string at 32 characters by default, and a test file's path
+# (".../cli/test/install.test.js") is longer than that, so without it no argv names a test file
+# and the report cannot tell which process was killed. Found on this diagnostic's first real
+# CI run: 0 test-file processes recognised in ~5,000 trace lines.
+STRACE_FLAGS=(--seccomp-bpf -f -q -ttt -s 512 -e trace=kill,tkill,tgkill,execve)
 
 have_strace() {
   command -v strace >/dev/null 2>&1 \

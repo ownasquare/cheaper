@@ -141,6 +141,11 @@ test('a trace with lines but no recognisable test file warns that a clean verdic
   const r = report(odd);
   assert.match(r.text, /recognised in the trace: 0\b/);
   assert.match(r.text, /WARNING: no test-file process was recognised/);
+  assert.match(r.text, /sample execve lines mentioning "test"/, 'it shows the raw lines so the cause is visible');
+  assert.match(r.text, /--test/, 'the sample includes the line that could not be read as a test file');
+  // A string truncated at strace's default 32 characters is what real CI produced.
+  const cut = [`200 ${T(1)} execve("/usr/bin/node", ["node", "/home/runner/work/cheaper/ch"...], 0x7ffd /* 31 vars */) = 0`].join('\n');
+  assert.match(report(cut).text, /recognised in the trace: 0\b/);
   // ...and an empty trace is not a parser mismatch, so it does not cry wolf.
   assert.ok(!/WARNING/.test(report('').text));
 });
