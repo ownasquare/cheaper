@@ -14,7 +14,7 @@ siblings and decides whether to continue them automatically.
   Per-session `policy`: `auto` (default, no entry needed), `ask`, `never`, `done`; every
   non-auto entry needs a reason. Seeded with one entry: the desktop paid-tier thread, which the
   alignment board records as stopped on the owner's instruction.
-- `cli/test/thread_watchdog.test.js`: 83 tests, one per safety property; the land-and-archive evidence is tested against
+- `cli/test/thread_watchdog.test.js`: 84 tests, one per safety property; the land-and-archive evidence is tested against
   real temporary git repositories (a bare origin, a shared checkout, linked worktrees), not mocks of git.
 - Land and archive, added 2026-12-21: `collectEvidence` / `inspectWorktree` (git evidence), the `archive` action with
   code `LANDED`, the `BLOCKED` and `LANDED_UNVERIFIED` holds, the land-protocol `RESUME_MESSAGE`; see the section below.
@@ -222,15 +222,31 @@ Restarting them all at once would rebuild that, so resumes are paced (details an
 
 ## Proof
 
-**Land and archive (2026-12-21).** 83 of 83 tests pass (`node --test cli/test/thread_watchdog.test.js` through heavy-run;
+**Land and archive (2026-12-21).** 84 of 84 tests pass (`node --test cli/test/thread_watchdog.test.js` through heavy-run, 99 of 99 with the two other files that
+read this script, `thread_watchdog_launcher` and `parity_gate_launcher`;
 the evidence tests build temporary git repositories and need only git). The mutation check,
 `python3 scripts/session_budget_mutations.py` through heavy-run, ran a green control on both suites and then killed
-**78 of 78** mutants by the test named for each (49 older, 29 for this change; 631 s). Dry run, read-only (`classify
+**79 of 79** mutants by the test named for each (49 older, 30 for this change; 651 s, run on the pushed tree `3a69648`). Dry run, read-only (`classify
 --repo all --no-budget`, no `--log`, no tails) over the orchestrator's 164-session list from 01:07 PT against today's
 git: 6 `LANDED` archives, 8 finished watchdog runs, 26 threads flagged `neverStarted` (the triage found about 25 that
 never ran), 9 archive-candidate reads, 1 `needs_input` hold. Four of the six archives were re-checked with plain git
 (clean, 0 ahead, the same own-commit counts: 3, 8, 2, 2). Not run: a live scheduled task on the new prompt, a message
 to any session, an archive of a real session.
+
+**The mutation check was red before this change.** At `origin/dev` `a91098b` its control failed ("CONTROL FAILED (js)"):
+since `3e99040` the watchdog starts the budget script through `cli/src/gateway.js`, and the check copies only a fixed
+list of files, so the copied script died with `Cannot find module '../src/gateway.js'` in the test `contract with the
+real budget script`. Observed on one tree with both copy lists: without `cli/src/gateway.js`, `paths.js`, `util.js` and
+`openurl.js` the JS run fails that one test; with them it is green. They are in the list now.
+
+**Keep reasons on the real list** (read-only `collectEvidence`, no fetch, the same 164 sessions; 93 had a worktree to look
+at): 26 had commits ahead of `origin/dev` that are not in it, 25 no commit of their own, 20 were dirty, 9 had a worktree
+already removed (waiting for a `LANDED` line), 1 had an own commit on another branch not in `origin/dev`, and 12 were
+archive-eligible by git, of which 6 are `failed` and so are resumed, not archived (finished work: one extra turn each, then
+their `LANDED` reply archives them). No two live sessions shared a worktree. Limits this leaves: a superseded sha (an
+amended or conflict-rebased commit) stays in the reflog and reads as stranded, so such a thread is kept (1 of 93 here);
+two sessions on one worktree would be judged on the newer one's commits (0 seen); the cut at the app's session start is
+the one reuse shape seen in 94 worktrees.
 
 **Earlier proof, before land and archive.** 36 of 36 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
 properties each turn a named test red (resume a thread that asks the owner, answer `needs_input`,
