@@ -54,8 +54,8 @@ def test_the_separators_around_the_marker_are_the_input_s_own():
 
 
 def test_the_gate_is_saved_characters_not_the_element_count():
-    assert cut(arr(40, size=80)).reason == "skip:no_saving"        # 40 elements, saves about 3,800
-    assert cut(json.dumps(list(range(900)))).reason == "skip:below_floor"   # 900 numbers, 4,000 chars
+    assert cut(arr(40, size=60)).reason == "skip:no_saving"        # 40 elements, 4,100 chars, saves about 3,500
+    assert cut(json.dumps(list(range(300)))).reason == "skip:below_floor"   # 300 numbers, 1,500 characters
     assert cut(arr(40, size=120)).changed
 
 
@@ -146,7 +146,7 @@ def test_the_output_is_a_pure_function_of_the_text_and_the_config():
 
 def test_one_text_under_two_configs_gets_two_answers_from_a_warm_memo():
     at.clear_memo()
-    text = arr(40, size=80)
+    text = arr(40, size=60)
     assert at.truncate_array_text(text).reason == "skip:no_saving"
     assert at.truncate_array_text(text, at.Config(min_saved_chars=1000)).changed       # not the cached "no"
     assert at.truncate_array_text(text).reason == "skip:no_saving"
