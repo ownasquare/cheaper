@@ -46,6 +46,11 @@ def test_the_registered_layers_exactly():
 def test_six_layers_exactly():
     assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose", "substring_hoist")
     assert len(set(lk.LAYERS)) == 7
+def test_the_original_six_layers_lead_the_tuple_and_every_name_is_unique():
+    # Registry-derived: each new layer appends its own name, so the tuple's length is not pinned.
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
+    assert "parallelism_throttle" in lk.LAYERS
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)

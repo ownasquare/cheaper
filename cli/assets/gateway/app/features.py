@@ -398,6 +398,14 @@ FEATURES: tuple = (
               "estimates (no tokenizer in the tree); whether a model reads and writes pointers "
               "correctly is NOT measured, which is why tool results stay off.",
         docs="docs/infra-savings/2026-12-21-substring-hoist.md"),
+    Feature(
+        id="parallelism_throttle", label="Parallelism advice (throttle)", group="Observation",
+        summary="Observer and advice only: counts a session's in-flight calls and records the width a "
+                "budget-aware throttle would have advised. It never delays, drops or edits a call.",
+        states=MODES, env="CHEAPER_LAYER_PARALLELISM_THROTTLE", live=True, wired=False,
+        proof="Nothing calls it yet: switching it does nothing. No session-budget source exists on dev, so "
+              "the budget is an argument or a user header; it claims no saving and how often calls overlap "
+              "is not measured.", docs="docs/infra-savings/2026-12-21-parallelism-throttle.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
