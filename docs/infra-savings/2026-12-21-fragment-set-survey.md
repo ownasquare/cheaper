@@ -182,6 +182,12 @@ and `model_switch` in phase two. The checks above say several of the first three
 start now because there are six; every thread writes its step-zero doc first, then code. All ship off by default and
 `shadow` never changes a request.
 
+- **Owner rule, 2026-12-21, no exceptions; it supersedes any bullet below that differs: land first, then test, then
+  PR.** The minute source, tests and docs are written, commit them with explicit paths and land them on `origin/dev`
+  (merge `origin/dev` into the branch, then `git push origin <branch>:dev` as its own call). Run no test, mutation
+  check or other proof until ALL of the work is on `origin/dev`; then run it at that exact commit and land any fix the
+  same way. Raise no PR until source, tests and docs are all pushed to `origin/dev`; if nothing is left for a PR to
+  carry, say so instead of opening an empty one. A guard that refuses a push to `dev` is a stop and a report.
 - Step-zero doc, then code. Tests that fail without the change; a mutation check (break the line the assertion reads
   and see the named test go red); kill switches tested; p95 from `layer_kit.timed`.
 - Files: `cli/assets/gateway/app/<layer>.py`, `cli/assets/gateway/tests/test_<layer>.py` and
@@ -190,10 +196,19 @@ start now because there are six; every thread writes its step-zero doc first, th
 - Pytest through heavy-run with `--local --reason "<why>"` (the remote hosts lack pytest), explicit paths chosen by
   blast radius, never the whole suite, `HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run`, and read the summary
   line unpiped. Use the secret-safe launcher for any command that can inherit credentials.
-- Your own board row and a Process-deviation row for any lock-step phase you skip. Open a PR to `dev`; do not merge
+- Your own board row and a Process-deviation row for any lock-step phase you skip. Land on `origin/dev` as the owner rule above says, open a PR only if one still has something to carry, and do not merge
   your own PR; the owner decides. Remove your worktree once its branch is contained in `origin/dev`.
 - Start every session with `git fetch origin dev` and read docs with `git show origin/dev:<path>`. A board gate blocks
   every tool call until the board is Read at its current commit: put a narrow Read of the board in the SAME message as
   the call, and keep each Write short.
 - End the last message with `LANE DONE` only when the PR is open (or the boundary doc is on `origin/dev`), CI is read
   back, the board row is updated and nothing is left unreported; otherwise `LANE OPEN: <what is left>`.
+
+## 6. Errata, 2026-12-21 (relayed from the `ws_norm` lane; the dispatcher has not re-read PR #34)
+
+- Section 2, row 4 said punctuation spacing is the one part no sibling names. The code-text spec names it, and PR #34
+  carries it as the observe-only `space_before_punct`.
+- Section 2, row 4 said `dup_line` owns runs of identical blank lines. `dup_line` skips lines under 10 characters, so
+  blank lines are not its ground.
+- Section 3 places `ws_norm` just before `hoist`; the code-text survey places `tokenizer_norm` before `toolsubset`. The two
+  disagree and the owner has not chosen.
