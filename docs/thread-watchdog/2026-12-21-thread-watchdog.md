@@ -186,6 +186,16 @@ Restarting them all at once would rebuild that, so resumes are paced (details an
   `maxResumesPerRun` (10) per run. If the budget cannot be read the cap is `maxResumesUnmeasured` (2).
 - Failed threads go first, then the longest idle. The rest are `defer`: a wanted resume that waits is logged, a deferred
   transcript read is not (the first live run wrote 245 lines before this).
+- The budget script is started through `runBudget`, which uses the interpreter `src/gateway.js` resolves (`pyExe()`:
+  `python3`, `python`, then `py -3`), with the launcher's own args first. It never spawns a literal `python3`:
+  `cli/test/parity_gate_launcher.test.js` ("no script spawns a LITERAL interpreter name") fails any script that does,
+  because that name does not exist on a default Windows Python. Commit `97b2bbf` did spawn `python3` literally, so that
+  test failed on every `dev` CI run from 2026-12-21 01:07 PT until this fix, and the gateway pytest step was skipped
+  behind it. My blast radius for `97b2bbf` selected the watchdog and budget tests only; this guard enumerates the
+  files in `cli/scripts/` instead of importing them, so a grep for importers could not find it. With no usable Python
+  `runBudget` answers a failed result, which the callers already treat as "budget unreadable" (the unmeasured cap).
+  Tests: `cli/test/thread_watchdog_launcher.test.js` (argument order with a launcher prefix, the no-Python result,
+  and no literal spawn in the source).
 - Transcript reads are capped at `maxInspectPerRun` (24) and rotate: a thread read last run goes to the back, so
   threads that are held (limit, owner question, cap) cannot occupy every read slot. The final pass records
   `inspectedAt` in the state file.
