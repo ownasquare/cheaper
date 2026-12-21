@@ -16,12 +16,12 @@ test process ends with `signal: 'SIGTERM'`. Classified from the full job logs of
 
 | Family | What happens | Runs | Cause |
 |---|---|---|---|
-| **B** | A whole test file, or a CLI child a test spawned, is killed by SIGTERM about 0.3 to 0.8 s after it started | 11 | A test sends a real SIGTERM to a **made-up pid**. Whatever process owns that number on the CI VM at that moment receives it. |
+| **B** | A whole test file, or a CLI child a test spawned, is killed by SIGTERM about 0.3 to 0.8 s after it started | 12 | A test sends a real SIGTERM to a **made-up pid**. Whatever process owns that number on the CI VM at that moment receives it. |
 | **A** | `autostart.test.js` `gateway serve exits 0 on a deliberate SIGTERM` fails with `(got signal SIGTERM)` at 57 ms | 2 | `serve()` registered its signal handlers after starting uvicorn. A SIGTERM in that gap kills the launcher. |
 
 Family B victims, by run: `inject_tagline.test.js` 4, `install.test.js` 3, `html.test.js` 1, `gateway.test.js` 1,
-and two spawned children (`cheaper forget` in `e2e_store.test.js`: `Unexpected end of JSON input`;
-`install --all` in `install.test.js:89`: `null !== 0`).
+and three spawned children (`cheaper forget` in `e2e_store.test.js`: `Unexpected end of JSON input`;
+`install --all` in `install.test.js` twice: `null !== 0`, status null meaning the child died of a signal).
 
 ## Family B: the sender is one line of one test
 
@@ -45,18 +45,33 @@ and two spawned children (`cheaper forget` in `e2e_store.test.js`: `Unexpected e
   | B | the pid of a live `sleep 600` | `restart() waits out the dying gateway` (a sibling that never uses that line) | survived |
   | C | `2147483646` (cannot be a live pid) | `restart() keeps polling` | survived |
 
+* **Observed (the line is on every failing commit).** `gateway.writePidFile(4242, '18787');` is present in
+  `cli/test/gateway.test.js` at all 12 failing commits of Family B (`e062029`, `b1aced6`, `e18e4f9`, `01d1c4f`,
+  `428cf17`, `853e7bb`, `9f61ed7`, `5b871d1`, `36724ba`, `fd5668a`, `c1f2361`, `2f372de`). It has been there since
+  `181bab1` (2026-08-10), so the line is old and the flake's onset is not explained by it (see below).
 * **Why it looks random on CI (inferred, not traced).** Pids on a fresh VM are handed out one after another.
-  `node --test` runs files in parallel and each test spawns processes, so for a fraction of a second a
-  live process (a sibling test file, or a CLI child of one) owns each number near a few thousand. The kill
-  hits only if the test runs inside that fraction of a second. That fits the victims being different files and
-  children each time, and 8 of 9 file-level victims starting 4.7 to 5.7 s after `node --test` began (a
-  fixed point in the run, where `gateway.test.js` reaches this test). It also fits `gateway.test.js`
-  not reproducing on a laptop. The one `gateway.test.js` victim (run 50694499077, 2.2 s after it started) is
-  consistent with the same thing from the other side: pid 4242 being that very process, which then
-  signalled itself.
-* **Unverified.** That the victim in each failed run was the process holding pid 4242. No CI trace names it.
-  PR #14's strace trace would (`si_pid` = the `gateway.test.js` process, target 4242) if it catches one before
-  this merges.
+  Files run in parallel (below), and each test spawns processes, so for a fraction of a second a live process
+  (a sibling test file, or a CLI child of one) owns each number near a few thousand. The kill hits only if the
+  test runs inside that fraction of a second. That fits the victims being different files and children each
+  time, and `gateway.test.js` not failing on a laptop.
+* **Observed (files run in parallel on CI).** In a passing run's log (50717499951) 766 test results arrive in 12
+  bursts, with 195 and 141 results in single bursts at 5.2 s and 6.6 s: `node --test` reports a file's results
+  when it ends and in file order, so several files finishing together means they ran together. A sequential
+  run would show one burst per file. (PR #14's doc assumes a 2-vCPU runner and concurrency 1; this repo is
+  public, which GitHub gives 4 vCPUs. I did not read a core count from a run.) The victims `html`,
+  `inject_tagline` and `install` start after `gateway` alphabetically, so Family B needs this overlap; at
+  concurrency 1 it would not explain them.
+* **Observed (self-kill run, a falsifier that did not fire).** In the one run where `gateway.test.js` itself
+  was the victim (50694499077), tests 0 to 50 of its 62 were reported passed in file order, and test 51
+  (`restart() waits out the dying gateway`) was the first not reported, right before `restart() keeps
+  polling` (test 52). A death at some other point would have refuted the single-sender claim. Reporting lags by
+  about a test, so this fits a death in test 52, from the process being pid 4242 and signalling itself.
+  That is one data point.
+* **Unverified.** That the victim in each failed run was the process holding pid 4242. No CI trace names it,
+  and PR #14's traced run log (50719502787) prints no pid and no core count, so no check on the pid range
+  the runner was in at that moment exists. That is the open falsifier: if CLI-step pids on that image are
+  nowhere near 4242, the hazard is real (the control above) and this attribution is wrong. PR #14's strace
+  trace would settle it (`si_pid` = the `gateway.test.js` process, target 4242) if it catches one.
 
 ## Family A: a signal lands between `spawn()` and `process.on()`
 
@@ -114,23 +129,23 @@ times and failed 21 times.
 
 | The 21 failed CLI steps | Runs | Per CLI-step run |
 |---|---|---|
-| B, process killed by SIGTERM | 11 | 6.7% |
+| B, process killed by SIGTERM | 12 | 7.3% |
 | A, `serve` race | 2 | 1.2% |
-| Deterministic code failures (rubric parity gate 5, `GATE 2 ... mutation target moved` 3) | 8 | not flaky |
+| Deterministic code failures (rubric parity gate 5, `GATE 2 ... mutation target moved` 2; a third `GATE 2` run also had a B kill and is counted under B) | 7 | not flaky |
 
 The last 40 failed `CI` runs (12-21 00:21 to 02:39 UTC): Playwright E2E 27 (K2 to K4), **B 10**, **A 1**,
 Gateway pytest 1, other 1. So B was a quarter of the recent failed runs.
 
-**After: not measurable yet. N = 0 runs on a tree with this change on `dev`.** At 6.7% a run, 45 clean CLI-step
-runs in a row would happen by chance 4.5% of the time, so 45 is the count to wait for. Any SIGTERM-signature
+**After: not measurable yet. N = 0 runs on a tree with this change on `dev`.** At 7.3% a run, 40 clean CLI-step
+runs in a row would happen by chance 4.9% of the time, so 40 is the count to wait for. Any SIGTERM-signature
 failure after this merges falsifies "`gateway.test.js:1226` was the only sender" and should be traced with
 PR #14's diagnostic.
 
 ## What was not established
 
 * Whether the flake predates 12-20. The only earlier CLI-step history with logs is 4 green runs on 12-15 and
-  12-16 (a different image, `20261129.15.1`); the August runs' logs have expired. At 6.7% a run, 4 green runs
-  happen 76% of the time by chance, so nothing follows from them. All 165 runs in the dense window used one
+  12-16 (a different image, `20261129.15.1`); the August runs' logs have expired. At 7.3% a run, 4 green runs
+  happen 74% of the time by chance, so nothing follows from them. All 165 runs in the dense window used one
   image (`ubuntu-26.04` `20261214.36.1`, runner `2.338.2`), so the image does not separate failed from passed.
 * Signals sent by anything the preload cannot see: a shell `kill`, a Python process, the runner or the VM. The
   enumeration also ran only on macOS, so a Linux-only or Windows-only branch was not exercised.
