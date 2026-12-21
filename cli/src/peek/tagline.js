@@ -421,6 +421,152 @@ function fetchGatewaySession(sessionId, timeoutMs = 600) {
   });
 }
 
+// ---- Layer savings: what the infrastructure layers did in THIS chat ---------------------------
+//
+// SEPARATE FROM ROUTING, ALWAYS. Routing is priced on tokens a call sent; a layer is priced on
+// tokens it did not send. They are different populations, so nothing here is added to `result`,
+// to `dollarsSaved` or `tokensCredited`, and nothing here reaches the lifetime ledger. Layers are
+// also not added to EACH OTHER: one layer's figure is the provider's own gross count, another's is a
+// net estimate, and the gateway says which with the `basis` it stored on every row. The sentence
+// carries that label with each figure.
+//
+// HOW A CHAT IS FOUND. Layer rows carry no session for a client that does not send
+// `x-session-id` (Claude Code does not), so the chat is looked up by the provider request ids its
+// transcript carries (`requestId`, 1:1 with an API call), which the gateway stores as `request_id`.
+// One POST, and only when the metrics answer this run already fetched says the gateway has the
+// route (`capabilities.layer_lookup`): on an older build the path falls into the catch-all proxy,
+// which would send the ids to the provider. A dead gateway, an older build or a chat with no ids
+// therefore costs no request at all, and any failure prints nothing.
+const LAYER_LOOKUP_MAX_IDS = 5000;
+
+// How a layer's figure was reached, keyed by the gateway's stored `basis`. A basis this build does
+// not know is not guessed at: the figure prints as an estimate with no dollars.
+const LAYER_BASES = {
+  gross_cache_read: { label: 'provider-reported, gross', estimate: false },
+  net_cache_estimate: { label: 'net estimate', estimate: true },
+};
+
+// The chat's provider request ids, newest first so a cut drops the OLDEST calls, de-duplicated.
+function chatRequestIds(records) {
+  const rows = [];
+  for (const r of records || []) {
+    if (r && typeof r.requestId === 'string' && r.requestId) rows.push([Number(r.ts) || 0, r.requestId]);
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  const seen = new Set();
+  const ids = [];
+  for (const [, id] of rows) { if (!seen.has(id)) { seen.add(id); ids.push(id); } }
+  return ids;
+}
+
+// POST the ids; resolves the parsed body, or null on ANY failure (never throws, never rejects).
+// `port` is the port the capability was read from. Resolving it again here could land on a different
+// process if the gateway restarted between the two requests, and an older build on that port would
+// proxy the ids upstream, so the caller passes the probed port and this only falls back without one.
+function fetchLayerSavings(requestIds, port, timeoutMs = 600) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const payload = JSON.stringify({ request_ids: requestIds });
+      const req = http.request({
+        host: '127.0.0.1', port: port || gatewayPort(), method: 'POST', path: '/api/v1/layers/lookup',
+        headers: Object.assign({ 'content-type': 'application/json',
+          'content-length': Buffer.byteLength(payload) }, require('../token').tokenHeaders()),
+        timeout: timeoutMs,
+      }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return finish(null); }
+        let data = '';
+        // An oversized answer settles the promise BEFORE it destroys the request: destroying a
+        // request whose response has already started emits no 'error' on it, so without this the
+        // promise would never settle and run() would never print the chat's closing line at all.
+        res.on('data', (d) => { data += d; if (data.length > 1e6) { finish(null); req.destroy(); } });
+        res.on('end', () => { try { finish(JSON.parse(data)); } catch { finish(null); } });
+        res.on('error', () => finish(null));
+      });
+      req.on('error', () => finish(null));
+      req.on('timeout', () => { req.destroy(); finish(null); });
+      req.end(payload);
+    } catch { finish(null); }
+  });
+}
+
+// Normalise the gateway's answer into what the sentence prints, or null when there is nothing to
+// claim. A layer whose rows carry no avoided and no spent tokens (a shadow row) claims nothing.
+// Dollars print only when they are trustworthy: the basis is one this build knows, every event with
+// avoided tokens was priced, and nothing was spent (the gateway's dollar figure values avoided
+// tokens only, so it would overstate a layer that also cost tokens).
+function layerSavingsFrom(body) {
+  if (!body || typeof body !== 'object' || !body.layers || typeof body.layers !== 'object') return null;
+  const nn = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+  const layers = [];
+  for (const name of Object.keys(body.layers)) {
+    if (!/^[a-z0-9_]{1,40}$/.test(name)) continue;          // the name is printed into the chat
+    const L = body.layers[name] || {};
+    const avoided = nn(L.tokens_avoided);
+    const spent = nn(L.tokens_spent);
+    if (avoided === 0 && spent === 0) continue;
+    const bases = Array.isArray(L.bases) ? L.bases : [];
+    const known = bases.length === 1 && Object.prototype.hasOwnProperty.call(LAYER_BASES, bases[0])
+      ? LAYER_BASES[bases[0]] : null;
+    const dollars = typeof L.dollars_avoided === 'number' && Number.isFinite(L.dollars_avoided)
+      ? L.dollars_avoided : null;
+    const showDollars = known && spent === 0 && nn(L.events_unpriced) === 0 && dollars !== null
+      && dollars >= SHOW_MIN_USD;
+    layers.push({
+      name, avoided, spent, net: avoided - spent, events: nn(L.events),
+      basis: known ? known.label : null,
+      estimate: known ? known.estimate : true,
+      dollars: showDollars ? dollars : null,
+    });
+  }
+  if (!layers.length) return null;
+  layers.sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return {
+    layers,
+    requestsAsked: nn(body.requests_asked), requestsRead: nn(body.requests_read),
+    truncated: body.truncated === true,
+  };
+}
+
+// The clause for the closing line. `lead` is the brand when the chat has no routing line to carry
+// it, so the sentence is never an unbranded fragment.
+function layerSentence(ls, format, lead) {
+  if (!ls || !Array.isArray(ls.layers) || !ls.layers.length) return '';
+  const shown = ls.layers.slice(0, 3).map((l) => {
+    const tok = fmtTokens(Math.abs(l.net));
+    const about = l.estimate ? 'about ' : '';
+    const head = l.net >= 0 ? `${l.name} ${about}${tok} tokens`
+      : `${l.name} cost ${about}${tok} more tokens than it saved`;
+    const dol = l.dollars !== null && l.dollars !== undefined ? `, about ${money(l.dollars)}` : '';
+    return `${head} (${l.basis || 'basis not stated'}${dol})`;
+  });
+  const rest = ls.layers.length - shown.length;
+  if (rest > 0) shown.push(`${rest} other layer${rest === 1 ? '' : 's'}`);
+  const cover = ls.truncated
+    ? ` This covers the newest ${ls.requestsRead} of ${ls.requestsAsked} calls.` : '';
+  const subject = lead ? `${lead} token-saving layers` : 'Token-saving layers';
+  return ` ${subject}, each on its own basis and apart from routing (gateway calls only): `
+    + `${joinAnd(shown)}.${cover}`;
+}
+
+// The whole step: ids -> one POST -> normalised result, or null. Never throws.
+async function layerSavingsFor(records, probe) {
+  try {
+    if (!probe || probe.layerLookup !== true || !gatewayIsListening(probe.outcome)) return null;
+    const all = chatRequestIds(records);
+    if (!all.length) return null;
+    const sent = all.slice(0, LAYER_LOOKUP_MAX_IDS);
+    const body = await fetchLayerSavings(sent, probe.port);
+    const ls = layerSavingsFrom(body);
+    if (!ls) return null;
+    ls.requestsAsked = all.length;
+    ls.requestsRead = Math.min(sent.length, ls.requestsRead || sent.length);
+    ls.truncated = ls.truncated || all.length > sent.length;
+    return ls;
+  } catch { return null; }
+}
+
 // LIVENESS ONLY, and ONLY for the path on which no metrics request is made at all.
 //
 // dashboardUrl() reuses the session probe on purpose (see its comment): issuing a second GET
@@ -791,6 +937,10 @@ async function computeSavings(opts, preRecords, probeOut) {
     probe.outcome = probed.outcome;
     probe.status = probed.status;
     probe.timeoutMs = probed.timeoutMs;
+    // Whether THIS gateway build answers the layer-lookup route, read from the same metrics answer
+    // (no extra request). Only an explicit `true` counts: absent means an older build.
+    probe.layerLookup = !!(probed.summary && probed.summary.capabilities
+      && probed.summary.capabilities.layer_lookup === true);
     if (probeOut) Object.assign(probeOut, probe);
     const summary = probed.summary;
     if (summary && !gatewayIsCurrent(summary)) {
@@ -924,6 +1074,10 @@ async function run(opts = {}) {
   const result = await computeSavings(o, records, probe);
   const emitted = emitEvents(records, o);
   const line = buildTagline(result, brandFor(o.format), o.format);
+  // What the infrastructure layers did in this chat: its own clause, on its own bases, never added
+  // to `result` and never written to the ledger below. Null when the gateway cannot answer it.
+  const layerSavings = await layerSavingsFor(records, probe);
+  const layerClause = layerSentence(layerSavings, o.format, line ? '' : 'Cheaper.app');
   // Record THIS chat's realized saving in the lifetime ledger, keyed by session id so
   // repeated runs for the same chat overwrite (never double-count), then read back the
   // running total. Fully best-effort: a ledger failure must never drop the base line.
@@ -945,8 +1099,9 @@ async function run(opts = {}) {
     tot = ledger.record(key, (result && result.dollarsSaved) || 0,
       (result && result.tokensCredited) || 0, !!(result && result.exact), span);
   } catch { tot = null; }
-  const lifetime = lifetimeSentence(tot, o.format, line ? 'Lifetime' : 'Cheaper.app lifetime');
-  let out = line ? line + lifetime : lifetime.trimStart();
+  const lifetime = lifetimeSentence(tot, o.format,
+    (line || layerClause) ? 'Lifetime' : 'Cheaper.app lifetime');
+  let out = line ? line + layerClause + lifetime : (layerClause + lifetime).trimStart();
   // A "See logs" link to the local dashboard at the end of every rendered line — but only
   // when the probe found something listening. An unreachable gateway now prints no link
   // rather than one that resolves to ERR_CONNECTION_REFUSED.
@@ -972,6 +1127,8 @@ async function run(opts = {}) {
       // What the per-call store actually wrote this run. `written: 0` with
       // `reason: 'no-op'` is the healthy steady state on a long chat, not a failure.
       events: emitted || null,
+      // Token-saving layers for this chat, kept apart from `result` (routing) on purpose.
+      layerSavings: layerSavings || null,
       result: result || null,
     }, null, 2));
     return;
@@ -981,6 +1138,11 @@ async function run(opts = {}) {
 
 module.exports = { run, computeSavings, realizedFromRecords, fromGateway, buildTagline, money,
                    gatewayIsCurrent,
+                   // The layer-savings clause, exported so its honesty rules (own basis per layer,
+                   // dollars only when trustworthy, never merged into routing) can be asserted
+                   // directly rather than only through a rendered line.
+                   chatRequestIds, fetchLayerSavings, layerSavingsFrom, layerSentence,
+                   layerSavingsFor, LAYER_BASES,
                    // Exported so the probe's five outcomes can be asserted on directly. A
                    // notice that fires for the wrong outcome sends a user after the wrong
                    // fix, and that is not visible from the rendered line at all.
