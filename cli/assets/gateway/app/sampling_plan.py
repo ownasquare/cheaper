@@ -81,6 +81,9 @@ class Facts:
     low_complexity: bool
     sampling: dict              # sampling-ish keys the caller put in the body, with their values
     short_class: Optional[str] = None   # yes_no | status | lookup for a short single-line question
+    ctx_tokens: int = 0         # estimated request size in tokens (lengths only, no content read)
+    assistant_turns: int = 0    # assistant messages in the body (roles only, no content read)
+    max_tokens: int = 0         # the caller's max_tokens, 0 when absent or not a positive int
 
 
 _PARAMS = ("temperature", "top_p", "top_k", "typical_p", "mirostat_eta", "eta_cutoff", "top_a",
@@ -109,6 +112,38 @@ def count_turns(body: Any) -> int:
     return n
 
 
+def _len_of(content: Any) -> int:
+    """Characters in a content value, counted by length only (text blocks and tool_result payloads alike:
+    the size is needed, the content is never inspected)."""
+    if isinstance(content, str):
+        return len(content)
+    n = 0
+    if isinstance(content, list):
+        for b in content:
+            if isinstance(b, str):
+                n += len(b)
+            elif isinstance(b, dict):
+                t = b.get("text")
+                n += len(t) if isinstance(t, str) else _len_of(b.get("content"))
+    return n
+
+
+def size_facts(body: Any) -> tuple:
+    """(ctx_tokens, assistant_turns, max_tokens) for the `remaining` rule. Lengths and roles only;
+    no assistant turn and no tool_result is read. Never raises."""
+    try:
+        chars = _len_of(body.get("system"))
+        asst = 0
+        for m in body.get("messages") or ():
+            if isinstance(m, dict):
+                chars += _len_of(m.get("content"))
+                asst += 1 if m.get("role") == "assistant" else 0
+        mt = body.get("max_tokens")
+        return lk.est_tokens(chars), asst, (mt if _int(mt) and mt > 0 else 0)
+    except Exception:
+        return 0, 0, 0
+
+
 def facts_of(body: Any) -> Facts:
     """Never raises. Reuses task_class and temp_adapt.deterministic_signals (no copy)."""
     try:
@@ -118,7 +153,8 @@ def facts_of(body: Any) -> Facts:
                and bool(text.strip()))
         return Facts(str(body.get("model", "")), count_turns(body), cls.name, cls.name in tc.CRITICAL,
                      ta.deterministic_signals(body), len(text), low,
-                     {k: body[k] for k in _PARAMS if k in body}, short_query_class(text))
+                     {k: body[k] for k in _PARAMS if k in body}, short_query_class(text),
+                     *size_facts(body))
     except Exception:
         return Facts("", 0, tc.DEFAULT, False, (), 0, False, {})
 
@@ -169,7 +205,7 @@ def _clamp_move(current: float, step: float, bound: float) -> Optional[float]:
 class Spec:
     layer: str
     param: str                    # body field the planner is about
-    rule: str                     # det | anneal | length | class_rate | complexity | note | stops
+    rule: str                     # det | anneal | length | class_rate | remaining | complexity | note | stops
     step: float = 0.0             # signed; the owner's step
     bound: Optional[float] = None  # the owner's floor (step < 0) or cap (step > 0)
     baseline: Optional[float] = None   # value assumed when the caller sent none; None = never assume
@@ -181,6 +217,7 @@ class Spec:
     median_max: int = 120         # length_prior: only when the median is under this many tokens
     stops: tuple = ()             # short_answer: the stop sequences it would add
     writable: bool = True         # False: shadow only, no write path exists
+    budget: str = ""              # remaining rule: `ctx` (soft input window) or `out` (max_tokens)
 
 
 VENDOR_STOPS: dict = {}           # vendor -> tested extra stop sequences. EMPTY: nothing is tested yet.
@@ -300,6 +337,29 @@ def _shape(spec: Spec, facts: Facts, env: Mapping[str, str], hp: Any) -> Plan:
     return _skip(spec, facts, "internal")
 
 
+def _remaining(spec: Spec, facts: Facts, env: Mapping[str, str]) -> tuple:
+    """(remaining fraction, detail) for the `remaining` rule, or (None, {reason}). `ctx`: 1 - the estimated
+    request over the soft input window (CHEAPER_<L>_WINDOW, placeholder 200000). `out`: the share of
+    max_tokens left after the session's assistant turns, each assumed OUT_PER_TURN tokens (placeholder
+    300; estimated from the turn COUNT, so no assistant content is read)."""
+    if spec.budget == "ctx":
+        win = _env_num(env, spec.layer, "WINDOW", 200000.0)
+        if not win or win <= 0:
+            return None, {"reason": "no_window"}
+        frac = max(0.0, win - facts.ctx_tokens) / win
+        return frac, {"budget": "ctx", "window": win, "est_request_tokens": facts.ctx_tokens,
+                      "remaining_frac": round(frac, 4)}
+    if spec.budget == "out":
+        if facts.max_tokens <= 0:
+            return None, {"reason": "no_max_tokens"}
+        per = _env_num(env, spec.layer, "OUT_PER_TURN", 300.0) or 0.0
+        used = facts.assistant_turns * per
+        frac = max(0.0, facts.max_tokens - used) / facts.max_tokens
+        return frac, {"budget": "out", "max_tokens": facts.max_tokens, "est_used_tokens": used,
+                      "remaining_frac": round(frac, 4)}
+    return None, {"reason": "internal"}
+
+
 def plan_for(spec: Spec, facts: Facts, env: Mapping[str, str], *, allow_critical: bool = False,
              history_provider: Optional[Callable] = None) -> Plan:
     """Pure: (spec, facts, env, history) -> Plan. Never raises."""
@@ -325,6 +385,14 @@ def plan_for(spec: Spec, facts: Facts, env: Mapping[str, str], *, allow_critical
             if not _num(rec.get("rate")) or rec["rate"] < floor:
                 return _skip(spec, facts, "below_rate", None, **dict(d, min_rate=floor))
             p = _numeric(spec, facts, env, 1, dict(d, min_rate=floor))
+        elif r == "remaining":
+            frac, d = _remaining(spec, facts, env)
+            if frac is None:
+                return _skip(spec, facts, d.pop("reason"), None, **d)
+            thr = _env_num(env, spec.layer, "MIN_RATE", spec.min_rate)
+            if frac >= thr:
+                return _skip(spec, facts, "budget_ok", None, **dict(d, threshold=thr))
+            p = _numeric(spec, facts, env, 1, dict(d, threshold=thr))
         elif r == "complexity":
             if not facts.low_complexity:
                 return _skip(spec, facts, "not_low_complexity", None, text_chars=facts.text_chars)

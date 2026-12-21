@@ -277,6 +277,78 @@ def lambdas(tree, data, starts):
     return out
 
 
+def _mangled(s: str) -> bool:
+    return s.startswith("__") and not s.endswith("__")
+
+
+def _class_specific(fn, cls_name: str) -> bool:
+    """True when the body cannot be read from another class unchanged: it names its own class, `__class__`, a
+    zero-argument `super()` or a name-mangled private (`self.__x`). The named dunder layers leave such a method intact."""
+    for st in fn.body:
+        for n in ast.walk(st):
+            if isinstance(n, ast.Name) and (n.id == cls_name or n.id == "__class__" or _mangled(n.id)):
+                return True
+            if isinstance(n, ast.Attribute) and _mangled(n.attr):
+                return True
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "super" and not n.args:
+                return True
+    return False
+
+
+def _named_cand(cls, fn, data, starts):
+    c = _fn_cand(fn, ("m", dump(fn, cls.name, _recv(fn))), "%s.%s" % (cls.name, fn.name), data, starts)
+    if c is not None and _class_specific(fn, cls.name):
+        c.skip = "class_specific"
+    return c
+
+
+def _class_fns(tree):
+    for cls in ast.walk(tree):
+        if isinstance(cls, ast.ClassDef):
+            for fn in cls.body:
+                if isinstance(fn, _FN):
+                    yield cls, fn
+
+
+def methods_named(name: str):
+    """Only the dunder `name`, per-name toggle of magic_extract. Not for `cls`-receiver methods (those are method_extract)."""
+    def detect(tree, data, starts):
+        out = []
+        for cls, fn in _class_fns(tree):
+            if fn.name == name and method_kind(fn) == "magic":
+                c = _named_cand(cls, fn, data, starts)
+                if c is not None:
+                    out.append(c)
+        return out
+    return detect
+
+
+def methods_other_magic(owned):
+    """Every dunder that no named layer owns (dunder_extract)."""
+    def detect(tree, data, starts):
+        out = []
+        for cls, fn in _class_fns(tree):
+            if fn.name not in owned and method_kind(fn) == "magic":
+                c = _named_cand(cls, fn, data, starts)
+                if c is not None:
+                    out.append(c)
+        return out
+    return detect
+
+
+def accessors(attr: str):
+    """Only `@x.setter`, `@x.deleter` or `@x.getter` methods (per-kind toggle of classprop_extract)."""
+    def detect(tree, data, starts):
+        out = []
+        for cls, fn in _class_fns(tree):
+            if any(isinstance(d, ast.Attribute) and d.attr == attr for d in fn.decorator_list):
+                c = _named_cand(cls, fn, data, starts)
+                if c is not None:
+                    out.append(c)
+        return out
+    return detect
+
+
 # id -> (detector, threshold, measure_only, needles)
 SPECS = {
     "inst_extract": (methods("instance"), 3, False, ("def ",)),
@@ -294,6 +366,23 @@ SPECS = {
     "log_extract": (logs, 3, False, ("log", "Log", "LOG")),
     "lambda_to_def": (lambdas, 3, False, ("lambda",)),
 }
+
+# Batch 4, family dunders: one per-name toggle for each dunder, plus the rest-of-the-dunders and the three accessors.
+NAMED_DUNDERS = {
+    "init_extract": "__init__", "del_extract": "__del__", "repr_extract": "__repr__", "eq_extract": "__eq__",
+    "hash_extract": "__hash__", "len_extract": "__len__", "getitem_extract": "__getitem__",
+    "setitem_extract": "__setitem__", "enter_extract": "__enter__", "call_extract": "__call__",
+    "bool_extract": "__bool__", "iter_extract": "__iter__", "setattr_extract": "__setattr__",
+    "delattr_extract": "__delattr__", "getattribute_extract": "__getattribute__", "format_extract": "__format__",
+    "ne_extract": "__ne__", "lt_extract": "__lt__", "le_extract": "__le__", "ge_extract": "__ge__",
+    "gt_extract": "__gt__", "add_extract": "__add__", "sub_extract": "__sub__",
+}
+NAMED_ACCESSORS = {"setter_extract": "setter", "deleter_extract": "deleter", "getter_extract": "getter"}
+for _id, _dn in NAMED_DUNDERS.items():
+    SPECS[_id] = (methods_named(_dn), 3, False, ("def " + _dn,))
+SPECS["dunder_extract"] = (methods_other_magic(frozenset(NAMED_DUNDERS.values())), 3, False, ("def __",))
+for _id, _at in NAMED_ACCESSORS.items():
+    SPECS[_id] = (accessors(_at), 3, False, ("." + _at,))
 
 
 def build(name: str) -> rh.RepeatLayer:

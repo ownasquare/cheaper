@@ -216,6 +216,27 @@ def seam_kwargs(row: dict) -> dict:
                 proof=row["proof"], docs=row["doc"])
 
 
+
+def _family_rows(have: set) -> tuple:
+    """Rows kept in `rows_<family>.py` files beside this module (each exposes `ROWS`). One file per family means
+    parallel layer builds never edit the same file. A row whose id is already taken, or a file that fails to import, is skipped."""
+    import glob
+    import os
+    out: list = []
+    for path in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rows_*.py"))):
+        try:
+            mod = importlib.import_module(os.path.basename(path)[:-3])
+            rows = tuple(getattr(mod, "ROWS", ()))
+        except Exception:
+            continue
+        for r in rows:
+            if isinstance(r, dict) and r.get("id") and r["id"] not in have:
+                have.add(r["id"])
+                out.append(r)
+    return tuple(out)
+
+
+ROWS = ROWS + _family_rows({r["id"] for r in ROWS})
 NAMES: tuple = tuple(r["id"] for r in ROWS)
 BY_ID: dict = {r["id"]: r for r in ROWS}
 CODE_NAMES: tuple = tuple(r["id"] for r in ROWS if r.get("kind") == "code")
