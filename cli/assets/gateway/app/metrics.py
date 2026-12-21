@@ -784,7 +784,11 @@ class Metrics:
         if _PRICING and model and avoided > 0:
             day = _pday(row_ts, row_tzo)
             if day:
-                kw = {"cache_read": avoided} if token_class == "cache_read" else {"in_tok": avoided}
+                # 'output' values avoided OUTPUT tokens (a layer that cancels or shortens an answer)
+                # at the output rate; any other unnamed class stays the fresh-input rate.
+                kw = ({"cache_read": avoided} if token_class == "cache_read"
+                      else {"out_tok": avoided} if token_class == "output"
+                      else {"in_tok": avoided})
                 dollars = cost_of_model(str(model), at=day, **kw)
         detail_json = None
         if detail is not None:
