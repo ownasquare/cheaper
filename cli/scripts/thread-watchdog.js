@@ -468,11 +468,22 @@ function markInspected(statePath, state, ids, now) {
   fs.writeFileSync(statePath, JSON.stringify(st, null, 2));
 }
 
+/**
+ * Run `session_budget.py <args>` through the interpreter src/gateway.js resolves ({cmd, args}, e.g. `py -3` on a
+ * default Windows Python), never a literal `python3`: cli/test/parity_gate_launcher.test.js fails any script that
+ * spawns one. `pyExeFn` is injectable so the no-Python and `py -3` shapes are testable on any machine.
+ */
+function runBudget(args, pyExeFn) {
+  const py = (pyExeFn || require('../src/gateway.js').pyExe)();
+  if (!py) return { status: 1, stdout: '', stderr: 'no usable Python 3 to run session_budget.py' };
+  return spawnSync(py.cmd, [...py.args, BUDGET_SCRIPT, ...args], { encoding: 'utf8', timeout: 30000 });
+}
+
 /** Room under the memory ceiling: `--capacity <file>` (a saved `session_budget.py check --json`) or the live check. */
 function readCapacity(a, useBudget) {
   if (a.capacity) return JSON.parse(fs.readFileSync(a.capacity, 'utf8'));
   if (!useBudget) return null;
-  const r = spawnSync('python3', [BUDGET_SCRIPT, 'check', '--json'], { encoding: 'utf8', timeout: 30000 });
+  const r = runBudget(['check', '--json']);
   try { return JSON.parse(r.stdout); } catch { return { ok: false, error: String(r.stderr || r.error || 'no output').slice(0, 200), slots: null }; }
 }
 
@@ -480,7 +491,7 @@ function readCapacity(a, useBudget) {
 function reserveResumes(rows) {
   const n = rows.filter((r) => r.action === 'resume').length;
   if (!n) return rows;
-  const r = spawnSync('python3', [BUDGET_SCRIPT, 'reserve', '--count', String(n), '--who', 'watchdog'], { encoding: 'utf8', timeout: 30000 });
+  const r = runBudget(['reserve', '--count', String(n), '--who', 'watchdog']);
   if (r.status === 0) return rows;
   return rows.map((x) => (x.action === 'resume'
     ? { ...x, action: 'defer', code: 'BUDGET', deferredFrom: 'resume', reason: 'the watchdog could not reserve room for its resumes (the budget was taken, or could not be read); a later run picks it up' }
@@ -557,4 +568,4 @@ if (require.main === module) {
   try { process.exit(main(process.argv.slice(2))); } catch (e) { console.error(e.message); process.exit(2); }
 }
 
-module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, pace, byPriority, byRotation, DEFAULTS, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };
+module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, pace, byPriority, byRotation, DEFAULTS, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE, runBudget };
