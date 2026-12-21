@@ -55,6 +55,16 @@ class PureDecision(unittest.TestCase):
         self.assertEqual(sb.decide(20.0, 0, 0.5, 32)["slots"], 24)
         self.assertEqual(sb.decide(31.9, 0, 0.5, 32)["slots"], 0)
 
+    def test_a_waiters_older_clock_still_counts_the_reservation_a_neighbour_wrote_while_it_waited(self):
+        # Found by the parallel test: the clock was read before the lock, so a waiter looked "older" than the entries
+        # written by the processes that got the lock first, and a future-dated rule dropped them: 5 starts passed, not 4.
+        old, sb.STATE_DIR = sb.STATE_DIR, tempfile.mkdtemp()
+        try:
+            sb.admit({"footprint_gb": 10.0, "swap_gb": 0.0}, "neighbour", now=100.2)
+            self.assertEqual(len(sb._load_reservations(100.0)), 1)
+        finally:
+            sb.STATE_DIR = old
+
     def test_swapping_past_the_limit_blocks_even_with_room_and_unknown_swap_never_does(self):
         d = sb.decide(10.0, 0, 0.5, 32, swap_gb=9.0, swap_limit_gb=8.0)
         self.assertEqual((d["allow"], d["slots"], d["swapping"]), (False, 0, True))

@@ -174,7 +174,8 @@ function byPriority(a, b) {
  * (unmeasured) leaves only the per-run caps, the same fail-open stance as the start gate.
  */
 function pace(rows, { capacity = null, maxResumes = 6, maxInspect = 12, maxUnmeasured = 2, headroom = 0 } = {}) {
-  const measured = Boolean(capacity) && capacity.ok !== false && Number.isFinite(capacity.slots);
+  const asked = capacity !== null && capacity !== undefined; // null: nobody asked (report mode, or --no-budget)
+  const measured = asked && capacity.ok !== false && Number.isFinite(capacity.slots);
   const slots = measured ? Math.max(0, capacity.slots - headroom) : Infinity;
   const room = measured
     ? `the Claude app uses ${capacity.footprint_gb} of ${capacity.ceiling_gb} GB (${capacity.reserved_gb} GB reserved for starts in flight), room for ${capacity.slots} more session(s)${headroom ? `, ${headroom} of them kept free for the owner's own starts` : ''}${capacity.swapping ? '; the Mac is swapping' : ''}`
@@ -183,11 +184,11 @@ function pace(rows, { capacity = null, maxResumes = 6, maxInspect = 12, maxUnmea
     const picked = rows.map((r, i) => [r, i]).filter(([r]) => r.action === action).sort(([a], [b]) => cmp(a, b));
     for (const [r, i] of picked.slice(limit)) rows[i] = { ...r, action: 'defer', code, reason: why };
   };
-  const cap = measured ? maxResumes : Math.min(maxResumes, maxUnmeasured);
+  const cap = measured || !asked ? maxResumes : Math.min(maxResumes, maxUnmeasured);
   const byRoom = slots < cap;
   trim('resume', Math.min(cap, slots), byRoom ? 'BUDGET' : 'RUN_CAP',
     byRoom ? `memory ceiling: ${room}; a later run picks it up`
-      : `${cap} resumes already this run${measured ? '' : ' (the memory budget could not be measured, so the cap is lower)'}; a later run picks it up`);
+      : `${cap} resumes already this run${asked && !measured ? ' (the memory budget could not be measured, so the cap is lower)' : ''}; a later run picks it up`);
   trim('inspect', slots === 0 ? 0 : maxInspect, slots === 0 ? 'BUDGET' : 'INSPECT_CAP',
     slots === 0 ? `memory ceiling: ${room}; not read until there is room to restart it` : `${maxInspect} transcripts already read this run; a later run picks it up`,
     byRotation);

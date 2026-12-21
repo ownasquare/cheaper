@@ -59,6 +59,7 @@ CEILING_GB = _num("SESSION_BUDGET_GB", 32)
 COST_GB = _num("SESSION_BUDGET_COST_GB", 0.5)  # measured 2026-12-21 00:22 PT: (12.0 GB tree - 1.9 GB app) / 20 CLIs = 0.50
 SWAP_LIMIT_GB = _num("SESSION_BUDGET_SWAP_GB", 8)  # the owner's heavy-run start limit for this Mac
 RESERVE_SECONDS = _num("SESSION_BUDGET_RESERVE_SECONDS", 240)
+CLOCK_SKEW_SECONDS = 60  # a reservation this far in the future is a neighbour's clock, a stepped-back clock is hours
 STATE_DIR = os.path.expanduser(os.environ.get("SESSION_BUDGET_STATE", "~/.local/state/session-budget"))
 FAKE_GB = os.environ.get("SESSION_BUDGET_FAKE_FOOTPRINT_GB")  # tests only: skip libproc
 LSOF = os.environ.get("SESSION_BUDGET_LSOF", "lsof")  # tests only: a stand-in that fails
@@ -286,7 +287,7 @@ def _load_reservations(now):
             ts, gb = float(r["ts"]), float(r["gb"])
         except (KeyError, TypeError, ValueError):
             continue
-        if 0 <= now - ts < RESERVE_SECONDS:
+        if -CLOCK_SKEW_SECONDS <= now - ts < RESERVE_SECONDS:
             out.append({"ts": ts, "gb": gb, "who": str(r.get("who", ""))})
     return out
 
@@ -299,23 +300,24 @@ def _save_reservations(items):
 
 
 def reserved_gb(now=None):
-    now = time.time() if now is None else now
-    return _locked(lambda: sum(r["gb"] for r in _load_reservations(now)))
+    return _locked(lambda: sum(r["gb"] for r in _load_reservations(time.time() if now is None else now)))
 
 
 def admit(snap, who, count=1, now=None):
     """Atomically: decide for `count` starts and, if they all fit, reserve them. Returns the decision."""
-    now = time.time() if now is None else now
 
     def go():
-        res = _load_reservations(now)
+        # Read the clock only once the lock is held: a waiter that read it before waiting is older than the
+        # reservations its neighbours wrote while it waited, and must still count them.
+        t = time.time() if now is None else now
+        res = _load_reservations(t)
         reserved = sum(r["gb"] for r in res)
         d = decide(snap["footprint_gb"], reserved, swap_gb=snap.get("swap_gb"))
         d["reserved_gb"] = reserved
         need = count * d["cost_gb"]
         d["allow"] = d["free_gb"] >= need and not d["swapping"]
         if d["allow"]:
-            res.extend({"ts": now, "gb": d["cost_gb"], "who": who} for _ in range(count))
+            res.extend({"ts": t, "gb": d["cost_gb"], "who": who} for _ in range(count))
         _save_reservations(res)
         return d
 
@@ -380,7 +382,7 @@ def handle_pre(data):
 # Stale helper processes
 # ----------------------------------------------------------------------------------------
 
-FileRow = collections.namedtuple("FileRow", "pid fd type device name proto")
+FileRow = collections.namedtuple("FileRow", "pid fd type device name proto state")
 
 
 def helper_pids():
@@ -396,14 +398,14 @@ def helper_pids():
 
 def _lsof_rows(args):
     """`lsof -F pfdtnP` as [FileRow]. A failed run raises Unknown: an empty answer is not the same as none."""
-    r = _run([LSOF, "-nP", *args, "-F", "pfdtnP"], timeout=60)
+    r = _run([LSOF, "-nP", *args, "-F", "pfdtnPT"], timeout=60)  # T carries "ST=LISTEN"; the name field never says it
     if r.returncode not in (0, 1):
         raise Unknown(f"lsof exited {r.returncode}")
     rows, pid, cur = [], None, None
 
     def flush():
         if cur is not None and pid is not None:
-            rows.append(FileRow(pid, cur.get("f", ""), cur.get("t", ""), cur.get("d", ""), cur.get("n", ""), cur.get("P", "")))
+            rows.append(FileRow(pid, cur.get("f", ""), cur.get("t", ""), cur.get("d", ""), cur.get("n", ""), cur.get("P", ""), cur.get("S", "")))
 
     for line in r.stdout.splitlines():
         if not line:
@@ -418,6 +420,8 @@ def _lsof_rows(args):
             cur = {"f": v}
         elif cur is not None and k in "tdnP":
             cur[k] = v
+        elif cur is not None and k == "T" and v.startswith("ST="):
+            cur["S"] = v[3:]
     flush()
     return rows
 
@@ -439,7 +443,7 @@ def keep_reason(pid, subtree, rows):
     if not mine:
         return "could not read its open files"  # a live process always has some; none means we cannot see it
     for r in mine:
-        if "LISTEN" in r.name:
+        if r.state == "LISTEN":
             return "listens on a port"
         if r.proto == "UDP":
             return "has a UDP socket"
