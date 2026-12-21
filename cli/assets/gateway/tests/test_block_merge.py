@@ -123,7 +123,9 @@ def test_cache_control_is_ignored_by_the_decision_so_a_moving_marker_cannot_flip
 
 def test_a_block_that_already_looks_like_the_label_is_not_planned():
     lab = bm.label(12) + "\n"
-    assert bm.plan_body(body(user(T(HDR + "a\n"), T(lab + "rest\n")))).runs == ()
+    assert user_runs(bm.plan_body(pair())), "control: the same two blocks without the label are planned"
+    plan = bm.plan_body(body(user(T(lab + HDR + "a\n"), T(lab + HDR + "b\n"))))
+    assert plan.runs == () and plan.zones["user_text"].pairs == 0, "a label lookalike ends the run before any compare"
 
 
 # ----------------------------------------------------------------------- zones that are counted, never claimed

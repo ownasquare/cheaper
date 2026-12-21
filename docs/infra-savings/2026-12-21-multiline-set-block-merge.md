@@ -8,14 +8,14 @@ did not match". No transcript, harness history or live traffic was read (survey 
 
 ## 1. Verdict
 
-**GO as a measurement-only library. NO-GO to wire it, and NO-GO for any `on` that rewrites, until the three owner
-decisions in section 8 are answered.** Phase two, so it wires nothing, exactly as the survey says.
+**GO as a measurement-only library. NO-GO to wire it, and NO-GO for any `on` that rewrites, until the owner
+decisions in section 8 (1 to 3) are answered.** Phase two, so it wires nothing, exactly as the survey says.
 
 * **What is sound (section 4).** One unit: two or more consecutive plain `text` blocks of one *user* message that open
   with the same whole lines. Shorten each later block to a one-line label plus its own remaining lines and keep the first
   block whole. No block is removed, merged or reordered, so no `tool_use`/`tool_result` pairing, block count or
   `cache_control` position moves. The decision reads one message and nothing else, so it is a pure function of that
-  message and needs no session state. Built and tested (51 tests, section 7).
+  message and needs no session state. Built and tested (52 tests, section 7).
 * **What is not sound.** Merging tool results with each other (the wire forbids it). The spec's literal form, one merged
   block (it moves markers and block count and costs the same labels). Any rewrite of an assistant, `system` or
   `tool_result` text. Switching the layer on, or off, in the middle of a session: it is a cache miss, and on a model with
@@ -54,7 +54,7 @@ the `bool_simplify` hand-over).
 |---|---|---|---|
 | shipped `hoist` | `hoist.py:1-31`: marks the end of tools and system with a `cache_control` breakpoint; "Nothing here shrinks a request" (`cache_prefix.py`) | the head of the cache | nothing in common: it moves a marker, it never substitutes text |
 | `boilerplate_extract` | spec only; no file on any ref (my loop found none of `boilerplate_extract.py`, `fragment_cache.py`, `prefix_fork.py`) | a block seen more than twice | whole repeated blocks: not my unit |
-| `fragment_cache` | worktree `fragment-cache`, commit `970f9e8`: a NO-GO boundary doc, a measurement script, no module | an identical fragment | the doc itself says any model-readable label is `boilerplate_extract`'s or `substring_hoist`'s ground |
+| `fragment_cache` | worktree `fragment-cache`, commit `970f9e8`: a NO-GO boundary doc, a measurement script, no module | an identical fragment | its doc (section 3.3) puts a pointer the model resolves under `substring_hoist`, `tool_result_reuse` and `session_tool_share`; the survey gives label schemes to `boilerplate_extract` |
 | `prefix_fork` | worktree `prefix-fork`: one untracked script, no commit | a prefix shared by two *sessions* | a different unit: a cached prefix across sessions, not adjacent blocks |
 | `substring_hoist` | branch `claude/layer-substring-hoist-850bc5`: doc `4f9f789` and library `0873d76` (661 lines), registration edits uncommitted; **not on `origin/dev`** | whole paragraphs (160+ chars), whole lines (48+), path prefixes (32+), user messages, an inline dictionary | a shared opening that is **not** a whole repeated paragraph or line: short lines, or the first lines of a longer paragraph |
 
