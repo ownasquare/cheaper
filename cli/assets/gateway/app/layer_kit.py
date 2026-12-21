@@ -82,6 +82,7 @@ LAYERS = (
     "multi_probe",
     "quota",
     "dead_code",
+    "success_bias",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
