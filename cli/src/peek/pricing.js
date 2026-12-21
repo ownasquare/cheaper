@@ -86,9 +86,20 @@ const BUNDLED_ROUTE_TARGET = {
   // says price and capability invert. The price assertion is gone; the slots now name
   // the tier they are sold as, and the tier gate in sync-prices.js enforces it.
   //
-  // mistral-large-3 is both the correct opus-tier target AND cheaper than the model it
-  // replaces ($0.5/$1.5 vs $1.5/$7.5), so this raises capability and lowers cost.
-  mistral:   { cheap: 'ministral-3-8b',   mid: 'mistral-medium-3.5', top: 'mistral-large-3' },
+  // RE-POINTED 2026-12-20 (owner decision) off ids Mistral now lists as deprecated:
+  // mistral-medium-3.5 (since 2026-10-31, "Use Mistral Large 4") and mistral-large-3
+  // (since 2026-10-31, retires 2027-04-30). The slots still name the tier each model is
+  // sold as, so the tier gate in sync-prices.js holds: nano haiku, flash sonnet, large-4 opus.
+  //
+  // WHAT IT COSTS, on the ranking basket (1M in + 1M out), because two slots got dearer:
+  //   cheap  ministral-3-8b  $0.30  -> mistral-5-nano   $0.405   (+35%)
+  //   mid    medium-3.5      $9.00  -> mistral-5-flash  $0.81    (-91%)
+  //   top    mistral-large-3 $2.00  -> mistral-large-4  $2.80    (+40%)
+  // so the order is still cheap < mid < top and the savings gate in peek.test.js holds, but
+  // the cheap and top slots reduce the saving a downgrade books and the mid slot raises it.
+  // The two preview models are routing targets while still in Public Preview, which is the
+  // owner's call; Large 4 (GA) is the opus slot so a hard request is never floored on a preview.
+  mistral:   { cheap: 'mistral-5-nano',   mid: 'mistral-5-flash', top: 'mistral-large-4' },
 };
 
 function tierTargetsFromBuckets(table) {

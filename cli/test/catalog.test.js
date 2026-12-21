@@ -160,7 +160,7 @@ const NEWEST_BY_FAMILY = {
   // sonnet and hydrogen as haiku off Google's page; that disagreement is open (see the refresh doc).
   google: { 'gemini-4-carbon': 'opus', 'gemini-4-neon': 'opus', 'gemini-4-hydrogen': 'sonnet' },
   xai: { 'grok-4.7': 'opus' },
-  mistral: { 'mistral-large-4': 'opus' },
+  mistral: { 'mistral-large-4': 'opus', 'mistral-5-flash': 'sonnet', 'mistral-5-nano': 'haiku' },
   // GitHub Copilot model picker (github/docs models-and-pricing table, 2026-12-15).
   microsoft: { 'mai-code-2': 'opus', 'mai-code-2-flash': 'haiku' },
 };
@@ -246,9 +246,36 @@ test('Anthropic route targets are the 5.5 generation and OpenAI cheap leaves gpt
   assert.deepStrictEqual(bundled.route_targets.anthropic,
     { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' });
   assert.strictEqual(bundled.route_targets.openai.haiku, 'gpt-5.6-luna');
+  // `mistral-large-4` is NOT on this list any more: the owner approved it for routing on
+  // 2026-12-20 (it was quarantined pending exactly that review) and it is now Mistral's opus
+  // target -- pinned by the Mistral test below, which fails if it is ever quarantined again.
   for (const id of ['claude-fable-5-2', 'claude-mythos-5-2', 'gpt-6.3-astra', 'gemini-4-carbon',
-    'grok-4.7', 'mistral-large-4']) {
+    'grok-4.7']) {
     const entry = bundled.models.find((model) => model.id === id);
     assert.strictEqual(entry.routingEligible, false, id + ' must stay quarantined');
+  }
+});
+
+test('Mistral route targets are Nano / Flash / Large 4, priced, approved and tier-matched', () => {
+  // Owner decision 2026-12-20: re-point off the ids Mistral lists as deprecated
+  // (mistral-medium-3.5, mistral-large-3). Rates read the same day from docs.mistral.ai.
+  assert.deepStrictEqual(bundled.route_targets.mistral,
+    { haiku: 'mistral-5-nano', sonnet: 'mistral-5-flash', opus: 'mistral-large-4' });
+  const want = {
+    'mistral-5-nano': { tier: 'haiku', in: 0.105, out: 0.3, cacheRead: 0.0125 },
+    'mistral-5-flash': { tier: 'sonnet', in: 0.21, out: 0.6, cacheRead: 0.025 },
+    'mistral-large-4': { tier: 'opus', in: 0.7, out: 2.1, cacheRead: 0.07 },
+  };
+  assert.strictEqual(Object.keys(want).length, 3, 'the expectation table must not be empty');
+  for (const [id, exp] of Object.entries(want)) {
+    const entry = bundled.models.find((model) => model.id === id);
+    assert.ok(entry, id + ' must be in the bundled catalog');
+    assert.strictEqual(entry.routingEligible, true, id + ' is a route target, so it is approved');
+    for (const [k, v] of Object.entries(exp)) assert.strictEqual(entry[k], v, id + '.' + k);
+  }
+  // The deprecated models stay PRICED -- history must not become unpriceable -- but are not targets.
+  for (const id of ['mistral-medium-3.5', 'mistral-large-3', 'ministral-3-8b']) {
+    assert.ok(bundled.models.find((model) => model.id === id), id + ' must stay priced');
+    assert.ok(!Object.values(bundled.route_targets.mistral).includes(id), id + ' is no longer a target');
   }
 });

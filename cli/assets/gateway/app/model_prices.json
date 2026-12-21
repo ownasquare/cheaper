@@ -29,9 +29,9 @@
       "top": "deepseek-v4-pro"
     },
     "mistral": {
-      "cheap": "ministral-3-8b",
-      "mid": "mistral-medium-3.5",
-      "top": "mistral-large-3"
+      "cheap": "mistral-5-nano",
+      "mid": "mistral-5-flash",
+      "top": "mistral-large-4"
     }
   },
   "route_targets": {
@@ -61,9 +61,9 @@
       "opus": "deepseek-v4-pro"
     },
     "mistral": {
-      "haiku": "ministral-3-8b",
-      "sonnet": "mistral-medium-3.5",
-      "opus": "mistral-large-3"
+      "haiku": "mistral-5-nano",
+      "sonnet": "mistral-5-flash",
+      "opus": "mistral-large-4"
     }
   },
   "route_candidates": {
@@ -176,23 +176,29 @@
     },
     "mistral": {
       "haiku": [
-        "ministral-3-8b",
+        "mistral-5-nano",
         "mistral-small-4",
+        "mistral-5-0-nano",
         "magistral-small",
         "devstral-small-2",
         "ministral-3-14b",
+        "ministral-3-8b",
         "ministral-3-3b",
         "mistral-nemo",
         "mixtral-8x7b"
       ],
       "sonnet": [
+        "mistral-5-flash",
         "mistral-medium-3.5",
+        "mistral-5-0-flash",
         "magistral-medium",
         "devstral-2",
         "codestral",
         "mixtral-8x22b"
       ],
       "opus": [
+        "mistral-large-4",
+        "mistral-large-4-0",
         "mistral-large-3"
       ]
     }
@@ -1260,7 +1266,7 @@
       "out": 0.6
     },
     {
-      "routingEligible": false,
+      "routingEligible": true,
       "id": "mistral-large-4",
       "family": "mistral",
       "tier": "opus",
@@ -1269,6 +1275,30 @@
       "cacheRead": 0.07,
       "aliases": [
         "mistral-large-4-0"
+      ]
+    },
+    {
+      "routingEligible": true,
+      "id": "mistral-5-nano",
+      "family": "mistral",
+      "tier": "haiku",
+      "in": 0.105,
+      "out": 0.3,
+      "cacheRead": 0.0125,
+      "aliases": [
+        "mistral-5-0-nano"
+      ]
+    },
+    {
+      "routingEligible": true,
+      "id": "mistral-5-flash",
+      "family": "mistral",
+      "tier": "sonnet",
+      "in": 0.21,
+      "out": 0.6,
+      "cacheRead": 0.025,
+      "aliases": [
+        "mistral-5-0-flash"
       ]
     },
     {
