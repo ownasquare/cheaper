@@ -205,7 +205,17 @@ Restarting them all at once would rebuild that, so resumes are paced (details an
 
 ## Proof
 
-36 of 36 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
+**Land and archive (2026-12-21).** 83 of 83 tests pass (`node --test cli/test/thread_watchdog.test.js` through heavy-run;
+the evidence tests build temporary git repositories and need only git). The mutation check,
+`python3 scripts/session_budget_mutations.py` through heavy-run, ran a green control on both suites and then killed
+**78 of 78** mutants by the test named for each (49 older, 29 for this change; 631 s). Dry run, read-only (`classify
+--repo all --no-budget`, no `--log`, no tails) over the orchestrator's 164-session list from 01:07 PT against today's
+git: 6 `LANDED` archives, 8 finished watchdog runs, 26 threads flagged `neverStarted` (the triage found about 25 that
+never ran), 9 archive-candidate reads, 1 `needs_input` hold. Four of the six archives were re-checked with plain git
+(clean, 0 ahead, the same own-commit counts: 3, 8, 2, 2). Not run: a live scheduled task on the new prompt, a message
+to any session, an archive of a real session.
+
+**Earlier proof, before land and archive.** 36 of 36 tests pass (`node --test`, run through heavy-run). 9 of 9 deliberate breaks of the safety
 properties each turn a named test red (resume a thread that asks the owner, answer `needs_input`,
 ignore the idle threshold, ignore `never`, ignore a limit, ignore the daily cap, ignore spacing, skip
 the tail read, give a "nothing left" thread the idle cap). A dry run against the real session list of 20 produced 7 WORKING, 10 RECENT, 1
