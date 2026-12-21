@@ -7,27 +7,32 @@ observed facts, no control run; **unverified** = not checked.
 
 ## 1. Result
 
-**The ceiling is zero and sorting is harmful, so no layer is built.** This change adds no `dict_norm.py`, no name in
+**The measured ceiling is zero, and sorting saves nothing while reordering almost every literal, so no layer is built.**
+This change adds no `dict_norm.py`, no name in
 `layer_kit.LAYERS` and no `features.py` row. It adds the measurement that decided it: `scripts/dict_norm_ceiling.py`,
 its known-answer test `cli/assets/gateway/tests/test_dict_norm_ceiling.py`, and this page.
 
 | Spec mechanism (section 1.2) | What was measured | Verdict |
 |---|---|---|
 | Remove duplicate keys, keep the last | **0 duplicate keys** in 6,571 dict and object literals in the tree (685 with 6 or more keys: 118 Python, 169 JSON, 398 JavaScript). 0 again in 39,361 literals over every committed version of those files. | Saves 0 tokens on this repo's code. The most it could save, at the 95% bound, is about 0.005% of its characters (section 4). |
-| Sort the remaining keys | **0 characters gained** on all 434 literals rebuilt in the tree (3,495 over history): sorting permutes the same entries into the same slots. A sort would **reorder 678 of the 680** literals it could sort. | Saves nothing by construction and changes iteration order almost every time. **Never build it.** |
+| Sort the remaining keys | **0 characters gained** on all 434 literals rebuilt in the tree (3,495 over history): sorting permutes the same entries into the same slots. A sort would **reorder 678 of the 680** literals it could sort. | Saves nothing by construction and reorders almost every literal it could touch. Whether a consumer breaks on that is unverified (premise 2). **Do not build it.** |
 | Skip under 6 keys, skip "order-sensitive" content | Nothing to skip when nothing is saved. No order-sensitive marker exists (`x-cheaper-literal` is not in the tree: import-prune survey section 2). | Moot. |
 
-The dispatcher's inferred reading (board row 85, survey section 4) is **confirmed on every point it could be tested**:
-sorting saves nothing, the only saving is duplicates, and duplicates are rare. Section 3 lists the checks.
+The dispatcher's inferred reading (board row 85, survey section 4) held on each point I could measure: sorting saves
+nothing, the only saving is duplicates, and none were found. Two of its claims were not established: that sorting
+changes meaning (measured only as a reorder rate, premise 2) and that a linter flags duplicates (no lint configuration
+in the tree, premise 6). Section 3 lists the checks.
 
 ## 2. What I read
 
 Spec `docs/infra-savings/2026-12-21-dict-norm-set-spec.md:22-34` (design, guardrails) and `:106-114` (sequencing,
 non-negotiables); survey `2026-12-21-dict-norm-set-survey.md:103-108` (the `dict_norm` premise checks) and sections 1,
 1b, 3 and 4. Sibling surveys: setnorm (whole), dict-update (whole), dead-branch sections 3 to 6, import-prune section 1,
-net-new section 1 to 3, layers-c sections 3 to 7, step-one section 1 to 2. Headings of all 15 `*-set-spec.md`
-files (the 15th, the split set, landed while I worked), read in full with no truncation, at the start and again at
-`d7d997984c7d` before the PR.
+net-new section 1 to 3, layers-c sections 3 to 7, step-one section 1 to 2. Spec headings, in two passes: at the
+start an unfiltered listing of every `## N.` heading of the 14 `*-set-spec.md` files then on `origin/dev` (my first
+attempt, cut off by `head -220`, was discarded); before the PR a keyword-filtered pass (`dict`, `literal`, `key`,
+`json`, `object`, `map`, `sort`, `dedup`) over the headings of all 18 `*-spec.md` files at `d7d997984c7d`, which found
+the 15th set, the split set, whose headings and dict-pop section I then read in full.
 
 Code (`origin/dev`): `layer_kit.py:43` (`LAYERS`, six names), `:50` (`LATENCY_BUDGET_MS = 200.0`), `:90`
 (`layer_mode`), `:230` (`content_text`: only `text` blocks, a `tool_result` contributes nothing), `:262`, `:300`
@@ -43,7 +48,7 @@ parses it once with `json.loads`). The three tests a bare `LAYERS` append breaks
    tree and **3,495 of 3,495** over history (Python 90 + 344 JavaScript in the tree). A permutation cannot change a
    character count. Tokens: **zero under `est_tokens`**; a real tokenizer is **unverified**, there is none in the
    tree, and a different merge at an entry boundary could move a token or two with no predictable sign.
-2. **Sorting changes meaning (confirmed as a rate, consumer unverified).** A sort would reorder **114 of 115**
+2. **Sorting reorders almost everything (measured); that this changes meaning is unverified.** A sort would reorder **114 of 115**
    all-string-key Python literals, **168 of 169** JSON objects and **396 of 396** JavaScript literals with 6 or more keys
    in the tree. Over history: 543 of 547, 1,436 of 1,437, 3,435 of 3,435. Whether any consumer depends on that order is
    **unverified**; Python 3.7+ guarantees insertion order and JSON consumers sometimes rely on it.
@@ -64,6 +69,9 @@ parses it once with `json.loads`). The three tests a bare `LAYERS` append breaks
    entries; an entry is at most a sixth of an average 6+-key literal (about 420 characters), so about 70 characters
    each: roughly 210 characters, about 60 estimated tokens, in 4.4 million characters of code, **about 0.005%**
    (inferred from those counts). That is a bound on committed code in this repo. **Real traffic is unmeasured.**
+   "Duplicate" covers the keys the script can compare: string, bytes, number, boolean and `None` constants and bare
+   names in Python (by type and value), non-computed identifier, string and number keys in JavaScript, and every key
+   in JSON. Tuple, attribute and computed keys are never compared, so a repeat spelled that way is not counted.
 4. **"Keep the last occurrence" is ambiguous, and one reading changes behavior (observed).** Python evaluates
    `{"b": 1, "a": 2, "b": 3}` to `{'b': 3, 'a': 2}`: the key keeps its FIRST position and takes the LAST value;
    `json.loads` does the same. Deleting the earlier entry instead gives `['a', 'b']`, a different order. A safe
@@ -105,8 +113,10 @@ Share of characters inside a 6+-key literal (the most any dict-level layer could
 **Instrument checks (observed).** `test_dict_norm_ceiling.py`, 17 tests, every expected value worked out by hand from
 the fixture (ten literals A to J, each built to break one rule), including a real temp git repo that exercises the
 `rev-list` and `cat-file` path and a check that the JSON output carries no key. Mutation check: one line broken at a
-time, the named test must go red (section 7). The JavaScript half was checked on a three-object fixture (one duplicate
-of `alpha: 2`, 10 characters; one sorted object; one 5-key object) and printed exactly those counts.
+time, the named test must go red (section 7). The JavaScript half was checked on a three-object fixture (a 7-key
+object with one duplicate, `alpha: 2`, 10 characters; a sorted 6-key object; `{a: 1, a: 2}`, a duplicate under the
+floor) and printed exactly the counts worked out by hand: 3 objects, 2 at the floor, 1 duplicate group at the floor
+and 1 below it, 1 sorted, 1 reordered.
 
 **Not measured.** Real harness traffic (no transcripts were read, as instructed); code in other languages (Go maps,
 Ruby hashes, YAML, TOML); dict literals inside Markdown fences; whether code a model wrote in a long session repeats a
@@ -120,16 +130,17 @@ No sibling has landed code: none of `set_norm`, `array_trunc`, `string_intern`, 
 `dead_branch`, `ws_norm` or `dict_norm` exists under `cli/assets/gateway/app` on `origin/dev` `d7d997984c7d` (path
 listing; controls `layer_kit.py` and `hoist.py` each matched once). So there is **no shared literal-rewrite helper to
 import**, and this lane does not create one: the brief's "the later one imports the first" has no first. The 13 open PRs
-when checked (#25, #27 to #38) are boundary docs, planners, scorers and shadow libraries; the closest to a literal edit is
-#34 (`tokenizer_norm`, a whitespace normalizer, shadow only), which does not parse dicts.
+when checked (#25, #27 to #38), read by title only and not by code: mostly boundary docs, planners, scorers and shadow
+libraries, plus #33 (`diff_context`, a real layer, off by default). No title names a dict or literal edit; the closest in
+subject is #34 (`tokenizer_norm`, a whitespace normalizer, shadow only), whose code I did not read.
 
 | Sibling (spec section) | Overlap with this layer | Boundary |
 |---|---|---|
 | setnorm `set_norm` (section 1) | the twin on set literals | **The arithmetic carries over:** permuting set elements into the same slots gains 0 characters, so its sort saves nothing either. Its dedupe of set literals is **not measured here** (sets, not dicts). |
-| dict-update `dict_update_collapse` (section 1) | the only layer that can CREATE a repeated key in a literal, by merging `d.update(...)` calls | It must resolve repeats itself while merging, with the first-slot, last-value rule of premise 4. No `dict_norm` pass will exist to clean up after it. |
+| dict-update `dict_update_collapse` (section 1) | can create a repeated key in a literal by merging `d.update(...)` calls | It must resolve repeats itself while merging, with the first-slot, last-value rule of premise 4. No `dict_norm` pass will exist to clean up after it. |
 | split `pop_collapse` (section 4) | merges runs of `d.pop(...)` into one construction, like `dict_update_collapse` | Removes keys, so it cannot create a repeat; no overlap with a dedupe. |
-| dict-expand `dict_expand` (section 1) | expands a comprehension of 5 items or fewer into a literal | Its output has fewer than 6 keys, below this spec's floor: never reached. |
-| array-trunc `array_trunc` (section 1) | truncates long array literals | Different container, the only literal edit with a real saving by construction. Not affected. |
+| dict-expand `dict_expand` (section 1) | expands a comprehension of 5 items or fewer into a literal | A repeated source item would write a repeated key, but its output has 5 items or fewer, below this spec's floor: never reached. |
+| array-trunc `array_trunc` (section 1) | truncates long array literals | Different container (arrays, not dicts). Not affected. |
 | intern `string_intern` (section 1), `num_compress` (section 3) | rewrite string and number literals in the same blocks | Not affected; they edit values, this edits keys. |
 | fragment `ws_norm`, code-text `tokenizer_norm` | text-level normalization of the same blocks | Not affected. |
 | dict-norm `arg_elide` (section 5) | edits `tools[].input_schema.properties`, a JSON object | A tool schema has unique keys by construction (parsed by `json.loads`, premise 7). No duplicate to remove. |
@@ -151,9 +162,12 @@ Tests (explicit path, through heavy-run, `--local`; remote hosts lack pytest):
 HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run python3 /Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason dictnorm-ceiling -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest cli/assets/gateway/tests/test_dict_norm_ceiling.py -q -p no:cacheprovider -rs
 ```
 
-Observed: `17 passed in 0.45s` (heavy-run exit 0, on the files as committed). An earlier run had 1 failure, a test of
-mine that searched the JSON output for the bare word `delta`, which is a counter name (`sort_chars_delta`); it now
-searches the quoted keys.
+Observed, four heavy-run runs of this file in order: (1) 79 passed, 1 failed (run together with `test_layer_kit.py`): a
+test of mine that searched the JSON output for the bare word `delta`, which is a counter name (`sort_chars_delta`); it
+now searches the quoted keys. (2) `17 passed in 0.48s`, before my last test edit (one added assertion in
+`test_keep_last_drops_the_earlier_duplicate`). (3) `17 passed in 0.45s`: the mutation driver's control run (no mutation)
+on the script and test exactly as committed. (4) A plain rerun on the committed files was still waiting in the
+heavy-run line when this page was written; its result is in the PR, not here.
 
 **Mutation check (observed, heavy-run `dictnorm-mutation`).** One exact line of the script broken at a time, the tests
 run, the file restored. The control (no change) stayed green with 17 passed; all 12 mutants went red; the script was
@@ -183,7 +197,7 @@ fail, so the 0 on 434 and 3,495 literals is a measurement and not a vacuous pass
 - Real request traffic, real tokens, and any consumer that depends on key order (premise 2).
 - Whether a harness exact-match edit breaks on a changed view (premise 9). Moot while nothing edits a view.
 - The JavaScript half is not in CI: it needs `--expose-internals` and is Appendix A only.
-- CI on this branch: see the PR. No layer code means no `LAYERS`, `features.py` or seam change and no sibling conflict.
+- CI on this branch: read it on the PR, not here. No layer code means no `LAYERS`, `features.py` or seam change.
 
 ## 9. Lock-step status
 
