@@ -11,7 +11,7 @@ never used).
 WHY IT ENDS AT A SHADOW LIBRARY
 -------------------------------
 docs/infra-savings/2026-12-21-type-strip.md: on three Python corpora the strict rule finds 0, 16 and
-19 sites (at most 0.001% of characters) and the loosest reading is at most 0.13%. The risk side is a
+3 sites (at most 0.001% of characters) and the loosest reading is at most 0.13%. The risk side is a
 failed exact-match `Edit` when the model quotes a stripped line back; that rate is unmeasured. So the
 layer ships off, is not wired into `apply_more`, and `shadow` is the only mode worth running.
 
