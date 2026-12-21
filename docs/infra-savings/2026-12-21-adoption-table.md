@@ -142,7 +142,7 @@ A decision seen in shadow on a synthetic request is not a measured saving on rea
 
 ## Held rows in the Features tab (added after the adoption pass)
 
-Every held library that had no `Feature` row now has one, from `layer_catalog.HELD_ROWS` (thirteen: budget_allocator, cheap_validate,
+Every held library that had no `Feature` row now has one, from `layer_catalog.HELD_ROWS` (fifteen: regex_simplify, env_collapse, budget_allocator, cheap_validate,
 constrained_decode, context_pack, elision, external_memory, field_prune, packing, prefetch_elide, presence_adapt, prompt_drop,
 schema_delta, template_select). The row is `wired=False`, `live=False`, on/off only, so the gateway Features tab, the desktop panel and the
 web admin list it under "Not wired yet" with its reason and a disabled switch: a switch can never claim an effect it does not have. A layer
