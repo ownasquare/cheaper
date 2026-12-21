@@ -301,7 +301,22 @@ import json, sys
 sys.path.insert(0, ${JSON.stringify(PY_DIR)})
 import pricing
 from router import RouterConfig, decide, requested_tier
-payload = json.loads(sys.stdin.read())
+# READ STDIN AS BYTES AND DECODE IT AS UTF-8 -- NEVER sys.stdin.read(). Node writes this
+# payload as UTF-8 (spawnSync encoding utf8), but sys.stdin.read() decodes with the process's
+# LOCALE code page, which on Windows is cp1252 (a stock windows-latest runner sets neither
+# PYTHONUTF8 nor PYTHONIOENCODING). Every non-ASCII byte then arrives as mojibake, and
+# mojibake is not neutral: a UTF-8 non-breaking space (C2 A0) becomes U+00C2 + NBSP, and
+# U+00C2 is a LETTER, i.e. a word character. So the corpus prompt 'thread<NBSP>audit' reached
+# router.py as 'thread<U+00C2><NBSP>audit', the word boundary after 'thread' vanished, and
+# Python answered haiku where JavaScript (reading the true text) answered opus. The accented
+# prompt 'elock' fails the other way (U+00C3 U+00A9 puts a boundary where none exists).
+# Measured: the Windows job reported 418 disagreements, and forcing PYTHONIOENCODING=cp1252
+# on an otherwise-green macOS run reproduces the SAME 418 in the SAME six shapes. This is the
+# gate's own harness mis-decoding its input, not a routing difference, so the fix is in how
+# the input is READ and the comparison is untouched. (stdout needs no change: json.dumps
+# escapes non-ASCII.) KEEP THIS COMMENT ASCII AND BACKTICK-FREE: this whole script is a JS
+# template literal passed to the interpreter on the command line.
+payload = json.loads(sys.stdin.buffer.read().decode('utf-8'))
 maps = payload['maps']
 cfgs = payload['cfgs']
 model_ids = payload['model_ids']

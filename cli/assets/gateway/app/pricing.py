@@ -759,9 +759,18 @@ _FAMILY_PATTERNS: list[tuple[str, re.Pattern]] = [
         ),
     ),
     ("google", re.compile(r"(gemini|palm|bison|gemma)", re.IGNORECASE)),
-    ("xai", re.compile(r"grok", re.IGNORECASE)),
+    # `composer-N` is Grok Build's own model (ex-Cursor Composer). Without it the id was
+    # family-less, so an xai route map holding it made `_map_family` return None and the
+    # cross-vendor guard in router.decide() stopped firing for the whole route.
+    # Lock-step with detectFamily in cli/src/peek/pricing.js.
+    ("xai", re.compile(r"grok|\bcomposer-\d", re.IGNORECASE)),
     ("deepseek", re.compile(r"deepseek", re.IGNORECASE)),
     ("qwen", re.compile(r"qwen|qwq", re.IGNORECASE)),
+    # Moonshot AI's Kimi. `\bkimi` (not a bare substring) so a word that merely contains the
+    # letters is not claimed. Without a family a `kimi-*` request on the Anthropic route was
+    # family-less, so the cross-vendor guard never fired and Claude answered it.
+    # Lock-step with detectFamily in cli/src/peek/pricing.js.
+    ("moonshot", re.compile(r"\bkimi|moonshot", re.IGNORECASE)),
     ("meta", re.compile(r"(llama|meta-llama)", re.IGNORECASE)),
     # Must stay in lock-step with FAMILY_PATTERNS in cli/src/peek/pricing.js. Drift here
     # is silent: a family the JS recognises but Python does not reports $0 saved on the

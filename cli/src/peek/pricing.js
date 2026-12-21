@@ -205,9 +205,15 @@ function detectFamily(modelId) {
   if (/(claude|haiku|sonnet|opus|fable|mythos|anthropic)/.test(m)) return 'anthropic';
   if (/(gpt|davinci|babbage|chatgpt|\bo1\b|-o1|\bo3\b|-o3|\bo4\b|-o4|openai)/.test(m)) return 'openai';
   if (/(gemini|palm|bison|gemma)/.test(m)) return 'google';
-  if (/grok/.test(m)) return 'xai';
+  // `composer-N` is Grok Build's own model (ex-Cursor Composer): without this it was
+  // family-less, so an xai route map holding it made _map_family() return null and switched
+  // the cross-vendor guard OFF for every request on that route. Lock-step with pricing.py.
+  if (/grok|\bcomposer-\d/.test(m)) return 'xai';
   if (/deepseek/.test(m)) return 'deepseek';
   if (/qwen|qwq/.test(m)) return 'qwen';
+  // Moonshot AI's Kimi. `\bkimi` so a word that merely contains the letters is not claimed.
+  // Lock-step with _FAMILY_PATTERNS in pricing.py.
+  if (/\bkimi|moonshot/.test(m)) return 'moonshot';
   if (/(llama|meta-llama)/.test(m)) return 'meta';
   if (/(mistral|mixtral|codestral|ministral|magistral|devstral)/.test(m)) return 'mistral';
   if (/\bmai-/.test(m)) return 'microsoft'; // Microsoft MAI (mai-code-2, mai-code-2-flash)

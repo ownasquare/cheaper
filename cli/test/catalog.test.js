@@ -156,7 +156,9 @@ const NEWEST_BY_FAMILY = {
     'claude-haiku-5-5': 'haiku', 'claude-fable-5-2': 'opus', 'claude-mythos-5-2': 'opus' },
   openai: { 'gpt-6.3-astra': 'opus', 'gpt-6.2-sol': 'opus', 'gpt-6.1-terra': 'sonnet',
     'gpt-6-luna': 'haiku' },
-  google: { 'gemini-4-carbon': 'opus', 'gemini-4-neon': 'sonnet', 'gemini-4-hydrogen': 'haiku' },
+  // Tiers are the Antigravity block's (owner's 2026-12-20 spec). The 2026-12-15 refresh read neon as
+  // sonnet and hydrogen as haiku off Google's page; that disagreement is open (see the refresh doc).
+  google: { 'gemini-4-carbon': 'opus', 'gemini-4-neon': 'opus', 'gemini-4-hydrogen': 'sonnet' },
   xai: { 'grok-4.7': 'opus' },
   mistral: { 'mistral-large-4': 'opus' },
   // GitHub Copilot model picker (github/docs models-and-pricing table, 2026-12-15).
