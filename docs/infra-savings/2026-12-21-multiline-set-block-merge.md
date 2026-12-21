@@ -82,8 +82,10 @@ spec's literal form (one merged block) shrinks the block count and moves any mar
 form moves neither. The client re-sends its history every turn, so the decision must give the same output for the same
 message every time, which it does because it reads one message only (tested: `test_appending_messages_never_changes...`).
 Two rules follow and are tested. (1) **`cache_control` is ignored by the decision.** The obvious rule, "skip a block that
-carries a marker", would flip the output on the next turn, because clients move the marker to the newest block each
-turn: bytes earlier in the history would change and miss. The marker stays on its block. (2) **Blocks with any other key
+carries a marker", would flip the output on the next turn, because the documented pattern (the prompt caching page puts
+the breakpoint on the final block of a growing conversation) moves the marker to the newest block each turn; that
+a given client does so is **inferred**. Bytes earlier in the history would change and miss. The marker stays on its
+block. (2) **Blocks with any other key
 (`citations`) end a run**, because their offsets refer to the text.
 
 **(c) Preserved thinking makes any rewrite that is not identical on every request a hazard. Verified (observed).**
@@ -96,6 +98,11 @@ rewrite is survivable, but **a restart, a changed rule, the `x-cheaper-layers-of
 mid-session is exactly the forbidden change**. The library therefore stands down (`blocked_by`) whenever a `thinking` or
 `redacted_thinking` block is in the history or thinking is requested, and still reports what it would have saved.
 Whether that leaves any traffic is **unmeasured** (`blocked_by` counts it in shadow). Against a real model: **not run**.
+**A consequence worth stating plainly:** the per-message decision is pure and needs no state, but the stand-down looks at
+the whole request. A session that was rewritten while it had no thinking and then gains a thinking block would have its
+earlier messages revert the moment the layer stood down, which is a prefix change. So "pure and stateless" holds for the
+decision, not for the decision combined with a rewriting `on`; that combination needs either the activation state of
+`substring_hoist` or a rule that never rewrites a session that could think (owner decision 4).
 
 **(d) Does the unit exist in real traffic? Unmeasured, and not measurable from here.** The event store holds no text, so
 no existing source says how often adjacent `text` blocks of one message share an opening. The way to find out is the
@@ -196,8 +203,9 @@ a 90 MB body took 147 ms; the API's own request limit is far below that.
   a block sequence to a tuple of integers, in process memory only. The digest is keyed with a per-process random value, so
   it is not a dictionary hash of the text.
 * **Zones.** Claimable: `user_text`. Counted and never claimed: `assistant_text`, `system`, `tool_result_inner`,
-  `tool_result_pair`. Cross-message pairs have no wire form (adjacent messages alternate roles, and the API folds
-  same-role neighbours itself), so they are not looked at.
+  `tool_result_pair`. Cross-message pairs are not looked at: adjacent messages normally alternate roles, and a block of
+  one message cannot be a block of another (**inferred**; my search of the provider docs for how consecutive same-role
+  messages are treated returned nothing that says).
 * **Never raises**: a fault, a non-Anthropic provider and any malformed body return the body untouched; faults and
   skips carry a reason (`error:<Type>`, `provider`, `shape`).
 
@@ -243,8 +251,10 @@ The whole tree is read-only toward the request: nothing under `app/` imports `bl
    delivered because phase two wires nothing and nobody asked.
 3. **May a comprehension test be run, and who pays?** Design in section 9. About 600 short requests, a few cents to a
    dollar depending on the model; not priced here. Without it the label form stays unproven for any model.
-4. **The thinking policy.** v1 stands down on any request with thinking in its history or requested (the safe default).
-   The alternative is an activation index in memory, as `substring_hoist` does, which still fails on a gateway restart.
+4. **The thinking policy.** v1 stands down on any request with thinking in its history or requested (the safe default),
+   but a stand-down is itself a whole-request change (section 4 (c)): a rewriting `on` needs either an activation index in
+   memory, as `substring_hoist` has, which still fails on a gateway restart, or a rule that never rewrites a session that
+   could think. Until it is chosen the library has no rewrite path.
 5. **Prompts on disk.** Nothing is stored. The memo is in memory and holds integers. The standing question (can any
    string derived from prompt text go to disk) does not need an answer for this layer.
 
