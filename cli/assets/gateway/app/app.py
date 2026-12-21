@@ -1307,11 +1307,26 @@ async def chat_completions(request: Request):
         # Kimi: no tiered map, so neither `_account_model_map` (its discovery intersection
         # assumes one) nor `decide` (it indexes `model_map[tier]`). `decide_kimi` raises
         # DeprecationError for any K2-series id: answer it with its own clean 410 and do
-        # not forward, record or fall back (the series is closed to new accounts and
-        # retiring). The caller's own key goes upstream untouched, as on every route here.
+        # not forward or fall back (the series is closed to new accounts and retiring).
+        # The caller's own key goes upstream untouched, as on every route here.
         try:
             decision = fingerprints_kimi.decide_kimi(body, CFG)
         except fingerprints_kimi.DeprecationError as err:
+            # COUNTED, NEVER PRICED (owner, 2026-12-20: "Count 410s"). Status 410 is outside
+            # 2xx, so metrics.row_is_priceable() excludes the row from every dollar figure
+            # ("non_2xx"); the tokens are NULL because no upstream was called, and no model
+            # was served, so the model column carries the id the caller asked for. A
+            # metrics failure must never turn the refusal into a 500.
+            try:
+                METRICS.record(
+                    tier="passthrough", model=str(original_model),
+                    original_model=str(original_model), requested_tier="",
+                    reason=str(err), source=source, in_tokens=None, out_tokens=None,
+                    status=err.http_status, requested_effort=_extract_effort(body),
+                    session=session)
+                _notify_metrics()
+            except Exception:
+                pass
             return JSONResponse(err.to_error_body(), status_code=err.http_status)
     else:
         openai_models = await _account_model_map(

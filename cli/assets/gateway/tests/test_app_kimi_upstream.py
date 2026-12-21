@@ -168,6 +168,54 @@ def test_every_k2_id_is_a_clean_410_and_never_forwarded(kimi_gateway, model):
     assert not any(h.startswith("x-router-") for h in r.headers)
 
 
+def _rows(app_module, model):
+    """Every decisions row whose requested model is `model`: (tier, model, status, in_tokens)."""
+    from contextlib import closing
+    with closing(app_module.METRICS._conn()) as c:
+        return c.execute("SELECT tier, model, status, in_tokens FROM decisions "
+                         "WHERE original_model = ?", (model,)).fetchall()
+
+
+def test_a_410_is_counted_as_one_unpriced_row_per_refusal(kimi_gateway):
+    app_module, client, seen = kimi_gateway
+    model = "kimi-k2-count-me"
+    assert _rows(app_module, model) == []
+    assert post(client, chat(model)).status_code == 410
+    assert _rows(app_module, model) == [("passthrough", model, 410, None)]
+    post(client, chat(model))
+    assert len(_rows(app_module, model)) == 2          # not deduplicated: each refusal is one
+    assert seen["calls"] == []
+
+
+def test_a_410_row_never_reaches_a_dollar_figure(kimi_gateway):
+    import metrics
+    app_module, client, _ = kimi_gateway
+    assert metrics.row_is_priceable(410, "") == (False, "non_2xx")
+    before = app_module.METRICS.summary()
+    post(client, chat("kimi-k2-no-dollars"))
+    after = app_module.METRICS.summary()
+    assert isinstance(before.get("dollars"), dict) and before["dollars"]   # non-empty: not vacuous
+    assert after["dollars"] == before["dollars"]
+
+
+def test_a_metrics_failure_cannot_turn_the_410_into_a_500(kimi_gateway, monkeypatch):
+    app_module, client, _ = kimi_gateway
+
+    def boom(**kw):
+        raise RuntimeError("metrics store unavailable")
+
+    monkeypatch.setattr(app_module.METRICS, "record", boom)
+    r = post(client, chat("kimi-k2.7-code"))
+    assert r.status_code == 410 and r.json()["error"]["type"] == "model_retired"
+
+
+def test_a_bypassed_k2_request_is_not_counted_as_a_refusal(kimi_gateway):
+    app_module, client, _ = kimi_gateway
+    model = "kimi-k2-bypass-uncounted"
+    post(client, chat(model), **{"x-router-bypass": "true"})
+    assert [r for r in _rows(app_module, model) if r[2] == 410] == []
+
+
 def test_the_bypass_header_still_forwards_a_k2_request_untouched(kimi_gateway):
     _, client, seen = kimi_gateway
     r = post(client, chat("kimi-k2.7-code"), **{"x-router-bypass": "true"})
