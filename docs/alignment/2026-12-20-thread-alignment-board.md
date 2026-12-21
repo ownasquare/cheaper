@@ -120,6 +120,9 @@ like the lock-step skip.
     `CI (Windows)` runs on dev. Neither establishes the first failing commit.
   - K2–K4 match by spec name and project on the sampled dev run.
 - **Not verified:** whether PR #3's own unit tests pass. The failing set is E2E and parity only.
+- **Gap, tracked:** PR #3 gateway unit tests on the merged SHA (`test_app.py`, `test_codex_routing.py`,
+  `test_router_meta_parity.py`, `test_rubric_corpus_parity.py`): run pending on merged `dev`
+  (`f511ada`), result to follow. The waiver's scope is not confirmed until this is recorded.
 - **Reopen if:** a failure outside K1–K4 appears on PR #3, or K1 is shown to differ test by test.
 
 ## Open questions for the owner
