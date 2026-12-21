@@ -145,7 +145,9 @@ def untouched(mod, b):
             assert sink.events[0].layer == mod.LAYER and sink.events[0].applied is False
     _, ctx, sink = run(mod, b, "on")
     if ctx.advice.marked:
-        assert sink.events[0].action == "advise" and sink.events[0].est_basis == ca.BASIS
+        assert sink.events[0].action == "advise"
+        # a basis is named only when tokens are estimated as saved; a reorder saves none (context_advice books `BASIS if est else None`)
+        assert sink.events[0].est_basis == (ca.BASIS if sink.events[0].est_tokens_avoided else None)
 
 
 def test_catalog_rows_and_switch():
