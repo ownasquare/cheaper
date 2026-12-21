@@ -349,3 +349,16 @@ def test_the_layer_name_is_registered_and_the_kill_switches_reach_it():
     assert out is not None and ctx.mode == "shadow" and len(reg) == 1
     off = pf.pre_forward(body(), session="s2", registry=reg, env={}, now=T0)
     assert off[1] is None and len(reg) == 1                    # off by default: nothing recorded
+
+
+def test_only_the_head_is_digested_never_the_messages(monkeypatch):
+    seen = []
+    real = cp.analyze
+
+    def spy(b):
+        seen.append(sorted(b))
+        return real(b)
+
+    monkeypatch.setattr(cp, "analyze", spy)
+    pf.fingerprint(body(system=marked()))
+    assert seen == [["system", "tools"]]            # the 1,000s of message blocks are never read

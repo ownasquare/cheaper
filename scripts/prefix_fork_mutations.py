@@ -62,7 +62,7 @@ MUTANTS = (
      'reason=cls or reason, est_tokens_avoided=1, est_basis="mutant",',
      T + "no_event_ever_claims_a_saving_in_shadow", True),
     ("whole_body_digested", 'head_body = {k: body[k] for k in ("tools", "system") if body.get(k)}',
-     "head_body = dict(body)", T + "a_large_request_stays_far_inside_the_latency_budget", False),
+     "head_body = dict(body)", T + "only_the_head_is_digested_never_the_messages", True),
 )
 
 
