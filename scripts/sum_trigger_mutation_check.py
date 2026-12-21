@@ -56,7 +56,7 @@ MUTANTS = [
      ["test_cost_per_reference_is_tokens_over_one_plus_references", REF]),
     ("blind_block_scored", "if an[k]:", "if True:", ["test_a_block_with_no_name_in_it_is_blind"]),
     ("literal_ignored", '    if literal:\n        return "literal"', '    if False:\n        return "literal"',
-     ["test_the_literal_header_makes_the_whole_request_required"]),
+     ["test_the_literal_header_marks_the_whole_request_required"]),
     ("first_user_ignored", "if b.mi == first_user:", "if False:", [REQ]),
     ("user_text_candidate", 'if b.kind == "user_text":', "if False:", [REQ]),
     ("error_result_ignored", "if b.err:", "if False:", [REQ]),
