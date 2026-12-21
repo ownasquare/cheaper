@@ -534,6 +534,10 @@ FEATURES: tuple = (
               "counts eligible requests.", docs="docs/infra-savings/2026-12-20-success-bias.md"),
 )
 
+import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
+
+FEATURES = FEATURES + tuple(Feature(**_catalog.feature_kwargs(r, MODES)) for r in _catalog.ROWS)
+
 BY_ID = {f.id: f for f in FEATURES}
 
 
