@@ -120,6 +120,15 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="success_bias", label="Success-rate model preference", group="Model choice",
+        summary="Moves a small share of eligible requests one tier cheaper (never an auto-escalate "
+                "request, never code fix or generation) and widens it only while the cheaper tier "
+                "is proven not worse. Inert until an operator supplies a validated outcome threshold.",
+        states=MODES, env="CHEAPER_LAYER_SUCCESS_BIAS", live=True, wired=False,
+        proof="A library with no caller until the decide-path owner applies the seam patch. The "
+              "outcome proxy is unvalidated and no data exists; no saving is measured. Shadow only "
+              "counts eligible requests.", docs="docs/infra-savings/2026-12-20-success-bias.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
