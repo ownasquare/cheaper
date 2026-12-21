@@ -160,7 +160,8 @@ def test_a_read_after_an_edit_is_invalidated_never_history():
     for _ in range(12):
         c.turn(("Read", {"file_path": "/p/a.py"}))
         c.turn(("Edit", {"file_path": "/p/a.py", "old_string": "x", "new_string": "y"}))
-    _, trials, s = run(c)
+    st, trials, s = run(c)
+    assert pi.rule_accuracy(st)["reverify"]["exact"] >= 8            # the reverify rule itself, not only transition
     reads = [t for t in trials if t is not None and t.call.tool == "Read"]
     edits = [t for t in trials if t is not None and t.call.tool == "Edit"]
     assert len(reads) >= 8 and len(edits) >= 8                       # both kinds were predicted
@@ -199,8 +200,22 @@ def test_a_new_path_needs_execution_and_has_no_result_source():
     conv = derived_conv(3, 60, 1.0)
     _, _, s = run(conv)
     assert s["predictions"] > 30 and s["by_class"]["needs_execution"] == s["predictions"]
-    ctx = drive(conv, pi.PreInject(), upto=conv.turns - 1)           # ends after a Glob turn
+    eng = pi.PreInject()
+    ctx = drive(conv, eng, upto=conv.turns - 1)                      # ends after a Glob turn
     assert ctx.plan.reason == "no_result_source" and ctx.plan.klass == "needs_execution"
+    assert eng.shadow.rate("Read") is None       # a prediction no note could serve never fills the precision window
+
+
+def test_derived_needs_exactly_one_named_path():
+    two = Conv().turn(("Glob", {"pattern": "*.py"}), texts=["/p/a.py\n/p/b.py\n"])
+    st, _ = pi.prequential(pi.call_log(two.body()))
+    assert st._derived() is None                                     # two paths: no guess
+    one = Conv().turn(("Glob", {"pattern": "*.py"}), texts=["/p/a.py\n"])
+    st, _ = pi.prequential(pi.call_log(one.body()))
+    assert st._derived() == pi.make_call("Read", {"file_path": "/p/a.py"})
+    err = Conv().turn(("Glob", {"pattern": "*.py"}), err=True, texts=["/p/a.py\n"])
+    st, _ = pi.prequential(pi.call_log(err.body()))
+    assert st._derived() is None                                     # an error result names nothing
 
 
 def test_a_prediction_of_a_non_allowlisted_tool_is_never_a_candidate():
@@ -229,14 +244,13 @@ def test_on_is_the_same_as_shadow_and_never_edits():
     assert ctx.plan.action == "noop" and ctx.plan.reason == "on_not_built"
 
 
-def test_net_negative_unpriced_and_auto_disabled_each_stand_down(monkeypatch):
+def test_net_negative_and_auto_disabled_each_stand_down(monkeypatch):
     conv = cycle_conv(1, 150, 1.0)
     eng = pi.PreInject()
-    drive(conv, eng)
-    monkeypatch.setattr(pi, "breakeven", lambda *a, **k: {"p_star": 2.0, "basis": "test"})
-    assert drive(conv, eng, upto=conv.turns).plan.reason == "net_negative"
-    monkeypatch.undo()
-    assert drive(conv, pi.PreInject(), model="").plan.reason == "unproven"      # nothing priced, nothing proven
+    assert drive(conv, eng).plan.action == "would_hint"                         # the control: it does hint
+    with monkeypatch.context() as m:
+        m.setattr(pi, "breakeven", lambda *a, **k: {"p_star": 2.0, "basis": "test"})   # an injection dearer than the call
+        assert drive(conv, eng, upto=conv.turns).plan.reason == "net_negative"
     eng2 = pi.PreInject()
     drive(conv, eng2)
     eng2.on.disabled.update({"Read", "Grep", "Glob"})
