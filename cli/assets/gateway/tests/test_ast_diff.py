@@ -321,6 +321,8 @@ def test_a_cache_control_key_and_a_list_content_form_survive_the_rewrite():
     (ON, {"x-cheaper-literal": "true"}),
     (ON, {"x-cheaper-literal": "ast_diff"}),
     (ON, {"x-cheaper-literal": "all"}),
+    (ON, {"x-cheaper-literal": "dead_code"}),     # any value but 0/false/no/off, the reading dead_code uses
+    (ON, {"x-cheaper-literal": ""}),
 ])
 def test_every_kill_switch_and_the_literal_marker_leave_the_request_alone(env, headers):
     body, _, _ = two_reads()
@@ -329,7 +331,8 @@ def test_every_kill_switch_and_the_literal_marker_leave_the_request_alone(env, h
 
 
 @pytest.mark.parametrize("headers", [
-    {"x-cheaper-literal": "0"}, {"x-cheaper-literal": "off"}, {"x-cheaper-literal": "dead_code"},
+    {"x-cheaper-literal": "0"}, {"x-cheaper-literal": "off"}, {"x-cheaper-literal": " False "},
+    {"x-cheaper-literal": "no"},
     {"x-cheaper-layers-off": "dead_code"}, {"x-cheaper-layers-off": "hoist"}])
 def test_a_marker_that_does_not_apply_to_this_layer_does_not_stop_it(headers):
     body, _, _ = two_reads()

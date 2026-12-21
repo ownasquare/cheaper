@@ -52,7 +52,7 @@ import threading
 import time
 import warnings
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 import layer_kit as lk
@@ -75,9 +75,8 @@ MAX_DEPTH = 3                             # class nesting that is split into mem
 BUDGET_MS = 150.0                         # backstop only; the hard ceiling is lk.LATENCY_BUDGET_MS
 CACHE_TTL_S = 300.0                       # the provider's default prompt-cache lifetime
 
-LITERAL_HEADER = "x-cheaper-literal"      # PROPOSED full-fidelity marker (no sibling had landed one)
-_FALSY = ("0", "false", "off", "no")
-_TRUTHY = ("1", "true", "yes", "on", "all")
+LITERAL_HEADER = "x-cheaper-literal"      # the full-fidelity marker; one reading shared with dead_code
+_FALSY = ("0", "false", "no", "off")
 
 # Tools whose `tool_result` is a file read. Edit-style tools carry a path too but their result is a
 # confirmation, not the file.
@@ -448,18 +447,11 @@ def reduce_text(base_text: str, block_text: str, *, path: str, anchor: str) -> A
 
 
 def literal_requested(headers: Any) -> bool:
-    """`x-cheaper-literal`: the caller needs this request's code exactly as written. Proposed here
-    because no sibling layer had landed a full-fidelity marker; a sibling's, if it lands first, is the
-    same name. Any value except 0/false/off/no counts; a list of names counts when it names this layer."""
+    """`x-cheaper-literal`: the caller needs this request's code exactly as written. Not landed on
+    `origin/dev` yet; every layer that reads it uses the same rule, and so does this one: the header
+    present with any value except 0, false, no or off (the reading `dead_code` uses)."""
     v = lk.header(headers, LITERAL_HEADER)
-    if v is None:
-        return False
-    parts = {p.strip().lower() for p in v.split(",") if p.strip()}
-    if not parts:
-        return True
-    if parts <= set(_FALSY):
-        return False
-    return bool(parts & (set(_TRUTHY) | {LAYER}))
+    return v is not None and v.strip().lower() not in _FALSY
 
 
 def _read_path(use: Any) -> Optional[str]:
