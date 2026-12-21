@@ -14,7 +14,7 @@ siblings and decides whether to continue them automatically.
   Per-session `policy`: `auto` (default, no entry needed), `ask`, `never`, `done`; every
   non-auto entry needs a reason. Seeded with one entry: the desktop paid-tier thread, which the
   alignment board records as stopped on the owner's instruction.
-- `cli/test/thread_watchdog.test.js`: 84 tests, one per safety property; the land-and-archive evidence is tested against
+- `cli/test/thread_watchdog.test.js`: 92 tests, one per safety property; the land-and-archive evidence is tested against
   real temporary git repositories (a bare origin, a shared checkout, linked worktrees), not mocks of git.
 - Land and archive, added 2026-12-21: `collectEvidence` / `inspectWorktree` (git evidence), the `archive` action with
   code `LANDED`, the `BLOCKED` and `LANDED_UNVERIFIED` holds, the land-protocol `RESUME_MESSAGE`; see the section below.
@@ -42,7 +42,8 @@ tokens and answered questions meant for the owner.
 | WORKING | leave | mid-turn |
 | NEEDS_INPUT | hold | waiting on the owner; never answered for them |
 | RECENT | leave | idle under `idleMinutes` (30) |
-| LANDED | archive | idle or unread, its own worktree is landed (git evidence, see "Land and archive"); never failed, never held by the registry |
+| LANDED | archive | idle or unread, its own worktree is landed (git evidence, see "Land and archive"); never failed, never held by the registry, never while its pull request is OPEN or a DRAFT |
+| READY | hold | its last line is `READY <PR number> <sha>`: its open pull request waits for whoever merges it; never resumed again |
 | NEEDS_TAIL | inspect | read the last turn, then decide |
 | LIMITED | hold | usage limit; held until its reset, else 5 h after its last turn |
 | BLOCKED | hold | its last line is `BLOCKED <reason>`: surfaced to the owner with the reason, never resumed again |
@@ -68,6 +69,19 @@ start new work, archive itself or message other threads. A thread whose worktree
 set it up gets the same message plus "your task was never started: do it first, then land" (`neverStarted: true` on its
 row; `NEVER_STARTED_NOTE`, `resumeMessageFor`). The text has no double quote: the prompt wraps it in double quotes.
 
+**Threads whose work is an open pull request** (2026-12-21, from the orchestrator). Most lane work is in open PRs (about 55 on
+`ownasquare/cheaper`), the lane briefs say never merge your own PR, and the owner lets the orchestrator merge a lane PR when it
+merges cleanly, is not a draft and fails only the dev baseline ids. So a thread cannot land by pushing to dev. A resume row whose
+session has an OPEN or DRAFT PR (`prState`, read as a word, so `43 OPEN` counts) carries `prOpen: true` and gets
+`PR_RESUME_MESSAGE` instead: finish its task if unfinished, merge `origin/dev` into the PR branch so CI runs again on a fresh
+merge ref, run the blast-radius tests through heavy-run (baseline by test id), push the PR branch under its own name (never to
+dev), update its board row, then reply `READY <PR number> <sha>` or `BLOCKED <reason>`. It never removes its worktree. A land-protocol
+thread whose push to dev is refused opens a PR and replies `READY` too. `READY` is held like `BLOCKED` (listed with its PR number
+for the orchestrator), never resumed again. A thread with an open PR is never archived, whatever git says: after the orchestrator
+merges it (merge commits, never squash, so every branch commit is reachable from `origin/dev`) the PR state turns `MERGED` and the
+git evidence archives it. A single-commit squash is still recognised by `git cherry`. The prompt's column 7 is now spelled out as
+the PR STATE word, because a number in it would have made an open PR look archivable (the word match is the second guard).
+
 ## Land and archive (2026-12-21)
 
 Owner's standing order: for each stopped thread, run its tests, commit, merge into `origin/dev`, then archive it and
@@ -81,7 +95,7 @@ is a named test and a mutant in `scripts/session_budget_mutations.py`). ALL must
 
 - state `idle` or `unread`, not running, idle at least `idleMinutes` (30, so a thread that finished minutes ago is
   not archived under whoever started it), never `failed`, never `working` or `needs_input`, no registry policy
-  other than `auto` (`ask`, `never` and `done` are never archived);
+  other than `auto` (`ask`, `never` and `done` are never archived), and its pull request is not OPEN or a DRAFT;
 - its cwd is under `<repo>/.claude/worktrees/<name>`, `git rev-parse --show-toplevel` is that folder (a cwd below the
   root is kept) and it is a LINKED worktree (git-dir differs from git-common-dir; a full clone dropped there is kept);
   the shared checkout and `/Volumes/General-Cache/worktrees/...` are never archived;
@@ -222,7 +236,17 @@ Restarting them all at once would rebuild that, so resumes are paced (details an
 
 ## Proof
 
-**Land and archive (2026-12-21).** 84 of 84 tests pass (`node --test cli/test/thread_watchdog.test.js` through heavy-run, 99 of 99 with the two other files that
+**Pull-request change (2026-12-21, later).** 92 of 92 tests in `thread_watchdog.test.js` pass, 107 of 107 with
+`thread_watchdog_launcher` and `parity_gate_launcher` (heavy-run). The mutation check: green control on both suites, **86 of 87**
+mutants killed by the test named for each (8 new: an open PR archived, the PR state read by exact match, `prOpen` lost, `READY`
+resumed again, `READY` not parsed, the land message sent for an open PR, a prompt without the PR message, a push-to-dev
+instruction in the PR message; 754 s). The one survivor, `lock removed`, is not touched by this change: the older Python test
+`test_parallel_starts_are_serialised_by_the_lock` is a race, and in 10 isolated trials of that one mutant it was killed 7 times
+(it was killed in the three earlier full runs), so that line of the check is flaky. Follow-up, not fixed here: make that test
+deterministic. Real list, read-only dry run: 20 of 164 sessions have an open PR, 19 of them carry `prOpen` on their row (the
+20th is working), and no archive row has an open PR.
+
+**Land and archive (2026-12-21), before the PR change.** 84 of 84 tests pass (`node --test cli/test/thread_watchdog.test.js` through heavy-run, 99 of 99 with the two other files that
 read this script, `thread_watchdog_launcher` and `parity_gate_launcher`;
 the evidence tests build temporary git repositories and need only git). The mutation check,
 `python3 scripts/session_budget_mutations.py` through heavy-run, ran a green control on both suites and then killed

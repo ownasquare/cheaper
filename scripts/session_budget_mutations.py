@@ -115,6 +115,15 @@ MUTANTS = [
     ("--no-git is ignored", WD, "a.noGit ? {} : ", "", JS, "classify through main with real git"),
     ("the evidence never reaches classify", WD, "capacity, evidence });", "capacity });", JS, "classify through main with real git"),
     ("the fetch gets a git config flag", WD, "git(root, ['fetch', 'origin', 'dev'])", "git(root, ['-c', 'gc.auto=0', 'fetch', 'origin', 'dev'])", JS, "the script holds no quoted dash-c token"),
+    # --- pull requests (2026-12-21, from the orchestrator)
+    ("an open pull request can be archived", WD, " && !s.isRunning && !prOpen && ", " && !s.isRunning && ", JS, "an open pull request is never archived"),
+    ("a PR state is read by exact match", WD, "/\\b(open|draft)\\b/i.test(String(s.prState || ''))", "/^(open|draft)$/i.test(String(s.prState || ''))", JS, "a PR state word is read as a word"),
+    ("the prOpen flag never reaches the row", WD, "if (prOpen) extra.prOpen = true;", "if (false) extra.prOpen = true;", JS, "a resume row for an open pull request carries prOpen"),
+    ("READY is resumed again", WD, "if (sig.ready && !failed) { decide('hold', 'READY'", "if (false) { decide('hold', 'READY'", JS, "a thread that replied READY is held"),
+    ("READY is not parsed", WD, "READY\\s+#?(\\d+)", "READYY\\s+#?(\\d+)", JS, "readyClaim reads only a FINAL line"),
+    ("an open PR gets the land message", WD, "const base = row && row.prOpen ? PR_RESUME_MESSAGE : RESUME_MESSAGE;", "const base = RESUME_MESSAGE;", JS, "the PR resume message replaces the land message"),
+    ("the prompt forgets the PR message", WD, '"prOpen": true (its work is an open pull request)', '"prNone": true (its work is an open pull request)', JS, "the prompt sends the PR message for a prOpen row"),
+    ("an open PR is told to push to dev", WD, "Do not push your work to dev. ", "Push your work to dev. ", JS, "the PR resume message: refresh the PR branch"),
 ]
 
 
