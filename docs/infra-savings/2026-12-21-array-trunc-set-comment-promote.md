@@ -137,6 +137,9 @@ over 15 one-line changes (result in section 6).
   (0.011% to 0.08% of comments).
 * For the `substring_hoist` owner: if you want a comment-only marker class, this doc's list and numbers are the evidence
   that it is worth almost nothing.
-* Checks run: **pending** at the time of this commit. The 7 tests and a 16-mutant check are queued in heavy-run
-  (`--local`, because the remote hosts have no pytest); the result is added here when it returns, or the section says
-  that the proof of record was not obtained.
+* Checks run (observed; heavy-run `--local` at 02:04 on 2026-12-21, because the remote hosts have no pytest; the test
+  and script files as committed at `f36892b`): **`7 passed`**. A mutation check of 16 one-line changes to the script (the
+  anchor of each matched exactly once) turned a named test red for **all 16**, including the two a review expected to
+  survive (the `+2` for the leading `# `, and the "more than twice" threshold). The mutation script is a scratch file,
+  not committed. Not run: the wider gateway suite, because no gateway code changed. CI on PR #65 was not read back
+  when this was written.
