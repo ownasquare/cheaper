@@ -120,6 +120,14 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="error_template", label="Repeated-error reference", group="Context size",
+        summary="From the third result with the same error shape in one request, replaces its text with one "
+                "sentence naming the first result and the exact substitutions. Shadow counts and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_ERROR_TEMPLATE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. No traffic was measured and "
+              "no model-quality check was run; savings are estimates (basis est_cpt4.5_error_template).",
+        docs="docs/infra-savings/2026-12-21-multiline-set-error-template.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
