@@ -87,17 +87,21 @@ def _pct(vals, p):
 # runs: stretches of one stream with no human-sized gap and no shrinking prompt
 # ---------------------------------------------------------------------------
 
-def build_runs(calls, gap_s=GAP_S):
+def build_runs(calls, gap_s=GAP_S, sub=None):
     """``(runs, stats)``. Each run is a list of ``(tin, out, cost_usd_or_None)`` in time order.
 
-    A stream is one (session, sub-agent flag). A new run starts at a gap over ``gap_s`` or at
-    a prompt that SHRANK (a compaction, a clear, or interleaved sub-agents): in both the
-    growth between the two calls is not "what the step brought in", so it is not measured.
+    A stream is one (session, sub-agent flag). ``sub`` keeps only the main thread (False) or
+    only the sub-agent calls (True); None keeps both. The sub-agent stream POOLS every sub-agent
+    of a session, so growth between two different sub-agents' calls is not a step: the main
+    thread is the headline and the sub-agent stream is reported apart, with that caveat.
+    A new run starts at a gap over ``gap_s`` or at a prompt that SHRANK (a compaction, a clear,
+    or interleaved sub-agents): in both the growth between the two calls is not "what the step
+    brought in", so it is not measured.
     """
     by = collections.defaultdict(list)
     for c in calls:
-        if c.sess and c.ts:
-            by[(c.sess, c.sub)].append(c)
+        if c.sess and c.ts and (sub is None or bool(c.sub) == sub):
+            by[(c.sess, bool(c.sub))].append(c)
     runs, stats = [], collections.Counter()
     for lst in by.values():
         lst.sort(key=lambda c: (c.ts, c.id))
@@ -229,8 +233,17 @@ def analyze(events_dir=None, since=None, gap_s=GAP_S, floors=FLOORS, big=BIG, lo
     folded = ta.store.fold(ta._iter_rows(directory, read_stats))
     excluded = collections.Counter()
     calls = ta._build_calls(folded["rows"], since, excluded)
-    runs, run_stats = build_runs(calls, gap_s)
     priced = [sum(c.cost[:4]) for c in calls if c.cost is not None]
+    # One fold, several gaps: the gap is the least certain parameter (it stands in for "the
+    # human spoke"), so the answer is shown at three of them and the reader sees the spread.
+    by_gap = {}
+    for g in sorted({gap_s, 300.0, 1800.0}):
+        entry = {}
+        for name, sub in (("main_thread", False), ("sub_agent", True)):
+            runs, st = build_runs(calls, g, sub)
+            entry[name] = dict(analyze_runs(runs, floors=floors, big=big, lookahead=lookahead,
+                                            total_cost=sum(priced)), run_stats=dict(st))
+        by_gap[str(g)] = entry
     result = {
         "source": {"raw_log_lines_read": read_stats["rows"], "read_stats": read_stats,
                    "folded_rows": len(folded["rows"])},
@@ -242,11 +255,10 @@ def analyze(events_dir=None, since=None, gap_s=GAP_S, floors=FLOORS, big=BIG, lo
         },
         "parameters": {"gap_s": gap_s, "floors": list(floors), "big_tokens": big,
                        "lookahead_steps": lookahead},
-        "runs": dict(run_stats),
+        "by_gap": by_gap,
     }
-    result["analysis"] = analyze_runs(runs, floors=floors, big=big, lookahead=lookahead,
-                                      total_cost=sum(priced))
     result["not_measured"] = [
+        "the sub-agent stream pools every sub-agent of a session, so its steps may mix contexts",
         "novelty by content hash (the store holds no content)",
         "open items and explicit completion phrases (no content)",
         "whether a low-growth step was useful (a one-line 'tests pass' result is tiny and valuable)",
@@ -256,20 +268,22 @@ def analyze(events_dir=None, since=None, gap_s=GAP_S, floors=FLOORS, big=BIG, lo
 
 
 def render_summary(r):
-    a = r["analysis"]
-    lines = ["calls %s ; runs %s (>=3 steps: %s), median run %s steps" % (
-        r["population"]["calls"], a["runs"], a["runs_of_3_or_more_steps"], a["run_length"]["p50"])]
-    for signal in SIGNALS:
-        lines.append("%s value p50 %s p90 %s" % (
-            signal, a[signal]["step_value_tokens"]["p50"], a[signal]["step_value_tokens"]["p90"]))
-        for floor, f in a[signal]["floors"].items():
-            p = f["persistence"]
-            lines.append(
-                "  floor %5s: low %s ; P(low|prev low) %s ; P(low|two low) %s ; exits %s ; "
-                "ceiling %s of spend ; big step within lookahead %s" % (
-                    floor, f["low_step_share"], p["p_low_given_previous_low"],
-                    p["p_low_given_two_previous_low"], f["would_exit_points"],
-                    f["ceiling_share_of_priced_spend"], f["regret"]["share_within_lookahead"]))
+    lines = ["calls %s ; sub-agent share of calls %s" % (
+        r["population"]["calls"], r["population"]["sub_agent_call_share"])]
+    for gap, entry in r["by_gap"].items():
+        for name in ("main_thread", "sub_agent"):
+            a = entry[name]
+            lines.append("gap %ss %s: runs %s (>=3 steps: %s), median run %s steps" % (
+                gap, name, a["runs"], a["runs_of_3_or_more_steps"], a["run_length"]["p50"]))
+            for signal in SIGNALS:
+                for floor, f in a[signal]["floors"].items():
+                    p = f["persistence"]
+                    lines.append(
+                        "  %s floor %5s: low %s ; P(low|prev low) %s ; P(low|two low) %s ; exits %s ; "
+                        "ceiling %s of spend ; big step within lookahead %s" % (
+                            signal, floor, f["low_step_share"], p["p_low_given_previous_low"],
+                            p["p_low_given_two_previous_low"], f["would_exit_points"],
+                            f["ceiling_share_of_priced_spend"], f["regret"]["share_within_lookahead"]))
     return "\n".join(lines)
 
 
