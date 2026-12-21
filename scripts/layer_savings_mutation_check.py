@@ -205,6 +205,7 @@ def main():
                 print(out[-3000:])
                 return 2
         survivors = []
+        ran = 0           # mutants actually run: an id filter or --node-only skips the rest
         only = tuple(ARGS[1:])
         for ident, f, old, new, kind, files, needle in MUTANTS:
             if only and not ident.startswith(only):
@@ -228,6 +229,7 @@ def main():
                     print("%-52s EDIT DID NOT LAND" % ident)
                     survivors.append(ident + " (edit)")
                     continue
+                ran += 1
                 rc, out = run(kind, files, work)
                 names = failed_names(kind, out)
                 hit = any(needle.replace(" ", "_").lower() in l.replace(" ", "_").lower()
@@ -241,7 +243,10 @@ def main():
             finally:
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(src)
-        print("\n%d mutants, %d survived" % (len(MUTANTS), len(survivors)))
+        print("\n%d of %d mutants run, %d survived" % (ran, len(MUTANTS), len(survivors)))
+        if ran == 0:       # a filter that matched nothing proves nothing: fail loudly
+            print("  NO MUTANT RAN")
+            return 1
         for s in survivors:
             print("  SURVIVOR:", s)
         return 1 if survivors else 0
