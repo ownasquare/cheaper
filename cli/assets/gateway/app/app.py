@@ -37,6 +37,7 @@ import fingerprints_meta
 import fingerprints_qwen
 import layer_kit
 import layers
+import learning_store
 import meta_gateway
 import more_layers
 import pricing
@@ -978,6 +979,13 @@ async def messages(request: Request):
         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
         model=decision.model, record_event=METRICS.record_layer_event)
     new_raw = json.dumps(up_body).encode()
+    # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
+    # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
+    # not `up_body`: a layer's edit must not change what counts as the human turn. Pinned by
+    # test_the_store_reads_the_conversation_not_the_layer_edited_body.
+    _learn_done = learning_store.observe_request(
+        body, family="anthropic", session=session, model=decision.model,
+        tier=decision.tier, effort=effort)
 
     extra = {
         "x-router-tier": decision.tier or "passthrough",
@@ -991,6 +999,7 @@ async def messages(request: Request):
         # row, and a failing layer write must never reach the routing write.
         _layers_done(u)
         _more_done(u)
+        _learn_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
@@ -1485,8 +1494,13 @@ async def chat_completions(request: Request):
         if applied:
             extra["x-router-effort"] = str(advice.effort)
     new_raw = json.dumps(body).encode()
+    # Phase A learning loop (see messages()): record-only, off by default, never raises.
+    _learn_done = learning_store.observe_request(
+        body, family=OPENAI_COMPAT_FAMILY, session=session, model=decision.model,
+        tier=decision.tier, effort=effort)
 
     def _record(u: dict) -> None:
+        _learn_done(u)
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
