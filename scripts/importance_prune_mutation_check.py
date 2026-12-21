@@ -114,6 +114,8 @@ MUTANTS = [
     ("conv_key_session_only", '    return session + "|" + msgs_hash(messages[:1])', "    return session",
      ["test_two_conversations_in_one_session"]),
     # -- the memo and the replay ---------------------------------------------------------------------------
+    ("shadow_memo_replayed_live", '            if mode == "on" and not st.applied:', "            if False:",
+     ["test_a_prune_decided_in_shadow_is_not_replayed_live"]),
     ("replay_ignored", "        if st.runs and not cold:", "        if False:",
      ["test_a_warm_request_replays", "test_a_replayed_prune_keeps_the_pruned_prefix", SHADOW]),
     ("memo_hash_ignored", "        if msgs_hash(messages[r.msg_start:r.msg_end + 1]) != r.msg_hash:\n            return False",
