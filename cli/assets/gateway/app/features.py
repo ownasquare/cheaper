@@ -107,6 +107,14 @@ FEATURES: tuple = (
         states=MODES, env="CHEAPER_LAYER_PREFETCH", live=True, wired=True,
         proof="Claims no saving and writes no saving row.", docs=_MORE.format("prefetch")),
     Feature(
+        id="session_tool_share", label="Repeated tool-result observer", group="Observation",
+        summary="Observer only: counts tool results that are byte-identical to an earlier one in the "
+                "same request, to size a later dedupe. Changes nothing; there is no rewrite to turn on.",
+        states=("off", "shadow"), env="CHEAPER_LAYER_SESSION_TOOL_SHARE", live=True, wired=True,
+        proof="Claims no saving: rows hold counts and sizes with tokens_avoided 0. How often a result "
+              "repeats on real traffic is NOT measured yet.",
+        docs="docs/infra-savings/2026-12-20-session-tool-share-layer.md"),
+    Feature(
         id="cascade", label="Cheap-model-first cascade", group="Model choice",
         summary="Answers with the cheap model first and re-fires one tier up when its confidence is "
                 "low. Needs the caller to opt in per request and cannot stream.",
