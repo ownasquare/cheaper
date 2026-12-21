@@ -112,6 +112,42 @@ Re-run after merging origin/dev `4f08981` (the plugin-model-ids work) into the b
 
 `inject_tagline`: 29/30. `injects the rendered savings line, never a runnable command` (`inject_tagline.test.js:78`, assertion `the rendered line is injected`) fails at the merged head **and** at origin/dev `4f08981` without this branch, in a detached baseline worktree: the same test name, line and message, 2 of 2 runs each side. The failure is not introduced by this branch and is left to the owner of the tagline hooks. The test calls the real CLI through the hook under the developer's real HOME, and both sides take 8 to 9 s, which points to the hook's time cap; that cause is inferred, not verified.
 
+## Follow-up, same day: the tagline timeout and the four open points
+
+Branch `wt/inject-tagline-fix`, cut from origin/dev `8c9df97`.
+
+### `inject_tagline.test.js:78`: the savings line vanished (fixed)
+
+Cause, observed with a file-call trace (paths only): `peek --tagline --transcript <file>` walked the **whole** history root (`~/.claude/projects`, thousands of folders) to find the chat's sub-agent files by substring. The UserPromptSubmit hook gives the CLI 8 s and publishes nothing on a timeout, so on this Mac the line silently disappeared. On the test's 13-line transcript the CLI ran past 120 s before the fix; after it, 0.08 to 0.9 s (three runs, load average about 17). The walk had two more faults: it stopped at the 300 newest files, so a chat's own older sub-agents could be dropped, and it matched by substring, so a short id like `sess` pulled in `.../sessions/...` from other chats.
+
+Fix (`cli/src/peek/adapters.js`, `transcriptFiles`): with `--transcript`, read that file and the sibling `<id>/` folder where Claude Code keeps the same chat's sub-agent transcripts, and nothing else. `--session` and `--current` are unchanged. For Codex and the generic engine an explicit transcript now reads only that file plus a sibling `<id>/` folder if one exists; before, any file anywhere whose path contained the transcript's name was added, which the layouts measured here never produce.
+
+Test: `peek_adapters.test.js`, "--transcript reads the file and its sibling <id>/ folder, never the history root". It records every `readdirSync` path and fails if one lies outside the chat, plants a substring decoy and a different chat's file, and requires the sub-agent record.
+
+### 1. Grok on live data (verified on a sample, not a full run)
+
+The Grok sessions tree here holds about 4,800 session folders in 29 project folders (largest 2,844 and 1,803) on the Harness-Cache volume, which answered metadata calls at 0.1 to 2.4 s each during this work, so a full scan did not finish inside 280 s. Verified instead on real sessions read directly (structure and counts only): 31 sessions, 15 of them multi-turn. Every `usage.json` matched the shape the adapter reads (`turns[].turnNumber`, `endedAt`, `modelUsage{<model>:{inputTokens, outputTokens, cachedReadTokens, cacheCreationTokens, ...}}`). None of the sampled sessions was from the last 24 hours. A whole-tree live total remains **unverified** until the volume is fast enough to list it.
+
+### 2. Grok prompt text paired with the wrong turn (fixed)
+
+Measured on the 15 multi-turn live sessions (92 turns, structure only): a prompt's `prompt_index` equals its turn's `turnNumber - 1` (15 of 16 indexed prompts); turn numbers have gaps (`1,4,5`, `2,3,4,5,6`); and Grok drops older prompts from `chat_history.jsonl`, so only 15 of the 92 turns still had their own prompt. The old pairing took `prompts[turnNumber - 1]`, which picked the wrong row for most turns, and its fallback to the **last** prompt handed earlier turns words typed after them.
+
+Fix (`grokPromptFor`): the prompt whose `prompt_index` is `turnNumber - 1`; else the latest prompt typed before that turn; never a later one. Sessions with no `prompt_index` at all (the older format, and the fixtures) keep position order. Token counts and model ids were never affected; only the prompt text the classifier sees.
+
+Test: "grok: a turn gets the prompt with its prompt_index, else an earlier one, never a later one", built on the live shape (unindexed first prompt, synthetic row, indexed 5 and 6 over turns 1 to 7, and a gapped `1,4,5` session).
+
+### 3. Copilot cache writes inside input tokens (verified, no change)
+
+Read the live `session.usage_record` events (numbers only, 350 session folders): `gpt-6` had 184 usage records, 183 with cache writes, and in all 183 `inputTokens >= cacheRead + cacheWrite`; none had `inputTokens` below the write. If writes were reported on top of input (Anthropic's own convention), large writes would come with small inputs. MAI models reported no cache writes, and no Claude model ran through Copilot on this machine. So cache writes are inside `inputTokens`, as the adapter already assumes (`inFresh = input - cacheRead - cacheWrite`). For Claude models routed through Copilot this stays **unverified**: there is no such data here.
+
+### 4. Codex history only in SQLite (documented, not read)
+
+`thread_history_1.sqlite` (16 GB): schema read with Node 24 `node:sqlite`, read-only. Its `thread_items` rows (types `userMessage`, `agentMessage`, `reasoning`, `commandExecution`, `fileChange`, `subAgentActivity`, `collabAgentToolCall`, `webSearch`, `contextCompaction`, `sleep`; a 300-row sample) carry **no token counts and no model** (`model` is `null` on the sub-agent items). `state_5.sqlite` has a `threads` table with one `tokens_used` total and one `model` per thread, but no input/output/cache split. Input and output are priced differently, so one total per thread cannot be turned into an honest cost or saving, and peek does not invent records from it. The thread totals were not aggregated: the scan was stopped because the Mac was overloaded and the volume read at about 3 MB/s. Reading those totals would also need `node:sqlite` (Node 22.5 or later), while the CLI supports Node 16.
+
+### Tests for this follow-up
+
+Run through heavy-run, one run at a time. Results are listed with the merge commit below.
+
 ## Commits
 
 See `git log -- docs/peek/2026-12-15-harness-adapter-coverage.md` on `dev`; branch `wt/harness-adapters`.

@@ -79,7 +79,7 @@ back empty in the fetched text**, so no dollar figure below was read from the ve
 
 | # | Brief | What was found | Handled |
 | --- | --- | --- | --- |
-| 1 | K3 is used "only when context exceeds 262K or max effort is required". | The page says **all K3-series models have 1,048,576 tokens**; 262,144 is the retired K2 window. So context above 262K is served by K3.1 Pro itself, and `max` is available on K3.1 Pro too. | Implemented **literally** (the brief's test requirement is explicit), as `K3_CONTEXT_THRESHOLD`, and flagged in `SPEC_CONFLICTS`. **Needs an owner decision.** |
+| 1 | K3 is used "only when context exceeds 262K or max effort is required". | The page says **all K3-series models have 1,048,576 tokens**; 262,144 is the retired K2 window. So context above 262K is served by K3.1 Pro itself, and `max` is available on K3.1 Pro too. | Implemented **literally** (the brief's test requirement is explicit), as `K3_CONTEXT_THRESHOLD`, and flagged in `SPEC_CONFLICTS`. **Decided 2026-12-20 (owner): keep as written.** |
 | 2 | Max-effort work goes to K3. | K3 scores 23.03% on Terminal-Bench 4.1 in Claude Code against 59.70% for K3.1 Pro (the brief's own numbers). Max-effort **coding** routed to K3 gets the weaker coder. | Same: literal, flagged. |
 | 3 | "No batch discount exists for K3-series models." | The page: "`kimi-k3.1-pro` and `kimi-k3` support batch inference ... billed at 60% of the standard price." | Router behaviour is identical either way (never batch, never assume a saving: `BATCH_DISCOUNT_ASSUMED = 0.0`). The reported 60% is recorded as data. |
 | 4 | K2 retires 2026-12-31. | Page: "plan to retire all K2 series models by the end of December 2026"; no day. A reseller notice dated 2026-12-18 says kimi-k2.5 / k2.6 / k2.7-code are already retired (third party, unverified). | The block never reads the date; it matches the series by pattern. |
@@ -157,7 +157,9 @@ a zero there is a fact about the command.
 
 ## Follow-ups
 
-* **Owner decision:** conflicts 1 and 2 (should K3 be chosen by those triggers at all?).
+* **Decided (owner, 2026-12-20): keep conflicts 1 and 2 as written.** K3 stays chosen by context above
+  262,144 tokens or by `max` effort. The contradiction with Moonshot's page is known and accepted; the
+  tests that pin it stay as they are, and `SPEC_CONFLICTS` keeps the record so a later reader sees why.
 * **Owner decision:** whether to serve Kimi as an upstream, which needs a route-target contract
   that allows a family with no haiku-class model.
 * `wt/router-v2-codex` (`068831b`) must land before any shared vendor-dispatch table exists; if

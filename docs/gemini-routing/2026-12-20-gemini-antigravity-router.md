@@ -24,7 +24,7 @@ sends an unsupported effort or undercounts cost by 3x.
 
 ## Policy implemented (spec section 6)
 
-| Task class | Route |
+| Task class | Preferred route (served effort is capped at the ceiling below) |
 | --- | --- |
 | triage | Hydrogen low (Flash low only with `flash_solver=True` and only while cheaper than Hydrogen) |
 | implement | Hydrogen medium |
@@ -73,15 +73,27 @@ Antigravity reads $12/$60 (3x), not $4/$20.
   Helium/Hydrogen -> `gemini-3.6-flash` at the same price). A Google route must call
   `decide_for_vendor`, never `decide()`.
 
-## Open spend question (spec versus the no-upgrade invariant)
+## Effort ceiling (owner decision 2026-12-20: "cap at caller effort")
 
-The requested effort is a ceiling only when the caller sent one. A caller who sends none gets the
-class's effort: a Neon caller on hard work is served `xhigh`, above Neon's stated default
-(`medium`). Effort multiplies output tokens, so this is a spend increase with
-`allow_upgrade_above_requested=False`. The spec asks for exactly this (Neon XHigh for hard work),
-and `fingerprints_grok.py` instead treats the model default as the ceiling. The behaviour is
-pinned by `test_unrequested_effort_is_not_capped_by_the_model_default` so a change is a decision,
-not an accident. Owner to choose.
+The policy table above is the effort a class *prefers*. What is served is the lesser of that
+and a ceiling: the effort the caller sent, else the default of the model the caller named
+(the convention `fingerprints_grok.py` already uses). A route may lower effort and never
+raise it, because effort multiplies output tokens. So a Neon caller who sends no effort and
+asks something hard is served Neon at `medium`, not the spec's `xhigh`; a caller who sends
+`xhigh` gets `xhigh`.
+
+- A named model with no default effort (Hydrogen) and no effort sent has no provable ceiling,
+  so effort is left unset and the reason says so. The model choice is unaffected.
+- `allow_upgrade_above_requested=True` lifts the effort ceiling together with the model
+  ceiling, as before.
+- The Orchestrator still never carries an effort.
+- Proved by `test_effort_never_exceeds_the_callers_ceiling`,
+  `test_no_decision_ever_serves_more_effort_than_the_ceiling` (a property over the corpus x
+  requested model x requested effort x plan), `test_a_model_with_no_default_effort_and_no_request_gets_no_effort`
+  and `test_allow_upgrade_lifts_the_effort_ceiling_with_the_model_ceiling`. Four deliberate
+  breaks (cap only when the caller sent effort, keep route effort for a no-default model, cap
+  ignoring the upgrade flag, take the ceiling from the wrong model) each turn a named test red.
+- Consequence for callers: to get the spec's Neon `xhigh` on hard work, send `xhigh`.
 
 ## A pin that moved
 

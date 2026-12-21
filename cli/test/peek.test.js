@@ -164,7 +164,12 @@ test('ceiling: never routes above the model actually used', () => {
   // A hard (opus-worthy) prompt already ran on haiku -> no downgrade, no "savings".
   const e = estimateCall('claude-haiku-4-5', 1000, 500, 'opus');
   assert.equal(e.downgraded, false);
-  assert.equal(e.saved, 0);
+  assert.equal(e.routedTier, 'haiku', 'capped at the caller\'s own tier, never above it');
+  // Since 2026-12-15 the haiku target is claude-haiku-5-5, cheaper in the SAME tier, so
+  // the cap books a same-tier substitution rather than $0: 1000*(1-0.1)/1e6 +
+  // 500*(5-0.5)/1e6 = $0.00315. The tier did not move; only the model did.
+  assert.equal(e.substituted, true);
+  assert.ok(Math.abs(e.saved - 0.00315) < 1e-12, 'saved=' + e.saved);
 });
 
 test('savings appear only when content tier is cheaper than the used model', () => {
@@ -172,8 +177,9 @@ test('savings appear only when content tier is cheaper than the used model', () 
   const e = estimateCall('claude-opus-4', 1_000_000, 1_000_000, 'haiku');
   assert.equal(e.downgraded, true);
   assert.ok(e.saved > 0);
-  // Opus in+out = 15 + 75 = $90 ; Haiku = 1 + 5 = $6 ; saved ~ $84.
-  assert.ok(Math.abs(e.saved - 84) < 0.001, 'saved=' + e.saved);
+  // Opus 4 in+out = 15 + 75 = $90 ; Haiku 5.5 on a 1M-token prompt bills its >100k tier,
+  // 0.5 + 2.5 = $3 ; saved $87.
+  assert.ok(Math.abs(e.saved - 87) < 0.001, 'saved=' + e.saved);
 });
 
 test('effectiveTier caps content tier to the used model', () => {
@@ -228,7 +234,9 @@ test('end-to-end scan over a synthetic fixture home', () => {
     //
     // Pinned exactly rather than as a band: both legs are catalog arithmetic, and a band
     // is what let a whole missing row hide inside "about 84".
-    assert.ok(Math.abs(h.dollarsSaved - 144) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
+    // 2026-12-15 targets: trivial row $90 -> haiku-5-5 $3 = $87; security row same-tier
+    // opus-4 $90 -> opus-5-5 $24 = $66. $87 + $66 = $153.
+    assert.ok(Math.abs(h.dollarsSaved - 153) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
     assert.ok(rep.totals.dollarsSaved > 0);
   } finally {
     if (saved === undefined) delete process.env.CHEAPER_PEEK_HOME;
@@ -288,11 +296,11 @@ test('breakdown excludes the un-routed main loop — only routed-cheaper tiers a
 
 test('cache-aware pricing: reads 0.1x, 5m writes 1.25x, 1h writes 2x of the real input rate', () => {
   const { costOfDetailed, costOf, costOfModel } = require('../src/peek/pricing');
-  // The anthropic/opus bucket prices as Opus 5 ($5/$25) — the current Opus — not as
-  // the retired Opus 4 ($15/$75). Pricing today's Opus traffic at Opus 4 rates was a
-  // flat 3x overstatement of every Claude Code session's cost.
-  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheRead: 1e6 }) - 0.5) < 1e-9);
-  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheCreate5m: 1e6 }) - 6.25) < 1e-9);
+  // The anthropic/opus bucket prices as the current Opus route target (Opus 5.5 since
+  // 2026-12-15: $4 in, cache read 0.05x = $0.20, 5m write 1.25x = $5), never as the
+  // retired Opus 4 ($15/$75), which was a flat 3x overstatement of every session.
+  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheRead: 1e6 }) - 0.2) < 1e-9);
+  assert.ok(Math.abs(costOfDetailed('anthropic', 'opus', { cacheCreate5m: 1e6 }) - 5) < 1e-9);
   // A 1-hour cache write bills at 2x input, not 1.25x. Claude Code writes 1h entries,
   // so collapsing the TTLs understated real sessions by 37.5% of their write volume.
   assert.ok(Math.abs(costOfModel('claude-opus-5', { cacheCreate1h: 1e6 }) - 10) < 1e-9);
@@ -492,7 +500,15 @@ test('OpenAI long-context tiers match the published 272k sheet', () => {
   const { CATALOG } = require('../src/peek/models');
   const EXPECTED = {
     'gpt-6-astra':   { over: 272000, in: 20, out: 75, cacheRead: 2 },
-    'gpt-5.6-sol':   { over: 272000, in: 8, out: 30, cacheRead: 0.8 },
+    'gpt-6.3-astra': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-astra': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-sol':   { over: 272000, in: 4, out: 15, cacheRead: 0.2 },
+    'gpt-6.1-sol':   { over: 272000, in: 4, out: 15, cacheRead: 0.2 },
+    'gpt-6-sol':     { over: 272000, in: 4, out: 15, cacheRead: 0.4 },
+    'gpt-6.1-terra': { over: 272000, in: 2, out: 7.5, cacheRead: 0.1 },
+    'gpt-6-luna':    { over: 272000, in: 0.2, out: 0.75, cacheRead: 0.02 },
+    // Restored 2026-12-15 to OpenAI's sheet ($5/$30 short, $10/$45/$1 long).
+    'gpt-5.6-sol':   { over: 272000, in: 10, out: 45, cacheRead: 1 },
     'gpt-5.6-terra': { over: 272000, in: 4, out: 18, cacheRead: 0.4 },
     'gpt-5.6-luna':  { over: 272000, in: 0.4, out: 1.8, cacheRead: 0.04 },
     'gpt-5.5':       { over: 272000, in: 10, out: 45, cacheRead: 1 },
@@ -519,19 +535,19 @@ test('a call over 272k input is billed at the long tier, and one under it is not
   const { costOfModel } = require('../src/peek/pricing');
   // The threshold is on INPUT tokens and the higher rate applies to the WHOLE request,
   // not to the excess — the same rule ratesFor() already applies to Google and xAI.
-  // 100k in / 10k out: short rates. 0.1 * 4 + 0.01 * 20 = 0.4 + 0.2
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 100000, outTok: 10000 }) - 0.6) < 1e-9);
-  // 300k in / 10k out: long rates on the whole thing. 0.3 * 8 + 0.01 * 30 = 2.7
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 300000, outTok: 10000 }) - 2.7) < 1e-9);
+  // 100k in / 10k out: short rates. 0.1 * 5 + 0.01 * 30 = 0.5 + 0.3
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 100000, outTok: 10000 }) - 0.8) < 1e-9);
+  // 300k in / 10k out: long rates on the whole thing. 0.3 * 10 + 0.01 * 45 = 3.45
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 300000, outTok: 10000 }) - 3.45) < 1e-9);
   // Exactly at the threshold is still SHORT — the tier begins above it.
-  assert.equal(costOfModel('gpt-5.6-sol', { inFresh: 272000, outTok: 0 }), 272000 / 1e6 * 4);
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272001, outTok: 0 }) - 272001 / 1e6 * 8) < 1e-9);
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272000, outTok: 0 }) - 272000 / 1e6 * 5) < 1e-12);
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272001, outTok: 0 }) - 272001 / 1e6 * 10) < 1e-9);
   // Cache reads count toward the threshold (it is total input the provider tiers on),
-  // and the long cache-read rate is the published $0.80, not the short $0.40.
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheRead: 300000, outTok: 0 }) - 0.24) < 1e-9);
+  // and the long cache-read rate is the published $1.00, not the short $0.50.
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheRead: 300000, outTok: 0 }) - 0.3) < 1e-9);
   // A cache WRITE at the long tier is derived inside the model's own sheet
-  // (lc.in * cacheWrite/in = 8 * 1.25), which reproduces the published $10.00.
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheCreate5m: 300000, outTok: 0 }) - 3) < 1e-9);
+  // (lc.in * cacheWrite/in = 10 * 1.25), which reproduces the published $12.50.
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheCreate5m: 300000, outTok: 0 }) - 3.75) < 1e-9);
   // A model with no long tier is unaffected at any size.
   assert.equal(costOfModel('o1-pro', { inFresh: 1e6, outTok: 1e6 }), 750);
 });
@@ -1540,26 +1556,32 @@ test('tagline run: the lifetime ledger receives the WITHHELD-adjusted figure', a
 test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clamped to zero', () => {
   const { estimateCall: ec } = require('../src/peek/pricing');
   // A route target can be cheaper on the router's fixed basket but costlier on the
-  // actual token mix. Devstral Small 2 is input-cheaper/output-pricier than the cheap
-  // tier's Ministral target, so an input-heavy same-tier substitution costs more.
+  // actual token mix. Gemini 2.5 Pro is dearer than Gemini 3.6 Flash on the 1M/1M basket
+  // (long-context tier, $17.50 vs $9.00) but at 200k in / 1k out it sits just under its own
+  // long-context threshold, so the tier downgrade costs MORE ($0.26 -> $0.3075).
   // `Math.max(0, ...)` reported that as a flat $0.00 — a suppression performed in the
   // arithmetic, which erases the loss from every total that follows.
-  const e = ec('devstral-small-2', 1e5, 1e4, 'sonnet');
+  //
+  // THE INSTANCE CHANGED ON 2026-12-20, THE PROPERTY DID NOT. It was Devstral Small 2 against
+  // Ministral 3 8B; Mistral's cheap slot is now Nano, which that route cannot pass the dollar
+  // ceiling to reach (test/policy_parity.test.js: 'a Mistral route that would cost MORE ...').
+  const e = ec('gemini-2.5-pro', 2e5, 1e3, 'sonnet');
   assert.equal(e.priceable, true);
-  assert.equal(e.downgraded, false);
-  assert.equal(e.effTier, 'haiku');
-  assert.ok(Math.abs(e.actualCost - 0.013) < 1e-9, 'actualCost=' + e.actualCost);
-  assert.ok(Math.abs(e.newCost - 0.0165) < 1e-9, 'newCost=' + e.newCost);
+  assert.equal(e.downgraded, true);
+  assert.equal(e.passthrough, false);
+  assert.equal(e.effTier, 'sonnet');
+  assert.ok(Math.abs(e.actualCost - 0.26) < 1e-9, 'actualCost=' + e.actualCost);
+  assert.ok(Math.abs(e.newCost - 0.3075) < 1e-9, 'newCost=' + e.newCost);
   assert.ok(e.saved < 0, 'the delta must keep its sign, got ' + e.saved);
-  assert.ok(Math.abs(e.saved + 0.0035) < 1e-9, 'saved=' + e.saved);
+  assert.ok(Math.abs(e.saved + 0.0475) < 1e-9, 'saved=' + e.saved);
   // ...and it is separated the way derive.js::foldRows separates it, so a net that has
   // been reduced by an offset can still be explained.
   assert.equal(e.gross, 0);
-  assert.ok(Math.abs(e.extra - 0.0035) < 1e-9, 'extra=' + e.extra);
+  assert.ok(Math.abs(e.extra - 0.0475) < 1e-9, 'extra=' + e.extra);
   // A genuine saving still reports positively, with extra at zero.
   const good = ec('claude-opus-4', 1e6, 1e6, 'haiku');
-  assert.ok(Math.abs(good.saved - 84) < 1e-9);
-  assert.ok(Math.abs(good.gross - 84) < 1e-9);
+  assert.ok(Math.abs(good.saved - 87) < 1e-9);  // $90 - Haiku 5.5's $3 (>100k tier)
+  assert.ok(Math.abs(good.gross - 87) < 1e-9);
   assert.equal(good.extra, 0);
 });
 
@@ -1638,17 +1660,17 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-anti-'));
   const proj = path.join(dir, '.claude', 'projects', 'demo');
   fs.mkdirSync(proj, { recursive: true });
-  // A "refactor the pagination endpoint" prompt classifies sonnet, but the catalogued
-  // haiku ceiling keeps devstral-small-2 in haiku. It is still substituted by the
-  // haiku target. That target is cheaper on
-  // the fixed basket and costlier on this input-heavy mix, producing a real anti-saving.
+  // A "refactor the pagination endpoint" prompt classifies sonnet, so gemini-2.5-pro is
+  // answered by the sonnet target gemini-3.6-flash. That target is cheaper on the fixed
+  // 1M/1M basket and costlier on this 200k/1k mix ($0.26 -> $0.3075), producing a real
+  // anti-saving. (It was devstral-small-2 until 2026-12-20; see the signed-delta test.)
   fs.writeFileSync(path.join(proj, 'sesN.jsonl'), [
     { type: 'user', message: { role: 'user', content: 'please refactor the pagination endpoint' },
       timestamp: '2026-08-10T12:00:00Z' },
     { type: 'assistant', isSidechain: false,
-      message: { id: 'n1', role: 'assistant', model: 'devstral-small-2',
+      message: { id: 'n1', role: 'assistant', model: 'gemini-2.5-pro',
                  content: [{ type: 'text', text: 'ok' }],
-                 usage: { input_tokens: 1e5, output_tokens: 1e4 } },
+                 usage: { input_tokens: 2e5, output_tokens: 1e3 } },
       timestamp: '2026-08-10T12:00:01Z' },
   ].map((l) => JSON.stringify(l)).join('\n') + '\n');
   const saved = process.env.CHEAPER_PEEK_HOME;
@@ -1673,14 +1695,14 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
     // pinned by test/policy_parity.test.js:970 'a ROUTABLE anti-saving still reaches the
     // headline, unclamped' — so the sign rule is covered on BOTH paths, not relocated.
     assert.equal(h.downgradable, 0, 'an unroutable vendor may not enter the headline');
-    assert.equal(h.downgradableUnroutable, 0, 'no tier moved');
-    assert.equal(h.substitutedUnroutable, 1, 'a different same-tier model was routed');
+    assert.equal(h.downgradableUnroutable, 1, 'a tier moved (opus -> sonnet), in the other bucket');
+    assert.equal(h.substitutedUnroutable, 1, 'a different model was routed');
     assert.ok(h.dollarsSavedUnroutable < 0,
       'net must stay negative, got ' + h.dollarsSavedUnroutable);
-    assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0035) < 1e-9,
+    assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0475) < 1e-9,
       'dollarsSavedUnroutable=' + h.dollarsSavedUnroutable);
     assert.equal(h.dollarsGrossUnroutable, 0);
-    assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0035) < 1e-9,
+    assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0475) < 1e-9,
       'dollarsExtraUnroutable=' + h.dollarsExtraUnroutable);
     assert.equal(h.offsetCallsUnroutable, 1);
     assert.ok(rep.totals.dollarsSavedUnroutable < 0,

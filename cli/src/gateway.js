@@ -835,7 +835,41 @@ async function serve(argv = [], opts = {}) {
   // the parent's stdout/stderr are already captured (launchd StandardOutPath, journald),
   // and writing to the same log file from a supervised process AND a detached `start`
   // would interleave two services' output in one file.
-  const child = spawn(py.cmd, uvicornArgs(py, host, port), { stdio: 'inherit' });
+  //
+  // Forward the supervisor's stop signal instead of dying and orphaning uvicorn. If
+  // this process exits on SIGTERM while the child lives on, the child keeps holding the
+  // port and the supervisor's very next restart cannot bind — a stop that produces an
+  // unkillable service.
+  //
+  // Receiving one is also recorded, because the exit status this launcher reports is what
+  // decides whether the supervisor brings the gateway back. See the exit handler.
+  //
+  // THE FORWARDERS ARE REGISTERED BEFORE THE CHILD IS SPAWNED, not after it. They used to be
+  // registered a few statements later, and "no await between them" was taken to mean "no
+  // window". It is not one: the child is a separate process that runs from the moment
+  // spawn() returns, while this process still has to write the pid file and register the
+  // handlers. A stop signal that arrives in that gap meets the DEFAULT action and kills the
+  // launcher on the spot, with uvicorn already running and holding the port. On a loaded CI
+  // runner that gap was long enough for cli/test/autostart.test.js to land its SIGTERM in it
+  // ("serve must forward the signal ... (got signal SIGTERM)", 57 ms into the test). A signal
+  // that lands while there is no child yet is remembered and forwarded as soon as there is one.
+  let deliberateSignal = null;
+  let child = null;
+  const forwarders = GRACEFUL_SIGNALS.map((sig) => {
+    const fn = () => {
+      deliberateSignal = sig;
+      if (child) { try { child.kill(sig); } catch { /* already gone */ } }
+    };
+    try { process.on(sig, fn); } catch { return null; }   // win32 has no SIGHUP
+    return { sig, fn };
+  }).filter(Boolean);
+
+  try {
+    child = spawn(py.cmd, uvicornArgs(py, host, port), { stdio: 'inherit' });
+  } catch (e) {
+    for (const f of forwarders) process.removeListener(f.sig, f.fn);
+    throw e;
+  }
 
   // The uvicorn pid, not this launcher's: identifyPid() verifies a candidate by asking ps
   // whether it runs `uvicorn app:app`, and this launcher is a node process that would fail
@@ -846,22 +880,8 @@ async function serve(argv = [], opts = {}) {
   // signals THIS NUMBER, so a deliberate stop lands on the child and never on the launcher.
   if (child.pid) writePidFile(child.pid, port);
 
-  // Forward the supervisor's stop signal instead of dying and orphaning uvicorn. If
-  // this process exits on SIGTERM while the child lives on, the child keeps holding the
-  // port and the supervisor's very next restart cannot bind — a stop that produces an
-  // unkillable service.
-  //
-  // Receiving one is also recorded, because the exit status this launcher reports is what
-  // decides whether the supervisor brings the gateway back. See the exit handler.
-  let deliberateSignal = null;
-  const forwarders = GRACEFUL_SIGNALS.map((sig) => {
-    const fn = () => {
-      deliberateSignal = sig;
-      try { child.kill(sig); } catch { /* already gone */ }
-    };
-    try { process.on(sig, fn); } catch { return null; }   // win32 has no SIGHUP
-    return { sig, fn };
-  }).filter(Boolean);
+  // The stop signal that arrived while there was no child to give it to.
+  if (deliberateSignal) { try { child.kill(deliberateSignal); } catch { /* already gone */ } }
 
   const status = await new Promise((resolve) => {
     let settled = false;
