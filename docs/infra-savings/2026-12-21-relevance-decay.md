@@ -80,7 +80,7 @@ share of sessions with a true cold call times these figures, and neither factor 
 | Check | Result | Layer of proof |
 |---|---|---|
 | The 36 test functions (66 cases), run in-process by a shim that supplies only `parametrize`, `monkeypatch` and `tmp_path` | 66 passed, 0 failed | **in-process, not pytest** |
-| The same file under pytest through heavy-run (`--local`; the remote host has Python 3.9 and no pytest) | **not run yet** (see the status line at the end of this section) | pytest |
+| The same file under pytest through heavy-run (`--local`; the remote host has Python 3.9 and no pytest) | **not run.** The heavy-run job waited 30 minutes and ended `NOT RUN` (swap at 8 GB or more, pressure 2). CI on PR #28 is the pytest proof and was queued when this was written | pytest |
 | Mutation check, 16 one-line breaks of a copy of the module, with the in-process shim | 16 of 16 caught | in-process |
 | Latency, `plan_decay` on 401 messages, 25 runs, the `layer_kit` timer, a machine at load 20 to 30 | p95 53 to 58 ms (budget 200) | measured |
 | Added latency on a request when the layer is `off` | one env read, no analysis (a test makes `decide` fail if it is reached) | tested |
