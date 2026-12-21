@@ -152,8 +152,10 @@ both, and `presence_adapt.py` implements the parts that need no traffic.
    sample). It is a pure function of the key, so a conversation keeps its arm for life, and nothing stores the key.
 2. **Same eligibility on both arms.** The draw happens after every other stand-down in the plan (route, allow list,
    passthrough, class, caller's own value, cap). A `control` request is exactly one that would have been treated.
-3. **What is counted.** Per (served model, task class, arm): `n`, the sum and the sum of squares of the provider-reported
-   `output_tokens`. Counts only; no text, no key, no hash of text. The sum of squares is what gives a variance.
+3. **What is counted.** Per task class and group (`treat`, `control`, and `shadow_treat` for an assigned-treat call that was
+   not written, which makes an A/A check possible): `n`, the sum and the sum of squares of the provider-reported
+   `output_tokens`. The sink keys by class, not by served model, so a process serving several allow-listed models
+   would pool them; the call site must use one sink per model then (section 11). Counts only; no text, no key, no hash of text. The sum of squares is what gives a variance.
 4. **The decision, fixed in advance and read once at the planned size.** `compare` returns a `tokens_avoided` only when
    all of these hold, else `None`: both arms hold at least `min_n` calls; the two-sided 95% Welch interval for
    `mean(treat) - mean(control)` lies entirely below zero; and a quality guardrail passed (below). The figure is the
@@ -255,6 +257,8 @@ with the measured results (test counts, mutation check, p95) in the commit that 
   Gemini compat endpoint, and every Kimi model outside the overview table.
 - That a lowered or raised penalty changes output length, topic drift or re-ask rate in any direction. No live call.
 - Whether any real traffic uses `/v1/chat/completions` at all. The ledger holds no bodies.
+- That pooling by class is acceptable: the holdout's cell is (served model, class), and the shipped sink and patch do not
+  split by model.
 - That the patch passes the three wiring tests with the layer in `shadow` on a family whose allow list is non-empty:
   with the empty list it changes nothing, which the planner's tests assert.
 - CI for this PR (read it before relying on it).
