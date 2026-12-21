@@ -337,5 +337,35 @@ accepted in option C), and `decide_kimi` still has no JS twin.
 two runtimes are not comparing the same decision; the existing three parity gates are unchanged and
 were not re-run (no JS touched). The cost is recorded in `CHANGELOG.md` (Unreleased, Added).
 
-**Still open for the owner or the decide-path owner:** apply the patch; whether a 410 should be
-written to `METRICS`; a membership source for `KimiContext`.
+**Applied.** On the owner's instruction ("Apply the patch", 2026-12-20, in answer to whether the
+decide-path owner should apply it) the patch was applied to `origin/dev` 83465a4 by the Kimi
+thread, with that instruction as the authority for departing from board hard rule 1. It merged
+cleanly beside the Meta branch added after it was written. Gateway suite at 83465a4: control 1632
+passed, applied 1662 passed, identical by test name; the 7 `app.py` mutants were re-run on the
+merged tree, 7 of 7 killed.
+
+**Open items closed (2026-12-20, on the owner's instruction to close them):**
+
+* **Moonshot endpoint and auth, probed without a key.** `GET /v1/models` and
+  `POST /v1/chat/completions` on `https://api.moonshot.ai` both exist and answer HTTP 401 with an
+  OpenAI-shaped `{"error": {"message", "type"}}`. With no `Authorization` header the error is
+  `incorrect_api_key_error` ("Incorrect API key provided"); with `Authorization: Bearer <invalid>`
+  it is a different one, `invalid_authentication_error` ("Invalid Authentication"). So the paths
+  are right and the server reads the key from a Bearer header. **Still not proven:** that a valid
+  key is accepted for `kimi-k3.1-pro` / `kimi-k3`, the `.cn` origin, region-locked keys, and
+  `reasoning_effort`. No credential was used or sent; a real call needs the owner's own key.
+* **`cheaper-web` changelog page.** `scripts/render-changelog.js --check` exits 2 on the CHANGELOG
+  both **before** this lane's first edit (`b6823e9^`) and after it, with the identical message
+  ("release heading does not match ... `## Unreleased`", line 10). It is therefore not caused by
+  this lane, and the page cannot be checked until the CHANGELOG has a release heading in place of
+  `Unreleased`. That belongs to whoever cuts the release.
+* **A 410 is not written to `METRICS` (default taken).** No upstream call is made and nothing is
+  spent, and a metrics row needs a served model and tier that a refusal does not have. The refusal
+  is visible to the caller as the 410. Reverse it if the owner wants refusals counted.
+* **No membership source for `KimiContext` (default taken).** The gateway has nothing that knows a
+  caller's Kimi Code tier, and `select_model` treats `None` as "no gating" by design. Not built
+  rather than invented.
+
+**Still open, and not closable here:** a real Moonshot call with the owner's key; the owner
+reversing either default above; `peek` reporting $0 on Kimi rows and `decide_kimi` having no JS twin
+(both accepted costs of option C, not defects).

@@ -63,18 +63,26 @@ Each watcher run first clears `<workDir>/<repo>/tails/*.txt`. Without that, a ta
 would be found for a session that needs a fresh read and treated as current (`classify` only checks that a
 tail file exists). Pinned by `the prompt clears old tails first`; removing the clearing turns it red.
 
-## Installed (2026-12-21, report mode, on the owner's word)
+## Installed, then switched to resume (2026-12-20 evening Pacific)
 
 Three scheduled tasks exist: `cheaper-app-thread-watchdog`, `cheaper-desktop-thread-watchdog`,
 `cheaper-web-thread-watchdog`, cron `*/30 * * * *` (the app adds up to ~15 min of jitter), saved in Auto
-mode. `install --repo all` wrote the exact generated SKILL.md over each, and `check --repo all` exits 0.
-They read the registry through the script in the `cheaper-app` main checkout, so that checkout must stay
-on a branch that has `cli/scripts/thread-watchdog.js`. `mode` is `report`: each run only logs what it WOULD
-resume to `/Volumes/Harness-Cache/tmp/fortunevieyra/cheaper-watchdog/log.md`.
+mode. `install --repo all` writes the exact generated SKILL.md over each and `check --repo all` confirms it.
+They run the script in the `cheaper-app` main checkout by absolute path, so that checkout must stay on a
+branch that has `cli/scripts/thread-watchdog.js`.
 
-To go automatic: set `"mode": "resume"` in `docs/alignment/watchdog.json`, commit it, run
-`node cli/scripts/thread-watchdog.js install --repo all` from the main checkout, then `check`. Do it only
-after reading the report logs. To stop: pause or delete the three tasks in the app's Scheduled section.
+First report-mode runs (6:09-6:14 PM PT, one per repo, ~1 min each, 3 of 3 succeeded): 24 sessions seen;
+2 would-resume (idle 33 and 56 min, last turns not asking the owner), 1 held NEEDS_INPUT, 1 held
+AWAITING_OWNER, 1 skipped POLICY_NEVER, the rest working or recently active; no message sent, no state file
+written. The owner then said to switch to resume mode if the log looked clean, and it did on the stated
+criteria. One judgement call: the 1,358-message thread "So we have several different threads"
+(`local_f3f1046a`) looks like the owner's own coordinator chat (inferred), so it is `ask` in the registry
+and is never resumed automatically.
+
+Known weakness in resume mode: the daily cap and spacing rely on the watcher calling `record` after each
+send. If a run forgets, the thread is protected only by the 30-minute idle threshold (a resumed thread
+becomes active, so a repeat needs it to stay idle for 30 more minutes). To stop: set `"mode": "report"` in
+the registry and run `install --repo all`, or pause the three tasks in the app's Scheduled section.
 
 ## Limits, said plainly
 

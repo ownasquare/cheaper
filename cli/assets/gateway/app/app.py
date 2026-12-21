@@ -31,6 +31,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import auth
 import export_fmt
 import fingerprints_grok
+import fingerprints_kimi
 import fingerprints_meta
 import layers
 import meta_gateway
@@ -197,8 +198,9 @@ OPENAI_UPSTREAM = os.environ.get("OPENAI_UPSTREAM_URL", "https://api.openai.com"
 def _compatible_family() -> str:
     explicit = os.environ.get("OPENAI_COMPAT_FAMILY", "").strip().lower()
     if explicit:
-        if explicit not in ("openai", "xai", "mistral", "deepseek"):
-            raise ValueError("OPENAI_COMPAT_FAMILY must be openai, xai, mistral, or deepseek")
+        if explicit not in ("openai", "xai", "mistral", "deepseek", "moonshot"):
+            raise ValueError(
+                "OPENAI_COMPAT_FAMILY must be openai, xai, mistral, deepseek, or moonshot")
         return explicit
     if "api.x.ai" in OPENAI_UPSTREAM:
         return "xai"
@@ -206,10 +208,19 @@ def _compatible_family() -> str:
         return "mistral"
     if "api.deepseek.com" in OPENAI_UPSTREAM:
         return "deepseek"
+    # Moonshot's two regional origins (keys are region-locked, so the operator sets the one
+    # that matches their account; the gateway never guesses between them).
+    if "api.moonshot.ai" in OPENAI_UPSTREAM or "api.moonshot.cn" in OPENAI_UPSTREAM:
+        return "moonshot"
     return "openai"
 
 
 OPENAI_COMPAT_FAMILY = _compatible_family()
+# MOONSHOT (Kimi) IS A SEPARATE, NON-TIERED ROUTE, NOT A ROUTE-TARGET FAMILY. It has no
+# haiku-class model, so no three-slot map exists for it and none may be invented
+# (docs/model-catalog/2026-12-20-kimi-upstream-design.md, option C). `decide_kimi` picks
+# between its two models itself and `decide` is never called on this route, which is what
+# keeps the empty map below from ever being indexed.
 # Opt-in: let the gateway SET a reasoning effort on xai requests whose caller wrote none.
 # Default OFF because the only evidence for lowering effort is one benchmark that reports
 # token spend for low and high but not medium -- see fingerprints_grok.advise_effort.
@@ -220,6 +231,18 @@ OPENAI_MODELS, OPENAI_PINNED = _env_model_map(OPENAI_COMPAT_FAMILY, {
     "sonnet": "OPENAI_MODEL_MID",
     "opus": "OPENAI_MODEL_TOP",
 })
+
+
+def _refuse_moonshot_pins(moonshot_route: bool, pinned: set) -> None:
+    """A tier pin names a slot, and Moonshot has no tiered slots to pin. Refusing at startup
+    is louder and safer than accepting a pin that nothing would ever read."""
+    if moonshot_route and pinned:
+        raise ValueError(
+            "OPENAI_MODEL_CHEAP / OPENAI_MODEL_MID / OPENAI_MODEL_TOP do not apply to the "
+            "moonshot route (no tiered route targets); unset them")
+
+
+_refuse_moonshot_pins(OPENAI_COMPAT_FAMILY == fingerprints_kimi.FAMILY, OPENAI_PINNED)
 ANTHROPIC_MSG_URL = f"{UPSTREAM}/v1/messages"
 OPENAI_CHAT_URL = f"{OPENAI_UPSTREAM}/v1/chat/completions"
 
@@ -1019,7 +1042,8 @@ class _SseUsageSniffer:
     figure rather than contributing a half-parsed number.
     """
 
-    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits")
+    __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
+                 "sentinel")
 
     def __init__(self):
         self._buf = b""
@@ -1030,6 +1054,9 @@ class _SseUsageSniffer:
         # The provider's `context_management.applied_edits`, which rides on the final
         # `message_delta` (not inside `usage`). Observation only, same as the usage reads.
         self.applied_edits: list = []
+        # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
+        # text the stream already carries; it has no way to cancel or alter the stream.
+        self.sentinel = layers.new_sentinel()
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -1079,6 +1106,23 @@ class _SseUsageSniffer:
             edits = layers.extract_applied_edits(obj)
             if edits:
                 self.applied_edits = edits
+        elif typ == "content_block_start":
+            # Only plain text and thinking are analysable. Any other block (tool_use above
+            # all) means the response is not safe to reason about cutting.
+            if self.sentinel is not None:
+                cb = obj.get("content_block")
+                if not (isinstance(cb, dict)
+                        and cb.get("type") in ("text", "thinking", "redacted_thinking")):
+                    self.sentinel.note_unsafe_block()
+        elif typ == "content_block_delta":
+            if self.sentinel is not None:
+                d = obj.get("delta")
+                if isinstance(d, dict) and d.get("type") == "text_delta" \
+                        and isinstance(d.get("text"), str):
+                    self.sentinel.feed(d["text"])
+        elif typ == "message_stop":
+            if self.sentinel is not None:
+                self.sentinel.mark_complete()
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -1179,6 +1223,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["message_id"] = sniffer.message_id
                 if sniffer.applied_edits:
                     usage["applied_edits"] = sniffer.applied_edits
+                if sniffer.sentinel is not None:
+                    usage["shadow_terminate"] = sniffer.sentinel.result(usage.get("output_tokens"))
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
@@ -1257,14 +1303,25 @@ async def chat_completions(request: Request):
             source.rsplit(" (", 1)[0], session, _extract_effort(body), "",
             fallback=False)
         return resp
-    openai_models = await _account_model_map(
-        OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
-        f"{OPENAI_UPSTREAM}/v1/models",
-    )
-    # The OpenAI fingerprint classifies only when this route really serves OpenAI; xai /
-    # mistral / deepseek keep the Claude vocabulary they were always routed on.
-    decision = decide(body, CFG, models=openai_models,
-                      vendor="openai" if OPENAI_COMPAT_FAMILY == "openai" else None)
+    if OPENAI_COMPAT_FAMILY == fingerprints_kimi.FAMILY:
+        # Kimi: no tiered map, so neither `_account_model_map` (its discovery intersection
+        # assumes one) nor `decide` (it indexes `model_map[tier]`). `decide_kimi` raises
+        # DeprecationError for any K2-series id: answer it with its own clean 410 and do
+        # not forward, record or fall back (the series is closed to new accounts and
+        # retiring). The caller's own key goes upstream untouched, as on every route here.
+        try:
+            decision = fingerprints_kimi.decide_kimi(body, CFG)
+        except fingerprints_kimi.DeprecationError as err:
+            return JSONResponse(err.to_error_body(), status_code=err.http_status)
+    else:
+        openai_models = await _account_model_map(
+            OPENAI_COMPAT_FAMILY, OPENAI_MODELS, OPENAI_PINNED, headers,
+            f"{OPENAI_UPSTREAM}/v1/models",
+        )
+        # The OpenAI fingerprint classifies only when this route really serves OpenAI; xai /
+        # mistral / deepseek keep the Claude vocabulary they were always routed on.
+        decision = decide(body, CFG, models=openai_models,
+                          vendor="openai" if OPENAI_COMPAT_FAMILY == "openai" else None)
     body["model"] = decision.model
     # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
     # gateway's own advice were folded in first, the ledger would report Cheaper's choice as
