@@ -52,6 +52,7 @@ Status values: `active`, `stalled`, `pr-open`, `landed`, `reverted`, `closed`.
 | Cheaper paid tier pricing spec (`local_0510c30f`) | cheaper-web | pricing spec | none verified | active | last activity 23:55 UTC | **Source of truth for billing API contract.** Its decisions go in the decision log below. |
 | Cheaper web repo upgrade spec (`local_5cd7366e`) | cheaper-web | web repo upgrade | none verified | active | last activity 23:55 UTC | Coordinate with the pricing spec above on any shared billing fields. |
 | Disk space exhaustion from stale worktrees (`local_9964fb05`) | scratch workspace | worktree cleanup | n/a | idle | last activity 2026-12-15 (session list) | Idle since 12-15. Its findings belong to the worktree sprawl item below. Close if nothing is pending. |
+| Six infra token-saving layers spec (session id not recorded) | cheaper-app | compression, tool dedup, early termination, batching, trimming, semantic cache | none yet; docs only, `0789a28` on `origin/dev` | active, **decision needed** | Step-one read done. Findings in `docs/infra-savings/2026-12-21-six-layer-feasibility.md`. No code written, nothing run. | Owner decision on the revised plan (doc section 8). **Decide-path owner (`local_10d3b300`): land or authorise one seam in `messages()` and `chat_completions()`** (rule 1); no layer code touches those handlers until then. |
 
 ## Known issues to resolve
 
