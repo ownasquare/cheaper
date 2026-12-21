@@ -28,7 +28,7 @@
  *     on 2026-12-20), and a failed or evicted thread is exactly the one that needs it. Until 2026-12-21 this
  *     file skipped every `live: false` session as NOT_LIVE, which left all 101 failed threads unresumed.
  *   - Resumes are paced, never a herd: at most maxResumesPerRun per run, at most what fits under the memory
- *     ceiling (`classify --budget` asks .claude/hooks/session_budget.py), failed threads first, then the
+ *     ceiling (asked of .claude/hooks/session_budget.py on every resume-mode run, `--no-budget` opts out; ownerHeadroomSlots stay free for the owner's own starts), failed threads first, then the
  *     longest idle. The rest become action `defer` and are picked up by a later run. Transcript reads are
  *     capped the same way (maxInspectPerRun). See docs/session-budget/.
  *
@@ -49,6 +49,14 @@ const { spawnSync } = require('child_process');
 
 const REGISTRY_PATH = path.join(__dirname, '..', '..', 'docs', 'alignment', 'watchdog.json');
 const BUDGET_SCRIPT = path.join(__dirname, '..', '..', '.claude', 'hooks', 'session_budget.py');
+/** Built-in defaults; `defaults` in docs/alignment/watchdog.json overrides any of them. */
+const DEFAULTS = {
+  idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60, archiveWatcherAfterMinutes: 10,
+  maxResumesPerRun: 10, // a restart is a CLI plus its helper servers, about 0.5 GB and a minute of start-up each
+  maxInspectPerRun: 24, // transcripts read per run; the rest rotate in on later runs
+  maxResumesUnmeasured: 2, // the cap when the memory budget cannot be read
+  ownerHeadroomSlots: 4, // sessions' worth of room (about 2 GB) always left for the owner's own starts
+};
 const REPOS = ['cheaper-app', 'cheaper-desktop', 'cheaper-web'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
@@ -137,6 +145,18 @@ function parseSessions(raw) {
   });
 }
 
+/**
+ * Which transcripts to read first: the ones read longest ago (never read first), then by priority. A thread that is
+ * held (limit, owner question, cap) never changes, so without this rotation the same dozen would hold every read
+ * slot on every run and the threads below them would never be looked at.
+ */
+function byRotation(a, b) {
+  const ta = a.inspectedAt || 0;
+  const tb = b.inspectedAt || 0;
+  if (ta !== tb) return ta - tb;
+  return byPriority(a, b);
+}
+
 /** Who goes first when there is not room for everyone: threads that FAILED (they lost work), then the longest idle, then id. */
 function byPriority(a, b) {
   if (Boolean(a.failed) !== Boolean(b.failed)) return a.failed ? -1 : 1;
@@ -153,21 +173,24 @@ function byPriority(a, b) {
  * when its thread cannot be restarted. `capacity` is `session_budget.py check --json`; null or ok:false
  * (unmeasured) leaves only the per-run caps, the same fail-open stance as the start gate.
  */
-function pace(rows, { capacity = null, maxResumes = 6, maxInspect = 12 } = {}) {
+function pace(rows, { capacity = null, maxResumes = 6, maxInspect = 12, maxUnmeasured = 2, headroom = 0 } = {}) {
   const measured = Boolean(capacity) && capacity.ok !== false && Number.isFinite(capacity.slots);
-  const slots = measured ? Math.max(0, capacity.slots) : Infinity;
+  const slots = measured ? Math.max(0, capacity.slots - headroom) : Infinity;
   const room = measured
-    ? `the Claude app uses ${capacity.footprint_gb} of ${capacity.ceiling_gb} GB (${capacity.reserved_gb} GB reserved for starts in flight), room for ${capacity.slots} more session(s)`
+    ? `the Claude app uses ${capacity.footprint_gb} of ${capacity.ceiling_gb} GB (${capacity.reserved_gb} GB reserved for starts in flight), room for ${capacity.slots} more session(s)${headroom ? `, ${headroom} of them kept free for the owner's own starts` : ''}${capacity.swapping ? '; the Mac is swapping' : ''}`
     : '';
-  const trim = (action, limit, code, why) => {
-    const picked = rows.map((r, i) => [r, i]).filter(([r]) => r.action === action).sort(([a], [b]) => byPriority(a, b));
+  const trim = (action, limit, code, why, cmp = byPriority) => {
+    const picked = rows.map((r, i) => [r, i]).filter(([r]) => r.action === action).sort(([a], [b]) => cmp(a, b));
     for (const [r, i] of picked.slice(limit)) rows[i] = { ...r, action: 'defer', code, reason: why };
   };
-  const byRoom = slots < maxResumes;
-  trim('resume', Math.min(maxResumes, slots), byRoom ? 'BUDGET' : 'RUN_CAP',
-    byRoom ? `memory ceiling: ${room}; a later run picks it up` : `${maxResumes} resumes already this run; a later run picks it up`);
+  const cap = measured ? maxResumes : Math.min(maxResumes, maxUnmeasured);
+  const byRoom = slots < cap;
+  trim('resume', Math.min(cap, slots), byRoom ? 'BUDGET' : 'RUN_CAP',
+    byRoom ? `memory ceiling: ${room}; a later run picks it up`
+      : `${cap} resumes already this run${measured ? '' : ' (the memory budget could not be measured, so the cap is lower)'}; a later run picks it up`);
   trim('inspect', slots === 0 ? 0 : maxInspect, slots === 0 ? 'BUDGET' : 'INSPECT_CAP',
-    slots === 0 ? `memory ceiling: ${room}; not read until there is room to restart it` : `${maxInspect} transcripts already read this run; a later run picks it up`);
+    slots === 0 ? `memory ceiling: ${room}; not read until there is room to restart it` : `${maxInspect} transcripts already read this run; a later run picks it up`,
+    byRotation);
   return rows;
 }
 
@@ -188,9 +211,7 @@ function recentResumes(state, id, nowMs, windowMs) {
  *   it back this run. Resume and inspect rows also carry `failed`, `idleMin` and `restart` (no process).
  */
 function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', now = new Date(), capacity = null }) {
-  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60, archiveWatcherAfterMinutes: 10,
-    maxResumesPerRun: 6, maxInspectPerRun: 12 },
-    (registry && registry.defaults) || {});
+  const d = Object.assign({}, DEFAULTS, (registry && registry.defaults) || {});
   const reg = (registry && registry.sessions) || {};
   const nowMs = now.getTime();
   const out = [];
@@ -230,7 +251,7 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     const last = Date.parse(s.lastActivityAt);
     const idleMin = Number.isFinite(last) ? Math.floor((nowMs - last) / MIN_MS) : null;
     const failed = s.state === 'failed';
-    const extra = { failed, idleMin, restart: s.live === false };
+    const extra = { failed, idleMin, restart: s.live === false, inspectedAt: Date.parse((state[s.sessionId] || {}).inspectedAt) || 0 };
     if (!failed && (idleMin === null || idleMin < d.idleMinutes)) {
       decide('leave', 'RECENT', idleMin === null ? 'no activity time' : `idle ${idleMin} min, under ${d.idleMinutes}`);
       continue;
@@ -265,7 +286,7 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
       (failed ? 'last turn failed' : sig.limit ? 'usage limit has reset' : `idle ${idleMin} min with its last turn not asking the owner`)
         + (extra.restart ? '; its process is gone, the message restarts it' : ''), extra);
   }
-  return pace(out, { capacity, maxResumes: d.maxResumesPerRun, maxInspect: d.maxInspectPerRun });
+  return pace(out, { capacity, maxResumes: d.maxResumesPerRun, maxInspect: d.maxInspectPerRun, maxUnmeasured: d.maxResumesUnmeasured, headroom: d.ownerHeadroomSlots });
 }
 
 // ----------------------------------------------------------------------------------------
@@ -369,7 +390,7 @@ function buildPrompt(cfg, repo) {
     '- A session whose action is "defer" is neither messaged nor read: a later run picks it up. Count the deferred in the summary.',
     '- Archive only a session whose action is "archive". Never archive a thread, a held session or your own run.',
     '- Never answer for the owner: hold and surface AWAITING_OWNER and NEEDS_INPUT sessions, do not resume them.',
-    '- Never edit repository files, merge or push. Never create or relaunch sessions: a dead session is reported.',
+    '- Never edit repository files, merge or push. Never create a session: the resume message is the only thing that restarts a session whose process is gone.',
     '- Never print credentials or environment variables.',
     '- End with a short summary: counts of resumed (or would-resume), held, deferred, left, skipped, and for every held',
     '  session its title and code, so the owner can see what is waiting on them.',
@@ -420,6 +441,7 @@ function parseArgs(argv) {
     else if (k === '--home') o.home = argv[++i];
     else if (k === '--registry') o.registry = argv[++i];
     else if (k === '--budget') o.budget = true;
+    else if (k === '--no-budget') o.noBudget = true;
     else if (k === '--capacity') o.capacity = argv[++i];
   }
   if (o.repo !== 'all' && !REPOS.includes(o.repo)) throw new Error(`--repo must be one of ${REPOS.join(', ')}, all`);
@@ -435,10 +457,19 @@ function readTails(dir) {
   return out;
 }
 
-/** Room under the memory ceiling: `--capacity <file>` (a saved `session_budget.py check --json`) or `--budget` (ask it now). */
-function readCapacity(a) {
+/** Remember which transcripts were read this run, so the next run reads others first (see byRotation). */
+function markInspected(statePath, state, ids, now) {
+  if (!ids.length) return;
+  const st = { ...state };
+  for (const id of ids) st[id] = { resumes: [], ...(st[id] || {}), inspectedAt: now.toISOString() };
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, JSON.stringify(st, null, 2));
+}
+
+/** Room under the memory ceiling: `--capacity <file>` (a saved `session_budget.py check --json`) or the live check. */
+function readCapacity(a, useBudget) {
   if (a.capacity) return JSON.parse(fs.readFileSync(a.capacity, 'utf8'));
-  if (!a.budget) return null;
+  if (!useBudget) return null;
   const r = spawnSync('python3', [BUDGET_SCRIPT, 'check', '--json'], { encoding: 'utf8', timeout: 30000 });
   try { return JSON.parse(r.stdout); } catch { return { ok: false, error: String(r.stderr || r.error || 'no output').slice(0, 200), slots: null }; }
 }
@@ -450,7 +481,7 @@ function reserveResumes(rows) {
   const r = spawnSync('python3', [BUDGET_SCRIPT, 'reserve', '--count', String(n), '--who', 'watchdog'], { encoding: 'utf8', timeout: 30000 });
   if (r.status === 0) return rows;
   return rows.map((x) => (x.action === 'resume'
-    ? { ...x, action: 'defer', code: 'BUDGET', reason: 'the room was taken by other starts before the watchdog could reserve it; a later run picks it up' }
+    ? { ...x, action: 'defer', code: 'BUDGET', reason: 'the watchdog could not reserve room for its resumes (the budget was taken, or could not be read); a later run picks it up' }
     : x));
 }
 
@@ -462,9 +493,15 @@ function main(argv, io = { log: console.log, err: console.error, stdin: () => fs
     case 'classify': {
       const raw = a.sessions ? fs.readFileSync(a.sessions, 'utf8') : io.stdin();
       const now = a.now ? new Date(a.now) : new Date();
-      const capacity = readCapacity(a);
-      let rows = classify({ sessions: parseSessions(raw), registry: cfg, state: readState(cfg.statePath), tails: readTails(a.tails), repo: a.repo, now, capacity });
-      if (a.budget && a.log && cfg.mode === 'resume' && capacity && capacity.ok !== false) rows = reserveResumes(rows);
+      // In resume mode the budget is always asked, so an installed prompt that predates --budget cannot resume blind.
+      const useBudget = !a.noBudget && (a.budget || cfg.mode === 'resume');
+      const capacity = readCapacity(a, useBudget);
+      if (capacity && capacity.ok === false) io.err(`memory budget unmeasured (${capacity.error}); resumes are capped at the unmeasured limit`);
+      const state = readState(cfg.statePath);
+      const tails = readTails(a.tails);
+      let rows = classify({ sessions: parseSessions(raw), registry: cfg, state, tails, repo: a.repo, now, capacity });
+      if (useBudget && !a.capacity && a.log && cfg.mode === 'resume' && capacity && capacity.ok !== false) rows = reserveResumes(rows);
+      if (a.log) markInspected(cfg.statePath, state, Object.keys(tails), now);
       for (const r of rows) io.log(JSON.stringify({ ...r, mode: cfg.mode }));
       if (a.log) appendLog(cfg.logPath, formatLogLines(rows, cfg.mode, now));
       return 0;
@@ -518,4 +555,4 @@ if (require.main === module) {
   try { process.exit(main(process.argv.slice(2))); } catch (e) { console.error(e.message); process.exit(2); }
 }
 
-module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, pace, byPriority, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };
+module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, pace, byPriority, byRotation, DEFAULTS, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE };

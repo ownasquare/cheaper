@@ -11,23 +11,26 @@ next ones. GB here is GiB, the unit the app's own [process-memory] log line uses
 
 What it does.
   pre       PreToolUse hook for session-starting tools (start_session, hand_off_to_session). Exit 2
-            with the reason on stderr when the start would not fit under the ceiling. A start that
-            fits records a short reservation, so a burst of starts cannot all pass before the first
-            one has grown. Cards (initiation "offer" or "own_initiative" without a proposal id) start
-            nothing and always pass.
+            with the reason on stderr when the start would not fit under the ceiling, or when the Mac
+            is swapping. A start that fits records a short reservation, so a burst of starts cannot
+            all pass before the first one has grown. Cards (initiation "offer" or "own_initiative"
+            without a proposal id) and cloud or ssh starts use no memory here and always pass.
   check     The current footprint, the reservations, and how many more sessions fit. The thread
             watchdog reads this to resume only what fits.
   reserve   Take reservations for N starts (used by the watchdog after it decides to resume).
   snapshot  Footprint of the app's process tree, by process name. Read-only.
-  orphans   Helper servers whose parent is gone. Read-only.
+  orphans   Helper servers whose parent is gone, each with a verdict. Read-only.
   reap      Same list; with --apply, SIGTERM the ones that are provably stale.
 
 Measurement. libproc `proc_pid_rusage` `ri_phys_footprint`, summed over the app's process tree: the
 same quantity the app logs as tree_footprint_sum, and it counts compressed and swapped memory, so it
-can pass physical RAM, which is exactly the overload. No `ps`, no argv is ever read or printed.
+can pass physical RAM, which is exactly the overload. It sees only the app's own descendants: a helper
+reparented to launchd is not counted until it is reaped. Swap used (`sysctl vm.swapusage`) is the
+machine-wide backstop, with the 8 GB limit the owner already uses to start a heavy run on this Mac. No
+`ps`, no argv is ever read or printed.
 
-Fail-open on internal errors (warning on stderr, exit 0), like the board gate, so a broken probe
-cannot stop every session from starting. Every block is an explicit exit 2 with the reason shown.
+Fail-open on internal errors (a warning on stderr and a systemMessage, exit 0), like the board gate, so
+a broken probe cannot stop every session from starting. Every block is an explicit exit 2.
 """
 from __future__ import annotations
 
@@ -36,6 +39,7 @@ import ctypes
 import fcntl
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -53,23 +57,29 @@ def _num(name, default):
 
 CEILING_GB = _num("SESSION_BUDGET_GB", 32)
 COST_GB = _num("SESSION_BUDGET_COST_GB", 0.5)  # measured 2026-12-21 00:22 PT: (12.0 GB tree - 1.9 GB app) / 20 CLIs = 0.50
+SWAP_LIMIT_GB = _num("SESSION_BUDGET_SWAP_GB", 8)  # the owner's heavy-run start limit for this Mac
 RESERVE_SECONDS = _num("SESSION_BUDGET_RESERVE_SECONDS", 240)
 STATE_DIR = os.path.expanduser(os.environ.get("SESSION_BUDGET_STATE", "~/.local/state/session-budget"))
 FAKE_GB = os.environ.get("SESSION_BUDGET_FAKE_FOOTPRINT_GB")  # tests only: skip libproc
+LSOF = os.environ.get("SESSION_BUDGET_LSOF", "lsof")  # tests only: a stand-in that fails
 
 APP_SUFFIX = "/Contents/MacOS/Claude"
 START_TOOLS = ("start_session", "hand_off_to_session")
 CARD_INITIATIONS = ("offer", "own_initiative")
+REMOTE_TARGETS = ("cloud", "ssh")  # these start somewhere else and cost this Mac nothing
 # Helper servers every session spawns for itself. Literal regexes for `pgrep -f` (PID-only output).
 HELPERS = tuple(p for p in os.environ.get(
     "SESSION_BUDGET_HELPERS",
     "chrome-devtools-mcp,desktop-commander,@playwright/mcp,mcp-server-pdf,server-pdf").split(",") if p)
 HELPER_COMM_PREFIXES = ("node", "npm", "npx", "python", "uv", "bun", "deno")  # lower-case; python3.12 and Python match
-CLIENT_COMMS = tuple(c for c in os.environ.get("SESSION_BUDGET_CLIENT_COMMS", "claude").split(",") if c)
 
 
 class Unavailable(Exception):
     pass
+
+
+class Unknown(Exception):
+    """Something needed to prove a process is stale could not be read. The answer is always: keep it."""
 
 
 # ----------------------------------------------------------------------------------------
@@ -163,6 +173,7 @@ def children_map(procs):
 
 
 def descendants(kids, root):
+    """The root and everything below it; a parent always comes before its children."""
     out, stack = [], [root]
     while stack:
         pid = stack.pop()
@@ -172,7 +183,7 @@ def descendants(kids, root):
 
 
 def find_root(probe, procs):
-    """The Claude app's main process: comm "Claude" and a path ending in Contents/MacOS/Claude."""
+    """The Claude app's main process: comm "Claude" and a path ending in Contents/MacOS/Claude. Largest tree wins."""
     me = os.getuid()
     best, best_n = None, -1
     kids = children_map(procs)
@@ -187,14 +198,35 @@ def find_root(probe, procs):
     return best
 
 
+def _run(cmd, timeout=20):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def swap_used_gb():
+    """Swap in use, machine-wide. None when it cannot be read (unknown never blocks a start)."""
+    fake = os.environ.get("SESSION_BUDGET_FAKE_SWAP_GB")
+    if fake is not None:
+        return float(fake)
+    if FAKE_GB is not None:
+        return 0.0
+    try:
+        out = _run(["sysctl", "-n", "vm.swapusage"], timeout=5).stdout  # total = 2048.00M  used = 717.12M  free = ...
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"used = ([0-9.]+)([KMG])", out)
+    if not m:
+        return None
+    return float(m.group(1)) * {"K": 1 / (1024 ** 2), "M": 1 / 1024, "G": 1.0}[m.group(2)]
+
+
 # ----------------------------------------------------------------------------------------
 # Snapshot and the decision
 # ----------------------------------------------------------------------------------------
 
 def snapshot(probe=None, root_pid=None):
-    """{'footprint_gb', 'root_pid', 'procs', 'cli', 'by_name': [(name, count, gb)]}. Raises Unavailable."""
+    """{'footprint_gb', 'swap_gb', 'root_pid', 'procs', 'cli', 'by_name': [(name, count, gb)]}. Raises Unavailable."""
     if FAKE_GB is not None:
-        return {"footprint_gb": float(FAKE_GB), "root_pid": -1, "procs": 0, "cli": 0, "by_name": []}
+        return {"footprint_gb": float(FAKE_GB), "swap_gb": swap_used_gb(), "root_pid": -1, "procs": 0, "cli": 0, "by_name": []}
     probe = probe or Probe()
     procs = all_procs(probe)
     root = root_pid or find_root(probe, procs)
@@ -209,17 +241,21 @@ def snapshot(probe=None, root_pid=None):
         by_gb[name] += fp
         by_n[name] += 1
     by_name = sorted(((n, by_n[n], by_gb[n] / GIB) for n in by_gb), key=lambda t: -t[2])
-    return {"footprint_gb": total / GIB, "root_pid": root, "procs": len(tree),
-            "cli": sum(by_n[c] for c in CLIENT_COMMS), "by_name": by_name}
+    return {"footprint_gb": total / GIB, "swap_gb": swap_used_gb(), "root_pid": root, "procs": len(tree),
+            "cli": by_n.get("claude", 0), "by_name": by_name}
 
 
-def decide(footprint_gb, reserved_gb, cost_gb=None, ceiling_gb=None):
-    """Pure. A start fits when footprint + reservations + its own cost stay at or under the ceiling."""
+def decide(footprint_gb, reserved_gb, cost_gb=None, ceiling_gb=None, swap_gb=None, swap_limit_gb=None):
+    """Pure. A start fits when footprint + reservations + its own cost stay at or under the ceiling and the
+    Mac is not swapping past the limit."""
     cost = COST_GB if cost_gb is None else cost_gb
     ceiling = CEILING_GB if ceiling_gb is None else ceiling_gb
+    limit = SWAP_LIMIT_GB if swap_limit_gb is None else swap_limit_gb
     free = ceiling - footprint_gb - reserved_gb
-    slots = int(free // cost) if free >= 0 and cost > 0 else 0
-    return {"allow": free >= cost, "free_gb": free, "slots": slots, "cost_gb": cost, "ceiling_gb": ceiling}
+    swapping = swap_gb is not None and swap_gb > limit
+    slots = int(free // cost) if (free >= 0 and cost > 0 and not swapping) else 0
+    return {"allow": free >= cost and not swapping, "free_gb": free, "slots": slots, "cost_gb": cost,
+            "ceiling_gb": ceiling, "swapping": swapping, "swap_gb": swap_gb, "swap_limit_gb": limit}
 
 
 # ----------------------------------------------------------------------------------------
@@ -237,12 +273,22 @@ def _locked(fn):
 
 
 def _load_reservations(now):
+    """Live reservations. One malformed entry, or one dated in the future (the clock stepped back), is
+    dropped on its own: it must never switch the whole gate off."""
     try:
         with open(os.path.join(STATE_DIR, "reservations.json")) as fh:
             data = json.load(fh)
     except (OSError, ValueError):
         return []
-    return [r for r in data if isinstance(r, dict) and now - float(r.get("ts", 0)) < RESERVE_SECONDS]
+    out = []
+    for r in data if isinstance(data, list) else []:
+        try:
+            ts, gb = float(r["ts"]), float(r["gb"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 <= now - ts < RESERVE_SECONDS:
+            out.append({"ts": ts, "gb": gb, "who": str(r.get("who", ""))})
+    return out
 
 
 def _save_reservations(items):
@@ -254,7 +300,7 @@ def _save_reservations(items):
 
 def reserved_gb(now=None):
     now = time.time() if now is None else now
-    return _locked(lambda: sum(float(r.get("gb", 0)) for r in _load_reservations(now)))
+    return _locked(lambda: sum(r["gb"] for r in _load_reservations(now)))
 
 
 def admit(snap, who, count=1, now=None):
@@ -263,11 +309,11 @@ def admit(snap, who, count=1, now=None):
 
     def go():
         res = _load_reservations(now)
-        reserved = sum(float(r.get("gb", 0)) for r in res)
-        d = decide(snap["footprint_gb"], reserved)
+        reserved = sum(r["gb"] for r in res)
+        d = decide(snap["footprint_gb"], reserved, swap_gb=snap.get("swap_gb"))
         d["reserved_gb"] = reserved
         need = count * d["cost_gb"]
-        d["allow"] = d["free_gb"] >= need
+        d["allow"] = d["free_gb"] >= need and not d["swapping"]
         if d["allow"]:
             res.extend({"ts": now, "gb": d["cost_gb"], "who": who} for _ in range(count))
         _save_reservations(res)
@@ -306,20 +352,27 @@ def handle_pre(data):
     tin = data.get("tool_input") or {}
     if tin.get("initiation") in CARD_INITIATIONS and not tin.get("proposal_id"):
         return 0  # a card for the user to start; nothing runs now
+    if tin.get("target") in REMOTE_TARGETS:
+        return 0  # starts on another machine; this Mac pays nothing
     who = data.get("session_id") or "unknown"
     snap = snapshot()
     d = admit(snap, who)
     _log_event("allow" if d["allow"] else "deny", who=who, footprint_gb=round(snap["footprint_gb"], 2),
-               reserved_gb=round(d["reserved_gb"], 2), free_gb=round(d["free_gb"], 2))
+               reserved_gb=round(d["reserved_gb"], 2), free_gb=round(d["free_gb"], 2), swap_gb=snap.get("swap_gb"))
     if d["allow"]:
         return 0
     wait = 2 if d["reserved_gb"] > 0 else 5
+    if d["swapping"]:
+        why = (f"the Mac is swapping ({d['swap_gb']:.1f} GB in use, limit {d['swap_limit_gb']:.0f} GB) and the Claude app "
+               f"is using {snap['footprint_gb']:.1f} GB")
+    else:
+        why = (f"the Claude app is using {snap['footprint_gb']:.1f} GB of the {d['ceiling_gb']:.0f} GB ceiling and "
+               f"{d['reserved_gb']:.1f} GB is reserved for sessions still starting; a start needs about "
+               f"{d['cost_gb']:.2f} GB and {max(d['free_gb'], 0):.1f} GB is free")
     sys.stderr.write(
-        "Session start deferred by the memory budget: the Claude app is using "
-        f"{snap['footprint_gb']:.1f} GB of the {d['ceiling_gb']:.0f} GB ceiling and {d['reserved_gb']:.1f} GB is "
-        f"reserved for sessions still starting. A start needs about {d['cost_gb']:.2f} GB and "
-        f"{max(d['free_gb'], 0):.1f} GB is free. Nothing was started. Retry in about {wait} minutes: a start fits "
-        "once running sessions finish or are evicted. Do not start it another way, and do not start several at once.\n")
+        f"Session start deferred by the memory budget: {why}. Nothing was started. Retry in about {wait} minutes: "
+        "a start fits once running sessions finish or are evicted. Do not start it another way, and do not start "
+        "several at once.\n")
     return 2
 
 
@@ -327,8 +380,7 @@ def handle_pre(data):
 # Stale helper processes
 # ----------------------------------------------------------------------------------------
 
-def _run(cmd, timeout=20):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+FileRow = collections.namedtuple("FileRow", "pid fd type device name proto")
 
 
 def helper_pids():
@@ -342,78 +394,102 @@ def helper_pids():
     return sorted(out)
 
 
-def _lsof_fields(pids, extra):
-    """Parse `lsof -F pfdtn` into [(pid, fd, type, device, name)]. Raises on a failed run."""
-    r = _run(["lsof", "-nP", "-a", "-p", ",".join(str(p) for p in pids), *extra, "-F", "pfdtn"], timeout=40)
-    rows, pid, fd, typ, dev = [], None, None, None, None
+def _lsof_rows(args):
+    """`lsof -F pfdtnP` as [FileRow]. A failed run raises Unknown: an empty answer is not the same as none."""
+    r = _run([LSOF, "-nP", *args, "-F", "pfdtnP"], timeout=60)
+    if r.returncode not in (0, 1):
+        raise Unknown(f"lsof exited {r.returncode}")
+    rows, pid, cur = [], None, None
+
+    def flush():
+        if cur is not None and pid is not None:
+            rows.append(FileRow(pid, cur.get("f", ""), cur.get("t", ""), cur.get("d", ""), cur.get("n", ""), cur.get("P", "")))
+
     for line in r.stdout.splitlines():
-        k, v = line[:1], line[1:]
+        if not line:
+            continue
+        k, v = line[0], line[1:]
         if k == "p":
+            flush()
+            cur = None
             pid = int(v)
         elif k == "f":
-            fd, typ, dev = v, None, None
-        elif k == "t":
-            typ = v
-        elif k == "d":
-            dev = v
-        elif k == "n":
-            rows.append((pid, fd, typ, dev, v))
+            flush()
+            cur = {"f": v}
+        elif cur is not None and k in "tdnP":
+            cur[k] = v
+    flush()
     return rows
 
 
-def _has_listener(pid):
+def _scan_user_files():
+    """Every open file of every process of this user, in one pass (about 0.2 s for 48,000 files)."""
     try:
-        r = _run(["lsof", "-nP", "-a", "-p", str(pid), "-iTCP", "-sTCP:LISTEN", "-t"])
-    except (OSError, subprocess.TimeoutExpired):
-        return True  # unknown: keep it
-    return bool(r.stdout.strip())
+        rows = _lsof_rows(["-u", str(os.getuid())])
+    except (Unknown, OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        raise Unknown(f"could not list open files: {exc}")
+    if not rows:
+        raise Unknown("could not list open files: lsof listed none")
+    return rows
 
 
-def _attached_to_live_client(pid, client_pids):
-    """True when one end of this helper's stdio pipe is held by a live session CLI (or we cannot tell)."""
-    if not client_pids:
-        return False
-    try:
-        mine = {n[2:] for (_, fd, typ, _, n) in _lsof_fields([pid], ["-d", "0,1,2"])
-                if typ in ("PIPE", "unix") and n.startswith("->")}
-        if not mine:
-            return False
-        theirs = {dev for (_, _, typ, dev, _) in _lsof_fields(client_pids, [])
-                  if typ in ("PIPE", "unix") and dev}
-    except (OSError, subprocess.TimeoutExpired):
-        return True  # unknown: keep it
-    return bool(mine & theirs)
+def keep_reason(pid, subtree, rows):
+    """Why NOT to terminate this orphaned helper, or None when nothing in its open files argues for keeping it."""
+    mine = [r for r in rows if r.pid == pid]
+    if not mine:
+        return "could not read its open files"  # a live process always has some; none means we cannot see it
+    for r in mine:
+        if "LISTEN" in r.name:
+            return "listens on a port"
+        if r.proto == "UDP":
+            return "has a UDP socket"
+        if r.type == "unix" and r.name and not r.name.startswith("->"):
+            return "owns a unix socket"
+    peers = {r.name[2:] for r in mine if r.fd in ("0", "1", "2") and r.type in ("PIPE", "unix") and r.name.startswith("->")}
+    if peers:
+        family = {pid, *subtree}
+        held = {r.device for r in rows if r.pid not in family and r.type in ("PIPE", "unix") and r.device}
+        if peers & held:
+            return "a live process holds the other end of its stdio pipe"
+    return None
 
 
 def orphan_report(min_age_minutes=10, probe=None):
-    """One row per helper-pattern process, with a verdict. Only verdict 'stale' is ever reaped."""
+    """One row per helper-pattern process, with a verdict. Only verdict 'stale' is ever reaped. A 'stale' row
+    carries `targets`, in kill order (descendants deepest first, the helper last), each with the identity
+    (start time, name) it had when judged, so the kill can prove it is still the same process."""
     probe = probe or Probe()
     procs = all_procs(probe)
     kids = children_map(procs)
     me = os.getuid()
     now = time.time()
-    clients = sorted(p.pid for p in procs.values() if p.uid == me and p.comm in CLIENT_COMMS)
+    files, files_error = None, None
     rows = []
     for pid in helper_pids():
         p = procs.get(pid)
         if not p or p.uid != me:
             continue
         age = (now - p.start) / 60.0
-        fp = (probe.footprint(pid) or 0) / GIB
-        row = {"pid": pid, "comm": p.comm, "ppid": p.ppid, "age_min": round(age, 1), "footprint_gb": round(fp, 3)}
+        row = {"pid": pid, "comm": p.comm, "ppid": p.ppid, "age_min": round(age, 1),
+               "footprint_gb": round((probe.footprint(pid) or 0) / GIB, 3)}
+        subtree = [d for d in descendants(kids, pid) if d != pid and d in procs and procs[d].uid == me]
         if not p.comm.lower().startswith(HELPER_COMM_PREFIXES):
             row["verdict"] = "kept: not a helper runtime"
         elif p.ppid != 1:
             row["verdict"] = "kept: has a live parent"
         elif age < min_age_minutes:
-            row["verdict"] = f"kept: orphaned under {min_age_minutes} min"
-        elif _has_listener(pid):
-            row["verdict"] = "kept: listens on a port"
-        elif _attached_to_live_client(pid, clients):
-            row["verdict"] = "kept: its stdio pipe is held by a live session"
+            row["verdict"] = f"kept: process younger than {min_age_minutes} min"
         else:
-            row["verdict"] = "stale"
-            row["subtree"] = [d for d in descendants(kids, pid) if d != pid and procs.get(d) and procs[d].uid == me]
+            if files is None and files_error is None:
+                try:
+                    files = _scan_user_files()
+                except Unknown as exc:
+                    files_error = str(exc)
+            why = files_error if files_error else keep_reason(pid, subtree, files)
+            row["verdict"] = f"kept: {why}" if why else "stale"
+        if row["verdict"] == "stale":
+            row["targets"] = [{"pid": d, "start": procs[d].start, "comm": procs[d].comm} for d in reversed(subtree)] + \
+                             [{"pid": pid, "start": p.start, "comm": p.comm}]
         rows.append(row)
     return rows
 
@@ -428,8 +504,14 @@ def _alive(pid):
         return True
 
 
-def reap(rows, apply):
-    """SIGTERM stale helpers (descendants first). Never SIGKILL. Returns the rows with an 'action'."""
+def _same_process(probe, t, orphan):
+    """Still the process that was judged: same start time, same name, ours, and (for the helper) still orphaned."""
+    cur = probe.proc(t["pid"])
+    return bool(cur) and cur.start == t["start"] and cur.comm == t["comm"] and cur.uid == os.getuid() and (cur.ppid == 1 or not orphan)
+
+
+def reap(rows, apply, probe=None):
+    """SIGTERM stale helpers, descendants first, each only after re-proving its identity. Never SIGKILL."""
     for row in rows:
         if row["verdict"] != "stale":
             row["action"] = "kept"
@@ -437,17 +519,27 @@ def reap(rows, apply):
         if not apply:
             row["action"] = "would-terminate"
             continue
-        targets = list(reversed(row.get("subtree", []))) + [row["pid"]]
-        for t in targets:
+        probe = probe or Probe()
+        sent, skipped = [], []
+        for t in row["targets"]:
+            if not _same_process(probe, t, orphan=(t["pid"] == row["pid"])):
+                skipped.append(t["pid"])
+                continue
             try:
-                os.kill(t, signal.SIGTERM)
+                os.kill(t["pid"], signal.SIGTERM)
+                sent.append(t["pid"])
             except (ProcessLookupError, PermissionError):
-                pass
+                skipped.append(t["pid"])
         deadline = time.time() + 10
-        while time.time() < deadline and any(_alive(t) for t in targets):
+        while time.time() < deadline and any(_alive(p) for p in sent):
             time.sleep(0.25)
-        left = [t for t in targets if _alive(t)]
-        row["action"] = "terminated" if not left else f"sigterm sent, still running: {left}"
+        left = [p for p in sent if _alive(p)]
+        if left:
+            row["action"] = f"sigterm sent, still running: {left}"
+        elif skipped and row["pid"] in skipped:
+            row["action"] = f"kept: the process is no longer the one judged (pid {row['pid']})"
+        else:
+            row["action"] = "terminated" + (f"; skipped {skipped}" if skipped else "")
     return rows
 
 
@@ -467,14 +559,16 @@ def cmd_check(argv):
     try:
         snap = snapshot()
         res = reserved_gb()
-        d = decide(snap["footprint_gb"], res)
+        d = decide(snap["footprint_gb"], res, swap_gb=snap.get("swap_gb"))
         out.update(ok=True, footprint_gb=round(snap["footprint_gb"], 2), reserved_gb=round(res, 2),
-                   free_gb=round(d["free_gb"], 2), slots=d["slots"], procs=snap["procs"], cli=snap["cli"])
+                   free_gb=round(d["free_gb"], 2), slots=d["slots"], procs=snap["procs"], cli=snap["cli"],
+                   swap_gb=None if snap.get("swap_gb") is None else round(snap["swap_gb"], 2), swapping=d["swapping"])
     except Exception as exc:  # unmeasured is an answer; a traceback is not
         out.update(ok=False, error=str(exc)[:200], slots=None)
     print(json.dumps(out) if "--json" in argv else
           (f"{out['footprint_gb']} GB of {out['ceiling_gb']} GB, {out['reserved_gb']} GB reserved, "
-           f"{out['slots']} more session(s) fit" if out["ok"] else f"unmeasured: {out['error']}"))
+           f"{out['slots']} more session(s) fit" + (", the Mac is swapping" if out["swapping"] else "")
+           if out["ok"] else f"unmeasured: {out['error']}"))
     return 0 if out["ok"] else 1
 
 
@@ -519,7 +613,9 @@ def main(argv):
         try:
             return handle_pre(json.load(sys.stdin))
         except Exception as exc:  # fail open, loudly
-            sys.stderr.write(f"session_budget: could not measure, allowing: {exc}\n")
+            msg = f"session_budget: could not measure, session starts are NOT being gated: {str(exc)[:160]}"
+            sys.stderr.write(msg + "\n")
+            print(json.dumps({"systemMessage": msg}))
             _log_event("fail_open", error=str(exc)[:200])
             return 0
     try:
