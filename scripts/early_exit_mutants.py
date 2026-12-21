@@ -62,8 +62,12 @@ MUTANTS = [
      "test_off_returns_the_body"),
     ("a fault is not swallowed", LIB, "except Exception as exc:                 # a layer fault",
      "except ZeroDivisionError as exc:                 # a layer fault", "test_a_fault_is_swallowed"),
-    ("no end record", LIB, "if loop is None or loop.advised_at is None:", "if True:",
+    ("no end record", LIB, "if loop is None or loop.advised_at is None or loop.ended:", "if True:",
      "test_what_follows_the_advice"),
+    ("end record written twice", LIB, "        loop.ended = True\n        COUNTERS.bump", "        COUNTERS.bump",
+     "test_the_end_record_is_written_once"),
+    ("turn state not kept per turn", LIB, "loop = self._loops.get((session, key))", "loop = self._loops.get((session, 'x'))",
+     "test_two_loops_sharing_a_session"),
     ("max instead of mean", LIB, "int(sum(self.costs.values()) / len(self.costs))", "max(self.costs.values())",
      "test_the_estimate_is_the_mean"),
 ]

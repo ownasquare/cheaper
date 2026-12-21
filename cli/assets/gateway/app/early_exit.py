@@ -38,7 +38,7 @@ THE DEFINITIONS (heuristics, none validated on real tool results)
 
 NEVER RAISES, NO TEXT STORED
   A fault returns the caller's body and bumps `early_exit.error`. State is in memory only and
-  bounded: 2,000 sessions, 512 digests and 64 costs a turn, 2,000 messages scanned. Events and
+  bounded: 500 turns, 256 digests and 64 costs a turn, 2,000 messages scanned. Events and
   counters hold counts, sizes, ratios and a class name, never text. Skipped, with a reason: a
   non-Anthropic body, no session id, no human turn, an over-long turn, the marker
   `x-cheaper-full-completion` (the caller wants the loop run to its end), and a turn whose
@@ -64,8 +64,8 @@ FULL_COMPLETION_HEADER = "x-cheaper-full-completion"   # new: no existing marker
 FLOOR_TOKENS = 100            # a round that adds fewer novel tokens than this is low: a starting value
 VALUE_RATIO = 0.002           # ... or fewer than this share of its own cost: a starting value
 ADVISE_AFTER = 2              # consecutive LOW rounds: the spec's two
-MAX_SESSIONS = 2000
-MAX_DIGESTS = 512             # per turn
+MAX_SESSIONS = 500             # turns kept, across every session
+MAX_DIGESTS = 256             # per turn
 MAX_COSTS = 64                # per turn
 MAX_SCAN_MESSAGES = 2000
 CHARS_PER_TOKEN = 4           # an ESTIMATE, as in the shadow sentinel
@@ -186,7 +186,7 @@ class _Loop:
     """Counts, digests and sizes of ONE turn of one session. No text, bounded."""
 
     __slots__ = ("key", "cls", "rounds", "seen", "costs", "open_prev", "low_streak",
-                 "last_novel", "advised_at", "after_steps", "after_cost", "after_priced")
+                 "last_novel", "advised_at", "after_steps", "after_cost", "after_priced", "ended")
 
     def __init__(self, key: str, cls: str) -> None:
         self.key, self.cls = key, cls
@@ -200,6 +200,7 @@ class _Loop:
         self.after_steps = 0                    # responses seen from the advising request on
         self.after_cost = 0                     # their provider-reported cost, input-equivalent
         self.after_priced = 0                   # how many of those steps had a reported cost
+        self.ended = False                      # its end record was written
 
     def judge(self, raw: RawRound, cost: Optional[int], floor: int, ratio: float) -> bool:
         """True when this round was low-value. Updates the digests, open count and streak."""
@@ -238,13 +239,15 @@ class EarlyExit:
                  skip_critical: bool = True, max_sessions: int = MAX_SESSIONS) -> None:
         self.floor, self.ratio, self.skip_critical = floor, ratio, skip_critical
         self.max_sessions = max_sessions
-        self._loops: "OrderedDict[str, _Loop]" = OrderedDict()
+        self._loops: "OrderedDict[tuple, _Loop]" = OrderedDict()    # (session, turn key) -> turn
+        self._cur: "OrderedDict[str, str]" = OrderedDict()          # session -> its latest turn key
         self._lock = threading.Lock()
 
     def _end(self, session: str, loop: Optional[_Loop], mode: str, sink: Any) -> None:
         """When a turn that was advised ends, record what it spent after the advice."""
-        if loop is None or loop.advised_at is None:
+        if loop is None or loop.advised_at is None or loop.ended:
             return
+        loop.ended = True
         COUNTERS.bump("early_exit.loop_end")
         lk.emit(sink, lk.LayerEvent(
             LAYER, mode, "loop_end", False, session=session, reason="advised_turn_ended",
@@ -254,21 +257,36 @@ class EarlyExit:
                     "steps_after_priced": loop.after_priced, "class": loop.cls}))
 
     def _open(self, session: str, key: str, text: str, mode: str, sink: Any) -> _Loop:
-        """The session's turn, or a new one (ending the old turn's record) when the turn changed."""
+        """The turn for (session, key), or a new one. State is keyed by BOTH, so two loops that share
+        a session id (a sub-agent beside its parent, if they do share one) keep their own counts and
+        never reset each other. When a session starts a new turn, the previous turn's end record is
+        written, once; a loop that was parallel and keeps going is not lost, only reported early."""
         with self._lock:
-            loop = self._loops.get(session)
-            if loop is not None and loop.key == key:
-                self._loops.move_to_end(session)
+            loop = self._loops.get((session, key))
+            if loop is not None:
+                self._loops.move_to_end((session, key))
+                self._cur[session] = key
+                self._cur.move_to_end(session)
                 return loop
-            old, loop = loop, _Loop(key, tc.classify_text(text).name)
-            self._loops[session] = loop
-            self._loops.move_to_end(session)
+            prev = self._cur.get(session)
+            old = self._loops.get((session, prev)) if prev is not None else None
+            loop = self._loops[(session, key)] = _Loop(key, tc.classify_text(text).name)
+            self._cur[session] = key
+            self._cur.move_to_end(session)
             while len(self._loops) > self.max_sessions:
                 _, gone = self._loops.popitem(last=False)
-                if gone.advised_at is not None:
+                if gone.advised_at is not None and not gone.ended:
                     COUNTERS.bump("early_exit.evicted_advised")
+            while len(self._cur) > self.max_sessions:
+                self._cur.popitem(last=False)
         self._end(session, old, mode, sink)
         return loop
+
+    def current(self, session: str) -> Optional[_Loop]:
+        """The session's latest turn, or None. Read-only; for tests and a reader."""
+        with self._lock:
+            key = self._cur.get(session)
+            return self._loops.get((session, key)) if key is not None else None
 
     def _assess(self, mode: str, body: Any, provider: str, headers: Any, session: str, sink: Any):
         """(action, reason, detail, est tokens, est basis, ctx). Reads the body; never changes it."""
@@ -290,7 +308,7 @@ class EarlyExit:
         total, raws = _rounds(msgs, human, loop.rounds)
         if total < loop.rounds:                    # the client compacted the turn: start it again
             with self._lock:
-                self._loops.pop(session, None)
+                self._loops.pop((session, loop.key), None)
             loop = self._open(session, "%d:%s" % (human, _digest(text)), text, mode, sink)
             total, raws = _rounds(msgs, human, 0)
         for n, raw in enumerate(raws, start=loop.rounds + 1):
@@ -351,8 +369,8 @@ class EarlyExit:
                 COUNTERS.bump("early_exit.usage_unreported")        # unknown stays unknown
                 return
             with self._lock:
-                loop = self._loops.get(ctx.session)
-                if loop is None or loop.key != ctx.key:
+                loop = self._loops.get((ctx.session, ctx.key))
+                if loop is None:
                     COUNTERS.bump("early_exit.usage_for_ended_turn")
                     return
                 loop.costs[ctx.depth] = cost
@@ -366,10 +384,12 @@ class EarlyExit:
             COUNTERS.bump("early_exit.error")
 
     def finish(self, session: str, sink: Any = None, mode: str = "shadow") -> None:
-        """End a session's turn explicitly (a caller that knows the loop is over)."""
+        """End every turn of a session explicitly (a caller that knows the loop is over)."""
         with self._lock:
-            loop = self._loops.pop(session, None)
-        self._end(session, loop, mode, sink)
+            gone = [self._loops.pop(k) for k in [k for k in self._loops if k[0] == session]]
+            self._cur.pop(session, None)
+        for loop in gone:
+            self._end(session, loop, mode, sink)
 
 
 # ----------------------------------------------------------------------------- module surface
