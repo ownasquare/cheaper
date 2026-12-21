@@ -10,6 +10,25 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
+  and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
+  vendor-guarded instead of being silently answered by another vendor's model. A decision layer
+  picks between them (K3.1 Pro by default; K3 only for very long context or an explicit `max`
+  effort, and never as an upgrade over a model you named unless you allowed upgrades), and any
+  Kimi K2-series model is refused outright: Moonshot is retiring that series by the end of
+  December 2026. The gateway has no Moonshot-facing route yet, so no request reaches it today.
+  The prices and benchmark figures are not read from Moonshot's own tables, and two of the
+  brief's routing rules disagree with Moonshot's pages (a K3 context threshold and batch
+  pricing). Details in `docs/model-catalog/2026-12-20-kimi-routing.md`.
+- **Gemini 4 models priced; Gemini routing layer added but not wired.** Carbon, Neon, Helium
+  and Hydrogen are now in the price catalog, so `peek` and the reports price usage of them
+  (they used to be unpriceable) and the savings estimator now counts them. A separate decision
+  layer picks a Gemini model and thinking level per task, prices Carbon inside Antigravity at
+  its 3x quota weight and carries the Gemini 3.8 Flash price doubling on 2027-01-01, but the
+  gateway has no Google-facing route, so no request reaches that layer today. The model
+  figures are the owner's and were not checked against Google's docs. A route never raises
+  effort above the one you sent, or the named model's default when you sent none. Details in
+  `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
 - **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
   and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
   It never overwrites an effort you set, never touches a passthrough, and never raises effort

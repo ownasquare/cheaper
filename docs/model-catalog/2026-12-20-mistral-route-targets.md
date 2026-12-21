@@ -2,7 +2,7 @@
 
 Date: 2026-12-20. Branch: `wt/mistral-targets`, **stacked on the unmerged `wt/catalog-refresh`
 (`e6b485a`)** and merged up to `origin/dev` `06e1343`. Status: implemented and tested locally;
-**committed on a local branch only. Not pushed, not merged, not deployed.** See "Status and how to land".
+**landed on `origin/dev` on 2026-12-21, after the catalog refresh. Not deployed (this repo has no hosted surface).** See "Status and how to land".
 
 ## Decision
 
@@ -158,14 +158,16 @@ gateway tests, and any live Mistral request.
 
 ## Status and how to land
 
-The branch exists only in this clone's `.git`. **`wt/catalog-refresh`'s seven commits are on no
-remote ref**, and this branch contains them, so pushing it would publish another session's
-unpushed work; it has not been pushed. It also cannot land on `origin/dev` alone: the figures
-above (95 / 86 / $2,160.555, 110 ids) are relative to that refreshed catalogue.
+**Landed 2026-12-21**, after `wt/catalog-refresh` landed on `origin/dev` (merge `37fe924`, the owner's
+"Land it"). This branch then merged `origin/dev` and re-derived the pins on the merged base:
+**94 / 81 / $2117.055** (origin/dev alone 94 / 78 / $2072.30), reconciled in the test's comment; the
+figures below this heading's history (95 / 86 / $2,160.555, 110 ids) were relative to the pre-refresh
+base and are superseded. Gates on the merged tree: sync-prices in sync (113 ids), routing policy parity
+234,720 decisions agree, JS 464 of 465, Python 823 passed 7 xfailed. The one JS failure,
+`store.test.js` "CONCURRENT MUTATORS: a coverage write can never erase a tombstone", also fails on
+`origin/dev` (cause unverified). A conflict resolution that dropped one assertion-message line broke the
+parity test file's syntax once; it was caught by the first gate run (file-level failure, 415 tests ran
+instead of 465) and fixed before landing.
 
-To land: (1) merge `wt/catalog-refresh` into `origin/dev` (its own thread's call); (2) in a sparse
-external worktree on `wt/mistral-targets`, merge `origin/dev`; the only expected conflicts are
-the Mistral rows in `models.js` and the quarantine pin in `catalog.test.js`, both of which this
-branch already resolves; (3) re-run the gates in the table above and compare failures by name with
-a control; (4) push. If the refresh is rebased or its numbers move, re-derive the pinned totals
-with the same pair-by-pair method, not by copying new output.
+Historical note, kept for the record: before landing, the branch existed only in one clone's `.git` and
+contained the refresh's seven then-unpushed commits, so it could not be pushed alone.

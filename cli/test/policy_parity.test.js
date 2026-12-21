@@ -481,6 +481,34 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // Mistral Large 4 rows (all quarantined, but still CALLERS whose tier routes), the
   // OpenAI cheap target moved to gpt-5.6-luna and gpt-5.6-sol restored to $5/$30:
   // measured 95 substitutions, 83 dollar-moving pairs, $2,115.80.
+  //
+  // 71 / 59 / $2039.50 -> 76 / 60 / $2041.50 ON 2026-12-20, when the four Gemini 4 ids
+  // (carbon, neon, helium, hydrogen) were catalogued as quarantined callers. They are
+  // never route TARGETS, but a request that NAMES one is still a caller, and these are
+  // exactly the new same-tier substitutions, reconciled to the cent (the pre-change
+  // catalog reproduces 71 / 59 / 2039.50 exactly, so the method is sound):
+  //   gemini-4-carbon /opus  -> gemini-3.1-pro   $24 - $22 (its >200k long tier) = +$2.00
+  //   gemini-helium   /sonnet,/opus  -> gemini-3.6-flash   $9 - $9 = $0.00   (2 pairs)
+  //   gemini-4-hydrogen /sonnet,/opus -> gemini-3.6-flash  $9 - $9 = $0.00   (2 pairs)
+  //   gemini-4-neon adds NOTHING: its target (gemini-3.1-pro, $22) is dearer than Neon's
+  //   own $18 basket, so the dollar ceiling stops the route and it is not a substitution.
+  //   +5 substitutions, +1 dollar-moving pair, +$2.00.
+  //
+  // MERGE OF THE CATALOG REFRESH WITH 2026-12-20's origin/dev: 76 / 60 / $2041.50 (origin/dev,
+  // measured on a clean `git archive`) -> 94 / 78 / $2072.30. The two branches each pinned
+  // against a base the other had moved, so neither side's figure was right; this is the
+  // measured union, reconciled pair by pair (18 enter, none leave, 40 re-price):
+  //   entered, 18 pairs, +$111.35: claude-3-5-haiku x3 at 1.80, claude-haiku-4-5 x3 at 3.00,
+  //     claude-fable-5-2 and claude-mythos-5-2 /opus at 24.00, claude-opus-5/opus 6.00,
+  //     gpt-5-mini x3 at 0.05, gpt-6.2-astra and gpt-6.3-astra /opus at 21.00,
+  //     mistral-large-4/opus 0.80, claude-sonnet-5 x2 and grok-4.7/opus at 0.00.
+  //   re-priced, 40 pairs, -$80.55: twelve Claude opus-tier callers +6.00 (target opus-5 ->
+  //     opus-5-5, $30 -> $36 basket) = +72.00; nine OpenAI opus callers -17.00 as gpt-5.6-sol's
+  //     long-context basket rose (-153.00); nine gpt-5-mini-priced callers +0.05 (luna) = +0.45.
+  //   111.35 - 80.55 = +30.80. n: 76 + 18. moved: 60 + 15 non-zero entrants + 4 (opus-4-5..4-8
+  //     0 -> 6) - 1 (gpt-5.5/opus 17 -> 0) = 78.
+  // The Gemini 4 rows are catalogued ONCE (the Antigravity block); an earlier merge draft had
+  // both copies and read 103 / 89 / $2161.30, i.e. three ids priced twice.
   // MISTRAL RE-POINT (2026-12-20): cheap/mid/top went ministral-3-8b / mistral-medium-3.5 /
   // mistral-large-3 -> mistral-5-nano / mistral-5-flash / mistral-large-4, so the basket
   // targets went $0.30 / $9.00 / $2.00 -> $0.405 / $0.81 / $2.80. Measured 95 / 86 / $2,160.555,
@@ -506,10 +534,21 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // Note which way this cuts: this pinned total went UP, because the old $9.00 mid target
   // made every sonnet-tier Mistral model a pass-through or a tier downgrade. It is a
   // catalog-wide basket sum used as a regression pin, not a claim about anyone's savings.
-  assert.equal(n, 95, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 86, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2160.555) < 1e-6,
-    'the measured total the old line reported as $0.00: $' + total.toFixed(3));
+  //
+  // MISTRAL RE-POINT ON TOP OF THE LANDED CATALOG REFRESH (2026-12-21): 94 / 78 / $2072.30
+  // (origin/dev, measured on a clean `git archive`) -> 94 / 81 / $2117.055. The earlier
+  // 95 / 86 / $2160.555 above was measured on the pre-refresh base and is superseded; the
+  // same ten pairs leave and enter, reconciled against the merged base:
+  //   left (10): devstral-small-2 x3 and ministral-3-14b x3 at 0.10 (-0.60), mistral-large-4/opus
+  //     at 0.80, mistral-nemo x3 at 0.00.
+  //   entered (10): codestral, devstral-2, magistral-medium, mistral-medium-3.5 and mixtral-8x22b,
+  //     each at sonnet and opus: 2 x (0.39 + 1.59 + 6.19 + 8.19 + 7.19) = +47.10.
+  //   re-priced (9): mistral-small-4, magistral-small and mixtral-8x7b x3, -0.105 each = -0.945.
+  //   2072.30 - 1.40 + 47.10 - 0.945 = 2117.055. n: 94 - 10 + 10. moved: 78 - 7 + 10 = 81.
+  assert.equal(n, 94, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 81, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2117.055) < 1e-6,
+    'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
 test('a same-tier route that COSTS money is reported as a loss, not as $0.00', () => {
@@ -885,6 +924,24 @@ test('the gate EXITS 0 when the runtimes agree, and rejects an unknown flag', ()
   assert.match(bad.stderr, /unknown argument/);
 });
 
+// K1 (Windows): the gate's Python half read its stdin with the process LOCALE code page, which
+// is cp1252 on a stock Windows runner, so every non-ASCII corpus byte arrived as mojibake and
+// 418 decisions "disagreed" (e.g. 'thread<NBSP>audit': U+00C2 is a word character, so the
+// boundary after 'thread' vanished on the Python side only). Forcing that code page here
+// reproduces the Windows job on ANY OS: before the fix this exits 1 with the same 418 in the
+// same six shapes, so the test is red against the unfixed gate and green against the fix.
+// The comparison itself is untouched -- this only asserts the harness feeds Python the text
+// JavaScript saw.
+test('the gate agrees under a Windows-style cp1252 Python stdin (K1)', () => {
+  const r = spawnSync(process.execPath, [GATE, '--check'], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONIOENCODING: 'cp1252', PYTHONUTF8: '0' },
+  });
+  assert.equal(r.status, 0, 'gate disagreed under cp1252 stdin:\n' + r.stdout + r.stderr);
+  assert.match(r.stdout, /routing policy is in sync/);
+  assert.doesNotMatch(r.stdout + r.stderr, /disagree/);
+});
+
 // Run the gate against a MUTATED copy of router.py, from a scratch directory whose
 // `assets/gateway/app` holds the mutant plus symlinks to the real pricing module and
 // catalog. Nothing in the repo is touched and the JS side is the genuine one, so a
@@ -893,7 +950,10 @@ test('the gate EXITS 0 when the runtimes agree, and rejects an unknown flag', ()
 // `src` is symlinked (Node resolves it through to the real modules); the SCRIPT is a
 // COPY, because Node resolves __dirname through a symlinked main module and would jump
 // straight back to the repo, defeating the whole construction.
-function runGateAgainstMutant(find, replace) {
+// `target` is the app/ module that holds the text being mutated. It was always router.py
+// until the pattern lists moved to fingerprints_claude.py (router.py re-exports them), so a
+// mutation of a pattern has to name the file the pattern now LIVES in.
+function runGateAgainstMutant(find, replace, target = 'router.py') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-parity-mutant-'));
   try {
     const appDir = path.join(root, 'assets', 'gateway', 'app');
@@ -901,12 +961,12 @@ function runGateAgainstMutant(find, replace) {
     fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
     const realApp = path.join(__dirname, '..', 'assets', 'gateway', 'app');
     for (const f of fs.readdirSync(realApp)) {
-      if (f === 'router.py' || !/\.(py|json)$/.test(f)) continue;
+      if (f === target || !/\.(py|json)$/.test(f)) continue;
       fs.symlinkSync(path.join(realApp, f), path.join(appDir, f));
     }
-    const src = fs.readFileSync(path.join(realApp, 'router.py'), 'utf8');
+    const src = fs.readFileSync(path.join(realApp, target), 'utf8');
     assert.ok(src.includes(find), `the mutation target moved — update this test: ${find}`);
-    fs.writeFileSync(path.join(appDir, 'router.py'), src.replace(find, replace));
+    fs.writeFileSync(path.join(appDir, target), src.replace(find, replace));
     fs.symlinkSync(path.join(__dirname, '..', 'src'), path.join(root, 'src'));
     const copy = path.join(root, 'scripts', 'check-policy-parity.js');
     fs.copyFileSync(GATE, copy);
@@ -923,7 +983,8 @@ test('GATE 2 bites on a behavioural divergence — proved by mutation', () => {
   //
   // Retiring one STRONG pattern on the Python side only is the shape of drift this gate
   // exists for — it is exactly what happened to the whole first-match-wins cascade.
-  const r = runGateAgainstMutant('r"\\bdeadlock\\b"', 'r"\\bdeadlokk\\b"');
+  const r = runGateAgainstMutant('r"\\bdeadlock\\b"', 'r"\\bdeadlokk\\b"',
+    'fingerprints_claude.py');
   assert.notEqual(r.status, 0, 'the gate PASSED against a mutated router:\n' + r.stdout);
   assert.match(r.stderr, /GATE 2 — ROUTING DECISION: \d+ of \d+ decisions disagree/);
   assert.match(r.stderr, /policy parity failure/);

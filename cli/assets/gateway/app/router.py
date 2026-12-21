@@ -43,6 +43,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+import fingerprints_claude
+import fingerprints_codex
+
 # Real-dollar pricing, so the requested-model ceiling can be enforced in money rather
 # than in capability rank. Guarded: the router still works without it, minus the
 # dollar ceiling. `representative_for` is the catalog's own tier -> model id answer;
@@ -138,83 +141,145 @@ def _catalog_models() -> dict:
     return out
 
 
-# --- Category signals -------------------------------------------------------
-# Word-boundary regexes so "auth" doesn't fire on "author", etc.
-#
-# FIRST-MATCH-WINS IS GONE, and tightening the patterns is NOT the fix. Measured on the
-# author's real traffic: dropping the four most-suspected patterns
-# (contract/lock/financial/architecture) recovered 1.28% of spend, because
-# `_content_tier` returned on the FIRST match and escalated traffic matched several
-# patterns at once -- the false positives were mutually REDUNDANT, which made every
-# individual pattern look free to keep and the whole set impossible to tune. Reaching
-# 31.6% needed 17 of 39 patterns deleted.
-#
-# So the patterns are split by how much weight one match can carry:
-#
-#   STRONG -- multiword or unambiguous technical terms. One match is enough. These are
-#   the terms whose incidental rate is near zero: nobody writes "SQL injection" or "ABA
-#   problem" in passing.
-#
-#   WEAK -- bare domain words with measured incidental rates of 80-96% (proof 96.0%,
-#   thread 89.4%, diagnos 86.8%, security 80.2%). One match means almost nothing. They
-#   escalate only with corroboration: either K independent DOMAINS fire, or the word
-#   appears within `cooccurrence_window` characters of a risk cue (the "domain noun +
-#   risk verb" shape). A bare word on its own no longer escalates anything.
-#
-# Grouping is by domain so that "thread" + "lock" (both concurrency) counts ONCE, not
-# twice -- corroboration has to be independent to mean anything.
-_STRONG_PATTERNS = [
-    # concurrency
-    r"\brace condition\b", r"\bdeadlock\b", r"\bmutex\b", r"\bsemaphore\b",
-    r"\baba problem\b", r"\block[- ]free\b", r"\bmemory[- ]order",
-    # security
-    r"\bsql injection\b", r"\bxss\b", r"\bcsrf\b", r"\bvulnerab", r"\bexploit\b",
-    r"\bsanitiz",
-    # verification
-    r"\bprove that\b", r"\bprovably\b", r"\bformal(?:ly)? (?:correct|verif)",
-    # irreversible / high-stakes
-    r"\bproduction outage\b", r"\birreversible\b", r"\bdistributed system",
-    r"\bdosage\b",
-]
+# --- Category signals: one FINGERPRINT per vendor -----------------------------------
+# The pattern lists, and the long block comment explaining the STRONG / WEAK split and why
+# first-match-wins is gone, live in `fingerprints_claude.py` (moved verbatim) and, for the
+# OpenAI-compatible route, `fingerprints_codex.py`. What stays HERE is the vendor-agnostic
+# machinery: the co-occurrence window, the thresholds, the floor and the ceilings.
 
-_WEAK_GROUPS = {
-    "concurrency": [r"\bconcurren(?:t|cy)\b", r"\bthread(?:s|ing|-safe)?\b",
-                    r"\block(?:s|ing)?\b", r"\batomic(?:s|ity)?\b"],
-    "security": [r"\bsecurity\b", r"\bcrypto(?:graph)?",
-                 r"\bauth(?:entication|orization)\b"],
-    "verification": [r"\bproof\b", r"\binvariant\b"],
-    "legal": [r"\blegal(?:ly)?\b", r"\bcontract\b", r"\bliab(?:le|ility)\b", r"\bregulat"],
-    "money": [r"\bfinanc(?:e|ial)\b", r"\btax(?:es|ation)?\b"],
-    "medical": [r"\bmedical\b", r"\bdiagnos"],
-    "architecture": [r"\barchitect(?:ure|ing)?\b", r"\bconsensus\b", r"\bsharding\b"],
+
+@dataclass(frozen=True)
+class Fingerprint:
+    """One vendor's compiled vocabulary. Built once at import by `_build_fingerprint`."""
+    vendor: str
+    strong: tuple
+    weak: dict
+    risk_cue: "re.Pattern[str]"
+    moderate: tuple
+    multistep: tuple
+    # Weak groups that fire only beside a risk cue and never corroborate each other.
+    cue_only: frozenset = frozenset()
+
+
+def _build_fingerprint(mod) -> Fingerprint:
+    return Fingerprint(
+        vendor=mod.VENDOR,
+        strong=tuple(re.compile(p, re.I) for p in mod.STRONG_PATTERNS),
+        weak={g: [re.compile(p, re.I) for p in ps] for g, ps in mod.WEAK_GROUPS.items()},
+        risk_cue=re.compile(mod.RISK_CUE_PATTERN, re.I),
+        moderate=tuple(re.compile(p, re.I) for p in mod.SONNET_PATTERNS),
+        multistep=tuple(re.compile(p, re.I) for p in mod.MULTISTEP_PATTERNS),
+        cue_only=frozenset(getattr(mod, "CUE_ONLY_GROUPS", ())),
+    )
+
+
+_CLAUDE_FP = _build_fingerprint(fingerprints_claude)
+_CODEX_FP = _build_fingerprint(fingerprints_codex)
+_FINGERPRINTS = {"anthropic": _CLAUDE_FP, "openai": _CODEX_FP}
+
+
+def _fingerprint_for(vendor: Optional[str]) -> Fingerprint:
+    """The vendor's fingerprint; anything without one (xai, mistral, deepseek, None) gets
+    the Claude vocabulary, which is what every vendor was routed on before dispatch."""
+    return _FINGERPRINTS.get(vendor or "anthropic", _CLAUDE_FP)
+
+
+# Legacy private names. `cli/scripts/check-policy-parity.js` introspects exactly these off
+# the imported module (and warns "sources: 0 from router.py" if they vanish), and the
+# pattern tests import them; they are the CLAUDE lists, unchanged.
+_STRONG_PATTERNS = fingerprints_claude.STRONG_PATTERNS
+_WEAK_GROUPS = fingerprints_claude.WEAK_GROUPS
+_RISK_CUE_PATTERN = fingerprints_claude.RISK_CUE_PATTERN
+_SONNET_PATTERNS = fingerprints_claude.SONNET_PATTERNS
+_MULTISTEP_PATTERNS = fingerprints_claude.MULTISTEP_PATTERNS
+_STRONG_RES = list(_CLAUDE_FP.strong)
+_WEAK_RES = _CLAUDE_FP.weak
+_RISK_CUE_RE = _CLAUDE_FP.risk_cue
+_SONNET_RES = list(_CLAUDE_FP.moderate)
+_MULTISTEP_RES = list(_CLAUDE_FP.multistep)
+
+# --- Vendor ladders -----------------------------------------------------------------
+# `TIERS` above is the CANONICAL three-tier vocabulary every other layer speaks (metrics,
+# `x-router-tier`, pricing.model_tier, the OPENAI_MODELS map, classify.js). VENDOR_TIERS is
+# the vendor's own ladder. decide() compares RANKS, never strings, and a vendor rung
+# resolves to a canonical tier before any comparison -- so adding a rung can never make
+# `_rank()` raise. See fingerprints_codex.py for why five OpenAI rungs sit on three models.
+VENDOR_TIERS = {
+    "anthropic": TIERS,
+    "openai": fingerprints_codex.RUNGS,
+}
+_RUNG_TO_TIER = {
+    "anthropic": {t: t for t in TIERS},
+    "openai": fingerprints_codex.RUNG_TO_TIER,
+}
+_TIER_TO_RUNG = {
+    "anthropic": {t: t for t in TIERS},
+    "openai": fingerprints_codex.TIER_TO_RUNG,
 }
 
-# The "risk verb" half of the co-occurrence rule: what someone is DOING to the domain
-# noun that makes being wrong expensive.
-_RISK_CUE_PATTERN = (
-    r"\b(?:audit|review|safe|unsafe|secure|insecure|correct|incorrect|verify|"
-    r"guarantee|ensure|prevent|harden|threat|attack|breach|corrupt|leak|bypass|"
-    r"race|fail|break|bug|risk|violat|compliance|exploit|inject|escalat|privileg)\w*"
-)
 
-_SONNET_PATTERNS = [
-    r"\brefactor\b", r"\bimplement\b", r"\bpaginat", r"\bendpoint\b", r"\bmigrat",
-    r"\bsummar(?:ize|y)\b", r"\banalyz", r"\bdebug\b", r"\bwrite tests?\b",
-    r"\bunit test", r"\bintegrat(?:e|ion)\b", r"\balgorithm\b", r"\boptimi[sz]e\b",
-]
+def canonical_tier(vendor: Optional[str], rung: Optional[str]) -> Optional[str]:
+    """Vendor rung -> canonical tier, or None for a rung the vendor does not have."""
+    return _RUNG_TO_TIER.get(vendor or "anthropic", _RUNG_TO_TIER["anthropic"]).get(rung)
 
-# Multi-step / dense signals that nudge from haiku up to sonnet.
-_MULTISTEP_PATTERNS = [
-    r"\bstep \d\b", r"\bfirst,.*then\b", r"\band then\b", r"\bafterwards?\b",
-]
 
-_STRONG_RES = [re.compile(p, re.I) for p in _STRONG_PATTERNS]
-_WEAK_RES = {g: [re.compile(p, re.I) for p in ps] for g, ps in _WEAK_GROUPS.items()}
-_RISK_CUE_RE = re.compile(_RISK_CUE_PATTERN, re.I)
-_SONNET_RES = [re.compile(p, re.I) for p in _SONNET_PATTERNS]
-_MULTISTEP_RES = [re.compile(p, re.I) for p in _MULTISTEP_PATTERNS]
+def rung_for(vendor: Optional[str], tier: Optional[str]) -> Optional[str]:
+    """Canonical tier -> the rung emitted for it (None for a passthrough)."""
+    if tier is None:
+        return None
+    return _TIER_TO_RUNG.get(vendor or "anthropic", _TIER_TO_RUNG["anthropic"]).get(tier)
 
-_CODE_FENCE = re.compile(r"```")
+
+# --- Reasoning effort: a first-class axis, EMITTED and never applied ------------------
+_EFFORT_ORDER = ("low", "medium", "high")
+_EFFORT_BY_TIER = fingerprints_codex.EFFORT_BY_TIER
+_EFFORT_ALIASES = {"minimal": "none", "off": "none", "disabled": "none", "false": "none",
+                   "0": "none", "max": "high", "maximum": "high", "xhigh": "high",
+                   "extra": "high"}
+
+
+def requested_effort(body: dict) -> str:
+    """none|low|medium|high: the effort the CALLER asked for.
+
+    A deliberate mirror of app.py `_extract_effort` + metrics.normalize_effort, which
+    router.py cannot import (metrics opens SQLite and imports periods; this module has no
+    framework or storage imports). test_codex_routing.py pins the two to the same answer.
+    """
+    if not isinstance(body, dict):
+        return "none"
+
+    def norm(v) -> str:
+        if v is None:
+            return "none"
+        t = str(v).strip().lower()
+        t = _EFFORT_ALIASES.get(t, t)
+        return t if t in ("none",) + _EFFORT_ORDER else "none"
+
+    if body.get("reasoning_effort"):
+        return norm(body["reasoning_effort"])
+    r = body.get("reasoning")
+    if isinstance(r, dict) and r.get("effort"):
+        return norm(r["effort"])
+    th = body.get("thinking")
+    if isinstance(th, dict) and (th.get("type") == "enabled" or th.get("budget_tokens")):
+        bt = th.get("budget_tokens") or 0
+        return "high" if bt >= 8000 else "medium" if bt >= 2000 else "low"
+    return "none"
+
+
+def choose_effort(content_tier: str, requested: str) -> str:
+    """Effort for a task of this content tier, never ABOVE what the caller requested.
+
+    The same no-upgrade rule as the tier ceiling: reasoning effort is billed output, so an
+    emitted effort above the caller's own would be a spend they did not agree to. A caller
+    who sent no effort at all has set no ceiling, and the task-class effort stands.
+    """
+    eff = _EFFORT_BY_TIER.get(content_tier, "low")
+    if requested in _EFFORT_ORDER and _EFFORT_ORDER.index(eff) > _EFFORT_ORDER.index(requested):
+        return requested
+    return eff
+
+
 
 
 @dataclass
@@ -273,66 +338,93 @@ class Decision:
     tier: Optional[str]
     model: str
     reason: str
+    # --- the (vendor, model, effort) triple (Router v2). All defaulted so every existing
+    # three-field construction keeps working. `effort` is EMITTED, never applied: app.py
+    # does not rewrite the request's reasoning parameters, and `rung` is the vendor's own
+    # name for `tier` (None on a passthrough).
+    vendor: str = "anthropic"
+    rung: Optional[str] = None
+    effort: Optional[str] = None
 
 
-def _risk_cue_near(text: str, rgx, window: int) -> bool:
+def _risk_cue_near(text: str, rgx, window: int, cue_re=None) -> bool:
     """True when a risk cue sits within `window` chars of a match of `rgx`.
 
     The matched term itself is excluded from the scan (the two flanks are searched
     separately), so a domain word can never corroborate itself.
     """
+    cue = cue_re or _RISK_CUE_RE
     for m in rgx.finditer(text):
         lo = max(0, m.start() - window)
         hi = min(len(text), m.end() + window)
-        if _RISK_CUE_RE.search(text[lo:m.start()]) or _RISK_CUE_RE.search(text[m.end():hi]):
+        if cue.search(text[lo:m.start()]) or cue.search(text[m.end():hi]):
             return True
     return False
 
 
-def _hard_signals(text: str, cfg: RouterConfig) -> list[str]:
+def _hard_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None) -> list[str]:
     """EVERY auto-escalate signal in the text, not the first one.
 
     Collecting all of them is what makes the pattern set tunable at all: under
     first-match-wins the function returned as soon as anything matched, so a redundant
     false positive was invisible in any measurement and deleting it changed nothing.
     """
+    fp = fp or _CLAUDE_FP
     sigs: list[str] = []
-    for rgx in _STRONG_RES:
+    for rgx in fp.strong:
         if rgx.search(text):
             sigs.append(f"unambiguous risk term /{rgx.pattern}/")
 
     # One hit per DOMAIN: two words from the same domain are one signal, not two.
     domains: list[tuple[str, "re.Pattern[str]"]] = []
-    for group, rs in _WEAK_RES.items():
+    for group, rs in fp.weak.items():
         for r in rs:
             if r.search(text):
                 domains.append((group, r))
                 break
 
-    if len(domains) >= cfg.min_hard_domains:
-        sigs.append("independent risk domains: " + "+".join(g for g, _ in domains))
+    # A cue-only group (a vendor's very common vocabulary) never corroborates another
+    # domain: it can only escalate by sitting next to a risk cue.
+    corroborating = [(g, r) for g, r in domains if g not in fp.cue_only]
+    if len(corroborating) >= cfg.min_hard_domains:
+        sigs.append("independent risk domains: " + "+".join(g for g, _ in corroborating))
+        rest = [(g, r) for g, r in domains if g in fp.cue_only]
     else:
         # Too few domains to corroborate each other, so fall back to the other form of
         # corroboration: the domain noun has to be near a risk verb.
-        for group, r in domains:
-            if _risk_cue_near(text, r, cfg.cooccurrence_window):
-                sigs.append(f"{group} term /{r.pattern}/ next to a risk cue")
+        rest = domains
+    for group, r in rest:
+        if _risk_cue_near(text, r, cfg.cooccurrence_window, fp.risk_cue):
+            sigs.append(f"{group} term /{r.pattern}/ next to a risk cue")
     return sigs
 
 
-def _moderate_signals(text: str, cfg: RouterConfig) -> list[str]:
-    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`."""
-    sigs = [f"/{r.pattern}/" for r in _SONNET_RES if r.search(text)]
+def _moderate_signals(text: str, cfg: RouterConfig, fp: Optional[Fingerprint] = None) -> list[str]:
+    """Every mid-tier signal in the text. Same all-signals rule as `_hard_signals`.
+
+    `text` IS THE CURRENT HUMAN USER TURN AND NOTHING ELSE (decide() -> routable_text() ->
+    _content_tier() -> here), so the length rule below measures what the USER typed and a
+    long harness system prompt cannot make haiku unreachable (rubric, section 2).
+
+    THERE IS NO CODE-FENCE SIGNAL, ON PURPOSE. A bare ``` used to append "contains code
+    block" here. A fence says the message contains code, not that the task is hard -- "fix
+    this typo" inside a fence is rubric Tier 1 -- and as one of only two signals it bought
+    the mid tier for text that did not need it. Do not re-add it, and do not stand in a
+    replacement for the delimiter: a code signal, if ever wanted, must be tied to a verb
+    ("debug", "why does this crash"), not to the formatting (rubric, "Classify the task,
+    not the formatting").
+    """
+    fp = fp or _CLAUDE_FP
+    sigs = [f"/{r.pattern}/" for r in fp.moderate if r.search(text)]
     if len(text) >= cfg.long_request_chars:
         sigs.append(f"long/dense request ({len(text)} chars)")
-    if _CODE_FENCE.search(text):
-        sigs.append("contains code block")
-    if any(r.search(text) for r in _MULTISTEP_RES):
+    if any(r.search(text) for r in fp.multistep):
         sigs.append("multi-step request")
     return sigs
 
 
-def _content_tier(text: str, cfg: RouterConfig) -> tuple[str, str, bool]:
+def _content_tier(text: str, cfg: RouterConfig,
+                  fp: Optional[Fingerprint] = None) -> tuple[str, str, bool]:
     """Tier implied by the request content alone (ignoring the requested model).
 
     Returns (tier, reason, hard). `hard` marks an auto-escalate classification and is
@@ -341,10 +433,10 @@ def _content_tier(text: str, cfg: RouterConfig) -> tuple[str, str, bool]:
     down to a lower tier while the floor still has to stop the dollar ceiling cutting
     further.
     """
-    hard = _hard_signals(text, cfg)
+    hard = _hard_signals(text, cfg, fp)
     if hard:
         return "opus", "auto-escalate: " + "; ".join(hard[:3]), True
-    mod = _moderate_signals(text, cfg)
+    mod = _moderate_signals(text, cfg, fp)
     if len(mod) >= cfg.min_moderate_signals:
         return "sonnet", "moderate task signals: " + "; ".join(mod[:3]), False
 
@@ -619,7 +711,7 @@ def _map_family(model_map: dict) -> Optional[str]:
 
 
 def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
-           models: Optional[dict] = None) -> Decision:
+           models: Optional[dict] = None, vendor: Optional[str] = None) -> Decision:
     """Choose the tier for this request and resolve it to a concrete model id.
 
     triage_tier: optional override from a live cheap-model triage pass (app.py may
@@ -629,8 +721,17 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
     NOTE that this map also decides WHICH VENDOR this call may be answered by: a request
     naming a model from a different vendor than the map serves is passed through
     untouched rather than substituted. See the vendor guard below.
+    vendor: whose FINGERPRINT classifies the text ("anthropic" -- the default, so every
+    existing caller is unchanged -- or "openai"). It selects vocabulary and the ladder the
+    Decision's `rung` is named from; it does NOT choose the model map and does not relax
+    the vendor guard, which is decided by `models` and the requested model alone.
+    The returned Decision carries the (vendor, model, effort) triple: `effort` is the
+    task-class reasoning effort, capped at the caller's own and emitted, never applied.
     """
     model_map = models or cfg.models
+    vendor = vendor or "anthropic"
+    fp = _fingerprint_for(vendor)
+    req_effort = requested_effort(body)
 
     # An unknown min_tier is CLAMPED, not fatal. `_rank()` raises ValueError on a tier
     # name it does not know, and `cfg.min_tier` comes straight from the ROUTER_MIN_TIER
@@ -681,7 +782,9 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
         return Decision(
             tier=None, model=(body.get("model") or ""),
             reason=f"requested model is a '{req_family}' model and this route map serves "
-                   f"'{served_family}' -- cross-vendor substitution refused, passthrough")
+                   f"'{served_family}' -- cross-vendor substitution refused, passthrough",
+            vendor=vendor, rung=None,
+            effort=choose_effort(_content_tier(routable_text(body), cfg, fp)[0], req_effort))
 
     text = routable_text(body)
     if triage_tier in TIERS:
@@ -690,7 +793,10 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
         # it is strictly better evidence than a regex, so it arms the same floor.
         hard = triage_tier == "opus"
     else:
-        tier, reason, hard = _content_tier(text, cfg)
+        tier, reason, hard = _content_tier(text, cfg, fp)
+    # The task's own class, BEFORE any ceiling lowers `tier`: effort follows the work, and
+    # `choose_effort` applies the caller's effort ceiling separately.
+    effort = choose_effort(tier, req_effort)
 
     # --- The QUALITY floor ----------------------------------------------------
     # The tier below which this request must not be served, no matter what the money
@@ -768,9 +874,11 @@ def decide(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
                 return Decision(tier=None, model=(body.get("model") or ""),
                                 reason=f"{reason}; no configured model is both cheaper "
                                        f"than requested and at/above the '{floor}' "
-                                       f"quality floor -- passthrough")
+                                       f"quality floor -- passthrough",
+                                vendor=vendor, rung=None, effort=effort)
 
-    return Decision(tier=tier, model=model_map[tier], reason=reason)
+    return Decision(tier=tier, model=model_map[tier], reason=reason,
+                    vendor=vendor, rung=rung_for(vendor, tier), effort=effort)
 
 
 # =============================================================================
@@ -984,3 +1092,29 @@ def meta_fallback_route(body: dict, cfg: RouterConfig, *, meta_fallback: bool = 
     else:
         _META_LOG.warning("meta_fallback %s", _json.dumps(record, sort_keys=True))
     return route
+
+
+# --- VENDOR DISPATCH -----------------------------------------------------------------
+# A THIN, ADDITIVE SEAM FOR GEMINI. `decide()` above is untouched on purpose: it is the
+# Claude cascade, `test_router_rubric_parity.py` asserts on its source text, and its vendor
+# guard (which passes a Gemini-named request through when the route map serves another
+# vendor) is the behaviour every caller of `decide()` relies on. This is NOT a table over
+# every vendor: Meta has its own entry (`decide_meta`, above) and xai is routed by
+# `decide()` itself with `fingerprints_grok` advising effort. Only Google is dispatched here.
+#
+# NOT YET REACHABLE FROM THE WIRE: app.py has no Google-facing route and calls `decide()`
+# directly, so nothing forwards to Google today. This function is the entry a future
+# route calls. It is exercised by test_router_gemini_parity.py, not by traffic.
+def decide_for_vendor(body: dict, cfg: RouterConfig, triage_tier: Optional[str] = None,
+                      models: Optional[dict] = None, gemini_ctx=None) -> Decision:
+    """Dispatch on the REQUESTED model's vendor; fall through to `decide()` otherwise.
+
+    The family test is `pricing.detect_family`, the same one the vendor guard uses, so
+    the dispatcher and the guard cannot disagree about who a model belongs to. The import
+    of the Gemini module is lazy: it imports this module, so a top-level import here
+    would be a cycle."""
+    fam = detect_family(body.get("model")) if _PRICING else None
+    if fam == "google":
+        from fingerprints_gemini import decide_gemini  # noqa: WPS433 - deliberate (cycle)
+        return decide_gemini(body, cfg, gemini_ctx)
+    return decide(body, cfg, triage_tier=triage_tier, models=models)

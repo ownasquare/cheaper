@@ -69,8 +69,8 @@ All prices are USD per 1M tokens. Each row lists `routingEligible` (whether the 
   - Above 272k: $0.20 / $0.75 / $0.02.
 - **`gemini-4-carbon`**: opus tier, quarantined. In $4, out $20, cached $0.20.
   - Alias `gemini-4-argon`. Google deprecated Argon and routes its calls to Carbon at Carbon rates.
-- **`gemini-4-neon`**: sonnet tier, quarantined. In $3, out $15, cached $0.15.
-- **`gemini-4-hydrogen`**: haiku tier, quarantined. In $1.50, out $7.50, cached $0.075.
+- **`gemini-4-neon`**: this refresh read sonnet tier, In $3, out $15, cached $0.15. **Superseded on landing:** the catalog keeps the Antigravity block's opus tier and no cache rate (see "Landing on origin/dev").
+- **`gemini-4-hydrogen`**: this refresh read haiku tier, In $1.50, out $7.50, cached $0.075. **Superseded on landing:** the catalog keeps the Antigravity block's sonnet tier and no cache rate (see "Landing on origin/dev").
 - **`grok-4.7`**: opus tier, quarantined.
   - In $2, out $6, cached $0.50.
   - At 200k prompt tokens and above: $4 / $12 / $1.
@@ -179,3 +179,24 @@ All runs went through `heavy-run` on fmp-2022-1 with explicit test paths. Record
     - Record: `20261215T180527-76399`.
   - After `git checkout --` restored the two files, both rows were back (1 JS / 1 JSON) and the worktree was clean.
 - **Not run:** the full suites (excluded by policy), Cypress, and any live gateway traffic.
+
+## Landing on origin/dev (2026-12-21)
+
+This branch (7 commits, never pushed) was 61 commits behind `origin/dev` when it landed. The merge
+was done in a separate worktree, `wt/land-catalog-refresh`, so the refresh's own worktree was not touched.
+
+What the merge changed beyond a textual merge, and why:
+
+- **Duplicate Gemini 4 ids.** Both sides added `gemini-4-carbon`, `-neon` and `-hydrogen`, with different
+  tiers (this refresh: neon sonnet, hydrogen haiku, with cache rates, read from Google's page; `origin/dev`:
+  neon opus, hydrogen sonnet, no cache rate, from the owner's Antigravity spec, tiers pinned by
+  `test_router_gemini_parity.py`). Git merged both cleanly, leaving three ids defined twice, which priced them
+  twice and read 103 / 89 / $2161.30 in the same-tier pins. The `origin/dev` entries were kept because they were
+  already landed and tested. **Open decision (owner):** which tier reading is right for neon and hydrogen. Tiers
+  decide what these models are capped to and which callers they substitute for, so this is not cosmetic.
+- **Pinned totals** in `policy_parity.test.js` re-derived on the merged tree: 94 / 78 / $2072.30
+  (`origin/dev` alone: 76 / 60 / $2041.50), reconciled pair by pair in the test's comment.
+- **`test_codex_routing.py`** asserted that an OpenAI caller on `gpt-5-mini` is served `gpt-5-mini`, true only while
+  that was the cheap target. `gpt-5-mini` shut down on 2026-12-11 and the target is now `gpt-5.6-luna`.
+- **`router.py` carries a fallback-model constant change** (`_FALLBACK_MODELS` to the 5.5 ids). It is not
+  `decide` logic, but `decide` reads it; the decide-path owner (alignment board rule 1) should see it.
