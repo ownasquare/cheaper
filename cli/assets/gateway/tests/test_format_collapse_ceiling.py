@@ -105,8 +105,10 @@ def test_a_run_without_a_literal_start_is_a_run_but_not_foldable():
 
 def test_two_reassignments_and_a_self_referencing_argument_are_not_runs():
     two = 's = "{}"\ns = s.format(1)\ns = s.format(2)\n'
+    two_then_more = two + "t = 1\n"  # the run closes on the next statement, not at the end of the list
     self_ref = 's = "{}"\ns = s.format(s)\ns = s.format(s)\ns = s.format(s)\n'
-    assert sites(two, "reassign_run") == [] and sites(self_ref, "reassign_run") == []
+    assert sites(two, "reassign_run") == [] and sites(two_then_more, "reassign_run") == []
+    assert sites(self_ref, "reassign_run") == []
     assert sites(self_ref, "reassign_run_gapped") == []
 
 
