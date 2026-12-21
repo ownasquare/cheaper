@@ -415,6 +415,25 @@ def test_effort_is_also_capped_by_what_the_caller_asked_for():
     assert "effort capped" in d.reason
 
 
+@pytest.mark.parametrize("model", ["claude-opus-5", "claude-haiku-5-5", "gpt-5.6-sol", "qwen4-max",
+                                   "grok-4.3"])
+def test_another_vendors_model_is_never_rerouted_to_gemini(model):
+    # VENDOR GUARD. Before it, the catalog priced a Claude or OpenAI id, the spend ceiling
+    # passed, and the caller was silently served a Gemini model.
+    d = decide_gemini(body("Implement pagination for the endpoint and write tests.", model),
+                      CFG, ctx())
+    assert d.passthrough and d.model == model
+    assert "never re-routed to Gemini" in d.reason
+
+
+def test_the_vendor_guard_leaves_gemini_ids_aliases_and_the_orchestrator_alone():
+    text = "Implement pagination for the endpoint and write tests."
+    for m in (G.NEON, G.CARBON, G.ARGON, "gemini-2.5-pro"):
+        assert not decide_gemini(body(text, m), CFG, ctx()).passthrough, m
+    orch = decide_gemini(body(text, G.ORCHESTRATOR), CFG, pro())
+    assert orch.model == G.ORCHESTRATOR and not orch.passthrough
+
+
 # --- the dispatch seam ----------------------------------------------------------------
 def test_dispatch_sends_gemini_here_and_everything_else_to_decide():
     g = decide_for_vendor(body("hi", G.NEON), CFG, gemini_ctx=ctx())

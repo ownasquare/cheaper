@@ -75,6 +75,9 @@ _EFFORT_ALIASES = {
 
 _BEGINNING = "0000-01-01"
 
+# The catalog family this module serves; `OPENAI_COMPAT_FAMILY=google` selects it in app.py.
+FAMILY = "google"
+
 # name -> capability. `weight` is the Antigravity quota multiplier schedule
 # [(effective_from, multiplier)], ascending. No prices: see the module docstring.
 MODELS: dict = {
@@ -537,6 +540,17 @@ def decide_gemini(body: dict, cfg: RouterConfig,
         return _passthrough(
             body, requested, "Antigravity credential with no known plan: the routable "
             "set is not inferred -- passthrough", ctx, corrections)
+
+    # VENDOR GUARD (the one router.decide() has): a request that names another vendor's model is
+    # never answered by a Gemini model. Without it the catalog prices a Claude or OpenAI id, the
+    # spend ceiling passes, and the caller is silently served Gemini. The Orchestrator is not a
+    # catalog id, so it is exempt by name; an unknown id falls through to "no provable price".
+    if requested != ORCHESTRATOR:
+        family = _pricing.detect_family(requested) if _pricing is not None else None
+        if family and family != FAMILY:
+            return _passthrough(body, requested, f"requested model '{requested}' belongs to the "
+                                f"{family} family, not Google: never re-routed to Gemini "
+                                "-- passthrough", ctx, corrections, effort=req_eff)
 
     # Normalise the REQUEST first, so a passthrough still forwards a valid one.
     requested, req_eff, c = clamp_effort(requested, req_eff, state)
