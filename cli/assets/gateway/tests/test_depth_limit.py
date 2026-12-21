@@ -88,6 +88,7 @@ def explain_loop():
 def _fresh_counters():
     dl.COUNTERS.reset()
     yield
+    dl.COUNTERS.reset()          # leave nothing behind for a test that reads the process-wide tally
 
 
 @pytest.fixture
