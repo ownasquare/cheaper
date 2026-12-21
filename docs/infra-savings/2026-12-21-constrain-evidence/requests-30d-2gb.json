@@ -1,0 +1,28 @@
+{
+  "output_config_keys": {
+    "effort": 27859
+  },
+  "params_keys_recorded": {
+    "betas": 27859,
+    "context_management": 27859,
+    "max_tokens": 27859,
+    "model": 27859,
+    "output_config": 27859,
+    "thinking": 27859
+  },
+  "reading": "only recorded params are counted; tools, tool_choice and stop_sequences are not recorded in these files, so their absence here proves nothing",
+  "requests": 27859,
+  "source": {
+    "bad_lines": 0,
+    "bytes": 1999899464,
+    "files": 340,
+    "max_files": 400,
+    "skipped_over_byte_cap": 60,
+    "unreadable_files": 0,
+    "window_days": 30
+  },
+  "with_output_config": 27859,
+  "with_output_config_format": 0,
+  "with_stop_sequences": 0,
+  "with_tool_choice": 0
+}
