@@ -64,10 +64,42 @@ test('idle under the threshold is not stopped', () => {
   assert.deepEqual([r.action, r.code], ['leave', 'RECENT']);
 });
 
-test('a dead, archived or watcher session is skipped', () => {
+test('a dead or archived session is skipped, and a RECENT watcher run is left alone', () => {
   assert.equal(one(sess({ live: false })).code, 'NOT_LIVE');
   assert.equal(one(sess({ isArchived: true })).code, 'ARCHIVED');
-  assert.equal(one(sess({ title: 'Cheaper app thread watchdog' })).code, 'WATCHER');
+  const r = one(sess({ title: 'Cheaper app thread watchdog', lastActivityAt: minsAgo(3) }));
+  assert.deepEqual([r.action, r.code], ['skip', 'WATCHER']);
+});
+
+test('a FINISHED watchdog run is archived; a running, waiting or just-finished one never is', () => {
+  const title = 'Cheaper web thread watchdog';
+  const done = one(sess({ title, lastActivityAt: minsAgo(15), state: 'unread', live: false }));
+  assert.deepEqual([done.action, done.code], ['archive', 'WATCHER_DONE']);
+  for (const over of [{ isRunning: true, state: 'working' }, { state: 'working' }, { state: 'needs_input' },
+                      { lastActivityAt: minsAgo(9) }, { lastActivityAt: 'garbage' }]) {
+    const r = one(sess({ title, lastActivityAt: minsAgo(15), ...over }));
+    assert.equal(r.action, 'skip', JSON.stringify(over));
+  }
+});
+
+test('only a session TITLED as a watchdog run can be archived: a long-idle ordinary thread is held or resumed, never archived', () => {
+  for (const title of ['Cheaper router thread', 'Thread watcher notes', 'Watchdog design',
+                       'Cheaper thread watchdog design', 'Cheaper app thread watchdog: review the log']) {
+    const rows = W.classify({ sessions: [sess({ title, lastActivityAt: minsAgo(500) })], registry: REG, now: NOW });
+    assert.ok(rows.every((r) => r.action !== 'archive'), title);
+  }
+});
+
+test('the archive action is never logged, and the prompt tells the watcher to archive only those rows', () => {
+  const rows = [{ action: 'archive', repo: 'cheaper-app', sessionId: 'local_a', title: 'T', code: 'WATCHER_DONE', reason: 'x' }];
+  assert.deepEqual(W.formatLogLines(rows, 'resume', NOW), []);
+  for (const mode of ['report', 'resume']) {
+    const p = W.buildPrompt({ ...W.loadRegistry(), mode }, 'cheaper-web');
+    assert.match(p, /archive_session/);
+    assert.match(p, /Archive only a session whose action is "archive"/);
+    assert.match(p, /mcp__ccd_session_mgmt__archive_session`/);
+    assert.match(p, /7\. For each session whose action is "archive" \(a FINISHED watchdog run, never anything else\), call\s+archive_session with its sessionId and the reason "finished watchdog run"/);
+  }
 });
 
 test('registry never and done skip with the recorded reason, even when the thread is working', () => {
