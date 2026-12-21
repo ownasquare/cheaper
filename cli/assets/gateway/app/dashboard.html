@@ -1252,12 +1252,18 @@
   // its age is the difference between a number you can judge and one you must trust:
   // a rate stale by six months renders identically to one verified this morning.
   var STALE_DAYS = 45;
+  // The two warning <b>s below use --red-fg, NOT --red. --red is the fill/graphic red and
+  // is #dc2626 on the light surface: 4.47:1 against #f6f6f8, a hair under the 4.5:1 AA
+  // floor for 13px text (axe color-contrast on #provenance, every tab, desktop-light).
+  // --red-fg is the text-safe red the page already uses for money-neg / spent warnings.
+  // The banner only exists once the catalog is older than STALE_DAYS, so this defect
+  // surfaced on a calendar date, not on a code change.
   function renderProvenance(d){
     var el = document.getElementById('provenance');
     if (!el) return;
     var c = d.catalog || {};
     if (!c.priced) {
-      el.innerHTML = '<b style="color:var(--red,#ef4444)">Pricing module unavailable</b> — ' +
+      el.innerHTML = '<b style="color:var(--red-fg,#b91c1c)">Pricing module unavailable</b> — ' +
         'figures below fall back to coarse tier weights and are not real dollars.';
       return;
     }
@@ -1267,7 +1273,7 @@
       (age === 0 ? 'today' : age === 1 ? '1 day ago' : age + ' days ago');
     el.innerHTML = 'Dollar figures use published list prices from the catalog dated <b>' +
       (c.as_of || 'unknown') + '</b>' + (when ? ' (' + when + ')' : '') + '. ' +
-      (stale ? '<b style="color:var(--red,#ef4444)">This catalog is over ' + STALE_DAYS +
+      (stale ? '<b style="color:var(--red-fg,#b91c1c)">This catalog is over ' + STALE_DAYS +
                ' days old — re-verify provider pricing before relying on these numbers.</b> '
              : '') +
       'List rates only: negotiated discounts, credits and flat-rate plans are not modelled.';
