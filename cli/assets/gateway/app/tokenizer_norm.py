@@ -150,7 +150,7 @@ _PROTECT = re.compile("|".join((
 _ERRORISH = re.compile(
     r"^\s*(?:Traceback|File \".*\", line \d+|at \S+ ?\(|at \S+:\d+"
     r"|[A-Za-z_.]*(?:Error|Exception)\b[:(\[ ]|E[A-Z]{3,}: |\d+:\d+\s+error)")
-_COLUMNAR = re.compile(r"\S {3,}\S.*\S {3,}\S")
+_COLUMNAR = re.compile(r"\S {4,}\S.*\S {4,}\S")      # two wide gaps in one line: aligned columns, left as laid out
 _SPAN = re.compile("`[^`\\n]+`|\u201c[^\u201d\\n]{0,300}\u201d|\"[^\"\\n]{0,300}\"")
 _CODEISH = re.compile(
     r"[;{}]\s*$|\)\s*\{|=>"
