@@ -62,22 +62,25 @@ test.describe('page load', () => {
     expect(cls, 'cumulative layout shift').toBeLessThan(0.1);
   });
 
-  // THE FONT-DEPENDENT HALF OF THE SAME BUDGET. The test above passed on a Mac (0.081 in
-  // the system font) while CI's Linux browser read 0.112: the page's font stack falls back
-  // to an Arial-class face there, the basis statement wraps one or two lines further, and
-  // the reserved floor was too short for it. A budget that only holds in the author's font
-  // is not a budget, so this forces the wider face on any machine. Arial and Liberation
-  // Sans (CI's fallback) are metric-compatible, so this reproduces CI's wrapping here:
-  // measured 0.1108 locally with the fixed 80px floor, against CI's 0.1124.
+  // THE FONT-DEPENDENT HALF OF THE SAME BUDGET. The test above can pass on a Mac while CI's
+  // Linux browser fails: the page's font stack falls back to an Arial-class face there, text
+  // wraps further, and anything reserved to a fixed height can come up short. A budget that only
+  // holds in the author's font is not a budget, so this forces the wider face on any machine.
+  // Arial and Liberation Sans (CI's fallback) are metric-compatible.
+  //
+  // THE FONT IS PUT IN THE HTML BEFORE IT IS PARSED, not added at DOMContentLoaded. The first
+  // version of this test appended the stylesheet after first paint, and the font SWAP is itself a
+  // layout shift: it added about 0.044 of CLS that no real Linux visitor ever sees (measured
+  // 0.0957 that way against 0.0497 with the font present from the first byte, same page).
+  // This test therefore measures the page's own shifts, not its own harness's.
   test('there are no layout shifts after first paint in a wider fallback font',
     async ({ dash, page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop-dark', 'measure once, on one profile');
-      await page.addInitScript(() => {
-        document.addEventListener('DOMContentLoaded', () => {
-          const s = document.createElement('style');
-          s.textContent = 'body,body *{font-family:Arial,"Liberation Sans",sans-serif !important}';
-          document.head.appendChild(s);
-        });
+      await page.route(/\/dashboard/, async (route) => {
+        const r = await route.fetch();
+        const body = (await r.text()).replace('</head>',
+          '<style>body,body *{font-family:Arial,"Liberation Sans",sans-serif !important}</style></head>');
+        await route.fulfill({ response: r, body });
       });
       await dash.open('dashboard');
       const cls = await page.evaluate(() => new Promise((res) => {
