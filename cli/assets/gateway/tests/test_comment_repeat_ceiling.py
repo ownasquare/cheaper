@@ -42,6 +42,8 @@ def test_savings_known_answers_for_the_pointer_form_and_the_note_form():
     assert cc.saved_note(Counter({LONG: 2}), False) == 0
     assert cc.saved_pointer(Counter({"ok": 9}), False) == 0         # shorter than its pointer
     assert cc.saved_note(Counter({"ok": 9}), False) == 0
+    long47 = LONG + "."                    # 47 chars: 15 tokens with its "# ", 14 without
+    assert cc.saved_pointer(Counter({long47: 3}), False) == 11      # pins the +2 for the "# "
 
 
 def test_the_marker_gate_only_counts_marked_comments():
@@ -50,6 +52,7 @@ def test_the_marker_gate_only_counts_marked_comments():
     assert cc.saved_note(Counter({marked: 3}), True) == 14          # 2 * 17 - 8 - 12
     assert cc.saved_pointer(Counter({LONG: 3}), True) == 0
     assert cc.saved_pointer(Counter({LONG: 3}), False) == 10
+    assert cc.saved_note(Counter({marked: 2}), True) == 0           # two copies is not "more than twice"
 
 
 def test_a_comment_counts_across_the_files_of_one_window_only():
@@ -73,6 +76,8 @@ def test_main_counts_a_small_tree_and_refuses_an_empty_one(tmp_path, capsys):
     corpus = rep["windows"]["corpus"]
     assert corpus["marked"]["pointer_saved_tokens"] == 13                     # three marked copies
     assert corpus["any"]["pointer_saved_tokens"] == 23                        # plus 10 for the plain ones
+    assert rep["marked_tokens"] == 51                                         # 3 copies x 17 tokens
+    assert 0 < rep["marked_share"] < 1 and rep["corpus_tokens"] > 51
     empty = tmp_path / "empty"
     empty.mkdir()
     assert cc.main([str(empty)]) == 2

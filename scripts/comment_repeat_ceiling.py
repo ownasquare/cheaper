@@ -120,10 +120,14 @@ def main(argv=None) -> int:
         wins = {"file": [[f] for f in files], "dir": dirs, "corpus": [files]}
         for k in (5, 10, 20):
             wins[f"random{k}"] = [rng.sample(files, min(k, len(files))) for _ in range(a.trials)]
-        counts, _ = merge(files)
+        counts, chars = merge(files)
+        marked_tokens = sum(n * tokens(len(t) + 2) for t, n in counts.items() if is_marked(t))
         report[root] = {"files": len(files), "unlexable": bad,
                         "comments": sum(counts.values()),
                         "marked_comments": sum(n for t, n in counts.items() if is_marked(t)),
+                        # the most ANY repetition of marked comments could remove, windows aside
+                        "marked_tokens": marked_tokens, "corpus_tokens": tokens(chars),
+                        "marked_share": round(marked_tokens / tokens(chars), 8),
                         "windows": {k: survey(v) for k, v in wins.items()}}
     print(json.dumps(report, indent=1, sort_keys=True))
     return 0
