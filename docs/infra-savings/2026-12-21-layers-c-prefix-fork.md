@@ -213,7 +213,7 @@ or effort code. `pre_forward` returns the caller's own body object in every mode
   equivalents with `token_class="in_tok"` and the routed model. Nothing is derived in a reader. (The batch
   survey's "no dollar column" line was corrected by the dispatcher; this doc follows the code.)
 - **Latency.** Only the head is digested, not the messages. The test runs a request with about 2 MB of
-  messages and asserts p95 well under the 200 ms budget; the measured figure is in section 9.
+  messages and asserts p95 well under the 200 ms budget; the figure was not recorded (see the proof of record).
 
 ## 9. Not verified
 
@@ -252,7 +252,7 @@ unaffected by a new name), and the rest of the gateway.
 
 ## 11. Task-support lock-step
 
-Run: the implement and test steps, a hand call of the 28 test functions (a scratch check, not a pytest result),
+Run: the implement and test steps, a hand call of the test functions (a scratch check, not a pytest result),
 and one advisor consult before the build. Not run, N/A and not done: the account and community teams, both plan
 sub-agents, an independent reviewer, UAT and the auditor lanes. The reason is scope: a feasibility doc, a
 read-only probe and a library nothing calls. Wiring it would need the full lock-step (board, process
