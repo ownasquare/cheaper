@@ -68,7 +68,7 @@ KEEP = {
     "noqa": "import os  # noqa: F401\nx = 1\n",
     "semicolon": "import os; x = 1\n",
     "redefined": "import foo\ndef foo(): pass\n",
-    "nested_binding": "import os\ndef f():\n    import os\n    return os\n",
+    "nested_binding": "import os\ndef f():\n    import os\n    return 1\n",
     "string_mention": "import os\nx = 'os'\n",
     "partly_used": "from typing import Any, List\nx: Any = 1\n",
 }
@@ -259,7 +259,9 @@ def test_kill_switches(env, headers, stripped):
 
 
 def _tiny():
-    return listing("import os\nx = 1\n")
+    """Under the size gate (800 chars) yet with enough unused imports to clear the net gate, so only the
+    size gate can be what stops it."""
+    return listing("".join(f"import module_{i:02d}_long_name\n" for i in range(10)) + "import json\nx = json.dumps(1)\n")
 
 
 def _one_unused():
