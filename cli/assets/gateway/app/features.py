@@ -128,6 +128,15 @@ FEATURES: tuple = (
               "the net is not proven. Read at gateway start: changing it needs a restart.",
         docs="docs/infra-savings/2026-12-21-six-layer-feasibility.md"),
     Feature(
+        id="type_strip", label="Redundant-annotation stripping (type_strip)", group="Context size",
+        summary="Removes `: int`-style annotations from Python that only repeat the type of a literal "
+                "(`x: int = 0`) in Read listings and fenced code. Shadow counts what it would remove "
+                "and how often the model later quotes that text.",
+        states=MODES, env="CHEAPER_LAYER_TYPE_STRIP", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The ceiling is "
+              "under 0.002% of characters on three Python corpora; the quote-back rate is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-type-strip.md"),
+    Feature(
         id="terminate_shadow", label="Early-termination sentinel", group="Observation",
         summary="Observe-only: notes when a streamed answer could have been stopped. It never "
                 "cancels anything.",
