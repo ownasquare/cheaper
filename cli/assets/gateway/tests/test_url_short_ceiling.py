@@ -148,6 +148,25 @@ def test_line_cover_strips_the_grep_prefix_and_the_diff_marker_only_in_its_mode(
     assert usc.line_cover(diff) == none
 
 
+def test_a_listing_of_30_urls_sharing_a_prefix_pays_on_the_prefix_and_not_on_the_whole_url():
+    text = usc.listing_fixture(30)
+    assert len(text) == 2270                    # 9 lines of 74 characters, 21 of 75, and 29 newlines
+    assert len(usc.PR_PREFIX) == 42
+    assert len(set(usc.urls_in(text))) == 30    # every URL is unique, so a whole-URL table finds nothing
+    assert usc.net_for_request(usc.urls_in(text), PESS)["net"] == 0
+    assert usc.prefixes_in(text) == [usc.PR_PREFIX] * 30
+    assert usc.net_for_request(usc.prefixes_in(text), PESS) == {"promoted": 1, "net": 109}   # 29*6 - 5 - 60
+    assert usc.net_for_request(usc.prefixes_in(text), OPT) == {"promoted": 1, "net": 225}    # 29*10 - 5 - 60
+
+
+def test_the_listing_needs_12_items_at_the_pessimistic_credit_and_8_at_the_optimistic():
+    assert usc.breakeven_uses(42, PESS) == 12 and usc.breakeven_uses(42, OPT) == 8
+    text = usc.listing_fixture(30)
+    row = usc.summarize("listing", [(len(text), usc.prefixes_in(text))])
+    assert row["cpt4.5"]["max_net_tok"] == 109
+    assert row["cpt4.5"]["share_of_request_pct"] == round(100 * 109 / (2270 / 3.5 + 1), 4)
+
+
 def _in_a_repo() -> bool:
     return subprocess.run(["git", "-C", ROOT, "rev-parse", "--git-dir"], capture_output=True).returncode == 0
 
@@ -159,11 +178,24 @@ def test_the_script_runs_on_this_repository_and_inspects_something():
     assert r.returncode == 0, r.stderr[-400:]
     out = json.loads(r.stdout)
     # a non-empty companion: a zero-saving result over an empty corpus would pass for the wrong reason
+    assert out["rev"]
     assert out["corpus"]["tracked_text_files"] >= 50
     assert out["corpus"]["corpus_chars"] > 100_000
     assert len(out["whole_url"]) >= 6 and len(out["url_directory_prefix"]) >= 6
     assert out["breakeven_uses"]["100"] == {"cpt4.5": 5, "cpt3.0": 4}
     assert set(out["line_cover"]) == {"git_grep", "git_log_p"}
     assert out["line_cover"]["git_grep"]["url_occurrences"] > 0
+    assert out["synthetic_listing"]["30"]["directory_prefix"]["cpt4.5"]["max_net_tok"] == 109
+    assert out["synthetic_listing"]["30"]["whole_url"]["cpt4.5"]["max_net_tok"] == 0
     for row in out["whole_url"]:
         assert row["requests"] >= 1 and row["chars"] > 0
+
+
+@pytest.mark.skipif(not _in_a_repo(), reason="the script reads the committed tree through `git archive`")
+def test_a_run_at_a_named_revision_is_reproducible():
+    cmd = [sys.executable, "scripts/url_short_ceiling.py", "--json", "--rev", "HEAD"]
+    a = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    b = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert a.returncode == 0 and b.returncode == 0, a.stderr[-300:]
+    assert a.stdout == b.stdout                       # same tree, same fixtures, same seed: the same bytes
+    assert json.loads(a.stdout)["corpus"]["tracked_text_files"] >= 50

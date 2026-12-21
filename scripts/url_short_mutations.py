@@ -21,7 +21,7 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(ROOT, "scripts", "url_short_ceiling.py")
 TEST = os.path.join(ROOT, "cli", "assets", "gateway", "tests", "test_url_short_ceiling.py")
-MIN_CONTROL_PASSED = 17
+MIN_CONTROL_PASSED = 19
 
 # (name, old text, new text, test that must fail)
 MUTANTS = [
@@ -49,6 +49,9 @@ MUTANTS = [
      "test_line_cover_strips_the_grep_prefix_and_the_diff_marker_only_in_its_mode"),
     ("every_url_counts_as_repeated", "if url_counts[url] >= 2]", "if url_counts[url] >= 1]",
      "test_line_cover_counts_a_repeated_url_only_when_its_line_repeats"),
+    ("listing_urls_not_unique", 'f"#{i:<3} fix the thing number {i:<3} {prefix}/{i}"',
+     'f"#{i:<3} fix the thing number {i:<3} {prefix}/1"',
+     "test_a_listing_of_30_urls_sharing_a_prefix_pays_on_the_prefix_and_not_on_the_whole_url"),
     ("breakeven_off_by_ten", "while (n - 1) * per_use - DEF_TOK - LEGEND_TOK <= 0:",
      "while (n - 1) * per_use - DEF_TOK - LEGEND_TOK <= 10:",
      "test_breakeven_table_agrees_with_the_direct_computation"),
