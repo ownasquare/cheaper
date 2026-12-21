@@ -136,9 +136,15 @@ table is `rewrite`'s, and this layer is not built.
 | issue-reporter, backlog-groomer, sprint-planner | The spec, the survey and the dispatch brief were the issue, backlog and plan; the premise checks (survey section 5, point 2) were run |
 | dev-implementer | Measurement script only; the module is not built, on the measured result |
 | reviewer | Advisor review of the plan before the doc and tests were written; no second human or agent reviewer (board deviation row) |
-| qa-runner, reviewer-qa | `test_synonym_ceiling.py`, run through heavy-run `--local`, plus a mutation check of the protected-span mask |
+| qa-runner, reviewer-qa | `test_synonym_ceiling.py`: 7 of 7 pass on the FMP host through heavy-run with a stdlib runner (fixture-free tests). Mutation check: 8 of 8 mutants killed, each by its named test, baseline green. The `--local` pytest run was still queued behind heavy-run when this was written; CI runs the file under pytest |
 | uat-releaser, production phases | N/A: nothing ships, nothing is wired, no production surface |
 | auditor, sprint-reporter | This document and the board row |
+
+Mutants (each anchor occurs once in `scripts/synonym_ceiling.py`; the mutated copy ran the unchanged test file;
+the mutation script was a throwaway and is not committed): inline-code mask removed, fence never opens, saving
+ignores the replacement, every line its own paragraph, no trailing word boundary, output prints a corpus sample,
+one row's replacement made longer, empty prose divides by zero. Each went red in exactly one test, the one named
+for that behaviour.
 
 Handoff: id `layer-synonym-compress-26bfd7` | repo `ownasquare/cheaper` | outcome: ceiling zero, layer not built |
 surfaces: `scripts/synonym_ceiling.py`, its test, this doc, one board row | blockers: none | next action: owner
