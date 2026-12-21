@@ -371,7 +371,7 @@ def clear_memo() -> None:
 
 # ---------------------------------------------------------------------------------- the request
 
-_FENCE = re.compile(r"^(?P<fence>`{3,})(?P<info>[^\n`]*)\n(?P<body>.*?)^(?P=fence)[ \t]*$", re.M | re.S)
+_FENCE = re.compile(r"^(?P<fence>`{3,})(?P<info>[^\n`]*)\n(?P<body>.*?)^(?P=fence)[ \t\r]*$", re.M | re.S)
 _OFF_VALUES = ("0", "false", "off", "no")
 
 

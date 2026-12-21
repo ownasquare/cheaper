@@ -313,6 +313,11 @@ def test_the_class_gate_reads_each_message_on_its_own_prose():
     assert out2["messages"][0] == out["messages"][0]            # a later turn never moves an earlier one
 
 
+def test_a_fence_with_crlf_line_ends_is_recognised():
+    out, ctx, sink = stage(mbody(user((EXPLAIN + fence(CODE)).replace("\n", "\r\n"))))
+    assert ctx.applied and "    return 3\r\n```\r\n" in out["messages"][0]["content"]
+
+
 KILLS = [({"CHEAPER_LAYERS_DISABLE": "1"}, None), ({}, {"x-cheaper-layers-off": "all"}),
          ({}, {"x-cheaper-layers-off": "prefetch, const_prop"})]
 
