@@ -51,6 +51,8 @@ MUTANTS = [
     # -- the keep-set --------------------------------------------------------------------------------------
     ("keep_first_ignored", "        if idx == 0 and cfg.keep_first:", "        if False:",
      ["test_the_first_exchange_the_recent_ones"]),
+    ("recent_floor_dropped", "len(hist) - max(1, cfg.keep_recent))", "len(hist) - cfg.keep_recent)",
+     ["test_the_exchange_right_before_the_current_request"]),
     ("recent_off_by_one", "        elif idx >= recent_from:", "        elif idx > recent_from:",
      ["test_the_first_exchange_the_recent_ones"]),
     ("directive_ignored", "        elif ex.directive:", "        elif False:",

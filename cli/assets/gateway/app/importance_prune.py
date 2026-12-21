@@ -37,7 +37,7 @@ STAND-DOWNS (each is the event's `reason`, counted)
                         dropped (one cache miss, accepted: the answer's quality wins)
   memo_stale            the history no longer matches what the memo dropped
 
-KEEP-SET, never pruned: the first exchange, the last `keep_recent`, the current one, any whose
+KEEP-SET, never pruned: the first exchange, the last `keep_recent` (at least one), the current one, any whose
 human text carries a standing instruction ("always", "never", "must", "do not", "remember"), any
 that records a decision ("we decided", "let's go with"), and (default `human` mode) any whose HUMAN
 text names a file path. A path in a tool result does not protect an exchange (nearly all have one,
@@ -549,7 +549,9 @@ def plan_prune(messages: Sequence[dict], cfg: PruneConfig) -> Plan:
         for t in ex.words:
             df[t] = df.get(t, 0) + 1
     n = len(hist)
-    recent_from = max(0, len(hist) - cfg.keep_recent)
+    # At least one: the digest rides on the human message after a run of dropped exchanges, and it must never
+    # ride on the current request, so the exchange right before it is always kept.
+    recent_from = max(0, len(hist) - max(1, cfg.keep_recent))
     counts = {"exchanges": len(infos), "kept_current": 1}
     scores: list = []
     for idx, ex in enumerate(hist):

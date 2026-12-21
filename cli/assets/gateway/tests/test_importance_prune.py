@@ -206,7 +206,9 @@ def test_a_path_in_a_tool_result_alone_does_not_protect_an_exchange():
     new, plan = ip.prune_messages(msgs, LOOSE)
     assert plan.counts.get("kept_path", 0) == 0 and "mulch" not in flat(new)
     anyp = ip.PruneConfig(**{**LOOSE.__dict__, "keep_paths": "any"})
-    assert ip.prune_messages(msgs, anyp)[1].counts["kept_path"] == 1
+    literal = ip.prune_messages(msgs, anyp)[1]
+    # the literal reading of the spec: every exchange here has a tool call on a src/ file, so nothing is left to prune
+    assert literal.counts["kept_path"] == 4 and literal.counts["pruned"] == 0
 
 
 def test_a_recorded_decision_is_kept():
@@ -579,8 +581,8 @@ def test_a_request_that_is_about_what_was_dropped_gets_the_full_history_back():
     assert out is b and ctx.reason == "restored" and last_event(sink).detail["resurrection"] >= 0.5
     assert call(layer, grown, T0 + 7300)[2].reason == "cache_warm"             # the memo is gone: no replay
     _, out3, ctx3, sink3 = call(layer, grown, T0 + 7300 + 7200)                # the next cold call decides afresh,
-    assert out3 is not None and ctx3.reason == "nothing_to_prune"              # and now the weather turns score high
-    assert last_event(sink3).action == "skip:nothing_to_prune"
+    assert ctx3.reason == "pruned" and last_event(sink3).detail["counts"]["kept_score"] == 4
+    assert "barometer" in flat(out3["messages"])                               # and now the weather turns score high
 
 
 def test_a_history_that_changed_under_the_memo_is_passed_through_and_the_memo_dropped():
@@ -737,3 +739,11 @@ def test_a_tool_result_is_read_at_its_two_ends_only():
     assert "head_marker" in got[0] and "tail_marker" in got[0] and "buried_middle_marker" not in got[0]
     assert ip._texts(tool_res(["t"], "short result")) == ["short result"]
     assert ip._texts({"role": "assistant", "content": [text(big)]}) == [big]       # prose is clipped far later
+
+
+def test_the_exchange_right_before_the_current_request_is_always_kept():
+    msgs = story("The legacy payments API is off limits, sandbox keys only")
+    zero = ip.PruneConfig(**{**LOOSE.__dict__, "keep_recent": 0})
+    new, plan = ip.prune_messages(msgs, zero)
+    assert plan.reason == "ok" and new[-1] is msgs[-1]               # the digest never rides on the current request
+    assert plan.counts["kept_recent"] == 1 and ip.validate_messages(new) is None
