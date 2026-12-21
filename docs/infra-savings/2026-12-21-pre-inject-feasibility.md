@@ -135,7 +135,20 @@ would size it sooner and is the owner's decision (`elide` step zero, decision 1)
   200-turn 800 KB body, 4.18 ms on a 200-turn 8 MB body. The spec's ceiling is 200 ms.
 - **No prompt text**: a path is held in memory for one request (`repr=False`) and never emitted; a test feeds a
   sentinel path and body through events, rows and `repr` and searches the output.
-- **Tests and mutation check**: MUTATION-PENDING
+- **Tests and mutation check** (heavy-run, `--local`, 2026-12-21). `test_pre_inject.py` is 38 tests. Its first run
+  found one wrong count in my own test (ten error turns give 4 predictions, not 5, because a rule needs two repeats
+  and three scored trials before it speaks); fixed, then 38 passed. `scripts/mutation_pre_inject.py` breaks one line
+  at a time in a temporary copy: **24 of 24 mutants killed, each by the test that names it** (the allowlist gaining
+  `Bash`, the epoch bump removed, a mixed turn holding results, an error result held, threshold 0, uncalibrated
+  confidence, no dedupe, outcome labels swapped, the tracker's `>=` and its missing latch, `cache_control`,
+  `thinking` and `context_management` ignored, a copied body, a row claiming tokens, the shift sign, `derived`
+  accepting many paths or errors, the window fed by every class, `reverify` dead, the time budget ignored, target
+  hits uncounted, unpriced not checked, auto-disable ignored). Blast radius of the registration (importers of
+  `LAYERS` and `FEATURES`: 7 files, run under an empty HOME because this machine's real `features.json` fails
+  `test_layers_endpoint` on its own): first run **200 passed, 1 failed**. The failure was
+  `test_layers_endpoint.py::test_the_body_shape_and_defaults`, which asserts `len(modes) == 6` and got `7 == 6`: a
+  fifth pin my registration broke, now following `LAYERS`. Second run **201 passed**. Not run: the full gateway
+  suite, the app-importing files outside those seven, Cypress, any browser.
 
 ## 9. Overlap and the shared contract
 
