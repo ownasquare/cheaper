@@ -7,6 +7,7 @@ it's saving. SQLite (stdlib) keeps it durable across restarts with zero extra de
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
@@ -440,6 +441,11 @@ class Metrics:
         # number is the early warning that lock contention is approaching the point
         # where write_failures starts moving.
         self.write_retries = 0
+        # Same two counters for the layer_events table. A layer write that failed or was
+        # suppressed as a replay must be visible somewhere, because the completion callback
+        # that fires it swallows every exception.
+        self.layer_write_failures = 0
+        self.layer_duplicate_suppressed = 0
         # INSERT OR IGNORE rows the partial unique index on request_id suppressed. The
         # suppression is the POINT (it is what makes a replayed write idempotent instead
         # of a double count), but `cursor.rowcount` was never inspected, so "stored" and
@@ -563,6 +569,25 @@ class Metrics:
             # count -- the single most important property of a financial record.
             c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_decisions_rid "
                       "ON decisions(request_id) WHERE request_id IS NOT NULL")
+            # Infrastructure-layer savings (trimming, ...) live in their OWN table, never in
+            # `decisions`. `decisions` prices what the routed call actually sent; a layer
+            # saving is priced on tokens NOT sent. Keeping them apart is what keeps the two
+            # on disjoint token sets, so no row is counted as both a routing saving and a
+            # layer saving. summary() and logs() never read this table.
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS layer_events (
+                    ts REAL NOT NULL, layer TEXT NOT NULL,
+                    request_id TEXT, session TEXT, model TEXT,
+                    tokens_avoided INTEGER NOT NULL DEFAULT 0,
+                    tokens_spent INTEGER NOT NULL DEFAULT 0,
+                    dollars_avoided REAL,
+                    calls_avoided INTEGER NOT NULL DEFAULT 0,
+                    basis TEXT, detail TEXT, tzo INTEGER
+                )""")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_layer_events_ts "
+                      "ON layer_events(layer, ts DESC)")
+            c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_layer_events_rid "
+                      "ON layer_events(request_id, layer) WHERE request_id IS NOT NULL")
             c.commit()
 
     def _conn(self):
@@ -715,6 +740,115 @@ class Metrics:
         # write in silence -- the exact failure shape this method was hardened against.
         raise RuntimeError(
             "record(): WRITE_ATTEMPTS=%r left no attempt to make" % (WRITE_ATTEMPTS,))
+
+    def record_layer_event(self, layer, *, tokens_avoided=0, tokens_spent=0,
+                           calls_avoided=0, model=None, token_class="cache_read",
+                           request_id=None, session="", basis="", detail=None, ts=None):
+        """Append one infrastructure-layer saving. True = stored, False = a replay suppressed.
+
+        Same idempotency discipline as `record`: `INSERT OR IGNORE` against a partial unique
+        index on (request_id, layer), so a retried callback is a no-op, not a double count.
+
+        Dollars are valued HERE, on the served model's own rate at the row's own local day
+        (the same price-date frame `decisions` uses). `token_class` names the rate the avoided
+        tokens are valued at: 'cache_read' for trimming, because the tokens the provider
+        cleared would otherwise have been read from the prompt cache. A model outside the
+        catalog stores `dollars_avoided` as NULL -- unknown is stored as unknown, never as 0 --
+        and `layer_summary` counts those events separately.
+
+        `basis` labels HOW the figure was reached (e.g. 'gross_cache_read'). A gross figure is
+        not a net one: clearing invalidates the cached prefix, so the request after a clear can
+        pay a cache write. Nothing here nets that out.
+
+        Failures are retried, then counted in `layer_write_failures`, then raised, exactly like
+        `record`; the caller sits inside a swallow-everything completion callback.
+        """
+        if ts is None:
+            row_ts = time.time()
+        else:
+            try:
+                row_ts = float(ts)
+            except (TypeError, ValueError):
+                self.rejected_ts += 1
+                raise ValueError("record_layer_event(ts=%r): not a number" % (ts,))
+            if not (TS_MIN_S <= row_ts <= TS_MAX_S):
+                self.rejected_ts += 1
+                raise ValueError(
+                    "record_layer_event(ts=%r): outside the representable calendar; epoch "
+                    "SECONDS, not milliseconds" % (ts,))
+        avoided = max(0, int(tokens_avoided or 0))
+        spent = max(0, int(tokens_spent or 0))
+        calls = max(0, int(calls_avoided or 0))
+        row_tzo = periods.local_offset_minutes(row_ts * 1000.0)
+        dollars = None
+        if _PRICING and model and avoided > 0:
+            day = _pday(row_ts, row_tzo)
+            if day:
+                kw = {"cache_read": avoided} if token_class == "cache_read" else {"in_tok": avoided}
+                dollars = cost_of_model(str(model), at=day, **kw)
+        detail_json = None
+        if detail is not None:
+            try:
+                detail_json = json.dumps(detail, sort_keys=True, separators=(",", ":"),
+                                         default=str)[:2000]
+            except (TypeError, ValueError):
+                detail_json = None
+        params = (row_ts, str(layer)[:40],
+                  (str(request_id)[:120] or None) if request_id else None,
+                  session or "", (str(model)[:120] or None) if model else None,
+                  avoided, spent, dollars, calls, str(basis or "")[:40], detail_json, row_tzo)
+        for attempt in range(WRITE_ATTEMPTS):
+            try:
+                with self._lock, closing(self._conn()) as c:
+                    cur = c.execute(
+                        "INSERT OR IGNORE INTO layer_events "
+                        "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
+                        " dollars_avoided, calls_avoided, basis, detail, tzo) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", params)
+                    stored = cur.rowcount != 0
+                    c.commit()
+                    if not stored:
+                        self.layer_duplicate_suppressed += 1
+                return stored
+            except sqlite3.OperationalError:
+                if attempt + 1 >= WRITE_ATTEMPTS:
+                    with self._lock:
+                        self.layer_write_failures += 1
+                    raise
+                time.sleep(WRITE_BACKOFF_S * (2 ** attempt))
+        raise RuntimeError(
+            "record_layer_event(): WRITE_ATTEMPTS=%r left no attempt to make" % (WRITE_ATTEMPTS,))
+
+    def layer_summary(self, *, session: str | None = None, since_ts: float | None = None) -> dict:
+        """Per-layer totals from `layer_events`, deliberately separate from `summary()`.
+
+        These figures are NEVER added to the routing savings: routing is priced on tokens the
+        call sent, a layer on tokens it did not send. `events_unpriced` counts events whose
+        model was outside the catalog, so a partial dollar total says that it is partial.
+        `session=None` is the whole ledger; a value (including "") scopes to that chat.
+        """
+        where, params = [], []
+        if session is not None:
+            where.append("session = ?")
+            params.append(session)
+        if since_ts is not None:
+            where.append("ts >= ?")
+            params.append(float(since_ts))
+        sql = ("SELECT layer, COUNT(*), SUM(tokens_avoided), SUM(tokens_spent), "
+               "SUM(dollars_avoided), SUM(calls_avoided), "
+               "SUM(CASE WHEN dollars_avoided IS NULL AND tokens_avoided > 0 THEN 1 ELSE 0 END) "
+               "FROM layer_events" + (" WHERE " + " AND ".join(where) if where else "") +
+               " GROUP BY layer ORDER BY layer")
+        with closing(self._conn()) as c:
+            rows = c.execute(sql, params).fetchall()
+        layers = {}
+        for layer, n, avoided, spent, dollars, calls, unpriced in rows:
+            layers[layer] = {
+                "events": n, "tokens_avoided": avoided or 0, "tokens_spent": spent or 0,
+                "dollars_avoided": dollars, "calls_avoided": calls or 0,
+                "events_unpriced": unpriced or 0,
+            }
+        return {"layers": layers}
 
     def logs(self, *, limit: int = 100, offset: int = 0,
              session: str | None = None) -> dict:
