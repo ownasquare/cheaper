@@ -39,6 +39,7 @@ import more_layers
 import pricing
 import reporting
 import store
+import analytics
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
 from router import RouterConfig, decide, decide_meta, meta_fallback_route, routable_text
@@ -548,7 +549,11 @@ async def healthz():
             # the gateway is open while it is in fact shut, and send a user hunting the
             # wrong problem.
             "auth_required": auth.enforcing(),
-            "token_private": auth.token_is_private()}
+            "token_private": auth.token_is_private(),
+            # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
+            # when this is true, so an older gateway is never probed (a 404 in every user's
+            # console) and a newer page degrades to "hidden", not to an error.
+            "analytics": True}
 
 
 @app.get("/metrics", dependencies=[Depends(require_token)])
@@ -589,6 +594,26 @@ async def logs(request: Request):
     session = qp.get("session")  # None when the param is absent -> whole ledger
     return JSONResponse(await asyncio.to_thread(
         METRICS.logs, limit=limit, offset=offset, session=session))
+
+
+@app.get("/analytics/v1", dependencies=[Depends(require_token)])
+async def analytics_v1():
+    """Savings-versus-cost views for the dashboard. READ-ONLY (a SELECT walk of the ledger).
+
+    The body is exactly `{waterfall, effortBreakdown}`; `tierReadiness` is ABSENT because no
+    readiness score exists (absent = "not reported", `[]` = "reported, nothing yet"). What
+    the body cannot carry (rows refused and why, whether the read hit its cap) rides in the
+    `X-Cheaper-Analytics-Coverage` header. See analytics.py.
+
+    Declared BEFORE the `/{path:path}` catch-all, which would otherwise proxy it upstream.
+    """
+    def work():
+        rows, truncated = analytics.collect(METRICS)
+        return analytics.build(rows, truncated=truncated)
+
+    payload, stats = await asyncio.to_thread(work)
+    return JSONResponse(payload, headers={
+        "X-Cheaper-Analytics-Coverage": analytics.coverage_header(stats)})
 
 
 _REPORT_PATH = Path(__file__).resolve().parent / "report.html"
@@ -1293,11 +1318,26 @@ async def chat_completions(request: Request):
         # Kimi: no tiered map, so neither `_account_model_map` (its discovery intersection
         # assumes one) nor `decide` (it indexes `model_map[tier]`). `decide_kimi` raises
         # DeprecationError for any K2-series id: answer it with its own clean 410 and do
-        # not forward, record or fall back (the series is closed to new accounts and
-        # retiring). The caller's own key goes upstream untouched, as on every route here.
+        # not forward or fall back (the series is closed to new accounts and retiring).
+        # The caller's own key goes upstream untouched, as on every route here.
         try:
             decision = fingerprints_kimi.decide_kimi(body, CFG)
         except fingerprints_kimi.DeprecationError as err:
+            # COUNTED, NEVER PRICED (owner, 2026-12-20: "Count 410s"). Status 410 is outside
+            # 2xx, so metrics.row_is_priceable() excludes the row from every dollar figure
+            # ("non_2xx"); the tokens are NULL because no upstream was called, and no model
+            # was served, so the model column carries the id the caller asked for. A
+            # metrics failure must never turn the refusal into a 500.
+            try:
+                METRICS.record(
+                    tier="passthrough", model=str(original_model),
+                    original_model=str(original_model), requested_tier="",
+                    reason=str(err), source=source, in_tokens=None, out_tokens=None,
+                    status=err.http_status, requested_effort=_extract_effort(body),
+                    session=session)
+                _notify_metrics()
+            except Exception:
+                pass
             return JSONResponse(err.to_error_body(), status_code=err.http_status)
     else:
         openai_models = await _account_model_map(

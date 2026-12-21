@@ -910,7 +910,7 @@ class Metrics:
         return out
 
     def logs(self, *, limit: int = 100, offset: int = 0,
-             session: str | None = None) -> dict:
+             session: str | None = None, include_effort: bool = False) -> dict:
         """Paginated, most-recent-first feed of routing decisions for the Logs table.
 
         Each row prices BOTH legs at their exact models so the table can show the real
@@ -928,6 +928,11 @@ class Metrics:
 
         `session` mirrors summary()'s semantics: None = whole ledger; a present value
         (including "") scopes to that chat and never silently widens.
+
+        `include_effort` (default False) adds ONE key per row, `requested_effort`: what the
+        caller ASKED for, as stored (none|low|medium|high), or None when the row predates
+        the column. It is opt-in so `/logs`, `/api/v1/logs` and the exports, whose column
+        sets other tools pin, are unchanged; only analytics.py asks for it.
         """
         try:
             limit = int(limit)
@@ -948,12 +953,12 @@ class Metrics:
                 "in_tokens, out_tokens, "
                 "COALESCE(cache_read,0), COALESCE(cache_create_5m,0), COALESCE(cache_create_1h,0), "
                 "COALESCE(session,''), COALESCE(status,0), COALESCE(usage_source,''), "
-                "COALESCE(request_id,''), tzo "
+                "COALESCE(request_id,''), tzo, requested_effort "
                 "FROM decisions" + where + " ORDER BY ts DESC LIMIT ? OFFSET ?",
                 sp + (limit, offset)).fetchall()
         rows = []
         for (ts, tier, served, om, rtier, reason, src, it, ot, cr, c5, c1,
-             sess, status, usrc, rid, tzo) in raw:
+             sess, status, usrc, rid, tzo, req_effort) in raw:
             it = it or 0
             ot = ot or 0
             # NOT COALESCE(tzo,0): a NULL offset means "not recorded", and reading it
@@ -1029,6 +1034,9 @@ class Metrics:
                 "cache_create_5m": c5 or 0,
                 "cache_create_1h": c1 or 0,
             })
+            if include_effort:
+                # NULL stays None: "not recorded" is not "the caller asked for none".
+                rows[-1]["requested_effort"] = req_effort if req_effort else None
         return {"rows": rows, "total": total}
 
     def summary(self, *, ts_bucket: int = 3600, max_rows: int = 5000,
