@@ -69,8 +69,8 @@ conclusion does not depend on the exact figures.
 | Tier | Model | Input $/Mtok | Output $/Mtok |
 |------|-------|--------------|---------------|
 | haiku | `claude-haiku-4-5` | 1 | 5 |
-| sonnet | `claude-sonnet-4-5` | 3 | 15 |
-| opus | `claude-opus-4-6` | 5 | 25 |
+| sonnet | `claude-sonnet-5` | 2 | 10 |
+| opus | `claude-opus-5` | 5 | 25 |
 
 Worked example, all four numbers stated up front so the sum is checkable: an Opus
 session, a **2,000**-token request, an **1,100**-token answer, a **500**-token
@@ -103,15 +103,15 @@ Opus), same numbers, notes assumed negligible:
 | 2 | Haiku triages (2,500 in × $1/M + 100 out × $5/M) | $0.0030 |
 | 3 | read verdict (100 in × $5/M) | $0.0005 |
 | 4 | author Sonnet prompt (2,000 out × $25/M) | $0.0500 |
-| 5 | Sonnet solves (2,000 in × $3/M + 1,100 out × $15/M) | $0.0225 |
+| 5 | Sonnet solves (2,000 in × $2/M + 1,100 out × $10/M) | $0.0150 |
 | 6 | read Sonnet's answer (1,100 in × $5/M) | $0.0055 |
 | 7 | author Opus prompt (2,000 out × $25/M) | $0.0500 |
 | 8 | Opus solves (2,000 in × $5/M + 1,100 out × $25/M) | $0.0375 |
 | 9 | read Opus's answer (1,100 in × $5/M) | $0.0055 |
 | 10 | relay the answer to the user (1,100 out × $25/M) | $0.0275 |
-| | **total** | **$0.2645** |
+| | **total** | **$0.2570** |
 
-$0.2645 ÷ $0.0375 = **7.05x the direct cost.** And the ladder's *best* case still
+$0.2570 ÷ $0.0375 = **6.85x the direct cost.** And the ladder's *best* case still
 loses: if Haiku answers on the first pass (`HANDLED`, nothing escalates), you pay
 $0.0625 + $0.0030 + $0.0055 + $0.0275 = **$0.1035**, or **2.76x** direct — because
 the answer crosses the boundary twice at the session rate no matter who wrote it.
@@ -131,7 +131,7 @@ W · (o_in − w_in) = P · (o_out + w_in − o_in) + A · (w_out + o_in)
 
 For an Opus session delegating to Haiku with the numbers above:
 `W × (5−1) = 2,000 × (25+1−5) + 1,100 × (5+5)` → `4W = 42,000 + 11,000` →
-**W = 13,250 tokens**. To Sonnet instead: **W = 34,000 tokens**. And when the
+**W = 13,250 tokens**. To Sonnet instead: **W = 20,167 tokens**. And when the
 worker is not cheaper on input than you are (same tier, or a pricier one),
 `o_in − w_in ≤ 0` and **there is no break-even at all** — that delegation cannot
 save money on any input, only isolate context.
@@ -392,7 +392,7 @@ hook measures this exact chat every turn and injects the finished line into your
 context; append that text verbatim as the final line of your reply. It already
 names the models that did the work plus the real tokens and dollars saved, e.g.:
 
-> Cheaper.app saved 🟢 about $0.42 and 18.3K tokens by running 7 calls on claude-haiku-4-5 and 2 calls on claude-sonnet-4-5 instead of claude-opus-4-6, at list API rates. See logs: http://localhost:8787/dashboard
+> Cheaper.app saved 🟢 about $0.42 and 18.3K tokens by running 7 calls on claude-haiku-4-5 and 2 calls on claude-sonnet-5 instead of claude-opus-5, at list API rates. See logs: http://localhost:8787/dashboard
 
 The shape of that example is not decorative and is not yours to adjust. It names
 concrete MODELS rather than tiers (a tier is not checkable by the reader, and after

@@ -191,7 +191,7 @@ def test_fixture_covers_every_named_case(events):
     assert "claude-fable-5" in served and "claude-opus-5" in bases, "negative-delta case"
     assert "llama-4-maverick" in served, "unpriceable served model"
     assert "llama-4-maverick" in bases, "unpriceable baseline"
-    assert any(e.get("pday") == "2026-08-31" and e.get("served") == "claude-sonnet-5"
+    assert any(e.get("pday") == "2026-12-31" and e.get("served") == "gemini-3.8-flash"
                for e in events), "promotional-window row"
     assert any(int(e.get("status") or 0) >= 300 for e in events), "non-2xx row"
     assert any(e.get("elig") is False for e in events), "elig:false row"
@@ -290,15 +290,15 @@ def _by_id(events, row_id):
 
 
 def test_the_promotional_window_is_evaluated_at_the_ROWS_OWN_DAY(events):
-    """claude-sonnet-5's launch pricing ($2/$10) ends 2026-08-31. The row on 08-31 must
-    price at the promo and the row on 09-01 at the standard $3/$15, with no catalog
+    """gemini-3.8-flash's launch pricing ($0.75/$3.75) ends 2026-12-31. The row on
+    12-31 must price at the promo and the row on 01-01 at standard $1.50/$7.50, with no catalog
     change and no code change. Resolving at "today" instead is how an already-read
     period silently restates itself."""
     promo = store.derive_row(_by_id(events, "rid:req_0100000000000000000000a2")[0])
     after = store.derive_row(_by_id(events, "rid:req_0100000000000000000000a3")[0])
-    # 100k in + 20k out: promo 0.1*2 + 0.02*10 = 0.40 ; standard 0.1*3 + 0.02*15 = 0.60
-    assert promo["spent"] == pytest.approx(0.40, abs=1e-9)
-    assert after["spent"] == pytest.approx(0.60, abs=1e-9)
+    # 100k in + 20k out: promo .1*.75 + .02*3.75 = .15; standard .1*1.5 + .02*7.5 = .30.
+    assert promo["spent"] == pytest.approx(0.15, abs=1e-9)
+    assert after["spent"] == pytest.approx(0.30, abs=1e-9)
     assert after["spent"] > promo["spent"]
 
 
@@ -957,8 +957,8 @@ process.stdout.write(JSON.stringify(out));
 
 # Each row is a state the two runtimes could answer differently, and several are states
 # they DID answer differently:
-#   gemini-2.5-pro / sonnet        the reachable NEGATIVE — the route target bills input
-#                                  at $1.50/Mtok against the pro's $1.25, so an
+#   devstral-small-2 / haiku       the reachable NEGATIVE — the route target bills input
+#                                  at $0.15/Mtok against Devstral's $0.10, so an
 #                                  input-heavy call costs MORE on the "cheaper" model.
 #                                  The same pair at 1M/1M shows a SAVING, which is why
 #                                  the inversion survived every blended spot check.
@@ -966,14 +966,14 @@ process.stdout.write(JSON.stringify(out));
 #                                  tier picked the wrong ceiling AND the wrong target.
 #   gemini-3.5-flash               catalogued `sonnet`, named `haiku`.
 #   grok-4.3                       catalogued `sonnet`, named `opus`.
-#   claude-sonnet-5 @ 2026-09-01   the promo has lapsed at the ROW's day and is still
-#                                  live today, so the historical leg and the prospective
-#                                  leg MUST disagree — a frame substitution shows up as a
-#                                  saving on a call that was never downgraded.
+#   gemini-3.8-flash around 2026-12-31
+#                                  two row dates straddle the promo boundary while their
+#                                  prospective legs share one current frame. This stays
+#                                  deterministic before and after the promo expires.
 #   llama-4-maverick / totally-unknown   unpriceable: a labelled refusal, not a $0 claim.
 _ESTIMATE_CASES = [
-    ["gemini-2.5-pro", 100000, 10000, "sonnet", None],
-    ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None],
+    ["devstral-small-2", 100000, 10000, "haiku", None],
+    ["devstral-small-2", 1000000, 1000000, "haiku", None],
     ["gemini-2.5-pro", 100000, 10000, "haiku", None],
     ["gemini-3.5-flash", 100000, 10000, "haiku", None],
     ["gemini-3.1-pro", 300000, 20000, "sonnet", None],
@@ -981,9 +981,10 @@ _ESTIMATE_CASES = [
     ["claude-mythos-5", 100000, 10000, "haiku", None],
     ["claude-opus-4", 1000000, 1000000, "haiku", None],
     ["claude-opus-5", 1000000, 1000000, "sonnet", None],
-    ["claude-sonnet-5", 1000000, 1000000, "sonnet", "2026-09-01"],
-    ["claude-sonnet-5", 1000000, 1000000, "haiku", "2026-09-01"],
-    ["claude-sonnet-5", 1000000, 1000000, "haiku", "2026-08-06"],
+    ["gemini-3.8-flash", 1000000, 1000000, "sonnet", "2026-12-31"],
+    ["gemini-3.8-flash", 1000000, 1000000, "sonnet", "2027-01-01"],
+    ["gemini-3.8-flash", 1000000, 1000000, "haiku", "2026-12-31"],
+    ["gemini-3.8-flash", 1000000, 1000000, "haiku", "2027-01-01"],
     ["grok-4.3", 100000, 10000, "haiku", None],
     ["grok-build-0.1", 100000, 10000, "haiku", None],
     ["gpt-5.6-luna", 100000, 10000, "haiku", None],
@@ -1023,20 +1024,20 @@ def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(es
     undone: the route that would have cost the user MORE reads as a neutral $0.00 and
     leaves every total. The delta is signed and split into gross/extra at the edge.
 
-    The inversion is in the rate SHAPE, not in a mis-tiered name: gemini-2.5-pro bills
-    input at $1.25/Mtok and the sonnet route target gemini-3.5-flash at $1.50."""
+    The inversion is in the rate SHAPE, not in a mis-tiered name: devstral-small-2 bills
+    input at $0.10/Mtok and the haiku route target ministral-3-8b at $0.15."""
     py, js = estimates
-    heavy = py[_ESTIMATE_CASES.index(["gemini-2.5-pro", 100000, 10000, "sonnet", None])]
-    assert heavy["priceable"] is True and heavy["downgraded"] is True
+    heavy = py[_ESTIMATE_CASES.index(["devstral-small-2", 100000, 10000, "haiku", None])]
+    assert heavy["priceable"] is True and heavy["downgraded"] is False
     assert float(heavy["saved"]) < 0, heavy
-    assert float(heavy["saved"]) == pytest.approx(0.225 - 0.24, abs=1e-9)
+    assert float(heavy["saved"]) == pytest.approx(0.013 - 0.0165, abs=1e-9)
     assert float(heavy["gross"]) == 0.0
-    assert float(heavy["extra"]) == pytest.approx(0.015, abs=1e-9)
+    assert float(heavy["extra"]) == pytest.approx(0.0035, abs=1e-9)
 
     # The SAME pair on a blended mix saves money. Both are true; a report that keeps only
     # the second is the one telling the story wrong.
     blended = py[_ESTIMATE_CASES.index(
-        ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None])]
+        ["devstral-small-2", 1000000, 1000000, "haiku", None])]
     assert float(blended["saved"]) > 0, blended
 
 
@@ -1047,22 +1048,28 @@ def test_the_historical_leg_and_the_counterfactual_do_not_share_a_date(estimates
     substitution `at` exists to prevent -- and it is INVISIBLE except on a row whose day
     sits on the far side of a promotional boundary."""
     py, _ = estimates
-    lapsed = py[_ESTIMATE_CASES.index(
-        ["claude-sonnet-5", 1000000, 1000000, "sonnet", "2026-09-01"])]
-    # 2026-09-01: the launch promo has lapsed at the row's own day ($3/$15 = $18)...
-    assert float(lapsed["actual_cost"]) == pytest.approx(18.0, abs=1e-9), lapsed
-    # ...while the prospective baseline still prices at today's rate ($2/$10 = $12).
-    assert float(lapsed["baseline_cost"]) == pytest.approx(12.0, abs=1e-9), lapsed
-    # No downgrade, so no saving — whatever the two dates say.
-    assert float(lapsed["saved"]) == 0.0, lapsed
-    assert float(lapsed["gross"]) == 0.0 and float(lapsed["extra"]) == 0.0
+    promo = py[_ESTIMATE_CASES.index(
+        ["gemini-3.8-flash", 1000000, 1000000, "sonnet", "2026-12-31"])]
+    after = py[_ESTIMATE_CASES.index(
+        ["gemini-3.8-flash", 1000000, 1000000, "sonnet", "2027-01-01"])]
+    assert float(promo["actual_cost"]) == pytest.approx(4.5, abs=1e-9), promo
+    assert float(after["actual_cost"]) == pytest.approx(9.0, abs=1e-9), after
+    assert promo["baseline_cost"] == after["baseline_cost"]
+    assert promo["new_cost"] == after["new_cost"]
+    assert promo["saved"] == after["saved"]
 
-    # With a downgrade, the saving is computed ENTIRELY inside the prospective frame:
-    # 12 (baseline today) - 6 (haiku target today) = 6, NOT 18 - 6 = 12.
-    down = py[_ESTIMATE_CASES.index(
-        ["claude-sonnet-5", 1000000, 1000000, "haiku", "2026-09-01"])]
-    assert float(down["actual_cost"]) == pytest.approx(18.0, abs=1e-9), down
-    assert float(down["saved"]) == pytest.approx(6.0, abs=1e-9), down
+    # The historical costs differ across the boundary, while both prospective savings
+    # use the same current baseline and target. This remains true on either side of the
+    # real-world expiry date and proves the two frames are not accidentally mixed.
+    promo_down = py[_ESTIMATE_CASES.index(
+        ["gemini-3.8-flash", 1000000, 1000000, "haiku", "2026-12-31"])]
+    after_down = py[_ESTIMATE_CASES.index(
+        ["gemini-3.8-flash", 1000000, 1000000, "haiku", "2027-01-01"])]
+    assert float(promo_down["actual_cost"]) == pytest.approx(4.5, abs=1e-9)
+    assert float(after_down["actual_cost"]) == pytest.approx(9.0, abs=1e-9)
+    assert promo_down["baseline_cost"] == after_down["baseline_cost"]
+    assert promo_down["new_cost"] == after_down["new_cost"]
+    assert promo_down["saved"] == after_down["saved"]
 
 
 def test_an_unpriceable_model_is_a_labelled_refusal_not_a_zero_saving(estimates):

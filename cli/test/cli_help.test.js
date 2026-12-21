@@ -36,8 +36,17 @@ const CHILD_ENV = Object.assign({}, process.env, {
 });
 
 function run(args) {
+  return runInHome(args, SANDBOX);
+}
+
+function runInHome(args, home) {
   const r = spawnSync(process.execPath, [BIN, ...args], {
-    stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000, env: CHILD_ENV,
+    stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000,
+    env: Object.assign({}, CHILD_ENV, {
+      HOME: home,
+      USERPROFILE: home,
+      CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
+    }),
   });
   return { status: r.status, out: strip((r.stdout || '') + (r.stderr || '')) };
 }
@@ -146,6 +155,26 @@ test('an alias list is shared by reports/logs/monitor; dashboard has its own ent
   assert.ok(!d.out.includes('Open that tab of the same localhost dashboard'), d.out);
 });
 
+test('every stop-trippin spelling dispatches the same scoped install and remove lifecycle', () => {
+  for (const alias of ['stop-trippin', 'stop-strippin', 'stop-tripping', 'trippin']) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-stop-alias-'));
+    const file = path.join(home, '.codex', 'AGENTS.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '# User rules\n');
+
+    const installed = runInHome([alias, '--harness', 'codex'], home);
+    assert.strictEqual(installed.status, 0, alias + '\n' + installed.out);
+    assert.ok(fs.readFileSync(file, 'utf8').includes('cheaper:stop-trippin:start'),
+      alias + ' did not dispatch to stop-trippin\n' + installed.out);
+
+    const removed = runInHome([alias, '--harness', 'codex', '--remove'], home);
+    assert.strictEqual(removed.status, 0, alias + '\n' + removed.out);
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('cheaper:stop-trippin:start'),
+      alias + ' did not dispatch the removal\n' + removed.out);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 // `dashboard` was documented as if it shared `--terminal` support with reports/logs/
 // monitor. It never did: dashboard.js's parseArgs recognised only --json, so
 // `dashboard --terminal` silently opened the browser instead of doing what the other
@@ -213,6 +242,19 @@ test('README\'s Commands section documents every command in HELP', () => {
       `README's Commands section is missing `+ '`' + cmd + '`'
       + ' — sync it with HELP in bin/cheaper.js');
   }
+});
+
+test('README and HELP name the exact default install set', () => {
+  const section = readmeCommandsSection();
+  const installRow = section.split('\n').find((line) => line.includes('| `install ['));
+  assert.ok(installRow, 'README has no install command row');
+  const exact = 'skill+agents+hook+gateway+cli+stop-trippin';
+  assert.ok(installRow.includes('`--all` = ' + exact),
+    'README must name the exact --all set, including cli and stop-trippin:\n' + installRow);
+  assert.ok(FULL.includes('The default set is exactly: ' + exact + '.'),
+    'top-level HELP must name the same exact --all set\n' + FULL);
+  assert.ok(/autostart.*not.*--all/i.test(installRow),
+    'README must keep autostart explicitly outside the default set\n' + installRow);
 });
 
 // The half the hardcoded array structurally could not check. `gateway` being documented

@@ -277,8 +277,20 @@ function cheaperInvocation() {
   };
 }
 
-// skill/agents/hook/gateway/cli are the reliable, discovered-location default set.
+// skill/agents/hook/gateway/cli/stop-trippin are the reliable default set.
 // plugin is an opt-in managed packaging of skill+agents+hook (mutually exclusive).
+function installStopTrippin() {
+  const result = require('./stop_trippin').apply([], null);
+  if (result.failed) {
+    const failures = result.results.filter((r) => !r.ok)
+      .map((r) => `${r.label}: ${r.error}`).join('; ');
+    throw new Error(failures);
+  }
+  return result.chosen
+    ? `stop-trippin -> installed for ${result.changed} harness(es)`
+    : 'stop-trippin -> no supported harness detected';
+}
+
 const COMPONENTS = [
   { key: 'skill', label: 'Skill (routing procedure + rubric)', fn: installSkill },
   { key: 'agents', label: 'Agents (three tiered subagents: haiku/sonnet/opus)', fn: installAgents },
@@ -286,6 +298,11 @@ const COMPONENTS = [
   { key: 'gateway', label: 'Gateway (proxy that routes every API call + monitor)', fn: installGateway },
   { key: 'plugin', label: 'Plugin (managed bundle of skill+agents+hook; alt. to the above)', fn: installPlugin },
   { key: 'cli', label: 'CLI (a `cheaper` command on your PATH)', fn: installCliLauncher },
+  // Writes a compact rule set into every harness found on the machine, so agents
+  // stop repeating avoidable mistakes. It only WRITES rules; mining this machine's
+  // own history for new patterns is a separate explicit command
+  // (`cheaper stop-trippin scan`) and is never part of `--all`.
+  { key: 'stop-trippin', label: 'Stop Trippin (rules that stop agents repeating avoidable mistakes)', fn: installStopTrippin },
   // LAST on purpose: when several components are named in one run, the gateway and the
   // CLI copy it supervises must already be on disk before a login entry is pointed at
   // them (autostart.js refuses outright if ~/.cheaper/cli is missing).
@@ -323,7 +340,13 @@ const COMPONENTS = [
 // `autostart` remains deliberately absent — see the note above. A launcher is a file on
 // PATH; a login daemon is a process that survives the terminal that created it, and those
 // two do not deserve the same gate.
-const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli'];
+// 'stop-trippin' IS included: unlike autostart it starts no process and opens no
+// port -- it writes a managed, sentinel-delimited rule block that a re-run replaces
+// and `--remove` deletes. It also pays for itself in the thing this CLI exists for:
+// an agent that assumes instead of checking does the work twice, and the second
+// pass is billed. Note it INSTALLS rules only; scanning local history for new
+// patterns is `cheaper stop-trippin scan`, always explicit, never in `--all`.
+const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin'];
 
 // Accept plurals + synonyms so `install hooks`, `install agent`, `install rules`
 // don't silently abort with "Nothing selected". A token may expand to several
@@ -335,6 +358,9 @@ const ALIASES = {
   gateway: ['gateway'], proxy: ['gateway'],
   plugin: ['plugin'], bundle: ['plugin'],
   cli: ['cli'],
+  'stop-trippin': ['stop-trippin'], stoptrippin: ['stop-trippin'], striptrippin: ['stop-trippin'],
+  'stop-strippin': ['stop-trippin'], stopstrippin: ['stop-trippin'],
+  trippin: ['stop-trippin'], 'stop-tripping': ['stop-trippin'], tripover: ['stop-trippin'],
   // Aliases for autostart exist so `install login-item` / `install daemon` resolve
   // instead of falling through to "Nothing selected" — but NONE of them is reachable
   // from `all`, which is DEFAULT_KEYS and does not contain autostart.
@@ -383,12 +409,16 @@ function status() {
   // running", and point at `cheaper autostart status` for the real answer.
   let autostartOnDisk = false;
   try { autostartOnDisk = require('./autostart').isRegisteredOnDisk(); } catch { autostartOnDisk = false; }
+  let stopTrippin = { installed: false, targets: [] };
+  try { stopTrippin = require('./stop_trippin').status(null); } catch { /* report false */ }
   return {
     skill: fs.existsSync(path.join(P.SKILLS_DIR, 'adaptive-model-router')),
     agents: AGENT_FILES.every((f) => fs.existsSync(path.join(P.AGENTS_DIR, f))),
     hook: hookWired,
     plugin: pluginRegistered(),
     gateway: fs.existsSync(P.GATEWAY_DIR),
+    stopTrippin: stopTrippin.installed,
+    stopTrippinTargets: stopTrippin.targets,
     autostartOnDisk,
   };
 }
@@ -440,6 +470,11 @@ async function run(argv) {
   // was reachable from the documented commands and not just from a bare `install`.
   const rest = hIdx === -1 ? argv.slice() : argv.filter((a, i) => i !== hIdx && i !== hIdx + 1);
   const preset = new Set(rest.filter((a) => !a.startsWith('-')));
+  // Documented as a FLAG (`install --stop-trippin`) as well as a bare component
+  // name. Every other component is a bare word, so the flag spelling would
+  // otherwise be silently dropped by the filter above.
+  if (rest.includes('--stop-trippin') || rest.includes('--stop-tripping') ||
+      rest.includes('--stop-strippin')) preset.add('stop-trippin');
   const all = rest.includes('--all');
 
   console.log(c.amber('\n  Cheaper installer') + c.dim('  — adaptive Claude model routing\n'));
@@ -570,6 +605,20 @@ async function run(argv) {
         else if (r.action === 'no-adapter') console.log('  ' + c.dim('–') + ' ' + r.label.padEnd(22) + c.dim('detected, no adapter yet'));
         else if (r.action === 'not-detected') console.log('  ' + c.dim('–') + ' ' + r.label.padEnd(22) + c.dim('not detected, skipped'));
         else console.log('  ' + c.red('✗') + ' ' + r.label.padEnd(22) + c.red(r.error || 'failed'));
+      }
+    }
+    // Tagline wiring can create a harness's instruction directory for the first
+    // time (for example ~/.grok or ~/.cursor). That expands the set of targets
+    // stop-trippin detects after its component row already ran. Refresh the rules
+    // once against the final on-disk harness set so an immediately following
+    // `cheaper status` cannot truthfully report a partial installation.
+    if (installed.has('stop-trippin')) {
+      const refreshed = require('./stop_trippin').apply([], null);
+      if (refreshed.failed) {
+        for (const failure of refreshed.results.filter((r) => !r.ok)) {
+          console.log('  ' + c.red('✗') + ' stop-trippin ' + failure.label + ': ' + failure.error);
+        }
+        process.exitCode = 1;
       }
     }
     // Say plainly what was NOT done. The old wording ("tagline/routing line only") let a

@@ -19,6 +19,7 @@ import periods
 # Real-dollar pricing (shared with the `peek` CLI). Guarded so the gateway still
 # runs if pricing.py is absent — it then falls back to the tier-weight estimate.
 try:
+    import pricing as _pricing_module  # type: ignore
     # NOTE: `estimate_call` and `cost_of` are deliberately NOT imported. Both resolve
     # rates at pricing.today_utc() with no way to ask for the row's own day, so any use
     # of them here restates history the moment a promotional window opens or shuts.
@@ -30,7 +31,6 @@ try:
     # wrong dollar. See the baseline/top ranking in summary().
     from pricing import (  # type: ignore
         detect_family, cost_of_model, is_priceable, representative_for,
-        CATALOG_AS_OF,
     )
     _PRICING = True
 except Exception:  # pragma: no cover - transitional / import-order safety
@@ -162,10 +162,10 @@ def _cache_state_indeterminate(served, original, cache_read, cache_create) -> bo
 # Relative $/Mtok input weights for the legacy tier-weight estimate below. Only the
 # RATIOS matter here, but they still have to be the ratios of models that exist:
 # these are the input rates of the current Anthropic representatives in
-# model_prices.json (Haiku 4.5 $1, Sonnet 5 $3, Opus 5 $5). The old 1:3:15 spread
+# active catalog (Haiku 4.5 $1, Sonnet 5 $2, Opus 5 $5). The old 1:3:15 spread
 # was the retired Opus 4 rate and overstated top-tier work threefold. The real-dollar
 # figures the user actually sees come from pricing.py per row, not from this table.
-DEFAULT_PRICE = {"haiku": 1.0, "sonnet": 3.0, "opus": 5.0}
+DEFAULT_PRICE = {"haiku": 1.0, "sonnet": 2.0, "opus": 5.0}
 
 
 def _price() -> dict:
@@ -1300,9 +1300,10 @@ class Metrics:
         # by months was byte-indistinguishable from one verified this morning at every
         # human checkpoint. Any consumer printing a dollar figure can now print its
         # as-of date next to it, and staleness becomes visible instead of invisible.
-        _catalog = {"as_of": CATALOG_AS_OF if _PRICING else None,
+        _catalog_as_of = _pricing_module.CATALOG_AS_OF if _PRICING else None
+        _catalog = {"as_of": _catalog_as_of,
                     "priced": bool(_PRICING),
-                    "age_days": _age_days(CATALOG_AS_OF) if _PRICING else None}
+                    "age_days": _age_days(_catalog_as_of) if _PRICING else None}
         return {
             "catalog": _catalog,
             "total": total,

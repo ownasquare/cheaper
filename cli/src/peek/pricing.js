@@ -32,7 +32,9 @@
 //   - what adopting Cheaper WOULD save -> both legs priced at TODAY
 
 const { TIERS, rank, modelTier, routeDecision, mapFamily } = require('./classify');
-const { resolveModel, ratesFor, normalizeId, CATALOG_AS_OF } = require('./models');
+const {
+  resolveModel, ratesFor, normalizeId, CATALOG, CATALOG_AS_OF, ACTIVE_CATALOG,
+} = require('./models');
 
 // tier name (haiku|sonnet|opus) -> pricing bucket (cheap|mid|top)
 const BUCKET = { haiku: 'cheap', sonnet: 'mid', opus: 'top' };
@@ -52,10 +54,10 @@ const BUCKET = { haiku: 'cheap', sonnet: 'mid', opus: 'top' };
 // Two families had `cheap === mid`, which made a cheap-tier downgrade structurally
 // incapable of showing any saving — a silent DEFLATION in the surface that feeds the
 // marketing pages. Both now name genuinely distinct, genuinely cheaper models.
-const ROUTE_TARGET = {
+const BUNDLED_ROUTE_TARGET = {
   anthropic: { cheap: 'claude-haiku-4-5', mid: 'claude-sonnet-5', top: 'claude-opus-5' },
   openai:    { cheap: 'gpt-5-mini',       mid: 'gpt-5.4',         top: 'gpt-5.6-sol' },
-  google:    { cheap: 'gemini-2.5-flash-lite', mid: 'gemini-3.5-flash', top: 'gemini-3.1-pro' },
+  google:    { cheap: 'gemini-2.5-flash-lite', mid: 'gemini-3.6-flash', top: 'gemini-3.1-pro' },
   // was cheap:'grok-4.3' === mid — grok-build-0.1 ($3/M blended) is the real cheap SKU.
   xai:       { cheap: 'grok-build-0.1',   mid: 'grok-4.3',        top: 'grok-4.5' },
   // DeepSeek publishes only two SKUs, so cheap and mid legitimately coincide. Named
@@ -82,33 +84,59 @@ const ROUTE_TARGET = {
   // replaces ($0.5/$1.5 vs $1.5/$7.5), so this raises capability and lowers cost.
   mistral:   { cheap: 'ministral-3-8b',   mid: 'mistral-medium-3.5', top: 'mistral-large-3' },
 };
-// Back-compat alias; sync-prices.js and the gateway JSON still read this name.
+
+function tierTargetsFromBuckets(table) {
+  const out = {};
+  for (const [family, buckets] of Object.entries(table)) {
+    out[family] = { haiku: buckets.cheap, sonnet: buckets.mid, opus: buckets.top };
+  }
+  return out;
+}
+
+function bucketTargetsFromTiers(table) {
+  const out = {};
+  for (const [family, tiers] of Object.entries(table)) {
+    out[family] = { cheap: tiers.haiku, mid: tiers.sonnet, top: tiers.opus };
+  }
+  return out;
+}
+
+const BUNDLED_ROUTE_TARGET_BY_TIER = tierTargetsFromBuckets(BUNDLED_ROUTE_TARGET);
+const ROUTE_TARGET_BY_TIER = ACTIVE_CATALOG.route_targets || BUNDLED_ROUTE_TARGET_BY_TIER;
+const ROUTE_TARGET = bucketTargetsFromTiers(ROUTE_TARGET_BY_TIER);
+// Back-compat alias; pricing consumers still read this bucket-keyed name.
 const REPRESENTATIVE = ROUTE_TARGET;
+
+// Account discovery uses these as an ordered entitlement fallback. The reviewed
+// route target remains first (Cheaper optimizes price inside a capability tier), then
+// other explicitly routing-approved models of the same provider+tier follow in catalog
+// order. A remote catalog can change both the preferred target and fallback set without
+// a package release; provider /models responses prove only which candidates the account
+// may invoke, never which candidates are good enough to add here.
+const ROUTE_CANDIDATES_BY_TIER = {};
+for (const [family, targets] of Object.entries(ROUTE_TARGET_BY_TIER)) {
+  ROUTE_CANDIDATES_BY_TIER[family] = {};
+  for (const tier of ['haiku', 'sonnet', 'opus']) {
+    const ids = [targets[tier], ...CATALOG
+      .filter((entry) => entry.family === family && entry.tier === tier && entry.routingEligible === true)
+      .map((entry) => entry.id)];
+    ROUTE_CANDIDATES_BY_TIER[family][tier] = [...new Set(ids.filter(Boolean))];
+  }
+}
 
 // ---- WHICH OF THOSE ROUTES THE GATEWAY CAN ACTUALLY TAKE -------------------
 //
-// ROUTE_TARGET declares cheap/mid/top for SIX vendors, and estimateCall priced a
-// downgrade for every one of them. The gateway exposes exactly TWO endpoints that rewrite
-// `body["model"]` — i.e. that route anything at all:
+// ROUTE_TARGET declares cheap/mid/top for SIX vendors. The gateway exposes two protocol
+// endpoints that rewrite `body["model"]` — i.e. that route anything at all:
 //
 //   POST /v1/messages          app.py:491  -> Anthropic  (UPSTREAM, CFG.models)
-//   POST /v1/chat/completions  app.py:812  -> OpenAI     (OPENAI_UPSTREAM, OPENAI_MODELS)
+//   POST /v1/chat/completions  app.py:812  -> the configured OpenAI-compatible family
 //
-// Everything else falls through to the catch-all proxy at app.py:1151, which forwards the
-// request verbatim to UPSTREAM. That proxy is NOT "read-only reporting" — it relays real
-// traffic, including POSTs — but it never reads or writes `body["model"]`, so no tier is
-// chosen, no substitution happens, and no dollar moves. For estimation purposes a vendor
-// with no rewriting endpoint is a vendor Cheaper cannot save money on TODAY.
-//
-// MEASURED 2026-08-08: 28 of the 75 catalog ids (37.3%) sit in a family that HAS a peek
-// route target and NO gateway endpoint, and 4 of ROUTE_TARGET's 6 families (google, xai,
-// deepseek, mistral) are unroutable in their entirety.
-//
-// THE FAMILIES ARE NOT DELETED. The counterfactual "what would Gemini Pro work cost on
-// Gemini Flash" is a real and interesting number — it is simply not a saving the user can
-// bank this week, so scan.js reports it in a SEPARATE bucket and keeps it out of the
-// headline. Deleting the targets would answer a good question with silence; leaving them
-// in the headline answers a different question than the one the headline asks.
+// Without a live /healthz answer, the shipped default below describes the default
+// Anthropic + OpenAI configuration only. A running gateway replaces it with its real
+// `routable_families` value, so xAI, Mistral, or DeepSeek becomes routable when that
+// family owns the compatible endpoint. Gemini remains pricing-only until a native
+// protocol adapter exists.
 //
 // Overridable from the live gateway (`routableFamilies`, /healthz `routable_families`) so
 // that adding a third front end does not require editing this constant — see
@@ -160,16 +188,6 @@ function isRoutableFamily(family, families) {
 // the gateway speaks tiers (haiku/sonnet/opus) everywhere — RouterConfig.models,
 // OPENAI_MODELS, Decision.tier — and translating bucket names at the boundary is one
 // more place for the two to drift.
-const ROUTE_TARGET_BY_TIER = {};
-for (const famName of Object.keys(ROUTE_TARGET)) {
-  const buckets = ROUTE_TARGET[famName];
-  ROUTE_TARGET_BY_TIER[famName] = {
-    haiku: buckets[BUCKET.haiku],
-    sonnet: buckets[BUCKET.sonnet],
-    opus: buckets[BUCKET.opus],
-  };
-}
-
 // Vendor identification. This answers "whose model is this?" and is used for grouping
 // and for the same-family ceiling rule — it does NOT imply we can price the model.
 // Open-weight families (Meta/Llama, Qwen) are recognized as vendors but have no list
@@ -181,9 +199,15 @@ function detectFamily(modelId) {
   if (/(claude|haiku|sonnet|opus|fable|mythos|anthropic)/.test(m)) return 'anthropic';
   if (/(gpt|davinci|babbage|chatgpt|\bo1\b|-o1|\bo3\b|-o3|\bo4\b|-o4|openai)/.test(m)) return 'openai';
   if (/(gemini|palm|bison|gemma)/.test(m)) return 'google';
-  if (/grok/.test(m)) return 'xai';
+  // `composer-N` is Grok Build's own model (ex-Cursor Composer): without this it was
+  // family-less, so an xai route map holding it made _map_family() return null and switched
+  // the cross-vendor guard OFF for every request on that route. Lock-step with pricing.py.
+  if (/grok|\bcomposer-\d/.test(m)) return 'xai';
   if (/deepseek/.test(m)) return 'deepseek';
   if (/qwen|qwq/.test(m)) return 'qwen';
+  // Moonshot AI's Kimi. `\bkimi` so a word that merely contains the letters is not claimed.
+  // Lock-step with _FAMILY_PATTERNS in pricing.py.
+  if (/\bkimi|moonshot/.test(m)) return 'moonshot';
   if (/(llama|meta-llama)/.test(m)) return 'meta';
   if (/(mistral|mixtral|codestral|ministral|magistral|devstral)/.test(m)) return 'mistral';
   return null; // unrecognized -> unpriceable
@@ -472,13 +496,9 @@ function estimateCall(actualModel, inTok, outTok, contentTierName, opts) {
   // /v1/messages and app.py:835 for /v1/chat/completions — so a same-TIER route is still
   // a MODEL SUBSTITUTION at a different price, and the old line booked $0.00 for it.
   //
-  // MEASURED 2026-08-08 over the 75-model catalog with the shipped ROUTE_TARGET map: 63
-  // same-tier substitutions priced as exactly $0.00. At a 1M-in/1M-out basket all 63
-  // UNDERSTATED the saving, by $1,851.20 in total (o1-pro -> gpt-5.6-sol alone is
-  // $715.00; gpt-5.5-pro and gpt-5.4-pro -> gpt-5.6-sol are $175.00 each). At an
-  // input-heavy 100k-in/10k-out basket 60 understated and 3 OVERSTATED — so it could
-  // also HIDE a real anti-saving, a route that costs the user more reading as a neutral
-  // $0.00, which is the suppression the signed-delta note above exists to forbid.
+  // MEASURED 2026-09-09 over the 81-model bundled catalog and its quality-approved
+  // targets: 71 same-tier substitutions, 59 of which move $2,039.50 at a 1M-in/1M-out basket. A same-tier route therefore
+  // cannot be treated as a neutral $0.00; it can hide either a saving or an anti-saving.
   //
   // It became load-bearing when `opts.router` arrived: peek now adopts the gateway's real
   // tier -> id map from /healthz, so same-tier-but-different-model is the COMMON case
@@ -540,7 +560,8 @@ function estimateCall(actualModel, inTok, outTok, contentTierName, opts) {
 }
 
 module.exports = {
-  BUCKET, ROUTE_TARGET, ROUTE_TARGET_BY_TIER, REPRESENTATIVE, CATALOG_AS_OF,
+  BUCKET, ROUTE_TARGET, ROUTE_TARGET_BY_TIER, ROUTE_CANDIDATES_BY_TIER, REPRESENTATIVE,
+  BUNDLED_ROUTE_TARGET, BUNDLED_ROUTE_TARGET_BY_TIER, CATALOG_AS_OF,
   ROUTABLE_FAMILIES, isRoutableFamily, routeTargetsFor,
   detectFamily, isPriceable, representativeFor, rate, sameModel,
   costOf, costOfDetailed, costOfModel, normalizeTokens, estimateCall,

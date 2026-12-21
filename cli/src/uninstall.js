@@ -102,6 +102,18 @@ function uninstallGateway() {
   return existed ? `gateway -> stopped + removed ${P.GATEWAY_DIR}` : 'gateway -> (not present)';
 }
 
+function uninstallStopTrippin() {
+  const result = require('./stop_trippin').apply(['--remove'], null);
+  if (result.failed) {
+    const failures = result.results.filter((r) => !r.ok)
+      .map((r) => `${r.label}: ${r.error}`).join('; ');
+    throw new Error(failures);
+  }
+  return result.changed
+    ? `stop-trippin -> removed from ${result.changed} harness(es)`
+    : 'stop-trippin -> (not present)';
+}
+
 // --- autostart -------------------------------------------------------------
 
 // P1.4 — this must run BEFORE uninstallGateway, and the COMPONENTS order below is what
@@ -147,6 +159,7 @@ function uninstallPlugin() {
 }
 
 const COMPONENTS = [
+  { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   { key: 'plugin', label: 'Plugin', fn: uninstallPlugin },
   { key: 'skill', label: 'Skill', fn: uninstallSkill },
   { key: 'agents', label: 'Agents', fn: uninstallAgents },
@@ -303,7 +316,12 @@ function uninstall({ components, purge } = {}) {
 }
 
 async function run(argv) {
-  const preset = new Set(argv.filter((a) => !a.startsWith('-')));
+  const stopAliases = new Set([
+    'stop-trippin', 'stop-strippin', 'stop-tripping', 'trippin',
+    'stoptrippin', 'stopstrippin', 'striptrippin', 'tripover',
+  ]);
+  const preset = new Set(argv.filter((a) => !a.startsWith('-'))
+    .map((a) => stopAliases.has(String(a).toLowerCase()) ? 'stop-trippin' : a));
   const purge = argv.includes('--purge');
   const components = preset.size ? [...preset] : null;
 

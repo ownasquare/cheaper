@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import errno
 import gzip
-import hashlib
 import json
 import math
 import os
@@ -1156,16 +1155,19 @@ def legacy_totals() -> dict:
 
 # ---------------------------------------------------------------------------
 
-_CATALOG_PATH = os.path.join(os.path.dirname(__file__), "model_prices.json")
-
-
 def catalog_digest() -> str:
-    """sha256 of the price catalog actually loaded. Travels with every dollar figure so
-    a rate stale by months is not byte-indistinguishable from one verified today."""
+    """Digest of the exact active in-memory price catalog.
+
+    Hashing the bundled file here became false as soon as pricing.py could hot-reload a
+    runtime catalog. Reading the runtime path is also wrong after a malformed update,
+    because pricing deliberately retains its prior last-good in memory. The digest is
+    therefore computed when that document activates and read from the same state as the
+    dollar functions.
+    """
     try:
-        with open(_CATALOG_PATH, "rb") as fh:
-            return "sha256:" + hashlib.sha256(fh.read()).hexdigest()
-    except OSError:
+        pricing.reload_catalog_if_changed()
+        return str(pricing.catalog_status()["digest"])
+    except (KeyError, TypeError, ValueError, OSError):
         return "sha256:unavailable"
 
 

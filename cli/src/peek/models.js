@@ -1,4 +1,7 @@
 'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 // Authoritative per-model price catalog.
 //
 // Every number here is public list price in USD per 1M tokens, transcribed from the
@@ -13,23 +16,15 @@
 //              https://platform.claude.com/docs/en/about-claude/pricing  (cache + fast mode)
 //   OpenAI     https://developers.openai.com/api/docs/pricing
 //   Google     https://ai.google.dev/gemini-api/docs/pricing
-//   xAI        https://docs.x.ai/docs/models
+//   xAI        https://docs.x.ai/developers/models
 //   DeepSeek   https://api-docs.deepseek.com/quick_start/pricing
-//   Mistral    https://mistral.ai/pricing/api
+//   Mistral    https://docs.mistral.ai/models/
 //
-// ALL SIX WERE RE-READ ON 2026-08-09, row by row against the vendor's own page.
-//
-// 71 of the 75 rows were confirmable against a live sheet, and EVERY ONE of them already
-// matched to the cent — no base rate, cache rate or tier was wrong. That includes the two
-// Mistral rows the 2026-08-09 route-target correction had come to rest on and flagged as
-// unverified: mistral-large-3 $0.5/$1.5 (opus) and mistral-medium-3.5 $1.5/$7.5 (sonnet).
-// The flagship-cheaper-than-its-mid-model inversion this file asserts is REAL — confirmed
-// on mistral.ai and independently by a price aggregator — so ROUTE_TARGET.mistral's top
-// slot rests on a verified fact, not a transcription. Anthropic's cache multipliers
-// (0.1x / 1.25x / 2x), the Opus 5 / 4.8 fast-mode SKU ($10/$50), the 50% batch discount,
-// and Sonnet 5's $2/$10-through-2026-08-31 window with its 0.20/2.50/4 cache rates all
-// reconciled exactly, as did every Google, xAI and DeepSeek row including all four of
-// Google's and xAI's long-context tiers.
+// The 2026-09-09 update re-read the current official OpenAI, Anthropic, Google, xAI,
+// and Mistral model/pricing references. It added GPT-6 Astra, Claude Fable/Mythos 5.1,
+// Gemini 3.8/3.7 Flash, and Grok 4.6, and recorded Anthropic's permanent Sonnet 5 rate.
+// Future reviewed changes can arrive through the runtime catalog channel; this array is
+// the package's last-good floor, not a claim that a shipped package stays current forever.
 //
 // The 4 rows that could NOT be re-confirmed are claude-3-opus, claude-3-7-sonnet,
 // claude-3-5-sonnet and claude-3-haiku: fully retired, and no longer carried on
@@ -37,8 +32,6 @@
 // calls at the rates in force on the day they happened, so deleting them would make an
 // old transcript unpriceable rather than correctly priced. They cannot go stale in the
 // forward direction, because a retired model gets no new traffic.
-//
-// The ONE real gap found was OpenAI long context — see the note in the OpenAI block.
 //
 // Shape of an entry:
 //   in, out            $/Mtok for fresh input and output. Required.
@@ -53,7 +46,7 @@
 //   longContext        { over, in, out, cacheRead } — a second price tier that kicks
 //                      in once the request's input exceeds `over` tokens.
 //   window             { from, until, in, out, ... } — a promotional/intro price that
-//                      applies only inside a date range (Sonnet 5's launch pricing).
+//                      applies only inside a date range.
 //   speed              { fast: {in, out} } — premium-latency pricing.
 //
 // Open-weight families (Llama, Qwen, and self-hosted Mistral) are deliberately absent.
@@ -61,7 +54,7 @@
 // another — so pricing them against any one host would invent a number. They resolve
 // to null (unpriceable) unless the user configures a host; see resolveModel().
 
-const CATALOG_AS_OF = '2026-08-09';
+const BUNDLED_CATALOG_AS_OF = '2026-09-09';
 
 // Anthropic bills prompt-cache traffic as a multiple of the model's input rate:
 // reads at 0.1x, 5-minute writes at 1.25x, 1-hour writes at 2x. Expressed as
@@ -87,10 +80,17 @@ function anthropic(id, tier, inRate, outRate, extra) {
 // model at $60/Mtok blended while `claude-opus-5` is a top model at $30, and Mistral's
 // flagship costs less than its mid model. The old name-regex tier conflated the two and
 // silently mis-classified 22 of 75 entries by falling through to 'sonnet'.
-const CATALOG = [
+const BUNDLED_CATALOG = [
   // ---- Anthropic ------------------------------------------------------------
+  // A new provider id becomes priceable before it becomes routable. The newest
+  // generation is deliberately quarantined until a reviewed catalog change confirms
+  // its capability/behavior; provider availability alone is only an entitlement check.
   // Fable/Mythos are top-class models priced ABOVE Opus 5 ($60 vs $30 blended). Tier
   // says "as capable as Opus"; it deliberately says nothing about which is cheaper.
+  anthropic('claude-fable-5-1', 'opus', 10, 50,
+    { cacheRead: 0.25, routingEligible: false }),
+  anthropic('claude-mythos-5-1', 'opus', 10, 50,
+    { cacheRead: 0.25, routingEligible: false }),
   anthropic('claude-fable-5', 'opus', 10, 50),
   anthropic('claude-mythos-5', 'opus', 10, 50),
   // Canonical id is `claude-mythos`: normalizeId() strips a `-preview` suffix, so an
@@ -106,11 +106,8 @@ const CATALOG = [
   anthropic('claude-opus-4-1', 'opus', 15, 75),
   anthropic('claude-opus-4', 'opus', 15, 75),
   anthropic('claude-3-opus', 'opus', 15, 75),
-  // Sonnet 5 launched with promotional pricing; the standard rate is $3/$15.
-  anthropic('claude-sonnet-5', 'sonnet', 3, 15, {
-    window: { from: '2026-01-01', until: '2026-08-31', in: 2, out: 10,
-              cacheRead: 0.2, cacheWrite: 2.5, cacheWrite1h: 4 },
-  }),
+  // Anthropic made the $2/$10 Sonnet 5 launch rate permanent.
+  anthropic('claude-sonnet-5', 'sonnet', 2, 10),
   anthropic('claude-sonnet-4-6', 'sonnet', 3, 15),
   anthropic('claude-sonnet-4-5', 'sonnet', 3, 15),
   anthropic('claude-sonnet-4', 'sonnet', 3, 15),
@@ -144,8 +141,14 @@ const CATALOG = [
   // takes the same 2x/1.5x uplift, but OpenAI's own page shows it as <272k only, and
   // this file does not encode a rate the vendor has not published. A model with no long
   // tier prices at list for any size, which is what the vendor sheet says.
-  { id: 'gpt-5.6-sol', family: 'openai', tier: 'opus', in: 5, out: 30, cacheRead: 0.5, cacheWrite: 6.25,
-    longContext: { over: 272000, in: 10, out: 45, cacheRead: 1 } },
+  // GPT-6 is catalogued for honest accounting and exact operator pins, but not yet an
+  // automatic target. This prevents a newly marketed tier from silently lowering
+  // real-world task quality before its behavior is reviewed.
+  { id: 'gpt-6-astra', family: 'openai', tier: 'opus', in: 10, out: 50,
+    cacheRead: 1, cacheWrite: 12.5, routingEligible: false,
+    longContext: { over: 272000, in: 20, out: 75, cacheRead: 2 } },
+  { id: 'gpt-5.6-sol', family: 'openai', tier: 'opus', in: 4, out: 20, cacheRead: 0.4, cacheWrite: 5,
+    aliases: ['gpt-5.6'], longContext: { over: 272000, in: 8, out: 30, cacheRead: 0.8 } },
   { id: 'gpt-5.6-terra', family: 'openai', tier: 'sonnet', in: 2, out: 12, cacheRead: 0.2, cacheWrite: 2.5,
     longContext: { over: 272000, in: 4, out: 18, cacheRead: 0.4 } },
   { id: 'gpt-5.6-luna', family: 'openai', tier: 'haiku', in: 0.2, out: 1.2, cacheRead: 0.02, cacheWrite: 0.25,
@@ -183,6 +186,12 @@ const CATALOG = [
   // ---- Google ---------------------------------------------------------------
   // Gemini Pro tiers price by prompt size; cached-content storage is billed per
   // hour and is NOT attributable to a single call, so it is deliberately omitted.
+  // 3.8/3.7 are likewise priceable-but-quarantined; 3.6 remains the reviewed default.
+  { id: 'gemini-3.8-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, cacheRead: 0.15,
+    routingEligible: false,
+    window: { from: '2026-09-01', until: '2026-12-31', in: 0.75, out: 3.75, cacheRead: 0.075 } },
+  { id: 'gemini-3.7-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5,
+    cacheRead: 0.15, routingEligible: false },
   { id: 'gemini-3.6-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, cacheRead: 0.15 },
   { id: 'gemini-3.5-flash-lite', family: 'google', tier: 'haiku', in: 0.3, out: 2.5, cacheRead: 0.03 },
   { id: 'gemini-3.5-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 9, cacheRead: 0.15 },
@@ -191,11 +200,33 @@ const CATALOG = [
     longContext: { over: 200000, in: 4, out: 18, cacheRead: 0.4 } },
   { id: 'gemini-2.5-pro', family: 'google', tier: 'opus', in: 1.25, out: 10, cacheRead: 0.125,
     longContext: { over: 200000, in: 2.5, out: 15, cacheRead: 0.25 } },
+  // ---- Gemini 4 / Helium (Antigravity lineup) -----------------------------------------
+  // Rates and tiers are from the owner's "Cheaper Router v2 -- Gemini / Antigravity" spec,
+  // 2026-12-20. NOT read from Google's documentation (they post-date the author's training
+  // data), so treat every figure here as the owner's word. The spec gives NO prompt-cache
+  // rates, so none are catalogued: a cached read is priced as ordinary input until one is.
+  // QUARANTINED (routingEligible: false): the tier cascade must never route a caller TO
+  // these; they are catalogued so a request that NAMES one is priced and tier-capped, and
+  // so fingerprints_gemini.py reads its prices here instead of keeping a second table.
+  // Carbon's window is its pre-2026-12-01 price (API doubled $2/$10 -> $4/$20 that day).
+  // `gemini-4-argon` was retired 2026-11-30 and is served by Carbon, hence the alias.
+  // The Antigravity 3x quota weight on Carbon is NOT a price and lives in the fingerprint.
+  { id: 'gemini-4-carbon', family: 'google', tier: 'opus', in: 4, out: 20,
+    routingEligible: false, aliases: ['gemini-4-argon'],
+    window: { until: '2026-11-30', in: 2, out: 10 } },
+  { id: 'gemini-4-neon', family: 'google', tier: 'opus', in: 3, out: 15, routingEligible: false },
+  { id: 'gemini-helium', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, routingEligible: false },
+  { id: 'gemini-4-hydrogen', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5,
+    routingEligible: false },
   { id: 'gemini-2.5-flash-lite', family: 'google', tier: 'haiku', in: 0.1, out: 0.4, cacheRead: 0.01 },
   { id: 'gemini-2.5-flash', family: 'google', tier: 'sonnet', in: 0.3, out: 2.5, cacheRead: 0.03 },
 
   // ---- xAI ------------------------------------------------------------------
   // Every current Grok model doubles its rate above a 200k-token prompt.
+  // Grok 4.6 remains quarantined while the reviewed 4.5 target stays active.
+  { id: 'grok-4.6', family: 'xai', tier: 'opus', in: 2, out: 6, cacheRead: 0.5,
+    routingEligible: false,
+    longContext: { over: 200000, in: 4, out: 12, cacheRead: 1 } },
   { id: 'grok-4.5', family: 'xai', tier: 'opus', in: 2, out: 6, cacheRead: 0.3,
     longContext: { over: 200000, in: 4, out: 12, cacheRead: 0.6 } },
   { id: 'grok-4.3', family: 'xai', tier: 'sonnet', in: 1.25, out: 2.5, cacheRead: 0.2,
@@ -204,6 +235,18 @@ const CATALOG = [
     longContext: { over: 200000, in: 2.5, out: 5, cacheRead: 0.4 } },
   { id: 'grok-build-0.1', family: 'xai', tier: 'haiku', in: 1, out: 2, cacheRead: 0.2,
     longContext: { over: 200000, in: 2, out: 4, cacheRead: 0.4 } },
+  // Composer 2.5 -- Grok Build's own agentic model (the former Cursor Composer). Rates read
+  // 2026-12-20 from docs.grok.com/build/agents-window/models/cursor-composer-2-5: $0.5 in /
+  // $0.2 cached / $2.5 out, 200k context, no long-context tier listed. The Fast variant is
+  // $3 / $0.5 / $15 -- 6x, NOT a doubling -- and the page gives it no model id of its own
+  // ("Composer 2.5 (Fast)"), so `speed.fast` prices it only for a caller that flags fast.
+  // QUARANTINED (routingEligible: false): the page documents it only as an in-product model
+  // and never mentions an HTTP API, so nothing here may route a caller TO it. It is
+  // catalogued so a request that NAMES it is priced and tier-capped (an unpriceable model
+  // gets no dollar ceiling) and so detectFamily() puts it in the xai vendor guard.
+  { id: 'composer-2.5', family: 'xai', tier: 'haiku', in: 0.5, out: 2.5, cacheRead: 0.2,
+    routingEligible: false,
+    speed: { fast: { in: 3, out: 15, cacheRead: 0.5 } } },
 
   // ---- DeepSeek -------------------------------------------------------------
   { id: 'deepseek-v4-flash', family: 'deepseek', tier: 'haiku', in: 0.14, out: 0.28, cacheRead: 0.0028 },
@@ -224,7 +267,202 @@ const CATALOG = [
   { id: 'mistral-nemo', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.15 },
   { id: 'mixtral-8x22b', family: 'mistral', tier: 'sonnet', in: 2, out: 6 },
   { id: 'mixtral-8x7b', family: 'mistral', tier: 'haiku', in: 0.7, out: 0.7 },
-];
+
+  // ---- Moonshot / Kimi K3 series (api.moonshot.ai list rates) ---------------
+  // Added 2026-12-20. List rates: $2 / $10 (cached $0.20) for K3.1 Pro and $3 / $15 (cached
+  // $0.30) for K3, 1,048,576-token context for both. What was READ: the vendor page
+  // platform.kimi.ai/docs/pricing/chat-k3 states the context window, the model ids and the
+  // K2 retirement notice, but its price tables came back EMPTY in the fetched text, so the
+  // dollar figures rest on third-party aggregators that cite it plus the owner's brief --
+  // re-read them from the live page before the next CATALOG_AS_OF bump. Not read anywhere:
+  // any long-context surcharge (none reported).
+  // `tier` is the PRICE / ceiling class (K3 costs 1.5x K3.1 Pro), NOT coding quality: K3
+  // scores 23.03% on Terminal-Bench 4.1 in Claude Code against 59.70% for K3.1 Pro.
+  // QUARANTINED (routingEligible: false), like composer-2.5: the route-target contract needs
+  // a haiku-class model per family (a slot may only fall back to a LOWER tier) and Moonshot
+  // publishes no small model, so nothing here may route a caller TO Kimi. They are catalogued
+  // so a request that NAMES one is priced and tier-capped, and so detectFamily() puts it in
+  // the cross-vendor guard instead of letting it be answered by another vendor's model.
+  // The K2 series is deliberately NOT priced here: closed to new accounts 2026-10-31,
+  // retirement planned by end of December 2026, and fingerprints_kimi.py hard-blocks it.
+  { id: 'kimi-k3.1-pro', family: 'moonshot', tier: 'sonnet', in: 2, out: 10, cacheRead: 0.2,
+    routingEligible: false },
+  { id: 'kimi-k3', family: 'moonshot', tier: 'opus', in: 3, out: 15, cacheRead: 0.3,
+    routingEligible: false },
+].map((entry) => Object.assign({ routingEligible: true }, entry));
+
+const CATALOG_MAX_BYTES = 2 * 1024 * 1024;
+const MODEL_ID_RE = /^[a-z0-9][a-z0-9._:@/-]{0,127}$/;
+const FAMILY_RE = /^[a-z0-9_-]{1,32}$/;
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIERS = ['haiku', 'sonnet', 'opus'];
+
+function validDay(value) {
+  if (!ISO_DAY_RE.test(String(value || ''))) return false;
+  try { return new Date(String(value) + 'T00:00:00Z').toISOString().slice(0, 10) === value; }
+  catch { return false; }
+}
+
+function validateRateSheet(sheet, label, errors, requireBase) {
+  if (!sheet || typeof sheet !== 'object' || Array.isArray(sheet)) {
+    errors.push(label + ' must be an object');
+    return;
+  }
+  const required = requireBase ? ['in', 'out'] : [];
+  for (const key of required) {
+    if (!Number.isFinite(sheet[key]) || sheet[key] <= 0) errors.push(label + '.' + key + ' is required and positive');
+  }
+  for (const key of ['in', 'out', 'cacheRead', 'cacheWrite', 'cacheWrite1h']) {
+    if (sheet[key] != null && (!Number.isFinite(sheet[key]) || sheet[key] < 0 || sheet[key] > 1000)) {
+      errors.push(label + '.' + key + ' is outside 0-1000');
+    }
+  }
+}
+
+// Runtime catalogs are data, never executable configuration. Every model, alias,
+// price sheet and routing target is checked before one field can affect a dollar or
+// an upstream request. A malformed refresh is ignored and the last-good/bundled
+// catalog stays active.
+function validateCatalogDocument(doc) {
+  const errors = [];
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+    return { ok: false, errors: ['document must be an object'] };
+  }
+  if (doc.schema_version !== 1) errors.push('schema_version must be 1');
+  if (!validDay(doc.as_of)) errors.push('as_of must be a real YYYY-MM-DD date');
+  if (!Array.isArray(doc.models) || doc.models.length < 1 || doc.models.length > 2000) {
+    errors.push('models must contain 1-2000 entries');
+  }
+
+  const names = new Map();
+  for (const [index, entry] of (Array.isArray(doc.models) ? doc.models : []).entries()) {
+    const label = 'models[' + index + ']';
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(label + ' must be an object');
+      continue;
+    }
+    if (!MODEL_ID_RE.test(String(entry.id || ''))) errors.push(label + '.id is invalid');
+    if (!FAMILY_RE.test(String(entry.family || ''))) errors.push(label + '.family is invalid');
+    if (!TIERS.includes(entry.tier)) errors.push(label + '.tier is invalid');
+    validateRateSheet(entry, label, errors, true);
+    if (entry.aliases != null && !Array.isArray(entry.aliases)) errors.push(label + '.aliases must be an array');
+    if (entry.longContext != null) {
+      validateRateSheet(entry.longContext, label + '.longContext', errors, true);
+      if (!Number.isInteger(entry.longContext.over) || entry.longContext.over < 1) {
+        errors.push(label + '.longContext.over must be a positive integer');
+      }
+    }
+    if (entry.window != null) {
+      validateRateSheet(entry.window, label + '.window', errors, true);
+      if (entry.window.from != null && !validDay(entry.window.from)) errors.push(label + '.window.from is invalid');
+      if (entry.window.until != null && !validDay(entry.window.until)) errors.push(label + '.window.until is invalid');
+      if (validDay(entry.window.from) && validDay(entry.window.until)
+          && entry.window.from > entry.window.until) {
+        errors.push(label + '.window.from must not be after .until');
+      }
+    }
+    if (entry.speed != null) {
+      if (!entry.speed || typeof entry.speed !== 'object' || Array.isArray(entry.speed)
+          || !entry.speed.fast) errors.push(label + '.speed.fast is required');
+      else validateRateSheet(entry.speed.fast, label + '.speed.fast', errors, true);
+    }
+    if (typeof entry.routingEligible !== 'boolean') errors.push(label + '.routingEligible must be boolean');
+    const aliases = Array.isArray(entry.aliases) ? entry.aliases : [];
+    for (const name of [entry.id, ...aliases]) {
+      if (!MODEL_ID_RE.test(String(name || ''))) {
+        errors.push(label + ' has an invalid alias');
+        continue;
+      }
+      const key = canonical(name);
+      if (names.has(key) && names.get(key) !== entry) {
+        errors.push('duplicate canonical model id or alias: ' + key);
+      } else names.set(key, entry);
+    }
+  }
+
+  if (!doc.route_targets || typeof doc.route_targets !== 'object' || Array.isArray(doc.route_targets)) {
+    errors.push('route_targets must be an object');
+  } else {
+    for (const [family, targets] of Object.entries(doc.route_targets)) {
+      if (!FAMILY_RE.test(family) || !targets || typeof targets !== 'object' || Array.isArray(targets)) {
+        errors.push('route_targets.' + family + ' must be an object');
+        continue;
+      }
+      for (const tier of TIERS) {
+        const id = targets[tier];
+        const entry = names.get(canonical(id));
+        if (!MODEL_ID_RE.test(String(id || ''))) errors.push('route_targets.' + family + '.' + tier + ' is invalid');
+        else if (!entry) errors.push('route_targets.' + family + '.' + tier + ' is not catalogued');
+        else if (entry.family !== family) errors.push('route_targets.' + family + '.' + tier + ' crosses families');
+        else if (entry.tier !== tier) {
+          const publishedTier = doc.models.some((model) => model.family === family && model.tier === tier);
+          const reviewedMissingTierFallback = TIERS.indexOf(entry.tier) < TIERS.indexOf(tier)
+            && !publishedTier;
+          if (!reviewedMissingTierFallback) {
+            errors.push('route_targets.' + family + '.' + tier + ' is an unsafe tier substitution');
+          }
+        }
+        if (entry && entry.family === family && entry.routingEligible === false) {
+          errors.push('route_targets.' + family + '.' + tier + ' is not approved for routing');
+        }
+      }
+    }
+  }
+  const targets = doc.route_targets;
+  const representative = doc.representative;
+  const targetFamilies = targets && typeof targets === 'object' && !Array.isArray(targets)
+    ? Object.keys(targets) : [];
+  const representativeMatches = representative && typeof representative === 'object'
+    && !Array.isArray(representative)
+    && Object.keys(representative).length === targetFamilies.length
+    && targetFamilies.every((family) => {
+      const row = representative[family];
+      const tierRow = targets[family];
+      return row && typeof row === 'object' && !Array.isArray(row)
+        && Object.keys(row).length === 3
+        && row.cheap === tierRow.haiku && row.mid === tierRow.sonnet && row.top === tierRow.opus;
+    });
+  if (!representativeMatches) errors.push('representative must exactly project route_targets');
+  return { ok: errors.length === 0, errors };
+}
+
+function runtimeCatalogPath(env = process.env) {
+  return env.CHEAPER_CATALOG_FILE
+    ? path.resolve(env.CHEAPER_CATALOG_FILE)
+    : path.join(os.homedir(), '.cheaper', 'catalog', 'current.json');
+}
+
+function loadRuntimeCatalog(env = process.env) {
+  const fallback = {
+    as_of: BUNDLED_CATALOG_AS_OF, models: BUNDLED_CATALOG, route_targets: null,
+    source: 'bundled', path: null, error: null,
+  };
+  if (['1', 'true'].includes(String(env.CHEAPER_CATALOG_DISABLE_RUNTIME || '').toLowerCase())) return fallback;
+  const file = runtimeCatalogPath(env);
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size < 1 || stat.size > CATALOG_MAX_BYTES) throw new Error('catalog file size is invalid');
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const checked = validateCatalogDocument(doc);
+    if (!checked.ok) throw new Error(checked.errors.join('; '));
+    if (doc.as_of < BUNDLED_CATALOG_AS_OF) throw new Error('catalog is older than the bundled floor');
+    return {
+      as_of: doc.as_of,
+      models: JSON.parse(JSON.stringify(doc.models)),
+      route_targets: JSON.parse(JSON.stringify(doc.route_targets)),
+      source: env.CHEAPER_CATALOG_FILE ? 'operator-file' : 'official-repository',
+      path: file,
+      error: null,
+    };
+  } catch (error) {
+    if (fs.existsSync(file)) fallback.error = String(error && error.message || error);
+    return fallback;
+  }
+}
+
+const ACTIVE_CATALOG = loadRuntimeCatalog();
+const CATALOG_AS_OF = ACTIVE_CATALOG.as_of;
+const CATALOG = ACTIVE_CATALOG.models;
 
 // Normalize a model id for matching: lowercase, strip a provider/deployment prefix
 // (`anthropic.claude-opus-5`, `us.anthropic.claude-...`, `openai/gpt-5`), drop a
@@ -302,9 +540,9 @@ function inWindow(win, at) {
 //   - Prospective work prices at today.
 //
 // It deliberately does NOT default to CATALOG_AS_OF. A frozen default means a window
-// that has expired in the real world stays open forever in the code: Claude Sonnet 5's
-// launch pricing ends 2026-08-31, and with a CATALOG_AS_OF default every surface would
-// keep quoting $2/$10 instead of $3/$15 indefinitely — a silent ~33% understatement
+// that has expired in the real world stays open forever in the code: Gemini 3.8 Flash's
+// introductory pricing ends 2026-12-31, and with a CATALOG_AS_OF default every surface
+// would keep quoting $0.75/$3.75 instead of $1.50/$7.50 — a silent 50% understatement
 // that no catalog update would fix, because the bug is in the date, not the rates.
 // Defaulting to today means known future transitions happen on schedule even if the
 // catalog itself is not refreshed. (Rates that change WITHOUT a scheduled window still
@@ -375,4 +613,10 @@ function ratesFor(entry, ctx) {
   return r;
 }
 
-module.exports = { CATALOG, CATALOG_AS_OF, ANTHROPIC_CACHE, resolveModel, ratesFor, normalizeId, todayUTC };
+module.exports = {
+  CATALOG, CATALOG_AS_OF, ACTIVE_CATALOG,
+  BUNDLED_CATALOG, BUNDLED_CATALOG_AS_OF,
+  ANTHROPIC_CACHE, CATALOG_MAX_BYTES,
+  validateCatalogDocument, runtimeCatalogPath, loadRuntimeCatalog,
+  resolveModel, ratesFor, normalizeId, todayUTC,
+};

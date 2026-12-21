@@ -537,13 +537,18 @@ function routerLabel(router) {
 async function scanLive(opts = {}) {
   let router = null;
   try {
-    router = await require('../freshness').routerConfig();
+    // Tests and embedded callers may inject a resolver so this path never accidentally
+    // adopts a real machine-wide gateway. Production omits it and reads live health.
+    const resolveRouter = opts.routerResolver || require('../freshness').routerConfig;
+    router = await resolveRouter();
   } catch (_e) {
     // A resolution failure must not lose the report — it must lose the CLAIM of
     // knowing the config, which routerLabel(null) states explicitly.
     router = null;
   }
-  return scan(Object.assign({}, opts, { router }));
+  const scanOpts = Object.assign({}, opts, { router });
+  delete scanOpts.routerResolver;
+  return scan(scanOpts);
 }
 
 module.exports = { scan, scanLive, scanHarness, snippet, routerLabel };

@@ -58,10 +58,15 @@ test('the moderate band needs corroboration, not one signal', () => {
   assert.equal(contentTier('do this\n```\ncode\n```').tier, 'haiku',
     'a code fence alone is not difficulty');
 
-  // TWO independent signals -> the mid tier is earned. A long request that ALSO carries a
-  // code fence is corroborated by two unrelated observations, which is the whole rule.
-  assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'sonnet',
-    'long AND fenced is two independent signals');
+  // A code fence is NOT a signal at all any more (router.py dropped the bare-fence rule;
+  // rubric: "classify the task, not the formatting"), so long-AND-fenced is ONE signal.
+  assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'haiku',
+    'a fence adds nothing: long AND fenced is still one signal');
+
+  // TWO independent signals -> the mid tier is earned: a long request that ALSO carries a
+  // lexical task signal is corroborated by two unrelated observations, which is the rule.
+  assert.equal(contentTier('refactor this\n' + 'x'.repeat(5000)).tier, 'sonnet',
+    'long AND a lexical signal are two independent signals');
   assert.equal(contentTier('first, migrate the endpoint and then debug it').tier, 'sonnet',
     'several mid-tier lexical signals corroborate each other');
 
@@ -137,6 +142,18 @@ test('family detection; unknown models are unpriceable (no phantom savings)', ()
   assert.equal(detectFamily('gemini-2.5-pro'), 'google');
   assert.equal(detectFamily('grok-3'), 'xai');
   assert.equal(detectFamily('some-unknown-model'), null);
+  // Grok Build's own model (ex-Cursor Composer). Family-less, it switched the gateway's
+  // cross-vendor guard off for any route map that held it; lock-step with pricing.py.
+  assert.equal(detectFamily('composer-2.5'), 'xai');
+  assert.equal(detectFamily('composer'), null, 'a bare word is not a Composer model id');
+  // Moonshot's Kimi: family-less, a kimi-* request on another vendor's route was never
+  // guarded. Lock-step with pricing.py; includes the retired K2 ids, which must still be
+  // recognised as moonshot even though they are unpriced.
+  assert.equal(detectFamily('kimi-k3.1-pro'), 'moonshot');
+  assert.equal(detectFamily('moonshotai/kimi-k3'), 'moonshot');
+  assert.equal(detectFamily('kimi-k2.7-code'), 'moonshot');
+  assert.equal(detectFamily('moonshot-v1-8k'), 'moonshot');
+  assert.equal(detectFamily('skimish'), null, 'letters inside a word are not a Kimi model id');
   // An unrecognized model must NOT be priced/downgraded — that would invent savings.
   const e = estimateCall('totally-made-up-model', 1e6, 1e6, 'haiku');
   assert.equal(e.saved, 0);
@@ -336,7 +353,7 @@ test('model resolution FAILS CLOSED: an unknown id never inherits a sibling rate
     'claude-opus-4-9',    // hypothetical newer Opus — must NOT inherit Opus 4's $15/$75
     'claude-opus-4-99',
     'claude-sonnet-5-2',  // must NOT inherit Sonnet 5's promotional window
-    'gpt-5.6',            // family id; the real models are -sol/-terra/-luna
+    'gpt-5.7',            // hypothetical family id; must not inherit 5.6 pricing
     'gpt-5-codex',        // real, separately-priced SKU
     'o3-deep-research',   // real, separately-priced SKU
     'claude-opus-6',
@@ -349,7 +366,7 @@ test('model resolution FAILS CLOSED: an unknown id never inherits a sibling rate
   // ...while every legitimate spelling of a KNOWN model still resolves.
   const mustResolve = [
     'claude-opus-5', 'claude-opus-5-20260101', 'anthropic.claude-opus-5',
-    'us.anthropic.claude-opus-5', 'claude-opus-5@20260101', 'openai/gpt-5.6-sol',
+    'us.anthropic.claude-opus-5', 'claude-opus-5@20260101', 'openai/gpt-5.6-sol', 'gpt-5.6',
     'CLAUDE-OPUS-5', '  claude-opus-5  ',
   ];
   for (const id of mustResolve) {
@@ -474,7 +491,8 @@ test('every route-target slot names a model OF THAT SLOT\'S TIER', () => {
 test('OpenAI long-context tiers match the published 272k sheet', () => {
   const { CATALOG } = require('../src/peek/models');
   const EXPECTED = {
-    'gpt-5.6-sol':   { over: 272000, in: 10, out: 45, cacheRead: 1 },
+    'gpt-6-astra':   { over: 272000, in: 20, out: 75, cacheRead: 2 },
+    'gpt-5.6-sol':   { over: 272000, in: 8, out: 30, cacheRead: 0.8 },
     'gpt-5.6-terra': { over: 272000, in: 4, out: 18, cacheRead: 0.4 },
     'gpt-5.6-luna':  { over: 272000, in: 0.4, out: 1.8, cacheRead: 0.04 },
     'gpt-5.5':       { over: 272000, in: 10, out: 45, cacheRead: 1 },
@@ -501,19 +519,19 @@ test('a call over 272k input is billed at the long tier, and one under it is not
   const { costOfModel } = require('../src/peek/pricing');
   // The threshold is on INPUT tokens and the higher rate applies to the WHOLE request,
   // not to the excess — the same rule ratesFor() already applies to Google and xAI.
-  // 100k in / 10k out: short rates. 0.1 * 5 + 0.01 * 30 = 0.5 + 0.3
-  assert.equal(costOfModel('gpt-5.6-sol', { inFresh: 100000, outTok: 10000 }), 0.8);
-  // 300k in / 10k out: long rates on the whole thing. 0.3 * 10 + 0.01 * 45 = 3 + 0.45
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 300000, outTok: 10000 }) - 3.45) < 1e-9);
+  // 100k in / 10k out: short rates. 0.1 * 4 + 0.01 * 20 = 0.4 + 0.2
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 100000, outTok: 10000 }) - 0.6) < 1e-9);
+  // 300k in / 10k out: long rates on the whole thing. 0.3 * 8 + 0.01 * 30 = 2.7
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 300000, outTok: 10000 }) - 2.7) < 1e-9);
   // Exactly at the threshold is still SHORT — the tier begins above it.
-  assert.equal(costOfModel('gpt-5.6-sol', { inFresh: 272000, outTok: 0 }), 272000 / 1e6 * 5);
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272001, outTok: 0 }) - 272001 / 1e6 * 10) < 1e-9);
+  assert.equal(costOfModel('gpt-5.6-sol', { inFresh: 272000, outTok: 0 }), 272000 / 1e6 * 4);
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { inFresh: 272001, outTok: 0 }) - 272001 / 1e6 * 8) < 1e-9);
   // Cache reads count toward the threshold (it is total input the provider tiers on),
-  // and the long cache-read rate is the published $1.00, not the short $0.50.
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheRead: 300000, outTok: 0 }) - 0.3) < 1e-9);
+  // and the long cache-read rate is the published $0.80, not the short $0.40.
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheRead: 300000, outTok: 0 }) - 0.24) < 1e-9);
   // A cache WRITE at the long tier is derived inside the model's own sheet
-  // (lc.in * cacheWrite/in = 10 * 1.25), which reproduces OpenAI's published $12.50.
-  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheCreate5m: 300000, outTok: 0 }) - 3.75) < 1e-9);
+  // (lc.in * cacheWrite/in = 8 * 1.25), which reproduces the published $10.00.
+  assert.ok(Math.abs(costOfModel('gpt-5.6-sol', { cacheCreate5m: 300000, outTok: 0 }) - 3) < 1e-9);
   // A model with no long tier is unaffected at any size.
   assert.equal(costOfModel('o1-pro', { inFresh: 1e6, outTok: 1e6 }), 750);
 });
@@ -539,28 +557,25 @@ test('the gateway price table is in sync with the JS catalog', () => {
 test('promotional pricing windows apply only inside their date range', () => {
   const { costOfModel } = require('../src/peek/pricing');
   const toks = { inFresh: 1e6, outTok: 1e6 };
-  // Sonnet 5 launch pricing is $2/$10 through 2026-08-31, $3/$15 after.
-  assert.equal(costOfModel('claude-sonnet-5', toks, { at: '2026-08-06' }), 12);
-  assert.equal(costOfModel('claude-sonnet-5', toks, { at: '2026-08-31' }), 12); // last promo day
-  assert.equal(costOfModel('claude-sonnet-5', toks, { at: '2026-09-01' }), 18); // standard resumes
-  assert.equal(costOfModel('claude-sonnet-5', toks, { at: '2026-09-15' }), 18);
+  // Gemini 3.8 Flash introductory pricing is $0.75/$3.75 through 2026-12-31,
+  // then the published standard $1.50/$7.50.
+  assert.equal(costOfModel('gemini-3.8-flash', toks, { at: '2026-09-01' }), 4.5);
+  assert.equal(costOfModel('gemini-3.8-flash', toks, { at: '2026-12-31' }), 4.5);
+  assert.equal(costOfModel('gemini-3.8-flash', toks, { at: '2027-01-01' }), 9);
 });
 
 test('the pricing date defaults to TODAY, never to the frozen catalog date', () => {
   const { costOfModel } = require('../src/peek/pricing');
   const { todayUTC, CATALOG_AS_OF } = require('../src/peek/models');
   const toks = { inFresh: 1e6, outTok: 1e6 };
-  // Defaulting `at` to CATALOG_AS_OF would hold an expired promotional window open
-  // forever: Sonnet 5's launch price ends 2026-08-31, and a frozen default would keep
-  // quoting $2/$10 instead of $3/$15 indefinitely — a silent ~33% understatement that
-  // no catalog refresh could fix, because the bug would be in the date, not the rates.
+  // Defaulting `at` to CATALOG_AS_OF would hold an introductory window open forever.
   assert.match(todayUTC(), /^\d{4}-\d{2}-\d{2}$/);
   const today = todayUTC();
-  const expected = today <= '2026-08-31' ? 12 : 18;
-  assert.equal(costOfModel('claude-sonnet-5', toks), expected,
+  const expected = today <= '2026-12-31' ? 4.5 : 9;
+  assert.equal(costOfModel('gemini-3.8-flash', toks), expected,
     'default pricing date must track today (' + today + '), not CATALOG_AS_OF (' + CATALOG_AS_OF + ')');
   // And the default must agree with passing today explicitly.
-  assert.equal(costOfModel('claude-sonnet-5', toks), costOfModel('claude-sonnet-5', toks, { at: today }));
+  assert.equal(costOfModel('gemini-3.8-flash', toks), costOfModel('gemini-3.8-flash', toks, { at: today }));
 });
 
 test('retrospective pricing uses the date each call happened', () => {
@@ -568,16 +583,15 @@ test('retrospective pricing uses the date each call happened', () => {
   // later session on the same model does not. Pricing both at "today" would silently
   // restate history the moment a window closes.
   const mk = (ts) => ([
-    { model: 'claude-opus-5', source: 'user', ts: Date.parse(ts),
+    { model: 'gemini-3.1-pro', source: 'user', ts: Date.parse(ts),
       inTokens: 1e6, inFresh: 1e6, outTokens: 0, outTok: 0 },
-    { model: 'claude-sonnet-5', source: 'subagent', ts: Date.parse(ts),
+    { model: 'gemini-3.8-flash', source: 'subagent', ts: Date.parse(ts),
       inTokens: 1e6, inFresh: 1e6, outTokens: 1e6, outTok: 1e6 },
   ]);
-  const inWindow = realizedFromRecords(mk('2026-08-10T00:00:00Z'));
-  const after = realizedFromRecords(mk('2026-09-10T00:00:00Z'));
-  // Sonnet 5 in-window: 2 + 10 = $12. After: 3 + 15 = $18. Opus 5 leg is $5 either way.
-  assert.ok(Math.abs(inWindow.totalSpent - 17) < 1e-6, 'in-window totalSpent=' + inWindow.totalSpent);
-  assert.ok(Math.abs(after.totalSpent - 23) < 1e-6, 'after-window totalSpent=' + after.totalSpent);
+  const inWindow = realizedFromRecords(mk('2026-09-10T00:00:00Z'));
+  const after = realizedFromRecords(mk('2027-01-10T00:00:00Z'));
+  assert.ok(Math.abs(inWindow.totalSpent - 8.5) < 1e-6, 'in-window totalSpent=' + inWindow.totalSpent);
+  assert.ok(Math.abs(after.totalSpent - 13) < 1e-6, 'after-window totalSpent=' + after.totalSpent);
 });
 
 test('total session spend is cache-aware; routed savings reported separately', () => {
@@ -1525,24 +1539,23 @@ test('tagline run: the lifetime ledger receives the WITHHELD-adjusted figure', a
 
 test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clamped to zero', () => {
   const { estimateCall: ec } = require('../src/peek/pricing');
-  // A tier's route target is not cheaper than every model of the tier above it on every
-  // token mix. The sonnet target gemini-3.5-flash bills input at $1.50/Mtok; the
-  // opus-tier gemini-2.5-pro bills it at $1.25. On an input-heavy call the "downgrade"
-  // costs MORE: 100k in + 10k out is $0.225 on the pro and $0.240 on the flash.
+  // A route target can be cheaper on the router's fixed basket but costlier on the
+  // actual token mix. Devstral Small 2 is input-cheaper/output-pricier than the cheap
+  // tier's Ministral target, so an input-heavy same-tier substitution costs more.
   // `Math.max(0, ...)` reported that as a flat $0.00 — a suppression performed in the
   // arithmetic, which erases the loss from every total that follows.
-  const e = ec('gemini-2.5-pro', 1e5, 1e4, 'sonnet');
+  const e = ec('devstral-small-2', 1e5, 1e4, 'sonnet');
   assert.equal(e.priceable, true);
-  assert.equal(e.downgraded, true);
-  assert.equal(e.effTier, 'sonnet');
-  assert.ok(Math.abs(e.actualCost - 0.225) < 1e-9, 'actualCost=' + e.actualCost);
-  assert.ok(Math.abs(e.newCost - 0.24) < 1e-9, 'newCost=' + e.newCost);
+  assert.equal(e.downgraded, false);
+  assert.equal(e.effTier, 'haiku');
+  assert.ok(Math.abs(e.actualCost - 0.013) < 1e-9, 'actualCost=' + e.actualCost);
+  assert.ok(Math.abs(e.newCost - 0.0165) < 1e-9, 'newCost=' + e.newCost);
   assert.ok(e.saved < 0, 'the delta must keep its sign, got ' + e.saved);
-  assert.ok(Math.abs(e.saved + 0.015) < 1e-9, 'saved=' + e.saved);
+  assert.ok(Math.abs(e.saved + 0.0035) < 1e-9, 'saved=' + e.saved);
   // ...and it is separated the way derive.js::foldRows separates it, so a net that has
   // been reduced by an offset can still be explained.
   assert.equal(e.gross, 0);
-  assert.ok(Math.abs(e.extra - 0.015) < 1e-9, 'extra=' + e.extra);
+  assert.ok(Math.abs(e.extra - 0.0035) < 1e-9, 'extra=' + e.extra);
   // A genuine saving still reports positively, with extra at zero.
   const good = ec('claude-opus-4', 1e6, 1e6, 'haiku');
   assert.ok(Math.abs(good.saved - 84) < 1e-9);
@@ -1553,23 +1566,23 @@ test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clam
 test('estimateCall prices HISTORY at the call\'s own day and the counterfactual at TODAY', () => {
   const { estimateCall: ec, costOfModel } = require('../src/peek/pricing');
   const toks = { inFresh: 1e6, outTok: 1e6 };
-  // Sonnet 5 launch pricing is $2/$10 through 2026-08-31, $3/$15 after. The SAME call
+  // Gemini 3.8 Flash has a dated introductory rate. The SAME call
   // must cost what it cost on the day it ran — the figure `peek` prints as "Spent on
   // record" is a historical fact and may not move when a promo window shuts.
   // (contentTier 'opus' caps to the model's own tier, so no downgrade muddies this.)
-  const inWin = ec('claude-sonnet-5', 1e6, 1e6, 'opus', { at: '2026-08-10' });
-  const after = ec('claude-sonnet-5', 1e6, 1e6, 'opus', { at: '2026-09-10' });
-  assert.ok(Math.abs(inWin.actualCost - 12) < 1e-9, 'in-window actualCost=' + inWin.actualCost);
-  assert.ok(Math.abs(after.actualCost - 18) < 1e-9, 'after-window actualCost=' + after.actualCost);
+  const inWin = ec('gemini-3.8-flash', 1e6, 1e6, 'opus', { at: '2026-09-10' });
+  const after = ec('gemini-3.8-flash', 1e6, 1e6, 'opus', { at: '2027-01-10' });
+  assert.ok(Math.abs(inWin.actualCost - 4.5) < 1e-9, 'in-window actualCost=' + inWin.actualCost);
+  assert.ok(Math.abs(after.actualCost - 9) < 1e-9, 'after-window actualCost=' + after.actualCost);
   assert.notEqual(inWin.actualCost, after.actualCost,
     'both legs resolving at todayUTC() is exactly the defect');
   // The PROSPECTIVE leg is a different question and legitimately prices at today
   // (models.js:242-258), so it does NOT move with the row's date.
-  const todayCost = costOfModel('claude-sonnet-5', toks);
+  const todayCost = costOfModel('gemini-3.8-flash', toks);
   assert.equal(inWin.baselineCost, todayCost);
   assert.equal(after.baselineCost, todayCost);
   // No date supplied → the two collapse, exactly as before this split existed.
-  const undated = ec('claude-sonnet-5', 1e6, 1e6, 'opus');
+  const undated = ec('gemini-3.8-flash', 1e6, 1e6, 'opus');
   assert.equal(undated.actualCost, undated.baselineCost);
 });
 
@@ -1584,12 +1597,12 @@ test('peek scan: unpriceable calls are counted, and dated rows price at their ow
     timestamp: ts,
   });
   fs.writeFileSync(path.join(proj, 'sesU.jsonl'), [
-    // Same model, same tokens, two different days — one inside Sonnet 5's promotional
-    // window ($2/$10 → $12) and one after it ($3/$15 → $18). Priced at their own days
-    // the pair is $30. Priced at TODAY (the old behaviour) it is 2×$12=$24 or 2×$18=$36,
+    // Same model, same tokens, two different days — one inside Gemini 3.8 Flash's
+    // introductory window ($4.50) and one after it ($9). Priced at their own days
+    // the pair is $13.50. Priced at TODAY it is 2×$4.50 or 2×$9,
     // depending on the day the suite happens to run — never $30.
-    turn('u1', 'claude-sonnet-5', '2026-08-10T12:00:00Z', 1e6, 1e6),
-    turn('u2', 'claude-sonnet-5', '2026-09-10T12:00:00Z', 1e6, 1e6),
+    turn('u1', 'gemini-3.8-flash', '2026-09-10T12:00:00Z', 1e6, 1e6),
+    turn('u2', 'gemini-3.8-flash', '2027-01-10T12:00:00Z', 1e6, 1e6),
     // Open-weight: a real vendor, no single published list price, so it is UNPRICEABLE.
     // It contributes 0.0 to every dollar figure — which is only honest while the
     // exclusion is counted, else 200 uncatalogued calls and 2 catalogued ones render as
@@ -1612,7 +1625,7 @@ test('peek scan: unpriceable calls are counted, and dated rows price at their ow
     assert.equal(rep.totals.unpricedTokens, 1e6);
     assert.ok(Math.abs(rep.totals.unpricedRatio - 0.2) < 1e-9, 'ratio=' + rep.totals.unpricedRatio);
     // ...and the historical spend is priced per row at that row's own calendar day.
-    assert.ok(Math.abs(h.dollarsActual - 30) < 1e-6, 'dollarsActual=' + h.dollarsActual);
+    assert.ok(Math.abs(h.dollarsActual - 13.5) < 1e-6, 'dollarsActual=' + h.dollarsActual);
   } finally {
     if (saved === undefined) delete process.env.CHEAPER_PEEK_HOME;
     else process.env.CHEAPER_PEEK_HOME = saved;
@@ -1625,14 +1638,15 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peek-anti-'));
   const proj = path.join(dir, '.claude', 'projects', 'demo');
   fs.mkdirSync(proj, { recursive: true });
-  // A "refactor the pagination endpoint" prompt classifies sonnet, so the opus-tier
-  // gemini-2.5-pro turn below it is judged downgradable to the sonnet route target —
-  // which, on this input-heavy mix, is the MORE expensive model.
+  // A "refactor the pagination endpoint" prompt classifies sonnet, but the catalogued
+  // haiku ceiling keeps devstral-small-2 in haiku. It is still substituted by the
+  // haiku target. That target is cheaper on
+  // the fixed basket and costlier on this input-heavy mix, producing a real anti-saving.
   fs.writeFileSync(path.join(proj, 'sesN.jsonl'), [
     { type: 'user', message: { role: 'user', content: 'please refactor the pagination endpoint' },
       timestamp: '2026-08-10T12:00:00Z' },
     { type: 'assistant', isSidechain: false,
-      message: { id: 'n1', role: 'assistant', model: 'gemini-2.5-pro',
+      message: { id: 'n1', role: 'assistant', model: 'devstral-small-2',
                  content: [{ type: 'text', text: 'ok' }],
                  usage: { input_tokens: 1e5, output_tokens: 1e4 } },
       timestamp: '2026-08-10T12:00:01Z' },
@@ -1659,13 +1673,14 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
     // pinned by test/policy_parity.test.js:970 'a ROUTABLE anti-saving still reaches the
     // headline, unclamped' — so the sign rule is covered on BOTH paths, not relocated.
     assert.equal(h.downgradable, 0, 'an unroutable vendor may not enter the headline');
-    assert.equal(h.downgradableUnroutable, 1);
+    assert.equal(h.downgradableUnroutable, 0, 'no tier moved');
+    assert.equal(h.substitutedUnroutable, 1, 'a different same-tier model was routed');
     assert.ok(h.dollarsSavedUnroutable < 0,
       'net must stay negative, got ' + h.dollarsSavedUnroutable);
-    assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.015) < 1e-9,
+    assert.ok(Math.abs(h.dollarsSavedUnroutable + 0.0035) < 1e-9,
       'dollarsSavedUnroutable=' + h.dollarsSavedUnroutable);
     assert.equal(h.dollarsGrossUnroutable, 0);
-    assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.015) < 1e-9,
+    assert.ok(Math.abs(h.dollarsExtraUnroutable - 0.0035) < 1e-9,
       'dollarsExtraUnroutable=' + h.dollarsExtraUnroutable);
     assert.equal(h.offsetCallsUnroutable, 1);
     assert.ok(rep.totals.dollarsSavedUnroutable < 0,

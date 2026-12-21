@@ -2285,7 +2285,11 @@ def test_the_periods_response_carries_lifetime_legacy_and_comparisons(client,
                                                                       events_dir):
     write_segment(events_dir, [ev(1, ts=NOW - 3600000, conf="measured"),
                                ev(2, ts=NOW - 7200000, conf="estimated")])
-    write_state(events_dir, [{"kind": "observed", "from": 0, "to": NOW + DAY}])
+    # The endpoint intentionally evaluates comparisons at real "now". Keep the
+    # synthetic coverage current too; a fixed 2026 endpoint silently became
+    # not_covered as soon as the wall clock crossed into the next month.
+    write_state(events_dir, [{"kind": "observed", "from": 0,
+                              "to": int(time.time() * 1000) + DAY}])
     _write_legacy(events_dir, {
         "3d0afc92": {"usd": 3.7122, "tokens": 6343704, "exact": False,
                      "derivation": "frozen"},
@@ -2324,10 +2328,11 @@ def test_the_periods_response_carries_lifetime_legacy_and_comparisons(client,
     for name, block in comp.items():
         assert set(block) == {"current", "previous"}
         for side in ("current", "previous"):
-            w = block[side]
-            assert set(w["bounds"]) == {"from", "to"}
-            assert w["bounds"]["from"] < w["bounds"]["to"]
-            assert set(w["events"]) == {"measured", "estimated"}
+                w = block[side]
+                assert set(w["bounds"]) == {"from", "to"}
+                assert w["bounds"]["from"] < w["bounds"]["to"]
+                assert "events" in w, (name, side, w)
+                assert set(w["events"]) == {"measured", "estimated"}
         assert block["previous"]["bounds"]["to"] <= block["current"]["bounds"]["from"]
 
 
@@ -2366,16 +2371,15 @@ def test_a_pre_migration_gateway_row_is_quarantined_not_merged(events_dir):
 # ---------------------------------------------------------------------------
 
 # 23:30 on 2026-08-31 for a machine seven hours west of UTC. That instant is already
-# 2026-09-01 in UTC, and the claude-sonnet-5 promotional window in model_prices.json
-# runs to 2026-08-31 inclusive -- verified by the assertions in the first test below
-# rather than assumed, because a catalog edit would otherwise silently defuse all of
-# these without failing anything.
+# 2026-09-01 in UTC, when gemini-3.8-flash's introductory window begins -- verified by
+# the assertions in the first test below rather than assumed, because a catalog edit
+# would otherwise silently defuse all of these without failing anything.
 GW_EDGE_TS = 1788244200.0        # epoch SECONDS, the unit metrics.db stores
 GW_EDGE_TZO = -420               # minutes EAST of UTC
 
 
-def gw_metrics(tmp_path, *, tzo, ts=GW_EDGE_TS, served="claude-sonnet-5",
-               base="claude-opus-5", request_id="req_gw_tz_1"):
+def gw_metrics(tmp_path, *, tzo, ts=GW_EDGE_TS, served="gemini-3.8-flash",
+               base="gemini-3.1-pro", request_id="req_gw_tz_1"):
     """A Metrics store holding exactly ONE gateway row, with an explicit stored offset.
 
     Written straight to SQLite because record() stamps the offset of the machine
@@ -2405,9 +2409,8 @@ def test_the_gateway_row_reports_the_same_dollars_from_logs_and_from_the_api_v1_
     """THE ACCEPTANCE TEST for ITEM-4.
 
     One gateway row, recorded at 2026-08-31T23:30-07:00. `/logs` priced it at the UTC
-    calendar date (2026-09-01, promo expired, sonnet-5 at list) while `/api/v1/*` priced
-    it at pday (2026-08-31, promo live). Two endpoints of one product quoted $12 and $18
-    of spend for the same call, and $18 and $12 of saving, with no hedge on either.
+    calendar date (2026-09-01, Gemini intro price) while `/api/v1/*` priced it at pday
+    (2026-08-31, list price). The two endpoints quoted different spend for one call.
 
     The divergence between the two frames is asserted first, so this test cannot quietly
     stop testing anything if the catalog window moves.
@@ -2416,10 +2419,10 @@ def test_the_gateway_row_reports_the_same_dollars_from_logs_and_from_the_api_v1_
 
     # The two frames genuinely disagree on this instant. If either of these fails the
     # fixture is stale -- fix the fixture, do not relax the equality below.
-    assert pricing.cost_of_model("claude-sonnet-5", 1_000_000, 1_000_000,
-                                 at="2026-08-31") == 12.0
-    assert pricing.cost_of_model("claude-sonnet-5", 1_000_000, 1_000_000,
-                                 at="2026-09-01") == 18.0
+    assert pricing.cost_of_model("gemini-3.8-flash", 1_000_000, 1_000_000,
+                                 at="2026-08-31") == 9.0
+    assert pricing.cost_of_model("gemini-3.8-flash", 1_000_000, 1_000_000,
+                                 at="2026-09-01") == 4.5
     assert periods.pday_of(GW_EDGE_TS * 1000, GW_EDGE_TZO) == "2026-08-31"
     assert periods.pday_of(GW_EDGE_TS * 1000, 0) == "2026-09-01"
 
@@ -2438,8 +2441,8 @@ def test_the_gateway_row_reports_the_same_dollars_from_logs_and_from_the_api_v1_
     assert legacy["original_cost"] == pytest.approx(view["baseline_usd"], abs=1e-9)
     assert legacy["savings"] == pytest.approx(view["delta_usd"], abs=1e-9)
     # And it is the LOCAL-day answer, not the UTC-day one that used to be printed.
-    assert legacy["actual_cost"] == pytest.approx(12.0, abs=1e-9)
-    assert legacy["savings"] == pytest.approx(18.0, abs=1e-9)
+    assert legacy["actual_cost"] == pytest.approx(9.0, abs=1e-9)
+    assert legacy["savings"] == pytest.approx(13.0, abs=1e-9)
 
 
 def test_a_legacy_gateway_row_with_no_frozen_offset_is_reconstructed_identically(
@@ -2463,12 +2466,12 @@ def test_a_legacy_gateway_row_with_no_frozen_offset_is_reconstructed_identically
         assert legacy["tzo"] == view["tzo"] == expected_tzo
         assert legacy["pday"] == view["pday"] == periods.pday_of(GW_EDGE_TS * 1000,
                                                                 expected_tzo)
-        # Reconstructed -> 2026-08-31, promo live, $12. Read as UTC -> 2026-09-01,
-        # promo expired, $18. Different days AND different dollars, so the assertion
+        # Reconstructed -> 2026-08-31, list price, $9. Read as UTC -> 2026-09-01,
+        # promo live, $4.50. Different days AND different dollars, so the assertion
         # cannot be satisfied by the bug.
         assert legacy["pday"] == "2026-08-31"
         assert periods.pday_of(GW_EDGE_TS * 1000, 0) == "2026-09-01"
-        assert legacy["actual_cost"] == pytest.approx(12.0, abs=1e-9)
+        assert legacy["actual_cost"] == pytest.approx(9.0, abs=1e-9)
         assert legacy["actual_cost"] == pytest.approx(view["actual_usd"], abs=1e-9)
         assert legacy["savings"] == pytest.approx(view["delta_usd"], abs=1e-9)
 
