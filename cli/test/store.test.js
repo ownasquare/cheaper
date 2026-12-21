@@ -1058,26 +1058,47 @@ const STORE_MODULE = path.join(__dirname, '..', 'src', 'peek', 'store.js');
 // Two REAL processes, because that is the only way this store is ever concurrent: the
 // Stop hook, `cheaper forget`, `cheaper import` and the gateway are separate programs.
 // An in-process fake would serialise itself on the event loop and prove nothing.
+//
+// WHAT THIS TEST IS ABOUT, AND WHAT IT IS NOT. It is about INTEGRITY: no tombstone erased, no
+// coverage interval lost, no lock leaked, and every write that reported success on disk. It
+// is NOT about how long a writer is willing to wait. A mutator that cannot take the lock in
+// its patience returns `false` by design (acquireStateLock never throws and always
+// terminates), so a caller may legitimately see `false` under contention; the worker below
+// therefore RETRIES a `false` against a generous deadline and counts the retries, instead of
+// the test demanding that nobody ever waited long enough to give up.
+//
+// WHY IT USED TO FAIL (measured 2026-12-21, clean dev): the test demanded zero reported
+// failures from 2 x 40 serialised writes against a 2 s coverage patience. Under heavy-run
+// os.tmpdir() is on an external volume where one locked write took a median 341 ms (8 ms on
+// the internal disk), so the work needed ~27 s of lock time and a coverage writer starved
+// past 2 s. Result: 10 of 10 failures there with TMPDIR on that volume, 6 of 6 passes with
+// only TMPDIR moved to the internal disk, and a pass on CI's fast filesystem. Every failure
+// read "a write reported failure"; none ever read "a tombstone was erased".
 const MUTATOR_WORKER = `
 'use strict';
 const store = require(process.argv[2]);
 const role = process.argv[3];
 const n = Number(process.argv[4]);
+const patienceMs = Number(process.argv[5]);
+const op = (i) => role === 'tombstone'
+  ? store.addTombstone({ session: role + '-' + i, events_removed: 1, from: i, to: i + 1 })
+  // A DISTINCT harness per interval, so addCoverage's adjacency merge cannot fold two
+  // of them together and make a lost write look like a successful merge.
+  : store.addCoverage('observed', 1e9 + i * 1e4, 1e9 + i * 1e4 + 5e3, 'h' + i);
 let ok = 0;
+let retries = 0;
 for (let i = 0; i < n; i++) {
-  const r = role === 'tombstone'
-    ? store.addTombstone({ session: role + '-' + i, events_removed: 1, from: i, to: i + 1 })
-    // A DISTINCT harness per interval, so addCoverage's adjacency merge cannot fold two
-    // of them together and make a lost write look like a successful merge.
-    : store.addCoverage('observed', 1e9 + i * 1e4, 1e9 + i * 1e4 + 5e3, 'h' + i);
+  const deadline = Date.now() + patienceMs;
+  let r = op(i);
+  while (!r && Date.now() < deadline) { retries++; r = op(i); }
   if (r) ok++;
 }
-process.stdout.write(String(ok));
+process.stdout.write(JSON.stringify({ ok, retries }));
 `;
 
-function runWorker(script, evDir, role, n) {
+function runWorker(script, evDir, role, n, patienceMs) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [script, STORE_MODULE, role, String(n)], {
+    const p = spawn(process.execPath, [script, STORE_MODULE, role, String(n), String(patienceMs)], {
       env: Object.assign({}, process.env, { CHEAPER_EVENTS_DIR: evDir }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -1085,7 +1106,11 @@ function runWorker(script, evDir, role, n) {
     let err = '';
     p.stdout.on('data', (b) => { out += b; });
     p.stderr.on('data', (b) => { err += b; });
-    p.on('close', (code) => resolve({ code, ok: Number(out), err }));
+    p.on('close', (code) => {
+      let parsed = { ok: NaN, retries: NaN };
+      try { parsed = JSON.parse(out); } catch { /* the worker died: code and err say why */ }
+      resolve({ code, ok: parsed.ok, retries: parsed.retries, err });
+    });
   });
 }
 
@@ -1096,17 +1121,34 @@ test('CONCURRENT MUTATORS: a coverage write can never erase a tombstone', async 
   const script = path.join(d, 'mutator.js');
   fs.writeFileSync(script, MUTATOR_WORKER);
 
-  const N = 40;
+  // How many writes to interleave. Scaled to THIS machine's locked-write latency, so the
+  // contention is real (>= 10 each) but the run stays short on a slow volume instead of
+  // taking half a minute: 40 each at 8 ms, 10 each at 340 ms.
+  const probe = [];
+  withStore(() => {
+    const store = require('../src/peek/store');
+    for (let i = 0; i < 5; i++) {
+      const t0 = process.hrtime.bigint();
+      store.addCoverage('observed', 1e9 + i * 1e4, 1e9 + i * 1e4 + 5e3, 'probe' + i);
+      probe.push(Number(process.hrtime.bigint() - t0) / 1e6);
+    }
+  });
+  probe.sort((a, b) => a - b);
+  const medianMs = Math.max(probe[probe.length >> 1], 0.5);
+  const N = Math.min(40, Math.max(10, Math.floor(2500 / (2 * medianMs))));
+  const PATIENCE_MS = 120000;   // generous: a hang still fails the test, a slow disk does not
+
   const [tomb, cov] = await Promise.all([
-    runWorker(script, evDir, 'tombstone', N),
-    runWorker(script, evDir, 'coverage', N),
+    runWorker(script, evDir, 'tombstone', N, PATIENCE_MS),
+    runWorker(script, evDir, 'coverage', N, PATIENCE_MS),
   ]);
   assert.strictEqual(tomb.code, 0, tomb.err);
   assert.strictEqual(cov.code, 0, cov.err);
-  // Every mutation that REPORTED success must be on disk — a `true` that did not persist
-  // is the same lie one level up.
-  assert.strictEqual(tomb.ok, N, 'a tombstone write reported failure');
-  assert.strictEqual(cov.ok, N, 'a coverage write reported failure');
+  // Every mutation must EVENTUALLY land, and every one that REPORTED success must be on
+  // disk — a `true` that did not persist is the same lie one level up. A `false` along the
+  // way (lock patience exceeded under contention) is retried, not an integrity failure.
+  assert.strictEqual(tomb.ok, N, 'a tombstone write never succeeded within the retry budget');
+  assert.strictEqual(cov.ok, N, 'a coverage write never succeeded within the retry budget');
 
   const raw = JSON.parse(fs.readFileSync(path.join(evDir, 'state.json'), 'utf8'));
   assert.strictEqual(raw.tombstones.length, N,
