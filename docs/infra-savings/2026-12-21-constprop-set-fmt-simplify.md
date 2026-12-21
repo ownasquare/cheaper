@@ -35,7 +35,8 @@ shows reach, the three shapes are three entries in one node-type table (`eval_jo
 
 Script `scripts/fmt_simplify_ceiling.py` (stdlib `ast` and `tokenize`, read-only, executes nothing it reads). A site
 counts as a saving only when `layer_kit.est_tokens` of the result is smaller than of the original, the gate the layer
-would apply. Reproduce: `python3 -I scripts/fmt_simplify_ceiling.py --repo --stdlib --site-packages`.
+would apply. Reproduce: `python3 -I scripts/fmt_simplify_ceiling.py --repo --stdlib --site-packages` (a run after this
+commit also reads its two new files, so the repo file count is above 109).
 **Controls:** 22 known-answer tests (`test_fmt_simplify_ceiling.py`), a positive and a negative per shape with
 hand-computed values (so the zeros below come from a detector that finds a positive); a mutation check of 10 mutants,
 each turning its named test red, run through heavy-run `--local` (10 of 10, file restored byte for byte).
@@ -59,6 +60,8 @@ transcripts. Cells are `sites / literal-only / net-positive (estimated tokens sa
   written (inferred). None of the 26 repo `*` sites shrinks (`"=" * 82` becomes an 84-character literal), so the gate
   refuses them all. The partial column is an upper bound before argument renumbering (spec 6.2, "unresolved placeholders
   remain"): at most 40 tokens in 3.2 million.
+- **The 4 literal-only `%` sites** (3 in the stdlib, 1 in site-packages) are padded column headings such as
+  `"  %-25s %s" % ("Name", "File")`: the width padding makes the result longer than the call, so none passes the gate.
 - **`+` outside one file is about nothing.** 906 of the 966 site-packages tokens are one vendored `pyparsing` regex
   built with `+` and inline comments, present three times (`const_fold` found the same one); without it the figure is
   60 tokens in 15 sites. The stdlib is 200 tokens in 3.2 million (0.006%).
@@ -112,5 +115,10 @@ this doc. No `router.py`, `app.py`, `features.py`, `layer_kit.py`, tagline or da
   measured. Attribute and index fields in a `.format` template (`"{0.real}"`) are excluded as unsafe, so a few more
   foldable sites could exist, not measured.
 - **Siblings:** read from their worktrees, PR titles and docs on 2026-12-21; `partial_eval` (PR #47) is open and may change.
-- **Not run:** a separate `reviewer` and `reviewer-qa` (one advisor read of the transcript stood in), UAT, and a CI
-  read-back of this commit, which is recorded in the board row.
+- **CI did not run these tests.** On `6691722` (Linux run 50768952255, Windows run 50768952112) both lanes are red on
+  one test that fails identically at the parent `81ab040` (runs 50768537193 and 50768537198): `no script spawns a LITERAL
+  interpreter name`, caused by `thread-watchdog.js` spawning `python3` (compared by test name and error text; Linux 852
+  tests, 851 pass, 1 fail in both). The Linux "Gateway pytest suite" step was skipped behind that failure, so
+  `test_fmt_simplify_ceiling.py` has no CI result yet. The proof of record is the local run: 22 passed, 10 of 10 mutants
+  killed, Python 3.11.0, the version CI uses. This change touches no JavaScript.
+- **Not run:** a separate `reviewer` and `reviewer-qa` (one advisor read of the transcript stood in), and UAT.
