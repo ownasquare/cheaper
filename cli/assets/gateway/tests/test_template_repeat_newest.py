@@ -67,7 +67,8 @@ def test_two_copies_inside_one_earlier_item_count_as_two():
 
 
 def test_a_different_block_is_unique_and_still_counted_as_inspected():
-    r = tn.analyze([blk("A", 100)], blk("B", 100), C)
+    # not blk("B", 100): that differs from blk("A", 100) by one character, which is a near duplicate by definition
+    r = tn.analyze([blk("A", 100)], "q" * 99, C)
     assert (r["blocks"], r["unique"], r["exact1"], r["exact2"], r["near"]) == (1, 1, 0, 0, 0)
 
 
