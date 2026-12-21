@@ -49,7 +49,8 @@ def test_on_shortens_and_writes_one_labelled_estimate_row_after_the_usage_arrive
     done(USAGE)
     (layer, kw), = rows.rows
     saved = len(big(tag="t1")) - len(text_of(out, 2))
-    assert layer == "nonllm_compress" and kw["basis"] == nc.BASIS == "compress_est_chars_div_4"
+    assert layer == "nonllm_compress" and kw["basis"] == nc.BASIS == "gross_est_chars_div_4"
+    assert kw["detail"]["gross"] is True and kw["detail"]["misses"] == 0
     assert kw["tokens_avoided"] == saved // 4 and kw["tokens_spent"] == 0 and kw["token_class"] == "in_tok"
     assert kw["request_id"] == "req_1" and kw["detail"]["by_tool"] == {"Bash": 1}
     assert kw["detail"]["version"] == nt.VERSION
@@ -66,7 +67,7 @@ def test_a_block_decided_earlier_is_valued_at_the_cache_read_rate_only_when_the_
     out2, done2, rows2 = call(conv(step("t1"), step("t2")), ON)
     done2({**USAGE, "cache_read": 0, "request_id": "req_2"})
     assert rows2.rows[0][1]["detail"]["weight"] == 1.0
-    assert rows2.rows[0][1]["tokens_avoided"] == (old + new) // 4 or rows2.rows[0][1]["tokens_avoided"] > 0
+    assert rows2.rows[0][1]["tokens_avoided"] == (old + new) // 4, "both decided earlier, no cache read: full weight"
 
 
 def test_shadow_writes_no_saving_row_and_keeps_the_would_have_numbers_in_the_counters():
@@ -92,7 +93,7 @@ def test_a_request_with_nothing_to_shorten_writes_nothing():
     assert rows.rows == []
 
 
-def test_it_runs_after_the_cache_layers_so_their_markers_survive_and_the_result_is_still_shortened():
+def test_with_the_cache_layers_also_on_their_markers_survive_and_the_result_is_still_shortened():
     env = {**ON, "CHEAPER_LAYER_HOIST": "on", "CHEAPER_LAYER_DELTA": "on"}
     sysb = [{"type": "text", "text": "S" * 6000}]
     call(conv(step("t1"), step("t2"), system=sysb), env)

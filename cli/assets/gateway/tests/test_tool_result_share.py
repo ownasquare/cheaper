@@ -46,9 +46,9 @@ def test_nothing_from_a_transcript_survives_into_the_report_not_text_not_input_n
                  use("t1", "Bash", {"command": f"echo {CANARY}"}), use("t2", f"weird name {CANARY}", {})),
             res("t1", big), res("t2", [{"type": "text", "text": big}]),
             asst("m2", {"type": "text", "text": CANARY}), {"type": "summary", "summary": CANARY, "cwd": CANARY}]
-    out = json.dumps(trs.report(_agg(write(tmp_path, rows)), 4.0)) + str(tmp_path)
-    assert CANARY not in out.replace(str(tmp_path), "") and "weird name" not in out
-    assert "other" in out, "an odd tool name is reported as 'other', not echoed"
+    out = json.dumps(trs.report(_agg(write(tmp_path, rows)), 4.0))
+    assert CANARY not in out and "weird name" not in out
+    assert '"other"' in out, "an odd tool name is reported as 'other', not echoed"
 
 
 def _agg(path):
@@ -130,3 +130,69 @@ def test_without_shorten_nothing_is_saved_and_the_text_is_never_read_for_it(tmp_
     rows = [asst("m1", use("t1", "Bash", {})), res("t1", "y\n" * 5000), asst("m2", {"type": "text", "text": "x"})]
     r = scan(write(tmp_path, rows))
     assert r["chars_saved_by_layer_text_rules"] == 0 and r["history_saved_tokens_upper_bound"] == 0
+
+
+import pytest  # noqa: E402
+
+SECRET_NAME = "sk-ant-api03-" + "A" * 37                  # shaped like a credential, 50 characters
+
+
+def test_a_tool_name_is_echoed_only_if_it_is_a_known_builtin_and_an_mcp_tool_collapses(tmp_path):
+    rows = [asst("m1", use("t1", SECRET_NAME, {}), use("t2", "mcp__plugin_acme_server__secret_op", {}),
+                 use("t3", "Bash", {})),
+            res("t1", "y" * 6000), res("t2", "y" * 6000), res("t3", "y" * 6000), asst("m2", {"type": "text", "text": "x"})]
+    r = scan(write(tmp_path, rows))
+    assert set(r["by_tool"]) == {"other", "mcp", "Bash"} and SECRET_NAME not in json.dumps(r)
+
+
+def test_a_model_id_is_echoed_only_in_the_claude_shape(tmp_path):
+    rows = [asst("m1", {"type": "text", "text": "x"}, model=SECRET_NAME), asst("m2", {"type": "text", "text": "x"})]
+    r = scan(write(tmp_path, rows))
+    assert set(r["by_model"]) == {"other", "claude-sonnet-5-5"} and SECRET_NAME not in json.dumps(r)
+
+
+def _run_main(capsys, root, *extra):
+    rc = trs.main(["--root", str(root), "--since-days", "1", *extra])
+    cap = capsys.readouterr()
+    return rc, cap.out, cap.err
+
+
+def test_an_unreadable_file_a_deeply_nested_line_and_a_list_valued_id_are_survived_and_leak_no_path_or_session_id(tmp_path, capsys):
+    proj = tmp_path / "proj-SECRETDIR-9921"
+    proj.mkdir()
+    good = proj / "11111111-aaaa-bbbb-cccc-SECRETSESSION.jsonl"
+    good.write_text(json.dumps(asst("m1", use("t1", "Bash", {}))) + "\n" + json.dumps(res("t1", "y" * 5000)) + "\n")
+    nested = proj / "22222222-aaaa-bbbb-cccc-NESTEDSESSION.jsonl"
+    nested.write_text("[" * 200000 + "]" * 200000 + "\n")
+    listid = proj / "33333333-aaaa-bbbb-cccc-LISTIDSESSION.jsonl"
+    listid.write_text(json.dumps({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": ["x"], "content": "y" * 5000}]}}) + "\n")
+    rc, out, err = _run_main(capsys, tmp_path)
+    assert rc == 0 and json.loads(out)["files"] == 3 and json.loads(out)["results"] >= 2
+    for leak in ("SECRETDIR", "SECRETSESSION", "NESTEDSESSION", "LISTIDSESSION", str(tmp_path)):
+        assert leak not in out and leak not in err
+
+
+@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="needs a user that chmod can lock out")
+def test_a_file_that_cannot_be_read_is_counted_and_its_path_is_never_printed(tmp_path, capsys):
+    p = tmp_path / "proj-LOCKEDDIR" / "44444444-aaaa-bbbb-cccc-LOCKEDSESSION.jsonl"
+    p.parent.mkdir()
+    p.write_text("{}\n")
+    p.chmod(0)
+    try:
+        rc, out, err = _run_main(capsys, tmp_path)
+    finally:
+        p.chmod(0o600)
+    assert rc == 0 and json.loads(out)["files_failed"] == 1
+    assert "LOCKEDSESSION" not in out + err and "LOCKEDDIR" not in out + err
+
+
+def test_the_walk_does_not_descend_past_the_depth_limit(tmp_path):
+    deep = tmp_path
+    for i in range(8):
+        deep = deep / f"d{i}"
+    deep.mkdir(parents=True)
+    (deep / "x.jsonl").write_text("{}\n")
+    (tmp_path / "d0" / "ok.jsonl").write_text("{}\n")
+    got = trs.find_files(str(tmp_path), since_days=1, max_files=50)
+    assert [os.path.basename(p) for p in got] == ["ok.jsonl"]
