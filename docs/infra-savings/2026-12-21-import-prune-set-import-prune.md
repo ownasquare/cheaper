@@ -60,13 +60,17 @@ corpus is this repo's own Python from git objects, never a transcript.
 - **Where the 9 are:** 7 in `tests/` (`json`, `Path`, `pytest`, `importlib`, `os`, `blk`/`tool`), 1 in
   `scripts/learning_report.py` (`Any`), 1 in `app/delta_context.py` (`import layer_kit as lk`). I checked five by
   grep in the files: `lk`, `pytest`, `os` and `Any` appear only on their import line, and `json` in `test_auth.py` appears only as a keyword
-  argument `json=`, which is not a use of the import. `Optional` in the same `typing` line is used, and the analyzer left
+  argument `json=` and a method call `r.json()`, neither of which uses the imported module. `Optional` in the same `typing` line is used, and the analyzer left
   it alone.
 - **Ceiling by construction:** even if every import line in a file could be stripped (it cannot), the share is 1.18% of
   characters. The provable share is under one hundredth of that.
 - **Controls:** a fixture with known answers ran first (unused imports found, `sys` kept, `__all__`, `TYPE_CHECKING`,
   `try/ImportError` and dotted imports left alone). Counting a name inside any string as "not a use" gives 10
   statements and 145 chars instead of 9 and 129, so the conservative rule hides almost nothing.
+- **Left alone, not counted:** 1,584 characters = 0.081% of the corpus. 44 of them are
+  `from __future__ import annotations` lines (35 characters each, 1,540 in all); the other 44 are one
+  `import fingerprints_kimi as K  # noqa: E402` in `test_app_kimi_upstream.py`. None is a candidate, so none is in the
+  0.007%.
 
 ## 3. Survey section 4 checks for `import_prune`
 
