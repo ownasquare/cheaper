@@ -76,7 +76,14 @@ import session_tool_share
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
 BASIS_RESIZE = "cliff_counterfactual"
-ESTIMATED_LAYERS = ("delta", "hoist", "nonllm_compress", "resize") + layer_catalog.CODE_NAMES   # layers whose layer_events rows are estimates
+ESTIMATED_LAYERS = ("delta", "hoist", "nonllm_compress", "resize") + layer_catalog.CODE_NAMES \
+    + layer_catalog.ADOPTED   # layers whose layer_events rows are estimates (BOOKED_NAMES, and the adopted layers that book their own)
+_BOOKED = frozenset(layer_catalog.CODE_NAMES) | frozenset(layer_catalog.BOOKED_NAMES)   # apply events booked by _Sink
+# One precomputed map from the env variable of every stage layer back to its id, so a request never calls
+# `layer_mode` for ~180 names: it looks at the CHEAPER_LAYER_* keys that are set (docs/infra-savings/
+# 2026-12-21-adoption-table.md, section "Cost of the stage").
+ENV_TO_ID = {lk.ENV_PREFIX + n.upper(): n for n in layer_catalog.RUN_NAMES if n in lk.LAYERS}
+_ORDER = {n: i for i, n in enumerate(layer_catalog.RUN_NAMES)}
 BASIS_BY_LAYER = {"nonllm_compress": nonllm_compress.BASIS}     # every other row layer uses BASIS
 _ROW_LAYERS = ("delta", "hoist", "nonllm_compress")     # the ones written by the generic path; resize has its own writer
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
@@ -184,10 +191,12 @@ class _Sink:
         if ev.action == "observe" and ev.layer in self.suppress:
             COUNTERS.bump(f"{ev.layer}.observe_shared")
             return
-        if ev.layer in layer_catalog.CODE_NAMES:
+        if ev.layer in _BOOKED:
             # A local code rewrite books its estimate only when it APPLIED (a shadow would-save is not a
-            # saving) and only after the call succeeded (flush_code, from on_complete).
-            if ev.action == "apply" and ev.est_tokens_avoided:
+            # saving) and only after the call succeeded (flush_code, from on_complete). An adopted layer
+            # (layer_catalog.BOOKED_NAMES) is booked the same way, and only with a stated basis.
+            if ev.action == "apply" and ev.est_tokens_avoided and (
+                    ev.layer in layer_catalog.CODE_NAMES or ev.est_basis):
                 self.pending_code.append(ev)
             return
         if ev.action != "observe" or ev.layer not in _ROW_LAYERS or ev.est_tokens_avoided is None:
@@ -207,13 +216,17 @@ class _Sink:
 
 def _code_modes(req_headers: Any, env: Optional[Mapping[str, str]]) -> dict:
     """{name: mode} for the catalog's layers that are not off. One environment read serves all of them."""
-    names = layer_catalog.NAMES          # every catalog kind: code rewrites, planners and advisory scorers
-    if not names:
+    if not layer_catalog.RUN_NAMES:
         return {}
     eff = env if env is not None else lk._default_env()
+    try:
+        cands = [ENV_TO_ID[k] for k in eff if k.startswith(lk.ENV_PREFIX) and k in ENV_TO_ID
+                 and str(eff.get(k, "")).strip().lower() in ("shadow", "on")]
+    except Exception:                    # an environment that cannot be iterated: the full per-name loop
+        cands = list(layer_catalog.RUN_NAMES)
     out = {}
-    for n in names:
-        m = lk.layer_mode(n, req_headers, eff)
+    for n in sorted(cands, key=_ORDER.__getitem__):
+        m = lk.layer_mode(n, req_headers, eff)          # the kill-all switch and the header are applied here
         if m != "off":
             out[n] = m
     return out
@@ -249,17 +262,22 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         except Exception:
             COUNTERS.bump("more.error")
             cur, ctx_r = body, None
+    adopted_ctx: list = []              # (name, module, ctx) of adopted layers, for their post-call step
     for _name in code_modes:
-        # Local code-text rewrites (code_layer.py, one catalog row each). Each is a pure function of the
-        # block, run in catalog order, so the bytes are stable from turn to turn. A module that will not
-        # import, or a fault, is counted and skipped: it can never fail the request.
+        # The generic stage: catalog layers (code_layer.py, planners, advisory scorers) and the adopted older
+        # libraries (layer_catalog.ADOPTED), run in `RUN_NAMES` order. Each module gets only the keywords its
+        # `pre_forward` accepts (`call_layer`). A module that will not import, a fault or a return of the wrong
+        # shape is counted and skipped, and the body stays the caller's: it can never fail the request.
         try:
             _mod = layer_catalog.load(_name)
             if _mod is None:
                 COUNTERS.bump("more.layer_import_error")
                 continue
-            cur, _ctx = _mod.pre_forward(cur, provider=family, headers=req_headers, session=session,
-                                         sink=sink, env=env, model=model)
+            cur, _ctx = layer_catalog.call_layer(
+                _mod, cur, count=COUNTERS.bump, provider=family, headers=req_headers, session=session,
+                sink=sink, env=env, model=model, record_event=record_event)
+            if _ctx is not None and _name in layer_catalog.ADOPTED:
+                adopted_ctx.append((_name, _mod, _ctx))
         except Exception:
             COUNTERS.bump("more.error")
     after_resize = cur
@@ -354,6 +372,9 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             u = usage if isinstance(usage, Mapping) else {}
             # Before the usage check below: this layer needs no provider usage, only the status.
             session_tool_share.post_usage(ctx_s, u, record_event=record_event, model=model, sink=sink)
+            for _n, _m, _c in adopted_ctx:
+                if _n in layer_catalog.POST_ALWAYS:       # releases a slot: must run for a failed call too
+                    layer_catalog.call_post(_m, _c, {k: u.get(k) for k in _USAGE_KEYS}, count=COUNTERS.bump)
             if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
                 COUNTERS.bump("more.usage_unreported")        # unknown stays unknown
                 return
@@ -371,6 +392,14 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             output_budget.post_usage(ctx_b, norm, sink=sink)
             tool_subset.post_usage(ctx_t, norm, sink=sink)
             importance_prune.post_usage(ctx_p, norm, sink=sink)
+            for _n, _m, _c in adopted_ctx:
+                if _n in layer_catalog.POST_ALWAYS:
+                    continue
+                # A module's own `post_usage(ctx, usage, ...)` gets the normalised usage; an adapter's
+                # `on_complete` callback gets the whole usage dict, as the gateway hands it to `on_complete`.
+                layer_catalog.call_post(_m, _c, u if hasattr(_c, "__call__") and not hasattr(_m, "post_usage") else norm,
+                                        count=COUNTERS.bump, sink=sink, record_event=record_event, model=model,
+                                        request_id=sink.request_id)
         except Exception:
             COUNTERS.bump("more.record_error")
 

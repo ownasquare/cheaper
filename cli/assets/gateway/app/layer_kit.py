@@ -86,11 +86,12 @@ LAYERS = (
     "success_bias",
     "midstream_cap",
     "session_tool_share",
+    "max_tokens_adapt",      # adopted: its Feature row existed, its name was never registered (adoption table)
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
 
-LAYERS = LAYERS + _catalog.NAMES   # one row per catalog layer (layer_catalog.py)
+LAYERS = LAYERS + _catalog.NAMES + _catalog.NEW_NAMES   # one row per catalog layer, plus the adopted ids with no hand row
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
 ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"

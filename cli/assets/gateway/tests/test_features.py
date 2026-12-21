@@ -59,11 +59,11 @@ def test_the_called_layers_are_live_and_the_libraries_without_a_caller_are_not_w
     # caller keeps its row but is refused (not_wired).
     import layer_catalog
     live_wired = {f.id for f in F.FEATURES if f.live and f.wired}
-    assert LIVE | set(layer_catalog.NAMES) <= live_wired
+    assert LIVE | set(layer_catalog.NAMES) | set(layer_catalog.ADOPTED) <= live_wired
     unwired = {f.id for f in F.FEATURES if not f.wired}
     assert {"cascade", "decompose"} <= unwired
-    assert not (unwired & set(layer_catalog.NAMES))
-    assert F.BY_ID["parallelism_throttle"].live is True and F.BY_ID["parallelism_throttle"].wired is False
+    assert not (unwired & (set(layer_catalog.NAMES) | set(layer_catalog.ADOPTED)))
+    assert F.BY_ID["parallelism_throttle"].live is True and F.BY_ID["parallelism_throttle"].wired is True   # adopted
 
 
 def test_every_doc_path_in_the_registry_exists():
