@@ -19,9 +19,9 @@ library, off and unwired, with no handler seam.**
 | Who reads the advice? | **Nothing today.** The one channel that could end a loop is a harness-side hook, which is unverified; the only reader that exists is the model, through a body change this lane forbids (section 3). |
 | Does it fold into `depth_limit` or the sentinel? | **Into `depth_limit`, for the signals** (the same loop reads, a different decision rule); **not into the sentinel**, which skips every stream with a `tool_use` and so never sees this traffic (section 4). If both land, one shared extractor. |
 | What did real traffic say? | On 137,749 Claude Code calls the size proxy marks 18.9% of main-thread steps low (`net` under 100). After two low steps the next is low 42% of the time (base 19%). A 3,000-token step follows the would-exit point within three steps in 6% of cases and later in the run in 26%. The 18% to 41% "ceiling" depends on how long a loop is assumed to last and is not a saving (section 6). |
-| What was built? | `early_exit.py`, 49 library and analyzer tests, a 34-mutant check, the analyzer, one `Feature` row (`wired=False`) and the `LAYERS` name (section 7). |
+| What was built? | `early_exit.py`, 52 library and analyzer tests, a 35-mutant check, the analyzer, one `Feature` row (`wired=False`) and the `LAYERS` name (section 7). |
 | Correction to the brief | `layer_events` has `dollars_avoided`, valued on write from `tokens_avoided`; a shadow row books `tokens_avoided=0` (section 7). |
-| Next | Nothing to wire. Revisit when advice has a reader and `depth_limit` has run in shadow (section 11). |
+| Next | Nothing to wire. Revisit when advice has a reader and a shadow run on a seam shows the signals are real (section 11). |
 
 ## 2. What the spec asks, and the premise it cannot meet (observed)
 
@@ -80,8 +80,15 @@ matches it to a cost by request depth.
    makes a round **low**, unless an item is still open or a result was an error. It is a confirmation, not
    progress. **The phrase list is three patterns of mine, not validated.**
 
-A round is **low-value** when its novel tokens are under `max(100, 0.002 x cost)` and the open count did not
-fall. Both numbers are starting values, not measured optima, exactly like the sentinel's 200 and 0.25.
+A round is judged **only when every tool in it is read-only** (`Read`, `Grep`, `Glob`, `LS`, `NotebookRead`,
+`WebFetch`, `WebSearch`, `TodoWrite`). Such a round is **low-value** when its novel tokens are under
+`max(100, 0.002 x cost)` and the open count did not fall. Both numbers are starting values, not measured optima,
+exactly like the sentinel's 200 and 0.25.
+
+**Why the read-only gate.** A successful `Edit`, `Write` or `Bash` returns one short line ("ok", "File updated") and
+may be exactly the productive step. The first version of this library, without the gate, would have advised exit
+after two successful edits; review caught it, and a test (`test_a_run_of_successful_writes_is_never_advised`) and a
+mutant now guard it. The cost: the layer says nothing about loops that mostly write.
 
 **Cost** is input-equivalent tokens of the step's request from **provider-reported usage only**
 (`on_complete(usage)` in `more_layers.py` already passes `usage_source`, `status`, `input_tokens`,
@@ -145,9 +152,16 @@ bold row is the closest to the library's default of 100 estimated tokens of resu
    every step after the first would-exit point of a run, and it moves with how long a run is assumed to last, so it
    measures that assumption. It also assumes the 58% of later steps that were not low were worthless. Any real saving is
    some unmeasured fraction of it, and only for a client that honours advice, which none does (section 3).
-5. **The sub-agent stream cannot be used.** 24,905 of its 68,957 steps start a new run because the prompt shrank (several
+5. **The sub-agent stream cannot be used.** 24,666 of its 68,957 steps start a new run at the 60 s gap (24,905 at 1,800 s)
+   because the prompt shrank (several
    sub-agents of one session pooled), median run 2 steps. Its numbers are in the JSON and support no conclusion.
-6. **Not measured at all:** digest novelty (a loop reading the same file again), open items, completion phrases, task
+6. **The size proxy cannot tell a write from a read.** The 18.9% includes successful edits and shell commands, which the
+   library never judges (read-only gate), so it over-states the set the library would act on; by how much is unmeasured
+   because the store holds no tool names. A completion phrase can also make a read-only round low even when its result
+   is large ("X is fixed" narration mid-loop); that rate is unmeasured too.
+7. **Persistence may be a mix across runs, not a decline within one.** Runs that are mostly low would raise P(low | low)
+   on their own. The analyzer does not report low-share by step position, so the two readings are not separated.
+8. **Not measured at all:** digest novelty (a loop reading the same file again), open items, completion phrases, task
    class, and where a loop really ends. The size proxy is the weakest of the library's signals.
 
 **Reading.** The size signal alone neither supports nor kills the layer: it finds a real, clustered tail of low steps and
@@ -186,6 +200,33 @@ returns the arguments with `tokens_avoided=0` and the estimate in `detail`; a re
 `est_tokens_avoided` at the model's input rate itself and calls it an estimate. A test writes such a row through
 the real `Metrics` and reads `dollars_avoided` back as NULL.
 
+### Proof record (2026-12-21; `heavy-run --local`, Python 3.11, `CHEAPER_FEATURES_FILE` pointing at a missing file)
+
+- **Selection (computed by grep, not recalled):** the test files that import `layer_kit`, `features` or `more_layers`
+  or name `api/v1/layers`, `api/v1/features`, `FEATURES` or `LAYERS`: 33 files at branch head `1e0b43e`. An earlier run
+  at a previous head (22 files) agreed.
+- **Branch:** 18 failed, 1,805 passed. **Control:** a detached worktree at `e4a5a32` (the `origin/dev` commit the branch
+  merged; no `early_exit` in `layer_kit.py`), the same files that exist there: 18 failed, 1,765 passed.
+- **The 18 failing ids are identical by name** (`comm` of the two sorted lists is empty both ways). They are 16 cases of
+  `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination` and
+  `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards` (both in
+  `test_max_tokens_adapt.py`, which is **byte-identical** in the two trees together with `max_tokens_adapt.py`), and
+  `test_the_listing_shape_and_defaults`. The cause is not isolated here; the point is that they fail without this change.
+- **CI at the same head (`1e0b43e`):** "Gateway pytest suite" **ran** (it was not skipped) over the whole gateway suite:
+  18 failed, 3,936 passed, 2 xfailed, and its 18 failing ids are the **same 18 names** (compared by `comm`). `CI (Windows)`
+  passed. The Linux job's Playwright step is `skipped` because the pytest step failed before it, so CI holds no
+  browser evidence either way.
+- **Tests run:** **not yet reconciled.** The branch ran 1,823 tests (18 failed + 1,805 passed) and the control 1,783. This branch's two new files add 52, so
+  the files both trees ran show **12 fewer** tests on the branch than on the control, which nothing in this change should cause. A
+  collect-only job that lists the test ids on both sides is queued; its result is added below when it lands. The failure-name
+  comparison above does not depend on it, and the CI whole-suite run is a second, independent comparison.
+- **Mutants (`scripts/early_exit_mutants.py`):** control passes (52 tests); **35 of 35 caught**; the predicted test was among
+  the failures for 34 (one prediction was stale and has been corrected). On the **first** run 33 of 34 were caught: the
+  survivor changed the "two lows before" count and exposed a fixture that could not tell it from the real rule; the test
+  that now guards it is `test_two_lows_before_means_both_of_the_two_steps_before`.
+- **Not covered:** the JavaScript suites, a real provider stream, real harness bodies (no `tool_use` shape or `TodoWrite`
+  shape was checked against one), latency on a large body, and the hosted surfaces (there are none).
+
 ## 8. The survey's premise check for layer 6 (result)
 
 | Premise (survey section 5, item 6) | Result |
@@ -213,9 +254,25 @@ the real `Metrics` and reads `dollars_avoided` back as NULL.
 - **Whether sub-agents send their own `x-session-id`** is unread, so a sub-agent's loop and its parent's may share
   one turn state (the turn key includes the human message, which differs, so they should not collide; unverified).
 - **Whether a harness will honour advice at all** (section 3).
-- **CI.** Gateway pytest ran through `heavy-run --local`; the result is in section 7's proof table below. CI on
+- **CI.** Gateway pytest ran through `heavy-run --local`; the result is in the proof record in section 7. CI on
   `dev` has been red on unrelated tests (the board's known debt), so a red CI run says nothing about this change
   until the failing test names are compared.
+
+## 10. Re-check against `origin/dev` and the board (2026-12-21)
+
+- **Files.** At `origin/dev` `4a7d033` (537 files in the tree) no path has a base name containing `validate`, `race`,
+  `multi_probe`, `multi-probe`, `depth_limit`, `depth-limit`, `midstream`, `early_exit` or `early-exit`
+  (`git ls-tree -r --name-only | grep -iE`), and none contains `validate` or `/race`. Positive controls with the same
+  command: `layer_kit` matches 1, `hoist` matches 1. That is a search of names, not of contents.
+- **Board.** The board names `multi_probe` (an open PR, no-go for wiring) and the batch dispatchers. It has no row that
+  names `validate` or `race` as a layer.
+- **Worktrees (read-only, nothing copied):** `depth-limit` holds a staged, uncommitted `depth_limit.py` and
+  `scripts/depth_analysis.py`; `midstream-cap` has commits and is unmerged; `multi-probe` has 10 commits; `race` has an
+  uncommitted cost model.
+- **Nothing landed that this layer could reuse.** If `depth_limit` lands first, its loop-signal extractor should replace
+  the duplicate here (section 4).
+- **CI** at head `1e0b43e`: see the proof record in section 7. The gateway pytest step ran; its 18 failures are the same
+  18 names as the control's.
 
 ## 11. The handler seam: not delivered, and why
 
@@ -247,7 +304,7 @@ reads the real `~/.cheaper/features.json`.
 ```bash
 export HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run
 export CHEAPER_FEATURES_FILE=/nonexistent/none.json
-/Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason early-exit-proof -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest -q -p no:cacheprovider -rfs cli/assets/gateway/tests/test_early_exit.py cli/assets/gateway/tests/test_early_exit_analysis.py cli/assets/gateway/tests/test_layer_kit.py cli/assets/gateway/tests/test_features.py cli/assets/gateway/tests/test_features_api.py cli/assets/gateway/tests/test_layers_endpoint.py
+/Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason early-exit-proof -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest -q -p no:cacheprovider -rfs $(grep -lE "import layer_kit|from layer_kit|import features|from features|layer_kit as|features as|import more_layers|from more_layers|more_layers as|api/v1/layers|api/v1/features|FEATURES|LAYERS" cli/assets/gateway/tests/*.py | sort -u)
 ```
 
 ```bash
@@ -255,8 +312,7 @@ python3 scripts/early_exit_analysis.py --since 2026-08-01 --summary
 python3 scripts/early_exit_mutants.py
 ```
 
-The blast radius is the importers of `layer_kit`, `features` and `more_layers` (computed by grep): the 22 test
-files listed in section 7's proof record. The two scripts need only the standard library plus pytest for the second.
+The blast radius is computed by the grep in the command above (33 files at head `1e0b43e`). The two scripts need only the standard library plus pytest for the second.
 
 ## 14. Lock-step record (sprint-reporter)
 
@@ -264,7 +320,7 @@ files listed in section 7's proof record. The two scripts need only the standard
 |---|---|---|
 | issue-reporter, backlog-groomer, sprint-planner | done | the spec, the survey, and this doc's sections 1 to 5 |
 | dev-implementer | done | the library, the analyzer, the shadow row |
-| reviewer | **partial** | one advisor read of the transcript before the build; no independent reviewer of the finished diff |
+| reviewer | **partial** | two advisor reads of the transcript (before the build and before the proof rerun; the second found the write-round flaw in section 5); no independent reviewer of the finished diff |
 | qa-runner | see section 7 | the proof record |
 | reviewer-qa | **not run** | no independent read of the test selection |
 | uat-releaser | N/A | nothing is deployed or user-visible; the layer is off, unwired and has no reader |
