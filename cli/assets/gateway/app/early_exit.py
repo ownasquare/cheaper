@@ -60,6 +60,9 @@ import layers
 import task_class as tc
 
 LAYER = "early_exit"
+# A round is judged only when EVERY tool in it is one of these. A write, an edit or a shell command can be
+# the productive step even when its result is one short line ("ok"), so it is never called low.
+READ_ONLY_TOOLS = frozenset({"Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch", "TodoWrite"})
 FULL_COMPLETION_HEADER = "x-cheaper-full-completion"   # new: no existing marker means "run to the end"
 FLOOR_TOKENS = 100            # a round that adds fewer novel tokens than this is low: a starting value
 VALUE_RATIO = 0.002           # ... or fewer than this share of its own cost: a starting value
@@ -121,6 +124,7 @@ class RawRound:
     results: tuple              # ((digest, est tokens, is_error), ...), one per tool_result
     open_items: Optional[int]   # non-completed items in a TodoWrite call of this round, else None
     done: bool                  # a completion phrase in the assistant words of this round
+    read_only: bool = False     # every tool_use of the round is in READ_ONLY_TOOLS
 
 
 def _blocks(msg: Any, kind: str) -> list:
@@ -159,7 +163,9 @@ def _raw_round(assistant: dict, user: dict) -> RawRound:
     for b in _blocks(user, "tool_result"):
         text = lk.content_text(b.get("content"))
         res.append((_digest(text), _tokens(len(text)), bool(b.get("is_error"))))
-    return RawRound(tuple(res), _open_items(assistant), _done_phrase(lk.content_text(assistant.get("content"))))
+    names = [b.get("name") for b in _blocks(assistant, "tool_use")]
+    return RawRound(tuple(res), _open_items(assistant), _done_phrase(lk.content_text(assistant.get("content"))),
+                    bool(names) and all(n in READ_ONLY_TOOLS for n in names))
 
 
 def _rounds(msgs: list, human: int, skip: int) -> tuple:
@@ -215,8 +221,8 @@ class _Loop:
         fell = raw.open_items is not None and self.open_prev is not None and raw.open_items < self.open_prev
         if raw.open_items is not None:
             self.open_prev = raw.open_items
-        low = novel < max(floor, ratio * cost if cost else 0) and not fell
-        if raw.done and not open_now and not any(e for _, _, e in raw.results):
+        low = raw.read_only and novel < max(floor, ratio * cost if cost else 0) and not fell
+        if raw.done and raw.read_only and not open_now and not any(e for _, _, e in raw.results):
             low = True                          # "all done", nothing open, no error: confirmation only
         self.last_novel = novel
         self.low_streak = self.low_streak + 1 if low else 0
