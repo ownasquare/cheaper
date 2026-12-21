@@ -139,11 +139,11 @@ function recentResumes(state, id, nowMs, windowMs) {
 /**
  * @param {object} input { sessions, registry, state, tails: {id: text}, repo, now }
  * @returns {Array<{sessionId,title,repo,action,code,reason}>} action is one of
- *   resume | inspect | hold | leave | skip. `inspect` means: fetch this thread's last turn and
+ *   resume | inspect | hold | leave | skip | archive. `inspect` means: fetch this thread's last turn and
  *   run again with its tail.
  */
 function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', now = new Date() }) {
-  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60 },
+  const d = Object.assign({ idleMinutes: 30, maxResumesPerDay: 3, mergedMaxResumesPerDay: 1, minGapMinutes: 60, archiveWatcherAfterMinutes: 10 },
     (registry && registry.defaults) || {});
   const reg = (registry && registry.sessions) || {};
   const nowMs = now.getTime();
@@ -156,7 +156,23 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     const decide = (action, code, reason) => out.push({ ...base, action, code, reason });
     const entry = reg[s.sessionId] || {};
 
-    if (isWatcher(s.title)) { decide('skip', 'WATCHER', 'a watchdog run, never watched'); continue; }
+    if (isWatcher(s.title)) {
+      // The watchers' own runs pile up as sessions (3 every 30 minutes). A FINISHED one is
+      // archived by the next run so they never accumulate; one that is running, or only just
+      // finished, is left alone. Only a session titled as a watchdog run can ever reach this.
+      const wl = Date.parse(s.lastActivityAt);
+      const wIdle = Number.isFinite(wl) ? Math.floor((nowMs - wl) / MIN_MS) : null;
+      // Archiving is stricter than skipping: the title must be EXACTLY a scheduled run's title, so a
+      // human thread that merely mentions a watchdog in its name can never be archived by this.
+      const runTitle = /^Cheaper (app|desktop|web) thread watchdog$/i.test(String(s.title || '').trim());
+      if (runTitle && !s.isRunning && s.state !== 'working' && s.state !== 'needs_input'
+          && wIdle !== null && wIdle >= d.archiveWatcherAfterMinutes) {
+        decide('archive', 'WATCHER_DONE', `a finished watchdog run, idle ${wIdle} min`);
+      } else {
+        decide('skip', 'WATCHER', 'a watchdog run, never watched');
+      }
+      continue;
+    }
     if (s.isArchived) { decide('skip', 'ARCHIVED', 'archived'); continue; }
     if (s.live === false) { decide('skip', 'NOT_LIVE', 'no running process; a dead session cannot be messaged (relaunch is manual)'); continue; }
     if (entry.policy === 'never') { decide('skip', 'POLICY_NEVER', entry.reason || 'registry says never resume'); continue; }
@@ -270,7 +286,7 @@ function buildPrompt(cfg, repo) {
       : 'Resume mode: send the resume message to each session the script says to resume.'),
     '',
     'Load the session tools first, in one ToolSearch call:',
-    '`select:mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__list_events,mcp__ccd_session_mgmt__send_message`.',
+    '`select:mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__list_events,mcp__ccd_session_mgmt__send_message,mcp__ccd_session_mgmt__archive_session`.',
     '',
     'Steps:',
     `1. Run with Bash: mkdir -p ${dir}/tails && rm -f ${dir}/tails/*.txt (stale tails from an earlier run must never be read).`,
@@ -293,9 +309,13 @@ function buildPrompt(cfg, repo) {
       '5. Do not send anything. List the sessions whose action is "resume" as "would resume".',
     ]),
     `6. The final classify already appended the log lines to ${cfg.logPath}. Do not write the log yourself.`,
+    '7. For each session whose action is "archive" (a FINISHED watchdog run, never anything else), call',
+    '   archive_session with its sessionId and the reason "finished watchdog run". This keeps the session list',
+    '   from filling with these runs. Do nothing for any other action.',
     '',
     'Rules:',
     '- Never message a session mid-turn, and never a session whose action is not "resume".',
+    '- Archive only a session whose action is "archive". Never archive a thread, a held session or your own run.',
     '- Never answer for the owner: hold and surface AWAITING_OWNER and NEEDS_INPUT sessions, do not resume them.',
     '- Never edit repository files, merge or push. Never create or relaunch sessions: a dead session is reported.',
     '- Never print credentials or environment variables.',
