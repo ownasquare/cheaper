@@ -15,7 +15,9 @@ all), parameters whose default is a literal of the annotated type, and `-> None`
 with no value-returning `return` or `yield`. The permissive share is the loosest reading of the
 spec, so the verdict does not depend on the library's scope rule.
 
-    python3 scripts/type_strip_ceiling.py <dir-or-git-repo> [<dir-or-git-repo> ...]
+    python3 scripts/type_strip_ceiling.py [--skip-dir NAME ...] <dir-or-git-repo> [<dir-or-git-repo> ...]
+
+`--skip-dir site-packages` leaves that folder out of a standard-library root, where it sits inside.
 """
 
 from __future__ import annotations
@@ -37,11 +39,17 @@ KEYS = ("files", "unparsed", "lines", "chars", "strict_sites", "strict_chars", "
 NONE_RETURN_CHARS = len(" -> None")
 
 
-def python_files(root: str) -> list:
+def python_files(root: str, skip: tuple = ()) -> list:
+    """Every .py file under root, minus any directory named in `skip` (so a standard-library root
+    can leave out the `site-packages` folder that sits inside it)."""
     if os.path.exists(os.path.join(root, ".git")):
         out = subprocess.run(["git", "-C", root, "ls-files", "*.py"], capture_output=True, text=True).stdout
-        return [os.path.join(root, p) for p in out.split("\n") if p]
-    return [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs if f.endswith(".py")]
+        return [os.path.join(root, p) for p in out.split("\n") if p and not set(skip) & set(p.split("/"))]
+    found = []
+    for d, dirs, fs in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in skip]
+        found += [os.path.join(d, f) for f in fs if f.endswith(".py")]
+    return found
 
 
 def _scope(node: ast.AST, parents: dict) -> str:
@@ -102,9 +110,9 @@ def measure_source(src: str) -> dict:
     return m
 
 
-def measure_tree(root: str) -> dict:
+def measure_tree(root: str, skip: tuple = ()) -> dict:
     total = dict.fromkeys(KEYS, 0)
-    for path in python_files(root):
+    for path in python_files(root, skip):
         try:
             with open(path, encoding="utf-8") as fh:
                 src = fh.read()
@@ -122,11 +130,17 @@ def permissive_chars(m: dict) -> int:
 
 
 def main(argv: list) -> int:
-    if not argv:
+    skip, roots, it = [], [], iter(argv)
+    for a in it:
+        if a == "--skip-dir":
+            skip.append(next(it, ""))
+        else:
+            roots.append(a)
+    if not roots:
         print(__doc__)
         return 2
-    for root in argv:
-        m = measure_tree(root)
+    for root in roots:
+        m = measure_tree(root, tuple(skip))
         perm = permissive_chars(m)
         share = lambda n: 100.0 * n / max(1, m["chars"])
         print(f"files={m['files']} unparsed={m['unparsed']} lines={m['lines']} chars={m['chars']}")

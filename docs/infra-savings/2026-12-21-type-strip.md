@@ -12,8 +12,8 @@ run. **unmeasured** = the data cannot answer it. A grep that matched nothing is 
 
 | Question | Answer |
 |---|---|
-| How many annotations can the strict rule remove? | **0 of 40,946 lines** in this repo's own 102 Python files; **16 sites (0.001% of characters)** in 709 vendored pip and setuptools files; **19 sites (0.0003%)** in the 2,439-file standard library (section 3, observed, counted by `scripts/type_strip_ceiling.py`). |
-| What if every arguable annotation went (class fields, literal-default parameters, `-> None`, module constants)? | **0.06%, 0.13% and 0.03% of characters** on the same three corpora (section 3, observed). Even the loosest reading is a rounding error, so the result does not hinge on my scope rule. |
+| How many annotations can the strict rule remove? | **0 of 40,946 lines** in this repo's own 102 Python files; **16 sites (0.001% of characters)** in 709 vendored pip and setuptools files; **3 sites (0.00005%)** in the 1,730-file standard library (section 3, observed, counted by `scripts/type_strip_ceiling.py`). |
+| What if every arguable annotation went (class fields, literal-default parameters, `-> None`, module constants)? | **0.06%, 0.13% and 0.006% of characters** on the same three corpora (section 3, observed). Even the loosest reading is a rounding error, so the result does not hinge on my scope rule. |
 | What does a site cost when it is quoted back? | A failed exact-match `Edit` plus a re-read. Break-even is one quote-back per roughly 1,500 to 3,000 sites seen (section 2, arithmetic on an **assumed** cost). |
 | Quote-back rate on real traffic? | **Unmeasured, not zero.** The gateway ledger holds 94 rows with no provider-reported usage (`2026-12-21-step-one-traffic-measurement.md` section 2), so shadow mode has no traffic to count yet. |
 
@@ -60,10 +60,12 @@ NamedTuple fields are not strippable at all), parameters whose default is a lite
 |---|---|---|---|---|---|---|---|
 | this repo (`git ls-files '*.py'`) | 102 | 40,946 | 1,965,548 | **0** | 0 | 1,194 | 0.061% |
 | `site-packages` (pip, setuptools, vendored) | 709 | 264,258 | 8,911,653 | 16 | 91 | 11,619 | 0.130% |
-| CPython 3.11 standard library (11 more files did not parse) | 2,439 | 1,101,581 | 39,578,763 | 19 | 106 | 13,383 | 0.034% |
+| CPython 3.11 standard library, `site-packages` left out (11 more files did not parse) | 1,730 | 837,323 | 30,667,110 | 3 | 15 | 1,764 | 0.006% |
 
-Positive control: the detector finds 16 and 19 sites in the second and third corpora, so the zero on this repo is a
-property of this repo's style, not of a broken query. This repo annotates parameters (865) and returns (554) and writes
+Positive control: the detector finds 16 sites in `site-packages` and 3 in the standard library, so the zero on this
+repo is a property of this repo's style, not of a broken query. (An earlier draft of this table walked the standard
+library root with `site-packages` inside it, so its third row repeated the second; the two rows above are disjoint and
+their counts add up to that earlier row: 1,730 + 709 files, 3 + 16 sites.) This repo annotates parameters (865) and returns (554) and writes
 local variables unannotated or with non-literal values (170 of its 418 `AnnAssign` nodes; 195 are bare declarations that
 are never strippable; 53 are class fields).
 
@@ -72,13 +74,16 @@ checker is available and v1 is Python only, per the survey); and the share of re
 at all. Neither changes the exit: a codebase that annotates literal locals heavily would have a higher ceiling, and the
 shadow counters in section 5 are how an owner would find that out.
 
-## 4. Overlaps and the boundary (observed 2026-12-21, `origin/dev` `d708dde`; re-run before the PR)
+## 4. Overlaps and the boundary (observed 2026-12-21; first at `origin/dev` `d708dde`, re-run at `ea492b1` before the PR)
+
+None of the three is on `origin/dev` at `ea492b1` (my `git cat-file -e` on each `app/<name>.py` found nothing). The states in
+the table are the re-run; the first run found `dead_code` at `71657ae` and `ast_diff` at `ebda4fb`.
 
 | Layer | Branch and state | Boundary I keep |
 |---|---|---|
 | `partial_eval` | `claude/layers-c-partial-eval-355d45` at `f56efb8`: 0 commits ahead of `origin/dev`, no uncommitted paths | I never touch an expression; I match an `AnnAssign` whose right-hand side is already a literal. If `partial_eval` folds `x: int = 2 * 3` to `x: int = 6`, my rule then applies to its output. |
-| `dead_code` | `claude/layer-dead-code-c6128b` at `71657ae`: a step-zero doc (`5acfb32`) and an unmerged library commit; `features.py`, `layer_kit.py`, `test_features.py` edited and uncommitted | `dead_code` removes whole lines and imports from whole-file `.py` Read results. I delete tokens inside one line and **never remove or add a line**, so a numbered listing keeps every number. I read its step-zero doc only and copied no code, including its listing parser. I run after it. |
-| `ast_diff` | `claude/layer-ast-diff-4c8903` at `ebda4fb`: a step-zero doc; an untracked `ast_diff.py` I did **not** read | If `ast_diff` replaces a block with a diff, the block no longer parses as a listing and I skip it. I run after it. |
+| `dead_code` | `claude/layer-dead-code-c6128b` at `34dd89e`: four commits ahead (step zero `5acfb32`, library `71657ae`, tests with the layer name and a Feature row `c74af1c`, doc `34dd89e`), nothing uncommitted | `dead_code` removes whole lines and imports from whole-file `.py` Read results. I delete tokens inside one line and **never remove or add a line**, so a numbered listing keeps every number. I read its step-zero doc only and copied no code, including its listing parser. I run after it. |
+| `ast_diff` | `claude/layer-ast-diff-4c8903` at `f20bca2`: four commits ahead (layer doc `e62bb4c`, `x-cheaper-literal` `828873b`, layer name and Feature row `05e497a`, `f20bca2`); I read its commit subjects only, not its code | If `ast_diff` replaces a block with a diff, the block no longer parses as a listing and I skip it. I run after it. |
 
 Order, from survey section 3: `rewrite`, `partial_eval`, `dead_code`, `ast_diff`, then `type_strip`, then the other
 body stages, then toolsubset, prune, branch_prune, hoist, delta, budget. No batch's order has landed on `origin/dev`,
@@ -157,5 +162,6 @@ The independent reviewer, UAT and auditor phases are **not run**; the board row 
 ## 9. Reproduce
 
 ```bash
-python3 scripts/type_strip_ceiling.py . /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11
+python3 scripts/type_strip_ceiling.py . /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages
+python3 scripts/type_strip_ceiling.py --skip-dir site-packages /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11
 ```

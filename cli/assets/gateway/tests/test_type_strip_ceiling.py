@@ -62,6 +62,17 @@ def test_a_file_that_does_not_parse_is_counted_not_measured():
     assert m["unparsed"] == 1 and m["files"] == 0 and m["chars"] == 0
 
 
+def test_a_skipped_directory_is_left_out_of_a_walk_and_of_the_cli(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(SRC, encoding="utf-8")
+    (tmp_path / "site-packages").mkdir()
+    (tmp_path / "site-packages" / "b.py").write_text(SRC, encoding="utf-8")
+    assert tc.measure_tree(str(tmp_path))["files"] == 2
+    assert tc.measure_tree(str(tmp_path), ("site-packages",))["files"] == 1
+    assert tc.main(["--skip-dir", "site-packages", str(tmp_path)]) == 0
+    assert capsys.readouterr().out.startswith("files=1 ")
+    assert tc.main(["--skip-dir", "site-packages"]) == 2           # a skip with no root is not a run
+
+
 def test_a_tree_is_summed_and_nothing_is_printed_but_counts(tmp_path, capsys):
     (tmp_path / "a.py").write_text(SRC, encoding="utf-8")
     (tmp_path / "b.py").write_text(SRC, encoding="utf-8")
