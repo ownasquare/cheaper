@@ -94,6 +94,15 @@ MUTANTS = [
     ("event claims it applied", [("lk.emit(sink, lk.LayerEvent(LAYER, mode, action, False,",
                                   "lk.emit(sink, lk.LayerEvent(LAYER, mode, action, True,")],
      ["test_events_carry_counts_and_a_fixed_label_never_text"]),
+    ("connection opened per call", [("if conn is None:", "if True:")],
+     ["test_one_connection_serves_every_call_so_no_disk_flush_lands_on_the_request_path"]),
+    ("failed write not rolled back", [("c.rollback()", "pass")],
+     ["test_a_failed_observation_is_rolled_back_so_the_kept_connection_stays_clean"]),
+    ("ceiling counts calls without a rewrite figure",
+     [("both = [o for o in priced if o.rewrite_usd is not None]", "both = list(priced)")],
+     ["test_the_ceiling_prices_only_the_calls_that_carry_both_figures"]),
+    ("ceiling net adds the penalty", [("round(both_saved - both_penalty, 4)", "round(both_saved + both_penalty, 4)")],
+     ["test_tokens_and_dollars_come_out_net_of_the_skeleton_and_as_separate_fields"]),
 ]
 
 
