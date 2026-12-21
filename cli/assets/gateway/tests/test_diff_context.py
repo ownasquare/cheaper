@@ -221,7 +221,8 @@ def test_an_offset_read_numbers_its_hunks_from_the_offset():
 
 def test_a_broken_numbering_is_raw_and_nothing_is_stripped():
     lines = read_fmt(SRC_A).split("\n")
-    lines[40] = lines[40].replace("    42\u2192", "    99\u2192")
+    assert lines[40].startswith("    41\u2192")                    # the control: this is the line we break
+    lines[40] = "    99\u2192" + lines[40][7:]
     p = dc.parse_block("\n".join(lines))
     assert p.numbered * 2 < len(lines)                            # the run is under half: raw mode
     assert p.numbered == 0 and p.first_no == 1 and p.lines[0].startswith("     1\u2192")
@@ -438,16 +439,33 @@ def test_a_block_over_the_size_cap_is_sent_in_full(monkeypatch):
     monkeypatch.setattr(dc, "MAX_LINES", 100)
     assert dc.decide("toolu_A", TA, TB).reason == "too_large"
     monkeypatch.setattr(dc, "MAX_LINES", 4000)
+    dc.clear_memo()                                               # the memo is keyed by content only
+    assert dc.decide("toolu_A", TA, TB).reason == "ok"            # the control: same pair, cap lifted
     monkeypatch.setattr(dc, "MAX_CHARS", 1000)
+    dc.clear_memo()
     assert dc.decide("toolu_A", TA, TB).reason == "too_large"
 
 
-def test_an_adversarial_pair_is_refused_by_the_cost_model_without_running_difflib():
-    a = "\n".join(["same"] * 3000 + ["tail_a"])
-    b = "\n".join(["head_b"] + ["same"] * 3000)
+def _shuffled(k=97, rep=41):
+    """k distinct lines, each just under difflib's 'popular' threshold, in two different orders."""
+    return ([f"dup_{i % k}" for i in range(k * rep)], [f"dup_{(i * 7) % k}" for i in range(k * rep)])
+
+
+@pytest.mark.parametrize("name", ["popular_lines", "shuffled_just_under_popular", "random_150_lines"])
+def test_the_worst_inputs_for_difflib_stay_inside_the_latency_budget(name):
+    import random
+    rnd = random.Random(1)
+    if name == "popular_lines":
+        a, b = ["same"] * 3000 + ["tail_a"], ["head_b"] + ["same"] * 3000
+    elif name == "shuffled_just_under_popular":
+        a, b = _shuffled()
+    else:
+        vocab = [f"line_{i}" for i in range(150)]
+        a, b = [rnd.choice(vocab) for _ in range(3990)], [rnd.choice(vocab) for _ in range(3990)]
     t0 = time.perf_counter()
-    v = dc.decide("toolu_A", a, b)
-    assert v.reason == "too_costly" and (time.perf_counter() - t0) * 1000 < lk.LATENCY_BUDGET_MS
+    v = dc.decide("toolu_A", "\n".join(a), "\n".join(b))
+    ms = (time.perf_counter() - t0) * 1000
+    assert v.rendered is None and ms < lk.LATENCY_BUDGET_MS, (v.reason, ms)
 
 
 def test_p95_for_a_large_scattered_edit_is_inside_the_latency_budget():
