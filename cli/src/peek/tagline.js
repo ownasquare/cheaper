@@ -20,6 +20,8 @@
 // gateway on 127.0.0.1; any failure silently falls back to the transcript estimate.
 
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { isPriceable, costOfModel } = require('./pricing');
 const { resolveModel, CATALOG_AS_OF, todayUTC } = require('./models');
 
@@ -851,6 +853,64 @@ function lifetimeSentence(tot, format, lead) {
   return ` ${lead || 'Lifetime'} savings: ${tint(amt, 'save', format)} and ${fmtTokens(tot.tokens)} tokens.`;
 }
 
+// ---- Referral upsell ---------------------------------------------------------------
+// Gate, all of which must hold (fail closed on anything unknown):
+//   1. lifetime saving >= $1 (the ask rides on demonstrated value)
+//   2. ~/.cheaper/config.json says tier === 'free'. A missing or unreadable config is NOT
+//      free, so the line never prints for a user whose tier nobody has recorded.
+//   3. no upsell shown in the last 30 days (state kept in ~/.cheaper/referral)
+// The code is a random six-character slug, created once and persisted, so the same user
+// always sees the same link. If it cannot be persisted, no line prints rather than a link
+// that changes every run.
+const REFERRAL_MIN_USD = 1;
+const REFERRAL_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+const REFERRAL_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+function cheaperDirPath() { return path.join(require('./fsutil').HOME, '.cheaper'); }
+function referralFilePath() { return path.join(cheaperDirPath(), 'referral'); }
+
+function isFreeTier() {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(cheaperDirPath(), 'config.json'), 'utf8'));
+    return !!cfg && cfg.tier === 'free';
+  } catch { return false; }
+}
+
+function readReferralState() {
+  try {
+    const r = JSON.parse(fs.readFileSync(referralFilePath(), 'utf8'));
+    return r && /^[a-z0-9]{6}$/.test(r.code) ? r : null;
+  } catch { return null; }
+}
+
+function ensureReferralState() {
+  const existing = readReferralState();
+  if (existing) return existing;
+  const bytes = require('crypto').randomBytes(6);
+  let code = '';
+  for (let i = 0; i < 6; i++) code += REFERRAL_ALPHABET[bytes[i] % REFERRAL_ALPHABET.length];
+  const state = { code, shown_at: null };
+  try {
+    fs.mkdirSync(cheaperDirPath(), { recursive: true });
+    fs.writeFileSync(referralFilePath(), JSON.stringify(state) + '\n', { mode: 0o600 });
+  } catch { return null; }
+  return state;
+}
+
+function referralSegment(tot) {
+  if (!tot || !(tot.usd >= REFERRAL_MIN_USD)) return '';
+  if (!isFreeTier()) return '';
+  const state = ensureReferralState();
+  if (!state) return '';
+  const last = state.shown_at ? Date.parse(state.shown_at) : NaN;
+  if (Number.isFinite(last) && Date.now() - last < REFERRAL_COOLDOWN_MS) return '';
+  try {
+    fs.writeFileSync(referralFilePath(),
+      JSON.stringify({ code: state.code, shown_at: new Date().toISOString() }) + '\n', { mode: 0o600 });
+  } catch { return ''; }
+  return ` · Share Cheaper, unlock a paid-plan feature — cheaper.app/r/${state.code}`;
+}
+
 async function run(opts = {}) {
   const o = Array.isArray(opts) ? { current: true } : (opts || {});
   // Collect ONCE and reuse. The transcript walk is the expensive part of the Stop hook
@@ -891,6 +951,9 @@ async function run(opts = {}) {
   // when the probe found something listening. An unreachable gateway now prints no link
   // rather than one that resolves to ERR_CONNECTION_REFUSED.
   if (out) out += logsSuffix(o.format, dashboardUrl(o, probe));
+  // Referral ask, appended AFTER the See logs link on the same line. It rides only on a
+  // real saving (lifetime >= $1), only for a free-tier user, and at most once per 30 days.
+  if (out) out += referralSegment(tot);
   if (o.json) {
     console.log(JSON.stringify({
       // Provenance ships WITH the numbers. A rate stale by months is otherwise
