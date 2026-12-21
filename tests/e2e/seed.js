@@ -8,7 +8,8 @@
 // The seed is chosen to exercise the cases that are easy to get WRONG, not just the
 // happy path:
 //   * events in four different ladder windows, so the disjoint partition is visible
-//   * a promo-window claude-sonnet-5 row dated 2026-08-31 23:30 -07:00
+//   * promo-window boundary rows (local 23:30 -07:00) for whichever catalog entries carry
+//     a window today -- see promoCases()
 //   * an UNPRICEABLE served model — must render an em dash, never $0.00
 //   * a non-2xx row — recorded, never priced
 //   * a NEGATIVE delta (fable-5 served against an opus-5 baseline)
@@ -427,37 +428,83 @@ function buildEvents(now) {
   rows.push(ev({ ts: now - 5 * DAY, sess: 'sess-429', status: 429 }));
   // ---- the timezone-frame regression, as live data --------------------------------
   //
-  // The catalog carries claude-sonnet-5 at a promotional $2/$10 from 2026-01-01 through
-  // 2026-08-31, against a standard $3/$15. The defect was that pricing resolved on the
-  // UTC date while the calendar bucketed on LOCAL midnight, so a call could be priced
-  // in one month and reported in another — a live ±50% error on 1M-in/1M-out.
+  // Pricing must resolve on the SAME frame the calendar buckets on: the LOCAL day. The
+  // defect was pricing on the UTC date while the calendar used local midnight, so one row
+  // could be priced in one month and reported in another -- a live +-50% error.
   //
-  // BOTH boundaries are seeded, because they fail in OPPOSITE directions and a fixture
-  // that only covers one proves half the fix:
+  // THE FIXTURE IS DERIVED FROM THE LIVE CATALOG, NOT HARD-CODED. It used to name
+  // claude-sonnet-5's launch promo (2026-01-01..2026-08-31). The catalog now carries that
+  // model at a flat $2/$10 ("Anthropic made the $2/$10 Sonnet 5 launch rate permanent",
+  // cli/src/peek/models.js), so the window no longer existed and the START case priced
+  // the row at the catalog's own $12 while the test demanded $18. `promoCases()` below
+  // finds whichever entries carry a window TODAY. BOTH boundaries, because they fail in
+  // OPPOSITE directions and a fixture that covers one proves half the fix:
   //
-  //   window START — local 2025-12-31 23:30 -07:00 is UTC 2026-01-01 06:30.
-  //     LOCAL day (2025-12-31) is OUTSIDE the promo -> correct price is $18.00.
-  //     A UTC-based implementation reads 2026-01-01, inside it, and charges $12.00.
-  //     This one is in the PAST, so it always runs.
+  //   window START -- the local day BEFORE `from`, 23:30 -07:00, is UTC `from`.
+  //     LOCAL day is OUTSIDE the window -> the STANDARD price is correct. A UTC-framed
+  //     implementation reads `from`, inside the window, and charges the promo.
   //
-  //   window END — local 2026-08-31 23:30 -07:00 is UTC 2026-09-01 06:30.
-  //     LOCAL day is INSIDE the promo -> correct price is $12.00; UTC reads September
-  //     and charges $18.00. Seeded only once that instant has passed, since a
-  //     future-dated row is (correctly) quarantined by the skew guard.
-  const promoStartTs = Date.parse('2025-12-31T23:30:00-07:00');
-  rows.push(ev({ ts: promoStartTs, tzo: -420, sess: 'sess-promo-before',
-                 served: 'claude-sonnet-5', base: 'claude-opus-5', ctier: 'sonnet',
-                 in: 1000000, out: 1000000, cr: 0, c5: 0 }));
-  const promoEndTs = Date.parse('2026-08-31T23:30:00-07:00');
-  if (Number.isFinite(promoEndTs) && promoEndTs < now) {
-    rows.push(ev({ ts: promoEndTs, tzo: -420, sess: 'sess-promo',
-                   served: 'claude-sonnet-5', base: 'claude-opus-5', ctier: 'sonnet',
+  //   window END -- local `until`, 23:30 -07:00, is UTC `until`+1.
+  //     LOCAL day is INSIDE the window -> the PROMO price is correct. A UTC-framed
+  //     implementation reads the day after, outside it, and charges the standard price.
+  //
+  // A case is seeded only once its instant has passed (a future-dated row is correctly
+  // quarantined by the skew guard). With no usable window in the catalog nothing is seeded
+  // and the spec SKIPS with the reason; the same frame rule is also unit-tested in pytest
+  // against a window transcribed onto an entry, which does not depend on the live catalog.
+  const pc = promoCases(now);
+  for (const c of [pc.start, pc.end]) {
+    if (!c) continue;
+    rows.push(ev({ ts: c.ts, tzo: -420, sess: c.session,
+                   served: c.model, base: 'claude-opus-5', ctier: 'sonnet',
                    in: 1000000, out: 1000000, cr: 0, c5: 0 }));
   }
   // Last year, so "Before this year" is not an empty row.
   rows.push(ev({ ts: now - 400 * DAY, sess: 'sess-old', in: 20000, out: 2000, cr: 100000 }));
 
   return rows;
+}
+
+const CATALOG_PATH = path.resolve(__dirname, '..', '..', 'cli', 'assets', 'gateway',
+                                  'app', 'model_prices.json');
+
+function _dayBefore(day) {
+  return new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+}
+
+// The two promo-window boundary cases the live catalog supports TODAY, as
+// { start, end } (each a descriptor or null). `usd` is what 1M in + 1M out must price at
+// under the LOCAL-day rule. Entries are visited in id order so the choice is stable.
+// A window that does not change the price proves nothing, so it is skipped.
+function promoCases(now) {
+  const out = { start: null, end: null };
+  let models;
+  try { models = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8')).models || []; }
+  catch (_e) { return out; }
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const entries = models
+    .filter((e) => e && e.window && Number.isFinite(e.in) && Number.isFinite(e.out))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  for (const e of entries) {
+    const w = e.window;
+    const std = e.in + e.out;
+    const promo = (Number.isFinite(w.in) ? w.in : e.in) + (Number.isFinite(w.out) ? w.out : e.out);
+    if (Math.abs(promo - std) < 1e-9) continue;
+    if (!out.start && DAY.test(w.from || '')) {
+      const pday = _dayBefore(w.from);
+      const ts = Date.parse(pday + 'T23:30:00-07:00');
+      if (Number.isFinite(ts) && ts < now) {
+        out.start = { session: 'sess-promo-before', model: e.id, ts, pday, usd: std, promoUsd: promo };
+      }
+    }
+    if (!out.end && DAY.test(w.until || '')) {
+      const ts = Date.parse(w.until + 'T23:30:00-07:00');
+      if (Number.isFinite(ts) && ts < now) {
+        out.end = { session: 'sess-promo', model: e.id, ts, pday: w.until, usd: promo, standardUsd: std };
+      }
+    }
+  }
+  return out;
 }
 
 function seed(opts = {}) {
@@ -580,7 +627,7 @@ print('seeded', m.summary()['total'])
 }
 
 module.exports = {
-  seed, buildEvents, readSeedInfo,
+  seed, buildEvents, readSeedInfo, promoCases,
   SANDBOX, SANDBOX_BASENAME, LOCK_PATH, SEED_INFO_PATH, TMP_ROOT, REPO_REAL, CHECKOUT_ID,
   // Exported for the guard tests only — exercised directly so each rejection can be
   // proved without needing a hostile filesystem.

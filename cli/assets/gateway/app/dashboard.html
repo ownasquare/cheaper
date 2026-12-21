@@ -259,12 +259,18 @@
      "basis unknown" — no payload has arrived yet) and the first /metrics push, and the
      two states are different sentence lengths. Without a floor, everything below it —
      which is the whole page — jumps a line or two a few hundred milliseconds after load.
-     Sized to three lines at this font size plus the padding, which covers every branch on
-     a desktop-width container; a narrow viewport wraps past it and the floor simply stops
-     applying, which is correct (there is no shift to absorb when both states are tall). */
+     Sized to FOUR lines at this font size plus the padding and border. It was three (80px),
+     on the claim that three covered every branch on a desktop-width container; the "Partly
+     measured" branch (720 characters) wraps to FOUR at a 1160px container and renders at
+     101.3px, so it pushed the whole page down 21px a few hundred ms after load and took the
+     cumulative layout shift to 0.08 locally and 0.11 in CI against the 0.1 budget
+     (tests/e2e/perf.spec.js). 4 lines x 0.8rem x 1.55 = 4.96rem, +22px of padding and
+     border, rounded up to 5rem so sub-pixel line rounding cannot leave a sliver. A narrower
+     viewport wraps past it and the floor simply stops applying, which is correct (there is
+     no shift to absorb when both states are tall). */
   .basis-line{border:1px solid var(--line);border-left-width:4px;border-radius:8px;
     padding:10px 14px;margin-bottom:16px;font-size:0.8rem;line-height:1.55;
-    min-height:80px;color:var(--muted);background:var(--card);}
+    min-height:calc(5rem + 22px);color:var(--muted);background:var(--card);}
   .basis-line b{color:var(--text);}
   .basis-line.ok{border-left-color:var(--green);}
   .basis-line.warn{border-left-color:var(--amber);}
@@ -1255,9 +1261,14 @@
   function renderProvenance(d){
     var el = document.getElementById('provenance');
     if (!el) return;
+    // TEXT red is `--red-fg`, never `--red`: in the light theme `--red` (#dc2626) is 4.47:1
+    // on --bg (#f6f6f8), just under the AA 4.5:1 floor, and `--red-fg` (#b91c1c) is the
+    // text-safe variant the theme defines for exactly this. The stale-catalog warning below
+    // only renders once the catalog is over STALE_DAYS old, so this failed axe on every page
+    // from the day the catalog aged out, with no code change.
     var c = d.catalog || {};
     if (!c.priced) {
-      el.innerHTML = '<b style="color:var(--red,#ef4444)">Pricing module unavailable</b> — ' +
+      el.innerHTML = '<b style="color:var(--red-fg,#ef4444)">Pricing module unavailable</b> — ' +
         'figures below fall back to coarse tier weights and are not real dollars.';
       return;
     }
@@ -1267,7 +1278,7 @@
       (age === 0 ? 'today' : age === 1 ? '1 day ago' : age + ' days ago');
     el.innerHTML = 'Dollar figures use published list prices from the catalog dated <b>' +
       (c.as_of || 'unknown') + '</b>' + (when ? ' (' + when + ')' : '') + '. ' +
-      (stale ? '<b style="color:var(--red,#ef4444)">This catalog is over ' + STALE_DAYS +
+      (stale ? '<b style="color:var(--red-fg,#ef4444)">This catalog is over ' + STALE_DAYS +
                ' days old — re-verify provider pricing before relying on these numbers.</b> '
              : '') +
       'List rates only: negotiated discounts, credits and flat-rate plans are not modelled.';
