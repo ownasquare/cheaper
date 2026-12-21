@@ -201,15 +201,14 @@ The hazard (survey section 5): the model copies `old_string` for an edit from th
 
 ## 7. Verification
 
-What each run is, and is not. The row marked **pending** is queued in heavy-run behind other sessions' runs and is updated here when it
-finishes.
+What each run is, and is not. Both heavy-run runs have finished; nothing is pending.
 
 | Check | Result | What it is |
 |---|---|---|
 | Every test function called once in-process (real `pytest` imported for its marks and `MonkeyPatch`, no pytest session) | 74 cases ok, 0 failed, 0 skipped (the local-vocabulary test ran) | by hand, on this Mac, Python 3.11.0. **Not a pytest result.** |
 | Mutation check, `--by-hand` runner | control 74 ran; **21 mutants, 21 killed by their own named test**, 0 survived | `scripts/slice_simplify_mutants.py --by-hand`. **Not a pytest result.** |
 | pytest on the test file | **74 passed in 1.03s**, exit 0, no skips | heavy-run `--local` at 02:36 on this Mac, Python 3.11.0, at `8c2f611` with a clean tree: the proof of record |
-| Mutation check under pytest | **pending** (heavy-run `--local`, 15 ahead when last read) | the proof of record |
+| Mutation check under pytest | control 74 passed; **21 mutants, 21 killed by their own named test**, 0 survived, exit 0 | heavy-run `--local` at 02:42, `scripts/slice_simplify_mutants.py` at `7c44ac8` (the three files unchanged since 02:25): the proof of record |
 | Repo scan on Python 3.9.6 and 3.11.0 | the same 2 sites both times | `--tip` under `/usr/bin/python3` and `python3` |
 | PR CI at `93d62a4` | red, **identical to `dev`**, see below | read from the run logs once, not polled |
 
