@@ -140,12 +140,12 @@ def ttl_and_gaps(streams):
             "cold_restarts_by_gap": {k: cold.get(k, 0) for k in GAP_LABELS}}
 
 
-def calibrate(streams):
+def calibrate(streams, subset=None):
     """The simulator on the TTL the client really used, against what the provider reported."""
     n = obs = sim = absd = near = 0
     cold_obs = cold_agree = warm_obs = warm_agree = 0
-    for calls in streams.values():
-        if len(calls) < 2:
+    for key, calls in streams.items():
+        if len(calls) < 2 or (subset is not None and not subset(key)):
             continue
         got = pk.simulate(calls, pk.FALLBACK)
         for i in range(1, len(calls)):
@@ -178,8 +178,9 @@ def spend(streams, subset=None):
     """Simulated input dollars per template over the streams in `subset` (a predicate on the key).
     Calls on a model with no published 1h rate keep the as-sent split, as the layer would."""
     tot = {t: collections.Counter() for t in TEMPLATES}
-    obs_in = out_usd = exposure = 0.0
-    priced = unpriced = no1h = 0
+    obs_in = out_usd = exposure = rescue = 0.0
+    priced = unpriced = no1h = cold_rescuable = 0
+    obs_tok = collections.Counter()
     for key, calls in streams.items():
         if subset is not None and not subset(key):
             continue
@@ -193,6 +194,17 @@ def spend(streams, subset=None):
             has1h = pk._has_1h_rate(c.model)
             no1h += 0 if has1h else 1
             obs_in += pk.input_cost(r, c.in_fresh, c.cache_read, c.write_5m, c.write_1h)
+            obs_tok["read"] += c.cache_read
+            obs_tok["written_5m"] += c.write_5m
+            obs_tok["written_1h"] += c.write_1h
+            gap = None if i == 0 else c.ts - calls[i - 1].ts
+            if (c.cache_read == 0 and (c.write_5m + c.write_1h) > 0 and gap is not None
+                    and pk.TTL_5M_S < gap <= pk.TTL_1H_S):
+                # A cold rewrite after a gap a 1h entry would have survived. The most a 1h TTL
+                # could ever rescue is the whole write turning into a read: no simulator involved.
+                cold_rescuable += 1
+                rescue += (c.write_5m * (r["cacheWrite"] - r["cacheRead"])
+                           + c.write_1h * (r["cacheWrite1h"] - r["cacheRead"])) / 1e6
             out_usd += c.out * r["out"] / 1e6
             if has1h:
                 exposure += c.write_5m * (r["cacheWrite1h"] - r["cacheWrite"]) / 1e6
@@ -216,6 +228,10 @@ def spend(streams, subset=None):
             "observed_input_usd": round(obs_in, 6), "observed_output_usd": round(out_usd, 6),
             "sim_as_sent_vs_observed_input": None if not obs_in else round(base / obs_in, 4),
             "worst_case_exposure_usd": round(exposure, 6),
+            "observed_tokens": dict(read=obs_tok["read"], written_5m=obs_tok["written_5m"],
+                                    written_1h=obs_tok["written_1h"]),
+            "cold_calls_5m_to_1h_gap": cold_rescuable,
+            "rescue_upper_bound_usd": round(rescue, 6),
             "worst_case_exposure_share_of_total_spend": None if not total else round(exposure / total, 5),
             "templates": per}
 
@@ -289,6 +305,7 @@ def analyze(rows, since=None, policy=None):
             "calls": sum(len(v) for v in streams.values()), "skipped": skipped,
             "sessions": len({k[0] for k in streams})},
         "ttl_and_gaps": ttl_and_gaps(streams), "calibration": calibrate(streams),
+        "calibration_main_thread_only": calibrate(streams, is_main),
         "estimate_all_streams": spend(streams), "estimate_main_thread_only": spend(streams, is_main),
         "policy": {"min_calls": policy.min_calls, "min_sessions": policy.min_sessions,
                    "window_days": policy.window_s / 86400.0, "explore_fraction": policy.explore_fraction},
@@ -312,11 +329,16 @@ def _print_summary(rep):
           % (c["sim_over_observed_reads"], c["calls_within_2pct_of_extent"],
              c["cold_restarts_also_cold_in_sim"], c["cold_restarts"],
              c["warm_calls_also_warm_in_sim"], c["warm_calls"]))
+    m = rep["calibration_main_thread_only"]
+    print("calibration, main thread only: sim reads / observed reads = %s, within 2%% = %s (of %d calls)"
+          % (m["sim_over_observed_reads"], m["calls_within_2pct_of_extent"], m["calls_compared"]))
     for label in ("estimate_main_thread_only", "estimate_all_streams"):
         e = rep[label]
-        print("%s: observed input $%s, worst-case exposure $%s (%s of total spend)"
+        print("%s: observed input $%s, worst-case exposure $%s (%s of total spend), "
+              "rescue upper bound $%s over %d cold calls"
               % (label, e["observed_input_usd"], e["worst_case_exposure_usd"],
-                 e["worst_case_exposure_share_of_total_spend"]))
+                 e["worst_case_exposure_share_of_total_spend"], e["rescue_upper_bound_usd"],
+                 e["cold_calls_5m_to_1h_gap"]))
         for t, v in e["templates"].items():
             print("  %-12s delta vs as-sent $%s (%s of input, %s of total)"
                   % (t, v["delta_vs_as_sent_usd"], v["delta_share_of_input_spend"],
