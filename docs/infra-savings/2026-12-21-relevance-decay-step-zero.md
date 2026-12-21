@@ -77,8 +77,9 @@ Net, in fresh-input-token equivalents (read 0.1, 5-minute write 1.25), `D` = tok
 * cold commit `1.25*D` (the prompt is written anyway; fewer tokens written; a 1-hour write would be 2.0);
 * replay `0.1*D` per call;
 * warm commit (off by default) `0.1*T - 1.25*(T - D)`, `T` = tokens from the first changed message to the end. With
-  `T = 50,000`, `D = 10,000` that is `-45,000`: 45 replays to break even. Decay hits the oldest items, so `T` is
-  nearly the whole prompt and a warm checkpoint almost never pays.
+  `T = 50,000`, `D = 10,000` that is `-45,000`: 45 replays to break even. In general `N = (1.15*T - 1.25*D) /
+  (0.1*D)`: within 20 replays only when `D` is at least 35% of `T`. **Corrected after the build** (the first draft
+  said it almost never pays): that depends on `D/T`, which is unmeasured, so v1 keeps it off.
 
 ## 6. Interface
 
