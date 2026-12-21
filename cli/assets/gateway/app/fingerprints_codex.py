@@ -29,8 +29,8 @@ So the rungs are a LABEL over the catalog's three route targets, and the effort 
 carries the rest of the resolution:
 
     rung     canonical tier   openai route target (catalog)    note
-    mini     haiku            gpt-5-mini                        utility / pre-filter
-    low      haiku            gpt-5-mini                        RESERVED: no distinct priced model
+    mini     haiku            gpt-5.6-luna                      utility / pre-filter
+    low      haiku            gpt-5.6-luna                      RESERVED: no distinct priced model
     medium   sonnet           gpt-5.4
     high     opus             gpt-5.6-sol
     codex    opus             gpt-5.6-sol                       RESERVED: no distinct priced model

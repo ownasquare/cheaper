@@ -899,11 +899,18 @@ def fold(events, stale_writers=None) -> dict:
             continue
 
         m = merge(prev, e)
+        # `merge()` returns the INCOMING row untouched for a same-source restatement
+        # (same `prov`, higher `rev`), and no writer emits `source_mask`, so that row has
+        # none: an absent mask is "no source claim" and reads as 0. The JS twin gets this
+        # for free (`m.source_mask & SRC.GW` with `undefined & n` === 0); indexing it
+        # here raised KeyError on a restated weak-key id. A provider id never reached the
+        # line, because `is_strong_key` short-circuits first.
+        m_mask = m.get("source_mask") or 0
         # Case 3 -- a row that claims BOTH sources but was joined by a WEAK key has not
         # been proven to be the same call. A weak key may SUPPRESS a claim; it may
         # never CREDIT one. Fall back to the transcript row alone, labelled estimated.
         if (not is_strong_key(e["id"])
-                and (m["source_mask"] & SRC_GW) and (m["source_mask"] & SRC_TX)):
+                and (m_mask & SRC_GW) and (m_mask & SRC_TX)):
             stats["weak_both"] += 1
             tx = prev if prev.get("prov") == "transcript" else e
             row = dict(tx)

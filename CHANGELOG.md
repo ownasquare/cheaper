@@ -10,6 +10,49 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **`peek` shows the Grok CLI's own cost figure for Grok Build.** Grok Build runs its models under ids
+  like `grok-4.7-build`, which have no published price, so peek used to withhold every dollar for a
+  Grok user and show only tokens. The Grok CLI records its own cost for each call, and peek now prints
+  it on its own line, `Reported · Grok  $… · N of M calls`, even while the catalogue dollars stay
+  withheld. It is labelled as the CLI's figure: not a catalogue price, not a statement of what you paid,
+  and never added to the other lines or used to claim a saving. It is read per call only (the CLI's
+  per-turn and per-session totals are skipped, so nothing double counts), and a call with no usable cost
+  shows nothing rather than `$0.00`. Details in `docs/peek/2026-12-20-grok-reported-cost.md`.
+- **Meta (Llama / Muse) routing (opt-in, off by default).** Set `ROUTER_META_UPSTREAMS` to name the Meta
+  providers you can reach and a request that names a Meta model is routed to the cheapest healthy one, never
+  above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
+  from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
+  to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
+- **Kimi K3 routing layer (reachable only through the opt-in Moonshot route below).** `kimi-k3.1-pro`
+  and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
+  vendor-guarded instead of being silently answered by another vendor's model. A decision layer
+  picks between them (K3.1 Pro by default; K3 only for very long context or an explicit `max`
+  effort, and never as an upgrade over a model you named unless you allowed upgrades), and any
+  Kimi K2-series model is refused outright: Moonshot is retiring that series by the end of
+  December 2026. The Moonshot-facing route is described next.
+  The prices and benchmark figures are not read from Moonshot's own tables, and two of the
+  brief's routing rules disagree with Moonshot's pages (a K3 context threshold and batch
+  pricing). Details in `docs/model-catalog/2026-12-20-kimi-routing.md`.
+  **Serving Kimi (owner chose option C and ordered it applied, 2026-12-20): live on the gateway when configured.** Kimi is a separate
+  Moonshot route (`OPENAI_COMPAT_FAMILY=moonshot`, or an `api.moonshot.ai` / `api.moonshot.cn`
+  upstream), not a tiered route-target family, so the price catalog and its route-target rules are
+  unchanged and `kimi-k3.1-pro` is never labelled a cheap-tier model. A K2-series id gets a clean
+  HTTP 410 before any request is sent, and each refusal is counted in the usage log (never priced). It is applied
+  (`docs/model-catalog/2026-12-20-kimi-upstream-app.patch`), so a gateway started with that setting
+  now sends Kimi requests to Moonshot using your own key; nothing changes for other setups. **What this costs:** `peek` will report $0 saved on Kimi rows while the gateway
+  really moves `kimi-k3` to `kimi-k3.1-pro`, because the savings estimator has no route targets for
+  Moonshot; and the Kimi decision logic has no JavaScript twin, so the JS/Python policy-parity gate
+  cannot check it (its only guard is its own Python tests). Not verified against the real Moonshot
+  API. Design and measurements: `docs/model-catalog/2026-12-20-kimi-upstream-design.md`.
+- **Gemini 4 models priced; Gemini routing layer added but not wired.** Carbon, Neon, Helium
+  and Hydrogen are now in the price catalog, so `peek` and the reports price usage of them
+  (they used to be unpriceable) and the savings estimator now counts them. A separate decision
+  layer picks a Gemini model and thinking level per task, prices Carbon inside Antigravity at
+  its 3x quota weight and carries the Gemini 3.8 Flash price doubling on 2027-01-01, but the
+  gateway has no Google-facing route, so no request reaches that layer today. The model
+  figures are the owner's and were not checked against Google's docs. A route never raises
+  effort above the one you sent, or the named model's default when you sent none. Details in
+  `docs/gemini-routing/2026-12-20-gemini-antigravity-router.md`.
 - **Grok reasoning-effort routing (opt-in, off by default).** With `ROUTER_GROK_EFFORT_ROUTING=1`
   and an xAI upstream, the gateway can set `reasoning_effort` on a request whose caller wrote none.
   It never overwrites an effort you set, never touches a passthrough, and never raises effort
@@ -46,9 +89,33 @@ is `cheaper@0.4.2`.
     CLI help plus README agree that the default set is exactly
     skill+agents+hook+gateway+cli+stop-trippin (never autostart).
 
+### Changed
+- **Mistral routing now targets Mistral 5 Nano, Mistral 5 Flash and Mistral Large 4**
+  (cheap / mid / top; `$0.105/$0.30`, `$0.21/$0.60`, `$0.70/$2.10` per million tokens),
+  replacing Ministral 3 8B, Mistral Medium 3.5 and Mistral Large 3. Mistral lists Medium 3.5 and
+  Large 3 as deprecated; both stay **priced**, so old transcripts still price, but nothing is
+  routed to them. What you will notice on a Mistral route:
+  - A Mistral model whose own price is at or under Nano's (Devstral Small 2, Ministral 3 14B / 8B
+    / 3B, Mistral Nemo) is **passed through**, not moved onto a dearer model. A caller on the
+    deprecated Large 3 asking a hard question is passed through too: Large 4 costs more, and the
+    price ceiling wins over the vendor's "use Large 4".
+  - Mid-tier Mistral models (Medium 3.5, Magistral Medium, Devstral 2, Codestral, Mixtral 8x22B)
+    are now routed to Flash instead of passing through or dropping a tier, so their estimated
+    saving appears where it used to be absent. Savings estimates for Mistral callers change in
+    both directions. Nano and Flash are in Public Preview and Mistral can change them under the
+    same id. Rates were read from docs.mistral.ai on 2026-12-20; no live request has been sent
+    with these ids. Details, the reconciliation and what is unverified are in
+    `docs/model-catalog/2026-12-20-mistral-route-targets.md`.
+
 ### Fixed
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
+- **xAI (Grok) reasoning calls were recorded with too few output tokens.** xAI reports its
+  reasoning tokens beside `completion_tokens` instead of inside it, and the gateway read only
+  `completion_tokens`: a call billed for 120 output tokens was stored as 1. The gateway now adds
+  the reasoning tokens when the response's own `total_tokens` proves they were left out, so OpenAI
+  calls (where reasoning is already inside) are not double-counted. Older rows are not rewritten.
+  Details in `docs/model-catalog/2026-12-20-xai-reasoning-usage.md`.
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its

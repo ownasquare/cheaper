@@ -124,7 +124,7 @@ a tier above the requested model **zero** times. A request that matches every
 auto-escalate pattern in the cascade still comes back capped:
 
 ```
-requested=claude-haiku-4-5   content_tier=opus -> routed tier=haiku
+requested=claude-haiku-5-5   content_tier=opus -> routed tier=haiku
     reason: auto-escalate category matched: /\bdeadlock\b/; capped to requested 'haiku' (upgrades disabled)
 ```
 
