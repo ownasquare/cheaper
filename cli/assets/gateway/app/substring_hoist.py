@@ -575,6 +575,7 @@ class Ctx:
     model: str
     record_event: Optional[Callable]
     detail: dict = field(default_factory=dict)
+    would: bool = False               # shadow only: the ceiling pass found something to hoist
 
 
 def _detail(plan: Plan, zones: tuple, act: int, n_msgs: int, ceiling: Optional[Plan]) -> dict:
@@ -629,23 +630,41 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
         except Exception as exc:                            # a fault never reaches the request
             reason, new_body, plan, ceiling = "error:" + type(exc).__name__, body, None, None
     applied = new_body is not body
+    would = mode == "shadow" and ceiling is not None and ceiling.changed
     action = "apply" if applied else ("shadow" if (mode == "shadow" and reason == "ok") else "skip:" + reason)
     detail = _detail(plan, zones, act, n_msgs, ceiling) if plan is not None else {}
+    if detail:
+        detail["status"] = "applied" if applied else ("would_apply" if would else "no_fire")
     lk.emit(sink, lk.LayerEvent(
         LAYER, mode, action, applied, session=session, reason=reason, overhead_ms=t.ms, detail=detail,
         est_tokens_avoided=plan.net_tok if (plan is not None and plan.changed) else None,
         est_basis=BASIS if (plan is not None and plan.changed) else None))
-    return new_body, Ctx(mode, applied, session, plan, model, record_event, detail)
+    return new_body, Ctx(mode, applied, session, plan, model, record_event, detail, would)
 
 
 def post_usage(ctx: Optional[Ctx], usage: Any, *, sink: Any = None) -> None:
-    """One ledger row per request that was rewritten, once the provider has answered. `shadow` writes nothing:
-    it saved nothing. Valued at `cache_read` (the lowest rate); a net loss is `tokens_spent`, never a negative."""
-    if ctx is None or not ctx.applied or ctx.plan is None or ctx.record_event is None:
+    """One ledger row per request that was rewritten, once the provider has answered. Valued at `cache_read` (the
+    lowest rate); a net loss is `tokens_spent`, never a negative.
+
+    A SHADOW request that would have hoisted something writes a row too, the way `terminate_shadow` does: zero
+    avoided, zero spent, and the hypothetical counts in `detail` (never text), so the share of real traffic this layer
+    could reach can be read later. It claims no saving, so no dollar can come from it."""
+    if ctx is None or ctx.plan is None or ctx.record_event is None:
+        return
+    if not ctx.applied and not ctx.would:
         return
     u = usage if isinstance(usage, Mapping) else {}
     if u.get("status") not in (None, 200) or u.get("usage_source") != "body":
-        lk.emit(sink, lk.LayerEvent(LAYER, ctx.mode, "usage_unreported", True, session=ctx.session))
+        lk.emit(sink, lk.LayerEvent(LAYER, ctx.mode, "usage_unreported", ctx.applied, session=ctx.session))
+        return
+    if not ctx.applied:
+        try:
+            ctx.record_event(LAYER, tokens_avoided=0, tokens_spent=0, model=ctx.model, token_class="cache_read",
+                             request_id=u.get("request_id"), session=ctx.session, basis=BASIS + ":shadow",
+                             detail=ctx.detail)
+            lk.emit(sink, lk.LayerEvent(LAYER, ctx.mode, "recorded_shadow", False, session=ctx.session))
+        except Exception:
+            lk.emit(sink, lk.LayerEvent(LAYER, ctx.mode, "record_error", False, session=ctx.session))
         return
     net = ctx.plan.net_tok
     if net == 0:
@@ -658,4 +677,26 @@ def post_usage(ctx: Optional[Ctx], usage: Any, *, sink: Any = None) -> None:
                                     est_tokens_avoided=net, est_basis=BASIS))
     except Exception:
         lk.emit(sink, lk.LayerEvent(LAYER, ctx.mode, "record_error", True, session=ctx.session))
+
+
+def fold_shadow_details(details: Any) -> dict:
+    """Fold the `detail` objects of this layer's ledger rows (shadow or applied) into one summary: counts, token
+    estimates and reason names only. Pure: it reads nothing but the dicts it is given, so the share of real traffic
+    the layer could reach is a query over rows, never a read of any text."""
+    out: dict = {"requests": 0, "would_apply": 0, "applied": 0, "no_fire": 0, "unreadable": 0,
+                 "ceiling_net_tok": 0, "skips": {}, "zones": {z: {"uses": 0, "defs": 0, "net_tok": 0} for z in ALL_ZONES}}
+    for d in details:
+        if not isinstance(d, dict) or d.get("status") not in ("would_apply", "applied", "no_fire"):
+            out["unreadable"] += 1
+            continue
+        out["requests"] += 1
+        out[d["status"]] += 1
+        out["ceiling_net_tok"] += int(d.get("ceiling_net_tok") or d.get("net_tok") or 0)
+        for z in ALL_ZONES:
+            c = (d.get("ceiling") or {}).get(z) or {}
+            for k in ("uses", "defs", "net_tok"):
+                out["zones"][z][k] += int(c.get(k) or 0)
+        for reason, n in (d.get("skips") or {}).items():
+            out["skips"][reason] = out["skips"].get(reason, 0) + int(n)
+    return out
 
