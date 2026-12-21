@@ -125,6 +125,8 @@ JS = [
      "const r = require('./tool_diet').restore({});", "const r = { results: [] };", "uninstall_restores"),
     ("N14", "the default install set includes tool-diet", IN,
      "'stop-trippin', 'tool-diet'];", "'stop-trippin'];", "default_install_set"),
+    ("N16", "a symlinked settings file stays a symlink", TJ,
+     "try { target = fs.realpathSync(file); } catch", "try { target = file; } catch", "stays_a_symlink"),
     ("N15", "apply is not run twice for a value already off", TJ,
      "st.applied = st.applied.filter((a) => !(a.key === ch.key && a.file === p.settings));", "", "one_entry"),
 ]

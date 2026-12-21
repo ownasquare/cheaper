@@ -101,11 +101,15 @@ function writeJsonAtomic(file, data, priorText, mode) {
   const out = JSON.stringify(data, null, indentOf(priorText)) + '\n';
   let m = mode;
   if (m === undefined) { try { m = fs.statSync(file).mode & 0o777; } catch { m = 0o600; } }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = file + '.cheaper-tmp-' + process.pid;
+  // A settings file is often a symlink into a dotfiles repository. Renaming over the link would replace
+  // it with a regular file and silently break that setup, so the real target is the file written.
+  let target = file;
+  try { target = fs.realpathSync(file); } catch { /* a new file: nothing to resolve */ }
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = target + '.cheaper-tmp-' + process.pid;
   fs.writeFileSync(tmp, out, { mode: m });
-  fs.renameSync(tmp, file);
-  try { fs.chmodSync(file, m); } catch { /* best effort */ }
+  fs.renameSync(tmp, target);
+  try { fs.chmodSync(target, m); } catch { /* best effort */ }
 }
 
 function backup(p, file, text) {

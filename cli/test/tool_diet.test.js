@@ -313,6 +313,19 @@ test('the one-line summary names what Cheaper switched off, says the memory is a
   assert.equal(cli(['tools', '--line'], none.home).out, '', 'prints nothing at all');
 });
 
+test('a settings file that is a symlink stays a symlink and its target is the file that changes', () => {
+  const r = rig(undefined);
+  const real = path.join(r.home, 'dotfiles-settings.json');
+  fs.writeFileSync(real, JSON.stringify({ enabledPlugins: { [CD]: true } }, null, 2) + '\n');
+  fs.symlinkSync(real, r.file);
+  T.apply(r.o);
+  assert.ok(fs.lstatSync(r.file).isSymbolicLink(), 'the link is still a link');
+  assert.equal(read(real).enabledPlugins[CD], false);
+  T.restore(r.o);
+  assert.ok(fs.lstatSync(r.file).isSymbolicLink());
+  assert.equal(read(real).enabledPlugins[CD], true);
+});
+
 test('the default install set, as install.js exports it, contains tool-diet and every default key has a component', () => {
   const I = require('../src/install');
   assert.ok(I.DEFAULT_KEYS.includes('tool-diet'), 'tool-diet is in the default set');
