@@ -28,8 +28,10 @@ WHAT IT REPORTS, AND WHAT IT CANNOT
     q2  repeated-input share measured, in tokens AND in catalog dollars
     q3  resend factor       a PROXY (how many times a context is re-sent); the question
                             "which files were re-read" needs content and is NOT answered
-    exact-duplicate bound   an UPPER bound on the layer-one cache hit rate: equal prompt
-                            size is necessary for equal prompt, never sufficient
+    exact-duplicate ceiling an upper bound on the layer-one cache hit rate: equal prompt
+                            size is necessary for equal prompt, never sufficient; calls
+                            too small to test are added as a worst case
+    chance control          how many of the equal-size matches chance alone produces
 
 Q1 is NOT the layer-one hit rate. In an agent loop every request extends the previous
 one, so the prefix matches while the whole request does not. Keep them apart.
@@ -332,22 +334,93 @@ def _q1(calls):
 
 def _dup(calls):
     n = len(calls)
-    total_spend = sum(c.cost[0] + c.cost[1] + c.cost[2] + c.cost[3]
-                      for c in calls if c.cost is not None)
+
+    def spend(sel):
+        return sum(c.cost[0] + c.cost[1] + c.cost[2] + c.cost[3]
+                   for c in sel if c.cost is not None)
+
+    total_spend = spend(calls)
+    # A call under the floor can never be FLAGGED (equal size is too easy to hit by
+    # chance there), yet a small identical request is the likeliest real cache hit. So
+    # the CEILING adds every one of them as a worst case.
+    below = [c for c in calls if c.tin < DUP_MIN]
+    below_spend = spend(below)
 
     def block(flag):
         sel = [c for c in calls if getattr(c, flag)]
-        sp = sum(c.cost[0] + c.cost[1] + c.cost[2] + c.cost[3]
-                 for c in sel if c.cost is not None)
-        return {"candidate_calls": len(sel), "rate": _ratio(len(sel), n),
-                "spend_share": _ratio(sp, total_spend)}
+        sp = spend(sel)
+        return {
+            "candidate_calls": len(sel),
+            "rate": _ratio(len(sel), n),
+            "spend_share": _ratio(sp, total_spend),
+            "ceiling_rate": _ratio(len(sel) + len(below), n),
+            "ceiling_spend_share": _ratio(sp + below_spend, total_spend),
+        }
 
     return {
         "definition": ("a call whose (served model, total prompt size >= %d tokens) "
-                       "was already seen earlier; equal size is NECESSARY for an "
-                       "identical request, so these are UPPER bounds" % DUP_MIN),
+                       "was already seen earlier. Equal size is necessary for "
+                       "byte-identical tokenized content, so the flagged count bounds "
+                       "exact repeats from above ASSUMING volatile fields (timestamps, "
+                       "request ids) are not tokenized into the prompt. The ceiling "
+                       "also counts every call under the floor as a possible repeat."
+                       % DUP_MIN),
+        "below_floor": {"calls": len(below), "rate": _ratio(len(below), n),
+                        "spend_share": _ratio(below_spend, total_spend)},
         "within_session": block("dup_sess"),
         "across_sessions": block("dup_glob"),
+    }
+
+
+# Offsets (in tokens) for the shifted-size control. Away from zero but small enough that
+# the local density of prompt sizes is about what it is at zero.
+CONTROL_OFFSETS = (-61, -29, -13, -7, 7, 13, 29, 61)
+
+
+def _chance_control(calls):
+    """How many cross-session equal-size matches would chance alone produce?
+
+    With ~100k calls spread over prompt sizes up to ~1M tokens, two unrelated prompts
+    share an exact size by coincidence often enough to matter: the flagged count above
+    is not an estimate of real repeats, it is a bound that includes that coincidence.
+
+    For each call (in time order) count an earlier call of the SAME model in a DIFFERENT
+    session whose size equals this call's size plus an offset. Offset 0 is the repeat
+    test; the other offsets are copies of the same test that real repeats cannot
+    satisfy, so their mean is the coincidence baseline. The excess at 0 over that
+    baseline estimates real cross-session repeats. Only cross-session pairs are used, so
+    a session's own growth (consecutive prompts a few tokens apart) cannot inflate the
+    baseline.
+    """
+    elig = sorted((c for c in calls if c.ts and c.tin >= DUP_MIN),
+                  key=lambda c: (c.ts, c.id))
+    seen = {}                     # (model, size) -> [first session, seen in a 2nd session]
+    hits = collections.Counter()
+    for c in elig:
+        for d in (0,) + CONTROL_OFFSETS:
+            e = seen.get((c.served, c.tin + d))
+            if e is not None and (e[1] or e[0] != c.sess):
+                hits[d] += 1
+        key = (c.served, c.tin)
+        e = seen.get(key)
+        if e is None:
+            seen[key] = [c.sess, False]
+        elif e[0] != c.sess:
+            e[1] = True
+    n = len(elig)
+    n0 = hits[0]
+    base = sum(hits[d] for d in CONTROL_OFFSETS) / float(len(CONTROL_OFFSETS))
+    return {
+        "definition": ("earlier same-model calls in a DIFFERENT session whose prompt size "
+                       "equals this call's size plus an offset; offset 0 is the repeat "
+                       "test, the others estimate the coincidence baseline"),
+        "eligible_calls": n,
+        "offsets": list(CONTROL_OFFSETS),
+        "cross_session_matches_at_zero": n0,
+        "cross_session_matches_by_offset": {str(d): hits[d] for d in CONTROL_OFFSETS},
+        "baseline_mean_at_nonzero_offsets": round(base, 2),
+        "excess_over_baseline": round(n0 - base, 2),
+        "excess_rate": None if not n else round((n0 - base) / n, 4),
     }
 
 
@@ -423,8 +496,8 @@ def analyze(events_dir=None, since=None):
     q1 = _q1(calls)
     q2 = _q2(calls)
     dup = _dup(calls)
-    wr = dup["within_session"]["rate"]
-    ar = dup["across_sessions"]["rate"]
+    wr = dup["within_session"]["ceiling_rate"]
+    ar = dup["across_sessions"]["ceiling_rate"]
     q2share = q2["token_share"]["cache_read"]
     return {
         "source": {
@@ -446,14 +519,15 @@ def analyze(events_dir=None, since=None):
         "q2_repeated_input": q2,
         "q3_resend": _q3(by_sess),
         "exact_duplicate_upper_bound": dup,
+        "chance_control": _chance_control(calls),
         "by_month": by_month,
         "gates": {
             "layer1_response_cache_ge_10pct": {
                 "upper_bound_within_session": wr, "upper_bound_across_sessions": ar,
                 "cleared": None if wr is None else (
                     "cannot rule out" if (ar or 0) >= GATE_RESPONSE_CACHE else "no"),
-                "reading": ("an UPPER bound: 'no' means even the loosest equal-size "
-                            "proxy stays under the gate"),
+                "reading": ("a CEILING: equal-size repeats plus every call too small to "
+                            "be tested; 'no' means even that stays under the gate"),
             },
             "retrieval_boilerplate_ge_40pct": {
                 "repeated_token_share": q2share,
@@ -478,8 +552,12 @@ def render_summary(r):
             q1["cache_read_ge_1000"], q1["calls"], q1["share"]),
         "Q2 cache-read share of input tokens: %s ; of input spend: %s" % (
             q2["token_share"]["cache_read"], q2["input_spend_share"]["cache_read"]),
-        "dup upper bound within session %s, across sessions %s" % (
-            d["within_session"]["rate"], d["across_sessions"]["rate"]),
+        "dup ceiling within session %s (flagged %s), across sessions %s (flagged %s)" % (
+            d["within_session"]["ceiling_rate"], d["within_session"]["rate"],
+            d["across_sessions"]["ceiling_rate"], d["across_sessions"]["rate"]),
+        "chance control: %s cross-session size matches at offset 0, %s expected by chance" % (
+            r["chance_control"]["cross_session_matches_at_zero"],
+            r["chance_control"]["baseline_mean_at_nonzero_offsets"]),
         "Q3 resend factor %s over %s sessions" % (
             r["q3_resend"]["resend_factor_overall"], r["q3_resend"]["sessions"]),
     ]

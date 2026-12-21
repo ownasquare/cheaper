@@ -15,7 +15,7 @@ Labels: **observed** = measured by the analyzer or read in this repo, with the s
 |---|---|---|
 | Does the gateway log every routed request? | **No, not here.** `~/.cheaper/metrics.db` holds 94 rows from about one day in August. All 645,014 event rows are transcript-derived (`prov: transcript`, writer `cli`). | The data is the harnesses' own usage records, not gateway traffic (observed). |
 | Q1: calls sharing a prefix over 1,000 tokens with an earlier call in the session | **99.4%** (136,663 of 137,485). | Measured with the provider's own `cache_read` counter. **It is not layer one's hit rate** (below). |
-| Layer one (exact response cache): hit-rate ceiling | **At most 0.45% within a session, at most 8.3% across sessions.** | Both under the 10% gate. **Gate not cleared** on this traffic. These are upper bounds. |
+| Layer one (exact response cache): hit rate | **Flagged ceiling 0.45% within a session and 8.3% across sessions. A chance control attributes 99% of the cross-session matches to coincidence: about 111 real repeats, 0.08% of calls.** | Far under the 10% gate. **Gate not cleared** on this traffic; the realistic hit rate is well under 1%. |
 | Q2: share of input tokens that are repeated boilerplate | **98.2% of input tokens** are cache reads. | The spec's 40% rule fires on tokens. In dollars the same tokens are **76% of input spend**, because they bill at the cache-read rate. |
 | Q3: files re-read across steps | **Unmeasured.** The store holds no content. | Proxies only: sessions are long (median 203 calls), prompts are large (median 256k tokens), half of all calls are sub-agent calls. |
 | Layers two and three | **No place to attach as specified** (section 5). | Shared finding with the six-layer doc: the gateway does not assemble context. |
@@ -42,11 +42,22 @@ Labels: **observed** = measured by the analyzer or read in this repo, with the s
   exactly into fresh input, cache read, cache write and output. They are list-price equivalents, not
   what was billed. Absolute totals are not reported; only shares.
 - **Tool:** `scripts/traffic_analysis.py`, read-only, prints aggregates and never an id or path.
-  Tests: `cli/assets/gateway/tests/test_traffic_analysis.py`, 18 pass. The expected values are
-  computed by hand from a fixture. **11 of 11 mutations were caught** by the test predicted for each
+  Tests: `cli/assets/gateway/tests/test_traffic_analysis.py`, 20 pass. The expected values are
+  computed by hand from a fixture. **14 of 14 mutations were caught** by the test predicted for each
   (boundary `>=` to `>`, fold skipped, unknown-TTL writes dropped, duplicate floor, cache TTL, reads
   priced as fresh, harness exclusion, empty ratio, gap unit, the weak-key crash guard, 1h writes
-  left out of prompt size).
+  left out of prompt size, calls under the floor left out of the ceiling, the control counting
+  same-session pairs, the gate reading the flagged rate instead of the ceiling).
+- **Checks on this change (observed).** Collecting the whole gateway test directory finds 1,463 tests
+  with no error. The four suites that share pricing and store state (`test_catalog_runtime`,
+  `test_store_parity`, `test_reporting`, `test_metrics`) pass with this file, 279 passed, whether it
+  runs first or last. CI on `fd5668a` failed at the Node CLI step. The commit before it failed there
+  too, but with a different failing test (`install.test.js` crashing at file level, then a
+  `cheaper forget` E2E failing with "Unexpected end of JSON input"), and the test totals differ (716
+  and 740), so those runs are not the same experiment. **The gateway pytest step was skipped in both
+  runs, so CI holds no evidence about this test file either way.** The forget E2E file passes 5 of 5
+  at HEAD on this machine and references nothing this change touched; I take it for a flaky failure
+  (inferred; not baselined at the earlier commit).
 
 ## 3. Results (Claude Code, 2026-08-01 to 2026-11-19, 137,749 calls)
 
@@ -86,20 +97,40 @@ call, not a forecast. The catalog's write-to-read price ratio is 12.5x for `clau
 write 12.5 per Mtok) and 50x for `claude-fable-5-1` and `claude-mythos-5-1` (read 0.25). Those are the
 three entries I read, not the whole catalog.
 
-### 3.3 Exact-duplicate upper bound (what bounds layer one)
+### 3.3 Exact-duplicate ceiling and the chance control (what bounds layer one)
 
-A call counts as a candidate if its (served model, prompt size of 1,000 tokens or more) was already
-seen earlier. An identical request has an identical prompt size, so equal size is necessary and never
-sufficient: these are upper bounds.
+A call is flagged if its (served model, prompt size of 1,000 tokens or more) was already seen
+earlier. An identical request has an identical prompt size, assuming volatile fields such as
+timestamps and request ids are not tokenized into the prompt, so equal size is necessary and never
+sufficient. The population has **no call under 1,000 tokens**, so nothing hides below the floor: the
+ceiling, which would add every such call as a possible repeat, equals the flagged rate.
 
-| Scope | Candidate calls | Share of calls | Share of spend |
+| Scope | Flagged calls | Share of calls | Share of spend |
 |---|---|---|---|
 | Within a session | 614 | **0.45%** | 0.44% |
 | Across sessions | 11,455 | **8.32%** | 6.93% |
 
-Even the loose across-session bound is under the spec's 10% gate. **Q1 and this are different
-numbers:** in an agent loop every request extends the last one, so the prefix matches (99.4%) while
-the whole request does not (at most 8.3%). Only the second bounds a response cache.
+**Most of the 8.3% is coincidence.** With about 138,000 calls spread over prompt sizes up to roughly
+a million tokens, unrelated prompts often share an exact size. The control counts, for each call, an
+earlier call of the same model in a **different** session whose size equals this call's size plus an
+offset. Offset 0 is the repeat test. The eight other offsets (plus or minus 7, 13, 29 and 61 tokens)
+are copies of it that a real repeat cannot satisfy, so they measure chance.
+
+| | Cross-session size matches |
+|---|---|
+| Offset 0 | 10,938 |
+| Offsets of 7 to 61 tokens, either side | 10,723 to 10,908, mean 10,826.75, sd 63.8 |
+| Excess at offset 0 | **111 calls = 0.08% of calls**, 1.74 sd of the spread between offsets |
+
+So 99.0% of the cross-session matches are explained by chance, and the real repeat count is about
+111 calls, **not clearly distinguishable from zero** (the offset-to-offset spread alone is about 64
+calls). The within-session figure (0.45%) is not chance-corrected, so it stays a ceiling. The control
+assumes the density of prompt sizes is about the same within 61 tokens of any size; a cluster of
+exactly identical sizes from identical content would show as excess, not as baseline.
+
+**Q1 and this are different numbers:** in an agent loop every request extends the last one, so the
+prefix matches (99.4%) while the whole request almost never does. Only the second bounds a response
+cache.
 
 ### 3.4 Q3 proxies (not the question asked)
 
@@ -140,8 +171,9 @@ No month changes a conclusion. October is thin (7,304 calls).
   19.3 to 23.9%, output 9.3 to 13.2%). Writes weigh more than estimated. The cause is **unverified**:
   1-hour writes at a higher rate and the real model mix are candidates.
 - **Its claim that 99% or more of calls sit in sessions of 50 or more calls holds:** 99.44%.
-- **Its claim that exact-duplicate prompts are rare was "inferred"; it is now bounded:** at most 0.45%
-  within a session and 8.3% across sessions.
+- **Its claim that exact-duplicate prompts are rare was "inferred"; it is now bounded and tested
+  against chance:** flagged at most 0.45% within a session and 8.3% across sessions, of which 99% of
+  the cross-session figure is coincidence (section 3.3).
 - **Its cache arithmetic still holds on these inputs.** Sessions are long (median 203 calls) and
   prompts are large (median 256k tokens), so a one-time prefix rewrite is amortised, as it argued.
 
@@ -149,8 +181,9 @@ No month changes a conclusion. October is thin (7,304 calls).
 
 All ceilings are inferred upper bounds, not forecasts.
 
-- **Layer one, exact response cache.** The ceiling is 0.44% of spend within a session and 6.9% across
-  sessions, and the real hit rate is lower because equal size is not equal content. The spec gates
+- **Layer one, exact response cache.** The flagged ceiling is 0.44% of spend within a session and
+  6.9% across sessions, and the chance control shows 99% of the cross-session matches are
+  coincidence, so the realistic hit rate is well under 1%. The spec gates
   this layer on a hit rate above 10%. It is not cleared for Claude Code traffic. Codex and other
   harnesses are **unmeasured** (their usage is estimated). This agrees with the approved plan, which
   puts the cache last and default off.
@@ -216,6 +249,9 @@ All ceilings are inferred upper bounds, not forecasts.
 - Codex and other harnesses: usage is estimated and has no cache split.
 - Gateway-side traffic: 94 rows, none with provider-reported usage.
 - Whether the 2,248 quarantined identities skew the shares.
+- The within-session repeat rate net of chance (the control covers cross-session pairs only), and
+  any real repeats whose prompt size differs because a volatile field changed length (the bound
+  assumes they do not).
 - The share of 1-hour writes, and the effect of the real model mix on the split.
 - Any effect of a layer. Nothing was built.
 
@@ -224,8 +260,9 @@ All ceilings are inferred upper bounds, not forecasts.
 1. **Fold this spec into the six-layer thread?** Layer one becomes that plan's phase three
    (default off, behind the seam). Layers two and three are dropped as specified. The owner decision
    already open on board row 55 (land, rebase or retire `wt/gw-safeguards` and `wt/gateway-optimizer`)
-   should read section 3.3: for the exact cache the ceiling is 0.44% of spend within a session and
-   6.9% across sessions on Claude Code traffic.
+   should read section 3.3: for the exact cache the flagged ceiling is 0.44% of spend within a
+   session and 6.9% across sessions, and the chance control puts the real cross-session repeat rate
+   near 0.08% of calls.
 2. **Whether to authorise the sanitized file re-read pass** (section 7), which is the only way to
    answer spec question three and size a persistent index.
 3. **Who fixes the `store.fold` parity defect** (section 6).

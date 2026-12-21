@@ -276,10 +276,19 @@ def test_exact_duplicate_upper_bounds_known_answer(result):
                 for c in CALLS.values())
     a5 = sum(v for k, v in cost_parts(CALLS["A5"]).items() if k != "exposure")
     assert d["within_session"]["spend_share"] == pytest.approx(a5 / total, abs=1e-4)
+    # B2 (910 tokens) is under the floor, so it can never be flagged; the CEILING adds it
+    # to both scopes as a worst case, in calls and in spend.
+    assert d["below_floor"]["calls"] == 1
+    assert d["below_floor"]["rate"] == round(1 / 9, 4)
+    assert d["within_session"]["ceiling_rate"] == round(2 / 9, 4)
+    assert d["across_sessions"]["ceiling_rate"] == round(3 / 9, 4)
+    b2 = sum(v for k, v in cost_parts(CALLS["B2"]).items() if k != "exposure")
+    assert d["within_session"]["ceiling_spend_share"] == pytest.approx(
+        (a5 + b2) / total, abs=1e-4)
 
 
 def test_gate_reads_an_upper_bound_in_both_directions(result, tmp_path):
-    # the fixture's across-session bound is 22% -> the gate cannot be ruled out
+    # the fixture's across-session ceiling is 33% -> the gate cannot be ruled out
     assert result["gates"]["layer1_response_cache_ge_10pct"]["cleared"] == "cannot rule out"
     # a session that only ever grows (every prompt a different size) -> bound 0 -> "no"
     d = tmp_path / "growing"
@@ -289,6 +298,44 @@ def test_gate_reads_an_upper_bound_in_both_directions(result, tmp_path):
     assert g["upper_bound_within_session"] == 0.0
     assert g["upper_bound_across_sessions"] == 0.0
     assert g["cleared"] == "no"
+
+
+def test_small_prompts_count_toward_the_ceiling_so_the_gate_cannot_pass_on_them(tmp_path):
+    """Calls under the 1,000-token floor are never flagged, yet small identical requests
+    are the likeliest real cache hits. If they were left out, a store of nothing but tiny
+    prompts would report a ceiling of 0 and 'clear' the gate with no evidence at all."""
+    d = tmp_path / "tiny"
+    write_events(d, [row("t%d" % i, S1, i * 30, inn=100 + i, cr=0, out=5)
+                     for i in range(4)])                       # prompt sizes 100..103
+    r = ta.analyze(str(d))
+    dup = r["exact_duplicate_upper_bound"]
+    assert dup["below_floor"]["calls"] == 4
+    assert dup["across_sessions"]["rate"] == 0.0               # nothing at/over the floor repeats
+    assert dup["across_sessions"]["ceiling_rate"] == 1.0       # but every call might have been
+    assert r["gates"]["layer1_response_cache_ge_10pct"]["cleared"] == "cannot rule out"
+
+
+def test_chance_control_separates_coincidence_from_repeats(tmp_path):
+    """p2 and q2 share a size across sessions (a repeat); q1 is 7 tokens off p1 (a near
+    miss, which the offset copies of the test must pick up); p3 repeats p2 inside ONE
+    session (must not count: only cross-session pairs feed the control)."""
+    d = tmp_path / "control"
+    write_events(d, [
+        row("p1", "sess-p", 0, inn=10000, cr=0, out=5),
+        row("p2", "sess-p", 50, inn=20000, cr=0, out=5),
+        row("p3", "sess-p", 60, inn=20000, cr=0, out=5),
+        row("q1", "sess-q", 100, inn=10007, cr=0, out=5),
+        row("q2", "sess-q", 200, inn=20000, cr=0, out=5),
+        row("q3", "sess-q", 300, inn=30000, cr=0, out=5),
+    ])
+    c = ta.analyze(str(d))["chance_control"]
+    assert c["eligible_calls"] == 6
+    assert c["cross_session_matches_at_zero"] == 1                 # q2 against p2
+    assert c["cross_session_matches_by_offset"]["-7"] == 1         # q1 is 7 tokens above p1
+    assert sum(c["cross_session_matches_by_offset"].values()) == 1
+    assert c["baseline_mean_at_nonzero_offsets"] == pytest.approx(1 / 8, abs=0.01)
+    assert c["excess_over_baseline"] == pytest.approx(1 - 1 / 8, abs=0.01)
+    assert c["excess_rate"] == pytest.approx((1 - 1 / 8) / 6, abs=0.001)
 
 
 def test_boilerplate_gate_fires_on_tokens_not_dollars(result):
@@ -369,4 +416,4 @@ def test_cli_writes_json_and_prints_a_summary(events, tmp_path, capsys):
     assert data["population"]["calls"] == 9
     printed = capsys.readouterr().out
     assert "Q1 later calls with cr>=1000: 4 of 6" in printed
-    assert "dup upper bound within session 0.1111" in printed
+    assert "dup ceiling within session 0.2222 (flagged 0.1111)" in printed
