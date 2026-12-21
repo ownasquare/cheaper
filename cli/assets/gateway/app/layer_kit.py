@@ -70,6 +70,7 @@ LAYERS = (
     "docstring_compress",
     "relevance_decay",
     "partial_eval",
+    "cluster",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"

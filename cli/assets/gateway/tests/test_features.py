@@ -66,6 +66,9 @@ def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "prefix_fork"}
     assert {"cascade", "decompose"} <= {f.id for f in F.FEATURES if not f.wired}   # unwired layers may be added
     assert {"cascade", "decompose", "partial_eval"} <= {f.id for f in F.FEATURES if not f.wired}
+def test_exactly_the_four_called_layers_are_live_and_the_libraries_are_not_wired():
+    assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
+    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "cluster"}
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 
@@ -146,6 +149,7 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("decompose", "shadow", "not_wired"),
     ("error_template", "on", "not_wired"),
     ("depth_limit", "shadow", "not_wired"),
+    ("cluster", "shadow", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)
