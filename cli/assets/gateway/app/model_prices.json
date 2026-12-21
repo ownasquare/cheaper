@@ -838,6 +838,46 @@
       }
     },
     {
+      "routingEligible": false,
+      "id": "gemini-4-carbon",
+      "family": "google",
+      "tier": "opus",
+      "in": 4,
+      "out": 20,
+      "aliases": [
+        "gemini-4-argon"
+      ],
+      "window": {
+        "until": "2026-11-30",
+        "in": 2,
+        "out": 10
+      }
+    },
+    {
+      "routingEligible": false,
+      "id": "gemini-4-neon",
+      "family": "google",
+      "tier": "opus",
+      "in": 3,
+      "out": 15
+    },
+    {
+      "routingEligible": false,
+      "id": "gemini-helium",
+      "family": "google",
+      "tier": "sonnet",
+      "in": 1.5,
+      "out": 7.5
+    },
+    {
+      "routingEligible": false,
+      "id": "gemini-4-hydrogen",
+      "family": "google",
+      "tier": "sonnet",
+      "in": 1.5,
+      "out": 7.5
+    },
+    {
       "routingEligible": true,
       "id": "gemini-2.5-flash-lite",
       "family": "google",
@@ -928,6 +968,22 @@
         "in": 2,
         "out": 4,
         "cacheRead": 0.4
+      }
+    },
+    {
+      "routingEligible": false,
+      "id": "composer-2.5",
+      "family": "xai",
+      "tier": "haiku",
+      "in": 0.5,
+      "out": 2.5,
+      "cacheRead": 0.2,
+      "speed": {
+        "fast": {
+          "in": 3,
+          "out": 15,
+          "cacheRead": 0.5
+        }
       }
     },
     {

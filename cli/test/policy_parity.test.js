@@ -447,9 +447,21 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // and xAI entries and updating the active targets moves this measured set to
   // 71 substitutions, 59 dollar-moving pairs, and $2,039.50. Newly catalogued models
   // remain priceable but do not become automatic route targets until quality approval.
-  assert.equal(n, 71, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 59, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2039.50) < 1e-6,
+  //
+  // 71 / 59 / $2039.50 -> 76 / 60 / $2041.50 ON 2026-12-20, when the four Gemini 4 ids
+  // (carbon, neon, helium, hydrogen) were catalogued as quarantined callers. They are
+  // never route TARGETS, but a request that NAMES one is still a caller, and these are
+  // exactly the new same-tier substitutions, reconciled to the cent (the pre-change
+  // catalog reproduces 71 / 59 / 2039.50 exactly, so the method is sound):
+  //   gemini-4-carbon /opus  -> gemini-3.1-pro   $24 - $22 (its >200k long tier) = +$2.00
+  //   gemini-helium   /sonnet,/opus  -> gemini-3.6-flash   $9 - $9 = $0.00   (2 pairs)
+  //   gemini-4-hydrogen /sonnet,/opus -> gemini-3.6-flash  $9 - $9 = $0.00   (2 pairs)
+  //   gemini-4-neon adds NOTHING: its target (gemini-3.1-pro, $22) is dearer than Neon's
+  //   own $18 basket, so the dollar ceiling stops the route and it is not a substitution.
+  //   +5 substitutions, +1 dollar-moving pair, +$2.00.
+  assert.equal(n, 76, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 60, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2041.50) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
@@ -834,7 +846,10 @@ test('the gate EXITS 0 when the runtimes agree, and rejects an unknown flag', ()
 // `src` is symlinked (Node resolves it through to the real modules); the SCRIPT is a
 // COPY, because Node resolves __dirname through a symlinked main module and would jump
 // straight back to the repo, defeating the whole construction.
-function runGateAgainstMutant(find, replace) {
+// `target` is the app/ module that holds the text being mutated. It was always router.py
+// until the pattern lists moved to fingerprints_claude.py (router.py re-exports them), so a
+// mutation of a pattern has to name the file the pattern now LIVES in.
+function runGateAgainstMutant(find, replace, target = 'router.py') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-parity-mutant-'));
   try {
     const appDir = path.join(root, 'assets', 'gateway', 'app');
@@ -842,12 +857,12 @@ function runGateAgainstMutant(find, replace) {
     fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
     const realApp = path.join(__dirname, '..', 'assets', 'gateway', 'app');
     for (const f of fs.readdirSync(realApp)) {
-      if (f === 'router.py' || !/\.(py|json)$/.test(f)) continue;
+      if (f === target || !/\.(py|json)$/.test(f)) continue;
       fs.symlinkSync(path.join(realApp, f), path.join(appDir, f));
     }
-    const src = fs.readFileSync(path.join(realApp, 'router.py'), 'utf8');
+    const src = fs.readFileSync(path.join(realApp, target), 'utf8');
     assert.ok(src.includes(find), `the mutation target moved — update this test: ${find}`);
-    fs.writeFileSync(path.join(appDir, 'router.py'), src.replace(find, replace));
+    fs.writeFileSync(path.join(appDir, target), src.replace(find, replace));
     fs.symlinkSync(path.join(__dirname, '..', 'src'), path.join(root, 'src'));
     const copy = path.join(root, 'scripts', 'check-policy-parity.js');
     fs.copyFileSync(GATE, copy);
@@ -864,7 +879,8 @@ test('GATE 2 bites on a behavioural divergence — proved by mutation', () => {
   //
   // Retiring one STRONG pattern on the Python side only is the shape of drift this gate
   // exists for — it is exactly what happened to the whole first-match-wins cascade.
-  const r = runGateAgainstMutant('r"\\bdeadlock\\b"', 'r"\\bdeadlokk\\b"');
+  const r = runGateAgainstMutant('r"\\bdeadlock\\b"', 'r"\\bdeadlokk\\b"',
+    'fingerprints_claude.py');
   assert.notEqual(r.status, 0, 'the gate PASSED against a mutated router:\n' + r.stdout);
   assert.match(r.stderr, /GATE 2 — ROUTING DECISION: \d+ of \d+ decisions disagree/);
   assert.match(r.stderr, /policy parity failure/);

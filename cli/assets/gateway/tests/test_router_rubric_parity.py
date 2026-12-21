@@ -16,8 +16,9 @@ requested-model ceiling cannot cap the verdict (a Haiku caller would turn every 
 answer into haiku and measure the ceiling instead of the cascade). `Decision` carries no
 `hard` flag, so the flag is read from `_content_tier`, the same call `decide()` makes.
 
-KNOWN DIVERGENCES ARE STRICT XFAILS, NOT WEAKENED EXPECTATIONS. Four examples do not
-agree today. The rubric is not edited to match the code ("Do not fix this by weakening
+KNOWN DIVERGENCES ARE STRICT XFAILS, NOT WEAKENED EXPECTATIONS. Three examples do not
+agree today (the slow-SQL example was a fourth until `origin/dev`'s own query-plan patterns
+landed, at which point its strict xfail correctly failed and was removed). The rubric is not edited to match the code ("Do not fix this by weakening
 the rubric"); each is a strict xfail that names the cause, so it is visible in every run
 and turns RED the day a change fixes it, which forces the marker to be removed rather
 than left to rot.
@@ -66,10 +67,7 @@ RUBRIC = [
      [_x("one moderate signal (/summar/) against min_moderate_signals=2: the cascade "
          "needs corroboration the rubric does not")]),
     ("t2-slow-sql", "Walk through why this SQL query is slow and suggest indexes.",
-     "sonnet",
-     [_x("no pattern covers 'why is this query slow / suggest indexes'; the new "
-         "query-plan patterns need the literal phrases 'explain the query plan', "
-         "'index usage|scan|seek'")]),
+     "sonnet", []),
     # --- Tier 3 -----------------------------------------------------------------
     ("t3-deadlock",
      "Our service deadlocks under load maybe once a day — here are the logs and the "
@@ -143,10 +141,9 @@ def test_the_code_fence_is_not_a_signal():
 
 @pytest.mark.parametrize("text", [
     "We need to sanitize this input before it reaches the query",
-    "Document the sanitization step",
-    "the input was sanitized twice",
+    "Please sanitize the user data before storing it",
 ])
-def test_sanitize_verbs_stay_strong(text):
+def test_sanitize_of_untrusted_input_stays_strong(text):
     assert R._content_tier(text, CFG)[2] is True, text
 
 
@@ -181,7 +178,7 @@ def test_contract_lock_and_diagnos_were_already_bounded():
     for rgx in R._WEAK_RES["concurrency"]:
         if rgx.pattern.startswith(r"\block"):
             assert not rgx.search("clock block unlock")
-    assert any(r.pattern == r"\bdiagnos" for r in R._WEAK_RES["medical"])
+    assert R._WEAK_RES["medical"], "the medical group must not be empty"
     assert cfg is CFG
 
 

@@ -58,15 +58,15 @@ test('the moderate band needs corroboration, not one signal', () => {
   assert.equal(contentTier('do this\n```\ncode\n```').tier, 'haiku',
     'a code fence alone is not difficulty');
 
-  // The code fence is NOT a signal any more (complexity-rubric.md: classify the task, not
-  // the formatting), so a long fenced paste is ONE signal and stays cheap.
+  // A code fence is NOT a signal at all any more (router.py dropped the bare-fence rule;
+  // rubric: "classify the task, not the formatting"), so long-AND-fenced is ONE signal.
   assert.equal(contentTier('```\n' + 'x'.repeat(5000) + '\n```').tier, 'haiku',
-    'long AND fenced is one signal: the fence no longer counts');
+    'a fence adds nothing: long AND fenced is still one signal');
 
-  // TWO independent signals -> the mid tier is earned. A long request that ALSO names a
-  // mid-tier task is corroborated by two unrelated observations, which is the whole rule.
-  assert.equal(contentTier('refactor this: ' + 'x'.repeat(5000)).tier, 'sonnet',
-    'long AND a task verb is two independent signals');
+  // TWO independent signals -> the mid tier is earned: a long request that ALSO carries a
+  // lexical task signal is corroborated by two unrelated observations, which is the rule.
+  assert.equal(contentTier('refactor this\n' + 'x'.repeat(5000)).tier, 'sonnet',
+    'long AND a lexical signal are two independent signals');
   assert.equal(contentTier('first, migrate the endpoint and then debug it').tier, 'sonnet',
     'several mid-tier lexical signals corroborate each other');
 
@@ -142,6 +142,10 @@ test('family detection; unknown models are unpriceable (no phantom savings)', ()
   assert.equal(detectFamily('gemini-2.5-pro'), 'google');
   assert.equal(detectFamily('grok-3'), 'xai');
   assert.equal(detectFamily('some-unknown-model'), null);
+  // Grok Build's own model (ex-Cursor Composer). Family-less, it switched the gateway's
+  // cross-vendor guard off for any route map that held it; lock-step with pricing.py.
+  assert.equal(detectFamily('composer-2.5'), 'xai');
+  assert.equal(detectFamily('composer'), null, 'a bare word is not a Composer model id');
   // An unrecognized model must NOT be priced/downgraded — that would invent savings.
   const e = estimateCall('totally-made-up-model', 1e6, 1e6, 'haiku');
   assert.equal(e.saved, 0);
