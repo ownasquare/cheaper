@@ -177,9 +177,29 @@ saving if every loop that would shrink were rewritten, ignoring every soundness 
   224 mismatches (`-1 ** 2`, `3.real`, `-''`), so it can fail. Python 3.11 reports wrong offsets for names inside
   f-strings, so a loop whose body uses its variable in an f-string is refused by the gate, never rewritten wrongly.
 
-### 7.2 Results
+### 7.2 Results (observed 2026-12-21)
 
-*Pending at the time of this commit: the pytest run of the unit tests, of the files that import `layer_kit` or `features`, and of the 54-mutant check is waiting in the heavy-run line; this section is replaced with its output when it runs. Until then the only test evidence is a hand-run of the fixture-free tests (151 calls, 0 failed), which is not a pytest result.*
+All pytest runs went through `heavy-run --local`; the CI figures are GitHub Actions on PR #85.
+
+| Check | Command or run | Result |
+|---|---|---|
+| This layer's tests | `pytest cli/assets/gateway/tests/test_loop_unroll.py` at `e2befb7`, clean tree | **178 passed** in 0.26 s |
+| Importers of `layer_kit` and `features` (30 files, found by grep) | one pytest call, same tree | 1,321 passed, 20 failed: 17 in `test_max_tokens_adapt.py` and 3 that depend on this Mac's home file (below) |
+| Whole gateway suite in CI | run `50781210465` at `e2befb7` | 3,171 passed, 17 failed, 2 xfailed; **no failure in this layer's files or any importer** |
+| Control for those 17 | CI run `50781282481` at `994464e` (the `origin/dev` commit this branch merged; no `loop_unroll` file in it) | 2,989 passed, 17 failed: **the same 17 test names, compared by name** |
+| Mutation check | `scripts/loop_unroll_mutants.py` | **54 mutants, 54 killed, 0 survived** (control: the unmutated copy, 178 passed). The first run reported 20 survivors: 19 were my script cutting a test id at its first space, so a rule whose id has a space could never match, and 1 was real (the user-role check, hidden by the class gate because the fixture text did not classify as explain). Both are fixed; this is the second run |
+| Differential fuzz | `scripts/loop_unroll_fuzz.py` | 4,000 programs, 0 mismatches; gate off: 224 |
+| Ceiling | `scripts/loop_unroll_ceiling.py` | section 4; rerun on the merged tree: 132 files, 681 loops, 150 literal-bound, 1 would shrink, 0 unrolled |
+
+- **The 17 are not this change.** They are `test_max_tokens_adapt.py::test_layer_mode_agrees_with_layer_kit_for_every_switch_combination[budget-...]`
+  (16 ids) and `::test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`, and they fail
+  identically in a CI run of a commit that does not contain this branch's files. Whether registering this layer in
+  `LAYERS` changes them was checked by the same comparison: the names match one for one.
+- **The 3 local-only failures** (`test_layers_endpoint.py::test_the_body_shape_and_defaults` and two in
+  `test_more_layers_seam.py`) pass in CI at the same commit. Their assertion text shows `hoist` switched on, and
+  `~/.cheaper/features.json` on this Mac holds `{"overrides": {"hoist": "on"}}`. Intervention, same tree: with that file the three ids fail (3 failed); with `CHEAPER_FEATURES_FILE` pointed at nothing they pass (3 passed). The file is the cause, not this change.
+- **Not run:** the Playwright and CLI suites (CI ran them; they are not in this change's blast radius), and any
+  Cypress.
 
 ### 7.3 What it does not do, and what is unverified
 
