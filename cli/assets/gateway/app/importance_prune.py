@@ -36,8 +36,10 @@ STAND-DOWNS (each is the event's `reason`, counted)
   restored              a replayed prune was dropped because the new request is about what it
                         dropped (one cache miss, accepted: the answer's quality wins)
   memo_stale            the history no longer matches what the memo dropped
+  memo_not_applied      the memo was decided in shadow, or the last request went out unpruned: replaying
+                        it live now would move the prefix on a warm cache
 
-KEEP-SET, never pruned: the first exchange, the last `keep_recent`, the current one, any whose
+KEEP-SET, never pruned: the first exchange, the last `keep_recent` (at least one), the current one, any whose
 human text carries a standing instruction ("always", "never", "must", "do not", "remember"), any
 that records a decision ("we decided", "let's go with"), and (default `human` mode) any whose HUMAN
 text names a file path. A path in a tool result does not protect an exchange (nearly all have one,
@@ -50,8 +52,10 @@ are removed, so a call is never cut from its result and the current exchange is 
 Deterministic: the same history gives the same output, and a longer history that extends it gives
 the same pruned prefix (the memo stores the digest text).
 
-NEVER STORES TEXT: events, counters and the memo hold counts, hashes, sizes and scores. The digest
-is part of the request body only.
+NEVER LOGS TEXT: events and counters hold counts, hashes, sizes and scores. The per-conversation memo
+(memory only, never written to disk, bounded to 500 conversations) holds each dropped run's digest text and
+its most distinctive words, because replaying and the restore check need them; the digest is also part of
+the request body.
 """
 
 from __future__ import annotations
@@ -549,7 +553,9 @@ def plan_prune(messages: Sequence[dict], cfg: PruneConfig) -> Plan:
         for t in ex.words:
             df[t] = df.get(t, 0) + 1
     n = len(hist)
-    recent_from = max(0, len(hist) - cfg.keep_recent)
+    # At least one: the digest rides on the human message after a run of dropped exchanges, and it must never
+    # ride on the current request, so the exchange right before it is always kept.
+    recent_from = max(0, len(hist) - max(1, cfg.keep_recent))
     counts = {"exchanges": len(infos), "kept_current": 1}
     scores: list = []
     for idx, ex in enumerate(hist):
@@ -732,6 +738,7 @@ class ConvState:
     ttl: int
     runs: tuple = ()
     n_docs: int = 0
+    applied: bool = False           # the last request of this conversation was SENT pruned
 
 
 class PruneTracker:
@@ -854,11 +861,13 @@ class PruneLayer:
         cold = st is not None and gap > ttl + cfg.cold_margin_s
         keep_runs: tuple = ()
         n_docs = 0
+        applied = False
         new_body, info = body, {"reason": "error:route"}
         try:
             new_body, info, keep_runs, n_docs = self._route(body, msgs, mode, st, cold, cfg)
+            applied = new_body is not body
         finally:
-            self.tracker.put(key, ConvState(now, ttl, keep_runs, n_docs))
+            self.tracker.put(key, ConvState(now, ttl, keep_runs, n_docs, applied))
         if gap is not None:
             info["gap_s"] = round(gap, 1)
         info["ttl_s"] = ttl
@@ -880,6 +889,10 @@ class PruneLayer:
         if st is None:
             return body, {"reason": "first_sight"}, none, 0
         if st.runs and not cold:
+            if mode == "on" and not st.applied:
+                # Decided in shadow, or the last request went out unpruned: the provider's cache holds the FULL
+                # prefix, so applying the memo now would move it on a warm cache. Drop it; a cold call decides.
+                return body, {"reason": "memo_not_applied"}, none, 0
             return self._replay(body, msgs, mode, st, cfg)
         if not cold:
             return body, {"reason": "cache_warm"}, none, 0
