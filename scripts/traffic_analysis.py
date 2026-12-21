@@ -129,13 +129,9 @@ def _iter_rows(directory, stats):
                     stats["rows"] += 1
                     row = {k: o[k] for k in KEEP if k in o}
                     row["w"] = o.get("w") or seg["writer"]
-                    # store.fold indexes m["source_mask"] on a weak-key row restated at
-                    # a higher rev, where merge() returns the INCOMING row untouched and
-                    # so without one. The JS twin reads `undefined & n` as 0 and does not
-                    # throw; the Python reader raises KeyError (found on the real store).
-                    # Pre-setting the value fold would compute anyway is behaviour-neutral
-                    # and keeps this tool from crashing. See the step-one doc.
-                    row["source_mask"] = store.mask_of(row)
+                    # No `source_mask` here on purpose: `store.fold` reads an absent one as
+                    # 0, as its JS twin does, so a restated weak-key row folds without it
+                    # (docs/parity-gates/2026-12-21-weak-key-restatement-fold.md).
                     yield row
         except (OSError, EOFError):
             stats["corrupt"] += 1
