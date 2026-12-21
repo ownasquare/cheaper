@@ -207,15 +207,15 @@ def spend(streams, subset=None):
     per = {}
     for t in TEMPLATES:
         d = tot[t]["input_usd"] - base
-        per[t] = {"sim_input_usd": round(tot[t]["input_usd"], 2), "delta_vs_as_sent_usd": round(d, 2),
+        per[t] = {"sim_input_usd": round(tot[t]["input_usd"], 6), "delta_vs_as_sent_usd": round(d, 6),
                   "delta_share_of_input_spend": None if not obs_in else round(d / obs_in, 5),
                   "delta_share_of_total_spend": None if not total else round(d / total, 5),
                   "read_tokens": tot[t]["read_tokens"], "written_5m": tot[t]["written_5m"],
                   "written_1h": tot[t]["written_1h"]}
     return {"calls_priced": priced, "calls_unpriced": unpriced, "calls_without_1h_rate": no1h,
-            "observed_input_usd": round(obs_in, 2), "observed_output_usd": round(out_usd, 2),
+            "observed_input_usd": round(obs_in, 6), "observed_output_usd": round(out_usd, 6),
             "sim_as_sent_vs_observed_input": None if not obs_in else round(base / obs_in, 4),
-            "worst_case_exposure_usd": round(exposure, 2),
+            "worst_case_exposure_usd": round(exposure, 6),
             "worst_case_exposure_share_of_total_spend": None if not total else round(exposure / total, 5),
             "templates": per}
 
