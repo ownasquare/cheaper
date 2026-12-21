@@ -1,0 +1,176 @@
+# Layer 5 of batch C: `short_answer` (step zero). Result: not built, overlap, dispatcher decides
+
+Date: 2026-12-21 (board time). Lane: `layers-c-short-answer`, branch `wt/layers-c-short-answer`, cut from `origin/dev`
+`96dd963`, re-fetched at `2b8d508` before this PR. Spec: `2026-12-21-layers-c-spec.md` section 5. Survey:
+`2026-12-21-layers-c-survey.md` sections 3 to 7.
+
+Labels: **observed** = read in this repo, in a sibling worktree, or in the provider docs (platform.claude.com, read
+2026-12-21 through the docs connector), with the place named. **inferred** = follows from observed facts, no control
+run. **unverified** = not checked. No model call was made.
+
+## 0. Bottom line
+
+No `short_answer.py`, no test file, no `Feature` row and no `LAYERS` name ship from this lane. The survey's order of
+work said to stop and report when a sibling covers the whole mechanism, and to write a near-zero ceiling up and keep
+the layer off. Both apply:
+
+1. **The mechanism is already built, twice, and one copy is shipped.** The request-side form of "constrain the answer"
+   is a hint on the tail of the last user turn, optionally with one stop sequence, gated by task class, with a control
+   group and a per-class success window. `output_budget.py` (shipped, wired) does the hint, the class gate and the
+   control group. `structured_output.py` (sibling, uncommitted when read) does the stop sequence, the per-class
+   success window with the 15 % fallback, and the holdout. `template_select.py` (sibling, uncommitted when read) does
+   the per-class success gate for tail text. Section 3 lines them up against the spec's sentences.
+2. **The provider removes every other form.** Prefill is rejected on every Claude 4.6-and-later model. A stop
+   sequence is matched only outside thinking and the tokens before it are billed. The only real grammar is
+   `output_config.format`, which invalidates the thread's prompt cache. Section 2.
+3. **The measured ceiling is small and the part that matters is not measurable offline.** Section 4.
+4. **The spec's "proven high success rate" has no feed.** `on_complete` carries counts, never text or a stop reason,
+   so no class can be proven on this gateway until a handler seam lands. Section 5.
+
+What this lane offers instead: a possible follow-up that is a configuration change to shipped files, owned by the
+dispatcher and the owner (section 6), and one correction to the survey about the dollar column (section 5.3).
+
+## 1. Premise check for step zero (survey section 5, item 5)
+
+| Premise (survey) | Result | Evidence |
+|---|---|---|
+| "There is no local decoding, so constrained means a request-side hint, stop sequences or prefill, whichever the docs allow" | Hint and stop sequence allowed; **prefill not allowed** on any model the gateway serves today except Haiku 4.5 and the deprecated Opus 4.5 | section 2 |
+| "Never lower `max_tokens`" | Confirmed, and the provider repeats it: thinking counts toward `max_tokens`, so a cap of 1 or 5 can end a response with no text block | section 2 |
+| "Stop sequences end the output but the tokens up to the stop are billed" | Confirmed, and a stop sequence only fires on text the model was asked to write | section 2 |
+| "Sibling `structured-output`, `template-select` and batch B `constrain` may cover the mechanism" | `structured_output` and `template_select` cover it; `constrain` has no module yet | section 3 |
+| "Measure class frequency and typical output length first" | Output length: ledger, section 4. **Class frequency: not in any local store** | section 4 |
+| "Correctness classes are left alone" | Already enforced by `task_class.CRITICAL` and the budget layer; nothing to add | `output_budget.py:160` |
+
+## 2. What the provider allows (observed, docs read 2026-12-21)
+
+| Form | Docs say | Consequence for this layer |
+|---|---|---|
+| Prefill (assistant message last) | "Claude 4.6 and later models and Claude Mythos Preview reject prefill" (Thinking configuration, "Other request fields"). Messages API page: models after Claude 4.5 return a 400; Sonnet 4.5 is retired and Opus 4.5 deprecated | Dead for Opus 5.x, Sonnet 5.x, Fable, Haiku 5.5, Opus/Sonnet 4.6 to 4.8. Of the models the docs list, only Haiku 4.5 (and the deprecated Opus 4.5) would accept it. A grammar "single token" via prefill plus `max_tokens: 1` is not available |
+| `stop_sequences` | "Matched only outside thinking. A sequence that Claude writes while it thinks doesn't end the response" (same page). `stop_reason` is `stop_sequence` and `stop_sequence` names the one that fired (Stop reasons page) | A stop sequence fires only on a string the model writes, so it needs a hint that asks the model to write the marker. It cuts the tail after the answer, never the thinking or the text before it |
+| Thinking | Opus 5.5, Sonnet 5.5 and Fable 5.x think adaptively by default and return a 400 for `thinking: disabled`; Haiku 5.5 can turn it off at `high` effort or lower (Thinking configuration, table). The Messages API page's own one-letter-answer example reports 31 output tokens, because "thinking is still billed as output" | A hint cannot shrink thinking. The floor on a "one token" answer is the thinking the model chooses to do, so the saving per hit is bounded by the visible text only |
+| `max_tokens` | "covers thinking and text together". The earlier feasibility doc and `output_budget.py` quote the provider that a lower cap "does not make the model economize" and that discarded turns "are still billed" (quoted from those files; not re-read here) | Never written. A cap small enough for a one-token grammar would also cut thinking |
+| Structured outputs (`output_config.format`) | Real grammar-constrained output; an `enum` limits a value to fixed options. "Changing `output_config.format` invalidates any prompt cache for that conversation thread"; the API adds a system prompt for the format; prefill is refused with it | The only true constraint, and it moves the cached prefix, so it fails the survey's prefix-stability rule. It belongs to `structured_output` and batch B `constrain`, not here |
+
+## 3. Overlap (observed)
+
+State of each sibling, read 2026-12-20 about 22:47 local. The two live siblings had uncommitted files at that
+moment; re-read before the PR and noted in section 8.
+
+| Sibling | Where | What it has | Spec sentence it covers |
+|---|---|---|---|
+| `budget` (shipped) | `cli/assets/gateway/app/output_budget.py`, called from `more_layers.apply_more`, called from `app.py:1084` | One brevity sentence appended to the last user turn; `max_tokens` never touched; stands down for `tools`, a `tool_result` turn, critical classes, `default`, an existing hint, a client cap at or below target; shadow is the control group; `compare_groups` | "Constrained ... a high-confidence gate", "correctness classes left alone", "shadow records what it would have done", "never lower max_tokens" |
+| `structured_output` | worktree `.claude/worktrees/kimi-upstream-6fbba2`, branch `claude/layer-structured-output-0b0ebf`, commit `95c8036` plus uncommitted `structured_output.py`, test, doc and seam patch | Instruction on the last user turn **plus one `stop_sequences` marker**; refuses `tools`, tool results, assistant prefill, a client `stop_sequences`, `output_config.format`, top-level `cache_control`; `Ledger` keeps a per-(family, kind) window and falls back to free text above 15 % failures, with a probe; a holdout control group; `compare_groups`; `ResponseProbe` | "Constrained via provider stop sequences", "proven success rate under constraint, with fallback to normal generation", "logged" |
+| `template_select` | worktree `.claude/worktrees/layer-template-select-6b9b8b`, uncommitted `template_select.py` and tests | Per-task-class selection among approved variants of text Cheaper appends to the last user turn, with a success-rate tolerance of 5 points, a holdout on full, and a state machine | "A per-class success-rate gate with a fallback to normal generation", for the tail slot |
+| `constrain` (batch B) | worktree `.claude/worktrees/determined-almeida-60790e` | Only an uncommitted `scripts/constrain_measure.py` (output-size buckets from the ledger, and a transcript mode that counts filler around grammar-valid spans). No module, no doc at the time | Measurement only |
+| batch D | none of its six layers touches output length | | |
+
+Boundary, in the survey's terms. The one thing `short_answer` would add is a **class table for requests that carry
+no explicit opt-in** (yes/no, status, simple lookup) with a grammar per class. `structured_output` refuses to infer
+that from text, and says why: whether a reply is consumed programmatically is not knowable at a proxy. A person who
+asks "is the build passing?" wants an answer they can use, not necessarily one word, so a one-word grammar on
+human-facing text is a quality change, not a format change, and no quality measure exists here. That leaves a hint
+on the tail with a new class entry, which is `budget`'s mechanism with one more row in `output_budgets.json`.
+
+**Stacking rule.** The agreed order puts `short_answer` after `budget`, and both append to the same tail. A request
+eligible for both would carry two instructions ("no more than about N tokens" and "answer in one word"). That is a
+reason not to run two modules, not a detail to patch around.
+
+## 4. Measurement
+
+### 4.1 What no local store can say (observed)
+
+- The per-call ledger `~/.cheaper/events` carries tokens, model, tier verdict (`ctier`), `sub` (sub-agent) and cache
+  counters. Its row keys (names only): `base, bsrc, c1, c5, conf, cr, ctier, cu, cver, elig, erule, fsha, harness,
+  id, in, ingested_at, inst, out, pday, prov, reason, req, rev, sbase, served, sess, sessions, sfile, speed, status,
+  sub, svc, ts, tzo, usrc, v, vok, w`. No request text, no `tools` flag, no `stop_reason`
+  (`cli/src/peek/emit.js` forbids text and prompt fields).
+- `ctier` is the router classifier's frozen content-tier verdict (`cli/src/peek/events.js`, `classify.js`), not a
+  short-answer class.
+- The database file `~/.cheaper/metrics.db` on this Mac holds 94 `decisions` rows and **no `layer_events` table**
+  (read-only query, 2026-12-20). Whether a running gateway writes somewhere else is unverified; this file holds no
+  layer data.
+- Therefore **how often status checks, simple lookups and yes/no confirmations occur is not measurable from local
+  data.** A transcript reader could estimate it, but that is raw session history, which the secret-safe rule allows
+  only through a named, tested count-only sanitizer; none was written or run here, and writing one is the
+  dispatcher's and the owner's call.
+
+### 4.2 Ledger run (output size, a ceiling, not an estimate)
+
+LEDGER_RESULT_PENDING
+
+### 4.3 How the missing numbers would be gathered (the instrument exists)
+
+`budget` in `shadow` already counts, per request, `budget.skip:has_tools`, `budget.skip:tool_result_turn`,
+`budget.skip:class_not_hinted` and the shadow group's output tokens per class
+(`budget.out_n.shadow.<class>`, `budget.out_sum.shadow.<class>`; `more_layers.py:77-86`). Run it in shadow
+(`CHEAPER_LAYER_BUDGET=shadow`; nothing is changed on the wire) and read `/api/v1/layers`. The share of requests with
+no `tools` bounds the population any short-answer class could ever reach; the `default` class's count and output
+tokens bound the part a new class could take. This lane did **not** turn it on: that is an operator switch on a live
+gateway.
+
+Reading it before it exists, **inferred**: in agent traffic every request carries `tools`, and a status check or a
+lookup almost always needs a tool to be answered at all, so the tool-free, class-matching, correctness-safe
+population is small. The earlier feasibility doc reached the same reading for `budget` (six-more-layers-feasibility
+sections 4 and 5: output is 8 to 10 % of spend and the layer skips any request with tools). Unconfirmed until the
+shadow counters run.
+
+## 5. Gaps found outside this lane (for the dispatcher)
+
+1. **No success signal.** `more_layers.on_complete` builds `norm` from five usage keys only (`more_layers.py:60`,
+   `:154`). The dict `app.py` hands it (`_forward`, `app.py:1383-1500`) gets `status`, `request_id`, `usage_source`,
+   the sniffed token counts, `message_id`, `applied_edits` and `shadow_terminate`. No response text. A grep of
+   `app/*.py` for `stop_reason` matched only `cascade.py`, `decompose.py` and `output_budget.py`, so neither `app.py`
+   nor `layers.py` reads it. The spec's "proven high success rate under constraint" cannot be computed for any layer
+   until a handler seam feeds one (`structured_output.ResponseProbe` is waiting for the same hunk).
+2. **Thinking floor.** Output tokens include thinking (provider usage), so a ledger figure for a "short" call is not
+   the visible answer length. Any saving estimate from `compare_groups` is noisy for the same reason.
+3. **Survey correction, dollars.** The survey (section 1 and rule 2) says no dollar column was seen. There is one:
+   `layer_events.dollars_avoided REAL` (`metrics.py:578-591`), valued inside `record_layer_event`
+   (`metrics.py:744-790`). But it values only two rates: `cache_read`, or else the **input** rate
+   (`kw = {"cache_read": avoided} if token_class == "cache_read" else {"in_tok": avoided}`, `metrics.py:787`). An
+   avoided OUTPUT token (this layer's only kind) would be recorded at the input rate, several times too low. So the
+   instruction to log `tokens_avoided` with a `token_class` and derive dollars in the reader still stands for output
+   layers, and the fix, an `out_tok` token class in `record_layer_event`, is a `metrics.py` change that is not this
+   lane's (the survey forbids it). `structured_output` documents the same limit in `est_savings`.
+4. **LAYERS and `features.py`.** Not touched. `layer_kit.LAYERS` was not edited, so there is no tiny last commit.
+
+## 6. If the owner wants this class anyway (options, none started)
+
+1. **Data first (no code).** Run `budget` in shadow and read the counters in section 4.3. Decide on measured
+   frequency.
+2. **A class row, not a module.** If tool-free yes/no and status requests turn out to be frequent, the smallest change
+   is one new class in `task_class.py` (for example `confirm`) and one entry in `output_budgets.json` with a small
+   target. That edits two shipped files, owned by the budget thread and the dispatcher; it keeps one hint on the tail
+   and avoids a stack. It still needs the per-class outcome feed from section 5.1 to be called "proven".
+3. **A stop-sequence form** belongs in `structured_output` (it already owns the marker) behind its explicit header,
+   not in a second module.
+4. **A grammar with a real guarantee** (`output_config.format` with an `enum`) is batch B `constrain`'s question and
+   costs the thread's prompt cache.
+
+## 7. Lock-step status
+
+| Phase | State | Reason |
+|---|---|---|
+| issue-reporter | done | sections 0 to 5 |
+| backlog-groomer | done | the options in section 6 and the board row |
+| sprint-planner | done | order of work: overlap, docs, measure, then decide; stopped at the decision |
+| dev-implementer | **N/A, not run** | no source written, by the survey's own stop rule |
+| reviewer | **not run** | no code to review; this doc was checked by an advisor consult, which is not an independent review |
+| qa-runner | **N/A** | no code, so no test, no mutation check. The measurement is read-only |
+| reviewer-qa | **N/A** | as above |
+| uat-releaser | N/A | nothing is wired, deployed or user-visible |
+| auditor | partial | section 8 lists what was and was not checked |
+| sprint-reporter | this table | the record that the lock-step ran, including what did not |
+
+Not run: the account and community teams and both AI plan sub-agents (requirements, teams). A skipped phase, not a
+completed one. Recorded on the alignment board as a process deviation.
+
+## 8. Not verified
+
+- The two live siblings' final shape. Both were uncommitted working trees when read; `structured_output` had one
+  commit (`95c8036`, the `LAYERS` registration). Re-checked before the PR; the result is in the PR description.
+- That `budget` has ever run: no `layer_events` table exists in this Mac's installed gateway.
+- The share of requests with no `tools`; the frequency of any short-answer class; whether a one-word answer is as good
+  for the person. None is in a local store.
+- Provider behaviour for any non-Anthropic family: this lane read only the Anthropic docs.
+- CI state: K1 to K4 fail on `dev` and are not touched by a docs-only change.
