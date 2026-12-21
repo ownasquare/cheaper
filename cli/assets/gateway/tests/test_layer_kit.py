@@ -51,6 +51,9 @@ def test_the_original_six_layers_lead_the_tuple_and_every_name_is_unique():
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
     assert "parallelism_throttle" in lk.LAYERS
+def test_the_original_six_layers_are_first_and_every_name_is_unique():
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS) >= 6
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)

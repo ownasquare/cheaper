@@ -73,6 +73,7 @@ def test_exactly_the_four_called_layers_are_live_and_the_libraries_are_not_wired
     assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "substring_hoist"}
     assert {"cascade", "decompose"} <= {f.id for f in F.FEATURES if not f.wired}
     assert F.BY_ID["parallelism_throttle"].wired is False and F.BY_ID["parallelism_throttle"].live is True
+    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "pre_inject"}
     assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
         "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
 
@@ -154,6 +155,7 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("error_template", "on", "not_wired"),
     ("depth_limit", "shadow", "not_wired"),
     ("cluster", "shadow", "not_wired"),
+    ("pre_inject", "on", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)

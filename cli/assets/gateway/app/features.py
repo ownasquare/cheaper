@@ -406,6 +406,14 @@ FEATURES: tuple = (
         proof="Nothing calls it yet: switching it does nothing. No session-budget source exists on dev, so "
               "the budget is an argument or a user header; it claims no saving and how often calls overlap "
               "is not measured.", docs="docs/infra-savings/2026-12-21-parallelism-throttle.md"),
+    Feature(
+        id="pre_inject", label="Next-tool-call predictor (pre_inject)", group="Observation",
+        summary="Observer only: predicts the model's next tool call from the request's own history and scores "
+                "itself on the next request. It never edits a request; on behaves as shadow.",
+        states=MODES, env="CHEAPER_LAYER_PRE_INJECT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Payload injection is "
+              "not possible at the gateway. Accuracy is measured on seeded fixtures only, never on real traffic.",
+        docs="docs/infra-savings/2026-12-21-pre-inject-feasibility.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
