@@ -205,6 +205,9 @@ function detectFamily(modelId) {
   if (/grok|\bcomposer-\d/.test(m)) return 'xai';
   if (/deepseek/.test(m)) return 'deepseek';
   if (/qwen|qwq/.test(m)) return 'qwen';
+  // Moonshot AI's Kimi. `\bkimi` so a word that merely contains the letters is not claimed.
+  // Lock-step with _FAMILY_PATTERNS in pricing.py.
+  if (/\bkimi|moonshot/.test(m)) return 'moonshot';
   if (/(llama|meta-llama)/.test(m)) return 'meta';
   if (/(mistral|mixtral|codestral|ministral|magistral|devstral)/.test(m)) return 'mistral';
   return null; // unrecognized -> unpriceable

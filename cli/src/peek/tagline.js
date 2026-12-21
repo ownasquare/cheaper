@@ -843,10 +843,12 @@ async function computeSavings(opts, preRecords, probeOut) {
 // a NEGATIVE figure (routed work that cost more than the baseline), so the total can
 // legitimately sit at or below zero — and "Lifetime savings: -$3.10" is not a sentence
 // worth printing. Saying nothing is honest; floor-at-zero would overstate.
-function lifetimeSentence(tot, format) {
+// `lead` names the sentence's subject. The lifetime-only line passes 'Cheaper.app lifetime' so
+// the brand is always visible, and the Stop hook (looksLikeTagline) accepts it by the token.
+function lifetimeSentence(tot, format, lead) {
   if (!tot || !(tot.usd >= SHOW_MIN_USD) || !(tot.tokens > 0)) return '';
   const amt = (tot.exact ? '' : 'about ') + money(tot.usd);
-  return ` Lifetime savings: ${tint(amt, 'save', format)} and ${fmtTokens(tot.tokens)} tokens.`;
+  return ` ${lead || 'Lifetime'} savings: ${tint(amt, 'save', format)} and ${fmtTokens(tot.tokens)} tokens.`;
 }
 
 async function run(opts = {}) {
@@ -883,7 +885,7 @@ async function run(opts = {}) {
     tot = ledger.record(key, (result && result.dollarsSaved) || 0,
       (result && result.tokensCredited) || 0, !!(result && result.exact), span);
   } catch { tot = null; }
-  const lifetime = lifetimeSentence(tot, o.format);
+  const lifetime = lifetimeSentence(tot, o.format, line ? 'Lifetime' : 'Cheaper.app lifetime');
   let out = line ? line + lifetime : lifetime.trimStart();
   // A "See logs" link to the local dashboard at the end of every rendered line — but only
   // when the probe found something listening. An unreachable gateway now prints no link
