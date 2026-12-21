@@ -176,6 +176,16 @@ def test_thinking_disabled_is_not_thinking():
     assert p.reason == "ok"
 
 
+def test_tool_result_turn_is_class_default():
+    """Why agent traffic is `default`: the classifier reads text blocks only, and a turn that
+    carries nothing but a tool result has none."""
+    b = {"model": "m", "max_tokens": 9, "messages": [
+        {"role": "user", "content": "Please summarize this report."},
+        {"role": "assistant", "content": "ok"}, TOOL_RESULT_TURN]}
+    c = tc.classify(b)
+    assert c.name == tc.DEFAULT and c.confidence == 0.0
+
+
 def test_a_class_with_no_estimate_yet_is_warmup_and_learns():
     p = mta.plan(body(), estimator=mta.Estimator())
     assert p.reason == "warmup" and p.cap is None and p.learn and not p.judge
@@ -286,10 +296,15 @@ def test_warmup_and_client_cap_lower_learn_without_judging():
     assert s["plan.warmup"] == 30 and s["learned.summarize"] == 30 and "judged.summarize" not in s
     assert est.estimate(tc.SUMMARIZE) == 120
     _, ctx, _ = run(body(max_tokens=100), est)
-    mta.post_usage(ctx, {"output_tokens": 100})
+    mta.post_usage(ctx, {"output_tokens": 100})                   # the client's own cap cut it
     s = mta.COUNTERS.snapshot()
     assert s["plan.client_cap_lower"] == 1 and s["client_cap_reached.summarize"] == 1
-    assert "judged.summarize" not in s and s["learned.summarize"] == 31
+    assert "judged.summarize" not in s and s["learned.summarize"] == 30    # a lower bound: not learned
+    assert s["censored_not_learned.summarize"] == 1 and est.samples(tc.SUMMARIZE) == 30
+    _, ctx, _ = run(body(max_tokens=100), est)
+    mta.post_usage(ctx, {"output_tokens": 90})                    # finished under its own cap
+    s = mta.COUNTERS.snapshot()
+    assert s["learned.summarize"] == 31 and s["client_cap_reached.summarize"] == 1
 
 
 @pytest.mark.parametrize("usage", [None, {}, {"output_tokens": None}, {"output_tokens": True},
