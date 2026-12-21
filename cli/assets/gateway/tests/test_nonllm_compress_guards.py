@@ -36,14 +36,17 @@ def shortened(out, mi=2):
 
 @pytest.mark.parametrize("model", ["claude-opus-4-8", "claude-sonnet-4-5", "claude-haiku-4-5-20251001",
                                    "claude-opus-5", "claude-sonnet-5", "claude-3-5-sonnet-20241022",
-                                   "claude-3-opus-20240229", "claude-sonnet-4-20250514"])
+                                   "claude-3-opus-20240229", "claude-sonnet-4-20250514",
+                                   "claude-3-7-sonnet-20250219", "claude-3-5-haiku-latest",
+                                   "claude-opus-4-1-20250805"])
 def test_models_that_do_not_run_the_prefix_check_are_not_checked(model):
     assert nc.prefix_check_applies(model) is False
 
 
 @pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2",
                                    "claude-fable-5-1", "claude-mythos-5-1", "claude-future-9", "gpt-5", "", None,
-                                   "claude-opus-5-5[1m]"])
+                                   "claude-opus-5-5[1m]", "claude-haiku-5", "claude-opus-5-1",
+                                   "claude-sonnet-5-5-20261201", "anthropic.claude-sonnet-5-5-v1:0"])
 def test_every_other_model_and_every_unknown_id_counts_as_checked_fail_closed(model):
     assert nc.prefix_check_applies(model) is True
 
@@ -75,7 +78,7 @@ def test_a_non_anthropic_family_and_a_non_messages_body_are_skipped():
     out, ctx, _ = run(conv(step("t1")), provider="openai")
     assert ctx.plan.reason == "provider" and not shortened(out)
     for bad in ({"model": "m"}, {"messages": "x", "model": "m"}, [], "x", None):
-        out, ctx, _ = nc.pre_forward(bad, sink=None, env=ON, model="claude-opus-4-8")
+        out, ctx = nc.pre_forward(bad, sink=None, env=ON, model="claude-opus-4-8")
         assert out is bad and ctx.plan.reason == "shape"
 
 
@@ -146,3 +149,21 @@ def test_the_callers_body_is_never_mutated():
     before = copy.deepcopy(b)
     out, _, _ = run(b)
     assert b == before and out is not b and shortened(out, 4)
+
+
+def test_the_marker_never_tells_the_model_to_repeat_a_call_that_may_not_be_safe_to_repeat():
+    out = run(conv(step("t1")))[0]
+    text = result_text(out, 2)
+    assert "If running the same call again is safe" in text and "narrower read-only command" in text
+    assert text.count("Re-run the same call") == 0
+
+
+def test_more_tool_result_text_than_the_scan_limit_is_a_counted_stand_down(monkeypatch):
+    monkeypatch.setattr(nc, "MAX_SCAN_CHARS", 1000)
+    out, ctx, sink = run(conv(step("t1")))
+    assert ctx.plan.reason == "too_large" and sink.events[0].action == "skip:too_large" and not shortened(out)
+
+
+def test_when_nothing_is_eligible_the_action_says_so_not_ok():
+    out, ctx, sink = run(conv(step("t1", text="short")))
+    assert sink.events[0].action == "skip:nothing_eligible"

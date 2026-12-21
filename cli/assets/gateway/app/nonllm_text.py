@@ -9,15 +9,17 @@ the turn, the time, the load or what came next would change an earlier message e
 
 TECHNIQUE (the spec's "traditional" list, minus gzip, which a model cannot read):
   * lines: keep the first HEAD_LINES, the last TAIL_LINES, and up to MAX_SIGNAL_LINES lines
-    from the middle that look like errors (extractive selection), with an explicit marker
-    that says how much was left out and how to get it back;
+    from the middle that look like errors (extractive selection; errors before warnings, and
+    when there are more errors than slots, the first and the last of them), in their original
+    order, with a marker that says how much was left out and how many signal lines were kept;
   * few, long lines (minified JSON, one-line logs): keep the two ends by characters;
   * a single line over LINE_CAP is cut with a count of what was cut.
 No structured-field extraction: it needs a schema per tool, and the layer has none.
 
-Sizes are CHARACTERS over CHARS_PER_TOKEN. Four under-counts code and logs (they tokenize at
-three or fewer), so a token figure built from it errs LOW, which is the safe direction for a
-saving and the safe direction for a 1k-token floor (4,000 characters is at least 1,000 tokens).
+Sizes are CHARACTERS over CHARS_PER_TOKEN. Four under-counts code and logs (three or fewer
+characters per token), so for those a token figure errs LOW; it can err HIGH for output that is
+mostly whitespace, dashes or table rules, which tokenize at more than four characters per token.
+It is an estimate and is labelled as one wherever it is recorded.
 """
 
 from __future__ import annotations
@@ -36,13 +38,16 @@ CHAR_HEAD = 2400
 CHAR_TAIL = 1200
 MIN_SAVING = 0.25           # keep the shortened text only if it is at least this much shorter
 
-_SIGNAL = re.compile(
-    r"\b(?:error|exception|traceback|fatal|panic|failed|failure|assert(?:ion)?|warning)\b"
-    r"|^\s*File \".+\", line \d+|^\s*at .+:\d+|:\d+:\d+:\s", re.I)
+_STRONG = re.compile(
+    r"\b(?:error|exception|traceback|fatal|panic|failed|failure|assert(?:ion)?)\b"
+    r"|^[ \t]*File \".+\", line \d+|^[ \t]*at .+:\d+|:\d+:\d+:[ \t]", re.I)
+_WEAK = re.compile(r"\bwarn(?:ing)?\b", re.I)
+_ADVICE = ("If running the same call again is safe, re-run it for the full output; "
+           "otherwise run a narrower read-only command.")
 
 
 def est_tokens(chars: int) -> int:
-    """Conservative token estimate from a character count. An estimate, never a measurement."""
+    """Estimate from a character count. An estimate, never a measurement."""
     return max(0, int(chars)) // CHARS_PER_TOKEN
 
 
@@ -50,6 +55,18 @@ def _clip(line: str) -> str:
     if len(line) <= LINE_CAP:
         return line
     return f"{line[:LINE_CAP]}...[+{len(line) - LINE_CAP} chars]"
+
+
+def _signal(middle: list) -> tuple:
+    """(kept lines in original order, how many signal lines the middle holds)."""
+    strong = [(i, ln) for i, ln in enumerate(middle) if _STRONG.search(ln)]
+    if len(strong) > MAX_SIGNAL_LINES:
+        half = MAX_SIGNAL_LINES // 2
+        kept = strong[:half] + strong[-(MAX_SIGNAL_LINES - half):]
+        return [ln for _, ln in kept], len(strong)
+    weak = [(i, ln) for i, ln in enumerate(middle) if not _STRONG.search(ln) and _WEAK.search(ln)]
+    kept = sorted(strong + weak[:MAX_SIGNAL_LINES - len(strong)])
+    return [ln for _, ln in kept], len(strong) + len(weak)
 
 
 def compress_text(text: str) -> Optional[str]:
@@ -61,11 +78,10 @@ def compress_text(text: str) -> Optional[str]:
     n = len(lines)
     if n > HEAD_LINES + TAIL_LINES + 8:
         middle = lines[HEAD_LINES:n - TAIL_LINES]
-        sig = [ln for ln in middle if _SIGNAL.search(ln)][:MAX_SIGNAL_LINES]
-        omitted = len(middle) - len(sig)
-        marker = (f"[cheaper nonllm_compress v{VERSION}: {omitted} of {n} lines omitted; kept the "
-                  f"first {HEAD_LINES}, the last {TAIL_LINES} and {len(sig)} error-looking lines. "
-                  "Re-run the same call for the full output.]")
+        sig, total_sig = _signal(middle)
+        marker = (f"[cheaper nonllm_compress v{VERSION}: {len(middle) - len(sig)} of {n} lines omitted; "
+                  f"kept the first {HEAD_LINES}, the last {TAIL_LINES} and {len(sig)} of {total_sig} "
+                  f"error-looking lines. {_ADVICE}]")
         kept = lines[:HEAD_LINES] + [marker] + sig + lines[n - TAIL_LINES:]
         out = "\n".join(_clip(ln) for ln in kept)
     else:
@@ -73,7 +89,7 @@ def compress_text(text: str) -> Optional[str]:
         if omitted <= 0:
             return None
         out = (text[:CHAR_HEAD]
-               + f"\n[cheaper nonllm_compress v{VERSION}: {omitted} of {len(text)} characters "
-                 "omitted from the middle. Re-run the same call for the full output.]\n"
+               + f"\n[cheaper nonllm_compress v{VERSION}: {omitted} of {len(text)} characters omitted "
+                 f"from the middle. {_ADVICE}]\n"
                + text[-CHAR_TAIL:])
     return out if len(out) <= len(text) * (1.0 - MIN_SAVING) else None

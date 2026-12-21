@@ -30,7 +30,8 @@ def test_keeps_head_tail_and_error_lines_and_says_what_it_left_out():
     assert lines[0] == text.split("\n")[0] and lines[-1] == text.split("\n")[-1]
     assert any(f"row 0300 ERROR" in ln and CANARY in ln for ln in lines), "the error line is kept"
     marker = next(ln for ln in lines if ln.startswith("[cheaper nonllm_compress"))
-    assert f"v{nt.VERSION}" in marker and "600 lines" in marker and "Re-run the same call" in marker
+    assert f"v{nt.VERSION}" in marker and "of 600 lines" in marker and "1 of 1 error-looking" in marker
+    assert "narrower read-only command" in marker and "only if" not in marker.lower()
     assert "519 of 600 lines omitted" in marker      # 520 middle lines minus the 1 error line kept
     assert len(out) <= len(text) * (1 - nt.MIN_SAVING)
 
@@ -70,3 +71,33 @@ def test_output_never_longer_than_input_for_line_mode(n):
     text = "\n".join(f"line {i} " + "w" * 60 for i in range(n))
     out = nt.compress_text(text)
     assert out is None or len(out) < len(text)
+
+
+def _marker(out):
+    return next(ln for ln in out.split("\n") if ln.startswith("[cheaper nonllm_compress"))
+
+
+def test_a_late_fatal_survives_sixty_early_warnings_and_the_marker_counts_what_it_dropped():
+    body = [f"row {i:04d} filler filler filler filler" for i in range(800)]
+    for k in range(60):
+        body[100 + k] = f"w {k:04d} WARNING: deprecated thing {k}"
+    body[700] = "FATAL: database migration failed"
+    out = nt.compress_text("\n".join(body))
+    assert "FATAL: database migration failed" in out
+    assert "40 of 61 error-looking lines" in _marker(out), "the marker says some signal lines were dropped"
+
+
+def test_more_errors_than_slots_keeps_the_first_and_the_last_in_their_original_order():
+    body = [f"row {i:04d} filler filler filler filler" for i in range(900)]
+    for k in range(100):
+        body[100 + k * 5] = f"ERROR {k:03d} bad"
+    errs = [ln for ln in nt.compress_text("\n".join(body)).split("\n") if ln.startswith("ERROR")]
+    assert len(errs) == nt.MAX_SIGNAL_LINES == 40 and errs == sorted(errs)
+    assert errs[0] == "ERROR 000 bad" and errs[19] == "ERROR 019 bad"
+    assert errs[20] == "ERROR 080 bad" and errs[-1] == "ERROR 099 bad"
+    assert "40 of 100 error-looking lines" in _marker(nt.compress_text("\n".join(body)))
+
+
+def test_the_character_mode_marker_carries_the_same_advice():
+    out = nt.compress_text("A" * 3000 + "M" * 15000 + "Z" * 3000)
+    assert "narrower read-only command" in out

@@ -41,11 +41,23 @@ import time
 from collections import defaultdict
 
 DEFAULT_ROOT = os.path.expanduser("~/.claude/projects")
-_NAME_OK = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
+_MODEL_OK = re.compile(r"^claude-[a-z0-9.\-]{1,40}(?:\[1m\])?$")
+KNOWN_TOOLS = frozenset({
+    "Bash", "BashOutput", "KillShell", "Read", "Edit", "MultiEdit", "Write", "NotebookEdit", "Grep", "Glob",
+    "LS", "WebFetch", "WebSearch", "Task", "Agent", "TodoWrite", "Skill", "ToolSearch", "Monitor",
+    "AskUserQuestion", "SendMessage", "TaskStop", "TaskOutput", "CronCreate", "CronDelete", "CronList",
+    "ListAgents", "ExitPlanMode", "EnterPlanMode", "EnterWorktree", "ExitWorktree", "StructuredOutput",
+    "SubagentHandback", "ReadNotifications", "PushNotification", "RemoteTrigger", "ScheduleWakeup"})
 
 
 def _name(n) -> str:
-    return n if isinstance(n, str) and _NAME_OK.match(n) else "other"
+    """A tool name is echoed only when it is a known built-in; an MCP tool collapses to 'mcp'
+    and anything else to 'other', so a name can never carry a stray string into the report."""
+    if not isinstance(n, str):
+        return "other"
+    if n in KNOWN_TOOLS:
+        return n
+    return "mcp" if n.startswith("mcp__") else "other"
 
 
 def result_chars(content) -> tuple[int, bool]:
@@ -76,7 +88,8 @@ def _tok(usage: dict) -> int:
 
 
 def new_agg() -> dict:
-    return {"files": 0, "lines": 0, "calls": 0, "prompt_tokens": 0, "history_large_tokens": 0,
+    return {"files": 0, "files_failed": 0, "lines": 0, "calls": 0, "prompt_tokens": 0,
+            "history_large_tokens": 0,
             "chars_saved": 0, "history_saved_tokens": 0,
             "results": 0, "results_large": 0, "chars_all": 0, "chars_large": 0,
             "by_tool": defaultdict(lambda: defaultdict(float)),
@@ -135,12 +148,13 @@ def scan_file(path: str, agg: dict, *, min_chars: int, cpt: float, shorten=None)
                         thinking = True
                     if b.get("type") == "tool_use":
                         nm, dg = _name(b.get("name")), _digest(b.get("input"))
-                        uses[b.get("id")] = (nm, dg)
+                        if isinstance(b.get("id"), str):
+                            uses[b["id"]] = (nm, dg)
                         if (nm, dg) in large_key:        # asked again after a large result
                             agg["by_tool"][nm]["reissued"] += 1
                             large_key.pop((nm, dg))
                 mid = m.get("id")
-                if mid and mid not in seen_calls and isinstance(m.get("usage"), dict):
+                if isinstance(mid, str) and mid and mid not in seen_calls and isinstance(m.get("usage"), dict):
                     seen_calls.add(mid)
                     p = _tok(m["usage"])
                     if p <= 0:
@@ -153,7 +167,7 @@ def scan_file(path: str, agg: dict, *, min_chars: int, cpt: float, shorten=None)
                     agg["history_large_tokens"] += h * f
                     agg["history_saved_tokens"] += hs * f
                     mod = str(m.get("model") or "unknown")[:48]
-                    mod = mod if _NAME_OK.match(mod) else "other"
+                    mod = mod if _MODEL_OK.match(mod) else "other"
                     bm = agg["by_model"][mod]
                     bm["calls"] += 1
                     bm["prompt_tokens"] += p
@@ -168,7 +182,8 @@ def scan_file(path: str, agg: dict, *, min_chars: int, cpt: float, shorten=None)
                     if not (isinstance(b, dict) and b.get("type") == "tool_result"):
                         continue
                     n, odd = result_chars(b.get("content"))
-                    nm, dg = uses.get(b.get("tool_use_id"), ("unknown", None))
+                    tu = b.get("tool_use_id")
+                    nm, dg = uses.get(tu, ("unknown", None)) if isinstance(tu, str) else ("unknown", None)
                     t = agg["by_tool"][nm]
                     t["results"] += 1
                     t["chars"] += n
@@ -196,8 +211,9 @@ def scan_file(path: str, agg: dict, *, min_chars: int, cpt: float, shorten=None)
 def find_files(root: str, since_days: float, max_files: int) -> list:
     cutoff = time.time() - since_days * 86400
     out = []
-    for d, _dirs, files in os.walk(root, followlinks=True):
-        if d[len(root):].count(os.sep) > 5:
+    for d, dirs, files in os.walk(root):
+        if d[len(root):].count(os.sep) >= 5:
+            dirs[:] = []                       # do not descend any further
             continue
         for f in files:
             if f.endswith(".jsonl"):
@@ -219,7 +235,8 @@ def report(agg: dict, cpt: float) -> dict:
         tools[k] = {kk: round(vv, 1) for kk, vv in v.items()}
         if v.get("results_large"):
             tools[k]["reissue_rate_of_large"] = round(v.get("reissued", 0) / v["results_large"], 4)
-    return {"files": agg["files"], "lines": agg["lines"], "calls": agg["calls"],
+    return {"files": agg["files"], "files_failed": agg["files_failed"], "lines": agg["lines"],
+            "calls": agg["calls"],
             "chars_per_token": cpt, "prompt_tokens": P,
             "history_large_tokens_upper_bound": round(agg["history_large_tokens"]),
             "history_share_upper_bound": round(agg["history_large_tokens"] / P, 4) if P else None,
@@ -247,7 +264,10 @@ def main(argv=None) -> int:
     agg = new_agg()
     sh = shortener() if a.shorten else None
     for p in find_files(a.root, a.since_days, a.max_files):
-        scan_file(p, agg, min_chars=a.min_chars, cpt=a.chars_per_token, shorten=sh)
+        try:
+            scan_file(p, agg, min_chars=a.min_chars, cpt=a.chars_per_token, shorten=sh)
+        except (OSError, ValueError, TypeError, RecursionError, MemoryError):
+            agg["files_failed"] += 1           # counted; the error text (it names a path) is dropped
     json.dump(report(agg, a.chars_per_token), sys.stdout, indent=1, sort_keys=True)
     sys.stdout.write("\n")
     return 0
