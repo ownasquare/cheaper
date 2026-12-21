@@ -550,6 +550,9 @@ FEATURES = tuple(
     _dc.replace(f, wired=True, proof=_ADOPTED_PROOF) if (f.id in _catalog.ADOPTED and not f.wired) else f
     for f in FEATURES)
 
+_seen = {f.id for f in FEATURES}
+FEATURES = FEATURES + tuple(Feature(**_catalog.held_kwargs(r)) for r in _catalog.HELD_ROWS if r["id"] not in _seen)
+
 BY_ID = {f.id: f for f in FEATURES}
 
 

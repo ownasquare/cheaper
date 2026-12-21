@@ -156,6 +156,38 @@ ROWS: tuple = (
     # @@NEXT-ROW@@
 )
 
+# Libraries that exist and have NO sound entry in the request path today (the adoption pass, docs/infra-savings/
+# 2026-12-21-adoption-table.md, records the evidence for each). Each still gets a Feature row so the Features tab,
+# the desktop panel and the web admin list it with its reason; the row is `wired=False` and never editable, so a
+# switch can never claim an effect it does not have. A layer leaves this list when it gains a `pre_forward` and
+# moves to ADOPTED or ROWS.
+HELD_ROWS: tuple = (
+    {"id": "budget_allocator", "label": "Session budget allocator (budget_allocator)", "why": "advice for other layers, no request entry"},
+    {"id": "cheap_validate", "label": "Cheap-model stream validator (cheap_validate)", "why": "it watches the response stream, which the request stage cannot see"},
+    {"id": "constrained_decode", "label": "Constrained decoding (constrained_decode)", "why": "it needs the response stream"},
+    {"id": "context_pack", "label": "Context-window packing (context_pack)", "why": "a scorer that returns a plan and records no event"},
+    {"id": "elision", "label": "Predictive tool-call elision (elision)", "why": "an observer; the client harness runs the tools"},
+    {"id": "external_memory", "label": "External conversation memory (external_memory)", "why": "a per-session store with its own ingest and no mode switch"},
+    {"id": "field_prune", "label": "Tool-result field pruning (field_prune)", "why": "a library nothing calls"},
+    {"id": "packing", "label": "Provider-specific prompt packing (packing)", "why": "it edits cache_control lifetimes, whose order against hoist and delta those layers own"},
+    {"id": "prefetch_elide", "label": "Prefetch elision (prefetch_elide)", "why": "a pure library with no entry"},
+    {"id": "presence_adapt", "label": "Presence-penalty planner (presence_adapt)", "why": "it needs the family, served model and tier that only the decide path knows"},
+    {"id": "prompt_drop", "label": "System-prompt segment dropping (prompt_drop)", "why": "a phase-two library with no pre_forward"},
+    {"id": "schema_delta", "label": "Incremental schema inference (schema_delta)", "why": "no public entry point"},
+    {"id": "template_select", "label": "Cost-aware prompt-template selection (template_select)", "why": "it picks a system-prompt template for the decide path"},
+)
+
+
+def held_kwargs(row: dict) -> dict:
+    """The keyword arguments `features.Feature` takes for one held row: not wired, not live, on/off only."""
+    why = row["why"]
+    return dict(id=row["id"], label=row["label"], group="Not wired yet",
+                summary="Library only, not callable from the request path yet: " + why + ".",
+                states=("off", "on"), env=env_name(row["id"]), live=False, wired=False,
+                proof="Held, not wired: " + why + ". See the adoption table for the evidence.",
+                docs="docs/infra-savings/2026-12-21-adoption-table.md")
+
+
 NAMES: tuple = tuple(r["id"] for r in ROWS)
 BY_ID: dict = {r["id"]: r for r in ROWS}
 CODE_NAMES: tuple = tuple(r["id"] for r in ROWS if r.get("kind") == "code")
