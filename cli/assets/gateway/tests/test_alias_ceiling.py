@@ -156,6 +156,15 @@ def test_q_any_is_only_ever_in_the_upper_plan():
     assert plan(ANY, "pieces", "sound") == {}
 
 
+def test_a_bare_root_is_never_a_qualified_prefix():
+    # ``import os.path`` binds ``os``; an ``os -> a`` rewrite would net 20 * (2 - 1) - len("import os as a\n") = 5
+    # characters if a one-part prefix counted. Prefixes start at two parts; a bare root is the R_* classes' business,
+    # and a dotted import is not one of them (``import os.path as a`` would bind the submodule, not ``os``).
+    src = "import os.path\n" + "".join(f"v{i} = os.getcwd()\n" for i in range(20))
+    assert plan(src, "chars") == {}
+    assert plan(src, "chars", "upper") == {}
+
+
 # ---------------------------------------------------------------------- when a rename is unsafe, and why
 
 def test_a_shadowing_parameter_blocks_the_rename():

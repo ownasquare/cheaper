@@ -15,16 +15,20 @@ evidence in the sections named:
    Expanding a colliding one adds tokens under every proxy whenever the alias is shorter than the name. There are 0
    collisions inside any one of the 111 files (947 import statements), and 2 of 48 alias names are bound to different
    targets in different files.
-2. **The only reading that can save is the converse, and its ceiling is not near zero.** That corrects the survey's
-   "likely result: ceiling near zero". Whole files, sound rewrites only: **1.06% / 0.49% / 0.20%** of Python source
-   tokens under three proxies (section 4). The dispatcher's own variant, shortening a dotted name through a NEW alias,
-   is **0.03%** (17 aliases), and the repo has **0** `import a.b.c` lines.
+2. **The only reading that can save is the converse, and its ceiling is small but not zero.** The survey's "likely
+   result: ceiling near zero" holds for the dispatcher's own variant, shortening a dotted name through a NEW alias:
+   **0.03%** (17 aliases), and the repo has **0** `import a.b.c` lines. Renaming names that are already imported is
+   worth more: whole files, sound rewrites only, **1.06% / 0.49% / 0.20%** of Python source tokens under three
+   unvalidated proxies (section 4). Sibling docs call 0.01% to 0.68% near zero, so the verdict does not rest on the
+   number.
 3. **The ceiling is not what decides it. Every rewrite is visible to the model and not made on disk.** The model would
-   read `a.loads` for a file that says `json.loads`. Between 2.1% and 12.3% of non-blank lines would differ from the file,
-   so a multi-line exact-match string (an `Edit`) hits a rewritten line about 10% to 48% of the time for 5 lines, if
-   lines were independent (section 5). If every viewed block led to one such edit, the layer would pay only if a failed
-   edit cost under about 2% of the block's own tokens; the allowance grows as 1/q for a fraction q of blocks that are
-   edited. Neither q nor the cost of a failed edit is measured (inferred).
+   read `a.loads` for a file that says `json.loads`. In `tool_result` scope (whole files, the case measured) between 2.1%
+   and 12.3% of non-blank lines would differ from the file, so a 5-line exact-match string (an `Edit`) holds a rewritten
+   line about 10% to 48% of the time, if lines were independent (section 5.1). If every viewed block led to one such
+   edit, the layer would pay only if a failed edit cost under about 2% of the block's own tokens; the allowance grows
+   as 1/q for a fraction q of blocks that are edited. Neither q nor the cost of a failed edit is measured (inferred).
+   In user-text scope (the default) those line counts do not carry over. The deciding facts there are that the alias
+   leaks into the model's own output (5.2) and that the in-scope share is unmeasured (finding 5).
 4. **The mechanism is owned by earlier specs.** Replacing a repeated name by a short alias is `entity_coref`'s, whose own
    step zero (PR #50) ends at no layer and folds it into `substring_hoist`. Import lines are `import_prune`'s and
    `dead_code`'s. What is left is Python binding awareness (shadowing, string references, guards), measured here as
@@ -135,7 +139,9 @@ characters.
 ## 5. Why a number does not rescue it
 
 **5.1 The model sees text the file does not contain** (inferred from the survey's exact-match rule; no harness was
-observed). A harness edits by exact string match on text the model copied from what it was shown, and the gateway runs
+observed). The figures below are for whole files, the `tool_result` case that the default scope excludes. For code a
+user pastes, the same hazard exists wherever the pasted text is later edited on disk; how often that happens is
+unmeasured. A harness edits by exact string match on text the model copied from what it was shown, and the gateway runs
 no tool loop, so the spec's "the original remains in the local cache" has no wire path (survey section 4, point 1). The
 script measures how much text would differ (observed) and the chance an exact-match string holds a changed line if
 lines were independent (an inference: real edits cluster where the imports are used). Figures from the script's own
@@ -174,7 +180,7 @@ this repo (relayed from the AST survey), so non-Python code is outside every num
 | Net accounting | Nothing recorded: no `layer_events` row and no dollars-avoided figure. Every figure above is net of the added import or binding. |
 | Shadow first, never raise, kill switches, latency | N/A: no layer exists. The script runs offline, reads git objects only and never touches the gateway. |
 | No prompt text stored | The script prints counts only. A test feeds it a fixture with a unique identifier and file name and requires neither in the text or JSON output. |
-| Honest results | This doc. The survey's "ceiling near zero" is wrong as a share of Python tokens (0.2% to 1.1%) and right for the dispatcher's dotted-name variant (0.03%, and 0 such imports). |
+| Honest results | This doc. The survey's "ceiling near zero" holds for the dispatcher's dotted-name variant (0.03%, and 0 such imports). Renaming already-imported names is small but not zero: 0.2% to 1.1% of whole-file Python, by unvalidated proxies. |
 | The survey's first counts | `import a.b.c` or `import a.b as c`: **0**. `from x import y as z`: 4 statements. Qualified-name uses: 4,884. What shortening saves: section 4. |
 
 ## 7. Not verified
