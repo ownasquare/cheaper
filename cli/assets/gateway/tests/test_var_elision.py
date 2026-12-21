@@ -13,6 +13,8 @@ import layer_kit as lk
 import var_elision as ve
 import var_elision_cases as vc
 
+REAL_LAYERS = lk.LAYERS
+
 
 @pytest.fixture(autouse=True)
 def _registered(monkeypatch):
@@ -45,6 +47,15 @@ def test_the_whole_history_is_scanned_inside_the_latency_budget():
         times.append((time.perf_counter() - t) * 1000.0)
     assert ctx.applied and ctx.plan.scan.elisions                  # it did real work
     assert lk.p95(times) < lk.LATENCY_BUDGET_MS, (lk.p95(times), max(times))
+
+
+def test_the_name_is_registered_off_by_default_and_not_wired():
+    import features
+    assert ve.LAYER in REAL_LAYERS          # read at import, before the autouse fixture can add the name
+    assert lk.layer_mode(ve.LAYER, None, {}) == "off"
+    rows = [f for f in features.FEATURES if f.id == ve.LAYER]
+    assert len(rows) == 1 and rows[0].wired is False and rows[0].env == "CHEAPER_LAYER_VAR_ELISION"
+    assert rows[0].default == "off" and "shadow" in rows[0].states
 
 
 def test_off_costs_one_env_read_and_no_state():
