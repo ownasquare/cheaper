@@ -52,6 +52,7 @@ import layer_kit as lk
 import layers
 import output_budget
 import prefetch
+import tool_subset
 
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
@@ -74,6 +75,10 @@ class _Sink:
 
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        if ev.layer == tool_subset.LAYER:
+            # A shadow observer: counts and sums only, never a saving row (see tool_subset.py).
+            tool_subset.count(ev, COUNTERS.bump)
+            return
         if ev.layer == "budget" and ev.action == "observe":
             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
             # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
@@ -107,7 +112,8 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
     try:
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
-        modes = {n: lk.layer_mode(n, req_headers, env) for n in ("hoist", "delta", "budget", "prefetch")}
+        modes = {n: lk.layer_mode(n, req_headers, env)
+                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset")}
         if all(m == "off" for m in modes.values()):
             return body, headers, _noop
     except Exception:
@@ -115,7 +121,16 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         return body, headers, _noop
 
     sink = _Sink(record_event, model, session)
-    cur, ctx_h, ctx_d, ctx_b = body, None, None, None
+    cur, ctx_h, ctx_d, ctx_b, ctx_t = body, None, None, None, None
+    # Stage order (survey section 2): rewrite (layer 1), tool subset, prune (layer 3), then hoist,
+    # delta, budget. The tool subset only observes: it scores the caller's ORIGINAL `body`, as
+    # prefetch does, and it never changes `cur`.
+    if modes["tool_subset"] != "off":
+        try:
+            _same, ctx_t = tool_subset.pre_forward(
+                body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+        except Exception:
+            COUNTERS.bump("more.error")
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
             if isinstance(body.get("context_management"), dict):
@@ -155,6 +170,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)
             output_budget.post_usage(ctx_b, norm, sink=sink)
+            tool_subset.post_usage(ctx_t, norm, sink=sink)
         except Exception:
             COUNTERS.bump("more.record_error")
 
