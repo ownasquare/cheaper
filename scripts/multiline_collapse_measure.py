@@ -5,13 +5,15 @@ PROXY, NOT A TOKENIZER. `pre()` counts pre-tokens from the public cl100k_base sp
 pre-token is at least one BPE token, so this is a LOWER BOUND on cl100k tokens and says nothing exact about any
 Claude tokenizer. It is used for direction and order of magnitude only.
 
-usage: multiline_collapse_measure.py <rev> <repo-path>   (needs the `regex` module; no args = self-test only)
+usage: multiline_collapse_measure.py <rev> <repo-path>   (stdlib only; no args = self-test only)
 The JSON goes to stdout, the self-test line to stderr.
 """
 import ast, collections, io, json, re, subprocess, sys, tokenize
-import regex
 
-PAT = regex.compile(r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+")
+# stdlib `re` form of the pattern: \p{L} is [^\W\d_] and \p{N} is \d (they differ only for exotic digits such as superscripts)
+_L = r"[^\W\d_]"
+PAT = re.compile(r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|(?:(?![\r\n\d])(?!" + _L + r")[\s\S])?" + _L + r"+|\d{1,3}"
+                 r"| ?(?:(?!\s)(?!\d)(?!" + _L + r")[\s\S])+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+")
 WRAP = re.compile(r"(?<=[^\s\\])[ \t]*\r?\n[ \t]*(?=\S)")      # newline between two content chars = a wrap point
 TRAIL = re.compile(r"[ \t]+(?=\r?\n)")
 BLANKS = re.compile(r"\n(?:[ \t]*\n)+")
@@ -57,6 +59,39 @@ def py_literals(src):
             if m:
                 out.append(([m.group(2)], t.start[0] in doc_rows, t.start[0]))
     return out
+
+
+def ws_only(text):                    # the spec's own case: a literal that holds nothing but whitespace
+    return text.strip() == ""
+
+
+def _between(lines, a, b):
+    (r1, c1), (r2, c2) = a, b
+    if r1 == r2:
+        return lines[r1 - 1][c1:c2]
+    return lines[r1 - 1][c1:] + "".join(lines[r1:r2 - 1]) + lines[r2 - 1][:c2]
+
+
+def py_other_forms(src):
+    """Forms where the LANGUAGE ignores the line break (the survey's second reading): adjacent string literals joined
+    across lines (implicit concatenation), whose break is code layout and not data, and single-quoted strings continued
+    with a backslash (counted only). Returns (backslash_continued, adjacent_joins, pre_tokens_saved_by_one_space)."""
+    lines = [l + "\n" for l in src.split("\n")]
+    bs = joins = saved = 0
+    prev = None
+    for t in tokenize.generate_tokens(io.StringIO(src).readline):
+        if t.type == tokenize.STRING:
+            if t.start[0] != t.end[0] and not ('"""' in t.string[:4] or "'''" in t.string[:4]):
+                bs += 1
+            if prev is not None and prev.end[0] != t.start[0]:
+                gap = _between(lines, prev.end, t.start)
+                if gap.strip() == "":
+                    joins += 1
+                    saved += pre(gap) - pre(" ")
+            prev = t
+        elif t.type not in (tokenize.NL, tokenize.COMMENT):
+            prev = None
+    return bs, joins, saved
 
 
 def js_templates(src):
@@ -126,6 +161,12 @@ def selftest():
     assert pre(blank_collapse("a  \n\n\n\nb")) == pre("a  \n\n\n\nb")
     assert len(blank_collapse("a  \n\n\n\nb")) < len("a  \n\n\n\nb")
     assert blank_collapse("a\n\nb") == "a\n\nb"                       # one blank line is kept
+    # the spec's own case (a literal that is only whitespace) and the forms where the language ignores the break
+    assert ws_only(py_literals('x = """\n   \n"""\n')[0][0][0]) and not ws_only("a\n b")
+    bs, jn, sv = py_other_forms('x = ("abc"\n     "def")\ny = "p" "q"\nz = "a\\\nb"\n')
+    assert (bs, jn) == (1, 1) and sv > 0, (bs, jn, sv)               # one continued string, one cross-line join
+    assert py_other_forms('x = ("abc" # c\n     "def")\n')[1] == 0     # a comment between them is not a plain join
+    assert py_other_forms('d = """a\nb"""\n') == (0, 0, 0)            # a triple-quoted literal is not a continued string
     # direction check of the proxy: a wrap with a 4-space indent costs more pre-tokens than one space
     assert pre("a\n    b") > pre("a b") and pre("a\nb") > pre("a b")
     print("selftest ok; pre('a\\n    b')=%d pre('a\\nb')=%d pre('a b')=%d" % (pre("a\n    b"), pre("a\nb"), pre("a b")), file=sys.stderr)
@@ -140,6 +181,7 @@ def main(rev, repo):
     paths = [p for p in paths if p.endswith((".py", ".js"))]
     stats = collections.defaultdict(lambda: collections.Counter())
     top, corpus, files, bad = [], 0, 0, []
+    other = collections.Counter()
     for p in paths:
         src = git(repo, "show", f"{rev}:{p}").decode("utf-8", "replace")
         try:
@@ -150,6 +192,11 @@ def main(rev, repo):
             bad.append((p, "js_scan_desync")); continue
         files += 1
         corpus += pre(src)
+        if p.endswith(".py"):
+            bs, jn, sv = py_other_forms(src)
+            other["backslash_continued_literals"] += bs
+            other["adjacent_literal_joins"] += jn
+            other["adjacent_join_pre_saved"] += sv
         for chunks, is_doc, row in lits:
             text = "".join(chunks)
             k = kind(p, text, is_doc)
@@ -167,11 +214,12 @@ def main(rev, repo):
                 s["literals_with_wraps"] += 1 if wraps else 0
                 s["with_blank_interior_line"] += 1 if nblank else 0
                 s["strict_all_interior_blank"] += 1 if inner and nblank == len(inner) else 0
+                s["whitespace_only_literal"] += 1 if ws_only(text) else 0
                 s["A_chars_saved"] += len(text) - sum(len(blank_collapse(c)) for c in chunks)
                 s["changed_by_blank_or_trailing_rule"] +=1 if any(blank_collapse(c) != c for c in chunks) else 0
             top.append((before - b_after, k, p, row, wraps))
     out = {"rev": rev, "files_measured": files, "files_skipped": bad, "corpus_pre_tokens": corpus,
-           "by_kind": {k: dict(v) for k, v in sorted(stats.items())}}
+           "by_kind": {k: dict(v) for k, v in sorted(stats.items())}, "py_other_forms": dict(other)}
     tot = collections.Counter()
     for k2, v in stats.items():
         if "/" not in k2:
