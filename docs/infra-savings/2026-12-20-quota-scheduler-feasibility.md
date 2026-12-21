@@ -111,7 +111,8 @@ The two signals must be independent of each other and of the shipped sentinel
 
 Re-reading the prompt on a retry costs, expressed in output tokens at that call's own priced rates
 (`tin x cache_read_rate / output_rate`, 136,840 priced calls): **median 4,933, p90 13,558, p99 18,625**.
-Output answers in the same population: **median 503, p90 1,872, p99 6,653, p99.9 14,732** tokens.
+Output answers in the same population (outlier rows removed, section 7): **median 503, p90 1,871, p99 6,638,
+p99.9 14,587** tokens.
 So an abort-and-retry recovers money only when the avoided tail is larger than about 5k tokens plus whatever
 the retry regenerates, and fewer than 3% of calls produce even 4,000 output tokens. The half-answer already
 generated is billed in any case. **Unverified:** whether the provider stops generating and billing at the
@@ -146,13 +147,18 @@ real request yet.
 
 ## 7. Ceiling for the waste half (observed, with the outlier removed)
 
-**Preliminary, first probe (a rerun that removes one outlier is queued and will replace this paragraph).**
-Output is 10.5% of the [amount omitted] priced spend (cache reads 68.2%, cache writes 21.0%, fresh input 0.3%).
-Answers of at least 8,000 output tokens are 0.64% of calls and 12.9% of output tokens, worth [amount omitted] of output,
-which is **1.7% of total spend**. That is a hard ceiling on what any waste cut could ever touch, and only
-the share of those answers that loop would be recoverable. The first probe also read a maximum output of
-exactly 1,000,000 tokens in one row, which is not a real single answer, so the tail figures above are
-**not yet safe to quote** until the outlier rows are identified and excluded.
+**The outlier first.** Six rows report exactly 1,000,000 output tokens, which no single answer is. All six are
+dated 2025-12 (before any real segment), carry no cache read, and use haiku-4-5 and opus-4. They are inferred to be
+placeholder or fixture rows (I did not look further), and are excluded by a cut at 128,000 output tokens; the
+largest row under it is 52,215. The first probe's "[amount omitted], 1.7% of spend" included them and is withdrawn.
+
+**The tail, observed, over the remaining 137,749 calls.** Output is 9.8% of the [amount omitted] priced spend ([amount omitted]).
+Answers of at least 4,000 output tokens are 3,798 calls (2.76%), 21.7% of output tokens, [amount omitted]. At least 8,000:
+881 calls (0.64%), 8.6% of output tokens, [amount omitted], which is **0.92% of total spend**. At least 16,000: 101 calls,
+1.9% of output tokens, [amount omitted] (0.22% of spend). At least 32,000: 10 calls, [amount omitted]. None reaches 64,000. So even if every
+token of every answer over 8,000 tokens were waste, which is impossible, a waste layer could touch under 1% of
+spend. What is recoverable is only the share of those answers that loop; that share is **not measured**, and
+the ceiling says it cannot be large.
 
 ## 8. Overlaps recorded (inferred, from the other dispatch surveys)
 
