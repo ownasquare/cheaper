@@ -49,6 +49,7 @@ LAYERS = (
     "decompose",
     "model_switch",
     "tool_subset",
+    "array_trunc",
     "loop_unroll",
 )
 MODES = ("off", "shadow", "on")

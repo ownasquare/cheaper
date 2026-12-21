@@ -69,7 +69,7 @@ adds `str`, `int`, `abs`, `len` and a few string methods, and found the same sit
   corpus of about 8.77 million, at most 4 per site. No site in this repo has that shape.
 - **Controls.** A 9-case fixture (a 7-element iterable is left alone, a call is not evaluable, a set and two generators
   are classed apart) and an accounting control (a known-shorter site must print as shorter) both pass in the script before
-  any corpus runs. I read the printed listing of every site in the first row (31 of 31) and the six evaluable ones in full.
+  any corpus runs. Five mutations of the script (the second appendix block) each turned a control red: the threshold 6 to 7, sets not classed apart, a loop variable evaluating to 0, a false filter comparison passing, and the shorter gate raised to 6 tokens. I read the printed listing of every site in the first row (31 of 31) and the six evaluable ones in full.
 
 ## 3. Survey section 4 checks for `list_expand`
 
@@ -557,4 +557,39 @@ for with_tests in ((False, True) if STDLIB else ()):
         for r in small4[:60]:
             print("   SITE", r["path"], r["line"], r["kind"], "n=", r["n"], "t1=", r.get("t1"), "t2=", r.get("t2"))
             print("        ", (r.get("orig") or "").replace("\n", " ")[:200])
+```
+
+## Appendix: the mutation check
+
+Run it from a checkout, next to `list_ceiling.py`; it edits a copy of the script, never the script. Each of the five
+mutants must exit non-zero with an `AssertionError` before any corpus is read. Observed: all five went red.
+
+```python
+"""Five mutations of list_ceiling.py. Each edits one line a control reads; the control must go red (exit != 0 with an
+AssertionError before any corpus is read). The unmutated copy is the green leg: it must pass its controls."""
+import subprocess
+import sys
+
+S = "/Volumes/Harness-Cache/tmp/fortunevieyra/claude-501/s/693736983011/scratchpad"
+REPO = "/Users/fortunevieyra/Documents/Github/ownasquare.com/cheaper-app/.claude/worktrees/layer-list-expand-f25c36"
+src = open(f"{S}/list_ceiling.py").read()
+
+MUTANTS = [
+    ("threshold 6 -> 7 (a 7-item iterable becomes small)", "THRESH = 6", "THRESH = 7", "controls"),
+    ("sets no longer classed apart", 'if isinstance(it, ast.Set):\n        return "set", None', 'if isinstance(it, ast.Set):\n        return None, None', "controls"),
+    ("a loop variable evaluates to 0", "        if n.id in env:\n            return env[n.id]", "        if n.id in env:\n            return 0", "controls"),
+    ("a false filter comparison passes", "            if not CMP[type(op)](left, right):\n                return False", "            if not CMP[type(op)](left, right):\n                return True", "controls"),
+    ("the shorter gate demands 6 tokens", "            if s > 0:\n                short.append((s, r))", "            if s > 5:\n                short.append((s, r))", "accounting"),
+]
+bad = 0
+for name, old, new, leg in MUTANTS:
+    assert src.count(old) == 1, (name, src.count(old))
+    path = f"{S}/_mutant.py"
+    open(path, "w").write(src.replace(old, new))
+    r = subprocess.run([sys.executable, "-I", path, REPO, "HEAD"], capture_output=True, text=True, timeout=240)
+    red = r.returncode != 0 and "AssertionError" in r.stderr
+    print(("RED   " if red else "GREEN ") + f"[{leg}] {name} (exit {r.returncode})")
+    bad += 0 if red else 1
+print("all five mutants went red" if not bad else f"{bad} mutant(s) stayed green")
+sys.exit(1 if bad else 0)
 ```
