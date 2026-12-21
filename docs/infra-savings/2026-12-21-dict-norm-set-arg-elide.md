@@ -202,10 +202,13 @@ real share and `class.write*` is the share of calls whose cache was cold (a chan
   printed no difference: 0 introduced, 0 fixed (the log keeps the counts, not the names). The 4 extra passes are the
   new layer name's parametrized cases.
 - Latency: p95 5.0 ms (25 runs, a 194 KB body).
-- CI on PR #56 at `907fa7f`: Linux and Windows each fail the one JS test `no script spawns a LITERAL interpreter
-  name` (`cli/scripts/thread-watchdog.js` spawns `python3`, added in `97b2bbf`), by the same name and counts (852
-  pass, 1 fail on Linux) as completed dev runs `50774212870`, `50774535768` and, on Windows, `50774213233`. The
-  gateway pytest step does not run behind that failure, so CI does not vouch for the Python tests.
+- CI on PR #56 at `58dc9c9`, after dev fixed its watchdog test: Windows passes. On Linux the CLI step passes and
+  the gateway pytest step runs the whole gateway suite, including this PR's 77 tests and the relaxed pins: 17 failed,
+  4,211 passed, 2 xfailed. The 17 failing ids, all in `test_max_tokens_adapt.py`, are identical by name to the gateway
+  failures of completed dev runs `50784695878` (`a2058e4`) and `50784598459` (`d291df3`): 0 only on this branch,
+  0 only on dev. That is the baseline for the local radius result above. (At `907fa7f`, before dev's fix, both
+  Linux and Windows failed only the JS test `no script spawns a LITERAL interpreter name`, as completed dev runs
+  did, and the gateway step did not run.)
 
 Nothing under `router.py`, `decide`, `fingerprints_*`, effort code, `app.py`, `_forward`, `tagline.js` or
 `dashboard.html` is touched. The seam shape means wiring is one call after `apply_more` and one `_arg_done(u)` in
@@ -225,7 +228,7 @@ so no patch is attached.
 - "Explicitly requested" as a parameter name appearing in user text: a heuristic. A user who asks for the behaviour
   in other words ("run it in the background") is not seen.
 - The 4-characters-per-token estimate, deliberately low, against real tokenization.
-- CI, and the code of the sibling worktrees beyond the commits named in section 2 (they may have moved).
+- The code of the sibling worktrees beyond the commits named in section 2 (they may have moved).
 
 ## 10. Decisions and follow-ups
 
