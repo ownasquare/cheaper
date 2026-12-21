@@ -137,6 +137,14 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(names, ["c.py", "d.py"])
         self.assertEqual(len(limited), 1)
 
+    def test_a_flag_guarded_arm_counts_only_in_the_wider_gate(self):
+        src = "DEBUG = False\ndef f(x):\n    if DEBUG:\n" + "".join("        v%d = 0\n" % i for i in range(40)) + \
+              "    return x\n"
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, "flag.py", src)
+            s = mod.summarize(mod.iter_files(d))
+        self.assertEqual((s["files"], s["residual_hit_files"], s["with_names_hit_files"]), (1, 0, 1))
+
 
 class CliTests(unittest.TestCase):
     def run_main(self, argv):
