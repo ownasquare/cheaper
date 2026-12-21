@@ -14,7 +14,8 @@ provider wording read verbatim. It stays off. Six findings, each enough
 alone to stop a wiring decision:
 
 1. **The field does not exist on the route that carries all measured traffic.** The Anthropic Messages request schema
-   (4,819 lines, read from the docs server) has 0 lines containing `penalt`; controls `max_tokens` 8 and
+   (4,819 lines, from the docs server; counted by a subagent and re-counted by me with `grep -c -i -F` on the saved
+   output) has 0 lines containing `penalt`; controls `max_tokens` 8 and
    `stop_sequences` 3. `temperature`, `top_p` and `top_k` are also 0: API version 2026-10-21 removed them. Anthropic's
    OpenAI-compatibility layer lists `presence_penalty` as "Ignored". Ceiling on 137,749 measured calls: 0.
 2. **On the compat routes a write breaks the caller's request or changes it unpredictably** (section 1): xAI Chat
@@ -63,11 +64,12 @@ are unprobed per served model.
 - **`chat_completions` (`app.py:1496`) forwards the caller's body unchanged except `model`.** The served model replaces
   the requested one after `decide` (`:1595`); the only other write is Grok's `inject_effort` (`:1609`), whose guards
   are the precedent (shallow copy, caller's value never overwritten, passthrough never touched). `new_raw =
-  json.dumps(body)` (`:1615`) is what goes upstream. Three wiring tests pin "nothing else changes":
+  json.dumps(body)` (`:1615`) is what goes upstream. Two wiring tests pin "nothing else changes":
   `test_only_the_model_field_differs_from_what_the_caller_sent` in `test_app_qwen_wiring.py:130` and
-  `test_app_gemini_wiring.py:157`, and `test_chat_completions_for_a_meta_model_goes_to_the_chosen_provider`
-  (`test_app_meta_wiring.py:144`, asserts `temperature == 0.1` arrives). A writer that adds a field on those families
-  would turn them red, which is a reason for its allow list to start empty.
+  `test_app_gemini_wiring.py:157`; a third, `test_chat_completions_for_a_meta_model_goes_to_the_chosen_provider`
+  (`test_app_meta_wiring.py:144`), asserts a caller's `temperature == 0.1` arrives (the Meta route returns before the
+  point where a writer would sit). A writer that adds a field on the Qwen or Gemini route would turn the first two red,
+  which is a reason for its allow list to start empty.
 - **There is no stage seam on this route.** `more_layers.apply_more` returns at once when `family != "anthropic"`
   (`more_layers.py:108`) and is called only from `messages()` (`app.py:1084`). So the call site for any layer on
   `chat_completions` is handler ground (board hard rule 1): a `git apply` patch and a cover note, section 8.
@@ -89,7 +91,8 @@ are unprobed per served model.
 |---|---|---|
 | `temp_adapt` (fragment set 3) | `temperature` | PR #30 on `wt/fragment-temp-adapt`: `temp_adapt.py` plans, `apply_temp` is the only writer and is off (`allow_write=False`) |
 | `freq_adapt` (list-expand 3) | `frequency_penalty` | landed as a boundary doc, no code |
-| `typicalp_adapt`, `topp_adapt` | `typical_p`, `top_p` | boundary docs, no code |
+| `typicalp_adapt` (split-collapse 2) | `typical_p` | PR #42: boundary doc, no code |
+| `topp_adapt` (multi-line 3) | `top_p` | PR #66: plan-only library (`allow_write=False`), tests, and a doc asking the owner who owns sampling (A one shared stage, B only `temp_adapt`, C neither writes) |
 | `presence_anneal`, `complexity_temp` | `presence_penalty`, `temperature` | spec and survey only |
 | this lane | `presence_penalty` | feasibility doc, inert planner |
 
@@ -98,7 +101,10 @@ are unprobed per served model.
 accepted families and 400 behaviour differ per field. There is therefore no shared writer. `temp_adapt` owns the
 `temperature` writer (if PR #30 merges); this lane owns a `presence_penalty` planner only, and `presence_anneal` (dict-update
 set 3) should add a schedule to it and not a second writer, the same rule `temp_adapt` states for `complexity_temp`. If
-the owner prefers one `sampling.py` for all fields, that is a refactor after at least two planners exist.
+the owner prefers one `sampling.py` for all fields, that is a refactor after at least two planners exist. `topp_adapt`'s
+doc (section 6) shows why a shared stage matters for `temperature` and `top_p`: they cannot both be sent. No page read
+puts `presence_penalty` in such an exclusion, so this lane needs no shared stage for correctness; if the owner picks
+option A, `plan_presence` is the field-specific part to fold into it.
 
 ## 4. "Off-topic rate per task class": what it could be measured from
 
@@ -223,8 +229,8 @@ only count stand-down reasons (`presence_adapt.skip:not_allowed` and the like, u
 
 **Cover note for the decide-path owner.** Apply it only after (1) the owner decides the sign question and (2) an
 allow-list entry exists for a served model that a live probe showed accepts a non-default value. Condition (3), that the
-three wiring tests which pin "only `model` differs" still pass, is checked in section 10 on scratch copies with the
-layer off and in `shadow`. It does not touch `decide`, `router.py` or any
+Qwen, Gemini and Meta wiring tests still pass, is checked in section 10 on scratch copies with the layer off and in
+`shadow`. It does not touch `decide`, `router.py` or any
 fingerprint file, and it adds no response header: the freq doc's rule 3 asks for one when a field the caller never sent
 is written, and this layer never writes today.
 
