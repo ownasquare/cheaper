@@ -125,9 +125,11 @@ and `collectGrok` is correct as written. The undercount was gateway-only.
   same total-arithmetic rule applies and would need its own test in `cli/test`.
 * **Observation, not changed:** the same regression implies the Grok Build model `grok-4.7-build`
   bills at about $0.68 fresh input / $0.17 cached / $2.04 output per M, which is 0.34x the grok-4.7
-  list ($2 / $0.50 / $6). The catalogue has no `grok-4.7-build` entry. How `peek` prices that id, and
-  whether 0.34x is a plan discount or the real rate card, was not investigated. Fit quality (R^2 = 1)
-  is on this machine's rows only.
+  list ($2 / $0.50 / $6). The catalogue has no `grok-4.7-build` entry, so peek and the gateway treat the
+  id as xAI but unpriceable. It was investigated afterwards: no xAI page states a `-build` id or that
+  rate, and the CLI's own cost is exactly 0.34x list for `-build` ids and 1.0x for the plain `grok-4.7`
+  id. Peek now carries that cost as its own labelled figure rather than guessing a rate; see
+  `docs/peek/2026-12-20-grok-reported-cost.md`. Fit quality (R^2 = 1) is on this machine's rows only.
 
 ## Affects
 

@@ -10,6 +10,14 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **`peek` shows the Grok CLI's own cost figure for Grok Build.** Grok Build runs its models under ids
+  like `grok-4.7-build`, which have no published price, so peek used to withhold every dollar for a
+  Grok user and show only tokens. The Grok CLI records its own cost for each call, and peek now prints
+  it on its own line, `Reported · Grok  $… · N of M calls`, even while the catalogue dollars stay
+  withheld. It is labelled as the CLI's figure: not a catalogue price, not a statement of what you paid,
+  and never added to the other lines or used to claim a saving. It is read per call only (the CLI's
+  per-turn and per-session totals are skipped, so nothing double counts), and a call with no usable cost
+  shows nothing rather than `$0.00`. Details in `docs/peek/2026-12-20-grok-reported-cost.md`.
 - **Meta (Llama / Muse) routing (opt-in, off by default).** Set `ROUTER_META_UPSTREAMS` to name the Meta
   providers you can reach and a request that names a Meta model is routed to the cheapest healthy one, never
   above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
