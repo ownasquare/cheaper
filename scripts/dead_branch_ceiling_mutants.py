@@ -4,7 +4,7 @@
 For each mutant: the old text must occur exactly once (a precondition, not a result), the mutated copy goes to a
 temp dir, and cli/assets/gateway/tests/test_dead_branch_ceiling.py runs against it through
 DEAD_BRANCH_CEILING_PATH. A mutant is KILLED when the expected test is among the failures. The control (no
-mutation) must run 22 or more tests and pass, or nothing below is trusted. Stdlib only. Exit 1 on a survivor.
+mutation) must run 23 or more tests and pass, or nothing below is trusted. Stdlib only. Exit 1 on a survivor.
 """
 
 import os
@@ -16,7 +16,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "scripts", "dead_branch_ceiling.py")
 TESTS = os.path.join(ROOT, "cli", "assets", "gateway", "tests", "test_dead_branch_ceiling.py")
-MIN_TESTS = 22
+MIN_TESTS = 23
 
 MUTANTS = [
     ("arms swapped", "dead, live = (st.body, st.orelse) if t is False else (st.orelse, st.body)",
@@ -42,6 +42,8 @@ MUTANTS = [
     ("if False without else is residual", "whole = dead is st.body and not st.orelse", "whole = False",
      "test_if_false_without_else_belongs_to_the_sibling"),
     ("nested statements not visited", "            work.extend(_lists(st))", "            pass", "test_a_constant_inside_a_live_branch_is_found"),
+    ("flag-guarded arms left out of the wider gate", '(res + c["name_bound_once.chars"]) / CHARS_PER_TOKEN', "res / CHARS_PER_TOKEN",
+     "test_a_flag_guarded_arm_counts_only_in_the_wider_gate"),
 ]
 
 

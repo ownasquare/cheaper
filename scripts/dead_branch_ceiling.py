@@ -195,6 +195,9 @@ def summarize(paths):
         if res / CHARS_PER_TOKEN - MARKER_TOKENS >= MIN_NET_TOKENS:
             s["residual_hit_files"] += 1
             s["residual_hit_chars"] += res
+        # The survey also counts a name bound once to a literal as constant: the same gate, names included.
+        if (res + c["name_bound_once.chars"]) / CHARS_PER_TOKEN - MARKER_TOKENS >= MIN_NET_TOKENS:
+            s["with_names_hit_files"] += 1
     return s
 
 
@@ -208,7 +211,7 @@ def report(label, s):
         print(f"  {cat:20s} constructs={s[cat + '.n']:6d} files={s[cat + '.files']:5d} "
               f"tokens={t:8d} share={100.0 * t / total:7.4f}%")
     print(f"  residual files that clear the net gate: {s['residual_hit_files']} of {s['files']} "
-          f"({tok(s['residual_hit_chars'])} tokens)")
+          f"({tok(s['residual_hit_chars'])} tokens); with names bound once: {s['with_names_hit_files']}")
 
 
 FIXTURE = '''\
