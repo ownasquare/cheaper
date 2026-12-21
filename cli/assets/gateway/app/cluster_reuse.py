@@ -60,7 +60,6 @@ import sys
 import threading
 import time
 from collections import Counter
-from contextlib import closing
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
@@ -194,17 +193,45 @@ class ClusterStore:
             os.chmod(path, 0o600)
         except OSError:
             pass
-        with closing(self._conn(2.0)) as c:
+        self._c: Optional[sqlite3.Connection] = None
+        self._busy_ms = -1
+        with self._lock:
+            c = self._conn(2.0)
             c.executescript(_SCHEMA)
             c.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('salt', ?)", (os.urandom(16).hex(),))
             c.commit()
             self.salt = c.execute("SELECT v FROM meta WHERE k='salt'").fetchone()[0]
 
-    def _conn(self, timeout: float = BUSY_TIMEOUT_S) -> sqlite3.Connection:
-        c = sqlite3.connect(self.path, timeout=timeout)
-        c.execute("PRAGMA journal_mode=WAL")
-        c.execute("PRAGMA synchronous=NORMAL")
-        return c
+    def _conn(self, busy_s: float = BUSY_TIMEOUT_S) -> sqlite3.Connection:
+        """ONE connection for the life of the store. The caller holds `self._lock`.
+
+        A connection per call looked harmless and was not: closing the last connection to a WAL
+        database checkpoints and flushes the file, so on a slow volume every observation paid for a
+        disk flush on the request path. Measured here (docs/infra-savings/2026-12-21-cluster.md,
+        section 6): p95 0.98 ms on the internal disk but 237.5 ms (max 649) on an external volume,
+        against 0.05 ms for one persistent connection on both. Left open, a commit in WAL mode with
+        synchronous=NORMAL writes to the page cache and flushes only when the log is checkpointed."""
+        conn = self._c
+        if conn is None:
+            conn = sqlite3.connect(self.path, timeout=busy_s, check_same_thread=False)
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            self._c, self._busy_ms = conn, int(busy_s * 1000)
+        ms = int(busy_s * 1000)
+        if ms != self._busy_ms:
+            conn.execute("PRAGMA busy_timeout=%d" % ms)
+            self._busy_ms = ms
+        return conn
+
+    def close(self) -> None:
+        """Release the connection (tests, shutdown). A later call opens a fresh one."""
+        with self._lock:
+            c, self._c = self._c, None
+        if c is not None:
+            try:
+                c.close()
+            except Exception:
+                pass
 
     def session_hash(self, session: str) -> str:
         return _h(self.salt, "sess", [session], 16)
@@ -213,29 +240,41 @@ class ClusterStore:
         """Count the earlier observations with this signature in OTHER sessions and in THIS one,
         then record this one. Returns `(others, same)`."""
         sh = self.session_hash(session)
-        with self._lock, closing(self._conn()) as c:
-            row = c.execute(
-                "SELECT COALESCE(SUM(sh != ?), 0), COALESCE(SUM(sh = ?), 0) FROM obs "
-                "WHERE tc=? AND lenb=? AND ctxb=? AND toolb=? AND tsh=?",
-                (sh, sh) + sig.signals).fetchone()
-            c.execute("INSERT INTO obs (day, sh, tc, lenb, ctxb, toolb, tsh, chars) VALUES (?,?,?,?,?,?,?,?)",
-                      (int(now // 86400), sh) + sig.signals + (sig.chars,))
-            if now - self._last_purge > PURGE_EVERY_S:
-                self._last_purge = now
-                c.execute("DELETE FROM obs WHERE day < ?", (int(now // 86400) - RETENTION_DAYS,))
-                c.execute("DELETE FROM obs WHERE id <= (SELECT MAX(id) FROM obs) - ?", (MAX_ROWS,))
-            c.commit()
+        with self._lock:
+            c = self._conn(BUSY_TIMEOUT_S)
+            try:
+                row = c.execute(
+                    "SELECT COALESCE(SUM(sh != ?), 0), COALESCE(SUM(sh = ?), 0) FROM obs "
+                    "WHERE tc=? AND lenb=? AND ctxb=? AND toolb=? AND tsh=?",
+                    (sh, sh) + sig.signals).fetchone()
+                c.execute("INSERT INTO obs (day, sh, tc, lenb, ctxb, toolb, tsh, chars) VALUES (?,?,?,?,?,?,?,?)",
+                          (int(now // 86400), sh) + sig.signals + (sig.chars,))
+                if now - self._last_purge > PURGE_EVERY_S:
+                    self._last_purge = now
+                    c.execute("DELETE FROM obs WHERE day < ?", (int(now // 86400) - RETENTION_DAYS,))
+                    c.execute("DELETE FROM obs WHERE id <= (SELECT MAX(id) FROM obs) - ?", (MAX_ROWS,))
+                c.commit()
+            except Exception:
+                # A kept connection must not stay inside a half-finished transaction: it would hold
+                # the write lock for every later call.
+                try:
+                    c.rollback()
+                except Exception:
+                    pass
+                raise
         return int(row[0]), int(row[1])
 
     def observations(self) -> list:
-        with closing(self._conn(2.0)) as c:
-            rows = c.execute("SELECT id, sh, tc, lenb, ctxb, toolb, tsh, chars FROM obs ORDER BY id").fetchall()
+        with self._lock:
+            rows = self._conn(2.0).execute(
+                "SELECT id, sh, tc, lenb, ctxb, toolb, tsh, chars FROM obs ORDER BY id").fetchall()
         return [Observation(sess=r[1], order=float(r[0]), signals=(r[2], r[3], r[4], r[5], r[6]),
                             size=r[7], new_tokens=lk.est_tokens(r[7])) for r in rows]
 
     def purge(self, days: int = RETENTION_DAYS, now: Optional[float] = None) -> int:
         today = int((now if now is not None else time.time()) // 86400)
-        with self._lock, closing(self._conn(2.0)) as c:
+        with self._lock:
+            c = self._conn(2.0)
             n = c.execute("DELETE FROM obs WHERE day < ?", (today - days,)).rowcount
             c.commit()
             return n
@@ -404,6 +443,12 @@ def analyze(observations: Iterable[Observation], *, skeleton_tokens: int = SKELE
     priced = [o for o in flagged if o.new_usd is not None and o.new_tokens > 0]
     gross_usd = sum(o.new_usd / o.new_tokens * max(0, o.new_tokens - skeleton_tokens) for o in priced)
     rewrite = [o.rewrite_usd for o in flagged if o.rewrite_usd is not None]
+    # The same flagged calls, priced both ways, over only those that carry BOTH figures so the
+    # two populations are never mixed: what the skeleton saves on the turn it is used, and what the
+    # unmemoised replacement costs one turn later when the client resends the original text.
+    both = [o for o in priced if o.rewrite_usd is not None]
+    both_saved = sum(o.new_usd / o.new_tokens * max(0, o.new_tokens - skeleton_tokens) for o in both)
+    both_penalty = sum(o.rewrite_usd for o in both)
     out.update(
         concentration=_concentration(sigs, sessions),
         recurrence={
@@ -417,6 +462,11 @@ def analyze(observations: Iterable[Observation], *, skeleton_tokens: int = SKELE
         gross={"flagged_calls": observed, "tokens_net_of_skeleton": gross_tokens,
                "dollars_net_of_skeleton": round(gross_usd, 4) if priced else None,
                "priced_flagged_calls": len(priced),
+               "if_every_recurrence_were_real": {
+                   "calls_with_both_figures": len(both),
+                   "dollars_saved_on_the_turn": round(both_saved, 4) if both else None,
+                   "rewrite_penalty_dollars": round(both_penalty, 4) if both else None,
+                   "net_dollars": round(both_saved - both_penalty, 4) if both else None},
                "tokens_by_skeleton_size": {str(k): sum(max(0, o.new_tokens - k) for o in flagged)
                                            for k in sorted({12, skeleton_tokens, 48})}},
         tokens_avoided=int(round(gross_tokens * share)),

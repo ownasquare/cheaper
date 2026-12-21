@@ -314,6 +314,39 @@ def test_retention_drops_old_days_and_keeps_new_ones(tmp_path):
     assert len(st.observations()) == 1
 
 
+def test_one_connection_serves_every_call_so_no_disk_flush_lands_on_the_request_path(tmp_path, monkeypatch):
+    """Measured: a connection per call cost p95 237 ms on a slow volume (docs section 6); one kept
+    connection costs 0.05 ms on every disk. The count is the disk-independent form of that fact."""
+    opened = []
+    real = sqlite3.connect
+
+    def counting(*a, **k):
+        opened.append(a[0])
+        return real(*a, **k)
+
+    monkeypatch.setattr(cr.sqlite3, "connect", counting)
+    c, st = clusterer(tmp_path)
+    for i in range(6):
+        c.pre_forward(body("fix the crash %d" % i), session="s%d" % (i % 3), env=SHADOW)
+    assert len(st.observations()) == 6
+    assert len(opened) == 1, opened                        # the store's own, opened once
+    st.close()
+    c.pre_forward(body("fix again"), session="s9", env=SHADOW)    # a later call opens a fresh one
+    assert len(opened) == 2 and len(st.observations()) == 7
+
+
+def test_a_failed_observation_is_rolled_back_so_the_kept_connection_stays_clean(tmp_path, monkeypatch):
+    _, st = clusterer(tmp_path)
+    sig, _ = cr.structure_signature(body(), st.salt)
+    monkeypatch.setattr(cr, "RETENTION_DAYS", None)        # the purge step raises AFTER the insert
+    with pytest.raises(TypeError):
+        st.note(sig, "a", 1_800_000_000.0)                 # far enough from 0 that the purge step runs
+    monkeypatch.setattr(cr, "RETENTION_DAYS", 30)
+    assert st.observations() == []                         # the half-written row did not survive
+    assert st.note(sig, "b", 1_800_000_001.0) == (0, 0)    # and it is not counted as an earlier one
+    assert len(st.observations()) == 1
+
+
 # ---------------------------------------------------------------- the analysis, by hand
 
 def O(order, sess, sig, size, new=None, usd=None, rewrite=None):
@@ -343,6 +376,23 @@ def test_tokens_and_dollars_come_out_net_of_the_skeleton_and_as_separate_fields(
     assert r["tokens_avoided"] == 76
     assert r["dollars_avoided"] == pytest.approx(0.76)               # 76 * (1.0 / 100); the 20-token call nets 0
     assert r["rewrite_penalty_dollars"] == pytest.approx(0.6)        # priced apart, never netted into dollars_avoided
+    g = r["gross"]["if_every_recurrence_were_real"]                  # the ceiling, both ways, by hand
+    assert g["calls_with_both_figures"] == 2
+    assert g["dollars_saved_on_the_turn"] == pytest.approx(0.76)     # 1.0/100*76 + 0.2/20*0
+    assert g["rewrite_penalty_dollars"] == pytest.approx(0.6)        # 0.5 + 0.1
+    assert g["net_dollars"] == pytest.approx(0.16)                   # 0.76 - 0.6; the small call is a net loss
+
+
+def test_the_ceiling_prices_only_the_calls_that_carry_both_figures():
+    obs = [O(1, "s1", "A", 100), O(2, "s2", "A", 100, usd=1.0), O(3, "s3", "A", 100, usd=1.0, rewrite=0.5)]
+    r = cr.analyze(obs, shuffles=0, min_calls=1, min_excess=0, z_min=-1e9)
+    g = r["gross"]["if_every_recurrence_were_real"]
+    assert r["gross"]["priced_flagged_calls"] == 2 and g["calls_with_both_figures"] == 1
+    assert g["dollars_saved_on_the_turn"] == pytest.approx(0.76) and g["net_dollars"] == pytest.approx(0.26)
+    none = cr.analyze([O(1, "s1", "A", 100), O(2, "s2", "A", 100)], shuffles=0, min_calls=1,
+                      min_excess=0, z_min=-1e9)["gross"]["if_every_recurrence_were_real"]
+    assert none == {"calls_with_both_figures": 0, "dollars_saved_on_the_turn": None,
+                    "rewrite_penalty_dollars": None, "net_dollars": None}
 
 
 def test_an_unpriced_call_leaves_dollars_unknown_not_zero():
