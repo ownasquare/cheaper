@@ -140,3 +140,40 @@ Source (or a boundary doc where nothing is left to build), known-answer tests, a
 the estimator basis, a `Feature` row (`wired=False`), a board row, all on `origin/dev`; tests then run at that commit and
 their result recorded, including what was not run; worktree removed. Report negative results plainly.
 
+
+## 7. Addendum: five sibling sets landed on `origin/dev` while this was written (observed in git at `7c8d6a1`)
+
+The center, rstrip, classhoist, tuple and concat sets (specs and surveys under `docs/infra-savings/`, sections named
+below read by heading only, not their code) were dispatched in the same hour. Each of your layers has a sibling in
+every one of them, so the "earlier spec owns the mechanism" rule applies hard. Re-run the boundary check before step
+one and again before you land; if a sibling lands first, reuse its function.
+
+- `rjust_collapse`: `center_collapse` (center-set section 1), `rstrip_collapse` (rstrip-set section 1). One pad and strip
+  family: a run-of-calls finder written once, not three times.
+- `staticmethod_extract`: class-static extraction (center-set section 2), class-property extraction (rstrip-set
+  section 2), decorator extraction (tuple-set section 2), validation extraction (classhoist-set section 2), and the merged
+  `method_extract` boundary doc. One repeated-block mechanism.
+- `length_freq`: `freq_anneal` (concat-set, wave 2), length-based temperature (center-set section 3), top-a reduction
+  (rstrip-set section 3), repetition-penalty increase (tuple-set section 3), top-p annealing (classhoist-set section 3).
+  Relayed from the concat survey (section 7), not re-read by me: `presence_adapt.py` and `temp_adapt.py` are planners
+  that write their field only when the caller passes `allow_write=True`, and nothing does. Reuse that gate, its holdout
+  arm and its harm bound; write no second writer.
+- `reverse_collapse`: list-clear collapsing (rstrip-set section 4), dict-clear collapsing (center-set section 4),
+  `append_collapse` (concat-set), and the pop, split and increment collapse docs. One list-method-run family.
+- `sim_merge`: `freq_compress` (center-set section 5), `freq_reorder` (rstrip-set section 5), context-window sliding
+  (tuple-set section 5), compression by age (classhoist-set section 5), `block_merge` (PR #58).
+- `ternary_to_if`: if-else simplification for constant conditions (rstrip-set section 6), match-constant simplification
+  (center-set section 6), lambda simplification (tuple-set section 6), with-statement simplification (classhoist-set
+  section 6), `ternary_flat`. The constant-condition analyzer exists once (`dead_branch`, `const_fold`); do not write a second.
+
+
+## 8. Working rules for every lane
+
+Read `docs/infra-savings/2026-12-21-center-set-lane-rules.md` and follow it as written, with this set's names in place
+of the center set's. It holds the operational rules that cost earlier lanes hours: the board gate (a narrow Read listed
+first, a new `offset` each time, Writes under about 4 KB), the sparse worktree recipe (`init` and `add`, never the bare
+word `set` in a Bash command), the exact heavy-run command for gateway pytest, the 17 known-red baseline ids, the
+registration commit, the commit trailer, the PR body route (`gh api -X PATCH`, not `gh pr edit`) and the `LANE DONE` /
+`LANE OPEN` closing words. Its rule 0 is the owner's landing order, which is section 5 of this file: source, tests and
+docs are committed and merged to `origin/dev` the minute they are written, tests run only after that, no PR before that.
+Do not message other lanes or threads; coordinate through the board and `origin/dev` only.
