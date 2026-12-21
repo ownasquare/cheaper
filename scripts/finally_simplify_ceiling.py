@@ -5,7 +5,8 @@ Counts, with stdlib `ast` only, the `try` statements whose `finally` does nothin
 constants), and the net estimated tokens that removing the `finally` would save, by `layer_kit.est_tokens`
 over the REAL rewritten text. It reads source, writes nothing, sends nothing and runs none of the code it reads.
 
-    python3 scripts/finally_simplify_ceiling.py [--repo] [--history] [--stdlib] [--site-packages]
+    python3 scripts/finally_simplify_ceiling.py [--repo] [--history] [--stdlib] [--stdlib-tests]
+                                                [--site-packages]
                                                 [--ref REF] [--max-commits N] [--json] [--examples]
 
 --repo          this repository's tracked .py files at --ref (default HEAD)
@@ -13,6 +14,8 @@ over the REAL rewritten text. It reads source, writes nothing, sends nothing and
                 then `git cat-file`), each distinct finally statement counted once; this is the post-image
                 of `git log -p`, so a site that was later deleted still counts
 --stdlib        the running interpreter's standard library (outside this repo), tests and idlelib skipped
+--stdlib-tests  the same standard library WITH its own test suite and idlelib, where `finally: pass` is often the
+                thing under test
 --site-packages installed third-party packages (outside this repo)
 
 Tiers are those of `finally_simplify_core`: noop (eligible), flow, const_assign, other. The spec's 50-token
@@ -163,13 +166,14 @@ def main(argv=None) -> int:
     ap.add_argument("--repo", action="store_true")
     ap.add_argument("--history", action="store_true")
     ap.add_argument("--stdlib", action="store_true")
+    ap.add_argument("--stdlib-tests", action="store_true", help="the stdlib including its tests and idlelib")
     ap.add_argument("--site-packages", action="store_true")
     ap.add_argument("--ref", default="HEAD", help="git ref for --repo and --history")
     ap.add_argument("--max-commits", type=int, default=100000)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--examples", action="store_true", help="print the noop sites found (up to 12 per corpus)")
     a = ap.parse_args(argv)
-    if not (a.repo or a.history or a.stdlib or a.site_packages):
+    if not (a.repo or a.history or a.stdlib or a.stdlib_tests or a.site_packages):
         a.repo = True
     top = (mx.git(HERE, "rev-parse", "--show-toplevel") or "").strip()
     sha = (mx.git(top, "rev-parse", a.ref) or "").strip() if top else ""
@@ -180,13 +184,15 @@ def main(argv=None) -> int:
         result["history"] = measure_texts(history_texts(top, a.ref, a.max_commits), dedupe=True)
     if a.stdlib:
         result["stdlib"] = measure_texts(tree_texts(sysconfig.get_paths()["stdlib"]))
+    if a.stdlib_tests:
+        result["stdlib+tests"] = measure_texts(tree_texts(sysconfig.get_paths()["stdlib"], skip=("site-packages", "__pycache__")))
     if a.site_packages:
         result["site-packages"] = measure_texts(tree_texts(sysconfig.get_paths()["purelib"], skip=("__pycache__",)))
     if a.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
         print(f"ref {a.ref} = {sha[:12]}, python {result['python']}")
-        for name in ("repo", "history", "stdlib", "site-packages"):
+        for name in ("repo", "history", "stdlib", "stdlib+tests", "site-packages"):
             if name in result:
                 print(render(name, result[name], a.examples))
     return 0
