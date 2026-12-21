@@ -20,8 +20,10 @@ for the provider and what the caller gets are identical with the layer off and i
 ## Collision with the `model_switch` patch (same anchor)
 
 `2026-12-21-fragment-set-model-switch.patch` is not applied either, and both patches insert a block right after the
-`_learn_done = learning_store.observe_request(...)` call. They apply in either order with `git apply --3way`, or by
-hand: keep both blocks. The import lines land in different places, so only that one hunk can conflict.
+`_learn_done = learning_store.observe_request(...)` call. Observed in a scratch repo at `origin/dev` `af7a969`, in
+both orders: the first patch applies cleanly; the second fails a plain `git apply` and, with `--3way`, leaves exactly
+one conflict marker pair in `app.py` with both blocks present. Resolve it by keeping both blocks. The import lines
+land in different places, so only that one hunk conflicts.
 
 ## Facts for your decision (observed, not acted on)
 
