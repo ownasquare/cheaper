@@ -73,10 +73,10 @@ index ac4de2a..9834518 100644
          try:
 diff --git a/cli/assets/gateway/tests/test_quota_seam.py b/cli/assets/gateway/tests/test_quota_seam.py
 new file mode 100644
-index 0000000..73e8389
+index 0000000..bcf7a41
 --- /dev/null
 +++ b/cli/assets/gateway/tests/test_quota_seam.py
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,113 @@
 +"""The quota feed in `_forward`: rate headers and a stream verdict reach `usage`, and nothing else changes.
 +
 +What these pin: with the layer off, `usage` has no new key and the relayed bytes are the upstream's;
@@ -121,6 +121,16 @@ index 0000000..73e8389
 +    return b"".join(b"data: " + json.dumps(e).encode() + b"\n\n" for e in ev)
 +
 +
++def stream_resp(raw):
++    """A response whose body is an async generator, so it is really streamed (a `content=bytes` response is
++    read at construction and `aiter_raw` then raises StreamConsumed). Cut into 700-byte chunks, which also
++    puts chunk boundaries inside SSE lines."""
++    async def agen():
++        for i in range(0, len(raw), 700):
++            yield raw[i:i + 700]
++    return httpx.Response(200, headers=HEADERS, content=agen())
++
++
 +async def drain(resp):
 +    return b"".join([c async for c in resp.body_iterator])
 +
@@ -145,7 +155,7 @@ index 0000000..73e8389
 +
 +def test_off_adds_nothing_and_relays_the_upstream_bytes(monkeypatch):
 +    raw = sse_bytes(TEXT)
-+    body, usage = forward(monkeypatch, lambda r: httpx.Response(200, headers=HEADERS, content=raw), stream=True)
++    body, usage = forward(monkeypatch, lambda r: stream_resp(raw), stream=True)
 +    assert body == raw
 +    assert "rate_headers" not in usage and "quota_waste" not in usage and "rate_header_names" not in usage
 +
@@ -153,7 +163,7 @@ index 0000000..73e8389
 +def test_shadow_copies_only_the_allow_list_reports_the_loop_and_still_relays_every_byte(monkeypatch):
 +    monkeypatch.setenv("CHEAPER_LAYER_QUOTA", "shadow")
 +    raw = sse_bytes(TEXT)
-+    body, usage = forward(monkeypatch, lambda r: httpx.Response(200, headers=HEADERS, content=raw), stream=True)
++    body, usage = forward(monkeypatch, lambda r: stream_resp(raw), stream=True)
 +    assert body == raw                                                       # observation only
 +    assert usage["rate_headers"] == {k: v for k, v in HEADERS.items() if k.startswith("anthropic-ratelimit") or k == "retry-after"}
 +    assert "SECRET" not in repr(usage) and "set-cookie" not in repr(usage["rate_header_names"])
@@ -164,9 +174,9 @@ index 0000000..73e8389
 +def test_a_tool_use_stream_is_skipped_and_a_per_request_kill_header_turns_it_off(monkeypatch):
 +    monkeypatch.setenv("CHEAPER_LAYER_QUOTA", "shadow")
 +    raw = sse_bytes(TEXT, tool=True)
-+    _, usage = forward(monkeypatch, lambda r: httpx.Response(200, headers=HEADERS, content=raw), stream=True)
++    _, usage = forward(monkeypatch, lambda r: stream_resp(raw), stream=True)
 +    assert usage["quota_waste"]["status"] == "skipped" and usage["quota_waste"]["reason"] == "tool_use"
-+    _, off = forward(monkeypatch, lambda r: httpx.Response(200, headers=HEADERS, content=raw), stream=True,
++    _, off = forward(monkeypatch, lambda r: stream_resp(raw), stream=True,
 +                     request=Req({"x-cheaper-layers-off": "quota"}))
 +    assert "rate_headers" not in off and "quota_waste" not in off
 +
