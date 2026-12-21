@@ -1352,12 +1352,18 @@
   // its age is the difference between a number you can judge and one you must trust:
   // a rate stale by six months renders identically to one verified this morning.
   var STALE_DAYS = 45;
+  // The two warning <b>s below use --red-fg, NOT --red. --red is the fill/graphic red and
+  // is #dc2626 on the light surface: 4.47:1 against #f6f6f8, a hair under the 4.5:1 AA
+  // floor for 13px text (axe color-contrast on #provenance, every tab, desktop-light).
+  // --red-fg is the text-safe red the page already uses for money-neg / spent warnings.
+  // The banner only exists once the catalog is older than STALE_DAYS, so this defect
+  // surfaced on a calendar date, not on a code change.
   function renderProvenance(d){
     var el = document.getElementById('provenance');
     if (!el) return;
     var c = d.catalog || {};
     if (!c.priced) {
-      el.innerHTML = '<b style="color:var(--red,#ef4444)">Pricing module unavailable</b> — ' +
+      el.innerHTML = '<b style="color:var(--red-fg,#b91c1c)">Pricing module unavailable</b> — ' +
         'figures below fall back to coarse tier weights and are not real dollars.';
       return;
     }
@@ -1367,7 +1373,7 @@
       (age === 0 ? 'today' : age === 1 ? '1 day ago' : age + ' days ago');
     el.innerHTML = 'Dollar figures use published list prices from the catalog dated <b>' +
       (c.as_of || 'unknown') + '</b>' + (when ? ' (' + when + ')' : '') + '. ' +
-      (stale ? '<b style="color:var(--red,#ef4444)">This catalog is over ' + STALE_DAYS +
+      (stale ? '<b style="color:var(--red-fg,#b91c1c)">This catalog is over ' + STALE_DAYS +
                ' days old — re-verify provider pricing before relying on these numbers.</b> '
              : '') +
       'List rates only: negotiated discounts, credits and flat-rate plans are not modelled.';
@@ -1383,8 +1389,10 @@
   // Counts are read three-state: an absent count is not a count of zero, so a clause is
   // DROPPED rather than filled with 0. "0 of 0 priced calls carried provider-reported
   // usage" is a fabricated statement about a gateway that reported neither number.
-  function renderBasisLine(d){
-    var el = document.getElementById('basisLine');
+  function renderBasisLine(d, target){
+    // `target` is only ever passed by reserveBasisLine() below, to lay the worst-case
+    // sentence out in a hidden probe. Every other caller gets the live element.
+    var el = target || document.getElementById('basisLine');
     if (!el) return;
     var m = measurementInfo(d);
     var priced = m.priced, meas = m.measured, unmeas = m.unmeasured;
@@ -1471,6 +1479,49 @@
     }
     el.className = cls;
     el.innerHTML = html;
+  }
+
+  // ---------- Reserve the basis line's LARGEST height before first paint ----------
+  //
+  // renderBasisLine() rewrites this element's whole content between the first empty paint
+  // and the first /metrics push, and everything below it -- the entire page -- sits under
+  // it. A fixed `min-height: 80px` (three lines) was meant to absorb that, and it cannot:
+  // the longest branch is the MIXED sentence plus the gateway's acknowledgement plus the
+  // zero-output note, which wraps to four lines in the system font (101px) and further in
+  // the Arial-class fonts a Linux browser falls back to, so the page still jumped a line
+  // or two a few hundred ms after load. MEASURED: 0.0811 CLS here, 0.1108 with Arial forced
+  // (CI's own run read 0.1124), against the 0.1 "good" budget perf.spec.js asserts.
+  // No constant is right for every font and viewport width, so the floor is MEASURED:
+  // the real renderer lays the worst-case payload out in a hidden probe of the element's
+  // own width, and the result becomes the element's min-height. It runs synchronously
+  // before the first render (so before first paint) and again on resize.
+  //
+  // WORST_ACK is metrics.py's _ACK_MIXED with five-digit counts, the longest sentence the
+  // gateway publishes for this line. A longer acknowledgement can still wrap one line past
+  // the floor; that is a bounded, rare shift and not a reason to leave the common one.
+  var WORST_ACK = 'This figure mixes 99,999 priced call(s) that carried provider-reported ' +
+    'usage with 99,999 that did not. A mixed population cannot be labelled measured, and ' +
+    'the two halves are not separated here because doing so would re-run the dollar ' +
+    'arithmetic rather than label it.';
+  var WORST_BASIS = { measurement: {
+    dollars_basis: 'mixed', measured_calls: 99999, unmeasured_calls: 99999,
+    priced_calls: 199998, examined_calls: 199998, zero_output_calls: 99999,
+    headline: { acknowledgement: WORST_ACK } } };
+  function reserveBasisLine(){
+    var el = document.getElementById('basisLine');
+    if (!el || !el.parentNode) return;
+    var w = el.getBoundingClientRect().width;
+    if (!(w > 0)) return;                       // hidden (auth wall): nothing to reserve
+    var probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    renderBasisLine(WORST_BASIS, probe);        // sets probe.className and its content
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;' +
+      'left:0;top:0;min-height:0;width:' + w + 'px';
+    el.parentNode.appendChild(probe);
+    var h = Math.ceil(probe.getBoundingClientRect().height);
+    el.parentNode.removeChild(probe);
+    // Never BELOW the stylesheet floor (80px): this only ever raises it.
+    el.style.minHeight = Math.max(80, h) + 'px';
   }
 
   // ---------- Stat cards ----------
@@ -4399,6 +4450,7 @@
     });
   })();
 
+<<<<<<< HEAD
   // ---------- Account / paid tier (Cheaper desktop app only) ----------
   //
   // The desktop preload attaches window.cheaper to every page its window loads, including
@@ -4570,6 +4622,18 @@
     if (typeof b.onChanged === 'function') b.onChanged(function(){ refreshAccount(); });
     refreshAccount();
   }
+=======
+  // The basis line's floor must exist BEFORE the first render paints (see reserveBasisLine),
+  // and must follow the container's width when it changes.
+  reserveBasisLine();
+  (function reserveBasisLineOnResize(){
+    var t = null;
+    window.addEventListener('resize', function(){
+      if (t) clearTimeout(t);
+      t = setTimeout(function(){ t = null; reserveBasisLine(); }, 150);
+    });
+  })();
+>>>>>>> origin/dev
 
   // Initial empty render so panels aren't blank before first data arrives
   render({});

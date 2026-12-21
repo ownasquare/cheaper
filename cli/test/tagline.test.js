@@ -597,3 +597,39 @@ test('POLICY: the Claude Code injector asks for markdown, or both links vanish',
     'stop-tagline.js lost its brand-token recognition, so acceptTagline() would discard '
     + 'the line rather than relay it');
 });
+
+// ---- Cheaper.app brand on the lifetime-only line ------------------------------------
+// With no per-chat line (an empty transcript), the emitter prints only the lifetime sentence.
+// That sentence must lead with the brand token: the Stop hook recognises a line by
+// /Cheaper\.app/, and a bare "Lifetime savings:" lead is the only other shape it accepts.
+test('lifetime-only branch starts with "Cheaper.app lifetime savings:"', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagline-lifetime-'));
+  const empty = path.join(dir, 'empty.jsonl');
+  fs.writeFileSync(empty, '');
+  fs.writeFileSync(path.join(dir, 'lifetime.json'), JSON.stringify({
+    version: 2, chats: { seed: { usd: 5, tokens: 1e6, exact: true, at: new Date().toISOString() } },
+  }));
+  const keys = ['CHEAPER_PEEK_HOME', 'CHEAPER_LEDGER_FILE', 'CHEAPER_PORT', 'CHEAPER_TOKEN_FILE',
+                'CHEAPER_DASHBOARD_URL', 'CHEAPER_QUIET'];
+  const prev = {}; for (const k of keys) prev[k] = process.env[k];
+  process.env.CHEAPER_PEEK_HOME = dir;
+  process.env.CHEAPER_LEDGER_FILE = path.join(dir, 'lifetime.json');
+  process.env.CHEAPER_PORT = String(await freePort());
+  process.env.CHEAPER_TOKEN_FILE = path.join(dir, 'no-such.token');
+  delete process.env.CHEAPER_DASHBOARD_URL;
+  delete process.env.CHEAPER_QUIET;
+  const out = []; const oLog = console.log;
+  console.log = (s) => out.push(String(s));
+  try {
+    const tag = freshTagline();
+    await tag.run({ transcript: empty, json: true });
+    const got = JSON.parse(out[out.length - 1]);
+    assert.ok(got.line === '', 'expected no per-chat line, got: ' + got.line);
+    assert.match(got.full, /^Cheaper\.app lifetime savings: /, got.full);
+  } finally {
+    console.log = oLog;
+    for (const k of keys) { if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k]; }
+    fs.rmSync(dir, { recursive: true, force: true });
+    for (const m of MODS) delete require.cache[require.resolve('../src/peek/' + m)];
+  }
+});

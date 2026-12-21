@@ -112,8 +112,9 @@ test('scan: a same-tier substitution is COUNTED, not only banked', () => {
   assert.equal(h.substituted, 1, 'a DIFFERENT MODEL was served, and that is what pays');
   assert.equal(h.tokensOnSubstituted, 2e6);
   // ...and it is the count the money reconciles against.
-  assert.ok(Math.abs(h.dollarsSaved - 60) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
-  assert.ok(Math.abs(h.dollarsGross - 60) < 1e-9);
+  // 2026-12-15: the opus target is claude-opus-5-5, so $90.00 -> $24.00 = $66.00.
+  assert.ok(Math.abs(h.dollarsSaved - 66) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
+  assert.ok(Math.abs(h.dollarsGross - 66) < 1e-9);
   assert.equal(h.dollarsExtra, 0);
   // Totals carry both, so a consumer reading only `rep.totals` is not handed the half of
   // the pair that cannot explain the dollars.
@@ -137,7 +138,8 @@ test('scan: a downgrade and a same-tier substitution are counted SEPARATELY', ()
   assert.equal(h.tokensOnSubstituted, 4e6, 'the volume the money describes, not the tier');
   // $84.00 from the downgrade + $60.00 from the substitution. The second was reported as
   // $0.00 before the pricing fix and was unattributable to any published count until now.
-  assert.ok(Math.abs(h.dollarsSaved - 144) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
+  // $87 (opus-4 -> haiku-5-5, >100k tier) + $66 (opus-4 -> opus-5-5) since 2026-12-15.
+  assert.ok(Math.abs(h.dollarsSaved - 153) < 1e-9, 'dollarsSaved=' + h.dollarsSaved);
   assert.equal(rep.totals.downgradable, 1);
   assert.equal(rep.totals.substituted, 2);
 });
@@ -214,7 +216,7 @@ test('peek render: BOTH counts reach the screen, and the money names its own par
   // "$60.00 ... · 0 tokens re-routable", a figure and its own volume contradicting each
   // other on one line.
   const saved = lineWith(out, 'Could have saved');
-  assert.match(saved, /\$60\.00/, saved);
+  assert.match(saved, /\$66\.00/, saved);
   assert.match(saved, /2\.0M tokens re-routable/, saved);
   assert.ok(!/0 tokens re-routable/.test(saved),
     'the tier volume must not be printed beside the substitution money: ' + saved);
@@ -233,7 +235,7 @@ test('peek render: the reconciliation line is silent when there is nothing to re
   assert.equal(rep.totals.downgradable, 1);
   assert.equal(rep.totals.substituted, 1);
   assert.ok(!/^\s*Routing\s/m.test(out), 'no reconciliation was needed: ' + out);
-  assert.match(lineWith(out, 'Could have saved'), /\$84\.00/, out);
+  assert.match(lineWith(out, 'Could have saved'), /\$87\.00/, out);
 });
 
 // ---------------------------------------------------------------------------
