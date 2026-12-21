@@ -67,6 +67,12 @@ is `cheaper@0.4.2`.
 ### Fixed
 - A route map containing `composer-2.5` used to switch the cross-vendor guard off for every
   request on that route (the id had no vendor family).
+- **xAI (Grok) reasoning calls were recorded with too few output tokens.** xAI reports its
+  reasoning tokens beside `completion_tokens` instead of inside it, and the gateway read only
+  `completion_tokens`: a call billed for 120 output tokens was stored as 1. The gateway now adds
+  the reasoning tokens when the response's own `total_tokens` proves they were left out, so OpenAI
+  calls (where reasoning is already inside) are not double-counted. Older rows are not rewritten.
+  Details in `docs/model-catalog/2026-12-20-xai-reasoning-usage.md`.
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its
