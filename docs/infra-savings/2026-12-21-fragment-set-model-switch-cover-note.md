@@ -23,8 +23,7 @@ what the caller gets are identical with the layer off and in shadow; the per-req
 
 1. `decide` is stateless: it recomputes the tier from the latest human turn each request, so one conversation can be
    served by different models on different turns. Each model keeps its own prompt cache, so every such flip writes
-   the conversation into the other model's cache. How often that happens on the local ledger is measured in section 8
-   of the main doc.
+   the conversation into the other model's cache. Section 8 of the main doc measures only the harness's own history (6 model changes in 68,793 calls); the gateway's own ledger has 94 rows, so `decide`'s flips are unmeasured.
 2. `_unit_cost` ranks models on a 1,000,000 input and 1,000,000 output basket with no cache term, so the dollar
    ceiling never sees that a cache read is a fraction of the input rate, and never sees the 100,000-token long-context
    sheet of `claude-haiku-5-5`, which reprices the whole call.
