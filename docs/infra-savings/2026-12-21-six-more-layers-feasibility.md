@@ -34,6 +34,9 @@ All six layers exist as pure libraries on `origin/dev`, default off, with no cal
   missing piece. This is a check of the tests, not of the layers' value.
 - **Not covered:** the rest of the gateway suite, CI (K1 to K4 still fail on `dev`), any real provider call, and
   any real traffic. Every model call in the tests is a scripted fake.
+- **Handoff:** `/Users/fortunevieyra/Documents/Github/beladed.com/beladed-workspace-docs/handoffs/2026-12-21-claude-cheaper-six-more-layers.handoff.mdc`
+  (12 sections and an inventory of ten next items). It is not committed: that repository was on `main` with
+  other threads' uncommitted files, and `docs/handoffs/` here is gitignored.
 
 ## 1. Bottom line
 
