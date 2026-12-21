@@ -85,6 +85,14 @@ function report(text) {
   const { cmd, calls, delivered, deaths, lines } = parse(text);
   const out = [];
   out.push(`signal trace: ${lines} lines, ${calls.length} kill-family calls, ${deaths.length} processes killed by a signal`);
+  // POSITIVE CONTROL. "No test file was killed" only means something if test-file processes
+  // were recognised at all; otherwise a parser that never matches a command line would report
+  // a clean run forever. Count them, and say so loudly when there are none.
+  const seen = [...cmd.values()].filter(isTestFile).length;
+  out.push(`  test-file processes recognised in the trace: ${seen}`);
+  if (lines > 0 && seen === 0) {
+    out.push('  WARNING: no test-file process was recognised, so "no test file killed" below proves nothing; the trace format may differ from what this parser reads.');
+  }
 
   const files = deaths.filter((d) => isTestFile(cmd.get(d.pid)));
   const others = deaths.filter((d) => !isTestFile(cmd.get(d.pid)));

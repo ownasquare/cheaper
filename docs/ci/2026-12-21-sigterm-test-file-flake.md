@@ -43,12 +43,21 @@ requires. Cost: the apt install on every run (not measured) and a negligible tra
 
 ## Validation
 
-* `cli/test/ci_signal_report.test.js`: 11 tests, all pass. They read hand-written strace lines in the documented
+* `cli/test/ci_signal_report.test.js`: 13 tests, all pass. They read hand-written strace lines in the documented
   format, **not** output captured from a real run, and check the wrapper's exit status, argument passthrough and
   usage error. Five mutants (ignore `si_pid`, drop `tgkill`, flag every death as a test file, swallow the exit
   status, drop arguments) each turn named tests red.
-* **Not verified until the PR's own CI run:** that strace installs on `ubuntu-latest`, accepts these flags, and
-  prints lines in the format the parser reads. That run's `CLI test suite` and `Report` steps are the check.
+* **Observed in this PR's first real CI runs (`pull_request` 50716340190, `push` 50716335084; both green):**
+  strace installed on `ubuntu-latest` and accepted the flags ("tracing signals and exec to ..."), and the parser
+  read real trace output: 5,042 and 5,095 lines, 75 and 105 kill-family calls, 93 and 98 processes killed by a
+  signal (the suite's own fakes). Neither run hit the flake, so **no test file was killed and no sender has been
+  named yet**.
+* **Gap found by that run, then closed:** "no test file was killed" could not be told apart from "the parser never
+  recognised a test-file process". The report now prints `test-file processes recognised in the trace: N` and
+  warns when it is 0 despite a non-empty trace (2 tests). Whether N is above 0 on real CI output is checked on
+  the next run.
+* **Still unverified:** that strace's `--- SIGTERM {... si_pid=N ...} ---` delivery lines parse as written. No
+  real trace containing one for a test file has been seen; the parser's reading is only tested on hand-written lines.
 
 ## Removal
 

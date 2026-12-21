@@ -119,6 +119,32 @@ test('the CLI form emits one annotation per killed test file and writes the step
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the report counts the test-file processes it recognised, so "none killed" can be believed', () => {
+  assert.match(report(KILLED_FILE).text, /test-file processes recognised in the trace: 2\b/);
+  const quiet = [
+    execve(100, 0, ['node', '--test', 'test/']),
+    execve(200, 1, ['/usr/bin/node', '/x/cli/test/html.test.js']),
+    `200 ${T(2)} +++ exited with 0 +++`,
+  ].join('\n');
+  const r = report(quiet);
+  assert.match(r.text, /recognised in the trace: 1\b/);
+  assert.ok(!/WARNING/.test(r.text), r.text);
+});
+
+test('a trace with lines but no recognisable test file warns that a clean verdict proves nothing', () => {
+  // The shape a parser mismatch would produce: real lines, none of them readable as a test file.
+  const odd = [
+    execve(100, 0, ['node', '--test', 'test/']),
+    `300 ${T(1)} kill(400, SIGTERM) = 0`,
+    `400 ${T(1)} +++ killed by SIGTERM +++`,
+  ].join('\n');
+  const r = report(odd);
+  assert.match(r.text, /recognised in the trace: 0\b/);
+  assert.match(r.text, /WARNING: no test-file process was recognised/);
+  // ...and an empty trace is not a parser mismatch, so it does not cry wolf.
+  assert.ok(!/WARNING/.test(report('').text));
+});
+
 // ---- the wrapper: it must never change what the command does or how it fails ----------------
 
 const WRAP = path.join(SCRIPTS, 'ci-trace-signals.sh');
