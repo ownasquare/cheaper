@@ -61,6 +61,7 @@ import cache_prefix as cp
 import delta_context
 import hoist
 import importance_prune
+import layer_catalog
 import layer_kit as lk
 import layers
 import marginal_resize
@@ -75,7 +76,7 @@ import session_tool_share
 COUNTERS = layers.Counters()
 BASIS = "net_cache_estimate"
 BASIS_RESIZE = "cliff_counterfactual"
-ESTIMATED_LAYERS = ("delta", "hoist", "nonllm_compress", "resize")   # layers whose layer_events rows are estimates
+ESTIMATED_LAYERS = ("delta", "hoist", "nonllm_compress", "resize") + layer_catalog.CODE_NAMES   # layers whose layer_events rows are estimates
 BASIS_BY_LAYER = {"nonllm_compress": nonllm_compress.BASIS}     # every other row layer uses BASIS
 _ROW_LAYERS = ("delta", "hoist", "nonllm_compress")     # the ones written by the generic path; resize has its own writer
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_create_5m", "cache_create_1h")
@@ -104,6 +105,7 @@ class _Sink:
         self.record_event, self.model, self.session = record_event, model, session
         self.request_id: Optional[str] = None
         self.suppress: set = set()          # layers whose row is carried by another layer
+        self.pending_code: list = []        # applied code-layer events, booked only once the call succeeded
 
     def _record_resize(self, ev: lk.LayerEvent) -> None:
         """One ledger row for a call the resize layer CHANGED, from the net its `post_usage` computed.
@@ -138,6 +140,21 @@ class _Sink:
         except Exception:
             COUNTERS.bump("more.record_error")
 
+    def flush_code(self) -> None:
+        """Book the applied code-layer rows of a call that succeeded. Unknown stays unknown: a call whose
+        usage was not reported never reaches here, so its estimate is dropped, not guessed."""
+        pending, self.pending_code = self.pending_code, []
+        for ev in pending:
+            try:
+                self.record_event(
+                    ev.layer, tokens_avoided=max(int(ev.est_tokens_avoided), 0), model=self.model,
+                    token_class="in_tok", request_id=self.request_id, session=self.session,
+                    basis=ev.est_basis or BASIS, detail={"edits": ev.detail.get("edits"),
+                                                          "chars_removed": ev.detail.get("chars_removed")})
+                COUNTERS.bump(f"{ev.layer}.recorded")
+            except Exception:
+                COUNTERS.bump("more.record_error")
+
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
         for k, v in (ev.detail.get("sums") or {}).items():     # integer sums a layer wants kept
@@ -167,6 +184,12 @@ class _Sink:
         if ev.action == "observe" and ev.layer in self.suppress:
             COUNTERS.bump(f"{ev.layer}.observe_shared")
             return
+        if ev.layer in layer_catalog.CODE_NAMES:
+            # A local code rewrite books its estimate only when it APPLIED (a shadow would-save is not a
+            # saving) and only after the call succeeded (flush_code, from on_complete).
+            if ev.action == "apply" and ev.est_tokens_avoided:
+                self.pending_code.append(ev)
+            return
         if ev.action != "observe" or ev.layer not in _ROW_LAYERS or ev.est_tokens_avoided is None:
             return
         est = int(ev.est_tokens_avoided)
@@ -182,6 +205,20 @@ class _Sink:
             COUNTERS.bump("more.record_error")
 
 
+def _code_modes(req_headers: Any, env: Optional[Mapping[str, str]]) -> dict:
+    """{name: mode} for the catalog's code layers that are not off. One environment read serves all of them."""
+    names = layer_catalog.CODE_NAMES
+    if not names:
+        return {}
+    eff = env if env is not None else lk._default_env()
+    out = {}
+    for n in names:
+        m = lk.layer_mode(n, req_headers, eff)
+        if m != "off":
+            out[n] = m
+    return out
+
+
 def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model: str,
                record_event: Callable, family: str = "anthropic",
                env: Optional[Mapping[str, str]] = None) -> tuple:
@@ -192,7 +229,8 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         modes = {n: lk.layer_mode(n, req_headers, env)
                  for n in ("hoist", "delta", "nonllm_compress", "budget", "prefetch", "tool_subset",
                            "resize", "midstream_cap", "quota", "session_tool_share", "prune")}
-        if all(m == "off" for m in modes.values()):
+        code_modes = _code_modes(req_headers, env)
+        if all(m == "off" for m in modes.values()) and not code_modes:
             return body, headers, _noop
     except Exception:
         COUNTERS.bump("more.error")
@@ -211,6 +249,19 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         except Exception:
             COUNTERS.bump("more.error")
             cur, ctx_r = body, None
+    for _name in code_modes:
+        # Local code-text rewrites (code_layer.py, one catalog row each). Each is a pure function of the
+        # block, run in catalog order, so the bytes are stable from turn to turn. A module that will not
+        # import, or a fault, is counted and skipped: it can never fail the request.
+        try:
+            _mod = layer_catalog.load(_name)
+            if _mod is None:
+                COUNTERS.bump("more.layer_import_error")
+                continue
+            cur, _ctx = _mod.pre_forward(cur, provider=family, headers=req_headers, session=session,
+                                         sink=sink, env=env, model=model)
+        except Exception:
+            COUNTERS.bump("more.error")
     after_resize = cur
     # Stage order (survey section 2): resize (a body transform), rewrite (layer 1), tool subset,
     # prune (layer 3), then hoist, delta, budget. The tool subset only observes: it scores the
@@ -307,6 +358,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 COUNTERS.bump("more.usage_unreported")        # unknown stays unknown
                 return
             sink.request_id = u.get("request_id")
+            sink.flush_code()
             # First: it needs the whole `usage` dict (the sentinel's result is not a usage field), it
             # never raises, and a fault in a later layer must not skip it.
             midstream_cap.post_usage(ctx_m, u, sink=sink, record_event=record_event, model=model,

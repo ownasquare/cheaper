@@ -87,6 +87,10 @@ LAYERS = (
     "midstream_cap",
     "session_tool_share",
 )
+
+import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
+
+LAYERS = LAYERS + _catalog.NAMES   # one row per catalog layer (layer_catalog.py)
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
 ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"
