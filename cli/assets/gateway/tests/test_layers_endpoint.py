@@ -65,6 +65,7 @@ def test_the_body_shape_and_defaults(rig):
     assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == 7
     assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 7
     assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 6
+    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 7
     assert isinstance(j["trim_enabled"], bool)
     assert j["counters"] == {"trim": {}, "more": {}}
     assert j["counters_scope"] == "this process since start"

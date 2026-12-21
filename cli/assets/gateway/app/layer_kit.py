@@ -75,6 +75,7 @@ LAYERS = (
     "substring_hoist",
     "parallelism_throttle",
     "pre_inject",
+    "type_strip",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
