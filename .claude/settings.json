@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_budget.py\" pre"
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/session_budget.py\"; [ -f \"$f\" ] || exit 0; exec python3 \"$f\" pre"
           }
         ]
       }
