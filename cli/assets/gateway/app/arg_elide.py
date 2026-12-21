@@ -299,7 +299,8 @@ def analyze(body: Any, *, min_calls: Optional[int] = None,
     view = read_tools(body)
     msgs = body.get("messages")
     if view.skip or not isinstance(msgs, list) or len(msgs) > MAX_MESSAGES:
-        return Analysis(Plan(skip=view.skip or "no_messages", n_tools=view.n_tools, min_calls=mc))
+        why = view.skip or ("no_messages" if not isinstance(msgs, list) else "too_large")
+        return Analysis(Plan(skip=why, n_tools=view.n_tools, min_calls=mc))
     user_ends = [i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "user"]
     last_asst = max((i for i, m in enumerate(msgs)
                      if isinstance(m, dict) and m.get("role") == "assistant"), default=-1)
