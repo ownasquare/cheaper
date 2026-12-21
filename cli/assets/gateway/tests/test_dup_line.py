@@ -479,6 +479,15 @@ def test_p95_overhead_is_far_below_the_200_ms_budget():
 
 # ------------------------------------------------ the measurement script's own arithmetic
 
+def test_it_is_registered_in_the_layer_registry_and_the_admin_switchboard_but_not_wired():
+    import features as F
+    assert "dup_line" in lk.LAYERS
+    row = F.BY_ID["dup_line"]
+    assert row.env == "CHEAPER_LAYER_DUP_LINE" == lk.ENV_PREFIX + "DUP_LINE"
+    assert row.states == F.MODES and row.wired is False and row.default == "off" and row.tier is None
+    assert (REPO / row.docs).is_file()
+
+
 def test_the_measurement_script_counts_a_known_positive_and_a_known_negative():
     pos, neg = M.Bucket(), M.Bucket()
     pos.add(join("RangeError: Maximum call stack size exceeded", *(["    at f ([eval]:1:14)"] * 10)))

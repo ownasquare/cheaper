@@ -146,6 +146,17 @@ FEATURES: tuple = (
               "zero over 7,651 loops (the text grows); how much Python reaches the gateway is unmeasured.",
         docs="docs/infra-savings/2026-12-21-fragment-set-loop-unroll.md"),
     Feature(
+        id="dup_line", label="Repeated-line collapse (dup_line)", group="Context size",
+        summary="Collapses a run of three or more identical lines of 10 or more characters in a command's "
+                "tool result to the first line plus a '[previous line repeated N more times]' marker. Lossless "
+                "(the count is kept); never touches file reads, fenced code or a request sent with "
+                "x-cheaper-literal. Shadow counts what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_DUP_LINE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Zero runs in 8.77 "
+              "million characters of this repository's own code, docs and diffs; the share of real tool "
+              "output with a run is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-constprop-set-dup-line.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
