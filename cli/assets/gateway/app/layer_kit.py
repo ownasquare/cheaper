@@ -47,6 +47,7 @@ LAYERS = (
     "cascade",
     "hoist",
     "decompose",
+    "model_switch",
     "multi_probe",
 )
 MODES = ("off", "shadow", "on")
