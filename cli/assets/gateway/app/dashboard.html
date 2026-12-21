@@ -668,6 +668,25 @@
     .table-wrap::after{content:none !important;}
     .scrollhint{display:none !important;}
   }
+
+  /* Features tab: one row per token-saving feature, a segmented control for its state. */
+  .feat-group{margin:14px 0 4px;color:var(--muted);font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;}
+  .feat-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);}
+  .feat-main{flex:1 1 240px;min-width:0;}
+  .feat-name{font-weight:600;color:var(--text);}
+  .feat-meta{color:var(--muted);font-size:0.78rem;margin-top:2px;}
+  .feat-ctl{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .seg-btn{background:var(--card);color:var(--muted);border:0;border-right:1px solid var(--line);padding:6px 12px;font:inherit;font-size:0.82rem;cursor:pointer;}
+  .seg-btn:last-child{border-right:0;}
+  .seg-btn:hover:not([aria-pressed="true"]):not(:disabled){color:var(--text);}
+  .seg-btn[aria-pressed="true"]{background:var(--green);color:#052e1b;font-weight:700;}
+  .seg-btn:disabled{opacity:0.55;cursor:wait;}
+  .feat-pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 9px;font-size:0.75rem;color:var(--muted);}
+  .feat-reset{background:none;border:0;color:var(--muted);font:inherit;font-size:0.78rem;text-decoration:underline;cursor:pointer;padding:2px 4px;}
+  .info-btn{background:none;border:1px solid var(--line);border-radius:50%;width:20px;height:20px;line-height:1;font-size:0.72rem;color:var(--muted);cursor:pointer;padding:0;vertical-align:middle;margin-left:6px;}
+  .info-pop{flex-basis:100%;margin:2px 0 0;max-height:8.5em;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:0.82rem;line-height:1.55;color:var(--text);}
+  .info-pop b{color:var(--text);}
+  .info-pop[hidden]{display:none;}
 </style>
 
 <nav class="topnav">
@@ -677,6 +696,7 @@
     <a href="#reports" data-tab="reports">Reports</a>
     <a href="#logs" data-tab="logs">Logs</a>
     <a href="#monitor" data-tab="monitor">Monitor</a>
+    <a href="#features" data-tab="features">Features</a>
     <a href="#account" data-tab="account" id="accountTab" hidden>Account</a>
   </div>
   <div class="right">
@@ -1013,6 +1033,15 @@
        bridge reports the paid tier enabled. Nothing here ever touches a card or a token:
        the bridge returns {email, tier, expiresAt, ...} and Upgrade opens the Own a Square
        checkout in the user's OWN browser. -->
+  <section class="tabpane" id="tab-features">
+    <div class="panel">
+      <h2>Features<button type="button" class="info-btn" id="featuresInfoBtn" aria-expanded="false" aria-controls="featuresInfo" aria-label="What off, shadow and on mean">i</button></h2>
+      <div class="info-pop" id="featuresInfo" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price.</div>
+      <div class="empty-note" id="featuresNote" role="status" aria-live="polite" hidden></div>
+      <div class="empty-note" id="featuresAlert" role="alert" hidden></div>
+      <div id="featuresBody"><div class="empty-note">Loading features&hellip;</div></div>
+    </div>
+  </section>
   <section class="tabpane" id="tab-account">
     <div class="panel">
       <h2>Account</h2>
@@ -4308,8 +4337,138 @@
     loadLogs(null);
   }
 
+
+  // ---------- Features tab (admin switches for the token-saving features) ----------
+  // The list comes from GET /api/v1/features and a change is PUT /api/v1/features/<id>. The
+  // server decides what is editable (`editable`), so this page never offers a switch that would
+  // do nothing: a feature read once at start shows "Needs restart", an unwired one "Not wired",
+  // and the environment kill switch shows "Locked". Nothing here sets a plan or a price.
+  var FEATURE_STATE_LABEL = {off: 'Off', shadow: 'Shadow', on: 'On'};
+  var FEATURE_ERRORS = {
+    unknown_feature: 'That feature no longer exists. Reload the page.',
+    bad_state: 'That setting is not available for this feature.',
+    needs_restart: 'This feature is read when the gateway starts. Set it in the environment and restart.',
+    not_wired: 'Nothing in the gateway calls this feature yet, so there is nothing to switch.',
+    store_unwritable: 'The settings file could not be written. Check the folder permissions.',
+    missing_admin_header: 'The gateway refused the change (missing admin header).'
+  };
+
+  function featureControlHtml(f){
+    var id = esc(f.id);
+    if (!f.editable){
+      var why = f.locked_by ? 'Locked by ' + esc(f.locked_by)
+        : (f.wired === false ? 'Not wired' : (f.live === false ? 'Needs restart' : ''));
+      return '<span class="feat-pill">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + '</span>'
+        + (why ? ' <span class="feat-pill">' + why + '</span>' : '');
+    }
+    var btns = (f.states || []).map(function(st){
+      return '<button type="button" class="seg-btn" data-feature="' + id + '" data-state="' + esc(st)
+        + '" aria-pressed="' + (f.state === st ? 'true' : 'false') + '">'
+        + esc(FEATURE_STATE_LABEL[st] || st) + '</button>';
+    }).join('');
+    var reset = f.source === 'override'
+      ? ' <button type="button" class="feat-reset" data-feature="' + id + '" data-state="__clear">Use environment setting</button>' : '';
+    return '<span class="feat-ctl" role="group" aria-label="' + esc(f.label) + '">' + btns + '</span>' + reset;
+  }
+
+  function featureRowHtml(f){
+    var id = esc(f.id);
+    var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : 'default');
+    var pop = '<b>What it does.</b> ' + esc(f.summary) + '<br><b>How well it is proven.</b> ' + esc(f.proof)
+      + '<br><b>Environment variable.</b> <code>' + esc(f.env) + '</code> &middot; <b>Doc.</b> <code>' + esc(f.docs) + '</code>';
+    return '<div class="feat-row" data-id="' + id + '">'
+      + '<div class="feat-main"><span class="feat-name">' + esc(f.label) + '</span>'
+      + '<button type="button" class="info-btn" data-info="' + id + '" aria-expanded="false" aria-controls="feat-info-' + id
+      + '" aria-label="About ' + esc(f.label) + '">i</button>'
+      + '<div class="feat-meta">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + ' &middot; ' + src + '</div></div>'
+      + '<div>' + featureControlHtml(f) + '</div>'
+      + '<div class="info-pop" id="feat-info-' + id + '" hidden>' + pop + '</div></div>';
+  }
+
+  function featuresHtml(data){
+    var rows = data && Array.isArray(data.features) ? data.features : [];
+    if (!rows.length) return '<div class="empty-note">No features were returned by the gateway.</div>';
+    var out = [], last = null;
+    rows.forEach(function(f){
+      if (f.group !== last){ out.push('<div class="feat-group">' + esc(f.group) + '</div>'); last = f.group; }
+      out.push(featureRowHtml(f));
+    });
+    return out.join('');
+  }
+
+  function featuresNoteText(data){
+    var bits = [];
+    if (data && data.kill_switch) bits.push('The environment kill switch (CHEAPER_LAYERS_DISABLE) is set: every layer is off and cannot be switched here.');
+    if (data && data.store && data.store.error) bits.push('Saved settings were ignored: ' + data.store.error + '.');
+    return bits.join(' ');
+  }
+
+  function renderFeatures(data){
+    var body = document.getElementById('featuresBody');
+    var note = document.getElementById('featuresNote');
+    if (body) body.innerHTML = featuresHtml(data);
+    var t = featuresNoteText(data);
+    if (note){ note.hidden = !t; note.textContent = t; }
+  }
+
+  function refreshFeatures(){
+    return api('/api/v1/features').then(function(r){
+      if (!r || !r.ok) throw new Error('features ' + (r ? r.status : 'unreachable'));
+      return r.json();
+    }).then(renderFeatures).catch(function(e){
+      var body = document.getElementById('featuresBody');
+      if (body) body.innerHTML = '<div class="empty-note" role="alert">The feature list could not be loaded (' + esc(e && e.message ? e.message : e) + ').</div>';
+    });
+  }
+
+  function setFeature(id, state){
+    // A refusal is shown in its OWN element: the list is re-read straight after, and the
+    // server-state note it renders must not be able to wipe the reason a change was refused.
+    var alertEl = document.getElementById('featuresAlert');
+    function say(t){ if (alertEl){ alertEl.hidden = !t; alertEl.textContent = t || ''; } }
+    return api('/api/v1/features/' + encodeURIComponent(id), {
+      method: 'PUT',
+      headers: {'content-type': 'application/json', 'x-cheaper-admin': '1'},
+      body: JSON.stringify({state: state === '__clear' ? null : state})
+    }).then(function(r){
+      if (r && r.ok){ say(''); return refreshFeatures(); }
+      return (r ? r.json() : Promise.resolve({})).catch(function(){ return {}; }).then(function(j){
+        say(FEATURE_ERRORS[j && j.error] || 'The change was not saved.');
+        return refreshFeatures();
+      });
+    }).catch(function(){
+      say('The change was not saved (the gateway could not be reached).');
+    });
+  }
+
+  function initFeaturesUi(){
+    var body = document.getElementById('featuresBody');
+    var infoBtn = document.getElementById('featuresInfoBtn');
+    if (infoBtn) infoBtn.addEventListener('click', function(){
+      var pop = document.getElementById('featuresInfo');
+      if (!pop) return;
+      pop.hidden = !pop.hidden;
+      infoBtn.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+    });
+    if (!body) return;
+    body.addEventListener('click', function(ev){
+      var el = ev.target;
+      var info = el && el.closest ? el.closest('button[data-info]') : null;
+      if (info){
+        var pop = document.getElementById('feat-info-' + info.getAttribute('data-info'));
+        if (pop){ pop.hidden = !pop.hidden; info.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true'); }
+        return;
+      }
+      var b = el && el.closest ? el.closest('button[data-feature]') : null;
+      if (!b || b.disabled) return;
+      var all = body.querySelectorAll ? body.querySelectorAll('button[data-feature]') : [];
+      for (var i = 0; i < all.length; i++) all[i].disabled = true;
+      setFeature(b.getAttribute('data-feature'), b.getAttribute('data-state'));
+    });
+  }
+
   // ---------- Tab routing (location.hash driven) ----------
-  var TABS = ['dashboard', 'reports', 'logs', 'monitor'];
+  var TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
   function currentTab(){
     var h = (location.hash || '').replace(/^#/, '');
     return TABS.indexOf(h) >= 0 ? h : 'dashboard';
@@ -4337,6 +4496,7 @@
       else refreshReports(false);
     }
     if (name === 'monitor') refreshMonitor(true);
+    if (name === 'features') refreshFeatures();
     if (name === 'account') refreshAccount();
   }
   window.addEventListener('hashchange', function(){ showTab(currentTab()); });
@@ -4660,5 +4820,6 @@
   if (!location.hash) location.hash = '#dashboard';
   showTab(currentTab());
   initAccountUi();
+  initFeaturesUi();
 })();
 </script>

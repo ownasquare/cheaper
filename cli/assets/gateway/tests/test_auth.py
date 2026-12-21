@@ -23,7 +23,7 @@ import pytest  # noqa: E402
 
 # Routes that must NEVER be reachable without the token. `/report` and `/dashboard`
 # are in here deliberately: the page is as sensitive as the payload it renders.
-GATED = ["/metrics", "/peek", "/logs", "/report", "/dashboard", "/analytics/v1", "/api/v1/layers"]
+GATED = ["/metrics", "/peek", "/logs", "/report", "/dashboard", "/analytics/v1", "/api/v1/layers", "/api/v1/features"]
 
 
 @pytest.fixture()
