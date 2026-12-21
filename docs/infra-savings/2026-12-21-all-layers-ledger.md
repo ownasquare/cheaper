@@ -1,202 +1,194 @@
 # All-layers ledger: 186 layers across 31 specs (refreshed from origin/dev)
 
-Refreshed 2026-12-21 by the all-layers orchestrator thread against `origin/dev` `f26650d` by script (module file under `cli/assets/gateway/app/`, any test file or doc naming the layer, a `layer_catalog.py` row, a `layer_kit.LAYERS` name and a `Feature` row). **BUILT** module, test and doc on dev; **PARTIAL** a module or a test but not all three; **MISSING** none. Name matching is by file name, so a layer built under another file name shows MISSING: check the catalog column.
+Refreshed 2026-12-21 by the all-layers orchestrator thread against `origin/dev` `0e10500` from the live registry, not file names: a module file under `cli/assets/gateway/app/`, any test file that names the layer, any doc under `docs/` that names it, whether the generic request stage runs it (`layer_catalog.RUN_NAMES`), and its `Feature` row (own id, or the id in the last column when a layer shipped under another name). **BUILT** module, test and doc; **PARTIAL** a module or a test but not all three; **MISSING** none. The test and doc columns test for a name match, so they are a floor on effort, not proof of coverage. Toggle: **wired** the switch works in the gateway Features tab, the desktop panel and the web admin; **held** the row is listed and disabled with its reason; **NONE** no row.
 
-Totals: BUILT 54, MISSING 89, PARTIAL 43
+Totals: BUILT 186, PARTIAL 0, MISSING 0. Toggle: wired 167, held 19, NONE 0. A layer that is BUILT can still be a shadow, measure-only or advisory layer: the per-layer docs say which, and the adoption table (`2026-12-21-adoption-table.md`) lists what is held and why. Test results: `2026-12-21-all-layers-test-phase.md`.
 
-| Spec | Layer | Status | Module | Test | Doc | Catalog row | In LAYERS | Feature row |
+| Spec | Layer | Status | Module | Test | Doc | Runs on requests | Toggle | Row id if different |
 |---|---|---|---|---|---|---|---|---|
-| 1 lstrip | `lstrip_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 1 lstrip | `inst_extract` | MISSING | no | no | no | no | no | no |
-| 1 lstrip | `mirostat_eta_adapt` | MISSING | no | no | no | no | no | no |
-| 1 lstrip | `insert_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 1 lstrip | `age_density_drop` | MISSING | no | no | no | no | no | no |
-| 1 lstrip | `with_else_simplify` | MISSING | no | no | no | no | no | no |
-| 2 batch C | `partial_eval` | BUILT | yes | yes | yes | no | yes | yes |
-| 2 batch C | `depth_limit` | BUILT | yes | yes | yes | no | yes | yes |
-| 2 batch C | `prefix_fork` | BUILT | yes | yes | yes | no | yes | yes |
-| 2 batch C | `branch_prune` | BUILT | yes | yes | yes | no | yes | yes |
-| 2 batch C | `short_answer` | MISSING | no | no | yes | no | no | no |
-| 2 batch C | `early_exit` | BUILT | yes | yes | yes | no | yes | yes |
-| 3 dict-update | `dict_update_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 3 dict-update | `fmt_spec` | MISSING | no | no | no | no | no | no |
-| 3 dict-update | `presence_anneal` | MISSING | no | no | no | no | no | no |
-| 3 dict-update | `set_add_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 3 dict-update | `complexity_temp` | MISSING | no | no | no | no | no | no |
-| 3 dict-update | `try_simplify` | MISSING | no | no | no | no | no | no |
-| 4 import-prune | `import_prune` | MISSING | no | no | yes | no | no | no |
-| 4 import-prune | `diff_context` | BUILT | yes | yes | yes | no | no | no |
-| 4 import-prune | `stop_opt` | MISSING | no | no | yes | no | no | no |
-| 4 import-prune | `const_fold` | MISSING | no | no | yes | no | no | no |
-| 4 import-prune | `result_fingerprint` | MISSING | no | no | yes | no | no | no |
-| 4 import-prune | `context_pack` | BUILT | yes | yes | yes | no | no | no |
-| 5 format | `format_collapse` | PARTIAL | no | yes | yes | no | no | no |
-| 5 format | `magic_extract` | MISSING | no | no | no | no | no | no |
-| 5 format | `topk_anneal` | MISSING | no | no | no | no | no | no |
-| 5 format | `incr_collapse` | PARTIAL | no | yes | yes | no | no | no |
-| 5 format | `recency_reorder` | MISSING | no | no | no | no | no | no |
-| 5 format | `finally_simplify` | PARTIAL | no | yes | yes | no | no | no |
-| 6 net-new six | `query_rewrite` | BUILT | yes | yes | yes | no | no | no |
-| 6 net-new six | `tool_subset` | BUILT | yes | yes | yes | no | yes | yes |
-| 6 net-new six | `importance_prune` | BUILT | yes | yes | yes | no | no | no |
-| 6 net-new six | `model_race` | MISSING | no | no | no | no | no | no |
-| 6 net-new six | `pattern_cache` | BUILT | yes | yes | yes | no | no | no |
-| 6 net-new six | `quota_scheduler` | BUILT | yes | yes | yes | no | no | no |
-| 7 multi-line | `multiline_collapse` | PARTIAL | no | yes | yes | no | no | no |
-| 7 multi-line | `error_template` | BUILT | yes | yes | yes | no | yes | yes |
-| 7 multi-line | `topp_adapt` | BUILT | yes | yes | yes | no | yes | yes |
-| 7 multi-line | `path_norm` | BUILT | yes | yes | yes | no | yes | yes |
-| 7 multi-line | `block_merge` | BUILT | yes | yes | yes | no | yes | yes |
-| 7 multi-line | `bool_simplify` | MISSING | no | no | yes | no | no | no |
-| 8 fourth wave | `midstream_cap` | BUILT | yes | yes | yes | no | yes | yes |
-| 8 fourth wave | `session_tool_share` | BUILT | yes | yes | yes | no | yes | yes |
-| 8 fourth wave | `skeleton_reuse` | PARTIAL | no | yes | yes | no | no | no |
-| 8 fourth wave | `nonllm_compress` | BUILT | yes | yes | yes | no | yes | yes |
-| 8 fourth wave | `request_collapse` | MISSING | no | no | yes | no | no | no |
-| 8 fourth wave | `success_bias` | PARTIAL | yes | yes | no | no | yes | yes |
-| 9 second wave | `structured_output` | BUILT | yes | yes | yes | no | yes | yes |
-| 9 second wave | `external_memory` | PARTIAL | yes | yes | no | no | no | no |
-| 9 second wave | `packing` | BUILT | yes | yes | yes | no | no | no |
-| 9 second wave | `incremental_tools` | MISSING | no | no | no | no | no | no |
-| 9 second wave | `template_select` | BUILT | yes | yes | yes | no | no | no |
-| 9 second wave | `tool_result_cache` | PARTIAL | yes | yes | no | no | no | no |
-| 10 concat | `concat_collapse` | MISSING | no | no | no | no | no | no |
-| 10 concat | `const_expr` | MISSING | no | no | no | no | no | no |
-| 10 concat | `freq_anneal` | MISSING | no | no | no | no | no | no |
-| 10 concat | `append_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 10 concat | `result_hash` | MISSING | no | no | no | no | no | no |
-| 10 concat | `await_simplify` | MISSING | no | no | no | no | no | no |
-| 11 intern | `string_intern` | PARTIAL | no | yes | yes | no | no | no |
-| 11 intern | `effort_downgrade` | BUILT | yes | yes | yes | no | yes | yes |
-| 11 intern | `num_compress` | PARTIAL | no | yes | yes | no | no | no |
-| 11 intern | `template_specialize` | MISSING | no | no | yes | no | no | no |
-| 11 intern | `cf_flatten` | MISSING | no | no | yes | no | no | no |
-| 11 intern | `prefetch_elide` | PARTIAL | yes | yes | no | no | no | no |
-| 12 ast-diff | `ast_diff` | BUILT | yes | yes | yes | no | yes | yes |
-| 12 ast-diff | `relevance_decay` | BUILT | yes | yes | yes | no | yes | yes |
-| 12 ast-diff | `multi_probe` | BUILT | yes | yes | yes | no | yes | yes |
-| 12 ast-diff | `dead_code` | BUILT | yes | yes | yes | no | yes | yes |
-| 12 ast-diff | `substring_hoist` | BUILT | yes | yes | yes | no | yes | yes |
-| 12 ast-diff | `pre_inject` | BUILT | yes | yes | yes | no | yes | yes |
-| 13 unique six | `marginal_resize` | PARTIAL | yes | yes | no | no | no | no |
-| 13 unique six | `constrained_decode` | BUILT | yes | yes | yes | no | no | no |
-| 13 unique six | `cheap_validate` | PARTIAL | yes | no | no | no | no | no |
-| 13 unique six | `elision` | BUILT | yes | yes | yes | no | no | no |
-| 13 unique six | `budget_allocator` | PARTIAL | yes | yes | no | no | no | no |
-| 13 unique six | `cluster_reuse` | PARTIAL | yes | yes | no | no | no | no |
-| 14 dict-norm | `dict_norm` | PARTIAL | no | yes | yes | no | no | no |
-| 14 dict-norm | `const_table` | PARTIAL | no | yes | yes | no | no | no |
-| 14 dict-norm | `length_prior` | PARTIAL | no | yes | yes | no | no | no |
-| 14 dict-norm | `regex_simplify` | BUILT | yes | yes | yes | no | no | no |
-| 14 dict-norm | `arg_elide` | BUILT | yes | yes | yes | no | yes | yes |
-| 14 dict-norm | `alias_control` | MISSING | no | no | yes | no | no | no |
-| 15 code-and-text | `type_strip` | BUILT | yes | yes | yes | no | yes | yes |
-| 15 code-and-text | `docstring_compress` | BUILT | yes | yes | yes | no | yes | yes |
-| 15 code-and-text | `var_elision` | BUILT | yes | yes | yes | no | yes | yes |
-| 15 code-and-text | `tokenizer_norm` | BUILT | yes | yes | yes | no | yes | yes |
-| 15 code-and-text | `local_test_gen` | BUILT | yes | yes | yes | no | yes | yes |
-| 15 code-and-text | `parallelism_throttle` | BUILT | yes | yes | yes | no | yes | yes |
-| 16 constant-prop | `const_prop` | BUILT | yes | yes | yes | no | yes | yes |
-| 16 constant-prop | `max_tokens_adapt` | BUILT | yes | yes | yes | no | no | yes |
-| 16 constant-prop | `dup_line` | BUILT | yes | yes | yes | no | yes | yes |
-| 16 constant-prop | `tool_compress` | MISSING | no | no | yes | no | no | no |
-| 16 constant-prop | `eviction_predict` | MISSING | no | no | no | no | no | no |
-| 16 constant-prop | `fmt_simplify` | PARTIAL | no | yes | yes | no | no | no |
-| 17 fragment | `loop_unroll` | BUILT | yes | yes | yes | no | yes | yes |
-| 17 fragment | `fragment_cache` | PARTIAL | no | yes | yes | no | no | no |
-| 17 fragment | `temp_adapt` | BUILT | yes | yes | yes | no | no | no |
-| 17 fragment | `ws_norm` | MISSING | no | no | yes | no | no | no |
-| 17 fragment | `boilerplate_extract` | MISSING | no | no | yes | no | no | no |
-| 17 fragment | `model_switch` | BUILT | yes | yes | yes | no | yes | yes |
-| 18 dead-branch | `dead_branch` | PARTIAL | no | yes | yes | no | no | no |
-| 18 dead-branch | `synonym_compress` | MISSING | no | no | yes | no | no | no |
-| 18 dead-branch | `entity_coref` | PARTIAL | no | yes | yes | no | no | no |
-| 18 dead-branch | `comment_strip` | MISSING | no | no | yes | no | no | no |
-| 18 dead-branch | `preflight_budget` | MISSING | no | no | no | no | no | no |
-| 18 dead-branch | `schema_delta` | PARTIAL | yes | no | no | no | no | no |
-| 19 join | `join_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 19 join | `static_extract` | MISSING | no | no | no | no | no | no |
-| 19 join | `eta_adapt` | MISSING | no | no | no | no | no | no |
-| 19 join | `discard_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 19 join | `density_sum` | MISSING | no | no | no | no | no | no |
-| 19 join | `while_else_simplify` | MISSING | no | no | no | no | no | no |
-| 20 class-hoist | `class_hoist` | MISSING | no | no | no | no | no | no |
-| 20 class-hoist | `valid_extract` | MISSING | no | no | no | no | no | no |
-| 20 class-hoist | `topp_anneal` | MISSING | no | no | no | no | no | no |
-| 20 class-hoist | `pure_collapse` | MISSING | no | no | no | no | no | no |
-| 20 class-hoist | `age_compress` | MISSING | no | no | no | no | no | no |
-| 20 class-hoist | `with_simplify` | MISSING | no | no | no | no | no | no |
-| 21 tuple | `tuple_expand` | MISSING | no | no | no | no | no | no |
-| 21 tuple | `decorator_extract` | MISSING | no | no | no | no | no | no |
-| 21 tuple | `rep_adapt` | MISSING | no | no | no | no | no | no |
-| 21 tuple | `attr_collapse` | MISSING | no | no | no | no | no | no |
-| 21 tuple | `window_slide` | MISSING | no | no | no | no | no | no |
-| 21 tuple | `lambda_simplify` | MISSING | no | no | no | no | no | no |
-| 22 array-trunc | `array_trunc` | BUILT | yes | yes | yes | no | yes | yes |
-| 22 array-trunc | `sig_cache` | PARTIAL | no | yes | yes | no | no | no |
-| 22 array-trunc | `stop_extend` | MISSING | no | no | yes | no | no | no |
-| 22 array-trunc | `comment_promote` | MISSING | no | no | yes | no | no | no |
-| 22 array-trunc | `sum_trigger` | BUILT | yes | yes | yes | no | no | no |
-| 22 array-trunc | `paren_reduce` | MISSING | no | no | yes | no | no | no |
-| 23 list-expand | `list_expand` | MISSING | no | no | yes | no | no | no |
-| 23 list-expand | `type_cache` | MISSING | no | no | yes | no | no | no |
-| 23 list-expand | `freq_adapt` | MISSING | no | no | yes | no | no | no |
-| 23 list-expand | `url_short` | PARTIAL | no | yes | yes | no | no | no |
-| 23 list-expand | `prompt_drop` | BUILT | yes | yes | yes | no | no | no |
-| 23 list-expand | `ternary_flat` | MISSING | no | no | yes | no | no | no |
-| 24 rstrip | `rstrip_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 24 rstrip | `classprop_extract` | MISSING | no | no | no | no | no | no |
-| 24 rstrip | `topa_adapt` | MISSING | no | no | no | no | no | no |
-| 24 rstrip | `clear_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 24 rstrip | `freq_reorder` | MISSING | no | no | no | no | no | no |
-| 24 rstrip | `if_else_simplify` | MISSING | no | no | no | no | no | no |
-| 25 ljust | `ljust_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 25 ljust | `classmethod_extract` | MISSING | no | no | no | no | no | no |
-| 25 ljust | `length_topp` | MISSING | no | no | no | no | no | no |
-| 25 ljust | `set_clear_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 25 ljust | `default_elide` | MISSING | no | no | no | no | no | no |
-| 25 ljust | `lambda_to_def` | MISSING | no | no | no | no | no | no |
-| 26 gen | `gen_expand` | MISSING | no | no | no | no | no | no |
-| 26 gen | `log_extract` | MISSING | no | no | no | no | no | no |
-| 26 gen | `temp_anneal` | MISSING | no | no | no | no | no | no |
-| 26 gen | `sub_collapse` | MISSING | no | no | no | no | no | no |
-| 26 gen | `tool_batch` | MISSING | no | no | no | no | no | no |
-| 26 gen | `match_simplify` | MISSING | no | no | no | no | no | no |
-| 27 rjust | `rjust_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 27 rjust | `staticmethod_extract` | MISSING | no | no | no | no | no | no |
-| 27 rjust | `length_freq` | MISSING | no | no | no | no | no | no |
-| 27 rjust | `reverse_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 27 rjust | `sim_merge` | MISSING | no | no | no | no | no | no |
-| 27 rjust | `ternary_to_if` | MISSING | no | no | no | no | no | no |
-| 28 dict-expand | `dict_expand` | MISSING | no | no | yes | no | no | no |
-| 28 dict-expand | `assert_extract` | MISSING | no | no | no | no | no | no |
-| 28 dict-expand | `topk_adapt` | MISSING | no | no | no | no | no | no |
-| 28 dict-expand | `method_collapse` | MISSING | no | no | no | no | no | no |
-| 28 dict-expand | `msg_reorder` | MISSING | no | no | no | no | no | no |
-| 28 dict-expand | `fstring_simplify` | MISSING | no | no | no | no | no | no |
-| 30 set-norm | `set_norm` | BUILT | yes | yes | yes | no | no | no |
-| 30 set-norm | `except_extract` | BUILT | yes | yes | yes | no | no | no |
-| 30 set-norm | `presence_adapt` | BUILT | yes | yes | yes | no | no | no |
-| 30 set-norm | `env_collapse` | BUILT | yes | yes | yes | no | no | no |
-| 30 set-norm | `field_prune` | BUILT | yes | yes | yes | no | no | no |
-| 30 set-norm | `slice_simplify` | PARTIAL | no | yes | yes | no | no | no |
-| 31 center | `center_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 31 center | `classstatic_extract` | MISSING | no | no | no | no | no | no |
-| 31 center | `length_temp` | MISSING | no | no | no | no | no | no |
-| 31 center | `dict_clear_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 31 center | `freq_compress` | MISSING | no | no | no | no | no | no |
-| 31 center | `match_const_simplify` | MISSING | no | no | no | no | no | no |
-| 32 split | `split_collapse` | MISSING | no | no | yes | no | no | no |
-| 32 split | `method_extract` | PARTIAL | no | yes | yes | no | no | no |
-| 32 split | `typicalp_adapt` | MISSING | no | no | yes | no | no | no |
-| 32 split | `pop_collapse` | PARTIAL | yes | no | yes | no | no | no |
-| 32 split | `prompt_compress` | BUILT | yes | yes | yes | no | no | no |
-| 32 split | `for_else_simplify` | MISSING | no | no | yes | no | no | no |
-
-## Held, not merged (touch the protected decide path or the tagline rule; the owner decides)
-
-- `tool-diet` (changes `cli/src/peek/tagline.js`, board hard rule 2), `success-bias-patch` (router.py and app.py wiring, hard rule 1), `layer-incremental-tools` wiring (app.py), `constrain-seam` (app.py wiring for constrained_decode). Their library halves are on dev; only the seam wiring is held.
-
-## Cleanups
-
-- The old account's worktrees and branches are removed only after the test pass (the harvested commits are all contained in origin/dev; verify with `git merge-base --is-ancestor <head> origin/dev` before removing any).
+| 1 | `lstrip_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 1 | `inst_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 1 | `mirostat_eta_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 1 | `insert_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 1 | `age_density_drop` | BUILT | yes | yes | yes | yes | wired |  |
+| 1 | `with_else_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 2 | `partial_eval` | BUILT | yes | yes | yes | yes | wired |  |
+| 2 | `depth_limit` | BUILT | yes | yes | yes | yes | wired |  |
+| 2 | `prefix_fork` | BUILT | yes | yes | yes | yes | wired |  |
+| 2 | `branch_prune` | BUILT | yes | yes | yes | yes | wired |  |
+| 2 | `short_answer` | BUILT | yes | yes | yes | yes | wired |  |
+| 2 | `early_exit` | BUILT | yes | yes | yes | yes | wired |  |
+| 3 | `dict_update_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 3 | `fmt_spec` | BUILT | yes | yes | yes | yes | wired |  |
+| 3 | `presence_anneal` | BUILT | yes | yes | yes | yes | wired |  |
+| 3 | `set_add_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 3 | `complexity_temp` | BUILT | yes | yes | yes | yes | wired |  |
+| 3 | `try_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 4 | `import_prune` | BUILT | yes | yes | yes | yes | wired |  |
+| 4 | `diff_context` | BUILT | yes | yes | yes | yes | wired |  |
+| 4 | `stop_opt` | BUILT | yes | yes | yes | yes | wired |  |
+| 4 | `const_fold` | BUILT | yes | yes | yes | yes | wired |  |
+| 4 | `result_fingerprint` | BUILT | yes | yes | yes | yes | wired |  |
+| 4 | `context_pack` | BUILT | yes | yes | yes | no | held |  |
+| 5 | `format_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 5 | `magic_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 5 | `topk_anneal` | BUILT | yes | yes | yes | yes | wired |  |
+| 5 | `incr_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 5 | `recency_reorder` | BUILT | yes | yes | yes | yes | wired |  |
+| 5 | `finally_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 6 | `query_rewrite` | BUILT | yes | yes | yes | yes | wired | `rewrite` |
+| 6 | `tool_subset` | BUILT | yes | yes | yes | no | wired |  |
+| 6 | `importance_prune` | BUILT | yes | yes | yes | no | wired | `prune` |
+| 6 | `model_race` | BUILT | yes | yes | yes | yes | wired |  |
+| 6 | `pattern_cache` | BUILT | yes | yes | yes | yes | wired | `pattern` |
+| 6 | `quota_scheduler` | BUILT | yes | yes | yes | no | wired | `quota` |
+| 7 | `multiline_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 7 | `error_template` | BUILT | yes | yes | yes | yes | wired |  |
+| 7 | `topp_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 7 | `path_norm` | BUILT | yes | yes | yes | yes | wired |  |
+| 7 | `block_merge` | BUILT | yes | yes | yes | yes | wired |  |
+| 7 | `bool_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 8 | `midstream_cap` | BUILT | yes | yes | yes | no | wired |  |
+| 8 | `session_tool_share` | BUILT | yes | yes | yes | no | wired |  |
+| 8 | `skeleton_reuse` | BUILT | yes | yes | yes | yes | wired |  |
+| 8 | `nonllm_compress` | BUILT | yes | yes | yes | no | wired |  |
+| 8 | `request_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 8 | `success_bias` | BUILT | yes | yes | yes | no | held |  |
+| 9 | `structured_output` | BUILT | yes | yes | yes | yes | wired |  |
+| 9 | `external_memory` | BUILT | yes | yes | yes | no | held |  |
+| 9 | `packing` | BUILT | yes | yes | yes | no | held |  |
+| 9 | `incremental_tools` | BUILT | yes | yes | yes | yes | wired |  |
+| 9 | `template_select` | BUILT | yes | yes | yes | no | held |  |
+| 9 | `tool_result_cache` | BUILT | yes | yes | yes | yes | wired | `tool_result_reuse` |
+| 10 | `concat_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 10 | `const_expr` | BUILT | yes | yes | yes | yes | wired |  |
+| 10 | `freq_anneal` | BUILT | yes | yes | yes | yes | wired |  |
+| 10 | `append_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 10 | `result_hash` | BUILT | yes | yes | yes | yes | wired |  |
+| 10 | `await_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 11 | `string_intern` | BUILT | yes | yes | yes | yes | wired |  |
+| 11 | `effort_downgrade` | BUILT | yes | yes | yes | yes | wired |  |
+| 11 | `num_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 11 | `template_specialize` | BUILT | yes | yes | yes | yes | wired |  |
+| 11 | `cf_flatten` | BUILT | yes | yes | yes | yes | wired |  |
+| 11 | `prefetch_elide` | BUILT | yes | yes | yes | no | held |  |
+| 12 | `ast_diff` | BUILT | yes | yes | yes | yes | wired |  |
+| 12 | `relevance_decay` | BUILT | yes | yes | yes | no | held |  |
+| 12 | `multi_probe` | BUILT | yes | yes | yes | no | held |  |
+| 12 | `dead_code` | BUILT | yes | yes | yes | yes | wired |  |
+| 12 | `substring_hoist` | BUILT | yes | yes | yes | yes | wired |  |
+| 12 | `pre_inject` | BUILT | yes | yes | yes | yes | wired |  |
+| 13 | `marginal_resize` | BUILT | yes | yes | yes | no | wired | `resize` |
+| 13 | `constrained_decode` | BUILT | yes | yes | yes | no | held |  |
+| 13 | `cheap_validate` | BUILT | yes | yes | yes | no | held |  |
+| 13 | `elision` | BUILT | yes | yes | yes | no | held |  |
+| 13 | `budget_allocator` | BUILT | yes | yes | yes | no | held |  |
+| 13 | `cluster_reuse` | BUILT | yes | yes | yes | yes | wired | `cluster` |
+| 14 | `dict_norm` | BUILT | yes | yes | yes | yes | wired |  |
+| 14 | `const_table` | BUILT | yes | yes | yes | yes | wired |  |
+| 14 | `length_prior` | BUILT | yes | yes | yes | yes | wired |  |
+| 14 | `regex_simplify` | BUILT | yes | yes | yes | no | held |  |
+| 14 | `arg_elide` | BUILT | yes | yes | yes | no | held |  |
+| 14 | `alias_control` | BUILT | yes | yes | yes | yes | wired |  |
+| 15 | `type_strip` | BUILT | yes | yes | yes | yes | wired |  |
+| 15 | `docstring_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 15 | `var_elision` | BUILT | yes | yes | yes | yes | wired |  |
+| 15 | `tokenizer_norm` | BUILT | yes | yes | yes | yes | wired |  |
+| 15 | `local_test_gen` | BUILT | yes | yes | yes | no | held |  |
+| 15 | `parallelism_throttle` | BUILT | yes | yes | yes | yes | wired |  |
+| 16 | `const_prop` | BUILT | yes | yes | yes | yes | wired |  |
+| 16 | `max_tokens_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 16 | `dup_line` | BUILT | yes | yes | yes | yes | wired |  |
+| 16 | `tool_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 16 | `eviction_predict` | BUILT | yes | yes | yes | yes | wired |  |
+| 16 | `fmt_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 17 | `loop_unroll` | BUILT | yes | yes | yes | yes | wired |  |
+| 17 | `fragment_cache` | BUILT | yes | yes | yes | yes | wired |  |
+| 17 | `temp_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 17 | `ws_norm` | BUILT | yes | yes | yes | yes | wired |  |
+| 17 | `boilerplate_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 17 | `model_switch` | BUILT | yes | yes | yes | yes | wired |  |
+| 18 | `dead_branch` | BUILT | yes | yes | yes | yes | wired |  |
+| 18 | `synonym_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 18 | `entity_coref` | BUILT | yes | yes | yes | yes | wired |  |
+| 18 | `comment_strip` | BUILT | yes | yes | yes | yes | wired |  |
+| 18 | `preflight_budget` | BUILT | yes | yes | yes | yes | wired |  |
+| 18 | `schema_delta` | BUILT | yes | yes | yes | yes | wired |  |
+| 19 | `join_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 19 | `static_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 19 | `eta_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 19 | `discard_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 19 | `density_sum` | BUILT | yes | yes | yes | yes | wired |  |
+| 19 | `while_else_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 20 | `class_hoist` | BUILT | yes | yes | yes | yes | wired |  |
+| 20 | `valid_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 20 | `topp_anneal` | BUILT | yes | yes | yes | yes | wired |  |
+| 20 | `pure_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 20 | `age_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 20 | `with_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 21 | `tuple_expand` | BUILT | yes | yes | yes | yes | wired |  |
+| 21 | `decorator_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 21 | `rep_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 21 | `attr_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 21 | `window_slide` | BUILT | yes | yes | yes | yes | wired |  |
+| 21 | `lambda_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 22 | `array_trunc` | BUILT | yes | yes | yes | yes | wired |  |
+| 22 | `sig_cache` | BUILT | yes | yes | yes | yes | wired |  |
+| 22 | `stop_extend` | BUILT | yes | yes | yes | yes | wired |  |
+| 22 | `comment_promote` | BUILT | yes | yes | yes | yes | wired |  |
+| 22 | `sum_trigger` | BUILT | yes | yes | yes | yes | wired |  |
+| 22 | `paren_reduce` | BUILT | yes | yes | yes | yes | wired |  |
+| 23 | `list_expand` | BUILT | yes | yes | yes | yes | wired |  |
+| 23 | `type_cache` | BUILT | yes | yes | yes | yes | wired |  |
+| 23 | `freq_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 23 | `url_short` | BUILT | yes | yes | yes | yes | wired |  |
+| 23 | `prompt_drop` | BUILT | yes | yes | yes | no | held |  |
+| 23 | `ternary_flat` | BUILT | yes | yes | yes | yes | wired |  |
+| 24 | `rstrip_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 24 | `classprop_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 24 | `topa_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 24 | `clear_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 24 | `freq_reorder` | BUILT | yes | yes | yes | yes | wired |  |
+| 24 | `if_else_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 25 | `ljust_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 25 | `classmethod_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 25 | `length_topp` | BUILT | yes | yes | yes | yes | wired |  |
+| 25 | `set_clear_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 25 | `default_elide` | BUILT | yes | yes | yes | yes | wired |  |
+| 25 | `lambda_to_def` | BUILT | yes | yes | yes | yes | wired |  |
+| 26 | `gen_expand` | BUILT | yes | yes | yes | yes | wired |  |
+| 26 | `log_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 26 | `temp_anneal` | BUILT | yes | yes | yes | yes | wired |  |
+| 26 | `sub_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 26 | `tool_batch` | BUILT | yes | yes | yes | yes | wired |  |
+| 26 | `match_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 27 | `rjust_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 27 | `staticmethod_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 27 | `length_freq` | BUILT | yes | yes | yes | yes | wired |  |
+| 27 | `reverse_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 27 | `sim_merge` | BUILT | yes | yes | yes | yes | wired |  |
+| 27 | `ternary_to_if` | BUILT | yes | yes | yes | yes | wired |  |
+| 28 | `dict_expand` | BUILT | yes | yes | yes | yes | wired |  |
+| 28 | `assert_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 28 | `topk_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 28 | `method_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 28 | `msg_reorder` | BUILT | yes | yes | yes | yes | wired |  |
+| 28 | `fstring_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 30 | `set_norm` | BUILT | yes | yes | yes | yes | wired |  |
+| 30 | `except_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 30 | `presence_adapt` | BUILT | yes | yes | yes | no | held |  |
+| 30 | `env_collapse` | BUILT | yes | yes | yes | no | held |  |
+| 30 | `field_prune` | BUILT | yes | yes | yes | no | held |  |
+| 30 | `slice_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 31 | `center_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 31 | `classstatic_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 31 | `length_temp` | BUILT | yes | yes | yes | yes | wired |  |
+| 31 | `dict_clear_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 31 | `freq_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 31 | `match_const_simplify` | BUILT | yes | yes | yes | yes | wired |  |
+| 32 | `split_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 32 | `method_extract` | BUILT | yes | yes | yes | yes | wired |  |
+| 32 | `typicalp_adapt` | BUILT | yes | yes | yes | yes | wired |  |
+| 32 | `pop_collapse` | BUILT | yes | yes | yes | yes | wired |  |
+| 32 | `prompt_compress` | BUILT | yes | yes | yes | yes | wired |  |
+| 32 | `for_else_simplify` | BUILT | yes | yes | yes | yes | wired |  |
