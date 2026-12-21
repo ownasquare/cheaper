@@ -10,6 +10,11 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Meta (Llama / Muse) routing (opt-in, off by default).** Set `ROUTER_META_UPSTREAMS` to name the Meta
+  providers you can reach and a request that names a Meta model is routed to the cheapest healthy one, never
+  above the model you asked for. `ROUTER_META_FALLBACK=true` additionally overflows a quota-exhausted answer
+  from another vendor to Meta, visibly (`x-router-meta-fallback`) and logged. Your own API keys are never sent
+  to a Meta provider. Details, and what is not verified, in `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`.
 - **Kimi K3 routing layer (dormant: not yet reachable from live traffic).** `kimi-k3.1-pro`
   and `kimi-k3` are priced and recognised as a Moonshot family, so a request naming one is
   vendor-guarded instead of being silently answered by another vendor's model. A decision layer
