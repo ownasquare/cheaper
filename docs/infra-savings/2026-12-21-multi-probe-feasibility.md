@@ -227,8 +227,9 @@ Re-open only when all of these hold:
   standard library (a test reads the module's own imports and fails on anything else, and on any `async`).
 - `scripts/multi_probe_cost_model.py` prints section 3; known-answer tests work two cells out by hand.
 - `layer_kit.LAYERS` gains `multi_probe`; `features.py` gains one row, `wired=False`, so the switch is listed and
-  refused with `not_wired` (the API writes nothing for it). Two pinned `layer_kit` tests and one `features` test are
-  relaxed to say "the original six first" and "unwired are cascade, decompose and multi_probe".
+  refused with `not_wired` (the API writes nothing for it). Four pinned tests are relaxed: two in `test_layer_kit.py`
+  ("the original six first", "the layers that are on are a set"), one in `test_features.py` ("unwired are cascade,
+  decompose and multi_probe") and `len(modes) == 6` in `test_layers_endpoint.py` (now `>= 6`).
 - **Kill switches** (tested): `CHEAPER_LAYER_MULTI_PROBE` (off by default, `shadow`, `on`; a typo is off),
   `CHEAPER_LAYERS_DISABLE=1`, and the per-request `x-cheaper-layers-off: all|multi_probe`. A control case first proves
   the layer is registered and goes `on`, so none of the kill tests is vacuous.
@@ -253,3 +254,25 @@ Re-open only when all of these hold:
   routing savings; the ledger gets counts and percentages only.
 - **Redundancy:** N/A for the library, it calls nothing. The existing quota fallback already moves a request to
   another configured provider after a quota signal, at about the baseline cost.
+
+## 12. Blast radius, and what else turned up
+
+- **Derived set.** 19 files: every test that imports `layer_kit` or `features` (computed with `git grep`), plus the
+  `more_layers` and seam tests that reach them through `app`, plus my two new files (21 in all, 906 tests).
+- **First result: 20 failed, 886 passed.** I did not call them mine or old. The same 19 explicit files, flags and
+  interpreter in a detached sparse worktree at the merge base `a1ea203` (which lacks `multi_probe.py` and the
+  `LAYERS` entry; both checked) failed the **same 20 tests by name**, and each of the three failing files fails the
+  same way alone in a fresh process.
+- **Three of the 20 depend on this Mac.** `~/.cheaper/features.json` holds `{"hoist": "on"}` and the suite does not
+  redirect `CHEAPER_FEATURES_FILE`, so `test_layers_endpoint::test_the_body_shape_and_defaults` and two tests in
+  `test_more_layers_seam.py` read hoist as on. With `CHEAPER_FEATURES_FILE` pointing at a path that does not exist, the
+  baseline fails 17 and so does this branch, the same 17 by name (772 passed at the baseline, 889 here).
+- **The red-green on my own pin.** With overrides cleared and before the fix, this branch failed 18: the 17 plus
+  `test_the_body_shape_and_defaults`, whose second assertion `len(modes) == 6` my registration breaks (it had been
+  hidden behind the hoist failure). After relaxing it to `>= 6`: 17, the same names as the baseline.
+- **The 17** are all in `test_max_tokens_adapt.py`: 16 cases of `test_layer_mode_agrees_with_layer_kit_for_every_
+  switch_combination` (kill header `budget`) and `test_the_cap_is_fixed_when_the_request_is_planned_...` (30 samples
+  where 31 are expected). They fail at the merge base and alone. Their cause is **unverified** and the module is another
+  thread's; I did not touch it.
+- **Follow-up, not done:** `conftest.py` should `setdefault("CHEAPER_FEATURES_FILE", <tmp>)` beside the three paths
+  it already redirects, so a developer's own switches cannot change a test result.
