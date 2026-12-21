@@ -76,6 +76,7 @@ def test_run_and_percentile_summary(two_runs):
     assert two_runs["growth"]["step_value_tokens"]["p50"] == 50
     assert two_runs["growth"]["step_value_tokens"]["p90"] == 4050
     assert two_runs["net"]["step_value_tokens"]["p50"] == 0
+    assert two_runs["net"]["step_value_tokens"]["p10"] == 0        # R1's first net is -50, floored at 0
     assert two_runs["net"]["step_value_tokens"]["p90"] == 4040
 
 
