@@ -145,10 +145,53 @@ data. Checked: SQLite uses the unique `(request_id, layer)` index for the `IN` l
   `dashboard.html` and evaluated: placement and hidden start, no total row, the dollar rules, own-property
   basis lookup, escaping by construction, closed-by-default explanation, one click binding, no rebuild on
   an unchanged refresh, stale handling, and the fetch order after the analytics block.
-- Run on 2026-12-21 through heavy-run, on the final file state: node 291 of 291 (the new files plus
-  `html.test.js`, `tagline.test.js`, `tagline_referral.test.js`, `inject_tagline.test.js`,
+- `tests/e2e/layer-savings.spec.js` (new, Playwright, the seeded real gateway with only
+  `GET /api/v1/layers` stubbed): hidden with no rows and a clean console, rows with their own bases and
+  no total, last panel in the tab, the info button closed until pressed, axe in the project's theme.
+- `scripts/layer_savings_mutation_check.py` (new): breaks 31 rules one at a time in a private copy of
+  `cli/` (tagline clause, gateway lookup, dashboard panel) and requires the named test to fail; the
+  control must be green first. First run: 29 caught and two faults in the mutants themselves (an
+  outdated anchor; and a mutant that removed one of two independent defences against the 1 MB hang,
+  which is an equivalent mutant). Both were corrected.
+- Run on 2026-12-21 through heavy-run, on the final file state of the code: node 291 of 291 (the new
+  files plus `html.test.js`, `tagline.test.js`, `tagline_referral.test.js`, `inject_tagline.test.js`,
   `render_changelog.test.js`), gateway pytest 442 passed over the 14 files that call `Metrics.summary()`,
   `layer_summary` or the layer routes.
+- CI on PR #68 (Linux, the CLI test step): 889 tests, 888 passed. The one failure is
+  `parity_gate_launcher.test.js` "no script spawns a LITERAL interpreter name", which flags
+  `cli/scripts/thread-watchdog.js` (a literal `python3` at lines 475 and 483). That file is not in this
+  change and is byte-identical on `origin/dev` (same git blob); the test reads source text, so it fails
+  the same on `dev`. Observed: the failing assertion and the identical blob. Inferred: that `dev`'s own CI
+  fails on it too (its runs were still queued when this was written). The CLI step failing makes CI skip
+  its gateway pytest and Playwright steps, so those two ran only locally.
+
+## Checked by hand against the real gateway (2026-12-21)
+
+Because the Playwright spec could not run locally, the same behaviour was checked once by hand, on the
+real thing and not on stubs: a private sandbox (own HOME, own metrics database, own token file, nothing
+under `~/.cheaper`), the real gateway process (`uvicorn`, port 18793) on the branch's files, and five
+`layer_events` rows written through `Metrics.record_layer_event` (trim twice, hoist with a model outside
+the catalog, delta with spent tokens, and a shadow row).
+
+- `GET /api/v1/layers` answered those rows with their `bases`; `POST /api/v1/layers/lookup` for four ids
+  (one unknown) returned only trim and delta, `requests_asked` 4; `/metrics` carried
+  `capabilities: {layer_lookup: true}`.
+- The Dashboard tab in the built-in browser (a real page, `innerWidth` 1024, document visible): the panel
+  showed three rows (the shadow layer left out), `trim 12.4k provider-reported, gross`, `hoist about 3.1k
+  net estimate`, `delta about -1.2k net estimate` in red, a dash in every Value cell (trim's
+  `$0.0062` is under one cent, hoist's event was unpriced, delta spent tokens), no "total" anywhere, the
+  panel was the last `.panel` of the tab and sat below the analytics block without moving it, the info
+  button toggled `aria-expanded` and the popover, and the scroll region was named "(scrollable)". The dark
+  and the light theme both rendered cleanly and matched the page's other panels.
+- The real `tagline.run()` against that gateway, with a transcript whose `requestId`s matched the seeded
+  ids, printed: `Cheaper.app ran this chat on claude-opus-4 — no routing saving to claim. This session ran
+  8.0K tokens, worth about $0.36 at list API rates. Token-saving layers, each on its own basis and apart
+  from routing (gateway calls only): trim 12.4K tokens (provider-reported, gross), hoist about 3.1K
+  tokens (net estimate) and delta cost about 1.2K more tokens than it saved (net estimate). See logs: ...`
+- The sandbox gateway was stopped and its files removed.
+
+This proves the route, the capability read, the POST, the normaliser, the sentence and the page together.
+It does not prove that Claude Code's `requestId` equals the provider's response header (below).
 
 ## Not verified
 
@@ -159,4 +202,15 @@ data. Checked: SQLite uses the unique `(request_id, layer)` index for the `IN` l
   layer in `on` mode is the check; until then the clause prints for no one.
 - Layer rows exist only for trim, delta and hoist. Every other layer writes counters (`GET /api/v1/layers`
   `counters`), not rows, so it has no per-chat figure to show.
-- Windows: the new test files use `os.tmpdir()` and 127.0.0.1 only, but were run on macOS only.
+- **`tests/e2e/layer-savings.spec.js` has not run.** The installed Chromium is revision 1223 and the
+  pinned Playwright (1.62.1) wants 1234; a browsers folder with revision folders linked to 1223 was
+  prepared, but the run sat in heavy-run's line (about twenty jobs, several needing a whole lane) and
+  the one earlier attempt was stopped by the memory guard (exit 70). PR #68's CI cannot run it either
+  while `dev`'s launcher-contract test fails (above), because the CLI step failing skips the later steps.
+  The by-hand check above covers the same assertions once, in one theme at a time.
+- **The two corrected mutants** (`T11`, `G4`) were not re-run: the 29 that were caught were caught on the
+  first run, with a green control.
+- Windows: the new test files use `os.tmpdir()` and 127.0.0.1 only, but were run on macOS only, and the
+  PR's Windows job failed on the same dev file before reaching them.
+- `chatRequestIds` sorts a record with no timestamp as the oldest, so "newest first" is not guaranteed
+  for such records; the Claude Code adapter always sets one.
