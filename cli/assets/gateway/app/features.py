@@ -120,6 +120,16 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="relevance_decay", label="Context relevance decay", group="Context size",
+        summary="Scores each old tool result and assistant note by the rounds since it was last "
+                "mentioned and advises keep, compress or digest. Advisory: it edits nothing, and it "
+                "decides only at a cold-cache checkpoint so the cached prefix stays stable.",
+        states=MODES, env="CHEAPER_LAYER_RELEVANCE_DECAY", live=True, wired=False,
+        proof="A scorer library with no consumer on dev yet: switching it does nothing. Fixture "
+              "numbers only; the real share of items left unreferenced is NOT measured, and gaps "
+              "past 5 minutes were 0.85% of later calls.",
+        docs="docs/infra-savings/2026-12-21-relevance-decay.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
