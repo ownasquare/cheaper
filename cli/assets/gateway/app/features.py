@@ -477,11 +477,13 @@ FEATURES: tuple = (
         id="quota", label="Quota- and waste-aware scheduling", group="Observation",
         summary="Observer only: records what it would do when the upstream's rate-limit headroom is "
                 "low (hold a background request, ask for a shorter answer, switch to a cheaper model) "
-                "and when a streamed answer loops after signing off. It acts on nothing.",
-        states=MODES, env="CHEAPER_LAYER_QUOTA", live=True, wired=False,
-        proof="A library with no caller in the gateway yet: switching it does nothing. Rate-limit "
-              "headroom, repetition and sign-off frequency are not measured on real traffic; the "
-              "ledger holds none of them.", docs="docs/infra-savings/2026-12-20-quota-scheduler.md"),
+                "and when a streamed answer loops after signing off. `on` adds one shorter-answer "
+                "hint, only when the headroom is low and the request has no tools.",
+        states=MODES, env="CHEAPER_LAYER_QUOTA", live=True, wired=True,
+        proof="Called by the request seam, but it sees no headroom until the handler patch that feeds it the "
+              "upstream's rate-limit headers lands, so today it records nothing. Headroom, repetition and "
+              "sign-off frequency are not measured on real traffic; the ledger holds none of them.",
+        docs="docs/infra-savings/2026-12-20-quota-scheduler.md"),
     Feature(
         id="dead_code", label="Unused-import stripping (dead_code)", group="Context size",
         summary="In a whole-file Python read, hides unused imports and unreachable statements from the "
