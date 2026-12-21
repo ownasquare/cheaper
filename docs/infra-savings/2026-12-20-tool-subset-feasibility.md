@@ -73,16 +73,36 @@ means that for this client the candidates are only the tools it still sends in f
 conversation reaches for first. Whether the wire carries `defer_loading` or the client withholds the schemas
 some other way is **unverified**: both leave the same candidates.
 
-# @@SECTION4@@
+## 4. The ceiling on the real ledger
+
+**Pending: not measured when this was written.** `scripts/tool_subset_ceiling.py` prices, per call class on
+the real event ledger, what dropping `D` tool-schema tokens is worth (a call that read its prefix saves `D` at
+0.1x, one that wrote it at 1.25x or 2x) and what one change of the tool block costs (that call's own rewrite
+exposure). Its run was queued in heavy-run behind other lanes and had not started; the runner also refused it
+once while this Mac was at swap 19 GB (exit 70). Its known-answer tests are in `test_tool_subset_ceiling.py`.
+To produce the table:
+
+```bash
+python3 scripts/tool_subset_ceiling.py --summary
+```
+
+It reports, for `D` of 2,000, 4,000 and 8,000 tokens: the ideal saving as a share of total and input spend
+(the subset chosen on call 1 and never changed), `calls_to_repay_one_break` (how many calls one change costs),
+and the net when the set widens once on call 2, 10 or 40. The verdict in section 0 does not wait for it: it
+rests on the provider pages (section 2) and on the missing miss signal (section 6). What the table decides is
+only how large the phase-two prize could be, so it feeds gate 1 and gate 3 of section 7.
+
 
 ## 5. The cache risk, and why "sticky" is necessary but not enough
 
-Cache reads are 98.2% of input tokens and 76.3% of input spend on the real ledger (board row of
-`local_21c881f1`; reproduced by `scripts/traffic_analysis.py`, section 4). Dropping `D` tool tokens from a call
-that reads its prefix saves `0.1 x D` fresh-token equivalents. One change of the tool block rewrites everything
-cached behind it: `(w - 0.1) x C` for a cached prefix of `C` tokens, with `w` 1.25 (5-minute) or 2 (1-hour).
-At `D` 4,000 and `C` 100,000 that is 400 saved per call against 115,000 lost per break, so one break needs
-about 290 calls to repay (an illustration, not data; section 4 has the ledger's own figure).
+Cache reads are 98.2% of input tokens and 76.3% of input spend on the real ledger (the figures the board
+records for `local_21c881f1`'s run of `scripts/traffic_analysis.py`; **this thread has not re-run it**).
+Dropping `D` tool tokens from a call that reads its prefix saves `0.1 x D` fresh-token equivalents. One change
+of the tool block rewrites everything cached behind it: `(w - 0.1) x C` for a cached prefix of `C` tokens, with
+`w` 1.25 (5-minute) or 2 (1-hour). At `D` 4,000 and `C` 100,000 that is 400 saved per call against 115,000 lost
+per break, so one break needs about 290 calls to repay. That is arithmetic on invented sizes, not data: the
+smoke run of the library shows the same shape (a 20,000-token cached prefix, 1,364 droppable tokens: 136
+saved per warm turn, 23,000 lost on the turn the set changes), and section 4 will carry the ledger's own figure.
 
 What the code does about it (each is a test in `test_tool_subset.py`):
 

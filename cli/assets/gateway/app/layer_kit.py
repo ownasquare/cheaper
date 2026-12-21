@@ -40,9 +40,16 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
-LAYERS = ("prefetch", "budget", "delta", "cascade", "hoist", "decompose",
-          "tool_subset",
-          )
+LAYERS = (
+    "prefetch",
+    "budget",
+    "delta",
+    "cascade",
+    "hoist",
+    "decompose",
+    "model_switch",
+    "tool_subset",
+)
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
 ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"
