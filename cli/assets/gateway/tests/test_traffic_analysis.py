@@ -35,6 +35,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts"))
 
 import pricing  # noqa: E402  (path added by conftest)
+import store  # noqa: E402
 import traffic_analysis as ta  # noqa: E402
 
 MODEL = "claude-opus-4-5"
@@ -163,6 +164,24 @@ def test_a_weak_key_restatement_does_not_crash_the_fold(tmp_path):
     assert r["source"]["folded_rows"] == 1
     assert r["population"]["calls"] == 1
     assert r["q2_repeated_input"]["mean_output_tokens_per_call"] == 12   # the restated rev
+
+
+def test_field_conflicts_are_reported_as_a_lower_bound_over_the_fields_read(tmp_path):
+    """The analyzer keeps only the fields it reads, and a field it drops cannot conflict.
+    The product's fold over the full rows counts BOTH pairs below; the analyzer can see
+    only the first. Printed as plain ``field_conflicts`` that read as the total, and an
+    earlier report quoted it as one (88 where the product's fold says 442)."""
+    d = tmp_path / "conf"
+    kept_1 = row("c1", S1, 0, inn=10, cr=0, c5=2000, out=10)
+    kept_2 = dict(kept_1, svc="priority")        # same id and rev; a field the tool KEEPS differs
+    drop_1 = dict(row("c2", S1, 60, inn=10, cr=0, c5=2000, out=10), ctier="haiku")
+    drop_2 = dict(drop_1, ctier="opus")          # only a field the tool DROPS differs
+    write_events(d, [kept_1, kept_2, drop_1, drop_2])
+    fold = ta.analyze(str(d))["source"]["fold"]
+    assert "field_conflicts" not in fold, "the unqualified name read as the total"
+    assert fold["field_conflicts_in_fields_read"] == 1
+    full = store.fold([dict(r) for r in (kept_1, kept_2, drop_1, drop_2)])
+    assert full["stats"]["field_conflicts"] == 2     # the product's own count sees both
 
 
 def test_unreadable_lines_are_counted_never_dropped_silently(result):
