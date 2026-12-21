@@ -19,10 +19,14 @@ facts), **unverified** (not measured). A number with no label next to it is obse
    01:56 PT, 40 started before the switch and 35 after. `chrome-devtools-mcp`: 40 of 40 before, **0 of 35 after**.
    `desktop-commander`: 40 of 40 before, **35 of 35 after**. Section 3.1 has the mechanism (the desktop app's own
    `desktop-commander` plugin, not the extension whose flag was cleared) and the one falsifier left to run.
-2. **Per-session helper memory did not fall.** Playwright and pdf servers now start in new sessions (24 and 25
-   of 35 after the switch, 0 of 40 before) at 116 to 151 MB per root each. A new session now carries about
-   146 + 120 + 116 = 380 MB of helpers, against about 300 MB (`chrome-devtools-mcp` + `desktop-commander`) before.
-   This contradicts the harness-config rule's "about 20 MB" for Playwright (section 3.1).
+2. **The expected saving has not appeared yet.** Playwright and pdf servers now start in most new sessions (24 and
+   25 of 35 started after the switch) at 116 to 151 MB per root. The 0 of 40 for sessions that predate the switch
+   describes only those survivors: the servers existed at 00:22. Per process the figures agree with the budget doc
+   (1.16 GB over 19 processes is about 61 MB each; 1.5 to 1.9 GB over 26 is 58 to 75 MB each); what rose is the
+   share of sessions carrying them (19 processes at about 2 per root is 9 or 10 roots across 20 sessions at 00:22,
+   so a quarter to a half; about 70% now; cause unverified). On averages: about 400 MB of helpers per session at
+   00:22 (7.96 GB over 20 sessions) against about 310 MB for a session started now (146 + 0.69 x 120 + 0.71 x 116).
+   A session carrying all three servers, about 380 MB, is the worst case, not the typical one.
 3. **For Claude Code the schema token cost is already small, because MCP schemas are deferred.** In this session
    MCP tools arrive as names only; a schema loads when a tool is fetched. So the memory is the large cost, and the
    token cost is a name list (about 300 names, roughly 4k tokens, section 3.1). The 50 KB Desktop Commander
@@ -33,8 +37,9 @@ facts), **unverified** (not measured). A number with no label next to it is obse
 5. **Cheaper has no usage data for tools.** Neither the event store nor the gateway ledger records a tool name
    (section 6), so "how often each tool is used" is `unverified` for every harness. A measure-only counter is the
    cheapest next step and the precondition for any trimming.
-6. **Desktop Commander cannot be shared across sessions as shipped**, and Bash, Read, Write and Edit already cover
-   all but two of its 26 tools (section 4).
+6. **Desktop Commander's own transport is stdio only, so it cannot be shared across sessions as a server**
+   (whether the app's extension host already shares one enabled extension across sessions is untested, section
+   4.1), and Bash, Read, Write and Edit already cover all but two of its 26 tools (section 4).
 
 ## 2. Method, instruments and limits
 
@@ -50,8 +55,9 @@ facts), **unverified** (not measured). A number with no label next to it is obse
 | Web search (official docs and forums) | Documented switches for each harness. | Search summaries; I did not open every page. Marked where a claim rests on one source. |
 
 Timing: the process measurements were taken between 01:44 and 01:56 PT on 2026-12-21, on a 36 GB Mac with the
-session ceiling at 32 GB. At 01:56 the tree held 75 session CLIs; at the start of the survey, 45 (a snapshot read
-554 processes and 20.84 GB footprint, `node` 12.98 GB of it across 227 processes). The numbers move as sessions
+session ceiling at 32 GB. At the start of the survey the snapshot read 45 session CLIs, 470 processes and 20.84 GB footprint
+(`node` 12.98 GB of it across 227 processes); the first helper sweep read 55 CLIs and 554 processes; at 01:56 the
+tree held 75 session CLIs. The numbers move as sessions
 start and end, so every figure carries its time.
 
 Not measured anywhere in this survey, and so `unverified`: **CPU use** of any server, **tool-call frequency** of
@@ -95,8 +101,8 @@ wrapper plus its `node` child, 2 to 3 processes):
 |---|---|---|---|---|---|
 | `chrome-devtools-mcp` | 40 | 120 | 6.01, 6.01 | 154 | **0 of 35 new sessions** (newest start 01:27:55) |
 | `desktop-commander` | 56 | 113 | 8.48, 8.01 | 146 to 155 | **35 of 35 new sessions** |
-| `@playwright/mcp` | 13 | 26 | 1.92, 1.52 | 120 to 151 | 24 of 35 (0 of 40 before) |
-| `server-pdf` | 13 | 26 | 1.92, 1.47 | 116 to 151 | 25 of 35 (0 of 40 before) |
+| `@playwright/mcp` | 13 | 26 | 1.92, 1.52 | 120 to 151 | 24 of 35 (0 of the 40 survivors from before) |
+| `server-pdf` | 13 | 26 | 1.92, 1.47 | 116 to 151 | 25 of 35 (0 of the 40 survivors from before) |
 | each `claude` CLI itself (snapshot at the start of the survey) | 45 | 45 | 5.34 | about 122 | n/a |
 
 The 01:56 session-CLI breakdown (75 CLIs; 40 before the switch, 35 after) is the basis of findings 1 and 2.
@@ -113,14 +119,14 @@ run:** disable that plugin in the app, start a session, and count new `desktop-c
 
 **Duplicate registration (observed in this session's tool lists).** The same 26 Desktop Commander tool names appear
 twice, once as `mcp__Desktop_Commander__*` (extension) and once as `mcp__plugin_desktop-commander_desktop-commander__*`
-(plugin). The plugin copy adds `review_device_call`; the extension copy has `get_prompts`. This session started
-before the switch, so the extension copy may be a leftover of its start state (inferred).
+(plugin). The plugin copy adds `review_device_call`; the extension copy has `get_prompts`. Why this session lists the extension copy's
+tools although that extension is off is unverified.
 
-**Playwright memory contradicts the rule.** `heavy-mcp-plugins-off-by-default.md` says Playwright costs about
-20 MB per session and recommends it as the cheap browser path. Measured here it is 120 to 151 MB per root, and the
-pdf server 116 to 151 MB. The rule's "about 20 MB" is unverified against a live figure; its table (58 MB per
-session for playwright and pdf together, measured at 00:22) disagrees with these by about 4x. Possible causes I did
-not test: more tabs or browsers pre-spawned now, or the older measure counted only the `node` child.
+**Playwright and pdf: the per-process figures agree with the budget doc; the per-session figure depends on the
+denominator.** The budget doc's "58 MB per session" divides 1.16 GB (19 processes, about 61 MB each) by all 20 live
+sessions, though only some carried these servers; this survey divides by the sessions that carry them (116 to 151 MB
+per root, 2 to 3 processes). The harness-config rule's separate "about 20 MB" for Playwright has a basis I did not find
+and is not comparable to either figure. What changed is the share of sessions carrying the two servers (finding 2).
 
 **Token cost.** Observed in this session: MCP tools are listed by name only and a schema is loaded when a tool is
 selected through `ToolSearch`. Documentation (official Agent SDK page on tool search) says tool search applies to
@@ -237,7 +243,7 @@ and nothing can be said about their defaults except that Cheaper's tagline insta
 
 ### 4.1 Can one process serve many sessions?
 
-**No, not as shipped.** Observed, scope stated: I read the **extension copy**, version 0.2.46, `dist/` (124 `.js`
+**No, not as a server: its own transport is stdio only.** Observed, scope stated: I read the **extension copy**, version 0.2.46, `dist/` (124 `.js`
 files). The running copies come from the npm package named in the plugin's `npx` arguments; I did not verify that
 the npx version equals 0.2.46, so this answer is for the extension copy.
 
@@ -255,6 +261,14 @@ the npx version equals 0.2.46, so this answer is for the extension copy.
   memory fix. I did not run it.
 - `manifest.json` lists 26 tools, `server.type` `node`, `entry_point` `dist/index.js`, `mcp_config.command` `node`:
   one stdio process per client.
+
+**Not established: the app's extension host.** The Claude app hosts extensions (`chrome-control`, `figma` and
+`osascript` are enabled), and none of them matched a process per session, so an enabled extension may be served by a
+host shared by all sessions. One `lsof` pass over every process in the app tree (95 not under a session CLI, 573
+under one) found no open file under `Claude Extensions/` in either group, and I had no positive control, so it neither
+confirms nor excludes a shared host. If the app does share one extension copy, then re-enabling the Desktop Commander
+extension and disabling the per-session plugin would replace about 56 roots by one. That is **unverified, and the most
+valuable thing to test next.**
 
 Inferred, not tested: a stdio-to-HTTP bridge (a third-party proxy) could put one Desktop Commander behind many
 sessions, but each session would still run a bridge client process, and the sessions would then share one set of
@@ -334,7 +348,7 @@ So Cheaper can answer neither "how large is the tools block" nor "which tools ar
 | # | Action | Who | Measured or estimated saving | Evidence quality |
 |---|---|---|---|---|
 | 1 | Disable the desktop app's `desktop-commander` plugin (app setting) and re-measure with the readback in row 6 | Owner, in the app | About 146 to 155 MB per new session; 8.0 to 8.5 GB held by 56 roots now, freed only as sessions end | Memory observed; the plugin as the cause is **inferred** until the falsifier runs |
-| 2 | Make Playwright and pdf per-task, not per-session | Owner decision, then harness-config | 120 to 151 MB + 116 to 151 MB, about 240 to 300 MB per new session that carries both (24 and 25 of 35 do) | Observed. Conflicts with the rule's "about 20 MB" figure and with the mandate to use Playwright. |
+| 2 | Make Playwright and pdf per-task, not per-session | Owner decision, then harness-config | 120 to 151 MB + 116 to 151 MB, about 165 MB on average per new session (0.69 x 120 + 0.71 x 116), 240 to 300 MB for one carrying both | Observed. Playwright is mandated for browser checks, so this is a per-task decision, not a removal. |
 | 3 | Do not start Cheaper-side trimming of `tools[]`; ship the measure-only tool-name counters first | `cheaper-tool-diet` | None itself. Without it, rows 4 to 7 stay `unverified`. | Design |
 | 4 | Let the 40 older sessions that hold `chrome-devtools-mcp` end or restart | Owner | 6.01 GB (observed, 154 MB x 40) | Observed; not a Cheaper action |
 | 5 | Keep one of five overlapping browser and desktop controllers on by default | Owner, per-tool toggles | About 100 names, roughly 1.2k tokens per request at 45 characters a name (inferred) | Hand count |
@@ -344,7 +358,7 @@ So Cheaper can answer neither "how large is the tools block" nor "which tools ar
 ## 8. Decisions for the owner
 
 1. Is Playwright (and pdf) an always-on or a per-task server? The workspace mandates Playwright for browser checks;
-   the memory cost measured here is 4 to 7 times the rule's figures.
+   each of the two servers costs 116 to 151 MB in a session that carries it, and about 70% of new sessions do.
 2. May the diet feature edit the desktop app's plugin file, or does it only report and tell the owner to use the
    app's setting? This survey recommends report-only.
 3. May Cheaper add tool-name counters (names only, no arguments or results) to the event store and gateway ledger?
@@ -356,7 +370,8 @@ So Cheaper can answer neither "how large is the tools block" nor "which tools ar
 - No captured request body, so tool bytes actually sent per harness are `unverified`.
 - Whether the npx Desktop Commander equals the extension's 0.2.46, and whether either reads spreadsheets or Word
   files natively.
-- Why the Playwright and pdf servers measure 4 to 7 times the rule's figure.
+- Why the share of sessions carrying the Playwright and pdf servers rose (a quarter to a half at 00:22, about 70% now).
+- Whether the app serves one enabled extension to all sessions (section 4.1): the lsof pass was inconclusive.
 - Whether `mcp-user-tool-toggles.json` is a per-tool disable list, and what writes it.
 - Project-level `.cursor/mcp.json` and `.codex/config.toml` files across the 538 known projects.
 - The documented switches for Cursor, Copilot, Codex, Pi and Grok come from search summaries and local `--help`, not
