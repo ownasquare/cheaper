@@ -47,6 +47,7 @@ import more_layers
 import pricing
 import reporting
 import store
+import success_bias
 import analytics
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
@@ -1095,7 +1096,19 @@ async def messages(request: Request):
     from router import requested_tier as _req_tier
     req_tier = _req_tier(body, CFG)
     triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
-    decision = decide(body, CFG, triage_tier=triage_tier, models=anthropic_models)
+    # The success-bias seam (layer `success_bias`, docs/infra-savings/2026-12-20-success-bias.md).
+    # `decide` is still the decision maker: `seam` computes the UNBIASED decision with exactly the
+    # call that stood here before, and that is what is served whenever the layer is off (the
+    # default), in shadow, ineligible, in the control arm, unarmed (no CHEAPER_SUCCESS_BIAS_TAU or
+    # no learning store) or faulty. Only in `on`, armed, eligible and in the bias arm is the result
+    # `decide(..., bias_tier=<one step down>)`, which applies before every ceiling and floor and
+    # never to an auto-escalate or triage classification. It reads `body` before the model id is
+    # rewritten below (the requested-model ceiling needs the caller's own id).
+    decision, _sb_plan = success_bias.seam(
+        body, decide_fn=lambda **kw: decide(body, CFG, triage_tier=triage_tier,
+                                            models=anthropic_models, **kw),
+        headers=request.headers, family="anthropic", session=session, models=anthropic_models,
+        record_event=METRICS.record_layer_event)
     body["model"] = decision.model
     # THE SEAM for the infrastructure layers: one call AFTER `decide`, never inside it. Flag
     # gated and fail-open: with CHEAPER_LAYER_TRIM unset it returns the very same body and
@@ -1134,7 +1147,7 @@ async def messages(request: Request):
     # test_the_store_reads_the_conversation_not_the_layer_edited_body.
     _learn_done = learning_store.observe_request(
         body, family="anthropic", session=session, model=decision.model,
-        tier=decision.tier, effort=effort)
+        tier=decision.tier, effort=effort, arm=getattr(_sb_plan, "arm", None))
 
     extra = {
         "x-router-tier": decision.tier or "passthrough",
@@ -1153,6 +1166,11 @@ async def messages(request: Request):
         except Exception:
             pass
         _learn_done(u)
+        try:
+            success_bias.post_usage(_sb_plan, u, record_event=METRICS.record_layer_event,
+                                    session=session)
+        except Exception:
+            pass
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
