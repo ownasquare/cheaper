@@ -104,6 +104,26 @@ is `cheaper@0.4.2`.
 - **Composer 2.5 is priced** (`$0.50 / $2.50`; Fast `$3 / $15`) and recognised as an xAI model, so
   a request naming it is vendor-guarded and tier-capped. It is not a routing target: the vendor
   documents it only inside Grok Build, with no HTTP API.
+- **Token-thrift in the Claude Code plugin (plugin 0.5.0; the repo was already at 0.4.1 when this landed).** The routing policy is no longer
+  injected on every prompt: it is injected once at session start (and after compaction), with a
+  210-byte reminder every 25 prompts (`CHEAPER_POLICY_REFRESH`). Each copy used to stay in the
+  transcript: over 50 prompts the policy cost 169,422 bytes, and now costs 4,274. New `token-thrift` skill plus
+  `hooks/thrift.js`:
+  - a `/compact` nudge past ~100k tokens of context (`CHEAPER_COMPACT_AT`), and a fresh-session
+    nudge after an idle gap longer than the prompt-cache lifetime. Both are shown to you as a
+    system message and cost the model no tokens;
+  - an opt-in cap on oversized Bash and MCP output (`CHEAPER_TOOL_OUTPUT_CAP`, for example 12000), which keeps the
+    head and tail and says more is available. Off by default, because it rewrites what the model sees;
+  - compaction instructions that keep decisions and paths and drop stale tool output;
+  - an opt-in tool-call cap per prompt (`CHEAPER_MAX_TOOL_CALLS`, for example 500) and an opt-in session token cap
+    (`CHEAPER_SESSION_TOKEN_CAP`). Both are off by default, because they can stop work;
+  - hook state is kept only in the plugin data directory; with none available the hooks write nothing;
+  - a daily check that flags always-loaded instruction files over ~8k tokens, and MCP servers or
+    plugins that are enabled but unused in recent sessions.
+- **`stop-trippin` now also writes a short "Spend fewer tokens" section** into Codex, Cursor, Copilot,
+  Gemini, Grok, OpenCode and PI.dev, which have no hooks. The Claude Code rules file does not get
+  it, because the plugin already delivers it there. Every new piece of guidance has a token budget
+  test (`cli/test/thrift_budget.test.js`).
 - **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
   (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
   avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.

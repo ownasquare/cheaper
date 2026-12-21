@@ -225,6 +225,14 @@ NEW_ROWS: tuple = (
     {'id': 'sum_trigger', 'label': 'Cost-per-reference block ranking (sum_trigger)', 'group': 'Tools', 'kind': 'advise',
      'summary': 'Ranks tool results and assistant text by cost per reference; advisory, shadow only.',
      'spec': 'array-trunc set, section 5', 'doc': _DOC.format('array-trunc-set-sum-trigger')},
+    {'id': 'incremental_inject', 'label': 'Large tool-result manifests (incremental_inject)', 'group': 'Tools', 'kind': 'code',
+     'summary': 'Replaces a large Read or Grep result with a short manifest, the same manifest on every later turn; the model '
+                'fetches a part through the harness\'s own Read or Grep. Never touches an error, an atomic tool, a thinking '
+                'session or a result under 2,000 tokens. Different from incremental_tools, which only advises.',
+     'spec': 'second-wave layer 4 (incremental tool-result injection)', 'doc': _DOC.format('incremental-inject'),
+     'proof': 'The gateway cannot run a slice request itself (phase two), so the saving depends on the model fetching a part '
+              'instead of the whole; the follow-up rate, the share of traffic without thinking and the quality effect are '
+              'unmeasured. Shadow counts what it would do and changes nothing. Default off; estimates are characters over four.'},
 )
 NEW_NAMES: tuple = tuple(r["id"] for r in NEW_ROWS)
 NEW_BY_ID: dict = {r["id"]: r for r in NEW_ROWS}
@@ -235,7 +243,8 @@ ADOPTED_DIRECT: tuple = (
     "block_merge", "ast_diff", "prefix_fork", "var_elision", "dup_line", "docstring_compress",
     "partial_eval", "substring_hoist", "parallelism_throttle", "const_prop", "tokenizer_norm",
     "dead_code", "early_exit", "pre_inject", "cluster",
-    "diff_context", "set_norm", "temp_adapt", "prompt_compress", "tool_result_reuse", "rewrite")
+    "diff_context", "set_norm", "temp_adapt", "prompt_compress", "tool_result_reuse", "rewrite",
+    "incremental_inject")
 # Ids reached through a thin adapter in `adopt_adapters.py` (the module has a sound body-level API but no pre_forward).
 ADAPTER_IDS: tuple = ("error_template", "path_norm", "array_trunc", "model_switch", "effort_downgrade",
                       "depth_limit", "pattern", "except_extract", "sum_trigger")
@@ -274,7 +283,7 @@ def feature_kwargs(row: dict, modes: tuple) -> dict:
     kind = row.get("kind", "code")
     return dict(id=row["id"], label=row["label"], group=row.get("group", "Code text"), summary=row["summary"],
                 states=modes, env=env_name(row["id"]), live=True, wired=True,
-                proof=PROOF.get(kind, PROOF["code"]), docs=row["doc"])
+                proof=row.get("proof") or PROOF.get(kind, PROOF["code"]), docs=row["doc"])
 
 
 def load(name: str) -> Optional[Any]:
