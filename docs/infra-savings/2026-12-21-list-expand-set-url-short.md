@@ -175,9 +175,44 @@ claimed.
 
 ## 6. Tests and mutation check
 
-RESULT-PENDING-TESTS
+**Blast radius (derived by grep, not recalled).** `git grep -l -F` for `url_short_ceiling` and `url_short_mutations` matches
+only this doc, the test, the script and the driver (control: `layer_kit` matches 28 files under `cli/assets/gateway`).
+Nothing under `cli/assets/gateway/app/` is touched and nothing imports the new files, so no existing gateway test is in
+this change's reach. I ran none of them and claim nothing about them. The selected set is
+`cli/assets/gateway/tests/test_url_short_ceiling.py`, 21 tests.
 
-RESULT-PENDING-MUTATION
+**What the tests pin.** Every expected number is worked out by hand in the test's docstring and comments: the constants
+that match `substring_hoist`; the 40-character floor (40 is not long, 41 is); trailing punctuation and a Markdown closing
+parenthesis; the 32-character prefix floor; token estimates as a ceiling; the net of one URL used 6, 5 and 4 times at both
+credits (30, 11 and 0 at 4.5; 85 at 3.0); two URLs sharing one legend (44 together, 0 apiece); the 60-character URL that
+needs 8 uses; an item whose pointer costs as much as it saves; the break-even table against the direct computation;
+`summarize` (17.143% of characters, 2.997% of the request); `line_cover` in its three modes; the synthetic listing (2,270
+characters, 30 unique URLs, 109 and 225 tokens on the prefix, 0 on the whole URL, 12 and 8 items to break even); and, only
+inside a git checkout, that the script runs on this repository, reports a revision, inspects at least 50 files and is
+byte-for-byte reproducible at a named revision.
+
+**Results, by what actually ran.**
+
+| Run | Where | Result |
+|---|---|---|
+| `pytest`, the 18 tests that existed then, through `heavy-run --local` | this Mac, 02:03:47 board time | `18 passed in 0.32s` (this is before the listing fixture, `--rev` and the reproducibility test were added) |
+| the final 21 test functions called one by one in the checkout (not pytest) | this checkout, before the commit | 21 ok, 0 failed |
+| the final test file through the stdlib runner of the mutation driver, in an isolated copy, `heavy-run --remote-only` | `fmp-2022-1`, tree `61aa342`, 0 local changes | control: 19 passed, 0 failed, 2 skipped (the two that need a git checkout) |
+| `pytest` on the final 21-test file | the PR's CI | read back in the board row, not here |
+
+I did not get a `pytest` run of the final file through `heavy-run`: the local line showed the same five waiters ahead of
+mine for about 15 minutes, and a remote host has no pytest (relayed from a note of an earlier session in this repo; I did
+not check). The stdlib runner
+calls the same functions with the same assertions, but it is not pytest.
+
+**Mutation check** (`scripts/url_short_mutations.py`, run through `heavy-run --remote-only` on `fmp-2022-1`, 3 seconds):
+the unmutated copy is green (19 passed, 2 skipped), each mutation is applied to a scratch copy after asserting that its
+anchor matches exactly once and that the file changes, and **14 of 14 mutants are killed by the test named for them**:
+no legend; URL floor 39; prefix floor 20; the first use counted as saved; no definition cost; the legend charged per item;
+token estimate floored instead of ceiled; trailing punctuation kept; request ratio 4.0; the grep prefix kept; the diff
+marker kept; every URL counted as repeated; the break-even off by ten; and the listing's URLs not unique. Two guard lines
+in the script are not mutated on purpose: `if per_use <= 0` and `if n < 2` are redundant with the `net0 > 0` test (an item
+that saves nothing cannot net a positive amount), so a mutant of either is equivalent and cannot be killed.
 
 ## 7. Not verified, stated plainly
 
