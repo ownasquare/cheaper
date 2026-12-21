@@ -911,6 +911,18 @@ function referralSegment(tot) {
   return ` · Share Cheaper, unlock a paid-plan feature — cheaper.app/r/${state.code}`;
 }
 
+// Tool-diet memory, appended after the referral ask on the same line (docs/tool-diet, sec 7.3). It names
+// only what CHEAPER ITSELF switched off in Claude Code's settings (`cheaper tools`), says the figure is a
+// registry estimate, reads two small local files and spawns nothing (no process count: that would fork
+// from a Stop hook). Anything unreadable, opted out or not applied is the empty string.
+function toolDietSegment(opts) {
+  try {
+    const td = require('../tool_diet');
+    const l = td.line(td.status(Object.assign({ countProcesses: () => null }, opts || {})));
+    return l ? ' · ' + l.replace(/^Cheaper\.app tool diet: /, 'Tool diet: ') : '';
+  } catch { return ''; }
+}
+
 async function run(opts = {}) {
   const o = Array.isArray(opts) ? { current: true } : (opts || {});
   // Collect ONCE and reuse. The transcript walk is the expensive part of the Stop hook
@@ -954,6 +966,7 @@ async function run(opts = {}) {
   // Referral ask, appended AFTER the See logs link on the same line. It rides only on a
   // real saving (lifetime >= $1), only for a free-tier user, and at most once per 30 days.
   if (out) out += referralSegment(tot);
+  if (out) out += toolDietSegment();
   if (o.json) {
     console.log(JSON.stringify({
       // Provenance ships WITH the numbers. A rate stale by months is otherwise
@@ -980,7 +993,7 @@ async function run(opts = {}) {
 }
 
 module.exports = { run, computeSavings, realizedFromRecords, fromGateway, buildTagline, money,
-                   gatewayIsCurrent,
+                   gatewayIsCurrent, toolDietSegment,
                    // Exported so the probe's five outcomes can be asserted on directly. A
                    // notice that fires for the wrong outcome sends a user after the wrong
                    // fix, and that is not visible from the rendered line at all.

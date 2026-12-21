@@ -145,7 +145,10 @@ def est_tokens_of(t: Any) -> int:
 
 
 def _walk(obj: Any, used: set, refs: set, budget: list, depth: int = 0) -> None:
+    # budget = [blocks left, truncated]. Running out is RECORDED: an unread history is "unknown", and
+    # unknown must never be read as "no tool was used", or a used tool could be dropped.
     if budget[0] <= 0 or depth > 6:
+        budget[1] = True
         return
     if isinstance(obj, list):
         for x in obj:
@@ -164,38 +167,44 @@ def _walk(obj: Any, used: set, refs: set, budget: list, depth: int = 0) -> None:
 
 
 def history_names(messages: Any) -> tuple:
-    """(names of every `tool_use`, names of every `tool_reference`) anywhere in `messages`."""
+    """(names of every `tool_use`, names of every `tool_reference`, truncated) anywhere in `messages`.
+    `truncated` is True when the work bound or the depth bound cut the read short."""
     used: set = set()
     refs: set = set()
     if not isinstance(messages, list):
-        return used, refs
-    budget = [MAX_BLOCKS]
+        return used, refs, False
+    budget = [MAX_BLOCKS, False]
     for m in messages:
         if isinstance(m, dict) and isinstance(m.get("content"), list):
             _walk(m["content"], used, refs, budget)
-    return used, refs
+    return used, refs, budget[1]
 
 
-def human_text(messages: Any) -> str:
-    """The text a person typed: `text` of user turns with every `<system-reminder>` span removed.
-    Tool results are not read (a result can quote anything), nor are assistant turns."""
+def human_text(messages: Any) -> tuple:
+    """(the text a person typed, truncated). `text` of user turns with every `<system-reminder>` span
+    removed. Tool results are not read (a result can quote anything), nor are assistant turns.
+    `truncated` is True when the length bound cut the text short: unread text is unknown, not empty."""
     if not isinstance(messages, list):
-        return ""
+        return "", False
     parts: list = []
     total = 0
+    cut = False
     for m in messages:
         if isinstance(m, dict) and m.get("role") == "user":
             t = _SYSTEM_REMINDER.sub(" ", lk.content_text(m.get("content")))
             if t.strip():
+                if total >= MAX_TEXT_CHARS:
+                    cut = True
+                    break
                 parts.append(t)
                 total += len(t)
-                if total >= MAX_TEXT_CHARS:
-                    break
-    return "\n".join(parts)[:MAX_TEXT_CHARS]
+    joined = "\n".join(parts)
+    return joined[:MAX_TEXT_CHARS], cut or len(joined) > MAX_TEXT_CHARS
 
 
 def has_thinking_history(messages: Any) -> bool:
-    """True when any assistant turn carries a thinking or redacted_thinking block."""
+    """True when any assistant turn carries a thinking or redacted_thinking block. Running out of the
+    work bound answers True: a history that could not be read is treated as holding thinking."""
     if not isinstance(messages, list):
         return False
     budget = MAX_BLOCKS
@@ -204,7 +213,7 @@ def has_thinking_history(messages: Any) -> bool:
             for b in m["content"]:
                 budget -= 1
                 if budget <= 0:
-                    return False
+                    return True
                 if isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"):
                     return True
     return False
@@ -241,9 +250,9 @@ def _prev_messages(messages: Any) -> Optional[list]:
     return messages[: idx[-2] + 1]
 
 
-def kept_families(servers: tuple, messages: Any, forced: Optional[str], always: set) -> set:
-    """Registry ids the conversation gives a reason to keep. Pure."""
-    used, refs = history_names(messages)
+def kept_families(servers: tuple, messages: Any, forced: Optional[str], always: set) -> tuple:
+    """(registry ids the conversation gives a reason to keep, history was truncated). Pure."""
+    used, refs, cut = history_names(messages)
     names = set(used) | set(refs) | set(always)
     if forced:
         names.add(forced)
@@ -254,12 +263,13 @@ def kept_families(servers: tuple, messages: Any, forced: Optional[str], always: 
             keep.add(sid)
     ids = {s.id for s in servers}
     keep |= {a for a in always if a in ids}
-    text = human_text(messages).lower()
+    text, cut_text = human_text(messages)
+    text = text.lower()
     if text:
         for s in servers:
             if s.id not in keep and any(m in text for m in s.mentions):
                 keep.add(s.id)
-    return keep
+    return keep, (cut or cut_text)
 
 
 # ------------------------------------------------------------------------- the decision
@@ -303,13 +313,13 @@ def decide(body: Any, headers: Any, env: Mapping, servers: tuple) -> Decision:
     msgs = body.get("messages")
     forced = forced_tool(body.get("tool_choice"))
     always = always_header(headers)
-    keep_now = kept_families(servers, msgs, forced, always)
+    keep_now, cut_now = kept_families(servers, msgs, forced, always)
     cand_ids = {sid for _t, sid in cand}
     dropped = cand_ids - keep_now
     prev = _prev_messages(msgs)
     widened = False
     if prev is not None:
-        dropped_prev = cand_ids - kept_families(servers, prev, forced, always)
+        dropped_prev = cand_ids - kept_families(servers, prev, forced, always)[0]
         widened = bool(dropped_prev - dropped)
     kept = tuple(sorted(cand_ids & keep_now))
     if not dropped:
@@ -333,6 +343,8 @@ def decide(body: Any, headers: Any, env: Mapping, servers: tuple) -> Decision:
         blocked.append("thinking_history")
     if len(drop_tools) >= len(tools):
         blocked.append("would_empty")
+    if cut_now:
+        blocked.append("history_truncated")     # part of the history was not read: no evidence is not "none"
     return Decision("ok", blocked=tuple(blocked), **common)
 
 

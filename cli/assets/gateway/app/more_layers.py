@@ -113,8 +113,6 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         modes = {n: lk.layer_mode(n, req_headers, env)
                  for n in ("hoist", "delta", "budget", "prefetch", "tool_diet")}
         active = [n for n, m in modes.items() if m != "off"]
-        if "tool_diet" in active and not body.get("tools"):
-            active.remove("tool_diet")      # no tools: nothing to diet, and nothing to count or time
         if not active:
             return body, headers, _noop
     except Exception:
@@ -133,6 +131,11 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             COUNTERS.bump("more.error")
             cur, ctx_t = body, None
     after_diet = cur
+    if ctx_t is None and set(active) <= {"tool_diet"}:
+        # tool_diet had nothing to say about this request and no other stage is on: the shared no-op,
+        # exactly as when every layer is off, so the default shadow mode adds no closure, no counter and
+        # no `more.usage_unreported` bump to a request it cannot touch.
+        return body, headers, _noop
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
             if isinstance(body.get("context_management"), dict):

@@ -141,4 +141,5 @@ def test_the_kill_switch_beats_a_put_and_the_listing_says_so(rig, monkeypatch):
 
 def test_no_layer_acts_on_a_request_because_of_a_listing_call(rig):
     rig.get()
-    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["off"] * len(layer_kit.LAYERS)
+    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == [
+        layer_kit.DEFAULT_MODES.get(n, "off") for n in layer_kit.LAYERS]

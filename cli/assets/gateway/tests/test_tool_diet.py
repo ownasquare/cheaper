@@ -403,6 +403,43 @@ def test_the_decision_on_a_big_request_is_far_inside_the_two_hundred_ms_budget()
     assert lk.p95(times) < lk.LATENCY_BUDGET_MS / 4, lk.p95(times)
 
 
+def test_a_history_the_layer_could_not_read_stands_on_down_never_reads_as_no_evidence(monkeypatch):
+    monkeypatch.setattr(td, "MAX_BLOCKS", 10)
+    b = conv(*["fix the bug"] * 30)               # more blocks than the work bound allows to be read
+    d = td.decide(b, None, FREE, td.load_servers())
+    assert d.reason == "ok" and "history_truncated" in d.blocked
+    assert "thinking_history" in d.blocked, "an unread history is treated as holding thinking"
+    out, ctx, sink = run(b, ON)
+    assert out is b and not ctx.applied and sink.events[0].action == "skip:blocked"
+    assert sink.events[0].detail["counters"]["blocked.history_truncated"] == 1
+
+
+def test_a_deeply_nested_history_is_reported_as_truncated():
+    inner = {"type": "tool_reference", "tool_name": CD + "take_snapshot"}
+    for _ in range(8):
+        inner = {"type": "tool_result", "content": [inner]}
+    b = conv("x")
+    b["messages"] = [{"role": "user", "content": [blk("go")]}, {"role": "user", "content": [inner]}]
+    d = td.decide(b, None, FREE, td.load_servers())
+    assert "history_truncated" in d.blocked, "the reference past the depth bound was not seen, and that is said"
+
+
+def test_user_text_longer_than_the_scan_bound_is_reported_as_truncated(monkeypatch):
+    monkeypatch.setattr(td, "MAX_TEXT_CHARS", 100)
+    b = conv("a" * 80, "b" * 80, "use chrome devtools please")      # the mention sits past the bound
+    assert td.human_text(b["messages"])[1] is True
+    assert "history_truncated" in td.decide(b, None, FREE, td.load_servers()).blocked
+    assert td.human_text(conv("short")["messages"])[1] is False
+
+
+def test_a_request_with_tools_but_no_family_tool_is_the_shared_noop_too():
+    b = turns(2, tools=[tool("Bash")])
+    out, h, done = ml.apply_more(b, {}, req_headers={}, session="s", model="m", record_event=Rows(), env={})
+    assert out is b and done is ml._noop and ml.COUNTERS.snapshot() == {}
+    assert done({"status": 200, "usage_source": "body"}) is None
+    assert ml.COUNTERS.snapshot() == {}, "no usage_unreported bump either"
+
+
 def test_a_fault_in_the_cache_stage_keeps_the_diets_edit(monkeypatch):
     import cache_prefix as cp
 

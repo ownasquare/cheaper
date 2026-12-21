@@ -31,7 +31,10 @@ test('the registry both halves read names the heavy servers and the app-managed 
   const reg = T.loadRegistry();
   assert.equal(reg.error, null);
   assert.deepEqual(reg.servers.map((s) => s.id).sort(), ['chrome-devtools', 'desktop-commander-extension', 'desktop-commander-plugin']);
-  assert.ok(reg.servers.every((s) => s.mbPerSession >= reg.thresholdMb));
+  assert.ok(reg.servers.every((s) => s.mbPerSession === null || s.mbPerSession >= reg.thresholdMb));
+  const ext = reg.servers.find((s) => s.id === 'desktop-commander-extension');
+  assert.equal(ext.mbPerSession, null, 'an unmeasured server carries no memory figure, not a copied one');
+  assert.notDeepEqual(ext.patterns, reg.servers.find((s) => s.id === 'desktop-commander-plugin').patterns);
   const kinds = Object.fromEntries(reg.servers.map((s) => [s.id, s.claudeCode.kind]));
   assert.deepEqual(kinds, { 'chrome-devtools': 'enabledPlugins', 'desktop-commander-plugin': 'app-managed', 'desktop-commander-extension': 'app-managed' });
   assert.equal(T.loadRegistry('/nonexistent/x.json').servers.length, 0, 'a missing registry is no servers, not a crash');
@@ -45,7 +48,7 @@ test('apply switches only the heavy enabledPlugins key off and keeps every other
   assert.deepEqual(s.enabledPlugins, { 'a@m': true, [CD]: false, 'playwright@m': true });
   assert.deepEqual(Object.keys(s), ['model', 'enabledPlugins', 'hooks']);
   assert.match(fs.readFileSync(r.file, 'utf8'), /^\{\n  "model"/, 'two-space indent kept');
-  assert.equal(fs.statSync(r.file).mode & 0o777, 0o644, 'file mode kept');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(r.file).mode & 0o777, 0o644, 'file mode kept');
 });
 
 test('a tab-indented settings file stays tab-indented', () => {
@@ -59,7 +62,7 @@ test('the original is copied to a backup before the first write, with the prior 
   const before = fs.readFileSync(r.file, 'utf8');
   const res = T.apply(r.o);
   assert.equal(fs.readFileSync(res.backup, 'utf8'), before);
-  assert.equal(fs.statSync(res.backup).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(res.backup).mode & 0o777, 0o600);
   const st = read(path.join(r.home, '.cheaper', 'tool-diet.json'));
   assert.deepEqual(st.applied.map((a) => [a.key, a.prior, a.file]), [[CD, true, r.file]]);
 });
@@ -173,7 +176,7 @@ test('status reports what is off by Cheaper, the measured per-session memory and
   assert.equal(cd.state, 'off');
   assert.equal(cd.byCheaper, true);
   assert.equal(cd.processes, 7);
-  assert.equal(st.savedMbPerNewSession, 185, 'only what Cheaper itself switched off is claimed');
+  assert.equal(st.savedMbPerNewSession, 153, 'only what Cheaper itself switched off is claimed, at the measured median');
   assert.match(st.note, /not read from this machine now/);
   const unknown = T.status(Object.assign({}, r.o, { countProcesses: () => null }));
   assert.equal(unknown.servers[0].processes, null, 'unknown stays unknown');
@@ -195,7 +198,7 @@ test('on writes one key into the project-local settings only, off puts it back a
   assert.equal(on.ok, true);
   const local = path.join(r.project, '.claude', 'settings.local.json');
   assert.deepEqual(read(local), { enabledPlugins: { [CD]: true } });
-  assert.equal(fs.statSync(local).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(local).mode & 0o777, 0o600);
   assert.equal(fs.readFileSync(r.file, 'utf8'), userBefore, 'the user-level file is never touched by on');
   assert.equal(T.status(r.o).servers.find((s) => s.id === 'chrome-devtools').projectOn, true);
   assert.equal(T.turnOn('chrome-devtools', r.o).already, true);
@@ -289,7 +292,7 @@ test('a project-local file that already existed as an empty object is kept after
   assert.deepEqual(read(local), {});
 });
 
-test('the process counter counts a real match, counts zero for no match, and does not guess', () => {
+test('the process counter counts a real match, counts zero for no match, and does not guess', { skip: process.platform === 'win32' }, () => {
   const marker = 'cheaper-td-marker-' + process.pid + '-' + Date.now();
   const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(function () {}, 6000)', marker], { stdio: 'ignore' });
   try {
@@ -305,7 +308,7 @@ test('the one-line summary names what Cheaper switched off, says the memory is a
   assert.equal(T.line(T.status(r.o)), '', 'nothing switched off yet: no line, no filler');
   T.apply(r.o);
   const l = T.line(T.status(r.o));
-  assert.match(l, /^Cheaper\.app tool diet: chrome-devtools off, so new sessions start about 185 MB lighter/);
+  assert.match(l, /^Cheaper\.app tool diet: chrome-devtools off, so new sessions start about 153 MB lighter/);
   assert.match(l, /registry estimate, not read from this machine/);
   assert.equal(T.line(T.status(Object.assign({}, r.o, { env: { CHEAPER_TOOL_DIET: 'off' } }))), '');
   assert.equal(cli(['tools', '--line'], r.home).out.trim(), l);
@@ -313,7 +316,7 @@ test('the one-line summary names what Cheaper switched off, says the memory is a
   assert.equal(cli(['tools', '--line'], none.home).out, '', 'prints nothing at all');
 });
 
-test('a settings file that is a symlink stays a symlink and its target is the file that changes', () => {
+test('a settings file that is a symlink stays a symlink and its target is the file that changes', { skip: process.platform === 'win32' }, () => {
   const r = rig(undefined);
   const real = path.join(r.home, 'dotfiles-settings.json');
   fs.writeFileSync(real, JSON.stringify({ enabledPlugins: { [CD]: true } }, null, 2) + '\n');
@@ -336,6 +339,23 @@ test('the process counter reports unknown, not zero, when pgrep cannot run', () 
   const saved = process.env.PATH;
   process.env.PATH = '/nonexistent-cheaper-td';
   try { assert.equal(T.countProcesses('anything'), null); } finally { process.env.PATH = saved; }
+});
+
+test('the tagline carries a tool-diet segment only when Cheaper itself switched a server off, and wires it after the referral ask', () => {
+  const tag = require('../src/peek/tagline');
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  assert.equal(tag.toolDietSegment(r.o), '', 'nothing switched off by Cheaper: no segment');
+  T.apply(r.o);
+  const seg = tag.toolDietSegment(r.o);
+  assert.match(seg, /^ · Tool diet: chrome-devtools off, so new sessions start about 153 MB lighter/);
+  assert.match(seg, /registry estimate/);
+  assert.equal(tag.toolDietSegment(Object.assign({}, r.o, { env: { CHEAPER_TOOL_DIET: 'off' } })), '');
+  T.setOptOut(r.o, true);
+  assert.equal(tag.toolDietSegment(r.o), '');
+  assert.equal(tag.toolDietSegment({ home: '/nonexistent-home-xyz', claudeDir: '/nonexistent-home-xyz/.claude' }), '', 'unreadable is empty, never a throw');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'peek', 'tagline.js'), 'utf8');
+  assert.ok(src.indexOf('out += referralSegment(tot);') < src.indexOf('out += toolDietSegment();'), 'appended after the referral ask');
+  assert.ok(src.includes('Object.assign({ countProcesses: () => null }, opts || {})'), 'a Stop hook never forks a process counter');
 });
 
 test('applying again after the user re-enabled the server records one entry for it, not two', () => {

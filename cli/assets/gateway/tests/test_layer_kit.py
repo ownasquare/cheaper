@@ -61,7 +61,7 @@ def test_unknown_layer_is_off():
 def test_one_layer_on_does_not_enable_another():
     env = {"CHEAPER_LAYER_BUDGET": "on"}
     assert lk.layer_mode("budget", env=env) == "on"
-    assert all(lk.layer_mode(x, env=env) == "off" for x in lk.LAYERS if x != "budget")
+    assert all(lk.layer_mode(x, env=env) == lk.DEFAULT_MODES.get(x, "off") for x in lk.LAYERS if x != "budget")
 
 
 @pytest.mark.parametrize("flag", ["1", "true", "YES", "on"])
