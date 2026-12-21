@@ -46,7 +46,8 @@ def cap_for(values):
     """(cap, raw percentile) by the estimator's own arithmetic, over every value given."""
     est = mta.Estimator(window=max(1, len(values)), min_samples=1)
     for v in values:
-        est.observe("summarize", v)
+        if not est.observe("summarize", v):          # never let a value vanish from the percentile
+            raise ValueError("not a non-negative integer output count: %r" % (v,))
     return est.estimate("summarize"), est.percentile_value("summarize")
 
 
@@ -91,6 +92,10 @@ def analyze(events_dir=None, since=None):
     folded = store.fold(ta._iter_rows(directory, stats))
     excluded = collections.Counter()
     calls = ta._build_calls(folded["rows"], since, excluded)
+    whole = [c for c in calls if isinstance(c.out, int) and not isinstance(c.out, bool) and c.out >= 0]
+    if len(whole) != len(calls):
+        excluded["non_integer_output"] += len(calls) - len(whole)      # counted, never dropped silently
+    calls = whole
     months = sorted({c.month for c in calls})
     outs = [c.out for c in calls]
     oos = {}

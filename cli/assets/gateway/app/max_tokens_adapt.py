@@ -247,7 +247,8 @@ def post_usage(ctx: Optional[Ctx], usage: Optional[Mapping[str, Any]], *,
         return
     p, cls = ctx.plan, ctx.plan.task_class
     COUNTERS.bump("stop_reason." + (str(stop_reason)[:40] if stop_reason else "unknown"))
-    if p.client_max_tokens is not None and out >= p.client_max_tokens:
+    censored = p.client_max_tokens is not None and out >= p.client_max_tokens
+    if censored:
         COUNTERS.bump("client_cap_reached." + cls)     # the client's OWN cap already bit
     capped = False
     if p.judge and p.cap is not None:
@@ -259,7 +260,9 @@ def post_usage(ctx: Optional[Ctx], usage: Optional[Mapping[str, Any]], *,
             COUNTERS.bump("capped_out_sum." + cls, out)     # tokens the harmed turns spent
             COUNTERS.bump("cut_sum." + cls, out - p.cap)    # the saving ceiling = the cut tail
             COUNTERS.bump("cap_sum." + cls, p.cap)          # what a redo would have wasted
-    if p.learn and ctx.estimator.observe(cls, out):
+    if p.learn and censored:
+        COUNTERS.bump("censored_not_learned." + cls)   # a length cut by the client's cap is a lower bound
+    elif p.learn and ctx.estimator.observe(cls, out):
         COUNTERS.bump("learned." + cls)
     lk.emit(sink, lk.LayerEvent(
         LAYER, ctx.mode, "observe", False, session=ctx.session, reason="usage",
