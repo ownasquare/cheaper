@@ -58,18 +58,16 @@ def test_it_is_answered_locally_and_never_proxied_upstream(rig):
 def test_the_body_shape_and_defaults(rig):
     j = rig.get().json()
     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS)
-    assert "tool_subset" in j["modes"] and "arg_elide" in j["modes"]
-    assert "tool_subset" in j["modes"] and "topp_adapt" in j["modes"]
-    assert "tool_subset" in j["modes"] and "prefix_fork" in j["modes"]
-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == 7
+    # Registry-derived (the old assertions pinned the length and a handful of names, so every new layer broke them).
     assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 7
-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 6
-    assert j["modes"] == {n: "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 7
+    for name in ("tool_subset", "arg_elide", "topp_adapt", "prefix_fork", "lstrip_collapse"):
+        assert name in j["modes"], name
     assert isinstance(j["trim_enabled"], bool)
     assert j["counters"] == {"trim": {}, "more": {}}
     assert j["counters_scope"] == "this process since start"
-    assert j["estimated_layers"] == ["delta", "hoist", "nonllm_compress"]
+    import more_layers
+    assert j["estimated_layers"] == list(more_layers.ESTIMATED_LAYERS)
+    assert {"delta", "hoist", "nonllm_compress"} <= set(j["estimated_layers"])
     assert isinstance(j["events"]["layers"], dict)
 
 

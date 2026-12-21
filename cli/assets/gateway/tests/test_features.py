@@ -53,32 +53,17 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
     assert {f.id for f in F.FEATURES if "shadow" in f.states} == set(layer_kit.LAYERS)
 
 
-def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
-    assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
-    assert {"cascade", "decompose", "model_switch", "branch_prune", "arg_elide"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
-    assert {"cascade", "decompose", "model_switch", "branch_prune", "block_merge"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
-    assert {"cascade", "decompose", "model_switch", "branch_prune"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
-    assert "topp_adapt" in {f.id for f in F.FEATURES if not f.wired}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "ast_diff"}
-    # A superset check: each new library adds its own unwired row until something calls it.
-    assert {"cascade", "decompose", "model_switch", "branch_prune", "depth_limit"} <= {f.id for f in F.FEATURES if not f.wired}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "early_exit"}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "prefix_fork"}
-    assert {"cascade", "decompose"} <= {f.id for f in F.FEATURES if not f.wired}   # unwired layers may be added
-    assert {"cascade", "decompose", "partial_eval"} <= {f.id for f in F.FEATURES if not f.wired}
-def test_exactly_the_four_called_layers_are_live_and_the_libraries_are_not_wired():
-    assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "cluster"}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "resize"}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "substring_hoist"}
-    assert {"cascade", "decompose"} <= {f.id for f in F.FEATURES if not f.wired}
-    assert F.BY_ID["parallelism_throttle"].wired is False and F.BY_ID["parallelism_throttle"].live is True
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "pre_inject"}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "type_strip"}
-    assert {"cascade", "decompose", "const_prop"} <= {f.id for f in F.FEATURES if not f.wired}
-    assert {f.id for f in F.FEATURES if not f.wired} == {"cascade", "decompose", "model_switch", "tokenizer_norm"}
-    assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
-        "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
+def test_the_called_layers_are_live_and_the_libraries_without_a_caller_are_not_wired():
+    # Registry-derived (the old tests pinned the exact unwired set, so every new layer broke them): the layers
+    # apply_more calls are live and wired, every catalog layer is run by its generic stage, and a library with no
+    # caller keeps its row but is refused (not_wired).
+    import layer_catalog
+    live_wired = {f.id for f in F.FEATURES if f.live and f.wired}
+    assert LIVE | set(layer_catalog.NAMES) <= live_wired
+    unwired = {f.id for f in F.FEATURES if not f.wired}
+    assert {"cascade", "decompose"} <= unwired
+    assert not (unwired & set(layer_catalog.NAMES))
+    assert F.BY_ID["parallelism_throttle"].live is True and F.BY_ID["parallelism_throttle"].wired is False
 
 
 def test_every_doc_path_in_the_registry_exists():
@@ -249,7 +234,8 @@ def test_the_listing_is_one_entry_per_feature_with_the_fields_the_ui_reads():
     need = {"id", "label", "group", "summary", "states", "default", "state", "source", "env",
             "live", "wired", "editable", "locked_by", "proof", "docs", "tier"}
     assert all(need <= set(r) for r in rows)
-    assert {r["id"] for r in rows if r["editable"]} == LIVE
+    import layer_catalog
+    assert LIVE | set(layer_catalog.NAMES) <= {r["id"] for r in rows if r["editable"]}
 
 
 def test_a_restart_only_feature_shows_the_state_it_started_with_and_is_not_editable(monkeypatch):
