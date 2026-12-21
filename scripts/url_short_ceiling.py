@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """url_short (list-expand set, layer 4), step zero: how much could replacing a repeated long URL save?
 
-Reads only this repository (tracked files and `git log -p`), never a transcript. Prints counts and sizes, never text.
-Run from the repository root:  python3 scripts/url_short_ceiling.py [--json]
+Reads only this repository (the committed tree and `git log -p`), never a transcript. Prints counts and sizes, never text.
+Run from the repository root:  python3 scripts/url_short_ceiling.py [--json] [--rev <ref>]
+The tree is read from git at `--rev` (default HEAD), not from the working directory, so a run is reproducible: the numbers
+in the boundary doc name the commit they were measured on.
 
 What it answers
   1. What share of the characters in this repo's text sits in a URL longer than 40 characters (the spec's floor)?
@@ -22,12 +24,14 @@ The request size is counted at 3.5 chars/token, the gateway's own `layer_kit.est
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import random
 import re
 import subprocess
 import sys
+import tarfile
 from collections import Counter
 
 MIN_URL = 40                      # spec 4.3: a URL must be LONGER than this to be shortened
@@ -126,23 +130,42 @@ def summarize(label: str, requests: list[tuple[int, list[str]]]) -> dict:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    # explicit UTF-8: the repo's docs are not ASCII, and a Windows runner's locale code page would raise on them
+    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          check=True).stdout
 
 
-_FIXTURES: tuple[str, str] | None = None
+PR_PREFIX = "https://github.com/ownasquare/cheaper/pull"      # 42 characters
 
 
-def fixture_texts() -> tuple[str, str]:
-    """(`git grep -n https?://` output, `git log -p -n 40` output), computed once."""
-    global _FIXTURES
-    if _FIXTURES is None:
-        grep = git("grep", "-n", "-E", "https?://")
+def listing_fixture(n: int, prefix: str = PR_PREFIX) -> str:
+    """SYNTHETIC, not a measurement of traffic: the shape of a `gh pr list` result, one `#N title url` line per item.
+
+    Every URL in it is unique, so a whole-URL table finds nothing; they all share one directory prefix.
+    """
+    return "\n".join(f"#{i:<3} fix the thing number {i:<3} {prefix}/{i}" for i in range(1, n + 1))
+
+
+REV = "HEAD"                      # the committed tree that is measured; `--rev <ref>` names another, so a run reproduces
+_FIXTURES: dict[str, tuple[str, str]] = {}
+
+
+def fixture_texts(texts: dict[str, str] | None = None) -> tuple[str, str]:
+    """(what `git grep -n https?://` would print for REV, `git log -p -n 40` of REV), computed once per REV.
+
+    The grep text is built from the files read at REV, in `git grep` format (`path:line:text`), so it needs no
+    working tree and is the same on every machine.
+    """
+    if REV not in _FIXTURES:
+        src = texts if texts is not None else load_texts(REV)
+        grep = "\n".join(f"{n}:{i}:{line}" for n in sorted(src) for i, line in enumerate(src[n].split("\n"), 1)
+                         if "http://" in line or "https://" in line)
         try:
-            log = git("log", "-p", "-n", "40", "--no-color")
+            log = git("log", "-p", "-n", "40", "--no-color", REV)
         except subprocess.CalledProcessError:
             log = ""
-        _FIXTURES = (grep, log)
-    return _FIXTURES
+        _FIXTURES[REV] = (grep, log)
+    return _FIXTURES[REV]
 
 
 GREP_PREFIX = re.compile(r"^[^:]+:\d+:")
@@ -194,17 +217,21 @@ def request_sets(texts: dict[str, str], extract) -> list[dict]:
     return rows
 
 
-def load_texts() -> dict[str, str]:
+def load_texts(rev: str = "HEAD") -> dict[str, str]:
+    """Every text file of the committed tree at `rev` (binary and non-UTF-8 files are skipped), via `git archive`."""
+    raw = subprocess.run(["git", "archive", "--format=tar", rev], capture_output=True, check=True).stdout
     texts: dict[str, str] = {}
-    for f in git("ls-files").splitlines():
-        try:
-            with open(f, "rb") as fh:
-                raw = fh.read()
-            if b"\0" in raw:
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+        for m in tf.getmembers():
+            if not m.isfile():
                 continue
-            texts[f] = raw.decode("utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
+            data = tf.extractfile(m).read()
+            if b"\0" in data:
+                continue
+            try:
+                texts[m.name] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
     return texts
 
 
@@ -229,11 +256,21 @@ def corpus_summary(texts: dict[str, str]) -> dict:
 
 
 def main() -> int:
-    texts = load_texts()
-    grep_text, log_text = fixture_texts()
+    global REV
+    if "--rev" in sys.argv:
+        REV = sys.argv[sys.argv.index("--rev") + 1]
+    texts = load_texts(REV)
+    grep_text, log_text = fixture_texts(texts)
     out = {
+        "rev": git("rev-parse", "--short", REV).strip(),
         "corpus": corpus_summary(texts),
         "line_cover": {"git_grep": line_cover(grep_text, "grep"), "git_log_p": line_cover(log_text, "diff")},
+        "synthetic_listing": {
+            str(n): {"whole_url": summarize(f"SYNTHETIC listing of {n} PR urls, whole URLs",
+                                            [(len(listing_fixture(n)), urls_in(listing_fixture(n)))]),
+                     "directory_prefix": summarize(f"SYNTHETIC listing of {n} PR urls, directory prefix",
+                                                   [(len(listing_fixture(n)), prefixes_in(listing_fixture(n)))])}
+            for n in (10, 30, 100)},
         "whole_url": request_sets(texts, urls_in),
         "url_directory_prefix": request_sets(texts, prefixes_in),
         "breakeven_uses": {str(n): {f"cpt{c}": breakeven_uses(n, c) for c in CREDIT_CPT} for n in BREAKEVEN_LENGTHS},
@@ -241,7 +278,8 @@ def main() -> int:
     if "--json" in sys.argv:
         print(json.dumps(out, indent=1))
         return 0
-    print("corpus:", json.dumps(out["corpus"]))
+    print(f"committed tree at {out['rev']} (`git log -p` fixture is the 40 commits up to it); corpus:",
+          json.dumps(out["corpus"]))
     for part in ("whole_url", "url_directory_prefix"):
         print(f"\n##### {part}")
         for r in out[part]:
@@ -255,6 +293,12 @@ def main() -> int:
     print("\n##### repeated long URLs that sit on a line which itself repeats (a line unit already claims them)")
     for name, v in out["line_cover"].items():
         print(f"   {name}: {v}")
+    print("\n##### SYNTHETIC (labelled, not traffic): a listing of N PR urls that share one 42-character directory prefix")
+    for n, v in out["synthetic_listing"].items():
+        for part, r in v.items():
+            print(f"   n={n:>3} {part}: " + ", ".join(
+                f"credit {c}: net {r['cpt' + str(c)]['max_net_tok']} tok = {r['cpt' + str(c)]['share_of_request_pct']}% of the listing"
+                for c in CREDIT_CPT))
     print("\n##### occurrences of ONE url of a given length needed to net a positive saving (legend and definition paid)")
     for n, v in out["breakeven_uses"].items():
         print(f"   {n:>4} chars: {v}")
