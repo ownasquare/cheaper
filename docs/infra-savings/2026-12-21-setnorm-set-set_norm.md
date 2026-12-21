@@ -147,7 +147,7 @@ code, any effect on a model's answers or edits. Any real tokenizer count (`chars
 `layer_kit.est_tokens`). Python other than 3.11.0. Any language other than Python (no JS or TS parser is in the tree; a
 JavaScript `new Set([...])` is out of scope). Latency beyond the sizes in section 5. The cache effect of toggling the mode
 mid-session: a block that was sent once unedited and is then edited moves the prefix once (inferred). CI on this branch
-(section 8).
+(on the PR and the board row, not in this doc).
 
 ## 7. Boundaries with sibling layers (reuse only what has landed)
 
@@ -160,7 +160,16 @@ mid-session: a block that was sent once unedited and is then edited moves the pr
 | `partial_eval`, `const_fold` (PR #47) | They fold constant expressions; this removes a repeated element. No shared code. |
 | `slice_simplify`, `env_collapse`, `except_extract` (this set) | Same rule for Python edits (positions from `ast`, exact-span edits). Each lane copied about 30 lines; nothing here is imported by them. |
 
-## 8. Results (pytest, mutation check, CI)
+## 8. Results
 
-Not yet recorded at this commit: the heavy-run queue was holding the run for this branch's final head and CI was still
-pending. The next commit to this doc replaces this paragraph with the counts, each read from the run's own output.
+Observed, 2026-12-21, through heavy-run `--local` on this Mac, CPython 3.11.0, gateway tests selected by explicit path.
+
+| check | result |
+|---|---|
+| `tests/test_set_norm.py`, the unmutated control that `set_norm_mutants.py` runs first | **38 passed in 0.80 s** (suites 1, tests 38, the file named in the output) |
+| mutation check, `scripts/set_norm_mutants.py` | **21 of 21** one-line mutants killed, each by the test named for it. The first run killed 17 of 19: `verify_off` survived (my stub made the wrong edit fail to parse, so the tree comparison was never read) and `threshold_removed` was aimed at a guard another line made redundant. A test now feeds a wrong edit that still parses, and the mutant targets the guard whose result is observable. |
+| seeded random-layout test (600 layouts, in the suite) | passes. The same generator run 6,000 times in a scratch loop: 5,580 sets cut (16,575 duplicates), every result equal to the expected tree, the 420 sets with no duplicate unchanged; with the offset function deliberately off by one the same check fails on all 5,580. |
+| `set_norm_census.py --roundtrip` on the tree at `origin/dev` | 15 of 15 planted duplicates cut back out byte for byte (section 3) |
+| files changed outside this PR's five new files | none (`git diff --name-status` against the merge base: five `A`, no `M`). Nothing imports `set_norm` but its test and the census script (`git grep`, control `import layer_kit` matched 10 files). So no other gateway suite is in this change's blast radius, and none was run; CI runs the whole gateway suite on the PR and its result is on the PR and the board row. |
+
+Not run: any test with the layer wired (it is not), any Python other than 3.11.0, any real provider.

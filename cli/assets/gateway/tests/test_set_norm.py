@@ -18,7 +18,8 @@ import set_norm as sn
 
 @pytest.fixture(autouse=True)
 def _registered(monkeypatch):
-    """The layer name joins `layer_kit.LAYERS` in the last commit; until then (and after) tests see it."""
+    """`set_norm` is deliberately NOT in `layer_kit.LAYERS` (the doc, section 5), so `layer_mode` would return
+    off for it. These tests add the name for the length of each test; if a wiring commit registers it, this is a no-op."""
     if "set_norm" not in lk.LAYERS:
         monkeypatch.setattr(lk, "LAYERS", tuple(lk.LAYERS) + ("set_norm",))
     sn.clear_memo()
