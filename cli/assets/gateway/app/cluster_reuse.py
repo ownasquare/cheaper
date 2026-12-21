@@ -75,6 +75,7 @@ RETENTION_DAYS = 30
 PURGE_EVERY_S = 6 * 3600
 MAX_ROWS = 200_000            # the file stays small whatever the traffic
 BUSY_TIMEOUT_S = 0.05         # a locked store drops the observation; it never stalls a request
+CHECKPOINT_EVERY_S = 60.0     # a background connection flushes the write-ahead log this often
 
 SHUFFLES = 20
 SEED = 20261221
@@ -180,10 +181,14 @@ class ClusterStore:
     `metrics.db` and `learning.db` it is derived from user traffic, so it is protected, not
     called anonymous."""
 
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, checkpoint_every_s: float = CHECKPOINT_EVERY_S) -> None:
         self.path = path
         self._lock = threading.Lock()
         self._last_purge = 0.0
+        self._ckpt_every = checkpoint_every_s
+        self._ckpt_stop = threading.Event()
+        self._ckpt_thread: Optional[threading.Thread] = None
+        self.checkpoints = 0
         d = os.path.dirname(path)
         if d:
             os.makedirs(d, mode=0o700, exist_ok=True)
@@ -210,21 +215,60 @@ class ClusterStore:
         disk flush on the request path. Measured here (docs/infra-savings/2026-12-21-cluster.md,
         section 6): p95 0.98 ms on the internal disk but 237.5 ms (max 649) on an external volume,
         against 0.05 ms for one persistent connection on both. Left open, a commit in WAL mode with
-        synchronous=NORMAL writes to the page cache and flushes only when the log is checkpointed."""
+        synchronous=NORMAL writes to the page cache and flushes only when the log is checkpointed.
+
+        THIS CONNECTION NEVER CHECKPOINTS (`wal_autocheckpoint=0`). By default SQLite checkpoints on
+        whichever commit pushes the log past 1000 pages, and that commit pays for the flush: over
+        60,000 calls on a loaded external volume p99 was 0.40 ms but p99.9 was 2,360 ms and the worst
+        call 4,784 ms (section 6 of the layer doc). A background connection does it instead."""
         conn = self._c
         if conn is None:
             conn = sqlite3.connect(self.path, timeout=busy_s, check_same_thread=False)
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
             self._c, self._busy_ms = conn, int(busy_s * 1000)
+            self._start_checkpointer()
         ms = int(busy_s * 1000)
         if ms != self._busy_ms:
             conn.execute("PRAGMA busy_timeout=%d" % ms)
             self._busy_ms = ms
         return conn
 
+    def _start_checkpointer(self) -> None:
+        """One daemon thread per open store. It owns its connections and never takes `self._lock`,
+        so a slow flush can delay nothing but itself."""
+        if not self._ckpt_every or self._ckpt_every <= 0:
+            return
+        t = self._ckpt_thread
+        if t is not None and t.is_alive() and not self._ckpt_stop.is_set():
+            return
+        stop = self._ckpt_stop = threading.Event()
+        self._ckpt_thread = threading.Thread(target=self._checkpoint_loop, args=(stop, self._ckpt_every),
+                                             name="cluster-wal-checkpoint", daemon=True)
+        self._ckpt_thread.start()
+
+    def _checkpoint_loop(self, stop: threading.Event, every_s: float) -> None:
+        while not stop.wait(every_s):
+            self.checkpoint()
+
+    def checkpoint(self) -> bool:
+        """Move the write-ahead log into the database file, on a connection of its own. A PASSIVE
+        checkpoint never blocks the request connection's reads or writes. Never raises."""
+        try:
+            c = sqlite3.connect(self.path, timeout=30.0)
+            try:
+                c.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()
+            finally:
+                c.close()
+            self.checkpoints += 1
+            return True
+        except Exception:
+            return False
+
     def close(self) -> None:
         """Release the connection (tests, shutdown). A later call opens a fresh one."""
+        self._ckpt_stop.set()
         with self._lock:
             c, self._c = self._c, None
         if c is not None:

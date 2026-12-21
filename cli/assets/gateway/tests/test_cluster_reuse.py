@@ -21,6 +21,7 @@ import re
 import sqlite3
 import stat
 import sys
+import time
 
 import pytest
 
@@ -347,6 +348,48 @@ def test_a_failed_observation_is_rolled_back_so_the_kept_connection_stays_clean(
     assert len(st.observations()) == 1
 
 
+def test_the_request_connection_never_checkpoints(tmp_path):
+    """Measured on a loaded external volume over 60,000 calls: p99 0.40 ms, p99.9 2,360 ms, worst
+    4,784 ms, because SQLite's default hands the checkpoint (and its flush) to whichever commit
+    crosses 1000 pages. This is the disk-independent form of that fact."""
+    _, st = clusterer(tmp_path)
+    assert st._conn().execute("PRAGMA wal_autocheckpoint").fetchone()[0] == 0
+
+
+def test_a_background_connection_flushes_the_log_into_the_database_file(tmp_path):
+    st = cr.ClusterStore(str(tmp_path / "c.db"), checkpoint_every_s=0.05)
+    c = cr.Clusterer(store_for=lambda env: st)
+    before = os.path.getsize(st.path)
+    for i in range(300):
+        c.pre_forward(body("fix the crash %d" % i), session="s%d" % (i % 5), env=SHADOW,
+                      now=1_800_000_000.0 + i)
+    seen = st.checkpoints
+    deadline = time.time() + 15
+    while st.checkpoints < seen + 2 and time.time() < deadline:     # two cycles that began after the last commit
+        time.sleep(0.02)
+    assert st.checkpoints >= seen + 2
+    assert os.path.getsize(st.path) > before                       # the rows are in the file itself now
+    st.close()
+
+
+def test_close_stops_the_checkpoint_thread_and_a_later_call_restarts_it(tmp_path):
+    st = cr.ClusterStore(str(tmp_path / "c.db"), checkpoint_every_s=0.05)
+    first = st._ckpt_thread
+    assert first is not None and first.is_alive()
+    st.close()
+    first.join(5)
+    assert not first.is_alive()
+    sig, _ = cr.structure_signature(body(), st.salt)
+    st.note(sig, "a", 1_800_000_000.0)                              # reopens the connection ...
+    assert st._ckpt_thread is not first and st._ckpt_thread.is_alive()   # ... and the checkpointer with it
+    st.close()
+
+
+def test_a_store_with_checkpointing_disabled_starts_no_thread(tmp_path):
+    st = cr.ClusterStore(str(tmp_path / "c.db"), checkpoint_every_s=0)
+    assert st._ckpt_thread is None
+
+
 # ---------------------------------------------------------------- the analysis, by hand
 
 def O(order, sess, sig, size, new=None, usd=None, rewrite=None):
@@ -500,6 +543,38 @@ def test_a_store_round_trips_into_the_same_analysis(tmp_path):
 
 
 # ---------------------------------------------------------------- the ledger script
+
+def test_measure_runs_on_a_store_directory_prints_shares_and_never_a_session_id(tmp_path):
+    import cluster_measure as cm
+
+    d = tmp_path / "events"
+    d.mkdir()
+    rows = []
+    for i in range(260):
+        rows.append({"v": 1, "id": "rid:%d" % i, "rev": 1, "w": "cli", "prov": "transcript", "usrc": "body",
+                     "sess": "sess-secret-%02d" % (i % 13), "sessions": ["sess-secret-%02d" % (i % 13)],
+                     "ts": 1_787_000_000_000 + i * 1000, "tzo": 0, "pday": "2026-08-15",
+                     "harness": "claude-code", "sub": bool(i % 2), "served": "claude-opus-4-5",
+                     "in": 40, "out": 30 + i % 5, "cr": 5000, "c5": 100 + (i % 7) * 40, "c1": 0, "cu": 0,
+                     "speed": None, "svc": "standard", "status": 200, "ctier": "haiku" if i % 3 else "opus"})
+    (d / "2026-08.testinst.cli.jsonl").write_bytes(("".join(json.dumps(r) + "\n" for r in rows)).encode())
+    res = cm.measure(str(d), since="2026-08-01")
+    text = json.dumps(res)
+    assert "sess-secret" not in text and "rid:" not in text            # counts and shares only
+    assert res["calls"] == 260 and res["source"]["folded_rows"] == 260
+    pt = res["population_totals"]
+    c = res["gross"]["if_every_recurrence_were_real"]
+    assert c["calls_with_both_figures"] == res["gross"]["flagged_calls"] > 0
+    spend_share = pt["ceiling_saving_share_of_spend"]
+    assert 0 < spend_share < pt["new_token_share_of_spend"]            # the saving is a part of the new-token pool
+    assert pt["ceiling_cache_miss_share_of_saving"] == round(
+        c["rewrite_penalty_dollars"] / c["dollars_saved_on_the_turn"], 4)
+    # net = saved - penalty, so its share of spend is the saving's share times (1 - the miss share)
+    assert abs(pt["ceiling_net_share_of_spend"]
+               - spend_share * (1 - pt["ceiling_cache_miss_share_of_saving"])) < 3e-4
+    assert "upper bound" in pt["ceiling_reading"]
+    assert isinstance(res["reuse_reported"], bool)
+
 
 def test_the_ledger_script_uses_the_step_one_population_and_signals():
     import collections
