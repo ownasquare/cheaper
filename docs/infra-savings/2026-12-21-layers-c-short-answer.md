@@ -1,7 +1,7 @@
 # Layer 5 of batch C: `short_answer` (step zero). Result: not built, overlap, dispatcher decides
 
 Date: 2026-12-21 (board time). Lane: `layers-c-short-answer`, branch `wt/layers-c-short-answer`, cut from `origin/dev`
-`96dd963` and rebased onto `88ae41a` on 2026-12-20 (no PR is open: section 8 and the board row say why). Spec: `2026-12-21-layers-c-spec.md` section 5. Survey:
+`96dd963` and rebased onto `523cc00` on 2026-12-20 (no PR is open: section 8 and the board row say why). Spec: `2026-12-21-layers-c-spec.md` section 5. Survey:
 `2026-12-21-layers-c-survey.md` sections 3 to 7.
 
 Labels: **observed** = read in this repo, in a sibling worktree, or in the provider docs (platform.claude.com, read
@@ -14,12 +14,16 @@ No `short_answer.py`, no test file, no `Feature` row and no `LAYERS` name ship f
 work said to stop and report when a sibling covers the whole mechanism, and to write a near-zero ceiling up and keep
 the layer off. Both apply:
 
-1. **The mechanism is already built, twice, and one copy is shipped.** The request-side form of "constrain the answer"
+1. **The mechanism is already built or written off in several places, and one copy is shipped.** The request-side form of "constrain the answer"
    is a hint on the tail of the last user turn, optionally with one stop sequence, gated by task class, with a control
    group and a per-class success window. `output_budget.py` (shipped, wired) does the hint, the class gate and the
    control group. `structured_output.py` (sibling, uncommitted when read) does the stop sequence, the per-class
    success window with the 15 % fallback, and the holdout. `template_select.py` (sibling, uncommitted when read) does
-   the per-class success gate for tail text. Section 3 lines them up against the spec's sentences.
+   the per-class success gate for tail text. After the dispatcher's note the sweep widened: `stop_opt` (batch E) is
+   a doc on `origin/dev` that writes the stop-sequence half off as a no-go and names this layer "the same
+   mechanism"; `stop_extend` (array-truncation set) is a spec that `stop_opt` calls a duplicate; `midstream_cap` has
+   observer code on its branch; `max_tokens_adapt` (constant-propagation set) is a module that writes the field this
+   layer must never write. Section 3 lines them up against the spec's sentences.
 2. **The provider removes every other form.** Prefill is rejected on every Claude 4.6-and-later model. A stop
    sequence is matched only outside thinking and the tokens before it are billed. The only real grammar is
    `output_config.format`, which invalidates the thread's prompt cache. Section 2.
@@ -55,7 +59,8 @@ dispatcher and the owner (section 6), and one correction to the survey about the
 ## 3. Overlap (observed)
 
 State of each sibling, read 2026-12-20 about 22:47 local. The two live siblings had uncommitted files at that
-moment; re-read at 22:52 and noted in section 8.
+moment; re-read at 22:52 and noted in section 8. `stop_opt`, `stop_extend`, `midstream_cap` and `max_tokens_adapt`
+were added after the dispatcher's note and read at `origin/dev` `523cc00` (worktrees and branch as named).
 
 | Sibling | Where | What it has | Spec sentence it covers |
 |---|---|---|---|
@@ -63,6 +68,10 @@ moment; re-read at 22:52 and noted in section 8.
 | `structured_output` | worktree `.claude/worktrees/kimi-upstream-6fbba2`, branch `claude/layer-structured-output-0b0ebf`, commit `95c8036` plus uncommitted `structured_output.py`, test, doc and seam patch | Instruction on the last user turn **plus one `stop_sequences` marker**; refuses `tools`, tool results, assistant prefill, a client `stop_sequences`, `output_config.format`, top-level `cache_control`; `Ledger` keeps a per-(family, kind) window and falls back to free text above 15 % failures, with a probe; a holdout control group; `compare_groups`; `ResponseProbe` | "Constrained via provider stop sequences", "proven success rate under constraint, with fallback to normal generation", "logged" |
 | `template_select` | worktree `.claude/worktrees/layer-template-select-6b9b8b`, uncommitted `template_select.py` and tests | Per-task-class selection among approved variants of text Cheaper appends to the last user turn, with a success-rate tolerance of 5 points, a holdout on full, and a state machine | "A per-class success-rate gate with a fallback to normal generation", for the tail slot |
 | `constrain` (batch B) | worktree `.claude/worktrees/determined-almeida-60790e` | Only an uncommitted `scripts/constrain_measure.py` (output-size buckets from the ledger, and a transcript mode that counts filler around grammar-valid spans). No module, no doc at the time | Measurement only |
+| `stop_opt` (batch E, import-prune set layer 3) | `docs/infra-savings/2026-12-21-import-prune-set-stop-opt.md` **is on `origin/dev`** (`523cc00`); worktree `.claude/worktrees/ip-stop-opt-a09315` has an uncommitted edit to it and no code | Verdict "no-go as specified", four reasons: the ceiling is small; no `stop_reason` is stored anywhere and `app.py` never reads one; the evidence source for a per-vendor stop table does not exist (three of four vendors return the same finish value for a fired stop and a natural end); a wrong stop is not recoverable by the gateway. Its boundary table says of this layer: "the same mechanism. If `short_answer` is ever built, a stop table is one input to it, not a second layer" | "Constrained ... via provider stop sequences", and the measurement this lane could not make |
+| `stop_extend` (array-truncation set, spec section 4) | spec only: the board names `local_a4e4fb24`; worktree `.claude/worktrees/layer-stop-extend-92e33f` has no commit and no change; no file on `origin/dev` | Per-task-class ending patterns merged into the stop list. `stop_opt`'s doc calls it "a duplicate of this layer, and the earlier spec owns it" | The same request field: two layers must never both write `stop_sequences` |
+| `midstream_cap` (fourth wave) | branch `wt/midstream-cap`, 3 commits ahead of `origin/dev` (`ab8679a` doc, `cf527aa` module, `77b7fc8` tests); not merged | An observer: it reuses `ShadowSentinel`, never cuts a stream, stores `tokens_avoided = 0`. Its step zero found that a request is fixed once sent, so `max_tokens` and `stop_sequences` cannot change in flight; that billing after a client disconnect is unverified; and that a cut stream would be stored as about one output token | The stream-side measurement of what follows a stop point: the instrument `stop_opt` says is missing |
+| `max_tokens_adapt` (constant-propagation set; the board names `local_21e39913`) | worktree `.claude/worktrees/cp-max-tokens-706b6e`: uncommitted `max_tokens_adapt.py` and `test_max_tokens_adapt.py`; not read in full | The board says it is "contradicted by `output_budget.py`" (a lower `max_tokens` saves nothing). It writes the one field this layer must never write | A boundary, not a cover: if both ran, `max_tokens` and the stop list would be set by two layers |
 | batch D | none of its six layers touches output length | | |
 
 Boundary, in the survey's terms. The one thing `short_answer` would add is a **class table for requests that carry
@@ -70,7 +79,11 @@ no explicit opt-in** (yes/no, status, simple lookup) with a grammar per class. `
 that from text, and says why: whether a reply is consumed programmatically is not knowable at a proxy. A person who
 asks "is the build passing?" wants an answer they can use, not necessarily one word, so a one-word grammar on
 human-facing text is a quality change, not a format change, and no quality measure exists here. That leaves a hint
-on the tail with a new class entry, which is `budget`'s mechanism with one more row in `output_budgets.json`.
+on the tail with a new class entry, which is `budget`'s mechanism with one more row in `output_budgets.json`. The
+stop-sequence half is owned by `structured_output` (behind an opt-in header) and was written off as a no-go by
+`stop_opt`, whose own boundary table says a stop table would be "one input to" `short_answer`, "not a second layer".
+Taken together, `budget` + `structured_output` + `stop_opt` cover the whole mechanism; what is left uncovered is only
+the class table and its unproven premise.
 
 **Stacking rule.** The agreed order puts `short_answer` after `budget`, and both append to the same tail. A request
 eligible for both would carry two instructions ("no more than about N tokens" and "answer in one word"). That is a
@@ -106,12 +119,13 @@ its output in the dispatcher's notes folder, as `short_answer_ledger.out.json` a
 beside the script `short_answer_ledger.py` (set `CHEAPER_CHECKOUT` to point it at another checkout). If those files
 are empty, the run has not been admitted.
 
-What stands in its place, **inherited and not re-measured here** (`2026-12-21-six-more-layers-feasibility.md`
-sections 2 and 4, harness-side numbers from the earlier traffic analysis): output is about 8 to 10 % of spend and the
-mean output is 953 to 968 tokens per call. A 39 % cut of ALL output, the provider's own figure for "ask for shorter
-answers", would be 3 to 4 % of spend. `short_answer` could reach only the tool-free requests of a few classes inside
-that, so its ceiling is a small fraction of 3 to 4 %. That is a bound, not an estimate, and it is why the layer stays
-unbuilt.
+What stands in its place, **taken from the step-one report and not recomputed here**
+(`2026-12-21-step-one-traffic-measurement.md`: the table row "Output ... 9.82%" at line 97 and "mean output 876" at line
+99, both found by grep; the same figure `stop_opt` cites; the earlier feasibility doc's 8 to 10 % and 953 to 968
+tokens agree): output is 9.82 % of total spend and the mean output is 876 tokens per call. A 39 % cut of ALL output,
+the provider's own figure for "ask for shorter answers", would be about 3.8 % of spend (0.0982 x 0.39). `short_answer`
+could reach only the tool-free requests of a few classes inside that, so its ceiling is a small fraction of 3.8 %.
+That is a bound, not an estimate, and it is why the layer stays unbuilt.
 
 The result of the run does not change the verdict: the ledger can bound output by size and cannot say which calls were
 short-answer requests (section 4.1). An advisor consult read it the same way. A second copy of
@@ -142,7 +156,8 @@ shadow counters run.
    the sniffed token counts, `message_id`, `applied_edits` and `shadow_terminate`. No response text. A grep of
    `app/*.py` for `stop_reason` matched only `cascade.py`, `decompose.py` and `output_budget.py`, so neither `app.py`
    nor `layers.py` reads it. The spec's "proven high success rate under constraint" cannot be computed for any layer
-   until a handler seam feeds one (`structured_output.ResponseProbe` is waiting for the same hunk).
+   until a handler seam feeds one (`structured_output.ResponseProbe` is waiting for the same hunk, and `stop_opt`'s
+   section 5 item 1 asks for the same line: record the stop value on every call).
 2. **Thinking floor.** Output tokens include thinking (provider usage), so a ledger figure for a "short" call is not
    the visible answer length. Any saving estimate from `compare_groups` is noisy for the same reason.
 3. **Survey correction, dollars.** The survey (section 1 and rule 2) says no dollar column was seen. There is one:
@@ -165,7 +180,13 @@ shadow counters run.
    target. That edits two shipped files, owned by the budget thread and the dispatcher; it keeps one hint on the tail
    and avoids a stack. It still needs the per-class outcome feed from section 5.1 to be called "proven".
 3. **A stop-sequence form** belongs in `structured_output` (it already owns the marker) behind its explicit header,
-   not in a second module.
+   not in a second module. `stop_opt` already wrote the stop table up as a no-go. Its section 5 (read) lists what
+   would turn it into a go: (1) record the stop value on every call, a `_forward` patch that is not its lane's;
+   (2) run the shipped sentinel with `CHEAPER_LAYER_TERMINATE_SHADOW=1` and read `layer_shadow_summary()`, where a
+   share under roughly 2 % kills it; (3) one live Anthropic call pair at the owner's spend; (4) only then a table,
+   which it says "would live inside `short_answer` if that layer exists by then". That list applies here unchanged,
+   and it is the reason to wait rather than build now. `stop_extend` and `max_tokens_adapt` write the same two request
+   fields, so any of these layers going live needs one owner for `stop_sequences` and one for `max_tokens`.
 4. **A grammar with a real guarantee** (`output_config.format` with an `enum`) is batch B `constrain`'s question and
    costs the thread's prompt cache.
 
@@ -195,6 +216,13 @@ completed one. Recorded on the alignment board as a process deviation.
   `scripts/constrain_measure.py` and `test_constrain_measure.py`. None of `structured_output`, `template_select`,
   `short_answer` or `constrain` is on `origin/dev` (`d5115b2`; `git ls-tree -r` grep, with `output_budget` as the
   positive control). If one of them changes shape before this doc is read, section 3 is the part to redo.
+- The four siblings added later (`stop_opt`, `stop_extend`, `midstream_cap`, `max_tokens_adapt`). `stop_opt`'s doc was
+  read in its sections 0, 1, the first half of 2, and 5 to 6 (the headings for the rest); I did not read its sections
+  3 and 4 (provider pages and risks). `max_tokens_adapt` was found by its
+  untracked file names and the board's words, not read. `midstream_cap` was read through its feasibility doc's premise
+  table and its module docstring, not its code. `stop_extend` has no code to read. I did not search every worktree for
+  other siblings by content, only by `git worktree list`, `git branch -a`, `git ls-tree` on `origin/dev` and the
+  board's dispatcher rows.
 - That `budget` has ever run: `~/.cheaper/metrics.db` has no `layer_events` table (a running gateway may write
   elsewhere; unverified).
 - The ledger output-size run (section 4.2), still queued when this was written.
