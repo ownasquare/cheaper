@@ -453,14 +453,15 @@ test('transcript reads are capped per run too, so 30 failed threads cost 12 read
   assert.ok(by(rows, 'defer').every((r) => r.code === 'INSPECT_CAP'));
 });
 
-test('an unmeasured machine (ok:false or no capacity) falls back to a lower per-run cap, never to zero and never to the full cap', () => {
+test('an unmeasured machine (ok:false) gets a lower per-run cap, never zero and never the full cap; null means nobody asked and gets the plain cap', () => {
   const { sessions, tails } = stopped(4);
-  for (const capacity of [null, { ok: false, error: 'no app', slots: null }]) {
-    const rows = run({ sessions, tails, capacity });
-    assert.equal(by(rows, 'resume').length, 2, JSON.stringify(capacity));
-    assert.equal(by(rows, 'defer').length, 6);
-    assert.ok(by(rows, 'defer').every((r) => /could not be measured/.test(r.reason)));
-  }
+  const rows = run({ sessions, tails, capacity: { ok: false, error: 'no app', slots: null } });
+  assert.equal(by(rows, 'resume').length, 2);
+  assert.equal(by(rows, 'defer').length, 6);
+  assert.ok(by(rows, 'defer').every((r) => /could not be measured/.test(r.reason)));
+  const unasked = run({ sessions, tails, capacity: null });
+  assert.equal(by(unasked, 'resume').length, 6, 'report mode or --no-budget: only the plain per-run cap');
+  assert.ok(by(unasked, 'defer').every((r) => r.code === 'RUN_CAP' && !/could not be measured/.test(r.reason)));
 });
 
 test('who resumes does not depend on the order the sessions arrive in', () => {
