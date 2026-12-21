@@ -79,11 +79,13 @@ def test_unreported_usage_writes_nothing(change):
     assert rows.rows == [] and ml.COUNTERS.snapshot().get("more.usage_unreported") == 1
 
 
-def test_it_reads_the_original_body_so_a_budget_hint_cannot_change_what_it_sees():
-    env = {**SHADOW, "CHEAPER_LAYER_BUDGET": "on"}
+def test_it_is_handed_the_original_body_not_the_one_a_budget_hint_rewrote(monkeypatch):
+    seen, real = [], mc.pre_forward
+    monkeypatch.setattr(mc, "pre_forward", lambda b, **kw: (seen.append(b), real(b, **kw))[1])
     b = body()
-    out, h, done, rows = call(b, env=env)
+    out, h, done, rows = call(b, env={**SHADOW, "CHEAPER_LAYER_BUDGET": "on"})
     assert out is not b and "Keep your answer concise" in out["messages"][0]["content"]      # budget acted
+    assert len(seen) == 1 and seen[0] is b                                                 # and we did not see it
     done(dict(USAGE))
     assert rows.rows[0][1]["detail"]["task_class"] == "summarize"
 
