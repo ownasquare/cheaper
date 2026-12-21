@@ -294,6 +294,15 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing. The ceiling is a "
               "per-block share on an assumed one token per strip; how often such blocks occur is unmeasured.",
         docs="docs/infra-savings/2026-12-21-multiline-set-path-norm.md"),
+    Feature(
+        id="effort_downgrade", label="Reasoning-effort downgrade advice", group="Model choice",
+        summary="Advises, per request, whether a lower effort level would be safe, on the models that take a "
+                "cache-safe per-message effort. Advice only: it never changes a request or an effort.",
+        states=MODES, env="CHEAPER_LAYER_EFFORT_DOWNGRADE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. It recommends nothing "
+              "without outcome evidence and none exists (no learning.db, no success label). The saving is not "
+              "measured: no event carries an effort level.",
+        docs="docs/infra-savings/2026-12-21-intern-set-effort-downgrade.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
