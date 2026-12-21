@@ -203,3 +203,12 @@ start now because there are six; every thread writes its step-zero doc first, th
   the call, and keep each Write short.
 - End the last message with `LANE DONE` only when the PR is open (or the boundary doc is on `origin/dev`), CI is read
   back, the board row is updated and nothing is left unreported; otherwise `LANE OPEN: <what is left>`.
+
+## 6. Errata, 2026-12-21 (relayed from the `ws_norm` lane; the dispatcher has not re-read PR #34)
+
+- Section 2, row 4 said punctuation spacing is the one part no sibling names. The code-text spec names it, and PR #34
+  carries it as the observe-only `space_before_punct`.
+- Section 2, row 4 said `dup_line` owns runs of identical blank lines. `dup_line` skips lines under 10 characters, so
+  blank lines are not its ground.
+- Section 3 places `ws_norm` just before `hoist`; the code-text survey places `tokenizer_norm` before `toolsubset`. The two
+  disagree and the owner has not chosen.
