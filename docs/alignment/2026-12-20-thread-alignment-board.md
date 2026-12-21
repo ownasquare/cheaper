@@ -83,6 +83,29 @@ their change matches the stated scope.
 |---|---|---|---|---|
 | 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
 
+## Known debt on dev (pre-existing, not PR #3)
+
+Four separate failure groups. Each has its own cause. Each reproduces on `dev`, so none is a
+PR #3 blocker. Each needs its own fix, owned by the thread that changed its code. No single bisect
+covers all four.
+
+| # | Failure | Where | Reproduces on dev? | Evidence |
+|---|---|---|---|---|
+| K1 | JS vs Python routing-policy parity gate disagrees on decisions (Windows only) | `scripts/check-policy-parity.js --check`, job `Python launcher + portable parity gates (windows-latest)` | Yes. `CI (Windows)` failed on every `dev` run sampled (60 runs back to 2026-08-10), no pass. Top shapes `js=opus:target vs haiku:target` (246x) and `js=sonnet:target vs haiku:target` (64x) match PR #3's shape names. Counts differ (PR #3 410 of 163,584; dev 418 of 162,000). | `gh run view 50698827842 --log-failed` (dev, `318a5fe`) |
+| K2 | axe-core color-contrast violations on `#dashboard`, `#reports`, `#logs`, `#monitor` | `tests/e2e/a11y.spec.js:26` (desktop-light, a11y projects) | Yes. Same four specs fail on dev's recent Linux runs. | `gh run view 50698092623 --log-failed` (dev) |
+| K3 | Promo-window timezone: a local 2025-12-31 23:30 -07:00 call priced at 12, expected 18.00 | `tests/e2e/regression.spec.js:18` (4 projects) | Yes. Same spec fails on dev. | same dev run, assertion `priced at 12, expected the standard 18.00` |
+| K4 | Layout shift after first paint (`perf.spec.js:49`) | desktop-dark, desktop-light, tablet, mobile | Yes. Fails on dev's Linux run `50698092623`. | same dev run |
+
+Scope limits: the Linux sample is the last 25 `CI` runs on `dev`. The Windows sample is the last 60
+`CI (Windows)` runs. "First failing commit" for each group is not established. A bisect is needed only
+if the owner wants the origin, and it has to run per group, since the groups are independent.
+
+PR #3 (`9fe29d8f`, `wt/router-v2-codex`) adds no failure identity the Linux and Windows runs above lack.
+Its failing Playwright specs match dev's list, and its Windows shapes match dev's. Count differences
+are unverified as a cause. Merge of PR #3 is therefore blocked only by the same known debt that blocks
+`dev` itself, and the owner decides whether to waive it. The waiver needs a rationale on this board,
+like the lock-step skip.
+
 ## Open questions for the owner
 
 1. Resolved: PR #3 owns the router decide path (see the decision log). Its CI must go green first.
