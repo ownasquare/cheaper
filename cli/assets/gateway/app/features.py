@@ -125,9 +125,10 @@ FEATURES: tuple = (
                 "back under its model's long-context price tier and the estimated net saving is "
                 "positive. Shadow records what it would do and changes nothing.",
         states=MODES, env="CHEAPER_LAYER_RESIZE", live=True, wired=False,
-        proof="A library with no caller in the gateway yet: switching it does nothing. Its ceiling on "
-              "the real ledger is $0 (0 of 137,755 priced calls crossed a tier; the one Claude model "
-              "with a tier served none), it needs a session id the real gateway ledger does not carry "
+        proof="A library with no caller in the gateway yet: switching it does nothing. Measured "
+              "ceiling: $0 recovered on the harness history (0 of 137,755 priced calls crossed a tier; "
+              "the one Claude model with a tier served none) and at most about $134 gross had every "
+              "call been routed to it. It needs a session id the real gateway ledger does not carry "
               "(0 of 94 rows), and the net saving is an estimate. Whether eliding old results hurts "
               "the answers is not measured.", docs="docs/infra-savings/2026-12-21-resize.md"),
     Feature(
