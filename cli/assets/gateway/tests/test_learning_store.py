@@ -149,6 +149,43 @@ def test_the_same_opener_in_two_sessions_does_not_collide_and_the_session_is_not
     assert b"sess-A" not in raw and b"sess-B" not in raw
 
 
+def test_every_install_has_its_own_persistent_salt(tmp_path):
+    a = L.LearningStore(str(tmp_path / "a.db"))
+    b = L.LearningStore(str(tmp_path / "b.db"))
+    assert len(a.salt) == 32 and all(c in "0123456789abcdef" for c in a.salt)
+    assert a.salt != b.salt, "two installs must not share a salt"
+    again = L.LearningStore(str(tmp_path / "a.db"))
+    assert again.salt == a.salt, "reopening must not mint a new salt"
+    a.purge(days=0, now=4e9)
+    assert L.LearningStore(str(tmp_path / "a.db")).salt == a.salt, "purge must keep the salt"
+
+
+def test_the_salt_changes_the_conversation_key_between_installs(tmp_path):
+    opener = "continue with the migration of the billing tables please"
+    ea = {L.ENV_MODE: "record", L.ENV_DB: str(tmp_path / "a.db")}
+    eb = {L.ENV_MODE: "record", L.ENV_DB: str(tmp_path / "b.db")}
+    observe(msgs(opener), ea)
+    observe(msgs(opener), eb)
+    ka = L.get_store(ea).rows()[0]["conv"]
+    kb = L.get_store(eb).rows()[0]["conv"]
+    unsalted = L.turn_facts(msgs(opener)).conv
+    assert ka != kb, "the same opener must key differently on two installs"
+    assert unsalted not in (ka, kb), "the key must not equal the unsalted dictionary hash"
+
+
+def test_the_salt_is_stored_in_the_file_and_that_is_documented_not_hidden(tmp_path):
+    """Honest limit: the salt sits beside the data it salts, so it stops cross-file matching and
+    precomputed tables, NOT someone who holds this very file. The docstring must say so."""
+    st = L.LearningStore(str(tmp_path / "a.db"))
+    raw = b""
+    for suffix in ("", "-wal"):                     # WAL mode keeps recent writes in the sidecar
+        pth = str(tmp_path / "a.db") + suffix
+        if os.path.exists(pth):
+            raw += open(pth, "rb").read()
+    assert st.salt.encode() in raw
+    assert "DOES NOT" in L.LearningStore._load_salt.__doc__
+
+
 def test_task_class_comes_from_the_existing_classifier():
     f = L.turn_facts(msgs("summarize this meeting transcript for me"))
     assert f is not None and f.task_class in ("summarize", "default", "unknown", "explain",

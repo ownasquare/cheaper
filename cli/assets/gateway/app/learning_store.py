@@ -19,7 +19,9 @@ SILENCE IS CENSORED. A row with no later turn has `sim_next IS NULL`. It is excl
 rate and is never counted as a success.
 
 WHAT IT NEVER STORES. No prompt text, no assistant text, no header, no key, no raw session id. The
-conversation key is a 16-hex-character hash of the first human message; the sketch is 16 x 32-bit
+conversation key is a 16-hex-character hash of the first human message, a per-install random salt
+and the session id when there is one (the salt lives in this same file: see `LearningStore._load_salt`
+for what that does and does not protect); the sketch is 16 x 32-bit
 minimums over hashed word-shingles of at most the first 2,000 characters of the turn. Both are
 DERIVATIVES OF USER CONTENT, so the database gets the same protection as `metrics.db`: mode 0600,
 never exported, 30-day retention (`purge`). A sketch reveals overlap between two turns, not their
@@ -167,14 +169,15 @@ class TurnFacts:
     sketch: bytes
 
 
-def turn_facts(body: Any, session: str = "") -> Optional[TurnFacts]:
+def turn_facts(body: Any, session: str = "", salt: str = "") -> Optional[TurnFacts]:
     """Facts about the latest human turn of a Messages / Chat Completions body, or None when the
     body has no human turn with text (nothing to key a conversation on). Pure; never raises.
 
     `session` (the client-supplied session id, when there is one) is mixed into the conversation
     HASH so two conversations that open with the same words ("continue") do not collide. It is
-    never stored. A client that sends no session id still collides on identical openers; the
-    design doc lists that as a known limitation phase B must quantify."""
+    never stored. `salt` is the per-install value from `LearningStore.salt`, also hash-only here.
+    A client that sends no session id still collides on identical openers; the design doc lists
+    that as a known limitation phase B must quantify."""
     try:
         msgs = body.get("messages") if isinstance(body, dict) else None
         if not isinstance(msgs, list):
@@ -188,8 +191,8 @@ def turn_facts(body: Any, session: str = "") -> Optional[TurnFacts]:
         last_text = _content_text(msgs[last_i].get("content"))
         if not first or not last_text.strip():
             return None
-        conv = hashlib.sha256(("conv|" + str(session or "") + "|" + first[:_TEXT_CAP]).encode()
-                              ).hexdigest()[:16]
+        conv = hashlib.sha256(("conv|" + str(salt or "") + "|" + str(session or "") + "|"
+                               + first[:_TEXT_CAP]).encode()).hexdigest()[:16]
         tail = msgs[last_i + 1:]
         hops = sum(1 for m in tail if isinstance(m, dict) and m.get("role") == "assistant")
         errs = 0
@@ -235,6 +238,7 @@ CREATE TABLE IF NOT EXISTS turns (
     UNIQUE (conv, turn_idx, family)
 );
 CREATE INDEX IF NOT EXISTS idx_turns_ts ON turns (ts);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 """
 
 
@@ -255,6 +259,23 @@ class LearningStore:
             pass
         with self._conn() as c:
             c.executescript(_SCHEMA)
+        self.salt = self._load_salt()
+
+    def _load_salt(self) -> str:
+        """A random per-install value mixed into every conversation key. Created once, kept in
+        this same file, and kept across `purge` (a new salt would orphan every open conversation).
+
+        WHAT IT BUYS, STATED PLAINLY: two installs, or two copies of this file, cannot be matched
+        against each other, and no precomputed table of first messages applies. WHAT IT DOES NOT:
+        someone who holds THIS file also holds its salt and can still test a guessed first message
+        against it. The file is therefore protected like `metrics.db` (0600), not treated as
+        anonymous."""
+        with self._conn() as c:
+            row = c.execute("SELECT v FROM meta WHERE k='salt'").fetchone()
+            if row:
+                return row[0]
+            c.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('salt', ?)", (os.urandom(16).hex(),))
+            return c.execute("SELECT v FROM meta WHERE k='salt'").fetchone()[0]
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.path, timeout=2.0)
@@ -385,7 +406,7 @@ def observe_request(body: Any, *, family: str, session: str = "", model: str = "
         st = get_store(env)
         if st is None:
             return _noop
-        f = turn_facts(body, session=session)
+        f = turn_facts(body, session=session, salt=st.salt)
         if f is None:
             return _noop
         st.note_turn(f, family=str(family), model=str(model or ""), tier=tier,
