@@ -41,3 +41,36 @@ Source: platform.claude.com "Prompt caching", read through the docs tool on 2026
   cannot read each other's write. Lifetime is 5 minutes (refreshed on use) or 1 hour (writes at 2x).
 - **Minimum length.** 512 tokens on the 5.x models up to 4,096 on the 4.5 and 4.6 Opus and Haiku 4.5. A shorter
   prompt is processed uncached with no error. `cache_prefix.min_cacheable_tokens` already encodes the table.
+
+## 3. The residue, and who owns each part (inferred from section 2 plus the code read)
+
+Two sessions send the same `tools` and `system`. The provider shares the head when an entry exists at the head
+boundary and the request reaches it. That leaves four cases where a head that is byte-identical is still paid
+for twice. Only the first is a body edit.
+
+| Case | Why the provider does not share it | Lever | Owner |
+|---|---|---|---|
+| **A. No breakpoint at the head end.** The client marks nothing, or only a late block. | A write happens only at a breakpoint, so no entry sits at the head boundary and the 20-position look-back cannot find one. | Mark the head end on call 1 of a session whose head another session sent inside the TTL. Today `hoist` waits for call 2 (`first_call`) and tracks one session at a time. | **This lane, shadow only.** Zero for Claude Code: it sets its own breakpoints, so `hoist`, `delta` and this layer stand down (`client_has_breakpoints`). |
+| **B. Parallel fan-out.** Sub-agents spawned in one tick. | An entry is readable only after the first response starts, so each sibling writes its own. | Hold followers until the first response starts. That is seconds of latency against the 200 ms budget. | **Not this lane.** A handler seam with a latency cost; nothing to ship here. |
+| **C. Cold, no live peer.** | Nothing was written inside the TTL. | A keep-alive ping, which costs a read per ping. | A different layer. |
+| **D. Same head text, different cache knobs.** | Speed, effort and thinking settings are rendered into the cached prefix on some models, and the model itself differs. | Align the knobs. The router chooses model and effort, so this is its call. | **Not this lane** (router, effort code: never edited here). |
+
+The observer counts A, B and D from live traffic so the table can be filled with numbers, not guesses.
+
+## 4. The session key is not what the gateway reads (observed)
+
+- `messages()` reads `request.headers.get("x-session-id") or ""` (`app.py:1034`, `:1507`). The repo's own
+  tagline doc (`docs/savings-tagline/2026-08-06-cheaper-savings-tagline.md`, "Known follow-ups") says Claude
+  Code and Codex do not forward `x-session-id`.
+- The Claude Code gateway protocol page (code.claude.com/docs/en/llm-gateway-protocol, read 2026-12-21; the
+  first 39,935 of 65,535 characters verbatim, the rest summarised) lists `x-claude-code-session-id`, and
+  `x-claude-code-agent-id` and `x-claude-code-parent-agent-id` only on requests from a spawned agent. It never
+  names a plain `x-session-id`. Sub-agent ids are "generated fresh each time". Hint headers such as
+  `x-claude-code-request-class` are off by default on a custom base URL (`CLAUDE_CODE_GATEWAY_HINT_HEADERS=1`);
+  whether the three identity headers share that gate is **unverified**.
+- Consequence (inferred): behind this gateway Claude Code sessions arrive with `session == ""`, so `hoist` and
+  `delta` return `no_session` and no layer can tell two agents apart. **Whether a sub-agent reuses its parent's
+  session id is unverified** (the page does not say).
+- So the observer takes a scope key as an argument, never counts `""` as a session, and reads
+  `x-session-id`, then `x-claude-code-session-id`, plus `x-claude-code-agent-id`, from the caller's headers.
+  Wiring those into the handler is the decide-path owner's seam, and the same gap hits `hoist` and `delta`.
