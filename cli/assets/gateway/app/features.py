@@ -154,6 +154,17 @@ FEATURES: tuple = (
               "no model-quality check was run; savings are estimates (basis est_cpt4.5_error_template).",
         docs="docs/infra-savings/2026-12-21-multiline-set-error-template.md"),
     Feature(
+        id="structured_output", label="Structured-output forcing", group="Output length",
+        summary="For a caller that sends x-cheaper-structured, asks for only the JSON, XML or code block "
+                "and sets one stop marker, so the reply carries no preamble or closing remarks. Needs the "
+                "header; never touches a request with tools, thinking or its own stop sequences.",
+        states=MODES, env="CHEAPER_LAYER_STRUCTURED_OUTPUT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Provider-reported "
+              "output tokens would be kept per group (forced vs control); the saving is a population "
+              "estimate and is not measured. Format conformance feeds a 15 % fallback only once a response "
+              "probe is wired; whether the consumer succeeded is NOT observable.",
+        docs="docs/infra-savings/2026-12-21-structured-output.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",

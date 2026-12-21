@@ -53,6 +53,7 @@ LAYERS = (
     "loop_unroll",
     "branch_prune",
     "error_template",
+    "structured_output",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
