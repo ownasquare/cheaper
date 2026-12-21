@@ -54,6 +54,10 @@ def test_the_original_six_layers_lead_the_tuple_and_every_name_is_unique():
 def test_the_original_six_layers_are_first_and_every_name_is_unique():
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS) >= 6
+def test_the_original_six_layers_come_first_and_every_name_is_unique():
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert "type_strip" in lk.LAYERS
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
