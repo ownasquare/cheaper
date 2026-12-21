@@ -120,6 +120,14 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="model_switch", label="Cache-aware model-switch advice", group="Model choice",
+        summary="Advises, per request of a keyed conversation, whether a cheaper model would repay the cache "
+                "re-write a switch costs. Advice only: it never changes a request or the router's choice.",
+        states=MODES, env="CHEAPER_LAYER_MODEL_SWITCH", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. It recommends nothing "
+              "without outcome evidence and none exists (no learning.db). The saving is a list-price "
+              "estimate; whether a cheaper model does the same work is NOT measured.",
+        docs="docs/infra-savings/2026-12-21-fragment-set-model-switch.md"),
         id="tokenizer_norm", label="Whitespace normalization (tokenizer_norm)", group="Prompt text",
         summary="Collapses redundant whitespace in the user's own prose (never code, fences, quotes or tool "
                 "results). Shadow counts what it would remove; on applies only the rules the owner approved "
