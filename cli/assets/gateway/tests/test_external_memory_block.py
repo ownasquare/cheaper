@@ -77,6 +77,17 @@ def test_the_block_never_exceeds_its_cap_and_directives_are_all_or_nothing():
     assert lk.est_tokens(len(block)) <= 5000
 
 
+def test_apply_to_appends_to_the_other_body_but_reads_the_callers_own():
+    st = seeded()
+    b = compacted("update evict_lru in cache_prefix.py")
+    other = body([*b["messages"][:-1], U("update evict_lru in cache_prefix.py")], max_tokens=7)
+    out, ctx, sink, _ = run(b, store=st, apply_to=other)
+    assert out is not other and out["max_tokens"] == 7 and "I decided to use an LRU" in memory_block(out)
+    assert b["messages"][-1]["content"] == "update evict_lru in cache_prefix.py"      # the caller's body is intact
+    off, ctx_off, _s, _st = run(b, store=st, env={}, apply_to=other)
+    assert off is other and ctx_off is None                                          # off hands `apply_to` back
+
+
 def test_the_block_budget_setting_falls_back_to_the_default_when_invalid():
     for v in ("", "abc", "5", "99999999"):
         assert em._block_cap({"CHEAPER_MEMORY_BLOCK_TOKENS": v}) == em.DEFAULT_BLOCK_TOKENS

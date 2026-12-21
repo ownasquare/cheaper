@@ -41,6 +41,19 @@ def test_a_small_clear_cannot_pay_for_a_block_so_nothing_is_injected():
     assert out is b and last_event(sink).reason == "uneconomic"
 
 
+def test_a_file_summary_is_never_hidden_by_a_clear_because_the_call_stays_visible():
+    msgs = [U("start")]
+    for i in range(1, 7):
+        msgs += [tool_use(f"t{i}", "Read", file_path=f"src/f{i}.py"), tool_result(f"t{i}", "body")]
+    b = body([*msgs, U("go")])
+    st = em.RamStore()
+    out, ctx, sink, _ = run(b, store=st)
+    em.post_usage(ctx, {"usage_source": "body", "status": 200, "applied_edits": [
+        {"type": "clear_tool_uses_20250919", "cleared_input_tokens": 30_000}]})
+    out, ctx, sink, _ = run(b, store=st)
+    assert out is b and last_event(sink).detail["hidden"] == 0
+
+
 def test_affordable_block_tokens_is_the_per_call_margin_and_nothing_more():
     assert em.affordable_block_tokens(20_000, 0.05) == 500          # 0.5 * 20,000 * 0.05
     assert em.affordable_block_tokens(0, 0.05) == 0 and em.affordable_block_tokens(5_000, 0) == 0

@@ -54,7 +54,7 @@ def test_the_price_ratio_comes_from_the_catalog_and_falls_back_to_the_default():
     assert em.read_over_in_for("no-such-model-xyz") == (em.DEFAULT_READ_OVER_IN, "default")
 
 
-def _big_body(n_msgs=300, chunk=5_000):
+def _big_body(n_msgs=300, chunk=8_000):
     msgs = []
     for i in range(n_msgs // 3):
         msgs += [U(f"turn {i} " + "context words and details " * (chunk // 26) + f" Never edit mod{i}.py."),
@@ -74,7 +74,9 @@ def test_p95_overhead_on_a_1_5mb_conversation_is_inside_the_200ms_budget():
         em.pre_forward(b, env=ON, session=f"c{i}", store=st, read_over_in=RATIO)      # first sight
         cold.append((time.perf_counter() - t0) * 1000)
     st = em.RamStore()
-    em.pre_forward(b, env=ON, session="w", store=st, read_over_in=RATIO)
+    for _ in range(8):                                  # catch up on the history before timing steady state
+        em.pre_forward(b, env=ON, session="w", store=st, read_over_in=RATIO)
+    assert not st.state(em.session_key("w", b, allow_anchor=False)[0]).partial
     for _ in range(24):
         t0 = time.perf_counter()
         em.pre_forward(b, env=ON, session="w", store=st, read_over_in=RATIO)

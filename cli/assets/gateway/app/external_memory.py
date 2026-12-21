@@ -272,8 +272,9 @@ def _sentences(text: str) -> Iterable:
             yield s
 
 
-def _mk(kind, text, *, idx, fp, tool_id="", src, conf, extra_refs=()) -> Record:
+def _mk(kind, text, *, idx, fp, tool_id="", src, conf, extra_refs=(), cut=False) -> Record:
     t, trunc = _clamp(text)
+    trunc = trunc or cut
     refs = tuple(dict.fromkeys(list(refs_of(text)) + list(extra_refs)))[:24]
     return Record(_hid(kind, t), kind, t, refs, idx, fp, tool_id, src, conf, trunc)
 
@@ -310,7 +311,7 @@ class _Files:
         text = f"{path}: " + ", ".join(bits) + f" (last at message {idx})"
         refs = tuple(dict.fromkeys((path.lower().strip("./"), path.lower().rsplit("/", 1)[-1])))
         return Record(_hid(FILE_SUMMARY, path), FILE_SUMMARY, text[:TEXT_CAP], refs, idx, fp,
-                      tool_id, "tool", 0.9, False)
+                      "", "tool", 0.9, False)      # the call stays visible when its result is cleared
 
 
 def extract_message(i: int, msg: Any, state: "SessionState", first_human: bool) -> list:
@@ -328,10 +329,12 @@ def extract_message(i: int, msg: Any, state: "SessionState", first_human: bool) 
                     first = _mk(DIRECTIVE, text, idx=i, fp=fp, src="user", conf=1.0)
                     out.append(first)
                     covered = not first.truncated
-                for s in _sentences(text):
+                for s in dict.fromkeys(_sentences(text)):         # an identical sentence is one record
                     if _DIRECTIVE_CUE.search(s):
                         if not covered:
-                            out.append(_mk(DIRECTIVE, s, idx=i, fp=fp, src="user", conf=0.8))
+                            m = _DIRECTIVE_CUE.search(s)
+                            w, cut = (s, False) if len(s) <= TEXT_CAP else (s[max(0, m.start() - 160):][:TEXT_CAP], True)
+                            out.append(_mk(DIRECTIVE, w, idx=i, fp=fp, src="user", conf=0.8, cut=cut))
                     elif _OPEN_CUE.search(s):
                         out.append(_mk(OPEN_ITEM, s, idx=i, fp=fp, src="user", conf=0.5))
             if isinstance(content, list):
@@ -516,14 +519,27 @@ class DiskMirror:
                 os.chmod(self.path, 0o600)
             except OSError:
                 pass
-            db = sqlite3.connect(self.path, timeout=2.0, check_same_thread=False)
-            db.execute("PRAGMA journal_mode=DELETE")
-            db.execute("PRAGMA synchronous=OFF")
-            db.execute("CREATE TABLE IF NOT EXISTS mem (sess TEXT, id TEXT, kind TEXT, text TEXT, refs TEXT,"
-                       " src_idx INTEGER, src_fp TEXT, tool_id TEXT, src TEXT, conf REAL, trunc INTEGER,"
-                       " ts REAL, PRIMARY KEY (sess, id))")
-            db.execute("DELETE FROM mem WHERE ts < ?", (time.time() - DISK_RETENTION_S,))
-            db.commit()
+            for attempt in (1, 2):
+                db = sqlite3.connect(self.path, timeout=2.0, check_same_thread=False)
+                try:
+                    # A MEMORY journal and no fsync: opening and writing stay in the low milliseconds even on
+                    # a slow volume (a journal file created and deleted per commit was 100 to 300 ms there).
+                    # A crash can damage this copy, which is only derived data: a damaged file is replaced
+                    # once and the next requests refill it.
+                    db.execute("PRAGMA journal_mode=MEMORY")
+                    db.execute("PRAGMA synchronous=OFF")
+                    db.execute("CREATE TABLE IF NOT EXISTS mem (sess TEXT, id TEXT, kind TEXT, text TEXT, refs TEXT,"
+                               " src_idx INTEGER, src_fp TEXT, tool_id TEXT, src TEXT, conf REAL, trunc INTEGER,"
+                               " ts REAL, PRIMARY KEY (sess, id))")
+                    db.execute("DELETE FROM mem WHERE ts < ?", (time.time() - DISK_RETENTION_S,))
+                    db.commit()
+                    break
+                except sqlite3.DatabaseError:
+                    db.close()
+                    if attempt == 2:
+                        raise
+                    os.remove(self.path)
+                    os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
             self._db = db
         return self._db
 
@@ -959,7 +975,7 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
     recorded and the caller's own body is returned. Never raises."""
     mode = lk.layer_mode(NAME, headers, env)
     if mode == "off":
-        return body, None
+        return (body if apply_to is None else apply_to), None
     key, kind, used_store, applied = None, "", store, False
     new_body = body if apply_to is None else apply_to
     with lk.timed() as t:

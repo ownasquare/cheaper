@@ -93,3 +93,13 @@ def test_a_disk_failure_costs_nothing_but_the_copy(tmp_path):
     run(body([*EARLY, U("go on")]), store=st)
     out, ctx, sink, _ = run(compacted("update evict_lru in cache_prefix.py"), store=st)
     assert ctx.applied and bad.errors > 0
+
+
+def test_a_damaged_copy_is_replaced_once_and_refilled(tmp_path):
+    path = tmp_path / "memory.db"
+    path.write_bytes(b"this is not a database " * 200)
+    mirror = em.DiskMirror(str(path))
+    rec = em.Record("abc", em.DIRECTIVE, "Never touch billing.py.", ("billing.py",), 0, "fp")
+    mirror.save("s:1", [rec])
+    assert mirror.errors == 0 and mirror.load("s:1") == [rec]
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
