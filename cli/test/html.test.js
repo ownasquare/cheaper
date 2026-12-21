@@ -5068,7 +5068,7 @@ test('dashboard.html account: hidden until the desktop bridge enables it, so a b
   assert.match(ACCT_HTML, /id="pitchLine" class="pitch-line" hidden/);
   // 'account' is NOT in the static TABS list: #account must fall back to Dashboard exactly
   // like any unknown hash until the bridge says the paid tier is on.
-  assert.match(ACCT_HTML, /var TABS = \['dashboard', 'reports', 'logs', 'monitor'\];/);
+  assert.match(ACCT_HTML, /var TABS = \['dashboard', 'reports', 'logs', 'monitor', 'features'\];/);
   // Author CSS beats the UA [hidden] rule (.navpill sets display), so the override must exist.
   assert.match(ACCT_HTML, /\.navpill\[hidden\][^{]*\{display:none !important;\}/);
   assert.strictEqual((ACCT_HTML.match(/class="tabs"/g) || []).length, 1, 'still exactly one tab nav');
@@ -5633,4 +5633,152 @@ test('dashboard.html peek: each harness row gains a bar sized by downgradable/ca
   assert.strictEqual((h.match(/class="hbar"/g) || []).length, 2, 'a harness with no calls gets no bar');
   assert.deepStrictEqual((h.match(/class="mbar"[^>]*style="--m:([\d.]+)%"/g) || []).map((s) => /--m:([\d.]+)%/.exec(s)[1]), ['100', '25']);
   assert.ok(!/class="mbar"/.test((() => { drive({ available: true, totals: {}, harnesses: [{ label: 'A', calls: 1, examples: [{ from: 'x', to: 'y', saved: 0, text: '' }] }] }); return panel.innerHTML; })()), 'no micro bar when nothing was saved');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Features tab: the admin switches for the token-saving features (GET/PUT /api/v1/features).
+// The page never offers a switch the server says would do nothing, escapes every server string,
+// sends the admin header on a change, and sets no plan or price.
+// ---------------------------------------------------------------------------------------------
+const FEAT_BLOCK = () => {
+  const js = ACCT_JS();
+  const a = js.indexOf('// ---------- Features tab');
+  const b = js.indexOf('// ---------- Tab routing');
+  assert.ok(a >= 0 && b > a, 'the Features tab block is missing from dashboard.html');
+  return js.slice(a, b);
+};
+const featPure = () => new Function(fnSource(ACCT_JS(), 'esc') + '\n' + FEAT_BLOCK()
+  + '\nreturn { featureControlHtml, featureRowHtml, featuresHtml, featuresNoteText };')();
+
+const F_ROW = (o) => Object.assign({ id: 'hoist', label: 'Prompt-prefix caching (hoist)', group: 'Prompt caching',
+  summary: 'Marks the repeated head for the cache.', states: ['off', 'shadow', 'on'], state: 'off',
+  source: 'default', env: 'CHEAPER_LAYER_HOIST', live: true, wired: true, editable: true, locked_by: null,
+  proof: 'Estimate only.', docs: 'docs/x.md', tier: null }, o);
+
+test('dashboard.html features: the tab, its pane and routing exist, and there is still exactly one nav', () => {
+  assert.match(ACCT_HTML, /<a href="#features" data-tab="features">Features<\/a>/);
+  assert.match(ACCT_HTML, /<section class="tabpane" id="tab-features">/);
+  assert.match(ACCT_HTML, /var TABS = \['dashboard', 'reports', 'logs', 'monitor', 'features'\];/);
+  assert.match(ACCT_HTML, /if \(name === 'features'\) refreshFeatures\(\);/);
+  assert.match(ACCT_HTML, /initFeaturesUi\(\);/);
+  assert.match(ACCT_HTML, /id="featuresAlert" role="alert" hidden/);
+  assert.strictEqual((ACCT_HTML.match(/class="tabs"/g) || []).length, 1);
+});
+
+test('dashboard.html features: the pane sets no plan and quotes no price', () => {
+  const pane = /<section class="tabpane" id="tab-features">[\s\S]*?<\/section>/.exec(ACCT_HTML)[0];
+  assert.ok(!/\$\d|Saver|Pro\b|per month|\/mo\b|upgrade/i.test(pane), 'the billing contract is cheaper-web\'s');
+  const block = FEAT_BLOCK();
+  assert.ok(!/\$\d|Saver|billing|checkout/i.test(block));
+});
+
+test('dashboard.html features: an editable feature gets one button per state and only the current one is pressed', () => {
+  const P = featPure();
+  const h = P.featureControlHtml(F_ROW({ state: 'shadow' }));
+  assert.strictEqual((h.match(/class="seg-btn"/g) || []).length, 3);
+  assert.match(h, /data-state="shadow" aria-pressed="true"/);
+  assert.match(h, /data-state="off" aria-pressed="false"/);
+  assert.match(h, /data-state="on" aria-pressed="false"/);
+  assert.match(h, /role="group" aria-label="Prompt-prefix caching \(hoist\)"/);
+  assert.ok(!/feat-reset/.test(h), 'no reset link unless this page set the value');
+  const ov = P.featureControlHtml(F_ROW({ state: 'on', source: 'override' }));
+  assert.match(ov, /data-state="__clear">Use environment setting/);
+  const sw = P.featureControlHtml(F_ROW({ states: ['off', 'on'], state: 'on' }));
+  assert.strictEqual((sw.match(/class="seg-btn"/g) || []).length, 2);
+});
+
+test('dashboard.html features: a feature that cannot be switched shows why and offers no button', () => {
+  const P = featPure();
+  const restart = P.featureControlHtml(F_ROW({ editable: false, live: false, state: 'on' }));
+  assert.match(restart, /Needs restart/); assert.ok(!/<button/.test(restart));
+  const unwired = P.featureControlHtml(F_ROW({ editable: false, wired: false }));
+  assert.match(unwired, /Not wired/); assert.ok(!/<button/.test(unwired));
+  const locked = P.featureControlHtml(F_ROW({ editable: false, locked_by: 'CHEAPER_LAYERS_DISABLE' }));
+  assert.match(locked, /Locked by CHEAPER_LAYERS_DISABLE/); assert.ok(!/<button/.test(locked));
+});
+
+test('dashboard.html features: groups, info popovers and escaping', () => {
+  const P = featPure();
+  const h = P.featuresHtml({ features: [F_ROW({ id: 'a', group: 'G1' }), F_ROW({ id: 'b', group: 'G1' }), F_ROW({ id: 'c', group: 'G2' })] });
+  assert.strictEqual((h.match(/class="feat-group"/g) || []).length, 2);
+  assert.strictEqual((h.match(/class="feat-row"/g) || []).length, 3);
+  assert.match(h, /data-info="a" aria-expanded="false" aria-controls="feat-info-a"/);
+  assert.match(h, /id="feat-info-a" hidden/);
+  const evil = P.featuresHtml({ features: [F_ROW({ label: '<img src=x onerror=alert(1)>', summary: '<script>x</script>', proof: '"><b>', docs: '<i>' })] });
+  assert.ok(!/<img|<script|<i>|"><b>/.test(evil)); assert.match(evil, /&lt;img/);
+});
+
+test('dashboard.html features: no list, an empty list and a bad payload read as a note, never as a crash or as zero features on', () => {
+  const P = featPure();
+  for (const d of [null, undefined, {}, { features: [] }, { features: 'x' }]) {
+    assert.match(P.featuresHtml(d), /No features were returned/);
+  }
+  assert.strictEqual(P.featuresNoteText({ features: [], kill_switch: false, store: { error: null } }), '');
+  assert.match(P.featuresNoteText({ kill_switch: true }), /kill switch.*CHEAPER_LAYERS_DISABLE/);
+  assert.match(P.featuresNoteText({ store: { error: 'store is not valid JSON: ignored' } }), /Saved settings were ignored: store is not valid JSON/);
+});
+
+function featDriver(responses) {
+  const els = {};
+  const mk = (id) => {
+    const e = { id, hidden: undefined, innerHTML: '', textContent: '', listeners: {}, attrs: {},
+      addEventListener(t, f) { this.listeners[t] = f; },
+      setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
+      querySelectorAll() { return e.buttons || []; } };
+    return e;
+  };
+  const document = { getElementById: (id) => (els[id] = els[id] || mk(id)) };
+  const calls = [];
+  const api = (path, init) => {
+    calls.push({ path, init });
+    const r = responses.shift() || { ok: true, status: 200, json: { features: [] } };
+    return Promise.resolve({ ok: r.ok, status: r.status, json: () => Promise.resolve(r.json) });
+  };
+  const m = new Function('document', 'api', fnSource(ACCT_JS(), 'esc') + '\n' + FEAT_BLOCK()
+    + '\nreturn { refreshFeatures, setFeature, initFeaturesUi, renderFeatures };')(document, api);
+  return { m, els, calls, document };
+}
+
+test('dashboard.html features: a change is a PUT with the admin header and a JSON state, then a refetch', async () => {
+  const d = featDriver([{ ok: true, status: 200, json: {} }, { ok: true, status: 200, json: { features: [F_ROW({ state: 'shadow' })] } }]);
+  await d.m.setFeature('hoist', 'shadow');
+  assert.strictEqual(d.calls[0].path, '/api/v1/features/hoist');
+  assert.strictEqual(d.calls[0].init.method, 'PUT');
+  assert.strictEqual(d.calls[0].init.headers['x-cheaper-admin'], '1');
+  assert.deepStrictEqual(JSON.parse(d.calls[0].init.body), { state: 'shadow' });
+  assert.strictEqual(d.calls[1].path, '/api/v1/features', 'the list is re-read from the server, not guessed');
+  assert.match(d.els.featuresBody.innerHTML, /aria-pressed="true"[^>]*>Shadow|data-state="shadow" aria-pressed="true"/);
+});
+
+test('dashboard.html features: "use environment setting" sends null, and a refusal is shown in words and the list is re-read', async () => {
+  const d = featDriver([{ ok: true, status: 200, json: {} }, { ok: true, status: 200, json: { features: [] } },
+    { ok: false, status: 409, json: { error: 'needs_restart' } }, { ok: true, status: 200, json: { features: [] } }]);
+  await d.m.setFeature('hoist', '__clear');
+  assert.deepStrictEqual(JSON.parse(d.calls[0].init.body), { state: null });
+  await d.m.setFeature('trim', 'on');
+  assert.match(d.els.featuresAlert.textContent, /read when the gateway starts/);
+  assert.strictEqual(d.els.featuresAlert.hidden, false);
+  assert.strictEqual(d.calls[d.calls.length - 1].path, '/api/v1/features');
+  assert.match(d.els.featuresAlert.textContent, /read when the gateway starts/, 'the re-read of the list must not wipe the reason');
+});
+
+test('dashboard.html features: a gateway that cannot be reached says so and leaves no switch lit', async () => {
+  const d = featDriver([{ ok: false, status: 500, json: {} }]);
+  await d.m.refreshFeatures();
+  assert.match(d.els.featuresBody.innerHTML, /role="alert">The feature list could not be loaded \(features 500\)/);
+  assert.ok(!/aria-pressed="true"/.test(d.els.featuresBody.innerHTML));
+});
+
+test('dashboard.html features: a click on a state button disables the controls and sends exactly that state', async () => {
+  const d = featDriver([{ ok: true, status: 200, json: {} }, { ok: true, status: 200, json: { features: [] } }]);
+  const btn = { disabled: false, attrs: { 'data-feature': 'delta', 'data-state': 'on' },
+    getAttribute(k) { return this.attrs[k]; }, closest(sel) { return sel === 'button[data-feature]' ? this : null; } };
+  const other = { disabled: false };
+  d.els.featuresBody = Object.assign(d.document.getElementById('featuresBody'), { buttons: [btn, other] });
+  d.m.initFeaturesUi();
+  d.els.featuresBody.listeners.click({ target: btn });
+  assert.strictEqual(btn.disabled, true); assert.strictEqual(other.disabled, true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.strictEqual(d.calls[0].path, '/api/v1/features/delta');
+  assert.deepStrictEqual(JSON.parse(d.calls[0].init.body), { state: 'on' });
 });

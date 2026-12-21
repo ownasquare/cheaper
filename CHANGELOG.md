@@ -10,6 +10,12 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **A Features tab in the dashboard, with an on/off control for each token-saving feature.** The four
+  caching and length layers (`hoist`, `delta`, `budget`, `prefetch`) can be set to off, shadow or on
+  and the change applies to the next request; the features the gateway reads only when it starts show
+  as "Needs restart", and the two that nothing calls yet as "Not wired". The environment kill switch always
+  wins. The desktop app shows the same tab. This sets no plan and no price. Details in
+  `docs/feature-toggles/2026-12-21-features-tab.md`.
 - **Qwen can be routed on the OpenAI-compatible route (opt-in, off unless you set it).** With
   `OPENAI_COMPAT_FAMILY=qwen` and `OPENAI_UPSTREAM_URL` pointing at your Qwen host, a request that names a
   Qwen model is answered by the cheapest Qwen model that fits it: simple requests go to `qwen3.8-flash`,
