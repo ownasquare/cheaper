@@ -285,16 +285,19 @@ CODEX_RUBRIC_PORT = [
     ("fp-lock", "Where is the lock file for this package manager?", "haiku"),
     ("fp-diagnose", "Diagnose why this unit test is flaky.", "haiku"),
 ]
-CODEX_KNOWN_DIVERGENCES = {"t2-summarize", "t3-deadlock", "t3-sharding"}
+# EMPTY: the three rows this once pinned (summarize with action items, "deadlocks", the sharding
+# and consistency-model design request) are closed by the shared Claude vocabulary the OpenAI
+# fingerprint builds on. A new disagreement fails the test below exactly as those did.
+CODEX_KNOWN_DIVERGENCES = set()
 
 
-def test_the_sixteen_ported_rubric_examples_agree_except_the_three_pinned_gaps():
+def test_all_sixteen_ported_rubric_examples_agree():
     assert len(CODEX_RUBRIC_PORT) == 16
     got = {i: oai(t).tier for i, t, _ in CODEX_RUBRIC_PORT}
     assert len(got) == 16
     diverge = {i for i, _, want in CODEX_RUBRIC_PORT if got[i] != want}
     assert diverge == CODEX_KNOWN_DIVERGENCES, sorted(diverge)
-    assert sum(1 for i, _, w in CODEX_RUBRIC_PORT if got[i] == w) == 13
+    assert sum(1 for i, _, w in CODEX_RUBRIC_PORT if got[i] == w) == 16
 
 
 @pytest.mark.parametrize("text,pattern_fragment", [

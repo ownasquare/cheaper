@@ -22,8 +22,10 @@ requested-model ceiling cannot cap the verdict (a Haiku caller would turn every 
 answer into haiku and measure the ceiling instead of the cascade). `Decision` carries no
 `hard` flag, so the flag is read from `_content_tier`, the same call `decide()` makes.
 
-KNOWN DIVERGENCES ARE STRICT XFAILS, NOT WEAKENED EXPECTATIONS. Three examples do not
-agree today (the slow-SQL example was a fourth until `origin/dev`'s own query-plan patterns
+KNOWN DIVERGENCES ARE STRICT XFAILS, NOT WEAKENED EXPECTATIONS. NONE REMAIN: the three that
+did (summarize with action items, "deadlocks", the sharding and consistency-model design
+request) were closed by the patterns in fingerprints_claude.py and their markers removed
+when strict xfail turned them red. Earlier, the slow-SQL example was a fourth until `origin/dev`'s own query-plan patterns
 landed, at which point its strict xfail correctly failed and was removed). The rubric is not edited to match the code ("Do not fix this by weakening
 the rubric"); each is a strict xfail that names the cause, so it is visible in every run
 and turns RED the day a change fixes it, which forces the marker to be removed rather
@@ -70,21 +72,18 @@ RUBRIC = [
      "sonnet", []),
     ("t2-summarize-notes",
      "Summarize these 6 meeting notes into themes with action items.", "sonnet",
-     [_x("one moderate signal (/summar/) against min_moderate_signals=2: the cascade "
-         "needs corroboration the rubric does not")]),
+     []),
     ("t2-slow-sql", "Walk through why this SQL query is slow and suggest indexes.",
      "sonnet", []),
     # --- Tier 3 -----------------------------------------------------------------
     ("t3-deadlock",
      "Our service deadlocks under load maybe once a day — here are the logs and the "
      "thread code. Find it.", "opus",
-     [_x("`\\bdeadlock\\b` does not match the plural verb 'deadlocks', and 'thread' is "
-         "a single weak domain with no risk cue in range")]),
+     []),
     ("t3-sharding",
      "Design the sharding and consistency model for this multi-region datastore.",
      "opus",
-     [_x("'sharding' is one weak domain with no risk cue; design/trade-off requests "
-         "have no pattern at all")]),
+     []),
     ("t3-contract", "Is this contract clause enforceable and what are the risks?",
      "opus", []),
     # --- Section 3: ordinary English that must NOT escalate ----------------------

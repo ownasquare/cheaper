@@ -75,17 +75,18 @@ CORPUS = [
 ]
 
 # Disagreements between the cascade and the rubric that are KNOWN and DELIBERATE-OR-OPEN.
-KNOWN_DIVERGENCES = {
-    "t2-summarize":
-        "one moderate signal (`summar`); the sonnet band needs min_moderate_signals=2, "
-        "a threshold measured to keep the band from inverting. OPEN: rubric says sonnet.",
-    "t3-deadlock":
-        "`\\bdeadlock\\b` does not match the plural 'deadlocks' the rubric's own example "
-        "uses. OPEN: a recall gap in a strong pattern, outside Fixes 3-6.",
-    "t3-sharding":
-        "'sharding' is one weak (architecture) domain with no risk cue in the sentence, and "
-        "a bare weak word escalates nothing by design. OPEN: rubric says opus.",
-}
+#
+# EMPTY NOW. It held three rows, each pinned with its reason, which is how they stayed visible:
+#   t2-summarize  one moderate signal (`summar`) against min_moderate_signals=2 -- closed by the
+#                 sonnet pattern `\baction items?\b`, the second signal the sentence carries
+#                 (the band itself is untouched: lowering it was measured anti-predictive);
+#   t3-deadlock   `\bdeadlock\b` missed the plural the rubric's own example uses -- closed by
+#                 `\bdeadlock(?:s|ed|ing)\b` beside the original;
+#   t3-sharding   'sharding' is one weak domain with no risk cue -- closed by the multiword strong
+#                 term `\bconsistency model\b`.
+# The tests below still compare the cascade with the rubric row by row, so a NEW disagreement
+# fails here exactly as these three did.
+KNOWN_DIVERGENCES = {}
 
 
 def _rubric_text():
@@ -116,7 +117,7 @@ def test_the_cascade_disagrees_with_the_rubric_on_exactly_the_known_rows():
     # agreement on the doc's own 16 examples, as a number a reader can quote
     sixteen = [c for c in CORPUS if c[1] != "s2"]
     agree = sum(1 for c in sixteen if got[c[0]] == c[4])
-    assert (agree, len(sixteen)) == (13, 16)
+    assert (agree, len(sixteen)) == (16, 16)
 
 
 def test_the_codex_fingerprint_agrees_with_the_rubric_on_the_same_rows():
