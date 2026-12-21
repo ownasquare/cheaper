@@ -13,8 +13,9 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GW = os.path.join("cli", "assets", "gateway")
-TESTS = [os.path.join(GW, "tests", "test_effort_downgrade.py")]
+TESTS = [os.path.join(GW, "tests", n) for n in ("test_effort_downgrade.py", "test_effort_downgrade_ceiling.py")]
 LIB = os.path.join(GW, "app", "effort_downgrade.py")
+SCRIPT = os.path.join("scripts", "effort_downgrade_ceiling.py")
 
 # (old text, new text, a word the killing test's name must contain)
 MUTANTS = [
@@ -57,6 +58,18 @@ MUTANTS = [
     ('m.get("role") == "system" and "output_config" in m', 'm.get("role") == "system"', "pinned_thinking"),
 ]
 
+SCRIPT_MUTANTS = [
+    ('row[2] += c.out * r["out"] / 1e6', 'row[2] += c.out * r["in"] / 1e6', "known_answer"),
+    ("row[3] += msc.bill(ent, c.inn, c.cr, c.w5, c.w1, c.out)", "row[3] += msc.bill(ent, c.inn, c.cr, c.w5, c.w1, 0)",
+     "known_answer"),
+    ("row[1] += c.out", "row[1] += 0", "known_answer"),
+    ("            if ent is None:\n                continue", "            if False:\n                continue", "unpriced"),
+    ('"usd": round(q * total[2], 2)', '"usd": round(q * total[3], 2)', "hypothetical_bound"),
+    ('"output_share": round(v[2] / v[3], 4) if v[3] else None}', '"output_share": round(v[2] / v[3], 4)}',
+     "empty_population"),
+]
+ALL = [(LIB,) + m for m in MUTANTS] + [(SCRIPT,) + m for m in SCRIPT_MUTANTS]
+
 
 def pytest_run(tree):
     env = dict(os.environ, CHEAPER_FEATURES_FILE="/nonexistent/features.json", PYTHONDONTWRITEBYTECODE="1")
@@ -74,6 +87,9 @@ def build_tree():
     os.makedirs(os.path.join(tree, GW, "tests"))
     for rel in TESTS + [os.path.join(GW, "tests", "conftest.py")]:
         shutil.copy(os.path.join(ROOT, rel), os.path.join(tree, rel))
+    os.makedirs(os.path.join(tree, "scripts"))
+    for n in ("effort_downgrade_ceiling.py", "model_switch_ceiling.py", "traffic_analysis.py"):
+        shutil.copy(os.path.join(ROOT, "scripts", n), os.path.join(tree, "scripts", n))
     return tree
 
 
@@ -85,8 +101,8 @@ def main():
         print("the control is red, so no mutant result means anything:", failed[:5])
         return 2
     survived = killed = 0
-    path = os.path.join(tree, LIB)
-    for old, new, word in MUTANTS:
+    for rel, old, new, word in ALL:
+        path = os.path.join(tree, rel)
         src = open(path, encoding="utf-8").read()
         if src.count(old) != 1:
             print("ANCHOR NOT UNIQUE (%d): %s" % (src.count(old), old[:60]))
@@ -104,7 +120,7 @@ def main():
             print("SURVIVED %-26s rc=%s failed=%s :: %s" % (word, rc, [n.split("::")[-1][:40] for n in failed[:2]], old[:50]))
     rc, _, tail = pytest_run(tree)
     print("control after restore: rc=%s %s" % (rc, tail))
-    print("mutants: killed %d of %d, survived %d" % (killed, len(MUTANTS), survived))
+    print("mutants: killed %d of %d, survived %d" % (killed, len(ALL), survived))
     shutil.rmtree(tree, ignore_errors=True)
     return 0 if survived == 0 and rc == 0 else 1
 
