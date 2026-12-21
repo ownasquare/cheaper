@@ -39,6 +39,10 @@
  *     has a commit of its own since the app set the worktree up (or a LANDED <sha> line whose sha is in origin/dev), and none of
  *     its own commits is stranded on another branch. A worktree that is already gone is archived only on a verified LANDED line.
  *     Any git error, timeout, failed fetch or odd path keeps the thread. The shared checkout is never archived. See inspectWorktree.
+ *   - Pull requests (2026-12-21, from the orchestrator). Lane threads must not merge their own PR, so a resume row whose
+ *     session has an OPEN PR (prState) carries `prOpen` and gets PR_RESUME_MESSAGE: refresh the PR branch (merge origin/dev so CI
+ *     runs again), do not push to dev, reply READY <PR number> <sha> or BLOCKED <reason>. READY is held, never resumed; a thread
+ *     with an OPEN PR is never archived, whatever git says; after the PR is merged (merge commits, so git sees it landed) it is.
  *
  * Usage: node cli/scripts/thread-watchdog.js <command> [options]
  *   classify --repo <cheaper-app|cheaper-desktop|cheaper-web|all> [--sessions <file>]
@@ -100,12 +104,21 @@ function landedClaim(tail) {
 }
 
 /**
+ * `READY <PR number> <sha>` as a FINAL line, or null. A thread whose work is an open pull request replies with it instead of
+ * LANDED: it must not merge its own PR, so it refreshes the branch and hands the PR to whoever merges.
+ */
+function readyClaim(tail) {
+  const m = /^[*`_\s]*READY\s+#?(\d+)\s+([0-9a-f]{7,40})[*`_\s.]*$/i.exec(lastLineOf(tail));
+  return m ? { pr: Number(m[1]), sha: m[2].toLowerCase() } : null;
+}
+
+/**
  * What the last turn's text says about WHY the thread stopped. Biased to HOLD: a thread that
  * looks like it is asking the owner something is never resumed.
  */
 function signalsFromTail(tail, now = new Date()) {
   const text = String(tail || '').trim();
-  const out = { limit: false, resetsAt: null, awaitingOwner: false, settled: false, blocked: false, landed: null };
+  const out = { limit: false, resetsAt: null, awaitingOwner: false, settled: false, blocked: false, landed: null, ready: null };
   if (!text) return out;
   if (/(usage limit|rate limit|5-hour limit|five-hour limit|limit reached|out of (tokens|credits)|billing)/i.test(text)) {
     out.limit = true;
@@ -117,6 +130,7 @@ function signalsFromTail(tail, now = new Date()) {
   // on purpose: it is never resumed on it (a blocked thread is held for the owner, a landed one is archived once git agrees).
   out.blocked = /^[*`_\s]*BLOCKED\b/.test(lastLine);
   out.landed = landedClaim(text);
+  out.ready = readyClaim(text);
   if (/(decision needed|needs your (ok|decision|approval)|waiting (on|for) (you|the owner)|owner decision)/i.test(text.slice(-800))) {
     out.awaitingOwner = true;
   }
@@ -443,9 +457,13 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     // Landed work is archived. After RECENT on purpose: a thread that finished minutes ago may still be read by whoever
     // started it. `evidence` is what git said (collectEvidence); this rule only decides what the thread's own state allows.
     const ev = evidence[s.sessionId];
-    const mayArchive = !failed && (s.state === 'idle' || s.state === 'unread') && !s.isRunning && (!entry.policy || entry.policy === 'auto');
+    // A thread whose pull request is still open is never archived, whatever git says: the PR is its work and it is not merged.
+    // As a word, not an exact match: a model that writes "43 OPEN" in that column must not make an open PR look archivable.
+    const prOpen = /\b(open|draft)\b/i.test(String(s.prState || ''));
+    const mayArchive = !failed && (s.state === 'idle' || s.state === 'unread') && !s.isRunning && !prOpen && (!entry.policy || entry.policy === 'auto');
     if (ev && mayArchive && ev.archive) { decide('archive', 'LANDED', ev.line); continue; }
     if (ev && ev.neverStarted) extra.neverStarted = true;
+    if (prOpen) extra.prOpen = true; // its work is an open pull request: the resume message is the PR one, not the land one
     if (ev && ev.markerCandidate && mayArchive) extra.markerCandidate = true;
 
     // Need the last turn to tell "stopped" from "asking the owner" from "limit hit".
@@ -461,8 +479,9 @@ function classify({ sessions, registry, state = {}, tails = {}, repo = 'all', no
     }
     // The two reply lines the resume message asks for. Neither is ever answered with another resume: BLOCKED goes to the owner
     // with its reason and failing test ids; LANDED that git did not confirm (a dirty worktree, a sha not in origin/dev) is held too.
+    if (sig.ready && !failed) { decide('hold', 'READY', `its last line is READY ${sig.ready.pr} ${sig.ready.sha}: its pull request waits for whoever merges it; not resumed`); continue; }
     if (sig.blocked && !failed) { decide('hold', 'BLOCKED', `its last message is BLOCKED, so it is waiting on the owner or another thread: ${lastLineOf(tails[s.sessionId]).slice(0, 300)}`); continue; }
-    if (sig.landed && !failed) { decide('hold', 'LANDED_UNVERIFIED', `it reports LANDED ${sig.landed}, but git does not confirm it: ${ev ? ev.line : 'no worktree evidence'}`); continue; }
+    if (sig.landed && !failed) { decide('hold', 'LANDED_UNVERIFIED', `it reports LANDED ${sig.landed}, but git does not confirm it: ${prOpen ? 'its pull request is still open, and a thread with an open PR is never archived' : ev ? ev.line : 'no worktree evidence'}`); continue; }
     if (sig.awaitingOwner && !failed) {
       decide('hold', 'AWAITING_OWNER', 'its last turn asks the owner something or names a decision; not resumed');
       continue;
@@ -536,7 +555,7 @@ const RESUME_MESSAGE =
   '2) git fetch origin dev, then merge origin/dev into your branch (merge, never rebase once you have pushed). ' +
   '3) Run the tests your change can reach through heavy-run, chosen by blast radius: never the full suite, never Cypress. ' +
   'A failure that is identical by test id at origin/dev is not yours: show that baseline. Any other failure is yours to fix. ' +
-  '4) Push with git push origin <your-branch>:dev as its own call. If a release hook refuses it, land through the docs-only or PR route instead. ' +
+  '4) Push with git push origin <your-branch>:dev as its own call. If a release hook refuses it, open a pull request instead (never merge it yourself) and make your one reply line READY <PR number> <sha>. ' +
   '5) Read back that your commit is contained in origin/dev. ' +
   '6) Update your row on the alignment board and land that row too. ' +
   '7) Remove your worktree without force. ' +
@@ -548,9 +567,29 @@ const NEVER_STARTED_NOTE =
   'NOTE: your task was never started: do it first, then land (your worktree has no commits of its own since it was set up; ' +
   'if that is wrong because you already did the work, just land it).';
 
-/** The message to send for a `resume` row: the land protocol, plus the never-started note when the evidence says so. */
+// For a thread whose work is an OPEN pull request (row `prOpen`). Lane threads must not merge their own PR; the owner lets the
+// orchestrator merge a PR that merges cleanly, is not a draft and fails only the dev baseline ids. So this thread refreshes its
+// branch (a merge of origin/dev, so CI runs again on a fresh merge ref) and hands the PR over. No double quotes, as above.
+const PR_RESUME_MESSAGE =
+  "Watchdog (owner's standing rule, 2026-12-21): your thread stopped and your work is an open pull request. Do not merge it yourself. " +
+  'Run each git command as its own Bash call. ' +
+  '1) Read docs/alignment/2026-12-20-thread-alignment-board.md and your own row, and obey its hard rules. ' +
+  '2) Finish your own task if it is unfinished. ' +
+  '3) git fetch origin dev, then merge origin/dev into your PR branch (merge, never rebase once you have pushed) so CI runs again on a fresh merge ref. ' +
+  '4) Run the tests your change can reach through heavy-run, chosen by blast radius: never the full suite, never Cypress. ' +
+  'A failure that is identical by test id at origin/dev is not yours: show that baseline. Any other failure is yours to fix. ' +
+  '5) Push your PR branch under its own name as its own call (git push origin <your-branch>). Do not push your work to dev. ' +
+  '6) Update your row on the alignment board with the PR number and its state. ' +
+  '7) Reply with exactly one line: READY <PR number> <sha> or BLOCKED <reason and the failing test ids>. ' +
+  'Do not start new work, do not archive yourself, do not message other threads.';
+
+/**
+ * The message to send for a `resume` row: the PR message when its pull request is open, else the land protocol, plus the
+ * never-started note when the evidence says so.
+ */
 function resumeMessageFor(row) {
-  return row && row.neverStarted ? `${RESUME_MESSAGE} ${NEVER_STARTED_NOTE}` : RESUME_MESSAGE;
+  const base = row && row.prOpen ? PR_RESUME_MESSAGE : RESUME_MESSAGE;
+  return row && row.neverStarted ? `${base} ${NEVER_STARTED_NOTE}` : base;
 }
 
 function taskId(repo) { return `${repo}-thread-watchdog`; }
@@ -577,7 +616,7 @@ function buildPrompt(cfg, repo) {
     `1. Run with Bash: mkdir -p ${dir}/tails && rm -f ${dir}/tails/*.txt (stale tails from an earlier run must never be read).`,
     '2. Call list_sessions with limit 200 (a limit of 100 hid the older sessions). Write one tab-separated line per session to',
     `   ${dir}/sessions.tsv with these 9 columns: sessionId, state, isRunning, live, isArchived, lastActivityAt,`,
-    '   prNumber state or "-", cwd, title. (A heredoc is fine. Do not retype the JSON; project it.)',
+    '   the pull request STATE word (OPEN, DRAFT, MERGED or CLOSED) or "-", cwd, title. (A heredoc is fine. Do not retype the JSON; project it.)',
     `3. Run: node ${script} classify --repo ${repo} --sessions ${dir}/sessions.tsv --budget`,
     '   It prints one JSON line per session: action is archive, resume, inspect, hold, defer, leave or skip. This first run only',
     '   finds the sessions to inspect. "defer" means the memory ceiling or the per-run cap holds it back this run.',
@@ -602,6 +641,7 @@ function buildPrompt(cfg, repo) {
       '   A row with "restart": true has no running process: the message makes the app start it again. The script has',
       '   already limited the resumes to what fits under the memory ceiling and the per-run cap; do not add any.',
       `   Message: "${RESUME_MESSAGE}"`,
+      `   When the row has "prOpen": true (its work is an open pull request), send this message instead and nothing else: "${PR_RESUME_MESSAGE}"`,
       `   When the row has "neverStarted": true (its worktree has no commit of its own), send the same message with this sentence added at the end: "${NEVER_STARTED_NOTE}"`,
     ] : [
       '6. Do not send anything. List the sessions whose action is "resume" as "would resume".',
@@ -612,7 +652,7 @@ function buildPrompt(cfg, repo) {
     '- Never message a session mid-turn, and never a session whose action is not "resume".',
     '- A session whose action is "defer" is neither messaged nor read: a later run picks it up. Count the deferred in the summary.',
     '- Archive only a session whose action is "archive": the script proved it. Never archive on your own judgement, and never a failed, held, working or waiting session, or your own run.',
-    '- A session whose action is "hold" with code BLOCKED or LANDED_UNVERIFIED is surfaced to the owner with its reason in the summary; it is not resumed.',
+    '- A session whose action is "hold" with code BLOCKED, LANDED_UNVERIFIED or READY is surfaced to the owner with its reason in the summary; it is not resumed. READY means its open pull request waits to be merged: list its PR number.',
     '- Never answer for the owner: hold and surface AWAITING_OWNER and NEEDS_INPUT sessions, do not resume them.',
     '- Never edit repository files, merge or push. Never create a session: the resume message is the only thing that restarts a session whose process is gone, so never archive a session to clear it.',
     '- Never print credentials or environment variables.',
@@ -796,4 +836,4 @@ if (require.main === module) {
 }
 
 module.exports = { ptStamp, formatLogLines, appendLog, repoOf, isWatcher, signalsFromTail, parseReset, parseSessions, classify, pace, byPriority, byRotation, DEFAULTS, buildPrompt, buildSkill, loadRegistry, main, REPOS, RESUME_MESSAGE, runBudget,
-  NEVER_STARTED_NOTE, resumeMessageFor, collectEvidence, inspectWorktree, ownCommitShas, worktreeRoot, runGit, landedClaim, lastLineOf };
+  NEVER_STARTED_NOTE, PR_RESUME_MESSAGE, readyClaim, resumeMessageFor, collectEvidence, inspectWorktree, ownCommitShas, worktreeRoot, runGit, landedClaim, lastLineOf };
