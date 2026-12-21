@@ -1103,16 +1103,30 @@ test('CONCURRENT MUTATORS: a coverage write can never erase a tombstone', async 
   ]);
   assert.strictEqual(tomb.code, 0, tomb.err);
   assert.strictEqual(cov.code, 0, cov.err);
-  // Every mutation that REPORTED success must be on disk — a `true` that did not persist
-  // is the same lie one level up.
-  assert.strictEqual(tomb.ok, N, 'a tombstone write reported failure');
-  assert.strictEqual(cov.ok, N, 'a coverage write reported failure');
+  // WHAT THIS PINS, AND WHAT IT DELIBERATELY DOES NOT. It does not require every write to
+  // succeed. A coverage write gets LOCK_WAIT_MS (2 s) of patience and answers `false` when it
+  // cannot take the lock — on purpose, so a Stop hook closing a chat is never held up. Two
+  // tight 40-write loops on a slow or loaded disk can starve that writer for longer than
+  // 2 s, and a few of its writes then honestly return false. Asserting zero of them made this
+  // test measure the machine instead of the store: 37 of 40 in 20 s on a loaded Mac, 40 of 40
+  // in 1 s on an idle one, and the same 39 of 40 on an idle one once every fsync was slowed
+  // by 30 ms. Giving that writer 10 s of patience (nothing else changed) made it 40 of 40
+  // again, which is what identifies the cause. See
+  // docs/peek/2026-12-21-store-concurrent-mutators-test.md.
+  //
+  // What must hold on every machine:
+  //   1. a write that REPORTED success is on disk — a `true` that did not persist is the
+  //      same lie one level up — and the other writer never erased a tombstone;
+  //   2. both writers got at least one write in, so the interleaving really happened.
+  assert.ok(tomb.ok >= 1, 'the tombstone writer never landed a write: nothing was exercised');
+  assert.ok(cov.ok >= 1, 'the coverage writer never landed a write: nothing was exercised');
 
   const raw = JSON.parse(fs.readFileSync(path.join(evDir, 'state.json'), 'utf8'));
-  assert.strictEqual(raw.tombstones.length, N,
-    `${N - raw.tombstones.length} tombstone(s) were erased by the interleaved coverage `
-    + 'writer — every one of them re-admits a chat the user deleted');
-  assert.strictEqual(raw.coverage.length, N, 'and no coverage interval was lost either');
+  assert.ok(raw.tombstones.length >= tomb.ok,
+    `${tomb.ok - raw.tombstones.length} tombstone(s) that reported success were erased by the `
+    + 'interleaved coverage writer — every one of them re-admits a chat the user deleted');
+  assert.ok(raw.coverage.length >= cov.ok,
+    `${cov.ok - raw.coverage.length} coverage interval(s) that reported success were lost`);
   // The lock is released, not leaked: the next mutation must not have to break it.
   assert.ok(!fs.existsSync(path.join(evDir, 'state.json.lock')),
     'the lock file outlived its holders');
