@@ -15,10 +15,12 @@ ceiling script and its tests. No layer.** Five findings, evidence in sections 4 
    path or identifier instead of a paragraph, a line or a directory prefix). One pointer scheme, not two (section 3).
 2. **Nothing can be restored.** The gateway relays the response bytes untouched and the model cannot call a proxy, so
    the spec's "restored if the model requests clarification" has no wire form (section 5).
-3. **Every reachable policy loses on session-sized editable text.** Defining the alias costs tokens, and a rewrite of an
-   already-sent block moves the cached prefix, so the definition site may depend on the past only. Under that rule,
-   tagging every first mention nets -0.31% (docs) and -0.33% (commit messages) of tokens; only if all 132 docs were ONE
-   519k-token session does it reach +0.43% (section 4).
+3. **Reachable policies lose or only break even on session-sized editable text.** Defining the alias costs tokens, and a
+   rewrite of an already-sent block moves the cached prefix, so the definition site may depend on the past only. Under
+   that rule, at a = 2 and d = 4, tagging every first mention nets -0.31% (docs) and -0.33% (commit messages) of tokens
+   and the other reachable policies sit between -0.03% and 0.00%; only if all 132 docs were ONE 519k-token session does it
+   reach +0.43% (section 4). The most favourable constants and the directory unit reach +0.02% to +0.04% on a few cells,
+   within about 0.05% of zero (roughly 200 tokens over the 132 docs).
 4. **The only zone with a ceiling is the one the model must quote back.** On the `tool_result` proxy (diffs) the same
    policies save 1.07% to 2.38%, and an alias there is copied into the next `Read`, `Edit` or `Bash` input.
 5. **A legend in the uncached tail is a token saving and a dollar loss.** For a 10-token path it needs 3 mentions to
@@ -39,7 +41,7 @@ no `apply_more` stage, no `app.py` patch, so there is no cover note. Delivered: 
 | Latency budget and timer | `layer_kit.py:50` (`LATENCY_BUDGET_MS = 200.0`), `:191` (`timed`) |
 | `has_tools(body)` | `layer_kit.py:215` |
 | `Feature(...)` row shape; `wired=False` first | `features.py:63`, `:80` |
-| The response path: `_forward` yields `upstream.aiter_raw()` chunks unchanged; `_SseUsageSniffer` reads usage, ids, applied edits and the sentinel and rewrites nothing | `app.py:1430`, `:1248` |
+| The response path: `_forward` yields `upstream.aiter_raw()` chunks unchanged when streaming and returns `upstream.content` as received when buffered; `_SseUsageSniffer` reads usage, ids, applied edits and the sentinel and rewrites nothing | `app.py:1430`, `:1488`, `:1248` |
 | The survey's stage order puts `entity_coref` after `dead_branch`, `comment_strip`, `synonym_compress`, `schema_delta`, before `preflight_budget` | survey section 3 |
 
 Where a stage would sit: a body transform in `apply_more`, after the other text stages (it must see their final text) and
@@ -53,10 +55,10 @@ so `git log` cannot see it; I read its board row instead.
 
 | Neighbour | State seen (observed) | How an entity alias differs | Decision |
 |---|---|---|---|
-| `substring_hoist` | Not on `origin/dev`. Branch `claude/layer-substring-hoist-850bc5`: `4f9f789` (doc) and `0873d76` (library, 661 lines, shadow-first, unwired). Inline online dictionary: `§n=text§` defines, `§n§` uses, a 60-token legend once per request. Units: paragraphs (160+ chars), lines (48+), directory prefixes of path tokens (32+). Rewrites only user text by default. Its own doc calls `tool_result` the quoted zone and leaves it alone. | Same mechanism. It already carries the causal gates and the prefix-stability tests an alias would need. The one unit it lacks is the whole path or identifier; section 4 measures that slice. | **Fold into it and stop.** If its live shadow counters ever show whole-path repeats matter, add a unit there. |
+| `substring_hoist` | Not on `origin/dev`. Branch `claude/layer-substring-hoist-850bc5`: `4f9f789` (doc) and `0873d76` (library, 661 lines, shadow-first, unwired). Inline online dictionary: `§n=text§` defines, `§n§` uses, a 60-token legend once per request. Units: paragraphs (160+ chars), lines (48+), directory prefixes of path tokens (32+). Rewrites only user text by default. Its own doc calls `tool_result` the quoted zone and leaves it alone. | Same mechanism. Its header describes causal gates and says they are "tested as prefix stability"; the branch at `0873d76` holds two files (the library and its step-zero doc) and no test file, so I did not verify that claim. The one unit it lacks is the whole path or identifier; section 4 measures that slice. | **Fold into it and stop.** If its live shadow counters ever show whole-path repeats matter, add a unit there. |
 | `string_intern` (intern set) | Open PR #31, `wt/intern-string-intern`: boundary doc plus ceiling script, no layer. Its survey line 50: "One reference-table mechanism, not five." | Same rule: the earlier landed spec owns the pointer scheme. | Agree with it. |
 | `external_memory` | Untracked `external_memory.py`; board row: it injects state for sources the model can no longer see, and the gateway never sees the model's reply. | A different mechanism (add a note, not shorten text). Shares one fact: no response seam. | No overlap. |
-| `var_elision` (code-text set) | Spec only. No branch, worktree or PR matched (`git branch -r`, `gh pr list` over 47 PRs, `git worktree list`). Its survey: variable state has no wire form. | A variable's value is not a repeated string. | No overlap in the mechanism. |
+| `var_elision` (code-text set) | Spec only. No remote branch or PR matched (`git branch -r`, `gh pr list` over 47 PRs). I could not identify its worktree (their names are random), and the code-text dispatcher's board row (line 70) names no `var_elision` session or branch. Its survey: variable state has no wire form. | A variable's value is not a repeated string. | No overlap in the mechanism. |
 | shipped `hoist.py`, `delta_context.py` | Observed: they place `cache_control` breakpoints and rewrite no text. | They keep the cache warm; an alias would change the text under it. | No overlap. |
 
 ## 4. (c) Break-even maths and the real repeat counts
@@ -69,8 +71,8 @@ mention away, so the definition must travel in the request that uses the alias.
 
 **The definition site is not free to choose.** The client re-sends its history each turn (inferred) and a sent block was
 cached as sent. Adding a tag to an old block because a repeat showed up later changes its bytes, and every block after it
-is then written at 1.25x instead of read at 0.1x (`cache_prefix.py` says the same; `substring_hoist` calls every gate
-"causal" for this reason). So block i may depend on blocks 0..i only. "Tag a path only if it will repeat" needs the
+is then written at 1.25x instead of read at 0.1x (the standard multipliers are read 0.1x and 5-minute write 1.25x, per
+`cache_prefix.py:323-325`; `substring_hoist`'s header calls every gate "causal" for this reason). So block i may depend on blocks 0..i only. "Tag a path only if it will repeat" needs the
 future and is **unreachable**; the reachable policies tag at the Nth mention, whether or not another comes. For a path
 seen k times: lookahead net = max((k-1)(c-a) - d, 0); policy mN net = (k-N)(c-a) - d when k >= N. A memo keyed on one
 block's own hash is wrong, because the rewrite depends on the entities seen earlier; the key is a chained hash
@@ -99,7 +101,8 @@ whole corpus into one session (an extreme upper bound on repeats).
 Sensitivity (same pin; reachable policy m1 unless noted): a = 1, d = 2 gives docs each +0.02%, docs one +0.69%, diffs one
 +2.69%. a = 3, d = 6 gives -0.64%, +0.16%, +2.06%. `substring_hoist`'s pointer 4, wrapper 5 and legend 60 give -1.97%,
 +0.13%, +1.89%, and its lookahead policy gives docs each 0.00%. The directory-prefix unit (`--dirs`) gives docs each
--0.16%, docs one +0.35%, diffs one +0.86%. **The best reachable editable-text cell anywhere is +0.69%** (docs as one session, m1,
+-0.16%, docs one +0.35%, diffs one +0.86%. The favourable cells on session-sized units: a = 1, d = 2 gives docs each m1
++0.02% and m2 +0.03%; with `--dirs`, docs each m3 is +0.03% and m4 +0.04%. **The best reachable editable-text cell anywhere is +0.69%** (docs as one session, m1,
 a = 1, d = 2); with the constants above it is at most +0.43%.
 
 **Reading.** 81% of (path, doc) pairs are seen once and 5% (39 of 761) three times or more, so a tag on every first mention
@@ -118,7 +121,7 @@ share of requests that carry no tools (the ledger has no such column that I foun
 
 **Every text the model reads can become a tool argument.** A user text that names a file is an instruction to open it; the
 assistant's own narration and the `CLAUDE.md` block name the files it will edit. With `has_tools(body)` true, which is every
-agentic request (inferred), the eligible surface is the whole request. A request with no tools has no such hazard, but then
+agentic request (inferred), every block can become a tool argument, so the surface that is safe to rewrite is empty. A request with no tools has no such hazard, but then
 the alias lands in the reply a human reads ("see §3"), which cannot be resolved. An alias the model echoes also reaches the
 client untouched and comes back as history, so a literal alias in history must be treated as ordinary text.
 
@@ -130,7 +133,8 @@ spends real requests.
 
 **What can be restored.**
 - *Request path:* nothing. The model cannot call a proxy, and `on_complete(usage)` carries counts only.
-- *Response path:* nothing today. `_forward` relays `aiter_raw()` bytes unchanged (`app.py:1430`). A restore would need a
+- *Response path:* nothing today. `_forward` returns the upstream bytes unchanged on both branches: streamed `aiter_raw()`
+  chunks (`app.py:1430`) and the buffered `Response(content=upstream.content)` (`app.py:1488`). A restore would need a
   stateful SSE rewriter that holds back `input_json_delta` fragments across chunk boundaries and swaps each alias for its
   full path before the client sees it. That is a handler change on the decide-path owner's ground (board hard rule 1) and
   it needs an A/B on leak rate first.
@@ -162,7 +166,9 @@ spends real requests.
 
 Real token counts (estimates only); real request text; the editable-text share of a request; the no-tools share; the leak
 rate; that the provider and each target model treat `§` pointers as intended; that every client re-sends history verbatim
-(inferred from the earlier surveys); the corpora are this repository's text, not chat traffic.
+(inferred from the earlier surveys); the corpora are this repository's text, not chat traffic. Only file paths with an extension were measured; the spec also
+names functions, variables and classes. From the break-even table, a 6-token name needs 3 mentions (lookahead or m1) to 5
+(m3) to net a saving, and shorter names need more, so they are no better candidates (inferred, not measured).
 
 ## 9. Reproduce, tests and the mutation check
 
@@ -218,6 +224,7 @@ blocks the match) and replaced it before running; I did not run the equivalent o
 | `scripts/entity_coref_mutation_check.py` | the 11-mutant check |
 | `cli/assets/gateway/tests/test_entity_coref_ceiling.py` | 8 known-answer tests |
 
-Phases run in substance: the step-zero reads, one advisor review (it caught the irreproducible run, the unreachable
-definition site, the width of the hazard and three unread boundary sources), the tests and the mutation check. The task-support
+Phases run in substance: the step-zero reads, two advisor reviews (the first caught the irreproducible run, the unreachable
+definition site, the width of the hazard and three unread boundary sources; the second caught an over-broad verdict line, a citation of a file I had not opened and an
+unchecked `var_elision` claim), the tests and the mutation check. The task-support
 phases not run as phases are recorded on the board's Process-deviation row, each N/A and not done.
