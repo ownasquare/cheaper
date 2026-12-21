@@ -57,7 +57,7 @@ often a core recurs.
 
 ## How to read it
 
-`pattern_cache.summary()` returns the counters and four derived numbers: `filler_share_of_typed_tokens`,
+`pattern_cache.summary()` returns the counters and four derived numbers: `filler_fraction_of_typed_tokens`,
 `zero_filler_saving_tokens_per_turn`, `known_shorter_saving_tokens_per_turn` and `latency_ms_p95`.
 `pattern_cache.report()` lists per-core counts with no key, hash or text. Tokens are characters divided by 3.5,
 floored, an estimate and never a provider count.
