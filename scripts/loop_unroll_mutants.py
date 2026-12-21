@@ -28,7 +28,8 @@ def run_pytest(root):
     p = subprocess.run([sys.executable, "-m", "pytest", os.path.join(root, "tests", TEST), "-q",
                         "-p", "no:cacheprovider", "-rf", "--no-header"],
                        capture_output=True, text=True, cwd=root, env=env, timeout=600)
-    failed = re.findall(r"^FAILED \S*?::(\S+)", p.stdout, re.M)
+    # an id can hold spaces ("[too many range]"): take everything up to the " - reason" tail
+    failed = re.findall(r"^FAILED \S*?::(.*?)(?: - .*)?$", p.stdout, re.M)
     return p.returncode, failed, p.stdout.strip().splitlines()[-1:] or [""]
 
 
