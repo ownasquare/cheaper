@@ -267,20 +267,30 @@ def test_the_memo_holds_numbers_and_no_text():
     assert len(small) == 2 and small.get("a") is None
 
 
-def test_a_warm_checkpoint_is_priced_and_almost_never_pays():
-    body, cfg = conv(30), rd.DecayConfig(allow_warm=True)
-    memo = rd.DecayMemo()
+def _warm(body, horizon=20):
+    cfg, memo = rd.DecayConfig(allow_warm=True, warm_horizon_calls=horizon), rd.DecayMemo()
     decide(body, memo, 0.0, cfg=cfg)
-    d = decide(body, memo, 60.0, cfg=cfg)
-    big_d, t = d.plan.delta_tokens, rd._tokens_from(body, d.plan.first_msg)
-    assert d.warm_net == pytest.approx(0.1 * t - 1.25 * (t - big_d)) and d.warm_net < 0
-    assert d.warm_breakeven == math.ceil(-d.warm_net / (0.1 * big_d)) > 20
-    assert (d.reason, d.levels, d.equiv, d.delta_tokens) == ("warm_no_gain", {}, 0.0, 0)
-    eager = rd.DecayConfig(allow_warm=True, warm_horizon_calls=10 ** 6)
-    memo2 = rd.DecayMemo()
-    decide(body, memo2, 0.0, cfg=eager)
-    w = decide(body, memo2, 60.0, cfg=eager)
-    assert w.reason == "warm_checkpoint" and w.levels and w.equiv == pytest.approx(w.warm_net) < 0
+    return decide(body, memo, 60.0, cfg=cfg)
+
+
+def test_a_warm_checkpoint_pays_only_when_the_decay_is_a_big_share_of_what_follows():
+    """Break-even replays N = (1.15*T - 1.25*D) / (0.1*D): about 3 when D is most of T, about 29 at 28%."""
+    for body, accepted in ((conv(100), True), (_with_tail(conv(30)), False)):
+        d = _warm(body)
+        big_d, t = d.plan.delta_tokens, rd._tokens_from(body, d.plan.first_msg)
+        assert d.warm_net == pytest.approx(0.1 * t - 1.25 * (t - big_d)) and d.warm_net < 0
+        assert d.warm_breakeven == math.ceil(-d.warm_net / (0.1 * big_d))
+        assert (d.reason == "warm_checkpoint") is accepted and (d.warm_breakeven <= 20) is accepted
+        assert bool(d.levels) is accepted and (d.equiv == pytest.approx(d.warm_net)) is accepted
+        assert d.equiv == 0.0 or d.equiv < 0                      # a warm checkpoint is booked as a loss, then repaid
+    assert _warm(_with_tail(conv(30)), horizon=10 ** 6).reason == "warm_checkpoint"
+
+
+def _with_tail(body):
+    body = copy.deepcopy(body)
+    # kept text after the decayed items, with no names in it (a name shared with the old results would count as a reference to all of them)
+    body["messages"][-1]["content"].append(text("the quick brown fox jumps over the lazy dog. " * 700))
+    return body
 
 
 def test_prefix_is_byte_identical_across_replays_but_not_for_a_naive_scorer():
@@ -356,12 +366,16 @@ def test_observe_never_touches_the_body_in_any_mode():
         assert d.levels and body == before
 
 
+def test_a_bad_body_is_a_no_op_not_a_fault():
+    d = rd.observe("junk", session="s", env=ON, memo=rd.DecayMemo())
+    assert d is not None and d.levels == {} and d.reason == "shape"
+
+
 def test_a_fault_is_swallowed_and_counted(monkeypatch):
     sink = lk.MemorySink()
     monkeypatch.setattr(rd, "decide", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     assert rd.observe(conv(30), session="s", env=ON, sink=sink) is None
     assert [e.action for e in sink.by_layer("relevance_decay")] == ["skip:error"]
-    assert rd.observe("junk", session="s", env=ON, memo=rd.DecayMemo()) is not None   # a bad body is a no-op
 
 
 # ------------------------------------------------------------ events, privacy and the ledger
