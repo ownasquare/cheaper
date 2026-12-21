@@ -17,6 +17,10 @@ Evidence in this file comes from the session list, `git status`, `git worktree l
 2. **Tagline edits on `dev` land or revert before anything else merges.** `cli/src/peek/tagline.js`
    and `cli/test/tagline.test.js` are shared across every harness Stop hook. Until the Tagline
    row is `landed` or `reverted`, no other PR that touches `cli/src/peek/` merges.
+   **Enforced:** `.githooks/pre-commit` blocks any commit that stages `cli/src/peek/tagline.js` or
+   `cli/test/tagline.test.js` unless the tagline test passes (run through heavy-run). It is a
+   pass/fail check, not a judgment about the diff. Each clone must run
+   `git config core.hooksPath .githooks` once; it is not automatic.
 3. **Paid tier billing contract source of truth is `cheaper-web`.** `cheaper-desktop` is the
    consumer. Desktop must not define or change billing API fields. Pricing changes start in
    the web repo.
