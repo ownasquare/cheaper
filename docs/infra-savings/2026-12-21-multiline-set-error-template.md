@@ -137,12 +137,12 @@ pointed at an absent path so the real `~/.cheaper/features.json` cannot colour t
 * `test_error_template.py`: **31 passed in 1.06 s** (25 test functions; 7 of the cases are one parametrized test).
 * Blast radius, **26 files**: every test file that imports `layer_kit`, `features`, `more_layers` or `layers`, derived
   by a regex over the tests folder and printed at the top of the run. **1,026 passed, 18 failed.** The 18 are
-  `test_features.py::test_every_doc_path_in_the_registry_exists` (it names
+  `test_features.py::test_every_doc_path_in_the_registry_exists` (it first named
   `docs/model-catalog/2026-12-20-grok-effort-routing.md`, a folder my sparse worktree did not hold; I added it to the
-  cone afterwards) and 17 in `test_max_tokens_adapt.py`: 16 cases of
+  cone afterwards, and the A/B below finds the next missing folder) and 17 in `test_max_tokens_adapt.py`: 16 cases of
   `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination`, all `[budget-*-*]`, and
   `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`. Other lanes recorded the same
-  17 by name as red on `dev` (relayed); the control that makes that mine is the A/B below.
+  17 by name as red on `dev` (relayed); my own control is the A/B below.
 * Mutation check (`scripts/error_template_mutations.py`): the unmutated copy is green (31 passed), and **17 of 17
   mutants are killed by their named test, none survived**: the spec's threshold of three, the rebuild check, the
   ambiguity check, the pair cap, keep-newest, the `is_error` skip, shadow rewriting, the memo read and the memo write,
@@ -152,7 +152,19 @@ pointed at an absent path so the real `~/.cheaper/features.json` cannot colour t
   852 of 853, identical on dev runs 50775101489 and 50774924950; my diff has no `.js` file. That step stops CI before
   the gateway pytest step, so CI says nothing about these tests.
 
-**A/B control (same files, control tree = the `origin/dev` side of my merge, `fca9741`, with no `error_template`):** queued; this line is replaced with its result.
+**A/B control** (one heavy-run job, five explicit files: `test_max_tokens_adapt`, `test_features`, `test_features_api`,
+`test_layer_kit`, `test_layers_endpoint`; the control tree is the `origin/dev` side of my merge, `fca9741`, proved to have no
+`error_template` in `layer_kit.py`, no module and no `Feature` row; `test_max_tokens_adapt.py` is byte-identical in both):
+
+* control: **18 failed, 539 passed**; mine: **18 failed, 544 passed** (the five extra passes are the new `LAYERS` cases and
+  the new refusal row). **The 18 failing ids are identical by name in both trees: nothing only in mine, nothing only in
+  the control.** 17 are in `test_max_tokens_adapt.py` (the 16 `[budget-*-*]` cases and
+  `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`), so they are pre-existing by that
+  control, not by argument. I did not isolate their cause.
+* The 18th, `test_features.py::test_every_doc_path_in_the_registry_exists`, also fails in the control. Its cause is my
+  sparse trees: `meta_fallback` names `docs/meta-routing/2026-12-20-meta-gateway-wiring.md`, which exists on `origin/dev`
+  and was not in either cone. The same `os.path.isfile` check run by hand over `features.FEATURES` finds only that row
+  missing, and `error_template`'s own doc present. That hand check is not pytest and is not the proof of record.
 
 ## 10. The wiring seam (not in this change)
 
