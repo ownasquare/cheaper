@@ -45,6 +45,7 @@ from typing import Optional
 
 import fingerprints_claude
 import fingerprints_codex
+import fingerprints_deepseek
 
 # Real-dollar pricing, so the requested-model ceiling can be enforced in money rather
 # than in capability rank. Guarded: the router still works without it, minus the
@@ -175,11 +176,12 @@ def _build_fingerprint(mod) -> Fingerprint:
 
 _CLAUDE_FP = _build_fingerprint(fingerprints_claude)
 _CODEX_FP = _build_fingerprint(fingerprints_codex)
-_FINGERPRINTS = {"anthropic": _CLAUDE_FP, "openai": _CODEX_FP}
+_DEEPSEEK_FP = _build_fingerprint(fingerprints_deepseek)
+_FINGERPRINTS = {"anthropic": _CLAUDE_FP, "openai": _CODEX_FP, "deepseek": _DEEPSEEK_FP}
 
 
 def _fingerprint_for(vendor: Optional[str]) -> Fingerprint:
-    """The vendor's fingerprint; anything without one (xai, mistral, deepseek, None) gets
+    """The vendor's fingerprint; anything without one (xai, mistral, None) gets
     the Claude vocabulary, which is what every vendor was routed on before dispatch."""
     return _FINGERPRINTS.get(vendor or "anthropic", _CLAUDE_FP)
 
@@ -207,15 +209,25 @@ _MULTISTEP_RES = list(_CLAUDE_FP.multistep)
 VENDOR_TIERS = {
     "anthropic": TIERS,
     "openai": fingerprints_codex.RUNGS,
+    "deepseek": fingerprints_deepseek.RUNGS,
 }
 _RUNG_TO_TIER = {
     "anthropic": {t: t for t in TIERS},
     "openai": fingerprints_codex.RUNG_TO_TIER,
+    "deepseek": fingerprints_deepseek.RUNG_TO_TIER,
 }
 _TIER_TO_RUNG = {
     "anthropic": {t: t for t in TIERS},
     "openai": fingerprints_codex.TIER_TO_RUNG,
+    "deepseek": fingerprints_deepseek.TIER_TO_RUNG,
 }
+
+
+def model_fingerprint(model_id: Optional[str]) -> Optional[dict]:
+    """The DeepSeek MODEL_FINGERPRINTS entry for an id starting `deepseek-` (legacy aliases
+    resolved), or None. Prefix dispatch only: it does not change which vendor classifies a
+    request -- that is `decide(vendor=...)`, set by app.py from the route's family."""
+    return fingerprints_deepseek.fingerprint_for_model(model_id)
 
 
 def canonical_tier(vendor: Optional[str], rung: Optional[str]) -> Optional[str]:
