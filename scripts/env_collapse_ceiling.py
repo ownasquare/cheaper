@@ -16,10 +16,13 @@ Run: python3 scripts/env_collapse_ceiling.py [--ref-all] [--tree DIR ...] [--no-
 import argparse
 import collections
 import hashlib
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cli", "assets", "gateway", "app"))
 
@@ -37,15 +40,18 @@ def git(*args, stdin=None, raw=False):
     return p.stdout if raw else p.stdout.decode("utf-8", "replace")
 
 
-def blobs(suffixes):
-    """Text of every distinct blob whose path ends in one of `suffixes`, across every ref. A loud error, never an empty list."""
+def blobs(suffixes, required=True):
+    """Text of every distinct blob whose path ends in one of `suffixes`, across every ref. With `required` (the default)
+    an empty answer is a loud error, because a wrong repository must never read as a measured zero."""
     names = {}
     for line in git("rev-list", "--objects", "--all").splitlines():
         sha, _, path = line.partition(" ")
         if path.endswith(suffixes):
             names.setdefault(sha, path)
     if not names:
-        raise SystemExit(f"no blob ends in {suffixes}: wrong repository?")
+        if required:
+            raise SystemExit(f"no blob ends in {suffixes}: wrong repository?")
+        return []
     raw = git("cat-file", "--batch", stdin=("\n".join(names) + "\n").encode(), raw=True)
     out, i = [], 0
     while i < len(raw):
@@ -194,6 +200,96 @@ def scan_js(texts):
     return out
 
 
+CAPS_KEY = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")
+
+
+def _mapping_read(n):
+    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args \
+            and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) and CAPS_KEY.match(n.args[0].value):
+        return True
+    return isinstance(n, ast.Subscript) and not isinstance(n.ctx, ast.Store) and isinstance(n.slice, ast.Constant) \
+        and isinstance(n.slice.value, str) and bool(CAPS_KEY.match(n.slice.value))
+
+
+def scan_mapping(texts):
+    """The idiom this repository really uses: a mapping PARAMETER (`env.get("CHEAPER_X")`) rather than `os.environ`.
+    Per distinct function, the most repeats of one ALL-CAPS literal key read from ANY mapping: an upper bound on what
+    widening the reader to that idiom could find. Returns ({1..5: functions}, distinct functions)."""
+    hist, seen = collections.Counter(), set()
+    for text in texts:
+        try:
+            tree = ast.parse(text)
+        except Exception:
+            continue
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                h = sha(ast.get_source_segment(text, fn) or fn.name)
+                if h in seen:
+                    continue
+                seen.add(h)
+                c = collections.Counter(ast.dump(n) for n in ast.walk(fn) if _mapping_read(n))
+                if c:
+                    hist[min(max(c.values()), 5)] += 1
+    return hist, len(seen)
+
+
+JS_SCAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "env_collapse_js_scan.js")
+
+
+def scan_js_ast(texts):
+    """Per distinct function reads of one `process.env` name, parsed by the acorn that ships inside Node (no package is
+    added). Writes and a bare `process.env` are counted apart: a test that assigns `process.env.X` is not a lookup.
+    Returns None when node or its bundled parser is missing, so a caller says "not measured" and never "zero"."""
+    exe = shutil.which("node")
+    if not exe:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, t in enumerate(texts):
+            paths.append(os.path.join(d, f"b{i:05d}.js"))
+            with open(paths[-1], "w", encoding="utf-8") as fh:
+                fh.write(t)
+        p = subprocess.run([exe, "--expose-internals", JS_SCAN, *paths], capture_output=True, text=True)
+    if p.returncode or not p.stdout.strip():
+        return None
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def lex_tokens(s):
+    """A HIGH-side piece count of code text, since no tokenizer is available: every punctuation mark is a piece (a real
+    BPE merges `("` and `")`), an identifier splits at its underscores and each `_word` is one piece. It over-counts the
+    long lookup text, which favours the layer, so a break-even that survives it is not an artefact of a low estimate."""
+    return len(re.findall(r"_?[A-Za-z]+|\d+|[^\sA-Za-z0-9_]", s))
+
+
+def breakeven(lookup, name, indent=4, overhead=3):
+    """Smallest number of lookups N that nets a saving, three ways.
+    new line: `<indent><name> = <lookup>\\n` is added and N lookups become `name`.   N*(L-n) > line cost
+    bound:    the first lookup is already `x = <lookup>` and N-1 later ones become `x`. (N-1)*(L-n) > 0
+    Measured in characters (exact), in `lex_tokens` pieces (high-side) and in chars/3.5 (the gateway's own ratio, no +1)."""
+    chars_line = indent + len(name) + 3 + len(lookup) + 1          # indent, name, " = ", lookup, newline
+    rows = {"chars": (len(lookup), len(name), chars_line),
+            "c35": (len(lookup) / 3.5, len(name) / 3.5, chars_line / 3.5),
+            # one piece for newline plus indent, the name, one for "=", then the lookup
+            "pieces": (lex_tokens(lookup), lex_tokens(name), 1 + lex_tokens(name) + 1 + lex_tokens(lookup))}
+    out = {}
+    for label, (L, n, cost) in rows.items():
+        per = L - n
+        out[label] = dict(L=round(L, 2), n=round(n, 2), line_cost=round(cost, 2), per_use=round(per, 2),
+                          new_line=next((k for k in range(2, 99) if k * per > cost), None) if per > 0 else None,
+                          bound=2 if per > 0 else None, net_at_3=round(3 * per - cost, 2))
+    return out
+
+
+BREAKEVEN_CASES = (
+    ('os.environ.get("API_URL")', "api_url"),
+    ('os.environ["API_URL"]', "api_url"),
+    ('os.getenv("API_URL")', "api_url"),
+    ('os.getenv("HOME")', "home"),
+    ('os.environ.get("CHEAPER_GATEWAY_UPSTREAM_BASE_URL", "")', "cheaper_gateway_upstream_base_url"),
+)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tree", action="append", default=[], help="a directory of .py files (a base rate, not this repo)")
@@ -202,7 +298,15 @@ def main():
     args = ap.parse_args()
     head = git("rev-parse", "--verify", "HEAD^{commit}").strip()
     print(f"head {head} refs={len(git('for-each-ref', '--format=%(refname)').split())} min_uses={ec.MIN_USES}")
-    print("\n".join(report(scan(blobs((".py",))), "history (every distinct .py blob, all refs)")))
+    for look, name in BREAKEVEN_CASES:
+        print(f"break-even for {look} -> {name}: " + "; ".join(
+            f"{k} per-use {v['per_use']} line {v['line_cost']} N={v['new_line']} (net at 3: {v['net_at_3']})"
+            for k, v in breakeven(look, name).items()))
+    py = blobs((".py",))
+    print("\n".join(report(scan(py), "history (every distinct .py blob, all refs)")))
+    mh, mn = scan_mapping(py)
+    print(f"   widened to ANY mapping with an ALL-CAPS literal key (env.get(\"X\")): functions by most repeats 1/2/3/4/5+: "
+          + "/".join(str(mh.get(i, 0)) for i in range(1, 6)) + f" of {mn} distinct functions")
     for t in args.tree:
         print("\n".join(report(scan(tree_files(t)), f"tree {t}")))
     if not args.no_hunks:
@@ -210,9 +314,15 @@ def main():
         print(f"== hunks of `git log --all -p -- '*.py'`: {h['hunks']} distinct, {h['with_lookup']} carry a lookup, "
               f"{h['repeat2']} repeat an identical one twice, {h['repeat3']} three times")
     if not args.no_js:
-        j = scan_js(blobs((".js", ".mjs", ".cjs", ".ts")))
+        j = scan_js(blobs((".js", ".mjs", ".cjs", ".ts"), required=False))
         print(f"== javascript blobs: {j['files']} distinct, {j['with_env']} read process.env, "
-              f"{j['name_x2']} read one name twice, {j['name_x3']} three times (per file, not per function)")
+              f"{j['name_x2']} read one name twice, {j['name_x3']} three times (a regex count per FILE, writes included)")
+        a = scan_js_ast(blobs((".js", ".mjs", ".cjs"), required=False)) if j["files"] else None
+        print("== javascript by acorn, per distinct function: "
+              + ("not measured (no JavaScript blob, or node or its bundled parser is missing)" if a is None else
+                 f"{a['files']} files ({a['failed']} did not parse), {a['functions']} functions; most reads of one name "
+                 f"0/1/2/3/4/5+: " + "/".join(str(a['readsHist'].get(str(i), 0)) for i in range(6))
+                 + f"; 3+ reads by whether the function also writes or lets process.env escape: {a['eligibleHist']}"))
 
 
 if __name__ == "__main__":

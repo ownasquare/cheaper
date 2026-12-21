@@ -46,6 +46,7 @@ _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef,
            ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _WRITERS = {"putenv", "unsetenv", "setenv", "delenv"}
+_READERS = {"get", "keys", "values", "items", "copy"}          # attributes of os.environ that only read
 _LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")      # the three newlines `ast` counts, and no others
 
 
@@ -123,15 +124,17 @@ def _uses(fn) -> list:
 def _unsafe(fn) -> bool:
     """True when the function writes the process environment, or lets `os.environ` escape where it could be
     written (passed to a call, copied, aliased). The only accepted contexts for `os.environ` are a read
-    subscript and `.get`. A string that names it (`patch.dict("os.environ", ...)`) counts as an escape."""
+    subscript, `in` and `not in`, and `.get .keys .values .items .copy`. A string that names it
+    (`patch.dict("os.environ", ...)`) counts as an escape."""
     parent = {c: p for p in ast.walk(fn) for c in ast.iter_child_nodes(p)}
     for n in ast.walk(fn):
         if _is_environ(n):
             p = parent.get(n)
             read = isinstance(p, ast.Subscript) and p.value is n and isinstance(p.ctx, ast.Load)
-            get = isinstance(p, ast.Attribute) and p.attr == "get" and isinstance(parent.get(p), ast.Call) \
-                and parent[p].func is p
-            if not (read or get):
+            view = isinstance(p, ast.Attribute) and p.attr in _READERS
+            member = isinstance(p, ast.Compare) and any(n is c for c in p.comparators) \
+                and all(isinstance(o, (ast.In, ast.NotIn)) for o in p.ops)
+            if not (read or view or member):
                 return True
         elif isinstance(n, ast.Attribute) and n.attr in _WRITERS:
             return True
