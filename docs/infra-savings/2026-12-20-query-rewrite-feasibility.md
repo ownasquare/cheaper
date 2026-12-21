@@ -77,3 +77,54 @@ plant a sentinel and fail if it escapes.
 - **Net accounting (survey rule 2).** Removed text is valued at the rate of the cache region it falls in
   (read 0.1x, write 1.25x, fresh 1x); a suspected prefix break on an applied call is charged 1.15x the
   tokens that should have been read, so a net loss lands in `tokens_spent`.
+
+## 5. Break-even: one prefix miss against one rewritten turn (observed inputs, inferred arithmetic)
+
+A miss moves the tokens after the changed turn from a 0.1x read to a 1.25x write: 1.15x the prefix.
+A rewritten turn that removes D tokens saves D x (1.25 + 0.1 x n) over the n later calls of its thread.
+
+- From the ledger alone: at the median prompt (256,128 tokens) one miss costs about 294,500 fresh-input
+  equivalents. At the median 203 calls per session, a turn that loses 50 tokens saves about 1,080. One miss
+  cancels about 270 such turns.
+- From the transcripts (section 6): mean prefix at the applied blocks 492,635 tokens, so one miss costs
+  about 566,500; the mean lifetime value of an applied block is 20,798; **one miss cancels about 27 applied
+  blocks.** The layer pays only if it essentially never moves a cached prefix, which is why the design has
+  one rule (decide at the tail, replay only what was applied, keep the record in a file).
+
+## 6. Measured ceiling (observed: first run of `scripts/rewrite_ceiling.py`, rules `r1`, 2026-12-21)
+
+2,996 transcript files, 374,372 unique calls (468,323 duplicate records from resumed sessions skipped, 1
+parse error). Token counts are chars/4 estimates; the spend side is the transcripts' own provider usage.
+
+| | main thread | sub-agent prompts |
+|---|---|---|
+| user text blocks | 5,596 | 1,368 |
+| at or over the 200-token floor | 986 | 1,065 |
+| text in those blocks, est. tokens | 1,145,820 | 1,741,896 |
+
+Over the floor, block size is p50 964 tokens, p90 2,168, p99 7,562, max 68,530. What `compress` did with
+the 2,051 blocks: **14 changed**, 1,504 negligible (under 8 tokens or 2% to gain), **532 refused by the
+survival check** (26%), 1 too long. All 14 changed blocks were main-thread (23,219 to 14,494 est. tokens;
+per block p50 5.5%, p90 66.8%). **Over all qualifying text the saving is 0.3%.** The rules that fired:
+`I want you to` 7, `obviously` 4, `basically` 2, `has the ability to` 2, `quite`, `simply`, `very` once each.
+
+Lifetime value of the 14 (written once at 1.25x, read at 0.1x for every later call of the thread, median
+219 later calls): **291,175 fresh-input equivalents, 0.0013% of the 22.55 billion the same threads spent
+on input.**
+
+## 7. Verdict
+
+**The ceiling of a rule-based rewrite on this traffic is near zero, and the layer stays off.** Real
+prompts rarely contain the filler the rules remove; sub-agent prompts, half the qualifying text, are
+model-written and tighter still (none changed). The saving cannot repay a single prefix miss.
+
+- **Not explained:** the 532 refusals (26% of qualifying blocks). They are fail-closed, so they cost savings
+  and never correctness, but I do not know which survival check trips on real text. The corrected census
+  (`reasons` split by check, plus what the rules would have saved with the check off) was queued when this
+  was written; its result is recorded in the layer doc when read.
+- **Unverified:** rewrite quality (no answer-quality measure exists); how many real requests carry
+  `x-session-id`; behaviour on a live gateway; one user's transcripts only, Claude Code only.
+- **Phase two, not built:** a model-backed rewrite would compress prose harder but changes meaning more,
+  needs a runtime and an eval, and faces the same break-even.
+- **Decision for the owner:** whether to wire the layer at all. The wiring is not written: one
+  `layer_kit.LAYERS` name, one `features.py` row and one stage at the front of `apply_more`.
