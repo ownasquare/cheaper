@@ -118,10 +118,16 @@ on input.**
 prompts rarely contain the filler the rules remove; sub-agent prompts, half the qualifying text, are
 model-written and tighter still (none changed). The saving cannot repay a single prefix miss.
 
-- **Not explained:** the 532 refusals (26% of qualifying blocks). They are fail-closed, so they cost savings
-  and never correctness, but I do not know which survival check trips on real text. The corrected census
-  (`reasons` split by check, plus what the rules would have saved with the check off) was queued when this
-  was written; its result is recorded in the layer doc when read.
+- **Explained after the first run (observed, then inferred):** the survival check was refusing my own rule. A
+  "tidy spacing before punctuation" rule turned `r.status !== 200` into `r.status!== 200` in prose lines that
+  mention code, and the check refused the whole block (fact `tokens`). Observed: a 300-file sample census (rules as
+  first landed) over 150 qualifying blocks gave 142 negligible, 8 refused (all `tokens`) and 0 changed; the
+  same 8 refusals and the `!==` merges appear on this repo's own docs (1,419 blocks: 8 refused, 9 changed), and
+  after the spacing and `!!`/`??` rules were removed the docs corpus gave 0 refused, 9 changed. **Inferred, not
+  re-measured:** that the same rule caused the 532 refusals (26%) in the full census. How much the fixed rules
+  would now change in those blocks is unmeasured: the full re-run was stopped by the heavy-run pressure guard
+  (exit 70) and is queued again. Until then 14 changed blocks is the figure for the first rules, and the
+  verdict below rests on it plus the break-even, not on a measured upper bound.
 - **Unverified:** rewrite quality (no answer-quality measure exists); how many real requests carry
   `x-session-id`; behaviour on a live gateway; one user's transcripts only, Claude Code only.
 - **Phase two, not built:** a model-backed rewrite would compress prose harder but changes meaning more,

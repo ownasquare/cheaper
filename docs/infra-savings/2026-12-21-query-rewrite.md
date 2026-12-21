@@ -59,11 +59,17 @@ it falls in, 0.1x read, 1.25x or 2x write, 1x fresh; a suspected prefix break on
 - Kill switches, when wired: `CHEAPER_LAYER_REWRITE`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`,
   `x-cheaper-literal`. The kill-switch tests patch `LAYERS` and assert the same environment without the kill
   gives `on`, so they are not vacuous.
-- **Results at the landed commit: not yet read** (the queued heavy-run request runs all five files with a
-  throwaway HOME, the corrected census and a 19-mutant check: decide on any turn, replay off, survival check
-  off, floor off, literal ignored, assistant turns rewritten, harness text rewritten, memo not durable, kill
-  switch ignored, negations or ALL-CAPS unchecked, wrong read rate, break not charged, shadow claiming a
-  saving, caller body mutated, single pass, conversation key from JSON, session key collapsed, no per-request
-  cap). An earlier run was invalid: a falsy empty `Memo` fell through to the real `~/.cheaper/rewrite_memo`.
+- **Results (heavy-run, at `16e7f0e`):** the five test files, 101 passed, 0 failed, with a throwaway `HOME` that
+  stayed empty. Mutation check, 19 mutants (the runner lives in the session scratchpad, not the repo): 17 killed.
+  `invariant-off` was never applied (its anchor line had been renamed; fixed) and `single-pass` survived because
+  no test needed a second pass; `test_a_rule_that_enables_an_earlier_rule_needs_the_fixed_point_loop` closes that,
+  and a `respace-punctuation` mutant guards the fix below. Two earlier runs were invalid (an empty `Memo` fell
+  through to the real memo file; then a throwaway HOME hid pytest) and are not counted.
+- **Found by the census, fixed after landing:** a "tidy spacing before punctuation" rule (and `!!` / `??`
+  shortening) changed code mentioned in prose (`r.status !== 200` became `r.status!== 200`), so the survival
+  check refused those blocks (fact `tokens`): 8 of 150 qualifying blocks in a 300-file sample of the
+  transcripts, 8 of 1,419 blocks of this repo's docs. The rules are removed, with
+  `test_code_in_a_prose_line_is_not_respaced`; on the docs corpus the refusals went from 8 to 0 and the 9
+  changed blocks stayed changed. **Tests and mutants at the fixing commit: not yet read.**
 - Not verified: rewrite quality; any behaviour on a live gateway; p95 on real traffic (the overhead test is
   a bound, not a measurement); the 532 refusals on real text.

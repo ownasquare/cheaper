@@ -294,10 +294,10 @@ def _apply_rules(line: str, counts: Counter) -> str:
         s, n = rx.subn(fn, s)
         if n:
             counts[label] += n
+    # Only a run of spaces is collapsed. Re-spacing punctuation ("x !== y" to "x!== y") or shortening
+    # "!!" and "??" was tried first and removed: in a prose line that mentions code it changes the
+    # code (`!!flag`, `a ?? b`, `r.status !== 200`), and the survival check refused those blocks.
     s = re.sub(r"(?<=\S)[ \t]{2,}", " ", s)
-    s = re.sub(r"[ \t]+([,.;:!?])", r"\1", s)
-    s = re.sub(r"!{2,}", "!", s)
-    s = re.sub(r"\?{2,}", "?", s)
     return _SENT.sub(lambda m: spans[int(m.group(1))], s)
 
 
