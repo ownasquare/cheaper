@@ -75,7 +75,11 @@ MUTANTS = [
      'return {**b, "content": [{**x, "text": r.text} if r.changed else x for x, r in zip(c, results)]}',
      'return {**b, "content": [{"type": "text", "text": r.text} if r.changed else x for x, r in zip(c, results)]}',
      "test_each_text_block_is_cut_and_the_rest_of_the_block_is_kept"),
-    ("input_mutated", "out = list(msgs) if out is None else out", "out = msgs if out is None else out",
+    ("literal_names_ignored", "if name is not None and name in literal:", "if False:",
+     "test_a_literal_mark_for_named_tools_keeps_only_those_whole"),
+    ("literal_all_ignored", "if lit_all:", "if False:",
+     "test_a_literal_mark_for_everything_keeps_every_result_whole"),
+    ("input_mutated","out = list(msgs) if out is None else out", "out = msgs if out is None else out",
      "test_the_input_is_never_mutated_and_untouched_messages_are_the_same_objects"),
 ]
 

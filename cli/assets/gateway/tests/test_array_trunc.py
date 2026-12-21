@@ -388,6 +388,22 @@ def test_the_global_and_the_per_request_kill_switches_win():
     assert at.mode_for({"x-cheaper-layers-off": "hoist"}, ENV_ON) == "on"      # another layer's switch is not ours
 
 
+@pytest.mark.parametrize("hdr", ["all", "1", "TRUE", "yes", "Grep, all"])
+def test_a_literal_mark_for_everything_keeps_every_result_whole(hdr):
+    body = mk(use(1, "Grep"), res(1, arr(40)))
+    out, s = at.rewrite_body(body, mode="on", cfg=ALLOW, req_headers={"x-cheaper-literal": hdr})
+    assert out is body and s["applied"] == 0 and s["skips"] == {"literal": 1}
+
+
+def test_a_literal_mark_for_named_tools_keeps_only_those_whole():
+    body = mk(use(1, "Grep"), res(1, arr(40)), use(2, "mcp__s__list_x"), res(2, arr(40)))
+    out, s = at.rewrite_body(body, mode="on", cfg=ALLOW, req_headers={"X-Cheaper-Literal": "Grep, Read"})
+    assert s["applied"] == 1 and s["skips"] == {"literal": 1}
+    assert out["messages"][1] is body["messages"][1] and out["messages"][3] is not body["messages"][3]
+    assert at.literal_marks({"x-cheaper-literal": "a,b"}) == (False, frozenset({"a", "b"}))
+    assert at.literal_marks({}) == (False, frozenset()) and at.literal_marks(None) == (False, frozenset())
+
+
 def test_a_killed_layer_does_nothing_to_the_request():
     body = mk(use(1, "Grep"), res(1, arr(40)))
     mode = at.mode_for({"x-cheaper-layers-off": "array_trunc"}, ENV_ON)
