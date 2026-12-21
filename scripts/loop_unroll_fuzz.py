@@ -21,7 +21,8 @@ STMTS = ["acc = acc + {v}", "acc += {v}", "acc = acc * {v}", "acc -= {v} ** 2", 
          "acc = [{v}] * 2", "acc = -{v}", "acc = not {v}", "acc = {v} < 3", "acc = {v} if {v} else 0",
          "d[{v}] = acc", "lst[0] = {v}", "s = s + {v}", "acc = acc[{v}]", "acc = 1 / {v}",
          "acc = {v}.real", "acc = '{v}x'", "acc = o.{v}", "x = {v}; y = {v}", "acc = f({v})",
-         "if {v}: acc = 1", "acc = (lambda: {v})()"]
+         "if {v}: acc = 1", "acc = (lambda: {v})()", "acc = f'{{{v}}}a'", "acc = f'{{{v}!r:>5}}'",
+         "acc = [{v}, {v}]", "acc = {{{v}: 1}}", "acc = {v} == {v} or None", "acc = ({v})"]
 ITEMS = ["0", "1", "-1", "2", "-3", "5", "1.5", "-2.5", "0.0", "'a'", "''", "'é'", "True", "False", "None",
          "1j", "b'z'", "10 ** 3"]
 PRE = "acc = 0\ns = ''\nd = {}\nlst = [0, 0, 0]\nf = abs\nclass O: pass\no = O()\n"
