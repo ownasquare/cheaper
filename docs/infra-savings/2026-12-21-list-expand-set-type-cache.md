@@ -81,7 +81,7 @@ and by 0.139% for the annotations of 20 characters or more (143 + 19 spans, 4,22
 | Measure the token share in annotations and how often one repeats inside one request | Done, section 1, on this repo's sources and its history; fixtures for re-reads not built (section 2) |
 | The sound form is inside one request, never across requests | Agreed; section 2 item 3 |
 | A definition on the wire, its tokens counted | Counted in all three rows of section 1; the third row uses `substring_hoist`'s 5 per definition and 60 per request |
-| The model copies the label into code it writes or edits | Observed for code it writes (`NameError`, section 2 item 2); for an edit, by the exact-match argument, not run |
+| The model copies the label into code it writes or edits | What Python does with a label left in code is observed (`NameError`, section 2 item 2); that a model copies one, and that an edit then fails, is argued from the exact-match contract and not tested |
 | Python only, `ast` for node positions, exact-span replacement, never `ast.unparse` | The script reads node text with `ast.get_source_segment`; no rewrite exists to apply the rule to |
 | Anthropic family only | Relayed (survey section 1: `apply_more` acts for `family == "anthropic"`); nothing here reaches the OpenAI-compatible route |
 | A ceiling near zero is a result | It is; section 1 |
