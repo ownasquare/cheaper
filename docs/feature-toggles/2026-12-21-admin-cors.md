@@ -40,7 +40,7 @@ Reviewer: a separate agent that did not write the module. Method: read `admin_co
 proxy in `app.py`, and cheaper-web `web/js/admin-features.js` (at cheaper-web `origin/dev` ddf4333); then attacked the real app in a
 sandbox (FastAPI TestClient, every `CHEAPER_*` path in a temp folder, `CHEAPER_ADMIN_ORIGINS` holding `https://cheaper.app` plus junk, and a
 local stub standing in for the upstream provider so the catch-all could be observed), recording status codes and response headers. Every
-result below was observed unless marked `unverified`.
+result below was observed unless marked `unverified` or "reasoned".
 
 ### Defects found and fixed
 
@@ -83,7 +83,9 @@ preflight test now preflights `PUT` on an item route, and a `GET` on an item rou
 | CSRF without reading: a page on any origin triggering a change | `PUT` needs a preflight, which is never granted to an unlisted origin (405). There is no `POST`/`GET` setter on these routes; those methods go to the catch-all. The `cheaper_token` cookie is refused from any origin but the gateway's own: `PUT` with only the cookie and `x-cheaper-admin: 1` returns 401 from both a listed and an unlisted origin. |
 | DNS rebinding (`Host: evil.com`, `Host: localhost.evil.com:8787`) | 400 from the Host guard, no CORS header, on preflight and real request. |
 | Error bodies to an unlisted origin | Sent without CORS, so the browser does not expose them. A listed origin can read the 401/403 texts, which are static. |
-| Header injection through Origin | Not possible: the value echoed is always an entry of the parsed list, which only allows `[a-z0-9.:/-]`. |
+| Header injection through Origin | Reasoned from the code, not executed (the test client refuses CR/LF in a header): the value echoed is always an entry of the parsed list, which only allows `[a-z0-9.:/-]`. |
+| `HEAD /api/v1/features` | The app answers 405 (FastAPI adds no HEAD), and the first fix still attached CORS to that 405. HEAD is now left untouched like every other method the two routes do not serve. |
+| A future feature id the item pattern would not accept | Pinned: a test asserts every id `features.describe()` lists (196 at this commit) matches `[a-z0-9_-]{1,80}`, so a new layer cannot silently lose its web toggle. |
 | Other CORS or security middleware | None besides `TrustedHostMiddleware`; no `CORSMiddleware` in app.py. |
 | Private Network Access | `Access-Control-Allow-Private-Network: true` only on a preflight this module answers (listed origin, right method, trusted Host). |
 | cheaper-web `normalizeGate` (where the page sends the token) | Executed under node against 27 inputs: `localhost.evil.com`, `127.0.0.1@evil.com`, `localhost:8787@evil.com`, `evil.com#@localhost`, `[::1]`, `0.0.0.0`, decimal, hex, octal and short IPv4 forms, `https://`, paths, queries, port 0 and 99999, Unicode lookalikes, embedded newline, `javascript:`, `//localhost`, backslash, `127.0.0.1.nip.io`: all null. Only `http://localhost[:port]` and `http://127.0.0.1[:port]` pass, and the URL is rebuilt from the match. No change needed. |
@@ -101,6 +103,8 @@ preflight test now preflights `PUT` on an item route, and a `GET` on an item rou
 - With CORS on, the `x-cheaper-admin: 1` header stops being a cross-origin barrier for a listed origin (it was granted in the preflight). The
   barrier for that origin is the token alone.
 - A listed `http://localhost:<port>` origin trusts every program that can serve on that port.
+- With `CHEAPER_ALLOWED_HOSTS=*` (a deliberately exposed gateway) there is no Host guard at all, so fix 2 does not apply: a listed origin
+  is then answered on any Host. Do not combine `CHEAPER_ADMIN_ORIGINS` with `CHEAPER_ALLOWED_HOSTS=*`.
 - `GET /api/v1/features` includes the settings-file path, which reveals the user's home folder name to the listed origin.
 - Pre-existing and outside this module: any page can send a blind simple request (`GET`, form `POST`) to the catch-all proxy, which then
   calls the upstream provider. It cannot read the answer and the proxy adds no credential. Observed during this review; not changed.
