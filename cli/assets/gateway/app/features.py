@@ -303,6 +303,16 @@ FEATURES: tuple = (
               "without outcome evidence and none exists (no learning.db, no success label). The saving is not "
               "measured: no event carries an effort level.",
         docs="docs/infra-savings/2026-12-21-intern-set-effort-downgrade.md"),
+    Feature(
+        id="var_elision", label="Unchanged-block pointer (var_elision)", group="Context size",
+        summary="Replaces the newest copy of a JSON dump or name = value listing that already appears in full "
+                "earlier in the same request with a short pointer to it, and replays that on every later call. "
+                "Shadow counts what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_VAR_ELISION", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The share of tokens "
+              "that are exact repeats is unmeasured, and so is whether the model reads the pointer as well "
+              "as the text; it never starts in a request that asks for or holds thinking.",
+        docs="docs/infra-savings/2026-12-21-var-elision.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
