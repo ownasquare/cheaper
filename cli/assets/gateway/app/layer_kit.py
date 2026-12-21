@@ -73,6 +73,20 @@ def header(headers: Any, name: str) -> Optional[str]:
     return None
 
 
+def _default_env() -> Mapping[str, str]:
+    """The process environment with the operator's runtime overrides on top (features.py).
+
+    This is the whole hook that makes the Features tab live for the layers that read their mode
+    per request. Any problem reading the override store falls back to the plain environment,
+    never to a more permissive state: an override can only be a valid mode, and the kill switch
+    lives in the base environment, which the overlay does not touch."""
+    try:
+        import features
+        return features.effective_env()
+    except Exception:
+        return os.environ
+
+
 def layer_mode(layer: str, headers: Any = None, env: Optional[Mapping[str, str]] = None) -> str:
     """The mode for one layer on one request: 'off', 'shadow' or 'on'.
 
@@ -80,7 +94,7 @@ def layer_mode(layer: str, headers: Any = None, env: Optional[Mapping[str, str]]
     'off', never 'on'. (Compare ROUTER_MIN_TIER in app.py, where an unvalidated value
     turned into a 500 on every request; a layer must never be able to do that.)
     """
-    env = os.environ if env is None else env
+    env = _default_env() if env is None else env
     if layer not in LAYERS:
         return "off"
     if str(env.get(ENV_DISABLE_ALL, "")).strip().lower() in _TRUTHY:

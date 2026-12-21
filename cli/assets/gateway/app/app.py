@@ -30,6 +30,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
 import export_fmt
+import features
 import fingerprints_deepseek
 import fingerprints_gemini
 import fingerprints_grok
@@ -773,6 +774,49 @@ async def api_layers(request: Request):
         "events": events,
         "estimated_layers": list(more_layers.ESTIMATED_LAYERS),
     })
+
+
+# ---------------------------------------------------------------------------
+# /api/v1/features: the admin switchboard behind the dashboard's Features tab.
+# ---------------------------------------------------------------------------
+# Token-gated like every /api/v1 route. The PUT changes state, so it additionally requires the
+# custom header `x-cheaper-admin: 1`: a custom header cannot be sent cross-origin without a CORS
+# preflight this gateway never grants, so a page on another origin cannot flip a switch with the
+# dashboard's session cookie (CSRF). Free-vs-paid gating is NOT decided here (billing contract is
+# cheaper-web's, board rule 3). See features.py for what is live, what needs a restart and why.
+_FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
+                   "needs_restart": 409, "store_unwritable": 500}
+
+
+@app.get("/api/v1/features", dependencies=[Depends(require_token)])
+async def api_features():
+    return JSONResponse(await asyncio.to_thread(features.describe))
+
+
+@app.put("/api/v1/features/{feature_id}", dependencies=[Depends(require_token)])
+async def api_feature_set(feature_id: str, request: Request):
+    if request.headers.get("x-cheaper-admin") != "1":
+        return JSONResponse({"error": "missing_admin_header", "message":
+                             "send the header x-cheaper-admin: 1 with a state change"},
+                            status_code=403)
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"error": "bad_json"}, status_code=400)
+    if not isinstance(payload, dict) or "state" not in payload:
+        return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
+                             'or {"state": null} to return to the environment'}, status_code=400)
+    state = payload["state"]
+    if state is None:
+        ok, err = await asyncio.to_thread(features.clear_state, feature_id)
+    else:
+        ok, err = await asyncio.to_thread(features.set_state, feature_id, state)
+    if not ok:
+        return JSONResponse({"error": err, "feature": feature_id},
+                            status_code=_FEATURE_ERRORS.get(err, 400))
+    logging.getLogger("cheaper.features").info("feature %s set to %s", feature_id, state)
+    row = next(f for f in features.describe()["features"] if f["id"] == feature_id)
+    return JSONResponse(row)
 
 
 _REPORT_PATH = Path(__file__).resolve().parent / "report.html"

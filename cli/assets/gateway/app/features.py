@@ -1,0 +1,329 @@
+"""Feature registry and runtime override store: the admin switchboard for token-saving features.
+
+WHAT THIS IS
+------------
+One place that names every token-saving feature the gateway has, says honestly what each one
+does and how well it is proven, tells whether it can be switched while the gateway runs, and
+holds the operator's choices in a small file. The dashboard's Features tab and
+`GET/PUT /api/v1/features` read and write it. It touches no routing: nothing here is read by
+`decide`, the fingerprints or effort selection (board hard rule 1), and it imports nothing from
+`app`, `router` or `store`.
+
+HOW A SWITCH TAKES EFFECT, AND WHY SOME CANNOT YET
+--------------------------------------------------
+A feature is `live` when the gateway reads its setting on every request. The "more" layers
+(`prefetch`, `budget`, `delta`, `hoist`) do: `layer_kit.layer_mode` reads its environment on
+each call, and its default environment is `effective_env()` below, which is the process
+environment with the operator's overrides on top. So a switch changes the next request.
+
+Everything else is read ONCE when the gateway starts (the trim configuration, the terminate
+sentinel, Grok effort routing, Meta fallback), so a file entry could not change it until a
+restart. Pretending otherwise would be a switch that does nothing, so those features are
+listed with `live: false`, shown with the state they started with, and refused on write with
+`needs_restart`. Making one live means rebuilding its configuration per request in `app.py`,
+which is the decide-path owner's ground and is not done here.
+
+`cascade` and `decompose` are libraries with no caller (`wired: false`): a switch for them would
+also do nothing, so they are listed and refused the same way, with `not_wired`.
+
+SAFETY RULES (each is a test)
+-----------------------------
+* The environment kill switch `CHEAPER_LAYERS_DISABLE` always wins: an override cannot turn a
+  layer on while it is set, and the listing says the feature is locked by it.
+* A bad or missing store file means NO overrides (the environment applies), never an error on
+  the request path. The listing reports the store problem.
+* Only registered features and only their own states can be written; the file is replaced
+  atomically and is mode 0600.
+* Free versus paid gating is NOT decided here. The billing contract belongs to `cheaper-web`
+  (board hard rule 3); `tier` stays `None` until it is ratified.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import threading
+import time
+from collections import ChainMap
+from dataclasses import dataclass
+from typing import Any, Mapping, Optional
+
+STORE_ENV = "CHEAPER_FEATURES_FILE"
+KILL_ENV = "CHEAPER_LAYERS_DISABLE"
+CACHE_TTL_S = 1.0          # another process editing the file is seen within this long
+STORE_VERSION = 1
+
+MODES = ("off", "shadow", "on")
+SWITCH = ("off", "on")
+_TRUE = ("1", "true", "yes", "on")
+
+
+@dataclass(frozen=True)
+class Feature:
+    id: str
+    label: str
+    group: str
+    summary: str                 # what it does, in one honest sentence
+    states: tuple                # the states the operator may choose
+    env: str                     # the environment variable that holds the same setting
+    live: bool                   # read per request, so a switch changes the next request
+    wired: bool                  # something in the gateway actually calls it
+    proof: str                   # what is proven and what is not
+    docs: str
+    tier: Optional[str] = None   # free | paid: NOT decided here (billing contract is web's)
+    default: str = "off"
+
+
+_MORE = "docs/infra-savings/2026-12-21-more-layers-{}.md"
+
+FEATURES: tuple = (
+    Feature(
+        id="hoist", label="Prompt-prefix caching (hoist)", group="Prompt caching",
+        summary="From a session's second call on, marks the repeated head (tools, system prompt) "
+                "for the provider's prompt cache. Shadow records what it would do and changes nothing.",
+        states=MODES, env="CHEAPER_LAYER_HOIST", live=True, wired=True,
+        proof="Net saving is an estimate (basis net_cache_estimate); no measured saving on real "
+              "traffic yet. Shadow first.", docs=_MORE.format("hoist")),
+    Feature(
+        id="delta", label="Stable-prefix caching (delta)", group="Prompt caching",
+        summary="Places one cache breakpoint at the end of the run of leading blocks identical to "
+                "the previous call, so a client with no caching of its own pays the cache-read rate "
+                "for the stable part. The wire size is unchanged.",
+        states=MODES, env="CHEAPER_LAYER_DELTA", live=True, wired=True,
+        proof="Net saving is an estimate; no measured saving on real traffic yet. Shadow first.",
+        docs=_MORE.format("delta")),
+    Feature(
+        id="budget", label="Shorter-answer hint (budget)", group="Output length",
+        summary="Adds a length hint for the request's task class; it never lowers max_tokens "
+                "(the provider bills the discarded turns). Shadow is the unhinted control group.",
+        states=MODES, env="CHEAPER_LAYER_BUDGET", live=True, wired=True,
+        proof="Counts and provider-reported output tokens per group are kept; whether shorter "
+              "answers are as good is NOT measured.", docs=_MORE.format("budget")),
+    Feature(
+        id="prefetch", label="Next-request predictor (prefetch)", group="Observation",
+        summary="Observer only: records what it would predict. It cannot fire a call, because the "
+                "gateway holds no key of its own and there is no semantic cache to store a result in.",
+        states=MODES, env="CHEAPER_LAYER_PREFETCH", live=True, wired=True,
+        proof="Claims no saving and writes no saving row.", docs=_MORE.format("prefetch")),
+    Feature(
+        id="cascade", label="Cheap-model-first cascade", group="Model choice",
+        summary="Answers with the cheap model first and re-fires one tier up when its confidence is "
+                "low. Needs the caller to opt in per request and cannot stream.",
+        states=MODES, env="CHEAPER_LAYER_CASCADE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing.",
+        docs=_MORE.format("cascade")),
+    Feature(
+        id="decompose", label="Task decomposition", group="Model choice",
+        summary="Splits an oversized single-turn request into pieces that fit a cheaper model.",
+        states=MODES, env="CHEAPER_LAYER_DECOMPOSE", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing.",
+        docs=_MORE.format("decompose")),
+    Feature(
+        id="trim", label="Old tool-result clearing (trim)", group="Context size",
+        summary="Asks the provider to clear old tool results itself (a context_management edit); "
+                "the history is never rewritten by the gateway.",
+        states=SWITCH, env="CHEAPER_LAYER_TRIM", live=False, wired=True,
+        proof="Savings are the provider's own gross figure; clearing breaks the cached prefix, so "
+              "the net is not proven. Read at gateway start: changing it needs a restart.",
+        docs="docs/infra-savings/2026-12-21-six-layer-feasibility.md"),
+    Feature(
+        id="terminate_shadow", label="Early-termination sentinel", group="Observation",
+        summary="Observe-only: notes when a streamed answer could have been stopped. It never "
+                "cancels anything.",
+        states=SWITCH, env="CHEAPER_LAYER_TERMINATE_SHADOW", live=False, wired=True,
+        proof="Real-traffic share unknown until the flag has run. Read at gateway start.",
+        docs="docs/infra-savings/2026-12-21-layer3-shadow-sentinel.md"),
+    Feature(
+        id="grok_effort", label="Grok reasoning-effort routing", group="Model choice",
+        summary="On the xAI route, sets a reasoning effort when the caller wrote none. Never "
+                "overwrites a caller's effort and never raises it.",
+        states=SWITCH, env="ROUTER_GROK_EFFORT_ROUTING", live=False, wired=True,
+        proof="Lowering effort rests on one benchmark that does not report medium. Read at "
+              "gateway start.", docs="docs/model-catalog/2026-12-20-grok-effort-routing.md"),
+    Feature(
+        id="meta_fallback", label="Meta overflow fallback", group="Model choice",
+        summary="When an answer is quota-exhausted, overflows it to the configured Meta upstream. "
+                "Needs ROUTER_META_UPSTREAMS.",
+        states=SWITCH, env="ROUTER_META_FALLBACK", live=False, wired=True,
+        proof="No real Meta provider has been contacted; the quota signal is a heuristic. Read at "
+              "gateway start.", docs="docs/meta-routing/2026-12-20-meta-gateway-wiring.md"),
+)
+
+BY_ID = {f.id: f for f in FEATURES}
+
+
+# ----------------------------------------------------------------------------------------
+# The store
+# ----------------------------------------------------------------------------------------
+
+def store_path(environ: Optional[Mapping[str, str]] = None) -> str:
+    environ = os.environ if environ is None else environ
+    override = environ.get(STORE_ENV)
+    if override:
+        return override
+    return os.path.join(os.path.expanduser("~"), ".cheaper", "features.json")
+
+
+_LOCK = threading.Lock()
+_CACHE: dict = {"path": None, "at": 0.0, "overrides": {}, "error": None}
+
+
+def _valid(fid: str, state: Any) -> bool:
+    f = BY_ID.get(fid)
+    return bool(f and f.live and f.wired and state in f.states)
+
+
+def _read_file(path: str) -> tuple:
+    """(overrides, error). Never raises. A missing file is no overrides and no error."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            raw = fh.read()
+    except FileNotFoundError:
+        return {}, None
+    except OSError as e:
+        return {}, f"store unreadable: {e.__class__.__name__}"
+    try:
+        doc = json.loads(raw)
+        if not isinstance(doc, dict) or doc.get("version") != STORE_VERSION:
+            return {}, "store has an unknown version: ignored"
+        ov = doc.get("overrides")
+        if not isinstance(ov, dict):
+            return {}, "store has no overrides object: ignored"
+    except ValueError:
+        return {}, "store is not valid JSON: ignored"
+    # Keep only entries that are valid TODAY, so an old file cannot switch on something that
+    # has since become unwired or whose state names changed.
+    return {k: v for k, v in ov.items() if _valid(k, v)}, None
+
+
+def load_overrides(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> tuple:
+    """(overrides, error), cached for CACHE_TTL_S so the request path pays no disk read."""
+    path = store_path(environ)
+    now = time.monotonic()
+    with _LOCK:
+        c = _CACHE
+        if not fresh and c["path"] == path and now - c["at"] < CACHE_TTL_S:
+            return dict(c["overrides"]), c["error"]
+        ov, err = _read_file(path)
+        c.update(path=path, at=now, overrides=ov, error=err)
+        return dict(ov), err
+
+
+def effective_env(environ: Optional[Mapping[str, str]] = None) -> Mapping[str, str]:
+    """The process environment with the operator's overrides on top. Never raises.
+
+    The kill switch is not in the overlay and cannot be: it is read from the base environment,
+    so an override can never turn a layer on while CHEAPER_LAYERS_DISABLE is set."""
+    base = os.environ if environ is None else environ
+    try:
+        ov, _ = load_overrides(base)
+    except Exception:
+        return base
+    if not ov:
+        return base
+    overlay = {BY_ID[k].env: v for k, v in ov.items() if k in BY_ID}
+    return ChainMap(overlay, base)  # type: ignore[arg-type]
+
+
+def _write(path: str, overrides: dict) -> bool:
+    doc = {"version": STORE_VERSION, "updated_at": int(time.time()), "overrides": overrides}
+    d = os.path.dirname(path) or "."
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".features-", suffix=".tmp", dir=d)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2, sort_keys=True)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except OSError:
+        return False
+    _CACHE.update(path=None, at=0.0, overrides={}, error=None)
+    return True
+
+
+def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] = None) -> tuple:
+    """Write one override. Returns (True, None) or (False, error_code).
+
+    error_code is one of: unknown_feature, bad_state, not_wired, needs_restart,
+    store_unwritable."""
+    f = BY_ID.get(feature_id)
+    if f is None:
+        return False, "unknown_feature"
+    if not f.wired:
+        return False, "not_wired"
+    if not f.live:
+        return False, "needs_restart"
+    if state not in f.states:
+        return False, "bad_state"
+    path = store_path(environ)
+    with _LOCK:
+        cur, _err = _read_file(path)
+        cur[feature_id] = state
+        ok = _write(path, cur)
+    return (True, None) if ok else (False, "store_unwritable")
+
+
+def clear_state(feature_id: str, environ: Optional[Mapping[str, str]] = None) -> tuple:
+    """Remove one override so the environment (or the default) applies again."""
+    if feature_id not in BY_ID:
+        return False, "unknown_feature"
+    path = store_path(environ)
+    with _LOCK:
+        cur, _err = _read_file(path)
+        if feature_id not in cur:
+            return True, None
+        del cur[feature_id]
+        ok = _write(path, cur)
+    return (True, None) if ok else (False, "store_unwritable")
+
+
+# ----------------------------------------------------------------------------------------
+# The listing
+# ----------------------------------------------------------------------------------------
+
+def _truthy(v: Any) -> bool:
+    return str(v or "").strip().lower() in _TRUE
+
+
+def _state_of(f: Feature, env: Mapping[str, str]) -> str:
+    if f.states == MODES:
+        import layer_kit  # lazy: layer_kit imports this module for its default environment
+        return layer_kit.layer_mode(f.id, None, env)
+    return "on" if _truthy(env.get(f.env)) else "off"
+
+
+def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
+    """What the Features tab shows. One entry per registered feature, in registry order."""
+    base = os.environ if environ is None else environ
+    ov, err = load_overrides(base)
+    env = effective_env(base)
+    killed = _truthy(base.get(KILL_ENV))
+    out = []
+    for f in FEATURES:
+        state = _state_of(f, env)
+        if f.id in ov and f.live:
+            source = "override"
+        elif f.env in base:
+            source = "env"
+        else:
+            source = "default"
+        locked = KILL_ENV if (killed and f.states == MODES) else None
+        out.append({
+            "id": f.id, "label": f.label, "group": f.group, "summary": f.summary,
+            "states": list(f.states), "default": f.default, "state": state,
+            "source": source, "env": f.env, "live": f.live, "wired": f.wired,
+            "editable": bool(f.live and f.wired and not locked),
+            "locked_by": locked, "proof": f.proof, "docs": f.docs, "tier": f.tier,
+        })
+    return {"features": out, "store": {"path": store_path(base), "error": err},
+            "kill_switch": killed}
