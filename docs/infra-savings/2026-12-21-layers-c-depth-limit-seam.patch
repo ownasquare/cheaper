@@ -1,6 +1,6 @@
 diff -ruN a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
---- a/cli/assets/gateway/app/app.py	2026-12-21 02:53:02
-+++ b/cli/assets/gateway/app/app.py	2026-12-21 02:53:02
+--- a/cli/assets/gateway/app/app.py	2026-12-21 03:25:14
++++ b/cli/assets/gateway/app/app.py	2026-12-21 03:25:16
 @@ -29,6 +29,7 @@
  from starlette.middleware.trustedhost import TrustedHostMiddleware
  
@@ -34,9 +34,9 @@ diff -ruN a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
      # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
      # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
 diff -ruN a/cli/assets/gateway/app/features.py b/cli/assets/gateway/app/features.py
---- a/cli/assets/gateway/app/features.py	2026-12-21 02:53:02
-+++ b/cli/assets/gateway/app/features.py	2026-12-21 02:53:02
-@@ -172,10 +172,10 @@
+--- a/cli/assets/gateway/app/features.py	2026-12-21 03:25:14
++++ b/cli/assets/gateway/app/features.py	2026-12-21 03:25:16
+@@ -199,10 +199,10 @@
          summary="Observer only: reads the trailing tool rounds of a request, works out how far the loop "
                  "has got, and scores a would-be depth ceiling against the round that just ran. It "
                  "changes nothing, and nothing acts on the advice yet.",
@@ -53,7 +53,7 @@ diff -ruN a/cli/assets/gateway/app/features.py b/cli/assets/gateway/app/features
  BY_ID = {f.id: f for f in FEATURES}
 diff -ruN a/cli/assets/gateway/tests/test_depth_limit_seam.py b/cli/assets/gateway/tests/test_depth_limit_seam.py
 --- a/cli/assets/gateway/tests/test_depth_limit_seam.py	1969-12-31 16:00:00
-+++ b/cli/assets/gateway/tests/test_depth_limit_seam.py	2026-12-21 02:53:02
++++ b/cli/assets/gateway/tests/test_depth_limit_seam.py	2026-12-21 03:25:17
 @@ -0,0 +1,100 @@
 +"""The `depth_limit` seam in `messages()`: observe only, driven through the real route.
 +
@@ -156,8 +156,8 @@ diff -ruN a/cli/assets/gateway/tests/test_depth_limit_seam.py b/cli/assets/gatew
 +    rig.post()
 +    assert rig.layers().json()["counters"]["depth_limit"]["depth_limit.advise"] == 1
 diff -ruN a/cli/assets/gateway/tests/test_features.py b/cli/assets/gateway/tests/test_features.py
---- a/cli/assets/gateway/tests/test_features.py	2026-12-21 02:53:02
-+++ b/cli/assets/gateway/tests/test_features.py	2026-12-21 02:53:02
+--- a/cli/assets/gateway/tests/test_features.py	2026-12-21 03:25:14
++++ b/cli/assets/gateway/tests/test_features.py	2026-12-21 03:25:16
 @@ -21,7 +21,7 @@
  import layer_kit  # noqa: E402
  
@@ -171,8 +171,8 @@ diff -ruN a/cli/assets/gateway/tests/test_features.py b/cli/assets/gateway/tests
  def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
      assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
      # A superset check: each new library adds its own unwired row until something calls it.
--    assert {"cascade", "decompose", "model_switch", "depth_limit"} <= {f.id for f in F.FEATURES if not f.wired}
-+    assert {"cascade", "decompose", "model_switch"} <= {f.id for f in F.FEATURES if not f.wired}
+-    assert {"cascade", "decompose", "model_switch", "branch_prune", "depth_limit"} <= {f.id for f in F.FEATURES if not f.wired}
++    assert {"cascade", "decompose", "model_switch", "branch_prune"} <= {f.id for f in F.FEATURES if not f.wired}
      assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
          "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
  
@@ -185,8 +185,8 @@ diff -ruN a/cli/assets/gateway/tests/test_features.py b/cli/assets/gateway/tests
  def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
      assert F.set_state(fid, state) == (False, err)
 diff -ruN a/cli/assets/gateway/tests/test_features_api.py b/cli/assets/gateway/tests/test_features_api.py
---- a/cli/assets/gateway/tests/test_features_api.py	2026-12-21 02:53:02
-+++ b/cli/assets/gateway/tests/test_features_api.py	2026-12-21 02:53:02
+--- a/cli/assets/gateway/tests/test_features_api.py	2026-12-21 03:25:14
++++ b/cli/assets/gateway/tests/test_features_api.py	2026-12-21 03:25:16
 @@ -88,7 +88,7 @@
      assert set(rows) == {f.id for f in F.FEATURES}
      assert all(f["state"] == "off" for f in rows.values())
@@ -197,8 +197,8 @@ diff -ruN a/cli/assets/gateway/tests/test_features_api.py b/cli/assets/gateway/t
  
  
 diff -ruN a/cli/assets/gateway/tests/test_layers_endpoint.py b/cli/assets/gateway/tests/test_layers_endpoint.py
---- a/cli/assets/gateway/tests/test_layers_endpoint.py	2026-12-21 02:53:02
-+++ b/cli/assets/gateway/tests/test_layers_endpoint.py	2026-12-21 02:53:02
+--- a/cli/assets/gateway/tests/test_layers_endpoint.py	2026-12-21 03:25:14
++++ b/cli/assets/gateway/tests/test_layers_endpoint.py	2026-12-21 03:25:16
 @@ -15,6 +15,7 @@
  import httpx  # noqa: E402
  import pytest  # noqa: E402
