@@ -31,6 +31,7 @@ counts and sizes only. Every figure is an ESTIMATE (BASIS): the gateway has no t
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -43,6 +44,7 @@ import layer_kit as lk
 LAYER = "error_template"
 MIN_SEEN = 3                  # spec 2.3: the third occurrence at the earliest
 MIN_BLOCK_CHARS = 600
+MAX_BLOCK_CHARS = 60_000      # a block this long is not an error line; also bounds the regex cost
 MIN_NET_TOKENS = 80           # estimated tokens a rewrite must save, after the reference's own cost
 MAX_PAIRS = 8
 MAX_FIELDS = 400
@@ -54,7 +56,7 @@ ENV_KEEP_NEWEST = "CHEAPER_ERROR_TEMPLATE_KEEP_NEWEST"
 ENV_SKIP_IS_ERROR = "CHEAPER_ERROR_TEMPLATE_SKIP_IS_ERROR"
 
 _ERROR_RE = re.compile(
-    r"Traceback \(most recent|\bError\b|Exception\b|\berror\b[:\[ ]|\bFAILED\b|\bfatal\b|\bpanic\b|npm ERR!"
+    r"Traceback \(most recent|Error\b|Exception\b|\berror\b[:\[ ]|\bFAILED\b|\bfatal\b|\bpanic\b|npm ERR!"
     r"|ENOENT|EACCES|No such file or directory|Permission denied|command not found")
 _SECRET_RE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{20,}"
@@ -131,7 +133,7 @@ def analyze(text: str) -> Analysis:
     elif not _ERROR_RE.search(text):
         res = Analysis("", (), False, "not_error_shaped")
     else:
-        fields = tuple(m.group(0) for m in _FIELD_RE.finditer(text))
+        fields = tuple(m.group(0) for m in itertools.islice(_FIELD_RE.finditer(text), MAX_FIELDS + 1))
         if len(fields) > MAX_FIELDS:
             res = Analysis("", (), False, "too_many_fields")
         else:
@@ -223,6 +225,9 @@ def _collect(body: dict, session: str, stats: dict) -> list:
                 continue
             if len(t) < MIN_BLOCK_CHARS:
                 stats["skip:below_min_chars"] += 1
+                continue
+            if len(t) > MAX_BLOCK_CHARS:
+                stats["skip:too_long"] += 1
                 continue
             chars += len(t)
             if chars > CHAR_BUDGET:
@@ -351,7 +356,8 @@ def _apply(body, headers, env, session, sink, mode):
         return body, ev
     e = os.environ if env is None else env
     keep_newest, skip_is_error = _flag(e, ENV_KEEP_NEWEST), _flag(e, ENV_SKIP_IS_ERROR)
-    stats: dict = defaultdict(int)
+    stats: dict = defaultdict(int, tool_results=0, eligible=0, candidates=0, candidate_est_tokens=0, would_template=0,
+                              would_template_est_tokens=0, memo_hits=0, memo_misses=0)
     news: list = []
     with lk.timed() as t:
         blocks = _collect(body, session, stats)

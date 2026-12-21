@@ -16,7 +16,8 @@ SHADOW = {"CHEAPER_LAYER_ERROR_TEMPLATE": "shadow"}
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     et.reset_state()
-    monkeypatch.setattr(lk, "LAYERS", tuple(lk.LAYERS) + (et.LAYER,))   # registration is the last commit
+    if et.LAYER not in lk.LAYERS:                                         # registration is the last commit
+        monkeypatch.setattr(lk, "LAYERS", tuple(lk.LAYERS) + (et.LAYER,))
     yield
     et.reset_state()
 
@@ -279,6 +280,12 @@ def test_added_latency_stays_inside_the_budget_on_a_large_request():
         et.reset_state()                                                  # cold: nothing memoized
         ms.append(et.apply(big, env=ON, mode="shadow")[1].overhead_ms)
     assert lk.p95(ms) < lk.LATENCY_BUDGET_MS, ms
-    for text in ("Error " + "a" * 300_000, "Error " + "a/" * 150_000, "Error " + "1 " * 150_000):
+    for text in ("Error " + "a" * 59_000, "Error " + "a/" * 29_000, "Error " + "1 " * 29_000):
         t0 = lk.p95([et.apply(body(user("go"), user(res("x", text))), env=ON, mode="shadow")[1].overhead_ms])
         assert t0 < lk.LATENCY_BUDGET_MS
+
+
+def test_a_block_over_the_length_cap_is_skipped():
+    huge = res("big", "Error " + "x" * (et.MAX_BLOCK_CHARS + 10))
+    new, ev = et.apply(body(user("go"), user(huge)), env=ON, mode="on")
+    assert ev.detail["skip:too_long"] == 1 and ev.detail["eligible"] == 0
