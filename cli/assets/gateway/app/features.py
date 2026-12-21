@@ -286,6 +286,14 @@ FEATURES: tuple = (
               "the local store: what a lever could recover is at most 0.26% of spend across sessions "
               "and 0.59% across sibling sub-agents (a ceiling); live shared-head rates are not "
               "measured.", docs="docs/infra-savings/2026-12-21-layers-c-prefix-fork.md"),
+    Feature(
+        id="path_norm", label="Path prefix stripping (path_norm)", group="Tool output",
+        summary="Strips the leading ./ from the path field of find and grep -n output, only where the "
+                "command that produced it is known. Never rewrites a tool_use, file content or a grep hit's text.",
+        states=MODES, env="CHEAPER_LAYER_PATH_NORM", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. The ceiling is a "
+              "per-block share on an assumed one token per strip; how often such blocks occur is unmeasured.",
+        docs="docs/infra-savings/2026-12-21-multiline-set-path-norm.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
