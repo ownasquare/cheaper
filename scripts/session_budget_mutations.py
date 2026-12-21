@@ -19,7 +19,11 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = [".claude/hooks/session_budget.py", ".claude/hooks/test_session_budget.py", ".claude/settings.json",
-         "cli/scripts/thread-watchdog.js", "cli/test/thread_watchdog.test.js", "docs/alignment/watchdog.json"]
+         "cli/scripts/thread-watchdog.js", "cli/test/thread_watchdog.test.js", "docs/alignment/watchdog.json",
+         # thread-watchdog.js starts the budget script through cli/src/gateway.js (pyExe) since 3e99040, and that file requires
+         # its three siblings at load time. Without them the unmutated copy fails and the control stops the whole check (observed
+         # at origin/dev a91098b, before this list had them).
+         "cli/src/gateway.js", "cli/src/paths.js", "cli/src/util.js", "cli/src/openurl.js"]
 PY, JS = "py", "js"
 
 SB, WD, ST, RG = ".claude/hooks/session_budget.py", "cli/scripts/thread-watchdog.js", ".claude/settings.json", "docs/alignment/watchdog.json"
