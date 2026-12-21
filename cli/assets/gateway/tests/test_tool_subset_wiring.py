@@ -124,7 +124,7 @@ def test_shadow_observes_and_returns_the_callers_own_body():
     assert c["tool_subset.would_drop_tokens_est_sum"] > 0
 
 
-def test_it_scores_the_original_body_not_the_edited_one(monkeypatch):
+def test_it_is_handed_the_callers_own_body_object_even_with_other_layers_on(monkeypatch):
     seen = []
     real = ts.pre_forward
 
