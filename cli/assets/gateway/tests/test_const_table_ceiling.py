@@ -170,3 +170,53 @@ def test_a_seed_reproduces_the_random_windows_and_a_new_seed_can_change_them(tmp
     first = run(3)
     assert len(first) == 6 and run(3) == first                               # same seed, same windows
     assert any(run(s) != first for s in (4, 5, 6, 7))                        # control: the windows really do vary
+
+
+def test_cpt_chooses_the_ratios_and_a_dense_ratio_credits_more_tokens(tmp_path, capsys):
+    sha, _ = _repo(tmp_path)
+    ct.main(["--repo", str(tmp_path), "--ref", sha, "--prefix", "", "--random", "", "--cpt", "2.5"])
+    out = capsys.readouterr().out
+    assert "cpt=2.5" in out and "cpt=4.5" not in out and "cpt=3.5" not in out
+    line = next(x for x in out.splitlines() if x.startswith("total_str cpt=2.5 all code files"))
+    assert re.search(r"net=\s+490 share=", line)            # 60 chars = 24 tokens: 10 x (3 x (24 - 4) - 5) - 60
+
+
+def _git(path, *args):
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}
+    return subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, env=env,
+                          text=True).stdout.strip()
+
+
+def _history(tmp_path):
+    """One file edited four times, the fourth commit restoring the second version. Returns (sha, texts)."""
+    ten = [lit(i) for i in range(10)]
+    _git(tmp_path, "init", "-q")
+    texts = []
+    for n, tail in enumerate(("# one", "# two, a longer line", "# three, longer still, a longer line", "# two, a longer line")):
+        text = "\n".join(calls(ten) + [tail]) + "\n"
+        texts.append(text)
+        (tmp_path / "a.py").write_text(text, encoding="utf-8")
+        _git(tmp_path, "add", ".")
+        _git(tmp_path, "commit", "-q", "-m", f"v{n}")
+    return _git(tmp_path, "rev-parse", "HEAD"), texts
+
+
+def test_a_commit_window_keeps_every_distinct_version_or_only_the_newest_blob_per_path(tmp_path):
+    sha, texts = _history(tmp_path)
+    (win,) = ct.load_commit_windows(str(tmp_path), sha, 4, 10)
+    assert sorted(n for n, _ in win["versions"]) == sorted(len(t) for t in texts[:3])   # the restored blob is one block
+    assert [n for n, _ in win["latest"]] == [len(texts[3])]                           # the newest blob, not the oldest
+
+
+def test_the_gain_in_a_commit_window_is_re_reads_and_vanishes_when_distinct_files_are_kept(tmp_path, capsys):
+    sha, texts = _history(tmp_path)
+    ct.main(["--repo", str(tmp_path), "--ref", sha, "--prefix", "", "--random", "", "--commit-windows", "4",
+             "--commits", "10", "--min-n", "3", "--legend", "0"])
+    lines = capsys.readouterr().out.splitlines()
+    ver = next(x for x in lines if x.startswith("residual  cpt=4.5 commits  4 [versions]"))
+    new = next(x for x in lines if x.startswith("residual  cpt=4.5 commits  4 [latest  ]"))
+    window = sum(math.ceil(len(t) / 4.5) for t in texts[:3])                         # three distinct blobs
+    share = round(100.0 * 150 / window, 3)                                           # 10 x (2 x (14 - 4) - 5)
+    assert f"windows=1 median={share:.3f}% p90={share:.3f}% max={share:.3f}%" in ver
+    assert "max=0.000%" in new and "zero=1/1" in new                                 # one distinct file: no repeat

@@ -16,12 +16,16 @@ harness history was read: the population is this repository's own sources.
    use. That is `substring_hoist`'s design, so `const_table` is not a mechanism of its own: it is the same mechanism
    with a different unit.
 2. **A constant must be at least 6 tokens (about 23 characters) to net even one token at four copies** (by hand,
-   section 5), and the one-time legend needs the sum over all constants to pass 60. A number never pays: 6 tokens is
-   about 20 digits.
+   section 5), and the one-time legend needs the sum over all constants to pass 60. A bare number rarely pays: 6 tokens
+   is about 20 digits at this estimate. That is a characters-over-a-ratio estimate, not a finding: digit runs and ids
+   tokenize denser than prose, so section 6 repeats the run at 2.5 characters per token.
 3. **The slice no earlier spec covers is a literal inside a line that repeats across blocks** (section 4). Its measured
    ceiling is **0.04% to 0.08% of the window's tokens** under the sibling's cost constants, and **0 in every random window of
-   5 to 50 files**; 0.09% to 0.15% at the optimistic 3.5 characters per token; **about 0.32% at most** under deliberately
-   generous costs (section 6). All of it is in code files, the zone that must not be rewritten.
+   5 to 50 files**; 0.09% to 0.15% at 3.5 characters per token; 0.21% to 0.29% at the token-dense 2.5; and **0.41% to
+   0.52% in the worst combination** (2.5 characters per token with pointer 3, definition 3, legend 20; section 6). All of
+   it is in code files, the zone that must not be rewritten. A commit-window view that showed 5% to 8% is **re-reads**: its
+   repeating literals sit in 6 to 9 versions of two files, and the figure falls to at most 0.10% when only the newest
+   version of each file is kept (section 6).
 4. **The zone a rewrite may touch, the user's own text, is not measured** (section 6, reading). Code reaches the gateway
    as `tool_result`.
 5. Nothing was registered: no `layer_kit.LAYERS` name, no `features.py` row (a switch for a layer nothing calls is
@@ -30,16 +34,18 @@ harness history was read: the population is this repository's own sources.
 
 ## 2. What I read
 
-Spec sections 0, 2, 7, 8 and the survey in full. The net-new, layers-c (sections 3 to 7), dead-branch (sections 3 to 6),
-import-prune (section 1) and step-one surveys. The intern spec (sections 1 to 8) and survey, the fragment-set spec
-(sections 2 and 5) and survey, the AST-diff spec section 5 and survey. The twin sections: list-expand 2 (type-annotation
-caching) and 4 (URL shortening), dict-expand 2 (assertion extraction), dict-update 2 (format specifiers), setnorm 2
-(exception handlers), multiline 2 (error templating); array-trunc 2 (`sig_cache`) by **heading only**. Code:
-`layer_kit.py` (all), `cache_prefix.py` lines 1 to 45, `hoist.py` lines 1 to 31, `app.py` lines 1069 to 1087,
-`metrics.py` line 744 by signature. Siblings, read only, never copied: `claude/layer-substring-hoist-850bc5` (its
-step-zero doc and the header and units of its library) and the `string_intern` boundary doc on `wt/intern-string-intern`
-(PR #31). **Not read:** provider documentation (every wire claim rests on `cache_prefix.py` and the sibling docs); the
-bodies of `sig_cache`, `boilerplate_extract` and `entity_coref` (no code exists for them).
+Spec sections 0, 2, 7, 8 and the survey in full. The net-new survey in full; the layers-c survey (sections 3 to 7), the
+dead-branch survey (sections 3 to 6) and the import-prune survey (section 1, first 60 lines); the step-one doc to the end
+of its section 3.3 (first 140 lines). The intern spec (sections 1 to 8) and survey, the fragment-set spec (sections 2 and
+5) and survey, the AST-diff spec section 5 and survey. The twin sections: list-expand 2 (type-annotation caching) and 4
+(URL shortening), dict-expand 2 (assertion extraction), dict-update 2 (format specifiers), setnorm 2 (exception
+handlers), multiline 2 (error templating). **Headings only:** array-trunc 2 (`sig_cache`), split-set 2, setnorm 4,
+intern 4. Code, **by grep hits and not read in context:** `cache_prefix.py` lines 2, 6, 9 to 11 and 44 to 45, `app.py`
+lines 1075, 1084 and 1087, `metrics.py` line 744 (signature). **Read:** `layer_kit.py` (all) and `hoist.py` lines 1 to
+31. Siblings, read only, never copied: `claude/layer-substring-hoist-850bc5` (its step-zero doc and the header and units
+of its library), the `string_intern` boundary doc on `wt/intern-string-intern` (PR #31) and the first 75 lines of the
+`entity_coref` feasibility doc on `claude/layer-entity-coref-abe8fa` (PR #50). **Not read:** provider documentation
+(every wire claim rests on `cache_prefix.py` and the sibling docs); the bodies of `sig_cache` and `boilerplate_extract`.
 
 ## 3. The spec's premises (spec section 2)
 
@@ -68,13 +74,19 @@ Several specs ask for the same "repeated text becomes a pointer" mechanism with 
 | `fmt_spec` (dict-update 2) | a format specifier seen more than three times | its spec text is this layer's, word for word, with "specifier" for "constant"; docs only |
 | `assert_extract` (dict-expand 2), `except_extract` (setnorm 2) | a whole assertion or handler pattern | docs only |
 | `type_cache` (list-expand 2), `sig_cache` (array-trunc 2) | a type annotation, a function signature | docs only (`sig_cache` read by heading only) |
+| `entity_coref` (dead-branch 3) | an alias for a whole **path or identifier** | feasibility doc, PR #50 (`claude/layer-entity-coref-abe8fa`): folds into `substring_hoist`; on session-sized editable text its reachable policies net -0.31% to 0.00% of tokens, and a legend in the uncached tail wins tokens and loses dollars |
+| `template_specialize` (intern 4) | a whole filled instruction template | worktree `intern-template-specialize`, 0 commits ahead when listed |
+| `method_extract` (split-set 2), env-var collapsing (setnorm 4), `pattern_cache` (net-new 5) | a class method, an env-var reference, a cross-session template | `method_extract`: boundary doc, PR #43 (title only); setnorm 4: docs only (heading only); `pattern_cache`: docs only, PR #25 (not read) |
 
 By commit time the AST set (22:15) and the intern set (22:29:01) are earlier than this one (22:29:41), so the
 earlier-spec rule gives the mechanism to `substring_hoist` and the same-block literal to `string_intern`. **What is left
-for a constant:** a literal that sits **inside a line** (so not a hoist line or paragraph unit), is **not a path** (the
-hoist's directory-prefix unit takes those), and repeats **across blocks** (a repeat inside one block is `string_intern`'s,
-which leaves one copy per block). Call that the **residual**. The script measures it apart from the total so the owner can
-see both.
+for a constant:** a literal that sits **inside a line** (so not a hoist line or paragraph unit), is **not a path**, and
+repeats **across blocks** (a repeat inside one block is `string_intern`'s, which leaves one copy per block). Call that
+the **residual**. Paths stay out of it for two reasons: a path is what a model copies into a tool argument, and
+`entity_coref`'s unit is the whole path. The hoist's own unit is only a directory prefix of 32 or more characters, so
+**the residual is slightly low** for short paths and for the file-name part of long ones; the total keeps them. The
+script measures the residual apart from the total so the owner can see both. The dict-update exclusion list also names
+"constant-expression extraction"; no spec file for it was on `origin/dev` when I listed the specs (`5c89371`).
 
 ## 5. Break-even, by hand
 
@@ -95,33 +107,65 @@ is a second gate: in the test fixture ten 60-character literals at four copies e
 
 ## 6. Measured ceiling (observed)
 
-Instrument: `scripts/const_table_ceiling.py` (stdlib, read-only, counts only unless `--show-top`). Population: the 229
-`.py`, `.js`, `.json` and `.html` files at the pinned SHA, each file once. Three views: `total_all` (every kind; the kinds
-overlap, so a quoted URL is credited twice, an **upper bound**), `total_str` (quoted literals only; spans cannot nest) and
-**`residual`** (section 4). **Control:** the known-answer tests build a fixture by hand (a 60-character literal at four
-copies saves `3 x (14-4) - 5 = 25` tokens; ten of them net 190 after the legend) and the script returns exactly that;
-the mutation check in section 9 turns named tests red.
+Instrument: `scripts/const_table_ceiling.py` (stdlib, read-only, counts only unless `--show-top`), run under Python 3.11.0
+(CI pins 3.11 in `.github/workflows/ci.yml:50`). Population: the 229 `.py`, `.js`, `.json` and `.html` files at the pinned
+SHA, each file once. Three views: `total_all` (every kind; the kinds overlap, so a quoted URL is credited twice, an
+**upper bound**), `total_str` (quoted literals only; spans cannot nest) and **`residual`** (section 4). **Control:** the
+known-answer tests build a fixture by hand (a 60-character literal at four copies saves `3 x (14-4) - 5 = 25` tokens;
+ten of them net 190 after the legend) and the script returns exactly that; the mutation check in section 9 turns named
+tests red.
 
-Share of window tokens, net of the legend, default charges (pointer 4, definition 5, legend 60, four copies or more):
+Share of window tokens, net of the legend, default charges (pointer 4, definition 5, legend 60, four copies or more),
+4.5 characters per token:
 
-| Window | tokens at 4.5 | `total_all` | `total_str` | **`residual`** |
+| Window | tokens | `total_all` | `total_str` | **`residual`** |
 |---|---|---|---|---|
 | each file alone (229 windows) | 1,105,183 | 0.030% (4 files gain) | 0.030% | **0** by construction |
 | 107 files under `cli/assets/gateway/` | 527,235 | 0.334% | 0.312% | **0.076%** |
 | all 229 files | 1,105,183 | 0.267% | 0.236% | **0.040%** |
 | random 5, 10, 25, 50 files, 150 draws each, seed 0 | n/a | `total_str` median 0 to 0.083%, max 1.23% | | **0 in all 600 draws** |
 
-At 3.5 chars per token (the optimistic ratio): residual 0.150% (gateway) and 0.093% (all files); `total_str` 0.72% and 0.56%.
-Under **generous** charges (pointer 3, definition 3, legend 20, 3.5 chars per token), the most favourable run: residual
-0.324% (gateway), 0.236% (all files), median 0.029% and max 0.070% at 50 random files; `total_all` 1.651% (gateway), the
-highest whole-window figure. The highest single draw anywhere is 4.45% (`total_all`, generous charges, 5 files): a tiny
-window where one fixture dominates, which is why the table reports medians and the 107 and 229 file windows beside it.
+**Sensitivity.** The same windows under every cost and ratio the estimate could plausibly take. "Generous" is pointer 3,
+definition 3, legend 20. 2.5 characters per token is token-dense text (ids, hyphenated names), the bound `string_intern`'s
+lane also ran. The last two columns are the 50-file random draws.
+
+| Charges and ratio | residual, gateway | residual, all files | residual, 50 files: median, max | `total_str`, gateway | `total_str`, all files |
+|---|---|---|---|---|---|
+| default, 4.5 | 0.076% | 0.040% | 0, 0 | 0.312% | 0.236% |
+| default, 3.5 | 0.150% | 0.093% | 0, 0.003% | 0.723% | 0.556% |
+| default, 2.5 | 0.293% | 0.210% | 0.011%, 0.044% | 1.433% | 1.127% |
+| generous, 4.5 | 0.193% | 0.124% | 0, 0.023% | 0.885% | 0.688% |
+| generous, 3.5 | 0.324% | 0.236% | 0.029%, 0.070% | 1.555% | 1.221% |
+| generous, 2.5 (the worst case) | **0.523%** | **0.409%** | 0.074%, 0.139% | 2.521% | 2.014% |
+
+The highest single figure anywhere is a 5-file random draw at 6.97% (`total_str`, generous, 2.5): a tiny window where one
+fixture dominates, which is why the tables use medians and the two large windows beside it.
+
+**Commit windows.** The script can also read windows of K consecutive commits (`--commit-windows`), in two forms:
+`versions` counts every distinct blob, so a file edited five times is five blocks (a re-read), and `latest` keeps the
+newest blob per path. An earlier scratch run of the `versions` form showed 5% to 8% in its largest windows and the first
+committed version of the script left that view out; it is back in, so those figures can be reproduced and explained.
+Residual, 4.5 characters per token:
+
+| K commits | windows | `latest` max, default | `versions` max, default (windows at zero) | `latest` max, generous | `versions` max, generous |
+|---|---|---|---|---|---|
+| 5 | 58 | 0.000% | 4.391% (54 of 58) | 0.027% | 5.479% |
+| 15 | 22 | 0.041% | 5.923% (13 of 22) | 0.100% | 7.234% |
+| 40 | 9 | 0.028% | 5.374% (1 of 9) | 0.082% | 6.530% |
+
+The gain is **re-reads**, not distinct files. In the largest K = 15 window the 30 blocks are 14 paths: `cli/test/html.test.js`
+appears in 7 versions and `dashboard.html` in 6, and the top literals (131 to 188 characters) sit in 6 or 7 blocks. In the
+largest K = 40 window the 70 blocks are 40 paths, `html.test.js` in 9 versions and `dashboard.html` in 6. A changed re-read
+of one file is `diff_context`'s ground (a line diff against the earlier copy in the same request), not a repeat across
+files. Keeping one blob per path takes the figure to at most 0.10%.
 
 **Reading.**
 
-* The windows are bigger than a real request: the 107-file window is 527,000 tokens and 50 random files are about 240,000
-  (inferred from the mean file). The random draws are the closer proxy, and the residual is **0 there** under the
-  sibling's constants.
+* The windows are bigger than a real request: the 107-file window is 527,000 tokens at 4.5 and 50 random files are about
+  240,000 (inferred from the mean file). The random draws are the closer proxy.
+* The **0 in 600 draws** is the legend gate, not an empty population: under the default charges no random draw gathers 60
+  tokens of residual gain. The sensitivity table shows the same windows are not empty (median 0.011% to 0.074% at 50
+  files once the ratio or the charges move), so the candidates exist and are small.
 * The repeats that exist are this repository's own corpora, not typical code. Top groups (counts, observed):
   `"Is this endpoint vulnerable to SQL injection?"` 13 copies, a fixture UUID 35 copies in one golden-events fixture,
   `/v1/chat/completions` 60 copies. At 3.5 chars per token the winners are model and field names such as
@@ -139,9 +183,12 @@ window where one fixture dominates, which is why the table reports medians and t
 
 * **No `const_table.py`.** The mechanism is `substring_hoist`'s and a literal is a unit of it, not a layer.
 * **Owner decision, already open on the board (the intern dispatcher row): which set owns the single pointer
-  mechanism.** This lane adds one data point: the residual literal slice is the only unit class not covered by the hoist's
-  paragraph, line and path-prefix units or by `string_intern`'s same-block rule, and its measured ceiling is at or under
-  0.08% of tokens, in the quoted zone, under the sibling's constants.
+  mechanism.** This lane adds two data points. The residual literal slice is the only unit class not covered by the
+  hoist's paragraph, line and path-prefix units or by `string_intern`'s same-block rule, and its measured ceiling is at or
+  under 0.08% of tokens, in the quoted zone, under the sibling's constants (0.52% in the worst combination of section 6).
+  And because the earlier boundary docs (PR #31, PR #50) build nothing, the figure an owner of the pointer mechanism
+  needs is the **`total_str`** row, which includes same-block repeats and whole-line literals: 0.24% to 0.31% under the
+  default charges and 1.1% to 1.4% at 2.5 characters per token, all in code files.
 * **If a literal unit is ever wanted,** it is a candidate source inside the hoist's planner, not a sixth pointer scheme:
   a quoted literal or URL of at least 23 characters (6 tokens at 4.5), seen in four or more blocks, never a path, never a
   whole line, never credential-shaped, user `text` only.
@@ -157,12 +204,16 @@ definition 5, legend 60) are read from an unmerged branch and repeated by value;
 `LEGEND` in the script follow. Whether a model resolves a pointer correctly. The JavaScript scan does not parse regex
 literals, so a regex holding a quote can mislead it. A line that repeats whole is excluded from the residual but counted
 in `total_all` and `total_str`, so those two include some of the hoist's own line units. Whether the promoted-at-fourth
-rule (section 3) changes the order of magnitude was not computed: it can only lower every figure here.
+rule (section 3) changes the order of magnitude was not computed: it can only lower every figure here. Python: the script
+ran under 3.11.0, which CI pins; from 3.12 an f-string tokenizes as several tokens, so a `.py` literal inside one would
+not be counted as a `str` (inferred, not run). The commit windows are 400 commits of non-merge history, cut in
+non-overlapping groups of K; a different cut gives different maxima, which is why the ref and `--commits` are pinned.
 
 ## 9. Tests and mutation check
 
-**Run of record** (observed): `heavy-run --local` (remote hosts have no pytest), 01:57:47 to 01:59:56, explicit path
-`cli/assets/gateway/tests/test_const_table_ceiling.py`, an unmutated copy of the script: **12 passed**. The 12 tests pin the
+**First run of record, 12 tests** (observed): `heavy-run --local` (remote hosts have no pytest), 01:57:47 to 01:59:56,
+explicit path `cli/assets/gateway/tests/test_const_table_ceiling.py`, a **temp copy** of the script and the test (no
+gateway `conftest.py`): **12 passed**. The 12 tests pin the
 by-hand numbers of section 5 and 6, the residual's three exclusions (same block, whole line, path), the url/str overlap, the
 fallback for a half-read Python file, the `--ref` plumbing on a throwaway git repo, counts-only output, and seed
 reproducibility. Nothing imports the script or the test (`grep` over `.py`, `.js`, `.md`, `.json` and `.yml` finds only
@@ -193,14 +244,23 @@ a mutant so it cannot return. (2) a wrong assertion in my test: `--show-top 2` p
 is not among them. (3) the seed test's own control ("the windows really do vary") failed because its fixture had only two
 distinct window shares, so every seed gave the same lines: a weak fixture, which the control caught; the fixture now
 differs in size and literals. The measurement block of the three runs is byte-identical (checked by `diff`), so none of
-the fixes touched a reported number. **Not run:** the Playwright, Cypress and node suites (no node code was touched), and
-CI, which is read back after the PR opens.
+the fixes touched a reported number.
+
+**Added after review: 3 tests and 3 mutants** (the commit-window view and the `--cpt` option). A hand-run of all 15 test
+functions through a small fixture shim passed 15 of 15; that is an early signal and **not a pytest result**. The in-place
+pytest run of all 15 tests and the mutants M12 (the commit window keeps the oldest blob), M13 (the `versions` view
+collapses to `latest`) and M14 (`--cpt` ignored) were queued in one `heavy-run --local` call behind about 30 other
+jobs; **their result is not in this doc yet**, and until it is the 15-test and 14-mutant claim is unproven. **Not run:**
+the Playwright, Cypress and node suites (no node code was touched) and the gateway suite as a whole. CI on the PR is the
+other in-place read.
 
 ## 10. Reproduce
 
 ```bash
 python3 scripts/const_table_ceiling.py --repo <GIT-CHECKOUT> --ref 62af9e4c295c7bd9f2f7a8146df74093d914e281
 python3 scripts/const_table_ceiling.py --repo <GIT-CHECKOUT> --ref 62af9e4c295c7bd9f2f7a8146df74093d914e281 --ptr 3 --defn 3 --legend 20
+python3 scripts/const_table_ceiling.py --repo <GIT-CHECKOUT> --ref 62af9e4c295c7bd9f2f7a8146df74093d914e281 --cpt 4.5,3.5,2.5
+python3 scripts/const_table_ceiling.py --repo <GIT-CHECKOUT> --ref 62af9e4c295c7bd9f2f7a8146df74093d914e281 --commit-windows 5,15,40 --commits 400
 ```
 
 Add `--show-top 6` to print the top literals per window. Tests (Python 3.11 with pytest, through heavy-run `--local`):
