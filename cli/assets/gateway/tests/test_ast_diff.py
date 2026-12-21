@@ -180,10 +180,30 @@ def test_a_file_where_everything_changed_has_no_unchanged_run():
     assert reduce(make_module(), make_module(tag=" #2")) == "no_unchanged_run"
 
 
+def small_gain_pair():
+    """One unchanged run of about 500 chars: it clears the per-run threshold, but after the 250-char
+    header it saves under 100 tokens, so the gain gate is the ONLY thing that can refuse it."""
+    keep = ["def keep(x):"] + [f"    x = x + {i}" for i in range(25)] + ["    return x", "", ""]
+    base = ["import os", "", ""] + keep + ["def other(x):", "    return x", ""]
+    new = base[:-2] + ["    return x + 1", ""]
+    return base, new
+
+
 def test_a_small_gain_is_not_taken():
-    base = make_module(n=2, body=2)                              # a short file: a marker saves little
-    new = edit(base, "def func_1(x):", 2, "    x = 0")
-    assert reduce(base, new) in ("below_gain", "no_unchanged_run")
+    base, new = small_gain_pair()
+    assert reduce(base, new) == "below_gain"
+
+
+def test_the_floor_under_300_tokens_is_what_refuses_a_block_that_the_gain_gate_would_take(monkeypatch):
+    """A 1,100-char block with a 1,000-char unchanged run: the gain gate passes it, so only the 300-token
+    floor in the request seam keeps it in full. Without the floor this is a rewrite."""
+    keep = ["def keep(x):"] + [f"    y{i} = {i} + x" for i in range(42)] + ["    return x", "", ""]
+    base = keep + ["def other(x):", "    return x", ""]
+    new = base[:-2] + ["    return x + 1", ""]
+    assert len(numbered(new)) < A.MIN_BLOCK_CHARS
+    assert isinstance(reduce(base, new), A.Reduction)                    # the control: the gate alone allows it
+    body = build([("t1", "/w/a.py", numbered(base)), ("t2", "/w/a.py", numbered(new))])
+    assert A.pre_forward(body, env=ON, session="s1")[0] is body
 
 
 def test_a_lossy_view_is_refused_by_the_guard(monkeypatch):
