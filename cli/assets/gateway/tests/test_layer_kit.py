@@ -26,9 +26,9 @@ class _Headers:
         return self._d.items()
 
 
-def test_six_layers_exactly():
-    assert lk.LAYERS == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
-    assert len(set(lk.LAYERS)) == 6
+def test_the_original_six_layers_come_first_and_every_name_is_unique():
+    assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
+    assert len(set(lk.LAYERS)) == len(lk.LAYERS)
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
@@ -86,7 +86,7 @@ def test_per_request_header_kills_only_the_named_layers():
     h = {"x-cheaper-layers-off": "budget, hoist"}
     got = {x: lk.layer_mode(x, headers=h, env=env) for x in lk.LAYERS}
     assert got["budget"] == "off" and got["hoist"] == "off"
-    assert [x for x, m in got.items() if m == "on"] == ["prefetch", "delta", "cascade", "decompose"]
+    assert {x for x, m in got.items() if m == "on"} == set(lk.LAYERS) - {"budget", "hoist"}
 
 
 def test_header_name_is_case_insensitive_with_a_starlette_style_object():

@@ -120,6 +120,15 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet: switching it does nothing.",
         docs=_MORE.format("decompose")),
     Feature(
+        id="multi_probe", label="Multi-provider probe", group="Model choice",
+        summary="Models what sending one request to two or three providers at once would cost. A pure "
+                "library: it sends and cancels nothing, and its estimate is a net token loss, because "
+                "every extra provider bills the whole input.",
+        states=MODES, env="CHEAPER_LAYER_MULTI_PROBE", live=True, wired=False,
+        proof="Modelled from list prices, never observed: no Meta route row is in the ledger and no two "
+              "providers have full prices in the repo. No caller in the gateway: switching it does nothing.",
+        docs="docs/infra-savings/2026-12-21-multi-probe-feasibility.md"),
+    Feature(
         id="trim", label="Old tool-result clearing (trim)", group="Context size",
         summary="Asks the provider to clear old tool results itself (a context_management edit); "
                 "the history is never rewritten by the gateway.",
