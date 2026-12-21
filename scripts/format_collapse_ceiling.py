@@ -357,9 +357,11 @@ def main(argv=None):
         out["history"]["pin"] = f"{a.history} {_rev(a.history)}, distinct blobs"
     if a.stdlib:
         out["stdlib"] = measure(file_sources(fs.filter_paths(fs.tree_files(sysconfig.get_paths()["stdlib"]), a.exclude)))
+        out["stdlib"]["pin"] = "Python " + sys.version.split()[0]
     if a.site_packages:
         out["site-packages"] = measure(file_sources(fs.filter_paths(
             fs.tree_files(sysconfig.get_paths()["purelib"], skip_dirs=("__pycache__",)), a.exclude)))
+        out["site-packages"]["pin"] = "Python " + sys.version.split()[0]
     if a.json:
         print(json.dumps(out, indent=2, sort_keys=True))
     else:
