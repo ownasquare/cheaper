@@ -56,6 +56,9 @@ FRACTIONS = (0.02, 0.05, 0.10, 0.20, 0.30, 0.50, 1.00)
 # The distinct `longContext.over` values in the catalog on 2026-12-21 (100,000 for the one Claude
 # model that has a tier, 200,000 for Gemini and Grok, 272,000 for GPT), used for the exposure table.
 OVER_VALUES = (100_000, 200_000, 272_000)
+# The Claude model the router sends the haiku tier to (`model_prices.json` route_targets.anthropic.haiku)
+# and the only Claude model with a tier. The "what if" prices the SAME tokens as if it had served them.
+WHAT_IF_MODEL = "claude-haiku-5-5"
 
 
 def _bill(rt, inn, cr, w5, w1, out):
@@ -93,7 +96,38 @@ def call_numbers(entry, row, c):
             "over": lc["over"]}
 
 
-def analyze(events_dir=None, since=None):
+def what_if(priced, model_id, total_spend):
+    """The same tokens, priced as if `model_id` had served every call. Answers: if the router sent
+    these requests to the one Claude model that has a tier, how often would the cliff apply, how
+    much would it cost, and how much of the prompt would have to go to get back under it."""
+    out = {"model": model_id, "over": None, "calls_over": 0, "premium_usd": 0.0,
+           "share_of_priced_calls_over": None, "median_need": None, "sensitivity": []}
+    rows = []
+    for c, r, _ in priced:
+        pday = r.get("pday") if isinstance(r.get("pday"), str) else None
+        ent = pricing.resolve_model(model_id, pday)
+        if ent is None or not ent.get("longContext"):
+            out["note"] = "the model is not in the catalog or has no long-context tier"
+            return out
+        out["over"] = ent["longContext"]["over"]
+        n = call_numbers(ent, r, c)
+        if n is not None:
+            rows.append(n)
+    out["calls_over"] = len(rows)
+    out["share_of_priced_calls_over"] = (len(rows) / len(priced)) if priced else None
+    out["premium_usd"] = round(sum(n["premium"] for n in rows), 4)
+    out["median_need"] = _median([n["need"] for n in rows])
+    for f in FRACTIONS:
+        sel = [n for n in rows if n["need"] <= f]
+        out["sensitivity"].append({
+            "removable_share": f, "calls": len(sel),
+            "premium_usd": round(sum(n["premium"] for n in sel), 4),
+            "gross_saving_usd": round(sum(n["gross_saving"] for n in sel), 4),
+            "net_of_rewrite_usd": round(sum(n["gross_saving"] - n["rewrite"] for n in sel), 4)})
+    return out
+
+
+def analyze(events_dir=None, since=None, what_if_model=WHAT_IF_MODEL):
     directory = events_dir or store.events_dir()
     read_stats = {"segments": 0, "rows": 0, "bad": 0, "partial_tail": 0,
                   "future_schema": 0, "unreadable": 0, "corrupt": 0}
@@ -181,6 +215,9 @@ def analyze(events_dir=None, since=None):
         },
         "sensitivity": sens,
         "prompt_size_exposure": exposure,
+        "served": {"top": collections.Counter(str(c.served) for c, _, _ in priced).most_common(8),
+                   "calls_on_a_haiku_id": sum(1 for c, _, _ in priced if "haiku" in str(c.served).lower())},
+        "what_if": what_if(priced, what_if_model, total_spend),
         "cannot_measure": [
             "what share of a real prompt is removable without changing the answer (no content in the store)",
             "the saving on a call below `over`: that is the slope, the same arithmetic as pruning",
@@ -218,6 +255,17 @@ def render_summary(res):
         lines.append("    prompt > %7d: %6d calls (%s), $%.2f (%s of spend); top served: %s" % (
             x["over"], x["calls"], _pct(x["share_of_priced_calls"]), x["spend_usd"],
             _pct(x["share_of_spend"]), ", ".join("%s x%d" % t for t in x["top_served"]) or "none"))
+    lines.append("  served: calls on a haiku id %d; top: %s" % (
+        res["served"]["calls_on_a_haiku_id"], ", ".join("%s x%d" % t for t in res["served"]["top"])))
+    w = res["what_if"]
+    lines.append("  WHAT IF every call had been served by %s (tier at %s): %d calls over (%s), premium $%.2f, "
+                 "median share to shed %s" % (w["model"], w["over"], w["calls_over"],
+                                              _pct(w["share_of_priced_calls_over"]), w["premium_usd"],
+                                              _pct(w["median_need"])))
+    for s in w["sensitivity"]:
+        lines.append("    what-if f<=%-5s calls %6d  premium $%9.2f  gross $%9.2f  net of rewrite $%9.2f" % (
+            s["removable_share"], s["calls"], s["premium_usd"], s["gross_saving_usd"],
+            s["net_of_rewrite_usd"]))
     lines.append("  sensitivity (calls that must shed at most f of the prompt to get back under):")
     for s in res["sensitivity"]:
         lines.append("    f<=%-5s calls %5d  premium $%9.2f  gross $%9.2f  net of rewrite $%9.2f" % (
@@ -234,10 +282,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--events-dir", default=None)
     ap.add_argument("--since", default=None, help="only calls on or after YYYY-MM-DD")
+    ap.add_argument("--what-if-model", default=WHAT_IF_MODEL,
+                    help="price every call as if this catalog model had served it")
     ap.add_argument("--json-out", default=None)
     ap.add_argument("--summary", action="store_true")
     a = ap.parse_args(argv)
-    result = analyze(a.events_dir, a.since)
+    result = analyze(a.events_dir, a.since, a.what_if_model)
     text = json.dumps(result, indent=2, sort_keys=True)
     if a.json_out:
         with open(a.json_out, "w", encoding="utf-8") as fh:

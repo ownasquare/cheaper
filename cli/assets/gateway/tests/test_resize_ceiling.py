@@ -44,11 +44,15 @@ ENTRY = {
 }
 
 
+PLAIN = {"id": "plain-model", "in": 3.0, "out": 15.0, "cacheRead": 0.3, "cacheWrite": 3.75,
+         "cacheWrite1h": None}                       # no tier: a model like the ones the harness was served
+
+
 @pytest.fixture(autouse=True)
 def fixture_catalog(monkeypatch):
     real = pricing.resolve_model
     monkeypatch.setattr(pricing, "resolve_model",
-                        lambda m, at=None: ENTRY if m == MODEL else real(m, at))
+                        lambda m, at=None: ENTRY if m == MODEL else PLAIN if m == "plain-model" else real(m, at))
 
 
 def row(rid, sess, dt_s, *, inn, cr, out, served=MODEL, harness="claude-code", usrc="body"):
@@ -74,10 +78,14 @@ def result(tmp_path):
         row("r2", "sess-a", 60, inn=1000, cr=50000, out=1000),
         row("r3", "sess-b", 120, inn=1000, cr=99000, out=500),
         row("r4", "sess-b", 180, inn=500, cr=100500, out=100),
+        # two calls served by a model with NO tier: they cannot cross, but the what-if prices them
+        # as if the tiered model had served them. P1 tin 300000 (needs 2/3 shed), P2 tin 150000 (1/3).
+        row("p1", "sess-d", 200, inn=1000, cr=299000, out=1000, served="plain-model"),
+        row("p2", "sess-d", 210, inn=1000, cr=149000, out=1000, served="plain-model"),
         # a codex row carries ESTIMATED usage: it must be excluded, not priced
         row("x1", "sess-c", 240, inn=500000, cr=0, out=10, harness="codex", usrc="estimate"),
     ])
-    return rc.analyze(str(d))
+    return rc.analyze(str(d), what_if_model=MODEL)
 
 
 class Stub:
@@ -117,9 +125,10 @@ def test_a_call_exactly_at_over_or_without_a_tier_has_no_numbers():
 
 
 def test_the_population_counts_and_excludes_the_estimated_row(result):
-    assert result["population"]["calls"] == 4 and result["population"]["priced_calls"] == 4
+    assert result["population"]["calls"] == 6 and result["population"]["priced_calls"] == 6
     assert result["population"]["excluded"] == {"other_harness": 1}
-    assert result["population"]["total_spend_usd"] == pytest.approx(0.0923, abs=1e-4)
+    # 0.0923 for R1..R4, plus P1 0.1077 (0.003 + 0.0897 + 0.015) and P2 0.0627 (0.003 + 0.0447 + 0.015)
+    assert result["population"]["total_spend_usd"] == pytest.approx(0.2627, abs=1e-4)
 
 
 def test_tier_and_crossing_counts_use_a_strict_greater_than(result):
@@ -133,7 +142,7 @@ def test_tier_and_crossing_counts_use_a_strict_greater_than(result):
 def test_the_premium_and_its_share_of_spend(result):
     c = result["crossed"]
     assert c["premium_paid_usd"] == pytest.approx(0.03395, abs=1e-4)
-    assert c["share_of_total_spend"] == pytest.approx(0.03395 / 0.0923, abs=1e-3)
+    assert c["share_of_total_spend"] == pytest.approx(0.03395 / 0.2627, abs=1e-3)
     assert c["median_need"] == pytest.approx((1 / 6 + 1000 / 101000) / 2)
 
 
@@ -152,9 +161,38 @@ def test_the_sensitivity_table_selects_by_the_share_that_must_shed(result):
 
 def test_the_exposure_table_counts_prompts_over_each_threshold_whatever_served_them(result):
     by_over = {x["over"]: x for x in result["prompt_size_exposure"]}
-    assert by_over[100000]["calls"] == 2               # R1 and R4 only; R3 is not over
-    assert by_over[200000]["calls"] == 0
-    assert by_over[100000]["top_served"] == [(MODEL, 2)] or by_over[100000]["top_served"] == [[MODEL, 2]]
+    assert by_over[100000]["calls"] == 4               # R1, R4, P1, P2; R3 sits exactly at 100000
+    assert by_over[200000]["calls"] == 1               # P1 only
+    assert by_over[272000]["calls"] == 1
+    assert dict(by_over[100000]["top_served"]) == {MODEL: 2, "plain-model": 2}
+
+
+def test_the_served_table_counts_models_and_haiku_ids(result):
+    assert dict(result["served"]["top"]) == {MODEL: 4, "plain-model": 2}
+    assert result["served"]["calls_on_a_haiku_id"] == 0
+
+
+def test_the_what_if_prices_the_same_tokens_as_if_the_tiered_model_had_served_them(result):
+    w = result["what_if"]
+    assert w["model"] == MODEL and w["over"] == 100000
+    assert w["calls_over"] == 4                        # R1, R4 and the two plain-model calls
+    assert w["share_of_priced_calls_over"] == pytest.approx(4 / 6)
+    # premiums at the tiered sheet: R1 0.0229, R4 0.01105, P1 0.0359, P2 0.0209; sum 0.09075
+    assert w["premium_usd"] == pytest.approx(0.09075, abs=1e-4)
+    assert w["median_need"] == pytest.approx(0.25)     # needs 0.0099, 1/6, 1/3, 2/3: the middle two average
+    by_f = {s["removable_share"]: s for s in w["sensitivity"]}
+    assert by_f[0.02]["calls"] == 1 and by_f[0.2]["calls"] == 2
+    assert by_f[0.2]["premium_usd"] == pytest.approx(0.03395, abs=1e-4)
+    assert by_f[0.5]["calls"] == 3 and by_f[0.5]["premium_usd"] == pytest.approx(0.05485, abs=1e-4)
+    assert by_f[1.0]["calls"] == 4 and by_f[1.0]["premium_usd"] == pytest.approx(0.09075, abs=1e-4)
+
+
+def test_a_what_if_model_that_is_missing_or_has_no_tier_says_so_and_counts_nothing(tmp_path):
+    d = tmp_path / "events"
+    write_events(d, [row("r1", "sess-a", 0, inn=1000, cr=119000, out=2000)])
+    for model in ("no-such-model", "plain-model"):
+        w = rc.analyze(str(d), what_if_model=model)["what_if"]
+        assert w["calls_over"] == 0 and "no long-context tier" in w["note"]
 
 
 def test_an_empty_ledger_reports_zero_not_a_crash(tmp_path):

@@ -280,11 +280,56 @@ def test_tightening_with_spend_only_adds_drops_it_never_undoes_one():
 
 def test_the_threshold_rises_with_spend_and_with_the_long_context_premium():
     t0, t1, t5 = (mr.theta_for(ENTRY, s) for s in (0.0, 1.0, 5.0))
-    assert t0 == pytest.approx(0.25) and t1 == pytest.approx(0.30) and t0 < t1 < t5 <= mr.THETA_MAX
+    assert t0 == pytest.approx(0.16)                            # 0.11 + 0.05 * (2x premium - 1)
+    assert t1 == pytest.approx(0.192) and t5 == pytest.approx(0.32)   # x (1 + spend / $5)
+    assert t0 < t1 < t5 <= mr.THETA_MAX
     assert mr.theta_for(ENTRY, 1e9) == mr.THETA_MAX
     five_x = {**ENTRY, "in": 0.1, "longContext": {**ENTRY["longContext"], "in": 0.5}}
-    assert mr.theta_for(five_x, 0.0) == pytest.approx(0.40)
+    assert mr.theta_for(five_x, 0.0) == pytest.approx(0.31)     # haiku-5-5's 5x premium
     assert mr.theta_for(five_x, 0.0) > t0
+
+
+def test_the_value_threshold_binds_and_a_rising_spend_admits_more_blocks():
+    # 0.45 tokens per char makes the request big enough that the target needs 13 results; at spend 0
+    # only the 11 results old enough to be low value are eligible, so it cannot reach the target and
+    # drops NOTHING; at $5 of spend the threshold doubles, all 15 are eligible and it fires.
+    body = agent_body()
+
+    def go(spend):
+        tr = mr.ResizeTracker()
+        anchor(tr, body, ratio=0.45, spend=spend)
+        sink = lk.MemorySink()
+        out, ctx = run(body, ON, tr, sink=sink)
+        return out, ctx, event(sink)[0].detail
+    out0, ctx0, d0 = go(0.0)
+    assert out0 is body and ctx0.plan.reason == "insufficient"
+    assert d0["candidates"] == 15 and d0["eligible"] == 11      # the 4 youngest are held back by value
+    out5, ctx5, d5 = go(5.0)
+    assert out5 is not body and ctx5.plan.reason == "ok" and d5["eligible"] == 15
+    assert set(pointers(out5)) <= {2 + 2 * i for i in range(15)} and len(pointers(out5)) > 11
+
+
+@pytest.mark.parametrize("kind,reason", [("thinking", "thinking"), ("trim", "trim_active")])
+def test_once_a_memo_exists_a_later_stand_down_keeps_it_applied_and_adds_no_drop(kind, reason):
+    # the model's thinking (or the provider's clearing) was produced against the DROPPED history, so
+    # sending the original history back would be the earlier-message change the provider refuses
+    body1 = agent_body()
+    tr = mr.ResizeTracker()
+    anchor(tr, body1)
+    out1, ctx1 = run(body1, ON, tr)
+    d1 = pointers(out1)
+    assert d1
+    mr.post_usage(ctx1, usage_for(ctx1.chars_sent), tracker=tr, now=NOW)
+    body2 = extend(body1, 0, chars=60000)                       # big enough that a NEW drop would fire
+    if kind == "thinking":
+        body2["thinking"] = {"type": "adaptive"}
+    else:
+        body2["context_management"] = {"edits": [{"type": "clear_tool_uses_20250919"}]}
+    out2, ctx2 = run(body2, ON, tr, now=NOW + 5)
+    assert ctx2.plan.reason == reason and ctx2.applied and out2 is not body2
+    assert pointers(out2) == d1                                  # the same blocks, and no more
+    assert json.dumps(out2["messages"][:len(out1["messages"])], sort_keys=True) == \
+        json.dumps(out1["messages"], sort_keys=True)
 
 
 # ------------------------------------------------------------- when it must do nothing

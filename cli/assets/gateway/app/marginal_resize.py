@@ -18,9 +18,11 @@ WHY IT LOOKS LIKE THIS (step zero, docs/infra-savings/2026-12-21-resize-step-zer
   an over-count means a pointless drop plus a cache rewrite. No anchor, no action.
 * A rewrite of an earlier message fails the provider's preserved-thinking prefix check on the
   models this product routes to (docs/infra-savings/2026-12-21-six-layer-feasibility.md,
-  section 4). So any request that asks for thinking or carries a thinking block is skipped, and
-  so is any request that already carries `context_management` (the shipped trim layer's
-  provider-native clearing, which never counts as a change).
+  section 4). So a request that asks for thinking or carries a thinking block gets NO NEW drop,
+  and neither does one that already carries `context_management` (the shipped trim layer's
+  provider-native clearing, which never counts as a change). A memo that already exists keeps
+  being re-applied on such a request: the model produced its thinking against the dropped
+  history, and un-dropping it later is the very change the provider refuses.
 
 WHAT IS DROPPED, AND WHAT IS NOT
 --------------------------------
@@ -81,8 +83,8 @@ MIN_BLOCK_CHARS = 1500        # a smaller result is not worth the pointer (about
 TRIGGER_MARGIN = 0.03         # act only when the estimate is over `over` by this much
 TARGET_FRACTION = 0.90        # shed down to this share of `over`, so the next turns do not re-fire
 PRIOR_TOOL_RESULT = 0.30      # value density of a fresh tool result
-HALF_LIFE_MESSAGES = 40.0     # the density halves every this many messages of age
-THETA_BASE = 0.20             # drop a block whose density is at or under this ...
+HALF_LIFE_MESSAGES = 20.0     # the density halves every this many messages of age
+THETA_BASE = 0.11             # drop a block whose density is at or under this ...
 THETA_PER_PREMIUM = 0.05      # ... plus this per unit of long-context price premium over 1x
 THETA_MAX = 0.45
 SPEND_SCALE_USD = 5.0         # session spend that doubles the threshold
@@ -477,29 +479,34 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
                 plan = ResizePlan(False, "shape")
             elif not session:
                 plan = ResizePlan(False, "no_session")
-            elif isinstance(body.get("context_management"), dict):
-                plan = ResizePlan(False, "trim_active")
-            elif thinking_in_play(body):
-                plan = ResizePlan(False, "thinking")
             else:
                 ent = entry if entry is not None else _entry_for(model or body.get("model"))
                 sess = tracker.ensure(session)
                 cur = body
                 if mode == "on":
+                    # The memo is re-applied BEFORE any stand-down below. A thinking block produced
+                    # after a drop was produced against the DROPPED history, so sending the original
+                    # history later is exactly the "earlier message changed" the provider's prefix
+                    # check refuses. A stand-down therefore only forbids NEW drops.
                     cur, memo_hits, stale, elided_chars = apply_memo(body, sess)
-                plan = plan_resize(cur, ent, sess, now=now, keep_tools=_keep_tools(env))
-                if plan.apply and mode == "on":
-                    if len(sess.memo) + len(plan.drops) > MAX_MEMO:
-                        plan = dataclasses.replace(plan, apply=False, reason="memo_full")
-                    else:
-                        targets = {}
-                        for c in plan.drops:
-                            txt = pointer_for(c.tool, c.chars)
-                            targets[(c.mi, c.bj)] = txt
-                            sess.memo[c.key] = (txt, c.chars)
-                            elided_chars += c.chars
-                        cur = _replace(cur, targets)
-                        sess.fired += 1
+                if isinstance(body.get("context_management"), dict):
+                    plan = ResizePlan(False, "trim_active")
+                elif thinking_in_play(body):
+                    plan = ResizePlan(False, "thinking")
+                else:
+                    plan = plan_resize(cur, ent, sess, now=now, keep_tools=_keep_tools(env))
+                    if plan.apply and mode == "on":
+                        if len(sess.memo) + len(plan.drops) > MAX_MEMO:
+                            plan = dataclasses.replace(plan, apply=False, reason="memo_full")
+                        else:
+                            targets = {}
+                            for c in plan.drops:
+                                txt = pointer_for(c.tool, c.chars)
+                                targets[(c.mi, c.bj)] = txt
+                                sess.memo[c.key] = (txt, c.chars)
+                                elided_chars += c.chars
+                            cur = _replace(cur, targets)
+                            sess.fired += 1
                 new_body = cur
         except Exception as exc:
             plan, new_body = ResizePlan(False, "error:" + type(exc).__name__), body
