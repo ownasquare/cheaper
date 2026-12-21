@@ -40,7 +40,8 @@ evidence in the sections named:
 
 Nothing was registered: no `layer_kit.LAYERS` name, no `features.py` row (a switch for a layer nothing calls is refused
 there), no `apply_more` stage, no `app.py` patch. There is no cover note. Delivered: this doc,
-`scripts/alias_ceiling.py` and `cli/assets/gateway/tests/test_alias_ceiling.py`.
+`scripts/alias_ceiling.py`, `cli/assets/gateway/tests/test_alias_ceiling.py` and
+`scripts/alias_ceiling_mutation_check.py`.
 
 ## 2. Boundary (read-only; nothing of a sibling was edited or copied)
 
@@ -198,7 +199,8 @@ this repo (relayed from the AST survey), so non-Python code is outside every num
 ## 8. What ships, and what does not
 
 - Added: this doc; `scripts/alias_ceiling.py` (read-only; `--ref`, `--history`, `--windows`, `--json`; counts only);
-  `cli/assets/gateway/tests/test_alias_ceiling.py` (known-answer tests, every expected value worked by hand in the file).
+  `cli/assets/gateway/tests/test_alias_ceiling.py` (known-answer tests, every expected value worked by hand in the file);
+  `scripts/alias_ceiling_mutation_check.py` (breaks 19 lines of the script one at a time in a temp copy).
 - Not added, on purpose: no `layer_kit.LAYERS` name (the survey says an append breaks `test_layer_kit.py:30-31`,
   `test_features.py:53` and `test_layers_endpoint.py:61`; relayed, not re-run), no `features.py` row, no `apply_more`
   stage, no `app.py` patch or cover note, nothing in `tagline.js` or `dashboard.html`. Nothing touches `router.py`,
@@ -211,3 +213,37 @@ this repo (relayed from the AST survey), so non-Python code is outside every num
 2. The one number that could change this verdict is the share of request tokens that are rewritable Python in user text
    or system. A shadow counter inside `substring_hoist` would produce it; it is not this lane's.
 3. Reading B' (an alias longer than its name) is worth 248 characters in this repo: not worth a layer.
+
+## 10. Reproduce, and the proof
+
+Counts only. The second command reads every distinct `.py` blob in the ref's history.
+
+```bash
+python3 scripts/alias_ceiling.py --repo . --ref e5f99e122574
+python3 scripts/alias_ceiling.py --repo . --ref e5f99e122574 --history --windows 0
+```
+
+| Proof (observed) | Result |
+|---|---|
+| The 22 fixture-free tests called by hand, before any pytest run (an early signal, not the proof of record) | 22 ok |
+| pytest through heavy-run `--local`, an earlier round with 25 tests | 25 passed |
+| Mutation check on that round: 19 lines broken one at a time | 18 killed, **1 survived**: `prefix_starts_at_one` (the loop that starts a prefix at two parts). No fixture had a bare root that would net a gain on its own |
+| The fix: `test_a_bare_root_is_never_a_qualified_prefix` (`import os.path` with 20 uses of `os.getcwd()`: a bare root would net 5 characters) | added at `a7d43e4` |
+| pytest through heavy-run `--local` at `a7d43e4`, clean tree, pushed | **26 passed** in 2.74 s |
+| Mutation check at `a7d43e4` (`scripts/alias_ceiling_mutation_check.py`, in a temp copy) | **19 of 19 killed**, baseline 26 passed; the named test for each mutant is in the run output |
+
+The mutants: the `Q_module` import line without its newline; accepting a negative gain; the shadow, string-reference,
+guard and `__init__.py` exclusions switched off; the window boundary; the sign of an expansion; the 5-letter divisor of
+`pieces`; touched lines without the import line; `Q_any` allowed in the sound plan; the hit-chance formula; the
+`--history` switch ignored; the unguarded-collision count; the expansion saving; the bonus for shortening an author's
+alias; `Q_any` never detected; a prefix starting at one part; the cap on a reference-like string. The driver committed
+here is the one that ran, with only its docstring corrected afterwards (its file name and a sentence on temp copies).
+
+## 11. Lock-step status
+
+Run: step zero (the dispatcher's survey and spec did the issue, backlog and plan work in substance; the premise checks
+here are mine), `dev-implementer` (script and tests), `qa-runner` (pytest and the mutation check through heavy-run),
+documentation. **Not run (N/A, not done):** the two AI plan sub-agents, the team MANIFESTO reads, an independent
+`reviewer` and `reviewer-qa` (two advisor reads of the transcript stood in: one before building, one before closing),
+UAT, the auditor, and the Beladed post-chat handoff `.mdc`. Reason: a read-only measurement script, tests and a doc; no
+product behavior changes and nothing is registered.
