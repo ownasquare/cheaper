@@ -26,8 +26,8 @@ segment declared droppable (the only state any client can produce today) every p
 3. **Relevance has no usage signal.** The gateway sees counts, never the reply. A vocabulary overlap says a segment was mentioned, not
    that it was needed, and a prohibition or a protocol is silent until the moment it matters. In the tests the safety section of the
    fixture scores zero for a whole window and is exactly what a zero-relevance rule would drop first.
-4. **The money is small and flips sign.** 0.216% of spend per 1,000 head tokens removed, pinned from call 1 (relayed from
-   `template_select`, section 3.4); a mid-session drop of 1,000 tokens needs 2,934 more calls to repay its rewrite against a median
+4. **The money is small and flips sign.** 0.216% of spend per 1,000 head tokens removed, pinned from call 1 (`template_select`'s
+   figure, reproduced by re-running its sign script, section 8); a mid-session drop of 1,000 tokens needs 2,934 more calls to repay its rewrite against a median
    session of 203; a pin of 1,000 tokens survives a restore at call 100 only if it happens in 7.0% of sessions or fewer.
 5. **"The full prompt remains available for retry" is true and inert.** The client re-sends the whole `system` on every request, so the
    original is always there; but nothing the gateway observes says that a dropped segment was needed, so no retry is ever triggered
@@ -240,16 +240,16 @@ The earlier spec owns the mechanism (import-prune survey, section 1). Read-only 
 ## 7. Tests, mutation check, latency
 
 - **Tests.** 68 in `test_prompt_drop.py`, no mock between an assertion and the code it names; the registry tests use the real
-  `template_select.Registry` and the digest test the real `template_select.sha256_text`. (a) Under a small pytest-free stub runner on the FMP host (Python 3.9.6, heavy-run `--remote-only`): **68 of 68 passed**; the stub is a scratch script and is not the proof of record. (b) pytest on Python 3.11 through heavy-run `--local`: **pending**, queued as one job with the mutation check, the latency script and the sign script; the result is added here when it runs.
+  `template_select.Registry` and the digest test the real `template_select.sha256_text`. (a) Under a small pytest-free stub runner on the FMP host (Python 3.9.6, heavy-run `--remote-only`): **68 of 68 passed**; the stub is a scratch script and is not the proof of record. (b) pytest 9.0.2 on Python 3.11.0 through heavy-run `--local`, one job, explicit paths, `CHEAPER_FEATURES_FILE` pointed at an absent file: **236 passed in 0.71 s**, exit 0, over `test_prompt_drop.py` (68) and its four neighbours (168: `test_layer_kit`, `test_cache_prefix`, `test_task_class`, `test_template_select_registry`); peak memory 415.7 MB.
 - **What the tests found.** One failed on the first run: I had written, in a docstring and a test, that a short section is merged into the
   one before it, and the code runs it on into the one after it. The code is the better rule (a heading stays with the text under it); I
   corrected the docstring and the test, not the code, and added the exact-minimum boundary the survivor below needed.
 - **Mutation check** (`scripts/prompt_drop_mutation_check.py`): 43 single-guard mutants in a scratch copy of `app` and `tests`, the anchor
-  asserted to occur once, the control green first, each required to turn its **named** test red. Under the stub runner on Python 3.9.6: control green, **43 of 43** turned their named test red. Under pytest: pending, same job. The first full run caught 42:
+  asserted to occur once, the control green first, each required to turn its **named** test red. Under the stub runner on Python 3.9.6: control green, **43 of 43** turned their named test red. Under pytest 9.0.2 on Python 3.11.0 (the same job as the tests): control green, **43 of 43** again. The first full run caught 42:
   the survivor was `>=` turned into `>` on the section length, which no test pinned; the boundary test now does. This checks the tests, not
   the layer's value.
 - **Latency** (`scripts/prompt_drop_latency.py`, `layer_kit.timed`, a 60-section system of 100,910 characters, up to 301 messages, four
-  sessions): on the FMP host, Python 3.9.6, p95 **0.12 ms** with nothing declared (today's traffic), **0.63 ms** with five segments declared, judged and recorded, and **3.5 ms** on a cold memo (a first sight of the system). On this Mac: pending, same job. The budget is 200 ms at p95 (`layer_kit.LATENCY_BUDGET_MS`); a test asserts it on a smaller body.
+  sessions): on the FMP host, Python 3.9.6, p95 **0.12 ms** with nothing declared (today's traffic), **0.63 ms** with five segments declared, judged and recorded, and **3.5 ms** on a cold memo (a first sight of the system). On this Mac (Python 3.11.0, load about 12, the same job): **0.09 ms**, **0.47 ms** and **2.46 ms** for the same three cases. The budget is 200 ms at p95 (`layer_kit.LATENCY_BUDGET_MS`); a test asserts it on a smaller body.
 - **Blast radius.** Nothing existing is edited, so no existing test can change. `git grep` for importers of `prompt_drop` finds only its own
   test and the latency script. The run also carries the neighbours the module imports (`test_layer_kit`, `test_cache_prefix`, `test_task_class`,
   `test_template_select_registry`) as a control that the environment is sound, with `CHEAPER_FEATURES_FILE` pointed at an absent file
@@ -263,7 +263,7 @@ The earlier spec owns the mechanism (import-prune survey, section 1). Read-only 
 - That vocabulary overlap tracks anything a person would call relevant. No outcome label exists on the gateway (relayed).
 - The provider's full prompt-caching page and its per-model read multipliers (snippets only; 0.05 and 0.025 are relayed from PR #45), and
   the "mid-conversation system messages" page (a snippet). The prefix-check page was read in full.
-- The 98.2%, 76.3%, 0.216%, 8.57-call and 203-call figures: relayed from `template_select` and step one. A re-run of the read-only sign script is pending in the same job.
+- The 98.2% and 76.3% shares and the 203-call median: relayed from step one, not re-derived. **Reproduced this session** by re-running the read-only sign script (`--since 2026-08-01`, aggregates only, 137,749 calls, 264 sessions): 0.216% of spend per 1,000 head tokens, 2.09% at the full-price view (9.69x), 8.57 calls of spend per switch, a 3,969-call break-even at 1,000 tokens. Its session median is 204 calls; this module carries step one's 203.
 - Sibling code: PR #45 and PR #28 were read as docs, diffstats and a grep, not as code.
 - CI: read back after the PR is open; step one records the gateway pytest step being skipped when an earlier step fails.
 - That the 12 mode combinations and 68 tests hold on a Python other than 3.11 (they ran under a stub on 3.9.6, which is not a pytest result).
