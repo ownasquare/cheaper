@@ -267,6 +267,15 @@ FEATURES: tuple = (
         proof="A library with no caller in the gateway yet (the seam is an unapplied patch): switching it "
               "does nothing. Its signals are heuristics, not validated on real tool results, and it "
               "claims no saving.", docs="docs/infra-savings/2026-12-21-layers-c-depth-limit.md"),
+    Feature(
+        id="early_exit", label="Cost-based loop exit (early_exit)", group="Observation",
+        summary="Observer only: after two consecutive low-value agent-loop steps it records that a "
+                "client could have stopped, then adds up what the loop spent afterwards. It never "
+                "changes a request, answers for the model or stops anything.",
+        states=MODES, env="CHEAPER_LAYER_EARLY_EXIT", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Only the size "
+              "signal is measured on real traffic; hash novelty, open items and completion phrases "
+              "are not.", docs="docs/infra-savings/2026-12-21-layers-c-early-exit.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
