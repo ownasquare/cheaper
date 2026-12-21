@@ -83,6 +83,29 @@ their change matches the stated scope.
 |---|---|---|---|---|
 | 2026-12-20 | Alignment board, its gate in cheaper-app, cheaper-desktop and cheaper-web, the tagline pre-commit gate, and their docs | Full ten-phase task-support lock-step, the account and community teams, and both plan sub-agents | These are process and docs changes with no product, payment, or customer-facing code. The full roster was judged disproportionate. The gate and hook tests (7 + 7 + 30 tagline) were run instead. Each phase is N/A, not run, and none counts as done. | **No.** Application code, billing, routing, or any customer surface still needs the full lock-step. The skip covers only docs and process files like these. |
 
+## Manual: relaunch queue for the gate probes
+
+**Owner: Fortune (the user).** Agents cannot relaunch sessions. This is the only item on the board an agent cannot
+run. Each session below must be restarted from the desktop app or terminal, then probed.
+
+**Probe rule, applies to every session below:** on the fresh start, run `echo gate-probe` **before any board read**.
+It must be blocked and name the current board head. Then read the board and run it again. It must pass. Record both
+outputs. A probe that does not block means the gate did not load in that session. Stop, and append a pending entry
+here. Do not overwrite.
+
+| Session | Repo | Owner | Why it probes | Status |
+|---|---|---|---|---|
+| `local_10d3b300` Codex capability-matched router spec | cheaper-app | Fortune | K1 owner. Said it cannot restart itself. | not relaunched |
+| `local_f47271a6` Model router rubric parity fixes | cheaper-app | Fortune | K2–K4 owner. Probe was requested. | not relaunched |
+| `local_5cd7366e` Cheaper web repo upgrade spec | cheaper-web | Fortune | First probe request. Not yet reported. | not relaunched |
+| `local_4855546d` Model savings waterfall visualization | cheaper-desktop | Fortune | Desktop probe. Sent to the idle session. | not relaunched |
+
+**Not in this queue:** `local_0510c30f` (web pricing spec) owns gate 1 of the paid-tier freeze, not a probe.
+`local_0d587ff2` (paid tier, desktop) was stopped on the owner's instruction.
+
+Status stays "not relaunched" until the owner records the probe result here. Agents do not mark a session probed
+from its own output alone.
+
 ## Freeze: paid-tier branch
 
 - **Branch:** `fix/desktop-paid-tier` in cheaper-desktop. It has 9 unpushed commits and does not exist on
