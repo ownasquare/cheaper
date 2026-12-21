@@ -728,3 +728,12 @@ def test_a_replay_that_would_break_the_transcript_passes_the_original_through(mo
     monkeypatch.setattr(ip, "apply_runs", lambda m, r: list(m)[1:])
     b, out, ctx, _ = call(layer, msgs, T0 + 7260, cfg=NO_RESTORE)
     assert out is b and ctx.reason == "invariant_violation"
+
+
+def test_a_tool_result_is_read_at_its_two_ends_only():
+    big = "head_marker " + "filler " * 20000 + "buried_middle_marker " + "filler " * 20000 + " tail_marker"
+    got = ip._texts(tool_res(["t"], big))
+    assert len(got) == 1 and len(got[0]) <= ip.RESULT_HEAD + ip.RESULT_TAIL + 1
+    assert "head_marker" in got[0] and "tail_marker" in got[0] and "buried_middle_marker" not in got[0]
+    assert ip._texts(tool_res(["t"], "short result")) == ["short result"]
+    assert ip._texts({"role": "assistant", "content": [text(big)]}) == [big]       # prose is clipped far later
