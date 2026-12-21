@@ -48,6 +48,12 @@ MUTANTS = [
     ("memo unbounded", "while len(self._d) > self.cap:", "while len(self._d) > self.cap * 1000:", ["test_the_memo_is_bounded"]),
     ("pairs not counted", "        pairs += 1\n        if c == len(a)", "        if c == len(a)",
      ["test_unrelated_blocks_are_left_separate"]),
+    ("a thinking request is ignored", '(["thinking_requested"] if lk.has_thinking(body) else [])', "[]",
+     ["test_thinking_requested_blocks_the_claim"]),
+    ("assistant text claimable", 'CLAIMABLE = ("user_text",)', 'CLAIMABLE = ("user_text", "assistant_text")',
+     ["test_assistant_and_system_text_are_counted_apart"]),
+    ("exposure counted from message 0", "sum(msg_chars[min(r.msg for r in claim):])", "sum(msg_chars)",
+     ["test_the_activation_exposure_counts"]),
 ]
 
 

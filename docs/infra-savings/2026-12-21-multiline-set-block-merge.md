@@ -263,9 +263,14 @@ traffic, with `shadow` as the control group, before any default changes.
 
 ## 12. Shared lines (survey section 3)
 
-`layer_kit.LAYERS` gets `block_merge`, the `features.py` row (`wired=False`: a switch for an uncalled layer does
-nothing and is refused) and the three pinned tests (`test_layer_kit.py`, `test_features.py`, `test_layers_endpoint.py`)
-change in **one last commit**, rebased on `origin/dev` right before it, keeping every other lane's name on a conflict.
-Until that commit lands, `layer_mode("block_merge")` answers `off`, so the kill-switch tests register the name
-themselves (the `registered` fixture) rather than pass over nothing. Stage order if it is ever a stage: after
-`substring_hoist`'s analyzer or inside it, never beside it (survey section 2).
+`layer_kit.LAYERS` gets `block_merge` (one name per line, the tuple reformatted because it was still on one line), the
+`features.py` row (`wired=False`: a switch for an uncalled layer does nothing and is refused; appended at the end of
+`FEATURES`) and the pinned tests change in **one last commit**, with `origin/dev` merged in right before it, keeping every
+other lane's name on a conflict. The edits to the pinned tests are small and aimed at ending the conflicts: the exact
+tuple of `test_layer_kit.py` becomes "the first six keep their names and order, and none repeats", the "on" list becomes
+derived from `LAYERS`, and `test_layers_endpoint.py` compares the length with `len(layer_kit.LAYERS)`. The one exact set
+that stays exact is the unwired features in `test_features.py`, which now names `block_merge`. A lane that lands after this
+one needs no edit to the first two. Adding the name changes `GET /api/v1/layers` (a seventh mode, `off`) and the Features
+tab (a read-only "Not wired" row). `layer_mode("block_merge")` is `off` until then, so the kill-switch tests also assert
+the registration. Stage order if it is ever a stage: after `substring_hoist`'s analyzer or inside it, never beside it
+(survey section 2).
