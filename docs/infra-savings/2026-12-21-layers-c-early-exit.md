@@ -48,7 +48,7 @@ the layer stays advisory and measurement-only.
 | `ShadowSentinel` (`layers.py` 283 to 451; [layer3 doc](2026-12-21-layer3-shadow-sentinel.md)) | Landed, observe-only, off by default. | It watches **one streamed answer** for a closing code fence plus a stable tail, and it **skips any stream containing a `tool_use` block** (`note_unsafe_block`). Agent loops are full of those, so the sentinel never sees this layer's traffic. `early_exit` decides **between requests of one loop** and reads the results the client sent back, not the stream. They share no state and no signal. |
 | `depth_limit` (batch C, in flight) | Not landed. Its draft was read in its worktree and **nothing was copied**. | Both read the same loop signals (trailing tool rounds, result novelty, completion phrases, open items). `depth_limit` turns them into a ceiling on depth; this applies a two-in-a-row rule against the step's cost and keeps count of what followed. The duplicate extraction is real: if both land, the extractor should become one shared module, and that is the dispatcher's call. |
 | `midstream_cap` (in flight) | Not landed (observer, unmerged). | Works inside one stream. No overlap with a decision between requests. |
-| `validate`, `race`, `multi_probe` | **Nothing landed** (no file of those names under `origin/dev`; the `race` and `multi-probe` worktrees hold no commit and no change; no `validate` worktree was found under either worktree root). | They act inside one request or replace the upstream call (a judge, two models, first-success cancel). `multi_probe`'s first-success cancel and this layer's two-in-a-row exit are different decisions on different objects: one request versus a run of requests. |
+| `validate`, `race`, `multi_probe` | **Nothing landed** (no file of those names under `origin/dev`, checked at `40f2550`). `multi_probe` is a branch with 10 commits (`claude/layer-multi-probe-971588`): a pure library, a cost model and a **no-go for wiring** (a probe never avoids a token, so it books `tokens_avoided=0`). `race` has an uncommitted cost model only. No `validate` worktree was found under either worktree root. | They act inside one request or replace the upstream call (a judge, two models, first-success cancel). `multi_probe`'s first-success cancel and this layer's two-in-a-row exit are different decisions on different objects: one request versus a run of requests. Nothing was imported from any of them. |
 
 Re-checked against `origin/dev` before the PR; see section 10 for the date and result.
 
@@ -88,3 +88,128 @@ the turn's known steps (`mean_step_cost_input_equiv`), or **unknown** when no us
 advice, `post_usage` adds up what the loop actually spent from the advising request on, and a `loop_end` record
 carries that observed figure (`observed_cost_after_advice`): an upper bound, because it assumes every later step
 was worthless.
+
+## 6. Real-traffic measurement
+
+@@MEASUREMENT@@
+
+## 7. What was built, and what it affects
+
+| File | What |
+|---|---|
+| `cli/assets/gateway/app/early_exit.py` | The library: `EarlyExit.pre_forward` (read a body, judge new rounds, record one `LayerEvent`), `post_usage` (book the provider-reported cost of the request), `finish`, `step_cost`, `shadow_row`. Bounded in-memory state per session; counts, sizes and 8-byte digests only. |
+| `cli/assets/gateway/tests/test_early_exit.py` | The spec's test (a diminishing-returns loop advises, a productive one continues), one low step is not enough, the full-completion marker, critical classes, the other signals, the measurement after the advice, the body never changes, kill switches, bounds, determinism, faults, no text kept, and a shadow row that cannot be priced. |
+| `scripts/early_exit_analysis.py`, `cli/assets/gateway/tests/test_early_exit_analysis.py` | The read-only ceiling over the local event store (section 6) with known-answer tests. |
+| `scripts/early_exit_mutants.py` | The mutation check. |
+| `cli/assets/gateway/app/layer_kit.py`, `features.py` | The name `early_exit` in `LAYERS` (one per line) and one `Feature` row, `wired=False`, `proof=` saying what is not measured. |
+| `tests/test_layer_kit.py`, `test_features.py`, `test_layers_endpoint.py` | Four assertions that pinned the old six-name tuple, the unwired set and the endpoint's mode count now follow `LAYERS`. |
+
+**Not touched:** `app.py`, `_forward`, `more_layers.apply_more` (this is not a body stage: it never transforms a
+request), `router.py`, `fingerprints_*`, effort code, the tagline and the dashboard.
+
+**What adding the name changes.** `GET /api/v1/layers` lists `modes` for every name in `LAYERS`, so it now shows
+`early_exit: off`. `layer_mode("early_exit")` reads `CHEAPER_LAYER_EARLY_EXIT`, `CHEAPER_LAYERS_DISABLE` and the
+`x-cheaper-layers-off` header like every other layer. Because `wired=False`, the features endpoint refuses a
+write for it (`not_wired`): a switch for a layer nothing calls does nothing.
+
+**The marker.** `x-cheaper-full-completion: 1` marks a request whose loop must run to its end; it is skipped
+and no state is kept. No existing marker means that: `x-cheaper-atomic` (`decompose.py`) means "do not split",
+which is a different promise, and `x-cheaper-literal` does not exist on `origin/dev`. The header is read from the
+caller's request headers; `_fwd_headers` strips every `x-cheaper-*` before the upstream call.
+
+**Dollars.** The brief said no dollar column exists. It does: `layer_events.dollars_avoided`
+(`metrics.py:583`), and `record_layer_event` (`metrics.py:744` to `812`) values it **on write** from `model`,
+`tokens_avoided` and `token_class`, NULL when the model is not in the catalog. That is exactly why a shadow
+layer must never pass a positive `tokens_avoided`: it would be priced as a saving. `early_exit.shadow_row`
+returns the arguments with `tokens_avoided=0` and the estimate in `detail`; a reader that wants dollars values
+`est_tokens_avoided` at the model's input rate itself and calls it an estimate. A test writes such a row through
+the real `Metrics` and reads `dollars_avoided` back as NULL.
+
+## 8. The survey's premise check for layer 6 (result)
+
+| Premise (survey section 5, item 6) | Result |
+|---|---|
+| "Exit the loop and return the best result so far" is the client's decision, not the gateway's. | **Confirmed** (section 2). The gateway sees one request and the history; the tools of the previous step have run. |
+| Returning a synthetic final answer fabricates a model response. | **Confirmed, and excluded** in every mode. The body is returned as the caller's own object (tested by identity and equality, in `shadow` and `on`). |
+| v1 is a pure decision library plus shadow ("would have advised stopping at step N"). | **Built**, with a measurement of what followed the advice (`loop_end`). |
+| Reads the same novelty signal the shipped sentinel reads. | **Not true as stated.** The sentinel reads a stream's closing fence and the novelty of its last 200 characters, and **skips any stream with a `tool_use`**. The loop signal is a different one: novelty of the tool results the client sends back, by digest. They do not share an input. |
+| Define the boundary with `ShadowSentinel`. | Section 4. |
+| Phase two. | Honoured: a feasibility doc and a shadow-only library; nothing is wired. |
+
+## 9. Not measured, not verified
+
+- **Whether any of the three value signals predicts that more steps are worthless.** The store has no content, so
+  digest novelty, open items and completion phrases cannot be measured on the 2026 traffic. The library is the
+  instrument that would measure them, and only once a seam calls it. Until then the size proxy in section 6 is the
+  only real evidence, and it is weak.
+- **The completion-phrase patterns** (three, written for this layer) and the **`TodoWrite` shape** (`input.todos[]`
+  with a `status`) are unverified against real harness bodies.
+- **The cost weights** (0.1, 1.25, 2, 5) are list-price defaults, not read from the catalog per model.
+- **The two starting values** (floor 100 estimated tokens, ratio 0.002) are not calibrated.
+- **Per-request latency** is recorded (`LATENCY_MS`, `latency_p95()`) and tested to be far under 200 ms on small
+  bodies. It was **not measured on a real 300k-token body**. The scan reads only the rounds added since the last
+  request, but it walks the tail of the message list to find the human turn on every request.
+- **Whether sub-agents send their own `x-session-id`** is unread, so a sub-agent's loop and its parent's may share
+  one turn state (the turn key includes the human message, which differs, so they should not collide; unverified).
+- **Whether a harness will honour advice at all** (section 3).
+- **CI.** Gateway pytest ran through `heavy-run --local`; the result is in section 7's proof table below. CI on
+  `dev` has been red on unrelated tests (the board's known debt), so a red CI run says nothing about this change
+  until the failing test names are compared.
+
+## 11. The handler seam: not delivered, and why
+
+The brief allowed a `git apply` patch for the decide-path owner if a seam was justified. **It is not.** A seam
+would call `early_exit.pre_forward` in `messages()` and `post_usage` from the same `on_complete` that `apply_more`
+returns. It would produce only counters and rows nobody reads, on a signal that section 6 shows is weak, with no
+reader for the advice. That is a hot-path edit for no measurable gain. Revisit when (a) a reader for advice
+exists (a harness hook that may end a loop) and (b) a shadow run through a seam shows that the
+signals are real.
+
+If it is ever wanted, the call is one line each side and needs no change to the library:
+
+- before the upstream call: `_, exit_ctx = early_exit.pre_forward(body, headers=request.headers, session=session, sink=sink)`
+- in the completion callback: `early_exit.post_usage(exit_ctx, usage)`
+
+## 12. Pillars (App Development Mandate, backend)
+
+- **Speed:** a small per-request scan, no network, no disk. Recorded in `LATENCY_MS`; not measured on a real body (section 9).
+- **Reliability:** never raises (tested with a body that raises on every read and a sink that raises); a fault leaves the caller's body untouched and is counted; bounded state.
+- **Consistency:** digests are `blake2b`, so the same input gives the same answer in any process (tested against a constant); one `LayerEvent` per request.
+- **Redundancy:** N/A. No write path; state is rebuilt from the next request's own body, so losing it costs only the cost history.
+
+## 13. Reproduce
+
+Gateway pytest needs the Python 3.11 that has pytest and runs through `heavy-run --local` (the remote hosts have no
+pytest). `CHEAPER_FEATURES_FILE` points at a path that does not exist, because `test_layers_endpoint.py` otherwise
+reads the real `~/.cheaper/features.json`.
+
+```bash
+export HEAVY_RUN_STATE=/Volumes/Harness-Cache/harness/heavy-run
+export CHEAPER_FEATURES_FILE=/nonexistent/none.json
+/Users/fortunevieyra/Documents/Github/harness-config/common/hooks/heavy-run.py --local --reason early-exit-proof -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m pytest -q -p no:cacheprovider -rfs cli/assets/gateway/tests/test_early_exit.py cli/assets/gateway/tests/test_early_exit_analysis.py cli/assets/gateway/tests/test_layer_kit.py cli/assets/gateway/tests/test_features.py cli/assets/gateway/tests/test_features_api.py cli/assets/gateway/tests/test_layers_endpoint.py
+```
+
+```bash
+python3 scripts/early_exit_analysis.py --since 2026-08-01 --summary
+python3 scripts/early_exit_mutants.py
+```
+
+The blast radius is the importers of `layer_kit`, `features` and `more_layers` (computed by grep): the 22 test
+files listed in section 7's proof record. The two scripts need only the standard library plus pytest for the second.
+
+## 14. Lock-step record (sprint-reporter)
+
+| Phase | State | Evidence or reason |
+|---|---|---|
+| issue-reporter, backlog-groomer, sprint-planner | done | the spec, the survey, and this doc's sections 1 to 5 |
+| dev-implementer | done | the library, the analyzer, the shadow row |
+| reviewer | **partial** | one advisor read of the transcript before the build; no independent reviewer of the finished diff |
+| qa-runner | see section 7 | the proof record |
+| reviewer-qa | **not run** | no independent read of the test selection |
+| uat-releaser | N/A | nothing is deployed or user-visible; the layer is off, unwired and has no reader |
+| auditor | partial | documentation lane only: each claim names its source |
+| sprint-reporter | this table | |
+
+The plan sub-agents (requirements, teams) and the team MANIFESTO reads were **not run**: the change is a
+shadow-only library, a read-only script and a doc, with no handler, routing, billing or customer surface. Each is
+N/A, not done.
