@@ -253,8 +253,10 @@ def test_an_unknown_cache_control_shape_is_left_alone(cc):
 
 def test_a_chat_completions_body_and_garbage_are_left_alone():
     t = pk.template_by_id("anthropic", "ttl_1h")
-    for body in ({"model": "gpt-6-astra", "messages": [{"role": "user", "content": "x"}]},
-                 None, [], "x", {"model": 5}, {"messages": "no"}):
+    oai = {"model": "gpt-6-astra", "messages": [{"role": "user", "content": "x"}]}
+    out, info = pk.apply_template(oai, t)             # right shape, wrong family
+    assert out is oai and info["reason"] == "family_mismatch"
+    for body in (None, [], "x", {"model": 5}, {"messages": "no"}):
         out, info = pk.apply_template(body, t)
         assert out is body and info["reason"] == "shape"
 
@@ -489,7 +491,9 @@ def test_1h_pays_after_a_long_gap_and_costs_a_premium_when_there_is_no_gap():
     fast = stream(60.0)
     assert total(fast, "ttl_1h") > total(fast, "as_sent")       # same reads, dearer writes
     assert total(fast, "ttl_1h_slow") == total(fast, "as_sent")     # the gate never opened
-    assert total(slow, "ttl_1h_slow") <= total(slow, "as_sent")
+    # The gate looks at the gap BEFORE a call, so it protects the next gap, not this one: on the
+    # first slow gap it has not yet written at 1h, so it pays the premium and reads nothing.
+    assert total(slow, "ttl_1h_slow") > total(slow, "as_sent")
 
 
 # ------------------------------------------------------------------------------ the layer
