@@ -23,9 +23,9 @@ harness history was read: the population is this repository's own sources.
    ceiling is **0.04% to 0.08% of the window's tokens** under the sibling's cost constants, and **0 in every random window of
    5 to 50 files**; 0.09% to 0.15% at 3.5 characters per token; 0.21% to 0.29% at the token-dense 2.5; and **0.41% to
    0.52% in the worst combination** (2.5 characters per token with pointer 3, definition 3, legend 20; section 6). All of
-   it is in code files, the zone that must not be rewritten. A commit-window view that showed 5% to 8% is **re-reads**: its
-   repeating literals sit in 6 to 9 versions of two files, and the figure falls to at most 0.10% when only the newest
-   version of each file is kept (section 6).
+   it is in code files, the zone that must not be rewritten. A commit-window view that showed 5% to 8% is **re-reads**:
+   the same windows fall to at most 0.15% (0.10% at 4.5 characters per token) when only the newest version of each file
+   is kept, and that collapse is the proof (section 6).
 4. **The zone a rewrite may touch, the user's own text, is not measured** (section 6, reading). Code reaches the gateway
    as `tool_result`.
 5. Nothing was registered: no `layer_kit.LAYERS` name, no `features.py` row (a switch for a layer nothing calls is
@@ -44,7 +44,10 @@ intern 4. Code, **by grep hits and not read in context:** `cache_prefix.py` line
 lines 1075, 1084 and 1087, `metrics.py` line 744 (signature). **Read:** `layer_kit.py` (all) and `hoist.py` lines 1 to
 31. Siblings, read only, never copied: `claude/layer-substring-hoist-850bc5` (its step-zero doc and the header and units
 of its library), the `string_intern` boundary doc on `wt/intern-string-intern` (PR #31) and the first 75 lines of the
-`entity_coref` feasibility doc on `claude/layer-entity-coref-abe8fa` (PR #50). **Not read:** provider documentation
+`entity_coref` feasibility doc on `claude/layer-entity-coref-abe8fa` (PR #50), the first 45 lines of the `url_short` doc
+(PR #83), the module docstring of `error_template` (PR #72), and the notes folder's `dict_norm-result.md`. A grep for
+`const_table` or `constant table` in the list-expand and multiline surveys did not match (control: `substring_hoist`
+matched 4 and 5 times). **Not read:** provider documentation
 (every wire claim rests on `cache_prefix.py` and the sibling docs); the bodies of `sig_cache` and `boilerplate_extract`.
 
 ## 3. The spec's premises (spec section 2)
@@ -69,8 +72,8 @@ Several specs ask for the same "repeated text becomes a pointer" mechanism with 
 | `substring_hoist` (AST set 5) | a whole **paragraph** (160+ chars), a whole **line** (48+), a **directory prefix** of a path token (32+) | PR #54, **open and unmerged**: a shadow-first library with code and tests, unwired (`claude/layer-substring-hoist-850bc5`; I read it at tip `7ea4c8e`, the `boilerplate_extract` doc read tip `2a6bfcf`); its `LAYERS` name and `Feature` row are registered on that branch. Its doc recommends that the other pointer proposals import its planner. |
 | `string_intern` (intern 1) | an identical literal inside **one block**, 16+ chars | boundary doc, PR #31 (`wt/intern-string-intern`): at most 0.084% of block tokens under the same constants, 0 for snippet-sized blocks |
 | `boilerplate_extract` (fragment 5), `fragment_cache` (fragment 2) | a multi-line block repeated, 80+ or 40+ tokens | both ended at a **no-go with no module**, boundary docs now on `origin/dev` (`fragment-set-boilerplate-extract.md`: `substring_hoist` is the mechanism, 0 hits in 943 requests of 1 to 8 items; `fragment-set-fragment-cache.md`: nowhere a gateway-only layer avoids a billed token). I read the first 34 and 24 lines of them. |
-| `url_short` (list-expand 4) | a URL of 40+ chars | PR #83: boundary doc, ceiling script, tests and a 14-mutant check, no layer (title only). This is my `url` kind. |
-| `error_template` (multiline 2) | a static message template, variable fields kept | PR #72: a shadow-first library, off by default, unwired (title only; not read). Its unit is a message pattern with variable fields, not a verbatim literal. |
+| `url_short` (list-expand 4) | a URL of 40+ chars | PR #83: boundary doc, ceiling script, tests and a 14-mutant check, no layer. I read its first 45 lines. URLs over 40 characters are 0.043% of this repo's characters, and none of 415 single-file requests or 1,200 sampled bundles pays back the legend; the only shape that pays is a listing of URLs that share a directory prefix, so the prefix is the unit, not the URL. This is my `url` kind, and its figure agrees with mine. |
+| `error_template` (multiline 2) | a static message template, variable fields kept | PR #72: a shadow-first library, off by default, unwired. I read its module docstring (first 60 lines). A repeated error shape becomes **one sentence naming the first result plus the exact string substitutions**, with no `§` pointer and no legend, and it acts on the third occurrence at the earliest. Its unit is an error-shaped block, not a verbatim literal, so it does not overlap the residual; but it is a second reference form in an open PR. |
 | `fmt_spec` (dict-update 2) | a format specifier seen more than three times | its spec text is this layer's, word for word, with "specifier" for "constant"; docs only |
 | `assert_extract` (dict-expand 2), `except_extract` (setnorm 2) | a whole assertion or handler pattern | docs only |
 | `type_cache` (list-expand 2), `sig_cache` (array-trunc 2) | a type annotation, a function signature | docs only (`sig_cache` read by heading only) |
@@ -138,8 +141,10 @@ lane also ran. The last two columns are the 50-file random draws.
 | generous, 3.5 | 0.324% | 0.236% | 0.029%, 0.070% | 1.555% | 1.221% |
 | generous, 2.5 (the worst case) | **0.523%** | **0.409%** | 0.074%, 0.139% | 2.521% | 2.014% |
 
-The highest single figure anywhere is a 5-file random draw at 6.97% (`total_str`, generous, 2.5): a tiny window where one
-fixture dominates, which is why the tables use medians and the two large windows beside it.
+The largest single figures I read are tiny random draws (6.97% for `total_str`, generous charges, 2.5 characters per token,
+5 files) and the `versions` commit windows below (up to 8.6% for `total_str`, generous charges). Both are windows where a
+few fixtures or re-read versions dominate, which is why the tables use medians and the large windows beside them. The
+generous `total_all` commit-window rows were not printed, so this is not a maximum over every row.
 
 **Commit windows.** The script can also read windows of K consecutive commits (`--commit-windows`), in two forms:
 `versions` counts every distinct blob, so a file edited five times is five blocks (a re-read), and `latest` keeps the
@@ -153,11 +158,12 @@ Residual, 4.5 characters per token:
 | 15 | 22 | 0.041% | 5.923% (13 of 22) | 0.100% | 7.234% |
 | 40 | 9 | 0.028% | 5.374% (1 of 9) | 0.082% | 6.530% |
 
-The gain is **re-reads**, not distinct files. In the largest K = 15 window the 30 blocks are 14 paths: `cli/test/html.test.js`
-appears in 7 versions and `dashboard.html` in 6, and the top literals (131 to 188 characters) sit in 6 or 7 blocks. In the
-largest K = 40 window the 70 blocks are 40 paths, `html.test.js` in 9 versions and `dashboard.html` in 6. A changed re-read
-of one file is `diff_context`'s ground (a line diff against the earlier copy in the same request), not a repeat across
-files. Keeping one blob per path takes the figure to at most 0.10%.
+The gain is **re-reads**, not distinct files, and the proof is the collapse: keeping one blob per path takes the same
+windows to at most 0.10% (0.15% at 3.5 characters per token with the generous charges). Two counts agree with it but do not
+prove it. In the largest K = 15 window the 30 blocks are 14 paths: `cli/test/html.test.js` appears in 7 versions and
+`dashboard.html` in 6, and the top literals (131 to 188 characters) sit in 6 or 7 blocks. In the largest K = 40 window the
+70 blocks are 40 paths, `html.test.js` in 9 versions and `dashboard.html` in 6. A changed re-read of one file is
+`diff_context`'s ground (a line diff against the earlier copy in the same request), not a repeat across files.
 
 **Reading.**
 
@@ -188,7 +194,10 @@ files. Keeping one blob per path takes the figure to at most 0.10%.
   under 0.08% of tokens, in the quoted zone, under the sibling's constants (0.52% in the worst combination of section 6).
   And because the earlier boundary docs (PR #31, PR #50) build nothing, the figure an owner of the pointer mechanism
   needs is the **`total_str`** row, which includes same-block repeats and whole-line literals: 0.24% to 0.31% under the
-  default charges and 1.1% to 1.4% at 2.5 characters per token, all in code files.
+  default charges and 1.1% to 1.4% at 2.5 characters per token, all in code files. Also note that **two reference forms
+  are already in open PRs**: the hoist's `§n=text§` pointer with a one-line legend (#54) and `error_template`'s sentence
+  that names the first result and lists the substitutions, with no legend (#72). So "one mechanism" is still a decision
+  to take, not a given.
 * **If a literal unit is ever wanted,** it is a candidate source inside the hoist's planner, not a sixth pointer scheme:
   a quoted literal or URL of at least 23 characters (6 tokens at 4.5), seen in four or more blocks, never a path, never a
   whole line, never credential-shaped, user `text` only.
@@ -253,8 +262,15 @@ to M14 were hand-run first (15 of 15 through a fixture shim, an early signal and
 above. The measurement block is byte-identical across the runs that reported it (`diff` of the default rows of runs 1 and 4,
 and of the 2.5 rows of run 4 against a direct run), so none of the fixes touched a reported number.
 
-**Not run:** the Playwright, Cypress and node suites (no node code was touched) and the gateway suite as a whole. CI on
-PR #86 is the other in-place read; its result is in the PR and on the board row, not here.
+**CI, read back** (observed; PR #86 head `c145e78`, runs 50782949148 push and 50782952719 pull_request). The Linux gateway
+step reports `17 failed, 3004 passed, 2 xfailed` on the push run. `dev`'s own push run 50781096060 at `853db32c6`, the
+dev commit I had merged, reports `17 failed, 2989 passed, 2 xfailed`. The 17 failing ids are identical by name across
+both (all in `test_max_tokens_adapt.py`) and the difference of 15 passed is this PR's 15 tests, so the failures are
+pre-existing and this PR adds none. A single-file control agrees: at the dev commit, with none of my files present, that
+file fails 17 and passes 418, and on this branch in place it fails the same 17 and passes 418. The Windows job passed.
+CI on the commit that adds this paragraph is not read here.
+
+**Not run:** the Playwright, Cypress and node suites (no node code was touched), and the gateway suite as a whole outside CI.
 
 ## 10. Reproduce
 
