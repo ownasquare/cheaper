@@ -52,6 +52,7 @@ LAYERS = (
     "array_trunc",
     "loop_unroll",
     "branch_prune",
+    "error_template",
     "quota",
 )
 MODES = ("off", "shadow", "on")

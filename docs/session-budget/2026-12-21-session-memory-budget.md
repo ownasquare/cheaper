@@ -188,5 +188,5 @@ treated like an unreadable budget.
 ## Tests
 
 `python3 .claude/hooks/test_session_budget.py` (a Mac) and `node --test cli/test/thread_watchdog.test.js`. The
-mutation check, `python3 scripts/session_budget_mutations.py`, breaks 79 protections (30 of them the watchdog's land-and-archive rules, see `docs/thread-watchdog/`) one at a time in a copy of
+mutation check, `python3 scripts/session_budget_mutations.py`, breaks 87 protections (38 of them the watchdog's land-and-archive and pull-request rules, see `docs/thread-watchdog/`) one at a time in a copy of
 the files and requires the named test to go red; results are in the commit message and the board row.

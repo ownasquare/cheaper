@@ -70,6 +70,21 @@ def test_words_that_can_carry_a_constraint_are_never_removed(phrase):
     assert r.applied and r.text.count(phrase) == text.count(phrase)
 
 
+def test_code_in_a_prose_line_is_not_respaced():
+    """Found on this repo's own docs: removing the space before punctuation turned `r.status !== 200` into
+    `r.status!== 200` and `a ?? b` into `a ? b`; the survival check refused the whole block."""
+    code = "Then check that r.status !== 200 and that a ?? b and !!flag and x , y hold."
+    r = qr.compress(chatty(1) + "\n" + code)
+    assert r.applied and r.reason == "ok" and code in r.text
+
+
+def test_a_rule_that_enables_an_earlier_rule_needs_the_fixed_point_loop():
+    text = chatty(2) + "\nCould you could you check the config twice."
+    r = qr.compress(text)
+    assert r.applied and "Check the config twice." in r.text and "ould you" not in r.text
+    assert qr.compress(r.text).text == r.text
+
+
 def test_a_block_under_200_tokens_is_left_alone():
     short = chatty(1, n=4)
     assert qr.est_tokens(len(short)) < qr.MIN_TOKENS
