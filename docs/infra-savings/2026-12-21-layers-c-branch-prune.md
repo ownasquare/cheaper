@@ -70,12 +70,12 @@ model or the user wrote later names anything in it.
 
 | Reason (protected) | Test |
 |---|---|
-| `unmatched_pair` | the user message carries exactly the `tool_result` ids of the assistant message's `tool_use` ids, and the roles alternate |
+| `unmatched_pair` | the user message carries exactly the `tool_result` ids of the assistant message's `tool_use` ids. A request that fails the structure check as a whole (an orphan result, two assistant turns in a row) stands the layer down: `invalid_structure`. |
 | `not_read_only` | every tool name is in the read-only allowlist (`Read`, `Grep`, `Glob`, `LS`, `NotebookRead`, `WebFetch`, `WebSearch`). A write, an edit or a shell call is never dropped: its record is the model's memory of what it did. A read can be repeated. |
-| `error` | no `is_error` result and no error marker in a result (`Traceback`, `Error:`, `Exception`, `failed`, `errno`, `permission denied`, `no such file`, `not found`) |
+| `error` | no `is_error` result, no result that opens with an error word (`Error`, `Traceback`, `Fatal`, `Exception`, `Failed`, `Cannot`, `Permission denied`, `No such file`, `Not found`), and no Python traceback inside one. An error word deep in a source file does not count: a read of code is full of them. |
 | `directive` | the user message holds nothing but `tool_result` blocks. Any text beside them could be a directive, so the round is kept. |
 | `narration` | the assistant message holds only `tool_use` blocks (`max_assistant_text_chars` is 0 by default). Assistant text carries findings and open items. |
-| `open_item` | if that limit is raised: text with `TODO`, `FIXME`, `?`, `next`, `still need`, `unresolved` or `remaining` is kept |
+| `open_item` | if that limit is raised, text under it that holds `?`, `TODO`, `FIXME`, `next`, `still need`, `unresolved` or `remaining` still keeps the round |
 | `thinking` | no `thinking` or `redacted_thinking` block in the round, and none anywhere at or after the run (section 3) |
 | `binary` | only text or string results; an image, a document or an unknown block type keeps the round |
 | `client_breakpoint` | no `cache_control` on any block of the round |
@@ -85,8 +85,9 @@ model or the user wrote later names anything in it.
 
 **Referenced, without a model.** A later message refers to a round when it shares an *anchor* with it. Anchors are
 paths (a token with a slash), file names with a known extension, and code-like identifiers (nine or more
-characters, containing `_`, a digit or an inner capital). The round's anchors come from its `tool_use` input and
-its results. Evidence of reference comes only from text the model or the user wrote: assistant text, `tool_use`
+characters, containing `_`, a digit or an inner capital). The round's anchors come from the string VALUES of its
+`tool_use` input (never the keys: `file_path` is in every read, and counting it kept everything in the first
+test run) and from its results. Evidence of reference comes only from text the model or the user wrote: assistant text, `tool_use`
 input and user text. A later `tool_result` is not a reference: a tool returns what was asked for, which says
 nothing about whether the model still needs the old result. The pass runs backward, so a round kept because a later
 kept round names it contributes its own model-authored text to what earlier rounds are checked against. One shared
@@ -179,7 +180,29 @@ still read it. So a call that is both past the gap and had no cache read, the on
 
 ### 8.1 Re-run of the analyser
 
-RESULT_PENDING
+Observed 2026-12-21, `python3 scripts/traffic_analysis.py --since 2026-08-01` through heavy-run `--local`, on
+`~/.cheaper/events` (645,014 lines folded to 180,903 calls; 137,749 Claude Code calls in 264 sessions, 2026-08 to
+2026-11). It prints counts only, never an id or a path. The Q1 block, read from its JSON:
+
+| Later calls in a session | Calls | With `cache_read` of 1,000 or more |
+|---|---|---|
+| all | 137,485 | 136,663 (99.40%) |
+| within 5 minutes of the previous call | 136,323 | 135,556 (99.44%) |
+| more than 5 minutes after it | 1,162 | 1,107 (95.27%) |
+
+So **55 calls (0.04% of 137,485) were both past the 5-minute gap and had no cache read of 1,000 tokens**, the only
+calls where a drop costs nothing extra. 1,107 long-gap calls still read the cache, which is why a gap alone is not
+cold. Two limits on this bound: the "previous call" is the previous call in the session whatever agent made it, and
+half of all calls are sub-agent calls (50.06%, the step-one measurement), so a session's gap can be shorter than any
+one agent's; and `cache_read >= 1,000` is the analyser's proxy for a live cache, not the provider's statement of
+one. It is an upper bound on how often the default (cold-only) path can fire, **not** a measure of what it would
+save: the tokens in abandoned rounds at those 55 calls are unmeasured.
+
+**Reading it.** With the cold pool this thin, the default path will almost never decide. The warm path
+(`allow_warm`) is where most of any saving would be, and its break-even (section 5) needs the number this store
+cannot give: how large a share of a long prompt is abandoned reads. That is what shadow mode records
+(`would_drop_tokens`, `protected.*`, `cold_commit`/`warm_no_memo` counts). **The layer stays off and unwired; the next
+step is a shadow-only call behind the dispatcher's seam, to measure that share before anyone turns it on.**
 
 ## 9. Interface
 

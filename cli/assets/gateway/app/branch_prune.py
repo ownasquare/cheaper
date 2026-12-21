@@ -73,6 +73,7 @@ class Config:
     budget_ms: float = 150.0              # past this the layer is a no-op for the request
     max_messages: int = 4000
     max_chars: int = 12_000_000
+    max_result_chars: int = 400_000       # one result larger than this keeps its round (oversized)
 
 
 DEFAULT_CONFIG = Config()
@@ -186,9 +187,12 @@ def _lifetime_of(body: dict) -> float:
 
 # ---------------------------------------------------------------------------------- anchors
 
-_PATH = re.compile(r"[\w.@~+\-]+(?:/[\w.@~+\-]+)+")
-_FILE = re.compile(r"\b[\w\-]+\.(?:py|js|jsx|ts|tsx|json|md|go|rs|java|kt|c|h|cc|cpp|rb|sh|yml|yaml|"
-                   r"toml|css|html|txt|sql|swift)\b")
+# The look-behinds make a match start only at the start of a token. Without them a long unbroken run
+# (a minified file, a base64 line) is retried from every character, which is quadratic, and the time
+# budget cannot interrupt a regex.
+_PATH = re.compile(r"(?<![\w.@~+\-])[\w.@~+\-]+(?:/[\w.@~+\-]+)+")
+_FILE = re.compile(r"(?<![\w\-])[\w\-]+\.(?:py|js|jsx|ts|tsx|json|md|go|rs|java|kt|c|h|cc|cpp|rb|sh|yml|"
+                   r"yaml|toml|css|html|txt|sql|swift)\b")
 _IDENT = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{8,}\b")
 _ERR_HEAD = re.compile(r"(?i)^\W*(error|traceback|fatal|exception|failed|cannot|permission denied|"
                        r"no such file|not found)\b")
@@ -281,6 +285,8 @@ def _structure_reason(a: dict, uses: list, u: Any, cfg: Config) -> Optional[str]
         texts.append(_result_text(r))
     if any(t is not None and _is_error_text(t) for t in texts):
         return "error"
+    if any(t is not None and len(t) > cfg.max_result_chars for t in texts):
+        return "oversized"
     others = [b for b in ublocks if b.get("type") != "tool_result"]
     if others:
         return "directive" if any(b.get("type") == "text" for b in others) else "binary"
