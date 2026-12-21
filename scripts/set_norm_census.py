@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Census of Python set literals: how many hold a duplicate, and what removing it would save.
 
-    python3 scripts/set_norm_census.py [--ref origin/dev] [--no-history] [--stdlib] [--json]
+    python3 scripts/set_norm_census.py [--ref origin/dev] [--no-history] [--stdlib] [--site-packages]
+                                       [--roundtrip] [--min-elements N] [--json]
 
 Reads this repository's own Python (the tree at --ref, then every committed version of every .py file in
-every ref of this clone) and, with --stdlib, the interpreter's standard library as a second, public corpus.
+every ref of this clone) and, with --stdlib, the interpreter's standard library (site-packages excluded) as a
+second, public corpus; --site-packages reads this machine's installed packages, which differ per machine.
+--roundtrip plants a second copy of the first element in every real set literal of the tree at --ref, runs the
+library, and requires the original text back byte for byte (exit 1 on any failure).
 Counts, sizes and hashes only: no source text is printed or stored. A literal that repeats across file
 versions is counted once (by the hash of its AST). Sizes are UTF-8 bytes; tokens are bytes / 3.5, an
 estimate with no tokenizer behind it.
@@ -54,8 +58,9 @@ def history_py() -> list:
     return sorted({r.split(" ", 1)[0] for r in rows if " " in r and r.rstrip().endswith(".py")})
 
 
-def dir_py(root: str):
-    for base, _dirs, names in os.walk(root):
+def dir_py(root: str, skip: tuple = ()):
+    for base, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in skip]
         for n in names:
             if n.endswith(".py"):
                 try:
@@ -130,11 +135,47 @@ def measure(items, min_elements: int) -> dict:
     return out
 
 
+def roundtrip(items, min_elements: int) -> dict:
+    m = collections.Counter()
+    for _name, src in items:
+        if "{" not in src or len(src) > sn.MAX_SOURCE_CHARS:
+            m["files_skipped"] += 1
+            continue
+        try:
+            tree = ast.parse(src)
+        except Exception:
+            m["unparsed"] += 1
+            continue
+        data = src.encode("utf-8")
+        starts = sn._starts(data)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Set) or len(node.elts) < min_elements:
+                continue
+            m["sets"] += 1
+            first, last = node.elts[0], node.elts[-1]
+            a = sn._off(starts, first.lineno, first.col_offset)
+            b = sn._off(starts, first.end_lineno, first.end_col_offset)
+            end = sn._off(starts, last.end_lineno, last.end_col_offset)
+            if (sn._inspect(node, data, starts, min_elements).dups or sn.elt_class(first) != "const"
+                    or data[end:].lstrip(b" \t\r\n")[:1] not in (b",", b"}")):
+                m["not_plantable"] += 1
+                continue
+            r = sn.dedupe_source((data[:end] + b", " + data[a:b] + data[end:]).decode("utf-8"), min_elements)
+            if r.skipped.get("comment") or r.skipped.get("gap"):
+                m["skipped_by_design"] += 1
+                continue
+            m["planted"] += 1
+            m["restored" if r.text == src else "FAILED"] += 1
+    return dict(m)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ref", default="origin/dev")
     ap.add_argument("--no-history", action="store_true")
     ap.add_argument("--stdlib", action="store_true")
+    ap.add_argument("--site-packages", action="store_true")
+    ap.add_argument("--roundtrip", action="store_true")
     ap.add_argument("--min-elements", type=int, default=sn.MIN_ELEMENTS)
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
@@ -143,9 +184,13 @@ def main() -> int:
     if not a.no_history:
         res["history"] = measure(blobs(history_py()), a.min_elements)
     if a.stdlib:
-        res["stdlib"] = measure(dir_py(sysconfig.get_paths()["stdlib"]), a.min_elements)
+        res["stdlib"] = measure(dir_py(sysconfig.get_paths()["stdlib"], skip=("site-packages",)), a.min_elements)
+    if a.site_packages:
+        res["site_packages"] = measure(dir_py(sysconfig.get_paths()["purelib"]), a.min_elements)
+    if a.roundtrip:
+        res["roundtrip"] = roundtrip(blobs(tree_py(a.ref)), a.min_elements)
     print(json.dumps(res, indent=None if a.json else 2, sort_keys=True))
-    return 0
+    return 1 if res.get("roundtrip", {}).get("FAILED") else 0
 
 
 if __name__ == "__main__":
