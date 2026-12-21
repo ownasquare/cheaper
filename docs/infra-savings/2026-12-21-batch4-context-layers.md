@@ -1,4 +1,4 @@
-# Batch 4 context family: 30 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
+# Batch 4 context family: 34 of 34 layers built (owner's "Cheaper 3" paste, 2026-12-21)
 
 Inventory: `2026-12-21-batch4-context.md`. Playbook: `2026-12-21-layer-build-playbook.md`. Rows: `app/rows_b4_context.py`.
 Shared code: `app/b4_context.py` (metrics and three rule helpers); engine: `app/context_advice.py`.
@@ -67,6 +67,10 @@ message blocks need only the request.
 | `lowtoolref_drop` | Context | Low tool-reference rate, 100+ tokens. A block somebody else referred to is left to the summary layers, so a drop needs zero references of any kind. | `app/lowtoolref_drop.py` |
 | `density_recency_age_drop` | Context | Low density-recency product times high age. | `app/density_recency_age_drop.py` |
 | `tool_density_age_drop` | Context | Low tool-reference density times high age. | `app/tool_density_age_drop.py` |
+| `freq_density_drop` | Context | Low reference frequency times high token density (a repetitive block). | `app/freq_density_drop.py` |
+| `freq_age_drop` | Context | Low reference frequency times high age. | `app/freq_age_drop.py` |
+| `freq_tokencount_drop` | Context | Low reference frequency times high token count. | `app/freq_tokencount_drop.py` |
+| `freq_tokencount_truncate` | Context | Low reference frequency times high token count, truncate rather than drop. | `app/freq_tokencount_truncate.py` |
 
 ## Not done, on purpose
 
