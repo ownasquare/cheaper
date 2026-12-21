@@ -89,15 +89,15 @@ def cost(rid):
 
 
 def test_population_and_eligibility(result):
-    assert result["population_calls"] == 16          # 17 rows minus the excluded codex row
+    assert result["population_calls"] == 17          # 18 rows minus the excluded codex row
     assert result["source"]["excluded"] == {"other_harness": 1}
-    assert result["eligible_calls"] == 14            # b2 and b3 sit under the 1,000-token floor
+    assert result["eligible_calls"] == 15            # b2 and b3 sit under the 1,000-token floor
 
 
 def test_session_scope_counts_each_window_by_hand(result):
     got = {w: v["candidate_calls"] for w, v in result["session"].items()}
     assert got == {"0.5": 4, "2.0": 5, "10.0": 6, "60.0": 6, "300.0": 6}
-    assert result["session"]["0.5"]["rate"] == pytest.approx(4 / 14, abs=1e-4)
+    assert result["session"]["0.5"]["rate"] == pytest.approx(4 / 15, abs=1e-4)
 
 
 def test_window_bound_is_inclusive_and_the_floor_is_at_or_above(result):
@@ -164,5 +164,5 @@ def test_an_empty_store_reports_zero_and_does_not_raise(tmp_path):
 def test_main_writes_json_and_prints_a_summary(events, tmp_path, capsys):
     out = tmp_path / "o.json"
     assert ro.main(["--events-dir", str(events), "--json-out", str(out), "--summary"]) == 0
-    assert json.loads(out.read_text())["eligible_calls"] == 14
+    assert json.loads(out.read_text())["eligible_calls"] == 15
     assert "within" in capsys.readouterr().out
