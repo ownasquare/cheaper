@@ -419,11 +419,23 @@ def test_a_header_naming_another_layer_leaves_it_on():
     assert ev.applied
 
 
-@pytest.mark.parametrize("val,skipped", [("1", True), ("true", True), ("anything", True), ("0", False), ("", False)])
+@pytest.mark.parametrize("val,skipped", [("1", True), ("true", True), ("all", True), ("Yes", True),
+                                         ("0", False), ("", False), ("off", False), ("false", False)])
 def test_the_literal_header_leaves_the_request_exactly_as_sent(val, skipped):
     b = body(OUT)
     new, ev, _ = run(b, headers={"X-Cheaper-Literal": val})
     assert (new is b and ev.action == "skip:literal") == skipped
+
+
+def test_the_literal_header_can_name_the_tools_whose_results_stay_whole():
+    b = body(OUT)
+    new, ev, _ = run(b, headers={"x-cheaper-literal": "Read, bash"})
+    assert new is b and ev.detail["skipped"] == {"literal_tool": 1}
+    new2, ev2, _ = run(b, headers={"x-cheaper-literal": "Read, grep"})
+    assert ev2.applied and new2 is not b
+    assert d.literal_marks({"x-cheaper-literal": "Read, grep"}) == (False, frozenset({"read", "grep"}))
+    assert d.literal_marks({"x-cheaper-literal": "all"}) == (True, frozenset())
+    assert d.literal_marks(None) == (False, frozenset())
 
 
 def test_a_typo_in_the_mode_is_off_not_on():
