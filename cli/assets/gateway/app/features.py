@@ -366,6 +366,16 @@ FEATURES: tuple = (
               "much pasted Python real traffic carries (the event store holds no content), and whether a "
               "model shown 86400 answers as well as one shown 60 * 60 * 24. The yield on real source is "
               "in the doc.", docs="docs/infra-savings/2026-12-21-layers-c-partial-eval.md"),
+    Feature(
+        id="cluster", label="Cheap-signal clustering (cluster)", group="Observation",
+        summary="Observer only: records a text-free structural signature of each human turn and how "
+                "often it recurred in another session. It stores no prompt text and no template, "
+                "offers nothing to a user and never changes a request.",
+        states=MODES, env="CHEAPER_LAYER_CLUSTER", live=True, wired=False,
+        proof="A library with no caller in the gateway yet: switching it does nothing. Whether a "
+              "one-line skeleton could save anything is NOT established, and the replacement it "
+              "describes cannot be done safely by the gateway.",
+        docs="docs/infra-savings/2026-12-21-cluster.md"),
 )
 
 BY_ID = {f.id: f for f in FEATURES}
