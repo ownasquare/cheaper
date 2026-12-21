@@ -1,0 +1,129 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 483b13a..2302ad6 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -41,6 +41,7 @@ import layer_kit
+ import layers
+ import learning_store
+ import meta_gateway
++import model_switch
+ import more_layers
+ import pricing
+ import reporting
+@@ -1092,6 +1093,14 @@ async def messages(request: Request):
+     _learn_done = learning_store.observe_request(
+         body, family="anthropic", session=session, model=decision.model,
+         tier=decision.tier, effort=effort)
++    # Fragment set layer 6 (docs/infra-savings/2026-12-21-fragment-set-model-switch.md): ADVICE ONLY. One
++    # shadow event per request of a keyed conversation, from the previous call's usage, saying what a
++    # downward model switch would cost and repay. Off unless CHEAPER_LAYER_MODEL_SWITCH is shadow or on;
++    # never raises; never changes the body, the headers or the decision. It reads `body` and the ORIGINAL
++    # request headers (the per-request kill header lives there) and counts into more_layers.COUNTERS.
++    _switch_done = model_switch.observe_request(
++        body, headers=request.headers, session=session, model=decision.model,
++        sink=more_layers._Sink(METRICS.record_layer_event, decision.model, session))
+ 
+     extra = {
+         "x-router-tier": decision.tier or "passthrough",
+@@ -1106,6 +1115,7 @@ async def messages(request: Request):
+         _layers_done(u)
+         _more_done(u)
+         _learn_done(u)
++        _switch_done(u)
+         METRICS.record(
+             tier=decision.tier or "passthrough", model=decision.model,
+             original_model=str(original_model),
+diff --git a/cli/assets/gateway/tests/test_model_switch_seam.py b/cli/assets/gateway/tests/test_model_switch_seam.py
+new file mode 100644
+index 0000000..6b1de2a
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_model_switch_seam.py
+@@ -0,0 +1,88 @@
++"""The model_switch seam, end to end through the real handler (mocked upstream).
++
++THIS FILE ONLY PASSES WHEN `docs/infra-savings/2026-12-21-fragment-set-model-switch.patch` HAS BEEN APPLIED to
++app.py. It ships INSIDE that patch (board hard rule 1: the handlers that call decide() are theirs to edit)."""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import httpx  # noqa: E402
++import pytest  # noqa: E402
++
++import model_switch  # noqa: E402
++import more_layers  # noqa: E402
++
++FIRST = "please explain how the retry logic in the payment module works and why it backs off"
++USAGE = {"input_tokens": 100, "cache_read_input_tokens": 100000, "cache_creation_input_tokens": 1000,
++         "output_tokens": 1000}
++
++
++@pytest.fixture()
++def gw(monkeypatch, tmp_path):
++    import app as app_module
++    seen = []
++
++    def handler(request: httpx.Request) -> httpx.Response:
++        seen.append(json.loads(request.content.decode()))
++        return httpx.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "m",
++                                         "content": [{"type": "text", "text": "ok"}], "usage": USAGE})
++
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setenv("CHEAPER_FEATURES_FILE", str(tmp_path / "features.json"))
++    monkeypatch.delenv("CHEAPER_LAYER_MODEL_SWITCH", raising=False)
++    monkeypatch.setattr(model_switch, "TRACKER", model_switch.Tracker())
++    more_layers.COUNTERS.reset()
++    from fastapi.testclient import TestClient
++    client = TestClient(app_module.app)
++    client.seen = seen
++    return client
++
++
++def post(client, *texts, headers=None):
++    msgs = []
++    for i, t in enumerate(texts):
++        msgs.append({"role": "user", "content": t})
++        if i < len(texts) - 1:
++            msgs.append({"role": "assistant", "content": "ok"})
++    return client.post("/v1/messages", headers={"x-api-key": "test", "anthropic-version": "2023-06-01",
++                                                **(headers or {})},
++                       json={"model": "claude-opus-5-5", "max_tokens": 16, "messages": msgs})
++
++
++def mine():
++    return {k: v for k, v in more_layers.COUNTERS.snapshot().items() if k.startswith("model_switch.")}
++
++
++def test_default_is_off_and_counts_nothing(gw):
++    post(gw, FIRST)
++    assert post(gw, FIRST, "explain it once more").status_code == 200
++    assert mine() == {}
++
++
++def test_shadow_records_nothing_on_the_first_call_and_one_event_on_the_second(gw, monkeypatch):
++    monkeypatch.setenv("CHEAPER_LAYER_MODEL_SWITCH", "shadow")
++    post(gw, FIRST)
++    assert mine() == {}
++    post(gw, FIRST, "explain it once more")
++    assert sum(mine().values()) == 1
++
++
++def test_shadow_never_changes_what_leaves_for_the_provider_or_what_the_caller_gets(gw, monkeypatch):
++    off = post(gw, FIRST), post(gw, FIRST, "explain it once more")
++    sent_off, gw.seen[:] = list(gw.seen), []
++    monkeypatch.setenv("CHEAPER_LAYER_MODEL_SWITCH", "shadow")
++    on = post(gw, FIRST), post(gw, FIRST, "explain it once more")
++    assert gw.seen == sent_off
++    for a, b in zip(off, on):
++        assert a.json() == b.json() and a.headers["x-router-model"] == b.headers["x-router-model"]
++
++
++def test_the_per_request_kill_header_wins(gw, monkeypatch):
++    monkeypatch.setenv("CHEAPER_LAYER_MODEL_SWITCH", "shadow")
++    kill = {"x-cheaper-layers-off": "model_switch"}
++    post(gw, FIRST, headers=kill)
++    post(gw, FIRST, "explain it once more", headers=kill)
++    assert mine() == {}
