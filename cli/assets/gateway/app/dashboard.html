@@ -330,6 +330,27 @@
   .navpill.love{color:var(--love-fg);}
   .navpill.gh{color:var(--text);}
 
+  /* ---- Account / paid tier. Rendered ONLY inside the Cheaper desktop app, whose preload
+     bridge (window.cheaper.account/subscription/upgrade) is the sole data source, and only
+     once the desktop reports the paid tier enabled. In a plain browser none of this is ever
+     un-hidden, so `cheaper dashboard` is byte-for-byte the page it was. Author CSS beats the
+     UA's [hidden] rule (.navpill sets display), so each hideable element restates it. ---- */
+  .tierbadge[hidden],.navpill[hidden],.topnav .tabs a[hidden],.pitch-line[hidden]{display:none !important;}
+  .tierbadge{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;
+    padding:5px 11px;font-size:0.75rem;font-weight:700;color:var(--muted);}
+  .tierbadge.paid{color:var(--amber);border-color:var(--amber);}
+  .pitch-line{border:1px solid var(--line);border-left-width:4px;border-left-color:var(--green);
+    border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:0.82rem;color:var(--muted);}
+  .acct-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;
+    border-bottom:1px solid var(--line);font-size:0.86rem;}
+  .acct-row:last-child{border-bottom:none;}
+  .acct-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+  .acct-btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);
+    border-radius:8px;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;font-family:inherit;}
+  .acct-btn:hover{border-color:var(--muted);}
+  .acct-btn.primary{color:var(--green);border-color:var(--green);}
+  .acct-btn.danger{color:var(--red-fg);}
+
   /* ---- focus ----
      Every control needs a visible focus ring or the page is unusable without a mouse,
      and a screenshot suite can never catch it because a screenshot has no focus.
@@ -578,6 +599,8 @@
        omitted three of four sections would be worse than no print support. */
     .tabpane{display:block !important;page-break-before:always;}
     .tabpane:first-of-type{page-break-before:avoid;}
+    /* An email address and plan are not part of a savings report someone may hand on. */
+    #tab-account,.tierbadge,.pitch-line{display:none !important;}
     .panel{border:1px solid #d4d4d8;break-inside:avoid;page-break-inside:avoid;
       box-shadow:none;margin-bottom:12px;}
     table{font-size:9pt;}
@@ -610,6 +633,7 @@
     <a href="#reports" data-tab="reports">Reports</a>
     <a href="#logs" data-tab="logs">Logs</a>
     <a href="#monitor" data-tab="monitor">Monitor</a>
+    <a href="#account" data-tab="account" id="accountTab" hidden>Account</a>
   </div>
   <div class="right">
     <!-- setStatus() mutates #statusText as the WebSocket connects/drops/reconnects, and
@@ -620,6 +644,8 @@
          the moment the socket drops, so the dashboard keeps updating on the fallback
          path while this text merely narrates the transport underneath it. -->
     <span class="status" role="status" aria-live="polite"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></span>
+    <span class="tierbadge" id="tierBadge" hidden></span>
+    <button type="button" class="navpill" id="upgradeBtn" hidden>Upgrade</button>
     <button type="button" class="navpill" id="themeToggle" aria-label="Toggle light or dark theme">&#9728; Light</button>
     <a class="navpill gh" href="https://github.com/ownasquare/cheaper" target="_blank" rel="noopener">&#9733; GitHub</a>
     <a class="navpill love" href="https://cheaper.app/love" target="_blank" rel="noopener">&#9825; Love</a>
@@ -652,6 +678,7 @@
        It is deliberately NOT conditional on something being wrong: a banner that appears
        only on failure teaches a reader that its absence means nothing, and "this gateway
        reports no basis at all" is precisely the state that has to be visible. -->
+  <div id="pitchLine" class="pitch-line" hidden></div>
   <div id="basisLine" class="basis-line"></div>
 
   <!-- ============================ DASHBOARD ============================ -->
@@ -918,6 +945,27 @@
           <tbody id="recentBody"></tbody>
         </table>
       </div>
+    </div>
+  </section>
+
+  <!-- ============================= ACCOUNT ============================= -->
+  <!-- Desktop app only: hidden (the tab link, this pane's slot in TABS) until the preload
+       bridge reports the paid tier enabled. Nothing here ever touches a card or a token:
+       the bridge returns {email, tier, expiresAt, ...} and Upgrade opens the Own a Square
+       checkout in the user's OWN browser. -->
+  <section class="tabpane" id="tab-account">
+    <div class="panel">
+      <h2>Account</h2>
+      <div id="accountBody"><div class="empty-note">Loading account&hellip;</div></div>
+      <div class="acct-actions" id="accountActions"></div>
+    </div>
+    <div class="panel">
+      <h2>Estimated savings vs your plan</h2>
+      <div id="feeCard"></div>
+      <div class="empty-note">Your savings figures are computed on this machine from your local
+        chat logs and are never uploaded. The only request this makes is a read-only fetch of
+        your subscription status from Own a Square. Payment happens on the Own a Square
+        checkout in your browser &mdash; this app never sees card details.</div>
     </div>
   </section>
 </main>
@@ -3280,6 +3328,7 @@
     api('/peek').then(function(r){ return r.ok ? r.json() : {available:false}; }).then(function(j){
       lastPeek = j;
       renderPeek(j);
+      refreshAccount();
       if (baselineChoice === 'historical') renderDims(lastData || {});
     }).catch(function(){
       renderPeek({available:false});
@@ -3830,6 +3879,7 @@
       else refreshReports(false);
     }
     if (name === 'monitor') refreshMonitor(true);
+    if (name === 'account') refreshAccount();
   }
   window.addEventListener('hashchange', function(){ showTab(currentTab()); });
 
@@ -3954,11 +4004,184 @@
     });
   })();
 
+  // ---------- Account / paid tier (Cheaper desktop app only) ----------
+  //
+  // The desktop preload attaches window.cheaper to every page its window loads, including
+  // this one. In a plain browser (`cheaper dashboard`) there is no bridge, acctBridge()
+  // returns null, and NOTHING below touches the DOM -- the page is unchanged.
+  //
+  // Money rule: a savings figure is shown only when it was MEASURED. `cmp.monthly` is null
+  // when peek.json carries no annualizedSaved, and that renders as an explanation, never as
+  // a $0.00 -- the same absent-vs-zero discipline renderPeek() applies to its own figures.
+  var acctLast = null;
+  var acctCelebrate = null;
+
+  function acctBridge(){
+    try {
+      var b = (typeof window !== 'undefined') ? window.cheaper : null;
+      if (b && typeof b.account === 'function' && typeof b.subscription === 'function'
+            && typeof b.upgrade === 'function') return b;
+    } catch (e){ /* a hostile or half-built bridge is treated as absent */ }
+    return null;
+  }
+  function capTier(t){ t = String(t === null || t === undefined ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
+
+  function accountBodyHtml(a){
+    if (!a || a.enabled === false) return '';
+    if (!a.signedIn){
+      return a.signInPending
+        ? '<div class="empty-note">Finish signing in in your browser&hellip;'
+          + (a.signInPending.userCode ? ' Code: <b>' + esc(a.signInPending.userCode) + '</b>' : '') + '</div>'
+        : '<div class="empty-note">Not signed in. Free-tier analytics work without an account.</div>';
+    }
+    var sub = a.subscription || null;
+    var renews = sub && sub.renewsAt ? new Date(sub.renewsAt) : null;
+    var html = '<div class="acct-row"><span>Email</span><span>' + esc(a.email) + '</span></div>'
+      + '<div class="acct-row"><span>Plan</span><span' + (a.tier !== 'free' ? ' class="green"' : '') + '>'
+      + esc(capTier(a.tier)) + '</span></div>';
+    if (renews && isFinite(renews.getTime())){
+      html += '<div class="acct-row"><span>Renews</span><span>' + esc(renews.toLocaleDateString('en-US')) + '</span></div>';
+    }
+    if (a.persisted === false){
+      html += '<div class="empty-note">The OS keychain is unavailable, so you will need to sign in again after restarting.</div>';
+    }
+    return html;
+  }
+
+  // Buttons carry data-act and ONE delegated listener dispatches them; no handler closes over
+  // account data, and an unknown data-act does nothing.
+  function accountActionsHtml(a){
+    if (!a || a.enabled === false) return '';
+    if (!a.signedIn){
+      return a.signInPending ? '' : '<button type="button" class="acct-btn primary" data-act="signin">Sign in</button>';
+    }
+    var html = a.tier === 'free'
+      ? '<button type="button" class="acct-btn primary" data-act="upgrade">Upgrade to Saver</button>'
+      : '<button type="button" class="acct-btn" data-act="manage">Manage plan</button>';
+    if (a.upgradePollTimedOut) html += '<button type="button" class="acct-btn" data-act="refresh">Refresh subscription</button>';
+    return html + '<button type="button" class="acct-btn danger" data-act="signout">Sign out</button>';
+  }
+
+  function feeCardHtml(cmp){
+    if (!cmp || cmp.monthly === null || cmp.monthly === undefined){
+      return '<div class="empty-note">No savings figure yet. The desktop app scans your chat history every few minutes; '
+        + 'once it has one, it is compared with your plan here.</div>';
+    }
+    var netNum = measuredValue(cmp.net);
+    var netCls = netNum.missing ? '' : (netNum.value >= 0 ? 'green' : 'red');
+    var sub = accountPitchText(null, cmp, true);
+    return '<div class="grid">'
+      + '<div class="card"><div class="label">Est. monthly savings</div><div class="value green">' + money(cmp.monthly) + '</div></div>'
+      + '<div class="card"><div class="label">Plan fee</div><div class="value">' + (cmp.paid ? money(cmp.fee) : money(0)) + '</div></div>'
+      + '<div class="card"><div class="label">Net</div><div class="value ' + netCls + '">'
+      + (cmp.paid && !netNum.missing ? money(netNum.value) : '<span class="nodata">&mdash;</span>') + '</div></div>'
+      + '</div>'
+      + (sub ? '<div class="empty-note">' + esc(sub) + '</div>' : '');
+  }
+
+  // The one sentence the whole conversion mechanic rests on. It quotes the user's OWN
+  // estimated savings, and says a plan "would have paid for itself" only when the numbers
+  // actually say so. `forCard` selects the wording used under the fee card.
+  function accountPitchText(a, cmp, forCard){
+    if (!cmp) return '';
+    if (cmp.paid){
+      if (!forCard) return '';
+      var n = measuredValue(cmp.net);
+      if (n.missing) return '';
+      return n.value >= 0 ? 'You are net positive by ' + money(n.value) + ' this month.'
+        : 'Estimated savings are ' + money(-n.value) + ' short of your plan this month.';
+    }
+    var p = cmp.pitch;
+    if (!p || (a && a.tier && a.tier !== 'free')) return '';
+    return 'Adaptive routing could have saved you ' + money(p.monthly) + ' a month (estimate).'
+      + (p.paysForItself ? ' A $' + num(p.saverFee, 19) + ' Saver plan would have paid for itself.' : '');
+  }
+
+  function renderAccountUi(a, cmp){
+    acctLast = a || null;
+    var on = !!(a && a.enabled !== false);
+    var tab = document.getElementById('accountTab');
+    if (tab) tab.hidden = !on;
+    // 'account' is a routable tab only while enabled; otherwise #account falls back to
+    // Dashboard exactly like any other unknown hash.
+    if (typeof TABS !== 'undefined' && TABS){
+      var at = TABS.indexOf('account');
+      if (on && at < 0){ TABS.push('account'); if ((location.hash || '') === '#account') showTab(currentTab()); }
+      if (!on && at >= 0) TABS.splice(at, 1);
+    }
+    var badge = document.getElementById('tierBadge');
+    var up = document.getElementById('upgradeBtn');
+    var pitch = document.getElementById('pitchLine');
+    if (!on){
+      if (badge) badge.hidden = true;
+      if (up) up.hidden = true;
+      if (pitch){ pitch.hidden = true; pitch.textContent = ''; }
+      return;
+    }
+    if (badge){
+      var celebrating = a.signedIn && num(a.celebrateUntil, 0) > Date.now();
+      badge.hidden = !a.signedIn;
+      badge.className = 'tierbadge' + (a.signedIn && a.tier !== 'free' ? ' paid' : '');
+      badge.textContent = celebrating ? '\u2713 ' + capTier(a.tier) + ' is active' : capTier(a.tier);
+      if (acctCelebrate){ clearTimeout(acctCelebrate); acctCelebrate = null; }
+      if (celebrating) acctCelebrate = setTimeout(refreshAccount, num(a.celebrateUntil, 0) - Date.now() + 50);
+    }
+    if (up) up.hidden = !(a.signedIn && a.tier === 'free');
+    var text = a.signedIn ? accountPitchText(a, cmp, false) : '';
+    if (pitch){ pitch.hidden = !text; pitch.textContent = text; }
+    var body = document.getElementById('accountBody');
+    var acts = document.getElementById('accountActions');
+    var fee = document.getElementById('feeCard');
+    if (body) body.innerHTML = accountBodyHtml(a);
+    if (acts) acts.innerHTML = accountActionsHtml(a);
+    if (fee) fee.innerHTML = feeCardHtml(cmp);
+  }
+
+  function refreshAccount(){
+    var b = acctBridge();
+    if (!b) return Promise.resolve();
+    var opts = {};
+    // Peek totals as the desktop wrote them to ~/.cheaper/peek.json (all history), so the
+    // window is 0 and the monthly figure is annualizedSaved / 12 -- computed in the main
+    // process, where it is tested, not re-derived here.
+    if (lastPeek && lastPeek.available !== false && lastPeek.totals) opts.peek = { totals: lastPeek.totals, sinceDays: 0 };
+    return Promise.resolve(b.subscription(opts)).then(function(r){
+      if (r && r.account) renderAccountUi(r.account, r.comparison);
+    }).catch(function(e){
+      // Leave whatever was rendered and never throw into the page -- but say so: a silent
+      // catch here once made "the render threw" indistinguishable from "the bridge said no".
+      try { console.warn('account refresh failed: ' + (e && e.message ? e.message : e)); } catch (_){ /* no console */ }
+    });
+  }
+
+  function initAccountUi(){
+    var b = acctBridge();
+    if (!b) return;
+    var acts = document.getElementById('accountActions');
+    if (acts) acts.addEventListener('click', function(ev){
+      var t = ev.target && ev.target.closest ? ev.target.closest('button[data-act]') : null;
+      if (!t) return;
+      var act = t.getAttribute('data-act'), p = null;
+      if (act === 'signin') p = b.account('signin');
+      else if (act === 'upgrade') p = b.upgrade();
+      else if (act === 'manage') p = b.account('manage');
+      else if (act === 'signout') p = b.account('clear');
+      else if (act === 'refresh') p = b.subscription({ refresh: true });
+      else return;
+      Promise.resolve(p).then(refreshAccount, refreshAccount);
+    });
+    var up = document.getElementById('upgradeBtn');
+    if (up) up.addEventListener('click', function(){ Promise.resolve(b.upgrade()).then(refreshAccount, refreshAccount); });
+    if (typeof b.onChanged === 'function') b.onChanged(function(){ refreshAccount(); });
+    refreshAccount();
+  }
+
   // Initial empty render so panels aren't blank before first data arrives
   render({});
 
   // Honour the initial hash (default to #dashboard) and activate that tab.
   if (!location.hash) location.hash = '#dashboard';
   showTab(currentTab());
+  initAccountUi();
 })();
 </script>

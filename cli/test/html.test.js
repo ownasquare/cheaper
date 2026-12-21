@@ -5039,3 +5039,241 @@ test('dashboard.html: the model panel degrades if the shared module fails to loa
     'renderByModel does not check the shared module loaded, so a failed substitution throws '
     + 'inside render() and takes every later pane down with it');
 });
+
+// ===========================================================================
+// dashboard.html — Account tab, tier badge, upgrade pitch and savings-vs-fee card.
+//
+// The desktop app is the ONLY place this UI appears: its preload attaches window.cheaper to
+// whatever page the window loads, and the page reads {enabled, signedIn, tier, ...} through
+// it. These tests pin (a) that a plain browser sees no change at all, (b) that no secret or
+// payment surface exists in the page, and (c) the rendered words and figures, by EXECUTING
+// the page's own functions.
+// ===========================================================================
+
+const ACCT_HTML = fs.readFileSync(DASHBOARD, 'utf8');
+const ACCT_JS = () => scriptBlocks(ACCT_HTML).join('\n');
+const ACCT_PURE = ['num', 'measuredValue', 'money', 'esc', 'capTier', 'accountBodyHtml',
+                   'accountActionsHtml', 'accountPitchText', 'feeCardHtml'];
+
+function acctPure() {
+  const js = ACCT_JS();
+  return new Function(ACCT_PURE.map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn { accountBodyHtml, accountActionsHtml, accountPitchText, feeCardHtml, capTier };')();
+}
+
+test('dashboard.html account: hidden until the desktop bridge enables it, so a browser sees no change', () => {
+  assert.match(ACCT_HTML, /<a href="#account" data-tab="account" id="accountTab" hidden>/);
+  assert.match(ACCT_HTML, /id="tierBadge" hidden/);
+  assert.match(ACCT_HTML, /id="upgradeBtn" hidden/);
+  assert.match(ACCT_HTML, /id="pitchLine" class="pitch-line" hidden/);
+  // 'account' is NOT in the static TABS list: #account must fall back to Dashboard exactly
+  // like any unknown hash until the bridge says the paid tier is on.
+  assert.match(ACCT_HTML, /var TABS = \['dashboard', 'reports', 'logs', 'monitor'\];/);
+  // Author CSS beats the UA [hidden] rule (.navpill sets display), so the override must exist.
+  assert.match(ACCT_HTML, /\.navpill\[hidden\][^{]*\{display:none !important;\}/);
+  assert.strictEqual((ACCT_HTML.match(/class="tabs"/g) || []).length, 1, 'still exactly one tab nav');
+});
+
+test('dashboard.html account: no card field, no processor, no token anywhere in the page', () => {
+  assert.ok(!/js\.stripe\.com|checkout\.stripe|<input[^>]*(card|cc-|cvc|cvv)/i.test(ACCT_HTML));
+  assert.ok(!/refreshToken|accessToken|refresh_token|access_token/.test(ACCT_HTML),
+    'a token field name in the page means a secret is being handled outside the main process');
+  const pane = /<section class="tabpane" id="tab-account">[\s\S]*?<\/section>/.exec(ACCT_HTML);
+  assert.ok(pane, 'the Account pane exists');
+  assert.ok(!/<input|<form/i.test(pane[0]), 'the Account pane has no form fields at all');
+});
+
+test('dashboard.html account: the pane, badge and pitch never print', () => {
+  assert.match(ACCT_HTML, /#tab-account,\.tierbadge,\.pitch-line\{display:none !important;\}/);
+  assert.match(ACCT_HTML, /\.tabpane\{display:block !important/, 'the every-pane print rule is still there');
+});
+
+test('dashboard.html account: every bridge call goes through acctBridge()', () => {
+  const js = ACCT_JS();
+  // Whole-line comments explain the bridge in prose; only CODE may not name it elsewhere.
+  const code = (src) => src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  const outside = code(js.replace(fnSource(js, 'acctBridge'), ''));
+  assert.ok(!/window\.cheaper/.test(outside), 'window.cheaper is read in exactly one guarded place');
+  assert.match(js, /function acctBridge\(\)\{[\s\S]*typeof b\.account === 'function'[\s\S]*typeof b\.subscription === 'function'[\s\S]*typeof b\.upgrade === 'function'/);
+});
+
+test('dashboard.html account: signed-out, signed-in free, paid and disabled bodies and buttons', () => {
+  const P = acctPure();
+  assert.strictEqual(P.accountBodyHtml(null), '');
+  assert.strictEqual(P.accountBodyHtml({ enabled: false, signedIn: true }), '');
+  assert.strictEqual(P.accountActionsHtml({ enabled: false }), '');
+  assert.match(P.accountBodyHtml({ enabled: true, signedIn: false }), /Not signed in/);
+  assert.match(P.accountActionsHtml({ enabled: true, signedIn: false }), /data-act="signin"/);
+  const pend = { enabled: true, signedIn: false, signInPending: { userCode: 'WXYZ-1234' } };
+  assert.match(P.accountBodyHtml(pend), /Finish signing in[\s\S]*<b>WXYZ-1234<\/b>/);
+  assert.strictEqual(P.accountActionsHtml(pend), '', 'no second Sign in button while one is pending');
+
+  const free = { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free' };
+  assert.match(P.accountBodyHtml(free), /me@example\.com[\s\S]*Free/);
+  const fa = P.accountActionsHtml(free);
+  assert.match(fa, /data-act="upgrade">Upgrade to Saver/); assert.match(fa, /data-act="signout"/);
+  assert.ok(!/data-act="manage"/.test(fa));
+
+  const paid = { enabled: true, signedIn: true, email: 'me@example.com', tier: 'saver',
+                 subscription: { renewsAt: '2027-01-05T12:00:00Z' }, upgradePollTimedOut: true };
+  const pb = P.accountBodyHtml(paid);
+  assert.match(pb, /class="green">Saver/); assert.match(pb, /Renews/);
+  const pa = P.accountActionsHtml(paid);
+  assert.match(pa, /data-act="manage"/); assert.match(pa, /data-act="refresh"/);
+  assert.ok(!/data-act="upgrade"/.test(pa), 'a paid user is never offered Upgrade');
+  assert.ok(!/Renews/.test(P.accountBodyHtml({ ...paid, subscription: { renewsAt: 'garbage' } })), 'an unparseable date is omitted, not "Invalid Date"');
+  assert.match(P.accountBodyHtml({ ...free, persisted: false }), /keychain is unavailable/);
+});
+
+test('dashboard.html account: an email containing markup is escaped, never injected', () => {
+  const P = acctPure();
+  const html = P.accountBodyHtml({ enabled: true, signedIn: true, email: '<img src=x onerror=alert(1)>', tier: 'free' });
+  assert.ok(!/<img/.test(html)); assert.match(html, /&lt;img/);
+  assert.ok(!/<script/.test(P.accountBodyHtml({ enabled: true, signedIn: false, signInPending: { userCode: '<script>x</script>' } })));
+});
+
+test('dashboard.html account: the fee card prints measured figures only, and the pitch is honest', () => {
+  const P = acctPure();
+  // ABSENT is not zero: no figure means an explanation, never "$0.00".
+  for (const cmp of [null, undefined, {}, { monthly: null }]) {
+    const h = P.feeCardHtml(cmp);
+    assert.match(h, /No savings figure yet/); assert.ok(!/\$0\.00/.test(h));
+  }
+  // Free + a pitch that DOES pay for itself.
+  const yes = P.feeCardHtml({ paid: false, monthly: 40, fee: 0, net: null, pitch: { monthly: 40, saverFee: 19, paysForItself: true } });
+  assert.match(yes, /\$40\.00/); assert.match(yes, /A \$19 Saver plan would have paid for itself\./);
+  assert.match(yes, /<span class="nodata">&mdash;<\/span>/, 'net is a dash on the free plan, not $0.00');
+  // Free + a pitch that does NOT: the second sentence must be absent.
+  const no = P.feeCardHtml({ paid: false, monthly: 10, fee: 0, net: null, pitch: { monthly: 10, saverFee: 19, paysForItself: false } });
+  assert.match(no, /could have saved you \$10\.00 a month/); assert.ok(!/paid for itself/.test(no));
+  // Paid: positive and negative nets.
+  const pos = P.feeCardHtml({ paid: true, monthly: 100, fee: 19, net: 81 });
+  assert.match(pos, /class="value green">\$81\.00/); assert.match(pos, /net positive by \$81\.00/);
+  const neg = P.feeCardHtml({ paid: true, monthly: 30, fee: 49, net: -19 });
+  assert.match(neg, /class="value red">-\$19\.00/); assert.match(neg, /\$19\.00 short of your plan/);
+  // The header line: free only, signed-in sentence, never for a paid user.
+  assert.strictEqual(P.accountPitchText({ tier: 'saver' }, { paid: false, pitch: { monthly: 40, saverFee: 19, paysForItself: true } }, false), '');
+  assert.strictEqual(P.accountPitchText({ tier: 'saver' }, { paid: true, net: 5 }, false), '');
+  assert.match(P.accountPitchText({ tier: 'free' }, { paid: false, pitch: { monthly: 40, saverFee: 19, paysForItself: true } }, false), /^Adaptive routing could have saved you \$40\.00 a month \(estimate\)\. A \$19 Saver plan/);
+});
+
+// The mount test: run renderAccountUi / refreshAccount / initAccountUi against a fake DOM and
+// a STUB BRIDGE, with the page's real TABS routing array.
+function mountDriver(bridge, lastPeek, hash) {
+  const js = ACCT_JS();
+  const els = {};
+  const el = (id) => (els[id] = els[id] || { id, hidden: undefined, innerHTML: '', textContent: '', className: '',
+    listeners: {}, addEventListener(t, f) { this.listeners[t] = f; } });
+  const doc = { getElementById: el };
+  const calls = { showTab: 0 };
+  const win = bridge === undefined ? {} : { cheaper: bridge };
+  const fns = ['num', 'measuredValue', 'money', 'esc', 'capTier', 'acctBridge', 'accountBodyHtml', 'accountActionsHtml',
+               'accountPitchText', 'feeCardHtml', 'renderAccountUi', 'refreshAccount', 'initAccountUi'];
+  const api = new Function('document', 'window', 'location', 'calls', 'lastPeekIn',
+    'var lastPeek = lastPeekIn; var acctLast = null; var acctCelebrate = null;\n'
+    + "var TABS = ['dashboard', 'reports', 'logs', 'monitor'];\n"
+    + 'function showTab(){ calls.showTab++; }\nfunction currentTab(){ return "dashboard"; }\n'
+    + fns.map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn { TABS: TABS, renderAccountUi, refreshAccount, initAccountUi };')(doc, win, { hash: hash || '' }, calls, lastPeek || null);
+  return { api, els, el, calls };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('dashboard.html account: with no bridge nothing touches the DOM', async () => {
+  const m = mountDriver(undefined);
+  await m.api.refreshAccount(); m.api.initAccountUi();
+  assert.deepStrictEqual(Object.keys(m.els), [], 'no element was even looked up');
+  assert.deepStrictEqual(m.api.TABS, ['dashboard', 'reports', 'logs', 'monitor']);
+});
+
+test('dashboard.html account: a half-built bridge is treated as absent', async () => {
+  const m = mountDriver({ account() {}, subscription() {} }); // no upgrade()
+  await m.api.refreshAccount();
+  assert.deepStrictEqual(Object.keys(m.els), []);
+});
+
+test('dashboard.html account: stub bridge, free user — tab, badge, upgrade button, pitch and fee card all mount', async () => {
+  const seen = [];
+  const bridge = {
+    account: async () => null, upgrade: async () => ({ ok: true }), onChanged() {},
+    subscription: async (o) => { seen.push(o); return {
+      account: { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free', celebrateUntil: 0 },
+      subscription: null,
+      comparison: { tier: 'free', paid: false, state: 'free', monthly: 40, fee: 0, net: null,
+                    pitch: { monthly: 40, saverFee: 19, paysForItself: true } } }; },
+  };
+  const peek = { available: true, totals: { dollarsSaved: 99, annualizedSaved: 480, downgradable: 50 } };
+  const m = mountDriver(bridge, peek, '#account');
+  await m.api.refreshAccount();
+  assert.deepStrictEqual(seen[0], { peek: { totals: peek.totals, sinceDays: 0 } }, 'the peek totals are handed to main for the math');
+  assert.strictEqual(m.els.accountTab.hidden, false);
+  assert.ok(m.api.TABS.includes('account'));
+  assert.strictEqual(m.calls.showTab, 1, 'a cold-start #account link is re-routed once the tab exists');
+  assert.strictEqual(m.els.tierBadge.hidden, false); assert.strictEqual(m.els.tierBadge.textContent, 'Free');
+  assert.strictEqual(m.els.tierBadge.className, 'tierbadge');
+  assert.strictEqual(m.els.upgradeBtn.hidden, false);
+  assert.strictEqual(m.els.pitchLine.hidden, false);
+  assert.match(m.els.pitchLine.textContent, /saved you \$40\.00 a month[\s\S]*Saver plan would have paid for itself/);
+  assert.match(m.els.accountBody.innerHTML, /me@example\.com/);
+  assert.match(m.els.accountActions.innerHTML, /data-act="upgrade"/);
+  assert.match(m.els.feeCard.innerHTML, /\$40\.00/);
+});
+
+test('dashboard.html account: paid user — badge is amber, no Upgrade, no pitch, net shown', async () => {
+  // ONE fixed deadline. (A stub minting Date.now()+5000 on every call keeps the celebration
+  // window sliding forever, so the page's re-render timer re-arms itself and the test
+  // process never exits -- which is exactly what this stub did the first time.)
+  const until = Date.now() + 5000;
+  const bridge = { account: async () => null, upgrade: async () => ({}), onChanged() {},
+    subscription: async () => ({
+      account: { enabled: true, signedIn: true, email: 'p@example.com', tier: 'saver', celebrateUntil: until },
+      comparison: { paid: true, monthly: 100, fee: 19, net: 81, pitch: null } }) };
+  const m = mountDriver(bridge);
+  await m.api.refreshAccount();
+  assert.strictEqual(m.els.tierBadge.className, 'tierbadge paid');
+  assert.match(m.els.tierBadge.textContent, /Saver is active/, 'celebration window shows for the 10s after an upgrade');
+  // The page arms ONE timer to re-render when the window closes; fire it now (its deadline
+  // has not passed, so it renders the celebration again and re-arms) -- then let time pass.
+  await new Promise((r) => setTimeout(r, 5100));
+  await m.api.refreshAccount();
+  assert.strictEqual(m.els.tierBadge.textContent, 'Saver', 'after the window closes the badge returns to the plain tier');
+  assert.strictEqual(m.els.upgradeBtn.hidden, true);
+  assert.strictEqual(m.els.pitchLine.hidden, true);
+  assert.match(m.els.feeCard.innerHTML, /\$81\.00/);
+});
+
+test('dashboard.html account: disabled (the default) hides everything and removes the tab', async () => {
+  const bridge = { account: async () => null, upgrade: async () => ({}), onChanged() {},
+    subscription: async () => ({ account: { enabled: false, signedIn: false, tier: 'free' }, comparison: null }) };
+  const m = mountDriver(bridge);
+  m.api.TABS.push('account'); // as if it had been enabled a moment ago
+  await m.api.refreshAccount();
+  assert.strictEqual(m.els.accountTab.hidden, true);
+  assert.strictEqual(m.els.tierBadge.hidden, true); assert.strictEqual(m.els.upgradeBtn.hidden, true);
+  assert.strictEqual(m.els.pitchLine.hidden, true);
+  assert.ok(!m.api.TABS.includes('account'));
+});
+
+test('dashboard.html account: a signed-out user sees no pitch and no Upgrade, only Sign in', async () => {
+  const bridge = { account: async () => null, upgrade: async () => ({}), onChanged() {},
+    subscription: async () => ({ account: { enabled: true, signedIn: false, tier: 'free' },
+      comparison: { paid: false, monthly: 40, pitch: { monthly: 40, saverFee: 19, paysForItself: true } } }) };
+  const m = mountDriver(bridge);
+  await m.api.refreshAccount();
+  assert.strictEqual(m.els.tierBadge.hidden, true); assert.strictEqual(m.els.upgradeBtn.hidden, true);
+  assert.strictEqual(m.els.pitchLine.hidden, true);
+  assert.match(m.els.accountActions.innerHTML, /data-act="signin"/);
+});
+
+test('dashboard.html account: clicks dispatch only the known actions, and a rejecting bridge never throws into the page', async () => {
+  const log = [];
+  const bridge = { account: async (a) => { log.push('account:' + a); }, upgrade: async () => { log.push('upgrade'); },
+    onChanged() {}, subscription: async (o) => { if (o && o.refresh) log.push('refresh'); throw new Error('boom'); } };
+  const m = mountDriver(bridge);
+  m.api.initAccountUi(); await tick();
+  const click = (act) => m.els.accountActions.listeners.click({ target: { closest: () => ({ getAttribute: () => act }) } });
+  for (const a of ['signin', 'upgrade', 'manage', 'signout', 'refresh', 'rm-rf', '__proto__']) { click(a); await tick(); }
+  assert.deepStrictEqual(log, ['account:signin', 'upgrade', 'account:manage', 'account:clear', 'refresh']);
+  m.els.upgradeBtn.listeners.click(); await tick();
+  assert.strictEqual(log[log.length - 1], 'upgrade');
+});
