@@ -864,6 +864,43 @@ def _request_id(upstream) -> str | None:
     return None
 
 
+def _is_count(v) -> bool:
+    """A real token count: an int that is not a bool (True == 1 in Python)."""
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _reasoning_outside_completion(u: dict) -> int:
+    """Reasoning tokens the provider BILLS as output but did NOT put in completion_tokens.
+
+    xAI reports `completion_tokens_details.reasoning_tokens` beside `completion_tokens`
+    rather than inside it. Measured live 2026-12-20 (grok-4.7, reasoning_effort=low, on
+    both api.grok.com and api.x.ai): prompt 1258, completion 1, reasoning 119, total 1378,
+    and xAI's own cost_in_usd_ticks equals completion + reasoning at the $6/M output rate
+    to the tick. Reading completion_tokens alone booked 1 output token for a call that
+    was billed for 120.
+
+    OpenAI is the opposite: its reasoning tokens are INSIDE completion_tokens, so adding
+    them would double-count every o-series call. The two shapes carry the same field
+    names; the only thing that separates them is the arithmetic of `total_tokens`:
+
+        total == prompt + completion + reasoning   -> excluded, so add it
+        total == prompt + completion               -> included, add nothing
+
+    So this returns the reasoning count ONLY when that equality holds exactly. A missing
+    total, a total that fits neither reading, a zero or malformed count (a string, a bool,
+    a float, a negative) all return 0: an under-count is the safe side of a guess, and a
+    row is never made larger by something this function cannot prove.
+    """
+    prompt, comp, total = u.get("prompt_tokens"), u.get("completion_tokens"), u.get("total_tokens")
+    det = u.get("completion_tokens_details")
+    reasoning = det.get("reasoning_tokens") if isinstance(det, dict) else None
+    if not (_is_count(prompt) and _is_count(comp) and _is_count(total) and _is_count(reasoning)):
+        return 0
+    if reasoning > 0 and total == prompt + comp + reasoning:
+        return reasoning
+    return 0
+
+
 def _usage_from_body(u: dict) -> dict:
     """Normalise one provider usage block into the six-way token split we price on.
 
@@ -886,6 +923,9 @@ def _usage_from_body(u: dict) -> dict:
     ot = u.get("output_tokens")
     if ot is None:
         ot = u.get("completion_tokens")
+        extra = _reasoning_outside_completion(u)
+        if extra:  # only ever > 0 when completion_tokens is a real int
+            ot += extra
     if ot is not None:
         out["output_tokens"] = ot
     # Prompt-cache split. Without it every input token is billed as FRESH, and a cache
