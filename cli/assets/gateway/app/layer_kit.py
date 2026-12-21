@@ -61,6 +61,7 @@ LAYERS = (
     "ast_diff",
     "depth_limit",
     "early_exit",
+    "prefix_fork",
 )
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
