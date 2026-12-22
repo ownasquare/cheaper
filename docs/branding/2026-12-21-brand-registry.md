@@ -134,9 +134,26 @@ Wire file 35,813 bytes (marks 25,246 of them), above the design's 30 KB inline c
 the logos. The perf budget (served dashboard under 400 KB) is re-measured when the pages inline
 it; this part adds no page.
 
+## The end-of-chat clause
+
+`cli/src/peek/tagline.js` can append one short sentence, ` Harness: Claude Code.`, before the
+"See logs" link, built by `brand_core.contextSentence` from the registry label so the pasted
+line, `cheaper logs`, the dashboard and the desktop name the tool alike. It is OFF by default
+(`CONTEXT_DEFAULT = false`, or `CHEAPER_TAGLINE_CONTEXT=on|off`): a person already knows which
+harness they typed into, and the line is pinned by many tests. When off, the line's bytes are
+exactly what they were. When on it is plain ASCII, one line, no dollar sign, placed before the
+link so the line still ends with it, appended only to a line that already prints, and accepted by
+both copies of the hooks' `acceptTagline` grammar. A reasoning-level sentence is not added: the
+gateway does not expose a per-chat level, so it would read "none or not captured" on every
+chat. Gate: `cli/test/tagline_context.test.js`, plus the pinning suites `tagline`, `peek`,
+`inject_tagline`, `tagline_layers`, `tagline_referral`, `tool_diet`, `tagline_install` (all green
+with it off; `layer_display_bases.test.js` has one failure, "every ledger basis a second-wave
+layer module on this tree writes has a display row and fits the ledger", which fails by the
+same name on a detached origin/dev control tree, so it is not from this change). Turning the
+clause on is the owner's first switch.
+
 ## What is not done yet
 
 Gateway pages and routes (`/api/v1/brand`, `include=brand`, the placeholders, the CSP), the
-dashboard and report chips, CLI table cells, the end-of-chat clause (default off), desktop and
-web. Raw-effort capture belongs to the router owner. No user agent token is verified: capture
+dashboard and report chips, CLI table cells, desktop and web. Raw-effort capture belongs to the router owner. No user agent token is verified: capture
 real strings with the audit route, then mark them verified.
