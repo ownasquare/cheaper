@@ -1,0 +1,33 @@
+"""A savings-profile switch and a single toggle both reach the feature listeners (the evidence log)."""
+import features
+
+
+def _listen(monkeypatch):
+    seen = []
+    monkeypatch.setattr(features, "_LISTENERS", [lambda *a: seen.append(a)])
+    return seen
+
+
+def test_profile_apply_and_clear_notify_only_the_features_that_move(monkeypatch, tmp_path):
+    env = {"CHEAPER_FEATURES_FILE": str(tmp_path / "features.json")}
+    seen = _listen(monkeypatch)
+    monkeypatch.setattr(features, "_member_ok", lambda i, s: True)
+    first = sorted(features.PROFILE_TABLE.members["quality"])[0]
+    features.set_state(first, "off", env)
+    assert seen == [(first, "off", None, "api")]
+    seen.clear()
+    ok, err, info = features.apply_profile("quality", env)
+    assert (ok, err) == (True, None)
+    members = features.PROFILE_TABLE.members["quality"]
+    assert sorted(a[0] for a in seen) == sorted(i for i in members if i != first)
+    assert len(seen) >= 1 and all(a[3] == "profile" and a[2] is None and a[1] == members[a[0]] for a in seen)
+    seen.clear()
+    features.apply_profile(None, env)
+    assert seen and all(a[1] is None and a[3] == "profile" and a[0] != first for a in seen)
+
+
+def test_clearing_an_absent_override_is_silent(monkeypatch, tmp_path):
+    env = {"CHEAPER_FEATURES_FILE": str(tmp_path / "features.json")}
+    seen = _listen(monkeypatch)
+    assert features.clear_state(sorted(features.BY_ID)[0], env) == (True, None)
+    assert seen == []

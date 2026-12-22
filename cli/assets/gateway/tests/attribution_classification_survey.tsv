@@ -1,0 +1,352 @@
+id	group	kind	states	wired	bucket
+hoist	Prompt caching	hand	off/shadow/on	True	A_row_only_when_applied
+delta	Prompt caching	hand	off/shadow/on	True	A_row_only_when_applied
+budget	Output length	hand	off/shadow/on	True	D_no_row_counters_only
+max_tokens_adapt	Output length	hand	off/shadow	True	D_no_row_counters_only
+prefetch	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+midstream_cap	Output length	hand	off/shadow/on	True	C_row_tokens_zero_observation
+session_tool_share	Observation	hand	off/shadow	True	C_row_tokens_zero_observation
+cascade	Model choice	hand	off/shadow/on	False	E_not_wired
+decompose	Model choice	hand	off/shadow/on	False	E_not_wired
+topp_adapt	Output length	hand	off/shadow/on	True	D_no_row_counters_only
+model_switch	Model choice	hand	off/shadow/on	True	D_no_row_counters_only
+nonllm_compress	Context size	hand	off/shadow/on	True	A_row_only_when_applied
+array_trunc	Context size	hand	off/shadow/on	True	D_no_row_counters_only
+loop_unroll	Code size	hand	off/shadow/on	True	G_designed_to_book_but_stage_blocks
+error_template	Context size	hand	off/shadow/on	True	A_row_only_when_applied
+structured_output	Output length	hand	off/shadow/on	True	D_no_row_counters_only
+resize	Context size	hand	off/shadow/on	True	A_row_only_when_applied
+trim	Context size	hand	off/on	True	A_row_only_when_applied
+type_strip	Context size	hand	off/shadow/on	True	A_row_only_when_applied
+terminate_shadow	Observation	hand	off/on	True	C_row_tokens_zero_observation
+grok_effort	Model choice	hand	off/on	True	R_routing_switch_not_a_layer_no_layer_row
+meta_fallback	Model choice	hand	off/on	True	R_routing_switch_not_a_layer_no_layer_row
+arg_elide	Context size	hand	off/shadow/on	False	E_not_wired
+tool_subset	Context size	hand	off/shadow	True	D_no_row_counters_only
+prune	Context size	hand	off/shadow	True	D_no_row_counters_only
+branch_prune	Context size	hand	off/shadow/on	True	D_no_row_counters_only
+block_merge	Context size	hand	off/shadow/on	True	D_no_row_counters_only
+ast_diff	Context size	hand	off/shadow/on	True	B_row_in_shadow_and_on
+depth_limit	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+early_exit	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+prefix_fork	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+path_norm	Tool output	hand	off/shadow/on	True	A_row_only_when_applied
+effort_downgrade	Model choice	hand	off/shadow/on	True	D_no_row_counters_only
+var_elision	Context size	hand	off/shadow/on	True	D_no_row_counters_only
+dup_line	Context size	hand	off/shadow/on	True	A_row_only_when_applied
+local_test_gen	Model choice	hand	off/shadow/on	False	E_not_wired
+docstring_compress	Code size	hand	off/shadow	True	A_row_only_when_applied
+relevance_decay	Context size	hand	off/shadow/on	False	E_not_wired
+partial_eval	Context size	hand	off/shadow/on	True	G_designed_to_book_but_stage_blocks
+cluster	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+substring_hoist	Context size	hand	off/shadow/on	True	G_designed_to_book_but_stage_blocks
+parallelism_throttle	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+pre_inject	Observation	hand	off/shadow/on	True	G_designed_to_book_but_stage_blocks
+const_prop	Context size	hand	off/shadow/on	True	D_no_row_counters_only
+tokenizer_norm	Prompt text	hand	off/shadow/on	True	D_no_row_counters_only
+pattern	Observation	hand	off/shadow/on	True	D_no_row_counters_only
+multi_probe	Model choice	hand	off/shadow/on	False	E_not_wired
+quota	Observation	hand	off/shadow/on	True	C_row_tokens_zero_observation
+dead_code	Context size	hand	off/shadow/on	True	D_no_row_counters_only
+lstrip_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+rstrip_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+ljust_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+rjust_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+center_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+join_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+insert_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+append_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_add_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+discard_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+clear_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_clear_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dict_update_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dict_clear_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+reverse_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+pop_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+if_else_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+while_else_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+for_else_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+try_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+finally_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+match_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+match_const_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+with_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+with_else_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+ternary_flat	Code text	code	off/shadow/on	True	A_row_only_when_applied
+ternary_to_if	Code text	code	off/shadow/on	True	A_row_only_when_applied
+await_simplify	Code text	code	off/shadow/on	True	D_no_row_counters_only
+const_fold	Code text	code	off/shadow/on	True	A_row_only_when_applied
+bool_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+paren_reduce	Code text	code	off/shadow/on	True	A_row_only_when_applied
+fmt_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+format_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+incr_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+concat_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+fstring_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+tuple_expand	Code text	code	off/shadow/on	True	A_row_only_when_applied
+gen_expand	Code text	code	off/shadow/on	True	A_row_only_when_applied
+list_expand	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dict_expand	Code text	code	off/shadow/on	True	A_row_only_when_applied
+lambda_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+cf_flatten	Code text	code	off/shadow/on	True	A_row_only_when_applied
+num_compress	Code text	code	off/shadow/on	True	A_row_only_when_applied
+string_intern	Code text	code	off/shadow/on	True	A_row_only_when_applied
+multiline_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+ws_norm	Code text	code	off/shadow/on	True	A_row_only_when_applied
+comment_strip	Code text	code	off/shadow/on	True	A_row_only_when_applied
+slice_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dict_norm	Code text	code	off/shadow/on	True	A_row_only_when_applied
+split_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dead_branch	Code text	code	off/shadow/on	True	A_row_only_when_applied
+import_prune	Code text	code	off/shadow/on	True	A_row_only_when_applied
+inst_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+magic_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+static_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+staticmethod_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+classmethod_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+method_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+classprop_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+classstatic_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+decorator_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+class_hoist	Code text	code	off/shadow/on	True	A_row_only_when_applied
+valid_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+assert_extract	Code text	code	off/shadow/on	True	D_no_row_counters_only
+log_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+lambda_to_def	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_expr	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_table	Code text	code	off/shadow/on	True	A_row_only_when_applied
+fmt_spec	Code text	code	off/shadow/on	True	D_no_row_counters_only
+pure_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+attr_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+sub_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+method_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+type_cache	Code text	code	off/shadow/on	True	A_row_only_when_applied
+sig_cache	Code text	code	off/shadow/on	True	A_row_only_when_applied
+comment_promote	Code text	code	off/shadow/on	True	A_row_only_when_applied
+alias_control	Code text	code	off/shadow/on	True	A_row_only_when_applied
+template_specialize	Prompt text	code	off/shadow/on	True	A_row_only_when_applied
+boilerplate_extract	Prompt text	code	off/shadow/on	True	A_row_only_when_applied
+entity_coref	Prompt text	code	off/shadow/on	True	A_row_only_when_applied
+url_short	Prompt text	code	off/shadow/on	True	A_row_only_when_applied
+synonym_compress	Prompt text	code	off/shadow/on	True	A_row_only_when_applied
+mirostat_eta_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+eta_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+topa_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+topk_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+typicalp_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+topk_anneal	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+freq_anneal	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+presence_anneal	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+temp_anneal	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+topp_anneal	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_topp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_freq	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_temp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+rep_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+freq_adapt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+complexity_temp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_prior	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+stop_opt	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+stop_extend	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+short_answer	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+age_density_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+recency_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+density_sum	Context	advise	off/shadow/on	True	D_no_row_counters_only
+age_compress	Context	advise	off/shadow/on	True	D_no_row_counters_only
+window_slide	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+msg_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_compress	Context	advise	off/shadow/on	True	D_no_row_counters_only
+sim_merge	Context	advise	off/shadow/on	True	D_no_row_counters_only
+eviction_predict	Context	advise	off/shadow/on	True	D_no_row_counters_only
+preflight_budget	Context	advise	off/shadow/on	True	D_no_row_counters_only
+tool_batch	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+default_elide	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+incremental_tools	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+tool_compress	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+result_fingerprint	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+result_hash	Tools	code	off/shadow/on	True	A_row_only_when_applied
+fragment_cache	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+skeleton_reuse	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+request_collapse	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+model_race	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+schema_delta	Tools	code	off/shadow/on	True	A_row_only_when_applied
+if_elif_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+if_const_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+while_const_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+while_true_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+try_else_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+for_range_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+range_unroll	Code text	code	off/shadow/on	True	A_row_only_when_applied
+for_seq_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+for_else_const_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+assert_false_remove	Code text	code	off/shadow/on	True	D_no_row_counters_only
+const_dict_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_list_simplify	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_tuple_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+tuple_unpack_elide	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_bytearray_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_slice_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_frozenset_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_range_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_namedtuple_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_complex_pack	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_fraction_simp	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_decimal_simp	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_datetime_simp	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_pathlib_simp	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_uuid_simp	Code text	code	off/shadow/on	True	A_row_only_when_applied
+const_bytes_simp	Code text	code	off/shadow/on	True	A_row_only_when_applied
+sort_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+extend_iter_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+index_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+count_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+list_pop_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+copy_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+list_extend_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_update_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_union_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_intersection_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_difference_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+set_symdiff_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dict_get_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+popitem_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+deque_clear_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+deque_appendleft_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+deque_append_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+deque_rotate_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+deque_popleft_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+counter_update_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+size_sum	Context	advise	off/shadow/on	True	D_no_row_counters_only
+last_access_evict	Context	advise	off/shadow/on	True	D_no_row_counters_only
+last_access_sum	Context	advise	off/shadow/on	True	D_no_row_counters_only
+last_access_compress	Context	advise	off/shadow/on	True	D_no_row_counters_only
+last_access_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+cost_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+zero_ref_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_compress2	Context	advise	off/shadow/on	True	D_no_row_counters_only
+unusedfield_drop	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+fieldentropy_truncate	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+toolerror_cache	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+density_value_trunc	Context	advise	off/shadow/on	True	D_no_row_counters_only
+sys_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+lowfreq_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+lowdensity_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+sys_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+recency_reorder2	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_reorder2	Context	advise	off/shadow/on	True	D_no_row_counters_only
+recency_freq_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+dependency_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+density_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+toolref_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+density_recency_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_tokencount_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_recency_reorder	Context	advise	off/shadow/on	True	D_no_row_counters_only
+toolref_trunc	Context	advise	off/shadow/on	True	D_no_row_counters_only
+toolref_compress	Context	advise	off/shadow/on	True	D_no_row_counters_only
+lowtoolref_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+density_recency_age_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+tool_density_age_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_density_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_age_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_tokencount_drop	Context	advise	off/shadow/on	True	D_no_row_counters_only
+freq_tokencount_truncate	Context	advise	off/shadow/on	True	D_no_row_counters_only
+init_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+del_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+repr_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+eq_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+hash_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+len_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+getitem_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+setitem_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+enter_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+call_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+bool_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+iter_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+setattr_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+delattr_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+getattribute_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+format_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+ne_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+lt_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+le_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+ge_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+gt_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+add_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+sub_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+dunder_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+setter_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+deleter_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+getter_extract	Code text	code	off/shadow/on	True	A_row_only_when_applied
+length_presence	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_topk	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_minp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_typicalp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_eta	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_mirostat	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_topa	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+length_mirostat_eta	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+repetition_freq	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_ctx_presence	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_ctx_frequency	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_ctx_topp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_ctx_repetition	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_ctx_topk	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_presence	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_frequency	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_topp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_topk	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_mirostat	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_typicalp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_minp	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+remaining_out_topa	Sampling	plan	off/shadow/on	True	D_no_row_counters_only
+zfill_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+capitalize_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+title_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+swapcase_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+casefold_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+upper_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+lower_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+expandtabs_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+translate_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+maketrans_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+startswith_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+endswith_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+string_count_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+string_index_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+rfind_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+rindex_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+partition_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+rpartition_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+rsplit_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+splitlines_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+bytes_split_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+bytes_decode_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+array_byteswap_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+memoryview_release_collapse	Code text	code	off/shadow/on	True	A_row_only_when_applied
+diff_context	Tools	code	off/shadow/on	True	D_no_row_counters_only
+set_norm	Code text	code	off/shadow/on	True	A_row_only_when_applied
+temp_adapt	Output length	plan	off/shadow/on	True	D_no_row_counters_only
+prompt_compress	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+tool_result_reuse	Tools	code	off/shadow/on	True	D_no_row_counters_only
+rewrite	Code text	code	off/shadow/on	True	D_no_row_counters_only
+except_extract	Code text	advise	off/shadow/on	True	D_no_row_counters_only
+sum_trigger	Tools	advise	off/shadow/on	True	D_no_row_counters_only
+incremental_inject	Tools	code	off/shadow/on	True	B_row_in_shadow_and_on
+tool_diet	Tools	code	off/shadow/on	True	A_row_only_when_applied
+constrain	Observation	hand	off/shadow	True	C_row_tokens_zero_observation
+success_bias	Model choice	hand	off/shadow/on	True	C_row_tokens_zero_observation
+budget_allocator	Not wired yet	hand	off/on	False	E_not_wired
+cheap_validate	Not wired yet	hand	off/on	False	E_not_wired
+context_pack	Not wired yet	hand	off/on	False	E_not_wired
+elision	Not wired yet	hand	off/on	False	E_not_wired
+external_memory	Not wired yet	hand	off/on	False	E_not_wired
+field_prune	Not wired yet	hand	off/on	False	E_not_wired
+packing	Not wired yet	hand	off/on	False	E_not_wired
+prefetch_elide	Not wired yet	hand	off/on	False	E_not_wired
+presence_adapt	Not wired yet	hand	off/on	False	E_not_wired
+prompt_drop	Not wired yet	hand	off/on	False	E_not_wired
+template_select	Not wired yet	hand	off/on	False	E_not_wired
+regex_simplify	Not wired yet	hand	off/on	False	E_not_wired
+env_collapse	Not wired yet	hand	off/on	False	E_not_wired

@@ -50,6 +50,8 @@ import reporting
 import store
 import success_bias
 import analytics
+import attribution
+import attribution_api
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
 from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
@@ -83,7 +85,7 @@ def _harden_perms() -> None:
     try:
         if base.is_dir():
             os.chmod(base, 0o700)
-        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token"):
+        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token", "attr.salt"):
             p = base / name
             if p.exists():
                 os.chmod(p, 0o600)
@@ -426,6 +428,7 @@ async def _lifespan(application: FastAPI):
     try:
         yield
     finally:
+        attribution.shutdown()          # flush the per-feature evidence buffer; never raises
         if task:
             task.cancel()
             try:
@@ -458,6 +461,11 @@ _ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
 # off: with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules. Installed BEFORE the Host
 # guard on purpose: the last-added middleware is the outermost, so TrustedHostMiddleware runs first and an untrusted
 # Host never gets a CORS answer (tests/test_admin_cors_security.py pins the order).
+# Per-feature evidence (docs/attribution): a pure-ASGI funnel for POST /v1/messages and /v1/chat/completions that
+# reads no body and edits no handler. Added FIRST, so it is the INNERMOST middleware: a request rejected by the Host
+# guard below creates nothing, and the CORS layer still answers a preflight before it. Fail-open; off with
+# CHEAPER_ATTRIBUTION=off. tests/test_admin_cors_security.py pins the order of the other two.
+app.add_middleware(attribution.AttributionMiddleware)
 admin_cors.install(app)
 if "*" not in _ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
@@ -685,6 +693,7 @@ def _code_sha() -> str:
 
 
 CODE_SHA = _code_sha()
+attribution.set_code_sha(CODE_SHA)
 
 
 @app.get("/healthz")
@@ -718,6 +727,8 @@ async def healthz():
             # when this is true, so an older gateway is never probed (a 404 in every user's
             # console) and a newer page degrades to "hidden", not to an error.
             "analytics": True,
+            # Capability flag for /api/v1/attribution/*: clients ask for it only when this is true.
+            "attribution": attribution.enabled(),
             # Which brand registry this build runs (hashes only, no brand data), so
             # `cheaper status` can tell a gateway running an older registry from the page.
             "brand": brand.healthz_block()}
@@ -886,6 +897,11 @@ async def api_layers_lookup(request: Request):
     return JSONResponse(out)
 
 
+# Per-feature evidence read routes (docs/attribution): token-gated, declared HERE, before the `/{path:path}` proxy
+# catch-all, so an unknown subpath is a gateway 404 and is never proxied upstream. Not on the admin CORS list.
+app.include_router(attribution_api.router)
+
+
 # ---------------------------------------------------------------------------
 # /api/v1/features: the admin switchboard behind the dashboard's Features tab.
 # ---------------------------------------------------------------------------
@@ -933,6 +949,8 @@ async def api_feature_set(feature_id: str, request: Request):
         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
                              'or {"state": null} to return to the environment'}, status_code=400)
     state = payload["state"]
+    # The per-feature evidence logs every switch change from a listener in features.py; this only says which client asked.
+    attribution.set_client(request.headers.get("x-cheaper-client"))
     if state is None:
         ok, err = await asyncio.to_thread(features.clear_state, feature_id)
     else:

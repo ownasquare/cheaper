@@ -395,6 +395,20 @@ def _pick(fn: Any, kw: dict, skip: int = 1) -> dict:
     return {k: v for k, v in kw.items() if k in named}
 
 
+# module name -> layer id, for modules that serve exactly one layer. A module shared by several ids (the adapters)
+# is left out: the module cannot say which of them faulted, and naming one would blame the wrong layer.
+_LAYER_OF: dict = {m: i for i, m in STAGE_MODULE.items() if list(STAGE_MODULE.values()).count(m) == 1}
+
+
+def _evidence(fn: str, *args: Any) -> None:
+    """The per-call evidence hooks (docs/attribution), fail-open: no module, no context, a fault: nothing changes."""
+    try:
+        import attribution
+        getattr(attribution, fn)(*args)
+    except Exception:
+        pass
+
+
 def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
     """`(body, ctx)` from `mod.pre_forward`, passing only the keywords it accepts. Never raises: a fault or a
     return that is not `(dict_body, ctx)` leaves the caller's body and is counted (`more.error`,
@@ -409,9 +423,11 @@ def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
     # for five minutes (readiness gaps G15 and G22): the request goes on untouched, the same as the layer
     # being off. A fault in the timing itself never reaches the request.
     name = str(getattr(mod, "__name__", "layer")).rsplit(".", 1)[-1]
+    lname = _LAYER_OF.get(name, name)                          # the layer id, for the evidence record
     try:
         if not layer_timing.TIMING.allow(name):
             bump("more.layer_budget_skip")
+            _evidence("note_skip", (lname,), "layer_breaker")     # skip:layer_breaker, so the layer is not read as silent
             return body, None
     except Exception:
         pass
@@ -420,10 +436,12 @@ def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
         fn = getattr(mod, "pre_forward", None)
         if not callable(fn):
             bump("more.layer_shape_error")
+            _evidence("note_error", lname)
             return body, None
         out = fn(body, **_pick(fn, kw))
     except Exception:
         bump("more.error")
+        _evidence("note_error", lname)                            # a fault in the layer's own call: outcome E for it
         return body, None
     finally:
         try:
@@ -432,6 +450,7 @@ def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
             pass
     if not (isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], type(body))):
         bump("more.layer_shape_error")
+        _evidence("note_error", lname)
         return body, None
     return out[0], out[1]
 
