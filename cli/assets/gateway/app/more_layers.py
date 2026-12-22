@@ -63,6 +63,7 @@ import hoist
 import importance_prune
 import layer_catalog
 import layer_kit as lk
+import layer_timing
 import layers
 import marginal_resize
 import nonllm_compress
@@ -232,6 +233,7 @@ def _code_modes(req_headers: Any, env: Optional[Mapping[str, str]]) -> dict:
     return out
 
 
+@layer_timing.total()                  # the whole stage, every request, layers on or off (readiness gap G15)
 def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model: str,
                record_event: Callable, family: str = "anthropic",
                env: Optional[Mapping[str, str]] = None) -> tuple:

@@ -27,7 +27,10 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import time
 from typing import Any, Optional
+
+import layer_timing                # imports nothing from the gateway: no cycle with layer_kit
 
 ROWS: tuple = (
     {'id': 'lstrip_collapse', 'label': 'Local repeated string-lstrip collapsing (lstrip_collapse)', 'group': 'Code text', 'summary': 'A chain of three or more `.lstrip(...)` calls on one string is folded to one literal when the receiver is a str literal, or to one call when every link repeats the same pure arguments.', 'spec': 'lstrip set, section 1', 'kind': 'code', 'doc': 'docs/infra-savings/2026-12-21-lstrip-collapse.md'},
@@ -402,6 +405,17 @@ def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
                 count(key)
         except Exception:
             pass
+    # Every call is timed, and a layer that has broken the latency budget three times in a minute is skipped
+    # for five minutes (readiness gaps G15 and G22): the request goes on untouched, the same as the layer
+    # being off. A fault in the timing itself never reaches the request.
+    name = str(getattr(mod, "__name__", "layer")).rsplit(".", 1)[-1]
+    try:
+        if not layer_timing.TIMING.allow(name):
+            bump("more.layer_budget_skip")
+            return body, None
+    except Exception:
+        pass
+    t0 = time.perf_counter()
     try:
         fn = getattr(mod, "pre_forward", None)
         if not callable(fn):
@@ -411,6 +425,11 @@ def call_layer(mod: Any, body: Any, *, count: Any = None, **kw: Any) -> tuple:
     except Exception:
         bump("more.error")
         return body, None
+    finally:
+        try:
+            layer_timing.TIMING.record(name, (time.perf_counter() - t0) * 1000.0)
+        except Exception:
+            pass
     if not (isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], type(body))):
         bump("more.layer_shape_error")
         return body, None
