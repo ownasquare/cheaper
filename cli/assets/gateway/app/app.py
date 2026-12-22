@@ -83,7 +83,7 @@ def _harden_perms() -> None:
     try:
         if base.is_dir():
             os.chmod(base, 0o700)
-        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token"):
+        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token", "attr.salt"):
             p = base / name
             if p.exists():
                 os.chmod(p, 0o600)
@@ -851,10 +851,8 @@ async def api_feature_set(feature_id: str, request: Request):
         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
                              'or {"state": null} to return to the environment'}, status_code=400)
     state = payload["state"]
-    try:
-        _prev = next((f.get("state") for f in features.describe()["features"] if f["id"] == feature_id), None)
-    except Exception:
-        _prev = None
+    # The per-feature evidence logs every switch change from a listener in features.py; this only says which client asked.
+    attribution.set_client(request.headers.get("x-cheaper-client"))
     if state is None:
         ok, err = await asyncio.to_thread(features.clear_state, feature_id)
     else:
@@ -864,10 +862,6 @@ async def api_feature_set(feature_id: str, request: Request):
                             status_code=_FEATURE_ERRORS.get(err, 400))
     logging.getLogger("cheaper.features").info("feature %s set to %s", feature_id, state)
     row = next(f for f in features.describe()["features"] if f["id"] == feature_id)
-    # The per-feature evidence's "which features were on, and when": one row per user switch change. In memory and
-    # one small INSERT, fail-open; the response above is unchanged.
-    attribution.note_transition(feature_id, row.get("state") or "off", prev=_prev, source="api",
-                                client=request.headers.get("x-cheaper-client"))
     return JSONResponse(row)
 
 

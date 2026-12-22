@@ -38,6 +38,27 @@ def local_day(ts: float, tzo) -> str:
         return "1970-01-01"
 
 
+_FIXED_REASONS = frozenset(("error", "unmapped_action", "usage_unreported", "self_disabled", "learning"))
+
+
+def _gate(reason):
+    """WRITE-TIME allowlist for a stand-down reason: only a reason in the closed set (the reasons the layers are known to
+    emit, `attribution_classes.known_reasons()`, plus the codec's own fixed tokens) is stored; anything else becomes
+    `other` and is counted. A regex clamp alone is not an allowlist: it would let a future layer put a path-shaped or
+    vocabulary-shaped string into the database."""
+    if reason is None or reason in _FIXED_REASONS:
+        return reason
+    try:
+        import attribution_classes as ac
+        known = ac.known_reasons()
+    except Exception:                                    # noqa: BLE001 - the closed set is not available yet
+        known = None
+    if known is None or reason in known:
+        return reason
+    STATS["reason_gated"] += 1
+    return "other"
+
+
 def encode_row(ctx, code_sha):
     """One finished CallCtx -> (row tuple in COLS order, cfg hash|None, {id: mode}, truncated)."""
     entries, modes_on = [], {}
@@ -51,7 +72,7 @@ def encode_row(ctx, code_sha):
         if fid in ctx.errors:
             evs.append({"action": "error"})
         outcome, reason, est, ov = codec.collapse(evs, unknown)
-        entries.append((fid, mode, outcome, reason, est or None, ov, ctx.booked.get(fid)))
+        entries.append((fid, mode, outcome, _gate(reason), est, ov, ctx.booked.get(fid)))
         modes_on[fid] = mode
     text, truncated = codec.encode(entries)
     ovs = [e[5] for e in entries if e[5] is not None]
@@ -59,7 +80,7 @@ def encode_row(ctx, code_sha):
     row = (ctx.gw_req, ctx.request_id, ctx.ts, ctx.tzo, ctx.api, ctx.status, 1 if ctx.stream else 0,
            ctx.t_headers_ms, ctx.t_first_ms, ctx.t_total_ms, ctx.t_layers_ms, 1 if ctx.fallback else 0,
            ctx.harness, ctx.harness_src, ctx.chat, ctx.chat_src, ctx.model_req, ctx.model_srv,
-           ctx.usage_source, ctx.in_tok, ctx.out_tok, ctx.cache_read, ctx.cache_c5, ctx.cache_c1,
+           ctx.usage_source, ctx.in_tok, ctx.out_tok, ctx.cache_read, ctx.cache_c5, ctx.cache_c1, ctx.effort,
            ctx.effort_raw, ctx.effort_src, ctx.effort_applied, cfg, text, len(entries),
            round(sum(ovs), 1) if ovs else None, ctx.arm, code_sha, codec.CODEC_V)
     return row, cfg, modes_on, truncated

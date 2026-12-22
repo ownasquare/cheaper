@@ -171,6 +171,7 @@ def test_effort_is_read_from_the_body_with_a_closed_source_label(gw):
     c.post("/v1/messages", headers=HDR, json={**BODY, "output_config": {"effort": "high"}})
     r = rows(gw)[0]
     assert (r["effort_raw"], r["effort_src"]) == ("high", "output_config.effort")
+    assert r["effort"] == "none", "the router ignores output_config.effort, so the folded value Reports shows is none"
     assert attribution._effort_of({"thinking": {"type": "adaptive"}}) == ("adaptive", "thinking.adaptive")
     assert attribution._effort_of({"reasoning_effort": "SECRET WORDS"}) == ("other", "reasoning_effort")
     assert attribution._effort_of({}) == (None, "none")
@@ -242,3 +243,63 @@ def test_a_trim_edit_already_on_the_body_is_a_recorded_stand_down_for_the_cache_
     c.post("/v1/messages", headers=HDR, json=BODY)
     plain = {e[0]: e for e in codec.decode(rows(gw)[-1]["layers"], rows(gw)[-1]["nlayers"])[0]}
     assert plain["hoist"][3] != "trim_active", "without the edit the reason must not appear"
+
+
+def test_the_requested_model_is_the_callers_not_the_rewritten_one(gw, monkeypatch):
+    """messages() rewrites body["model"] to the router's pick BEFORE the layer stage, so a capture that read the body
+    there would call the served model the requested one. Force a downshift (without touching decide) and check both."""
+    import dataclasses
+    real = gw.app.decide
+
+    def downshift(body, cfg, **kw):
+        return dataclasses.replace(real(body, cfg, **kw), model="claude-haiku-4-5", tier="haiku")
+    monkeypatch.setattr(gw.app, "decide", downshift)
+    c = gw.make(_ok("req_shift"))
+    assert c.post("/v1/messages", headers=HDR, json={**BODY, "output_config": {"effort": "xhigh"}}).status_code == 200
+    r = rows(gw)[0]
+    assert (r["model_req"], r["model_srv"]) == ("claude-opus-4-6", "claude-haiku-4-5")
+    with sqlite3.connect(gw.db) as db:
+        dec = db.execute("SELECT original_model, model, requested_effort FROM decisions WHERE request_id='req_shift'").fetchone()
+    assert dec[:2] == ("claude-opus-4-6", "claude-haiku-4-5"), "the same pair the ledger holds"
+    assert (r["effort_raw"], r["effort"]) == ("xhigh", dec[2]), "raw is what was sent, folded is what Reports shows"
+
+
+# ---- which features were on, and when: every switch change, from whoever made it -----------------------------------
+def _log(gw):
+    with sqlite3.connect(gw.db) as db:
+        return db.execute("SELECT feature, state, prev, source, client FROM feature_state_log "
+                          "WHERE source != 'observed' ORDER BY ts, rowid").fetchall()
+
+
+def test_a_switch_change_through_the_put_route_is_logged_with_its_client(gw, auth_headers):
+    with sqlite3.connect(gw.db) as db:
+        db.execute("DELETE FROM feature_state_log")
+    c = gw.make(_ok())
+    h = {**auth_headers, "x-cheaper-admin": "1", "x-cheaper-client": "desktop"}
+    assert c.put("/api/v1/features/hoist", headers=h, json={"state": "shadow"}).status_code == 200
+    assert c.put("/api/v1/features/hoist", headers={**h, "x-cheaper-client": "<script>"}, json={"state": None}).status_code == 200
+    log = _log(gw)
+    assert log[0][:2] == ("hoist", "shadow") and log[0][3:] == ("api", "desktop")
+    assert log[1][:2] == ("hoist", "env") and log[1][2] == "shadow" and log[1][4] is None, \
+        "clearing returns to the environment; an unknown client label is dropped, never stored"
+
+
+def test_a_profile_switch_through_the_store_is_logged_as_a_profile_not_as_observed(gw, tmp_path, monkeypatch):
+    import features
+    monkeypatch.setenv("CHEAPER_FEATURES_FILE", str(tmp_path / "f.json"))
+    with sqlite3.connect(gw.db) as db:
+        db.execute("DELETE FROM feature_state_log")
+    ok, _ = features.set_state("delta", "on", source="profile")
+    assert ok and _log(gw) == [("delta", "on", None, "profile", None)]
+
+
+def test_a_faulty_listener_never_breaks_a_switch_change(tmp_path, monkeypatch):
+    import features
+    monkeypatch.setenv("CHEAPER_FEATURES_FILE", str(tmp_path / "g.json"))
+    boom = lambda *a: 1 / 0   # noqa: E731
+    features.add_listener(boom)
+    try:
+        assert features.set_state("hoist", "shadow") == (True, None)
+        assert features.clear_state("hoist") == (True, None)
+    finally:
+        features._LISTENERS.remove(boom)

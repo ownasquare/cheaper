@@ -23,7 +23,7 @@ import attribution_codec as codec
 from attribution_window import parse_bound
 
 DEFAULT_LIMIT, MAX_LIMIT, ROW_CAP = 100, 1000, 200_000
-_COLS = ("ts", "tzo", "status", "harness", "harness_src", "chat", "model_srv", "effort_raw", "t_headers_ms",
+_COLS = ("ts", "tzo", "status", "harness", "harness_src", "chat", "model_srv", "effort", "t_headers_ms",
          "t_total_ms", "layers", "nlayers", "fallback")
 GROSS, NET, ESTIMATE = "gross", "net", "estimate"
 BASES = {                                     # curated; any other observed label is an estimate with its raw name
@@ -112,7 +112,7 @@ def _span(ref, kind, rows):
             "harness": first["harness"], "harness_basis": first["harness_src"] if first["harness_src"] in
             ("x_cheaper_source", "unknown") else "inferred",
             "served_classes": sorted({_model_class(r["model_srv"]) for r in rows}),
-            "efforts": sorted({r["effort_raw"] or "unknown" for r in rows}),
+            "efforts": sorted({r["effort"] or "unknown" for r in rows}),
             "features_on": len(on), "features_applied": len(applied), "est_layer_tokens": est,
             "est_basis": "layers' own estimates; tokens only, never dollars"}
 
@@ -133,6 +133,8 @@ def chats_payload(metrics, *, frm=None, to=None, tz=None, harness=None, limit=No
                   now=None, **_):
     f, t = parse_bound(frm, tz, now), parse_bound(to, tz, now, end=True)
     rows, truncated = _fetch(metrics, f, t, harness)
+    import attribution_forget as forget      # a forgotten chat is not listed (and the drop is stated)
+    rows, forget_info = forget.apply(rows)
     spans = sorted((_span(*g) for g in _group(rows)), key=lambda s: (-s["start_ts"], s["chat_ref"]))
     cur = _dec(cursor) if cursor else None
     if cur:
@@ -143,7 +145,7 @@ def chats_payload(metrics, *, frm=None, to=None, tz=None, harness=None, limit=No
     return {"schema": 1, "generated_at": now or time.time(), "no_total": True, "chats": page, "next_cursor": nxt,
             "scope": {"from": f, "to": t, "harness": harness, "enrich": None},
             "coverage": {"row_cap": ROW_CAP, "truncated": truncated, "calls_seen": len(rows),
-                         "calls_with_attr": len(rows)},
+                         "calls_with_attr": len(rows), "forget": forget_info},
             "note": "Chats marked inferred are bursts of calls from one harness with no session header; "
                     "their boundaries are a guess. No chat text is ever stored or shown."}
 

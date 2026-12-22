@@ -55,6 +55,7 @@ _RID_HEADERS = ("anthropic-request-id", "request-id", "x-request-id")
 _RID_MAX, _RID_TTL = 2000, 120.0
 
 _CTX = contextvars.ContextVar("cheaper_attribution_ctx", default=None)
+_CLIENT = contextvars.ContextVar("cheaper_attribution_client", default=None)   # who asked for a switch change
 _STATE = {"metrics": None, "writer": None, "code_sha": None, "salt": None}
 _RID_MAP = collections.OrderedDict()            # provider request id -> (CallCtx, expires)
 _LOCK = threading.Lock()
@@ -70,7 +71,7 @@ class CallCtx:
     __slots__ = ("gw_req", "ts", "tzo", "t0", "api", "status", "stream", "t_headers_ms", "t_first_ms", "t_total_ms",
                  "t_layers_ms", "fallback", "harness", "harness_src", "chat", "chat_src", "model_req", "model_srv",
                  "stage_model", "usage_source", "in_tok", "out_tok", "cache_read", "cache_c5", "cache_c1",
-                 "effort_raw", "effort_src", "effort_applied", "arm", "request_id", "modes", "events", "booked",
+                 "effort", "effort_raw", "effort_src", "effort_applied", "arm", "request_id", "modes", "events", "booked",
                  "errors", "end_ts", "decided", "staged")
 
     def __init__(self, api: str):
@@ -87,7 +88,7 @@ class CallCtx:
         self.chat = self.chat_src = None
         self.model_req = self.model_srv = self.stage_model = self.usage_source = None
         self.in_tok = self.out_tok = self.cache_read = self.cache_c5 = self.cache_c1 = None
-        self.effort_raw = self.effort_src = self.effort_applied = self.arm = self.request_id = None
+        self.effort = self.effort_raw = self.effort_src = self.effort_applied = self.arm = self.request_id = None
         self.modes, self.events, self.booked, self.errors = {}, {}, {}, set()
         self.end_ts = None
         self.decided = False
@@ -95,8 +96,26 @@ class CallCtx:
 
 
 # ------------------------------------------------------------------------------------------ plumbing
+def set_client(label) -> None:
+    """The caller of a switch change (an enum-clamped x-cheaper-client), read by the transition listener."""
+    _CLIENT.set(label if label in ("dashboard", "desktop", "web_admin", "cli") else None)
+
+
+def _on_feature_change(feature_id, state, prev, source) -> None:
+    note_transition(feature_id, state or "env", prev=prev, source=source, client=_CLIENT.get())
+
+
+def _install_listener() -> None:
+    try:
+        import features
+        features.add_listener(_on_feature_change)
+    except Exception:                                      # noqa: BLE001 - evidence never blocks a switch
+        STATS["listener_unavailable"] += 1
+
+
 def bind(metrics, code_sha=None) -> None:
     """Called by `Metrics` once its tables exist. The last bound store wins (tests build several)."""
+    _install_listener()
     with _LOCK:
         _STATE["metrics"] = metrics
         if code_sha:
@@ -356,7 +375,7 @@ _ASSIGN = ("in_tokens", "out_tokens", "cache_read", "cache_create_5m", "cache_cr
 
 @_guard
 def note_decision(*, model, original_model, in_tokens, out_tokens, cache_read, cache_create_5m,
-                  cache_create_1h, status, usage_source, request_id) -> None:
+                  cache_create_1h, status, usage_source, request_id, effort=None) -> None:
     ctx = resolve(request_id)
     if ctx is None:
         STATS["decision_unmatched"] += 1
@@ -373,6 +392,7 @@ def note_decision(*, model, original_model, in_tokens, out_tokens, cache_read, c
     ctx.in_tok, ctx.out_tok = in_tokens, out_tokens
     ctx.cache_read, ctx.cache_c5, ctx.cache_c1 = cache_read, cache_create_5m, cache_create_1h
     ctx.usage_source = (usage_source or "")[:8] or None
+    ctx.effort = effort if effort in ("none", "low", "medium", "high") else None   # the vocabulary Reports uses
     if request_id and not ctx.request_id:
         ctx.request_id = str(request_id)[:120]
         _register_rid(ctx, ctx.request_id)
@@ -501,7 +521,8 @@ def note_transition(feature, state, prev=None, source="api", client=None) -> Non
         return
     from contextlib import closing
     cl = client if client in ("dashboard", "desktop", "web_admin", "cli") else None
-    src = source if source in ("ui", "api", "file", "env_boot", "observed", "kill_switch", "learner", "code") else "api"
+    src = source if source in ("ui", "api", "file", "env_boot", "observed", "kill_switch", "learner", "code",
+                               "profile") else "api"
     now = time.time()
     try:
         import periods

@@ -23,7 +23,7 @@ def ins(m, **kw):
     d = {"gw_req": uuid.uuid4().hex[:16], "ts": T0, "tzo": 0, "api": "anthropic", "status": 200, "stream": 0,
          "t_headers_ms": 500, "t_first_ms": 600, "t_total_ms": 1000, "fallback": 0, "harness": "claude-code",
          "harness_src": "x_cheaper_source", "chat": None, "chat_src": "none", "model_srv": "claude-sonnet-4-5",
-         "effort_raw": "high", "layers": "", "nlayers": 0, "v": 1}
+         "effort": "high", "effort_raw": "high", "layers": "", "nlayers": 0, "v": 1}
     d.update(kw)
     with sqlite3.connect(m.db_path) as c:
         c.execute("INSERT INTO call_attr (%s) VALUES (%s)" % (",".join(d), ",".join("?" * len(d))), list(d.values()))

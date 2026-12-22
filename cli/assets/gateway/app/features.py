@@ -647,7 +647,27 @@ def _write(path: str, overrides: dict) -> bool:
     return True
 
 
-def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] = None) -> tuple:
+_LISTENERS: list = []
+
+
+def add_listener(fn) -> None:
+    """Register `fn(feature_id, state_or_None, prev_override_or_None, source)`, called AFTER a successful write of an
+    override (or its removal: state None). A listener's fault is swallowed: a switch change never depends on a
+    reader of it. `source` says who asked: `api` (the PUT route), `profile` (a savings-profile switch), `ui`..."""
+    if fn not in _LISTENERS:
+        _LISTENERS.append(fn)
+
+
+def _notify(feature_id, state, prev, source) -> None:
+    for fn in list(_LISTENERS):
+        try:
+            fn(feature_id, state, prev, source)
+        except Exception:
+            pass
+
+
+def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] = None, *,
+              source: str = "api") -> tuple:
     """Write one override. Returns (True, None) or (False, error_code).
 
     error_code is one of: unknown_feature, bad_state, not_wired, needs_restart,
@@ -664,12 +684,15 @@ def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] 
     path = store_path(environ)
     with _LOCK:
         cur, _err = _read_file(path)
+        prev = cur.get(feature_id)
         cur[feature_id] = state
         ok = _write(path, cur)
+    if ok:
+        _notify(feature_id, state, prev, source)
     return (True, None) if ok else (False, "store_unwritable")
 
 
-def clear_state(feature_id: str, environ: Optional[Mapping[str, str]] = None) -> tuple:
+def clear_state(feature_id: str, environ: Optional[Mapping[str, str]] = None, *, source: str = "api") -> tuple:
     """Remove one override so the environment (or the default) applies again."""
     if feature_id not in BY_ID:
         return False, "unknown_feature"
@@ -678,8 +701,10 @@ def clear_state(feature_id: str, environ: Optional[Mapping[str, str]] = None) ->
         cur, _err = _read_file(path)
         if feature_id not in cur:
             return True, None
-        del cur[feature_id]
+        prev = cur.pop(feature_id)
         ok = _write(path, cur)
+    if ok:
+        _notify(feature_id, None, prev, source)
     return (True, None) if ok else (False, "store_unwritable")
 
 
