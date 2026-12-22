@@ -79,6 +79,10 @@ const HELP = `
                         drop is stated rather than silent.
     compact             Seal finished months: merge, dedupe, verify, gzip. Explicit
                         only — never runs from a hook. --dry-run  --json
+    maintenance         Is the automatic housekeeping due, and when did it last run?
+                        The supervised gateway (autostart) seals finished months and
+                        trims oversized logs on its own; CHEAPER_AUTO_COMPACT=0
+                        turns that off. --run does one pass now.  --json
     peek [options]      Scan your existing harness chat logs (.claude, .codex,
                         …) and estimate the tokens + real $ adaptive routing
                         would have saved — 100% local, nothing is sent anywhere.
@@ -231,6 +235,8 @@ async function main() {
       return require('../src/forget').forget(rest);
     case 'compact':
       return require('../src/forget').compact(rest);
+    case 'maintenance':
+      return require('../src/maintenance').run(rest);
     case 'stop-trippin':
     case 'stop-strippin':
     case 'stop-tripping':
