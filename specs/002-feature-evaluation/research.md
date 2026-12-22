@@ -32,6 +32,19 @@ Consequences:
 - Removing the variable from the file does **not** clear it in a running session. Going back to normal must *change* the
   value to `https://api.anthropic.com`.
 
+What a gateway must leave alone, or Claude Code stops working well (`llm-gateway-protocol`, `auto-mode-classifier-billing`; **observed**):
+
+- **Auto mode's safety check travels inside ordinary requests.** The request has a `safeguards` field that belongs to one value in
+  `anthropic-beta`; the answer has `safeguard_results`. If a gateway drops or edits them, or rewrites tool-use ids, Claude Code falls back to
+  small check requests of its own. Where the API no longer takes those, the user has to approve each action, and background and `-p` runs are
+  refused them. Claude Code's own check requests end on 2027-02-16. `/status` shows the state as "Auto mode server". Cheaper passes unknown
+  body fields and raw answers on, so the check should survive (**inferred**).
+- Some of Claude Code's own check requests carry `fallback_check` in `metadata.user_id`, and their `system` holds only its first block.
+- Claude Code puts a short block of its own first in `system`. The API takes it out only when it arrives first and unchanged. A gateway must not
+  move it, edit it or join other text to it.
+- Headers that say what kind of request it is (`x-claude-code-request-class` and others) are not sent to a custom address unless the user sets
+  `CLAUDE_CODE_GATEWAY_HINT_HEADERS`. Nothing here depends on them.
+
 ## 2. What happens to Claude when the gateway is dead
 
 - Claude Code retries up to 10 times with exponential backoff, dropped connections included, then shows "Connection
@@ -166,20 +179,32 @@ The Python features start no child processes (a search for `subprocess`, `multip
 - **Savings views**: `/api/v1/layers/net`, `/api/v1/layers/timing`, `/api/v1/attribution/*`, the dashboard Features tab,
   the desktop Features panel, the web admin page.
 - **Natural seams** (**observed**), which keep the change to shared files small:
-  - every feature asks for its mode through one function, `layer_kit.layer_mode`; 72 files call it;
+  - nearly every feature asks for its mode through one function, `layer_kit.layer_mode`; 72 files call it. The four of section 5 that read
+    their switch once at start do not;
   - `app.py` sends all its provider requests through one HTTP client (`_client`, line 483), so one hook on it sees every
     request leave;
   - `attribution.AttributionMiddleware` (line 469) shows how to wrap a request without editing the handlers, and
     `attribution_api.router` (line 914) shows how to add routes;
   - features outside the main stage exist: `layers.apply_request` runs before `more_layers.apply_more`.
 - **Only Anthropic-shaped requests reach the features.** `more_layers._apply_more` returns at once for any other family
-  (line 272). So for Codex, Gemini and other shapes these features do nothing today. **Observed.**
+  (line 272). So for Codex, Gemini and other shapes these features do nothing today. Codex cannot be routed at all: the gateway has no
+  `/v1/responses` route (`docs/harnesses/2026-12-15-harness-coverage-matrix.md`, R1). **Observed.**
+
+Facts that shaped the contracts, all **observed**:
+
+- The desktop app is one more way of starting the gateway. It starts the Python engine itself on the public port (`cheaper-desktop`
+  `main.js:309-343`), stops it when it quits, and uses a running gateway when that one looks like ours. Four of its test scripts expect that
+  command. It also registers the `cheaper://` address and a login item, in development runs too.
+- The command line tool cannot open SQLite files (`cli/src/peek/events.js:10-11`). What it shows with the engine stopped must be in plain files.
+- A web page may call only the two features routes of a local gateway, and only from an address the user has listed (`app/admin_cors.py`).
+- The gateway forwards only listed request headers (`app.py:545`), because a cookie once carried the local token to the provider.
+- Hooks have 5 to 15 seconds before Claude Code stops them (`hooks.json`). The savings-line child of a prompt may take 8, that of a stop 12.
 
 ## 8. Work already in flight (checked 2026-12-22, must be re-checked before each task)
 
 | Where | What | State |
 |---|---|---|
-| branch `wt/replay-features` | "Use a savings profile" switch in the dashboard, its test and doc; `scripts/replay_features.py` | **Uncommitted** in its own worktree |
+| `origin/wt/replay-features` `e969f59f` | "Use a savings profile" switch in the dashboard, its test and doc. `scripts/replay_features.py` is in the same worktree but not committed | Pushed, not merged |
 | `origin/wt/port-auth` `b4ff4d6b` | No login token for local use | Pushed, not merged |
 | `origin/wt/fix-anchors` `2a9e482d` | Restores rubric anchors; latency tests get the CI allowance | Pushed, not merged |
 | `cheaper-desktop` checkout | On a feature branch, 44 commits behind `origin/dev`. Depends on `file:../cheaper-app/cli`, so it packs whatever that folder holds | Observed |
@@ -264,6 +289,22 @@ an unknown saved switch (`features.py`, `_read_doc`), so nothing breaks; the mar
 **D19. The model router gets a scorecard row too.** It is the largest money lever and the riskiest edit (section 3). The
 same gates apply; its owner makes any change.
 
+**D20. Replace an engine before stopping it.** When memory is over its limit or new code is installed, a second engine starts on another
+private port, new requests move to it, and the old one finishes its answers. *Turned down*: stop, then start. Requests would go straight
+through for some seconds, and each edited conversation would lose its edits and risk one refusal (section 3).
+
+**D21. A missed turn is noticed by counting.** The engine stores how many answers the last request of a conversation held. More than one extra
+means that turns went round it, and it stops editing that conversation. *Turned down*: a mark from the front door. It would have to read and
+remember sessions, a side request could use the mark up, and it cannot see turns made while Claude's address was the provider's.
+
+**D22. Observing means shadow plus the original bytes.** In observe mode every feature runs as shadow, and the body that came in is the one that
+goes out. Those are two separate guards, so one mistake cannot change a request, and no record can claim a saving. *Turned down*: running
+features as switched on and throwing the result away, which would book savings that never happened.
+
+**D23. Permission checks are left alone.** A smaller model or shorter text for a safety question would weaken a protection the user relies on,
+for almost no money. *Turned down*: telling these requests apart by Claude Code's request-class header, because it is off behind a custom
+address (section 1).
+
 ## 10. Not verified
 
 - Any memory or CPU figure for the gateway, idle or busy. No limit in the spec that is marked `proposed` has been tested.
@@ -272,6 +313,8 @@ same gates apply; its owner makes any change.
 - How well months of history compress, and how long the first sealing takes.
 - Whether dropping `?beta=true` from the forwarded address changes anything. `_forward` opens the upstream without the
   query string.
+- That auto mode's safety check survives the way through Cheaper, and that it works when the router picks a smaller model.
 - JetBrains, SSH sessions and third-party inference in the desktop app.
-- Whether hooks can see the effective base address and which app started them. The coverage report depends on it and
-  its task checks this first.
+- Whether hooks can see the effective base address and which app started them, and whether `StopFailure` is a hook event in the installed
+  version. The coverage report and the address check depend on them, and their task checks this first.
+- Whether a session that is waiting to retry picks up a changed address.

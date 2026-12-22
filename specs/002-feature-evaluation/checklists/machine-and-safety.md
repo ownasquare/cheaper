@@ -24,6 +24,8 @@ work is complete.
 - [ ] CHK006 Is the expected number of provider refusals caused by Cheaper stated for the lab and for real use? [Measurability, Spec §FR-017, §SC-005]
 - [ ] CHK007 Does the spec say what happens to a large request that cannot be kept in memory? [Edge Case, Contract front-door]
 - [ ] CHK008 Are requests from tools other than Claude covered while the engine is down? [Coverage, Spec §Edge Cases]
+- [ ] CHK039 Are the parts of a request that Claude Code's own permission checks need named, so that a test can compare them? [Measurability, Spec §FR-068, Contract scorecard §Strict stand-in provider]
+- [ ] CHK040 Is it stated what save mode accepts that observe mode does not, and who has to accept it? [Clarity, Spec §Open questions 3, Plan §Constitution Check]
 
 ## Connecting
 
@@ -40,7 +42,8 @@ work is complete.
 - [ ] CHK016 Are idle and busy defined, so that the two CPU limits can be told apart? [Ambiguity, Spec limit table]
 - [ ] CHK017 Is memory defined the same way for macOS, Linux and Windows, or are the differences stated? [Consistency, Data model §ResourceSample]
 - [ ] CHK018 Are the steps of backing off ordered, with the condition for going up and coming down? [Completeness, Spec §FR-023, §FR-024]
-- [ ] CHK019 Does the spec say which limit leads to which action: a level, a restart, housekeeping or a warning? [Clarity, Contract machine §Back-off]
+- [ ] CHK019 Does the spec say which limit leads to which action: a level, a replaced engine, housekeeping or a warning? [Clarity, Contract machine §Back-off]
+- [ ] CHK041 Is it stated what happens to running requests while an engine is replaced, and how long two engines may run at once? [Completeness, Spec §FR-025, Contract front-door §Looking after the engine]
 - [ ] CHK020 Are requirements given for a computer that sleeps, has a full disk or a clock that moves back? [Edge Case, Spec §Edge Cases]
 - [ ] CHK021 Does the measuring itself have limits? [Completeness, Spec §FR-028]
 
@@ -75,5 +78,6 @@ work is complete.
 
 ## Notes
 
+- CHK039 to CHK041 were added after the contracts were rewritten, so their numbers are out of order.
 - Mark an item `[x]` when the text meets it. Write findings next to the item.
 - An item that fails is fixed in the spec or the contract it names, not in the code.
