@@ -63,8 +63,13 @@ def rows(gw, sql="SELECT * FROM call_attr ORDER BY ts"):
 
 
 def _ok(rid="req_cap_1"):
+    """The first call answers with `rid`, later ones `rid_2`, `rid_3`: a real provider id is unique per response and
+    the call record is idempotent on it, so a reused id would (rightly) make the second call's row a no-op."""
+    n = [0]
+
     def handler(request):
-        return httpx.Response(200, headers={"anthropic-request-id": rid}, json={
+        n[0] += 1
+        return httpx.Response(200, headers={"anthropic-request-id": rid if n[0] == 1 else "%s_%d" % (rid, n[0])}, json={
             "id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": "claude-haiku-4-5",
             "usage": {"input_tokens": 12, "output_tokens": 313, "cache_read_input_tokens": 45702}})
     return handler
@@ -303,3 +308,44 @@ def test_a_faulty_listener_never_breaks_a_switch_change(tmp_path, monkeypatch):
         assert features.clear_state("hoist") == (True, None)
     finally:
         features._LISTENERS.remove(boom)
+
+
+# ---- a catalog layer's own fault or breaker stand-down is that, not silence -------------------------------------
+def _layer_run(monkeypatch, module, *, breaker=False):
+    import types
+    import layer_catalog
+    import layer_timing
+    mod = types.ModuleType(module["name"])
+    mod.pre_forward = module["fn"]
+    monkeypatch.setattr(layer_timing.TIMING, "allow", lambda n: not breaker)
+    ctx = attribution.CallCtx("anthropic")
+    ctx.modes = {"loop_unroll": "o", "cluster": "o"}
+    tok = attribution._CTX.set(ctx)
+    body = {"messages": []}
+    try:
+        out = layer_catalog.call_layer(mod, body)
+    finally:
+        attribution._CTX.reset(tok)
+    assert out == (body, None), "the request goes on untouched, the same as the layer being off"
+    return ctx
+
+
+def test_a_catalog_layer_that_faulted_is_an_error_for_that_layer_only(monkeypatch):
+    def boom(body, **kw):
+        raise RuntimeError("layer bug")
+    ctx = _layer_run(monkeypatch, {"name": "loop_unroll", "fn": boom})
+    assert ctx.errors == {"loop_unroll"} and not ctx.events
+    ctx = _layer_run(monkeypatch, {"name": "loop_unroll", "fn": lambda body, **kw: "not a tuple"})
+    assert ctx.errors == {"loop_unroll"}, "a return the runner cannot use is a fault too"
+    ctx = _layer_run(monkeypatch, {"name": "cluster_reuse", "fn": boom})
+    assert ctx.errors == {"cluster"}, "the module name is mapped back to the layer id the record uses"
+
+
+def test_a_layer_the_latency_breaker_switched_off_is_a_recorded_stand_down_not_silence(monkeypatch):
+    import attribution_classes as ac
+    ctx = _layer_run(monkeypatch, {"name": "loop_unroll", "fn": lambda body, **kw: (body, None)}, breaker=True)
+    assert [e["action"] for e in ctx.events["loop_unroll"]] == ["skip:layer_breaker"] and not ctx.errors
+    assert "cluster" not in ctx.events, "only the layer the breaker stopped"
+    assert ac.skip_class("layer_breaker") == "error", "a breaker trip is the layer's own cost, never 'nothing to do'"
+    ran = _layer_run(monkeypatch, {"name": "loop_unroll", "fn": lambda body, **kw: (body, None)})
+    assert not ran.events and not ran.errors, "a healthy call leaves no trace (positive control)"

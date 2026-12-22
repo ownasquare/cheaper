@@ -115,11 +115,12 @@ def test_the_evidence_routes_are_not_on_the_admin_cors_list():
 
 
 def test_every_attribution_route_declares_the_token_dependency():
-    import app as app_module
+    """Read the router's own routes: on this FastAPI an included router is ONE opaque entry in app.routes, so a walk
+    of app.routes (as test_auth.py does) sees none of them. That the app serves them, gated and ahead of the proxy
+    catch-all, is test_the_routes_need_the_token above: even an unknown subpath answers 401, not an upstream call."""
+    import attribution_api
     from auth import require_token
-    found = [r for r in app_module.app.routes if getattr(r, "path", "").startswith("/api/v1/attribution")]
+    found = [r for r in attribution_api.router.routes if getattr(r, "path", "").startswith("/api/v1/attribution")]
     assert len(found) >= 6, "the routes must exist, or the check below proves nothing"
     for r in found:
         assert any(getattr(d, "dependency", None) is require_token for d in r.dependencies), r.path
-    paths = [r.path for r in app_module.app.routes]
-    assert paths.index("/api/v1/attribution/{rest:path}") < paths.index("/{path:path}"), "before the proxy catch-all"

@@ -40,6 +40,7 @@ def _seed(m, n_calls=320, days=4, applied=150):
                       "effort_raw, effort, layers, nlayers, v) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (uuid.uuid4().hex[:16], rid, ts, 0, "anthropic", 200, "claude-code", "ua_rule:claude",
                        "chat%08d" % (i % 9), MODEL, MODEL, "body", 1000, 100, 0, 0, 0, "high", "high", text, 3, 1))
+            c.commit()                  # the ledger row below is written on ANOTHER connection: this one must not hold the lock
             if i < applied:
                 m.record_layer_event("hoist", tokens_avoided=100, model=MODEL, request_id=rid,
                                      token_class="in_tok", basis="net_cache_estimate", ts=ts)
