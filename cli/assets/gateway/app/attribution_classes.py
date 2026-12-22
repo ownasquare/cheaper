@@ -56,9 +56,14 @@ OVERRIDES = {
     "nonllm_compress": ("row_on_apply", ("more_layers.py:88 _ROW_LAYERS", "nonllm_compress.py:420")),
     "resize": ("row_on_apply", ("more_layers.py:117 _record_resize",)),
     "trim": ("row_on_apply", ("layers.py:463 record_event(LAYER_TRIM, token_class=cache_read)",)),
-    "tool_diet": ("row_on_apply", ("tool_diet.py:508 record_event net rows",)),
-    "ast_diff": ("row_shadow_est", ("ast_diff.py:722 ctx.record_event",)),
-    "incremental_inject": ("row_shadow_est", ("incremental_inject.py:987 record_event first and resent rows",)),
+    "tool_diet": ("row_on_apply", ("tool_diet.py:508 record_event net rows, token_class in_tok",
+                                   "tool_diet.py:483 post_usage takes record_event, model and request_id, which call_post passes")),
+    "ast_diff": ("row_shadow_est", ("ast_diff.py:722 ctx.record_event, token_class cache_read",
+                                "ast_diff.py:645 pre_forward takes record_event and model, so the ctx holds the writer",
+                                "ast_diff.py:711 the guard accepts usage_source None, which is what the stage passes")),
+    "incremental_inject": ("row_shadow_est", ("incremental_inject.py:987 record_event first row (in_tok); the resent row 994 is a second layer id, incremental_inject_resent, that is not registered",
+                                         "incremental_inject.py:953 post_usage takes record_event, model and request_id",
+                                         "incremental_inject.py:969 the guard accepts usage_source None")),
     "loop_unroll": ("row_blocked", ("loop_unroll.py:599 usage_source guard", "loop_unroll.py:608")),
     "partial_eval": ("row_blocked", ("partial_eval.py:591 usage_source guard", "partial_eval.py:603")),
     "substring_hoist": ("row_blocked", ("substring_hoist.py:657 usage_source guard", "substring_hoist.py:662,673")),
@@ -93,7 +98,13 @@ _RISK_OVERRIDES = {"hoist": "lossless_rewrite", "delta": "lossless_rewrite", "bu
 # success_bias books zero-token observation rows (so the design calls its TRAIT observer: it claims no value), but in `on`
 # it serves a share of requests a cheaper MODEL, so its RISK is routing whatever its trait.
 _RISK_ALWAYS = {"success_bias": "routing"}
-_TOKEN_OVERRIDES = {"trim": "cache_read", "substring_hoist": "cache_read"}
+# Non-default rate classes, each with the module whose `record_event(...)` call states `token_class="..."` (READ). The ledger
+# writer's own default is `cache_read`, so a self-booking layer is `in_tok` only where its site or the stage's writer says so:
+# tool_diet.py:509, incremental_inject.py:988 (the first-appearance row) and more_layers.py (hoist, delta, resize, every
+# stage-booked rewrite) all name `in_tok`.
+TOKEN_OVERRIDES = {"trim": ("cache_read", "layers.py"), "substring_hoist": ("cache_read", "substring_hoist.py"),
+                   "ast_diff": ("cache_read", "ast_diff.py"), "loop_unroll": ("cache_read", "loop_unroll.py"),
+                   "partial_eval": ("cache_read", "partial_eval.py")}
 _OBSERVER_WORDING = re.compile(
     r"^(?:observer(?:\s+and\s+advice)?\s+only|observe-only|measurement\s+only|measure\s+only|advisory|advises|advice\s+only"
     r"|shadow-only|library\s+\+\s+shadow)|\bon\s+(?:behaves|is\s+treated|is\s+measured|is\s+read)\b[^.]{0,40}\bshadow"
@@ -155,8 +166,8 @@ def _derive_risk(f: Any, books: str, trait: str, kinds: dict) -> str:
 
 
 def _derive_token_class(f: Any, risk: str) -> str:
-    if f.id in _TOKEN_OVERRIDES:
-        return _TOKEN_OVERRIDES[f.id]
+    if f.id in TOKEN_OVERRIDES:
+        return TOKEN_OVERRIDES[f.id][0]
     if risk == "output_shaping" or str(f.group) == "Output length":
         return "out_tok"
     return "in_tok"

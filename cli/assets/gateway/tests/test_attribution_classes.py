@@ -146,6 +146,38 @@ def test_row_blocked_layers_really_cannot_book_through_the_stage():
         i for i in TABLE if TABLE[i]["books"] == "row_blocked" and i in ac.OVERRIDES]
 
 
+def test_token_class_is_what_the_emitting_site_states_never_the_ledger_default():
+    """The ledger writer's default is cache_read: a site that omits the kwarg is valued at the cache-read rate."""
+    for fid, (cls, mod) in ac.TOKEN_OVERRIDES.items():
+        assert fid in FEATS and cls in ac.TOKEN_CLASSES and TABLE[fid]["token_class"] == cls, fid
+        assert 'token_class="%s"' % cls in _src(mod), (fid, mod)
+    for fid, mod in (("tool_diet", "tool_diet.py"), ("incremental_inject", "incremental_inject.py")):
+        assert fid not in ac.TOKEN_OVERRIDES and 'token_class="in_tok"' in _src(mod), fid
+    src = _src("metrics.py")
+    assert 'token_class="cache_read"' in src.split("def record_layer_event", 1)[1].split(")", 1)[0] + ")"   # the writer's default
+
+
+def test_self_booking_layers_are_reached_by_the_stage_and_pass_its_usage_guard():
+    import ast_diff
+    import incremental_inject
+    import more_layers
+    import tool_diet
+    rec = lambda *a, **k: None
+    pre = dict(provider="anthropic", headers={}, session="s", sink=None, env={}, model="m", record_event=rec)
+    post = dict(sink=None, record_event=rec, model="m", request_id="r")
+    assert {"record_event", "model"} <= set(lc._pick(ast_diff.pre_forward, pre))        # the ctx holds the writer
+    assert "request_id" in lc._pick(ast_diff.post_usage, post)
+    for mod in (tool_diet, incremental_inject):
+        assert {"record_event", "model", "request_id"} <= set(lc._pick(mod.post_usage, post)), mod.__name__
+    for fid in ("ast_diff", "tool_diet", "incremental_inject"):
+        assert fid in lc.ADOPTED and fid not in lc.POST_ALWAYS and TABLE[fid]["books"] != "row_blocked", fid
+    assert "usage_source" not in more_layers._USAGE_KEYS
+    for mod in ("ast_diff.py", "incremental_inject.py"):                    # the guard these layers use ACCEPTS the stage's norm
+        assert re.search(r'usage_source"\) not in \(None, "body"\)', _src(mod)), mod
+        assert not re.search(r'usage_source"\)\s*!=\s*"body"', _src(mod)), mod
+    assert "post_usage(ctx_s, u" in _src("more_layers.py") and "norm = {k: u.get(k) for k in _USAGE_KEYS}" in _src("more_layers.py")
+
+
 def test_overrides_and_clamps_name_real_ids_files_and_markers():
     assert len(ac.OVERRIDES) >= 15 and len(ac.CLAMPED_ON) >= 10
     for fid, (cls, evidence) in ac.OVERRIDES.items():
@@ -235,7 +267,8 @@ def test_risk_and_token_class_rules():
     assert t["comment_strip"]["risk"] == "lossy_rewrite" and t["trim"]["risk"] == "lossy_rewrite"
     assert {r["risk"] for r in t.values()} <= set(ac.RISKS)
     assert t["budget"]["token_class"] == t["structured_output"]["token_class"] == "out_tok"
-    assert t["trim"]["token_class"] == t["substring_hoist"]["token_class"] == "cache_read"
+    assert {t[i]["token_class"] for i in ("trim", "substring_hoist", "ast_diff", "loop_unroll", "partial_eval")} == {"cache_read"}
+    assert t["tool_diet"]["token_class"] == t["incremental_inject"]["token_class"] == "in_tok"
     assert t["hoist"]["token_class"] == t["comment_strip"]["token_class"] == "in_tok"
     out_tok = {i for i, r in t.items() if r["token_class"] == "out_tok"}
     assert out_tok and all(FEATS[i].group == "Output length" or t[i]["risk"] == "output_shaping" for i in out_tok)
