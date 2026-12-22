@@ -211,3 +211,28 @@ the loopback gateway's `/healthz` identity route (the same probe `status` uses).
 that answers but is not ours FAIL, remote/unset/invalid URLs, stale and broken build states, plain
 segments warn or info by threshold, oversized log, a 0644 token FAIL), the credentials in a base URL never
 appear in the output, and a spy proves no token, database, `peek.json` or event segment is opened.
+
+## G07 - prompt snippets in `peek.json` are redacted, and the file is private
+
+**What changed.** `cli/src/peek/scan.js::snippet` (the one-line prompt example the report carries) now
+also passes through `stop_trippin.redact`, the credential redactor `stop-trippin scan` already uses (PEM,
+JWT, vendor/cloud/SCM tokens, `password=...` style assignments, connection-string credentials, emails),
+after the existing 28-character blob mask and before the 90-character cap. `cli/src/launch.js::refreshPeek`
+writes `~/.cheaper/peek.json` with mode 0600 and tightens an older 0644 copy (the mode argument only
+applies when a file is created).
+
+**Why.** Observed in the source at `bde2922`: `snippet()` masked only 28+ character blobs, so a short
+secret in a prompt was written verbatim, and both writers (`launch.js`, and `cheaper-desktop/main.js`
+every 180 s) called `writeFileSync` with no mode. The gateway's `_harden_perms` tightens `peek.json` only
+once, at gateway start.
+
+**Affects.** The text of the examples in the dashboard's peek panel: credential-shaped text and emails now
+show as `[redacted-...]`. Counts, dollars and everything else in the report are unchanged. The desktop
+writer is a separate repo (see the desktop section).
+
+**Tests.** `cli/test/peek_privacy.test.js` (new): short secrets, emails and vendor keys are redacted; long
+blobs are still elided, prose is untouched, the 90-character cap holds; a fresh `peek.json` is 0600 and a
+0644 one is tightened.
+
+**Not done.** Dropping prompt text from the report altogether: the dashboard's examples list shows it, so
+that is a product decision (it is also what the README means by "classifies prompt text only").
