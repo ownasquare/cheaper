@@ -243,7 +243,7 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | Command | What it does |
 |---|---|
 | `peek [--days N] [--harness <key>] [--limit N] [--json]` | Estimate savings from your existing logs (local, read-only). |
-| `install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
+| `install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `tool-diet` is **not** in `--all` either (it edits your Claude Code plugin switches): name it, or use `cheaper tools apply`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
 | `uninstall [components] [--purge]` | Remove installed components (default: all, including stop-trippin). `--purge` also drops `~/.cheaper` (including gateway metrics). |
 | `gateway start [--port N]` | Start the routing gateway in the background and return. Installs the Python deps on first run. |
 | `gateway stop` · `gateway status` | Stop it / ask whether it is running. |
@@ -265,6 +265,7 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | `forget --session I` | Exclude one chat from every total, leaving a tombstone so the drop is stated rather than silent. |
 | `compact [--dry-run] [--json]` | Seal finished months: merge, dedupe, verify, gzip. Explicit only — never runs from a hook. |
 | `stop-trippin` / `stop-strippin` / `stop-tripping` / `trippin` `[--harness <key> | --all-harnesses] [--remove]` | Install or remove the anti-assumption rules in detected agent harnesses. `--harness` requires one known harness key and fails closed on a missing or unknown value. `scan [--json]` explicitly mines local correction history; installation never scans. |
+| `tools [status\|apply\|restore\|on <id>\|off <id>\|opt-out\|opt-in] [--json] [--line] [--project <dir>] [--dry-run]` | Tool diet, **opt-in**: `apply` switches heavy MCP servers off in Claude Code's settings so new sessions do not launch them (Chrome DevTools, about 153 MB per session in one measurement on one Mac, 2026-12-21). It writes only `enabledPlugins` keys, records each prior value so `restore` puts it back exactly, never edits the Claude desktop app's own files (for Desktop Commander it prints the app's switch instead), and reaches new sessions only. `on <id>` turns one back on for one project; `opt-out` or `CHEAPER_TOOL_DIET=off` disables it; `cheaper uninstall` undoes every edit. See [docs/tool-diet](docs/tool-diet/2026-12-21-tool-diet-design.md). |
 | `taglines [--all] [--harness <key>] [--remove] [--dry-run]` | Wire the Cheaper.app end-of-chat savings line into every supported harness (Claude Code is handled by the plugin instead). |
 | `status [--verbose]` | Show what's installed, including exact stop-trippin rule state, and whether the gateway is running. |
 | `version` · `help` | Version / help. |
