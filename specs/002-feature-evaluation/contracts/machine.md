@@ -4,7 +4,7 @@ Covers FR-019 to FR-035 and FR-048 to FR-056. Entities: `Limit`, `ResourceSample
 
 ## Limits
 
-`limits.py` and `cli/src/resources.js` read the same `limits.json`. `acts(limit)` is true for every status except `proposed`. Tests give both
+`limits.py` and `cli/src/limits.js` read the same `limits.json`. `acts(limit)` is true for every status except `proposed`. Tests give both
 readers the same broken files: a missing file or an unknown status means "warn only", never a crash.
 
 A figure moves from `proposed` to `calibrated` only in a commit that also adds the measurement to `docs/machine-cost/` and names the
@@ -91,7 +91,7 @@ engine stopped it reads `runtime.json` and the last hourly rows and says when th
   folder. List all files. Each must match one `Store.path`. A planted extra file must make it fail.
 - **Processes**: `record(role, child)`, `reap()`, `list()` in `processes.js`. Identity is pid plus start time. The start time comes from
   `/proc/<pid>/stat` on Linux, `ps -o lstart= -p <pid>` on macOS, and the process API or `tasklist` on Windows. Arguments are never read.
-- `reap()` runs when the front door starts and every minute. For a record whose parent is gone or whose `max_life_s` has passed: identity check,
+- `reap()` runs in the front door's process when it starts and every minute. For a record whose parent is gone or whose `max_life_s` has passed: identity check,
   SIGTERM, 5 seconds, SIGKILL. A record whose pid now belongs to something else is deleted and nothing is signalled.
 - `doctor` lists both registries with limit, size, age and state.
 

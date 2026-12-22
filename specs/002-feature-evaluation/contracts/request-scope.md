@@ -1,7 +1,7 @@
 # Contract: request scope, conversation plan, shadow helper
 
 Covers FR-006, FR-012, FR-014 to FR-017, FR-021, FR-022, FR-027. Files: `request_scope.py`, `conversation_plan.py`, `route_mode.py`,
-`shadow_worker.py`, lane B, lane I, and patches A1, A2, A5 for lane A.
+`shadow_worker.py`, lane B, lane I, and patches A1, A2, A5, A6 for lane A.
 
 ## `request_scope.py`
 
@@ -57,11 +57,13 @@ behaviour. The value is fixed per conversation through the plan.
 
 - **A1**: `app.add_middleware(request_scope.RequestScopeMiddleware)` as the outermost wrapper; `event_hooks={"request":
   [request_scope.on_provider_request]}` on `_client`; `conversation_plan.begin(body, request.headers)` after `json.loads` in `messages()` and
-  `chat_completions()`; include `resources_api.router` and `scorecard_api.router`.
+  `chat_completions()`; include `resources_api.router` and `scorecard_api.router`, which start as empty routers and are filled by their
+  own tasks.
 - **A2**: the session is `x-session-id`, else `x-claude-code-session-id`; the agent is `x-claude-code-agent-id`. Features get
   a hash of both, so two agents never share state. The raw value is not stored.
 - **A5**: in observe mode, run the decision and the features for the record, then send `raw` and the original headers. Test: the bytes
   the provider receives equal the bytes the client sent, with every feature `on`.
+- **A6**: `/healthz` gains `machine: {level, recycle}` from `backoff`; the recorder starts and stops with the app.
 
 ## `shadow_worker.py`
 
