@@ -4886,11 +4886,17 @@
       var o = v.opts[SP_IDS[i]];
       h += '<p><b>' + esc(spClip(o.label, 40)) + '.</b> ' + esc(spClip(o.detail, 700)) + '</p>';
     }
-    if (p.note) h += '<p>' + esc(spClip(p.note, 700)) + '</p>';
+    if (p.note) h += '<p>' + esc(spClip(p.note, 1400)) + '</p>';
     if (p.status && p.status.kind === 'custom'){
       h += spEntries('Held', p.held, function(e){ return e.by === 'env' ? 'set in the environment' : 'held by your setting'; });
-      h += spEntries('Outside this profile', p.outside, function(){ return 'your setting turns on a feature this profile avoids'; });
+      h += spEntries('Outside this profile', p.outside, function(e){
+        return e.unclassified ? 'not classified yet, so this profile cannot vouch for it' : 'your setting turns on a feature this profile avoids';
+      });
     }
+    h += spEntries('Paused', p.skipped, function(e){
+      var s = Number(e.off_for_s) || 0;
+      return 'too slow, off for about ' + Math.max(1, Math.round(s / 60)) + ' min';
+    });
     var u = p.unclassified;
     if (u && typeof u === 'object' && Number(u.on) > 0) h += '<p>' + esc(String(Number(u.on))) + ' feature(s) not classified yet are switched on by hand.</p>';
     return h;

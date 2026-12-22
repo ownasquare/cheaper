@@ -145,6 +145,10 @@ def generate(src: Path, origin_sha: str = "unrecorded", strict: bool = False) ->
         rows[fid] = kept
     if not rows:
         raise GenError("no rows")
+    if not [i for i, r in rows.items() if not profiles.problems(r)]:
+        # An all-unusable file is the "fails open" shape: the old executable spec read the real facts file as ONE
+        # record, marked every layer unclassified and exited 0, and a golden test of three empty on-sets then passed.
+        raise GenError("no row is usable: this does not look like a classification (every row is missing fields or malformed)")
     if strict:
         bad = {i: profiles.problems(r) for i, r in rows.items() if profiles.problems(r)}
         if bad:

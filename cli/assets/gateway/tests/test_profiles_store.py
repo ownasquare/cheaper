@@ -47,8 +47,7 @@ def table_with(safe=(), lossy=(), floors=None):
         classes[fid] = dict(SAFE)
     for fid in lossy:
         classes[fid] = dict(LOSSY)
-    feats = [{"id": f.id, "live": f.live, "wired": f.wired, "states": f.states} for f in F.FEATURES]
-    return P.build(feats, classes, floors), classes
+    return P.build(F._profile_features(), classes, floors), classes
 
 
 @pytest.fixture(autouse=True)
@@ -66,8 +65,10 @@ def store(tmp_path, monkeypatch):
 @pytest.fixture()
 def members(monkeypatch):
     """hoist and delta (caching, wired) plus a catalog code layer join Balanced and Quality as safe layers."""
+    flags = {f["id"]: f for f in F._profile_features()}
     code_layer = next(n for n in sorted(layer_catalog.RUN_NAMES) if F.BY_ID[n].live and F.BY_ID[n].wired
-                      and "on" in F.BY_ID[n].states)
+                      and {"off", "on"} <= set(F.BY_ID[n].states) and not flags[n]["seam"] and not flags[n]["observer"]
+                      and n not in P.RESTART_ONLY)
     table, classes = table_with(safe=("hoist", "delta", code_layer), lossy=("budget",))
     monkeypatch.setattr(F, "PROFILE_TABLE", table)
     monkeypatch.setattr(F, "_layer_class", type("LC", (), {"CLASS": classes}))
@@ -140,6 +141,13 @@ def test_s2_the_request_header_and_the_kill_switch_beat_the_profile(members, mon
     assert layer_kit.layer_mode("hoist", {"x-cheaper-layers-off": "hoist"}) == "off"
     assert layer_kit.layer_mode("hoist", {"x-cheaper-layers-off": "all"}) == "off"
     assert layer_kit.layer_mode("delta", {"x-cheaper-layers-off": "hoist"}) == "on"      # the header names one layer
+    # the generic code-layer stage reads the same header: a profile member is skipped for that one request only
+    code = members["code"]
+    assert more_layers._code_modes(None, None).get(code) == "on"                          # positive control
+    assert code not in more_layers._code_modes({"x-cheaper-layers-off": code}, None)
+    assert code not in more_layers._code_modes({"x-cheaper-layers-off": "all"}, None)
+    assert more_layers._code_modes({"x-cheaper-layers-off": "hoist"}, None).get(code) == "on"
+    assert more_layers._code_modes(None, None).get(code) == "on"                          # the next request is unaffected
     monkeypatch.setenv(F.KILL_ENV, "1")
     assert layer_kit.layer_mode("hoist") == "off" and more_layers._code_modes(None, None) == {}
 
@@ -460,3 +468,35 @@ def test_the_overlay_is_computed_on_reload_not_per_request(store, members, monke
     for _ in range(50):
         layer_kit.layer_mode("hoist")
     assert len(calls) <= 1
+
+
+# --- the rule never takes the listing down, and a tripped breaker is visible ------------------------------------------
+
+def test_t11_a_view_that_raises_never_fails_the_listing(members, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(F._profiles, "build_view", boom)
+    d = F.describe()
+    assert len(d["features"]) == len(F.FEATURES) >= 300           # every row is still listed
+    assert d["profile"] == {"version": 1, "error": "profile view unavailable: RuntimeError"}
+    assert d["kill_switch"] is False and d["store"]["error"] is None
+
+
+def test_t13_the_listing_shows_a_member_the_breaker_switched_off_as_skipped(members):
+    import layer_timing
+    F.apply_profile("balanced")
+    layer_timing.TIMING.reset()
+    try:
+        assert F.describe()["profile"]["skipped"] == []                      # nothing tripped yet
+        for _ in range(layer_timing.STRIKES):                                # three over-budget calls trip the real breaker
+            layer_timing.TIMING.record("hoist", layer_timing.DEFAULT_BUDGET_MS + 500.0, env={})
+        d = F.describe()
+        p = d["profile"]
+        assert [s["id"] for s in p["skipped"]] == ["hoist"] and p["skipped_total"] == 1 and p["skipped"][0]["off_for_s"] > 0
+        assert "1 feature is paused for a few minutes because it was too slow" in p["status"]["text"]
+        row = next(r for r in d["features"] if r["id"] == "hoist")
+        assert row["state"] == "on" and row["source"] == "profile"           # the setting is unchanged; the pause is temporary
+    finally:
+        layer_timing.TIMING.reset()
+    assert F.describe()["profile"]["skipped"] == []

@@ -137,6 +137,31 @@ test('profile dashboard: the custom state lists what is held and what is outside
   assert.ok(!/Held\.|Outside this profile/.test(e.els.spInfo.innerHTML));
 });
 
+test('profile dashboard: the server note prints in full up to 1400 characters, and an unclassified or paused feature is named with its reason', () => {
+  const long = JSON.parse(JSON.stringify(FX.custom.profile));
+  long.note = 'N'.repeat(1000) + 'END';
+  const d = driver([]);
+  d.m.spRender(long);
+  assert.ok(d.els.spInfo.innerHTML.includes('N'.repeat(1000) + 'END'), 'a 1003 character note was clipped');
+  long.note = 'M'.repeat(2000);
+  d.m.spRender(long);
+  assert.ok(d.els.spInfo.innerHTML.includes('M'.repeat(1400)) && !d.els.spInfo.innerHTML.includes('M'.repeat(1401)), 'clipped at 1400');
+  const real = FX.shipped_default.profile.note;
+  assert.ok(real.length <= 1400, 'the real server note fits the clip');
+  const e = driver([]);
+  const p = JSON.parse(JSON.stringify(FX.custom.profile));
+  p.status = { kind: 'custom', text: 'Quality \u00b7 2 of your settings differ', action: null };
+  p.outside = [{ id: 'zz', label: 'Zed', by: 'override', state: 'on', unclassified: true }];
+  p.held = [];
+  p.skipped = [{ id: 'hoist', label: 'Prompt-prefix caching', off_for_s: 130 }, { id: 'x', label: 'X', off_for_s: 5 }];
+  e.m.spRender(p);
+  assert.match(e.els.spInfo.innerHTML, /<b>Outside this profile\.<\/b> Zed \(not classified yet, so this profile cannot vouch for it\)/);
+  assert.match(e.els.spInfo.innerHTML, /<b>Paused\.<\/b> Prompt-prefix caching \(too slow, off for about 2 min\), X \(too slow, off for about 1 min\)/);
+  const f = driver([]);
+  f.m.spRender(FX.applied_exact.profile);
+  assert.ok(!/Paused\./.test(f.els.spInfo.innerHTML), 'nothing paused, nothing printed');
+});
+
 test('profile dashboard: renderFeatures paints the control, and the list refresh does not recreate the radios', () => {
   const d = driver([]);
   d.m.renderFeatures({ features: [], profile: FX.applied_exact.profile });

@@ -10,14 +10,50 @@ Labels used below: **observed** (a command was run and read), **inferred** (reas
 turned on without evidence. The classifier found `measured_real_traffic` evidence for none of the 229 classified layers
 (evidence counts across them: none 65, estimate_only 117, measured_synthetic 33, absent 14), and the shipped rule demands
 real-traffic evidence, so the Speed, Balanced and Quality collections are all empty. What ships is the complete mechanism:
-the store, the API, the dashboard control (which is also the desktop app's control), the web admin control, tests, and an
-"N changes ready to apply" path. The three radios differ only in what each is *waiting for*: Speed waits for `budget` and
-`structured_output`, Balanced and Quality each wait for `hoist` and `delta`. The day a layer's evidence is promoted, one
-reviewed data change makes it a member, an install that already chose a profile sees "ready to apply", and nothing switches
-until a person clicks. **Balanced is the default selection** but applying it for an install that never chose is a separate
-constant, `AUTO_APPLY_DEFAULT_BALANCED`, and it ships `False`.
+the store, the API, the dashboard control (which is also the desktop app's control), the web admin control, the
+`cheaper profile` command, tests, and an "N changes ready to apply" path. The three radios differ only in what each is
+*waiting for*: Speed waits for `budget` and `structured_output`, Balanced and Quality each wait for `hoist` and `delta`. The
+day a layer's evidence is promoted, one reviewed data change makes it a member, an install that already chose a profile sees
+"ready to apply", and nothing switches until a person clicks. **Balanced is the default selection** but applying it for an
+install that never chose is a separate constant, `AUTO_APPLY_DEFAULT_BALANCED`, and it ships `False`. A chosen profile that
+switches nothing says so ("Nothing is switched on: 2 features are waiting for evidence"); it never reads as a saving.
 
 Count of layers whose state changes for an existing install under Balanced: **0**. List: empty.
+
+**Every count in this document comes from an interim classification, not a final one.** `profiles/classification.json` did not
+exist when the work started and still did not when it finished, so the facts are the orchestrator's merge of the per-chunk
+classifier files: 229 of the 351 registry ids, 215 complete rows and 14 incomplete. 122 registry ids have no record at all.
+Those layers are left alone and reported (`unclassified`), never switched, but an unclassified layer could turn out lossless, so
+the waiting lists, the on-sets and the golden file must be re-derived the day the final file lands (regenerate, re-pin
+`tests/golden/profile_on_sets.json`, read the diff). The mechanism does not change; the numbers may.
+
+## What changed after the design review (19 findings)
+
+An independent critic read the design against `origin/dev` and returned 1 blocker, 11 majors and 7 minors. Every one is listed
+here with what was done, so none is silent. "Test" names the test that fails if the fix is removed (the mutation check
+`scripts/profiles_mutation_check.py` removes each fix and requires that test, or fixture row, to go red).
+
+| # | Finding | What was done | Pinned by |
+| - | ------- | ------------- | --------- |
+| 1 | **Blocker.** The rule raised on malformed data and ran at gateway import, so one bad hand edit of the facts could stop the gateway importing `features`. | `problems`, `derive` and `build` never raise: a layer whose data throws becomes `unclassified:exception:<Type>` and the rest of the table is unaffected. `features.py` imports the facts and builds the table inside `try`; on failure it uses an empty table and `profile.error` says why. `describe()` also guards the view. | T11 (fuzz, 3 import-failure tests), fixture x12 to x14 |
+| 2 | The counts come from a 229-of-351 interim merge. | Said above and wherever a count appears; nothing quotes them as final; the golden file is re-pinned on regeneration. | doc, T8 |
+| 3 | The executable spec failed open on the real facts file (it read the wrapper as one record and passed on three empty sets). | `gen_layer_class.py` exits 2 and writes nothing when no row is usable; T8 has non-empty companions (judged at least 100, observers at least 80, waiting lists named). | G2, T8 |
+| 4 | The fixture left real gates untested (adds_call with 0 serial steps, the Speed step branch, type and enum checks, `recommended`, `no_off_state`). | 14 hand-derived rows added (33 in all) and 46 mutations run, each killed by a named test. | T1, mutation check |
+| 5 | Nothing bounded the per-request cost of members. | `MAX_MEMBERS = 12`: at most 12 layers per profile, the first by id; the rest are `off` with `why_not: member_cap` and counted in `capped_total`. A member the latency breaker (`layer_timing`) has switched off is listed in `skipped` and named in the status, never shown as running. A measured p95 as a gate stays a follow-up because it is a facts field only the classifier can supply. | T13 |
+| 6 | Decide-path layers were not excluded. | A layer whose facts say `model_routing`, and every catalog seam row, is never a member (`unmanaged:routing`, 4 today: `cascade`, `constrain`, `decompose`, `success_bias`), whatever its data says. The popover says profiles do not cover routing. | T12, fixture x8, x9 |
+| 7 | A member can be inert (non-Anthropic requests; `hoist`/`delta` need a session id; `structured_output` needs a request header). | The note says a switched-on feature acts only on requests it can act on. Facts fields for `acts_on`, `needs_header`, `needs_session` stay a follow-up for the classifier; until they exist no status line claims a saving. | test_the_note_carries... |
+| 8 | No CLI surface; `--profile` collides with the `--rank-by` history. | `cheaper profile [show\|speed\|balanced\|quality\|clear]` prints the gateway's own status text. History: `--profile` on the attribution commands was the old name of `--rank-by value\|speed\|cost\|low_risk`, which only re-sorts a list and never changes a feature; `--rank-by speed` shares the word Speed but is unrelated. The command is a subcommand, not a flag, so the two meanings never meet. | CLI tests |
+| 9 | The web admin dropped `source` and `profile_state`, had no reset action and no `bad_profile` message. | Done in `cheaper-web` (see Surfaces). | web tests |
+| 10 | The design's snapshot of `origin/dev` was stale. | This work merged `origin/dev` before each push and anchors on symbols, not line numbers. The brand-logos work edits `dashboard.html` too; the profile CSS and script sit between `PROFILES:BEGIN` and `PROFILES:END` and `#tab-features` was re-read at merge time. | merge |
+| 11 | UI proof was only "recommended, not run". | See Evidence: rendered in the built-in browser in both themes at 375 px and desktop widths, keyboard and focus checked, computed contrast read. A Playwright journey was **not** run (see what was not verified). | Evidence |
+| 12 | `custom` and `outside` were weaker than membership. | `conflicts()` is the membership rule minus evidence and ceiling: a Balanced layer of medium risk, a Speed layer that is not a time lever, or any blocking or high-risk layer switched on by hand now makes the profile Custom. An unclassified layer switched on by hand is outside Quality (it might change what the model sees) and a counted note for the other two. | T14 |
+| 13 | Three parallel proof systems (classification `evidence`, verdict grades, registry `proof`). | One authority named: the classification `evidence` field decides membership, and promoting it is a reviewed edit that must cite an existing basis doc. Cross-checking it against the verdict grades is a follow-up. | doc |
+| 14 | `quota`: the classifier says not an observer, its registry summary says it only observes. | The rule also reads the registry summary (`observer` flag) and leaves such a layer alone. The one disagreement today is pinned. | T12 |
+| 15 | `x-cheaper-literal` was not mentioned. | It is read per layer by about 22 modules; none of the layers that can qualify reads it. The universal per-request opt-out is `x-cheaper-layers-off`, and a test proves a member is skipped by it and by the kill switch. | S2 |
+| 16 | Registry-derived tests: reserved env names, stale ids. | `CHEAPER_LAYER_BUDGET_MS` and `CHEAPER_LAYER_BREAKER` are rejected as feature envs; a classified id the registry no longer has is a warning, never a failure or a cell. | T5 |
+| 17 | The A1 `tier` scan was ambiguous. | It covers the `profile` object only; listing rows keep `tier: null`, pinned. | A1 |
+| 18 | Non-gateway levers (token thrift caps, tool diet) are out of scope but unsaid. | Said in the note: profiles control gateway features only. The harness-side Speed work stays a named follow-up. | note |
+| 19 | The partition understated unmanaged ids. | The payload carries `registry` counts (total, wired, not wired, restart-only) apart from the classification partition. | test_default_view |
 
 ## The rule (`app/profiles.py`, pure)
 
@@ -31,17 +67,31 @@ A layer is a member of a profile only when every gate holds. The first failing g
    `measured_real_traffic`; `FLOOR_EXCEPTIONS` is empty.** The schema's top value is spelt `measured_real_traffic`; `measured_real`
    is not a value and is rejected (test T9).
 7. `reviewer_ceiling`: the classifier's reviewer `recommended[profile]` must be `on` (a veto only; absent means not admitted).
+8. `member_cap`: after every gate, a profile keeps at most `MAX_MEMBERS = 12` layers (the first by id); the rest are `off` and
+   counted in the option's `capped_total`. Layers run synchronously on the request path and 199 of the 215 complete records say
+   only `adds_ms` with no magnitude, so until a measured p95 is part of the facts the cap bounds how many a click can add. Nothing
+   reaches it today. The latency breaker in `layer_timing.py` still applies to each layer; a member it has switched off is listed in
+   `skipped` and named in the status line.
+
+Two exclusions run before any gate: **routing** (a layer whose facts say `saving_kind == "model_routing"` and every catalog seam
+row is never a member: those wrap the router's decide path, which board hard rule 1 reserves to its owner) and **observer by
+registry** (a layer whose registry summary says it only observes is treated as an observer even when the classifier disagrees,
+because its `on` behaves as `shadow`; `quota` is the one disagreement today).
 
 A profile writes only `on` (the store and API also carry `shadow`; no rule admits it, see owner decision 3). It never writes
 `off`, so it cannot lower what an operator or the environment chose. A cell of "left alone" means no opinion: the layer is
-unclassified (no record, missing fields, or a self-contradicting row), unmanaged (not wired, or read once at gateway start),
-or an observer. Left-alone layers keep their own toggle, are never switched by a profile, and are counted in the payload.
+unclassified (no record, missing fields, a self-contradicting row, or data that raised), unmanaged (not wired, read once at
+gateway start, or routing), or an observer. Left-alone layers keep their own toggle, are never switched by a profile, and are
+counted in the payload. **The rule never raises**: malformed data leaves that one layer alone (`unclassified:exception:<Type>`).
 
-**Partition of the 351 registry rows (observed at origin/dev `59cf3362`, by `profiles.build` over the live registry):** 121 judged
-(`ok`), 85 observers, 4 not wired (cascade, decompose, local_test_gen, multi_probe), 3 needs-restart (grok_effort, meta_fallback,
-terminate_shadow), 138 unclassified (122 no record, 14 incomplete, 2 inconsistent: `docstring_compress`, `tokenizer_norm`).
-All 363 `off` cells match the design spec's own table; the 690 left-alone cells are `null` there and `-` in its markdown.
-A layer added later (the worked example is `tool_diet`) is `unclassified:no_record`: untouched, counted, and no test fails.
+**Partition of the 351 registry rows (observed with `profiles.build` over the live registry and the interim facts, in this
+worktree after merging `origin/dev`):** 119 judged (`ok`), 85 observers, 4 routing (`cascade`, `constrain`, `decompose`,
+`success_bias`), 2 not wired (`local_test_gen`, `multi_probe`), 3 needs-restart (`grok_effort`, `meta_fallback`, `terminate_shadow`),
+138 unclassified (122 no record, 14 incomplete, 2 inconsistent: `docstring_compress`, `tokenizer_norm`, 0 invalid). 119+85+4+2+3+138 =
+351. **Registry level, counted apart from the classification** (`profile.registry` in the payload): 351 rows, 332 wired, 19 not wired,
+4 restart-only. The design's own table (derived before the routing and observer exclusions) agreed on all 363 `off` cells; the
+`-` cells are left-alone. A layer added later (the worked example is `tool_diet`) is `unclassified:no_record`: untouched, counted,
+and no test fails.
 
 **Waiting, not admitted (observed):** Speed `budget`, `structured_output`; Balanced and Quality `delta`, `hoist`. The other 53
 low-risk Balanced candidates are lossy rewriters whose reviewer ceiling is below `on`; they need real-traffic evidence and a
@@ -80,10 +130,19 @@ without `profile`: members vanish and behaviour falls back to the default (fail 
 
 **Custom** is derived on read, never stored, and only for an explicitly applied profile. *Held*: a member whose effective state
 differs because of an explicit override or an environment value (an override equal to what the profile asks is not held).
-*Outside*: a classified, managed, non-observer layer that is not a member, is on, and violates the profile's kind (Quality: not
-lossless-risk-none; Balanced: risk high, adds a call or serial steps; Speed: adds a call or serial steps). Status `exact` when both
+*Outside*: a classified, managed, non-observer layer that is not a member, is on, and that the profile's own membership rule would not
+admit: the same kind gate (Quality: not lossless-risk-none; Balanced: neither lossless-risk-none nor low risk; Speed: not a delay or step
+lever, or more than medium risk), or a blocking call, a serial step, or high risk. It is the membership rule minus the evidence floor
+and the reviewer ceiling, so the status can never read "exact" while a layer the profile would refuse is on. An **unclassified** layer
+switched on by hand is outside Quality (it might change what the model sees; the entry carries `unclassified: true`) and, for Speed
+and Balanced, a counted note in the status ("1 feature not classified yet is switched on by hand"). Status `exact` when both
 lists are empty, else `custom` with the count; with the kill switch on, status `paused` ("your choice is saved"). The default state is
 never Custom. Nothing forces a conflict away: the per-row link resolves a held member.
+
+**Breaker.** `layer_timing.py` switches a layer off for a few minutes after three over-budget calls. A member in that state is listed
+in `skipped` (`{id, label, off_for_s}`) and the status line appends "1 feature is paused for a few minutes because it was too slow",
+so a paused member never reads as running. The listing reads `layer_timing.TIMING.snapshot()` (the data behind
+`GET /api/v1/layers/timing`) and fails open: a broken read shows nothing paused.
 
 ## API
 
@@ -95,9 +154,14 @@ tier, entitlement or billing field (board hard rule 3: the gateway invents no ti
 
 `profile`: `version`, `default`, `selected {id, source (default|chosen), applied_at}`, `status {kind (default|exact|custom|paused), text,
 action}`, `applied {on, shadow}`, `pending {add, change, remove}`, `held`/`outside` (entries `{id, label, by (override|env), state}`,
-capped at 50, with `held_total`/`outside_total`), `options` (one per profile: `id, label, caption, detail, on, on_total, shadow,
-shadow_total, waiting, waiting_total`, lists capped at 200), `identical` (all three options hold the same members), `unclassified
-{count, reasons {no_record, missing_fields, inconsistent, invalid_fields}, on}`, `note`, `kill_switch`, `error`. Strings are server-owned
+plus `unclassified: true` on an unclassified entry; capped at 50, with `held_total`/`outside_total`), `skipped`/`skipped_total` (members
+the latency breaker has paused: `{id, label, off_for_s}`), `options` (one per profile: `id, label, caption, detail, on, on_total, shadow,
+shadow_total, waiting, waiting_total, capped_total`, lists capped at 200), `identical` (all three options hold the same members),
+`unclassified {count, reasons {no_record, missing_fields, inconsistent, invalid_fields}, on}`, `registry {total, wired, not_wired,
+restart_only}`, `note` (the server's one paragraph: what a profile never overrides, that routing and anything outside the gateway are
+not part of it, and when a switched-on feature does nothing; at most 1400 characters, which the clients' clip allows), `kill_switch`,
+`error` (null, or why the profile is unavailable: facts missing, table not built, store profile ignored). A client that finds
+`profile` without `options` (the listing's guard fallback `{version, error}`) hides the control. Strings are server-owned
 (`profiles.COPY`); clients print them and compute nothing.
 
 `PUT /api/v1/features/profile` (token plus `x-cheaper-admin: 1`) with `{"profile": "speed"|"balanced"|"quality"}` applies, `{"profile":
