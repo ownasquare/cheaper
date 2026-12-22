@@ -16,6 +16,7 @@ import pytest
 
 import layer_catalog as C
 import layer_kit as lk
+from ci_budget import latency_budget_ms
 import more_layers as ml
 import schema_delta as sd
 
@@ -507,13 +508,13 @@ def test_large_inputs_stay_inside_the_latency_budget():
     r = sd.rewrite_text(big)
     dt_ms = (time.perf_counter() - t0) * 1000.0
     assert r.changed and roundtrips(big, r.text)
-    assert dt_ms < lk.LATENCY_BUDGET_MS, dt_ms
+    assert dt_ms < latency_budget_ms(), dt_ms
     sd.clear_memo()
     wide = json.dumps({"k%d" % i: [{"a_%d" % j: j, "b_key_name": "v" * 20, "c_key_name": [1, 2]} for j in range(4)]
                        for i in range(1500)})[:sd.MAX_BLOCK_CHARS]
     t0 = time.perf_counter()
     sd.rewrite_text(wide)
-    assert (time.perf_counter() - t0) * 1000.0 < lk.LATENCY_BUDGET_MS
+    assert (time.perf_counter() - t0) * 1000.0 < latency_budget_ms()
 
 
 # ------------------------------------------------------------------ negative controls
