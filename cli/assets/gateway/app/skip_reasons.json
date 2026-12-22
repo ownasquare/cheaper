@@ -601,6 +601,12 @@
   "learning": {
    "class": "unclassified",
    "emitters": []
+  },
+  "layer_breaker": {
+   "class": "error",
+   "emitters": [
+    "layer_catalog.py:430"
+   ]
   }
  },
  "layer_overrides": {},

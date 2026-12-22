@@ -42,7 +42,11 @@ in admin settings, on the desktop app and the web app. Labels: **observed** (a c
 - **Who may change a switch.** Today any holder of the dashboard token plus the admin header. A separate
   admin token is an owner decision.
 - **Defaults.** Every feature defaults off; whether a fresh install should start some in shadow is an
-  owner decision.
+  owner decision. **Update 2026-12-22:** the Features tab now also carries a savings-profile radio group
+  (Speed, Balanced, Quality) with Balanced selected by default. Selecting it is behaviour-neutral: the shipped
+  evidence floor admits no layer, so every profile switches 0 features and every feature still defaults off. A
+  profile sits below the environment and below every explicit choice made in this tab. See
+  `2026-12-22-savings-profiles.md`.
 
 ## Evidence
 

@@ -371,6 +371,31 @@ test('`status --help` does not also drag in the `gateway status` entry', () => {
   assert.ok(!r.out.includes('Is the gateway running?'), r.out);
 });
 
+// `profile` lists its arguments on CONTINUATION lines (`speed | balanced | quality`), never in the head. A head
+// holding a `|` is an alias list in which EVERY branch is a command name, so `profile [speed|balanced|quality]`
+// would have declared `speed` and `quality` as commands needing their own --help, README rows and dispatch.
+// The head is also not `profile show`: a bare two-word head is parsed as a subcommand of `profile`.
+//
+// PROVED BY MUTATION: rewriting the head to `profile [speed|quality]` makes `names` ['profile','speed','quality']
+// and fails the first assertion.
+test('`profile` is ONE documented command: its speed|balanced|quality line is argument syntax, not an alias list', () => {
+  const entries = ENTRIES.filter((e) => e.names.includes('profile'));
+  assert.strictEqual(entries.length, 1, 'exactly one entry names `profile`');
+  assert.deepStrictEqual(entries[0].names, ['profile']);
+  assert.strictEqual(entries[0].head, 'profile [command]');
+  for (const word of ['speed', 'balanced', 'quality', 'clear', 'show']) {
+    assert.ok(!DOCUMENTED.includes(word), '`' + word + '` is an argument of profile, not a command');
+  }
+  assert.ok(!SUBCOMMANDS.some((s) => s.phrase.startsWith('profile ')), '`profile` is not a two-word subcommand head');
+  const r = run(['profile', '--help']);
+  assert.strictEqual(r.status, 0, r.out);
+  for (const s of ['speed | balanced | quality', 'clear', 'show --json']) assert.ok(r.out.includes(s), s + '\n' + r.out);
+  // its neighbours in HELP are chats (before) and savings (after); neither may bleed in
+  assert.ok(!r.out.includes('Chat start, end, duration') && !r.out.includes('Realized savings by period'), r.out);
+  const order = ENTRIES.map((e) => e.names[0]);
+  assert.ok(order.indexOf('chats') + 1 === order.indexOf('profile') && order.indexOf('profile') + 1 === order.indexOf('savings'), order.join(','));
+});
+
 test('an unknown command with --help falls back to the FULL help, never to nothing', () => {
   const r = run(['bananas', '--help']);
   assert.strictEqual(r.status, 0);

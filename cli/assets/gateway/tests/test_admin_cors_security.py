@@ -24,12 +24,14 @@ A = "https://cheaper.app"
 
 
 def test_only_the_two_real_routes_get_cors_every_other_shape_under_the_prefix_is_untouched():
-    granted = [("GET", "/api/v1/features"), ("PUT", "/api/v1/features/lstrip_collapse")]
+    # PUT /api/v1/features/profile is the savings-profile route: one segment of [a-z0-9_-], so it matches the item route.
+    granted = [("GET", "/api/v1/features"), ("PUT", "/api/v1/features/lstrip_collapse"), ("PUT", "/api/v1/features/profile")]
     for method, path in granted:
         inner, _, h = call(mw(), method, path, headers=[("origin", A)])
         assert inner is True and h.get("access-control-allow-origin") == A, (method, path)
     # HEAD: the app answers 405 on the list route (FastAPI does not add HEAD), so it gets nothing either.
     refused = [("HEAD", "/api/v1/features"), ("GET", "/api/v1/features/hoist"), ("POST", "/api/v1/features/hoist"), ("DELETE", "/api/v1/features/hoist"),
+               ("GET", "/api/v1/features/profile"), ("POST", "/api/v1/features/profile"), ("DELETE", "/api/v1/features/profile"),
                ("PATCH", "/api/v1/features/hoist"), ("PUT", "/api/v1/features"), ("POST", "/api/v1/features"),
                ("GET", "/api/v1/features/"), ("PUT", "/api/v1/features/"), ("GET", "/api/v1/features/x/y"),
                ("PUT", "/api/v1/features/x/y"), ("GET", "/api/v1/features/../metrics"), ("PUT", "/api/v1/features/a b"),
@@ -49,6 +51,11 @@ def test_a_preflight_is_answered_only_for_the_method_its_route_serves():
     inner, status, h = pf("/api/v1/features/hoist", "PUT")
     assert inner is False and status == 204 and h["access-control-allow-methods"] == "PUT"
     assert h["access-control-allow-headers"] == "x-cheaper-token, x-cheaper-admin, content-type"
+    inner, status, h = pf("/api/v1/features/profile", "PUT")          # the savings-profile route, same rule as any item
+    assert inner is False and status == 204 and h["access-control-allow-methods"] == "PUT"
+    assert h["access-control-allow-headers"] == "x-cheaper-token, x-cheaper-admin, content-type"
+    inner, status, h = pf("/api/v1/features/profile", "GET")           # and still no GET on it
+    assert inner is True and "access-control-allow-origin" not in h
     for path, method in (("/api/v1/features/hoist", "GET"), ("/api/v1/features/hoist", "DELETE"), ("/api/v1/features/hoist", "POST"),
                          ("/api/v1/features", "PUT"), ("/api/v1/features/x/y", "GET"), ("/api/v1/features/", "PUT")):
         inner, status, h = pf(path, method)

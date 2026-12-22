@@ -83,7 +83,9 @@ def test_the_query_token_alone_cannot_change_state_from_a_page(rig, gw_token):
 
 def test_the_listing_shape_and_defaults(rig):
     j = rig.get().json()
-    assert set(j) == {"features", "store", "kill_switch"}
+    # `profile` is the savings-profile object (docs/feature-toggles/2026-12-22-savings-profiles.md); its own keys are
+    # pinned in test_profiles_api.py. This is the one deliberate change to this pin.
+    assert set(j) == {"features", "store", "kill_switch", "profile"}
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
     assert all(f["state"] == "off" for f in rows.values())

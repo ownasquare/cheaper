@@ -1,97 +1,579 @@
 {
-  "schema": 1, "policy_v": 1, "instr_v": 1, "generated_at": "2026-12-21T20:00:00Z", "no_total": true,
-  "scope": {"window": "all", "from": null, "to": null, "tz": "America/Los_Angeles",
-            "filters": {"harness": null, "served": null, "effort": null, "mode": "any", "state": null, "origin": "any"}},
-  "coverage": {"calls_seen": 4310, "calls_with_attr": 4310, "first_attr_ts": 1766000000, "bypass": 12, "unparsed": 0,
-               "other_path": 0, "fallback": 31, "truncated_calls": 0, "decisions_without_attr": 0,
-               "writer": {"buffered": 0, "written": 4310, "dropped": 0, "failures": 0},
-               "cache": {"warm": true, "rows_folded": 4310}, "row_caps": {"attr_scan": 2000000, "truncated": false}},
-  "thresholds": {"MIN_SEEN": 300, "MIN_DAYS": 3, "MIN_ELIG": 300, "SUNSET_DAYS": 7, "SUNSET_AGE_DAYS": 14},
-  "features": [
-    {"id": "hoist", "label": "Prompt-prefix caching (hoist)", "group": "Prompt caching", "origin": "builtin",
-     "books": "row_on_apply", "trait": "acting", "risk": "lossless_rewrite", "state_now": "on", "source": "override",
-     "verdict": {"code": "modest", "family": "working", "label": "Estimated between 0.4% and 4.9% of spend",
-                 "action": "keep", "confidence": "candidate", "sunset_candidate": false, "sunset_blockers": [],
-                 "since": "2026-12-02", "reasons": [{"code": "fires_often", "text": "Fires on 15.4% of eligible calls (612 of 3,977)."}],
-                 "caveats": ["Savings are estimates (basis: net estimate).", "Answer quality is not measured (lab only)."], "progress": null},
-     "grade": {"apply": "measured", "value": "estimated", "overhead": "measured", "quality": "none"},
-     "exposure": {"seen_on": 4001, "seen_shadow": 119, "eligible": 3977, "chats": 61, "days_observed": 19, "days_on": 19,
-                  "first_seen": "2026-12-02", "last_seen": "2026-12-21", "ever_on": true, "age_days_in_mode": 19},
-     "action": {"applied": 612, "would_apply": 63, "observed": 0, "no_change": 2120,
-                "skipped": {"plumbing": 143, "workload": 0, "unclassified": 0},
-                "skip_top": [{"reason": "no_session", "class": "plumbing", "n": 143}], "errors": 0, "silent": 0,
-                "fire_rate": {"point": 0.154, "wilson95": [0.143, 0.165]}, "zero_upper95": null},
-     "effect": {"booked_rows": 590, "tokens_avoided": {"in_tok": 1841000, "out_tok": 0, "cache_read": 0}, "tokens_spent": 0,
-                "net_tokens": 1841000, "est_applied_tokens": 1841000, "est_would_tokens": 63000,
-                "value_usd": {"lo": 1.12, "hi": 12.4, "stored": 4.31, "unpriced_events": 0, "basis": ["net_cache_estimate"]},
-                "spend_fraction": {"lo": 0.004, "hi": 0.049, "n_ok": 3977}, "confidence": "estimate"},
-     "cost": {"overhead_ms": {"mean": 0.6, "p95": 2.1, "n": 4001, "coverage": 0.97}, "tok_per_ms": 740},
-     "guardrails": {"n_applied": 612, "applied_err_rate": 0.002, "other_err_rate": 0.002, "diff": 0.0, "breach": false},
-     "lab": {"evidence": null, "stale": false, "positive_control": "present"}, "progress": null, "policy_v": 1},
-    {"id": "comment_strip", "label": "Comment stripper", "group": "Code text", "origin": "builtin", "books": "row_on_apply",
-     "trait": "acting", "risk": "lossy_rewrite", "state_now": "on", "source": "override",
-     "verdict": {"code": "silent_inert", "family": "decide",
-                 "label": "Never fired on 812 eligible calls over 12 days (under 0.4% at 95%). Safe to turn off. If you expected it to work, check it.",
-                 "action": "turn_off", "confidence": "confirmed", "sunset_candidate": true, "sunset_blockers": [],
-                 "since": "2026-12-09", "reasons": [{"code": "zero_fired", "text": "0 of 812 eligible calls."}, {"code": "possible_defect", "text": "Ran, was eligible and never applied."}],
-                 "caveats": ["Answer quality is not measured (lab only)."], "progress": null},
-     "grade": {"apply": "measured", "value": "none", "overhead": "measured", "quality": "none"},
-     "exposure": {"seen_on": 980, "seen_shadow": 0, "eligible": 812, "chats": 40, "days_observed": 12, "days_on": 12,
-                  "first_seen": "2026-12-09", "last_seen": "2026-12-21", "ever_on": true, "age_days_in_mode": 12},
-     "action": {"applied": 0, "would_apply": 0, "observed": 0, "no_change": 0,
-                "skipped": {"plumbing": 168, "workload": 812, "unclassified": 0},
-                "skip_top": [{"reason": "nothing_to_strip", "class": "workload", "n": 812}], "errors": 0, "silent": 0,
-                "fire_rate": {"point": 0.0, "wilson95": [0.0, 0.0047]}, "zero_upper95": 0.0037},
-     "effect": {"booked_rows": 0, "tokens_avoided": {"in_tok": 0, "out_tok": 0, "cache_read": 0}, "tokens_spent": 0,
-                "net_tokens": 0, "est_applied_tokens": 0, "est_would_tokens": 0,
-                "value_usd": {"lo": 0.0, "hi": 0.0, "stored": 0.0, "unpriced_events": 0, "basis": []},
-                "spend_fraction": {"lo": 0.0, "hi": 0.0, "n_ok": 812}, "confidence": "estimate"},
-     "cost": {"overhead_ms": {"mean": 0.2, "p95": 0.4, "n": 980, "coverage": 1.0}, "tok_per_ms": null},
-     "guardrails": {"n_applied": 0, "applied_err_rate": null, "other_err_rate": 0.002, "diff": null, "breach": false},
-     "lab": {"evidence": null, "stale": false, "positive_control": "present"}, "progress": null, "policy_v": 1},
-    {"id": "prefix_fork", "label": "Prefix fork", "group": "Observation", "origin": "builtin", "books": "counters_only",
-     "trait": "acting", "risk": "param_change", "state_now": "on", "source": "override",
-     "verdict": {"code": "blocked_plumbing", "family": "fix_first",
-                 "label": "Cannot act on your traffic: no session id (fixable). This says nothing about whether it works.",
-                 "action": "fix_plumbing", "confidence": "confirmed", "sunset_candidate": false,
-                 "sunset_blockers": ["blocked"], "since": "2026-12-15", "reasons": [{"code": "no_session", "text": "Your client sends no session id on 94% of calls."}],
-                 "caveats": [], "progress": null},
-     "grade": {"apply": "measured", "value": "none", "overhead": "none", "quality": "none"},
-     "exposure": {"seen_on": 1400, "seen_shadow": 0, "eligible": 80, "chats": 0, "days_observed": 6, "days_on": 6,
-                  "first_seen": "2026-12-15", "last_seen": "2026-12-21", "ever_on": true, "age_days_in_mode": 6},
-     "action": {"applied": 0, "would_apply": 0, "observed": 0, "no_change": 0,
-                "skipped": {"plumbing": 1320, "workload": 80, "unclassified": 0},
-                "skip_top": [{"reason": "no_session", "class": "plumbing", "n": 1320}], "errors": 0, "silent": 0,
-                "fire_rate": {"point": 0.0, "wilson95": [0.0, 0.045]}, "zero_upper95": 0.036},
-     "effect": null, "cost": {"overhead_ms": {"mean": null, "p95": null, "n": 0, "coverage": 0.0}, "tok_per_ms": null},
-     "guardrails": null, "lab": {"evidence": null, "stale": false, "positive_control": "none"}, "progress": null, "policy_v": 1},
-    {"id": "tool_subset", "label": "Tool subset", "group": "Context size", "origin": "builtin", "books": "counters_only",
-     "trait": "observer", "risk": "observer", "state_now": "shadow", "source": "override",
-     "verdict": {"code": "collecting", "family": "waiting", "label": "Not enough evidence yet: 118/300 calls, 2/3 days.",
-                 "action": "wait", "confidence": "none", "sunset_candidate": false, "sunset_blockers": ["min_days"],
-                 "since": "2026-12-19", "reasons": [], "caveats": [],
-                 "progress": {"have_calls": 118, "need_calls": 300, "have_days": 2, "need_days": 3}},
-     "grade": {"apply": "none", "value": "none", "overhead": "none", "quality": "none"},
-     "exposure": {"seen_on": 0, "seen_shadow": 118, "eligible": 118, "chats": 9, "days_observed": 2, "days_on": 0,
-                  "first_seen": "2026-12-19", "last_seen": "2026-12-21", "ever_on": true, "age_days_in_mode": 2},
-     "action": {"applied": 0, "would_apply": 0, "observed": 118, "no_change": 0,
-                "skipped": {"plumbing": 0, "workload": 0, "unclassified": 0}, "skip_top": [], "errors": 0, "silent": 0,
-                "fire_rate": {"point": 1.0, "wilson95": [0.97, 1.0]}, "zero_upper95": null},
-     "effect": null, "cost": {"overhead_ms": {"mean": 0.1, "p95": 0.3, "n": 118, "coverage": 1.0}, "tok_per_ms": null},
-     "guardrails": null, "lab": {"evidence": null, "stale": false, "positive_control": "none"},
-     "progress": {"have_calls": 118, "need_calls": 300, "have_days": 2, "need_days": 3}, "policy_v": 1},
-    {"id": "docstring_compress", "label": "Docstring compressor", "group": "Code size", "origin": "builtin",
-     "books": "row_on_apply", "trait": "acting", "risk": "lossy_rewrite", "state_now": "off", "source": "default",
-     "verdict": {"code": "never_on", "family": "inactive", "label": "Off. Turn on shadow to learn.", "action": "try_in_shadow",
-                 "confidence": "none", "sunset_candidate": false, "sunset_blockers": [], "since": null, "reasons": [], "caveats": [],
-                 "progress": null},
-     "grade": {"apply": "none", "value": "none", "overhead": "none", "quality": "none"},
-     "exposure": {"seen_on": 0, "seen_shadow": 0, "eligible": 0, "chats": 0, "days_observed": 0, "days_on": 0,
-                  "first_seen": null, "last_seen": null, "ever_on": false, "age_days_in_mode": null},
-     "action": null, "effect": null, "cost": null, "guardrails": null,
-     "lab": {"evidence": null, "stale": false, "positive_control": "none"}, "progress": null, "policy_v": 1}
+ "schema": 1,
+ "policy_v": 1,
+ "instr_v": 1,
+ "generated_at": "2026-12-21T20:00:00Z",
+ "no_total": true,
+ "scope": {
+  "window": "all",
+  "from": null,
+  "to": null,
+  "tz": "America/Los_Angeles",
+  "filters": {
+   "harness": null,
+   "served": null,
+   "effort": null,
+   "mode": "any",
+   "state": null,
+   "origin": "any"
+  }
+ },
+ "coverage": {
+  "calls_seen": 4310,
+  "calls_with_attr": 4310,
+  "first_attr_ts": 1766000000,
+  "bypass": 12,
+  "unparsed": 0,
+  "other_path": 0,
+  "fallback": 31,
+  "truncated_calls": 0,
+  "decisions_without_attr": 0,
+  "writer": {
+   "buffered": 0,
+   "written": 4310,
+   "dropped": 0,
+   "failures": 0
+  },
+  "cache": {
+   "warm": true,
+   "rows_folded": 4310
+  },
+  "row_caps": {
+   "attr_scan": 2000000,
+   "truncated": false
+  }
+ },
+ "thresholds": {
+  "MIN_SEEN": 300,
+  "MIN_DAYS": 3,
+  "MIN_ELIG": 300,
+  "SUNSET_DAYS": 7,
+  "SUNSET_AGE_DAYS": 14
+ },
+ "features": [
+  {
+   "id": "hoist",
+   "label": "Prompt-prefix caching (hoist)",
+   "group": "Prompt caching",
+   "origin": "builtin",
+   "books": "row_on_apply",
+   "trait": "acting",
+   "risk": "lossless_rewrite",
+   "state_now": "on",
+   "source": "override",
+   "verdict": {
+    "code": "minor",
+    "family": "contributing",
+    "label": "Estimated reduction of 0.4% to 4.9% of API-equivalent spend (a price range; estimator error is not included).",
+    "action": "keep",
+    "confidence": "candidate",
+    "sunset_candidate": false,
+    "sunset_blockers": [],
+    "since": "2026-12-02",
+    "reasons": [
+     {
+      "code": "fires_often",
+      "text": "Fires on 15.4% of eligible calls (612 of 3,977)."
+     }
+    ],
+    "caveats": [
+     "Reduction figures are estimates (basis: net estimate).",
+     "Answer quality is not measured (lab only)."
+    ],
+    "progress": null
+   },
+   "grade": {
+    "apply": "counted",
+    "value": "estimated",
+    "overhead": "counted",
+    "quality": "none"
+   },
+   "exposure": {
+    "seen_on": 4001,
+    "seen_shadow": 119,
+    "eligible": 3977,
+    "chats": 61,
+    "days_observed": 19,
+    "days_on": 19,
+    "first_seen": "2026-12-02",
+    "last_seen": "2026-12-21",
+    "ever_on": true,
+    "age_days_in_mode": 19
+   },
+   "action": {
+    "applied": 612,
+    "would_apply": 63,
+    "observed": 0,
+    "no_change": 2120,
+    "skipped": {
+     "plumbing": 143,
+     "workload": 0,
+     "unclassified": 0
+    },
+    "skip_top": [
+     {
+      "reason": "no_session",
+      "class": "plumbing",
+      "n": 143
+     }
+    ],
+    "errors": 0,
+    "silent": 0,
+    "fire_rate": {
+     "point": 0.154,
+     "wilson95": [
+      0.143,
+      0.165
+     ]
+    },
+    "zero_upper95": null
+   },
+   "effect": {
+    "booked_rows": 590,
+    "tokens_avoided": {
+     "in_tok": 1841000,
+     "out_tok": 0,
+     "cache_read": 0
+    },
+    "tokens_spent": 0,
+    "net_tokens": 1841000,
+    "est_applied_tokens": 1841000,
+    "est_would_tokens": 63000,
+    "value_usd": {
+     "lo": 1.12,
+     "hi": 12.4,
+     "stored": 4.31,
+     "unpriced_events": 0,
+     "basis": [
+      "net_cache_estimate"
+     ]
+    },
+    "spend_fraction": {
+     "lo": 0.004,
+     "hi": 0.049,
+     "n_ok": 3977
+    },
+    "confidence": "estimate"
+   },
+   "cost": {
+    "overhead_ms": {
+     "mean": 0.6,
+     "p95": 2.1,
+     "n": 4001,
+     "coverage": 0.97
+    },
+    "tok_per_ms": 740
+   },
+   "guardrails": {
+    "n_applied": 612,
+    "applied_err_rate": 0.002,
+    "other_err_rate": 0.002,
+    "diff": 0.0,
+    "breach": false
+   },
+   "lab": {
+    "evidence": null,
+    "stale": false,
+    "positive_control": "present"
+   },
+   "progress": null,
+   "policy_v": 1
+  },
+  {
+   "id": "comment_strip",
+   "label": "Comment stripper",
+   "group": "Code text",
+   "origin": "builtin",
+   "books": "row_on_apply",
+   "trait": "acting",
+   "risk": "lossy_rewrite",
+   "state_now": "on",
+   "source": "override",
+   "verdict": {
+    "code": "silent_inert",
+    "family": "decide",
+    "label": "Never fired on 812 eligible calls over 12 days (under 0.4% at 95%). Safe to turn off. If you expected it to work, check it.",
+    "action": "turn_off",
+    "confidence": "confirmed",
+    "sunset_candidate": true,
+    "sunset_blockers": [],
+    "since": "2026-12-09",
+    "reasons": [
+     {
+      "code": "zero_fired",
+      "text": "0 of 812 eligible calls."
+     },
+     {
+      "code": "possible_defect",
+      "text": "Ran, was eligible and never applied."
+     }
+    ],
+    "caveats": [
+     "Answer quality is not measured (lab only)."
+    ],
+    "progress": null
+   },
+   "grade": {
+    "apply": "counted",
+    "value": "none",
+    "overhead": "counted",
+    "quality": "none"
+   },
+   "exposure": {
+    "seen_on": 980,
+    "seen_shadow": 0,
+    "eligible": 812,
+    "chats": 40,
+    "days_observed": 12,
+    "days_on": 12,
+    "first_seen": "2026-12-09",
+    "last_seen": "2026-12-21",
+    "ever_on": true,
+    "age_days_in_mode": 12
+   },
+   "action": {
+    "applied": 0,
+    "would_apply": 0,
+    "observed": 0,
+    "no_change": 0,
+    "skipped": {
+     "plumbing": 168,
+     "workload": 812,
+     "unclassified": 0
+    },
+    "skip_top": [
+     {
+      "reason": "nothing_to_strip",
+      "class": "workload",
+      "n": 812
+     }
+    ],
+    "errors": 0,
+    "silent": 0,
+    "fire_rate": {
+     "point": 0.0,
+     "wilson95": [
+      0.0,
+      0.0047
+     ]
+    },
+    "zero_upper95": 0.0037
+   },
+   "effect": {
+    "booked_rows": 0,
+    "tokens_avoided": {
+     "in_tok": 0,
+     "out_tok": 0,
+     "cache_read": 0
+    },
+    "tokens_spent": 0,
+    "net_tokens": 0,
+    "est_applied_tokens": 0,
+    "est_would_tokens": 0,
+    "value_usd": {
+     "lo": 0.0,
+     "hi": 0.0,
+     "stored": 0.0,
+     "unpriced_events": 0,
+     "basis": []
+    },
+    "spend_fraction": {
+     "lo": 0.0,
+     "hi": 0.0,
+     "n_ok": 812
+    },
+    "confidence": "estimate"
+   },
+   "cost": {
+    "overhead_ms": {
+     "mean": 0.2,
+     "p95": 0.4,
+     "n": 980,
+     "coverage": 1.0
+    },
+    "tok_per_ms": null
+   },
+   "guardrails": {
+    "n_applied": 0,
+    "applied_err_rate": null,
+    "other_err_rate": 0.002,
+    "diff": null,
+    "breach": false
+   },
+   "lab": {
+    "evidence": null,
+    "stale": false,
+    "positive_control": "present"
+   },
+   "progress": null,
+   "policy_v": 1
+  },
+  {
+   "id": "prefix_fork",
+   "label": "Prefix fork",
+   "group": "Observation",
+   "origin": "builtin",
+   "books": "counters_only",
+   "trait": "acting",
+   "risk": "param_change",
+   "state_now": "on",
+   "source": "override",
+   "verdict": {
+    "code": "blocked_plumbing",
+    "family": "fix_first",
+    "label": "Cannot act on your traffic: no session id (fixable). This says nothing about whether it works.",
+    "action": "fix_plumbing",
+    "confidence": "confirmed",
+    "sunset_candidate": false,
+    "sunset_blockers": [
+     "blocked"
+    ],
+    "since": "2026-12-15",
+    "reasons": [
+     {
+      "code": "no_session",
+      "text": "Your client sends no session id on 94% of calls."
+     }
+    ],
+    "caveats": [],
+    "progress": null
+   },
+   "grade": {
+    "apply": "counted",
+    "value": "none",
+    "overhead": "none",
+    "quality": "none"
+   },
+   "exposure": {
+    "seen_on": 1400,
+    "seen_shadow": 0,
+    "eligible": 80,
+    "chats": 0,
+    "days_observed": 6,
+    "days_on": 6,
+    "first_seen": "2026-12-15",
+    "last_seen": "2026-12-21",
+    "ever_on": true,
+    "age_days_in_mode": 6
+   },
+   "action": {
+    "applied": 0,
+    "would_apply": 0,
+    "observed": 0,
+    "no_change": 0,
+    "skipped": {
+     "plumbing": 1320,
+     "workload": 80,
+     "unclassified": 0
+    },
+    "skip_top": [
+     {
+      "reason": "no_session",
+      "class": "plumbing",
+      "n": 1320
+     }
+    ],
+    "errors": 0,
+    "silent": 0,
+    "fire_rate": {
+     "point": 0.0,
+     "wilson95": [
+      0.0,
+      0.045
+     ]
+    },
+    "zero_upper95": 0.036
+   },
+   "effect": null,
+   "cost": {
+    "overhead_ms": {
+     "mean": null,
+     "p95": null,
+     "n": 0,
+     "coverage": 0.0
+    },
+    "tok_per_ms": null
+   },
+   "guardrails": null,
+   "lab": {
+    "evidence": null,
+    "stale": false,
+    "positive_control": "none"
+   },
+   "progress": null,
+   "policy_v": 1
+  },
+  {
+   "id": "tool_subset",
+   "label": "Tool subset",
+   "group": "Context size",
+   "origin": "builtin",
+   "books": "counters_only",
+   "trait": "observer",
+   "risk": "observer",
+   "state_now": "shadow",
+   "source": "override",
+   "verdict": {
+    "code": "collecting",
+    "family": "waiting",
+    "label": "Not enough evidence yet: 118/300 calls, 2/3 days.",
+    "action": "wait",
+    "confidence": "none",
+    "sunset_candidate": false,
+    "sunset_blockers": [
+     "min_days"
+    ],
+    "since": "2026-12-19",
+    "reasons": [],
+    "caveats": [],
+    "progress": {
+     "have_calls": 118,
+     "need_calls": 300,
+     "have_days": 2,
+     "need_days": 3
+    }
+   },
+   "grade": {
+    "apply": "none",
+    "value": "none",
+    "overhead": "none",
+    "quality": "none"
+   },
+   "exposure": {
+    "seen_on": 0,
+    "seen_shadow": 118,
+    "eligible": 118,
+    "chats": 9,
+    "days_observed": 2,
+    "days_on": 0,
+    "first_seen": "2026-12-19",
+    "last_seen": "2026-12-21",
+    "ever_on": true,
+    "age_days_in_mode": 2
+   },
+   "action": {
+    "applied": 0,
+    "would_apply": 0,
+    "observed": 118,
+    "no_change": 0,
+    "skipped": {
+     "plumbing": 0,
+     "workload": 0,
+     "unclassified": 0
+    },
+    "skip_top": [],
+    "errors": 0,
+    "silent": 0,
+    "fire_rate": {
+     "point": 1.0,
+     "wilson95": [
+      0.97,
+      1.0
+     ]
+    },
+    "zero_upper95": null
+   },
+   "effect": null,
+   "cost": {
+    "overhead_ms": {
+     "mean": 0.1,
+     "p95": 0.3,
+     "n": 118,
+     "coverage": 1.0
+    },
+    "tok_per_ms": null
+   },
+   "guardrails": null,
+   "lab": {
+    "evidence": null,
+    "stale": false,
+    "positive_control": "none"
+   },
+   "progress": {
+    "have_calls": 118,
+    "need_calls": 300,
+    "have_days": 2,
+    "need_days": 3
+   },
+   "policy_v": 1
+  },
+  {
+   "id": "docstring_compress",
+   "label": "Docstring compressor",
+   "group": "Code size",
+   "origin": "builtin",
+   "books": "row_on_apply",
+   "trait": "acting",
+   "risk": "lossy_rewrite",
+   "state_now": "off",
+   "source": "default",
+   "verdict": {
+    "code": "never_on",
+    "family": "inactive",
+    "label": "Off. Turn on shadow to learn.",
+    "action": "try_in_shadow",
+    "confidence": "none",
+    "sunset_candidate": false,
+    "sunset_blockers": [],
+    "since": null,
+    "reasons": [],
+    "caveats": [],
+    "progress": null
+   },
+   "grade": {
+    "apply": "none",
+    "value": "none",
+    "overhead": "none",
+    "quality": "none"
+   },
+   "exposure": {
+    "seen_on": 0,
+    "seen_shadow": 0,
+    "eligible": 0,
+    "chats": 0,
+    "days_observed": 0,
+    "days_on": 0,
+    "first_seen": null,
+    "last_seen": null,
+    "ever_on": false,
+    "age_days_in_mode": null
+   },
+   "action": null,
+   "effect": null,
+   "cost": null,
+   "guardrails": null,
+   "lab": {
+    "evidence": null,
+    "stale": false,
+    "positive_control": "none"
+   },
+   "progress": null,
+   "policy_v": 1
+  }
+ ],
+ "unregistered": [],
+ "ranking": {
+  "rank_by": "value",
+  "ids": [
+   "hoist"
   ],
-  "unregistered": [],
-  "ranking": {"profile": "balanced", "ids": ["hoist"], "excluded": [{"id": "comment_strip", "reason": "decide_family"}]},
-  "reconcile": {"identity_checks": [{"id": "R1", "ok": true}, {"id": "R9", "ok": true}]}
+  "excluded": [
+   {
+    "id": "comment_strip",
+    "reason": "decide_family"
+   }
+  ]
+ },
+ "reconcile": {
+  "identity_checks": [
+   {
+    "id": "R1",
+    "ok": true
+   },
+   {
+    "id": "R9",
+    "ok": true
+   }
+  ]
+ }
 }

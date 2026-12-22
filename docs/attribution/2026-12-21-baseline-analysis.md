@@ -89,7 +89,12 @@ test in the module pins the five token classes).
 | Four null features (500) | family-wise error 1.8% with Holm (the drop-Holm mutant is a named test target) |
 | Default 10,000 resamples | planted 4 of 4 found; null 2 of 8 flagged (small sample, see below) |
 
-The official numbers are the heavy-run lines of the final test run, recorded in the commit that follows this one.
+Heavy-run record (local lane, one request each). Request 2 ran the whole test file at the 2,000-dataset size: 82 passed, 1 failed ("1 failed, 82 passed in
+36.63s"), the failure being the null false-positive rate of 2.95% over the first 2,000 seeds, under the 3.5% floor; its other simulation lines are the numbers in
+the table above (the same seeds). The same request ran the mutation driver: "control: ran 31 of 31 named tests, failed []", "27 mutants, 0 survivors", original analyzer
+sha256 c0e75985b0c5 unchanged. The cause of the miss was the simulation size, so the test now runs 4,000 datasets (3.90% in a direct measurement over the same
+seeds). Request 3 reran the whole file at that size: "83 passed in 155.40s", with the line `SIM null_false_positive {"datasets": 4000, "rate": 0.039,
+"resamples": 199}`; the other simulation lines were identical to request 2.
 
 ## Not verified
 

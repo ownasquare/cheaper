@@ -455,6 +455,10 @@ const LAYER_BASES = {
   // valued at the cache-read rate, a tail at the fresh input rate.
   est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },
   est_chars_div4_fresh: { label: 'characters/4 estimate, fresh input rate', estimate: true },
+  // Neither of the next two layers writes a ledger row yet; the rows are here so their first one
+  // is labelled. structured_output's figure is OUTPUT tokens.
+  population_mean_delta_forced_vs_control: { label: 'forced-versus-control mean, estimate', estimate: true, unit: 'output' },
+  dup_result_chars_div4_less_pointer: { label: 'repeated result characters/4 estimate', estimate: true },
 };
 
 // The chat's provider request ids, newest first so a cut drops the OLDEST calls, de-duplicated.

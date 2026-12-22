@@ -50,6 +50,8 @@ import reporting
 import store
 import success_bias
 import analytics
+import attribution
+import attribution_api
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
 from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
@@ -83,7 +85,7 @@ def _harden_perms() -> None:
     try:
         if base.is_dir():
             os.chmod(base, 0o700)
-        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token"):
+        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token", "attr.salt"):
             p = base / name
             if p.exists():
                 os.chmod(p, 0o600)
@@ -426,6 +428,7 @@ async def _lifespan(application: FastAPI):
     try:
         yield
     finally:
+        attribution.shutdown()          # flush the per-feature evidence buffer; never raises
         if task:
             task.cancel()
             try:
@@ -458,6 +461,11 @@ _ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
 # off: with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules. Installed BEFORE the Host
 # guard on purpose: the last-added middleware is the outermost, so TrustedHostMiddleware runs first and an untrusted
 # Host never gets a CORS answer (tests/test_admin_cors_security.py pins the order).
+# Per-feature evidence (docs/attribution): a pure-ASGI funnel for POST /v1/messages and /v1/chat/completions that
+# reads no body and edits no handler. Added FIRST, so it is the INNERMOST middleware: a request rejected by the Host
+# guard below creates nothing, and the CORS layer still answers a preflight before it. Fail-open; off with
+# CHEAPER_ATTRIBUTION=off. tests/test_admin_cors_security.py pins the order of the other two.
+app.add_middleware(attribution.AttributionMiddleware)
 admin_cors.install(app)
 if "*" not in _ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
@@ -685,6 +693,7 @@ def _code_sha() -> str:
 
 
 CODE_SHA = _code_sha()
+attribution.set_code_sha(CODE_SHA)
 
 
 @app.get("/healthz")
@@ -718,6 +727,8 @@ async def healthz():
             # when this is true, so an older gateway is never probed (a 404 in every user's
             # console) and a newer page degrades to "hidden", not to an error.
             "analytics": True,
+            # Capability flag for /api/v1/attribution/*: clients ask for it only when this is true.
+            "attribution": attribution.enabled(),
             # Which brand registry this build runs (hashes only, no brand data), so
             # `cheaper status` can tell a gateway running an older registry from the page.
             "brand": brand.healthz_block()}
@@ -851,6 +862,18 @@ async def api_layers_net(request: Request):
     return JSONResponse(report)
 
 
+@app.get("/api/v1/layers/timing", dependencies=[Depends(require_token)])
+async def api_layers_timing():
+    """What the layers cost per request, measured (readiness gaps G15 and G22). READ-ONLY, token-gated.
+
+    Per layer: calls, mean, p95 of the last 256, max, how many went over the budget, how often the layer was
+    switched off for breaking it, and for how much longer. `(apply_more)` is the whole stage on every request,
+    layers on or off. In-process, since start. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    import layer_timing
+    return JSONResponse(layer_timing.TIMING.snapshot())
+
+
 @app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
 async def api_layers_lookup(request: Request):
     """One chat's layer savings, read by the provider request ids its transcript carries.
@@ -874,6 +897,11 @@ async def api_layers_lookup(request: Request):
     return JSONResponse(out)
 
 
+# Per-feature evidence read routes (docs/attribution): token-gated, declared HERE, before the `/{path:path}` proxy
+# catch-all, so an unknown subpath is a gateway 404 and is never proxied upstream. Not on the admin CORS list.
+app.include_router(attribution_api.router)
+
+
 # ---------------------------------------------------------------------------
 # /api/v1/features: the admin switchboard behind the dashboard's Features tab.
 # ---------------------------------------------------------------------------
@@ -886,7 +914,7 @@ async def api_layers_lookup(request: Request):
 # (SameSite=Strict, no Allow-Credentials). Free-vs-paid gating is NOT decided here (billing contract is
 # cheaper-web's, board rule 3). See features.py for what is live, what needs a restart and why.
 _FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
-                   "needs_restart": 409, "store_unwritable": 500}
+                   "needs_restart": 409, "store_unwritable": 500, "bad_profile": 400}
 
 
 @app.get("/api/v1/features", dependencies=[Depends(require_token)])
@@ -904,10 +932,25 @@ async def api_feature_set(feature_id: str, request: Request):
         payload = await request.json()
     except Exception:
         return JSONResponse({"error": "bad_json"}, status_code=400)
+    if feature_id == "profile":
+        # The savings profile (features.apply_profile). `profile` can never be a feature id (a registry test pins
+        # it), so this branch shadows nothing. It sits BEFORE the `state` check on purpose: a body for a real
+        # feature that lacks `state` is still a 400 bad_json, and an older gateway without this branch answers a
+        # profile request with that same 400 and writes nothing.
+        if not isinstance(payload, dict) or "profile" not in payload:
+            return JSONResponse({"error": "bad_json", "message": 'send {"profile": "speed|balanced|quality"} '
+                                 'or {"profile": null}'}, status_code=400)
+        ok, err, info = await asyncio.to_thread(features.apply_profile, payload["profile"])
+        if not ok:
+            return JSONResponse({"error": err, "feature": "profile"}, status_code=_FEATURE_ERRORS.get(err, 400))
+        logging.getLogger("cheaper.features").info("profile set to %s", payload["profile"])
+        return JSONResponse(info)
     if not isinstance(payload, dict) or "state" not in payload:
         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
                              'or {"state": null} to return to the environment'}, status_code=400)
     state = payload["state"]
+    # The per-feature evidence logs every switch change from a listener in features.py; this only says which client asked.
+    attribution.set_client(request.headers.get("x-cheaper-client"))
     if state is None:
         ok, err = await asyncio.to_thread(features.clear_state, feature_id)
     else:

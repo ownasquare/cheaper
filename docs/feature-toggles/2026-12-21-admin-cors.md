@@ -92,6 +92,11 @@ preflight test now preflights `PUT` on an item route, and a `GET` on an item rou
 
 ### Residual risks, stated plainly
 
+- **A bulk switch is now reachable from a listed origin (added 2026-12-22, owner decision 7 in `2026-12-22-savings-profiles.md`).**
+  `PUT /api/v1/features/profile` matches the item route's pattern, so no change to this module was needed and none was made; a listed
+  origin can apply a savings profile with the same token and `x-cheaper-admin: 1` as any single switch. Today a profile applies 0
+  features (nothing has real-traffic evidence), so the new reach adds nothing yet; it widens what the next item would do the day a layer
+  qualifies. It is the same residual risk as the one below, not a new class. `GET /api/v1/features/profile` is not granted.
 - **An XSS (or any script injection, a compromised CDN script, a malicious extension) on a listed origin is a full compromise of the feature
   switchboard.** It runs as an allowed origin, so it can read and change every switch. On the cheaper.app admin page it can also read the
   dashboard token, which the page keeps in `sessionStorage` while connected.
