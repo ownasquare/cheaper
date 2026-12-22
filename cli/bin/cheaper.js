@@ -154,6 +154,11 @@ const HELP = `
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
                         Options: --all  --harness <key>  --remove  --dry-run${ACCOUNT_HELP}
+    compaction [options]
+                        Show each harness's auto-compaction threshold; set one for
+                        all with --at <pct> (Claude Code, Gemini CLI, OpenCode).
+                        Options: --at <1-99>  --harness <key>  --all  --remove
+                        --dry-run  --json
     status              Show what's installed and running.
     help, --help        This help.
     version, --version  Print version.
@@ -318,6 +323,8 @@ async function main() {
     case 'logout':
     case 'whoami':
       return require('../src/account').run(cmd, rest);
+    case 'compaction':
+      return require('../src/compaction').run(rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));
