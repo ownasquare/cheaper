@@ -45,7 +45,11 @@ function getJson(path, opts = {}) {
             return finish({ ok: false, status: 401, error: 'unauthorized' });
           }
           if (res.statusCode !== 200) {
-            return finish({ ok: false, status: res.statusCode, error: `HTTP ${res.statusCode}` });
+            const failed = { ok: false, status: res.statusCode, error: `HTTP ${res.statusCode}` };
+            // Opt-in, so no existing caller changes shape: a caller that can ACT on the
+            // gateway's explanation (a 400 naming the filter it refused) asks to keep it.
+            if (opts.keepErrorBody) { try { failed.body = JSON.parse(data); } catch { /* not JSON: status only */ } }
+            return finish(failed);
           }
           try { finish({ ok: true, status: 200, body: JSON.parse(data) }); }
           catch (e) { finish({ ok: false, status: 200, error: 'invalid JSON: ' + (e && e.message) }); }
