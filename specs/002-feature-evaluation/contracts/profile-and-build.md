@@ -2,8 +2,8 @@
 
 Covers FR-057 to FR-059 and FR-063 to FR-067. Entity: `FinishedWork`.
 
-**What** is named above; **where** is the file named in each part; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
-**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+**What** is named above; **where** is the file named in each part; **how** is this file; the **acceptance criteria** are under "Must be tested".
+**Who**, **when**, **why**, **current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
 
 ## Profile switch (lanes G and D, desktop, website)
 
@@ -45,8 +45,9 @@ is to send `{"enabled": false}`. The command `cheaper profile clear` stays and k
 **Build**
 
 1. `<root>` must be on an external volume chosen by the caller and must not be inside a repository. The script holds no personal path.
-2. Fetch each repository, then `git worktree add --detach <root>/<name> <ref>` for `cheaper-app`, `cheaper-desktop`, `cheaper-web`. The names matter: the
-   desktop app depends on `file:../cheaper-app/cli`. The `cheaper-app` copy needs `cli/`, `scripts/`, `tests/` and `docs/local-build/`.
+2. Fetch each repository, then `git worktree add --detach <root>/<name> <ref>` for `cheaper-app`, `cheaper-desktop`, `cheaper-web`. The names
+   matter: the desktop app depends on `file:../cheaper-app/cli`. The `cheaper-app` copy needs `cli/`, `scripts/`, `tests/` and
+   `docs/local-build/`.
 3. Without `--allow-behind`: stop if `<ref>` is not the remote's newest commit, or a given `--from <folder>` has local changes.
 4. `cheaper-app`: `npm pack` in `cli/`, install that file under `<root>/sandbox/prefix`. This is what a user gets, not the source folder. The npm
    cache is inside `<root>` too.
@@ -54,10 +55,10 @@ is to send `{"enabled": false}`. The command `cheaper profile clear` stays and k
 6. `cheaper-web`: `npm ci`. It is served locally with `npm run dev`. It is never deployed.
 7. Write `<root>/build.json`: three commits, content identity, tool versions, warnings.
 
-**Identity**: `build_info.js` gives `{version, commit, content}`; `content` is the same digest as the gateway's `code_sha` over the packaged files.
-`cheaper version --json`, `/healthz`, the foot of the dashboard, the desktop About window and the website admin page show it. The website may only
-call the two features routes of a local gateway (`admin_cors.py`), so it reads `code_sha` from `GET /api/v1/features`, and so does the dashboard. Two builds with version 0.4.2 and different content
-are different.
+**Identity**: `build_info.js` gives `{version, commit, content}`; `content` is the same digest as the gateway's `code_sha` over the packaged
+files. `cheaper version --json`, `/healthz`, the foot of the dashboard, the desktop About window and the website admin page show it. The website
+may only call the two features routes of a local gateway (`admin_cors.py`), so it reads `code_sha` from `GET /api/v1/features`, and so does the
+dashboard. Two builds with version 0.4.2 and different content are different.
 
 **Run**: `HOME`, `CLAUDE_CONFIG_DIR` and every variable in `stores.json` point inside `<root>/sandbox`. Free ports. The desktop app runs with
 `npm start`, its own user-data folder and `CHEAPER_SANDBOX=1`. That variable stops it from registering the `cheaper://` address and the login item,

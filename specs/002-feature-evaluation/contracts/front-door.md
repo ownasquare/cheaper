@@ -34,8 +34,9 @@ too, and a stranger on the network can write that header.
 | `/healthz` | The engine's answer plus `front_door` | The last engine answer plus `front_door`, with `ok: true`. Before any engine ran: see below |
 | Everything else | To the engine | 503, JSON, `retry-after: 2` |
 
-`front_door` holds `{pid, build, engine_state, level}`. Before any engine has answered, `/healthz` gives what `isOurGateway` in `gateway.js` and in the
-desktop app asks for: `ok: true`, `mode: "starting"`, `auth_required` and `token_private` true, and `code_sha` from `gatewayCodeHash` of the installed copy.
+`front_door` holds `{pid, build, engine_state, level}`. Before any engine has answered, `/healthz` gives what `isOurGateway` in `gateway.js` and
+in the desktop app asks for: `ok: true`, `mode: "starting"`, `auth_required` and `token_private` true, and `code_sha` from `gatewayCodeHash` of
+the installed copy.
 
 The header `x-cheaper-direct: 1` sends a request straight through at any time. `connect` uses it to prove the second path.
 
@@ -75,12 +76,16 @@ answers in the next request (`request-scope.md`, research.md D21).
 ## Bytes and headers
 
 **To the engine**: everything as received, the `host` and `origin` headers included, because the engine's own checks read them. Added:
-`x-cheaper-rid`.
+`x-cheaper-rid`. Each request gets a new connection. uvicorn closes a kept one after 5 idle seconds, and a request sent at that moment would
+look like a dead engine and go round it for nothing.
 
 **Straight to a provider**: the body byte for byte. Request headers only if the engine's allow list lets them out: `_FWD_EXACT` and
 `_FWD_PREFIXES` in `app.py`, plus `accept-encoding`, `content-encoding` and `content-length`, which describe bytes the front door does not touch.
 The query is kept in order, without the key `token`. Cookies, `referer` and Cheaper's token never leave: the list exists because a
 cookie once took the local token to the provider. A test reads both names from `app.py` and fails when the two lists differ.
+
+Connections to a provider are kept and used again, because a new TLS connection can take longer than the 50 ms allowed. If a kept one turns out
+to be closed, the client's connection is closed too and the client repeats the request. Cheaper does not send it again.
 
 **Coming back**: only hop-by-hop headers are removed. `retry-after`, `x-should-retry`, `anthropic-ratelimit-*` and `request-id` pass. Error
 bodies pass unchanged, because Claude Code recognises them by their words. So do `safeguard_results` and tool-use ids, which auto mode's
@@ -145,10 +150,10 @@ system to slow it down. Measure the added waiting with `Background` and `Standar
 
 ## Must be tested
 
-*Take-back*: engine killed before a claim; after a claim; engine that accepts and never answers; engine slower than 1 second; engine that answers 500
-before a claim; engine that answers 400 or 200 without asking a provider; claim that arrives after take-back (409). In all of these a provider
-that counts requests sees each exactly once. `POST` to an unusual path is never sent twice. `HEAD`. 32 MB body. Over-cap body. A client that
-leaves.
+*Take-back*: engine killed before a claim; after a claim; engine that accepts and never answers; engine slower than 1 second; engine that answers
+500 before a claim; engine that answers 400 or 200 without asking a provider; claim that arrives after take-back (409). In all of these a
+counting provider sees every request that was not claimed exactly once, and none twice. An engine that closes its connection after every answer
+causes no take-back. `POST` to an unusual path is never sent twice. `HEAD`. 32 MB body. Over-cap body. A client that leaves.
 
 *Time*: at most 50 ms more than a direct request while the engine is known to be down, and at most 1.1 seconds more when a request has to be taken
 back (FR-005).
