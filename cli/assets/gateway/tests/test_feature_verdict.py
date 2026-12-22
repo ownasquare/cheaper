@@ -34,11 +34,20 @@ def _load():
 
 fv = _load()
 P = fv.THRESHOLDS
-OK_BASE = dict(days=8, age_days=20)
+OK_BASE = dict(days=8, age_days=20, active_days=8, elig_chats=60)
 
 
 def V(**kw):
-    return fv.verdict(dict(OK_BASE, **kw), P)
+    """The default policy, a week of evidence and, unless the case says otherwise, up to 60 eligible chats (never more
+    than there are eligible calls) and one active day per calendar day."""
+    d = dict(OK_BASE, **kw)
+    n_elig = (d.get("seen_on", 0) + d.get("seen_shadow", 0) - d.get("S_plumb", 0) - d.get("S_unclass", 0)
+              - d.get("E", 0) - d.get("M", 0))
+    if "elig_chats" not in kw:
+        d["elig_chats"] = min(60, max(n_elig, 0))
+    if "active_days" not in kw:
+        d["active_days"] = d["days"]
+    return fv.verdict(d, P)
 
 
 def codes(r):
@@ -103,13 +112,13 @@ KNOWN = [
                                          guardrail_breach=True, tok_avoided=100000),
      dict(code="net_negative", action="investigate")),
     ("KA_negligible", dict(seen_on=1000, A=50, A_est=50, booked_A=50, N=950, tok_avoided=50000, s_hi=0.0005,
-                           s_lo=0.0001, n_ok=900), dict(code="negligible", sunset=True)),
-    ("KA_saving", dict(seen_on=1000, A=200, A_est=200, booked_A=200, N=800, tok_avoided=500000, s_hi=0.04,
-                       s_lo=0.02, n_ok=950, p95_ms=5.0), dict(code="saving", action="keep", sunset=False)),
+                           s_lo=0.0001, n_ok=900, calibrated=True), dict(code="negligible", sunset=True)),
+    ("KA_meaningful", dict(seen_on=1000, A=200, A_est=200, booked_A=200, N=800, tok_avoided=500000, s_hi=0.04,
+                       s_lo=0.02, n_ok=950, p95_ms=5.0), dict(code="meaningful", action="keep", sunset=False)),
     ("KA_slow_is_tune", dict(seen_on=1000, A=200, A_est=200, booked_A=200, N=800, tok_avoided=500000, s_hi=0.04,
                              s_lo=0.02, n_ok=950, p95_ms=150.0), dict(code="tune", reasons=["reduce_overhead"])),
-    ("KA_modest", dict(seen_on=1000, A=60, A_est=60, booked_A=60, N=940, tok_avoided=30000, s_hi=0.04, s_lo=0.005,
-                       n_ok=950, p95_ms=5.0), dict(code="modest")),
+    ("KA_minor", dict(seen_on=1000, A=60, A_est=60, booked_A=60, N=940, tok_avoided=30000, s_hi=0.04, s_lo=0.005,
+                       n_ok=950, p95_ms=5.0), dict(code="minor")),
     ("KA_applies_but_no_value_is_unmeasurable", dict(seen_on=1000, A=60, N=940, n_ok=950),
      dict(code="unmeasurable", sunset=False)),
     ("KA_shadow_unknown_fraction_collects", dict(seen_shadow=400, O_est=400, est_would=5, s_hi=None),
@@ -154,8 +163,10 @@ BOUNDARY = [
     ("BD_book_gap_just_under", dict(seen_on=100, A=10, A_est=10, booked_A=9, N=90), dict(code="collecting")),
     ("BD_book_min_9_is_not_enough", dict(seen_on=100, A=9, A_est=9, booked_A=0, N=91), dict(code="collecting")),
     ("BD_min_seen_299", _acting(299, n_ok=299), dict(code="collecting")),
-    ("BD_min_seen_300", _acting(300, n_ok=300), dict(code="saving")),
-    ("BD_min_days_2", dict(seen_on=300, N=300, days=2), dict(code="collecting")),
+    ("BD_min_seen_300", _acting(300, n_ok=300), dict(code="meaningful")),
+    # the MIN_DAYS gate stands on its own: it holds even when the (inconsistent) active-day count claims more days
+    ("BD_min_days_2", dict(seen_on=300, N=300, days=2, active_days=3), dict(code="collecting")),
+    ("BD_min_days_2_consistent", dict(seen_on=300, N=300, days=2), dict(code="collecting")),
     ("BD_min_days_3", dict(seen_on=300, N=300, days=3), dict(code="silent_inert", sunset=False)),
     ("BD_min_elig_299", dict(seen_on=300, E=1, N=299), dict(code="collecting")),
     ("BD_min_elig_300", dict(seen_on=301, E=1, N=300), dict(code="silent_inert")),
@@ -163,36 +174,63 @@ BOUNDARY = [
     ("BD_work_share_just_under", dict(seen_on=300, S_work=239, N=61), dict(code="silent_inert")),
     ("BD_fire_min_19", dict(_acting(1000, A=19, A_est=19, booked_A=19), tok_avoided=1), dict(code="collecting")),
     ("BD_fire_min_20", _acting(1000, A=20, A_est=20, booked_A=20, tok_avoided=20000, s_lo=0.005),
-     dict(code="modest")),
+     dict(code="minor")),
     ("BD_loss_rows_20_spent_equals_avoided", _acting(1000, A=100, A_est=100, booked_A=100, loss_rows=20,
                                                      tok_avoided=1000, tok_spent=1000), dict(code="net_negative")),
     ("BD_loss_rows_19", _acting(1000, A=100, A_est=100, booked_A=100, loss_rows=19, tok_avoided=1000,
                                 tok_spent=1000), dict(code="unmeasurable")),
     ("BD_spend_n_300", dict(_SMALL, seen_on=1000, N=950, s_hi=0.0005, s_lo=0.0001, n_ok=300),
      dict(code="negligible")),
-    ("BD_spend_n_299", dict(_SMALL, seen_on=1000, N=950, s_hi=0.0005, s_lo=0.0001, n_ok=299), dict(code="modest")),
+    ("BD_spend_n_299", dict(_SMALL, seen_on=1000, N=950, s_hi=0.0005, s_lo=0.0001, n_ok=299), dict(code="minor")),
     ("BD_negligible_edge_exactly_0_1pct", dict(_SMALL, seen_on=1000, N=950, s_hi=0.001, s_lo=0.0001),
      dict(code="marginal")),
     ("BD_negligible_edge_just_under", dict(_SMALL, seen_on=1000, N=950, s_hi=0.00099, s_lo=0.0001),
      dict(code="negligible")),
     ("BD_marginal_edge_exactly_1pct", dict(_SMALL, seen_on=1000, N=950, s_hi=0.01, s_lo=0.0001),
-     dict(code="modest")),
+     dict(code="minor")),
     ("BD_marginal_edge_just_under", dict(_SMALL, seen_on=1000, N=950, s_hi=0.0099, s_lo=0.0001),
      dict(code="marginal")),
-    ("BD_effective_applied_100", _acting(1000, A=100, A_est=100, booked_A=100), dict(code="saving")),
-    ("BD_effective_applied_99", _acting(1000, A=99, A_est=99, booked_A=99), dict(code="modest")),
-    ("BD_effective_s_lo_exactly_1pct", _acting(1000, s_lo=0.01), dict(code="saving")),
-    ("BD_effective_s_lo_just_under", _acting(1000, s_lo=0.0099), dict(code="modest")),
+    ("BD_effective_applied_100", _acting(1000, A=100, A_est=100, booked_A=100), dict(code="meaningful")),
+    ("BD_effective_applied_99", _acting(1000, A=99, A_est=99, booked_A=99), dict(code="minor")),
+    ("BD_effective_s_lo_exactly_1pct", _acting(1000, s_lo=0.01), dict(code="meaningful")),
+    ("BD_effective_s_lo_just_under", _acting(1000, s_lo=0.0099), dict(code="minor")),
     ("BD_tune_p95_100ms", _acting(1000, p95_ms=100.0), dict(code="tune")),
-    ("BD_tune_p95_99_9ms", _acting(1000, p95_ms=99.9), dict(code="saving")),
+    ("BD_tune_p95_99_9ms", _acting(1000, p95_ms=99.9), dict(code="meaningful")),
     ("BD_slow_flag_200ms", _acting(1000, p95_ms=200.0), dict(code="tune", reasons=["slow", "reduce_overhead"])),
     ("BD_partial_plumb_exactly_30pct", _acting(1000, S_plumb=300), dict(code="tune", reasons=["partial_plumbing"])),
-    ("BD_partial_plumb_just_under", _acting(1000, S_plumb=299), dict(code="saving")),
+    ("BD_partial_plumb_just_under", _acting(1000, S_plumb=299), dict(code="meaningful")),
     ("BD_sunset_days_7", dict(seen_on=300, N=300, days=7), dict(code="silent_inert", sunset=True)),
     ("BD_sunset_days_6", dict(seen_on=300, N=300, days=6), dict(code="silent_inert", sunset=False)),
     ("BD_sunset_age_14", dict(seen_on=300, N=300, age_days=14), dict(code="silent_inert", sunset=True)),
     ("BD_sunset_age_13", dict(seen_on=300, N=300, age_days=13), dict(code="silent_inert", sunset=False)),
     ("BD_sunset_needs_instr_v", dict(seen_on=300, N=300, instr_v=0), dict(code="silent_inert", sunset=False)),
+    ("BD_min_chats_19", dict(seen_on=300, N=300, elig_chats=19), dict(code="collecting")),
+    ("BD_min_chats_20", dict(seen_on=300, N=300, elig_chats=20), dict(code="silent_inert", sunset=False)),
+    ("BD_min_active_days_2", dict(seen_on=300, N=300, active_days=2), dict(code="collecting")),
+    ("BD_min_active_days_3", dict(seen_on=300, N=300, active_days=3), dict(code="silent_inert", sunset=False)),
+    ("BD_sunset_chats_30", dict(seen_on=300, N=300, elig_chats=30), dict(code="silent_inert", sunset=True)),
+    ("BD_sunset_chats_29", dict(seen_on=300, N=300, elig_chats=29), dict(code="silent_inert", sunset=False)),
+    ("BD_sunset_active_days_5", dict(seen_on=300, N=300, active_days=5), dict(code="silent_inert", sunset=True)),
+    ("BD_sunset_active_days_4", dict(seen_on=300, N=300, active_days=4), dict(code="silent_inert", sunset=False)),
+    ("BD_negligible_uncalibrated_cannot_sunset", dict(_SMALL, seen_on=1000, N=950, s_hi=0.0005, s_lo=0.0001),
+     dict(code="negligible", sunset=False, reasons=["uncalibrated"])),
+    ("BD_negligible_calibrated_can_sunset", dict(_SMALL, seen_on=1000, N=950, s_hi=0.0005, s_lo=0.0001, calibrated=True),
+     dict(code="negligible", sunset=True)),
+    ("BD_marginal_never_sunsets_even_calibrated", dict(_SMALL, seen_on=1000, N=950, s_hi=0.005, s_lo=0.0001, calibrated=True),
+     dict(code="marginal", sunset=False)),
+    ("BD_unknown_actions_block_the_sunset_flag", dict(seen_on=300, N=300, unknown_actions=2),
+     dict(code="silent_inert", sunset=False, reasons=["unknown_actions"])),
+    ("BD_other_codec_version_blocks_the_sunset_flag", dict(seen_on=300, N=300, codec_v=2),
+     dict(code="silent_inert", sunset=False, reasons=["codec_mismatch"])),
+    # booking_defect is judged on ok-calls only (status 200 and provider-reported usage)
+    ("BD_booking_429s_are_not_unbooked_rows_restricted_fold",
+     _acting(1000, A=100, A_est=70, booked_A=70, A_not_ok=30), dict(code="meaningful")),
+    ("BD_booking_429s_are_not_unbooked_rows_unrestricted_fold",
+     _acting(1000, A=100, A_est=100, booked_A=70, A_not_ok=30), dict(code="meaningful")),
+    ("BD_booking_defect_when_ok_calls_are_unbooked",
+     _acting(1000, A=100, A_est=100, booked_A=70, A_not_ok=0), dict(code="booking_defect")),
+    ("BD_booking_defect_among_ok_calls_only",
+     _acting(1000, A=100, A_est=100, booked_A=50, A_not_ok=30), dict(code="booking_defect")),
 ]
 ORDER = [
     ("OR_blocked_before_faulting", dict(seen_on=400, S_plumb=200, E=40, N=160), dict(code="blocked_plumbing")),
@@ -232,6 +270,15 @@ def test_known_answer(name, inp, want):
         assert c in codes(r), (c, codes(r))
 
 
+def test_a_share_of_billed_spend_may_exceed_one_but_not_absurdly():
+    big = V(**_acting(1000, s_lo=5.0, s_hi=8.0))                   # value over what was still billed can pass 100%
+    assert big["code"] == "meaningful" and "bad_input" not in codes(big) and big["sunset_blockers"] == ["contributing"]
+    assert "500% to 800% of API-equivalent spend (a price range; estimator error is not included)" in big["label"]
+    for absurd in (1001.0, 10 ** 9, -0.1):
+        r = V(**_acting(1000, s_lo=0.02, s_hi=absurd))
+        assert "bad_input" in codes(r), absurd
+
+
 def test_known_answer_table_is_not_empty_and_has_unique_ids():
     ids = [k[0] for k in ALL_KNOWN]
     assert len(ids) == len(set(ids)) and len(ids) >= 85
@@ -240,10 +287,15 @@ def test_known_answer_table_is_not_empty_and_has_unique_ids():
 
 
 def test_ka_300_prints_the_exact_zero_event_bound():
-    r = V(seen_on=300, N=300)
-    assert any(x["code"] == "zero_fired" and "under 0.99% at 95%" in x["text"] and "0 of 300" in x["text"]
+    r = V(seen_on=300, N=300, elig_chats=300)                 # 300 chats: the bound is the design's 0.994%
+    assert any(x["code"] == "zero_fired"
+               and x["text"] == "0 of 300 eligible calls across 300 chats; under 0.99% of chats at 95%."
                for x in r["reasons"])
-    assert "Never fired on 300 eligible calls over 8 days (under 0.99% at 95%)." in r["label"]
+    assert "Never fired on 300 eligible calls across 300 chats over 8 days (under 0.99% of chats at 95%)." in r["label"]
+    r = V(seen_on=300, N=300)                                 # 60 chats: the bound is taken over CHATS, so it is looser
+    assert "Never fired on 300 eligible calls across 60 chats over 8 days (under 4.87% of chats at 95%)." in r["label"]
+    assert any(x["code"] == "zero_fired" and x["text"] == "0 of 300 eligible calls across 60 chats; under 4.87% of chats at 95%."
+               for x in r["reasons"])
 
 
 @pytest.mark.parametrize("n,pct", [(20, 13.911), (50, 5.816), (100, 2.951), (200, 1.487), (299, 0.997),
@@ -262,22 +314,23 @@ def test_cp_zero_upper_is_total():
 def test_sunset_blockers_name_every_missing_gate():
     r = V(seen_on=300, N=300, days=3, age_days=2, instr_v=0)
     assert r["code"] == "silent_inert" and not r["sunset_candidate"]
-    assert r["sunset_blockers"] == ["min_days", "min_age", "instr_v"]
+    assert r["sunset_blockers"] == ["min_days", "min_age", "min_active_days", "instr_v"]
     assert V(cls="not_wired")["sunset_blockers"] == ["inactive"]
     assert V(seen_on=300, S_plumb=300)["sunset_blockers"] == ["blocked"]
     assert V(seen_on=10, N=10)["sunset_blockers"] == ["waiting"]
 
 
 def test_progress_is_only_on_collecting_and_has_the_four_numbers():
-    r = V(seen_on=120, N=120, days=2)
+    r = V(seen_on=120, N=120, days=2, elig_chats=5)
     assert r["code"] == "collecting"
-    assert r["progress"] == {"have_calls": 120, "need_calls": 300, "have_days": 2, "need_days": 3}
-    assert r["label"] == "Not enough evidence yet: 120/300 calls, 2/3 days."
+    assert r["progress"] == {"have_calls": 120, "need_calls": 300, "have_chats": 5, "need_chats": 20, "have_days": 2,
+                             "need_days": 3}
+    assert r["label"] == "Not enough evidence yet: 120/300 calls, 5/20 chats, 2/3 days."
     z = V(seen_on=400, E=10, N=390 - 100, S_plumb=100)       # zero fired, 290 eligible: waits on ELIGIBLE calls
     assert z["code"] == "collecting" and z["progress"]["need_calls"] == 300 and z["progress"]["have_calls"] == 290
     few = V(**_acting(1000, A=10, A_est=10, booked_A=10))
     assert few["code"] == "collecting" and few["progress"]["have_calls"] == 10 and few["progress"]["need_calls"] == 20
-    assert few["label"] == "Not enough evidence yet: it has applied 10/20 times."
+    assert few["label"] == "Not enough evidence yet: it has applied 10/20 times; 60/20 chats, 8/3 days."
     assert V(seen_on=300, N=300)["progress"] is None
 
 
@@ -293,11 +346,14 @@ def test_inputs_dataclass_has_the_prototype_fields_plus_instr_v():
     names = [f.name for f in fv.fields(fv.VerdictInputs)]
     want = ["cls", "trait", "state_now", "ledger_rows", "seen_on", "seen_shadow", "A", "A_est", "booked_A", "O_est",
             "O_zero", "N", "S_plumb", "S_work", "S_unclass", "E", "M", "est_would", "tok_avoided", "tok_spent",
-            "loss_rows", "days", "age_days", "n_ok", "s_lo", "s_hi", "p95_ms", "guardrail_breach", "lab", "instr_v"]
+            "loss_rows", "days", "age_days", "n_ok", "s_lo", "s_hi", "p95_ms", "guardrail_breach", "lab", "instr_v",
+            "A_not_ok", "elig_chats", "active_days", "calibrated", "codec_v", "unknown_actions"]
     assert names == want and fv.VerdictInputs().instr_v == 1
     with pytest.raises(Exception):
         fv.VerdictInputs().A = 3                                 # frozen
-    assert fv.verdict(fv.VerdictInputs(seen_on=300, N=300, days=8, age_days=20), P)["code"] == "silent_inert"
+    assert fv.verdict(fv.VerdictInputs(seen_on=300, N=300, days=8, age_days=20, elig_chats=60, active_days=8),
+                      P)["code"] == "silent_inert"
+    assert fv.verdict(fv.VerdictInputs(seen_on=300, N=300, days=8, age_days=20), P)["code"] == "collecting"   # no chats yet
     assert fv.verdict(fv.VerdictInputs(), P)["code"] == "no_traffic" and fv.verdict()["code"] in fv.VERDICT_CODES
 
 
@@ -328,15 +384,20 @@ def _consistent_sample(rnd):
         parts["N"] += parts["A"] - seen_on
         parts["A"] = seen_on
     a_est = rnd.randint(0, parts["A"])
+    n_elig = k - parts["S_plumb"] - parts["S_unclass"] - parts["E"] - parts["M"]
+    days = rnd.choice((0, 1, 2, 3, 6, 7, 30))
     return dict(
         cls=rnd.choice(fv.CLASSES), trait=rnd.choice(fv.TRAITS), state_now=rnd.choice(fv.STATES),
         ledger_rows=rnd.choice((0, 0, 5)), seen_on=seen_on, seen_shadow=seen_shadow, A_est=a_est,
         booked_A=rnd.randint(0, parts["A"]), est_would=rnd.randint(0, 10 ** 6), tok_avoided=rnd.randint(0, 10 ** 6),
-        tok_spent=rnd.randint(0, 10 ** 6), loss_rows=rnd.choice((0, 5, 25)), days=rnd.choice((0, 1, 2, 3, 6, 7, 30)),
+        tok_spent=rnd.randint(0, 10 ** 6), loss_rows=rnd.choice((0, 5, 25)), days=days,
         age_days=rnd.choice((0, 5, 13, 14, 60)), n_ok=min(k, rnd.choice((0, 100, 300, 900))),
         s_lo=rnd.choice((None, 0.0, 0.001, 0.02)), s_hi=rnd.choice((None, 0.0005, 0.005, 0.05)),
         p95_ms=rnd.choice((None, 1.0, 99.9, 100.0, 250.0)), guardrail_breach=rnd.random() < 0.05,
-        lab=rnd.choice((None, None, None, "harm", "effective", "stale")), instr_v=rnd.choice((0, 1, 1, 1)), **parts)
+        lab=rnd.choice((None, None, None, "harm", "effective", "stale")), instr_v=rnd.choice((0, 1, 1, 1)),
+        A_not_ok=rnd.randint(0, parts["A"]) if rnd.random() < 0.3 else 0,
+        elig_chats=min(max(n_elig, 0), rnd.choice((0, 5, 19, 20, 29, 30, 60))), active_days=min(days, rnd.choice((0, 1, 2, 3, 4, 5, 8))),
+        calibrated=rnd.random() < 0.3, codec_v=rnd.choice((1, 1, 1, 2)), unknown_actions=rnd.choice((0, 0, 0, 3)), **parts)
 
 
 def _structural(r):
@@ -348,7 +409,7 @@ def _structural(r):
     assert all(x["code"] in fv.REASON_CODES and isinstance(x["text"], str) for x in r["reasons"])
     assert isinstance(r["label"], str) and 0 < len(r["label"]) <= 320
     assert (r["progress"] is not None) == (r["code"] == "collecting")
-    assert not re.search(r"\bsaved\b", r["label"] + " ".join(x["text"] for x in r["reasons"]), re.I)
+    assert not re.search(r"sav", r["label"] + " ".join(x["text"] for x in r["reasons"]), re.I)
 
 
 def test_totality_grid_valid_counts_30000_samples():
@@ -364,9 +425,11 @@ def test_totality_grid_valid_counts_30000_samples():
         if r["sunset_candidate"] and not harm:
             assert r["code"] in fv.SUNSET_CODES
             assert s["days"] >= 7 and s["age_days"] >= 14 and s["instr_v"] >= 1
+            assert s["elig_chats"] >= 30 and s["active_days"] >= 5 and s["codec_v"] == 1 and s["unknown_actions"] == 0
+            assert s["calibrated"] or r["code"] != "negligible"
         if r["code"] in _FIX and not harm:
             assert not r["sunset_candidate"]
-        if r["code"] == "saving":
+        if r["code"] == "meaningful":
             assert s["A"] >= 100 and s["s_lo"] is not None and s["s_lo"] >= 0.01
         if harm:
             assert r["sunset_candidate"] and "lab_net_negative" in codes(r)
@@ -449,44 +512,86 @@ def _all_texts():
     return out
 
 
-def test_the_word_saved_never_appears_in_any_label_or_reason():
+def test_no_label_or_reason_contains_the_stem_sav_so_it_can_never_sit_beside_an_estimate():
     texts = _all_texts()
     assert len(texts) > 500 and len(set(texts)) > 40               # non-empty companion: many distinct texts
-    assert [t for t in texts if re.search(r"\bsaved\b", t, re.I)] == []
+    assert [t for t in texts if re.search(r"sav", t, re.I)] == []
     templates = list(fv._LABEL.values()) + list(fv._REASON_TEXT.values())
-    assert len(templates) >= 40 and [t for t in templates if re.search(r"\bsaved\b", t, re.I)] == []
+    assert len(templates) >= 40 and [t for t in templates if re.search(r"sav", t, re.I)] == []
     assert [t for t in texts if re.search(r"[<>{}]", t)] == []     # every placeholder was filled; nothing raw leaks
 
 
-def test_every_estimated_figure_is_labelled_an_estimate_in_the_label():
-    assert "(estimate)" in V(**_acting(1000))["label"]
-    assert "estimated" in V(**_acting(1000))["label"]
-    assert "(estimate)" in V(seen_shadow=400, O_est=400, s_lo=0.01, s_hi=0.03)["label"]
-    assert "(estimate)" in V(**dict(_SMALL, seen_on=1000, N=950, s_hi=0.005, s_lo=0.0001))["label"]
+def test_every_estimated_range_is_api_equivalent_and_says_it_is_a_price_range():
+    texts = _all_texts()
+    ranged = [t for t in texts if "Estimated reduction of" in t and "unknown share" not in t]
+    assert len(ranged) >= 5
+    assert all("API-equivalent spend" in t and "(a price range; estimator error is not included)" in t for t in ranged)
+    assert V(**_acting(1000))["label"] == (
+        "Estimated reduction of 2% to 4% of API-equivalent spend (a price range; estimator error is not included). "
+        "Fires on 20% of eligible calls.")
+    assert "API-equivalent" in V(**dict(_SMALL, seen_on=1000, N=950, s_hi=0.005, s_lo=0.0001))["label"]
 
 
 def test_design_wording_templates_fill_with_the_documented_numbers():
     assert V(**_acting(1000, p95_ms=2.1))["label"] == (
-        "Working: fires on 20% of eligible calls and is estimated to save 2% to 4% of spend (estimate), "
-        "at most 2.1 ms added.")
+        "Estimated reduction of 2% to 4% of API-equivalent spend (a price range; estimator error is not included). "
+        "Fires on 20% of eligible calls, at most 2.1 ms added.")
     assert V(seen_shadow=400, O_est=100, N=300, s_lo=0.004, s_hi=0.049)["label"] == (
-        "In shadow it would have applied on 25% of calls, estimated 0.4% to 4.9% of spend (estimate). "
-        "Turn on to find out.")
+        "In shadow it would have applied on 25% of calls. Estimated reduction of 0.4% to 4.9% of API-equivalent "
+        "spend (a price range; estimator error is not included). Turn on to find out.")
     assert V(state_now="off")["label"] == "Off. Turn on shadow to learn."
     assert V(seen_on=300, S_plumb=300)["label"].endswith("This says nothing about whether it works.")
     assert V(seen_on=100, A=50, A_est=50, booked_A=10, N=50, cls="row_blocked")["label"] == (
-        "Applies but its savings are not recorded (a defect).")
+        "Applies but its value is not recorded (a defect).")
     assert V(seen_on=400, A=200, N=200, cls="counters_only")["label"] == (
-        "Applies on 50% of calls but records no saving, so its value cannot be shown.")
-    assert V(**_acting(1000, A=60, A_est=60, booked_A=60, tok_avoided=30000, s_lo=0.004,
-                       s_hi=0.049))["label"] == "Estimated between 0.4% and 4.9% of spend."
+        "Applies on 50% of calls but records no value, so its worth cannot be shown.")
+    assert V(**_acting(1000, A=60, A_est=60, booked_A=60, tok_avoided=30000, s_lo=0.004, s_hi=0.049))["label"] == (
+        "Estimated reduction of 0.4% to 4.9% of API-equivalent spend (a price range; estimator error is not included).")
     assert V(seen_on=300, S_work=300)["label"].startswith("Does not match how you use Cheaper:")
-    assert V(seen_on=300, S_work=300, lab="harm")["label"].startswith("A lab run found it costs more")
+    harm = V(seen_on=300, S_work=300, lab="harm")
+    assert harm["label"].startswith("A lab run found it costs more") and "not on your traffic" in harm["label"]
+
+
+def test_lab_effective_is_shown_but_never_changes_the_verdict_or_its_family():
+    base = V(**_acting(1000))
+    lab = V(**_acting(1000), lab="effective")
+    assert (lab["code"], lab["family"], lab["action"], lab["sunset_candidate"]) == \
+        (base["code"], base["family"], base["action"], base["sunset_candidate"])
+    hit = [x for x in lab["reasons"] if x["code"] == "lab_effective"]
+    assert hit and "on lab tasks built to trigger it, not on your traffic" in hit[0]["text"]
+    assert V(state_now="off", lab="effective")["family"] == "inactive"
+
+
+def test_the_two_contributing_codes_and_their_family_are_renamed():
+    assert fv.FAMILY["meaningful"] == fv.FAMILY["minor"] == "contributing"
+    assert {"saving", "modest"}.isdisjoint(fv.VERDICT_CODES) and "working" not in fv.FAMILIES
+    assert sorted(f for f in fv.FAMILIES) == sorted(["contributing", "decide", "fix_first", "unmeasured", "waiting", "inactive"])
+    assert sum(1 for c in fv.VERDICT_CODES if fv.FAMILY[c] == "contributing") == 2
+    assert sorted(set(fv.FAMILY.values())) == sorted(fv.FAMILIES)
+    assert fv.RANKED_CODES == ("meaningful", "minor", "tune", "marginal")
+
+
+def test_chat_level_counts_that_do_not_fit_the_other_counts_block_the_sunset_flag():
+    assert V(seen_on=300, N=300)["sunset_candidate"] is True
+    for bad in (dict(elig_chats=301), dict(active_days=9), dict(A_not_ok=1)):          # chats > calls, active > days, not-ok > applied
+        r = V(seen_on=300, N=300, **bad)
+        assert r["sunset_candidate"] is False and "counts_inconsistent" in codes(r), bad
+    assert V(seen_on=300, N=300, calibrated="yes")["sunset_candidate"] is False        # not a bool: garbage, never "calibrated"
+    assert V(seen_on=300, N=300, elig_chats=None, active_days=None)["code"] == "collecting"   # unknown chats: not enough evidence
+
+
+def test_a_light_user_stays_collecting_with_a_meter_of_calls_chats_and_days():
+    r = V(seen_on=900, N=900, elig_chats=12, active_days=2, days=2)
+    assert r["code"] == "collecting" and r["sunset_candidate"] is False
+    assert r["progress"] == {"have_calls": 900, "need_calls": 300, "have_chats": 12, "need_chats": 20, "have_days": 2,
+                             "need_days": 3}
+    assert r["label"] == "Not enough evidence yet: 900/300 calls, 12/20 chats, 2/3 days."
+    assert sorted(r["progress"]) == ["have_calls", "have_chats", "have_days", "need_calls", "need_chats", "need_days"]
 
 
 # ------------------------------------------------------------------------------------------------- policy and env
 def test_every_threshold_has_a_spec_and_an_env_name():
-    assert set(fv.THRESHOLDS) == set(fv._SPEC) and len(fv.THRESHOLDS) == 22
+    assert set(fv.THRESHOLDS) == set(fv._SPEC) and len(fv.THRESHOLDS) == 27
     for name, default in fv.THRESHOLDS.items():
         assert fv._coerce_threshold(name, default) == (default, None), name
 
@@ -533,7 +638,7 @@ def test_policies_that_would_divide_by_zero_are_refused_not_obeyed():
 
 
 # ----------------------------------------------------------------------------------------------------- the lenses
-def _row(rid, code="modest", s_lo=0.01, s_hi=0.03, net=1000, tpm=10.0, p95=5.0, cov=0.9, risk="lossless_rewrite"):
+def _row(rid, code="minor", s_lo=0.01, s_hi=0.03, net=1000, tpm=10.0, p95=5.0, cov=0.9, risk="lossless_rewrite"):
     return dict(id=rid, code=code, s_lo=s_lo, s_hi=s_hi, net_tokens=net, tok_per_ms=tpm, p95_ms=p95,
                 ov_coverage=cov, risk=risk)
 
@@ -570,7 +675,7 @@ def test_rank_quality_keeps_only_observer_and_lossless_and_cost_uses_the_upper_b
 
 
 def test_rank_reads_design_9_3_shaped_rows_and_survives_garbage():
-    nested = {"id": "hoist", "risk": "lossless_rewrite", "verdict": {"code": "saving"},
+    nested = {"id": "hoist", "risk": "lossless_rewrite", "verdict": {"code": "meaningful"},
               "effect": {"spend_fraction": {"lo": 0.02, "hi": 0.05}, "net_tokens": 900},
               "cost": {"overhead_ms": {"p95": 2.1, "coverage": 0.97}, "tok_per_ms": 740}}
     assert fv.rank([nested, _row("b", s_lo=0.01)], "balanced")["ids"] == ["hoist", "b"]
