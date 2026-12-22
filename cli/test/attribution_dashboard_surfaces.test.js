@@ -10,8 +10,12 @@ const NOW = Math.floor(Date.now() / 1000);
 const TIMELINE = { features: [
   { id: 'hoist', intervals: [{ mode: 'on', from: NOW - 20 * 86400, to: NOW + 86400, source: 'override' }] },
   { id: 'tool_subset', intervals: [{ mode: 'shadow', from: NOW - 20 * 86400, to: NOW + 86400, source: 'api' }] }] };
-const SLICES = { slices: { by: 'harness', rows: [{ key: 'claude-code', seen: 100, applied: 15, net_tokens: 1200 }], unattributed: { seen: 5, applied: 0, net_tokens: 0 } },
-  overhead: { hist: [{ le_ms: 1, n: 90 }, { le_ms: null, n: 2 }] }, latency: { applied: { p50_ms: 410 }, other: { p50_ms: 395 } } };
+// The detail route as the API work package writes it (attribution_report.feature_detail): per-group counts, the orphaned
+// ledger rows as the unattributed remainder, the full skip table, the overhead histogram as edges and counts, the state log.
+const SLICES = { slices: { by: 'harness', rows: [{ key: 'claude-code', seen: 100, applied: 15, would_apply: 3, observed: 0, no_change: 70, skipped: 10, errors: 0, silent: 2, est_applied_tokens: 1200, est_would_tokens: 300, n_ok: 98 }],
+    unattributed: { ledger_rows_without_call: 5 } },
+  skip_reasons: [{ reason: 'no_session', class: 'plumbing', n: 143 }], overhead_hist: { edges_ms: [1, 5, 20], counts: [90, 8, 2, 1] },
+  history: [{ ts: NOW - 5 * 86400, state: 'on', source: 'override' }], calibration: null };
 const CHAT = (o) => Object.assign({ chat_ref: '~ab12cd34', key_kind: 'inferred', start_ts: 1766102400, end_ts: 1766106000, duration_s: 3600, calls: 12,
   first_headers_ms: 412, first_total_ms: 1803, harness: 'claude-code', harness_basis: 'inferred', served_classes: ['opus', 'sonnet'], efforts: ['high'],
   features_on: 3, features_applied: 1, est_layer_tokens: 12400, est_basis: 'x' }, o);
@@ -75,8 +79,9 @@ test('drawer sections 3 to 7: switch history, the breakdown with its unattribute
   await Promise.all([p.fn.attrFetchTimeline(), p.fn.attrFetchBases(), p.fn.attrFetchDetail('hoist', 'harness')]);
   const t = text(p.fn.attrDrawerHtml('hoist'));
   assert.ok(t.includes(`On: ${day(NOW - 20 * 86400)} to ${day(NOW + 86400)} (override)`), 'S4(3): intervals from /timeline');
-  assert.ok(/claude-code100151,200/.test(t) && /Unattributed500/.test(t), 'S4(4): the group row and the unattributed row');
-  assert.ok(t.includes('p95 added2.1 ms') && t.includes('up to 1.0 ms: 90 calls') && t.includes('slower: 2 calls') && t.includes('Not randomised: do not read it as cause.'), 'S4(5)');
+  assert.ok(t.includes(`Switched to on on ${day(NOW - 5 * 86400)} (override)`), 'S4(3): the state log from the detail route');
+  assert.ok(/claude-code1001531,200/.test(t) && t.includes('Unattributed5 ledger rows have no matching call record'), 'S4(4): the group row and the unattributed remainder');
+  assert.ok(t.includes('p95 added2.1 ms') && t.includes('up to 1.0 ms: 90 calls') && t.includes('up to 5.0 ms: 8 calls') && t.includes('up to 20 ms: 2 calls') && t.includes('slower: 1 calls'), 'S4(5): the histogram');
   assert.ok(t.includes('no session') && t.includes('plumbing') && t.includes('143'), 'S4(6)');
   assert.ok(t.includes('Lab recordnone') && t.includes('Policy / instrumentation1 / 1'), 'S4(7)');
   const bare = p.fn.attrSlicesTable({ slices: { rows: [{ key: 'x', seen: 1, applied: 0 }] } });
