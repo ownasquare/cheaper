@@ -181,6 +181,16 @@ a timeout, the OpenAI-shaped route and the bypass path all get the typed error w
 header and no echoed secret; the ledger holds exactly one row with that status and no token counts; a
 healthy upstream is untouched; the gateway answers 200 again the moment the upstream does.
 
+**Correction, caught by the blast-radius run.** The first version (`77f4fca1`, already on `origin/dev`) made
+`_forward` swallow the transport error for EVERY caller. `_forward_meta` reads that error: it marks the
+provider failed and re-raises, so the quota fallback can decline and the caller keeps the original 429.
+With the error swallowed the Meta fallback's own failure came back as a 502 and
+`tests/test_app_meta_wiring.py::test_a_failing_fallback_costs_the_caller_nothing` failed on the branch and
+passed at the control (FMP pytest, 20 failures on the branch against 26 at the control, that one the only
+name unique to the branch). `_forward` now takes `fail_open=True`; `_forward_meta` passes `False` and sees
+the exception exactly as before, and `test_upstream_failure.py` pins that. The branch was red on that one
+test from `77f4fca1` until this fix.
+
 **Not done / not claimed.** This does not make the user's harness survive a DEAD GATEWAY: nothing in the
 codebase sets `ANTHROPIC_BASE_URL` (the user exports it), so when the gateway process itself is down the
 harness still gets connection refused. The remedies are a supervised gateway (autostart, which restarts it)
@@ -236,3 +246,40 @@ blobs are still elided, prose is untouched, the 90-character cap holds; a fresh 
 
 **Not done.** Dropping prompt text from the report altogether: the dashboard's examples list shows it, so
 that is a product decision (it is also what the README means by "classifies prompt text only").
+
+## G02 - a layer that costs more than it saves can now be flagged
+
+**What changed.** New `cli/assets/gateway/app/net_report.py` and a token-gated, read-only
+`GET /api/v1/layers/net` (`?since=` epoch seconds) in `app.py`, declared beside `/api/v1/layers` and
+nowhere near the decide path. For each layer it joins the calls the layer fired on (`layer_events`, joined
+to `decisions` by the provider request id, body-reported usage and a 2xx status only) against the calls
+no layer touched, on the same model, and compares the cost per input token (cache reads, writes and
+fresh input weighted by the model's own rates from the price catalog; nothing is hard-coded). The
+excess, valued at the model's fresh input rate, is set against the dollars the layer booked as saved.
+Verdicts: `net_negative_suspect` (enough calls on both sides and net below zero), `ok`,
+`insufficient_data` (fewer than 30 applied or 30 untouched calls). Rows with no price, no usage report or a
+failed call are left out and counted, never guessed. A layer that improves reuse is never credited negative
+collateral.
+
+**Why.** Observed in the source at `bde2922`: `record_layer_event` books only what a layer says it
+saved (`tokens_avoided`, `dollars_avoided`) and clamps both at zero; its docstring says "Nothing here nets
+that out", and `layer_catalog.py` says dropping tools "invalidates the whole cache". A layer that edits the
+cached prefix could therefore show a positive saving while the provider bill rose, and nothing could notice.
+
+**What it is not.** Observational: the two groups are not randomised, so a flag is a reason to switch that
+layer to shadow and look, not proof; a shadow-mode event on an unchanged request dilutes a layer's group.
+It does not stop a layer by itself (a self-disabling guard in `more_layers.apply_more` is the next step and
+touches code other lanes own). Tokens and dollars are the ledger's own; no prompt text is read.
+
+**Affects.** One new route and module. `layer_events` and `decisions` are read through a read-only
+connection and never written (asserted).
+
+**Tests.** `cli/assets/gateway/tests/test_net_report.py` (new): the arithmetic derived by hand in the file
+header (collateral $1.3662 against $0.004 booked, net -$1.3622, relative cost 1.2475 against 0.109) and
+asserted number by number; the baseline never contains a call a layer fired on; failed, estimated, unpriced
+and unjoinable rows change nothing; `since` scopes both sides; an unreadable ledger is a reason, not an
+exception; the ledger is not modified; the route is token-gated and passes `since` through.
+
+**Not verified.** Real traffic: no measurement was run against the audited machine's ledger (the running
+gateway there does not have the layer tables). The detector's thresholds (30 and 30 calls, 5 per model) are
+a judgment, not a measurement.
