@@ -46,10 +46,13 @@ intervals: [{mode, from, to, source}]}]}`. Chats: `{chats: [{key_kind, start_ts,
 first_total_ms, harness, harness_basis, served_classes, efforts, features_on, est_layer_tokens}]}` (as `attribution_chats.py` in the
 parent's worktree). Bases: a map `{basis: {label, kind}}` (optionally under `bases`).
 
-**Assumed, not yet specified by the API work package** (written to be tolerant, and a mismatch shows "no breakdown", never a
-wrong number): the detail route `GET /features/{id}?by=harness|served|effort|day` returns `slices: {rows: [{key, seen, applied,
-net_tokens}], unattributed: {seen, applied, net_tokens}}`, optionally `overhead: {hist: [{le_ms, n}]}` and `latency: {applied:
-{p50_ms}, other: {p50_ms}}`.
+Detail route `GET /features/{id}?by=harness|served|effort|day`, as the API work package's WIP writes it in
+`attribution_report.feature_detail` (read in the parent's worktree, not yet on origin/dev: **verify when it lands**):
+`slices: {rows: [{key, seen, applied, would_apply, ..., est_applied_tokens}], unattributed: {ledger_rows_without_call}}`,
+`skip_reasons: [{reason, class, n}]`, `overhead_hist: {edges_ms, counts}`, `history: [{ts, state, source}]`. The page reads every
+one of them defensively: a missing or differently shaped part shows "no breakdown" or nothing, never a wrong number, and the
+remainder row is never invented as zero. An observational latency comparison (`latency: {applied: {p50_ms}, other: {p50_ms}}`)
+is drawn only if the gateway sends it; the WIP detail route does not, so that line is **not exercised against a real answer**.
 
 ## Deviations from the design text, and why
 
@@ -66,12 +69,50 @@ net_tokens}], unattributed: {seen, applied, net_tokens}}`, optionally `overhead:
 * `cli/test/attribution_dashboard_chip.test.js`, `_gating`, `_markup`, `_surfaces`, `_theme` (5 files, drivers in
   `cli/test/helpers/attr_dashboard_driver.js`, fixtures `attribution-features-dashboard.json` and the flag-off snapshot
   `attribution-flag-off.snapshot.json`, captured from the unmodified page before the blocks existed).
-* `scripts/attribution_dashboard_mutation_check.py`: plants 17 defects, one at a time, and requires the named test to go red.
+* `scripts/attribution_dashboard_mutation_check.py`: plants 19 defects, one at a time, and requires the named test to go red.
 * `tests/e2e/attribution.spec.js` (+ `attribution-stubs.js`): Playwright against the real gateway page with `page.route()`
   stubs; run for `desktop-dark` and `desktop-light` only.
 * Importers of `dashboard.html` re-run: `html.test.js`, `layer_savings_panel.test.js`, `account-dashboard-gate.test.js`,
   `layer_display_bases.test.js`.
 
+## Results (what was run, 2026-12-21)
+
+All through heavy-run (`--remote-only` on the FMP for the node tests and the mutation driver: they are light and need no
+local dependency).
+
+* Node: `attribution_dashboard_{chip,gating,markup,surfaces,theme}.test.js` plus the four importers of `dashboard.html`
+  (`layer_savings_panel`, `layer_display_bases`, `account-dashboard-gate`, `html`): **267 tests, 266 pass, 1 fail**. The one
+  failure is `layer_display_bases.test.js` "every ledger basis a second-wave layer module on this tree writes has a display
+  row and fits the ledger" (the bases `population_mean_delta_forced_vs_control` of `structured_output` and
+  `duplicate_result_chars_div_4_minus_pointer` of `tool_result_cache`, from layer modules merged by other lanes). It fails
+  identically, by name and by both assertion messages, in a detached control worktree at origin/dev (`09d0c66b`, no
+  ATTRIBUTION block, 10 tests, 9 pass): it is not caused by this change, and it is not fixed here (the layer lane owns
+  `LS_BASES`, whose parity with `tagline.js` is pinned).
+* Mutation driver (`scripts/attribution_dashboard_mutation_check.py`): control 39 ok, 0 not ok; **19 planted defects, 19 turned
+  their named test red**. The first run caught a weak instrument: a planted "Total" row survived because stripping tags glued
+  it to the previous word and `\btotal` missed it; the scan now splits at tags and that mutation is red.
+* Found by reading the e2e spec against the page, fixed before it ran: the base list can be built before `/healthz` answers (so
+  it had no strip containers; it is now rebuilt once when the flag arrives), the skeleton now shows as soon as the first fetch
+  starts and matches the data strip's height (a chip line and two fixed lines, 92 px), and a drawer repaint keeps the focus of the
+  chevron or select the reader is on.
+* Playwright `tests/e2e/attribution.spec.js` (projects `desktop-dark` and `desktop-light` only): **written and syntax-checked, NOT
+  RUN.** The first attempt failed in 7 s (`@playwright/test` not resolvable from a worktree without `node_modules`); the second
+  waited in the local line for about two and a half hours behind other sessions' alone-jobs and ended with heavy-run exit 75
+  ("the line did not move"). A remote host cannot run it (the FMP has no `fastapi`). To run it: from a checkout of this branch,
+  `heavy-run --local --reason "<why>" --env NODE_PATH=/Volumes/Harness-Cache/dependencies/cheaper-app-e2e/node_modules -- /Volumes/Harness-Cache/dependencies/cheaper-app-e2e/node_modules/.bin/playwright test tests/e2e/attribution.spec.js --project=desktop-dark --project=desktop-light --reporter=list`.
+  Screenshots land in the test output folder; open each one.
+* What was looked at instead: the page, served by a loopback stub of the routes (`cli`'s real `dashboard.html`, the e2e stubs), in
+  the built-in browser: the Features tab in dark and light at 1202 px (chips, summary, strips, tooltip, the open drawer), the same
+  tab at 375 px (no horizontal overflow, strips wrap), the Reports "Feature impact" card and the Monitor "Chats" list. That found
+  two layout defects, now fixed (impact table column floors, chat times no longer wrap). It is one reader's look, not an
+  automated check: no axe scan, no keyboard run, no layout-shift measurement ran.
+
 ## Not verified
 
-See the results section appended below when the runs finish; anything not listed there as run is unverified.
+* Everything against the **real** attribution routes: they are not on origin/dev, so the page was built against the canonical
+  fixture, the parent's WIP code and `page.route()` stubs. The detail-route shape above and the `bases` answer shape are read from
+  WIP, not from a landed contract.
+* The fixture was written before the design critic's renames; the page and the tests use the renamed vocabulary, and the test
+  driver maps an old copy of the fixture forward. Re-run after the canonical fixture is updated.
+* The export link (S5), the observational latency comparison (S4 section 5) and any desktop shell deep link are not drawn.
+* Real-browser layout at tablet and mobile widths is covered only by one 375 px screenshot and an overflow check.

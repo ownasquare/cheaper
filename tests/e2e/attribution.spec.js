@@ -23,7 +23,8 @@ async function gateway(page, { advertise = true, hold = null, fail = false } = {
     await route.fulfill({ response: res, json: advertise ? { ...rest, attribution: true } : rest });
   });
   await page.route('**/api/v1/layers*', (route) => route.fulfill({ json: S.layers() }));
-  await page.route('**/api/v1/features', async (route) => {
+  // The page appends ?token=..., so every glob ends in *. The list is GET /api/v1/features; a change is PUT /api/v1/features/<id>.
+  await page.route('**/api/v1/features*', async (route) => {
     await route.fulfill({ json: S.baseFeatures(states) });
   });
   await page.route('**/api/v1/features/*', async (route) => {

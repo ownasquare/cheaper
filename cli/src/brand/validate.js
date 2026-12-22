@@ -12,7 +12,10 @@ const COPY_KEYS = [
   'harness', 'provider', 'requested', 'served', 'saved', 'routedTo', 'ranOn', 'asRequested', 'notServed', 'notRecorded',
   'noneOrNotCaptured', 'noneShort', 'notRecordedShort', 'modelDefault', 'changedByCheaper', 'unidentifiedTag', 'unknown',
   'subagent', 'baseline', 'ceiling', 'measured', 'estimated', 'reasoning', 'requestedWord',
+  'appliedNotRecorded', 'highBucket', 'highBucketShort', 'highBucketTip',
 ];
+// An alias is a NAME the tool is called, never an annotation such as "claude-agent-sdk (web only)".
+const ALIAS_RE = /^[a-z0-9][a-z0-9 ._-]*$/;
 const FLOORS = { harnesses: 55, providers: 10 };
 
 // the same normalisation brand_core.norm applies, so uniqueness is checked on what matches
@@ -65,6 +68,7 @@ function validate(reg, opts) {
         if (!KEY_RE.test(e.mark)) bad(`${where}: bad mark id`);
         else if (markIds && !markIds.has(e.mark)) bad(`${where}: mark ${e.mark} has no cleared provenance record`);
       }
+      for (const a of e.aliases || []) if (!ALIAS_RE.test(norm(a))) bad(`${where}: alias "${a}" is not a plain name (no brackets, slashes or notes)`);
       for (const n of [e.key, e.label, e.labelLong].concat(e.aliases || [])) {
         const nn = norm(n);
         if (!nn) continue;
@@ -79,11 +83,16 @@ function validate(reg, opts) {
         for (const u of ua) {
           if (!u || typeof u.token !== 'string' || !TOKEN_RE.test(u.token)) bad(`${where}: ua token must match ${TOKEN_RE}`);
           if (typeof u.verified !== 'boolean') bad(`${where}: ua token needs verified true or false`);
+          else if (u.verified && !(typeof u.evidence === 'string' && u.evidence.trim().length >= 20)) bad(`${where}: a verified ua token needs an evidence note (where and when the string was captured)`);
         }
         if (e.defaults !== null && e.defaults !== undefined && !(e.defaults.model && e.defaults.sourceUrl && e.defaults.verifiedOn)) bad(`${where}: defaults needs model, sourceUrl and verifiedOn`);
       } else if (!e.company) bad(`${where}: company missing`);
     }
   }
+  const effortKeys = new Set((reg.efforts || []).map((x) => x && x.key));
+  for (const k of ['none', 'low', 'medium', 'high', 'xhigh', 'max']) if (!effortKeys.has(k)) bad(`efforts: level ${k} missing`);
+  for (const [from, to] of Object.entries(reg.effortFold || {})) if (!effortKeys.has(to) || !effortKeys.has(from)) bad(`effortFold ${from} -> ${to} names a level that is not in efforts`);
+  if (typeof (reg.capabilities || {}).effortRaw !== 'boolean') bad('capabilities.effortRaw must be true or false');
   const hkeys = new Set(reg.harnesses.map((h) => h.key));
   for (const k of PEEK_KEYS) if (!hkeys.has(k)) bad(`peek key ${k} missing from the registry`);
   return v;
