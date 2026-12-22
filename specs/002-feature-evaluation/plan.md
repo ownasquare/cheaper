@@ -205,7 +205,7 @@ Patches for lane A, each small, each with its own test:
 | A3 | Remember a failed model discovery, and refresh it off the request path | Up to 2 s per request otherwise. Extends the existing G35 patch |
 | A4 | Keep the address query; give `passthrough` error handling, `HEAD` and streaming | FR-011 |
 | A5 | Observe mode and permission checks: decide and record, then send the original bytes | FR-012, FR-068 |
-| A6 | Health answer carries `machine: {level, recycle}` and `openai_upstream`; start and stop the recorder with the app; no classifier call from level 2 on | FR-020, FR-023, FR-025 |
+| A6 | Health answer carries `machine: {level, recycle}` and `openai_upstream`; start and stop the recorder with the app; no classifier call from level 1 on | FR-020, FR-023, FR-025 |
 | A7 | The profile route accepts `enabled` | FR-058 |
 
 ## Order of work

@@ -29,7 +29,8 @@ were added last, so their numbers are out of order.
 
 - [ ] T001 Land the in-flight branches on `origin/dev`: `wt/port-auth`, `wt/fix-anchors` and `wt/replay-features`
   - Files: theirs only, among them `cli/assets/gateway/app/dashboard.html`, `cli/test/profile_dashboard.test.js` and
-    `docs/feature-toggles/2026-12-22-savings-profiles.md`. Owner: the coordinator. Lane D for the dashboard.
+    `docs/feature-toggles/2026-12-22-savings-profiles.md`; and `specs/001-recovery-ports/tasks.md`. Owner: the coordinator. Lane D for the
+    dashboard.
   - Do: check each branch first; it may have moved. The profile switch is committed (`e969f59f` on 2026-12-22). Leave out
     `scripts/replay_features.py`: it reads transcripts and is not evidence (research.md section 8).
   - Test: each branch's own tests. Document: each branch's own.
@@ -54,13 +55,13 @@ were added last, so their numbers are out of order.
     `Store.uninstall`.
   - Do: find stores by reading the code and by running the CLI, hooks and gateway in a sandbox and listing what appears. Start from
     research.md section 6. List the files that later tasks will write too: `connect.json`, `run/runtime.json`, `run/resources.json`,
-    `run/processes/*`, `run/connect.lock`, `plans.db*`, `resources.db*`.
+    `run/hooks.json`, `run/processes/*`, `run/connect.lock`, `plans.db*`, `resources.db*`.
   - Test: `cli/test/stores.test.js`, `cli/assets/gateway/tests/test_stores_listed.py`, each with a planted extra file that must fail.
     Document: `docs/storage/stores.md`.
   - Done when: no file in the sandbox is unlisted, and every temporary store has a limit.
 - [ ] T005 [P] Process records and reaper: `cli/src/processes.js`
   - Contract: machine.md "Registries". Fields: `ProcessRecord.started`, `ProcessRecord.role`, `ProcessRecord.max_life_s`.
-  - Test: `cli/test/processes.test.js`: orphan ended; reused pid untouched; unknown process untouched. Document:
+  - Test: `cli/test/processes.test.js`: orphan ended; reused pid untouched; unknown process untouched; `room()` with too many. Document:
     `docs/machine-cost/processes.md`.
   - Done when: the tests pass on macOS and Linux and no code path reads another program's arguments.
 - [ ] T006 [P] Runtime state file: `cli/src/runtime_state.js`
@@ -117,9 +118,9 @@ were added last, so their numbers are out of order.
     `docs/scorecard/<date>-hoist-delta-reach.md`.
   - Done when: the document confirms or corrects research.md section 4 with the counts.
 - [ ] T014 [P] Request scope: `cli/assets/gateway/app/request_scope.py`
-  - Contract: request-scope.md "`request_scope.py`", every row and rule.
+  - Needs: T003. Contract: request-scope.md "`request_scope.py`", every row and rule.
   - Test: `cli/assets/gateway/tests/test_request_scope.py`: clock from the last body byte to the first provider call; a side call counts as
-    waiting; one claim; 409; claims port gone; tail runs once after the answer starts; refusal seen in a streamed 400; web socket untouched;
+    waiting and is given up in time; one claim; 409; claims port gone; tail runs once after the answer starts; refusal seen in a streamed 400; web socket untouched;
     the process ends when its parent is killed. Document: `docs/routing/request-scope.md`.
   - Done when: all pass with a small test app, without editing `app.py`.
 - [ ] T015 [P] Where each feature edits: `scripts/scorecard/edit_zones.py`, `cli/assets/gateway/app/edit_zones.json`
@@ -254,8 +255,8 @@ were added last, so their numbers are out of order.
 - [ ] T032 [US1] Hooks call the check and report themselves: `cli/assets/plugin/hooks/thrift.js`, `cli/assets/plugin/hooks/hooks.json`,
   `cli/assets/plugin/hooks/inject-tagline-cmd.js`, `cli/assets/plugin/hooks/stop-tagline.js`
   - Needs: T012, T030. Lane F. Fields: `HookTiming.hooks`, `HookTiming.route.through`, `Limit.id` `hook_p95_ms` and `hook_one_ms`.
-  - Test: `cli/test/thrift_hooks.test.js`, `cli/test/inject_tagline.test.js`: no extra process; child ended at its limit; timing written; address never
-    written; the savings line left out for 24 hours when the limit acts. Document: `docs/routing/hooks.md`.
+  - Test: `cli/test/thrift_hooks.test.js`, `cli/test/inject_tagline.test.js`: no extra process; child ended at its limit; timing written; the state folder's
+    path written once; address never written; the savings line left out for 24 hours when the limit acts. Document: `docs/routing/hooks.md`.
   - Done when: hook time per event is recorded, no hook outlives its limit (FR-054), and the limit of 8 and 12 seconds is lowered only as far as
     T012's figures allow.
 - [ ] T033 [US1] Patch A4: pass everything on unchanged, in `cli/assets/gateway/app/app.py`
@@ -297,12 +298,13 @@ were added last, so their numbers are out of order.
   - Done when: its own cost over one hour is under its limit.
 - [ ] T038 [P] [US2] Back-off controller: `cli/assets/gateway/app/backoff.py`
   - Needs: T003. Contract: machine.md "Back-off".
-  - Test: `cli/assets/gateway/tests/test_backoff.py`: a table of made-up minutes for each limit and direction, no flapping, pressure, hold by the user
+  - Test: `cli/assets/gateway/tests/test_backoff.py`: a table of made-up minutes for each limit and direction, no flapping, a longer wait after a quick return, pressure, hold by the user
     across a restart, level 3 without traffic comes down, `proposed` never acts. Document: `docs/machine-cost/back-off.md`.
   - Done when: `step` is pure and every row of the contract has a case.
 - [ ] T039 [P] [US2] Shadow helper: `cli/assets/gateway/app/shadow_worker.py`
-  - Needs: T010, T014. Contract: request-scope.md "`shadow_worker.py`".
-  - Test: `cli/assets/gateway/tests/test_shadow_worker.py`: each row of the rule table, including parent killed and a feature that hangs. Document:
+  - Needs: T005, T010, T014. Contract: request-scope.md "`shadow_worker.py`".
+  - Test: `cli/assets/gateway/tests/test_shadow_worker.py`: each row of the rule table, including parent killed and a feature that hangs; the record it
+    writes is one that `cli/src/processes.js` accepts. Document:
     `docs/machine-cost/shadow-helper.md`.
   - Done when: no helper is left one minute after its parent dies.
 - [ ] T040 [US2] Evidence row waits for the helper: `cli/assets/gateway/app/attribution.py`, `cli/assets/gateway/app/attribution_writer.py`
@@ -318,7 +320,7 @@ were added last, so their numbers are out of order.
     (SC-003). The before and after are in its document.
 - [ ] T042 [US2] Patch A6: health answer and recorder start, in `cli/assets/gateway/app/app.py`
   - Needs: T037, T038. Lane A. Test: `cli/assets/gateway/tests/test_app_seams.py`. Document: section in `docs/routing/app-seams.md`.
-  - Done when: applied on `dev`; `/healthz` carries `machine.level`, `machine.recycle` and `openai_upstream`; no classifier call at level 2.
+  - Done when: applied on `dev`; `/healthz` carries `machine.level`, `machine.recycle` and `openai_upstream`; no classifier call at level 1.
 - [ ] T043 [US2] Replace an engine without a gap, and straight through at level 3: `cli/src/engine_keeper.js`, `cli/src/gateway.js`
   - Needs: T028, T042. Lane C. Contract: front-door.md "Replacing the engine"; `gateway restart`.
   - Test: `cli/test/engine_keeper.test.js`, `cli/test/gateway.test.js`: a stream survives; no request goes straight; a second engine that never comes up
@@ -462,7 +464,8 @@ were added last, so their numbers are out of order.
 
 - [ ] T065 [US6] Housekeeping by the list: `cli/src/maintenance.js`
   - Needs: T004, T028, T035. Lane E. Contract: machine.md "Housekeeping".
-  - Test: `cli/test/maintenance.test.js`: each temporary store pruned at its limit; `history` never pruned; waits at level 1; 512 MB for sealing.
+  - Test: `cli/test/maintenance.test.js`: each temporary store pruned at its limit; `history` never pruned; waits at level 1; no sealing while
+    `room()` is false; 512 MB for sealing.
     Document: `docs/storage/housekeeping.md`.
   - Done when: it runs under `start`, `serve` and the start-up entry.
 - [ ] T066 [P] [US6] Sealing within 512 MB: `cli/src/forget.js`
@@ -611,7 +614,7 @@ Lane order, one task at a time in each:
 
 ## Parallel examples
 
-- **At the start**: T003, T004, T005 and T006 together, while T002 is done. T008, T010, T014 and T048 need none of them and can start then too.
+- **At the start**: T003, T004, T005 and T006 together, while T002 is done. T008, T010 and T048 need none of them and can start then too. T014 follows T003.
 - **US5**: T020 and T021 together, and T024 in the desktop repository.
 - **US1**: T027, T087 and T030 together, while lane A applies T033 and T034.
 - **US2**: T037, T038 and T039 together.

@@ -258,16 +258,19 @@ prefix is a property of the code. Whether it saves money is a property of real u
 
 **D10. Shadow work leaves the request path.** It runs after the request is sent, in one low-priority helper process that is
 started on demand, samples features in turn, drops work when busy and exits when idle. *Turned down*: a thread, because
-Python's lock lets heavy text work in a thread delay other requests; and running all 326 on each request.
+Python's lock lets heavy text work in a thread delay other requests; and running all 326 on each request. *Is there still enough evidence?*
+**Inferred** from the reported 1.2 s: 100 ms per call covers about 27 of 326 features, so each is looked at on one call in twelve. The policy's
+300 calls for every feature then need about 3,600 calls, or 18 median sessions. The CPU allowance (5% of a core) pays for 300 such calls in ten
+minutes.
 
-**D11. Back off in steps, cheapest loss first.** Drop shadow work (changes nothing sent), then stop giving new
+**D11. Back off in steps, cheapest loss first.** Drop shadow work and the optional classifier call (changes no edit), then stop giving new
 conversations any edits, then pass everything straight through. Going up is quick, coming back is slow.
 
 **D12. Two registries.** Every file store and every process Cheaper creates is listed once, with its owner, limit and
 clean-up. Housekeeping, `doctor`, `uninstall` and the resource view read the same list. A test fails on anything
 unlisted. *Turned down*: fixing each leak where it is, which lets the next one in.
 
-**D13. The engine measures itself without new packages.** libproc on macOS, `/proc/self` on Linux, the process API on
+**D13. The engine measures itself without new packages.** libproc on macOS, `/proc/<pid>` on Linux, the process API on
 Windows. Hooks report their own time in the state file they already write. *Turned down*: `psutil` (a compiled
 dependency for every user) and `ps` (it can show other programs' arguments).
 
