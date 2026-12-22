@@ -49,15 +49,31 @@ All five are still open.
 | `cheaper report` and `cheaper estimate` | `wt/report-insights`, `wt/terminal-report` | no such command on dev (`reports` exists, not compared) | rebuild or drop |
 | Harness detection and one compaction threshold | `wt/harness-coverage` | parts may exist under `compact`; not compared | compare |
 | Local use without a token | `wt/dashboard-proof` | not verified on dev | verify |
-| Rubric and router agreement test; savings backlog doc | `wt/plugin-followups`, `wt/savings-audit` | absent | carry over if still true |
 | Desktop tray and paid-tier branches | cheaper-desktop `wt/tray-savings` (3), `fix/desktop-paid-tier` (12 ahead) | content not compared | compare |
+| Rubric and router agreement test | `wt/plugin-followups` | conflicts in the plugin manifest and rubric | port if still true |
+| `cheaper desktop` command (launcher and test, no duplicate app) | `wt/desktop-app` | conflicts only in CHANGELOG; absent on dev | port and verify against cheaper-desktop |
+
+`docs/strategy/2026-12-15-token-savings-backlog.md` (from `wt/savings-audit`) is carried over as a dated
+audit; its status column describes 2026-12-15.
+
+## Other ahead branches (`git cherry origin/dev`)
+
+| Branch | Verdict |
+|---|---|
+| `sc-rebased` | all 4 patches are on dev |
+| `backup-pop-prerebase-rewritten` | 2 of 3 on dev; one doc wording commit is not |
+| `wt/router-v2-qwen` | superseded by PR #8 (`444af53`) |
+| `wt/fix-sync-prices-utf8`, `wt/fix-store-test`, `ci/sigterm-diagnostic` | landed by another route (`295039e`, `4536c04`, PR #18) |
+| `claude/layer-stop-extend-92e33f` | one board-row commit only |
+| `wt/analytics-v1`, `wt/analytics-basis-header-proposal` | proposals, not adopted |
+| `claude/tool-diet-c7d619` | the tool diet landed as `8f62a4e1`; this branch's 9 commits were not compared line by line |
+| local `main` | one 2026-09-09 commit, not examined |
+| `success-bias-patch` (uncommitted) | the seam landed as `6759b51b`, but 9 of its 11 `router.py` lines differ: decide-path owner's call |
 
 ## Not to land
 
 - `wt/gateway-optimizer`, `wt/gw-safeguards`: owner decided "reuse as source" (board decision log).
-- `wt/desktop-app`: duplicate of the cheaper-desktop app.
 - `harness-thrift` uncommitted files: dev ships plugin 0.5.0, newer than its 0.4.0.
-- `success-bias-patch` uncommitted files: the seam landed as `6759b51b`.
 
 ## Waiting on the owner
 
