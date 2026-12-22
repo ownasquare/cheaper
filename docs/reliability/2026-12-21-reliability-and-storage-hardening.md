@@ -143,12 +143,7 @@ user's own Codex text kept and the file the installer created deleted; a scoped 
 component leaves the blocks; a stale `.bak` is removed while a user's own and an unprovable one are kept;
 the kept-data line names the event store and sizes.
 
-**Verified.** Node blast radius for G01, housekeeping and G05 (FMP, `node --test`): G01 13 files, 463
-tests, 463 pass on the branch and the 5 new tests that need the fix fail at the control (parent commit
-plus the new test file); housekeeping 12 files, 351 tests, the only failure on the branch was the README
-sync check the new `maintenance` command tripped (fixed in the G05 commit); G05 11 files, 329 tests, 329
-pass on the branch, and 6 fail at the control (the 4 new uninstall tests, that README check, and one
-watchdog test that passes on the branch and fails only in the sparse control).
+**Verified.** See "Verification" at the end of this file.
 
 **Not done.** The Python packages `pip install -r requirements.txt` put into the user's interpreter are
 not removed: they may be shared with the user's own projects, and `pip uninstall` of a shared package is
@@ -303,3 +298,35 @@ cross the desktop and the supervisor; this change only makes the condition visib
 
 **Tests.** `cli/test/doctor.test.js`: a differing staged copy warns with both commands; an identical one is ok;
 no staged copy, or running the staged copy itself, is silent; the watched logs include `desktop-gateway.log`.
+
+## Verification
+
+Every run below went through `heavy-run.py` on the FMP with explicit paths (no whole suite, no Cypress). The
+control is the same commit with the change reversed (or its parent) plus the new test files; failures are
+compared by test name, never by count.
+
+| Surface | Branch | Control | Control-only failures |
+| --- | --- | --- | --- |
+| G01 node blast radius (13 files) | 463 / 463 | 458 / 463 | the 5 new `segment_stream` tests |
+| Housekeeping, gateway, tool_diet, autostart (12 files) | 350 / 351, the one failure was the README row check for `maintenance` (fixed in the G05 commit) | 324 / 344 | the new tests, plus watchdog tests that fail only in a sparse control |
+| G05 uninstall (11 files) | 329 / 329 | 323 / 329 | the 4 new `uninstall_residue` tests, the README check, one watchdog test |
+| G26 doctor (8 files) | 159 / 159 | 151 / 152 | `doctor.test.js` fails to load |
+| G07 peek privacy (7 files) | 306 / 306 | 304 / 306 | the 2 new `peek_privacy` tests |
+| G10 / G38 (8 files: doctor, maintenance, cli_help, gateway, tool_diet_backups, uninstall_residue, segment_stream, peek_privacy) | 127 / 127 | 124 / 127 | the 3 new doctor tests (staged copy differs, identical staged copy, desktop log watched) |
+| Gateway pytest (76 files: G23, G04, G02 and every module they import) | 19 failed, 5984 passed, 1 skipped | 28 failed or errored, 5967 passed | isolation 1, `test_upstream_failure` 8, `test_net_report` (collection error); no name fails on the branch that passes at the control |
+| Desktop `npm test` (cheaper-desktop, merge `0d1cff3`) | exit 0, all 13 scripts | `test-gateway-deps.js` and `test-gateway-log.js` stop with `Cannot find module` | the two new scripts |
+
+The 19 gateway failures common to both sides are `test_app.py::test_gateway_lifespan_starts_catalog_refresh_without_blocking`,
+two `test_repeat_hoist_layers.py` lambda-to-def tests and 16 `test_text_norm_layers.py` tests. They fail
+identically at the control on the FMP's Python 3.9.6; that they also fail on the local interpreter is
+**unverified**.
+
+Two things that looked like failures and were not code: the desktop worktree was sparse and lacked
+`.github/workflows`, so `check-workflows` reported "found no workflow files" and two `test-account-removal`
+checks that run it failed; adding `.github` to the sparse folder list made all 13 desktop scripts pass. The
+first gateway control run aborted on collection because `net_report` did not exist there, so it was rerun with
+`--continue-on-collection-errors`.
+
+**Not verified:** a real segment past 512 MB, launchd `O_APPEND` behaviour for the trimmed logs, the real
+`~/.cheaper` of the audited machine (nothing on this machine was opened), and the local Python interpreter for
+the 19 common gateway failures.
