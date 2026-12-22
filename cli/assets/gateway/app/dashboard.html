@@ -379,7 +379,7 @@
      once the desktop reports the paid tier enabled. In a plain browser none of this is ever
      un-hidden, so `cheaper dashboard` is byte-for-byte the page it was. Author CSS beats the
      UA's [hidden] rule (.navpill sets display), so each hideable element restates it. ---- */
-  .tierbadge[hidden],.navpill[hidden],.topnav .tabs a[hidden],.pitch-line[hidden]{display:none !important;}
+  .tierbadge[hidden],.navpill[hidden],.topnav .tabs a[hidden],.pitch-line[hidden],#feePanel[hidden]{display:none !important;}
   .tierbadge{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;
     padding:5px 11px;font-size:0.75rem;font-weight:700;color:var(--muted);}
   .tierbadge.paid{color:var(--amber);border-color:var(--amber);}
@@ -1056,14 +1056,15 @@
       <h2>Account</h2>
       <div id="accountBody"><div class="empty-note">Loading account&hellip;</div></div>
       <div class="acct-actions" id="accountActions"></div>
+      <div class="empty-note" id="accountPrivacy">Your savings figures are computed on this computer from your local chat logs. Signing in tells Cheaper who you are; your figures stay on this computer unless you turn on sync.</div>
     </div>
-    <div class="panel">
+    <!-- Billing-shaped content. Hidden until the bridge says an upgrade can actually be bought
+         (`upgradeAvailable === true`); absent or false keeps it out, so a signed-in free user is
+         never shown a plan fee or a price that nothing can charge (renderAccountUi). -->
+    <div class="panel" id="feePanel" hidden>
       <h2>Estimated savings vs your plan</h2>
       <div id="feeCard"></div>
-      <div class="empty-note">Your savings figures are computed on this machine from your local
-        chat logs and are never uploaded. The only request this makes is a read-only fetch of
-        your subscription status from Own a Square. Payment happens on the Own a Square
-        checkout in your browser &mdash; this app never sees card details.</div>
+      <div class="empty-note">Payment happens in your browser &mdash; this app never sees card details.</div>
     </div>
   </section>
 </main>
@@ -4792,6 +4793,31 @@
   }
   function capTier(t){ t = String(t === null || t === undefined ? '' : t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
 
+  // THE BILLING GATE (design D1, errata A1). Everything billing-shaped -- the Plan row, the header
+  // Upgrade pill, the "Upgrade to Saver" button, "Manage plan", the tier badge, the pitch line and
+  // its price, the savings-vs-fee panel -- is shown ONLY while the bridge view says
+  // `upgradeAvailable === true`: the boolean, nothing truthy. Absent, false, "true" or 1 all mean
+  // hidden. The account service sends no plan, entitlement or tier at all until web ratifies billing
+  // (alignment board rule 3), so without this gate a signed-in user would be offered an Upgrade with
+  // nothing to buy. Fail closed: a bridge that predates the field shows no billing UI, and a
+  // signed-in user then sees their email, "Manage account" and Sign out.
+  function billingOpen(a){
+    return !!(a && a.upgradeAvailable === true);
+  }
+  // The plan a billing-enabled bridge reports. ABSENT MEANS FREE (invariant I7): a missing, empty
+  // or non-string tier is free, never paid and never blocked.
+  function acctTier(a){
+    return (a && typeof a.tier === 'string' && a.tier !== '') ? a.tier : 'free';
+  }
+  // A signed-in free user who can actually be offered an upgrade.
+  function upgradeOpen(a){
+    return !!(a && a.signedIn && billingOpen(a) && acctTier(a) === 'free');
+  }
+  // A signed-in user on a real paid plan. That state only exists once billing does.
+  function paidPlan(a){
+    return !!(a && a.signedIn && billingOpen(a) && acctTier(a) !== 'free');
+  }
+
   function accountBodyHtml(a){
     if (!a || a.enabled === false) return '';
     if (!a.signedIn){
@@ -4800,13 +4826,16 @@
           + (a.signInPending.userCode ? ' Code: <b>' + esc(a.signInPending.userCode) + '</b>' : '') + '</div>'
         : '<div class="empty-note">Not signed in. Free-tier analytics work without an account.</div>';
     }
-    var sub = a.subscription || null;
-    var renews = sub && sub.renewsAt ? new Date(sub.renewsAt) : null;
-    var html = '<div class="acct-row"><span>Email</span><span>' + esc(a.email) + '</span></div>'
-      + '<div class="acct-row"><span>Plan</span><span' + (a.tier !== 'free' ? ' class="green"' : '') + '>'
-      + esc(capTier(a.tier)) + '</span></div>';
-    if (renews && isFinite(renews.getTime())){
-      html += '<div class="acct-row"><span>Renews</span><span>' + esc(renews.toLocaleDateString('en-US')) + '</span></div>';
+    // The email is always shown. The Plan and Renews rows are billing-shaped, so they wait for the gate.
+    var html = '<div class="acct-row"><span>Email</span><span>' + esc(a.email) + '</span></div>';
+    if (billingOpen(a)){
+      var sub = a.subscription || null;
+      var renews = sub && sub.renewsAt ? new Date(sub.renewsAt) : null;
+      html += '<div class="acct-row"><span>Plan</span><span' + (acctTier(a) !== 'free' ? ' class="green"' : '') + '>'
+        + esc(capTier(acctTier(a))) + '</span></div>';
+      if (renews && isFinite(renews.getTime())){
+        html += '<div class="acct-row"><span>Renews</span><span>' + esc(renews.toLocaleDateString('en-US')) + '</span></div>';
+      }
     }
     if (a.persisted === false){
       html += '<div class="empty-note">The OS keychain is unavailable, so you will need to sign in again after restarting.</div>';
@@ -4821,10 +4850,14 @@
     if (!a.signedIn){
       return a.signInPending ? '' : '<button type="button" class="acct-btn primary" data-act="signin">Sign in</button>';
     }
-    var html = a.tier === 'free'
+    // Without the billing gate a signed-in user gets "Manage account" (the bridge opens the account
+    // page) and Sign out: nothing to buy, nothing to refresh, no plan to manage.
+    var html;
+    if (!billingOpen(a)) html = '<button type="button" class="acct-btn" data-act="manage">Manage account</button>';
+    else html = upgradeOpen(a)
       ? '<button type="button" class="acct-btn primary" data-act="upgrade">Upgrade to Saver</button>'
       : '<button type="button" class="acct-btn" data-act="manage">Manage plan</button>';
-    if (a.upgradePollTimedOut) html += '<button type="button" class="acct-btn" data-act="refresh">Refresh subscription</button>';
+    if (billingOpen(a) && a.upgradePollTimedOut) html += '<button type="button" class="acct-btn" data-act="refresh">Refresh subscription</button>';
     return html + '<button type="button" class="acct-btn danger" data-act="signout">Sign out</button>';
   }
 
@@ -4890,25 +4923,36 @@
       if (badge) badge.hidden = true;
       if (up) up.hidden = true;
       if (pitch){ pitch.hidden = true; pitch.textContent = ''; }
+      var offPanel = document.getElementById('feePanel');
+      if (offPanel) offPanel.hidden = true;
       return;
     }
     if (badge){
-      var celebrating = a.signedIn && num(a.celebrateUntil, 0) > Date.now();
-      badge.hidden = !a.signedIn;
-      badge.className = 'tierbadge' + (a.signedIn && a.tier !== 'free' ? ' paid' : '');
-      badge.textContent = celebrating ? '\u2713 ' + capTier(a.tier) + ' is active' : capTier(a.tier);
+      // The badge names a plan, so it is billing copy: shown only through the gate.
+      var badgeOn = !!(a.signedIn && billingOpen(a));
+      var celebrating = badgeOn && num(a.celebrateUntil, 0) > Date.now();
+      badge.hidden = !badgeOn;
+      badge.className = 'tierbadge' + (badgeOn && acctTier(a) !== 'free' ? ' paid' : '');
+      // Emptied when hidden: a plan name must not sit in the DOM of a page that is not meant to show one.
+      badge.textContent = !badgeOn ? '' : (celebrating ? '\u2713 ' + capTier(acctTier(a)) + ' is active' : capTier(acctTier(a)));
       if (acctCelebrate){ clearTimeout(acctCelebrate); acctCelebrate = null; }
       if (celebrating) acctCelebrate = setTimeout(refreshAccount, num(a.celebrateUntil, 0) - Date.now() + 50);
     }
-    if (up) up.hidden = !(a.signedIn && a.tier === 'free');
-    var text = a.signedIn ? accountPitchText(a, cmp, false) : '';
+    var upOk = upgradeOpen(a);
+    if (up) up.hidden = !upOk;
+    // The pitch carries a price sentence, so it is billing copy: gated like the pill. A paid
+    // user never had one (accountPitchText returns '' for a paid comparison).
+    var text = upOk ? accountPitchText(a, cmp, false) : '';
     if (pitch){ pitch.hidden = !text; pitch.textContent = text; }
     var body = document.getElementById('accountBody');
     var acts = document.getElementById('accountActions');
     var fee = document.getElementById('feeCard');
+    var feePanel = document.getElementById('feePanel');
+    var feeOn = upOk || paidPlan(a);
     if (body) body.innerHTML = accountBodyHtml(a);
     if (acts) acts.innerHTML = accountActionsHtml(a);
-    if (fee) fee.innerHTML = feeCardHtml(cmp);
+    if (fee) fee.innerHTML = feeOn ? feeCardHtml(cmp) : '';
+    if (feePanel) feePanel.hidden = !feeOn;
   }
 
   function refreshAccount(){
