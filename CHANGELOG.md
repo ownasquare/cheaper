@@ -132,6 +132,28 @@ is `cheaper@0.4.2`.
   Gemini, Grok, OpenCode and PI.dev, which have no hooks. The Claude Code rules file does not get
   it, because the plugin already delivers it there. Every new piece of guidance has a token budget
   test (`cli/test/thrift_budget.test.js`).
+- **`cheaper report`** — a printable terminal report of what is actually happening with spend,
+  savings and tokens. It shows spent, spent without Cheaper (spent + saved), saved in dollars
+  and percent, and input/output/cache-read/cache-write tokens. It breaks these down by model,
+  content tier, harness and day, with a per-model token-share bar, a daily bar chart and a
+  one-line sparkline.
+  - Periods: `-p today|7d|30d|month|all`, or `--from/--to YYYY-MM-DD`.
+  - Output: colour on a terminal; `--plain` (or any pipe, or `NO_COLOR`) is strictly 7-bit
+    ASCII with no escape codes, so it prints or pipes to a file unchanged; `--json` returns
+    the whole model (`schema: cheaper.report/1`).
+  - Fits 60, 80 and 120 columns. An empty store, a period with no calls and an uncovered
+    period each say so plainly instead of printing a page of `$0.00`.
+  - It only renders: every figure comes from the event store (`reportWindow`,
+    `reportBreakdown`, `reportTrend`). Gateway-measured and transcript-estimated totals stay
+    in separate blocks and are never added together. A test pins the report's totals to the
+    `peek --tagline` figures for the same chat.
+  - Insights under the breakdowns: the costliest calls, harnesses compared (spend per call and prompt-cache hit
+    rate), sessions with prefix churn, sessions with a cost jump, and rule-based tips. `--weekly` gives the
+    last 7 days.
+  - **By project is not available.** The event store deliberately records no path or
+    project name, and the report says so.
+- **`cheaper estimate --tokens N [--out N] [--model ID]`** — what a job would cost before it runs, priced at
+  each tier's route target from the catalog.
 - **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
   (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
   avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.

@@ -97,6 +97,17 @@ const HELP = `
     savings             Realized savings by period, bucketed on WHEN THE CALLS
                         HAPPENED. Disjoint windows that add up to lifetime.
                         --json for machines.
+    report [options]    Printable terminal report: spend, spend without Cheaper,
+                        savings and in/out/cache tokens, broken down by model,
+                        tier, harness and day, with ASCII bar charts.
+                        -p today|7d|30d|month|all  --from/--to YYYY-MM-DD
+                        --plain (no colour, pipe-safe)  --json  --width N  --tz IANA
+                        Also: costliest calls, harnesses compared (spend per call,
+                        cache hit rate), prefix churn, cost jumps, and tips.
+                        --weekly            the last 7 days (same as -p 7d)
+    estimate --tokens N What a job would cost before it runs, at each tier's
+                        route target. --out N  --model ID  --json
+                        N accepts 400k / 1.2M.
     export [options]    Stream the full audit register to a file.
                         --format csv|tsv|json|ndjson   --out FILE
                         --from/--to YYYY-MM-DD  --tz IANA  --basis measured|estimated
@@ -270,6 +281,10 @@ async function main() {
       return require('../src/launch').run(rest, { tab: 'dashboard' });
     case 'peek':
       return require('../src/peek').run(rest);
+    case 'report':
+      return require('../src/report').run(rest);
+    case 'estimate':
+      return require('../src/estimate').run(rest);
     case 'savings':
       return require('../src/savings').run(rest);
     case 'export':
