@@ -369,12 +369,13 @@ changes nothing.
   the front door, engine, helper and hooks separately and together.
 - **FR-021**: Shadow and observe-only work MUST run after the request has left, off the request's path, under a CPU limit, and MUST be dropped
   rather than queued when it falls behind.
-- **FR-022**: All work on a request before it leaves MUST share one deadline. When it passes, the original request is sent and the event is
-  counted.
-- **FR-023**: Cheaper MUST back off in this order: (1) stop shadow and observe-only work; (2) give new conversations no byte-changing
-  features; (3) pass everything straight through. Level 1 also applies when the computer reports memory pressure.
+- **FR-022**: All work on a request before it leaves MUST share one deadline, an extra model call that helps to choose the model included. When it
+  passes, the original request is sent and the event is counted.
+- **FR-023**: Cheaper MUST back off in this order: (1) stop shadow and observe-only work, and the extra model call of the optional triage mode;
+  (2) give new conversations no byte-changing features; (3) pass everything straight through. Level 1 also applies when the computer reports
+  memory pressure.
 - **FR-024**: It MUST go up a level after two bad minutes in a row, or at once on a hard limit, and come down one level after ten good
-  minutes.
+  minutes. When it has to go up again within ten minutes of coming down, the good time needed doubles, up to two hours.
 - **FR-025**: An engine over its hard memory limit for three samples in a row MUST be replaced by a fresh one, at most once in ten minutes. The
   fresh one MUST be ready before the old one stops taking requests, so that no request goes round Cheaper because of it.
 - **FR-026**: Each change of level MUST be recorded with its time, cause and figure, be visible to the user, and be overridable by the user.

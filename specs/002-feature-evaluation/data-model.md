@@ -42,11 +42,12 @@ a sign of life.
 
 ## ProcessRecord
 
-One file per process: `run/processes/<pid>.json`.
+One file per process: `run/processes/<pid>.json`. Written by whoever starts the process: the front door for its engines and for sealing, the engine
+for its helper.
 
 | Field | Type | Rule |
 |---|---|---|
-| `pid`, `started` | number, string | `started` is the system's start time for that pid. Both must match before a signal is sent |
+| `pid`, `started` | number | `started` is the system's start time for that pid, in whole seconds since 1970. Both must match before a signal is sent; 2 seconds of difference are allowed |
 | `role` | `front-door`, `engine`, `shadow`, `seal` | |
 | `parent` | pid | |
 | `max_life_s` | number or null | `shadow` 3,600; `seal` 3,600; others null |
@@ -127,6 +128,9 @@ Written by the engine once a minute. The command line tool reads it when the eng
 
 Added to the state file each hook already writes: `hooks: {<event>: {n, ms_total, ms_max, ms_buckets, cpu_ms_total, mem_max_mb}}`, and per
 session `route: {through: "cheaper", "provider", "other" or "unknown", app: string or null}`. Never the address itself.
+
+The hooks' folder is known only inside a hook process (`CLAUDE_PLUGIN_DATA`). So the session-start hook writes its path to `run/hooks.json` in the
+Cheaper folder (`{v, state_dir}`) when it has changed. `stores.js`, the recorder and housekeeping find the root `hook_state` there.
 
 `ms_buckets` holds six counts: up to 25, 50, 100, 250 and 1,000 ms, and more. The 95th percentile is the upper edge of the bucket it falls in,
 so the two limits (100 and 250 ms) can be judged without keeping every time.

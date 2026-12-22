@@ -11,7 +11,8 @@ A plain ASGI wrapper plus one hook on the shared HTTP client. It holds one `Scop
 |---|---|
 | `RequestScopeMiddleware(app)` | Reads and removes `x-cheaper-rid`. Notes the time when the last body part arrives. Passes web sockets and start-up events untouched |
 | `on_provider_request(request)` | Client hook, runs before every provider call. For every method except `GET` and `HEAD`, inside a request: claims the id once. The first one that is not a side call also stops the waiting clock |
-| `side_call()` | Context manager for a provider call Cheaper makes for itself, such as the classifier. It is claimed, but its time counts as waiting |
+| `side_call(awaitable)` | Awaits a provider call Cheaper makes for itself, such as the classifier. It is claimed, so the front door can no longer take the request back. Therefore its time counts as waiting and it gets only `time_left()`. After that it is given up and the result is `None`: the router decides without it, as it does today when the call fails |
+| `time_left()` | Milliseconds until the stage deadline: 80% of `wait_one_ms` (800 ms), counted from the last body byte. The one place this is worked out |
 | `on_tail(fn)` | Runs `fn` once, after the first part of the answer was sent. Errors are counted, never raised |
 | `waits()` | `{count, total_s, p50_ms, p95_ms}`; percentiles over the last 100 requests of the last 10 minutes |
 | `watch_parent()` | Started with the app when `CHEAPER_FRONT_URL` is set. Every 5 seconds: if the parent process has changed or gone, the engine ends itself |
@@ -108,7 +109,7 @@ behaviour. The model router follows `current()` at once. Edits follow the plan: 
 
   Test: with every feature `on`, the provider receives the client's bytes; no row says a feature acted; every booked saving is zero.
 - **A6**: `/healthz` gains `machine: {level, recycle}` from `backoff` and `openai_upstream`; the recorder starts and stops with the app;
-  from level 2 on, no classifier call is made.
+  from level 1 on, no classifier call is made.
 - **A7**: `PUT /api/v1/features/profile` accepts `enabled` (`profile-and-build.md`).
 
 ## `shadow_worker.py`
@@ -117,7 +118,7 @@ One helper process. Parent side: `submit(call_id, body, model, features)`, `stop
 
 | Rule | Value |
 |---|---|
-| Started | At the first job, not before. Never at level 1 or higher |
+| Started | At the first job, not before. Never at level 1 or higher, and not while too many processes run (`machine.md`, `room()`) |
 | Priority | `nice` 10 |
 | Ends | 60 idle seconds; input closed; parent gone; memory over 300 MB; level 1 or higher; `max_life_s` |
 | Queue | One running, one waiting. A new job replaces the waiting one, and `dropped` goes up |
@@ -135,8 +136,7 @@ the verdict `silent_inert` because it was skipped.
 
 ## Stage deadline and loading (lane B)
 
-- Between two features `more_layers` checks the time since the last body byte arrived. Past 800 ms, which is 80% of `wait_one_ms`, it
-  returns the original body, marks the plan `deadline` and counts it. That leaves time to send before the front door takes the request
+- Between two features `more_layers` asks `request_scope.time_left()`. At zero it returns the original body, marks the plan `deadline` and counts it. That leaves time to send before the front door takes the request
   back. A single feature that never returns is covered by the take-back.
 - `more_layers._code_modes` collects the features to run from the switches. It must also collect the ones in this conversation's plan, or
   a feature that was switched off would silently stop editing a running conversation.
@@ -149,4 +149,5 @@ the verdict `silent_inert` because it was skipped.
 Every row of the `mode_for` table. Restart, update of a module, late start, two agents, no session, moved `cache_control`, full disk. A
 missed turn, a missed first turn; a repeated request and a step back in the conversation are not missed turns. A refusal after a missed
 turn suspends nobody; one without a cause suspends the features. A permission check leaves byte-equal, with the client's model, in save mode
-too, in both forms. The classifier's time counts as waiting. The engine ends when its parent is killed.
+too, in both forms. The classifier's time counts as waiting, and one that never answers is given up in time. The engine ends when its parent is
+killed.
