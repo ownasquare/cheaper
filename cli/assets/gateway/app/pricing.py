@@ -31,6 +31,8 @@ import shutil
 import tempfile
 from datetime import datetime, timezone
 
+import provider_prices
+
 # --- classify.js -----------------------------------------------------------
 
 # Tier ordering: index is the rank (higher = more capable).
@@ -607,6 +609,20 @@ def resolve_model(model_id: str | None, at: str | None = None) -> dict | None:
     no-window branch returned the CATALOG entry itself. Callers must treat it as
     read-only; ``rates_for`` already builds its own dict rather than mutating this one.
     """
+    # PROVIDER-QUALIFIED ids (``openrouter:`` / ``hf:`` / ``tgi:``) -- see
+    # provider_prices.py. OpenRouter forwards vendor ids at the vendor's list price, so
+    # the reviewed catalog answers first and the provider's own dated sheet only fills
+    # SKUs the catalog does not carry (``:free``, ``:batch``, models newer than it). HF
+    # and TGI never consult the vendor catalog: a hosted open-weight call is not the
+    # model author's first-party API price. Mirrors resolveModel() in models.js.
+    if isinstance(model_id, str) and ":" in model_id:
+        prov, rest = provider_prices.split_marker(model_id)
+        if prov:
+            if prov == "openrouter":
+                ent = resolve_model(rest, at)
+                if ent is not None:
+                    return ent
+            return provider_prices.resolve(prov, rest, at or today_utc())
     cand = _canon_cached(model_id)
     if not cand:
         return None
