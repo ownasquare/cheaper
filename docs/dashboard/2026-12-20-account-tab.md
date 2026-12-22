@@ -70,3 +70,39 @@ its axe scan to its own elements and asserts `color-contrast` was evaluated on t
 
 **Not verified:** the Own a Square API (assumed; another session is settling the contract), a
 packaged app, real keychain access, and the other Playwright projects (tablet/mobile) for the new spec.
+
+## Update 2026-12-21: the billing gate (optional Cheaper account, lane C)
+
+The optional email account (`docs/account/2026-12-21-account-overview.md`) makes the Account tab reachable
+by a signed-in user before billing exists. Billing belongs to `cheaper-web` (alignment board rule 3, Gate 1 is
+holding), so the account service sends no plan, tier or entitlement, and this page must not offer an Upgrade
+with nothing to buy.
+
+**What changed in `cli/assets/gateway/app/dashboard.html`.** A new bridge-view field, `upgradeAvailable`
+(named in the contract's `bridge_view` block), gates every billing-shaped piece. It must be the boolean `true`:
+absent, `false`, `"true"` and `1` all mean hidden.
+
+| Piece | `upgradeAvailable` absent or not `true` | `upgradeAvailable === true` |
+| --- | --- | --- |
+| Account tab rows | Email | Email, Plan, Renews (as before) |
+| Account tab buttons, signed in | **Manage account** (bridge action `manage`, opens the account page), Sign out | Upgrade to Saver (free) or Manage plan (paid), Refresh subscription, Sign out (as before) |
+| Tier badge (`#tierBadge`) | hidden | Plan name, amber when paid (as before) |
+| Header Upgrade pill (`#upgradeBtn`) | hidden | signed-in free user (as before) |
+| Pitch line (`#pitchLine`, carries a price) | hidden | signed-in free user with a saving (as before) |
+| Savings-vs-fee panel (`#feePanel`) | hidden, and the card is not rendered | free (upgrade open) or paid (as before) |
+| Signed out (skipped) | Not signed in. Free-tier analytics work without an account. + Sign in | same: nothing billing-shaped for a signed-out user even with the flag on |
+
+An absent `tier` means free (`acctTier`). The page reads no `plan`, `entitlements` or `price`. The Account tab
+note now reads "Your savings figures are computed on this computer from your local chat logs. Signing in tells
+Cheaper who you are; your figures stay on this computer unless you turn on sync." and lives in its own
+`#accountPrivacy` element in the Account panel, so it stays visible while `#feePanel` is hidden. The fee panel
+keeps one sentence, "Payment happens in your browser; this app never sees card details.", and names no provider.
+
+**Not edited here (release-time).** The "Nothing is sent anywhere" sentences (dashboard auth wall and the
+gateway's 401 page in `app.py`) and `README.md` are true until an account can sync; they change in the release
+that fills the base constant (checklist in the overview doc).
+
+**Tests.** `cli/test/account-dashboard-gate.test.js` (pure helpers, the page's own `renderAccountUi` mounted
+against a stub bridge, copy pins, contract `bridge_view` pin); `cli/test/html.test.js` account block (fixtures that
+expect billing UI now carry `upgradeAvailable: true`); `tests/e2e/account.spec.js` (billing off, skipped, lookalike
+values, plus the old tests with `upgradeAvailable: true`). Mutation results: overview doc.
