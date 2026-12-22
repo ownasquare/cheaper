@@ -3,6 +3,10 @@
 For whoever verifies the work. Nothing here exists until its tasks are done. Placeholders in angle brackets are yours to fill in.
 Tests go through the shared heavy-run tool; add `--local --reason "<why>"` for gateway pytest.
 
+**What** and **how**: the numbered steps. **When**: after the last task of a story, and all of it in T085. **Where**: a sandbox, except the last
+part. **Acceptance criteria**: the "Expect" in each step. **Who** asked for it, **why**, **current state**, **requirements** and **definition of
+done**: [spec.md](spec.md).
+
 ## Before you start
 
 - A checkout of this repository at the commit under test, with `npm ci` run once in the main checkout.
@@ -22,7 +26,8 @@ Tests go through the shared heavy-run tool; add `--local --reason "<why>"` for g
 
 1. `cli/test/front_door.test.js`, `engine_keeper.test.js`, `link.test.js` and `connect.test.js`.
 2. `tests/e2e/fail-safe.spec.js`: 100 requests, 20 forced failures, with a client that repairs and repeats a request as Claude Code does.
-   - Observe mode: 100 answers and no refusal.
+   - Observe mode: 100 answers and no refusal. Requests that were not claimed waited at most 1.1 seconds longer; a claimed one takes the time of
+     the client's own repeat.
    - Save mode, with one byte-changing feature: 100 answers, and at most one refusal for each conversation that went round the engine.
    - Both: the counting provider saw every request that was not claimed exactly once. A claimed one may come a second time from the client,
      never from Cheaper.

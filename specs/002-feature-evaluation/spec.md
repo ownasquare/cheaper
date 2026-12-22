@@ -38,9 +38,9 @@ fix, remove or hold. (4) Storage and processes clean themselves up. (5) One loca
 gateway, desktop app and website shows the work that was meant to be in it.
 
 **When**: routing applies from the moment the user connects, at every login and every Claude session after that. Limits are
-checked all the time the gateway runs. Lab evidence can start now. Evidence from the owner's Claude account cannot start
-before 2026-12-27, when its weekly limit resets. Order of work: local build, routing safety, machine limits, the shared
-view and the scorecard first; clean-up, the profile switch and removals next.
+checked all the time the gateway runs. Lab evidence can start now. Evidence from real Claude traffic can start on 2026-12-27 at the
+earliest. Order of work: local build, routing safety, machine limits, the shared view and the scorecard first; clean-up, the profile
+switch and removals next.
 
 **Where**: this repository (`cli/`, `cli/assets/gateway/app/`, `cli/assets/plugin/`, `scripts/`, `tests/`, `docs/`), and the
 sibling repositories `cheaper-desktop` and `cheaper-web`. It runs on the user's own machine. No hosted service changes.
@@ -534,12 +534,14 @@ always means *candidate*: FR-061 applies.
 
 ### Measurable Outcomes
 
-- **SC-001**: In observe mode, in a scripted conversation of 100 requests with 20 forced engine failures, all 100 finish, with no error shown to
-  the user and at most 1.1 seconds of extra waiting on any of them. After the front door itself is killed, it answers again within 15 seconds,
-  or Claude's address is the provider's at the next prompt.
+- **SC-001**: In observe mode, in a scripted conversation of 100 requests with 20 forced engine failures, all 100 finish and no error is shown to
+  the user. A request that the engine had not begun to forward waits at most 1.1 seconds longer. One that it had begun to forward is repeated by
+  the client, which takes as long as that takes; Cheaper adds nothing to it. After the front door itself is killed, it answers again within 15
+  seconds, or Claude's address is the provider's at the next prompt.
 - **SC-002**: After connecting, at least 95% of a day's Claude Code sessions on covered surfaces go through Cheaper without a command.
 - **SC-003**: Cheaper adds at most 200 milliseconds for 95 in 100 requests with everything allowed in shadow, and at most 20 milliseconds with
-  every feature off.
+  every feature off. The 20 milliseconds are `proposed`: nobody has measured the bare gateway yet, and the first baseline confirms or changes
+  them.
 - **SC-004**: Over 2,000 requests, memory and disk stay within their limits and no process is left behind.
 - **SC-005**: No conversation is refused by the provider because of a change Cheaper made, in the lab's seven situations and in real use. The one
   exception is a conversation that had to go round the engine (Edge Cases): at most one refused request, repaired by Claude Code and counted.
@@ -598,7 +600,7 @@ Acceptance criteria are the scenarios above. Each is proven by a named test that
 3. **Observe first, or save from the first request?** *Until decided*: observe. Saving also accepts this: if the engine fails while a conversation
    is being edited, one request is refused once and Claude Code repeats it without the older reasoning (Edge Cases). A change of model in
    mid-conversation loses older reasoning too (FR-018).
-4. **Spend-limited API keys** for the baseline pilot before 2026-12-27? Without them the first real evidence waits for the account's reset.
+4. **Spend-limited API keys** for the baseline pilot before 2026-12-27? Without them the first real evidence waits until that day.
 5. **Keep usage history for ever, or set a limit?** *Until decided*: kept, packed.
 6. **Are the proposed machine limits right**, once calibrated?
 

@@ -4,6 +4,9 @@ The one place for field names, types and limits. Contracts say how things behave
 Every file is JSON with `"v": 1`, written by temp file and rename, mode 0600, unless stated. Times are milliseconds since 1970.
 No entity may hold prompt text, file content, a credential, a header value or a full session id.
 
+**What** and **how**: this file. **Where**: the path under each entity. **Acceptance criteria**: the rule beside each field, tested by the task that
+cites it. **Who**, **when**, **why**, **current state**, **requirements** and **definition of done**: [spec.md](spec.md).
+
 ## Connection
 
 File `connect.json` in the Cheaper folder. Written by `connect.js` and `link.js`.

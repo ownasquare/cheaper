@@ -2,6 +2,9 @@
 
 Covers FR-001 to FR-003, FR-007 to FR-010, FR-012. Files: `cli/src/connect.js`, `cli/assets/plugin/hooks/link.js`, `cli/src/install.js`, lane F.
 
+**Where** and **what** are named above; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
+**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+
 ## Commands
 
 | Command | Does |

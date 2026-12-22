@@ -3,6 +3,9 @@
 Covers FR-018, FR-036 to FR-047, FR-060 to FR-062, FR-068. Entities: `LabResult`, `EditZone`, `ScorecardRow`, `RemovalMarker`.
 Files: `scripts/scorecard/*`, `scorecard.py`, `scorecard_api.py`, `cli/src/scorecard.js`.
 
+**Where** and **what** are named above; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
+**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+
 ## Lab rules
 
 - It uses `scripts/baseline/baseline_sandbox.py`: own home, own stores, free port, no inherited `CHEAPER_*` variable or key.

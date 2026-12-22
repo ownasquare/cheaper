@@ -7,6 +7,35 @@
 done, because no other open task edits its files. **Lane** letters are the shared files in plan.md, "Who edits which shared file". T086 and T087
 were added last, so their numbers are out of order.
 
+## The brief in short
+
+| Point | Answer |
+|---|---|
+| **Why** and **what** | Judge every saving feature on real savings and on its cost to the machine, fix or remove the bad ones, and make Cheaper work whenever Claude is used, without ever breaking it. Scope and reasons: spec.md, "The brief" |
+| **Who** | "Who builds a task", below |
+| **When** | "Dependencies" and "Order of delivery", below |
+| **Where** | The files in each task. This repository, `cheaper-desktop` and `cheaper-web` |
+| **How** | The contract named in each task |
+| **Current state** | No task has been started. spec.md, "Current state" |
+| **Requirements** | The table at the end says which task meets which |
+| **Acceptance criteria** | "Done when" in each task; for a story, its scenarios in spec.md |
+| **Definition of done** | spec.md, "Definition of done", checked by T085 |
+
+## Who builds a task
+
+One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table says otherwise. A finished test that only has to be run goes to
+`test-runner`; a failure comes back to the implementer.
+
+| Tasks | Who |
+|---|---|
+| T014, T016, T019, T027, T028, T030, T034, T039, T041, T043, T051 | The same agent at high effort: timing, two processes at once, or the safety of a conversation |
+| T001 | The coordinator |
+| T017, T018, T033, T034, T042, and the patch in T073 | Written by the implementer, applied to `app.py` by the decide-path owner |
+| T024, T063, T075, T086 | The thread that owns `cheaper-desktop` |
+| T025, T064, T076 | The thread that owns `cheaper-web` |
+| The hand check in T054; T059 | `spec-author`, because later work is built from it |
+| T080, T081, T082 | Need the owner's answer first |
+
 ## Rules for every implementer
 
 1. Read this task, the contract it names, the entity in data-model.md and the alignment board, and add your row to the board as it asks.
@@ -97,7 +126,7 @@ were added last, so their numbers are out of order.
 - [ ] T010 [P] Process sampler: `cli/assets/gateway/app/proc_sample.py`
   - Contract: machine.md "Recorder".
   - Test: `cli/assets/gateway/tests/test_proc_sample.py`: 100 MB allocated shows at least 90 MB more; one second of work shows at least 0.8 s;
-    an unreadable process gives null. Document: `docs/machine-cost/recorder.md`.
+    `started` of a process begun by the test is within 2 seconds of the time it was begun; an unreadable process gives null. Document: `docs/machine-cost/recorder.md`.
   - Done when: it passes on macOS and Linux, starts no program, and the Windows path has a test with made-up system calls.
 - [ ] T011 Explain the 1.2 seconds: `scripts/scorecard/stage_breakdown.py`
   - Needs: T008, T009. Do: sandbox gateway, everything allowed in shadow, 50 requests. Split each request into import, parse and write, model
@@ -277,7 +306,7 @@ were added last, so their numbers are out of order.
   - Needs: T028 to T034. Do: quickstart.md US1 steps 2 and 4, streaming, with the strict provider and a client that repairs and repeats a request as
     Claude Code does. Once in observe mode and once in save mode with one byte-changing feature.
   - Test: the file itself. Document: `docs/routing/<date>-fail-safe-proof.md`.
-  - Done when: SC-001 holds in observe mode; in save mode each conversation that went round the engine has at most one refused request; Cheaper itself
+  - Done when: SC-001 holds in observe mode, with the 1.1 seconds measured on the requests that were not claimed; in save mode each conversation that went round the engine has at most one refused request; Cheaper itself
     sent no request twice; and removing the claim makes the test fail.
 
 **Checkpoint**: smallest useful result. Claude goes through Cheaper safely, nothing is changed, evidence collects.
@@ -332,7 +361,7 @@ were added last, so their numbers are out of order.
   - Test: `scripts/scorecard/tests/test_soak.py`: planted leak, litter and orphan are each reported. Document: `docs/machine-cost/<date>-soak.md`.
   - Done when: 2,000 requests and 200 runs of each hook are recorded with memory, CPU, disk and processes at the start, middle and end.
 - [ ] T045 [US2] Calibrate the limits: `cli/assets/gateway/app/limits.json`
-  - Needs: T012, T044. Rule: machine.md "Limits". Field: `Limit.status`. Test: `cli/assets/gateway/tests/test_limits.py`, `cli/test/limits.test.js`.
+  - Needs: T012, T044. Rule: machine.md "Limits". Field: `Limit.status`. The 20 ms of SC-003 are settled here too. Test: `cli/assets/gateway/tests/test_limits.py`, `cli/test/limits.test.js`.
     Document: `docs/machine-cost/<date>-calibration.md`, two machines.
   - Done when: each `proposed` figure is `calibrated` with its measurement, or stays `proposed` with the reason. A figure looser than the spec's
     goes to the owner.
@@ -626,7 +655,7 @@ Lane order, one task at a time in each:
 1. **First useful result**: Setup, Foundation, US5, US1. Claude goes through Cheaper in observe mode, safely, on a build that is known.
 2. **Then the owner's veto**: US2 and US3. From here the cost is visible and limited.
 3. **Then the decisions**: US4, and the first removal list.
-4. **Then** US6, US7, US8, and real traffic as soon as the account allows.
+4. **Then** US6, US7, US8, and real traffic from 2026-12-27.
 
 Stop after any checkpoint: each leaves a working product, and `CHEAPER_FRONT_DOOR=0`, `CHEAPER_SHADOW_INLINE=1` and `cheaper disconnect` lead back.
 
