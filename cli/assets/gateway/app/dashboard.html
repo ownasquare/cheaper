@@ -703,11 +703,11 @@
   .ev-sel{display:inline-flex;align-items:center;gap:6px;font-size:0.76rem;color:var(--muted);}
   .ev-sel select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;font-size:0.78rem;min-height:26px;}
   .ev-sel select:focus-visible,.ev-exp:focus-visible,.ev-sec-h:focus-visible,.ev-ib:focus-visible,.ev-g:focus-visible,.ev-tilde:focus-visible{outline:2px solid var(--green);outline-offset:1px;}
-  .ev-strip{flex:1 1 100%;min-height:58px;display:flex;flex-direction:column;gap:6px;}
+  .ev-strip{flex:1 1 100%;min-height:92px;display:flex;flex-direction:column;gap:6px;}
   .ev-strip[hidden],.ev-drawer[hidden]{display:none;}
   .ev-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:24px;}
-  .ev-l2{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:0.76rem;color:var(--muted);min-height:28px;}
-  .ev-l2 b{color:var(--text);font-weight:600;}
+  .ev-l2,.ev-l3{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:0.76rem;color:var(--muted);min-height:28px;}
+  .ev-l2 b,.ev-l3 b{color:var(--text);font-weight:600;}
   .ev-reason{font-size:0.82rem;color:var(--text);min-width:0;overflow-wrap:anywhere;}
   .ev-acts{margin-left:auto;display:inline-flex;align-items:center;gap:6px;}
   .ev-skel{display:inline-block;width:150px;height:24px;border-radius:99px;background:var(--line);}
@@ -764,7 +764,7 @@
   .ev-impb h3{font-size:0.8rem;margin:10px 0 4px;color:var(--muted);}
   .ev-spark{display:flex;align-items:flex-end;gap:2px;height:48px;border-bottom:1px solid var(--line);}
   .ev-spark i{display:block;flex:1 1 0;min-height:1px;background:var(--blue);}
-  @media (max-width:760px){.ev-strip{min-height:104px;}}
+  @media (max-width:760px){.ev-strip{min-height:150px;}}
   @media (prefers-reduced-motion:reduce){.ev-chev{transition:none;}}
   /* ATTRIBUTION:END */
 </style>
@@ -5018,7 +5018,7 @@
     if (p95 !== null) facts += '<span>p95 ' + esc(attrMs(p95)) + '</span>';
     return '<div class="ev-l1">' + attrChipHtml(r) + (reason ? '<span class="ev-reason">' + esc(reason) + '</span>' : '')
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
-      + '<div class="ev-l2">' + facts + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
+      + '<div class="ev-l2">' + facts + '</div><div class="ev-l3">' + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
       + '<div class="info-pop ev-pop" id="ev-info-' + id + '"' + (attrInfoOpen[id] ? '' : ' hidden') + '>' + attrCaveatsHtml(f) + '</div>';
   }
   // The two seams the page's own code calls (both guarded with typeof, so a lifted copy of the old function still runs).
@@ -5271,6 +5271,7 @@
     if (attrBusy) return attrBusy;
     var key = attrQuery(false);
     attrLoading = !attrData;
+    if (attrLoading) attrPaintStrips();                  // the skeleton shows now, not when the answer lands
     attrBusy = attrGetJson(ATTR_PATH + '/features' + key).then(function(body){
       var n = attrNormalize(body);
       if (!n.ok) throw new Error('shape');
@@ -5326,13 +5327,22 @@
       el.hidden = !h;
     });
   }
+  // A repaint of the drawer must not take the focus from the chevron or the select the reader is on.
+  function attrRewrite(el, html){
+    var key = '', sel = '', ae = null;
+    try { ae = document.activeElement; } catch (e){ ae = null; }
+    if (ae && el.contains && el.contains(ae) && ae.getAttribute){ key = ae.getAttribute('data-ev-sec') || ''; sel = ae.getAttribute('data-ev-by') || ''; }
+    el.innerHTML = html;
+    var again = key ? el.querySelector('[data-ev-sec="' + key + '"]') : (sel ? el.querySelector('[data-ev-by="' + sel + '"]') : null);
+    if (again && again.focus) again.focus();
+  }
   function attrPaintDrawers(){
     Object.keys(attrOpen).forEach(function(id){
       if (!attrOpen[id]) return;
       var el = document.getElementById('ev-drawer-' + id);
       if (!el) return;
       var h = attrDrawerHtml(id);
-      if (h !== attrDrawerPrev[id]){ el.innerHTML = h; attrDrawerPrev[id] = h; }
+      if (h !== attrDrawerPrev[id]){ attrRewrite(el, h); attrDrawerPrev[id] = h; }
       el.hidden = false;
     });
   }
@@ -5664,9 +5674,17 @@
       if (attrOn) lsRender();                   // S1: the layer names become links
     }, function(){ attrOn = false; });
   }
+  // The list may have been built before /healthz answered, without its strip containers: rebuild it once, with them.
+  function attrEnsureStrips(){
+    var body = document.getElementById('featuresBody');
+    var rows = (body && body.querySelectorAll) ? body.querySelectorAll('.feat-row') : [];
+    if (!rows || !rows.length) return;
+    var id = rows[0].getAttribute('data-id');
+    if (id && !document.getElementById('ev-strip-' + id)) refreshFeatures();
+  }
   function attrInit(){
     attrBind();
-    attrProbe().then(function(){ if (attrOn) attrOnTab(currentTab()); });
+    attrProbe().then(function(){ if (attrOn){ attrEnsureStrips(); attrOnTab(currentTab()); } });
     setInterval(attrTick, 30000);
   }
   /* ATTRIBUTION:END */
