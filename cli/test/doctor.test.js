@@ -152,6 +152,10 @@ test('a token readable by other accounts is a FAILURE; 0600 files and a 0700 fol
   });
 });
 
+// peek.json is the ONE file the doctor parses: it must say whether an older build left prompt snippets in
+// it (readiness gap G07), and the only way to know is to count the forbidden keys. It reports the count,
+// never a value, which the SENTINEL check below still enforces. The token, the database and the event
+// segments are never opened.
 test('the report is built from sizes and modes: no token, database or segment is ever opened', async () => {
   await withDirAsync(async (dir) => {
     fs.writeFileSync(path.join(dir, 'dash.token'), 'SENTINEL-TOKEN', { mode: 0o600 });
@@ -171,7 +175,7 @@ test('the report is built from sizes and modes: no token, database or segment is
       });
     } finally { fs.readFileSync = realRead; fs.openSync = realOpen; }
     const touched = opened.filter((p) => p.startsWith(dir));
-    for (const name of ['dash.token', 'metrics.db', 'peek.json', '.jsonl']) {
+    for (const name of ['dash.token', 'metrics.db', '.jsonl']) {
       assert.ok(!touched.some((p) => p.includes(name)), `${name} was opened: ${touched.join(', ')}`);
     }
     const blob = JSON.stringify(rep) + D.render(rep);
