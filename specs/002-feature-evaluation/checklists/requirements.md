@@ -27,16 +27,17 @@
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria
-- [x] No implementation details leak into specification
+- [ ] No implementation details leak into specification
 
 ## Notes
 
-- **"No implementation details" is left open on purpose.** The owner's rule for these documents also asks for *Where* and
+- **The two boxes about implementation details are left open on purpose.** The owner's rule for these documents also asks for *Where* and
   *How*, so "The brief", "Current state" and "Acceptance criteria" name folders, features and test files. The user stories,
-  requirements and success criteria stay free of them, apart from the names of Claude Code and its settings file, which are
-  the subject of the work.
+  requirements and success criteria name only what the work is about: Claude Code, its settings file and `/status`, and the header and field
+  names that a gateway must pass on (FR-011, FR-068).
 - Checked by the author. The one fresh maximum-effort review of this spec has not happened yet.
 - "Feature meets measurable outcomes" means the outcomes are defined and can be measured. Nothing is built.
-- Checked again after the clarification session of 2026-12-22: five questions answered from the brief, code and documentation, none
-  by the owner. FR-059 gained the "new conversations" wording. No box changed.
+- Checked again after the clarification session of 2026-12-22, and again after the plan and the contracts were written: seven questions answered
+  from the brief, code and documentation, none by the owner. FR-068 (permission checks) was added, which makes 68 requirements. FR-025 now
+  replaces an engine instead of restarting it, and SC-001 and SC-005 name the one refusal that save mode accepts.
 - Limits marked `proposed` are measurable but not yet calibrated. FR-019 stops them from blocking anything until they are.
