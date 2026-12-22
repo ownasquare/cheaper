@@ -699,6 +699,9 @@
   .sp[hidden]{display:none;}
   .sp>legend{padding:0 6px;font-weight:600;color:var(--text);}
   .sp[aria-busy="true"]{pointer-events:none;cursor:wait;}
+  .sp-switch{display:flex;align-items:center;gap:8px;margin:0 0 8px;cursor:pointer;color:var(--text);}
+  .sp-switch input{width:18px;height:18px;margin:0;accent-color:var(--green);cursor:pointer;}
+  .sp-switch input:focus-visible{outline:2px solid var(--text);outline-offset:2px;}
   .sp-opts{display:flex;flex-wrap:wrap;gap:8px;}
   .sp-opt{flex:1 1 150px;min-width:0;display:block;position:relative;cursor:pointer;}
   .sp-in{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;}
@@ -1166,6 +1169,7 @@
       <fieldset class="sp" id="savingsProfile" hidden aria-describedby="spStatus">
         <legend>Savings profile<button type="button" class="info-btn" id="spInfoBtn" data-sp-act="info" aria-expanded="false" aria-controls="spInfo" aria-label="What the savings profiles do">i</button></legend>
         <div class="info-pop sp-pop" id="spInfo" hidden></div>
+        <label class="sp-switch"><input type="checkbox" id="spOn" name="savingsProfileOn" role="switch"><span>Use a savings profile</span></label>
         <div class="sp-opts">
           <label class="sp-opt"><input class="sp-in" type="radio" name="savingsProfile" value="speed"><span class="sp-face"><span class="sp-name">Speed</span><span class="sp-cap" data-sp-cap="speed"></span></span></label>
           <label class="sp-opt"><input class="sp-in" type="radio" name="savingsProfile" value="balanced"><span class="sp-face"><span class="sp-name">Balanced</span><span class="sp-cap" data-sp-cap="balanced"></span></span></label>
@@ -4920,7 +4924,12 @@
     var ins = box.querySelectorAll ? box.querySelectorAll('input[name="savingsProfile"]') : [];
     var caps = box.querySelectorAll ? box.querySelectorAll('[data-sp-cap]') : [];
     var i;
-    if (!frozen) for (i = 0; i < ins.length; i++) ins[i].checked = (ins[i].value === v.selected);
+    // Nothing looks selected while the switch is off.
+    var on = v.p.selected.source === 'chosen';
+    if (!frozen) for (i = 0; i < ins.length; i++) ins[i].checked = on && ins[i].value === v.selected;
+    // On only when a choice is stored: the preselected default applies nothing until it is switched on.
+    var sw = document.getElementById('spOn');
+    if (sw && !frozen) sw.checked = on;
     for (i = 0; i < caps.length; i++){
       var o = v.opts[caps[i].getAttribute('data-sp-cap')];
       if (o) caps[i].textContent = spClip(o.caption, 80);
@@ -4984,7 +4993,7 @@
     spS.timer = null;
     var id = spS.pending, v = spS.last;
     if (!id) return;
-    if (v && id === v.selected && spPendingTotal(v.p) === 0){ spS.pending = null; spRender(v.p); return; }
+    if (v && id === v.selected && v.p.selected.source === 'chosen' && spPendingTotal(v.p) === 0){ spS.pending = null; spRender(v.p); return; }
     spS.pending = null;
     return spPut(id, false);
   }
@@ -5002,12 +5011,21 @@
     return spPut(u.id, true);
   }
 
+  // Off clears the stored choice; on applies the radio that is showing. A choice still waiting to be sent is dropped.
+  function spSwitch(on){
+    if (spS.busy || !spS.last) return;
+    if (spS.timer){ clearTimeout(spS.timer); spS.timer = null; }
+    spS.pending = null;
+    return spPut(on ? spS.last.selected : null, false);
+  }
+
   function spInit(){
     var box = document.getElementById('savingsProfile');
     if (!box) return;
     box.addEventListener('change', function(ev){
       var t = ev && ev.target;
       if (t && t.name === 'savingsProfile') spQueue(t.value);
+      else if (t && t.name === 'savingsProfileOn') spSwitch(!!t.checked);
     });
     box.addEventListener('click', function(ev){
       var t = ev && ev.target, act = t && t.getAttribute ? t.getAttribute('data-sp-act') : null;
