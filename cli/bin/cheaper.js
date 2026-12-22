@@ -3,6 +3,9 @@
 const { c } = require('../src/util');
 
 const VERSION = require('../package.json').version;
+// '' unless an account base is in force (src/account/config.js): the HELP below is then byte-identical to a build
+// that never heard of accounts, and login/logout/whoami are not listed.
+const ACCOUNT_HELP = require('../src/account/help').helpText();
 
 const HELP = `
   ${c.amber('Cheaper')} ${c.dim('v' + VERSION)} — adaptive Claude model routing
@@ -63,6 +66,25 @@ const HELP = `
                         --terminal          render the same view in the terminal
                         --json              the same data, for scripts
                         monitor --json [--watch]  raw /metrics, single-shot or streamed
+    features [explain <id>]
+                        What each token-saving feature did on your traffic: its
+                        verdict, how often it fired, and its value as an ESTIMATED
+                        range of spend, per feature, never summed. Reads the running
+                        gateway's evidence ledger; with no gateway there is nothing
+                        to show and no local fallback.
+                        explain <id>        the reasons, thresholds and numbers
+                                            behind one feature's verdict
+                        open                open the Features tab in your browser
+                        --json              the gateway's payload, unchanged
+                        --window all|30d|7d|today   --harness H   --model M
+                        --effort none|low|medium|high   --effort-raw E
+                        --verdict <code|family>   --sunset
+                        --rank-by value|speed|cost|low_risk   (re-sorts the list;
+                                            never changes a feature)
+    chats [--from D] [--to D]
+                        Chat start, end, duration, first response and call count,
+                        from the gateway's per-call records. Never any chat text.
+                        --from/--to YYYY-MM-DD   --json
     savings             Realized savings by period, bucketed on WHEN THE CALLS
                         HAPPENED. Disjoint windows that add up to lifetime.
                         --json for machines.
@@ -79,6 +101,10 @@ const HELP = `
                         drop is stated rather than silent.
     compact             Seal finished months: merge, dedupe, verify, gzip. Explicit
                         only — never runs from a hook. --dry-run  --json
+    doctor              Is anything about to hurt you? Build freshness, whether your
+                        base URL points at a gateway that is there, how much Cheaper
+                        keeps on disk, log sizes, who can read it. Sizes and modes
+                        only, never contents. --json  --strict
     maintenance         Is the automatic housekeeping due, and when did it last run?
                         The supervised gateway (autostart) seals finished months and
                         trims oversized logs on its own; CHEAPER_AUTO_COMPACT=0
@@ -107,7 +133,7 @@ const HELP = `
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
-                        Options: --all  --harness <key>  --remove  --dry-run
+                        Options: --all  --harness <key>  --remove  --dry-run${ACCOUNT_HELP}
     status              Show what's installed and running.
     help, --help        This help.
     version, --version  Print version.
@@ -209,6 +235,12 @@ async function main() {
       return require('../src/reports').run(rest);
     case 'logs':
       return require('../src/logs').run(rest);
+    // Feature evidence is read from the gateway's ledger and printed; `features open` is the
+    // browser form. Neither falls back to local files (they hold no layer data).
+    case 'features':
+      return require('../src/attribution').run(rest);
+    case 'chats':
+      return require('../src/attribution').runChats(rest);
     // `dashboard` is the ONE alias with no in-terminal renderer (see dashboard.js: only
     // `collect()`'s three panels exist, never composed into a terminal view). Routing
     // `--terminal`/`--tty` here too — rather than falling through to the browser-opening
@@ -237,6 +269,8 @@ async function main() {
       return require('../src/forget').compact(rest);
     case 'maintenance':
       return require('../src/maintenance').run(rest);
+    case 'doctor':
+      return require('../src/doctor').run(rest);
     case 'stop-trippin':
     case 'stop-strippin':
     case 'stop-tripping':
@@ -252,6 +286,10 @@ async function main() {
       return require('../src/tagline_install').run(rest);
     case 'tools':
       return require('../src/tool_diet').run(rest);
+    case 'login':
+    case 'logout':
+    case 'whoami':
+      return require('../src/account').run(cmd, rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));

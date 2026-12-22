@@ -1,0 +1,1075 @@
+{
+  "schema": 1,
+  "brand": {
+    "name": "Cheaper",
+    "token": "Cheaper.app",
+    "loveUrl": "https://cheaper.app/love",
+    "wordmark": {
+      "head": "Cheap",
+      "tail": "er"
+    },
+    "mark": null,
+    "colors": {
+      "light": {
+        "accent": "#059669",
+        "accentText": "#047857",
+        "onAccent": "#ffffff"
+      },
+      "dark": {
+        "accent": "#34d399",
+        "accentText": "#34d399",
+        "onAccent": "#052e1b"
+      }
+    },
+    "terminal": {
+      "accent": "amber"
+    },
+    "legalNotice": "Names and logos belong to their owners and are shown only to identify the tool or provider. Cheaper is not affiliated with or endorsed by them."
+  },
+  "copy": {
+    "harness": "Harness",
+    "provider": "Provider",
+    "requested": "Requested",
+    "served": "Served",
+    "decision": "Decision",
+    "reasoningRequested": "Reasoning (requested)",
+    "reasoningApplied": "Reasoning (applied)",
+    "saved": "Saved",
+    "routedTo": "Routed to",
+    "ranOn": "Ran on",
+    "asRequested": "as requested",
+    "notServed": "not served (HTTP {status})",
+    "notRecorded": "not recorded",
+    "noneOrNotCaptured": "none or not captured",
+    "appliedNotRecorded": "applied level not recorded",
+    "highBucket": "high or above",
+    "highBucketShort": "high+",
+    "highBucketTip": "The gateway keeps four buckets (none, low, medium, high). high stands for high, xhigh and max, so the exact level the tool sent is not recorded.",
+    "notRecordedPerHarness": "not recorded per harness",
+    "modelDefault": "model default",
+    "changedByCheaper": "changed by Cheaper",
+    "unidentified": "client not recognised",
+    "basisReported": "from the client's reported user-agent",
+    "basisTranscript": "from the chat transcript",
+    "measured": "measured",
+    "estimated": "estimated",
+    "unknownTile": "Unknown",
+    "noneShort": "none*",
+    "notRecordedShort": "—",
+    "subagent": "sub-agent",
+    "baseline": "baseline",
+    "ceiling": "session ceiling",
+    "unidentifiedTag": "unidentified",
+    "reasonModelNotInCatalog": "model not in price catalog",
+    "reasonCacheStateIndeterminate": "cache state unknown",
+    "reasonNon2xx": "failed call",
+    "reasonEstimatedUsage": "usage not reported",
+    "reasonUndatable": "date unknown",
+    "unknown": "unknown",
+    "reasoning": "Reasoning",
+    "requestedWord": "requested"
+  },
+  "efforts": [
+    {
+      "key": "none",
+      "label": "None",
+      "light": 36
+    },
+    {
+      "key": "low",
+      "label": "Low",
+      "light": 46
+    },
+    {
+      "key": "medium",
+      "label": "Medium",
+      "light": 57
+    },
+    {
+      "key": "high",
+      "label": "High",
+      "light": 68
+    },
+    {
+      "key": "xhigh",
+      "label": "Extra high",
+      "light": 78
+    },
+    {
+      "key": "max",
+      "label": "Max",
+      "light": 86
+    },
+    {
+      "key": "unset",
+      "label": "Not set",
+      "light": 42
+    }
+  ],
+  "effortFold": {
+    "xhigh": "high",
+    "max": "high"
+  },
+  "capabilities": {
+    "clientBasis": "reported",
+    "effortRaw": false,
+    "effortServed": false,
+    "defaultPick": false,
+    "tokensPerHarness": false
+  },
+  "harnesses": [
+    {
+      "key": "claude-code",
+      "label": "Claude Code",
+      "mono": "CC",
+      "hue": 265,
+      "mark": "claudecode",
+      "provider": "anthropic",
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [
+        "claude"
+      ],
+      "match": {
+        "ua": [
+          {
+            "token": "claude-cli",
+            "verified": false,
+            "note": "seen on 2 ledger rows of unconfirmed origin; absent from code and tests; inert until a captured string exists"
+          }
+        ]
+      },
+      "defaults": null
+    },
+    {
+      "key": "codex",
+      "label": "Codex",
+      "labelLong": "Codex CLI",
+      "mono": "CX",
+      "hue": 160,
+      "mark": "codex",
+      "provider": "openai",
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "gemini",
+      "label": "Gemini CLI",
+      "mono": "GM",
+      "hue": 190,
+      "mark": "geminicli",
+      "provider": "google",
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "grok",
+      "label": "Grok",
+      "labelLong": "Grok CLI",
+      "mono": "GK",
+      "hue": 200,
+      "provider": "xai",
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "grok"
+    },
+    {
+      "key": "opencode",
+      "label": "OpenCode",
+      "labelLong": "OpenCode CLI",
+      "mono": "OC",
+      "hue": 231,
+      "mark": "opencode",
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "copilot",
+      "label": "Copilot",
+      "labelLong": "GitHub Copilot CLI",
+      "mono": "CP",
+      "hue": 276,
+      "mark": "githubcopilot",
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "pi",
+      "label": "PI.dev",
+      "labelLong": "PI.dev CLI",
+      "mono": "PI",
+      "hue": 337,
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "transcripts",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "cursor",
+      "label": "Cursor",
+      "mono": "CU",
+      "hue": 310,
+      "mark": "cursor",
+      "provider": null,
+      "kind": "editor-agent",
+      "coverage": "sqlite",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "agent",
+      "label": "Agent",
+      "mono": "AE",
+      "hue": 257,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "windsurf",
+      "label": "Windsurf",
+      "mono": "WS",
+      "hue": 158,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "windsurf"
+    },
+    {
+      "key": "continue",
+      "label": "Continue",
+      "mono": "CT",
+      "hue": 107,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "aider",
+      "label": "Aider",
+      "mono": "AD",
+      "hue": 97,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "zed",
+      "label": "Zed",
+      "mono": "ZD",
+      "hue": 233,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "zed"
+    },
+    {
+      "key": "warp",
+      "label": "Warp",
+      "mono": "WP",
+      "hue": 352,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "warp"
+    },
+    {
+      "key": "cline",
+      "label": "Cline",
+      "mono": "CL",
+      "hue": 283,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "cline"
+    },
+    {
+      "key": "amazonq",
+      "label": "Amazon Q",
+      "mono": "AQ",
+      "hue": 289,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "tabnine",
+      "label": "Tabnine",
+      "mono": "TN",
+      "hue": 83,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "cody",
+      "label": "Sourcegraph Cody",
+      "mono": "CY",
+      "hue": 161,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "replit",
+      "label": "Replit",
+      "mono": "RP",
+      "hue": 146,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "replit"
+    },
+    {
+      "key": "bolt",
+      "label": "Bolt",
+      "mono": "BT",
+      "hue": 313,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "v0",
+      "label": "v0",
+      "mono": "V0",
+      "hue": 166,
+      "provider": null,
+      "kind": "unknown",
+      "coverage": "detection",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "v0"
+    },
+    {
+      "key": "claude-agent-sdk",
+      "label": "Claude Agent SDK",
+      "mono": "CS",
+      "hue": 265,
+      "mark": "claude",
+      "provider": "anthropic",
+      "kind": "sdk",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "anthropic-sdk",
+      "label": "Anthropic SDK",
+      "labelLong": "Anthropic SDK (Python/TS)",
+      "mono": "AK",
+      "hue": 265,
+      "mark": "anthropic",
+      "provider": "anthropic",
+      "kind": "sdk",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "cursor-agent",
+      "label": "Cursor Agent",
+      "mono": "CA",
+      "hue": 210,
+      "mark": "cursor",
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "grok-build",
+      "label": "Grok Build",
+      "mono": "GB",
+      "hue": 200,
+      "provider": "xai",
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "grok"
+    },
+    {
+      "key": "goose",
+      "label": "Goose",
+      "mono": "GS",
+      "hue": 61,
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "goose"
+    },
+    {
+      "key": "kilo",
+      "label": "Kilo Code",
+      "mono": "KL",
+      "hue": 161,
+      "mark": "kilocode",
+      "provider": null,
+      "kind": "editor-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "roo",
+      "label": "Roo Code",
+      "mono": "RO",
+      "hue": 66,
+      "mark": "roocode",
+      "provider": null,
+      "kind": "editor-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "kiro",
+      "label": "Kiro",
+      "mono": "KR",
+      "hue": 347,
+      "mark": "kiro",
+      "provider": null,
+      "kind": "editor-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "qwen-code",
+      "label": "Qwen Code",
+      "mono": "QC",
+      "hue": 285,
+      "mark": "qwen",
+      "webId": "qwen",
+      "provider": "qwen",
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [
+        "qwen"
+      ],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "antigravity",
+      "label": "Antigravity",
+      "mono": "AG",
+      "hue": 190,
+      "provider": "google",
+      "kind": "gui-agent",
+      "coverage": "display-only",
+      "aliases": [
+        "google antigravity",
+        "anti-gravity",
+        "anti gravity"
+      ],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "antigravity"
+    },
+    {
+      "key": "crush",
+      "label": "Crush",
+      "mono": "CR",
+      "hue": 219,
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "mistral-vibe",
+      "label": "Mistral Vibe",
+      "mono": "MV",
+      "hue": 330,
+      "provider": "mistral",
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [
+        "vibe cli",
+        "vibe code cli",
+        "vibe",
+        "vibe-cli"
+      ],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "mistral"
+    },
+    {
+      "key": "droid",
+      "label": "Droid",
+      "mono": "DR",
+      "hue": 260,
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "openclaw",
+      "label": "OpenClaw",
+      "mono": "OL",
+      "hue": 273,
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "kimi-code",
+      "label": "Kimi Code CLI",
+      "labelLong": "Kimi Code CLI",
+      "mono": "KC",
+      "hue": 140,
+      "provider": "moonshot",
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [
+        "kimi code"
+      ],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "kimi"
+    },
+    {
+      "key": "omp",
+      "label": "OMP",
+      "mono": "OM",
+      "hue": 122,
+      "provider": null,
+      "kind": "cli-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "librechat",
+      "label": "LibreChat",
+      "mono": "LC",
+      "hue": 252,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "openwebui",
+      "label": "Open WebUI",
+      "mono": "OW",
+      "hue": 258,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "jan",
+      "label": "Jan",
+      "mono": "JN",
+      "hue": 343,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "chatbox",
+      "label": "Chatbox",
+      "mono": "CB",
+      "hue": 199,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "typingmind",
+      "label": "TypingMind",
+      "mono": "TM",
+      "hue": 233,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "bigagi",
+      "label": "big-AGI",
+      "mono": "BA",
+      "hue": 251,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "sillytavern",
+      "label": "SillyTavern",
+      "mono": "ST",
+      "hue": 307,
+      "provider": null,
+      "kind": "chat-ui",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "openai-sdk",
+      "label": "OpenAI SDK",
+      "mono": "OS",
+      "hue": 160,
+      "provider": "openai",
+      "kind": "sdk",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "openai"
+    },
+    {
+      "key": "langchain",
+      "label": "LangChain",
+      "mono": "LG",
+      "hue": 307,
+      "provider": null,
+      "kind": "framework",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "llamaindex",
+      "label": "LlamaIndex",
+      "mono": "LI",
+      "hue": 101,
+      "provider": null,
+      "kind": "framework",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "litellm",
+      "label": "LiteLLM",
+      "mono": "LL",
+      "hue": 327,
+      "provider": null,
+      "kind": "framework",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "gemini-native",
+      "label": "Gemini (native)",
+      "labelLong": "Google Gemini (native)",
+      "mono": "GN",
+      "hue": 190,
+      "mark": "gemini",
+      "provider": "google",
+      "kind": "adapter",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "mini-swe-agent",
+      "label": "mini-swe-agent",
+      "mono": "MW",
+      "hue": 295,
+      "provider": null,
+      "kind": "benchmark-harness",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "deepseek-harness",
+      "label": "DeepSeek Harness",
+      "mono": "DH",
+      "hue": 215,
+      "provider": "deepseek",
+      "kind": "benchmark-harness",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "deepseek"
+    },
+    {
+      "key": "vals",
+      "label": "Moonshot Vals",
+      "mono": "VL",
+      "hue": 78,
+      "provider": null,
+      "kind": "benchmark-harness",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "claude-desktop",
+      "label": "Claude Desktop",
+      "mono": "CD",
+      "hue": 265,
+      "provider": "anthropic",
+      "kind": "consumer-app",
+      "coverage": "display-only",
+      "aliases": [
+        "claude desktop app",
+        "claude.ai"
+      ],
+      "match": {
+        "ua": []
+      },
+      "defaults": null,
+      "mark": "claude"
+    },
+    {
+      "key": "copilot-gui",
+      "label": "Copilot (editor)",
+      "labelLong": "GitHub Copilot (editor)",
+      "mono": "CG",
+      "hue": 226,
+      "mark": "githubcopilot",
+      "webId": "copilot",
+      "provider": null,
+      "kind": "editor-agent",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    },
+    {
+      "key": "gemini-openai",
+      "label": "Gemini (OpenAI-compat)",
+      "mono": "GO",
+      "hue": 190,
+      "mark": "gemini",
+      "webId": "gemini",
+      "provider": "google",
+      "kind": "adapter",
+      "coverage": "display-only",
+      "aliases": [],
+      "match": {
+        "ua": []
+      },
+      "defaults": null
+    }
+  ],
+  "providers": [
+    {
+      "key": "anthropic",
+      "label": "Claude",
+      "company": "Anthropic",
+      "mono": "AN",
+      "hue": 265,
+      "aliases": [
+        "claude"
+      ],
+      "mark": "anthropic"
+    },
+    {
+      "key": "openai",
+      "label": "OpenAI",
+      "company": "OpenAI",
+      "mono": "OA",
+      "hue": 160,
+      "aliases": [
+        "codex"
+      ],
+      "mark": "openai"
+    },
+    {
+      "key": "google",
+      "label": "Google",
+      "company": "Google",
+      "mono": "GG",
+      "hue": 190,
+      "aliases": [
+        "gemini"
+      ],
+      "mark": "google"
+    },
+    {
+      "key": "xai",
+      "label": "xAI",
+      "company": "xAI",
+      "mono": "XA",
+      "hue": 200,
+      "aliases": [
+        "grok",
+        "composer"
+      ],
+      "mark": "xai"
+    },
+    {
+      "key": "deepseek",
+      "label": "DeepSeek",
+      "company": "DeepSeek",
+      "mono": "DS",
+      "hue": 215,
+      "aliases": [],
+      "mark": "deepseek"
+    },
+    {
+      "key": "qwen",
+      "label": "Qwen",
+      "company": "Alibaba",
+      "mono": "QW",
+      "hue": 285,
+      "aliases": [],
+      "mark": "qwen"
+    },
+    {
+      "key": "moonshot",
+      "label": "Moonshot",
+      "company": "Moonshot AI",
+      "mono": "MO",
+      "hue": 140,
+      "aliases": [
+        "kimi"
+      ],
+      "mark": "moonshot"
+    },
+    {
+      "key": "meta",
+      "label": "Meta",
+      "company": "Meta",
+      "mono": "ME",
+      "hue": 225,
+      "aliases": [],
+      "mark": "meta"
+    },
+    {
+      "key": "mistral",
+      "label": "Mistral",
+      "company": "Mistral AI",
+      "mono": "MI",
+      "hue": 330,
+      "aliases": [],
+      "mark": "mistral"
+    },
+    {
+      "key": "microsoft",
+      "label": "Microsoft",
+      "company": "Microsoft",
+      "mono": "MC",
+      "hue": 250,
+      "aliases": [],
+      "mark": "microsoft"
+    }
+  ],
+  "marksPolicy": {
+    "surfaces": [
+      "dashboard",
+      "report",
+      "web"
+    ],
+    "textOnly": [
+      "terminal",
+      "chatLine",
+      "plugin"
+    ],
+    "note": "Logos are drawn only on HTML surfaces. Terminals, the end-of-chat line and plugin notices carry names and ASCII monograms only."
+  }
+}

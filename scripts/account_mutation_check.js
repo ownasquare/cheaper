@@ -185,7 +185,7 @@ function main() {
       const landed = after !== src && after.split(m.find).length - 1 === (m.repl.includes(m.find) ? 1 : 0)
         && (m.repl === '' || after.includes(m.repl));
       if (!landed) { rows.push([m.id, 'NOEDIT', 'the edit did not land (grep for the effect failed)']); bad++; fs.rmSync(dir, { recursive: true, force: true }); continue; }
-      const r = runTests(dir, g.tests);
+      const r = runTests(dir, m.tests || g.tests);
       fs.rmSync(dir, { recursive: true, force: true });
       const hit = m.killedBy.filter((k) => r.failed.some((f) => f.includes(k)));
       const ok = r.status !== 0 && hit.length > 0;
