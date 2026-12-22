@@ -207,7 +207,10 @@ def _chart_lib() -> str:
 # else (inline script, inline style and the websocket are untouched), and it is defence in depth for
 # the brand marks: they are drawn from inlined data, so no page ever needs a remote image, and a
 # sanitiser bug could not make one fetch a remote file into the desktop window.
-_PAGE_HEADERS = {"Content-Security-Policy": "img-src 'self' data:"}
+# frame-ancestors: a local request needs no token, and a framed navigation sends no Origin, so without this any web
+# page could embed a working dashboard and have the user click its switches.
+_PAGE_HEADERS = {"Content-Security-Policy": "img-src 'self' data:; frame-ancestors 'none'",
+                 "X-Frame-Options": "DENY"}
 
 
 def _render_page(html: str, report_data: str | None = None) -> str:
@@ -722,6 +725,9 @@ async def healthz():
             # the gateway is open while it is in fact shut, and send a user hunting the
             # wrong problem.
             "auth_required": auth.enforcing(),
+            # Whether a LOCAL caller (loopback peer + loopback Host + own Origin) may
+            # skip the token. auth_required above still describes every other caller.
+            "local_no_token": not auth.require_token_everywhere(),
             "token_private": auth.token_is_private(),
             # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
             # when this is true, so an older gateway is never probed (a 404 in every user's
@@ -1051,7 +1057,15 @@ async def dashboard(request: Request):
     # scrubs the secret out of its own URL, and a plain browser reload still
     # authenticates — without a cookie, Cmd-R on the dashboard landed on the auth wall,
     # because the server cannot see the sessionStorage copy the page keeps.
-    auth.set_session_cookie(resp)
+    #
+    # NOT on a local request. A local request needs no credential (auth.local_request),
+    # and a cookie holding the token is the one copy of the secret a browser hands to
+    # OTHER servers: cookies ignore the port, so every http://localhost:<any> server the
+    # user visits would receive it. Clear a leftover one instead.
+    if auth.local_request(request):
+        resp.delete_cookie(auth.COOKIE_NAME, path="/")
+    else:
+        auth.set_session_cookie(resp)
     return resp
 
 

@@ -222,6 +222,27 @@ is `cheaper@0.4.2`.
     skill+agents+hook+gateway+cli+stop-trippin (never autostart).
 
 ### Changed
+- **The dashboard opens without a token on your own machine.** The "See logs" link at the end of
+  a chat, a bookmark, or a typed `http://localhost:8787/dashboard` now shows your numbers instead
+  of the "needs its local token" page. Before, only `cheaper dashboard` got in, and only until the
+  browser was restarted.
+  - Only a request that is provably local skips the token: it must come from loopback, address
+    the gateway as `localhost`, `127.0.0.1` or `::1`, and carry no other site's `Origin`. So a
+    page on another `localhost` port, or a DNS-rebinding domain, still cannot read your usage.
+  - Anything else still needs the token: a gateway you expose with `CHEAPER_HOST`, or a request
+    relayed by a proxy.
+  - The trade-off: any account or program on this Mac can now read the record over loopback. On a
+    Mac you share with other user accounts, set `CHEAPER_REQUIRE_TOKEN=1` to restore the old gate.
+  - `cheaper dashboard` now opens the plain URL, so the secret no longer lands in your browser
+    history, and a local visit no longer stores it in a cookie that browsers send to every
+    `localhost` port.
+
+### Added
+- **A clean-install acceptance test** (`tests/e2e/acceptance/`). It packs the CLI, installs it into
+  a throwaway home, routes a mix of calls through a recording stand-in for the Anthropic API (no
+  paid calls), and checks that the gateway, `cheaper peek --tagline` and the dashboard (light and
+  dark, desktop and mobile) all show the spend and savings computed independently from
+  `model_prices.json`.
 - **Mistral routing now targets Mistral 5 Nano, Mistral 5 Flash and Mistral Large 4**
   (cheap / mid / top; `$0.105/$0.30`, `$0.21/$0.60`, `$0.70/$2.10` per million tokens),
   replacing Ministral 3 8B, Mistral Medium 3.5 and Mistral Large 3. Mistral lists Medium 3.5 and
