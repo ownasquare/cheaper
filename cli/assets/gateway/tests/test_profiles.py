@@ -354,6 +354,18 @@ def test_the_default_view_is_balanced_and_applies_nothing():
     assert v["unclassified"]["count"] == sum(v["unclassified"]["reasons"].values()) > 0
 
 
+def test_the_identical_sentence_is_the_servers_and_says_only_what_is_true():
+    shipped = view()
+    assert shipped["identical"] is True and shipped["note"].startswith(P.COPY["identical_none"])
+    base = P.build(real_features(), layer_class.CLASS)
+    same = P.Table(**{**base.__dict__, "members": {p: {"hoist": "on"} for p in P.PROFILE_IDS}})
+    v = view(same)                                  # identical, but NOT empty: "none has been measured" would be false
+    assert v["identical"] is True and v["note"].startswith(P.COPY["identical_same"])
+    assert "measured" not in v["note"].split(P.COPY["note"])[0]
+    differ = view(P.build(real_features(), layer_class.CLASS, VARIANT_C))
+    assert differ["identical"] is False and "Today all three" not in differ["note"]
+
+
 def test_a_table_that_grows_after_the_choice_shows_ready_to_apply_and_never_applies_itself():
     grown = P.build(real_features(), layer_class.CLASS, VARIANT_C)
     stored = {"id": "balanced", "applied_at": 1, "table_rev": "x", "members": {}}

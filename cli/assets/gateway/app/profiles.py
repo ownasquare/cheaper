@@ -83,7 +83,10 @@ COPY = {
             "switch. Choosing another profile releases what the previous one switched on.",
     "note_unclassified_one": "1 feature is not classified yet; profiles leave it alone.",
     "note_unclassified_many": "{u} features are not classified yet; profiles leave them alone.",
-    "identical": "Today all three profiles switch the same features: none has been measured on real traffic.",
+    # Said only when the three profiles hold identical members. The second form is true whatever those members are;
+    # the first adds the reason, and is used only when all three are empty (nothing has real-traffic evidence).
+    "identical_none": "Today all three profiles switch the same features: none has been measured on real traffic.",
+    "identical_same": "Today all three profiles switch the same features.",
     "status_default_none": "Balanced (default) \u00b7 no feature is switched on by a profile yet.",
     "status_default_ready": "Balanced (default) \u00b7 {n} features are ready to switch on.",
     "status_default_ready_one": "Balanced (default) \u00b7 1 feature is ready to switch on.",
@@ -404,6 +407,9 @@ def build_view(table: Table, classes: Mapping, *, stored: Optional[Mapping], eff
                              if rsn.startswith("unclassified:") and rows.get(fid, {}).get("state", "off") != "off")
     u = unclassified["count"]
     note = COPY["note"]
+    if identical:       # the server owns this sentence: clients print `note` and compute nothing
+        note = (COPY["identical_same"] if any(table.members[p] for p in PROFILE_IDS) else COPY["identical_none"]) \
+            + " " + note
     if u:
         note += " " + (COPY["note_unclassified_one"] if u == 1 else COPY["note_unclassified_many"].format(u=u))
     held_ids, held_total = held[:ENTRY_CAP], len(held)
