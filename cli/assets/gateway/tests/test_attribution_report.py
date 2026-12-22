@@ -22,7 +22,8 @@ IDS = ("budget", "delta", "hoist")
 
 
 def _seed(m, n_calls=320, days=4, applied=150):
-    """320 calls over 4 days. budget: ran and found nothing on every call. delta: shadow, stood down no_session on every
+    """320 calls over 4 days in 24 chats (the verdict policy needs 20 eligible chats before it stops saying "collecting").
+    budget: ran and found nothing on every call. delta: shadow, stood down no_session on every
     call. hoist: on, applied (est 100, booked) on `applied` calls, nothing to do on the rest."""
     with sqlite3.connect(m.db_path) as c:
         for i in range(n_calls):
@@ -39,7 +40,7 @@ def _seed(m, n_calls=320, days=4, applied=150):
                       "model_req, model_srv, usage_source, in_tok, out_tok, cache_read, cache_c5, cache_c1, "
                       "effort_raw, effort, layers, nlayers, v) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (uuid.uuid4().hex[:16], rid, ts, 0, "anthropic", 200, "claude-code", "ua_rule:claude",
-                       "chat%08d" % (i % 9), MODEL, MODEL, "body", 1000, 100, 0, 0, 0, "high", "high", text, 3, 1))
+                       "chat%08d" % (i % 24), MODEL, MODEL, "body", 1000, 100, 0, 0, 0, "high", "high", text, 3, 1))
             c.commit()                  # the ledger row below is written on ANOTHER connection: this one must not hold the lock
             if i < applied:
                 m.record_layer_event("hoist", tokens_avoided=100, model=MODEL, request_id=rid,
@@ -68,7 +69,7 @@ def test_exposure_action_and_verdict_for_a_feature_that_ran_and_found_nothing(m)
     h = by_id(p, "budget")
     assert (h["exposure"]["seen_on"], h["exposure"]["seen_shadow"], h["exposure"]["eligible"]) == (320, 0, 320)
     assert (h["action"]["applied"], h["action"]["no_change"]) == (0, 320)
-    assert h["exposure"]["days_observed"] == 4 and h["exposure"]["chats"] == 9
+    assert h["exposure"]["days_observed"] == 4 and h["exposure"]["chats"] == 24
     assert h["verdict"]["code"] == "silent_inert" and h["verdict"]["action"] == "turn_off"
     assert h["action"]["zero_upper95"] is not None and h["action"]["fire_rate"]["point"] == 0.0
     assert h["verdict"]["sunset_candidate"] is False and "min_days" in h["verdict"]["sunset_blockers"], \
