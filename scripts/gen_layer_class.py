@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""gen_layer_class.py: write cli/assets/gateway/app/layer_class.py from the layer classification file.
+
+WHY
+---
+The savings profiles (cli/assets/gateway/app/profiles.py) decide which layer belongs to which profile from a small,
+mechanical set of facts about each layer (is it lossless, how risky, does it add a step, how much evidence there
+is, what the reviewers allowed). The classifier writes those facts, with prose, into a JSON file. The gateway must
+not read that prose or that file at run time, so this script keeps ONLY the mechanical fields, sorts by layer id, and
+renders them as a Python module the gateway imports. The runtime therefore depends on one checked-in file, and a
+missing, stale or malformed classification file can never admit a layer: it makes the generator exit non-zero and
+write nothing.
+
+USAGE
+-----
+    python3 scripts/gen_layer_class.py <classification.json> --out cli/assets/gateway/app/layer_class.py
+        [--registry <registry.json>] [--origin-sha <sha>] [--strict]
+
+    <classification.json>  {"layers": {id: row}}, {"layers": [row with "id"]}, [row with "id"], or {id: row}
+    --registry             optional JSON list of {"id": ...} (or {"features": [...]}); only used for the report
+    --origin-sha           the origin/dev commit the facts were checked against; stamped in the header
+    --strict               exit 3 (write nothing) when any row is unusable (profiles.problems); without it such a
+                           row is kept and the runtime treats it as unclassified, which is what the owner wants
+                           for a layer that is only partly classified
+
+EXIT CODES: 0 written; 2 the input cannot be used (nothing written); 3 --strict refused a row (nothing written).
+
+OWNERSHIP: layer_class.py is orchestrator-owned like the all-layers ledger. Layer lanes do not edit it. Promoting a
+layer's evidence to `measured_real_traffic` is a one-line change to the classification file that names an existing
+basis doc, followed by a regenerate and an update of tests/golden/profile_on_sets.json in the same commit.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Mapping
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "cli" / "assets" / "gateway" / "app"))
+import profiles  # noqa: E402  (pure module: imports nothing from the gateway)
+
+ID_RE = re.compile(r"^[a-z0-9_]+$")
+_SCALARS = (str, int, float, bool, type(None))
+
+
+class GenError(Exception):
+    """The input cannot be used. Carries the exit code."""
+
+    def __init__(self, message: str, code: int = 2) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _check_literal(value: Any, where: str) -> None:
+    """Only plain JSON-shaped data may be rendered as a Python literal."""
+    if isinstance(value, _SCALARS):
+        return
+    if isinstance(value, list):
+        for i, v in enumerate(value):
+            _check_literal(v, f"{where}[{i}]")
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if not isinstance(k, str):
+                raise GenError(f"{where}: a key is not a string")
+            _check_literal(v, f"{where}.{k}")
+        return
+    raise GenError(f"{where}: a {type(value).__name__} cannot be rendered")
+
+
+def load_rows(doc: Any) -> dict:
+    """{id: row} from any of the four accepted shapes. Raises GenError on anything else."""
+    layers = doc
+    if isinstance(doc, dict) and "layers" in doc:
+        layers = doc["layers"]
+    if isinstance(layers, list):
+        rows: dict = {}
+        for i, item in enumerate(layers):
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                raise GenError(f"layers[{i}] is not an object with a string id")
+            if item["id"] in rows:
+                raise GenError(f"duplicate id {item['id']!r}")
+            rows[item["id"]] = item
+        return rows
+    if isinstance(layers, dict) and layers and all(isinstance(v, dict) for v in layers.values()):
+        return dict(layers)
+    raise GenError("the file is not a classification: expected a list of rows or an id -> row object")
+
+
+def keep(row: Mapping) -> dict:
+    """The mechanical fields only, in a fixed order, with nested objects in a fixed key order. Prose is dropped."""
+    out = {}
+    for k in profiles.ROW_KEYS:
+        if k not in row:
+            continue
+        v = row[k]
+        if k == "recommended" and isinstance(v, dict):
+            ordered = {p: v[p] for p in profiles.PROFILE_IDS if p in v}
+            for other in sorted(v):
+                ordered.setdefault(other, v[other])
+            v = ordered
+        out[k] = v
+    return out
+
+
+def render(rows: Mapping[str, Mapping], source_name: str, digest: str, origin_sha: str) -> str:
+    head = (
+        '"""layer_class: GENERATED by scripts/gen_layer_class.py. DO NOT EDIT BY HAND.\n\n'
+        "The mechanical facts about each layer that the savings profiles (profiles.py) are derived from: one row per\n"
+        "classified layer, prose dropped, sorted by id. A layer with no row here is `unclassified:no_record`: left\n"
+        "alone by every profile and reported, never switched. To change a row, change the classification file and\n"
+        "regenerate; see docs/feature-toggles/2026-12-22-savings-profiles.md.\n"
+        '"""\n'
+        f"SOURCE_NAME = {source_name!r}\n"
+        f"SOURCE_SHA256 = {digest!r}\n"
+        f"ORIGIN_DEV_SHA = {origin_sha!r}\n"
+        f"ROW_COUNT = {len(rows)}\n\n"
+        "CLASS = {\n"
+    )
+    body = "".join(f"    {i!r}: {rows[i]!r},\n" for i in sorted(rows))
+    return head + body + "}\n"
+
+
+def generate(src: Path, origin_sha: str = "unrecorded", strict: bool = False) -> tuple:
+    """(module text, {id: kept row}). Raises GenError and writes nothing on any unusable input."""
+    raw = src.read_bytes()
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise GenError(f"{src.name} is not valid JSON ({e.__class__.__name__})")
+    rows = {}
+    for fid, row in load_rows(doc).items():
+        if not isinstance(fid, str) or not ID_RE.match(fid):
+            raise GenError(f"bad layer id {fid!r}")
+        if not isinstance(row, dict):
+            raise GenError(f"{fid}: the row is not an object")
+        kept = keep(row)
+        _check_literal(kept, fid)
+        rows[fid] = kept
+    if not rows:
+        raise GenError("no rows")
+    if not [i for i, r in rows.items() if not profiles.problems(r)]:
+        # An all-unusable file is the "fails open" shape: the old executable spec read the real facts file as ONE
+        # record, marked every layer unclassified and exited 0, and a golden test of three empty on-sets then passed.
+        raise GenError("no row is usable: this does not look like a classification (every row is missing fields or malformed)")
+    if strict:
+        bad = {i: profiles.problems(r) for i, r in rows.items() if profiles.problems(r)}
+        if bad:
+            first = sorted(bad)[0]
+            raise GenError(f"--strict: {len(bad)} unusable row(s), first {first}: {bad[first][0]}", code=3)
+    return render(rows, src.name, hashlib.sha256(raw).hexdigest(), origin_sha), rows
+
+
+def _registry_ids(path: Path) -> list:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and isinstance(data.get("features"), list):
+        data = data["features"]
+    if not isinstance(data, list):
+        raise GenError("the registry file is not a list of rows")
+    return [r["id"] for r in data if isinstance(r, dict) and isinstance(r.get("id"), str)]
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    fd, tmp = tempfile.mkstemp(prefix=".layer_class-", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Write layer_class.py from the classification file.")
+    ap.add_argument("classification")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--registry")
+    ap.add_argument("--origin-sha", default="unrecorded")
+    ap.add_argument("--strict", action="store_true")
+    args = ap.parse_args(argv)
+    try:
+        text, rows = generate(Path(args.classification), args.origin_sha, args.strict)
+        report = ""
+        if args.registry:
+            have = set(_registry_ids(Path(args.registry)))
+            report = (f"; registry rows {len(have)}, classified {len(rows)}, "
+                      f"unclassified {len(have - set(rows))}, classified but not in the registry "
+                      f"{len(set(rows) - have)}")
+        compile(text, "layer_class", "exec")       # the module just rendered must parse before anything is written
+        _write_atomic(Path(args.out), text)
+    except GenError as e:
+        print(f"gen_layer_class: {e}", file=sys.stderr)
+        return e.code
+    except OSError as e:
+        print(f"gen_layer_class: {e.__class__.__name__}", file=sys.stderr)
+        return 2
+    print(f"gen_layer_class: wrote {args.out}{report}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

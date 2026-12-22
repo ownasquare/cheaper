@@ -149,3 +149,14 @@ table is keyed by basis, so this does not matter to it, but it matters to anyone
 None for the owner. One suggestion, not started: serve the basis table from the gateway
 (`/api/v1/layers`) so the two clients stop carrying copies. It is a larger change to both clients and to a
 route a sibling owns, and the guard already holds the copies together.
+
+## 2026-12-22: the two missing display rows
+
+`structured_output` and `tool_result_cache` landed without rows in `LAYER_BASES` (`tagline.js`) and
+`LS_BASES` (`dashboard.html`), which left `layer_display_bases.test.js` red on `dev`. Both tables now
+have them, and `tool_result_cache.EST_BASIS` is shortened to `dup_result_chars_div4_less_pointer`
+because `layer_events.basis` keeps 40 characters and the old name had 42. Neither module writes a
+ledger row yet, so no stored row used the old name. `structured_output` must still write
+`token_class="out_tok"` when it starts writing, so its output tokens are priced at the output rate.
+Affected: the peek tagline, the dashboard layer panel. Proof: `cli/test/layer_display_bases.test.js`,
+`cli/test/layer_savings_panel.test.js`, `tests/test_tool_result_cache.py`.
