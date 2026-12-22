@@ -73,6 +73,12 @@ Where the design said "`login` revokes the just-issued token when there is no OS
 detected **before** the browser step (nothing is issued, so nothing needs revoking); the revoke path is the
 store-exists-but-fails case.
 
+Browser launch: `cli/src/account/opener.js`, not the shared `openurl.js`. That helper gives Windows `cmd /c start "" <url>`, and
+`cmd` cuts the address at the first `&`; the authorize address has several, so a Windows sign-in would have opened an address with
+no state or challenge. The account opener uses `rundll32 url.dll,FileProtocolHandler <url>` (one argument, no shell), `open` on macOS,
+`xdg-open` elsewhere, and reports a missing launcher through a callback so the address is printed instead of crashing on an
+unhandled `error` event. Tested with an injected `spawn` (`account-opener.test.js`); not run on Windows.
+
 Windows: the DPAPI path (`ConvertFrom-SecureString`, an encrypted blob under `~/.cheaper/account/cli-credential.dpapi`,
 bound to the Windows user) is implemented and tested with a fake PowerShell; it was **not run on Windows**. If PowerShell is
 missing the CLI persists nothing.
@@ -144,6 +150,24 @@ first. Run it on a remote heavy-run host (node only):
 Results are recorded under "Results" below.
 
 ## Results
+
+### Linux CI, and what it taught (2026-12-21)
+
+The first CLI commit (`52b31a4a`, merged as `37d7e5e3`) turned the Linux `CI` run red on four of this lane's own tests, read from
+the run log with `gh run view 50978820257 --log-failed` and compared with the parent's run (`0332080a`, red only on the
+pre-existing `layer_display_bases` test): the real-bin `uninstall` tests ran a FULL uninstall in an empty HOME, and on a Linux host
+with no user systemd the `autostart` row cannot deregister (`systemctl --user is-enabled` answers "not-found"), so the whole command
+exits 1 whatever this work does (`install.test.js` stubs `disable()` for the same reason). Fix forward: the real-bin tests name one
+component (`uninstall --purge hook`, `uninstall cli`), and the all-components path is exercised on macOS only. The Windows
+`CI (Windows)` workflow runs only the launcher and parity gates, not this node suite, so Windows portability of these tests
+is by construction (platform guards on file modes and symlinks, relaxed refused-connection bounds, forward slashes in
+`NODE_OPTIONS`), not by a run.
+
+### CLI (final)
+
+* 20 files, 409 tests, 409 pass, on heavy-run `--remote-only` (all ten `account-*` CLI files, the dashboard gate, and the
+  importers and siblings of the files edited: `cli_help`, `install`, `autostart`, `tool_diet`, `gateway`, `freshness`,
+  `uninstall_residue`, `stop_trippin`, `maintenance`).
 
 ### Dashboard gate and copy (2026-12-21)
 

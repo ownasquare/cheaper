@@ -121,7 +121,7 @@ test('install is unchanged by the account work: no-TTY `install` still exits 1 a
 
 test('the dispatcher cases are exactly three lines and the account module is not loaded for other commands', () => {
   const src = fs.readFileSync(BIN, 'utf8');
-  const m = /case 'login':\n\s+case 'logout':\n\s+case 'whoami':\n\s+return require\('\.\.\/src\/account'\)\.run\(cmd, rest\);/.exec(src);
+  const m = /case 'login':\r?\n\s+case 'logout':\r?\n\s+case 'whoami':\r?\n\s+return require\('\.\.\/src\/account'\)\.run\(cmd, rest\);/.exec(src);
   assert.ok(m, 'the three case lines changed shape');
   assert.strictEqual((src.match(/require\('\.\.\/src\/account/g) || []).length, 2, 'only the help hook and the three cases require src/account');
   // `version` does not pull the account module in: its require is inside the cases.
