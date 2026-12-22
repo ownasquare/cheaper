@@ -34,6 +34,8 @@
 // one with a second leg to test. Same threshold, same order, one extra question that only
 // this payload can be asked.
 
+const marks = require('./marks');
+
 const c = {
   amber: (s) => `\x1b[38;5;208m${s}\x1b[0m`,
   green: (s) => `\x1b[32m${s}\x1b[0m`,
@@ -226,6 +228,12 @@ function dollarCell(state, v, color) {
 function render(report) {
   const L = [];
   const T = report.totals;
+  // The brand cell ([CX] and so on) is a TTY-only addition: in a pipe, a file, CI or a test the
+  // table is byte-for-byte what it was (marks.termCaps). It is ASCII, so the visible width is the
+  // string length and the columns below stay aligned: the header pads wider by the same amount.
+  const MARK = marks.termCaps();
+  const markOn = MARK.marks;
+  const markCell = (h) => (markOn ? marks.cell('harness', h.key, MARK) + ' ' : '');
   L.push('');
   L.push('  ' + c.amber('cheaper peek') + c.dim('  — what adaptive routing would have saved'));
   const since = report.opts.sinceDays ? `last ${report.opts.sinceDays}d` : 'all history';
@@ -238,19 +246,19 @@ function render(report) {
   // MODEL substitution, and neither set contains the other (scan.js states the two ways
   // they come apart). Printing only the tier count next to the dollars invited a reader to
   // derive X from N — both numbers true, the pairing misleading. Both are printed now.
-  L.push('  ' + c.dim(pad('harness', 16) + pad('calls', 8) + pad('downgradable', 14) +
+  L.push('  ' + c.dim(pad('harness', 16 + (markOn ? marks.MARK_W : 0)) + pad('calls', 8) + pad('downgradable', 14) +
     pad('re-routed', 12) +
     pad('tokens', 9) + pad('you’d save / you’d pay', 24) + 'coverage'));
   for (const h of report.harnesses) {
     if (h.error) {
-      L.push('  ' + statusTag(h.status) + ' ' + pad(h.label, 14) + c.red('error: ' + h.error));
+      L.push('  ' + statusTag(h.status) + ' ' + markCell(h) + pad(h.label, 14) + c.red('error: ' + h.error));
       continue;
     }
     if (!h.calls) {
       const why = h.note || (h.status === 'sqlite' ? 'DB-backed (not yet readable)' : 'no history found');
       // NOT COVERED, spelled the way every other surface spells it: Cheaper was not
       // watching here, so no figure is missing — there was never one to make.
-      L.push('  ' + statusTag(h.status) + ' ' + pad(h.label, 14) + c.dim('not covered — ' + why));
+      L.push('  ' + statusTag(h.status) + ' ' + markCell(h) + pad(h.label, 14) + c.dim('not covered — ' + why));
       continue;
     }
     const st = claimOf(h);
@@ -291,7 +299,7 @@ function render(report) {
     const moneyCell = st === 'value'
       ? savedCell + c.dim(' / ') + dollarCell(st, wouldPay, c.red)
       : savedCell;
-    L.push(('  ' + statusTag(h.status) + ' ' + pad(h.label, 14) +
+    L.push(('  ' + statusTag(h.status) + ' ' + markCell(h) + pad(h.label, 14) +
       pad(h.calls, 8) + pad(dg, 14) + pad(sub, 12) + pad(tokens(h.tokens), 9) +
       padVis(moneyCell, 24) + coverageNote(h)).replace(/\s+$/, ''));
   }

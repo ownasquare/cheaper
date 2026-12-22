@@ -48,33 +48,45 @@
   }
 
   // ---- registry ------------------------------------------------------------------------
+  // Every index is a null-prototype object: a client-sent name such as "constructor" or
+  // "__proto__" must find nothing, never a built-in (the desktop found harness('constructor')
+  // answering with Object's constructor).
+  function bare() { return Object.create(null); }
   function indexSpace(list) {
-    var by = {};
+    var by = bare();
     for (var i = 0; i < list.length; i++) {
       var e = list[i];
       var names = [e.key, e.label, e.labelLong].concat(e.aliases || []);
       for (var j = 0; j < names.length; j++) {
         var n = norm(names[j]);
-        if (n && !Object.prototype.hasOwnProperty.call(by, n)) by[n] = e;
+        if (n && !(n in by)) by[n] = e;
       }
     }
     return by;
   }
   function keyIndex(list) {
-    var by = {};
+    var by = bare();
     for (var i = 0; i < list.length; i++) by[list[i].key] = list[i];
     return by;
   }
 
+  // The registry must be one this runtime knows: schema 1 and every part the helpers read.
+  // Anything else is rejected so callers fall back to the built-in family table instead of
+  // rendering with a half-understood file.
+  function acceptable(reg) {
+    return !!reg && typeof reg === 'object' && reg.schema === 1 && Array.isArray(reg.harnesses) && Array.isArray(reg.providers) &&
+      !!reg.copy && typeof reg.copy === 'object' && Array.isArray(reg.efforts);
+  }
+
   function init(reg) {
     try {
-      if (!reg || typeof reg !== 'object' || reg.schema !== 1 || !Array.isArray(reg.harnesses) || !Array.isArray(reg.providers)) { R = null; IDX = null; return false; }
-      var keyAliases = {};
-      var tokens = {};
+      if (!acceptable(reg)) { R = null; IDX = null; return false; }
+      var keyAliases = bare();
+      var tokens = bare();
       for (var i = 0; i < reg.harnesses.length; i++) {
         var h = reg.harnesses[i];
         var ka = [h.key].concat(h.aliases || []);
-        for (var j = 0; j < ka.length; j++) { var n = norm(ka[j]); if (n && !Object.prototype.hasOwnProperty.call(keyAliases, n)) keyAliases[n] = h; }
+        for (var j = 0; j < ka.length; j++) { var n = norm(ka[j]); if (n && !(n in keyAliases)) keyAliases[n] = h; }
         var ua = (h.match && h.match.ua) || [];
         for (var k = 0; k < ua.length; k++) if (ua[k] && ua[k].verified === true && ua[k].token) tokens[ua[k].token] = h;
       }
@@ -108,7 +120,7 @@
     return { kind: kind, key: null, label: label || (R ? R.copy.unknown : 'unknown'), mono: letter, hue: 0, mark: null, known: false };
   }
   function entity(kind, e) {
-    return { kind: kind, key: e.key, label: e.label, labelLong: e.labelLong || null, mono: e.mono, hue: e.hue, mark: e.mark || null, ansi: e.ansi || null, known: true };
+    return { kind: kind, key: e.key, label: e.label, labelLong: e.labelLong || null, mono: e.mono, hue: e.hue, mark: e.mark || null, known: true };
   }
   function harness(raw) {
     if (!R) return unknownEntity('harness', raw);
@@ -166,10 +178,14 @@
   }
 
   // ---- levels (reasoning) ------------------------------------------------------------------
+  // The gateway stores four buckets today (metrics.normalize_effort folds xhigh and max into
+  // high). The fold below describes THAT data only: it is off once capabilities.effortRaw is
+  // true, i.e. once the gateway records the level the tool actually sent.
+  function effortRaw() { return !!(R && R.capabilities && R.capabilities.effortRaw === true); }
   function level(raw) {
     var n = norm(raw);
     if (!R) return null;
-    var f = R.effortFold && R.effortFold[n];
+    var f = !effortRaw() && R.effortFold && Object.prototype.hasOwnProperty.call(R.effortFold, n) ? R.effortFold[n] : null;
     if (f) n = f;
     for (var i = 0; i < R.efforts.length; i++) if (R.efforts[i].key === n) return R.efforts[i];
     return null;
@@ -241,7 +257,9 @@
       out += tileRule('light', ':root[data-theme="light"] .bm' + NOT_UNK);
       out += tileRule('dark', ':root[data-theme="dark"] .bm' + NOT_UNK);
     }
-    out += '@media (forced-colors: active){.bm{background:Canvas;color:CanvasText;border:1px solid CanvasText;forced-color-adjust:none}}';
+    // The selector repeats :root and .bm so it out-ranks every theme layer above (the deepest
+    // is :root[data-theme] .bm:not(.unk) and its media-query twins); a plain .bm would lose.
+    out += '@media (forced-colors: active){:root:root:root:root .bm.bm{background:Canvas;color:CanvasText;border:1px solid CanvasText;forced-color-adjust:none;opacity:1}:root:root:root:root .bm.bm.unk{border-style:dashed}}';
     return out;
   }
   var PATH_OK = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n]*$/;
@@ -285,22 +303,35 @@
   function money(v) { return (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2); }
   function fmtTok(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n); }
   var LEVEL_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  // What a level is CALLED on screen. While the data is bucketed, "high" is not a level the
+  // tool chose, it is "high or above"; saying plain "high" would be wrong for a max request.
+  function levelName(k, compact) {
+    var S = copy();
+    if (k === 'high' && !effortRaw()) return compact ? S.highBucketShort : S.highBucket;
+    return k;
+  }
+  function finite(v) { return typeof v === 'number' && isFinite(v); }
+  function rowOf(r) { return r && typeof r === 'object' ? r : {}; }
   var REASON = { model_not_in_catalog: 'reasonModelNotInCatalog', cache_state_indeterminate: 'reasonCacheStateIndeterminate', non_2xx: 'reasonNon2xx', estimated_usage: 'reasonEstimatedUsage', undatable: 'reasonUndatable' };
 
   // r is a normalised attribution row: { harness_id, sub, source, served_basis, status,
   // requested, served, base, requested_effort, delta_usd, basis, unpriced_reason,
   // layer_tokens_avoided, layer_basis }. Surfaces build it from their own row shape.
   function harnessCell(r) {
+    if (!R) return '';
     var S = copy();
-    var h = r.harness_id ? harnessByKey(r.harness_id) : null;
+    r = rowOf(r);
+    var h = typeof r.harness_id === 'string' && r.harness_id ? harnessByKey(r.harness_id) : null;
     if (h) return h.label + (r.sub ? ' (' + S.subagent + ')' : '');
     if (r.source) return clip(r.source, 24) + ' (' + S.unidentifiedTag + ')';
     return S.unknown;
   }
   function servedVerb(r) { var S = copy(); return r.served_basis === 'transcript-reported' || r.served_basis === 'confirmed' ? S.ranOn : S.routedTo; }
   function modelCell(r, sentence) {
+    if (!R) return '';
     var S = copy();
-    if (r.served_basis === 'not-served') return '\u2014 ' + S.notServed.replace('{status}', r.status) + (r.requested ? ' \u00b7 ' + S.requestedWord + ' ' + r.requested : '');
+    r = rowOf(r);
+    if (r.served_basis === 'not-served') return '\u2014 ' + S.notServed.replace('{status}', String(r.status)) + (r.requested ? ' \u00b7 ' + S.requestedWord + ' ' + r.requested : '');
     var used = r.served, req = r.requested;
     if (!used) return S.notRecorded;
     if (sentence) {
@@ -311,13 +342,16 @@
     return req && req !== used ? req + ' \u2192 ' + used : used;
   }
   function compactReasoning(r) {
+    if (!R) return '';
     var S = copy();
-    var e = r.requested_effort;
+    var e = rowOf(r).requested_effort;
     if (e === null || e === undefined) return S.notRecordedShort;
-    return e === 'none' ? S.noneShort : e;
+    return e === 'none' ? S.noneShort : levelName(String(e), true);
   }
   function reasoningCell(r, sentence) {
+    if (!R) return '';
     var S = copy();
+    r = rowOf(r);
     if (r.effort_req_src !== undefined) { // PHASE 2 grammar: needs the Router-owner patch; unreachable while capabilities.effortServed is false
       if (!r.effort_req_src) return S.notRecorded;
       var req = r.effort_req_raw || S.modelDefault;
@@ -327,24 +361,30 @@
     var e = r.requested_effort;
     if (e === null || e === undefined) return S.notRecorded;
     if (e === 'none') return S.noneOrNotCaptured;
-    return sentence ? e + ' (' + S.requestedWord + ')' : e;
+    var nm = levelName(String(e), false);
+    return sentence ? nm + ' (' + S.requestedWord + ')' : nm;
   }
   function savedCell(r) {
+    if (!R) return '';
     var S = copy();
+    r = rowOf(r);
     var t;
-    if (r.delta_usd === null || r.delta_usd === undefined) t = '\u2014 (' + (S[REASON[r.unpriced_reason]] || r.unpriced_reason || S.notRecorded) + ')';
+    if (!finite(r.delta_usd)) t = '\u2014 (' + (Object.prototype.hasOwnProperty.call(REASON, r.unpriced_reason) && S[REASON[r.unpriced_reason]] || (typeof r.unpriced_reason === 'string' && r.unpriced_reason) || S.notRecorded) + ')';
     else t = money(r.delta_usd) + ' ' + (r.basis === 'measured' ? S.measured : S.estimated);
-    if (r.layer_tokens_avoided !== null && r.layer_tokens_avoided !== undefined) t += ' \u00b7 ' + fmtTok(r.layer_tokens_avoided) + ' tokens avoided by layers (' + r.layer_basis + ')';
+    if (finite(r.layer_tokens_avoided)) t += ' \u00b7 ' + fmtTok(r.layer_tokens_avoided) + ' tokens avoided by layers (' + String(r.layer_basis) + ')';
     return t;
   }
   function describe(r) {
+    if (!R) return EMPTY_DESCRIBE();
     var S = copy();
+    r = rowOf(r);
     var h = harnessCell(r), m = modelCell(r, false), rs = reasoningCell(r, false), sv = savedCell(r);
     var sentence = S.harness + ': ' + h + ' \u00b7 ' + modelCell(r, true) + ' \u00b7 ' + S.reasoning + ': ' + reasoningCell(r, true) + ' \u00b7 ' + S.saved + ': ' + sv;
     return { harness: h, model: m, reasoning: rs, reasoningCompact: compactReasoning(r), saved: sv, sentence: sentence };
   }
   // m = { levels: { high: 31, medium: 7 }, notCaptured: 0, notRecorded: 2 }
   function mixCell(m) {
+    if (!R) return '';
     var S = copy();
     var lv = [];
     var levels = (m && m.levels) || {};
@@ -356,14 +396,15 @@
     if (m && m.notRecorded) tail.push(m.notRecorded + ' ' + S.notRecorded);
     var head;
     if (!rec) head = m && m.notCaptured ? S.noneOrNotCaptured : S.notRecorded;
-    else if (lv.length === 1) head = lv[0][0];
-    else if (lv[0][1] / rec >= 0.6) head = 'mostly ' + lv[0][0] + ' (' + lv[0][1] + ' of ' + rec + ' calls)';
-    else { var top = []; for (var j = 0; j < lv.length && j < 3; j++) top.push(lv[j][0] + ' ' + lv[j][1]); head = 'mixed (' + top.join(', ') + (lv.length > 3 ? ', +' + (lv.length - 3) + ' more' : '') + ')'; }
+    else if (lv.length === 1) head = levelName(lv[0][0], false);
+    else if (lv[0][1] / rec >= 0.6) head = 'mostly ' + levelName(lv[0][0], false) + ' (' + lv[0][1] + ' of ' + rec + ' calls)';
+    else { var top = []; for (var j = 0; j < lv.length && j < 3; j++) top.push(levelName(lv[j][0], false) + ' ' + lv[j][1]); head = 'mixed (' + top.join(', ') + (lv.length > 3 ? ', +' + (lv.length - 3) + ' more' : '') + ')'; }
     return rec && tail.length ? head + ', ' + tail.join(', ') : head;
   }
   // The end-of-chat clause: ONE short ASCII sentence, no "$", no newline, appended to the
   // chat line before its logs suffix. Returns '' unless the label is plain ASCII.
   function contextSentence(label, mix) {
+    if (!R) return '';
     var S = copy();
     var lab = String(label || '');
     if (!lab || /[^\x20-\x7e]/.test(lab) || /\$/.test(lab)) return '';
@@ -372,13 +413,35 @@
     return /[^\x20-\x7e]/.test(out) || /\$/.test(out) ? '' : out;
   }
 
+  // ---- fail open ---------------------------------------------------------------------------
+  // A brand helper runs inside the page's table renderers, so a throw would blank a whole
+  // table (a row with brand:null, a numeric model, a missing key from an older gateway). Every
+  // public function below therefore answers a safe value for ANY input: the unknown tile, an
+  // empty string, or null. The raw text stays visible next to it, never an invented brand.
+  var SAFE_UNKNOWN = function (kind) { return function () { return { kind: kind, key: null, label: 'unknown', mono: '?', hue: 0, mark: null, known: false }; }; };
+  function safe(fn, fallback) {
+    return function () {
+      try { return fn.apply(this, arguments); } catch (e) { return typeof fallback === 'function' ? fallback.apply(this, arguments) : fallback; }
+    };
+  }
+  var EMPTY_DESCRIBE = function () { return { harness: '', model: '', reasoning: '', reasoningCompact: '', saved: '', sentence: '' }; };
+  var SAFE_CHIP = function () { return '<span class="bm unk" data-bm="unknown" aria-hidden="true"></span>'; };
+
   return {
-    norm: norm, init: init, ready: ready, registry: registry, copy: copy,
-    harness: harness, provider: provider, harnessByKey: harnessByKey, providerByKey: providerByKey,
-    classifySource: classifySource, harnessOfRow: harnessOfRow, level: level,
-    chip: chip, chipWithLabel: chipWithLabel, css: css, sprite: sprite, tileColors: tileColors, esc: esc,
-    describe: describe, harnessCell: harnessCell, modelCell: modelCell, reasoningCell: reasoningCell, savedCell: savedCell,
-    compactReasoning: compactReasoning, mixCell: mixCell, contextSentence: contextSentence,
+    norm: safe(norm, ''), init: init, ready: ready, registry: registry, copy: safe(copy, function () { return {}; }),
+    harness: safe(harness, SAFE_UNKNOWN('harness')), provider: safe(provider, SAFE_UNKNOWN('provider')),
+    harnessByKey: safe(harnessByKey, null), providerByKey: safe(providerByKey, null),
+    unknown: safe(unknownEntity, function (kind) { return SAFE_UNKNOWN(kind === 'provider' ? 'provider' : 'harness')(); }),
+    classifySource: safe(classifySource, function () { return { key: null, basis: null, sub: false }; }),
+    harnessOfRow: safe(harnessOfRow, function () { return { entity: SAFE_UNKNOWN('harness')(), basis: null, sub: false }; }),
+    level: safe(level, null),
+    chip: safe(chip, SAFE_CHIP), chipWithLabel: safe(chipWithLabel, SAFE_CHIP),
+    css: safe(css, ''), sprite: safe(sprite, null),
+    tileColors: safe(tileColors, function () { return { bg: 'transparent', fg: 'inherit', bd: 'currentColor', hsl: { bg: [0, 0, 0], fg: [0, 0, 0] } }; }),
+    esc: safe(esc, ''),
+    describe: safe(describe, EMPTY_DESCRIBE), harnessCell: safe(harnessCell, ''), modelCell: safe(modelCell, ''),
+    reasoningCell: safe(reasoningCell, ''), savedCell: safe(savedCell, ''),
+    compactReasoning: safe(compactReasoning, ''), mixCell: safe(mixCell, ''), contextSentence: safe(contextSentence, ''),
     TILE: TILE,
   };
 });

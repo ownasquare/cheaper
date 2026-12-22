@@ -1,0 +1,77 @@
+# Feature evidence on the dashboard (work package A4, screens S1 to S6)
+
+2026-12-21, branch `wt/fe-dashboard-a4`. Source: `cli/assets/gateway/app/dashboard.html`. Spec: the final design,
+section 10.1 (screens S1 to S6; S7, the Account tab, is untouched), with the design critic's renames applied
+(`critic-changes.md`: family `working` is now `contributing`, codes `saving` and `modest` are `meaningful` and `minor`,
+the ranking lens parameter is `rank_by`, grades gain `counted`, value ranges say "price range (estimator error is not
+included)", and the stem "sav" never sits in a sentence that holds an estimate).
+
+## What it does
+
+Everything is hidden unless `GET /healthz` carries `"attribution": true` (the capability rule the analytics block uses).
+A gateway without the flag is never asked for `/api/v1/attribution/*`, and a failed fetch leaves the Features tab exactly as
+it was. Nothing in it changes a setting by itself.
+
+| Screen | Where | What the reader gets |
+|---|---|---|
+| S1 | Dashboard, "Token-saving layers" | each layer name links to `#features?f=<id>`; `currentTab()` cuts the hash at `?` and `/`; the link scrolls to the row and opens its drawer |
+| S2 | Features tab, summary | "Of N wired features: ..." (six families), an info icon, selects for window, rank by, harness, model, reasoning level (folded) and exact level (`effort_raw`), plus Show (filter) and Sort; choices kept in `localStorage` (`cheaper.ev.v1`) |
+| S3 | each `.feat-row` | verdict chip (icon plus words plus code), one-line reason, calls seen, "estimated X% to Y% of API-equivalent spend", four grade marks with focusable tooltips, risk class, p95 ms, an Evidence icon, the recommended action as an icon (it is the existing Off/Shadow/On switch: `data-feature` and `data-state`, so the page's own handler sends the existing PUT), and an info icon for the full sentence and caveats |
+| S4 | evidence drawer | seven accordion sections, only the first open: did it do anything, what it is worth, when it was on, where it worked (with the `unattributed` row), speed, skips, evidence |
+| S5 | Reports tab, "Feature impact" | table with a 14-day on/shadow/off ribbon, exposure, fired rate with its 95% interval, estimated price range with grade, p95 overhead, verdict; a collapsed "Not measurable" group; rows expand into per-harness, per-model, per-effort breakdowns and a day bar chart; no total row |
+| S6 | Monitor tab, "Chats" | start, end, duration, first response, harness (marked "inferred" unless confirmed), model classes, reasoning levels, calls, features on, estimated layer tokens; a tilde and an info icon on chats with inferred boundaries; no text of any kind |
+
+Design rules kept (each is a test): existing tokens only; light and dark are separate contracts (contrast computed in all four
+token layers); no chip is green unless the value grade is `measured` or `lab`; the waiting family is neutral grey; a chip is an
+icon plus words; no row is dimmed with opacity; the fixed 150 x 24 px chip slot and a 58 px strip floor mean evidence that
+arrives after the list moves nothing; markup is replaced only when it changed, and every toggle is made in place so the focused
+control survives; a failed refresh keeps the last good figures and marks them stale; every server string goes through `esc()`;
+ids are matched against `^[a-z0-9_]{1,40}$` before they reach an id, an attribute or a URL; only numbers reach a `style`
+attribute; a lab-only result is never counted as "contributing".
+
+## Files and seams
+
+All new code is inside two blocks delimited `/* ATTRIBUTION:BEGIN */ ... /* ATTRIBUTION:END */` (one in the `<style>`, one in
+the script, after the tab routing and outside the slice `html.test.js` lifts). The existing code changes in nine places, each
+guarded so a lifted copy of the old function still runs: `lsRowHtml` (layer name cell), `featureRowHtml` (one extra string),
+`renderFeatures` (one call), `currentTab` (the split), `showTab` (one call), the script's last lines (`attrInit();`), and three
+hidden static containers (`#evSummary`, `#evImpact`, `#evChats`). The pinned lines `var TABS = [...]` and
+`if (name === 'features') refreshFeatures();` are unchanged.
+
+## What the page consumes
+
+Features: the row keys of design 9.3 (`verdict`, `grade`, `exposure`, `action`, `effect`, `cost`, `lab`, `progress`), the envelope
+(`policy_v`, `instr_v`, `coverage`, `thresholds`, `ranking.ids`), as in the canonical fixture. Timeline: `{features: [{id,
+intervals: [{mode, from, to, source}]}]}`. Chats: `{chats: [{key_kind, start_ts, end_ts, duration_s, calls, first_headers_ms,
+first_total_ms, harness, harness_basis, served_classes, efforts, features_on, est_layer_tokens}]}` (as `attribution_chats.py` in the
+parent's worktree). Bases: a map `{basis: {label, kind}}` (optionally under `bases`).
+
+**Assumed, not yet specified by the API work package** (written to be tolerant, and a mismatch shows "no breakdown", never a
+wrong number): the detail route `GET /features/{id}?by=harness|served|effort|day` returns `slices: {rows: [{key, seen, applied,
+net_tokens}], unattributed: {seen, applied, net_tokens}}`, optionally `overhead: {hist: [{le_ms, n}]}` and `latency: {applied:
+{p50_ms}, other: {p50_ms}}`.
+
+## Deviations from the design text, and why
+
+* The filter "chips" are one Show select (and Sort another): more than two buttons in a row become icons, and seven toggle
+  buttons are not icons.
+* S5 has its own window, rank-by, harness, model and level selects (shared with the Features tab through the same saved choices):
+  the Reports tab has no period or harness control to reuse.
+* S5's expansion draws the day breakdown as plain bars rather than through `chart_primitives`, which has no bar helper.
+* S5's export link is not drawn: the export route is P5 and there is no capability flag for it.
+* The standing notice says "routing figures", not "routing savings" (the critic's stem rule).
+
+## Tests
+
+* `cli/test/attribution_dashboard_chip.test.js`, `_gating`, `_markup`, `_surfaces`, `_theme` (5 files, drivers in
+  `cli/test/helpers/attr_dashboard_driver.js`, fixtures `attribution-features-dashboard.json` and the flag-off snapshot
+  `attribution-flag-off.snapshot.json`, captured from the unmodified page before the blocks existed).
+* `scripts/attribution_dashboard_mutation_check.py`: plants 17 defects, one at a time, and requires the named test to go red.
+* `tests/e2e/attribution.spec.js` (+ `attribution-stubs.js`): Playwright against the real gateway page with `page.route()`
+  stubs; run for `desktop-dark` and `desktop-light` only.
+* Importers of `dashboard.html` re-run: `html.test.js`, `layer_savings_panel.test.js`, `account-dashboard-gate.test.js`,
+  `layer_display_bases.test.js`.
+
+## Not verified
+
+See the results section appended below when the runs finish; anything not listed there as run is unverified.

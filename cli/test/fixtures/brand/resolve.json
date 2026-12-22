@@ -12,6 +12,9 @@
     { "in": "x                                                                 y", "out": "x y" }
   ],
   "classify": [
+    { "in": "anti-gravity", "key": "antigravity", "basis": "reported", "sub": false },
+    { "in": "constructor", "key": null, "basis": null, "sub": false },
+    { "in": "hasOwnProperty", "key": null, "basis": null, "sub": false },
     { "in": "claude-code", "key": "claude-code", "basis": "reported", "sub": false },
     { "in": "claude", "key": "claude-code", "basis": "reported", "sub": false },
     { "in": "Claude", "key": "claude-code", "basis": "reported", "sub": false },
@@ -64,6 +67,10 @@
     ]
   },
   "harness": [
+    { "in": "anti-gravity", "key": "antigravity" },
+    { "in": "Anti Gravity", "key": "antigravity" },
+    { "in": "constructor", "key": null },
+    { "in": "__proto__", "key": null },
     { "in": "Claude Code", "key": "claude-code" },
     { "in": "codex cli", "key": "codex" },
     { "in": "Codex CLI", "key": "codex" },
@@ -82,6 +89,8 @@
     { "in": null, "key": null }
   ],
   "provider": [
+    { "in": "constructor", "key": null },
+    { "in": "__proto__", "key": null },
     { "in": "anthropic", "key": "anthropic" },
     { "in": "Claude", "key": "anthropic" },
     { "in": "codex", "key": "openai" },

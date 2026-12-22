@@ -11,10 +11,10 @@ module.exports = function register({ GROUPS, add }) {
     copy: ['cli/src', 'cli/bin', 'cli/package.json', 'cli/assets', 'scripts/account_keychain_smoke.js', T + 'helpers', T + 'fixtures/account-contract-v1.json',
       T + 'account-contract.test.js', T + 'account-config.test.js', T + 'account-loopback.test.js', T + 'account-store.test.js',
       T + 'account-client.test.js', T + 'account-cli.test.js', T + 'account-bin.test.js', T + 'account-no-socket.test.js',
-      T + 'account-uninstall.test.js'],
+      T + 'account-uninstall.test.js', T + 'account-opener.test.js'],
     tests: [T + 'account-contract.test.js', T + 'account-config.test.js', T + 'account-loopback.test.js', T + 'account-store.test.js',
       T + 'account-client.test.js', T + 'account-cli.test.js', T + 'account-bin.test.js', T + 'account-no-socket.test.js',
-      T + 'account-uninstall.test.js'],
+      T + 'account-uninstall.test.js', T + 'account-opener.test.js'],
   };
   const m = (id, file, find, repl, tests, killedBy) => add({ id, group: 'cli', file, find, repl, tests: tests.map((t) => T + t), killedBy });
 
@@ -29,7 +29,8 @@ module.exports = function register({ GROUPS, add }) {
   // ---- pkce.js
   m('P1', A + 'pkce.js', "createHash('sha256').update(String(verifier), 'ascii')", "createHash('sha1').update(String(verifier), 'ascii')", ['account-config.test.js'], ['PKCE: the RFC 7636 Appendix B pair']);
   m('P2', A + 'pkce.js', 'return crypto.timingSafeEqual(ha, hb) && String(a).length === String(b).length;', 'return true;', ['account-config.test.js'], ['safeEqual is exact']);
-  m('P3', A + 'pkce.js', 'new Uint8Array(bytes || 32)', 'new Uint8Array(bytes || 8)', ['account-config.test.js'], ['generated material has the contract shapes']);
+  // (`bytes || 32` is an equivalent mutant: generate() always passes 32 explicitly. The state size is the live one.)
+  m('P3', A + 'pkce.js', 'state: randomToken(32) }', 'state: randomToken(8) }', ['account-config.test.js'], ['generated material has the contract shapes']);
 
   // ---- loopback.js
   m('L1', A + 'loopback.js', ' || !safeEqual(state, expectedState)) return reply(400', ') return reply(400', ['account-loopback.test.js'], ['a WRONG state is rejected']);
@@ -88,9 +89,15 @@ module.exports = function register({ GROUPS, add }) {
   // ---- dispatcher, help and uninstall wiring
   m('B1', 'cli/bin/cheaper.js', "const ACCOUNT_HELP = require('../src/account/help').helpText();", "const ACCOUNT_HELP = '\\n' + require('../src/account/help').ENTRIES.join('\\n');", ['account-bin.test.js'], ['empty base: `--help` lists none of the three']);
   m('B2', 'cli/bin/cheaper.js', "    case 'whoami':\n", '', ['account-bin.test.js'], ['empty base: login, logout and whoami exit 0']);
-  m('U1', 'cli/src/uninstall.js', "try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }", '', ['account-uninstall.test.js'], ['real bin: `uninstall --purge` with a stored sign-in revokes it']);
+  m('U1', 'cli/src/uninstall.js', "try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }", '', ['account-uninstall.test.js'], ['real bin: `uninstall --purge hook` with a stored sign-in revokes it']);
   m('U2', 'cli/src/uninstall.js', "if (purge || !components || components.includes('cli')) {", 'if (true) {', ['account-uninstall.test.js'], ['a scoped `uninstall skill` leaves the sign-in alone']);
   m('U3', 'cli/src/uninstall.js', "try { require('./account').clearCredentialSync(); } catch (e) { /* best effort: purge never depends on the account */ }", '', ['account-uninstall.test.js'], ['programmatic purge']);
+
+  // ---- opener.js
+  m('O1', A + 'opener.js', "cmd = 'rundll32.exe'; args = ['url.dll,FileProtocolHandler', url];", "cmd = 'cmd'; args = ['/c', 'start', '\"\"', url];", ['account-opener.test.js'], ['Windows: rundll32']);
+  m('O2', A + 'opener.js', "if (child && typeof child.on === 'function') child.on('error', () => { if (typeof onError === 'function') onError(); });", '', ['account-opener.test.js'], ['a launcher that is missing reports through onError']);
+  m('O3', A + 'opener.js', 'detached: true, stdio: \'ignore\'', 'detached: false, stdio: \'inherit\'', ['account-opener.test.js'], ['the launcher is detached']);
+  m('O4', A + 'index.js', "const { openUrl } = require('./opener');", "const { open: openUrl } = require('../openurl');", ['account-opener.test.js'], ['the opener is the one index.js uses']);
 
   // ---- the spy itself, and a command that must stay socket-free
   m('Z1', T + 'helpers/socket-spy.js', "  const record = (kind, detail) => {\n", "  const record = (kind, detail) => {\n    return;\n", ['account-no-socket.test.js'], ['POSITIVE CONTROL: the spy records']);
