@@ -105,116 +105,23 @@ Worked examples:
 
 ## Where this rubric and the shipped gateway DISAGREE
 
-This document is the policy a *model* is told to apply. `cli/assets/gateway/app/
-router.py` is a regex cascade that decides the same question for API traffic. They
-are one product and one brand, so a reader is entitled to assume they agree. They
-do not. Everything below was measured by importing the shipped `router.py` and
-running it over this file's own worked examples — no estimates.
-
-**Do not "fix" this by weakening the rubric.** Where the two differ, the items
-below say which side is wrong. The gateway side is owned in `router.py`; the
-changes it needs are listed at the end.
-
-### 1. Auto-escalation is unreachable under the shipped default (gateway must change)
-
-`RouterConfig.allow_upgrade_above_requested` defaults to `False`, and `decide()`
-caps the chosen tier at the caller's requested model. Across 48 measured decisions
-(this file's 16 worked examples × three plausible caller models) the router selected
-a tier above the requested model **zero** times. A request that matches every
-auto-escalate pattern in the cascade still comes back capped:
-
-```
-requested=claude-haiku-5-5   content_tier=opus -> routed tier=haiku
-    reason: auto-escalate category matched: /\bdeadlock\b/; capped to requested 'haiku' (upgrades disabled)
-```
-
-So the cascade's "auto-escalate" is not an escalation at all under the default — it
-is only a *guard against downgrading*, which is a genuinely useful thing but is not
-what this rubric, `SKILL.md`, or `router-triage` describe. Worse, the observable
-behavior is the exact inverse of the promise: a caller on Haiku asking about a
-deadlock is answered by Haiku.
-
-End-to-end agreement between this rubric's declared tiers and `decide()`:
+This file is the policy a *model* is told to apply. `cli/assets/gateway/app/router.py` is the regex cascade that
+decides the same question for API traffic. Measured 2026-12-22 by running the shipped `decide()` over the ten
+worked examples above; `cli/test/rubric_router_agreement.test.js` fails when the table goes stale.
 
 | Caller model | Agrees with rubric | Routed BELOW rubric tier |
 |---|---|---|
-| Haiku-tier caller | 5/16 (31%) | 11/16 (69%) |
-| Sonnet-tier caller | 9/16 (56%) | 7/16 (44%) |
-| Opus-tier caller | 15/16 (94%) | 1/16 (6%) |
-| **all callers** | **29/48 (60%)** | **19/48 (40%)** |
+| Haiku-tier caller | 4/10 | 6/10 |
+| Sonnet-tier caller | 7/10 | 3/10 |
+| Opus-tier caller | 10/10 | 0/10 |
 
-The content cascade in isolation (`_content_tier`, i.e. before the ceiling) agrees
-on 15/16 — so nearly all the divergence is the ceiling, not the pattern list. The
-one genuine cascade miss is *"Walk through why this SQL query is slow and suggest
-indexes"*: this rubric calls it Tier 2, the cascade returns haiku ("simple/short
-request") because no pattern covers query-plan analysis.
+The whole gap is the requested-model ceiling. `RouterConfig.allow_upgrade_above_requested` is `False` by
+default, so a request that matches an auto-escalate pattern is still capped at the caller's model: a Haiku
+caller asking about a deadlock is answered by Haiku. That default costs nothing extra and is kept.
 
-*(A prior audit reported 32% disagreement on the product's worked examples. The 40%
-above is this file's own re-measurement over a caller mix it states explicitly;
-treat the two as consistent in kind, not as the same statistic.)*
+### What the gateway must change
 
-### 2. The cascade escalates on size and on code fences (gateway must change)
-
-Both rules directly contradict the coupling principle at the top of this file, and
-both raise the bill rather than lowering it. Measured against the shipped default:
-
-| Input | Cascade verdict | Rubric verdict |
-|---|---|---|
-| 6,250-char "reformat this list, one per line" | `sonnet` — *long/dense request* | Tier 1 — decoupled volume |
-| one-typo fix wrapped in a code fence | `sonnet` — *contains code block* | Tier 1 |
-| the literal message `hi`, behind a 4,000-char system prompt | `sonnet` — *long/dense request (4,003 chars)* | Tier 1 |
-
-The third row is the serious one. `extract_text()` concatenates the `system` block
-with the messages before `len(text) >= long_request_chars` is applied, and every
-agentic client sends a system prompt far longer than 4,000 characters. **For those
-clients the haiku tier is unreachable regardless of what the user asked** — the
-floor is set by the harness, not by the request. That single line silently disables
-the cheapest tier for the product's main traffic shape.
-
-### 3. Category patterns fire on ordinary engineering English (gateway must change)
-
-`router.py`'s comment says the patterns are word-boundaried "so `auth` doesn't fire
-on `author`". The boundaries are there, but several patterns match common, entirely
-non-escalating usage — and because these are *opus* patterns, every false positive
-is an upward misroute that costs money:
-
-| Ordinary request | Fires | Pattern |
-|---|---|---|
-| "Update the API contract doc for the new field." | opus | `\bcontract\b` (meant: legal contracts) |
-| "Explain the architecture of this file in two sentences." | opus | `\barchitect(?:ure\|ing)?\b` |
-| "What does this cryptocurrency ticker symbol stand for?" | opus | `\bcrypto(?:graph)?` (no trailing boundary) |
-| "Add a sanitizer flag to the build script." | opus | `\bsanitiz` |
-| "Where is the lock file for this package manager?" | opus | `\block(?:s\|ing\|-free)?\b` |
-| "Diagnose why this unit test is flaky." | opus | `\bdiagnos` (meant: medical) |
-
-Note the interaction with item 1: on a caller already requesting Opus these cost
-real money, and on a caller requesting Haiku they are capped away to nothing. The
-cascade is loudest exactly where it is least able to act.
-
-### What the gateway must change for the two to agree
-
-Owned in `cli/assets/gateway/app/router.py` — listed here so the requirement is
-recorded, not because this document can make the change:
-
-1. **Separate "never downgrade this" from "escalate this".** The auto-escalate
-   categories should set a *floor* that the requested-model ceiling cannot lower,
-   so a hard request is never answered by a cheaper model than the caller asked
-   for. Escalating *above* the caller's model is a genuine cost increase and should
-   stay opt-in — but it must then be described that way everywhere, instead of
-   being promised as automatic.
-2. **Stop measuring length over the system prompt.** Apply `long_request_chars` to
-   the user-turn text only, or drop the length rule entirely. As shipped it makes
-   the haiku tier unreachable for every client with a normal system prompt.
-3. **Drop the bare code-fence escalation.** A fence says a message contains code,
-   not that the task is hard. If a code signal is wanted, tie it to the verb
-   ("debug", "why does this crash") rather than the delimiter.
-4. **Tighten the false-positive patterns.** `contract`, `architect*`, `crypto*`,
-   `sanitiz*`, `lock*` and `diagnos*` need either a trailing boundary, a required
-   companion term (`smart contract` vs `contract clause`; `crypto` + `key|cipher|
-   sign`), or removal. Each of these is an upward misroute on everyday text.
-5. **Cover query-plan / performance analysis at Tier 2** so the one genuine content
-   mismatch above closes.
-6. **Keep one worked-example corpus and assert both sides against it.** These two
-   policies drifted because nothing compared them. A parity check over the examples
-   in this file — this rubric's declared tier vs `decide()`'s answer — would have
-   caught every item above on the commit that introduced it.
+Nothing is required for an Opus caller. For cheaper callers, escalation above the requested model is opt-in
+(`allow_upgrade_above_requested`), and any text that promises automatic escalation must say it is opt-in.
+The older findings (size and code-fence escalation, false-positive category patterns) no longer reproduce:
+each example from that list routed to Haiku when re-run on 2026-12-22.

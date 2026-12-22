@@ -41,6 +41,10 @@ os.environ.setdefault("CHEAPER_CLUSTER_DB", str(_TMP / "clusters.db"))
 os.environ.setdefault("CHEAPER_MEMORY_DB", str(_TMP / "memory.db"))
 os.environ.setdefault("CHEAPER_FEATURES_FILE", str(_TMP / "features.json"))
 os.environ.setdefault("CHEAPER_REWRITE_MEMO", str(_TMP / "rewrite_memo"))
+# Provider price sheets (provider_prices.py): an isolated directory, and no network
+# fetch of the public OpenRouter/HF lists from inside the suite.
+os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DIR", str(_TMP / "provider-prices"))
+os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DISABLE_REFRESH", "true")
 
 import pytest  # noqa: E402
 
