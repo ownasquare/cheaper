@@ -119,6 +119,24 @@ alternatives.
 - **Gateway dashboard, Features tab** (`dashboard.html`): the control. **The desktop app shows this page** (`main.js`
   `showWindow` loads `loadURLWithToken(win.webContents, dashUrl())`; `renderer/index.html` is not loaded by anything, observed
   at desktop `040dba3`), so there is no separate desktop control and no change to `cheaper-desktop` source.
+  What was added to `dashboard.html` (kept minimal; other threads edit this file, so the CSS and the script each sit between
+  `PROFILES:BEGIN` and `PROFILES:END` markers): a static `<fieldset id="savingsProfile">` between `#featuresAlert` and `#evSummary`,
+  hidden until the gateway sends a `profile` (so an older gateway shows nothing); about 60 lines of script in the Features block;
+  one call to `spRender` in `renderFeatures`; the source label "set by profile"; and the per-row reset link reading "Use profile setting"
+  when the row has a `profile_state`. The radios are static markup and are never recreated, so keyboard focus survives a repaint. A
+  change waits 350 ms of quiet (arrow keys select as they move), then sends ONE `PUT`; the fieldset is `aria-busy` while it is in
+  flight; an Undo link lasts 10 s; the status line carries the gateway's own text and, when offered, one Apply link; the long text
+  (what each profile does, the note, what is held or outside) sits behind the info icon in a fixed-height scrolling popover.
+  The control prints server strings and computes nothing.
+  **Two departures from the design spec, on purpose.** (1) *Focus ring.* The spec drew a ring in the accent colour inside the face; arrow
+  keys move the selection and the focus together, so the focused radio is always the selected one, whose face is that same colour, and
+  the ring would be invisible exactly when a keyboard user needs it. The ring is `2px solid var(--text)` with a positive offset
+  (outside the face), and `test_dashboard_contrast.py` asserts it is at least 3:1 against the card in all four theme layers and differs from
+  the selected face colour. (2) *The "identical" sentence.* The spec had each client print "none has been measured on real traffic"
+  whenever `identical` is true; identical can also mean three identical non-empty groups, where that is false. The server now owns the
+  sentence (it starts `note`, and carries the reason only when all three groups are empty), and clients print `note`.
+  Tests: `cli/test/profile_dashboard.test.js` (a separate file because `html.test.js` is edited by several threads at once) runs the real
+  Features block against stub elements and fake timers, fed by the committed payload fixture for five real states.
 - **Web admin** (`cheaper-web` `web/admin.html`, `web/js/admin-features.js`): same data, same strings.
 
 ## Files (cheaper-app)

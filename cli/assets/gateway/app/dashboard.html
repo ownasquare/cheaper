@@ -689,6 +689,31 @@
   .info-pop{flex-basis:100%;margin:2px 0 0;max-height:8.5em;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:0.82rem;line-height:1.55;color:var(--text);}
   .info-pop b{color:var(--text);}
   .info-pop[hidden]{display:none;}
+  /* PROFILES:BEGIN savings profile (Speed / Balanced / Quality). Existing tokens only, so all four theme layers apply. The
+     selected face is --green with the role token --on-green for its label AND its caption (7.73:1 dark, 5.48:1 light); the
+     unselected caption is --muted on --card. The focus ring is drawn OUTSIDE the face in --text: arrow keys move the
+     selection and the focus together, so the focused radio is always the selected one, and a ring in --green would be
+     invisible on its own face. Nothing dims a control with opacity and nothing transitions a colour (a theme flip stays one
+     repaint). */
+  .sp{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:10px 0 12px;background:var(--card);min-inline-size:0;}
+  .sp[hidden]{display:none;}
+  .sp>legend{padding:0 6px;font-weight:600;color:var(--text);}
+  .sp[aria-busy="true"]{pointer-events:none;cursor:wait;}
+  .sp-opts{display:flex;flex-wrap:wrap;gap:8px;}
+  .sp-opt{flex:1 1 150px;min-width:0;display:block;position:relative;cursor:pointer;}
+  .sp-in{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;}
+  .sp-face{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--card);color:var(--text);}
+  .sp-name{font-weight:600;}
+  .sp-cap{font-size:0.78rem;color:var(--muted);}
+  .sp-opt:hover .sp-face{border-color:var(--muted);}
+  .sp-in:checked + .sp-face{background:var(--green);border-color:var(--green);color:var(--on-green);}
+  .sp-in:checked + .sp-face .sp-cap{color:var(--on-green);}
+  .sp-in:focus-visible + .sp-face{outline:2px solid var(--text);outline-offset:2px;}
+  .sp-status{margin-top:8px;font-size:0.82rem;color:var(--muted);min-height:1.2em;}
+  .sp-act{background:none;border:0;color:var(--text);font:inherit;text-decoration:underline;cursor:pointer;padding:2px 4px;}
+  .sp-act:focus-visible{outline:2px solid var(--text);outline-offset:1px;}
+  .sp-pop{max-height:14rem;}
+  /* PROFILES:END */
   /* ATTRIBUTION:BEGIN */
   /* Feature evidence (design 10.1). Existing dashboard tokens only, so all four theme layers apply (dark, OS light,
      explicit light, explicit dark). Text is --text or --muted on --card or --bg. A chip's tone is carried by its icon and
@@ -1136,6 +1161,16 @@
       <div class="info-pop" id="featuresInfo" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price.</div>
       <div class="empty-note" id="featuresNote" role="status" aria-live="polite" hidden></div>
       <div class="empty-note" id="featuresAlert" role="alert" hidden></div>
+      <fieldset class="sp" id="savingsProfile" hidden aria-describedby="spStatus">
+        <legend>Savings profile<button type="button" class="info-btn" id="spInfoBtn" data-sp-act="info" aria-expanded="false" aria-controls="spInfo" aria-label="What the savings profiles do">i</button></legend>
+        <div class="info-pop sp-pop" id="spInfo" hidden></div>
+        <div class="sp-opts">
+          <label class="sp-opt"><input class="sp-in" type="radio" name="savingsProfile" value="speed"><span class="sp-face"><span class="sp-name">Speed</span><span class="sp-cap" data-sp-cap="speed"></span></span></label>
+          <label class="sp-opt"><input class="sp-in" type="radio" name="savingsProfile" value="balanced"><span class="sp-face"><span class="sp-name">Balanced</span><span class="sp-cap" data-sp-cap="balanced"></span></span></label>
+          <label class="sp-opt"><input class="sp-in" type="radio" name="savingsProfile" value="quality"><span class="sp-face"><span class="sp-name">Quality</span><span class="sp-cap" data-sp-cap="quality"></span></span></label>
+        </div>
+        <div class="sp-status" id="spStatus" role="status" aria-live="polite"></div>
+      </fieldset>
       <div id="evSummary" hidden></div>
       <div id="featuresBody"><div class="empty-note">Loading features&hellip;</div></div>
     </div>
@@ -4688,13 +4723,13 @@
         + esc(FEATURE_STATE_LABEL[st] || st) + '</button>';
     }).join('');
     var reset = f.source === 'override'
-      ? ' <button type="button" class="feat-reset" data-feature="' + id + '" data-state="__clear">Use environment setting</button>' : '';
+      ? ' <button type="button" class="feat-reset" data-feature="' + id + '" data-state="__clear">' + (f.profile_state ? 'Use profile setting' : 'Use environment setting') + '</button>' : '';
     return '<span class="feat-ctl" role="group" aria-label="' + esc(f.label) + '">' + btns + '</span>' + reset;
   }
 
   function featureRowHtml(f){
     var id = esc(f.id);
-    var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : 'default');
+    var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : (f.source === 'profile' ? 'set by profile' : 'default'));
     var pop = '<b>What it does.</b> ' + esc(f.summary) + '<br><b>How well it is proven.</b> ' + esc(f.proof)
       + '<br><b>Environment variable.</b> <code>' + esc(f.env) + '</code> &middot; <b>Doc.</b> <code>' + esc(f.docs) + '</code>';
     return '<div class="feat-row" data-id="' + id + '">'
@@ -4729,6 +4764,7 @@
     var body = document.getElementById('featuresBody');
     var note = document.getElementById('featuresNote');
     if (body) body.innerHTML = featuresHtml(data);
+    if (typeof spRender === 'function') spRender(data && data.profile);
     if (typeof attrAfterList === 'function') attrAfterList();
     var t = featuresNoteText(data);
     if (note){ note.hidden = !t; note.textContent = t; }
@@ -4765,6 +4801,7 @@
   }
 
   function initFeaturesUi(){
+    if (typeof spInit === 'function') spInit();
     var body = document.getElementById('featuresBody');
     var infoBtn = document.getElementById('featuresInfoBtn');
     if (infoBtn) infoBtn.addEventListener('click', function(){
@@ -4789,6 +4826,193 @@
       setFeature(b.getAttribute('data-feature'), b.getAttribute('data-state'));
     });
   }
+
+  // PROFILES:BEGIN  Savings profile (Speed / Balanced / Quality): docs/feature-toggles/2026-12-22-savings-profiles.md
+  // The gateway owns every word and number of this control (the `profile` object of GET /api/v1/features). This block prints
+  // it and sends ONE PUT /api/v1/features/profile. The control sits OUTSIDE #featuresBody (rewritten on every refresh) and its
+  // radios are static markup that is never recreated, so keyboard focus survives a repaint. Absent or malformed `profile`
+  // (an older gateway) hides it. Nothing here names a plan or a price.
+  var SP_IDS = ['speed', 'balanced', 'quality'];
+  var SP_DEBOUNCE_MS = 350, SP_UNDO_MS = 10000;
+  var SP_ERRORS = {
+    bad_profile: 'That profile is not available.',
+    bad_json: 'This gateway is too old for savings profiles. Update Cheaper.',
+    store_unwritable: FEATURE_ERRORS.store_unwritable,
+    missing_admin_header: FEATURE_ERRORS.missing_admin_header
+  };
+  var spS = {last: null, pending: null, timer: null, busy: false, undo: null, undoTimer: null, statusKey: null, infoKey: null};
+
+  function spClip(s, n){ return typeof s === 'string' ? s.slice(0, n) : ''; }
+
+  // The control's view of a payload, or null when it is absent or malformed.
+  function spView(p){
+    if (!p || typeof p !== 'object' || !Array.isArray(p.options) || !p.selected || typeof p.selected !== 'object') return null;
+    var opts = {}, i;
+    for (i = 0; i < p.options.length; i++){
+      var o = p.options[i];
+      if (o && typeof o === 'object' && SP_IDS.indexOf(o.id) >= 0) opts[o.id] = o;
+    }
+    for (i = 0; i < SP_IDS.length; i++) if (!opts[SP_IDS[i]]) return null;
+    if (SP_IDS.indexOf(p.selected.id) < 0) return null;
+    return {p: p, opts: opts, selected: p.selected.id};
+  }
+
+  function spPendingTotal(p){
+    var q = p && p.pending && typeof p.pending === 'object' ? p.pending : {};
+    return (Number(q.add) || 0) + (Number(q.change) || 0) + (Number(q.remove) || 0);
+  }
+
+  function spStatusHtml(v){
+    var st = v.p.status && typeof v.p.status === 'object' ? v.p.status : {};
+    var h = esc(spClip(st.text, 300)), a = st.action;
+    if (!spS.busy && a && typeof a === 'object' && a.kind === 'apply' && SP_IDS.indexOf(a.profile) >= 0)
+      h += ' <button type="button" class="sp-act" data-sp-act="apply" data-sp-id="' + esc(a.profile) + '">' + esc(spClip(a.label, 20) || 'Apply') + '</button>';
+    if (spS.undo) h += ' <button type="button" class="sp-act" data-sp-act="undo">Undo</button>';
+    return h;
+  }
+
+  function spEntries(title, list, reasonOf){
+    if (!Array.isArray(list) || !list.length) return '';
+    return '<p><b>' + esc(title) + '.</b> ' + list.slice(0, 50).map(function(e){
+      return esc(spClip(e && e.label, 80) || spClip(e && e.id, 80)) + ' (' + esc(reasonOf(e || {})) + ')';
+    }).join(', ') + '</p>';
+  }
+
+  function spInfoHtml(v){
+    var p = v.p, h = '', i;
+    for (i = 0; i < SP_IDS.length; i++){
+      var o = v.opts[SP_IDS[i]];
+      h += '<p><b>' + esc(spClip(o.label, 40)) + '.</b> ' + esc(spClip(o.detail, 700)) + '</p>';
+    }
+    if (p.note) h += '<p>' + esc(spClip(p.note, 700)) + '</p>';
+    if (p.status && p.status.kind === 'custom'){
+      h += spEntries('Held', p.held, function(e){ return e.by === 'env' ? 'set in the environment' : 'held by your setting'; });
+      h += spEntries('Outside this profile', p.outside, function(){ return 'your setting turns on a feature this profile avoids'; });
+    }
+    var u = p.unclassified;
+    if (u && typeof u === 'object' && Number(u.on) > 0) h += '<p>' + esc(String(Number(u.on))) + ' feature(s) not classified yet are switched on by hand.</p>';
+    return h;
+  }
+
+  function spBusy(on){
+    var box = document.getElementById('savingsProfile');
+    if (box) box.setAttribute('aria-busy', on ? 'true' : 'false');
+  }
+
+  function spRender(p){
+    var box = document.getElementById('savingsProfile');
+    if (!box) return;
+    var v = spView(p);
+    if (!v){ box.hidden = true; spS.last = null; return; }
+    spS.last = v;
+    box.hidden = false;
+    var frozen = !!(spS.pending || spS.busy);        // a choice is on its way: never move the radios under the user's hand
+    var ins = box.querySelectorAll ? box.querySelectorAll('input[name="savingsProfile"]') : [];
+    var caps = box.querySelectorAll ? box.querySelectorAll('[data-sp-cap]') : [];
+    var i;
+    if (!frozen) for (i = 0; i < ins.length; i++) ins[i].checked = (ins[i].value === v.selected);
+    for (i = 0; i < caps.length; i++){
+      var o = v.opts[caps[i].getAttribute('data-sp-cap')];
+      if (o) caps[i].textContent = spClip(o.caption, 80);
+    }
+    var statusHtml = spStatusHtml(v), st = document.getElementById('spStatus');
+    if (st && spS.statusKey !== statusHtml){ st.innerHTML = statusHtml; spS.statusKey = statusHtml; }
+    var infoHtml = spInfoHtml(v), pop = document.getElementById('spInfo');
+    if (pop && spS.infoKey !== infoHtml){ pop.innerHTML = infoHtml; spS.infoKey = infoHtml; }
+  }
+
+  function spSay(t){
+    var el = document.getElementById('featuresAlert');
+    if (el){ el.hidden = !t; el.textContent = t || ''; }
+  }
+  function spSettle(){ spS.pending = null; spS.busy = false; spBusy(false); }
+  function spClearUndo(){
+    if (spS.undoTimer){ clearTimeout(spS.undoTimer); spS.undoTimer = null; }
+    spS.undo = null;
+  }
+  function spStartUndo(prevId){
+    spClearUndo();
+    spS.undo = {id: prevId};
+    spS.undoTimer = setTimeout(function(){
+      spS.undo = null; spS.undoTimer = null;
+      if (spS.last) spRender(spS.last.p);
+    }, SP_UNDO_MS);
+  }
+
+  // ONE request. `id` is a profile id, or null to clear the stored choice (what Undo sends back to "never chose").
+  function spPut(id, isUndo){
+    spS.busy = true; spBusy(true);
+    return api('/api/v1/features/profile', {
+      method: 'PUT',
+      headers: {'content-type': 'application/json', 'x-cheaper-admin': '1'},
+      body: JSON.stringify({profile: id})
+    }).then(function(r){
+      if (r && r.ok){
+        return r.json().catch(function(){ return null; }).then(function(j){
+          spSay('');
+          var prev = j && j.previous && typeof j.previous === 'object' ? j.previous.id : undefined;
+          if (!isUndo && prev !== undefined && prev !== id && (prev === null || SP_IDS.indexOf(prev) >= 0)) spStartUndo(prev);
+          else spClearUndo();
+          spSettle();
+          if (j && j.profile) spRender(j.profile);
+          return refreshFeatures();
+        });
+      }
+      return (r ? r.json() : Promise.resolve({})).catch(function(){ return {}; }).then(function(j){
+        spSay(SP_ERRORS[j && j.error] || 'The change was not saved.');
+        spSettle();
+        return refreshFeatures();
+      });
+    }).catch(function(){
+      spSay('The change was not saved (the gateway could not be reached).');
+      spSettle();
+      if (spS.last) spRender(spS.last.p);
+    });
+  }
+
+  function spFlush(){
+    spS.timer = null;
+    var id = spS.pending, v = spS.last;
+    if (!id) return;
+    if (v && id === v.selected && spPendingTotal(v.p) === 0){ spS.pending = null; spRender(v.p); return; }
+    spS.pending = null;
+    return spPut(id, false);
+  }
+  // Arrow keys select as they move, so a choice is sent only after SP_DEBOUNCE_MS of quiet: one request, the last value.
+  function spQueue(id){
+    if (SP_IDS.indexOf(id) < 0) return;
+    spS.pending = id;
+    if (spS.timer) clearTimeout(spS.timer);
+    spS.timer = setTimeout(spFlush, SP_DEBOUNCE_MS);
+  }
+  function spUndo(){
+    var u = spS.undo;
+    if (!u || spS.busy) return;
+    spClearUndo();
+    return spPut(u.id, true);
+  }
+
+  function spInit(){
+    var box = document.getElementById('savingsProfile');
+    if (!box) return;
+    box.addEventListener('change', function(ev){
+      var t = ev && ev.target;
+      if (t && t.name === 'savingsProfile') spQueue(t.value);
+    });
+    box.addEventListener('click', function(ev){
+      var t = ev && ev.target, act = t && t.getAttribute ? t.getAttribute('data-sp-act') : null;
+      if (act === 'info'){
+        var pop = document.getElementById('spInfo');
+        if (pop){ pop.hidden = !pop.hidden; t.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true'); }
+      } else if (act === 'apply'){
+        var id = t.getAttribute('data-sp-id');
+        if (SP_IDS.indexOf(id) >= 0 && !spS.busy) spPut(id, false);
+      } else if (act === 'undo'){
+        spUndo();
+      }
+    });
+  }
+  // PROFILES:END
 
   // ---------- Tab routing (location.hash driven) ----------
   var TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
