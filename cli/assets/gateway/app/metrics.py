@@ -18,6 +18,12 @@ from datetime import datetime, timedelta, timezone
 
 import periods
 
+try:  # additive per-feature evidence (docs/attribution): never a dependency of the ledger writes below
+    import attribution
+    import attribution_schema
+except Exception:  # pragma: no cover - a missing or broken module must leave the ledger exactly as it was
+    attribution = attribution_schema = None
+
 # Real-dollar pricing (shared with the `peek` CLI). Guarded so the gateway still
 # runs if pricing.py is absent — it then falls back to the tier-weight estimate.
 try:
@@ -589,7 +595,19 @@ class Metrics:
                       "ON layer_events(layer, ts DESC)")
             c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_layer_events_rid "
                       "ON layer_events(request_id, layer) WHERE request_id IS NOT NULL")
+            # The per-feature evidence tables (call_attr, feature_state_log, cfg_dict, coverage_daily) and three
+            # nullable `layer_events` columns. `_attr_layer_cols` is True only when ALL three exist, so
+            # record_layer_event falls back to its original INSERT if an ALTER was refused: the financial write
+            # path never depends on attribution succeeding.
+            self._attr_layer_cols = False
+            self.attr_schema_error = ""
+            if attribution_schema is not None:
+                _res = attribution_schema.ensure(c)
+                self._attr_layer_cols = bool(_res["layer_columns"])
+                self.attr_schema_error = _res["error"] or ""
             c.commit()
+        if attribution is not None:
+            attribution.bind(self)
 
     def _conn(self):
         """One connection, with the durability pragmas this store depends on.
@@ -718,6 +736,14 @@ class Metrics:
                         self.duplicate_suppressed += 1
                     if attempt:
                         self.write_retries += attempt
+                if stored and attribution is not None:
+                    # Per-feature evidence: tell the call's context what was recorded. Fail-open and in memory
+                    # only; it can never raise here and never touches this transaction.
+                    attribution.note_decision(
+                        model=model, original_model=original_model, in_tokens=in_tokens, out_tokens=out_tokens,
+                        cache_read=int(cache_read or 0), cache_create_5m=int(cache_create_5m or 0),
+                        cache_create_1h=int(cache_create_1h or 0), status=status, usage_source=us,
+                        request_id=request_id)
                 return stored
             except sqlite3.OperationalError:
                 # NOT swallowed, NOT logged-and-continued: retried a bounded number of
@@ -823,18 +849,35 @@ class Metrics:
                   (str(request_id)[:120] or None) if request_id else None,
                   session or "", (str(model)[:120] or None) if model else None,
                   avoided, spent, dollars, calls, str(basis or "")[:40], detail_json, row_tzo)
+        # Three additive columns (mode, valuation class, join key to call_attr), filled only when they exist
+        # and only from in-memory context; the 12-column INSERT below is the unchanged fallback.
+        _a_cols = None
+        if self._attr_layer_cols and attribution is not None:
+            _a_mode, _a_gw = attribution.book_columns(str(layer)[:40], request_id)
+            _tc = token_class if token_class in ("in_tok", "out_tok", "cache_read") else (
+                "out_tok" if token_class == "output" else None)
+            _a_cols = (_a_mode, _tc, _a_gw)
         for attempt in range(WRITE_ATTEMPTS):
             try:
                 with self._lock, closing(self._conn()) as c:
-                    cur = c.execute(
-                        "INSERT OR IGNORE INTO layer_events "
-                        "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
-                        " dollars_avoided, calls_avoided, basis, detail, tzo) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", params)
+                    if _a_cols is not None:
+                        cur = c.execute(
+                            "INSERT OR IGNORE INTO layer_events "
+                            "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
+                            " dollars_avoided, calls_avoided, basis, detail, tzo, mode, token_class, gw_req) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", params + _a_cols)
+                    else:
+                        cur = c.execute(
+                            "INSERT OR IGNORE INTO layer_events "
+                            "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
+                            " dollars_avoided, calls_avoided, basis, detail, tzo) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", params)
                     stored = cur.rowcount != 0
                     c.commit()
                     if not stored:
                         self.layer_duplicate_suppressed += 1
+                if stored and attribution is not None:
+                    attribution.note_booked(str(layer)[:40], avoided, spent, request_id)   # in memory, fail-open
                 return stored
             except sqlite3.OperationalError:
                 if attempt + 1 >= WRITE_ATTEMPTS:

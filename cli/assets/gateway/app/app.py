@@ -49,6 +49,7 @@ import reporting
 import store
 import success_bias
 import analytics
+import attribution
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
 from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
@@ -396,6 +397,7 @@ async def _lifespan(application: FastAPI):
     try:
         yield
     finally:
+        attribution.shutdown()          # flush the per-feature evidence buffer; never raises
         if task:
             task.cancel()
             try:
@@ -428,6 +430,11 @@ _ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
 # off: with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules. Installed BEFORE the Host
 # guard on purpose: the last-added middleware is the outermost, so TrustedHostMiddleware runs first and an untrusted
 # Host never gets a CORS answer (tests/test_admin_cors_security.py pins the order).
+# Per-feature evidence (docs/attribution): a pure-ASGI funnel for POST /v1/messages and /v1/chat/completions that
+# reads no body and edits no handler. Added FIRST, so it is the INNERMOST middleware: a request rejected by the Host
+# guard below creates nothing, and the CORS layer still answers a preflight before it. Fail-open; off with
+# CHEAPER_ATTRIBUTION=off. tests/test_admin_cors_security.py pins the order of the other two.
+app.add_middleware(attribution.AttributionMiddleware)
 admin_cors.install(app)
 if "*" not in _ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
@@ -655,6 +662,7 @@ def _code_sha() -> str:
 
 
 CODE_SHA = _code_sha()
+attribution.set_code_sha(CODE_SHA)
 
 
 @app.get("/healthz")
@@ -687,7 +695,9 @@ async def healthz():
             # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
             # when this is true, so an older gateway is never probed (a 404 in every user's
             # console) and a newer page degrades to "hidden", not to an error.
-            "analytics": True}
+            "analytics": True,
+            # Capability flag for /api/v1/attribution/*: clients ask for it only when this is true.
+            "attribution": attribution.enabled()}
 
 
 @app.get("/metrics", dependencies=[Depends(require_token)])
@@ -841,6 +851,10 @@ async def api_feature_set(feature_id: str, request: Request):
         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
                              'or {"state": null} to return to the environment'}, status_code=400)
     state = payload["state"]
+    try:
+        _prev = next((f.get("state") for f in features.describe()["features"] if f["id"] == feature_id), None)
+    except Exception:
+        _prev = None
     if state is None:
         ok, err = await asyncio.to_thread(features.clear_state, feature_id)
     else:
@@ -850,6 +864,10 @@ async def api_feature_set(feature_id: str, request: Request):
                             status_code=_FEATURE_ERRORS.get(err, 400))
     logging.getLogger("cheaper.features").info("feature %s set to %s", feature_id, state)
     row = next(f for f in features.describe()["features"] if f["id"] == feature_id)
+    # The per-feature evidence's "which features were on, and when": one row per user switch change. In memory and
+    # one small INSERT, fail-open; the response above is unchanged.
+    attribution.note_transition(feature_id, row.get("state") or "off", prev=_prev, source="api",
+                                client=request.headers.get("x-cheaper-client"))
     return JSONResponse(row)
 
 
