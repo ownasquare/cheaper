@@ -17,6 +17,7 @@ const store = require('./peek/store');
 const periods = require('./peek/periods');
 const render = require('./peek/render');
 const { CATALOG_AS_OF } = require('./peek/models');
+const brand = require('./brand.js');
 
 function money(n) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return null;
@@ -279,7 +280,21 @@ function bounds(w) {
   return `${d(f)} → ${d(t)}`;
 }
 
-function renderReport(r) {
+// What the Composition block is grouped by, in the same words the dashboard and the printed
+// report use (their DIM_LABEL). The heading used to say "by served model" whatever --dim asked for.
+const DIM_NOUN = { served: 'served model', base: 'baseline model', tier: 'tier',
+                   harness: 'harness', decision: 'routing decision' };
+
+function renderReport(r, opts) {
+  const dim = (opts && opts.dim) || 'served';
+  // The brand cell ([CX]) in front of a harness key: TTY only, ASCII, so a pipe is unchanged.
+  const mk = brand.termCaps();
+  const keyCell = (g) => {
+    if (dim !== 'harness' || !mk.marks || !brand.ready()) return String(g.key).slice(0, 33).padEnd(34);
+    const h = brand.harnessOfRow({ harness: g.key, source: '' });
+    const cell = brand.cell('harness', h.entity && h.entity.known ? h.entity.key : '', mk) + ' ';
+    return cell + String(g.key).slice(0, 33 - brand.MARK_W).padEnd(34 - brand.MARK_W);
+  };
   console.log('');
   console.log('  ' + c.amber('cheaper reports') + c.dim('  — realized savings, by when the calls happened'));
   console.log('  ' + c.dim(`source: ${r.source}${r.gatewayNote ? ' (' + r.gatewayNote + ')' : ''}`
@@ -339,7 +354,7 @@ function renderReport(r) {
   // --- 3. composition -------------------------------------------------------------
   const bd = r.breakdown || [];
   if (bd.length) {
-    console.log('  ' + c.bold('Composition') + c.dim('   (by served model)'));
+    console.log('  ' + c.bold('Composition') + c.dim(`   (by ${DIM_NOUN[dim] || dim})`));
     console.log('  ' + c.dim('key'.padEnd(34) + 'saved  m │ e'.padEnd(30)
       + 'priced calls  m │ e'));
     for (const g of bd.slice(0, 12)) {
@@ -365,7 +380,7 @@ function renderReport(r) {
       // NEITHER accumulator. Shown so the exclusion is visible rather than a silently
       // shrinking denominator.
       const un = Number(g.unpricedCalls ?? g.unpriced_calls) || 0;
-      console.log('  ' + String(g.key).slice(0, 33).padEnd(34)
+      console.log('  ' + keyCell(g)
         + pair(cell, 'saved') + pair(cell, 'calls')
         + (un ? c.dim(`+${un} unpriced`) : ''));
     }
@@ -470,7 +485,7 @@ async function run(argv = []) {
   if (!o.json && !o.terminal) return require('./launch').run(argv, { tab: 'reports' });
   const r = await fetchReport(o);
   if (o.json) { console.log(JSON.stringify(r, null, 2)); return; }
-  renderReport(r);
+  renderReport(r, { dim: o.dim });
 }
 
 // `renderReport` is exported so cli/test/reports.test.js can drive the REAL terminal

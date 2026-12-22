@@ -165,37 +165,53 @@ is by construction (platform guards on file modes and symlinks, relaxed refused-
 
 ### CLI (final)
 
-* 20 files, 409 tests, 409 pass, on heavy-run `--remote-only` (all ten `account-*` CLI files, the dashboard gate, and the
-  importers and siblings of the files edited: `cli_help`, `install`, `autostart`, `tool_diet`, `gateway`, `freshness`,
-  `uninstall_residue`, `stop_trippin`, `maintenance`).
-
-### Dashboard gate and copy (2026-12-21)
-
-* `node --test cli/test/html.test.js cli/test/account-dashboard-gate.test.js cli/test/layer_display_bases.test.js cli/test/layer_savings_panel.test.js`
-  on heavy-run `--remote-only`: 228 tests, 227 pass, 1 fail. The one failure is
+* 20 files, 409 tests, 409 pass, on heavy-run `--remote-only` (the ten `account-*` CLI files, the dashboard gate, and the importers
+  and siblings of the files edited: `cli_help`, `install`, `autostart`, `tool_diet`, `gateway`, `freshness`, `uninstall_residue`,
+  `stop_trippin`, `maintenance`). Dev Linux CI for the fix commit `97575809`: 1276 tests, 1274 pass, 1 fail, and that one is
   `every ledger basis a second-wave layer module on this tree writes has a display row and fits the ledger`
-  (`cli/test/layer_display_bases.test.js`). **Control:** the same file at the detached base commit 89eb63d (no change
-  of mine in it, `feePanel` count 0) fails the same test with the same two messages (`structured_output` basis has no
-  row; `tool_result_cache` basis is 42 characters). Not caused by this work; it is in the second-wave layer ledger.
-* `account-dashboard-gate.test.js` alone: 23 tests, 23 pass (the mutation control).
-* Mutation list (`node scripts/account_mutation_check.js --group dashboard`): **25 mutants, 25 killed, 0 survived.**
-  D1 gate opens for anything; D2 truthy instead of boolean; D3 upgradeOpen without the gate; D4 paidPlan without
-  the gate; D5 pill un-hidden for any signed-in user; D6 pitch not gated; D7 fee panel always on; D8 panel hidden
-  flag dropped; D9 disabled bridge leaves the panel; D10 panel CSS removed; D11 fee card rendered while hidden;
-  D12 non-string tier counted as a plan; D13 Plan row always; D14 badge not gated; D15 Refresh not gated;
-  D16 Manage account relabelled; D17 email not escaped; D18 a bridge_view key no longer read; D19 and D20 Account
-  tab sentence changed or "never uploaded" restored; D21 provider named in the fee panel; D22 signed-out sentence
-  changed; D23 the auth-wall sentence edited early; D24 release checklist deleted; D25 plan name left in the
-  hidden badge. Each kills a named test (see the script).
-* A defect the new test found in my own first version: the hidden badge still carried the plan name as text.
-  Fixed (`badge.textContent` is emptied when the badge is hidden) and mutant D25 pins it.
+  (`layer_display_bases.test.js`), which fails identically at the control commits 89eb63d and `0332080a`: not this work.
+* Mutation list (`node scripts/account_mutation_check.js --group cli`): **60 mutants, 60 killed, 0 survived**, each by the NAMED test.
+  The control (unmutated copy, 125 tests) is green first.
+  * `config.js` C1 packaged base filled, C2 loopback regex unanchored, C3 production base by prefix, C4 kill switch removed,
+    C5 revoke timeout 30 s, C6 platform not mapped to the enum.
+  * `pkce.js` P1 SHA-1, P2 `safeEqual` always true, P3 8-byte state.
+  * `loopback.js` L1 state not checked, L2 path by prefix, L3 Host not checked, L4 not closed after the first callback, L5 code shape
+    not checked, L6 no timeout, L7 any `error=` accepted.
+  * `store.js` S1 save not read back, S2 clear not read back, S3 secret in argv, S4 secret in env, S5 a store claimed on an unsupported
+    OS, S6 user name not escaped, S7 token shape not checked on read, S8 a plaintext file fallback.
+  * `client.js` K1 Origin sent, K2 server message echoed, K3 no timeout, K4 revoke 401 not success, K5 device label sent, K6 extra field
+    surfaced, K7 token shape not checked, K8 no body cap, K9 stored device id not sent, K10 unknown code echoed.
+  * `index.js` I1 argument check removed, I2 no-store check removed, I3 failed save not revoked, I4 `whoami` always asks the server,
+    I5 `logout` skips the delete, I6 revoke to an unvalidated origin, I7 closed-base check removed from `login`, I8 device id not kept,
+    I9 token printed, I10 control characters not stripped, I11 `uninstallSignOut` ignores the base, I12 `clearCredentialSync` ignores the
+    base, I13 a credential for another base accepted, I14 timeout branch removed.
+  * `opener.js` O1 Windows through `cmd /c start`, O2 launcher error not handled, O3 attached launcher, O4 shared opener used.
+  * wiring B1 help always lists the entries, B2 `whoami` case removed, U1 uninstall sign-out removed, U2 sign-out on scoped uninstalls,
+    U3 purge path leaves the credential, Z1 spy records nothing, Z2 `install` opens a socket, Z3 `uninstall` opens a socket.
+  * Equivalent mutant, replaced: `bytes || 32` in `pkce.js` (`generate()` always passes 32) was P3's first form and could not be killed;
+    it now mutates the state size. L6 first "survived" by hanging the listener test until the runner's 240 s limit; the two
+    listener-lifetime tests now carry their own 8 s timeout so a hang fails by name.
+* Measured by the socket spy (positive controls for connect, http, DNS, UDP, fetch): `install --all` 0 sockets; `whoami` 0;
+  `uninstall --purge` with no sign-in or no base 0, with a sign-in exactly 1 (the revoke); `peek --tagline` loopback connects only,
+  one to 127.0.0.1:8787 with nothing listening there.
+  **Errata D2 said `peek --tagline` opens no socket; it opens the one loopback probe of the local gateway that `peek` has always made
+  (`cli/src/peek/tagline.js` health check). Nothing leaves the machine and the account is never contacted.**
+
+### Gateway isolation G6 (this document's other half)
+
+The test file, fixtures and mutation script are written and a stand-in run (`importlib`, every test function called by hand with a temp
+directory for `tmp_path`) passed, but **no pytest run of `test_no_account_in_gateway.py` completed**: `heavy-run --local` waited about
+56 minutes for room (this Mac's load stayed above 28) and exited 75, `NOT RUN`. The remote hosts have no pytest. Until it is run once,
+treat G6 as written, not run: `heavy-run.py --local --reason acct-g6 -- python3 -m pytest cli/assets/gateway/tests/test_no_account_in_gateway.py
+cli/assets/gateway/tests/test_features.py cli/assets/gateway/tests/test_dashboard_contrast.py`, then
+`python3 scripts/account_g6_mutation_check.py` for its 11 mutants (also never run).
 
 ## App Development Mandate pillars
 
 | Pillar | What this change does | Measured |
 | --- | --- | --- |
 | Speed (UI) | The billing gate is a pure function of one boolean; no extra request, no layout work. The Account tab paints with the rows it has, and the gated panel is simply not rendered | unverified: nothing measured |
-| Reliability (UI) | Fail closed: a bridge that predates `upgradeAvailable`, or sends a lookalike (`"true"`, `1`), shows no billing UI instead of a broken one. Hidden elements carry no plan text | pinned by `account-dashboard-gate.test.js` (23 tests, 25 mutants killed) |
+| Reliability (UI) | Fail closed: a bridge that predates `upgradeAvailable`, or sends a lookalike (`"true"`, `1`), shows no billing UI instead of a broken one. Hidden elements carry no plan text | pinned by `account-dashboard-gate.test.js` (23 tests, 25 of 25 mutants killed) |
 | Convenience | A signed-in user always has Manage account and Sign out; a skipped user is never nagged | N/A for prefill: nothing is known about a skipped user |
 | Consistency | Same `esc()` for the email as every other dashboard string; the existing Account tab, bridge calls and print rule are unchanged; light and dark contrast tokens untouched (`test_dashboard_contrast.py` re-run) | contrast per theme not re-measured here: unverified |
 | Speed (CLI service side) | `whoami` is local (zero requests); `login` makes one request after the browser step; every request has a hard timeout (8 s, revoke 3 s) | timings asserted in tests (revoke bounded at about 3 s); real-network latency unverified |

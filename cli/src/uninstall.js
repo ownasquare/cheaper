@@ -159,7 +159,15 @@ function uninstallGateway() {
   const existed = fs.existsSync(P.GATEWAY_DIR);
   stopGatewayIfRunning();
   removePath(P.GATEWAY_DIR);
-  return existed ? `gateway -> stopped + removed ${P.GATEWAY_DIR}` : 'gateway -> (not present)';
+  // The peek report is derived from the user's prompts (builds before the G07 fix even kept 90-character
+  // snippets of them in it) and the gateway is its only reader. It is regenerable, so it is not "data
+  // kept" the way metrics.db and the event store are: it goes with the gateway, in a plain uninstall as
+  // well as --purge (which removes the whole folder anyway).
+  const peekFile = path.join(P.CHEAPER_DIR, 'peek.json');
+  const hadPeek = fs.existsSync(peekFile);
+  removePath(peekFile);
+  return (existed ? `gateway -> stopped + removed ${P.GATEWAY_DIR}` : 'gateway -> (not present)')
+    + (hadPeek ? ' + removed peek.json (a report derived from your prompts)' : '');
 }
 
 function uninstallStopTrippin() {
