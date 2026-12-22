@@ -383,7 +383,9 @@ changes nothing.
 
 - **FR-030**: One view, on the command line and in the dashboard, MUST show waiting, memory, CPU, disk and processes beside tokens and dollars
   saved, for the same period: now, today, 7 days, 30 days. The desktop app and website show the same figures from the same source.
-- **FR-031**: Each amount MUST carry its basis. Proven, billed and estimated savings are separate figures and are never added.
+- **FR-031**: Each amount MUST carry its basis, and the three are never added. *Proven*: measured with a control, a held-back group or a paired run.
+  *Billed*: worked out from the usage the provider billed, against the price of the model the user asked for, less known side costs.
+  *Estimated*: a feature's own estimate.
 - **FR-032**: The view MUST show seconds of waiting and CPU seconds per dollar saved, using only proven or billed dollars. With none, it says
   so.
 - **FR-033**: The view MUST open with one sentence, chosen by the first rule that matches:
@@ -520,8 +522,8 @@ place of rules 3 and 8. "Remove" always means *candidate*: FR-061 applies.
 - **SC-008**: After 90 simulated days, working data is at most 200 MB and no call is missing from history.
 - **SC-009**: The local build shows every item on the finished-work list.
 - **SC-010**: After uninstalling, Claude works at once and nothing is left that the uninstaller did not name.
-- **SC-011**: The savings figure called "proven" rests only on billed or controlled measurements. Until such data exists it reads "not
-  proven yet".
+- **SC-011**: The savings called "proven" rest only on measurements with a control and on the usage the provider reported. Until such data exists
+  the figure reads "not proven yet".
 
 ## Acceptance criteria
 
