@@ -883,6 +883,16 @@ async function serve(argv = [], opts = {}) {
   // The stop signal that arrived while there was no child to give it to.
   if (deliberateSignal) { try { child.kill(deliberateSignal); } catch { /* already gone */ } }
 
+  // Housekeeping that needs no human (G01/G24): seal finished event months in a separate
+  // low-priority process and trim oversized logs in place. Its timers are unref'd and a
+  // failure in it must never reach the gateway, so it is started inside a try and stopped
+  // below once the gateway child is gone. `opts.startMaintenance` is the test seam.
+  let maint = null;
+  try {
+    const begin = opts.startMaintenance || ((o) => require('./maintenance').start(o));
+    maint = begin({ logger: (m) => console.log('  ' + c.dim(m)) });
+  } catch { maint = null; }
+
   const status = await new Promise((resolve) => {
     let settled = false;
     const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
@@ -935,6 +945,7 @@ async function serve(argv = [], opts = {}) {
     });
   });
 
+  if (maint) { try { maint.stop(); } catch { /* nothing to stop */ } }
   for (const f of forwarders) process.removeListener(f.sig, f.fn);
   // Clear the record this invocation wrote, and ONLY that one: a pid file naming some
   // other process belongs to whoever wrote it, and deleting it would hide a running
