@@ -37,4 +37,6 @@
   the subject of the work.
 - Checked by the author. The one fresh maximum-effort review of this spec has not happened yet.
 - "Feature meets measurable outcomes" means the outcomes are defined and can be measured. Nothing is built.
+- Checked again after the clarification session of 2026-12-22: five questions answered from the brief, code and documentation, none
+  by the owner. FR-059 gained the "new conversations" wording. No box changed.
 - Limits marked `proposed` are measurable but not yet calibrated. FR-019 stops them from blocking anything until they are.
