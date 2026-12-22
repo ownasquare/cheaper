@@ -60,6 +60,41 @@ def test_level_folds_xhigh_and_max_like_the_gateway():
     assert brand.level("banana") is None
 
 
+def test_level_fold_is_off_once_the_raw_level_is_recorded():
+    reg = brand.registry()
+    reg["capabilities"]["effortRaw"] = True
+    try:
+        assert brand.level("max") == "max"
+        assert brand.level("xhigh") == "xhigh"
+        assert brand.level("high") == "high"
+    finally:
+        brand.load()
+    assert brand.level("max") == "high"  # bucketed data again
+
+
+ROWS = json.loads((Path(__file__).resolve().parents[3] / "test" / "fixtures" / "brand" / "harness_rows.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", ROWS["cases"], ids=lambda c: f"{c['harness']!r}+{c['source']!r}"[:40])
+def test_one_row_is_one_harness_on_every_surface(case):
+    """/logs include=brand, the reports harness dimension and the dashboard chip share one answer."""
+    import reporting
+
+    row = {"harness": case["harness"], "source": case["source"]}
+    assert (brand.harness_of_row(case["harness"], case["source"])["key"]) == case["key"]
+    assert reporting.harness_group(row) == case["group"]
+    rb = brand.row_brand(harness_field=case["harness"], source=case["source"])
+    assert rb["harness"]["key"] == case["key"]
+
+
+def test_the_reports_harness_group_never_raises_without_a_registry(monkeypatch):
+    import reporting
+
+    monkeypatch.setattr(brand, "available", lambda: False)
+    assert reporting.harness_group({"harness": "", "source": "cursor"}) == "(unknown)"
+    assert reporting.harness_group({"harness": "claude-code", "source": ""}) == "claude-code"
+
+
 def test_the_wire_file_carries_no_unverified_ua_token_and_no_roster_fields_it_does_not_need():
     reg = brand.registry()
     assert reg["schema"] == 1 and len(reg["etag"]) == 12

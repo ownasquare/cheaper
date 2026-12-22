@@ -16,6 +16,7 @@ Nothing here edits or imports the router. A missing or unreadable registry file 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from typing import Any
@@ -199,8 +200,106 @@ def level(raw: Any) -> str | None:
     if not available():
         return None
     n = norm(raw)
-    n = (_REG.get("effortFold") or {}).get(n, n)  # type: ignore[union-attr]
+    # The fold describes the four-bucket data the gateway stores today; it is off once the
+    # registry says the raw level is recorded (capabilities.effortRaw).
+    if not ((_REG.get("capabilities") or {}).get("effortRaw") is True):  # type: ignore[union-attr]
+        n = (_REG.get("effortFold") or {}).get(n, n)  # type: ignore[union-attr]
     for e in _REG["efforts"]:  # type: ignore[index]
         if e["key"] == n:
             return e["key"]
     return None
+
+
+# ---- what the gateway serves and inlines -----------------------------------------------------
+
+_CORE_FILE = os.path.join(_DIR, "brand_core.js")
+
+
+def core_js() -> str:
+    """The shared runtime's text, read per request like chart_primitives.js. A missing file is
+    an empty string: the page keeps its built-in labels, which is better than a 500."""
+    try:
+        with open(_CORE_FILE, "r", encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def registry_sha256() -> str | None:
+    try:
+        with open(REGISTRY_FILE, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def data_json() -> str:
+    """The registry as one compact JSON text that cannot close its host <script> tag: the same
+    escaping /report applies to its payload (<, >, & and the two JavaScript line separators).
+    "null" when there is no registry, so the page's JSON.parse yields null and it falls back."""
+    if not available():
+        return "null"
+    text = json.dumps(_REG, separators=(",", ":"), ensure_ascii=False)
+    return (text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+
+
+def healthz_block() -> dict:
+    """Hashes only, no brand data: the unauthenticated /healthz shows which registry runs."""
+    if not available():
+        return {"error": "brand registry unavailable"}
+    return {"schema": 1, "sha256": (registry_sha256() or "")[:16], "core": str((_REG or {}).get("coreSha256", ""))[:16],
+            "etag": (_REG or {}).get("etag")}
+
+
+def row_brand(*, harness_field: Any = None, source: Any = None, status: Any = 0, requested: Any = None,
+              served: Any = None, requested_effort: Any = None, gateway: bool = True) -> dict | None:
+    """The one `brand` object a row carries when a caller asks `include=brand`.
+
+    Derived at read time from fields the row already has; nothing is stored. Honest by
+    construction: an unrecognised client has key None (the page draws a neutral tile and the
+    raw source), `served` is the model the gateway SENT upstream (never claimed as what the
+    provider ran), and reasoning is only ever what the caller asked for ("applied" needs the
+    router owner's capture and is always None here). None when there is no registry.
+    """
+    if not available():
+        return None
+    h = harness_of_row(harness_field, source)
+    try:
+        st = int(status or 0)
+    except (TypeError, ValueError):
+        st = 0
+    lv = level(requested_effort) if requested_effort not in (None, "") else None
+    if st and not (200 <= st < 300):
+        served_basis = "not-served"
+    else:
+        served_basis = "gateway-sent" if gateway else "transcript-reported"
+    return {
+        "v": 1,
+        "harness": {"key": h["key"], "basis": h["basis"], "sub": bool(h["sub"])},
+        "model": {"servedBasis": served_basis, "status": st,
+                  "requestedFamily": family_of(requested), "servedFamily": family_of(served)},
+        "effort": {"scale": "4-level", "requested": lv, "served": None,
+                   "basis": "requested-only" if lv else "unknown"},
+        "layers": None,
+    }
+
+
+def audit_sources(source_counts: dict, model_counts: dict, total: int, top: int = 200) -> dict:
+    """What the gateway's own stored strings resolve to: sanitised strings and counts only,
+    never a prompt. This is how a real user-agent string is captured before it is marked
+    verified, and how many models fall to the neutral tile is measured."""
+    srcs, unresolved_src = [], 0
+    for src, n in sorted(source_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top]:
+        c = classify_source(src)
+        srcs.append({"source": src, "calls": n, "resolved": c["key"], "basis": c["basis"]})
+        if not c["key"]:
+            unresolved_src += n
+    mods, unresolved_mod = [], 0
+    for mid, n in sorted(model_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top]:
+        fam = family_of(mid)
+        mods.append({"model": mid, "calls": n, "family": fam})
+        if not fam:
+            unresolved_mod += n
+    return {"sources": srcs, "models": mods, "unresolvedSourceCalls": unresolved_src,
+            "unresolvedModelCalls": unresolved_mod, "totalCalls": total}
