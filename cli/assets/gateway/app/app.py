@@ -30,6 +30,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import admin_cors
 import auth
+import brand
 import export_fmt
 import features
 import fingerprints_deepseek
@@ -198,6 +199,35 @@ def _chart_lib() -> str:
         return _CHART_LIB_PATH.read_text(encoding="utf-8")
     except Exception:
         return ""
+
+
+# Every HTML page the gateway serves carries this. A policy naming ONLY img-src restricts nothing
+# else (inline script, inline style and the websocket are untouched), and it is defence in depth for
+# the brand marks: they are drawn from inlined data, so no page ever needs a remote image, and a
+# sanitiser bug could not make one fetch a remote file into the desktop window.
+_PAGE_HEADERS = {"Content-Security-Policy": "img-src 'self' data:"}
+
+
+def _render_page(html: str, report_data: str | None = None) -> str:
+    """Fill every placeholder an HTML page can carry, in ONE place.
+
+    __CHART_LIB__ (the shared chart primitives), __BRAND_LIB__ (the brand runtime) and
+    __BRAND_DATA__ (the registry, escaped so it cannot close its <script>) are filled first and
+    the report payload LAST, so a payload string that happens to contain a placeholder name is
+    never expanded. The standalone /api/v1/report.html used to fill only __REPORT_DATA__ and so
+    shipped a literal __CHART_LIB__; all three page routes go through here now.
+    """
+    out = (html.replace("__CHART_LIB__", _chart_lib())
+               .replace("__BRAND_LIB__", brand.core_js())
+               .replace("__BRAND_DATA__", brand.data_json()))
+    if report_data is not None:
+        out = out.replace("__REPORT_DATA__", report_data)
+    return out
+
+
+def _wants_brand(qp) -> bool:
+    """`include=brand` (a comma list; unknown tokens are ignored on purpose)."""
+    return "brand" in [t.strip().lower() for t in str(qp.get("include") or "").split(",")]
 
 # OpenAI-compatible front-end (OpenAI, xAI, Mistral, or DeepSeek). Defaults come from
 # the active runtime catalog and are intersected with the provider's account model list
@@ -687,7 +717,10 @@ async def healthz():
             # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
             # when this is true, so an older gateway is never probed (a 404 in every user's
             # console) and a newer page degrades to "hidden", not to an error.
-            "analytics": True}
+            "analytics": True,
+            # Which brand registry this build runs (hashes only, no brand data), so
+            # `cheaper status` can tell a gateway running an older registry from the page.
+            "brand": brand.healthz_block()}
 
 
 @app.get("/metrics", dependencies=[Depends(require_token)])
@@ -726,8 +759,20 @@ async def logs(request: Request):
     except (TypeError, ValueError):
         offset = 0
     session = qp.get("session")  # None when the param is absent -> whole ledger
-    return JSONResponse(await asyncio.to_thread(
-        METRICS.logs, limit=limit, offset=offset, session=session))
+    if not _wants_brand(qp):
+        return JSONResponse(await asyncio.to_thread(
+            METRICS.logs, limit=limit, offset=offset, session=session))
+    # include=brand: the SAME rows plus exactly one new key, `brand` (derived at read time,
+    # nothing stored). The effort the caller asked for is folded into it, so the standalone
+    # `requested_effort` key this path asks Metrics for is dropped again.
+    out = await asyncio.to_thread(
+        METRICS.logs, limit=limit, offset=offset, session=session, include_effort=True)
+    for r in out["rows"]:
+        eff = r.pop("requested_effort", None)
+        r["brand"] = brand.row_brand(
+            source=r.get("source"), status=r.get("status"), requested=r.get("original_model"),
+            served=r.get("routed_model"), requested_effort=eff)
+    return JSONResponse(out)
 
 
 @app.get("/analytics/v1", dependencies=[Depends(require_token)])
@@ -782,6 +827,40 @@ async def api_layers(request: Request):
         "events": events,
         "estimated_layers": list(more_layers.ESTIMATED_LAYERS),
     })
+
+
+@app.get("/api/v1/layers/net", dependencies=[Depends(require_token)])
+async def api_layers_net(request: Request):
+    """Which layers look NET-NEGATIVE (readiness gap G02). READ-ONLY, token-gated, local ledger only.
+
+    Compares the calls each layer fired on with the calls no layer touched, on the same model, by
+    cost per input token (cache reads, writes and fresh input at the model's own rates), and sets
+    the excess against the dollars the layer booked as saved. OBSERVATIONAL: a `net_negative_suspect`
+    verdict is a reason to switch that layer to shadow and look, not proof (see `net_report`).
+    `?since=` is epoch seconds. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    since = None
+    raw = request.query_params.get("since")
+    if raw not in (None, ""):
+        try:
+            since = float(raw)
+        except ValueError:
+            return JSONResponse({"error": "since must be epoch seconds"}, status_code=400)
+    import net_report
+    report = await asyncio.to_thread(lambda: net_report.net_report(METRICS.db_path, since_ts=since))
+    return JSONResponse(report)
+
+
+@app.get("/api/v1/layers/timing", dependencies=[Depends(require_token)])
+async def api_layers_timing():
+    """What the layers cost per request, measured (readiness gaps G15 and G22). READ-ONLY, token-gated.
+
+    Per layer: calls, mean, p95 of the last 256, max, how many went over the budget, how often the layer was
+    switched off for breaking it, and for how much longer. `(apply_more)` is the whole stage on every request,
+    layers on or off. In-process, since start. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    import layer_timing
+    return JSONResponse(layer_timing.TIMING.snapshot())
 
 
 @app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
@@ -877,8 +956,7 @@ async def report():
     # user-influenced, which makes this an injection boundary, not just tidiness.
     payload = (json.dumps(summary, default=str)
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return HTMLResponse(
-        html.replace("__REPORT_DATA__", payload).replace("__CHART_LIB__", _chart_lib()))
+    return HTMLResponse(_render_page(html, payload), headers=_PAGE_HEADERS)
 
 
 # The page a browser gets when it reaches /dashboard without the local token.
@@ -932,12 +1010,12 @@ async def dashboard(request: Request):
     # hand an attacker the markup, and (worse) any future inlined bootstrap payload.
     if not auth.check(request):
         return HTMLResponse(_AUTH_WALL_HTML, status_code=401,
-                            headers={"WWW-Authenticate": 'Bearer realm="cheaper"'})
+                            headers={"WWW-Authenticate": 'Bearer realm="cheaper"', **_PAGE_HEADERS})
     try:
-        resp = HTMLResponse(
-            _DASH_PATH.read_text(encoding="utf-8").replace("__CHART_LIB__", _chart_lib()))
+        resp = HTMLResponse(_render_page(_DASH_PATH.read_text(encoding="utf-8")),
+                            headers=_PAGE_HEADERS)
     except Exception:
-        resp = HTMLResponse(_DASHBOARD_HTML)  # inline fallback
+        resp = HTMLResponse(_DASHBOARD_HTML, headers=_PAGE_HEADERS)  # inline fallback
     # Issue the session cookie to a caller that ALREADY held the token. The page then
     # scrubs the secret out of its own URL, and a plain browser reload still
     # authenticates — without a cookie, Cmd-R on the dashboard landed on the auth wall,
@@ -1029,9 +1107,12 @@ async def _forward_meta(request, body, route, api, original_model, source, sessi
         _notify_metrics()
 
     try:
+        # fail_open=False: this caller READS the transport error (it marks the provider failed and
+        # re-raises so the quota fallback can decline and the caller keeps the original answer), so
+        # `_forward` must not turn it into a typed 502 here.
         return await _forward(url, raw, headers, request, extra_response_headers=extra,
                               stream=bool(body.get("stream")), want_usage=True,
-                              on_complete=_record)
+                              on_complete=_record, fail_open=False)
     except httpx.HTTPError:
         META_GW.mark_failed(provider)
         raise
@@ -1502,7 +1583,7 @@ def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
 
 async def _forward(url, raw, headers, request, extra_response_headers=None,
                    stream=False, want_usage=False, on_complete=None, fallback=None,
-                   observer=None):
+                   observer=None, fail_open=True):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -1533,6 +1614,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         try:
             upstream = await _client.send(req, stream=True)
         except httpx.HTTPError as exc:
+            if not fail_open:
+                raise
             return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
         if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                             upstream.headers):
@@ -1587,6 +1670,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
     try:
         upstream = await _client.post(url, headers=headers, content=raw)
     except httpx.HTTPError as exc:
+        if not fail_open:
+            raise
         return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
     if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                         upstream.headers):
@@ -1835,8 +1920,17 @@ async def api_logs(request: Request):
         u = reporting.unified_rows(METRICS)
         views = reporting.matching_views(u["rows"], f)
         page = reporting.keyset_page(views, f["cursor"], f["limit"], f["sort"])
+        rows = page["rows"]
+        if _wants_brand(qp):
+            # include=brand: the same rows plus exactly one new key, derived at read time.
+            side = u.get("gateway_side") or {}
+            rows = [dict(v, brand=brand.row_brand(
+                harness_field=v.get("harness"), source=v.get("source"), status=v.get("status"),
+                requested=v.get("requested") or v.get("base"), served=v.get("served"),
+                requested_effort=(side.get(v.get("id")) or {}).get("effort"),
+                gateway=(v.get("prov") == "gateway"))) for v in rows]
         out = {
-            "rows": page["rows"],
+            "rows": rows,
             "next_cursor": page["next_cursor"],
             "has_more": page["has_more"],
             "count": reporting.honest_count(len(views)),
@@ -2057,7 +2151,52 @@ async def api_report_html(request: Request):
     # reach this payload, so this is an INJECTION BOUNDARY, not tidiness.
     body = (json.dumps(payload, default=str)
             .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return HTMLResponse(html.replace("__REPORT_DATA__", body))
+    return HTMLResponse(_render_page(html, body), headers=_PAGE_HEADERS)
+
+
+@app.get("/api/v1/brand", dependencies=[Depends(require_token)])
+async def api_brand(request: Request):
+    """The brand registry (harness and provider names, hues, monograms, logo marks as data, the
+    display words). The registry holds no secret; the token gate is for consistency with the other
+    /api/v1 routes. `ETag` is the registry's own etag, so a client revalidates with If-None-Match.
+    Declared BEFORE the catch-all proxy below, which would otherwise swallow it."""
+    reg = brand.registry()
+    if reg is None:
+        return JSONResponse({"schema": 0, "available": False})
+    etag = '"%s"' % reg.get("etag")
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return JSONResponse({"schema": 1, "etag": reg.get("etag"), "registrySha256": brand.registry_sha256(),
+                         "registry": reg},
+                        headers={"ETag": etag, "Cache-Control": "private, max-age=300"})
+
+
+@app.get("/api/v1/brand/sources", dependencies=[Depends(require_token)])
+async def api_brand_sources():
+    """What the gateway's own stored client strings and model ids resolve to: sanitised strings and
+    counts only, never a prompt. It is the capture tool for user-agent tokens (a token is marked
+    verified only after a real string is seen here) and the measure of how many models fall to the
+    neutral tile. READ-ONLY; walks at most the 5,000 most recent rows."""
+    def work():
+        src, mod, seen, total, offset = {}, {}, 0, 0, 0
+        while seen < 5000:
+            page = METRICS.logs(limit=1000, offset=offset)
+            rows = page.get("rows") or []
+            total = page.get("total") or 0
+            if not rows:
+                break
+            for r in rows:
+                s = r.get("source") or ""
+                src[s] = src.get(s, 0) + 1
+                m = r.get("routed_model") or ""
+                if m:
+                    mod[m] = mod.get(m, 0) + 1
+            seen += len(rows)
+            offset += len(rows)
+            if offset >= total:
+                break
+        return brand.audit_sources(src, mod, seen)
+    return JSONResponse(await asyncio.to_thread(work))
 
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"])
