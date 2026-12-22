@@ -114,6 +114,11 @@ which belong to the router owner (board rule 1). It is reported as not done.
 | Contrast | `cli/test/brand_contrast.test.js` | all 360 hues, both themes, computed from the colours the CSS uses |
 | Terminal cells | `cli/test/brand_terminal.test.js` | capability matrix, ASCII only, unknown never branded |
 | Provider lookup | `cli/assets/gateway/tests/test_brand.py` | the regex answer and the catalogue answer are both pinned |
+| Cross-surface drift | `cli/test/brand_drift.test.js` | a hard-coded name or logo injected into the real dashboard, a pasted mark path, a roster label that disagrees |
+| Dashboard cells | `cli/test/dashboard_brand.test.js` | the page's own cell functions run against the real runtime; unknown stays unbranded |
+| Terminal tables | `cli/test/brand_cli_cells.test.js` | alignment shifts by exactly the cell; pipes unchanged |
+| Gateway over HTTP | `cli/assets/gateway/tests/test_brand_routes.py` | routes, placeholders, CSP, `include=brand` (not yet run under pytest, see Measured) |
+| All of the above | `cli/scripts/check-brand-mutations.js` | 19 named mutations; control green, 19 of 19 caught |
 
 ## How to add a harness or a provider
 
@@ -158,6 +163,21 @@ refuses any SVG that is not plain filled paths. Point the entity's `mark` at the
   raw-effort capture inside those handlers and belongs to the router owner; it is not done, and
   the column's tooltip says "not applied by Cheaper".
 
+## The terminal
+
+`cheaper peek`, `cheaper logs --terminal` and `cheaper reports --terminal --dim harness` put an
+ASCII cell (`[CC]` for a harness, `(OA)` for a provider, `[--]` for anything the registry does not
+know) in front of the name. It is TTY-only (`CHEAPER_MARKS=never` is the screen-reader switch,
+`always` forces it; `NO_COLOR` strips only the new cell's colour), so a pipe, a file, CI or a test
+prints exactly what it printed before, and with the cell on the header and every row move by the
+same five characters, so the columns stay aligned. `logs` shows the registry label behind the cell
+for a recognised source and the raw text behind `[--]`; it also asks the gateway for `include=brand`
+and adds a **Reasoning** column (after Decision, in the table's own words: a level, `none*`, or an
+em dash for not recorded) only when at least one row carries the level the caller asked for. The
+`reports` Composition heading now names the dimension that was asked for (it said "by served model"
+for every `--dim`); the default is unchanged. `cheaper peek --json` and `logs --json` carry no new
+brand object from the CLI itself: `logs --json` passes through whatever the gateway sends.
+
 ## Measured
 
 * Wire file 35,813 bytes (marks 25,246 of them); `brand_core.js` 20,680 bytes. The served
@@ -189,8 +209,8 @@ clause on is the owner's first switch.
 
 ## What is not done yet
 
-CLI table cells (`peek`, `logs`, `reports`), desktop and web (being built by their own commits),
-the darwin Playwright baselines for the dashboard Logs screens (the new column and tiles change
+A `brand` object in `peek --json`, desktop and web (being built by their own commits), the darwin
+Playwright baselines for the dashboard Logs screens (the new column and tiles change
 them; they must be regenerated on the reference Mac and each diff reviewed), per-chat layer
 tokens, and the raw-effort capture. Raw-effort capture belongs to the router owner. No user agent token is verified: capture
 real strings with the audit route, then mark them verified.
