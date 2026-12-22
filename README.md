@@ -243,6 +243,7 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | Command | What it does |
 |---|---|
 | `peek [--days N] [--harness <key>] [--limit N] [--json]` | Estimate savings from your existing logs (local, read-only). |
+| `desktop [--from <path>] [--autostart] [--print]` (alias `menubar`) | Install the menu bar app from a local build and launch it. Nothing is downloaded. See `docs/desktop/2026-12-22-desktop-command.md`. |
 | `install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `tool-diet` is **not** in `--all` either (it edits your Claude Code plugin switches): name it, or use `cheaper tools apply`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
 | `uninstall [components] [--purge]` | Remove installed components (default: all, including stop-trippin). `--purge` also drops `~/.cheaper` (including gateway metrics). |
 | `gateway start [--port N]` | Start the routing gateway in the background and return. Installs the Python deps on first run. |
