@@ -275,3 +275,10 @@ from the final file when it lands; layers absent from it stay `unclassified:no_r
 ## Tests
 
 (see the evidence section, filled in after the runs)
+
+## Integration with the evidence log (2026-12-22)
+
+`dev` added feature listeners (`features.add_listener`) while this branch was open. Both writers keep
+this branch's single locked write and notify after it: a single toggle as `api`, and a profile switch
+as `profile`, once per feature whose effective state moves. A feature with its own override does not
+move, so it is not reported. Proof: `tests/test_profile_transitions.py`, `tests/test_attribution_capture.py`.
