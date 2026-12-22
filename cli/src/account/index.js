@@ -24,7 +24,7 @@ const clientMod = require('./client');
 const loopbackMod = require('./loopback');
 const pkceMod = require('./pkce');
 const { createStore } = require('./store');
-const { open: openBrowser } = require('../openurl');
+const { openUrl } = require('./opener');
 
 const CLOSED = 'Cheaper accounts are not open yet. Everything works without one.';
 const SIGNED_OUT = 'Not signed in. Everything works without an account.';
@@ -69,7 +69,7 @@ function makeDeps(over) {
     client: o.client || clientMod,
     loopback: o.loopback || loopbackMod,
     pkce: o.pkce || pkceMod,
-    open: o.open || openBrowser,
+    open: o.open || openUrl,
     out: o.out || ((s) => console.log(s)),
     err: o.err || ((s) => console.error(s)),
     stateDir: o.stateDir || null,
@@ -133,9 +133,11 @@ async function login(argv, d) {
       'Waiting for you (up to 10 minutes). Press Ctrl-C to cancel.']);
   } else {
     say(d, ['Opening your browser to finish signing in. Type your email and password there.']);
+    const showFallback = () => say(d, ['Could not open a browser. Open this address in one on this computer:', '', '  ' + authUrl, '']);
     let opened = false;
-    try { opened = d.open(authUrl) !== false; } catch (e) { opened = false; }
-    if (!opened) say(d, ['Could not open a browser. Open this address in one on this computer:', '', '  ' + authUrl, '']);
+    // The opener reports a missing launcher asynchronously (xdg-open on a headless box), through the second argument.
+    try { opened = d.open(authUrl, showFallback) !== false; } catch (e) { opened = false; }
+    if (!opened) showFallback();
     say(d, ['Waiting for you (up to 10 minutes). Press Ctrl-C to cancel.']);
   }
 
