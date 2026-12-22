@@ -9,6 +9,45 @@ is `cheaper@0.4.2`.
 
 ## Unreleased
 
+### Changed
+- **`cheaper install` now reports the AI-coding tools that are really on your machine.**
+  - The "Agent" row is gone. Its check matched any program named `agent`, and on at least one
+    machine that program was the Grok CLI, so it reported a tool that was not installed. Cursor's
+    terminal agent is now detected by its own name, `cursor-agent`.
+  - Cline is now detected by its `cline` CLI and its VS Code extension, and Sourcegraph Cody by
+    its VS Code extension. Both were missed before.
+  - Goose and Qwen Code are detected.
+  - Bolt, v0 and Replit show "cloud-only, no local client" instead of a guessed folder.
+  - Tools Cheaper only detects are labelled `detect-only`, not `experimental`.
+  - The new matrix `docs/harnesses/2026-12-15-harness-coverage-matrix.md` says, for every tool,
+    whether its calls can go through the gateway and whether `cheaper peek` can read its usage.
+    Codex (OpenAI Responses API) and Gemini CLI cannot route through the gateway today, and the
+    matrix says so.
+
+- **`cheaper taglines` writes a much shorter block.** Each harness loads that block into every
+  request, so its size is paid on every turn. It went from 1,054 bytes to 423 and asks for the
+  same things: run the exact command, show only its output, and add nothing when it prints
+  nothing. Run `cheaper taglines` again to refresh files written by an older version.
+
+### Added
+- **`cheaper compaction`** shows each harness's auto-compaction threshold.
+  - `--at <pct>` sets one threshold everywhere Cheaper can safely write it:
+    - Claude Code: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`
+    - Gemini CLI: `model.compressionThreshold`
+    - OpenCode: `compaction.buffer`
+  - Each setting was confirmed in that tool's own docs, and each is written only into a file
+    that is plain JSON.
+  - `--remove` puts back whatever was there before, unless you have changed it since.
+  - Cheaper never picks the number for you. Compacting earlier sends less context on each
+    turn but drops context the agent may need to read again.
+  - Codex, Qwen and Pi are listed with their setting and the reason they are not written.
+  - Nothing runs unless you ask: it is not part of `install --all`.
+
+### Fixed
+- **`cheaper peek` no longer opens files in `~/.pi` outside Pi's sessions folder.** It used to
+  walk all of `~/.pi`, which includes `agent/auth.json`, and read any JSON file there as chat
+  history. It now reads `~/.pi/agent/sessions` only.
+
 ### Added
 - **A savings-profile control beside the feature switches (Speed, Balanced, Quality; Balanced is selected by
   default).** On the Features tab of the dashboard (which is also what the desktop app shows) and on the web

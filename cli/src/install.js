@@ -458,6 +458,7 @@ function installEverywhereElse(detected) {
   const others = detected.filter((h) => !CLAUDE_HARNESS_KEYS.has(h.key));
   const summary = [];
   for (const h of others) {
+    if (h.support === 'cloud-only') { summary.push({ key: h.key, label: h.label, action: 'cloud-only' }); continue; }
     if (!h.installed) { summary.push({ key: h.key, label: h.label, action: 'not-detected' }); continue; }
     if (!TAGLINE_HARNESS_KEYS.has(h.key)) { summary.push({ key: h.key, label: h.label, action: 'no-adapter' }); continue; }
     try {
@@ -614,7 +615,7 @@ async function run(argv) {
     console.log(c.amber(`  Detected ${foundCount} harness(es) on this machine:`));
     for (const h of detected)
       console.log('  ' + (h.installed ? c.green('✓') : c.dim('–')) + ' ' + h.label.padEnd(22) +
-        c.dim(h.installed ? '' : 'not detected'));
+        c.dim(h.installed ? '' : (h.support === 'cloud-only' ? 'cloud-only, no local client' : 'not detected')));
 
     const elseResults = installEverywhereElse(detected);
     if (elseResults.length) {
@@ -623,6 +624,7 @@ async function run(argv) {
         if (r.action === 'wired') console.log('  ' + c.green('✓') + ' ' + r.label.padEnd(22) + c.dim('tagline wired'));
         else if (r.action === 'no-adapter') console.log('  ' + c.dim('–') + ' ' + r.label.padEnd(22) + c.dim('detected, no adapter yet'));
         else if (r.action === 'not-detected') console.log('  ' + c.dim('–') + ' ' + r.label.padEnd(22) + c.dim('not detected, skipped'));
+        else if (r.action === 'cloud-only') console.log('  ' + c.dim('–') + ' ' + r.label.padEnd(22) + c.dim('cloud-only, nothing local to wire'));
         else console.log('  ' + c.red('✗') + ' ' + r.label.padEnd(22) + c.red(r.error || 'failed'));
       }
     }
