@@ -41,7 +41,10 @@
     "notServed": "not served (HTTP {status})",
     "notRecorded": "not recorded",
     "noneOrNotCaptured": "none or not captured",
-    "notAppliedByCheaper": "not applied by Cheaper",
+    "appliedNotRecorded": "applied level not recorded",
+    "highBucket": "high or above",
+    "highBucketShort": "high+",
+    "highBucketTip": "The gateway keeps four buckets (none, low, medium, high). high stands for high, xhigh and max, so the exact level the tool sent is not recorded.",
     "notRecordedPerHarness": "not recorded per harness",
     "modelDefault": "model default",
     "changedByCheaper": "changed by Cheaper",
@@ -93,6 +96,11 @@
       "light": 78
     },
     {
+      "key": "max",
+      "label": "Max",
+      "light": 86
+    },
+    {
       "key": "unset",
       "label": "Not set",
       "light": 42
@@ -104,6 +112,7 @@
   },
   "capabilities": {
     "clientBasis": "reported",
+    "effortRaw": false,
     "effortServed": false,
     "defaultPick": false,
     "tokensPerHarness": false
@@ -577,7 +586,9 @@
       "kind": "gui-agent",
       "coverage": "display-only",
       "aliases": [
-        "google antigravity"
+        "google antigravity",
+        "anti-gravity",
+        "anti gravity"
       ],
       "match": {
         "ua": []
@@ -1052,7 +1063,6 @@
     "surfaces": [
       "dashboard",
       "report",
-      "desktop",
       "web"
     ],
     "textOnly": [

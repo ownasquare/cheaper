@@ -23,7 +23,14 @@ const PAGES = ['dashboard.html', 'report.html'];
 // A function replacer, not a string — the module contains `$` and `$&` would be interpreted.
 function scriptBlocks(html) {
   html = String(html).replace('__CHART_LIB__',
-    () => fs.readFileSync(path.join(APP, 'chart_primitives.js'), 'utf8'));
+    () => fs.readFileSync(path.join(APP, 'chart_primitives.js'), 'utf8'))
+    // The brand runtime placeholder (app.py _render_page) is filled with NOTHING here, which is
+    // exactly the "substitution failed" state the page is built to survive: BR stays null and every
+    // cell is the plain text it always was. Inlining the real runtime would put a second
+    // `function esc` and `function money` into the text fnSource() scans, and these drivers test the
+    // page's own functions. The brand cells are executed against the real runtime in
+    // dashboard_brand.test.js.
+    .replace('__BRAND_LIB__', () => '');
   // Skip <script type="application/json"> — that is embedded DATA, not code.
   const re = /<script(?![^>]*\btype\s*=\s*["']application\/json["'])[^>]*>([\s\S]*?)<\/script>/gi;
   const out = [];

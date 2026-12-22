@@ -15,6 +15,11 @@
   "files": [
     "bin",
     "src",
+    "!src/brand/marks/*.svg",
+    "!src/brand/marks/PROVENANCE.json",
+    "!src/brand/registry.json",
+    "!src/brand/sanitize.js",
+    "!src/brand/validate.js",
     "assets/plugin",
     "assets/gateway/app/*.py",
     "assets/gateway/app/*.json",

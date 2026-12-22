@@ -141,6 +141,16 @@ async function collect(opts = {}) {
       `${path.basename(f)} is ${fmt(size)}`, '', size > th.logWarnBytes ? 'cheaper maintenance --run   (trims it in place)' : '');
   }
 
+  // ---- prompt text left on disk by an older build ----------------------------------------------
+  // Counts keys by name; it never prints or returns a value from the file (readiness gap G07).
+  const peekRows = require('./peek/persist').countFile(path.join(dir, 'peek.json'));
+  if (peekRows) {
+    add('peek.prompt', 'warn', `peek.json still holds ${peekRows} stored prompt snippet(s) written by an older build`,
+      'current builds keep none; the next refresh or maintenance pass removes them', 'cheaper maintenance --run');
+  } else if (peekRows === 0) {
+    add('peek.prompt', 'ok', 'peek.json holds no prompt text', '');
+  }
+
   // ---- who can read it (POSIX only) ----------------------------------------------------------
   if (process.platform !== 'win32') {
     const dm = modeOf(dir);

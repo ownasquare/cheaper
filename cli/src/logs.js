@@ -17,6 +17,7 @@ const api = require('./api');
 const store = require('./peek/store');
 const { deriveRow } = require('./peek/derive');
 const render = require('./peek/render');
+const brand = require('./brand.js');
 
 function money(v) {
   if (v === null || v === undefined || !Number.isFinite(Number(v))) return null;
@@ -138,6 +139,9 @@ async function fetchRows(o) {
   const res = await api.getJson('/api/v1/logs' + api.qs({
     limit: o.limit, session: o.session, from: o.from, to: o.to,
     basis: o.basis, decision: o.decision,
+    // Asks the gateway for the derived `brand` object per row (harness, provider, reasoning). An
+    // older gateway ignores it and the rows simply have none.
+    include: 'brand',
   }));
   if (res.ok && res.body && Array.isArray(res.body.rows)) {
     return Object.assign({ source: 'gateway' }, res.body);
@@ -177,6 +181,25 @@ function renderTable(data) {
   // must fit "downgrade" (9) and `Grain` must fit "call" (4) — at exactly the content
   // width the columns collided and rendered "GrainSource" and "downgrade0/0".
   const W = [18, 10, 6, 14, 36, 11, 18, 12, 12, 12];
+  // Brand additions, both off unless there is something real to show, so a pipe or a row with no
+  // brand data prints exactly what it always did: a harness cell ([CX]) only on a TTY, and a
+  // Reasoning column only when at least one row carries the level the caller asked for.
+  const caps = brand.termCaps();
+  const marksOn = caps.marks && brand.ready();
+  if (marksOn) W[3] += brand.MARK_W;
+  const hasReasoning = brand.ready() && rows.some((r) => r.brand && r.brand.effort && r.brand.effort.requested);
+  if (hasReasoning) { H.splice(6, 0, 'Reasoning'); W.splice(6, 0, 11); }
+  const sourceCell = (r) => {
+    const raw = String(r.source || '');
+    if (!marksOn) return raw.slice(0, W[3] - 1);
+    let ent = null;
+    if (r.brand && r.brand.harness && r.brand.harness.key) ent = brand.harnessByKey(r.brand.harness.key);
+    else { const h = brand.harnessOfRow({ harness: r.harness, source: raw }); if (h.entity && h.entity.known) ent = h.entity; }
+    const room = W[3] - 1 - brand.MARK_W;
+    if (ent) return brand.cell('harness', ent.key, caps) + ' ' + ent.label.slice(0, room);
+    return brand.cell('harness', '', caps) + ' ' + raw.slice(0, room);
+  };
+  const reasoningCell = (r) => brand.compactReasoning({ requested_effort: r.brand && r.brand.effort ? r.brand.effort.requested : null });
   // Padding is computed on the VISIBLE length: an ANSI colour code is zero-width on
   // screen but not to String#padEnd, which is what skewed every coloured column.
   const vis = (s) => String(s).replace(/\[[0-9;]*m/g, '').length;
@@ -201,12 +224,13 @@ function renderTable(data) {
       // them would silently re-mix measured and estimated figures in one column.
       + pad(r.basis === 'measured' ? c.green('measured') : c.dim('estimated'), W[1])
       + pad(r.grain || 'call', W[2])
-      + pad(String(r.source || '').slice(0, W[3] - 1), W[3])
+      + pad(sourceCell(r), W[3])
       + pad(pair.slice(0, W[4] - 1), W[4])
       + pad(r.decision || '', W[5])
-      + pad(toks, W[6])
-      + pad(cost(r.baseline_usd), W[7])
-      + pad(cost(r.actual_usd), W[8])
+      + (hasReasoning ? pad(reasoningCell(r), W[6]) : '')
+      + pad(toks, W[hasReasoning ? 7 : 6])
+      + pad(cost(r.baseline_usd), W[hasReasoning ? 8 : 7])
+      + pad(cost(r.actual_usd), W[hasReasoning ? 9 : 8])
       + deltaCell);
     if (r.unpriced_reason) {
       console.log('    ' + c.dim(`↳ no figure claimed: ${r.unpriced_reason.replace(/_/g, ' ')}`));
