@@ -728,7 +728,7 @@ def _verdict(inputs: Any, policy: Any) -> dict:
         label = _label(code, n, p, action, tune_parts)
     if n.lab == "harm" and code not in ("not_wired", "routing"):
         # The lab overlay is independent of this user's exposure and of the age gate (design 8.2, 8.4).
-        blockers = []
+        blockers = [b for b in blockers if b == "bad_input"]       # sound inputs are not needed, but garbage still blocks
         reasons.append(_reason("lab_net_negative"))
         if action not in ("fix_plumbing", "fix_booking", "fix_events"):
             action = "turn_off"

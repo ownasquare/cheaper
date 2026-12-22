@@ -279,6 +279,15 @@ def test_a_share_of_billed_spend_may_exceed_one_but_not_absurdly():
         assert "bad_input" in codes(r), absurd
 
 
+def test_the_lab_overlay_overrides_exposure_gates_but_never_garbage_inputs():
+    clean = V(seen_on=300, N=300, lab="harm", days=1, age_days=1, elig_chats=2, active_days=1)
+    assert clean["sunset_candidate"] is True and clean["sunset_blockers"] == []        # collecting, yet the lab says harm
+    dirty = V(seen_on=300, N=100, lab="harm")                                          # counts that do not add up
+    assert dirty["sunset_candidate"] is False and dirty["sunset_blockers"] == ["bad_input"]
+    assert "lab_net_negative" in codes(dirty) and "counts_inconsistent" in codes(dirty)
+    assert V(cls="not_wired", lab="harm")["sunset_candidate"] is False
+
+
 def test_known_answer_table_is_not_empty_and_has_unique_ids():
     ids = [k[0] for k in ALL_KNOWN]
     assert len(ids) == len(set(ids)) and len(ids) >= 85

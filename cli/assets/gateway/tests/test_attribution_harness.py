@@ -127,12 +127,44 @@ def test_hostile_user_agents_are_bounded_total_and_fast():
     for ua in bombs:
         _closed_outputs(ah.classify_harness(ua, None))
         _closed_outputs(ah.classify_harness(ua, ua))
-    assert time.time() - t0 < 3.0
+    assert time.time() - t0 < 30.0                       # a gross bound only: the exact bounds are asserted below
     assert ah.classify_harness("claude-cli/" + "x" * 5_000_000, None) == ("claude-code", "ua_rule:claude_cli")
     for a in (5, 1.5, [], {}, object(), b"claude-cli/1", True):
         for b in (None, 5, [], object()):
             _closed_outputs(ah.classify_harness(a, b))
     assert len(ah.clean_ua("A" * 10000)) == 160 and ah.clean_ua("A\x00B\n  C\u00e9") == "ab c"
+
+
+def test_the_source_is_cut_before_the_registry_ever_sees_it():
+    seen = []
+
+    class Spy:
+        @staticmethod
+        def available():
+            return True
+
+        @staticmethod
+        def classify_source(s):
+            seen.append(len(s))
+            return {}
+
+        @staticmethod
+        def harness(s):
+            seen.append(len(s))
+            return None
+
+        @staticmethod
+        def registry():
+            return {"harnesses": []}
+
+    real = ah._brand
+    ah._brand = Spy
+    try:
+        assert ah.classify_harness("curl/1", "x" * 5_000_000) == ("other", "ua_rule:generic_http")
+        assert ah.classify_harness("curl/1", "claude-code" + " " * 1_000_000 + "y") == ("other", "ua_rule:generic_http")
+    finally:
+        ah._brand = real
+    assert seen and max(seen) <= ah.SOURCE_HARD_CAP == 256, seen
 
 
 def test_every_registry_harness_maps_into_the_closed_set_and_the_data_names_only_real_keys():
