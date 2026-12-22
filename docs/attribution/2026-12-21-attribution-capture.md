@@ -95,6 +95,23 @@ A critic read the design against `origin/dev` and found one blocker and ten majo
 Not changed, and why: forget parity (below), compaction and retention (the maintenance supervisor owns metrics.db housekeeping;
 the owner's retention call is D2), the scorecard and learner endpoints (deferred).
 
+## A catalog layer's own fault or breaker stand-down (added after the merge with the layer-timing change)
+
+`layer_catalog.call_layer` swallows a layer's fault and, since the layer-timing change, skips a layer the latency
+breaker has switched off for five minutes. Neither reached the evidence record: such a layer was "on" with no event,
+which reads as silent and could be judged `silent_inert`. Now `call_layer` tells the record, fail-open
+(`layer_catalog._evidence`, a late guarded import, so no module cycle and no request is ever touched):
+
+* a fault in the layer's own call, or a return the runner cannot use, is outcome **E** for that layer only
+  (`attribution.note_error`);
+* a breaker skip is the closed reason `layer_breaker` (`skip_reasons.json`, class **error**: the layer was shut off for
+  being too slow, which is its own cost, never "nothing to do" and never a plumbing stand-down that hides it).
+
+The module name is mapped back to the layer id (`cluster_reuse` is layer `cluster`). A module shared by several layers
+(the adapters) cannot say which one faulted, so it is left unmapped rather than blame the wrong layer.
+Tests: `tests/test_attribution_capture.py` (`test_a_catalog_layer_that_faulted...`, `test_a_layer_the_latency_breaker...`),
+`tests/test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it` (the emitting line is pinned).
+
 ## Known limits (stated, not hidden)
 
 * Layers outside the generic stage (the trim seam, `success_bias`, `constrain` when nothing else is on) are not in
