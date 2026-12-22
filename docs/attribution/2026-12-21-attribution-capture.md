@@ -112,6 +112,15 @@ The module name is mapped back to the layer id (`cluster_reuse` is layer `cluste
 Tests: `tests/test_attribution_capture.py` (`test_a_catalog_layer_that_faulted...`, `test_a_layer_the_latency_breaker...`),
 `tests/test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it` (the emitting line is pinned).
 
+## Red-green-red proof
+
+`scripts/mutate_attribution_capture.py` plants nine one-line defects in a scratch copy (refuses to run elsewhere:
+`MUTATE_IN_SCRATCH=1`), each aimed at a behaviour the capture depends on, and requires the named test to go red:
+the stage's status/usage plumbing (booking), the switch-change listener, the route registration, both catalog layer
+hooks, the fault-to-outcome-E mapping, the chat hash, the forget match and the `/healthz` capability flag. A control run
+first proves the named tests are green unmutated; every file is restored and compared by sha256. Run it through
+heavy-run on a host with the gateway's Python dependencies (the remote host's `/usr/local/bin/python3` has them).
+
 ## Known limits (stated, not hidden)
 
 * Layers outside the generic stage (the trim seam, `success_bias`, `constrain` when nothing else is on) are not in
