@@ -23,7 +23,7 @@ from __future__ import annotations
 CALL_ATTR_COLUMNS = (
     "gw_req", "request_id", "ts", "tzo", "api", "status", "stream", "t_headers_ms", "t_first_ms", "t_total_ms",
     "t_layers_ms", "fallback", "harness", "harness_src", "chat", "chat_src", "model_req", "model_srv",
-    "usage_source", "in_tok", "out_tok", "cache_read", "cache_c5", "cache_c1", "effort_raw", "effort_src",
+    "usage_source", "in_tok", "out_tok", "cache_read", "cache_c5", "cache_c1", "effort", "effort_raw", "effort_src",
     "effort_applied", "cfg", "layers", "nlayers", "ov_ms", "arm", "code_sha", "v")
 
 _DDL = (
@@ -35,7 +35,7 @@ _DDL = (
         harness TEXT NOT NULL DEFAULT 'unknown', harness_src TEXT NOT NULL DEFAULT 'unknown',
         chat TEXT, chat_src TEXT, model_req TEXT, model_srv TEXT, usage_source TEXT,
         in_tok INTEGER, out_tok INTEGER, cache_read INTEGER, cache_c5 INTEGER, cache_c1 INTEGER,
-        effort_raw TEXT, effort_src TEXT, effort_applied TEXT, cfg TEXT, layers TEXT,
+        effort TEXT, effort_raw TEXT, effort_src TEXT, effort_applied TEXT, cfg TEXT, layers TEXT,
         nlayers INTEGER NOT NULL DEFAULT 0, ov_ms REAL, arm TEXT, code_sha TEXT,
         v INTEGER NOT NULL DEFAULT 1)""",
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_call_attr_rid ON call_attr(request_id) WHERE request_id IS NOT NULL",

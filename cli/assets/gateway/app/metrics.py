@@ -20,9 +20,10 @@ import periods
 
 try:  # additive per-feature evidence (docs/attribution): never a dependency of the ledger writes below
     import attribution
+    import attribution_logs
     import attribution_schema
 except Exception:  # pragma: no cover - a missing or broken module must leave the ledger exactly as it was
-    attribution = attribution_schema = None
+    attribution = attribution_schema = attribution_logs = None
 
 # Real-dollar pricing (shared with the `peek` CLI). Guarded so the gateway still
 # runs if pricing.py is absent — it then falls back to the tier-weight estimate.
@@ -743,7 +744,7 @@ class Metrics:
                         model=model, original_model=original_model, in_tokens=in_tokens, out_tokens=out_tokens,
                         cache_read=int(cache_read or 0), cache_create_5m=int(cache_create_5m or 0),
                         cache_create_1h=int(cache_create_1h or 0), status=status, usage_source=us,
-                        request_id=request_id)
+                        request_id=request_id, effort=normalize_effort(requested_effort))
                 return stored
             except sqlite3.OperationalError:
                 # NOT swallowed, NOT logged-and-continued: retried a bounded number of
@@ -1035,7 +1036,7 @@ class Metrics:
         return out
 
     def logs(self, *, limit: int = 100, offset: int = 0,
-             session: str | None = None, include_effort: bool = False) -> dict:
+             session: str | None = None, include_effort: bool = False, include_attr: bool = False) -> dict:
         """Paginated, most-recent-first feed of routing decisions for the Logs table.
 
         Each row prices BOTH legs at their exact models so the table can show the real
@@ -1162,6 +1163,11 @@ class Metrics:
             if include_effort:
                 # NULL stays None: "not recorded" is not "the caller asked for none".
                 rows[-1]["requested_effort"] = req_effort if req_effort else None
+        if include_attr and attribution_logs is not None:
+            # OPT-IN (default off, so /logs and every export are unchanged): the normalized harness, the effort the client
+            # sent and the one the gateway applied, provider derived from the model id, and the call's timing, joined
+            # on the provider request id. See attribution_logs.py.
+            attribution_logs.attach(self, rows)
         return {"rows": rows, "total": total}
 
     def summary(self, *, ts_bucket: int = 3600, max_rows: int = 5000,

@@ -57,6 +57,44 @@ untrue, and both are repaired in `app/more_layers.py` with tests:
    verdict engine reads as a precondition (plumbing), not as nothing to do. Proof:
    `test_a_trim_edit_already_on_the_body_is_a_recorded_stand_down_for_the_cache_layers`.
 
+## Corrections after the design critic (what changed from design-final.md)
+
+A critic read the design against `origin/dev` and found one blocker and ten majors. What this build changed:
+
+* **BLOCKER, outcome vocabulary.** The design coded any unknown action string N ("nothing to change"), so an observe-only
+  layer (midstream_cap emits `watch`, `observe:ok`, `recorded`) became `silent_inert`, `turn_off`, a confirmed sunset
+  candidate. `attribution_codec` now MAPS the vocabulary: observer verbs are O, `record_error` and `skip:error*` are E,
+  `usage_unreported`, `disable` and `learning` are stand-downs, and an action it does not know is outcome M with reason
+  `unmapped_action` (it blocks a verdict like silence and is counted). A shadow-type action with no estimate is written
+  `+0` ("would apply, no number"). `test_every_emitted_action_is_mapped` reads every `LayerEvent` emit site in `app/*.py`
+  with the AST and fails on an unmapped literal or prefix; modules whose action arrives through a parameter are listed and
+  fail safe (unmapped is M).
+* **The chat is the unit.** The fold keeps eligible, fired and observed chats per cell (a header-less call joins an
+  inferred burst), and counts active days (at least 5 considered calls). Calls in a chat are correlated, so the verdict
+  engine gates on chats and days, not only calls.
+* **booking_defect** counts only calls that could have booked: status 200 and provider-reported usage. Failed or estimated
+  applied calls are counted as `A_not_ok`.
+* **model_req** is the caller's model from `Metrics.record(original_model)`, never the rewritten body (the router sets
+  `body["model"]` before the stage); `test_the_requested_model_is_the_callers_not_the_rewritten_one` forces a downshift.
+* **Two effort vocabularies.** `effort` is the folded value Reports and `/analytics/v1` already show (the router ignores
+  `output_config.effort`); `effort_raw` is what the client sent. Both are stored and filterable, and the payload publishes
+  how often they differ.
+* **Switch history.** `features.set_state` and `clear_state` notify listeners (a store-level hook), so the PUT route, a
+  savings-profile switch (`source="profile"`) and any other caller are logged the same way and never as `observed`.
+* **Closed reason set at write time.** A stand-down reason is stored only if it is in the generated closed set
+  (`attribution_classes.known_reasons()`), else `other`; `error:<Type>` collapses to `error`.
+* **Files.** `attr.salt` follows the database directory, has the env override `CHEAPER_ATTR_SALT_FILE`, and is tightened by
+  `_harden_perms`. The module names no home-directory literal, so `tests/test_test_isolation.py` still holds.
+* **Wording and names.** The ranking lens is `rank_by` (value, speed, cost, low_risk), never a state change (the word
+  `profile` belongs to the savings-profiles lane). Grades are `counted` (layer-reported) for apply and overhead. Value is a
+  "price range (estimator error not included)" of API-equivalent spend. The family `working` is `contributing`, and the
+  codes `saving` and `modest` are `meaningful` and `minor`.
+* **Cache-break guardrail.** The fold compares the cache-read share of a feature's applied calls with its other calls;
+  a drop of 0.2 or more over at least 50 applied calls is a (non-causal) breach and feeds `net_negative`/`investigate`.
+
+Not changed, and why: forget parity (below), compaction and retention (the maintenance supervisor owns metrics.db housekeeping;
+the owner's retention call is D2), the scorecard and learner endpoints (deferred).
+
 ## Known limits (stated, not hidden)
 
 * Layers outside the generic stage (the trim seam, `success_bias`, `constrain` when nothing else is on) are not in

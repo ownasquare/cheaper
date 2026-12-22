@@ -14,7 +14,7 @@ def row(entries, *, ts=T0, status=200, us="body", harness="claude-code", model="
         chat="aaaaaaaaaaaa", in_tok=100, out_tok=10, fallback=0, layers=None, nlayers=None):
     text, _ = codec.encode(entries)
     return {"ts": ts, "tzo": 0, "status": status, "usage_source": us, "harness": harness, "model_srv": model,
-            "effort_raw": effort, "chat": chat, "in_tok": in_tok, "out_tok": out_tok, "cache_read": 0, "cache_c5": 0,
+            "effort_raw": effort, "effort": effort, "chat": chat, "in_tok": in_tok, "out_tok": out_tok, "cache_read": 0, "cache_c5": 0,
             "cache_c1": 0, "fallback": fallback, "layers": text if layers is None else layers,
             "nlayers": len(entries) if nlayers is None else nlayers}
 
@@ -49,7 +49,8 @@ def test_hoist_known_answers():
     cs, _ = cells()
     h = fold.feature_total(cs, "hoist")
     assert (h.seen_on, h.seen_shadow) == (3, 0)
-    assert (h.A, h.N, h.A_est, h.booked_A) == (2, 1, 2, 1)
+    assert (h.A, h.N, h.A_est, h.booked_A, h.A_not_ok) == (2, 1, 1, 1, 1), \
+        "the failed applied call is counted apart: it is never expected to have booked a ledger row"
     assert h.est_on["in_tok"] == 800, "the failed call's 999 is exposure only, never an estimate"
     assert h.n_ok == 2 and h.in_tok == 150 and h.out_tok == 15
     assert (h.ov_n, round(h.ov_sum, 1)) == (1, 0.4) and fold.overhead_quantile(h.ov_hist, 0.95) == 0.5
@@ -109,3 +110,78 @@ def test_overhead_quantile_known_answers():
     h[2] = 90          # up to 0.5 ms
     h[7] = 10          # up to 20 ms
     assert fold.overhead_quantile(h, 0.5) == 0.5 and fold.overhead_quantile(h, 0.95) == 20.0
+
+
+# ---- the design critic's findings ---------------------------------------------------------------------------------
+def test_booking_defect_numerator_counts_only_calls_that_could_have_booked():
+    """100 applied calls, 30 of them 429 or 502 (never bookable by design), every ok call booked: nothing is missing."""
+    rows = []
+    for i in range(100):
+        bad = i < 30
+        rows.append(row([("hoist", "o", "A", None, 100, None, None if bad else "$")], ts=T0 + i,
+                        status=502 if bad else 200, us="estimate" if bad else "body"))
+    h = fold.feature_total(fold.fold_rows(rows)["cells"], "hoist")
+    assert (h.A, h.A_not_ok, h.A_est, h.booked_A) == (100, 30, 70, 70)
+    assert (h.A_est - h.booked_A) / h.A_est == 0, "the booking-gap share must be zero, not 30%"
+
+
+def test_an_unmapped_action_is_counted_as_silent_and_as_unknown_never_as_nothing_to_do():
+    rows = [row([("watcher", "o", "M", "unmapped_action", None, None, None)])]
+    out = fold.fold_rows(rows)
+    c = fold.feature_total(out["cells"], "watcher")
+    assert (c.M, c.U, c.N, c.seen) == (1, 1, 0, 1) and out["totals"]["unknown_actions"] == 1
+    assert fold.identity_ok(c)
+
+
+def test_a_would_apply_marker_without_an_estimate_is_a_would_apply():
+    rows = [row([("a", "s", "O", None, 0, None, None), ("b", "s", "O", None, None, None, None)])]
+    cs = fold.fold_rows(rows)["cells"]
+    assert (fold.feature_total(cs, "a").O_est, fold.feature_total(cs, "a").O_zero) == (1, 0)
+    assert (fold.feature_total(cs, "b").O_est, fold.feature_total(cs, "b").O_zero) == (0, 1)
+
+
+def test_the_chat_is_the_unit_header_chats_and_inferred_bursts():
+    rows = [row([("x", "o", "N", None, None, None, None)], ts=T0 + i, chat="aaaaaaaaaaaa") for i in range(5)]
+    rows += [row([("x", "o", "A", None, 10, None, "$")], ts=T0 + 100 + i, chat=None, harness="codex") for i in range(3)]
+    rows += [row([("x", "o", "N", None, None, None, None)], ts=T0 + 100 + 5000, chat=None, harness="codex")]
+    c = fold.feature_total(fold.fold_rows(rows)["cells"], "x")
+    assert c.seen == 9 and len(c.chats) == 3, "one header chat, two inferred bursts (a 5000 s gap splits them)"
+    assert len(c.elig_chats) == 3 and len(c.fired_chats) == 1, "only the burst where it applied fired"
+    keys = fold.chat_keys(rows)
+    assert keys[:5] == ["aaaaaaaaaaaa"] * 5 and keys[5] == keys[6] == keys[7] and keys[8] != keys[5]
+    assert keys[5].startswith("~codex")
+
+
+def test_plumbing_and_unclassified_stand_downs_are_never_eligible_chats():
+    rows = [row([("x", "o", "S", "no_session", None, None, None)], chat="c1" + "0" * 10),
+            row([("x", "o", "S", "nothing_to_strip", None, None, None)], chat="c2" + "0" * 10),
+            row([("x", "o", "E", "error", None, None, None)], chat="c3" + "0" * 10)]
+    c = fold.feature_total(fold.fold_rows(rows, skip_class=PLUMB)["cells"], "x")
+    assert (c.S_plumb, c.S_work, c.E) == (1, 1, 1)
+    assert c.elig_chats == {"c2" + "0" * 10}, "only the workload stand-down is an eligible chat"
+
+
+def test_a_row_from_another_codec_version_is_excluded_and_counted():
+    rows = [row([("x", "o", "N", None, None, None, None)])]
+    rows[0]["v"] = 99
+    out = fold.fold_rows(rows)
+    assert out["totals"]["stale_codec"] == 1 and out["cells"] == {}
+
+
+def test_the_cache_break_groups_split_applied_from_other_ok_calls():
+    rows = [row([("x", "o", "A", None, 5, None, "$")], in_tok=100) for _ in range(2)]
+    rows += [row([("x", "o", "N", None, None, None, None)], in_tok=100) for _ in range(3)]
+    for r in rows[:2]:
+        r["cache_read"] = 0                           # the applied calls read nothing from cache
+    for r in rows[2:]:
+        r["cache_read"] = 300                         # the others read 300 of 400 input tokens
+    c = fold.feature_total(fold.fold_rows(rows)["cells"], "x")
+    assert (c.ap_n, c.ap_cr, c.ap_in) == (2, 0, 200) and (c.ot_n, c.ot_cr, c.ot_in) == (3, 900, 1200)
+
+
+def test_active_days_ignore_one_call_days():
+    rows = [row([("x", "o", "N", None, None, None, None)], ts=T0 + i) for i in range(6)]
+    rows += [row([("x", "o", "N", None, None, None, None)], ts=T0 + 86400 * d) for d in (1, 2, 3)]
+    cs = fold.fold_rows(rows)["cells"]
+    assert fold.days_with_calls(cs, "x") == 4
+    assert fold.days_with_calls(cs, "x", min_calls=5) == 1, "three one-call days are not active days"
