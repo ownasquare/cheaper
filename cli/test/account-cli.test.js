@@ -80,7 +80,7 @@ test('login: browser flow end to end; the output has no token; the credential is
     // A non-secret device id is kept for the next sign-in.
     assert.strictEqual(account.readDeviceId(r.stateDir), cred.deviceId);
     assert.match(cred.deviceId, /^dev_/);
-    assert.strictEqual(fs.statSync(path.join(r.stateDir, 'cli-state.json')).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') assert.strictEqual(fs.statSync(path.join(r.stateDir, 'cli-state.json')).mode & 0o777, 0o600);
     assert.ok(!fs.readFileSync(path.join(r.stateDir, 'cli-state.json'), 'utf8').includes(issued[0]), 'the state file holds no token');
     // The listener closed: the callback port refuses a second connection.
     const port = new URL(u.searchParams.get('redirect_uri')).port;
@@ -246,7 +246,7 @@ test('login never reads stdin: the module has no readline, no prompt and no pass
   for (const bad of [/readline/, /process\.stdin/, /\bask\(/, /prompt/i, /password\s*[=:]/i, /\.question\(/]) {
     assert.ok(!bad.test(src.replace(/\/\/.*$/gm, '')), 'index.js contains ' + bad);
   }
-  const all = ['index', 'config', 'client', 'loopback', 'pkce', 'store'].map((n) => fs.readFileSync(path.join(__dirname, '..', 'src', 'account', n + '.js'), 'utf8').replace(/\/\/.*$/gm, '')).join('\n');
+  const all = ['index', 'config', 'client', 'loopback', 'pkce', 'store', 'opener', 'help'].map((n) => fs.readFileSync(path.join(__dirname, '..', 'src', 'account', n + '.js'), 'utf8').replace(/\/\/.*$/gm, '')).join('\n');
   assert.ok(!/process\.stdin|readline|createInterface/.test(all), 'a module in src/account reads the terminal');
 });
 
@@ -451,14 +451,17 @@ test('device state helpers: the id file is atomic, 0600, refuses a symlink and a
   assert.strictEqual(account.writeDeviceId('not-an-id', d), false);
   assert.strictEqual(account.writeDeviceId('dev_Z9x8C7v6B5n4M3a2', d), true);
   assert.strictEqual(account.readDeviceId(d), 'dev_Z9x8C7v6B5n4M3a2');
-  assert.strictEqual(fs.statSync(path.join(d, 'cli-state.json')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.strictEqual(fs.statSync(path.join(d, 'cli-state.json')).mode & 0o777, 0o600);
   assert.deepStrictEqual(fs.readdirSync(d), ['cli-state.json'], 'no temp file left behind');
   fs.writeFileSync(path.join(d, 'cli-state.json'), '{"v":1,"device_id":"../../etc/passwd"}');
   assert.strictEqual(account.readDeviceId(d), null, 'a hostile id in the file is ignored');
   fs.rmSync(path.join(d, 'cli-state.json'));
-  fs.symlinkSync('/etc/hosts', path.join(d, 'cli-state.json'));
-  assert.strictEqual(account.readDeviceId(d), null);
-  assert.strictEqual(account.writeDeviceId('dev_Z9x8C7v6B5n4M3a2', d), false, 'a symlink is never written through');
+  let linked = true;
+  try { fs.symlinkSync(path.join(d, 'elsewhere'), path.join(d, 'cli-state.json')); } catch (e) { linked = false; }   // Windows may refuse symlinks
+  if (linked) {
+    assert.strictEqual(account.readDeviceId(d), null);
+    assert.strictEqual(account.writeDeviceId('dev_Z9x8C7v6B5n4M3a2', d), false, 'a symlink is never written through');
+  }
 });
 
 test.after(() => tmp.cleanup());
