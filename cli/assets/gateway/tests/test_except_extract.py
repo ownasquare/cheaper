@@ -22,6 +22,7 @@ import random
 import pytest
 
 import except_extract as ex
+from ci_budget import latency_budget_ms
 import layer_kit as lk
 
 SHADOW = {"CHEAPER_LAYER_EXCEPT_EXTRACT": "shadow"}
@@ -323,4 +324,4 @@ def test_p95_added_latency_is_under_the_budget_on_large_blocks_and_on_many_block
                 _, s = ex.scan_request(body, env=SHADOW)
             times.append(t.ms)
         assert s.replaceable >= 2
-        assert lk.p95(times) < lk.LATENCY_BUDGET_MS, lk.p95(times)     # spec 8; measured 55 and 101 ms at load 17
+        assert lk.p95(times) < latency_budget_ms(), lk.p95(times)     # spec 8; measured 55 and 101 ms at load 17
