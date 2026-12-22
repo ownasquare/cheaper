@@ -26,8 +26,10 @@ numbers this module computed.
 SUNSET RULE (one rule, grid-tested)
 -----------------------------------
 `sunset_candidate` is true exactly when `sunset_blockers` is empty. A verdict outside `SUNSET_CODES` always carries a
-blocker that names why (`blocked`, `waiting`, `inactive`, `unmeasured`, `working`, `not_sunset_code`). A verdict inside
-it carries `min_days`, `min_age`, `instr_v` or `bad_input` until the gates pass. The one exception is the lab overlay:
+blocker that names why (`blocked`, `waiting`, `inactive`, `unmeasured`, `contributing`, `not_sunset_code`). A verdict inside
+it carries `min_days`, `min_age`, `min_chats`, `min_active_days`, `instr_v`, `codec_v`, `unknown_actions`, `uncalibrated` or
+`bad_input` until the gates pass. The unit of analysis is the CHAT (the design critic's change): the zero-event bound is taken
+over chats, and a light user stays `collecting` with a meter of calls, chats and days. The one exception is the lab overlay:
 a pre-registered lab run that found net harm sets the flag on any wired feature, independent of this user's exposure.
 Nothing here ever switches anything off.
 """
@@ -50,6 +52,9 @@ _SPEC = {
     "MIN_FOR_FLAGS": ("int", 1, 10_000_000), "MIN_SEEN": ("int", 1, 10_000_000),
     "MIN_DAYS": ("int", 1, 3650), "MIN_ELIG": ("int", 1, 10_000_000),
     "SUNSET_DAYS": ("int", 1, 3650), "SUNSET_AGE_DAYS": ("int", 1, 3650),
+    "MIN_CHATS": ("int", 1, 10_000_000), "MIN_ACTIVE_DAYS": ("int", 1, 3650),
+    "ELIG_CHATS_SUNSET": ("int", 1, 10_000_000), "ACTIVE_DAYS_SUNSET": ("int", 1, 3650),
+    "MIN_DAY_CALLS": ("int", 1, 10_000_000),
     "PLUMB_SHARE": ("frac", 0.0, 1.0), "ERR_SHARE": ("frac", 0.0, 1.0), "SILENT_SHARE": ("frac", 0.0, 1.0),
     "BOOK_MIN": ("int", 1, 10_000_000), "BOOK_GAP": ("frac", 0.0, 1.0), "WORK_SHARE": ("frac", 0.0, 1.0),
     "FIRE_MIN": ("int", 1, 10_000_000), "LOSS_ROWS": ("int", 1, 10_000_000), "SPEND_N": ("int", 1, 10_000_000),
@@ -67,6 +72,11 @@ THRESHOLDS = {
     "MIN_ELIG": 300,
     "SUNSET_DAYS": 7,
     "SUNSET_AGE_DAYS": 14,
+    "MIN_CHATS": 20,
+    "MIN_ACTIVE_DAYS": 3,
+    "ELIG_CHATS_SUNSET": 30,
+    "ACTIVE_DAYS_SUNSET": 5,
+    "MIN_DAY_CALLS": 10,
     "PLUMB_SHARE": 0.5,
     "ERR_SHARE": 0.05,
     "SILENT_SHARE": 0.5,
@@ -184,10 +194,10 @@ FAMILY = {
     "unmeasurable": "unmeasured", "observer_active": "unmeasured",
     "mismatch": "decide", "silent_inert": "decide", "shadow_found_nothing": "decide", "shadow_would_save": "decide",
     "net_negative": "decide", "negligible": "decide", "marginal": "decide", "tune": "decide",
-    "saving": "working", "modest": "working",
+    "meaningful": "contributing", "minor": "contributing",
 }
 VERDICT_CODES = tuple(FAMILY)
-FAMILIES = ("working", "decide", "fix_first", "unmeasured", "waiting", "inactive")
+FAMILIES = ("contributing", "decide", "fix_first", "unmeasured", "waiting", "inactive")
 ACTIONS = ("keep", "tune", "turn_off", "try_on", "leave_off", "wait", "fix_plumbing", "fix_booking", "fix_events",
            "investigate", "make_measurable", "try_in_shadow", "collect_more", "none")
 CONFIDENCES = ("confirmed", "candidate", "none")
@@ -198,15 +208,17 @@ TRAITS = ("acting", "observer")
 STATES = ("off", "shadow", "on")
 LABS = ("harm", "effective", "stale")
 PROFILES = ("balanced", "speed", "quality", "cost")
-RANKED_CODES = ("saving", "modest", "tune", "marginal")
-BLOCKERS = ("min_days", "min_age", "instr_v", "bad_input", "blocked", "waiting", "inactive", "unmeasured",
-            "working", "not_sunset_code")
+RANKED_CODES = ("meaningful", "minor", "tune", "marginal")
+BLOCKERS = ("min_days", "min_age", "min_chats", "min_active_days", "instr_v", "codec_v", "unknown_actions",
+            "uncalibrated", "bad_input", "blocked", "waiting", "inactive", "unmeasured", "contributing",
+            "not_sunset_code")
 _FAMILY_BLOCKER = {"fix_first": "blocked", "waiting": "waiting", "inactive": "inactive", "unmeasured": "unmeasured",
-                   "working": "working", "decide": "not_sunset_code"}
+                   "contributing": "contributing", "decide": "not_sunset_code"}
 REASON_CODES = ("zero_fired", "ledger_rows_without_exposure", "value_fraction_unknown", "possible_defect",
                 "few_applications", "applies_but_no_value_record", "applies_but_no_net_value", "reduce_overhead",
                 "slow", "partial_plumbing", "lab_net_negative", "lab_effective", "lab_stale", "counts_inconsistent",
-                "bad_input")
+                "bad_input", "unknown_actions", "codec_mismatch", "uncalibrated")
+CODEC_V = 1               # the call-record codec version this ladder reads; other rows block the sunset flag
 _MAXC = 10 ** 12          # a count above this is a corrupt count; the cap keeps every product finite and exact
 
 
@@ -244,11 +256,18 @@ class VerdictInputs:
     guardrail_breach: Any = False
     lab: Any = None                  # None | harm | effective | stale
     instr_v: Any = 1                 # the evidence build's instrumentation level
+    # Added after the design critic (docs/attribution/policy-v1.md section 9): the unit of analysis is the CHAT.
+    A_not_ok: Any = 0                # applied calls that are not ok-calls (status not 200, or usage not provider-reported)
+    elig_chats: Any = 0              # distinct chats with at least one eligible call
+    active_days: Any = 0             # local days with at least MIN_DAY_CALLS considered calls
+    calibrated: Any = False          # True only once a calibration ratio exists for the feature (False for every feature in v1)
+    codec_v: Any = 1                 # the call-record codec version the counts were folded from
+    unknown_actions: Any = 0         # events whose action word the codec did not know (the codec counts them as silent)
 
 
 _COUNT_FIELDS = ("ledger_rows", "seen_on", "seen_shadow", "A", "A_est", "booked_A", "O_est", "O_zero", "N", "S_plumb",
                  "S_work", "S_unclass", "E", "M", "est_would", "tok_avoided", "tok_spent", "loss_rows", "days",
-                 "age_days", "n_ok", "instr_v")
+                 "age_days", "n_ok", "instr_v", "A_not_ok", "elig_chats", "active_days", "codec_v", "unknown_actions")
 _INPUT_NAMES = tuple(f.name for f in fields(VerdictInputs))
 
 
@@ -317,11 +336,13 @@ def _number(x: Any) -> Optional[float]:
 
 
 def _frac(x: Any, bad: list) -> Optional[float]:
-    """A share of spend in [0, 1], or None (unknown). Anything else is unknown and flags garbage."""
+    """A share of billed spend in [0, 1000], or None (unknown). It is value over what was STILL billed, so it can pass 1
+    (a layer that removed most of a call's tokens); the ladder only compares it with 0.1% and 1%. Anything else is
+    unknown and flags garbage."""
     if x is None:
         return None
     v = _number(x)
-    if v is None or v < 0.0 or v > 1.0:
+    if v is None or v < 0.0 or v > 1000.0:
         bad.append(1)
         return None
     return v
@@ -376,25 +397,32 @@ def _norm(inputs: Any) -> tuple:
     n.guardrail_breach = gb is True
     if gb is not True and gb is not False and gb is not None:
         bad.append(1)
+    cal = raw.get("calibrated", False)
+    n.calibrated = cal is True
+    if cal is not True and cal is not False and cal is not None:
+        bad.append(1)
     n.seen = n.seen_on + n.seen_shadow
     n.plumb = n.S_plumb + n.S_unclass
     n.observer = n.cls == "row_observation" or n.trait == "observer"
     n.n_fired = n.A + n.O_est + (n.O_zero if n.observer else 0)
     n.n_elig = n.seen - n.plumb - n.E - n.M
     outcomes = n.A + n.O_est + n.O_zero + n.N + n.S_plumb + n.S_work + n.S_unclass + n.E + n.M
-    inconsistent = (outcomes != n.seen or n.A > n.seen_on or n.A_est > n.A or n.booked_A > n.A or n.n_ok > n.seen)
+    inconsistent = (outcomes != n.seen or n.A > n.seen_on or n.A_est > n.A or n.booked_A > n.A or n.n_ok > n.seen
+                    or n.A_not_ok > n.A or n.elig_chats > max(n.n_elig, 0) or n.active_days > n.days)
     n.inconsistent = inconsistent
     return n, bool(bad), inconsistent
 
 
 # ---------------------------------------------------------------------------------------------- wording
-# Fixed templates (design 8.6). The ten the design quotes are verbatim in shape; the other twelve are PROPOSED
-# (docs/attribution/policy-v1.md lists them). Placeholders are filled ONLY with numbers computed here, never with
-# anything the caller supplied, and the word that claims money was kept never appears beside an estimate.
+# Fixed templates (design 8.6, renamed after the design critic). Placeholders are filled ONLY with numbers computed here,
+# never with anything the caller supplied. An estimated figure is always "estimated", always "API-equivalent" (a
+# subscription is not billed per token) and always carries its price-range caveat; the stems that read as money kept
+# ("sav...") appear in no label and no reason, so they can never sit beside an estimate (a test scans every text).
+_EST_TAIL = "(a price range; estimator error is not included)"
 _REASON_TEXT = {
-    "zero_fired": "0 of {n} eligible calls fired so far, under {u}% at 95%.",
+    "zero_fired": "0 of {n} eligible calls across {c} chats; under {u}% of chats at 95%.",
     "ledger_rows_without_exposure": "Value rows exist for this period but no per-call exposure was recorded for it.",
-    "value_fraction_unknown": "The share of spend it would touch is not known yet.",
+    "value_fraction_unknown": "The share of API-equivalent spend it would touch is not known yet.",
     "possible_defect": "It ran on eligible calls and never fired. If you expected it to work, check it.",
     "few_applications": "It has applied {a} of the {need} times needed before it can be judged.",
     "applies_but_no_value_record": "It applies, but no value record exists for it.",
@@ -402,11 +430,17 @@ _REASON_TEXT = {
     "reduce_overhead": "Its own work took {ms} ms at p95.",
     "slow": "Its own work is slower than the {ms} ms flag at p95.",
     "partial_plumbing": "{x}% of calls stood down for fixable reasons.",
-    "lab_net_negative": "A pre-registered lab run found it costs more than it avoids.",
-    "lab_effective": "A pre-registered lab run found a real effect.",
+    "lab_net_negative": "A pre-registered lab run found it costs more than it avoids, on lab tasks built to trigger it, "
+                        "not on your traffic.",
+    "lab_effective": "A pre-registered lab run found a real effect, on lab tasks built to trigger it, not on your traffic.",
     "lab_stale": "Its lab record is for different code and no longer applies.",
     "counts_inconsistent": "The recorded counts do not add up, so the sunset flag is held back.",
     "bad_input": "Some inputs were not understood and were ignored.",
+    "unknown_actions": "Some of its events used a word this version does not know. They were counted as silent, "
+                       "never as nothing to change, and the sunset flag is held back.",
+    "codec_mismatch": "These counts were folded from a different record version, so the sunset flag is held back.",
+    "uncalibrated": "Its value has not been calibrated against a measured run, so a small value cannot lead to a "
+                    "sunset flag.",
 }
 _LABEL = {
     "not_wired": "Not connected to the gateway yet, so switching it does nothing.",
@@ -418,32 +452,36 @@ _LABEL = {
                         "This says nothing about whether it works.",
     "faulting": "Failed on {x}% of calls and fell back to the unchanged request. Investigate.",
     "uninstrumented": "Ran on {x}% of calls but reported nothing, so it cannot be judged. Fix its events.",
-    "booking_defect": "Applies but its savings are not recorded (a defect).",
-    "collecting": "Not enough evidence yet: {have}/{need} calls, {days}/{need_days} days.",
-    "collecting_few": "Not enough evidence yet: it has applied {have}/{need} times.",
-    "shadow_found_nothing": "Shadow found nothing to change on {n} eligible calls over {d} days. Leave it off.",
+    "booking_defect": "Applies but its value is not recorded (a defect).",
+    "collecting": "Not enough evidence yet: {have}/{need} calls, {chats}/{need_chats} chats, {days}/{need_days} days.",
+    "collecting_few": "Not enough evidence yet: it has applied {have}/{need} times; {chats}/{need_chats} chats, "
+                      "{days}/{need_days} days.",
+    "shadow_found_nothing": "Shadow found nothing to change on {n} eligible calls across {c} chats over {d} days. "
+                            "Leave it off.",
     "mismatch": "Does not match how you use Cheaper: your requests offered nothing for it to act on in {x}% "
                 "of eligible calls.",
-    "silent_inert": "Never fired on {n} eligible calls over {d} days (under {u}% at 95%). Safe to turn off. "
-                    "If you expected it to work, check it.",
-    "observer_active": "Observer: it reports what it sees on {x}% of calls and claims no saving by design.",
-    "shadow_try_on": "In shadow it would have applied on {x}% of calls, estimated {spend} (estimate). "
+    "silent_inert": "Never fired on {n} eligible calls across {c} chats over {d} days (under {u}% of chats at 95%). "
+                    "Safe to turn off. If you expected it to work, check it.",
+    "observer_active": "Observer: it reports what it sees on {x}% of calls and claims no value by design.",
+    "shadow_try_on": "In shadow it would have applied on {x}% of calls. Estimated reduction of {spend}. "
                      "Turn on to find out.",
-    "shadow_leave_off": "In shadow it would have applied on {x}% of calls, but it is worth {spend} (estimate). "
+    "shadow_leave_off": "In shadow it would have applied on {x}% of calls. Estimated reduction of {spend}. "
                         "Too small to turn on.",
-    "shadow_unknown": "In shadow it would have applied on {x}% of calls. Its share of spend is not known yet.",
-    "unmeasurable": "Applies on {x}% of calls but records no saving, so its value cannot be shown.",
+    "shadow_unknown": "In shadow it would have applied on {x}% of calls. Its share of API-equivalent spend is not "
+                      "known yet.",
+    "unmeasurable": "Applies on {x}% of calls but records no value, so its worth cannot be shown.",
     "net_negative": "Costs more than it avoids (estimate): {s} tokens spent against {a} avoided. "
                     "Candidate, confirm with a baseline run.",
-    "net_negative_guard": "Calls it changed fail more often than the others (observational). Investigate.",
-    "negligible": "Worth under 0.1% of spend even at the most generous estimate. "
+    "net_negative_guard": "Calls it changed lose cache reads more often than the others (observational). Investigate.",
+    "negligible": "Worth under 0.1% of API-equivalent spend even at the most generous estimate. "
                   "Candidate, confirm with a baseline run.",
-    "marginal": "Worth under 1% of spend at the most generous estimate (estimate).",
+    "marginal": "Worth under 1% of API-equivalent spend at the most generous estimate (estimate).",
     "tune": "Worth tuning: {parts}.",
-    "saving": "Working: fires on {x}% of eligible calls and is estimated to save {spend} (estimate){ov}.",
-    "modest": "Estimated between {lo}% and {hi}% of spend.",
-    "modest_unknown": "Applies and records a value; its share of spend is not known yet.",
-    "lab_harm": "A lab run found it costs more than it avoids. Candidate, confirm with a baseline run.",
+    "meaningful": "Estimated reduction of {spend}. Fires on {x}% of eligible calls{ov}.",
+    "minor": "Estimated reduction of {spend}.",
+    "minor_unknown": "Applies and records a value; its share of API-equivalent spend is not known yet.",
+    "lab_harm": "A lab run found it costs more than it avoids, on lab tasks built to trigger it, not on your traffic. "
+                "Candidate, confirm with a baseline run.",
 }
 
 
@@ -466,13 +504,16 @@ def _dec(v: float) -> str:
 
 
 def _spend(lo: Optional[float], hi: Optional[float]) -> str:
+    """The estimated range as a phrase for "Estimated reduction of ...": always API-equivalent, always a price range."""
     if lo is not None and hi is not None:
-        return "%s%% to %s%% of spend" % (_pct(lo), _pct(hi))
-    if lo is not None:
-        return "at least %s%% of spend" % _pct(lo)
-    if hi is not None:
-        return "at most %s%% of spend" % _pct(hi)
-    return "an unknown share of spend"
+        what = "%s%% to %s%% of API-equivalent spend" % (_pct(lo), _pct(hi))
+    elif lo is not None:
+        what = "at least %s%% of API-equivalent spend" % _pct(lo)
+    elif hi is not None:
+        what = "at most %s%% of API-equivalent spend" % _pct(hi)
+    else:
+        return "an unknown share of API-equivalent spend"
+    return what + " " + _EST_TAIL
 
 
 def _reason(code: str, **kw: str) -> dict:
@@ -489,11 +530,12 @@ def _label(code: str, n: Any, p: Mapping[str, Any], action: str, tune_parts: lis
     if code == "uninstrumented":
         return _LABEL[code].format(x=_pct(_ratio(n.M, seen)))
     if code == "shadow_found_nothing":
-        return _LABEL[code].format(n=_int(max(n.n_elig, 0)), d=_int(n.days))
+        return _LABEL[code].format(n=_int(max(n.n_elig, 0)), c=_int(n.elig_chats), d=_int(n.days))
     if code == "mismatch":
         return _LABEL[code].format(x=_pct(_ratio(n.S_work, n.n_elig)))
     if code == "silent_inert":
-        return _LABEL[code].format(n=_int(max(n.n_elig, 0)), d=_int(n.days), u=_pct(cp_zero_upper(n.n_elig)))
+        return _LABEL[code].format(n=_int(max(n.n_elig, 0)), c=_int(n.elig_chats), d=_int(n.days),
+                                   u=_pct(cp_zero_upper(n.elig_chats)))
     if code == "observer_active":
         return _LABEL[code].format(x=fire)
     if code == "shadow_would_save":
@@ -510,13 +552,13 @@ def _label(code: str, n: Any, p: Mapping[str, Any], action: str, tune_parts: lis
         return _LABEL[code].format(s=_int(n.tok_spent), a=_int(n.tok_avoided))
     if code == "tune":
         return _LABEL[code].format(parts="; ".join(tune_parts))
-    if code == "saving":
+    if code == "meaningful":
         ov = "" if n.p95_ms is None else ", at most %s ms added" % _dec(n.p95_ms)
         return _LABEL[code].format(x=fire, spend=_spend(n.s_lo, n.s_hi), ov=ov)
-    if code == "modest":
+    if code == "minor":
         if n.s_lo is not None and n.s_hi is not None:
-            return _LABEL[code].format(lo=_pct(n.s_lo), hi=_pct(n.s_hi))
-        return _LABEL["modest_unknown"]
+            return _LABEL[code].format(spend=_spend(n.s_lo, n.s_hi))
+        return _LABEL["minor_unknown"]
     return _LABEL[code]
 
 
@@ -542,14 +584,20 @@ def _ladder(n: Any, p: Mapping[str, Any]) -> tuple:
         return "faulting", "investigate", "confirmed", [], [], False
     if n50 and n.M / seen >= p["SILENT_SHARE"]:
         return "uninstrumented", "fix_events", "confirmed", [], [], False
-    if n.cls in ("row_on_apply", "row_blocked") and n.A_est >= p["BOOK_MIN"] and \
-            (n.A_est - n.booked_A) / n.A_est >= p["BOOK_GAP"]:
+    # Only calls with status 200 and provider-reported usage can book a row, so the gap is judged on those: an applied call
+    # that was a 429 or a 502 is not an unbooked row (a parent that already restricts A_est loses nothing here).
+    a_est_ok = min(n.A_est, max(n.A - n.A_not_ok, 0))
+    if n.cls in ("row_on_apply", "row_blocked") and a_est_ok >= p["BOOK_MIN"] and \
+            (a_est_ok - n.booked_A) / a_est_ok >= p["BOOK_GAP"]:
         return "booking_defect", "fix_booking", "confirmed", [], [], False
     zero = n.n_fired == 0
     reasons: list = []
-    if zero and n.n_elig >= p["MIN_FOR_FLAGS"]:
-        reasons.append(("zero_fired", {"n": _int(n.n_elig), "u": _pct(cp_zero_upper(n.n_elig))}))
-    if seen < p["MIN_SEEN"] or n.days < p["MIN_DAYS"] or (zero and n.n_elig < p["MIN_ELIG"]):
+    if zero and n.n_elig >= p["MIN_FOR_FLAGS"] and n.elig_chats >= 1:
+        # The unit of analysis is the CHAT: calls inside one chat share a cached prefix and are not independent.
+        reasons.append(("zero_fired", {"n": _int(n.n_elig), "c": _int(n.elig_chats),
+                                       "u": _pct(cp_zero_upper(n.elig_chats))}))
+    if seen < p["MIN_SEEN"] or n.days < p["MIN_DAYS"] or n.active_days < p["MIN_ACTIVE_DAYS"] \
+            or n.elig_chats < p["MIN_CHATS"] or (zero and n.n_elig < p["MIN_ELIG"]):
         return "collecting", "wait", "none", reasons, [], False
     if zero:
         if n.seen_on == 0:
@@ -593,20 +641,25 @@ def _ladder(n: Any, p: Mapping[str, Any]) -> tuple:
     if tune_reasons:
         return "tune", "tune", "candidate", tune_reasons, parts, False
     if n.A >= p["EFFECTIVE_APPLIED"] and n.s_lo is not None and n.s_lo >= p["SPEND_MARG"]:
-        return "saving", "keep", "candidate", [], [], False
-    return "modest", "keep", "candidate", [], [], False
+        return "meaningful", "keep", "candidate", [], [], False
+    return "minor", "keep", "candidate", [], [], False
 
 
 def _progress(n: Any, p: Mapping[str, Any], few: bool) -> dict:
     """The evidence meter of a `collecting` verdict. For the few-applications path the calls are applications."""
+    if n.active_days < p["MIN_ACTIVE_DAYS"]:
+        have_days, need_days = n.active_days, int(p["MIN_ACTIVE_DAYS"])
+    else:
+        have_days, need_days = n.days, int(p["MIN_DAYS"])
+    chats = {"have_chats": n.elig_chats, "need_chats": int(p["MIN_CHATS"])}
     if few:
-        return {"have_calls": n.A, "need_calls": int(p["FIRE_MIN"]), "have_days": n.days,
-                "need_days": int(p["MIN_DAYS"])}
+        return {"have_calls": n.A, "need_calls": int(p["FIRE_MIN"]), **chats, "have_days": have_days,
+                "need_days": need_days}
     if n.seen < p["MIN_SEEN"] or n.n_fired != 0:
         have, need = n.seen, int(p["MIN_SEEN"])
     else:
         have, need = max(n.n_elig, 0), int(p["MIN_ELIG"])
-    return {"have_calls": have, "need_calls": need, "have_days": n.days, "need_days": int(p["MIN_DAYS"])}
+    return {"have_calls": have, "need_calls": need, **chats, "have_days": have_days, "need_days": need_days}
 
 
 def _safe() -> dict:
@@ -614,7 +667,8 @@ def _safe() -> dict:
     return {"code": "collecting", "family": "waiting", "action": "wait", "confidence": "none",
             "sunset_candidate": False, "sunset_blockers": ["bad_input", "waiting"],
             "reasons": [_reason("bad_input")], "label": "Not enough evidence yet.",
-            "progress": {"have_calls": 0, "need_calls": int(THRESHOLDS["MIN_SEEN"]), "have_days": 0,
+            "progress": {"have_calls": 0, "need_calls": int(THRESHOLDS["MIN_SEEN"]), "have_chats": 0,
+                         "need_chats": int(THRESHOLDS["MIN_CHATS"]), "have_days": 0,
                          "need_days": int(THRESHOLDS["MIN_DAYS"])}}
 
 
@@ -638,11 +692,24 @@ def _verdict(inputs: Any, policy: Any) -> dict:
     family = FAMILY[code]
     reasons = [_reason(c, **kw) for c, kw in rs]
     if code in SUNSET_CODES:
-        blockers = [b for b, hit in (("min_days", n.days < p["SUNSET_DAYS"]),
-                                     ("min_age", n.age_days < p["SUNSET_AGE_DAYS"]),
-                                     ("instr_v", n.instr_v < INSTR_V_MIN)) if hit]
+        blockers = [b for b, hit in (
+            ("min_days", n.days < p["SUNSET_DAYS"]),
+            ("min_age", n.age_days < p["SUNSET_AGE_DAYS"]),
+            ("min_chats", n.elig_chats < p["ELIG_CHATS_SUNSET"]),
+            ("min_active_days", n.active_days < p["ACTIVE_DAYS_SUNSET"]),
+            ("instr_v", n.instr_v < INSTR_V_MIN),
+            ("codec_v", n.codec_v != CODEC_V),
+            ("unknown_actions", n.unknown_actions > 0),
+            # An estimate that says "worth almost nothing" is only trusted once its estimator has been calibrated.
+            ("uncalibrated", code == "negligible" and not n.calibrated)) if hit]
     else:
         blockers = [_FAMILY_BLOCKER[family]]
+    if n.unknown_actions > 0:
+        reasons.append(_reason("unknown_actions"))
+    if n.codec_v != CODEC_V:
+        reasons.append(_reason("codec_mismatch"))
+    if code in ("negligible", "marginal") and not n.calibrated:
+        reasons.append(_reason("uncalibrated"))
     if garbage:
         reasons.append(_reason("bad_input"))
     if inconsistent:
@@ -653,8 +720,10 @@ def _verdict(inputs: Any, policy: Any) -> dict:
     progress = None
     if code == "collecting":
         progress = _progress(n, p, few)
-        label = _LABEL[label_code].format(have=_int(progress["have_calls"]), need=_int(progress["need_calls"]),
-                                          days=_int(progress["have_days"]), need_days=_int(progress["need_days"]))
+        label = _LABEL[label_code].format(
+            have=_int(progress["have_calls"]), need=_int(progress["need_calls"]), chats=_int(progress["have_chats"]),
+            need_chats=_int(progress["need_chats"]), days=_int(progress["have_days"]),
+            need_days=_int(progress["need_days"]))
     else:
         label = _label(code, n, p, action, tune_parts)
     if n.lab == "harm" and code not in ("not_wired", "routing"):
@@ -716,7 +785,7 @@ def _desc(x: Optional[float]) -> tuple:
 
 def rank(rows: Any, profile: Any = "balanced") -> dict:
     """Order `rows` for a lens (design 8.5): a filter plus a sort, never a composite score. Only rows whose verdict is
-    `saving`, `modest`, `tune` or `marginal` are ranked; every other row is returned unranked in `excluded` with a
+    `meaningful`, `minor`, `tune` or `marginal` are ranked; every other row is returned unranked in `excluded` with a
     closed reason. Returns `{"profile", "ids": [...ranked], "excluded": [{"id", "reason", "code"}]}`.
 
       balanced  no filter        s_lo desc, ties by net tokens desc
