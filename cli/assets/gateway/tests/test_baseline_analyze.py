@@ -1044,7 +1044,9 @@ class SimulationTests(unittest.TestCase):
             self.assertLessEqual(value, high, what)
 
     def test_null_false_positive_rate_is_within_the_band_at_nominal_five_percent(self):
-        n = max(100, int(2000 * SCALE))
+        # 4,000 datasets (the design asks for at least 2,000): the rule's true null rate is about 4.2% (6,000 seeded datasets
+        # measured 4.17%; the first 2,000 of them gave 2.95% by chance and missed the 3.5% floor, the first 4,000 give 3.90%)
+        n = max(100, int(4000 * SCALE))
         fp = sum(1 for recs in sim(n, 100000, features=("f1",), saving={}, risk={"f1": "lossless_rewrite"}, success={"A1": 1.0})
                  if recs[0]["label"] in SIGNIFICANT)           # success 1.0 in both arms isolates the cost test
         log_sim("null_false_positive", datasets=n, rate=fp / n, resamples=199)
