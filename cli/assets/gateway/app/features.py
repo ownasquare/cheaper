@@ -553,11 +553,41 @@ BY_ID = {f.id: f for f in FEATURES}
 # store, the precedence and the listing. A profile only ever ADDS `on` (or `shadow`) for the layers it admits, and it
 # sits BELOW the process environment, so it can never undo what an operator pinned. See
 # docs/feature-toggles/2026-12-22-savings-profiles.md.
-import layer_class as _layer_class       # generated facts; imports nothing from the gateway
 import profiles as _profiles              # pure rule and copy; imports nothing from the gateway
+try:
+    import layer_class as _layer_class    # generated facts; imports nothing from the gateway
+    PROFILE_ERROR = None
+except Exception as _e:                   # a hand-edited facts file must never stop the gateway importing this module
+    import types as _types
+    _layer_class = _types.SimpleNamespace(CLASS={})
+    PROFILE_ERROR = "profile facts unavailable: " + _e.__class__.__name__
 
-PROFILE_TABLE = _profiles.build(
-    ({"id": f.id, "live": f.live, "wired": f.wired, "states": f.states} for f in FEATURES), _layer_class.CLASS)
+_OBSERVER_WORDS = ("observer", "observe-only", "observe only", "observation only", "shadow-only", "shadow only")
+
+
+def _looks_like_observer(f: Feature) -> bool:
+    """The registry's own summary says it only observes. The classifier's `observe_only` is a lead that is never
+    cross-checked against this, so the rule also reads it here: a layer whose `on` behaves as `shadow` must not be
+    counted as a saving (critic finding; `quota` is the case, see docs/feature-toggles/2026-12-22-savings-profiles.md)."""
+    return str(f.summary or "").lstrip().lower().startswith(_OBSERVER_WORDS)
+
+
+def _profile_features() -> list:
+    # `seam`: a catalog SEAM row wraps the router's decide path (board hard rule 1), so a profile never switches it.
+    return [{"id": f.id, "live": f.live, "wired": f.wired, "states": f.states,
+             "seam": f.id in _catalog.SEAM_NAMES, "observer": _looks_like_observer(f)} for f in FEATURES]
+
+
+def _build_table() -> tuple:
+    try:
+        return _profiles.build(_profile_features(), dict(getattr(_layer_class, "CLASS", None) or {})), None
+    except Exception as e:                # fail closed: no member, and the payload says why
+        return _profiles.empty_table(), "profile table unavailable: " + e.__class__.__name__
+
+
+PROFILE_TABLE, _TABLE_ERROR = _build_table()
+if PROFILE_ERROR is None:
+    PROFILE_ERROR = _TABLE_ERROR
 
 
 # ----------------------------------------------------------------------------------------
@@ -878,7 +908,23 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
             "profile_state": members.get(f.id),
         })
     problem = err if err and err.startswith("store profile") else None
-    profile = _profiles.build_view(PROFILE_TABLE, _layer_class.CLASS, stored=snap["profile"], effective=members,
-                                   rows=decided, kill=killed, error=problem)
+    try:
+        profile = _profiles.build_view(PROFILE_TABLE, getattr(_layer_class, "CLASS", None) or {}, stored=snap["profile"],
+                                       effective=members, rows=decided, kill=killed, error=problem or PROFILE_ERROR,
+                                       breaker_off=_breaker_off(members))
+    except Exception as e:      # the listing must never fail because of the profile: clients hide an incomplete object
+        profile = {"version": 1, "error": "profile view unavailable: " + e.__class__.__name__}
     return {"features": out, "store": {"path": store_path(base), "error": err},
             "kill_switch": killed, "profile": profile}
+
+
+def _breaker_off(members: Mapping[str, str]) -> dict:
+    """{id: seconds} for profile members the latency breaker (layer_timing) has switched off for a few minutes, so the
+    listing never shows such a member as running. Fail open: any problem reading the breaker means none shown."""
+    try:
+        import layer_timing
+        layers = layer_timing.TIMING.snapshot()["layers"]
+        return {i: v["switched_off_for_s"] for i, v in layers.items()
+                if i in members and float(v.get("switched_off_for_s") or 0) > 0}
+    except Exception:
+        return {}

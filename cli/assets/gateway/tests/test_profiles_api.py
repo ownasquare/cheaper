@@ -36,8 +36,10 @@ ADMIN = {"x-cheaper-admin": "1"}
 FIXTURE = HERE / "fixtures" / "features_payload_profile.json"
 FORBIDDEN_KEYS = ("tier", "plan", "price", "entitlement", "renews", "billing", "subscription", "checkout", "upgrade")
 PROFILE_KEYS = {"version", "default", "selected", "status", "applied", "pending", "held", "held_total", "outside",
-                "outside_total", "options", "identical", "unclassified", "note", "kill_switch", "error"}
-OPTION_KEYS = {"id", "label", "caption", "detail", "on", "on_total", "shadow", "shadow_total", "waiting", "waiting_total"}
+                "outside_total", "skipped", "skipped_total", "options", "identical", "unclassified", "registry", "note",
+                "kill_switch", "error"}
+OPTION_KEYS = {"id", "label", "caption", "detail", "on", "on_total", "shadow", "shadow_total", "waiting", "waiting_total",
+               "capped_total"}
 ROW_IDS = ("hoist", "delta", "budget", "prefetch")
 
 

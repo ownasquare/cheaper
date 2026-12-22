@@ -63,7 +63,7 @@ def cells_of(expected):
 
 
 def real_features():
-    return [{"id": f.id, "live": f.live, "wired": f.wired, "states": f.states} for f in F.FEATURES]
+    return F._profile_features()           # the production feature rows: includes the seam and observer flags
 
 
 def ok_row(**over):
@@ -215,13 +215,29 @@ def test_t4_a_layer_with_no_off_state_is_left_alone_not_judged():
 
 # --- T5: registry-derived invariants -------------------------------------------------------------
 
-def test_t5_every_classified_id_is_a_registry_id_and_the_kill_switch_can_never_be_a_profile_key():
-    assert set(layer_class.CLASS) <= set(F.BY_ID), sorted(set(layer_class.CLASS) - set(F.BY_ID))
+RESERVED_ENV = {F.KILL_ENV, "CHEAPER_LAYER_BUDGET_MS", "CHEAPER_LAYER_BREAKER"}   # CHEAPER_LAYER_* names that are not layers
+
+
+def test_t5_the_kill_switch_and_the_timing_knobs_can_never_be_a_profile_key():
     assert "profile" not in F.BY_ID                         # PUT /api/v1/features/profile is the profile route
-    assert all(f.env != F.KILL_ENV for f in F.FEATURES)     # a profile overlay could otherwise carry the kill key
+    assert all(f.env not in RESERVED_ENV for f in F.FEATURES)     # a profile overlay could otherwise carry the kill key
+    assert len(F.FEATURES) >= 300 and F.KILL_ENV in RESERVED_ENV   # non-empty companion: the loop looked at something
     t = P.build(real_features(), layer_class.CLASS)
     assert set(t.cells) == set(F.BY_ID)
     assert set(P.RESTART_ONLY) <= set(F.BY_ID)
+
+
+def test_t5_a_classified_id_the_registry_no_longer_has_is_a_warning_and_never_a_cell():
+    # A layer can be removed from the registry while the facts still name it; that must not fail the suite or the
+    # gateway. It is reported (a warning here, nothing in the payload) and never becomes a table row.
+    stale = sorted(set(layer_class.CLASS) - set(F.BY_ID))
+    if stale:
+        import warnings
+        warnings.warn("facts name layers the registry no longer has: " + ", ".join(stale))
+    ghost = dict(layer_class.CLASS, ghost_layer=ok_row())
+    t = P.build(real_features(), ghost)
+    assert "ghost_layer" not in t.cells and all("ghost_layer" not in m for m in t.members.values())
+    assert t.members == P.build(real_features(), layer_class.CLASS).members
 
 
 def test_t5_the_restart_only_ids_are_the_registry_features_that_are_not_live():
@@ -285,6 +301,14 @@ def test_t8_the_on_sets_equal_the_golden_file_so_promoting_evidence_is_a_visible
     t = P.build(real_features(), layer_class.CLASS)
     assert {p: sorted(t.members[p]) for p in P.PROFILE_IDS} == GOLDEN
     assert set(GOLDEN) == set(P.PROFILE_IDS)
+    # Non-empty companions: "no member" is only evidence if the rule actually judged a body of layers. The old
+    # executable spec read the real facts as one record, marked every layer unclassified and also produced empty sets.
+    judged = [i for i, r in t.reasons.items() if r == "ok"]
+    observers = [i for i, r in t.reasons.items() if r == "observer"]
+    assert len(judged) >= 100, len(judged)
+    assert len(observers) >= 80, len(observers)
+    assert all(t.why_not[i] for i in judged), "a judged layer with every profile `on` would be a member"
+    assert sum(len(w) for w in t.waiting.values()) >= 6
 
 
 def test_t8_what_each_profile_is_waiting_for_is_named_and_comes_from_the_data():
@@ -329,6 +353,288 @@ def test_t10_the_order_of_the_registry_cannot_change_the_table():
         assert got.unclassified == want.unclassified and got.cells == want.cells
 
 
+# --- T11: the rule never raises -------------------------------------------------------------------------
+# The facts are hand-edited and the view runs on a request path. A malformed row must leave THAT layer alone and
+# must never stop the gateway importing `features` or hide the rest of the table (critic blocker).
+
+JUNK_ROWS = [None, True, 0, 1.5, "x", "", [], [1], ["none"], {}, {"a": []}, {1: 2}, object]
+JUNK_VALUES = [None, 1.5, "x", "", {1: 2}, object]       # invalid for every required field, whatever its type
+
+
+def weird_rows():
+    """Rows that are malformed in a way `problems` must name. Every one must be left alone, none may raise."""
+    base = ok_row()
+    for junk in JUNK_ROWS:
+        yield junk
+    for k in P.REQUIRED:
+        for junk in JUNK_VALUES:
+            yield dict(base, **{k: junk})
+    yield dict(base, recommended={"speed": [], "balanced": "on", "quality": "on"})
+    yield dict(base, recommended={"speed": {"a": 1}, "balanced": "on", "quality": "on"})
+    yield dict(base, serial_steps_added=-1)
+    yield dict(base, serial_steps_added=True)
+
+
+def test_t11_no_malformed_row_can_make_problems_or_derive_raise_and_every_one_is_left_alone():
+    seen = 0
+    for row in weird_rows():
+        seen += 1
+        found = P.problems(row)
+        assert isinstance(found, list) and found, ("a malformed row passed as usable", row)
+        cells, reason, why = P.derive({"id": "x", **REG}, row)
+        assert reason.startswith("unclassified:"), (reason, row)
+        assert cells == {p: None for p in P.PROFILE_IDS} and why == {}
+    assert seen >= 70, seen
+
+
+def test_t11_odd_but_well_typed_rows_are_derived_without_raising():
+    base = ok_row()
+    for odd in (dict(base, states_allowed=["off", ["on"], {"a": 1}]),      # a list, so well typed; no hashing happens
+                dict(base, saving_kind=["input_tokens"]),
+                dict(base, saving_kind=None),
+                dict(base, extra_field={"a": 1})):
+        assert P.problems(odd) == [] or P.problems(odd)[0].startswith("inconsistent")
+        cells, reason, _ = P.derive({"id": "x", **REG}, odd)
+        assert set(cells) == set(P.PROFILE_IDS) and reason
+
+
+def test_t11_a_random_mutation_of_a_good_row_is_either_derived_or_left_alone_and_never_raises():
+    rng = random.Random(11)
+    kinds = [None, "none", "low", "high", "x", [], {}, 0, 1, True, False, "on", ["on"], {"on": 1}]
+    outcomes = set()
+    for _ in range(400):
+        row = ok_row()
+        for k in rng.sample(list(P.ROW_KEYS), rng.randint(1, 4)):
+            row[k] = rng.choice(kinds)
+        cells, reason, why = P.derive({"id": "x", **REG}, row)
+        assert set(cells) == set(P.PROFILE_IDS) and set(cells.values()) <= {"on", "off", None}, (row, cells)
+        assert reason in ("ok", "observer") or reason.startswith(("unclassified:", "unmanaged:")), reason
+        outcomes.add(reason == "ok")
+    assert outcomes == {True, False}, "the fuzz only ever produced one kind of outcome"
+
+
+def test_t11_a_broken_registry_row_or_a_broken_facts_mapping_leaves_only_that_layer_alone():
+    good = {"id": "g", **REG}
+    feats = [None, 5, {"nope": 1}, {"id": "no_wired", "live": True, "states": ["off", "on"]},
+             {"id": "no_states", "live": True, "wired": True}, {"id": "none_states", "live": True, "wired": True,
+                                                                  "states": None}, good]
+    classes = {"g": ok_row(), "no_wired": ok_row(), "no_states": ok_row(), "none_states": ok_row()}
+    t = P.build(feats, classes)
+    assert t.reasons["g"] == "ok" and t.cells["g"]["balanced"] == "on" and "g" in t.members["balanced"]
+    for bad in ("no_wired", "no_states", "none_states"):
+        assert t.reasons[bad].startswith("unclassified:exception:"), (bad, t.reasons[bad])
+        assert set(t.cells[bad].values()) == {None}
+    for classes_bad in (None, [], 5, [("g", ok_row())]):
+        t2 = P.build([good], classes_bad)
+        assert set(t2.cells["g"].values()) == {None} and all(not m for m in t2.members.values())
+    assert P.build_view(P.empty_table(), {}, stored=None, effective={}, rows={}, kill=False)["status"]["kind"] == "default"
+
+
+def run_features_import(tmp_path, preamble):
+    """Import `features` in a fresh interpreter with a hostile facts module and report what the gateway would see."""
+    import subprocess
+    code = ("import sys, json\nsys.path.insert(0, %r)\n" % str(HERE.parent / "app") + preamble + "\nimport features as F\n"
+            "d = F.describe()\n"               # the process environment, which carries this test's isolated store
+            "print(json.dumps({'error': F.PROFILE_ERROR, 'members': sum(len(m) for m in F.PROFILE_TABLE.members.values()), "
+            "'features': len(d['features']), 'profile_error': d['profile'].get('error'), "
+            "'status': (d['profile'].get('status') or {}).get('kind')}))\n")
+    env = dict(os.environ, **{F.STORE_ENV: str(tmp_path / "f.json")})
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=120)
+    assert done.returncode == 0, done.stderr[-800:]
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_t11_features_still_imports_when_the_facts_module_is_missing(tmp_path):
+    out = run_features_import(tmp_path, "sys.modules['layer_class'] = None")      # `import layer_class` now raises
+    assert out["error"].startswith("profile facts unavailable") and out["members"] == 0
+    assert out["features"] >= 300 and out["profile_error"] == out["error"] and out["status"] == "default"
+
+
+def test_t11_features_still_imports_when_the_facts_are_not_a_mapping(tmp_path):
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "layer_class.py").write_text("CLASS = [1, 2, 3]\nROW_COUNT = 3\n")
+    out = run_features_import(tmp_path, "sys.path.insert(0, %r)" % str(bad))
+    assert out["error"].startswith("profile table unavailable") and out["members"] == 0
+    assert out["features"] >= 300 and out["profile_error"] == out["error"]
+
+
+def test_t11_the_real_import_carries_no_error_and_a_non_empty_table():
+    assert F.PROFILE_ERROR is None and len(F.PROFILE_TABLE.cells) == len(F.FEATURES) >= 300
+
+
+# --- T12: layers that are not the profiles' to switch ---------------------------------------------------------
+
+def forced_facts(ids, **over):
+    """Facts that pass every gate and every floor, so the ONLY thing that can keep a layer out is an exclusion."""
+    return {i: ok_row(recommended={p: "on" for p in P.PROFILE_IDS}, latency="reduces", **over) for i in ids}
+
+
+def test_t12_a_routing_or_seam_layer_is_never_a_member_even_with_every_gate_passed():
+    feats = real_features()
+    seams = {f["id"] for f in feats if f["seam"]}
+    routing = {i for i, r in layer_class.CLASS.items() if r.get("saving_kind") == P.ROUTING_KIND}
+    assert seams and routing, "the registry has no seam or routing layer to test"
+    ids = sorted(seams | routing)
+    by_id = {f["id"]: f for f in feats}
+    rows = {i: dict(forced_facts([i], saving_kind=P.ROUTING_KIND)[i]) for i in ids}
+    t = P.build([by_id[i] for i in ids], rows)
+    assert all(not m for m in t.members.values()), t.members
+    assert all(t.reasons[i] == "unmanaged:routing" for i in ids), {i: t.reasons[i] for i in ids}
+    # control: the same rows with the exclusion removed ARE members, so the exclusion is what kept them out
+    open_feats = [dict(by_id[i], seam=False) for i in ids if "on" in by_id[i]["states"] and "off" in by_id[i]["states"]
+                  and by_id[i]["wired"] and by_id[i]["live"] and not by_id[i]["observer"] and i not in P.RESTART_ONLY]
+    assert open_feats, "no routing or seam layer could be a member even without the exclusion: the control is empty"
+    open_rows = forced_facts([f["id"] for f in open_feats], saving_kind="input_tokens")
+    control = P.build(open_feats, open_rows)
+    assert {f["id"] for f in open_feats} == set(control.members["balanced"])
+
+
+def test_t12_the_real_table_never_lists_a_seam_or_routing_layer_and_the_data_cannot_admit_one():
+    real = real_features()
+    t = P.build(real, layer_class.CLASS)
+    routing = {i for i, r in layer_class.CLASS.items() if r.get("saving_kind") == P.ROUTING_KIND}
+    seams = {f["id"] for f in real if f["seam"]}
+    ids = routing | seams
+    assert ids, "the registry has no seam or routing layer to test"
+    assert all(t.reasons[i] == "unmanaged:routing" or t.reasons[i].startswith("unclassified:") for i in ids)
+    # a data change that makes every one of them "safe, measured and recommended" still cannot admit one
+    promoted = forced_facts(sorted(ids), saving_kind=P.ROUTING_KIND)
+    t2 = P.build(real, dict(layer_class.CLASS, **promoted))
+    assert all(t2.reasons[i] == "unmanaged:routing" for i in ids)
+    assert not (set().union(*[set(m) for m in t2.members.values()]) & ids)
+
+
+def test_t12_a_layer_whose_registry_summary_says_it_only_observes_is_an_observer_whatever_the_facts_say():
+    feats = real_features()
+    observers = {f["id"] for f in feats if f["observer"]}
+    assert len(observers) >= 10, len(observers)
+    forced = forced_facts(sorted(observers))
+    t = P.build(feats, dict(layer_class.CLASS, **forced))
+    assert all(t.reasons[i] == "observer" or t.reasons[i].startswith("unmanaged:") for i in observers)
+    assert not (set().union(*[set(m) for m in t.members.values()]) & observers)
+
+
+def test_t12_the_registry_and_the_classifier_disagree_about_exactly_one_observer_today():
+    # Pinned so a new disagreement is a visible diff: the summary says `quota` only observes, the facts say it is a
+    # medium-risk output-token layer. The rule trusts the stricter reading (it is left alone, never counted).
+    feats = real_features()
+    split = sorted(f["id"] for f in feats if f["observer"] and f["id"] in layer_class.CLASS
+                   and layer_class.CLASS[f["id"]].get("observe_only") is False)
+    assert split == ["quota"], split
+    assert P.build(feats, layer_class.CLASS).reasons["quota"] == "observer"
+
+
+# --- T13: the cost cap and the latency breaker ----------------------------------------------------------------
+
+def test_t13_a_profile_never_switches_on_more_than_the_cap_and_names_what_it_held_back():
+    n = P.MAX_MEMBERS + 8
+    ids = ["a%02d" % i for i in range(n)]
+    feats = [{"id": i, **REG} for i in ids]
+    t = P.build(feats, forced_facts(ids))
+    for profile in P.PROFILE_IDS:
+        assert sorted(t.members[profile]) == ids[:P.MAX_MEMBERS], profile
+        assert t.capped[profile] == ids[P.MAX_MEMBERS:] and len(t.capped[profile]) == 8
+        assert all(t.why_not[i][profile] == "member_cap" and t.cells[i][profile] == "off" for i in t.capped[profile])
+    assert t.waiting == {p: [] for p in P.PROFILE_IDS}
+    v = P.build_view(t, forced_facts(ids), stored=None, effective={}, rows={}, kill=False)
+    balanced = next(o for o in v["options"] if o["id"] == "balanced")
+    assert balanced["capped_total"] == 8 and balanced["on_total"] == P.MAX_MEMBERS
+    assert "8 more qualify but are held back by the limit of %d features per profile" % P.MAX_MEMBERS in balanced["detail"]
+    assert v["pending"]["add"] == P.MAX_MEMBERS
+
+
+def test_t13_exactly_the_cap_is_not_capped():
+    ids = ["b%02d" % i for i in range(P.MAX_MEMBERS)]
+    t = P.build([{"id": i, **REG} for i in ids], forced_facts(ids))
+    assert len(t.members["quality"]) == P.MAX_MEMBERS and t.capped["quality"] == []
+
+
+def test_t13_a_member_the_latency_breaker_has_switched_off_is_shown_as_skipped_never_as_running():
+    grown = P.build(real_features(), layer_class.CLASS, VARIANT_C)
+    mem = {"hoist": "on", "delta": "on"}
+    stored = {"id": "balanced", "applied_at": 1, "table_rev": P.table_rev(mem), "members": mem}
+    rows = {i: {"label": i.title(), "state": "on", "by": None} for i in mem}
+    off = {"hoist": 87.34, "not_a_member": 5.0}
+    v = view(grown, stored=stored, effective=mem, rows=rows, breaker_off=off)
+    assert v["skipped"] == [{"id": "hoist", "label": "Hoist", "off_for_s": 87.3}] and v["skipped_total"] == 1
+    assert v["status"]["text"].endswith("1 feature is paused for a few minutes because it was too slow")
+    none = view(grown, stored=stored, effective=mem, rows=rows)
+    assert none["skipped"] == [] and none["skipped_total"] == 0 and "paused for a few minutes" not in none["status"]["text"]
+    both = view(grown, stored=stored, effective=mem, rows=rows, breaker_off={"hoist": 1, "delta": 2})
+    assert both["skipped_total"] == 2 and "2 features are paused for a few minutes" in both["status"]["text"]
+
+
+def test_t13_the_listing_reads_the_real_breaker_and_fails_open(monkeypatch):
+    import layer_timing
+    layer_timing.TIMING.reset()
+    try:
+        assert F._breaker_off({"hoist": "on"}) == {}
+        for _ in range(layer_timing.STRIKES):                      # three calls over the budget trip the real breaker
+            layer_timing.TIMING.record("hoist", layer_timing.DEFAULT_BUDGET_MS + 500.0, env={})
+        off = F._breaker_off({"hoist": "on", "delta": "on"})
+        assert set(off) == {"hoist"} and off["hoist"] > 0, off     # only a MEMBER the breaker tripped is reported
+        assert F._breaker_off({}) == {}
+        monkeypatch.setattr(layer_timing.TIMING, "snapshot", lambda env=None: (_ for _ in ()).throw(RuntimeError("x")))
+        assert F._breaker_off({"hoist": "on"}) == {}               # a broken breaker read never breaks the listing
+    finally:
+        layer_timing.TIMING.reset()
+
+
+# --- T14: what makes a profile `custom`, and what it does not -------------------------------------------------
+
+def solo(row, profile, state="on", by="override", classes=None):
+    """A one-layer table whose layer an operator switched on by hand while `profile` is chosen."""
+    feats = [{"id": "x", **REG}]
+    cls = classes if classes is not None else {"x": row}
+    t = P.build(feats, cls)
+    stored = {"id": profile, "applied_at": 1, "table_rev": "x", "members": {}}
+    return P.build_view(t, cls, stored=stored, effective={}, rows={"x": {"label": "X", "state": state, "by": by}},
+                        kill=False)
+
+
+def test_t14_a_medium_risk_layer_on_by_hand_makes_balanced_custom_and_a_low_risk_one_does_not():
+    medium = ok_row(lossless=False, quality_risk="medium", evidence="measured_real_traffic")
+    low = ok_row(lossless=False, quality_risk="low", evidence="measured_real_traffic")
+    assert solo(medium, "balanced")["status"]["kind"] == "custom"
+    assert [o["id"] for o in solo(medium, "balanced")["outside"]] == ["x"]
+    assert solo(low, "balanced")["status"]["kind"] == "exact" and solo(low, "balanced")["outside_total"] == 0
+
+
+def test_t14_a_layer_that_is_not_a_time_lever_on_by_hand_makes_speed_custom_and_a_reducer_does_not():
+    neutral = ok_row(latency="neutral")
+    reducer = ok_row(latency="reduces")
+    assert solo(neutral, "speed")["status"]["kind"] == "custom"
+    assert solo(reducer, "speed")["status"]["kind"] == "exact"
+
+
+def test_t14_a_blocking_or_high_risk_layer_on_by_hand_makes_every_profile_custom():
+    for row in (ok_row(latency="adds_call"), ok_row(serial_steps_added=1, latency="adds_call"),
+                ok_row(lossless=False, quality_risk="high")):
+        for profile in P.PROFILE_IDS:
+            assert solo(row, profile)["status"]["kind"] == "custom", (row, profile)
+
+
+def test_t14_an_unclassified_layer_on_by_hand_is_outside_quality_and_only_a_note_for_the_others():
+    nothing = {}
+    q = solo(None, "quality", classes=nothing)
+    assert q["status"]["kind"] == "custom" and q["outside"] == [
+        {"id": "x", "label": "X", "by": "override", "state": "on", "unclassified": True}]
+    for profile in ("speed", "balanced"):
+        v = solo(None, profile, classes=nothing)
+        assert v["status"]["kind"] == "exact" and v["outside_total"] == 0, profile
+        assert v["status"]["text"].endswith("1 feature not classified yet is switched on by hand"), v["status"]["text"]
+        assert v["unclassified"]["on"] == 1
+
+
+def test_t14_a_layer_the_profile_would_switch_on_itself_is_never_outside():
+    safe = ok_row(latency="reduces")          # safe, and a time lever, so every profile's kind gate admits it
+    for profile in P.PROFILE_IDS:
+        assert solo(safe, profile)["outside_total"] == 0, profile
+        assert solo(safe, profile)["status"]["kind"] == "exact", profile
+    assert solo(ok_row(), "quality", state="off")["status"]["kind"] == "exact"
+
+
 # --- copy and the payload builder ------------------------------------------------------------------
 
 def test_the_copy_never_mentions_a_plan_a_price_or_a_checkout():
@@ -364,6 +670,33 @@ def test_the_identical_sentence_is_the_servers_and_says_only_what_is_true():
     assert "measured" not in v["note"].split(P.COPY["note"])[0]
     differ = view(P.build(real_features(), layer_class.CLASS, VARIANT_C))
     assert differ["identical"] is False and "Today all three" not in differ["note"]
+
+
+def test_the_note_carries_the_scope_and_the_acts_sentences_and_fits_the_clients_clip():
+    v = view()
+    for key in ("note", "note_scope", "note_acts"):
+        assert P.COPY[key] in v["note"], key
+    # what a profile does NOT cover, and when a switched-on feature does nothing, are the server's words (critic: a
+    # switched-on member that cannot act on a request must not read as a saving)
+    assert "routing" in v["note"] and "x-cheaper-layers-off" in v["note"] and "Anthropic" in v["note"]
+    assert str(v["unclassified"]["count"]) in v["note"]
+    assert len(v["note"]) <= 1400, len(v["note"])                 # clients clip at 1400; the server must fit
+    for table in (P.build(real_features(), layer_class.CLASS, VARIANT_C), P.empty_table()):
+        assert len(view(table)["note"]) <= 1400
+
+
+def test_a_chosen_profile_that_switches_nothing_says_it_is_waiting_never_that_it_saves():
+    t = P.build(real_features(), layer_class.CLASS)
+    for profile in P.PROFILE_IDS:
+        stored = {"id": profile, "applied_at": 1, "table_rev": "x", "members": {}}
+        v = view(t, stored=stored)
+        n = len(t.waiting[profile])
+        assert n >= 1 and v["status"]["kind"] == "exact" and v["applied"] == {"on": 0, "shadow": 0}
+        assert v["status"]["text"] == "%s \u00b7 chosen. Nothing is switched on: %d features are waiting for evidence." % (
+            P.LABEL[profile], n), v["status"]["text"]
+        assert "saving" not in v["status"]["text"].lower()
+    empty = view(P.empty_table(), stored={"id": "speed", "applied_at": 1, "table_rev": "x", "members": {}})
+    assert empty["status"]["text"] == "Speed \u00b7 chosen. No feature qualifies yet."
 
 
 def test_a_table_that_grows_after_the_choice_shows_ready_to_apply_and_never_applies_itself():
@@ -434,6 +767,10 @@ def test_g1_the_committed_module_is_exactly_what_the_generator_writes_from_the_c
     ('{"layers": [{"nope": 1}]}', 2),
     ('{"layers": {"Bad Id": {"quality_risk": "none"}}}', 2),
     ('{"layers": {"a": ["not", "an", "object"]}}', 2),
+    # every row unusable: an input that is not a classification must not become a table of "all unclassified" and
+    # exit 0 (the shape that let the old executable spec pass over the real facts file)
+    ('{"layers": {"half": {"quality_risk": "none", "recommended": {}}}}', 2),
+    ('{"layers": {"a": {"x": 1}, "b": {"y": 2}}}', 2),
 ])
 def test_g2_bad_input_exits_non_zero_and_writes_nothing(tmp_path, content, code):
     src = tmp_path / "in.json"
@@ -458,10 +795,16 @@ def test_g3_prose_is_dropped_ids_are_sorted_and_the_header_names_the_source(tmp_
 
 def test_g4_strict_refuses_an_unusable_row_and_the_default_keeps_it_for_the_runtime_to_flag(tmp_path):
     src = tmp_path / "facts.json"
-    src.write_text(json.dumps({"layers": {"half": {"quality_risk": "none", "recommended": {}}}}))
+    src.write_text(json.dumps({"layers": {"half": {"quality_risk": "none", "recommended": {}},
+                                          "whole": FIXTURE[0]["classification"]}}))
     out = tmp_path / "layer_class.py"
     assert GEN.main([str(src), "--out", str(out), "--strict"]) == 3 and not out.exists()
     assert GEN.main([str(src), "--out", str(out)]) == 0 and out.exists()
+    ns = {}
+    exec(compile(out.read_text(), "layer_class", "exec"), ns)
+    assert sorted(ns["CLASS"]) == ["half", "whole"]
+    t = P.build([{"id": "half", **REG}, {"id": "whole", **REG}], ns["CLASS"])
+    assert t.reasons["half"].startswith("unclassified:missing") and t.reasons["whole"] == "ok"
 
 
 @pytest.mark.parametrize("shape", ["layers_dict", "layers_list", "bare_list", "bare_dict"])

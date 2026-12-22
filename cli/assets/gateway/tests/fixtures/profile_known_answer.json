@@ -752,5 +752,531 @@
    "balanced": "evidence_below_floor",
    "quality": "kind"
   }
+ },
+ {
+  "id": "x1_adds_call_serial0",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_call",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": "off",
+   "balanced": "off",
+   "quality": "off"
+  },
+  "class_reason": "ok",
+  "why_not": {
+   "speed": "adds_call",
+   "balanced": "adds_call",
+   "quality": "adds_call"
+  }
+ },
+ {
+  "id": "x2_step_saver_adds_ms",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "steps_or_agents",
+   "lossless": false,
+   "quality_risk": "low",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": true,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": "on",
+   "balanced": "on",
+   "quality": "off"
+  },
+  "class_reason": "ok",
+  "why_not": {
+   "quality": "kind"
+  }
+ },
+ {
+  "id": "x3_string_boolean",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": "false",
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:type:lossless",
+  "why_not": {}
+ },
+ {
+  "id": "x4_enum_quality_risk",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "extreme",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:enum:quality_risk",
+  "why_not": {}
+ },
+ {
+  "id": "x5_enum_latency",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "instant",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:enum:latency",
+  "why_not": {}
+ },
+ {
+  "id": "x6_missing_recommended",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:missing:recommended",
+  "why_not": {}
+ },
+ {
+  "id": "x7_no_off_state",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unmanaged:no_off_state",
+  "why_not": {}
+ },
+ {
+  "id": "x8_routing_kind",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "model_routing",
+   "lossless": false,
+   "quality_risk": "low",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unmanaged:routing",
+  "why_not": {}
+ },
+ {
+  "id": "x9_seam_row",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "seam": true
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unmanaged:routing",
+  "why_not": {}
+ },
+ {
+  "id": "x10_registry_observer",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "observer": true
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "observer",
+  "why_not": {}
+ },
+ {
+  "id": "x11_unhashable_enum",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": [
+    "measured_real_traffic"
+   ],
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:enum:evidence",
+  "why_not": {}
+ },
+ {
+  "id": "x12_non_object_row",
+  "classification": "not an object",
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:type:row",
+  "why_not": {}
+ },
+ {
+  "id": "x13_registry_states_none",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "wired": true,
+   "states": null
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:exception:TypeError",
+  "why_not": {}
+ },
+ {
+  "id": "x14_registry_without_wired",
+  "classification": {
+   "observe_only": false,
+   "saving_kind": "input_tokens",
+   "lossless": true,
+   "quality_risk": "none",
+   "latency": "adds_ms",
+   "serial_steps_added": 0,
+   "can_save_steps": false,
+   "evidence": "measured_real_traffic",
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ],
+   "recommended": {
+    "speed": "on",
+    "balanced": "on",
+    "quality": "on"
+   }
+  },
+  "registry": {
+   "live": true,
+   "states": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "expected": {
+   "speed": null,
+   "balanced": null,
+   "quality": null
+  },
+  "class_reason": "unclassified:exception:KeyError",
+  "why_not": {}
  }
 ]
