@@ -226,3 +226,19 @@ def test_the_switch_turns_every_hook_into_a_noop(gw, monkeypatch):
     assert c.post("/v1/messages", headers=HDR, json=BODY).status_code == 200
     assert rows(gw) == []
     assert c.get("/healthz").json()["attribution"] is False
+
+
+def test_a_trim_edit_already_on_the_body_is_a_recorded_stand_down_for_the_cache_layers(gw, monkeypatch):
+    """The stage skips hoist and delta when a context edit is on the body. That is a precondition, not a quiet
+    feature: without the note it would read as silent (M) and, worse, as nothing to do."""
+    monkeypatch.setenv("CHEAPER_LAYER_HOIST", "shadow")
+    monkeypatch.setenv("CHEAPER_LAYER_DELTA", "on")
+    c = gw.make(_ok("req_trim"))
+    c.post("/v1/messages", headers=HDR, json={**BODY, "context_management": {"edits": []}})
+    r = rows(gw)[0]
+    entries = {e[0]: e for e in codec.decode(r["layers"], r["nlayers"])[0]}
+    assert entries["hoist"][1:4] == ("s", "S", "trim_active")
+    assert entries["delta"][1:4] == ("o", "S", "trim_active")
+    c.post("/v1/messages", headers=HDR, json=BODY)
+    plain = {e[0]: e for e in codec.decode(rows(gw)[-1]["layers"], rows(gw)[-1]["nlayers"])[0]}
+    assert plain["hoist"][3] != "trim_active", "without the edit the reason must not appear"

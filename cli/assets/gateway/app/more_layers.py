@@ -335,6 +335,8 @@ def _apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, mode
         try:
             if isinstance(body.get("context_management"), dict):
                 COUNTERS.bump("more.cache_skipped_trim_active")
+                if attribution is not None:       # the stand-down is a PRECONDITION, not "nothing to do": say so
+                    attribution.note_skip(("hoist", "delta"), "trim_active")
             else:
                 cur, (ctx_h, ctx_d) = cp.run_cache_layers(
                     cur, [hoist.default(), delta_context.default()], provider=family,
@@ -418,6 +420,12 @@ def _apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, mode
             midstream_cap.post_usage(ctx_m, u, sink=sink, record_event=record_event, model=model,
                                      request_id=sink.request_id)
             norm = {k: u.get(k) for k in _USAGE_KEYS}
+            # `status` and `usage_source` were verified two lines above (200 and provider-reported) and are what an
+            # adopted layer's own post_usage guard re-checks. Without them loop_unroll, partial_eval and
+            # substring_hoist returned before booking and could NEVER book through this stage (found by the
+            # per-feature evidence work: they applied, their estimate was recorded per call, and no ledger row
+            # existed). Adding them changes nothing for a module that does not read them.
+            norm["status"], norm["usage_source"] = u.get("status"), u.get("usage_source")
             marginal_resize.post_usage(ctx_r, norm, sink=sink)
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)
