@@ -39,8 +39,11 @@ function timeline() {
   return { features: [{ id: 'hoist', intervals: [{ mode: 'on', from: now - 20 * 86400, to: now + 86400, source: 'override' }] },
     { id: 'tool_subset', intervals: [{ mode: 'shadow', from: now - 2 * 86400, to: now + 86400, source: 'api' }] }] };
 }
-const slices = (by) => ({ slices: { by, rows: [{ key: by === 'day' ? '2026-12-20' : 'claude-code', seen: 100, applied: 15, net_tokens: 1200 }, { key: by === 'day' ? '2026-12-21' : 'codex', seen: 40, applied: 5, net_tokens: 300 }],
-  unattributed: { seen: 5, applied: 0, net_tokens: 0 } }, overhead: { hist: [{ le_ms: 1, n: 90 }, { le_ms: null, n: 2 }] } });
+// The detail route as the API work package writes it (attribution_report.feature_detail).
+const slices = (by) => ({ slices: { by, rows: [
+  { key: by === 'day' ? '2026-12-20' : 'claude-code', seen: 100, applied: 15, would_apply: 3, est_applied_tokens: 1200, n_ok: 98 },
+  { key: by === 'day' ? '2026-12-21' : 'codex', seen: 40, applied: 5, would_apply: 0, est_applied_tokens: 300, n_ok: 40 }], unattributed: { ledger_rows_without_call: 5 } },
+  skip_reasons: [{ reason: 'no_session', class: 'plumbing', n: 143 }], overhead_hist: { edges_ms: [1, 5, 20], counts: [90, 8, 2, 1] }, history: [], calibration: null });
 const chats = () => ({ chats: [
   { chat_ref: '~ab12cd34', key_kind: 'inferred', start_ts: 1766102400, end_ts: 1766106000, duration_s: 3600, calls: 12, first_headers_ms: 412, first_total_ms: 1803, harness: 'claude-code',
     harness_basis: 'inferred', served_classes: ['opus', 'sonnet'], efforts: ['high'], features_on: 3, features_applied: 1, est_layer_tokens: 12400 },
