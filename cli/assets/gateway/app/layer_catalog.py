@@ -205,6 +205,17 @@ SEAM_ROWS: tuple = (
      "proof": "Shadow estimates only; no saving is claimed or recorded. On one user's Claude Code "
               "traffic the text after the last grammar-valid token was about 0.0065% of output tokens; "
               "gateway-served traffic with a declared grammar is unmeasured until the flag has run."},
+    # Wired by the one call `success_bias.seam(...)` in the /v1/messages handler, around `router.decide` (its
+    # keyword-only `bias_tier`). It changes the MODEL, not the body, so the generic stage cannot run it.
+    {"id": "success_bias", "module": "success_bias", "label": "Success-rate model preference (success_bias)",
+     "group": "Model choice", "states": ("off", "shadow", "on"), "doc": "docs/infra-savings/2026-12-20-success-bias.md",
+     "summary": "Serves a small, randomised share of eligible Claude requests one tier cheaper (sonnet to haiku in "
+                "practice) and widens that share only while a non-inferiority bound says the cheaper tier is not "
+                "worse. Never an auto-escalate, triage, passthrough, code fix or code generation request. `on` does "
+                "nothing until an operator sets CHEAPER_SUCCESS_BIAS_TAU and ROUTER_LEARNING=record.",
+     "proof": "Wired, default off. Shadow counts eligible requests and changes nothing. The outcome proxy (retry "
+              "similarity) is unvalidated, the thresholds are placeholders and there is no real-traffic data, so "
+              "no saving is measured; the dollar figure per request is a labelled gross estimate."},
 )
 SEAM_NAMES: tuple = tuple(r["id"] for r in SEAM_ROWS)
 

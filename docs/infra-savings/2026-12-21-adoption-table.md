@@ -88,7 +88,7 @@ Behaviour notes found while reading, none of them changed here:
 A held layer keeps `wired=False` (the seven that have a Feature row) or has no row. Each reason names the seam the
 layer needs and the line that says so.
 
-Features that stay `wired=False` (7):
+Features that stay `wired=False` (7 when written; 6 since `success_bias` was wired on 2026-12-21):
 
 * `cascade`: held (replaces the upstream call, re-fires one tier up; cannot stream). `cascade.py:6`, `:9`; only
   `plan_cascade(body)` exists, no `pre_forward`.
@@ -97,8 +97,11 @@ Features that stay `wired=False` (7):
   `local_test_gen.py:463`, `build_reply` at `:434`.
 * `multi_probe`: held (sends one request to two or three providers, two upstream calls). `multi_probe.py:2` ("wired to
   nothing"), `probe_cost` at `:159`.
-* `success_bias`: held (a model preference the router would read; "there is no preference score", so it needs the
-  decide path, board hard rule 1). `success_bias.py:1`, `:9`.
+* `success_bias`: **no longer held (2026-12-21).** The owner lifted board hard rule 1 for this seam. Wired through a
+  catalog seam row (`layer_catalog.SEAM_ROWS`, not run by the generic stage, because it changes the model and not the
+  body), the keyword-only `router.decide(..., bias_tier=None)` and one `success_bias.seam(...)` call in the
+  `/v1/messages` handler. States off/shadow/on, default off; `on` stays inert until `CHEAPER_SUCCESS_BIAS_TAU` and
+  `ROUTER_LEARNING=record` are both set. See `2026-12-20-success-bias.md`.
 * `relevance_decay`: held (a scorer for a consumer, "NOT an `apply_more` stage"; no event contract and no entry that
   records). `relevance_decay.py:5`, `plan_decay` at `:439`.
 * `arg_elide`: held (shadow-only phase two over tool DEFINITIONS; `analyze` is pure and returns an `Analysis`, no

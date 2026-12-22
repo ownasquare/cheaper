@@ -259,7 +259,21 @@ class LearningStore:
             pass
         with self._conn() as c:
             c.executescript(_SCHEMA)
+            self._migrate(c)
         self.salt = self._load_salt()
+
+    @staticmethod
+    def _migrate(c: sqlite3.Connection) -> None:
+        """Add a column a database created by an older schema lacks. `CREATE TABLE IF NOT
+        EXISTS` never alters an existing table, so a file without `arm` would make every labelled
+        INSERT fail (and `observe_request` would then record nothing at all). Additive only; a
+        failure here leaves the file as it was and the unlabelled path still works."""
+        try:
+            cols = {r[1] for r in c.execute("PRAGMA table_info(turns)")}
+            if "arm" not in cols:
+                c.execute("ALTER TABLE turns ADD COLUMN arm TEXT")
+        except sqlite3.Error:
+            pass
 
     def _load_salt(self) -> str:
         """A random per-install value mixed into every conversation key. Created once, kept in
@@ -284,19 +298,31 @@ class LearningStore:
         return c
 
     def note_turn(self, f: TurnFacts, *, family: str, model: str, tier: Optional[str],
-                  effort: Optional[str], now: float) -> None:
-        """Record this request's turn, and close the previous turn's `sim_next`."""
+                  effort: Optional[str], now: float, arm: Optional[str] = None) -> None:
+        """Record this request's turn, and close the previous turn's `sim_next`.
+
+        `arm` is the experiment label of the caller that randomised this request (success_bias:
+        `bias:<cheap>><base>` or `ctrl:<cheap>><base>`), else None. None writes exactly the
+        statement it always wrote, so an unlabelled turn is unchanged byte for byte."""
         with self._lock, self._conn() as c:
             row = c.execute(
                 "SELECT id FROM turns WHERE conv=? AND turn_idx=? AND family=?",
                 (f.conv, f.turn_idx, family)).fetchone()
-            if row is None:
+            if row is None and arm is None:
                 c.execute(
                     "INSERT INTO turns (conv, turn_idx, family, model, tier, effort, task_class,"
                     " n_msgs, hops, tool_errors, text_len, sketch, ts)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (f.conv, f.turn_idx, family, model, tier or "passthrough", effort or "",
                      f.task_class, f.n_msgs, f.hops, f.tool_errors, f.text_len, f.sketch, now))
+            elif row is None:
+                c.execute(
+                    "INSERT INTO turns (conv, turn_idx, family, model, tier, effort, task_class,"
+                    " n_msgs, hops, tool_errors, text_len, sketch, ts, arm)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (f.conv, f.turn_idx, family, model, tier or "passthrough", effort or "",
+                     f.task_class, f.n_msgs, f.hops, f.tool_errors, f.text_len, f.sketch, now,
+                     str(arm)))
             else:
                 # Another hop of the same turn: the loop got deeper, errors may have accrued.
                 c.execute(
@@ -394,13 +420,15 @@ def _noop(_usage: Any = None) -> None:
 
 def observe_request(body: Any, *, family: str, session: str = "", model: str = "",
                     tier: Optional[str] = None, effort: Optional[str] = None,
-                    env: Optional[dict] = None, now: Optional[float] = None
-                    ) -> Callable[[Any], None]:
+                    env: Optional[dict] = None, now: Optional[float] = None,
+                    arm: Optional[str] = None) -> Callable[[Any], None]:
     """Record this request's turn and return an `on_complete(usage)` callback.
 
     Off (the default): returns a no-op and touches nothing. Never raises. `session` is accepted so
     the call site mirrors `layers.apply_request`. It is mixed into the conversation HASH (so
-    identical openers in different sessions do not collide) and is NEVER stored.
+    identical openers in different sessions do not collide) and is NEVER stored. `arm` is the
+    success_bias experiment label for this request (None when that layer did not randomise it);
+    it is written only on the turn's first hop, and every hop of a turn shares one arm.
     """
     try:
         st = get_store(env)
@@ -410,7 +438,7 @@ def observe_request(body: Any, *, family: str, session: str = "", model: str = "
         if f is None:
             return _noop
         st.note_turn(f, family=str(family), model=str(model or ""), tier=tier,
-                     effort=effort, now=now if now is not None else time.time())
+                     effort=effort, now=now if now is not None else time.time(), arm=arm)
         conv, idx, fam = f.conv, f.turn_idx, str(family)
 
         def _done(usage: Any = None) -> None:

@@ -83,7 +83,6 @@ LAYERS = (
     "multi_probe",
     "quota",
     "dead_code",
-    "success_bias",
     "midstream_cap",
     "session_tool_share",
     "max_tokens_adapt",      # adopted: its Feature row existed, its name was never registered (adoption table)
