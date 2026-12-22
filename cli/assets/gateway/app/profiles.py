@@ -42,9 +42,11 @@ TWO HARD EXCLUSIONS, BEFORE ANY GATE
 THE COST OF MEMBERS
 -------------------
 Layers run synchronously on the request path and 199 of the 215 complete records say only "adds_ms", with no
-magnitude. Until a measured p95 is part of the facts, a profile admits at most `MAX_MEMBERS` layers (the first by id
-order; the rest are `off` with `why_not: member_cap` and listed in `capped`), and `layer_timing`'s breaker still
-applies per layer: a member it has switched off is shown as skipped, never as running.
+magnitude. Until a measured p95 is part of the facts, a profile admits at most `MAX_MEMBERS` layers (lossless-risk-none
+layers first, then by id; the rest are `off` with `why_not: member_cap` and listed in `capped`). `layer_timing`'s
+breaker applies only to the catalog code layers run through `layer_catalog.call_layer`: a member it has switched off is
+shown as skipped, never as running. The layers invoked directly (hoist, delta, budget, structured_output) are not
+covered by it, so for them the cap and the measure-first rule are the only bound.
 
 WHAT "left alone" MEANS
 -----------------------
@@ -341,6 +343,13 @@ def empty_table() -> Table:
                  registry={"total": 0, "wired": 0, "not_wired": 0, "restart_only": 0})
 
 
+def _row_safe(classes: Any, fid: str) -> bool:
+    try:
+        return _safe(classes[fid])
+    except Exception:
+        return False
+
+
 def _rec(classes: Any, fid: str, profile: str) -> Any:
     try:
         return classes[fid]["recommended"][profile]
@@ -376,12 +385,15 @@ def build(features: Iterable[Mapping], classes: Mapping, floors: Optional[Mappin
             pass
     members, capped = {}, {}
     for p in PROFILE_IDS:
-        ids = sorted(i for i in cells if cells[i][p] == "on")
-        keep, drop = ids[:MAX_MEMBERS], ids[MAX_MEMBERS:]
-        for i in drop:                                    # cost cap: deterministic, and visible as `member_cap`
+        # Cost cap: deterministic, and visible as `member_cap`. The order is lossless-risk-none layers first, then by
+        # id, so a profile that holds a layer never drops it in favour of a lossy one: Quality (all lossless) stays a
+        # subset of Balanced however many lossy layers qualify (test T3 and T13 pin it).
+        ids = sorted((i for i in cells if cells[i][p] == "on"), key=lambda i: (not _row_safe(classes, i), i))
+        keep, drop = ids[:MAX_MEMBERS], sorted(ids[MAX_MEMBERS:])
+        for i in drop:
             cells[i][p] = "off"
             why_not[i][p] = "member_cap"
-        members[p] = {i: "on" for i in keep}
+        members[p] = {i: "on" for i in sorted(keep)}
         capped[p] = drop
     waiting = {p: sorted(i for i, w in why_not.items()
                          if w.get(p) == "evidence_below_floor" and _rec(classes, i, p) == "on")
@@ -414,7 +426,7 @@ def table_rev(members: Mapping[str, str]) -> str:
 # ----------------------------------------------------------------------------------------
 
 def _plural(n: int, one: str, many: str, **kw: Any) -> str:
-    return one if n == 1 else many.format(n=n, **kw)
+    return (one if n == 1 else many).format(n=n, **kw)      # both forms may name {cap}; neither may print a raw brace
 
 
 def option_detail(profile: str, waiting_total: int, step_savers: bool, capped_total: int = 0) -> str:

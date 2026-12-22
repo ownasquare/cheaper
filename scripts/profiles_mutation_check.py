@@ -72,7 +72,7 @@ MUTATIONS = [
      "test_g2_bad_input_exits_non_zero_and_writes_nothing"),
     # the critic pass: the rule's own gates, each with the fixture row or test that must notice
     ("speed_ignores_step_savers", PROFILES, 'if not (row["latency"] == "reduces" or row["can_save_steps"]):',
-     'if not (row["latency"] == "reduces"):', T_PURE, "k15_step_saver"),
+     'if not (row["latency"] == "reduces"):', T_PURE, "x2_step_saver_adds_ms"),     # k15 is also a `reduces` row: only x2 can tell
     ("boolean_type_unchecked", PROFILES, "if not isinstance(row[k], bool):", "if False:", T_PURE, "x3_string_boolean"),
     ("quality_risk_enum_unchecked", PROFILES, 'if not _in(row["quality_risk"], RISK):', "if False:", T_PURE, "x4_enum_quality_risk"),
     ("latency_enum_unchecked", PROFILES, 'if not _in(row["latency"], LATENCY):', "if False:", T_PURE, "x5_enum_latency"),
@@ -85,8 +85,13 @@ MUTATIONS = [
      "x10_registry_observer"),
     ("exception_escapes_derive", PROFILES, '        return _left_alone("unclassified:exception:" + type(e).__name__)\n\n\ndef _derive',
      "        raise\n\n\ndef _derive", T_PURE, "x13_registry_states_none"),
-    ("member_cap_removed", PROFILES, "keep, drop = ids[:MAX_MEMBERS], ids[MAX_MEMBERS:]", "keep, drop = ids, []", T_PURE,
+    ("member_cap_removed", PROFILES, "keep, drop = ids[:MAX_MEMBERS], sorted(ids[MAX_MEMBERS:])", "keep, drop = ids, []", T_PURE,
      "test_t13_a_profile_never_switches_on_more_than_the_cap_and_names_what_it_held_back"),
+    ("cap_ignores_lossless_first", PROFILES, "key=lambda i: (not _row_safe(classes, i), i))", "key=lambda i: i)", T_PURE,
+     "test_t13_the_cap_keeps_lossless_layers_before_lossy_ones_so_quality_stays_inside_balanced"),
+    ("singular_cap_text_unformatted", PROFILES, "return (one if n == 1 else many).format(n=n, **kw)",
+     "return one if n == 1 else many.format(n=n, **kw)", T_PURE,
+     "test_t13_one_over_the_cap_is_named_in_the_singular_with_the_limit_filled_in"),
     ("conflicts_never_true", PROFILES,
      'return (not ok) or row["serial_steps_added"] > 0 or row["latency"] == "adds_call" or row["quality_risk"] == "high"',
      "return False", T_PURE, "test_t14_a_medium_risk_layer_on_by_hand_makes_balanced_custom_and_a_low_risk_one_does_not"),
