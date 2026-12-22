@@ -135,6 +135,40 @@ export ANTHROPIC_BASE_URL=http://localhost:8787
 Every call is inspected, routed to the right tier, forwarded to the real provider
 with your key, and recorded. See [Supported tools](#supported-tools).
 
+### Any provider, any model — OpenRouter, Hugging Face, TGI
+
+Pick whatever provider and model you like. The gateway has a separate mount for each
+aggregator, so your key only ever goes to the provider you named:
+
+| Provider | Point your OpenAI-compatible base URL at | Model ids |
+|---|---|---|
+| OpenRouter | `http://localhost:8787/openrouter/v1` | `vendor/model`, `…:free`, `…:batch` |
+| Hugging Face Inference Providers | `http://localhost:8787/hf/v1` | `org/Model`, `org/Model:provider` |
+| Your own TGI / Inference Endpoint | `http://localhost:8787/tgi/v1` (set `CHEAPER_TGI_URL`) | whatever it serves |
+| A local model (Ollama, LM Studio, llama.cpp, vLLM) | `http://localhost:8787/local/v1` (set `CHEAPER_LOCAL_URL`) | whatever it serves |
+
+What you get, honestly:
+- **Spend is recorded at the provider's own price.** That is the reviewed catalog for a vendor
+  model sent through OpenRouter, and otherwise the provider's dated public price list
+  (`:free` really is $0).
+- **Some calls are left unpriced.** That happens when nobody publishes a per-token price: TGI,
+  or an HF model whose providers disagree and the serving one is unknown. Those calls are
+  counted as unpriced, never booked at $0.
+- **No savings are claimed for a model Cheaper did not change.** Calls on these mounts pass
+  through by default. OpenRouter routing is opt-in per vendor
+  (`CHEAPER_OPENROUTER_ROUTE_VENDORS=anthropic,openai`). Even then it only moves to a real
+  OpenRouter slug that the reviewed catalog prices as no more expensive.
+- **Opt-in cost features.** You can name a low-stakes OpenRouter model, often a `:free` one, for
+  requests with no escalation signal. You can also pin Hugging Face models to their cheapest live
+  provider.
+- **Spend by provider.** The gateway's summary reports `by_provider`: calls, priced calls,
+  unpriced calls, spend and saving for each provider.
+
+Setup per provider: [OpenRouter](docs/providers/openrouter.md) ·
+[Hugging Face](docs/providers/huggingface.md) · [TGI](docs/providers/tgi.md) ·
+[Local models](docs/providers/local.md) ·
+[Claude with your own models](docs/providers/claude-byo-models.md).
+
 ---
 
 ## Watch it work
@@ -243,6 +277,7 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | Command | What it does |
 |---|---|
 | `peek [--days N] [--harness <key>] [--limit N] [--json]` | Estimate savings from your existing logs (local, read-only). |
+| `desktop [--from <path>] [--autostart] [--print]` (alias `menubar`) | Install the menu bar app from a local build and launch it. Nothing is downloaded. See `docs/desktop/2026-12-22-desktop-command.md`. |
 | `install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `tool-diet` is **not** in `--all` either (it edits your Claude Code plugin switches): name it, or use `cheaper tools apply`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
 | `uninstall [components] [--purge]` | Remove installed components (default: all, including stop-trippin). `--purge` also drops `~/.cheaper` (including gateway metrics). |
 | `gateway start [--port N]` | Start the routing gateway in the background and return. Installs the Python deps on first run. |
