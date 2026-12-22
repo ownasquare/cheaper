@@ -1,0 +1,15 @@
+{
+  "_about": "One row, one harness, on every surface. Each case is a stored row's harness field and request source (synthetic strings) and the registry key all three surfaces must agree on: /logs include=brand (brand.row_brand), the reports harness dimension (reporting.harness_group) and the dashboard chip (brand_core.harnessOfRow). key null means no surface may invent one; the reports group then keeps the raw harness text, or (unknown).",
+  "cases": [
+    { "harness": "", "source": "cursor", "key": "cursor", "group": "cursor" },
+    { "harness": "", "source": "cursor (openai)", "key": "cursor", "group": "cursor" },
+    { "harness": "Claude Code", "source": "", "key": "claude-code", "group": "claude-code" },
+    { "harness": "claude-code", "source": "curl/8.4.0", "key": "claude-code", "group": "claude-code" },
+    { "harness": "unknown", "source": "codex", "key": "codex", "group": "codex" },
+    { "harness": "", "source": "anti-gravity", "key": "antigravity", "group": "antigravity" },
+    { "harness": "", "source": "curl/8.4.0", "key": null, "group": "(unknown)" },
+    { "harness": "", "source": "constructor", "key": null, "group": "(unknown)" },
+    { "harness": "some-new-tool", "source": "", "key": null, "group": "some-new-tool" },
+    { "harness": "", "source": "", "key": null, "group": "(unknown)" }
+  ]
+}

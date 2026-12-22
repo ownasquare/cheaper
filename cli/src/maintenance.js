@@ -108,9 +108,12 @@ function runDue(opts = {}) {
   const now = opts.now != null ? opts.now : Date.now();
   const env = opts.env || process.env;
   const dir = opts.dir || P.CHEAPER_DIR;
-  const out = { logs: [], seal: { started: false, why: '' }, done: Promise.resolve() };
+  const out = { logs: [], peek: { state: 'absent', removed: 0 }, seal: { started: false, why: '' }, done: Promise.resolve() };
   try {
     out.logs = (opts.logs || logFiles(dir)).map((f) => rotateInPlace(f, opts.logMaxBytes));
+    // Prompt snippets an older build left in peek.json (readiness gap G07): strip them in place. Counts
+    // and a state only; it is a regenerable cache, so an unparseable copy is deleted.
+    out.peek = require('./peek/persist').scrubFile(path.join(dir, 'peek.json'), now);
     let segments = [];
     try { segments = sealableSegments(now); } catch { segments = []; }
     const state = readState(dir);
@@ -206,9 +209,11 @@ async function run(argv = []) {
     const r = runDue({ force: true });
     const rec = await r.done;
     const after = status({});
-    if (json) { console.log(JSON.stringify({ ran: r.seal, logs: r.logs, result: rec || null, status: after }, null, 2)); return; }
+    if (json) { console.log(JSON.stringify({ ran: r.seal, logs: r.logs, peek: r.peek, result: rec || null, status: after }, null, 2)); return; }
     console.log('');
     console.log(`  maintenance: ${r.seal.started ? 'ran compact (' + r.seal.why + ')' : 'nothing to seal — ' + r.seal.why}`);
+    if (r.peek.state === 'scrubbed') console.log(`  peek.json: removed ${r.peek.removed} stored prompt snippet(s)`);
+    else if (r.peek.state === 'deleted') console.log('  peek.json: could not be parsed, so it was deleted (it is rebuilt on the next refresh)');
     if (rec) console.log(`  ${rec.ok ? 'sealed ' + rec.sealed + ' month(s)' : 'did not finish cleanly: ' + (rec.error || rec.errors + ' error(s)')}`);
     for (const l of r.logs) if (l.state === 'rotated') console.log(`  rotated ${l.file} (${l.size} bytes) to ${l.file}.1`);
     console.log('');

@@ -113,14 +113,14 @@ test('Cancel in the browser (error=access_denied with the right state) resolves 
   assert.deepStrictEqual(await lb.result, { denied: true });
 });
 
-test('the timeout closes the listener and resolves timeout', async () => {
+test('the timeout closes the listener and resolves timeout', { timeout: 8000 }, async () => {
   const { lb } = await fresh({ timeoutMs: 120 });
   assert.deepStrictEqual(await lb.result, { timeout: true });
   await new Promise((r) => setTimeout(r, 30));
   assert.strictEqual((await get(lb.port, '/callback')).error, 'ECONNREFUSED');
 });
 
-test('close() cancels: resolves cancelled and refuses further connections; closing twice is harmless', async () => {
+test('close() cancels: resolves cancelled and refuses further connections; closing twice is harmless', { timeout: 8000 }, async () => {
   const { lb } = await fresh();
   lb.close(); lb.close();
   assert.deepStrictEqual(await lb.result, { cancelled: true });

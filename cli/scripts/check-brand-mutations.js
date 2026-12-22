@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 // Mutation harness for the brand gates (a PR checklist item, not part of `npm test`).
-// For each named mutation it copies the brand files to a temporary tree, breaks exactly one
-// thing, runs the gate that must notice, and requires it to go RED. The unmutated copy must
-// be GREEN first, so a red can only come from the mutation. Nothing in the real tree changes.
+// It copies the cli folder and the brand docs ONCE to a temporary tree, then for each named
+// mutation breaks exactly one thing, runs the gate that must notice, requires it to go RED and
+// restores the file. The unmutated copy must be GREEN first, so a red can only come from the
+// mutation. Nothing in the real tree changes.
 //
 //   node scripts/check-brand-mutations.js        exit 0 only if every mutation was caught
 
@@ -13,13 +14,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const REPO = path.join(__dirname, '..', '..');
-const FILES = [
-  'cli/src/brand', 'cli/src/brand.js', 'cli/src/peek/marks.js', 'cli/src/peek/marks.data.js',
-  'cli/assets/gateway/app/brand_core.js', 'cli/assets/gateway/app/brand_registry.json',
-  'cli/scripts/sync-brand.js', 'cli/scripts/brand-intake.js', 'cli/test/fixtures/brand', 'docs/branding',
-  'cli/test/brand_registry.test.js', 'cli/test/brand_marks_intake.test.js', 'cli/test/brand_parity.test.js',
-  'cli/test/brand_core.test.js', 'cli/test/brand_contrast.test.js', 'cli/test/brand_terminal.test.js',
-];
+const COPY = ['cli', 'docs/branding'];
 
 const T = (f) => `test/${f}`;
 const once = (text, find, replace) => {
@@ -44,16 +39,23 @@ const MUTATIONS = [
   { id: 'M9 a generated file is edited by hand', file: 'cli/assets/gateway/app/brand_registry.json', apply: (t) => once(t, '"schema":1', '"schema":1 '), gate: T('brand_registry.test.js') },
   { id: 'M10 chip labels stop being escaped', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, ".replace(/</g, '&lt;')", ''), gate: T('brand_core.test.js') },
   { id: 'M11 a mark is edited after approval', file: 'cli/src/brand/marks/codex.svg', apply: (t) => once(t, 'M', 'm'), gate: T('brand_marks_intake.test.js') },
+  { id: 'M12 the peek header is not widened for the cell', file: 'cli/src/peek/render.js', apply: (t) => once(t, "pad('harness', 16 + (markOn ? marks.MARK_W : 0))", "pad('harness', 16)"), gate: T('brand_cli_cells.test.js') },
+  { id: 'M13 logs always shows a Reasoning column', file: 'cli/src/logs.js', apply: (t) => once(t, "const hasReasoning = brand.ready() && rows.some((r) => r.brand && r.brand.effort && r.brand.effort.requested);", 'const hasReasoning = brand.ready();'), gate: T('brand_cli_cells.test.js') },
+  { id: 'M14 the reports heading goes back to a fixed noun', file: 'cli/src/reports.js', apply: (t) => once(t, 'c.dim(`   (by ${DIM_NOUN[dim] || dim})`)', "c.dim('   (by served model)')"), gate: T('brand_cli_cells.test.js') },
+  { id: 'M15 a logo is hard-coded into the printed report', file: 'cli/assets/gateway/app/report.html', apply: (t) => t.replace('</body>', '<svg><symbol id="lg-claude" viewBox="0 0 24 24"></symbol></svg></body>'), gate: T('brand_drift.test.js') },
+  { id: 'M16 the dashboard roster is hard-coded', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, '  var BR = null;', '  var NAMES = ["Claude Code", "Codex", "Cursor", "Gemini CLI"];\n  var BR = null;'), gate: T('brand_drift.test.js') },
+  { id: 'M17 the reasoning tooltip stops saying the applied level is not recorded', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, "' · ' + C.appliedNotRecorded)", "'')"), gate: T('dashboard_brand.test.js') },
+  { id: 'M18 the end-of-chat clause is on by default', file: 'cli/src/peek/tagline.js', apply: (t) => once(t, 'const CONTEXT_DEFAULT = false;', 'const CONTEXT_DEFAULT = true;'), gate: T('tagline_context.test.js') },
+  { id: 'M19 an unrecognised source gets a registered brand in the dashboard', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, "return BR.chip(BR.unknown('harness', raw), { surface: 'dashboard' })", "return BR.chip(BR.harnessByKey('codex'), { surface: 'dashboard' })"), gate: T('dashboard_brand.test.js') },
+  { id: 'M20 a bucketed high is shown as plain high', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, 'return compact ? S.highBucketShort : S.highBucket;', 'return k;'), gate: T('brand_failopen.test.js') },
+  { id: 'M21 the fail-open guard stops catching', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, "try { return fn.apply(this, arguments); } catch (e) { return typeof fallback === 'function' ? fallback.apply(this, arguments) : fallback; }", 'return fn.apply(this, arguments);'), gate: T('brand_failopen.test.js') },
+  { id: 'M22 the forced-colors rule loses its extra specificity', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, ':root:root:root:root .bm.bm{background:Canvas', '.bm{background:Canvas'), gate: T('brand_failopen.test.js') },
+  { id: 'M23 the terminal cell is hue-coloured again', file: 'cli/src/peek/marks.js', apply: (t) => once(t, 'return `\\x1b[1m${t}\\x1b[0m`;', 'return `\\x1b[38;5;99m${t}\\x1b[0m`;'), gate: T('brand_terminal.test.js') },
+  { id: 'M24 the raw svg sources ship in the package again', file: 'cli/package.json', apply: (t) => once(t, '    "!src/brand/marks/*.svg",\n', ''), gate: T('brand_packaging.test.js') },
+  { id: 'M25 a built-in name resolves to a harness', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, 'function bare() { return Object.create(null); }', 'function bare() { return {}; }'), gate: T('brand_failopen.test.js') },
+  { id: 'M26 an unknown registry schema is accepted', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, 'reg.schema === 1 &&', 'true &&'), gate: T('brand_failopen.test.js') },
 ];
 
-function copyTree(dest) {
-  for (const rel of FILES) {
-    const from = path.join(REPO, rel);
-    const to = path.join(dest, rel);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.cpSync(from, to, { recursive: true });
-  }
-}
 function node(dir, args) {
   const r = spawnSync(process.execPath, args, { cwd: path.join(dir, 'cli'), encoding: 'utf8' });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
@@ -64,28 +66,30 @@ function main() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'brand-mut-'));
   let bad = 0;
   try {
-    const control = path.join(base, 'control');
-    copyTree(control);
+    const dir = path.join(base, 'tree');
+    for (const rel of COPY) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.cpSync(path.join(REPO, rel), path.join(dir, rel), { recursive: true }); }
     const gates = [...new Set(MUTATIONS.map((m) => m.gate))];
-    const c = node(control, ['--test', ...gates]);
+    const c = node(dir, ['--test', ...gates]);
     process.stdout.write(`control (unmutated, ${gates.length} gate files): ${c.code === 0 ? 'GREEN' : 'RED'}\n`);
     if (c.code !== 0) { process.stdout.write(c.out.split('\n').slice(-30).join('\n') + '\n'); return 1; }
     for (const m of MUTATIONS) {
-      const dir = path.join(base, m.id.split(' ')[0]);
-      copyTree(dir);
       const file = path.join(dir, m.file);
       const before = fs.readFileSync(file, 'utf8');
       const after = m.apply(before);
       if (after === before) { process.stdout.write(`${m.id}: NOT APPLIED (the anchor was not found; the mutation proves nothing)\n`); bad++; continue; }
       fs.writeFileSync(file, after);
+      let regenerated = null;
       if (m.regenerate) {
         const g = node(dir, ['scripts/sync-brand.js']);
-        if (g.code !== 0) { process.stdout.write(`${m.id}: the generator refused the mutated source: ${g.out.trim().split('\n')[0]}\n`); bad++; continue; }
+        if (g.code !== 0) { fs.writeFileSync(file, before); process.stdout.write(`${m.id}: the generator refused the mutated source: ${g.out.trim().split('\n')[0]}\n`); bad++; continue; }
+        regenerated = true;
       }
       const r = node(dir, ['--test', m.gate]);
       const caught = r.code !== 0;
       process.stdout.write(`${m.id}: ${caught ? 'caught' : 'MISSED'} by ${m.gate}${caught ? ' [' + failedNames(r.out).join(' | ') + ']' : ''}\n`);
       if (!caught) bad++;
+      fs.writeFileSync(file, before);
+      if (regenerated) node(dir, ['scripts/sync-brand.js']); // put the generated files back
     }
   } finally {
     fs.rmSync(base, { recursive: true, force: true });

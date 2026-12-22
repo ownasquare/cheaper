@@ -184,9 +184,13 @@ test('timeouts and network failures are customer-safe and carry no token', async
   });
   const dead = await rogue(() => {}); const base = dead.base; await dead.stop();
   const r = await client.me({ base, token: 'chd_' + 'B'.repeat(43) });
-  assert.deepStrictEqual([r.ok, r.kind, r.message], [false, 'network', client.NETWORK_MESSAGE]);
+  // A refused loopback connection is `network` at once on macOS and Linux; Windows can take a second or two to refuse it, so
+  // a short timeout there reads `timeout`. Either way: not ok, and the same customer-safe sentence.
+  assert.deepStrictEqual([r.ok, r.message], [false, client.NETWORK_MESSAGE]);
+  assert.ok(['network', 'timeout'].includes(r.kind), r.kind);
   const rv = await client.revoke({ base, token: 'chd_' + 'B'.repeat(43), timeoutMs: 500 });
-  assert.deepStrictEqual([rv.ok, rv.kind], [false, 'network']);
+  assert.strictEqual(rv.ok, false);
+  assert.ok(['network', 'timeout'].includes(rv.kind), rv.kind);
 });
 
 test('a reply larger than the cap is refused, not buffered', async () => {

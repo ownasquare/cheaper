@@ -13,38 +13,38 @@ Every file below was downloaded on the owner's explicit instruction (recorded in
 
 ## Files
 
-| Mark | Brand | Pack file | Original bytes | Committed bytes | Committed SHA-256 |
-|---|---|---|---:|---:|---|
-| `anthropic.svg` | Anthropic | `package/icons/anthropic.svg` | 368 | 306 | `5759fe39b1aea683...` |
-| `antigravity.svg` | Antigravity | `package/icons/antigravity.svg` | 414 | 352 | `b23172e1f5932b2b...` |
-| `claude.svg` | Claude | `package/icons/claude.svg` | 1701 | 1639 | `a0e9ec956a7ab9c9...` |
-| `claudecode.svg` | Claude Code | `package/icons/claudecode.svg` | 429 | 347 | `80e6dd99282e08ed...` |
-| `cline.svg` | Cline | `package/icons/cline.svg` | 750 | 682 | `d8cc9bdbd8c2b5d3...` |
-| `codex.svg` | Codex | `package/icons/codex.svg` | 1368 | 1286 | `ee2bc44a8f254637...` |
-| `cursor.svg` | Cursor | `package/icons/cursor.svg` | 547 | 485 | `fae9b1417ef9a326...` |
-| `deepseek.svg` | DeepSeek | `package/icons/deepseek.svg` | 2189 | 2127 | `db063fd86d72c46c...` |
-| `gemini.svg` | Gemini | `package/icons/gemini.svg` | 651 | 589 | `19ccf2586e91a718...` |
-| `geminicli.svg` | Gemini CLI | `package/icons/geminicli.svg` | 605 | 517 | `a880ff793df5776b...` |
-| `githubcopilot.svg` | GitHub Copilot | `package/icons/githubcopilot.svg` | 2019 | 1957 | `d0de7cc4136340fb...` |
-| `google.svg` | Google | `package/icons/google.svg` | 900 | 820 | `15b1afefb42e8aa2...` |
-| `goose.svg` | Goose | `package/icons/goose.svg` | 1807 | 1745 | `581b528220cb252c...` |
-| `grok.svg` | Grok | `package/icons/grok.svg` | 756 | 694 | `b64a38852060feed...` |
-| `kilocode.svg` | Kilo Code | `package/icons/kilocode.svg` | 652 | 590 | `a3d6d055c772d828...` |
-| `kimi.svg` | Kimi | `package/icons/kimi.svg` | 786 | 718 | `c435ce2e993e5235...` |
-| `kiro.svg` | Kiro | `package/icons/kiro.svg` | 828 | 766 | `f908e6b9b732a2b2...` |
-| `meta.svg` | Meta | `package/icons/meta.svg` | 1735 | 1673 | `61d0a09697c7270c...` |
-| `microsoft.svg` | Microsoft | `package/icons/microsoft.svg` | 379 | 299 | `2ba9ec3eac78e0b6...` |
-| `mistral.svg` | Mistral | `package/icons/mistral.svg` | 418 | 336 | `ea53c69aca9d28dc...` |
-| `moonshot.svg` | Moonshot | `package/icons/moonshot.svg` | 4028 | 3966 | `c6e7eb1f6ef58ef4...` |
-| `openai.svg` | OpenAI | `package/icons/openai.svg` | 1687 | 1625 | `ef0391f8fb0685cb...` |
-| `opencode.svg` | OpenCode | `package/icons/opencode.svg` | 235 | 173 | `4db754a457c74b8e...` |
-| `qwen.svg` | Qwen | `package/icons/qwen.svg` | 1041 | 979 | `ae5d4c9069152935...` |
-| `replit.svg` | Replit | `package/icons/replit.svg` | 531 | 469 | `429cb983bc0b5704...` |
-| `roocode.svg` | Roo Code | `package/icons/roocode.svg` | 763 | 701 | `3f5b483aeca0af72...` |
-| `v0.svg` | v0 | `package/icons/v0.svg` | 555 | 473 | `6a1999b05e67c683...` |
-| `warp.svg` | Warp | `package/icons/warp.svg` (source: https://warp.dev) | 308 | 318 | `86b32df4e1c5f49a...` |
-| `windsurf.svg` | Windsurf | `package/icons/windsurf.svg` | 820 | 738 | `05dcfeaf03166bd8...` |
-| `xai.svg` | xAI | `package/icons/xai.svg` | 372 | 310 | `0787cd2ee18d3f61...` |
-| `zed.svg` | Zed | `package/icons/zedindustries.svg` (source: https://github.com/zed-industries/zed/blob/ccc939124fa2f366b3029926447fd0a0c46a85c7/assets/icons/logo_96.svg) | 599 | 609 | `3d856a7e96a30bc6...` |
+| Mark | Brand | Source | Checked | Terms | Shown on | Original bytes | Committed bytes | Committed SHA-256 |
+|---|---|---|---|---|---|---:|---:|---|
+| `anthropic.svg` | Anthropic | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/anthropic.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 368 | 306 | `5759fe39b1aea683...` |
+| `antigravity.svg` | Antigravity | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/antigravity.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 414 | 352 | `b23172e1f5932b2b...` |
+| `claude.svg` | Claude | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/claude.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 1701 | 1639 | `a0e9ec956a7ab9c9...` |
+| `claudecode.svg` | Claude Code | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/claudecode.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 429 | 347 | `80e6dd99282e08ed...` |
+| `cline.svg` | Cline | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/cline.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 750 | 682 | `d8cc9bdbd8c2b5d3...` |
+| `codex.svg` | Codex | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/codex.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 1368 | 1286 | `ee2bc44a8f254637...` |
+| `cursor.svg` | Cursor | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/cursor.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 547 | 485 | `fae9b1417ef9a326...` |
+| `deepseek.svg` | DeepSeek | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/deepseek.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 2189 | 2127 | `db063fd86d72c46c...` |
+| `gemini.svg` | Gemini | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/gemini.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 651 | 589 | `19ccf2586e91a718...` |
+| `geminicli.svg` | Gemini CLI | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/geminicli.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 605 | 517 | `a880ff793df5776b...` |
+| `githubcopilot.svg` | GitHub Copilot | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/githubcopilot.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 2019 | 1957 | `d0de7cc4136340fb...` |
+| `google.svg` | Google | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/google.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 900 | 820 | `15b1afefb42e8aa2...` |
+| `goose.svg` | Goose | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/goose.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 1807 | 1745 | `581b528220cb252c...` |
+| `grok.svg` | Grok | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/grok.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 756 | 694 | `b64a38852060feed...` |
+| `kilocode.svg` | Kilo Code | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/kilocode.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 652 | 590 | `a3d6d055c772d828...` |
+| `kimi.svg` | Kimi | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/kimi.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 786 | 718 | `c435ce2e993e5235...` |
+| `kiro.svg` | Kiro | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/kiro.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 828 | 766 | `f908e6b9b732a2b2...` |
+| `meta.svg` | Meta | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/meta.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 1735 | 1673 | `61d0a09697c7270c...` |
+| `microsoft.svg` | Microsoft | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/microsoft.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 379 | 299 | `2ba9ec3eac78e0b6...` |
+| `mistral.svg` | Mistral | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/mistral.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 418 | 336 | `ea53c69aca9d28dc...` |
+| `moonshot.svg` | Moonshot | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/moonshot.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 4028 | 3966 | `c6e7eb1f6ef58ef4...` |
+| `openai.svg` | OpenAI | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/openai.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 1687 | 1625 | `ef0391f8fb0685cb...` |
+| `opencode.svg` | OpenCode | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/opencode.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 235 | 173 | `4db754a457c74b8e...` |
+| `qwen.svg` | Qwen | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/qwen.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 1041 | 979 | `ae5d4c9069152935...` |
+| `replit.svg` | Replit | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/replit.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 531 | 469 | `429cb983bc0b5704...` |
+| `roocode.svg` | Roo Code | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/roocode.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 763 | 701 | `3f5b483aeca0af72...` |
+| `v0.svg` | v0 | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/v0.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 555 | 473 | `6a1999b05e67c683...` |
+| `warp.svg` | Warp | https://warp.dev | 2026-12-21 | CC0-1.0 (https://simpleicons.org); none (CC0 1.0 Universal; package file LICENSE.md); no trademark rights granted | dashboard, report, web | 308 | 318 | `86b32df4e1c5f49a...` |
+| `windsurf.svg` | Windsurf | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/windsurf.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 820 | 738 | `05dcfeaf03166bd8...` |
+| `xai.svg` | xAI | https://registry.npmjs.org/@lobehub/icons-static-svg/-/icons-static-svg-1.107.0.tgz#package/icons/xai.svg | 2026-12-21 | MIT (https://github.com/lobehub/lobe-icons/blob/master/LICENSE); Copyright (c) 2023 LobeHub; no trademark rights granted | dashboard, report, web | 372 | 310 | `0787cd2ee18d3f61...` |
+| `zed.svg` | Zed | https://github.com/zed-industries/zed/blob/ccc939124fa2f366b3029926447fd0a0c46a85c7/assets/icons/logo_96.svg | 2026-12-21 | CC0-1.0 (https://simpleicons.org); none (CC0 1.0 Universal; package file LICENSE.md); no trademark rights granted | dashboard, report, web | 599 | 609 | `3d856a7e96a30bc6...` |
 
 31 files, 28289 bytes committed.

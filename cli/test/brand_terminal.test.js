@@ -35,7 +35,8 @@ test('colour wraps the whole cell, keeps the visible width, and is skipped witho
   const plain = marks.cell('harness', 'codex', { color: false });
   const col = marks.cell('harness', 'codex', { color: true });
   assert.equal(plain, '[CX]');
-  assert.match(col, /^\x1b\[38;5;\d+m\[CX\]\x1b\[0m$/);
+  assert.equal(col, '\x1b[1m[CX]\x1b[0m', 'bold in the terminal\'s own foreground, never a hue');
+  assert.ok(!/38;5;|48;5;|\x1b\[3[0-7]m/.test(col), 'no colour code at all');
   assert.equal(col.replace(/\x1b\[[0-9;]*m/g, '').length, marks.CELL_W);
 });
 

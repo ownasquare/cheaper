@@ -91,7 +91,7 @@ test('uninstallSignOut with the service DOWN is immediate and equally graceful',
   await s.server.stop();
   const t0 = Date.now();
   const r = await account.uninstallSignOut(s.deps());
-  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(Date.now() - t0 < 3500, 'a refused connection is quick (Windows can take a second or two)');
   assert.strictEqual(r.ok, true); assert.match(r.msg, /could not be reached/);
   assert.strictEqual(s.store.load(), null);
 });
@@ -134,6 +134,11 @@ test('clearCredentialSync (the purge path) is local: no network, nothing with an
 
 const shimmed = process.platform === 'darwin' || process.platform === 'linux';
 const withShim = shimmed ? test : test.skip;
+// A FULL `cheaper uninstall` also deregisters the login entry (autostart.js). On a Linux host with no user systemd (every CI
+// runner) that row fails in an empty HOME and the whole command exits 1, whatever this work does; install.test.js stubs
+// disable() for the same reason. So the real-bin tests below name ONE component (`hook`, which this work does not touch) with
+// --purge, or `cli`; the all-components path is exercised on macOS only, where launchctl answers sanely in an empty HOME.
+const darwinOnly = process.platform === 'darwin' ? test : test.skip;
 
 function childEnv(home, extra) {
   const e = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') });
@@ -159,7 +164,7 @@ async function seed(server, shim) {
   return token;
 }
 
-withShim('real bin: `uninstall --purge` with a stored sign-in revokes it, deletes it, and removes ~/.cheaper', async () => {
+withShim('real bin: `uninstall --purge hook` with a stored sign-in revokes it, deletes it, and removes ~/.cheaper', async () => {
   const server = await createFakeAccountServer().start();
   const home = tmp.tmpdir('acct-un-');
   const shim = installShim(tmp.track(path.join(os.tmpdir(), path.basename(home) + '-shim')));
@@ -168,7 +173,7 @@ withShim('real bin: `uninstall --purge` with a stored sign-in revokes it, delete
     fs.mkdirSync(path.join(home, '.cheaper', 'account'), { recursive: true });
     fs.writeFileSync(path.join(home, '.cheaper', 'account', 'cli-state.json'), '{"v":1,"device_id":"dev_seeded0001"}');
     const token = await seed(server, shim);
-    const r = await runAsync(['uninstall', '--purge'], home, extra);
+    const r = await runAsync(['uninstall', '--purge', 'hook'], home, extra);
     assert.strictEqual(r.status, 0, r.out);
     assert.match(r.out, /account -> signed out \(this computer was revoked on the server\)/);
     assert.strictEqual(server.tokens.get(token).revoked, true, 'the server-side revoke happened');
@@ -179,7 +184,7 @@ withShim('real bin: `uninstall --purge` with a stored sign-in revokes it, delete
   } finally { await server.stop(); }
 });
 
-withShim('real bin: a plain `uninstall` (all components) signs out too; a scoped `uninstall skill` leaves the sign-in alone', async () => {
+withShim('real bin: `uninstall cli` signs out too; a scoped `uninstall skill` leaves the sign-in alone', async () => {
   const server = await createFakeAccountServer().start();
   const home = tmp.tmpdir('acct-un2-');
   const shim = installShim(tmp.track(path.join(os.tmpdir(), path.basename(home) + '-shim')));
@@ -191,7 +196,7 @@ withShim('real bin: a plain `uninstall` (all components) signs out too; a scoped
     assert.ok(!/account ->/.test(scoped.out));
     assert.strictEqual(server.requests.length, 0, 'a scoped uninstall made a request');
     assert.strictEqual(Object.keys(shim.items()).length, 1, 'the sign-in is still stored');
-    const all = await runAsync(['uninstall'], home, extra);
+    const all = await runAsync(['uninstall', 'cli'], home, extra);
     assert.strictEqual(all.status, 0, all.out);
     assert.match(all.out, /account -> signed out/);
     assert.strictEqual(server.tokens.get(token).revoked, true);
@@ -207,10 +212,25 @@ withShim('real bin: uninstall with the account service DOWN still completes, exi
   const base = server.base;
   await seed(server, shim);
   await server.stop();
-  const r = await runAsync(['uninstall', '--purge'], home, extra);
+  const r = await runAsync(['uninstall', '--purge', 'hook'], home, extra);
   assert.strictEqual(r.status, 0, r.out);
   assert.ok(r.out.includes('could not be reached, so revoke this computer at ' + base + '/account'), r.out);
   assert.deepStrictEqual(shim.items(), {});
+});
+
+darwinOnly('real bin (macOS): a plain `cheaper uninstall` with NO component named signs out too', async () => {
+  const server = await createFakeAccountServer().start();
+  const home = tmp.tmpdir('acct-un9-');
+  const shim = installShim(tmp.track(path.join(os.tmpdir(), path.basename(home) + '-shim')));
+  const extra = Object.assign({ CHEAPER_ACCOUNT_BASE: server.base }, shim.env);
+  try {
+    const token = await seed(server, shim);
+    const r = await runAsync(['uninstall'], home, extra);
+    assert.strictEqual(r.status, 0, r.out);
+    assert.match(r.out, /account -> signed out/);
+    assert.strictEqual(server.tokens.get(token).revoked, true);
+    assert.deepStrictEqual(shim.items(), {});
+  } finally { await server.stop(); }
 });
 
 withShim('programmatic purge (the desktop app\'s path, the synchronous uninstall()): deletes the stored sign-in locally with NO socket and no request', async () => {
@@ -226,7 +246,7 @@ withShim('programmatic purge (the desktop app\'s path, the synchronous uninstall
       + 'console.log(JSON.stringify(r.map((x) => [x.key, x.ok])));';
     const out = await new Promise((resolve) => {
       const c = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'],
-        env: childEnv(home, Object.assign({ CHEAPER_ACCOUNT_BASE: server.base, CHEAPER_SOCKET_SPY_LOG: log, NODE_OPTIONS: '--require ' + SPY }, shim.env)) });
+        env: childEnv(home, Object.assign({ CHEAPER_ACCOUNT_BASE: server.base, CHEAPER_SOCKET_SPY_LOG: log, NODE_OPTIONS: '--require ' + SPY.replace(/\\/g, '/') }, shim.env)) });
       let o = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; });
       c.on('close', (status) => resolve({ status, out: o }));
     });
@@ -243,7 +263,7 @@ withShim('real bin: uninstall --purge with NO sign-in, or with no base, is silen
   const log = tmp.track(path.join(os.tmpdir(), path.basename(home0) + '.spy.log'));
   const run = async (home, extra) => {
     fs.writeFileSync(log, '');
-    const r = await runAsync(['uninstall', '--purge'], home, Object.assign({ CHEAPER_SOCKET_SPY_LOG: log, NODE_OPTIONS: '--require ' + SPY }, extra));
+    const r = await runAsync(['uninstall', '--purge', 'hook'], home, Object.assign({ CHEAPER_SOCKET_SPY_LOG: log, NODE_OPTIONS: '--require ' + SPY.replace(/\\/g, '/') }, extra));
     return { r, rec: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
   };
   const server = await createFakeAccountServer().start();

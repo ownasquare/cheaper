@@ -214,13 +214,19 @@ def metrics_events(metrics_obj, cap: int = COUNT_CAP) -> dict:
     """
     events: list = []
     excluded: dict = {}
+    side: dict = {}
     total = 0
     if metrics_obj is None:
-        return {"events": events, "total": 0, "truncated": False, "excluded": excluded}
+        return {"events": events, "total": 0, "truncated": False, "excluded": excluded, "gw_side": side}
     offset = 0
     seen = 0
     while len(events) < cap:
-        page = metrics_obj.logs(limit=MAX_LIMIT, offset=offset, session=None)
+        try:
+            # The effort the caller asked for rides along for the brand view only; the event
+            # schema is untouched. A stand-in whose logs() predates the keyword still works.
+            page = metrics_obj.logs(limit=MAX_LIMIT, offset=offset, session=None, include_effort=True)
+        except TypeError:
+            page = metrics_obj.logs(limit=MAX_LIMIT, offset=offset, session=None)
         total = page.get("total") or 0
         rows = page.get("rows") or []
         if not rows:
@@ -231,13 +237,17 @@ def metrics_events(metrics_obj, cap: int = COUNT_CAP) -> dict:
             if not ok and why == "estimated_usage":
                 excluded[why] = excluded.get(why, 0) + 1
                 continue
-            events.append(gateway_row_to_event(r))
+            ev = gateway_row_to_event(r)
+            events.append(ev)
+            # id -> what only the gateway row knows (the caller's requested effort). A fold can
+            # drop the gateway side of a merged row, so the brand view reads it from here.
+            side[ev["id"]] = {"effort": r.get("requested_effort"), "source": r.get("source") or ""}
         seen += len(rows)
         offset += len(rows)
         if offset >= total:
             break
     return {"events": events, "total": total, "truncated": total > seen,
-            "excluded": excluded}
+            "excluded": excluded, "gw_side": side}
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +276,8 @@ def unified_rows(metrics_obj=None, events_directory: str | None = None,
         # Gateway rows the metrics policy refuses to let near a dollar figure, by
         # reason. Never silently absorbed into a smaller denominator.
         "gateway_excluded": gw["excluded"],
+        # id -> {effort, source} of every gateway row, for the opt-in brand view only.
+        "gateway_side": gw.get("gw_side") or {},
     }
 
 
@@ -1154,6 +1166,25 @@ def report_comparisons(rows, tz=None, now_ms=None, state=None) -> dict:
 _DIMS = ("served", "base", "tier", "harness", "decision")
 
 
+def harness_group(r: dict) -> str:
+    """The `harness` group key of one report row.
+
+    The SAME resolution `/logs?include=brand` and the dashboard chip use
+    (`brand.harness_of_row`): the transcript's own field when it has one, else the request
+    source, so one call lands in one harness on every surface. A name the registry does not
+    know keeps its raw text (as before), and a row with neither is "(unknown)". Never raises:
+    a missing or broken registry leaves the previous behaviour."""
+    raw = r.get("harness") or ""
+    try:
+        import brand  # flat module in this folder
+        h = brand.harness_of_row(raw, r.get("source"))
+        if isinstance(h, dict) and h.get("key"):
+            return h["key"]
+    except Exception:
+        pass
+    return raw or "(unknown)"
+
+
 def report_breakdown(rows, dim: str, frm=None, to=None) -> list:
     """Grouped aggregates. Dollars stay split by basis all the way through, because a
     per-call measured figure and a per-chat estimated one in the same column is the same
@@ -1179,7 +1210,7 @@ def report_breakdown(rows, dim: str, frm=None, to=None) -> list:
         if dim == "tier":
             return r.get("ctier") or r.get("_tier") or "(unclassified)"
         if dim == "harness":
-            return r.get("harness") or "(unknown)"
+            return harness_group(r)
         return decision_of(r, store.derive_row(r))
 
     groups: dict = {}
