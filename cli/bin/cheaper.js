@@ -82,6 +82,10 @@ const HELP = `
                         drop is stated rather than silent.
     compact             Seal finished months: merge, dedupe, verify, gzip. Explicit
                         only — never runs from a hook. --dry-run  --json
+    doctor              Is anything about to hurt you? Build freshness, whether your
+                        base URL points at a gateway that is there, how much Cheaper
+                        keeps on disk, log sizes, who can read it. Sizes and modes
+                        only, never contents. --json  --strict
     maintenance         Is the automatic housekeeping due, and when did it last run?
                         The supervised gateway (autostart) seals finished months and
                         trims oversized logs on its own; CHEAPER_AUTO_COMPACT=0
@@ -240,6 +244,8 @@ async function main() {
       return require('../src/forget').compact(rest);
     case 'maintenance':
       return require('../src/maintenance').run(rest);
+    case 'doctor':
+      return require('../src/doctor').run(rest);
     case 'stop-trippin':
     case 'stop-strippin':
     case 'stop-tripping':
