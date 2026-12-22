@@ -95,8 +95,17 @@ local dependency).
   it had no strip containers; it is now rebuilt once when the flag arrives), the skeleton now shows as soon as the first fetch
   starts and matches the data strip's height (a chip line and two fixed lines, 92 px), and a drawer repaint keeps the focus of the
   chevron or select the reader is on.
-* Playwright `tests/e2e/attribution.spec.js`, projects `desktop-dark` and `desktop-light` only, one request: see the e2e line
-  appended to this section by the run (it queued behind other sessions' heavy runs).
+* Playwright `tests/e2e/attribution.spec.js` (projects `desktop-dark` and `desktop-light` only): **written and syntax-checked, NOT
+  RUN.** The first attempt failed in 7 s (`@playwright/test` not resolvable from a worktree without `node_modules`); the second
+  waited in the local line for about two and a half hours behind other sessions' alone-jobs and ended with heavy-run exit 75
+  ("the line did not move"). A remote host cannot run it (the FMP has no `fastapi`). To run it: from a checkout of this branch,
+  `heavy-run --local --reason "<why>" --env NODE_PATH=/Volumes/Harness-Cache/dependencies/cheaper-app-e2e/node_modules -- /Volumes/Harness-Cache/dependencies/cheaper-app-e2e/node_modules/.bin/playwright test tests/e2e/attribution.spec.js --project=desktop-dark --project=desktop-light --reporter=list`.
+  Screenshots land in the test output folder; open each one.
+* What was looked at instead: the page, served by a loopback stub of the routes (`cli`'s real `dashboard.html`, the e2e stubs), in
+  the built-in browser: the Features tab in dark and light at 1202 px (chips, summary, strips, tooltip, the open drawer), the same
+  tab at 375 px (no horizontal overflow, strips wrap), the Reports "Feature impact" card and the Monitor "Chats" list. That found
+  two layout defects, now fixed (impact table column floors, chat times no longer wrap). It is one reader's look, not an
+  automated check: no axe scan, no keyboard run, no layout-shift measurement ran.
 
 ## Not verified
 
