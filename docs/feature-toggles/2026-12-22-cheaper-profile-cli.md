@@ -121,3 +121,31 @@ See the evidence section at the end for what was run.
 - `cheaper features` could print one line pointing at `cheaper profile` when a profile is chosen.
 - The README row says exit 1 for an older gateway; the dashboard says "update Cheaper" in its own words. The three surfaces share the
   server's strings, but this one failure sentence is written per surface.
+
+## Evidence: what was run (2026-12-22, all through `heavy-run --remote-only`, node 20 on the FMP host)
+
+All runs were `node --test` on explicit files. Nothing was run against a real gateway.
+
+- **Control, before any edit** (origin/dev `94eccd6a`): `cli/test/cli_help.test.js` and `cli/test/attribution_cli.test.js`: 29 tests,
+  29 pass, 0 fail.
+- **With the change, first run** (`profile_cmd`, `cli_help`, `attribution_cli`): 49 tests, 48 pass, 1 fail. The one failure was in my own new
+  test: its sentinel text for an ignored key (`ignored`) collided with the sentinel text planted in `profile.error`
+  (`store profile ignored: ...`). The fix was in the test (a distinct sentinel); the source was not changed.
+- **With the change, second run** (ten files: `profile_cmd`, `cli_help`, `attribution_cli`, `account-bin`, `account-dashboard-gate`,
+  `plugin_model_ids`, `tool_diet`, `tool_diet_backups`, `inject_tagline`, `autostart`): 204 tests, 204 pass, 0 fail. The derived list is
+  every test file that spawns `bin/cheaper.js`, reads `README.md`, or asserts on the HELP text (found by `grep` over `cli/test`).
+- **Red-green-red** on scratch copies (never the tree): the same test file in a copy of `bin/`, `src/` and the fixtures, one mutation per
+  copy, run in one heavy-run job. The unmutated copy: 19 tests, 19 pass. Each mutant fails the named test(s), 18 or fewer pass:
+  | mutation of `cli/src/profile.js` | tests that went red |
+  |---|---|
+  | (a1) the `on` count read from `options[i].on.length` instead of `on_total` | `show prints the server's numbers, not counts of its lists, and skips a key it was not sent` |
+  | (a2) the differ count read from the lengths of `held` and `outside` instead of `held_total` and `outside_total` | the same test |
+  | (b) the `x-cheaper-admin: 1` header removed | six: `apply speed, balanced, quality: ONE PUT...`, `apply accepts a capitalised name...`, `apply prints only the changed counts...`, `clear sends {"profile": null}...`, `a 403, a bad_profile 400 and a store_unwritable 500...`, `a gateway older than savings profiles...` |
+  | (c) the token appended to the PUT URL as `?token=` | `apply speed, balanced, quality: ONE PUT, both headers, the exact body, the token never in the URL` (the stub accepts a query string on purpose, so the exact-URL assertion is what fails; which assertion fired is inferred from the test's order, not printed) |
+  | (d) the local check of the profile name removed | `a bad name, an unknown option or a stray argument is refused with usage, exit 2, and NO request`, `parseArgs: the whole argument table` |
+  | (e) a missing `profile` key treated as an empty profile instead of "too old" | `a gateway older than savings profiles...` |
+- The scratch copies were deleted before the commit; `git status` was empty afterwards.
+
+Not run: the whole `cli/test` directory (by the blast-radius rule), Cypress and Playwright, and anything against a live gateway or the
+desktop app.
+
