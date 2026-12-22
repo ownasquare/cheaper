@@ -85,6 +85,15 @@ const HELP = `
                         Chat start, end, duration, first response and call count,
                         from the gateway's per-call records. Never any chat text.
                         --from/--to YYYY-MM-DD   --json
+    profile [command]   The savings profile: Speed, Balanced or Quality. With no
+                        command it shows the chosen one, what each would switch
+                        on and what still waits for evidence, in the gateway's own
+                        words. Not a flag of "features": that reports what each
+                        feature did, this chooses a group of them.
+                        speed | balanced | quality   apply that profile
+                        clear               forget the choice (the default again)
+                        show --json         the gateway's profile object, as sent
+                        Needs a running, current gateway.
     savings             Realized savings by period, bucketed on WHEN THE CALLS
                         HAPPENED. Disjoint windows that add up to lifetime.
                         --json for machines.
@@ -241,6 +250,10 @@ async function main() {
       return require('../src/attribution').run(rest);
     case 'chats':
       return require('../src/attribution').runChats(rest);
+    // The savings profile (Speed / Balanced / Quality). A command of its own: `features` reads the evidence
+    // ledger, a different route, and its --profile flag is the old --rank-by message, unchanged.
+    case 'profile':
+      return require('../src/profile').run(rest);
     // `dashboard` is the ONE alias with no in-terminal renderer (see dashboard.js: only
     // `collect()`'s three panels exist, never composed into a terminal view). Routing
     // `--terminal`/`--tty` here too — rather than falling through to the browser-opening
