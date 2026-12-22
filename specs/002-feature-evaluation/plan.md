@@ -76,6 +76,7 @@ cli/src/front_door.js            public port, take-back, straight-through, engin
 cli/src/runtime_state.js         run/runtime.json reader and writer
 cli/src/processes.js             process records, identity check, reaper
 cli/src/stores.js                reader of the store list; sizes; pruning
+cli/src/limits.js                reader of the limits
 cli/src/connect.js               connect, disconnect, status by surface
 cli/src/resources.js             `cheaper resources`
 cli/src/scorecard.js             `cheaper scorecard`
@@ -99,8 +100,9 @@ cli/assets/gateway/app/limits.json  stores.json  edit_zones.json  scorecard_data
 cli/assets/gateway/app/app.py  layer_kit.py  more_layers.py  layer_timing.py  layer_catalog.py  features.py
                         attribution.py  attribution_writer.py  dashboard.html              edit
 
-scripts/scorecard/   strict_provider.py  workloads.py  planted.py  feature_bench.py  conformance.py  soak.py
-                     static_facts.py  edit_zones.py  stage_breakdown.py  machine_baseline.py  build.py  tests/
+scripts/scorecard/   strict_provider.py  workloads.py  planted.py  lab_app.py  feature_bench.py  conformance.py  soak.py
+                     static_facts.py  edit_zones.py  reach_probe.py  router_cost.py  stage_breakdown.py
+                     machine_baseline.py  ninety_days.py  build.py  tests/
 scripts/local-build/ build.mjs  run.mjs  stop.mjs  check.mjs  test/
 docs/scorecard/  docs/machine-cost/  docs/routing/  docs/local-build/  docs/storage/
 ```
@@ -167,9 +169,9 @@ Two people never hold one lane at once. A task outside the lane sends a patch.
 
 | Lane | Files | Rule |
 |---|---|---|
-| A | `app.py` | The decide-path owner applies patches A1 to A5 in order. Others never edit it |
+| A | `app.py` | The decide-path owner applies patches A1 to A6 in order. Others never edit it |
 | B | `layer_kit.py`, `more_layers.py`, `layer_timing.py`, `layer_catalog.py` | One implementer, tasks in order |
-| C | `cli/src/gateway.js`, `cli/src/autostart.js` | One implementer, tasks in order |
+| C | `cli/src/gateway.js`, `cli/src/autostart.js`, and `cli/src/front_door.js` after its first version | One implementer, tasks in order |
 | D | `dashboard.html` | One implementer. The in-flight profile switch lands first |
 | E | `maintenance.js`, `doctor.js`, `uninstall.js` | One implementer, tasks in order |
 | F | `cli/assets/plugin/hooks/*` | One implementer, tasks in order |
@@ -184,11 +186,12 @@ Patches for lane A, each small, each with its own test:
 
 | Patch | What | Why |
 |---|---|---|
-| A1 | Register `request_scope`, call `conversation_plan.begin` after the body is parsed, include the two new routers | Seams for everything else |
+| A1 | Register `request_scope`, call `conversation_plan.begin` after the body is parsed, include the two new routers (empty at first) | Seams for everything else |
 | A2 | Read the session and agent ids Claude Code sends; pass a hash on | `hoist`, `delta` and every session feature get none today |
 | A3 | Remember a failed model discovery, and refresh it off the request path | Up to 2 s per request otherwise. Extends the existing G35 patch |
 | A4 | Keep the address query; give `passthrough` error handling, `HEAD` and streaming | FR-011 |
 | A5 | Observe mode: decide and record, then send the original bytes | FR-012 |
+| A6 | Health answer carries `machine: {level, recycle}`; start and stop the recorder with the app | FR-020, FR-023, FR-025 |
 
 ## Order of work
 
