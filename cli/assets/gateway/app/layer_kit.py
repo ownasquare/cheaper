@@ -91,7 +91,7 @@ LAYERS = (
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
 
-LAYERS = LAYERS + _catalog.NAMES + _catalog.NEW_NAMES   # one row per catalog layer, plus the adopted ids with no hand row
+LAYERS = LAYERS + _catalog.NAMES + _catalog.NEW_NAMES + _catalog.SEAM_NAMES   # one row per catalog layer, plus the adopted ids with no hand row
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
 ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"

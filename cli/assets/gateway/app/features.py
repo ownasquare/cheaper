@@ -538,6 +538,7 @@ import layer_catalog as _catalog      # imports nothing from the gateway: no cyc
 
 FEATURES = FEATURES + tuple(Feature(**_catalog.feature_kwargs(r, MODES)) for r in _catalog.ROWS)
 FEATURES = FEATURES + tuple(Feature(**_catalog.feature_kwargs(r, MODES)) for r in _catalog.NEW_ROWS)
+FEATURES = FEATURES + tuple(Feature(**_catalog.seam_kwargs(r)) for r in _catalog.SEAM_ROWS)
 
 # ADOPTION: the older libraries the generic stage in more_layers.apply_more now calls are `wired`. The hand-written
 # rows above are left as written; only this post-processing changes `wired` and the proof line that said "no caller".

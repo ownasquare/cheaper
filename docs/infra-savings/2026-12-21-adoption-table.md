@@ -111,8 +111,9 @@ Modules with no Feature row that stay without one (13); none is in `layer_catalo
   `ceiling_for` at `:241`.
 * `cheap_validate` (layer `validate`): held (a stream observer and judge call). `decide` at `cheap_validate.py:225`,
   `new_run` at `:676`.
-* `constrained_decode` (layer `constrain`): held (needs the response stream). `plan(..., stream: bool)` at
-  `constrained_decode.py:448`.
+* `constrained_decode` (layer `constrain`): **no longer held (2026-12-21).** Wired through a catalog seam row
+  (`layer_catalog.SEAM_ROWS`, not run by the generic stage) and one small `app.py` seam on the response stream; shadow only, default off.
+  See `2026-12-21-constrained-decode.md` section 6.
 * `context_pack`: held (a scorer returning a Plan; records no event). `shadow_plan` at `context_pack.py:606`.
 * `elision` (layer `elide`): held (observer that writes a `tokens_avoided = 0` ledger row; the harness runs the tools).
   `elision.py:5`, `:54`.
@@ -145,7 +146,7 @@ A decision seen in shadow on a synthetic request is not a measured saving on rea
 ## Held rows in the Features tab (added after the adoption pass)
 
 Every held library that had no `Feature` row now has one, from `layer_catalog.HELD_ROWS` (fifteen: regex_simplify, env_collapse, budget_allocator, cheap_validate,
-constrained_decode, context_pack, elision, external_memory, field_prune, packing, prefetch_elide, presence_adapt, prompt_drop,
+context_pack, elision, external_memory, field_prune, packing, prefetch_elide, presence_adapt, prompt_drop,
 schema_delta, template_select). The row is `wired=False`, `live=False`, on/off only, so the gateway Features tab, the desktop panel and the
 web admin list it under "Not wired yet" with its reason and a disabled switch: a switch can never claim an effect it does not have. A layer
 leaves `HELD_ROWS` when it gains a `pre_forward` and moves to `ADOPTED` or `ROWS`. Test: `tests/test_layer_held_rows.py` (written, not run).

@@ -87,7 +87,7 @@ class Facts:
 
 
 _PARAMS = ("temperature", "top_p", "top_k", "typical_p", "mirostat_eta", "eta_cutoff", "top_a",
-           "repetition_penalty", "frequency_penalty", "presence_penalty", "stop_sequences", "stop")
+           "min_p", "mirostat_tau", "repetition_penalty", "frequency_penalty", "presence_penalty", "stop_sequences", "stop")
 _COMPLEX = re.compile(
     r"\b(?:analy[sz]e|design|prove|derive|architect\w*|optimi[sz]e|trade-?offs?|step[- ]by[- ]step|"
     r"compare|evaluate|why|refactor|debug)\b", re.I)
