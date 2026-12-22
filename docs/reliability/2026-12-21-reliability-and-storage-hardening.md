@@ -143,7 +143,45 @@ user's own Codex text kept and the file the installer created deleted; a scoped 
 component leaves the blocks; a stale `.bak` is removed while a user's own and an unprovable one are kept;
 the kept-data line names the event store and sizes.
 
+**Verified.** Node blast radius for G01, housekeeping and G05 (FMP, `node --test`): G01 13 files, 463
+tests, 463 pass on the branch and the 5 new tests that need the fix fail at the control (parent commit
+plus the new test file); housekeeping 12 files, 351 tests, the only failure on the branch was the README
+sync check the new `maintenance` command tripped (fixed in the G05 commit); G05 11 files, 329 tests, 329
+pass on the branch, and 6 fail at the control (the 4 new uninstall tests, that README check, and one
+watchdog test that passes on the branch and fails only in the sparse control).
+
 **Not done.** The Python packages `pip install -r requirements.txt` put into the user's interpreter are
 not removed: they may be shared with the user's own projects, and `pip uninstall` of a shared package is
 not a decision an uninstaller can make for them. The desktop app's own `pip --break-system-packages` call
 is a separate gap (G06) in the desktop repo.
+
+## G04 - an unreachable provider is a typed error, not a bare 500
+
+**What changed.** `cli/assets/gateway/app/app.py::_forward` wraps both upstream calls (the streamed
+`send` and the buffered `post`) and answers `httpx.HTTPError` (connection refused, DNS, TLS, a timeout, a
+drop before the first response byte) through the new `_upstream_unavailable`: a JSON error
+`{"type":"error","error":{"type":"api_error","message":...}}` with status 502 for a failed connection and 504
+for a timeout (both 5xx, which the Anthropic and OpenAI SDKs retry), the `x-router-*` headers the caller
+would have received, an `x-cheaper-upstream-error: connect|timeout` header, and one ledger row with that
+status (counted, never priced, no token counts). The message names only the kind of failure and tells the
+user how to bypass the gateway; the exception text, the upstream host and the caller's headers are never
+echoed. One edit covers `/v1/messages`, `/v1/chat/completions` and the `x-router-bypass` raw path.
+
+**Why.** Observed in the source at `bde2922`: `_forward` did `upstream = await _client.send(req, stream=True)`
+with no `try`, so a connect error escaped the handler (inferred from the code that the harness then saw a
+plain 500 with no body; I did not run it before the change). The Meta route already caught
+`httpx.HTTPError` and degrades; the main path did not.
+
+**Affects.** Every proxied call when the provider is down. `app.py` is shared with other lanes and this is
+the only function touched; the decide path (`decide`, the model assignment, the handlers' routing) is not
+edited. A mid-stream failure after the response has started cannot change its status and is unchanged.
+
+**Tests.** `cli/assets/gateway/tests/test_upstream_failure.py` (new): streamed and buffered Messages calls,
+a timeout, the OpenAI-shaped route and the bypass path all get the typed error with the right status and
+header and no echoed secret; the ledger holds exactly one row with that status and no token counts; a
+healthy upstream is untouched; the gateway answers 200 again the moment the upstream does.
+
+**Not done / not claimed.** This does not make the user's harness survive a DEAD GATEWAY: nothing in the
+codebase sets `ANTHROPIC_BASE_URL` (the user exports it), so when the gateway process itself is down the
+harness still gets connection refused. The remedies are a supervised gateway (autostart, which restarts it)
+and the bypass message above; an un-wire or health-checked launcher command is not built.
