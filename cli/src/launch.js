@@ -89,7 +89,12 @@ function refreshPeek() {
     const { scan } = require('./peek');
     const report = scan({});
     fs.mkdirSync(P.CHEAPER_DIR, { recursive: true });
-    fs.writeFileSync(path.join(P.CHEAPER_DIR, 'peek.json'), JSON.stringify(report));
+    // The report carries one-line snippets of the user's own prompts, so it is private to the
+    // user (readiness gap G07): 0600 at creation, and an older 0644 copy is tightened too
+    // because the mode argument only applies when the file is created.
+    const file = path.join(P.CHEAPER_DIR, 'peek.json');
+    fs.writeFileSync(file, JSON.stringify(report), { mode: 0o600 });
+    try { fs.chmodSync(file, 0o600); } catch { /* best effort: a failure here must not stop the refresh */ }
   } catch (e) {
     console.log(c.dim('  (peek refresh failed — continuing) ') + c.dim(String(e && e.message || e)));
   }
