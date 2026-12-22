@@ -1,0 +1,5 @@
+{
+ "schema": 1,
+ "note": "The register of pre-registered baseline manifests. A real (non-loopback) run is refused unless its manifest hash is listed here AND this file is committed at HEAD with no uncommitted change (baseline_register.check_register, verified with git). Commit an entry BEFORE the first call. Entry shape: python3 scripts/baseline/baseline_register.py entry --plan <PATH-TO-PLAN-JSON>. No manifest is registered yet: nothing has been authorised or run.",
+ "manifests": []
+}
