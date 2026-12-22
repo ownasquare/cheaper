@@ -1,0 +1,64 @@
+
+  cheaper report  - Last 7 days
+  2026-12-09 08:00 to 2026-12-16 08:00 UTC, tz America/Los_~
+  prices as of 2026-12-01
+  ==========================================================
+
+  MEASURED  (seen by the Cheaper gateway)
+  40 calls seen, 40 priced
+    Spent                    $6.50
+    Without Cheaper         $10.00
+    Saved                    $3.50   35% off
+    Tokens            in 1.0M  out 400.0K
+                      cache read 900.0K
+                      cache write 100.0K
+
+  ESTIMATED (rebuilt from local chat transcripts)
+  214 calls seen, 210 priced
+    Spent                   $30.75
+    Without Cheaper         $43.00
+    Saved                   $12.25   28% off
+    Tokens            in 4.0M  out 1.8M  cache read 3.5M
+                      cache write 620.0K
+
+  By model - measured
+  name                  calls      saved  tok%  share
+  claude-haiku-4-5         40      $3.50  100%  ############
+
+  By model - estimated
+  name                  calls      saved  tok%  share
+  claude-haiku-4-5        150     $10.00   61%  #######
+  claude-opus-5            50      $0.00   31%  ####
+  a-very-long-model-~      10      $2.25    8%  #
+
+  By tier - estimated
+  name                  calls      saved  tok%  share
+  simple                  160     $12.25   69%  ########
+  complex                  50      $0.00   31%  ####
+
+  By harness - measured
+  name                  calls      saved  tok%  share
+  claude-code              40      $3.50  100%  ############
+
+  By harness - estimated
+  name                  calls      saved  tok%  share
+  claude-code             210     $12.25  100%  ############
+
+  By project - not recorded
+  The event store records no project or path (privacy
+  allowlist), so spend cannot be grouped by project.
+
+  Saved by day - estimated, each call's own local day
+  trend  [_ *?=@-]
+  2026-12-09      $1.00  #######
+  2026-12-10          -
+  2026-12-11      $4.00  ##########################
+  2026-12-12   withheld
+  2026-12-13      $2.25  ###############
+  2026-12-14      $5.00  #################################
+  2026-12-15     -$0.50  ###
+
+  Measured and estimated are separate totals and are never
+  added together. "withheld" means calls were seen but too
+  little could be priced to claim a figure; it is not
+  $0.00.
