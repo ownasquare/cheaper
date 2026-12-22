@@ -121,6 +121,11 @@ def get_writer():
     return _STATE["writer"]
 
 
+def bound_metrics():
+    """The ledger the funnel is bound to (the read routes use it); None before the first Metrics exists."""
+    return _STATE["metrics"]
+
+
 def shutdown() -> None:
     w = _STATE["writer"]
     if w is not None:
@@ -286,6 +291,18 @@ def note_event(ev, ctx=None) -> None:
         {"action": ev.action, "applied": bool(ev.applied), "est": est, "ov": getattr(ev, "overhead_ms", None)})
     if ev.layer not in ctx.modes and getattr(ev, "mode", None) in ("on", "shadow"):
         ctx.modes[ev.layer] = "o" if ev.mode == "on" else "s"
+
+
+@_guard
+def note_skip(names, reason, ctx=None) -> None:
+    """A stage-level stand-down for layers that are on or shadow on this call (e.g. `trim_active`). Closed tokens only."""
+    ctx = ctx or _CTX.get()
+    why = codec.clean_reason(reason)
+    if ctx is None or not why:
+        return
+    for n in names:
+        if n in ctx.modes:
+            ctx.events.setdefault(n, []).append({"action": "skip:" + why, "applied": False, "est": None, "ov": None})
 
 
 @_guard
