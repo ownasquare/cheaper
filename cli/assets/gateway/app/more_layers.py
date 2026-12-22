@@ -74,7 +74,19 @@ import quota_scheduler
 import tool_subset
 import session_tool_share
 
+try:        # per-feature evidence hooks: fail-open, a missing module changes nothing (docs/attribution)
+    import attribution
+except Exception:   # pragma: no cover
+    attribution = None
+
 COUNTERS = layers.Counters()
+
+
+def _stage_error(name):
+    """A stage fault: counted as before, and noted for the per-call evidence (outcome E for that layer only)."""
+    COUNTERS.bump("more.error")
+    if attribution is not None:
+        attribution.note_error(name)
 BASIS = "net_cache_estimate"
 BASIS_RESIZE = "cliff_counterfactual"
 ESTIMATED_LAYERS = ("delta", "hoist", "nonllm_compress", "resize") + layer_catalog.CODE_NAMES \
@@ -114,6 +126,7 @@ class _Sink:
         self.request_id: Optional[str] = None
         self.suppress: set = set()          # layers whose row is carried by another layer
         self.pending_code: list = []        # applied code-layer events, booked only once the call succeeded
+        self._attr = attribution.sink_ctx() if attribution is not None else None   # this call's evidence record
 
     def _record_resize(self, ev: lk.LayerEvent) -> None:
         """One ledger row for a call the resize layer CHANGED, from the net its `post_usage` computed.
@@ -165,6 +178,8 @@ class _Sink:
 
     def record(self, ev: lk.LayerEvent) -> None:
         COUNTERS.bump(f"{ev.layer}.{ev.action}")
+        if attribution is not None:
+            attribution.note_event(ev, self._attr)      # before every early return below
         for k, v in (ev.detail.get("sums") or {}).items():     # integer sums a layer wants kept
             if isinstance(v, int) and not isinstance(v, bool):
                 COUNTERS.bump(f"{ev.layer}.sum.{k}", v)
@@ -237,7 +252,22 @@ def _code_modes(req_headers: Any, env: Optional[Mapping[str, str]]) -> dict:
 def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model: str,
                record_event: Callable, family: str = "anthropic",
                env: Optional[Mapping[str, str]] = None) -> tuple:
-    """Returns `(body, headers, on_complete)`; the caller's own objects when nothing applied."""
+    """Returns `(body, headers, on_complete)`; the caller's own objects when nothing applied.
+
+    A thin wrapper (same name, same signature) that times the stage and reads the effort the client asked for
+    for the per-call evidence record; the work is `_apply_more`."""
+    tok = attribution.stage_begin(body, model) if attribution is not None else None
+    try:
+        return _apply_more(body, headers, req_headers=req_headers, session=session, model=model,
+                           record_event=record_event, family=family, env=env)
+    finally:
+        if attribution is not None:
+            attribution.stage_end(tok)
+
+
+def _apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model: str,
+                record_event: Callable, family: str = "anthropic",
+                env: Optional[Mapping[str, str]] = None) -> tuple:
     try:
         if family != "anthropic" or not isinstance(body, dict):
             return body, headers, _noop
@@ -247,6 +277,9 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
         code_modes = _code_modes(req_headers, env)
         if all(m == "off" for m in modes.values()) and not code_modes:
             return body, headers, _noop
+        if attribution is not None:
+            attribution.note_modes({**modes, **code_modes,
+                                    **{n: lk.layer_mode(n, req_headers, env) for n in ("success_bias", "constrain")}})
     except Exception:
         COUNTERS.bump("more.error")
         return body, headers, _noop
@@ -262,7 +295,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env,
                 model=model)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("resize")
             cur, ctx_r = body, None
     adopted_ctx: list = []              # (name, module, ctx) of adopted layers, for their post-call step
     for _name in code_modes:
@@ -281,7 +314,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             if _ctx is not None and _name in layer_catalog.ADOPTED:
                 adopted_ctx.append((_name, _mod, _ctx))
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error(_name)
     after_resize = cur
     # Stage order (survey section 2): resize (a body transform), rewrite (layer 1), tool subset,
     # prune (layer 3), then hoist, delta, budget. The tool subset only observes: it scores the
@@ -291,7 +324,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             _same, ctx_t = tool_subset.pre_forward(
                 body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("tool_subset")
     if modes["prune"] != "off":
         # Observes only in v1 (`on` is read as `shadow`): it scores the caller's ORIGINAL `body` and never
         # changes `cur`, so a fault or a stand-down here cannot reach the stages after it.
@@ -299,17 +332,19 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             _same, ctx_p = importance_prune.pre_forward(
                 body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("prune")
     if modes["hoist"] != "off" or modes["delta"] != "off":
         try:
             if isinstance(body.get("context_management"), dict):
                 COUNTERS.bump("more.cache_skipped_trim_active")
+                if attribution is not None:       # the stand-down is a PRECONDITION, not "nothing to do": say so
+                    attribution.note_skip(("hoist", "delta"), "trim_active")
             else:
                 cur, (ctx_h, ctx_d) = cp.run_cache_layers(
                     cur, [hoist.default(), delta_context.default()], provider=family,
                     headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("cache")
             cur, ctx_h, ctx_d = after_resize, None, None     # keep resize's memoized drops
     if ctx_h is not None and ctx_d is not None and ctx_h.applied and ctx_d.applied:
         # One response's cache read can be credited once. When both breakpoints were placed
@@ -323,13 +358,13 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env,
                 model=model)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("nonllm_compress")
     if modes["budget"] != "off":
         try:
             cur, ctx_b = output_budget.pre_forward(
                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("budget")
     if modes["quota"] != "off":
         # AFTER budget, so a budget hint already on `cur` is seen and the soft-stop never stacks with it.
         # Observation by default: `shadow` records the decision and never changes `cur`.
@@ -337,13 +372,13 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             cur, ctx_q = quota_scheduler.pre_forward(
                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env, model=model)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("quota")
     if modes["prefetch"] != "off":
         try:
             prefetch.pre_forward(body, provider=family, headers=req_headers, session=session,
                                  sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("prefetch")
     ctx_s = None
     if modes["session_tool_share"] != "off":
         try:
@@ -351,7 +386,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             ctx_s = session_tool_share.pre_forward(
                 body, provider=family, headers=req_headers, session=session, sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("session_tool_share")
 
     ctx_m = None
     if modes["midstream_cap"] != "off":
@@ -360,7 +395,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             ctx_m = midstream_cap.pre_forward(body, provider=family, headers=req_headers,
                                               session=session, sink=sink, env=env)
         except Exception:
-            COUNTERS.bump("more.error")
+            _stage_error("midstream_cap")
 
     def on_complete(usage: Any) -> None:
         if modes["quota"] != "off":
@@ -387,6 +422,12 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
             midstream_cap.post_usage(ctx_m, u, sink=sink, record_event=record_event, model=model,
                                      request_id=sink.request_id)
             norm = {k: u.get(k) for k in _USAGE_KEYS}
+            # `status` and `usage_source` were verified two lines above (200 and provider-reported) and are what an
+            # adopted layer's own post_usage guard re-checks. Without them loop_unroll, partial_eval and
+            # substring_hoist returned before booking and could NEVER book through this stage (found by the
+            # per-feature evidence work: they applied, their estimate was recorded per call, and no ledger row
+            # existed). Adding them changes nothing for a module that does not read them.
+            norm["status"], norm["usage_source"] = u.get("status"), u.get("usage_source")
             marginal_resize.post_usage(ctx_r, norm, sink=sink)
             hoist.post_usage(ctx_h, norm, sink=sink)
             delta_context.post_usage(ctx_d, norm, sink=sink)

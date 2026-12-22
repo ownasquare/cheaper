@@ -779,7 +779,27 @@ def _update(environ: Optional[Mapping[str, str]], mutate) -> tuple:
     return ok, result
 
 
-def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] = None) -> tuple:
+_LISTENERS: list = []
+
+
+def add_listener(fn) -> None:
+    """Register `fn(feature_id, state_or_None, prev_override_or_None, source)`, called AFTER a successful write of an
+    override (or its removal: state None). A listener's fault is swallowed: a switch change never depends on a
+    reader of it. `source` says who asked: `api` (the PUT route), `profile` (a savings-profile switch), `ui`..."""
+    if fn not in _LISTENERS:
+        _LISTENERS.append(fn)
+
+
+def _notify(feature_id, state, prev, source) -> None:
+    for fn in list(_LISTENERS):
+        try:
+            fn(feature_id, state, prev, source)
+        except Exception:
+            pass
+
+
+def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] = None, *,
+              source: str = "api") -> tuple:
     """Write one override. Returns (True, None) or (False, error_code).
 
     error_code is one of: unknown_feature, bad_state, not_wired, needs_restart,
@@ -794,23 +814,32 @@ def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] 
     if state not in f.states:
         return False, "bad_state"
 
+    seen: dict = {}
+
     def put(doc: dict) -> None:
+        seen["prev"] = doc["overrides"].get(feature_id)
         doc["overrides"][feature_id] = state
     ok, _ = _update(environ, put)
+    if ok:
+        _notify(feature_id, state, seen["prev"], source)
     return (True, None) if ok else (False, "store_unwritable")
 
 
-def clear_state(feature_id: str, environ: Optional[Mapping[str, str]] = None) -> tuple:
+def clear_state(feature_id: str, environ: Optional[Mapping[str, str]] = None, *, source: str = "api") -> tuple:
     """Remove one override so the environment (or the default) applies again."""
     if feature_id not in BY_ID:
         return False, "unknown_feature"
 
+    seen: dict = {}
+
     def drop(doc: dict) -> Any:
         if feature_id not in doc["overrides"]:
             return _SKIP
-        del doc["overrides"][feature_id]
+        seen["prev"] = doc["overrides"].pop(feature_id)
         return None
     ok, _ = _update(environ, drop)
+    if ok and seen:
+        _notify(feature_id, None, seen["prev"], source)
     return (True, None) if ok else (False, "store_unwritable")
 
 
@@ -845,11 +874,17 @@ def apply_profile(profile_id: Any, environ: Optional[Mapping[str, str]] = None) 
             members = {i: s for i, s in PROFILE_TABLE.members[profile_id].items() if _member_ok(i, s)}
             doc["profile"] = {"id": profile_id, "applied_at": int(time.time()),
                               "table_rev": _profiles.table_rev(members), "members": members}
-        seen["changed"] = _changed(before, _effective_members(doc["profile"]))
+        after = _effective_members(doc["profile"])
+        seen["changed"] = _changed(before, after)
+        # A feature with its own override does not move when the profile does, so it is not a transition.
+        seen["moved"] = [(i, after.get(i), before.get(i)) for i in sorted(set(before) | set(after))
+                         if before.get(i) != after.get(i) and i not in doc["overrides"]]
         return None
     ok, _ = _update(environ, apply)
     if not ok:
         return False, "store_unwritable", None
+    for feature_id, state, prev in seen.get("moved", ()):
+        _notify(feature_id, state, prev, "profile")
     listing = describe(environ)
     return True, None, {"profile": listing["profile"], "changed": seen["changed"], "previous": seen["previous"],
                         "kill_switch": listing["kill_switch"]}
