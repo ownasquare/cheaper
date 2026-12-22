@@ -10,6 +10,14 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **A savings-profile control beside the feature switches (Speed, Balanced, Quality; Balanced is selected by
+  default).** On the Features tab of the dashboard (which is also what the desktop app shows) and on the web
+  admin page, one choice applies a set of feature states together, and every individual switch still works and
+  still wins. A profile only turns a feature on when it has been measured on real traffic, and no feature has
+  been yet, so today every profile switches nothing and upgrading changes nothing: the control says so, and says
+  which features each profile is waiting for. A setting you made yourself, a setting in the environment, and the
+  kill switch always beat a profile, and a profile never turns anything off. Details in
+  `docs/feature-toggles/2026-12-22-savings-profiles.md`.
 - **The closing line and the dashboard show what the token-saving layers did, apart from routing
   savings.** After a chat that went through the gateway, the line can add one clause, for example
   "Token-saving layers, each on its own basis and apart from routing (gateway calls only): trim 12.4K
