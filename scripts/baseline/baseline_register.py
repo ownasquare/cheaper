@@ -14,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,9 +51,10 @@ def check_register(manifest_sha: str, register_path=None) -> None:
         raise F.Refused("manifest %s is not in the committed register: commit its entry before the first call" % manifest_sha[:12])
 
 
-def entry_from_plan(plan: dict) -> dict:
-    return {"manifest_sha": plan["manifest_sha"], "tier": plan["tier"], "model_id": plan["model_id"], "proposed_cap_usd": plan["proposed_cap_usd"],
-            "runs": plan["runs"], "note": "pre-registered before the first call; spend is listed by the report from the bundle"}
+def entry_from_plan(plan: dict, now: float = None) -> dict:
+    """The entry the analysis reads: manifest_sha, registered_at (epoch seconds), label, status and spend_usd (null until a run is analysed)."""
+    return {"manifest_sha": plan["manifest_sha"], "registered_at": round(time.time() if now is None else now, 3), "label": "%s %s" % (plan["tier"], plan["model_id"]),
+            "status": "registered", "spend_usd": None, "proposed_cap_usd": plan["proposed_cap_usd"], "runs": plan["runs"]}
 
 
 def main(argv=None) -> int:

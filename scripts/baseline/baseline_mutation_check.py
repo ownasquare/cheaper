@@ -55,7 +55,7 @@ MUTATIONS = [
      ["test_the_a1_a2_cache_read_share_check_marks_the_instrument_invalid"]),
     ("incomplete-block", "baseline_summary.py", "set(arms) == set(arm_names) and ", "",
      ["test_intention_to_treat_keeps_every_started_run_and_drops_an_incomplete_block_whole"]),
-    ("rerun-guard", "baseline_summary.py", '    return row.get("exit_status") == "error" and str(row.get("stop_reason", "")).split("error:", 1)[-1] in RERUN_CODES',
+    ("rerun-guard", "baseline_summary.py", '    return row.get("exit_status") == "error" and row.get("infra_code") in RERUN_CODES',
      "    return True", ["test_a_rerun_is_allowed_only_for_a_listed_infrastructure_code", "test_a_rerun_appends_a_new_row_and_the_original_stays"]),
     ("register-working-copy", "baseline_register.py", '    shown = _git(root, "show", "HEAD:" + rel)', '    shown = type("S", (), {"stdout": p.read_text()})()',
      ["test_the_register_is_verified_with_git_not_trusted"]),

@@ -129,13 +129,17 @@ def start_command(a, cap) -> str:
 def build_manifest(a, plan, tasks, specs, est, model_id, pricing, app_dir, cap, max_runs, max_calls, max_turns, created, max_run_usd, max_run_seconds) -> dict:
     spec = plan["spec"]
     why = dict(plan["ranking"])
-    prefix = {f for r in plan["report"]["fixtures"].values() for f, d in r["designed"].items() if d.get("changes_cached_prefix")}
+    edits: dict = {}
+    for r in plan["report"]["fixtures"].values():
+        for f, d in r["designed"].items():
+            if d.get("prefix_edit", "none") != "none":
+                edits[f] = d["prefix_edit"] if edits.get(f) in (None, d["prefix_edit"]) else "tools"
     feats = sorted({f for ar in spec["arms"] for f in ar["features_on"] + ar["features_shadow"]})
     return M.build_manifest(
         created_at=created, purpose="baseline %s" % a.tier,
         features=[{"id": f, "why": ("negative control: an observer that changes no byte" if f == "prefetch" else
                                     "fires on its designed fixture, shadow byte-equal; replay estimate $%s per pass over the fixtures (an estimate)" % why.get(f, "n/a")),
-                   "changes_cached_prefix": f in prefix, "judged_on": "billed_cost_only" if f in prefix else "tokens_and_billed_cost"} for f in feats],
+                   "prefix_edit": edits.get(f, "none"), **({"risk_class": "observer"} if f == "prefetch" else {})} for f in feats],
         tasks=[{"task_id": t.task_id, "family": t.family, "grader": t.grader, "expected_features": t.expected_features, "fixture_sha": t.sha()} for t in tasks],
         arms=spec["arms"], repetitions=max(s["rep"] for s in specs), seed=a.seed, model_id=model_id,
         gateway_code_sha=M.git_sha(REPO), catalog_sha=PR.catalog_sha(app_dir), analysis_sha=a.analysis_sha, cap_usd=cap,
@@ -209,8 +213,11 @@ def run(a, allow_remote: bool) -> int:
         orig = next((r for r in old_rows if r["run_id"] == a.rerun), None)
         if orig is None or not SUM.rerun_allowed(orig):
             raise F.Refused("run %s cannot be repeated: only a run that ended in one of %s may be" % (a.rerun, ", ".join(SUM.RERUN_CODES)))
-        n = 1 + sum(1 for r in old_rows if r["run_id"].startswith(a.rerun + ".r"))
-        specs = [{**s, "run_id": "%s.r%d" % (a.rerun, n)} for s in specs if s["run_id"] == a.rerun]
+        same = [r for r in old_rows if (r["arm"], r["task_id"], r["rep"]) == (orig["arm"], orig["task_id"], orig["rep"])]
+        if max(r.get("attempt", 1) for r in same) != orig.get("attempt", 1):
+            raise F.Refused("run %s was already repeated: only the last attempt can be" % a.rerun)
+        n = len(same)
+        specs = [{**s, "run_id": "%s.r%d" % (a.rerun.split(".r")[0], n), "attempt": n + 1} for s in specs if s["run_id"] == a.rerun.split(".r")[0]]
     M.freeze(bundle, m)
     (bundle / "plan.json").write_text(json.dumps(pj, indent=1, sort_keys=True) + "\n")
     done = {r["run_id"] for r in old_rows}

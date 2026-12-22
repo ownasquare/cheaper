@@ -92,7 +92,7 @@ def worker(app_dir: str, seed: int, model: str, fixtures_json=None) -> dict:
                 rec["fails_positive_control"].append(fid)
                 rec["designed"][fid] = {"known": False}
                 continue
-            res = {"known": True, "turns_fired": [], "chars_removed": 0, "shadow_byte_equal": True, "changes_cached_prefix": False}
+            res = {"known": True, "turns_fired": [], "chars_removed": 0, "shadow_byte_equal": True, "prefix_edit": "none"}
             for mode in ("on", "shadow"):
                 env = {lk.ENV_PREFIX + fid.upper(): mode}
                 for t, b in enumerate(bodies):
@@ -101,8 +101,10 @@ def worker(app_dir: str, seed: int, model: str, fixtures_json=None) -> dict:
                         res["turns_fired"].append(t)
                         res["chars_removed"] += len(orig) - len(new)
                         o, n = json.loads(orig), json.loads(new)
-                        if o.get("tools") != n.get("tools") or o.get("system") != n.get("system"):
-                            res["changes_cached_prefix"] = True
+                        if o.get("tools") != n.get("tools"):
+                            res["prefix_edit"] = "tools"
+                        elif o.get("system") != n.get("system") and res["prefix_edit"] == "none":
+                            res["prefix_edit"] = "system"
                     if mode == "shadow" and new != orig:
                         res["shadow_byte_equal"] = False
             res["fires"] = bool(res["turns_fired"])

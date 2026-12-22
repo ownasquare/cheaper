@@ -2,7 +2,7 @@
 
 Intention to treat (docs/attribution/baseline-protocol.md): every STARTED run counts; a run aborted at the cap or killed stays in the
 report as aborted; an incomplete block (an arm missing) is dropped WHOLE, never patched; an infrastructure re-run is allowed only
-for a listed code and appends a NEW row (`<run_id>.r1`) beside the original, which stays.
+for a listed code and appends a NEW row (`<run_id>.rN`, `attempt` N+1, the same seed) beside the original, which stays and carries its `infra_code`.
 """
 from __future__ import annotations
 
@@ -41,21 +41,19 @@ def instrument_check(rows, tol: float = CACHE_SHARE_TOL) -> dict:
 def complete_blocks(rows, arm_names) -> list:
     """Block ids in which EVERY arm has a finished run (exit_status ok). Any other block is dropped whole."""
     seen: dict = {}
-    for r in rows:
-        if "." in r["run_id"]:                    # a re-run row never completes a block by itself
-            continue
+    for r in sorted(rows, key=lambda x: x.get("attempt", 1)):        # the LAST attempt of an arm in a block decides
         seen.setdefault(r["block"], {})[r["arm"]] = r["exit_status"]
     return sorted(b for b, arms in seen.items() if set(arms) == set(arm_names) and all(v == "ok" for v in arms.values()))
 
 
 def rerun_allowed(row: dict) -> bool:
-    """True only for an errored run whose recorded code is one of RERUN_CODES. An ok run, an aborted run and any other error never are."""
-    return row.get("exit_status") == "error" and str(row.get("stop_reason", "")).split("error:", 1)[-1] in RERUN_CODES
+    """True only for an errored run whose recorded `infra_code` is one of RERUN_CODES. An ok run, an aborted run and any other error never are."""
+    return row.get("exit_status") == "error" and row.get("infra_code") in RERUN_CODES
 
 
 def itt_counts(rows) -> dict:
     """Every started run counts, whatever happened to it."""
-    c = {"started": len(rows), "ok": 0, "aborted_cap": 0, "error": 0, "rerun_rows": sum(1 for r in rows if "." in r["run_id"])}
+    c = {"started": len(rows), "ok": 0, "aborted_cap": 0, "error": 0, "rerun_rows": sum(1 for r in rows if r.get("attempt", 1) > 1)}
     for r in rows:
         c[r["exit_status"]] = c.get(r["exit_status"], 0) + 1
     return c
