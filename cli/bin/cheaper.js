@@ -63,6 +63,25 @@ const HELP = `
                         --terminal          render the same view in the terminal
                         --json              the same data, for scripts
                         monitor --json [--watch]  raw /metrics, single-shot or streamed
+    features [explain <id>]
+                        What each token-saving feature did on your traffic: its
+                        verdict, how often it fired, and its value as an ESTIMATED
+                        range of spend, per feature, never summed. Reads the running
+                        gateway's evidence ledger; with no gateway there is nothing
+                        to show and no local fallback.
+                        explain <id>        the reasons, thresholds and numbers
+                                            behind one feature's verdict
+                        open                open the Features tab in your browser
+                        --json              the gateway's payload, unchanged
+                        --window all|30d|7d|today   --harness H   --model M
+                        --effort none|low|medium|high   --effort-raw E
+                        --verdict <code|family>   --sunset
+                        --rank-by value|speed|cost|low_risk   (re-sorts the list;
+                                            never changes a feature)
+    chats [--from D] [--to D]
+                        Chat start, end, duration, first response and call count,
+                        from the gateway's per-call records. Never any chat text.
+                        --from/--to YYYY-MM-DD   --json
     savings             Realized savings by period, bucketed on WHEN THE CALLS
                         HAPPENED. Disjoint windows that add up to lifetime.
                         --json for machines.
@@ -213,6 +232,12 @@ async function main() {
       return require('../src/reports').run(rest);
     case 'logs':
       return require('../src/logs').run(rest);
+    // Feature evidence is read from the gateway's ledger and printed; `features open` is the
+    // browser form. Neither falls back to local files (they hold no layer data).
+    case 'features':
+      return require('../src/attribution').run(rest);
+    case 'chats':
+      return require('../src/attribution').runChats(rest);
     // `dashboard` is the ONE alias with no in-terminal renderer (see dashboard.js: only
     // `collect()`'s three panels exist, never composed into a terminal view). Routing
     // `--terminal`/`--tty` here too — rather than falling through to the browser-opening
