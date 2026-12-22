@@ -46,6 +46,9 @@ function isInstalled(def) {
   try {
     const dir = historyDirFor(def);
     if (dir && exists(expand(dir))) return true;
+    // A harness whose history dir is narrower than its home (Pi) is still installed
+    // when only the home exists.
+    if (def.home && exists(expand(def.home))) return true;
     return commandExists(def.bin);
   } catch { return false; }
 }
@@ -714,7 +717,10 @@ const HARNESSES = [
   { key: 'grok', label: 'Grok', status: 'experimental', collect: collectGrok, dir: '~/.grok', bin: 'grok' },
   { key: 'opencode', label: 'OpenCode', status: 'experimental', dir: '~/.local/share/opencode', bin: 'opencode' },
   { key: 'copilot', label: 'Copilot', status: 'experimental', collect: collectCopilot, dir: '~/.copilot', bin: 'copilot' },
-  { key: 'pi', label: 'PI.dev', status: 'experimental', dir: '~/.pi', bin: 'pi' },
+  // Sessions only. The generic collector opens every .json under its dir, and ~/.pi
+  // also holds agent/auth.json (credentials) and agent/worktrees. Pi writes its chat
+  // sessions to ~/.pi/agent/sessions (CodeBurn docs/providers/pi.md).
+  { key: 'pi', label: 'PI.dev', status: 'experimental', dir: '~/.pi/agent/sessions', home: '~/.pi', bin: 'pi' },
   // No custom note: render.js prints the clean 'DB-backed (not yet readable)' fallback
   // for sqlite harnesses (matches the README sample and avoids a "Cursor … Cursor …"
   // double-word in the output).
