@@ -2,6 +2,9 @@
 
 Covers FR-057 to FR-059 and FR-063 to FR-067. Entity: `FinishedWork`.
 
+**What** is named above; **where** is the file named in each part; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
+**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+
 ## Profile switch (lanes G and D, desktop, website)
 
 **Store**: `features.json` gains two top-level keys, `profile_off` (bool) and `last_profile` (id). Older builds keep unknown keys unchanged, so

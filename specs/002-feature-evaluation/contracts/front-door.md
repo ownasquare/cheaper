@@ -3,6 +3,9 @@
 Covers FR-004 to FR-006, FR-008, FR-011, FR-013, FR-025, FR-029. Files: `cli/src/front_door.js`, `cli/src/engine_keeper.js`,
 `cli/src/runtime_state.js`, `cli/src/processes.js`, lane C (`gateway.js`, `autostart.js`), and `main.js` in the desktop app.
 
+**Where** and **what** are named above; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
+**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+
 ## Shape
 
 Two modules in one process, so that each can be built and tested alone. Node 16, built-in modules only. Everything outside is passed in, so

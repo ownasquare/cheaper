@@ -15,6 +15,21 @@ strict stand-in provider and planted faults scores all features, and a pure func
 registries, of stores and of processes, drive clean-up. A build command assembles the three repositories side by side and
 checks that finished work is in the result.
 
+## The brief in short
+
+| Point | Answer |
+|---|---|
+| **Why** (the goal) | Claude goes through Cheaper by itself and never breaks; each feature is judged on what it saves and on what it costs the machine; bad ones are fixed or removed. Today nothing routes, no feature has real evidence, and one request took 1.2 s in shadow |
+| **Who** | The owner asked for it and approves removals and defaults. One implementer per task. The decide-path owner applies the `app.py` patches. A fresh reviewer checks the spec once before work starts |
+| **What** | In scope, out of scope and what must not be touched: spec.md, "The brief" |
+| **When** | "Order of work" below. Real traffic from 2026-12-27 |
+| **Where** | "Project Structure" below, `cheaper-desktop` and `cheaper-web`. The user's own machine; no hosted service |
+| **How** | "Design by part" below and the contracts. Risks and the way back: below |
+| **Current state** | spec.md "Current state", evidence in research.md. Nothing in this plan is built |
+| **Requirements** | FR-001 to FR-068 and the limit table in spec.md |
+| **Acceptance criteria** | spec.md "Acceptance criteria", "Must be tested" in each contract, and quickstart.md |
+| **Definition of done** | spec.md "Definition of done". T085 in tasks.md checks it |
+
 ## Technical Context
 
 **Language/Version**: JavaScript on Node 16 or later (`cli/package.json` `engines`), no runtime dependencies. Python 3 with
@@ -43,7 +58,7 @@ start.
 
 ## Constitution Check
 
-*GATE: checked before design and again after it. Observe mode meets all eight. Save mode departs from principle I in two named cases, below.*
+*GATE: checked before design and again after it. Observe mode meets all eight principles. Save mode conflicts with principle I: open, see below.*
 
 | Principle | How this plan meets it |
 |---|---|
@@ -56,7 +71,9 @@ start.
 | VII. Content stays on the machine | Front door stores no header or body; worker holds text in memory only; made-up lab conversations |
 | VIII. Source ships with its test and its document | Every task names all three; planted faults prove the lab |
 
-**Where save mode departs from principle I** ("must not make the provider refuse it or drop the model's earlier reasoning"):
+**Open conflict: save mode against principle I** ("must not make the provider refuse it or drop the model's earlier reasoning"). It is not
+settled here. Work on observe mode can go on. No task may make save mode the default, or advise it, before the owner has answered open question
+3 in spec.md. The two cases:
 
 1. A conversation that already has edits and then has to go round the engine can be refused once. Claude Code repeats the request by itself
    without the older reasoning. *Why it stays*: the only other choice is to leave Claude without an answer. *Guard*: it is counted, shown, and
@@ -64,7 +81,11 @@ start.
 2. The model router can change the model in mid-conversation, which drops reasoning the new model cannot read. This is today's behaviour. *Guard*:
    its own scorecard row (FR-018), and no change without its owner.
 
-Neither can happen in observe mode, which is how every connection starts. The owner accepts them, or not, with open question 3 in spec.md.
+Neither can happen in observe mode, which is how every connection starts.
+
+**Principles I and V pull apart in one place.** An off switch must work at once (V), but stopping an edit inside a running conversation gets the
+next request refused (I). This plan lets a switch act at once on new conversations and keeps running ones as they are. For whoever wants
+everything stopped now, there is `cheaper resources --level 3`, and the screen says what it costs.
 
 The constitution itself has not been reviewed by the owner (its ratification date is a TODO).
 
@@ -239,7 +260,7 @@ Smallest useful result: US5 plus US1 in observe mode. Claude goes through Cheape
 
 | Addition | Why it is needed | Simpler option turned down because |
 |---|---|---|
-| A front door in the request path | The engine can fail to start, hang or be restarted by the memory limit, and Claude has no fallback of its own | Undoing the setting after a failure lets requests fail first |
+| A front door in the request path | The engine can fail to start, hang or crash, and Claude has no fallback of its own | Undoing the setting after a failure lets requests fail first |
 | Claim before forwarding | The only way to take a stuck request back without risking a second charge | Health checks cannot tell whether the engine already sent it |
 | A helper process for shadow work | Heavy text work in a thread delays other requests, and the helper's memory can be thrown away | A thread shares the interpreter's lock and its memory growth |
 | Two engines for a short time during a replacement | Nothing goes round the engine, so no conversation loses its edits | Stop, then start, breaks each running conversation once |

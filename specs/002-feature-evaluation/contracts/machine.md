@@ -2,6 +2,9 @@
 
 Covers FR-019 to FR-035 and FR-048 to FR-056. Entities: `Limit`, `ResourceSample`, `Hour`, `Store`, `ProcessRecord`, `HookTiming`.
 
+**What** is named above; **where** is the file named in each part; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
+**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+
 ## Limits
 
 `limits.py` and `cli/src/limits.js` read the same `limits.json`. `acts(limit)` is true for every status except `proposed`. Tests give both

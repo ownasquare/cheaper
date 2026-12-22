@@ -6,6 +6,10 @@ How to read this file. **Observed** means a file, command output or official pag
 **Inferred** means it follows from those but no test was run. **Unverified** means nobody has checked it. No test,
 load run or live Claude request was made for this document.
 
+**What** is here: facts (sections 1 to 8, which are the **current state**), decisions with the reason **why** (section 9) and what nobody has checked
+(section 10). **Who**, **when**, **where**, **how** and the **requirements**: [spec.md](spec.md) and [plan.md](plan.md). **Acceptance criteria** and
+**definition of done**: N/A, because nothing is built from this file alone.
+
 ## 1. Which Claude surfaces a local gateway can serve
 
 Source: the Claude Code documentation at `code.claude.com/docs/en/`, pages named in the table, read 2026-12-22.

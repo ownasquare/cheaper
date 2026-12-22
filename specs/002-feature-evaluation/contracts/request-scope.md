@@ -3,6 +3,9 @@
 Covers FR-006, FR-012, FR-014 to FR-017, FR-021, FR-022, FR-027, FR-068. Files: `request_scope.py`, `conversation_plan.py`, `route_mode.py`,
 `shadow_worker.py`, lane B, lane I, and patches A1 to A7 for lane A.
 
+**Where** and **what** are named above; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
+**current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
+
 ## `request_scope.py`
 
 A plain ASGI wrapper plus one hook on the shared HTTP client. It holds one `Scope` per request in a context variable.
@@ -91,7 +94,7 @@ behaviour. The model router follows `current()` at once. Edits follow the plan: 
 - **A1**: add `request_scope.RequestScopeMiddleware` right after `AttributionMiddleware`, so it stays inside the CORS and host guards,
   whose order `test_admin_cors_security.py` pins; `event_hooks={"request": [request_scope.on_provider_request]}` on `_client`;
   `watch_parent()` at start-up; `conversation_plan.begin(body, request.headers)` after `json.loads` in `messages()` and
-  `chat_completions()`; `side_call()` round `_triage_tier`; `trim_config(LAYER_TRIM_CFG)` where `cfg=` is passed; `code_sha` in the answer
+  `chat_completions()`; `side_call(_triage_tier(...))` in place of the bare call; `trim_config(LAYER_TRIM_CFG)` where `cfg=` is passed; `code_sha` in the answer
   of `GET /api/v1/features`; include `resources_api.router` and `scorecard_api.router`, which start as empty routers and are filled by
   their own tasks.
 - **A2**: one value, `feature_session`: `x-session-id` when the client sends it, as today; else 32 hex of a hash over
