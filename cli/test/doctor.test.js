@@ -201,3 +201,42 @@ test('run sets a failing exit code on a failure, and --strict on a warning', asy
     assert.ok(lines.length >= 4);
   });
 });
+
+// ---- the staged CLI copy a login item runs (G10) and the desktop gateway log (G38) ---------------
+
+function stage(root, name, appFiles) {
+  const app = path.join(root, name, 'assets', 'gateway', 'app');
+  fs.mkdirSync(app, { recursive: true });
+  for (const [f, body] of Object.entries(appFiles)) fs.writeFileSync(path.join(app, f), body);
+  return path.join(root, name);
+}
+
+test('a staged CLI copy whose gateway code differs from this CLI is a warning with the refresh command', async () => {
+  await withDirAsync(async (dir) => {
+    const stagedHome = stage(dir, 'staged', { 'app.py': 'print("old")\n' });
+    const hereAssets = path.join(stage(dir, 'here', { 'app.py': 'print("new")\n', 'extra.py': 'x=1\n' }), 'assets');
+    const rep = await D.collect(base({ dir, env: {}, cliHome: stagedHome, assets: hereAssets }));
+    const k = byId(rep, 'staged.cli');
+    assert.strictEqual(k.level, 'warn');
+    assert.match(k.fix, /cheaper install cli/);
+    assert.match(k.fix, /cheaper gateway restart/);
+  });
+});
+
+test('an identical staged copy is ok; no staged copy, or running the staged copy itself, says nothing', async () => {
+  await withDirAsync(async (dir) => {
+    const same = { 'app.py': 'print("same")\n' };
+    const stagedHome = stage(dir, 'staged', same);
+    const hereAssets = path.join(stage(dir, 'here', same), 'assets');
+    assert.strictEqual(byId(await D.collect(base({ dir, env: {}, cliHome: stagedHome, assets: hereAssets })), 'staged.cli').level, 'ok');
+    assert.strictEqual(byId(await D.collect(base({ dir, env: {}, cliHome: path.join(dir, 'nope'), assets: hereAssets })), 'staged.cli'), undefined);
+    assert.strictEqual(byId(await D.collect(base({ dir, env: {}, cliHome: stagedHome, assets: path.join(stagedHome, 'assets') })), 'staged.cli'), undefined,
+      'comparing a copy with itself is not a finding');
+  });
+});
+
+test('the logs doctor and maintenance watch include the desktop gateway log', () => {
+  const M = require('../src/maintenance');
+  const names = M.logFiles('/x/.cheaper').map((f) => path.basename(f));
+  assert.deepStrictEqual(names.sort(), ['autostart.log', 'desktop-gateway.log', 'gateway.log']);
+});
