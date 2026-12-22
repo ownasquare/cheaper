@@ -128,11 +128,46 @@ Download the file, put the pack facts and the owner's words in a manifest, run
 refuses any SVG that is not plain filled paths. Point the entity's `mark` at the new id and run
 `sync-brand`.
 
+## The gateway and the pages
+
+* `app.py` fills every page placeholder in ONE function, `_render_page`: the chart primitives,
+  the brand runtime (`__BRAND_LIB__`), the registry (`__BRAND_DATA__`, escaped so it cannot
+  close its `<script>`) and, last, the report payload (so a payload string that happens to
+  contain a placeholder name is never expanded). `/dashboard`, `/report` and
+  `/api/v1/report.html` all use it, which also fixes the standalone report, which used to ship a
+  literal chart placeholder.
+* Every HTML page carries `Content-Security-Policy: img-src 'self' data:`. A policy naming only
+  `img-src` restricts nothing else, and no page needs a remote image.
+* `GET /api/v1/brand` (token-gated, ETag, 304) returns the wire registry; it answers
+  `{"schema":0,"available":false}` when the file is missing. `GET /api/v1/brand/sources` (read-only,
+  token-gated) lists the gateway's own stored client strings and model ids with what each resolves
+  to, strings and counts only, the capture tool for user-agent tokens. `/healthz` gains a `brand`
+  block of hashes.
+* `include=brand` on `/logs` and `/api/v1/logs` adds exactly one key, `brand`, to each row,
+  derived at read time (nothing is stored): the harness (key, basis, sub-agent), the served basis
+  (a non-2xx row is "not served"), the provider of the requested and served model (catalogue
+  only), and the reasoning level the caller asked for. Without the flag the rows are what they
+  were. `reporting.metrics_events` also returns the gateway side map (id to effort) so a folded
+  row keeps its requested effort.
+* Dashboard: the harness cell is a chip plus the registry label in Monitor, Savings by tool, Logs,
+  the Reports harness dimension and the peek card; Logs shows provider tiles beside the requested
+  and served models and a new **Reasoning** column. The column is LAST so every existing column
+  keeps its index (`tests/e2e/compliance.spec.js` reads cells by index). The printed report draws
+  the same tile beside its harness key and prints it as a plain outline.
+* No router, `decide`, `messages()` or `chat_completions()` change. "Reasoning applied" needs the
+  raw-effort capture inside those handlers and belongs to the router owner; it is not done, and
+  the column's tooltip says "not applied by Cheaper".
+
 ## Measured
 
-Wire file 35,813 bytes (marks 25,246 of them), above the design's 30 KB inline cap because of
-the logos. The perf budget (served dashboard under 400 KB) is re-measured when the pages inline
-it; this part adds no page.
+* Wire file 35,813 bytes (marks 25,246 of them); `brand_core.js` 20,680 bytes. The served
+  dashboard is 359,290 bytes (351 KB) against the 400 KB budget in `tests/e2e/perf.spec.js`, so
+  the brand adds about 66 KB of the headroom the other dashboard changes share. It was 294 KB
+  before. That figure is the sum of the files on disk, not a browser measurement.
+* The Python route tests could not run on this Mac while its load stayed at 28 or more (the
+  runner refused: "NOT RUN"). They are queued with a long wait; until a run completes the
+  gateway behaviour is checked only by a hand-run script that drives the real app through
+  `TestClient` (30 checks, all passing), which is not a pytest result.
 
 ## The end-of-chat clause
 
@@ -154,6 +189,8 @@ clause on is the owner's first switch.
 
 ## What is not done yet
 
-Gateway pages and routes (`/api/v1/brand`, `include=brand`, the placeholders, the CSP), the
-dashboard and report chips, CLI table cells, desktop and web. Raw-effort capture belongs to the router owner. No user agent token is verified: capture
+CLI table cells (`peek`, `logs`, `reports`), desktop and web (being built by their own commits),
+the darwin Playwright baselines for the dashboard Logs screens (the new column and tiles change
+them; they must be regenerated on the reference Mac and each diff reviewed), per-chat layer
+tokens, and the raw-effort capture. Raw-effort capture belongs to the router owner. No user agent token is verified: capture
 real strings with the audit route, then mark them verified.

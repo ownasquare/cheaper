@@ -375,6 +375,7 @@
   return {
     norm: norm, init: init, ready: ready, registry: registry, copy: copy,
     harness: harness, provider: provider, harnessByKey: harnessByKey, providerByKey: providerByKey,
+    unknown: unknownEntity,
     classifySource: classifySource, harnessOfRow: harnessOfRow, level: level,
     chip: chip, chipWithLabel: chipWithLabel, css: css, sprite: sprite, tileColors: tileColors, esc: esc,
     describe: describe, harnessCell: harnessCell, modelCell: modelCell, reasoningCell: reasoningCell, savedCell: savedCell,

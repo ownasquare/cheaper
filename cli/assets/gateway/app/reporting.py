@@ -214,13 +214,19 @@ def metrics_events(metrics_obj, cap: int = COUNT_CAP) -> dict:
     """
     events: list = []
     excluded: dict = {}
+    side: dict = {}
     total = 0
     if metrics_obj is None:
-        return {"events": events, "total": 0, "truncated": False, "excluded": excluded}
+        return {"events": events, "total": 0, "truncated": False, "excluded": excluded, "gw_side": side}
     offset = 0
     seen = 0
     while len(events) < cap:
-        page = metrics_obj.logs(limit=MAX_LIMIT, offset=offset, session=None)
+        try:
+            # The effort the caller asked for rides along for the brand view only; the event
+            # schema is untouched. A stand-in whose logs() predates the keyword still works.
+            page = metrics_obj.logs(limit=MAX_LIMIT, offset=offset, session=None, include_effort=True)
+        except TypeError:
+            page = metrics_obj.logs(limit=MAX_LIMIT, offset=offset, session=None)
         total = page.get("total") or 0
         rows = page.get("rows") or []
         if not rows:
@@ -231,13 +237,17 @@ def metrics_events(metrics_obj, cap: int = COUNT_CAP) -> dict:
             if not ok and why == "estimated_usage":
                 excluded[why] = excluded.get(why, 0) + 1
                 continue
-            events.append(gateway_row_to_event(r))
+            ev = gateway_row_to_event(r)
+            events.append(ev)
+            # id -> what only the gateway row knows (the caller's requested effort). A fold can
+            # drop the gateway side of a merged row, so the brand view reads it from here.
+            side[ev["id"]] = {"effort": r.get("requested_effort"), "source": r.get("source") or ""}
         seen += len(rows)
         offset += len(rows)
         if offset >= total:
             break
     return {"events": events, "total": total, "truncated": total > seen,
-            "excluded": excluded}
+            "excluded": excluded, "gw_side": side}
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +276,8 @@ def unified_rows(metrics_obj=None, events_directory: str | None = None,
         # Gateway rows the metrics policy refuses to let near a dollar figure, by
         # reason. Never silently absorbed into a smaller denominator.
         "gateway_excluded": gw["excluded"],
+        # id -> {effort, source} of every gateway row, for the opt-in brand view only.
+        "gateway_side": gw.get("gw_side") or {},
     }
 
 
