@@ -313,8 +313,13 @@ were for a different wiring and are not repeated here.
 - **Mutation check** (`python3 scripts/tool_diet_mutations.py`, run in copies): both unmutated controls green;
   **30 of 30 Python mutants killed by the test that names their rule**. The first run read every Node mutant as
   "WRONG TEST" with an empty failure list: the script only recognised the spec reporter's `✖` lines, and node prints
-  TAP (`not ok N - name`) when stdout is not a terminal, as under heavy-run. The parser now reads both; the Node
-  result is in the follow-up commit's note below.
+  TAP (`not ok N - name`) when stdout is not a terminal, as under heavy-run. The parser now reads both, and the
+  rerun gave **21 of 21 Node mutants killed by the named test** (N1 to N22; N12 was dropped with `--no-tool-diet`),
+  with the unmutated Node copy green.
+- **After merging `origin/dev` (d76605f)**, the same 32 Python files: **3768 passed, 0 failed**. The 14 names that
+  failed at the base commit pass after the merge, which changed `sampling_plan.py` and `test_b4_context.py`
+  (inferred to be the fix, not bisected); this change touched neither. The merge changed no file under `cli/` outside the gateway, so the Node run
+  above was not repeated.
 ## 9. Not verified, and decisions for the owner
 
 Not verified:
