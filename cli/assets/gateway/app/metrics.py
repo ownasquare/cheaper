@@ -17,6 +17,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import periods
+import provider_prices
 
 try:  # additive per-feature evidence (docs/attribution): never a dependency of the ledger writes below
     import attribution
@@ -1282,6 +1283,13 @@ class Metrics:
         dollars = {"saved": 0.0, "spent": 0.0, "billed_top": 0.0, "savings_pct": 0.0,
                    "gross": 0.0, "extra": 0.0}
         by_tool_acc: dict = {}
+        # Spend BY PROVIDER (#123): which aggregator a call went through -- `direct` for
+        # the vendor's own API, else the marker on the served id (openrouter / hf / tgi /
+        # local). `calls` counts every examined row and `priced` only the rows that
+        # reached a dollar figure, so `calls - priced` is how much of a provider's
+        # traffic carries NO figure at all. That gap is the point: a mixed ledger where
+        # one provider is mostly unpriced must not read as "that provider was cheap".
+        by_provider_acc: dict = {}
         ts_acc: dict = {}
         models_changed = 0
         models_upcharged = 0
@@ -1381,6 +1389,11 @@ class Metrics:
         if _PRICING:
             for (ts, tier, om, it, ot, src, rtier, reff, served, cr, c5, c1,
                  status, usrc, tzo) in detail:
+                prov_key = provider_prices.split_marker(served)[0] or "direct"
+                pa = by_provider_acc.setdefault(
+                    prov_key, {"provider": prov_key, "calls": 0, "priced": 0,
+                               "saved": 0.0, "spent": 0.0})
+                pa["calls"] += 1
                 ok, why = row_is_priceable(status, usrc)
                 if not ok:
                     unpriced[why] = unpriced.get(why, 0) + 1
@@ -1479,6 +1492,9 @@ class Metrics:
                 a["calls"] += 1
                 a["saved"] += saved
                 a["spent"] += spent
+                pa["priced"] += 1
+                pa["saved"] += saved
+                pa["spent"] += spent
                 if changed and saved > 0:
                     a["down"] += 1
                     models_changed += 1
@@ -1650,6 +1666,12 @@ class Metrics:
             ) if total else 0.0,
             "dollars": dollars,
             "by_tool": by_tool,
+            "by_provider": sorted(
+                ({"provider": a["provider"], "calls": a["calls"], "priced": a["priced"],
+                  "unpriced": a["calls"] - a["priced"],
+                  "spent": round(a["spent"], 4), "saved": round(a["saved"], 4)}
+                 for a in by_provider_acc.values()),
+                key=lambda x: (-x["spent"], x["provider"])),
             # `now` is THIS PROCESS'S clock -- the same clock every `ts` in `points` was
             # stamped with -- and it is the only field here that is not derived from a
             # row. It exists because `points` is samples-only by design: a bucket is
