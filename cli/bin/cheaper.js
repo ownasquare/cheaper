@@ -54,6 +54,10 @@ const HELP = `
     autostart disable   Deregister that entry AND delete the file it wrote.
     autostart status    Registered? Switched off by you in Login Items? Do the
                         node/python paths baked in at enable time still exist?
+    desktop | menubar   Install (from a local build) and launch the Cheaper menu bar
+                        app from the cheaper-desktop repo: today's savings next to
+                        the clock, read from the gateway. Nothing is downloaded.
+                        --from PATH  --autostart  --no-autostart  --open  --print
     dashboard           Open the live localhost dashboard in your browser
                         (starts the gateway if needed). launch = Dashboard.
                         --json              the same data, for scripts
@@ -277,6 +281,9 @@ async function main() {
     // `dashboard --terminal` out of habit from the other three got the browser instead,
     // with no indication their flag was ignored. dashboard.run() now notices the flag
     // and says so explicitly instead of guessing what they meant.
+    case 'desktop':
+    case 'menubar':
+      return require('../src/desktop').run(rest).then((code) => { if (code) process.exitCode = code; });
     case 'dashboard':
       if (rest.includes('--json') || rest.includes('--terminal') || rest.includes('--tty'))
         return require('../src/dashboard').run(rest);

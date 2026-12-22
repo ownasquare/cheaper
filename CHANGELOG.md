@@ -49,6 +49,11 @@ is `cheaper@0.4.2`.
   history. It now reads `~/.pi/agent/sessions` only.
 
 ### Added
+- **`cheaper desktop` (alias `cheaper menubar`)** installs and launches the Cheaper menu bar
+  app from a local build (`--from <dmg|app|zip|exe>`, or a sibling `cheaper-desktop/dist`).
+  It records the gateway port in `~/.cheaper/desktop.json`. `--autostart` opens the app at login and
+  registers the gateway's login entry. `--print` shows the steps without changing anything.
+  Nothing is downloaded. The app itself lives in the `cheaper-desktop` repo.
 - **A savings-profile control beside the feature switches (Speed, Balanced, Quality; Balanced is selected by
   default).** On the Features tab of the dashboard (which is also what the desktop app shows) and on the web
   admin page, one choice applies a set of feature states together, and every individual switch still works and
