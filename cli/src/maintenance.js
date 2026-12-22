@@ -85,8 +85,11 @@ function rotateInPlace(file, maxBytes = LOG_MAX_BYTES) {
   }
 }
 
+// The logs Cheaper's own processes append to: the CLI-started gateway, the supervisor's, and the one
+// the desktop app's gateway writes (cheaper-desktop/src/gateway-log.js).
 function logFiles(dir) {
-  return [P.GATEWAY_LOG, path.join(dir || P.CHEAPER_DIR, 'autostart.log')];
+  const d = dir || P.CHEAPER_DIR;
+  return [P.GATEWAY_LOG, path.join(d, 'autostart.log'), path.join(d, 'desktop-gateway.log')];
 }
 
 // Decide whether an auto-seal is due, and say why not when it is not.
@@ -222,6 +225,6 @@ async function run(argv = []) {
 }
 
 module.exports = {
-  start, runDue, run, status, rotateInPlace, sealableSegments, sealDecision, readState, writeState,
+  start, runDue, run, status, rotateInPlace, sealableSegments, sealDecision, readState, writeState, logFiles,
   autoSealEnabled, statePath, LOG_MAX_BYTES, SEAL_EVERY_MS, SEAL_RETRY_MS,
 };
