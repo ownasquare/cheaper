@@ -224,3 +224,16 @@ def test_a_sentinel_in_every_client_controlled_field_reaches_no_attribution_tabl
     # `decisions.session` and `decisions.source` are the PRE-EXISTING ledger columns that hold client text
     # (a documented exception of the design); the new tables must hold none of it.
     assert SENTINEL not in dump and SENTINEL.lower() not in dump, dump[:400]
+
+
+def test_a_layer_that_faulted_is_written_as_outcome_E_and_another_layer_is_not_blamed():
+    import attribution
+    import attribution_codec as codec
+    import attribution_writer as w
+    ctx = attribution.CallCtx("anthropic")
+    ctx.modes = {"hoist": "o", "delta": "o"}
+    ctx.errors = {"hoist"}
+    row, _cfg, _modes, _trunc = w.encode_row(ctx, "abc12345")
+    got = {e[0]: e[2] for e in codec.decode(row[w.COLS.index("layers")], row[w.COLS.index("nlayers")])[0]}
+    assert got["hoist"] == "E", "a stage fault is an error for that layer"
+    assert got["delta"] != "E", "and only for that layer"
