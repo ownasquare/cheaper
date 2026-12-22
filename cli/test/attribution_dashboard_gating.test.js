@@ -125,5 +125,47 @@ test('while the first answer is awaited the strip is a fixed skeleton, never a v
   p.set('attrOn', true); p.set('attrLoading', true);
   assert.strictEqual(p.fn.attrStripInner('hoist'), '<div class="ev-l1"><span class="ev-skel" aria-hidden="true"></span></div>');
   assert.match(D.cssBlock(), /\.ev-skel\{[^}]*width:150px;height:24px/, 'the chip slot has a fixed size');
-  assert.match(D.cssBlock(), /\.ev-strip\{[^}]*min-height:58px/);
+  assert.match(D.cssBlock(), /\.ev-strip\{[^}]*min-height:92px/, 'the floor equals the data strip: a chip line and two fixed lines');
+});
+
+test('the skeleton shows as soon as the first fetch starts, not when the answer lands', () => {
+  const p = D.attrPage({ routes: ROUTES() });
+  p.set('attrOn', true);
+  p.dom.ids(p.fn.attrRowExtra(BASE));
+  const strip = p.dom.els['ev-strip-hoist'];
+  assert.strictEqual(strip.hidden, true);
+  p.fn.attrFetchFeatures();
+  assert.strictEqual(strip.hidden, false);
+  assert.match(strip.innerHTML, /ev-skel/);
+});
+
+test('the strip is two fixed lines under the chip line: facts on one, grades and actions on the other', async () => {
+  const p = D.attrPage({ routes: ROUTES() });
+  await p.fn.attrProbe(); await p.fn.attrFetchFeatures();
+  p.fn.attrRowExtra(BASE);
+  const m = /<div class="ev-l2">([\s\S]*?)<\/div><div class="ev-l3">([\s\S]*?)<\/div><div class="info-pop/.exec(p.fn.attrStripInner('hoist'));
+  assert.ok(m, 'chip line, facts line, grades-and-actions line');
+  assert.ok(m[1].includes('calls seen') && m[1].includes('API-equivalent spend') && !m[1].includes('ev-g'));
+  assert.strictEqual((m[2].match(/class="ev-g ev-tip"/g) || []).length, 4);
+  assert.ok(m[2].includes('data-ev-open="hoist"'));
+});
+
+test('a list built before /healthz answered is rebuilt once with its strip containers; one that already has them is left alone', async () => {
+  const row = (id) => ({ hidden: false, getAttribute: (k) => (k === 'data-id' ? id : null) });
+  const early = D.attrPage({ routes: ROUTES() });
+  early.dom.mk('featuresBody').rows = [row('hoist')];
+  early.fn.attrInit();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(early.calls.refreshFeatures, 1, 'the page rebuilds its own list once the flag is known');
+  const ready = D.attrPage({ routes: ROUTES() });
+  ready.dom.mk('featuresBody').rows = [row('hoist')];
+  ready.dom.mk('ev-strip-hoist');
+  ready.fn.attrInit();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(ready.calls.refreshFeatures, 0);
+  const off = D.attrPage({ routes: { '/healthz': { ok: true } } });
+  off.dom.mk('featuresBody').rows = [row('hoist')];
+  off.fn.attrInit();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(off.calls.refreshFeatures, 0, 'a gateway without the flag keeps its list as it was');
 });

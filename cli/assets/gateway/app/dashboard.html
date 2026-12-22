@@ -703,11 +703,11 @@
   .ev-sel{display:inline-flex;align-items:center;gap:6px;font-size:0.76rem;color:var(--muted);}
   .ev-sel select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;font-size:0.78rem;min-height:26px;}
   .ev-sel select:focus-visible,.ev-exp:focus-visible,.ev-sec-h:focus-visible,.ev-ib:focus-visible,.ev-g:focus-visible,.ev-tilde:focus-visible{outline:2px solid var(--green);outline-offset:1px;}
-  .ev-strip{flex:1 1 100%;min-height:58px;display:flex;flex-direction:column;gap:6px;}
+  .ev-strip{flex:1 1 100%;min-height:92px;display:flex;flex-direction:column;gap:6px;}
   .ev-strip[hidden],.ev-drawer[hidden]{display:none;}
   .ev-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:24px;}
-  .ev-l2{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:0.76rem;color:var(--muted);min-height:28px;}
-  .ev-l2 b{color:var(--text);font-weight:600;}
+  .ev-l2,.ev-l3{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:0.76rem;color:var(--muted);min-height:28px;}
+  .ev-l2 b,.ev-l3 b{color:var(--text);font-weight:600;}
   .ev-reason{font-size:0.82rem;color:var(--text);min-width:0;overflow-wrap:anywhere;}
   .ev-acts{margin-left:auto;display:inline-flex;align-items:center;gap:6px;}
   .ev-skel{display:inline-block;width:150px;height:24px;border-radius:99px;background:var(--line);}
@@ -729,7 +729,7 @@
   .ev-ib{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--muted);cursor:pointer;padding:0;}
   .ev-ib:hover{color:var(--text);}
   .ev-ib svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
-  .ev-pop{margin:0;}
+  .ev-pop{margin:0;flex-basis:auto;}
   .ev-link{color:var(--text);text-decoration:underline;}
   .ev-drawer{flex:1 1 100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px 12px;font-size:0.82rem;}
   .ev-sec{border-top:1px solid var(--line);}
@@ -764,7 +764,9 @@
   .ev-impb h3{font-size:0.8rem;margin:10px 0 4px;color:var(--muted);}
   .ev-spark{display:flex;align-items:flex-end;gap:2px;height:48px;border-bottom:1px solid var(--line);}
   .ev-spark i{display:block;flex:1 1 0;min-height:1px;background:var(--blue);}
-  @media (max-width:760px){.ev-strip{min-height:104px;}}
+  #evImpact td:first-child{min-width:150px;} #evImpact td:nth-child(5){min-width:170px;}
+  #evChats td:nth-child(1),#evChats td:nth-child(2){white-space:nowrap;}
+  @media (max-width:760px){.ev-strip{min-height:150px;}}
   @media (prefers-reduced-motion:reduce){.ev-chev{transition:none;}}
   /* ATTRIBUTION:END */
 </style>
@@ -1067,6 +1069,10 @@
             <th class="num">Actual $</th>
             <th class="num">&Delta; $</th>
             <th>Why</th>
+            <!-- Last, on purpose: the columns before it keep their positions. What the caller ASKED
+                 for (requested), in the registry's words; "applied" needs a capture the gateway
+                 does not have, so the tooltip says so. -->
+            <th title="The reasoning level the caller asked for. Not recorded for calls that predate the column; none is shown as &quot;none*&quot; because the gateway cannot tell off from not set.">Reasoning</th>
           </tr></thead>
           <tbody id="logsBody"></tbody>
         </table>
@@ -1172,6 +1178,11 @@
      placeholder is replaced with an empty string, and the panels that use the primitives
      fall back to their own empty states rather than taking the page down. -->
 <script>__CHART_LIB__</script>
+<!-- The brand registry (harness and provider names, hues, monograms, logo marks as data) and its
+     runtime, filled in by the gateway exactly as the chart primitives above are. The data block is
+     escaped so it cannot close its own tag. If either substitution fails the page keeps its plain text labels. -->
+<script type="application/json" id="brand-data">__BRAND_DATA__</script>
+<script>__BRAND_LIB__</script>
 
 <script>
 (function(){
@@ -1301,6 +1312,74 @@
   function truncate(s, n){
     s = String(s === undefined || s === null ? "" : s);
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  }
+
+  // ---------- brand: the harness and provider names and logos, from the shared registry ----------
+  // Nothing here knows a tool's name or colour: the registry (inlined by the gateway) and its
+  // runtime hold every one. If either is missing or invalid BR stays null and every cell below
+  // falls back to the plain text this page always showed. A chip is decoration beside a visible
+  // label (aria-hidden); an unrecognised client is a neutral dashed tile with the raw text, never
+  // a guessed brand.
+  var BR = null;
+  (function(){
+    try {
+      var el = document.getElementById('brand-data');
+      var reg = el ? JSON.parse(el.textContent) : null;
+      if (reg && window.CheaperBrand && window.CheaperBrand.init(reg)){
+        BR = window.CheaperBrand;
+        var st = document.createElement('style');
+        st.id = 'brand-css';
+        st.textContent = BR.css('dashboard');
+        document.head.appendChild(st);
+        var sp = BR.sprite(document, 'dashboard');
+        if (sp) document.body.insertBefore(sp, document.body.firstChild);
+      }
+    } catch (e) { BR = null; }
+  })();
+  // One harness cell: chip + label. `brandObj` is the row's `brand` (when the gateway sent one);
+  // otherwise the page resolves the source with the SAME resolver the gateway uses.
+  function harnessCell(source, brandObj, harnessField, max){
+    var raw = String(source === undefined || source === null ? '' : source);
+    if (!BR) return esc(truncate(raw || '—', max));
+    var hit = null, sub = false;
+    if (brandObj && brandObj.harness && brandObj.harness.key){
+      hit = BR.harnessByKey(brandObj.harness.key);
+      sub = !!brandObj.harness.sub;
+    } else if (!brandObj){
+      var h = BR.harnessOfRow({ harness: harnessField, source: raw });
+      if (h.entity && h.entity.known){ hit = h.entity; sub = h.sub; }
+    }
+    if (hit){
+      var lab = hit.label + (sub ? ' (' + BR.copy().subagent + ')' : '');
+      return BR.chip(hit, { surface: 'dashboard' }) + '<span class="bm-l">' + esc(truncate(lab, max)) + '</span>';
+    }
+    return BR.chip(BR.unknown('harness', raw), { surface: 'dashboard' })
+      + '<span class="bm-l">' + esc(truncate(raw || BR.copy().unknown, max)) + '</span>';
+  }
+  // Just the tile for a transcript harness value (the Reports "harness" dimension keeps its
+  // own key text beside it). Unrecognised values get the neutral tile.
+  function harnessChipFor(harnessField){
+    if (!BR) return '';
+    var h = BR.harnessOfRow({ harness: harnessField, source: '' });
+    return h.entity && h.entity.known ? BR.chip(h.entity, { surface: 'dashboard' })
+      : BR.chip(BR.unknown('harness', String(harnessField || '')), { surface: 'dashboard' });
+  }
+  function providerChip(key){
+    var p = BR && key ? BR.providerByKey(key) : null;
+    return p ? BR.chip(p, { surface: 'dashboard' }) : '';
+  }
+  // The reasoning level the caller ASKED for, in the registry's own words. `brandObj` absent (an
+  // older gateway) means it was not recorded.
+  function reasoningCell(brandObj){
+    if (!BR) return '<td class="muted">—</td>';
+    var e = brandObj && brandObj.effort ? brandObj.effort.requested : null;
+    var C = BR.copy();
+    var txt = BR.compactReasoning({ requested_effort: e === undefined ? null : e });
+    var reg = BR.registry();
+    var bucketed = e === 'high' && !(reg && reg.capabilities && reg.capabilities.effortRaw === true);
+    var tip = e === null || e === undefined ? C.notRecorded
+      : (e === 'none' ? C.noneOrNotCaptured : BR.reasoningCell({ requested_effort: e }, true));
+    return '<td title="' + esc(tip + (bucketed ? ' · ' + C.highBucketTip : '') + (brandObj && brandObj.effort && brandObj.effort.served ? '' : ' · ' + C.appliedNotRecorded)) + '">' + esc(txt) + '</td>';
   }
   function tokenCount(v){
     v = num(v, 0);
@@ -2572,7 +2651,7 @@
       var savedPctW = tot > 0 ? (saved / tot) * 100 : 0;
       var spentPctW = tot > 0 ? (spent / tot) * 100 : 0;
       html += '<div class="tool-row">' +
-        '<div class="tool-name" title="' + esc(t.tool) + '">' + esc(truncate(t.tool || 'unknown', 18)) + '</div>' +
+        '<div class="tool-name" title="' + esc(t.tool) + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(t.tool || 'unknown', null, '', 14) : esc(truncate(t.tool || 'unknown', 18))) + '</div>' +
         '<div class="tool-calls">' + num(t.calls,0).toLocaleString('en-US') + '</div>' +
         '<div class="two-tone"><div class="seg-green" style="width:' + savedPctW.toFixed(1) + '%"></div><div class="seg-red" style="width:' + spentPctW.toFixed(1) + '%"></div></div>' +
         '<div class="tool-saved">' + money(saved) + '</div>' +
@@ -2606,7 +2685,7 @@
         '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(tier) + '</span></td>' +
         '<td>' + esc(truncate(r.original_model || '—', 28)) + '</td>' +
         '<td title="' + esc(r.reason || '') + '">' + esc(truncate(r.reason || '', 70)) + '</td>' +
-        '<td class="muted">' + esc(truncate(r.source || '', 20)) + '</td>' +
+        '<td class="muted" title="' + esc(r.source || '') + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(r.source || '', null, '', 16) : esc(truncate(r.source || '', 20))) + '</td>' +
         '</tr>';
     });
     body.innerHTML = html;
@@ -3091,7 +3170,11 @@
         + (up ? ' — ' + up + ' of them could not be priced and are already counted in '
                 + 'those figures, never added to them' : '');
       html += '<div class="comp-row">'
-        + '<span class="k" title="' + esc(g.key) + '">' + esc(g.key) + '</span>'
+        + '<span class="k" title="' + esc(g.key) + '">'
+        // The harness dimension draws the registry chip beside the key; every other dimension
+        // (served model, tier, decision) stays plain text.
+        + (typeof BR !== 'undefined' && BR && reportsState.dim === 'harness' ? harnessChipFor(g.key) : '') + esc(g.key)
+        + '</span>'
         + '<span class="m">' + compSaved(g, 'measured') + '</span>'
         + '<span class="e muted">' + compSaved(g, 'estimated') + '</span>'
         + '<span class="c" title="' + esc(title) + '">'
@@ -3506,7 +3589,9 @@
         if (installedKnown){
           html += '<span class="installed-dot ' + (h.installed ? 'yes' : '') + '" title="' + (h.installed ? 'installed' : 'not installed') + '"></span>';
         }
-        html += '<span class="hlabel">' + esc(h.label || h.key || 'unknown') + '</span>';
+        // `typeof` guard: these renderers are lifted by name into harnesses that never declare BR.
+        var hEnt = typeof BR !== 'undefined' && BR && h.key ? BR.harnessByKey(h.key) : null;
+        html += '<span class="hlabel">' + (hEnt ? BR.chip(hEnt, { surface: 'dashboard' }) : '') + esc(h.label || h.key || 'unknown') + '</span>';
         html += '<span class="hcalls">' + num(h.calls,0).toLocaleString('en-US') + ' calls</span>';
         // The bar is the share of calls that could have used a CHEAPER TIER. It is labelled
         // "tier moves" in the tooltip on purpose: scan.js documents that `downgradable` (tier
@@ -4155,7 +4240,7 @@
     if (!rows.length){
       // The empty state matters: a measured-only register renders blank on a machine
       // that has never proxied anything, and a blank table reads as "you saved nothing".
-      body.innerHTML = '<tr><td colspan="11" class="muted" style="padding:18px 8px;line-height:1.7">'
+      body.innerHTML = '<tr><td colspan="12" class="muted" style="padding:18px 8px;line-height:1.7">'
         + '<strong>No events in this range.</strong><br>'
         + '<span class="muted">Measured rows need the gateway in the request path: '
         + '<code>export ANTHROPIC_BASE_URL=' + esc(location.origin) + '</code></span><br>'
@@ -4173,14 +4258,17 @@
         var fullIso = d ? d.toISOString() : '';
         var basis = String(r.basis || 'unknown');
         var why = r.unpriced_reason || '';
-        var pair = esc(truncate(r.base || r.original_model || '?', 24))
+        // The provider tile beside each model comes from the gateway's catalogue lookup
+        // (`brand.model.*Family`), never from guessing at the model's name here.
+        var fam = r.brand && r.brand.model ? r.brand.model : {};
+        var pair = providerChip(fam.requestedFamily) + esc(truncate(r.base || r.original_model || '?', 24))
           + '<span class="arrow">&rarr;</span>'
-          + esc(truncate(r.served || r.routed_model || '?', 24));
+          + providerChip(fam.servedFamily) + esc(truncate(r.served || r.routed_model || '?', 24));
         html += '<tr>' +
           '<td class="muted" title="' + esc(fullIso) + '">' + esc(timeStr) + '</td>' +
           '<td><span class="basis-pill ' + esc(basis) + '">' + esc(basis) + '</span></td>' +
           '<td><span class="grain-pill">' + esc(r.grain || 'call') + '</span></td>' +
-          '<td title="' + esc(r.source || '') + '">' + esc(truncate(r.source || '—', 18)) + '</td>' +
+          '<td title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
           '<td class="modelpair">' + pair + '</td>' +
           '<td><span class="decpill ' + decClass(r.decision || r.decision_type) + '">'
             + esc(r.decision || r.decision_type || 'kept') + '</span></td>' +
@@ -4195,6 +4283,7 @@
           // as "no reason was recorded".
           '<td class="whycell" title="' + esc(whyText(r, why, true)) + '"><span>'
             + esc(whyText(r, why, false)) + '</span></td>' +
+          reasoningCell(r.brand) +
           '</tr>';
       });
       body.innerHTML = html;
@@ -4241,7 +4330,7 @@
   }
 
   function logsQuery(cursor){
-    var p = ['limit=' + LOGS_LIMIT];
+    var p = ['limit=' + LOGS_LIMIT, 'include=brand'];
     if (logsFilters.basis) p.push('basis=' + encodeURIComponent(logsFilters.basis));
     if (logsFilters.decision) p.push('decision=' + encodeURIComponent(logsFilters.decision));
     if (logsFilters.from) p.push('from=' + encodeURIComponent(logsFilters.from));
@@ -4268,7 +4357,7 @@
           return null;
         }
         // Fallback for a gateway older than /api/v1: the legacy proxy log, offset-paged.
-        return api('/logs?limit=' + LOGS_LIMIT + '&offset=' + logsOffset)
+        return api('/logs?limit=' + LOGS_LIMIT + '&offset=' + logsOffset + '&include=brand')
           .then(function(r){ return r.ok ? r.json() : {rows:[], total:0}; })
           .then(function(k){
             logsLoading = false;
@@ -5018,7 +5107,7 @@
     if (p95 !== null) facts += '<span>p95 ' + esc(attrMs(p95)) + '</span>';
     return '<div class="ev-l1">' + attrChipHtml(r) + (reason ? '<span class="ev-reason">' + esc(reason) + '</span>' : '')
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
-      + '<div class="ev-l2">' + facts + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
+      + '<div class="ev-l2">' + facts + '</div><div class="ev-l3">' + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
       + '<div class="info-pop ev-pop" id="ev-info-' + id + '"' + (attrInfoOpen[id] ? '' : ' hidden') + '>' + attrCaveatsHtml(f) + '</div>';
   }
   // The two seams the page's own code calls (both guarded with typeof, so a lifted copy of the old function still runs).
@@ -5159,6 +5248,14 @@
     var src = attrS(x, 'source', 24);
     return esc(attrCap(mode)) + ': ' + esc(attrDay(from)) + ' to ' + esc(attrDay(to)) + (/^[a-z_]+$/.test(src) ? ' (' + esc(attrWords(src)) + ')' : '');
   }
+  function attrAnyDetail(id){
+    var by = ['harness', 'served', 'effort', 'day'];
+    for (var i = 0; i < by.length; i++){
+      var d = attrHas(attrDetail, id + ':' + by[i]) ? attrDetail[id + ':' + by[i]] : null;
+      if (d && d.ok) return d.body;
+    }
+    return null;
+  }
   function attrSecWhen(r){
     var f = r.raw, ex = attrGet(f, 'exposure');
     var rows = [['First seen', esc(attrS(ex, 'first_seen', 12) || '\u2014')], ['Last seen', esc(attrS(ex, 'last_seen', 12) || '\u2014')],
@@ -5168,19 +5265,34 @@
       out += attrList(attrTimeline.by[r.id].map(attrIntervalLine).filter(Boolean)) + (attrTimeline.fail ? '<p class="ev-muted">Switch history is stale: the last refresh failed.</p>' : '');
     } else if (attrTimeline && !attrTimeline.fail) out += '<p class="ev-muted">No switch history is recorded for this feature.</p>';
     else out += '<p class="ev-muted">' + (attrTimeline ? 'The switch history could not be loaded.' : 'Loading the switch history\u2026') + '</p>';
+    var log = attrGet(attrAnyDetail(r.id), 'history');       // the state log: every switch, with who made it
+    if (Array.isArray(log) && log.length){
+      out += '<p class="ev-muted">Switches, newest last</p>' + attrList(log.slice(-8).map(function(x){
+        var ts = attrN(x, 'ts'), st = attrS(x, 'state', 8), src = attrS(x, 'source', 24);
+        return (ts === null || !/^[a-z]+$/.test(st)) ? '' : esc('Switched to ' + st + ' on ' + attrDay(ts) + (/^[a-z_]+$/.test(src) ? ' (' + attrWords(src) + ')' : ''));
+      }).filter(Boolean));
+    }
     return out;
   }
   function attrSliceNum(o, k){ return attrInt(attrN(o, k)); }
   function attrSlicesTable(d){
     var s = attrGet(d, 'slices');
     if (!attrIs(s) || !Array.isArray(s.rows)) return '<p class="ev-muted">The gateway sent no breakdown for this view.</p>';
+    var cells = function(x){
+      return '<td class="num">' + attrSliceNum(x, 'seen') + '</td><td class="num">' + attrSliceNum(x, 'applied') + '</td><td class="num">' + attrSliceNum(x, 'would_apply')
+        + '</td><td class="num">' + attrSliceNum(x, 'est_applied_tokens') + '</td>';
+    };
     var rows = s.rows.slice(0, 60).map(function(x){
       var key = attrS(x, 'key', 60) || attrS(x, 'label', 60);
-      return key ? '<tr><td>' + esc(key) + '</td><td class="num">' + attrSliceNum(x, 'seen') + '</td><td class="num">' + attrSliceNum(x, 'applied') + '</td><td class="num">' + attrSliceNum(x, 'net_tokens') + '</td></tr>' : '';
+      return key ? '<tr><td>' + esc(key) + '</td>' + cells(x) + '</tr>' : '';
     }).join('');
-    var un = attrIs(s.unattributed) ? '<tr class="ev-un"><td>Unattributed</td><td class="num">' + attrSliceNum(s.unattributed, 'seen') + '</td><td class="num">' + attrSliceNum(s.unattributed, 'applied') + '</td><td class="num">' + attrSliceNum(s.unattributed, 'net_tokens') + '</td></tr>'
-      : '<tr class="ev-un"><td>Unattributed</td><td colspan="3" class="muted">not reported by this gateway</td></tr>';
-    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Breakdown (scrollable)"><table><thead><tr><th>Group</th><th class="num">Calls seen</th><th class="num">Applied</th><th class="num">Net tokens, estimated</th></tr></thead><tbody>' + rows + un + '</tbody></table></div>';
+    // The remainder that no group could claim is always named. Never invented as zero when the gateway did not say.
+    var u = s.unattributed, orphan = attrN(u, 'ledger_rows_without_call');
+    var un = orphan !== null ? '<tr class="ev-un"><td>Unattributed</td><td colspan="4">' + attrInt(orphan) + ' ledger rows have no matching call record</td></tr>'
+      : (attrIs(u) ? '<tr class="ev-un"><td>Unattributed</td>' + cells(u) + '</tr>'
+        : '<tr class="ev-un"><td>Unattributed</td><td colspan="4" class="muted">not reported by this gateway</td></tr>');
+    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Breakdown (scrollable)"><table><thead><tr><th>Group</th><th class="num">Calls seen</th><th class="num">Applied</th><th class="num">Would apply</th><th class="num">Estimated tokens</th></tr></thead><tbody>'
+      + rows + un + '</tbody></table></div>';
   }
   function attrSecWhere(r){
     var by = attrBy[r.id] || 'harness', d = attrHas(attrDetail, r.id + ':' + by) ? attrDetail[r.id + ':' + by] : null;
@@ -5194,15 +5306,20 @@
     var f = r.raw, ov = attrGet(f, 'cost.overhead_ms'), cov = attrN(ov, 'coverage');
     var out = attrDl([['Mean added', esc(attrMs(attrN(ov, 'mean')))], ['p95 added', esc(attrMs(attrN(ov, 'p95')))], ['Calls timed', attrInt(attrN(ov, 'n'))],
       ['Coverage', cov === null ? '\u2014' : esc(attrPct(cov)) + ' of calls seen'], ['Tokens per ms', attrInt(attrN(f, 'cost.tok_per_ms'))]]);
-    var d = attrHas(attrDetail, r.id + ':harness') ? attrDetail[r.id + ':harness'] : null, hist = d && d.ok ? attrGet(d.body, 'overhead.hist') : null, lat = d && d.ok ? attrGet(d.body, 'latency') : null;
-    if (Array.isArray(hist) && hist.length) out += attrList(hist.slice(0, 20).map(function(b){ var le = attrN(b, 'le_ms'); return esc((le === null ? 'slower' : 'up to ' + attrMs(le)) + ': ' + attrInt(attrN(b, 'n')) + ' calls'); }));
+    var db = attrAnyDetail(r.id), edges = attrGet(db, 'overhead_hist.edges_ms'), counts = attrGet(db, 'overhead_hist.counts'), lat = attrGet(db, 'latency');
+    if (Array.isArray(edges) && Array.isArray(counts) && counts.length){
+      out += attrList(counts.slice(0, 24).map(function(n, i){
+        var le = typeof edges[i] === 'number' && isFinite(edges[i]) ? edges[i] : null;
+        return esc((le === null ? 'slower' : 'up to ' + attrMs(le)) + ': ' + attrInt(typeof n === 'number' && isFinite(n) ? n : null) + ' calls');
+      }));
+    }
     if (attrIs(lat)) out += '<p class="ev-muted">Same served model, effort, harness and stream flag. Not randomised: do not read it as cause.</p>' + attrDl([['With it, p50', esc(attrMs(attrN(lat, 'applied.p50_ms')))], ['Without it, p50', esc(attrMs(attrN(lat, 'other.p50_ms')))]]);
     return out;
   }
   function attrSecSkips(r){
-    var a = attrGet(r.raw, 'action'), top = attrGet(a, 'skip_top');
+    var full = attrGet(attrAnyDetail(r.id), 'skip_reasons'), top = Array.isArray(full) ? full : attrGet(attrGet(r.raw, 'action'), 'skip_top');
     if (!Array.isArray(top) || !top.length) return '<p class="ev-muted">No stand-downs were recorded.</p>';
-    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Stand-downs (scrollable)"><table><thead><tr><th>Reason</th><th>Class</th><th class="num">Calls</th></tr></thead><tbody>' + top.slice(0, 12).map(function(x){
+    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Stand-downs (scrollable)"><table><thead><tr><th>Reason</th><th>Class</th><th class="num">Calls</th></tr></thead><tbody>' + top.slice(0, 40).map(function(x){
       var why = attrS(x, 'reason', 40), cls = attrS(x, 'class', 20);
       return /^[a-z0-9_]+$/.test(why) ? '<tr><td>' + esc(attrWords(why)) + '</td><td>' + esc(attrWords(cls)) + '</td><td class="num">' + attrSliceNum(x, 'n') + '</td></tr>' : '';
     }).join('') + '</tbody></table></div>';
@@ -5243,6 +5360,7 @@
     if (attrBusy) return attrBusy;
     var key = attrQuery(false);
     attrLoading = !attrData;
+    if (attrLoading) attrPaintStrips();                  // the skeleton shows now, not when the answer lands
     attrBusy = attrGetJson(ATTR_PATH + '/features' + key).then(function(body){
       var n = attrNormalize(body);
       if (!n.ok) throw new Error('shape');
@@ -5298,13 +5416,22 @@
       el.hidden = !h;
     });
   }
+  // A repaint of the drawer must not take the focus from the chevron or the select the reader is on.
+  function attrRewrite(el, html){
+    var key = '', sel = '', ae = null;
+    try { ae = document.activeElement; } catch (e){ ae = null; }
+    if (ae && el.contains && el.contains(ae) && ae.getAttribute){ key = ae.getAttribute('data-ev-sec') || ''; sel = ae.getAttribute('data-ev-by') || ''; }
+    el.innerHTML = html;
+    var again = key ? el.querySelector('[data-ev-sec="' + key + '"]') : (sel ? el.querySelector('[data-ev-by="' + sel + '"]') : null);
+    if (again && again.focus) again.focus();
+  }
   function attrPaintDrawers(){
     Object.keys(attrOpen).forEach(function(id){
       if (!attrOpen[id]) return;
       var el = document.getElementById('ev-drawer-' + id);
       if (!el) return;
       var h = attrDrawerHtml(id);
-      if (h !== attrDrawerPrev[id]){ el.innerHTML = h; attrDrawerPrev[id] = h; }
+      if (h !== attrDrawerPrev[id]){ attrRewrite(el, h); attrDrawerPrev[id] = h; }
       el.hidden = false;
     });
   }
@@ -5636,9 +5763,17 @@
       if (attrOn) lsRender();                   // S1: the layer names become links
     }, function(){ attrOn = false; });
   }
+  // The list may have been built before /healthz answered, without its strip containers: rebuild it once, with them.
+  function attrEnsureStrips(){
+    var body = document.getElementById('featuresBody');
+    var rows = (body && body.querySelectorAll) ? body.querySelectorAll('.feat-row') : [];
+    if (!rows || !rows.length) return;
+    var id = rows[0].getAttribute('data-id');
+    if (id && !document.getElementById('ev-strip-' + id)) refreshFeatures();
+  }
   function attrInit(){
     attrBind();
-    attrProbe().then(function(){ if (attrOn) attrOnTab(currentTab()); });
+    attrProbe().then(function(){ if (attrOn){ attrEnsureStrips(); attrOnTab(currentTab()); } });
     setInterval(attrTick, 30000);
   }
   /* ATTRIBUTION:END */
