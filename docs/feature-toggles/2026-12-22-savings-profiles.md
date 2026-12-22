@@ -38,18 +38,18 @@ here with what was done, so none is silent. "Test" names the test that fails if 
 | 1 | **Blocker.** The rule raised on malformed data and ran at gateway import, so one bad hand edit of the facts could stop the gateway importing `features`. | `problems`, `derive` and `build` never raise: a layer whose data throws becomes `unclassified:exception:<Type>` and the rest of the table is unaffected. `features.py` imports the facts and builds the table inside `try`; on failure it uses an empty table and `profile.error` says why. `describe()` also guards the view. | T11 (fuzz, 3 import-failure tests), fixture x12 to x14 |
 | 2 | The counts come from a 229-of-351 interim merge. | Said above and wherever a count appears; nothing quotes them as final; the golden file is re-pinned on regeneration. | doc, T8 |
 | 3 | The executable spec failed open on the real facts file (it read the wrapper as one record and passed on three empty sets). | `gen_layer_class.py` exits 2 and writes nothing when no row is usable; T8 has non-empty companions (judged at least 100, observers at least 80, waiting lists named). | G2, T8 |
-| 4 | The fixture left real gates untested (adds_call with 0 serial steps, the Speed step branch, type and enum checks, `recommended`, `no_off_state`). | 14 hand-derived rows added (33 in all) and 46 mutations run, each killed by a named test. | T1, mutation check |
-| 5 | Nothing bounded the per-request cost of members. | `MAX_MEMBERS = 12`: at most 12 layers per profile, the first by id; the rest are `off` with `why_not: member_cap` and counted in `capped_total`. A member the latency breaker (`layer_timing`) has switched off is listed in `skipped` and named in the status, never shown as running. A measured p95 as a gate stays a follow-up because it is a facts field only the classifier can supply. | T13 |
+| 4 | The fixture left real gates untested (adds_call with 0 serial steps, the Speed step branch, type and enum checks, `recommended`, `no_off_state`). | 14 hand-derived rows added (33 in all) and 48 mutations defined, each naming the test or fixture row that must go red (the run's result is in Evidence). | T1, mutation check |
+| 5 | Nothing bounded the per-request cost of members. | `MAX_MEMBERS = 12`: at most 12 layers per profile, lossless-risk-none layers first and then by id (so Quality stays inside Balanced however many lossy layers qualify); the rest are `off` with `why_not: member_cap` and counted in `capped_total`. A member the latency breaker (`layer_timing`) has switched off is listed in `skipped` and named in the status, never shown as running; **the breaker only wraps the catalog code layers that run through `layer_catalog.call_layer`**, so the directly invoked layers (`hoist`, `delta`, `budget`, `structured_output`, the only ones that can qualify today) are bounded by the cap and the measure-first rule alone. A measured p95 as a gate stays a follow-up because it is a facts field only the classifier can supply. | T3, T13 |
 | 6 | Decide-path layers were not excluded. | A layer whose facts say `model_routing`, and every catalog seam row, is never a member (`unmanaged:routing`, 4 today: `cascade`, `constrain`, `decompose`, `success_bias`), whatever its data says. The popover says profiles do not cover routing. | T12, fixture x8, x9 |
 | 7 | A member can be inert (non-Anthropic requests; `hoist`/`delta` need a session id; `structured_output` needs a request header). | The note says a switched-on feature acts only on requests it can act on. Facts fields for `acts_on`, `needs_header`, `needs_session` stay a follow-up for the classifier; until they exist no status line claims a saving. | test_the_note_carries... |
 | 8 | No CLI surface; `--profile` collides with the `--rank-by` history. | `cheaper profile [show\|speed\|balanced\|quality\|clear]` prints the gateway's own status text. History: `--profile` on the attribution commands was the old name of `--rank-by value\|speed\|cost\|low_risk`, which only re-sorts a list and never changes a feature; `--rank-by speed` shares the word Speed but is unrelated. The command is a subcommand, not a flag, so the two meanings never meet. | CLI tests |
-| 9 | The web admin dropped `source` and `profile_state`, had no reset action and no `bad_profile` message. | Done in `cheaper-web` (see Surfaces). | web tests |
+| 9 | The web admin dropped `source` and `profile_state`, had no reset action and no `bad_profile` message. | Delegated to the `cheaper-web` work; what shipped and what ran is recorded under Surfaces and Evidence. | web tests |
 | 10 | The design's snapshot of `origin/dev` was stale. | This work merged `origin/dev` before each push and anchors on symbols, not line numbers. The brand-logos work edits `dashboard.html` too; the profile CSS and script sit between `PROFILES:BEGIN` and `PROFILES:END` and `#tab-features` was re-read at merge time. | merge |
 | 11 | UI proof was only "recommended, not run". | See Evidence: rendered in the built-in browser in both themes at 375 px and desktop widths, keyboard and focus checked, computed contrast read. A Playwright journey was **not** run (see what was not verified). | Evidence |
 | 12 | `custom` and `outside` were weaker than membership. | `conflicts()` is the membership rule minus evidence and ceiling: a Balanced layer of medium risk, a Speed layer that is not a time lever, or any blocking or high-risk layer switched on by hand now makes the profile Custom. An unclassified layer switched on by hand is outside Quality (it might change what the model sees) and a counted note for the other two. | T14 |
 | 13 | Three parallel proof systems (classification `evidence`, verdict grades, registry `proof`). | One authority named: the classification `evidence` field decides membership, and promoting it is a reviewed edit that must cite an existing basis doc. Cross-checking it against the verdict grades is a follow-up. | doc |
 | 14 | `quota`: the classifier says not an observer, its registry summary says it only observes. | The rule also reads the registry summary (`observer` flag) and leaves such a layer alone. The one disagreement today is pinned. | T12 |
-| 15 | `x-cheaper-literal` was not mentioned. | It is read per layer by about 22 modules; none of the layers that can qualify reads it. The universal per-request opt-out is `x-cheaper-layers-off`, and a test proves a member is skipped by it and by the kill switch. | S2 |
+| 15 | `x-cheaper-literal` was not mentioned. | It is read per layer by 22 gateway modules (counted); none of the modules behind the layers that can qualify (`cache_prefix`, `output_budget`, `structured_output`) names it. The universal per-request opt-out is `x-cheaper-layers-off`, and a test proves a member is skipped by it and by the kill switch. | S2 |
 | 16 | Registry-derived tests: reserved env names, stale ids. | `CHEAPER_LAYER_BUDGET_MS` and `CHEAPER_LAYER_BREAKER` are rejected as feature envs; a classified id the registry no longer has is a warning, never a failure or a cell. | T5 |
 | 17 | The A1 `tier` scan was ambiguous. | It covers the `profile` object only; listing rows keep `tier: null`, pinned. | A1 |
 | 18 | Non-gateway levers (token thrift caps, tool diet) are out of scope but unsaid. | Said in the note: profiles control gateway features only. The harness-side Speed work stays a named follow-up. | note |
@@ -67,11 +67,13 @@ A layer is a member of a profile only when every gate holds. The first failing g
    `measured_real_traffic`; `FLOOR_EXCEPTIONS` is empty.** The schema's top value is spelt `measured_real_traffic`; `measured_real`
    is not a value and is rejected (test T9).
 7. `reviewer_ceiling`: the classifier's reviewer `recommended[profile]` must be `on` (a veto only; absent means not admitted).
-8. `member_cap`: after every gate, a profile keeps at most `MAX_MEMBERS = 12` layers (the first by id); the rest are `off` and
+8. `member_cap`: after every gate, a profile keeps at most `MAX_MEMBERS = 12` layers (lossless-risk-none layers first, then by id, so
+   a lossy layer can never displace a lossless one and Quality stays a subset of Balanced); the rest are `off` and
    counted in the option's `capped_total`. Layers run synchronously on the request path and 199 of the 215 complete records say
    only `adds_ms` with no magnitude, so until a measured p95 is part of the facts the cap bounds how many a click can add. Nothing
-   reaches it today. The latency breaker in `layer_timing.py` still applies to each layer; a member it has switched off is listed in
-   `skipped` and named in the status line.
+   reaches it today. The latency breaker in `layer_timing.py` wraps only the catalog code layers run through
+   `layer_catalog.call_layer`; a member it has switched off is listed in `skipped` and named in the status line. The directly
+   invoked layers are not covered by it.
 
 Two exclusions run before any gate: **routing** (a layer whose facts say `saving_kind == "model_routing"` and every catalog seam
 row is never a member: those wrap the router's decide path, which board hard rule 1 reserves to its owner) and **observer by
@@ -139,7 +141,9 @@ and Balanced, a counted note in the status ("1 feature not classified yet is swi
 lists are empty, else `custom` with the count; with the kill switch on, status `paused` ("your choice is saved"). The default state is
 never Custom. Nothing forces a conflict away: the per-row link resolves a held member.
 
-**Breaker.** `layer_timing.py` switches a layer off for a few minutes after three over-budget calls. A member in that state is listed
+**Breaker.** `layer_timing.py` switches a layer off for a few minutes after three over-budget calls, but only for the catalog
+code layers that run through `layer_catalog.call_layer` (the layers invoked directly, such as `hoist` and `delta`, never reach
+it; observed: `TIMING.record` has one caller). A member in that state is listed
 in `skipped` (`{id, label, off_for_s}`) and the status line appends "1 feature is paused for a few minutes because it was too slow",
 so a paused member never reads as running. The listing reads `layer_timing.TIMING.snapshot()` (the data behind
 `GET /api/v1/layers/timing`) and fails open: a broken read shows nothing paused.
@@ -202,12 +206,22 @@ alternatives.
   Tests: `cli/test/profile_dashboard.test.js` (a separate file because `html.test.js` is edited by several threads at once) runs the real
   Features block against stub elements and fake timers, fed by the committed payload fixture for five real states.
 - **Web admin** (`cheaper-web` `web/admin.html`, `web/js/admin-features.js`): same data, same strings.
+- **Terminal** (`cheaper profile [show|speed|balanced|quality|clear] [--json]`, `cli/src/profile.js`; its own doc is
+  `2026-12-22-cheaper-profile-cli.md`). `cheaper features` reads the attribution evidence ledger, not this route, so a profile
+  chosen in the dashboard was invisible from the terminal; this subcommand prints the gateway's own status text and sends the one PUT.
+  Naming history so the two meanings of "profile" are not confused: `cheaper features --profile` was the old name of
+  `--rank-by value|speed|cost|low_risk`, which only re-sorts a list and never changes a feature (`cli/src/attribution_args.js` still
+  answers it with that message, and a CLI test pins it); `--rank-by speed` shares a word with the Speed profile and nothing else.
 
 ## Files (cheaper-app)
 
 New: `app/profiles.py` (rule, copy, payload builder; pure), `app/layer_class.py` (generated facts), `scripts/gen_layer_class.py`
-(generator), `tests/test_profiles.py`, `tests/test_profiles_store.py`, `tests/test_profiles_api.py`,
+(generator), `scripts/profiles_mutation_check.py` (48 mutations, each must turn its named test red), `tests/test_profiles.py`,
+`tests/test_profiles_store.py`, `tests/test_profiles_api.py`, `cli/test/profile_dashboard.test.js`,
 `tests/fixtures/{layer_class_facts.json, profile_known_answer.json, features_payload_profile.json}`, `tests/golden/profile_on_sets.json`.
+The payload fixture is regenerated, never hand-edited (`CHEAPER_WRITE_PROFILE_FIXTURE=1 python3 -m pytest
+tests/test_profiles_api.py -k committed_payload_fixture`), and byte copies of it sit in `cli/test/fixtures/` (the CLI), `cheaper-web`
+and `cheaper-desktop` so each surface is tested against the real payload.
 Edited: `app/features.py` (store, cache, `effective_env`, `_write`, `_update`, `apply_profile`, `describe`), `app/app.py` (the
 `profile` branch and `bad_profile`: 14 lines), `tests/test_features_api.py` (the key pin: one line), `tests/test_admin_cors_security.py`
 (profile route cases). Not touched: `router.py` and the decide path (board rule 1), `cli/src/peek/*` (rule 2), `layer_catalog.py`,
@@ -247,7 +261,16 @@ from the final file when it lands; layers absent from it stay `unclassified:no_r
    not wired). The payload says so from the data.
 9. **Classification ownership**: the orchestrator owns `layer_class.py`; promoting evidence needs a doc path and a golden-file change.
 10. **Kill switch during apply**: accepted and shown as paused.
-11. **Left out of v1**: a bulk reset of overrides, a CLI command, a digest check on the PUT, a native desktop control.
+11. **Left out of v1**: a bulk reset of overrides, a digest check on the PUT, a native desktop control (the dashboard is the desktop
+    control), a measured-p95 gate (needs a facts field), `acts_on` / `needs_header` / `needs_session` facts fields (so "waiting" and
+    the evidence ratchet could count only traffic where a layer can fire), cross-checking `evidence` against the verdict grades, and
+    the harness-side Speed levers (token-thrift caps, tool diet). A CLI command is **in** v1 (`cheaper profile`).
+12. **Member cap**: `MAX_MEMBERS = 12` per profile until a measured p95 is in the facts. Nothing reaches it today. Raise it only with
+    that gate in place.
+13. **Routing is outside profiles**: a layer that changes which model answers (a `model_routing` layer or a catalog seam) is never a
+    member, whatever its data says; board hard rule 1 gives that path to its owner.
+14. **Which proof authority decides membership**: the classification `evidence` field. Promoting it is a reviewed data edit that must
+    cite an existing basis doc; agreement with the verdict grades is not checked yet (follow-up).
 
 ## Tests
 

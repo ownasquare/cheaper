@@ -484,18 +484,22 @@ def test_t11_a_view_that_raises_never_fails_the_listing(members, monkeypatch):
 
 
 def test_t13_the_listing_shows_a_member_the_breaker_switched_off_as_skipped(members):
+    # The breaker only wraps the catalog code layers that run through layer_catalog.call_layer (the layers invoked
+    # directly, hoist and delta among them, never reach it), so the member used here is the catalog code layer.
     import layer_timing
+    code = members["code"]
     F.apply_profile("balanced")
     layer_timing.TIMING.reset()
     try:
         assert F.describe()["profile"]["skipped"] == []                      # nothing tripped yet
         for _ in range(layer_timing.STRIKES):                                # three over-budget calls trip the real breaker
-            layer_timing.TIMING.record("hoist", layer_timing.DEFAULT_BUDGET_MS + 500.0, env={})
+            layer_timing.TIMING.record(code, layer_timing.DEFAULT_BUDGET_MS + 500.0, env={})
+        assert layer_timing.TIMING.allow(code) is False                      # the real call path would now skip it
         d = F.describe()
         p = d["profile"]
-        assert [s["id"] for s in p["skipped"]] == ["hoist"] and p["skipped_total"] == 1 and p["skipped"][0]["off_for_s"] > 0
+        assert [s["id"] for s in p["skipped"]] == [code] and p["skipped_total"] == 1 and p["skipped"][0]["off_for_s"] > 0
         assert "1 feature is paused for a few minutes because it was too slow" in p["status"]["text"]
-        row = next(r for r in d["features"] if r["id"] == "hoist")
+        row = next(r for r in d["features"] if r["id"] == code)
         assert row["state"] == "on" and row["source"] == "profile"           # the setting is unchanged; the pause is temporary
     finally:
         layer_timing.TIMING.reset()

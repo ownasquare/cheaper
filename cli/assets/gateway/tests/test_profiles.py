@@ -550,6 +550,33 @@ def test_t13_exactly_the_cap_is_not_capped():
     assert len(t.members["quality"]) == P.MAX_MEMBERS and t.capped["quality"] == []
 
 
+def test_t13_one_over_the_cap_is_named_in_the_singular_with_the_limit_filled_in():
+    ids = ["c%02d" % i for i in range(P.MAX_MEMBERS + 1)]
+    cls = forced_facts(ids)
+    t = P.build([{"id": i, **REG} for i in ids], cls)
+    v = P.build_view(t, cls, stored=None, effective={}, rows={}, kill=False)
+    detail = next(o for o in v["options"] if o["id"] == "balanced")["detail"]
+    assert "1 more qualifies but is held back by the limit of %d features per profile." % P.MAX_MEMBERS in detail, detail
+    assert "1 more qualify but" not in detail                                 # the singular is its own sentence
+    assert "{" not in detail and "}" not in detail, detail                    # no raw placeholder ever reaches a client
+
+
+def test_t13_the_cap_keeps_lossless_layers_before_lossy_ones_so_quality_stays_inside_balanced():
+    # 15 lossy low-risk layers whose ids sort BEFORE the one lossless layer: a plain id order would fill Balanced with
+    # lossy layers and drop the lossless one that Quality holds (found by the second design review, real data: under
+    # variant C `hoist` and `delta` fell out of Balanced).
+    lossy_ids = ["a%02d" % i for i in range(15)]
+    cls = {i: ok_row(lossless=False, quality_risk="low", latency="reduces", recommended={p: "on" for p in P.PROFILE_IDS})
+           for i in lossy_ids}
+    cls["z_safe"] = ok_row(latency="reduces", recommended={p: "on" for p in P.PROFILE_IDS})
+    t = P.build([{"id": i, **REG} for i in sorted(cls)], cls)
+    assert "z_safe" in t.members["balanced"] and "z_safe" in t.members["quality"] and "z_safe" in t.members["speed"]
+    assert set(t.members["quality"]) <= set(t.members["balanced"])
+    assert len(t.members["balanced"]) == P.MAX_MEMBERS and "z_safe" not in t.capped["balanced"]
+    assert t.capped["balanced"] == sorted(t.capped["balanced"]) and len(t.capped["balanced"]) == 16 - P.MAX_MEMBERS
+    assert list(t.members["balanced"]) == sorted(t.members["balanced"])           # what apply writes is id-ordered
+
+
 def test_t13_a_member_the_latency_breaker_has_switched_off_is_shown_as_skipped_never_as_running():
     grown = P.build(real_features(), layer_class.CLASS, VARIANT_C)
     mem = {"hoist": "on", "delta": "on"}
