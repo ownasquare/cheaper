@@ -200,7 +200,10 @@ def level(raw: Any) -> str | None:
     if not available():
         return None
     n = norm(raw)
-    n = (_REG.get("effortFold") or {}).get(n, n)  # type: ignore[union-attr]
+    # The fold describes the four-bucket data the gateway stores today; it is off once the
+    # registry says the raw level is recorded (capabilities.effortRaw).
+    if not ((_REG.get("capabilities") or {}).get("effortRaw") is True):  # type: ignore[union-attr]
+        n = (_REG.get("effortFold") or {}).get(n, n)  # type: ignore[union-attr]
     for e in _REG["efforts"]:  # type: ignore[index]
         if e["key"] == n:
             return e["key"]

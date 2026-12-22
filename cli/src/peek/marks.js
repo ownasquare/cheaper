@@ -4,7 +4,7 @@
 // String.length equals the visible width and pad()/vis() in render.js need no change:
 //   harness [CX]   provider (OA)   unknown [--]
 // New cells are gated by termCaps(): off in a pipe, a file, CI or a test harness (output
-// byte-identical to before), on in a TTY. NO_COLOR strips the colour of the new cells only.
+// byte-identical to before), on in a TTY. NO_COLOR strips the bold of the new cells only.
 
 const DATA = require('./marks.data');
 
@@ -37,12 +37,16 @@ function tag(kind, key) {
   return kind === 'provider' ? `(${e.m})` : `[${e.m}]`;
 }
 
-// the cell, wrapped in SGR only when caps.color. An unknown key is never coloured.
+// The cell, in the terminal's OWN foreground: bold when caps.color, plain otherwise, and an
+// unknown key never emphasised. It is deliberately not hue-coloured: a terminal has one
+// colour per entity and an unknown background, and most hues fall below 3:1 on a dark or a
+// light one (measured by the design critic: 31 of 46 under 4.5:1 on #1e1e1e). The registry
+// label printed beside the cell carries the name.
 function cell(kind, key, caps) {
   const t = tag(kind, key);
   const e = entry(kind, key);
   if (!e || !(caps && caps.color)) return t;
-  return `\x1b[38;5;${e.a}m${t}\x1b[0m`;
+  return `\x1b[1m${t}\x1b[0m`;
 }
 
 function label(kind, key) {

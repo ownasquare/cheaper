@@ -44,9 +44,16 @@ const MUTATIONS = [
   { id: 'M14 the reports heading goes back to a fixed noun', file: 'cli/src/reports.js', apply: (t) => once(t, 'c.dim(`   (by ${DIM_NOUN[dim] || dim})`)', "c.dim('   (by served model)')"), gate: T('brand_cli_cells.test.js') },
   { id: 'M15 a logo is hard-coded into the printed report', file: 'cli/assets/gateway/app/report.html', apply: (t) => t.replace('</body>', '<svg><symbol id="lg-claude" viewBox="0 0 24 24"></symbol></svg></body>'), gate: T('brand_drift.test.js') },
   { id: 'M16 the dashboard roster is hard-coded', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, '  var BR = null;', '  var NAMES = ["Claude Code", "Codex", "Cursor", "Gemini CLI"];\n  var BR = null;'), gate: T('brand_drift.test.js') },
-  { id: 'M17 the reasoning tooltip claims it was applied', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, " + (brandObj && brandObj.effort && brandObj.effort.served ? '' : ' · ' + C.notAppliedByCheaper)", " + ''"), gate: T('dashboard_brand.test.js') },
+  { id: 'M17 the reasoning tooltip stops saying the applied level is not recorded', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, "' · ' + C.appliedNotRecorded)", "'')"), gate: T('dashboard_brand.test.js') },
   { id: 'M18 the end-of-chat clause is on by default', file: 'cli/src/peek/tagline.js', apply: (t) => once(t, 'const CONTEXT_DEFAULT = false;', 'const CONTEXT_DEFAULT = true;'), gate: T('tagline_context.test.js') },
   { id: 'M19 an unrecognised source gets a registered brand in the dashboard', file: 'cli/assets/gateway/app/dashboard.html', apply: (t) => once(t, "return BR.chip(BR.unknown('harness', raw), { surface: 'dashboard' })", "return BR.chip(BR.harnessByKey('codex'), { surface: 'dashboard' })"), gate: T('dashboard_brand.test.js') },
+  { id: 'M20 a bucketed high is shown as plain high', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, 'return compact ? S.highBucketShort : S.highBucket;', 'return k;'), gate: T('brand_failopen.test.js') },
+  { id: 'M21 the fail-open guard stops catching', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, "try { return fn.apply(this, arguments); } catch (e) { return typeof fallback === 'function' ? fallback.apply(this, arguments) : fallback; }", 'return fn.apply(this, arguments);'), gate: T('brand_failopen.test.js') },
+  { id: 'M22 the forced-colors rule loses its extra specificity', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, ':root:root:root:root .bm.bm{background:Canvas', '.bm{background:Canvas'), gate: T('brand_failopen.test.js') },
+  { id: 'M23 the terminal cell is hue-coloured again', file: 'cli/src/peek/marks.js', apply: (t) => once(t, 'return `\\x1b[1m${t}\\x1b[0m`;', 'return `\\x1b[38;5;99m${t}\\x1b[0m`;'), gate: T('brand_terminal.test.js') },
+  { id: 'M24 the raw svg sources ship in the package again', file: 'cli/package.json', apply: (t) => once(t, '    "!src/brand/marks/*.svg",\n', ''), gate: T('brand_packaging.test.js') },
+  { id: 'M25 a built-in name resolves to a harness', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, 'function bare() { return Object.create(null); }', 'function bare() { return {}; }'), gate: T('brand_failopen.test.js') },
+  { id: 'M26 an unknown registry schema is accepted', file: 'cli/assets/gateway/app/brand_core.js', apply: (t) => once(t, 'reg.schema === 1 &&', 'true &&'), gate: T('brand_failopen.test.js') },
 ];
 
 function node(dir, args) {

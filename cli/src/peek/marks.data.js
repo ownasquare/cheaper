@@ -5,330 +5,265 @@ module.exports = freeze({
  "harness": {
   "claude-code": {
    "l": "Claude Code",
-   "m": "CC",
-   "a": 55
+   "m": "CC"
   },
   "codex": {
    "l": "Codex",
-   "m": "CX",
-   "a": 36
+   "m": "CX"
   },
   "gemini": {
    "l": "Gemini CLI",
-   "m": "GM",
-   "a": 37
+   "m": "GM"
   },
   "grok": {
    "l": "Grok",
-   "m": "GK",
-   "a": 31
+   "m": "GK"
   },
   "opencode": {
    "l": "OpenCode",
-   "m": "OC",
-   "a": 25
+   "m": "OC"
   },
   "copilot": {
    "l": "Copilot",
-   "m": "CP",
-   "a": 91
+   "m": "CP"
   },
   "pi": {
    "l": "PI.dev",
-   "m": "PI",
-   "a": 125
+   "m": "PI"
   },
   "cursor": {
    "l": "Cursor",
-   "m": "CU",
-   "a": 127
+   "m": "CU"
   },
   "agent": {
    "l": "Agent",
-   "m": "AE",
-   "a": 55
+   "m": "AE"
   },
   "windsurf": {
    "l": "Windsurf",
-   "m": "WS",
-   "a": 36
+   "m": "WS"
   },
   "continue": {
    "l": "Continue",
-   "m": "CT",
-   "a": 70
+   "m": "CT"
   },
   "aider": {
    "l": "Aider",
-   "m": "AD",
-   "a": 70
+   "m": "AD"
   },
   "zed": {
    "l": "Zed",
-   "m": "ZD",
-   "a": 25
+   "m": "ZD"
   },
   "warp": {
    "l": "Warp",
-   "m": "WP",
-   "a": 125
+   "m": "WP"
   },
   "cline": {
    "l": "Cline",
-   "m": "CL",
-   "a": 91
+   "m": "CL"
   },
   "amazonq": {
    "l": "Amazon Q",
-   "m": "AQ",
-   "a": 127
+   "m": "AQ"
   },
   "tabnine": {
    "l": "Tabnine",
-   "m": "TN",
-   "a": 106
+   "m": "TN"
   },
   "cody": {
    "l": "Sourcegraph Cody",
-   "m": "CY",
-   "a": 36
+   "m": "CY"
   },
   "replit": {
    "l": "Replit",
-   "m": "RP",
-   "a": 35
+   "m": "RP"
   },
   "bolt": {
    "l": "Bolt",
-   "m": "BT",
-   "a": 126
+   "m": "BT"
   },
   "v0": {
    "l": "v0",
-   "m": "V0",
-   "a": 36
+   "m": "V0"
   },
   "claude-agent-sdk": {
    "l": "Claude Agent SDK",
-   "m": "CS",
-   "a": 55
+   "m": "CS"
   },
   "anthropic-sdk": {
    "l": "Anthropic SDK",
-   "m": "AK",
-   "a": 55
+   "m": "AK"
   },
   "cursor-agent": {
    "l": "Cursor Agent",
-   "m": "CA",
-   "a": 25
+   "m": "CA"
   },
   "grok-build": {
    "l": "Grok Build",
-   "m": "GB",
-   "a": 31
+   "m": "GB"
   },
   "goose": {
    "l": "Goose",
-   "m": "GS",
-   "a": 142
+   "m": "GS"
   },
   "kilo": {
    "l": "Kilo Code",
-   "m": "KL",
-   "a": 36
+   "m": "KL"
   },
   "roo": {
    "l": "Roo Code",
-   "m": "RO",
-   "a": 142
+   "m": "RO"
   },
   "kiro": {
    "l": "Kiro",
-   "m": "KR",
-   "a": 125
+   "m": "KR"
   },
   "qwen-code": {
    "l": "Qwen Code",
-   "m": "QC",
-   "a": 91
+   "m": "QC"
   },
   "antigravity": {
    "l": "Antigravity",
-   "m": "AG",
-   "a": 37
+   "m": "AG"
   },
   "crush": {
    "l": "Crush",
-   "m": "CR",
-   "a": 25
+   "m": "CR"
   },
   "mistral-vibe": {
    "l": "Mistral Vibe",
-   "m": "MV",
-   "a": 125
+   "m": "MV"
   },
   "droid": {
    "l": "Droid",
-   "m": "DR",
-   "a": 55
+   "m": "DR"
   },
   "openclaw": {
    "l": "OpenClaw",
-   "m": "OL",
-   "a": 91
+   "m": "OL"
   },
   "kimi-code": {
    "l": "Kimi Code CLI",
-   "m": "KC",
-   "a": 35
+   "m": "KC"
   },
   "omp": {
    "l": "OMP",
-   "m": "OM",
-   "a": 35
+   "m": "OM"
   },
   "librechat": {
    "l": "LibreChat",
-   "m": "LC",
-   "a": 55
+   "m": "LC"
   },
   "openwebui": {
    "l": "Open WebUI",
-   "m": "OW",
-   "a": 55
+   "m": "OW"
   },
   "jan": {
    "l": "Jan",
-   "m": "JN",
-   "a": 125
+   "m": "JN"
   },
   "chatbox": {
    "l": "Chatbox",
-   "m": "CB",
-   "a": 31
+   "m": "CB"
   },
   "typingmind": {
    "l": "TypingMind",
-   "m": "TM",
-   "a": 25
+   "m": "TM"
   },
   "bigagi": {
    "l": "big-AGI",
-   "m": "BA",
-   "a": 55
+   "m": "BA"
   },
   "sillytavern": {
    "l": "SillyTavern",
-   "m": "ST",
-   "a": 127
+   "m": "ST"
   },
   "openai-sdk": {
    "l": "OpenAI SDK",
-   "m": "OS",
-   "a": 36
+   "m": "OS"
   },
   "langchain": {
    "l": "LangChain",
-   "m": "LG",
-   "a": 127
+   "m": "LG"
   },
   "llamaindex": {
    "l": "LlamaIndex",
-   "m": "LI",
-   "a": 70
+   "m": "LI"
   },
   "litellm": {
    "l": "LiteLLM",
-   "m": "LL",
-   "a": 126
+   "m": "LL"
   },
   "gemini-native": {
    "l": "Gemini (native)",
-   "m": "GN",
-   "a": 37
+   "m": "GN"
   },
   "mini-swe-agent": {
    "l": "mini-swe-agent",
-   "m": "MW",
-   "a": 127
+   "m": "MW"
   },
   "deepseek-harness": {
    "l": "DeepSeek Harness",
-   "m": "DH",
-   "a": 25
+   "m": "DH"
   },
   "vals": {
    "l": "Moonshot Vals",
-   "m": "VL",
-   "a": 106
+   "m": "VL"
   },
   "claude-desktop": {
    "l": "Claude Desktop",
-   "m": "CD",
-   "a": 55
+   "m": "CD"
   },
   "copilot-gui": {
    "l": "Copilot (editor)",
-   "m": "CG",
-   "a": 25
+   "m": "CG"
   },
   "gemini-openai": {
    "l": "Gemini (OpenAI-compat)",
-   "m": "GO",
-   "a": 37
+   "m": "GO"
   }
  },
  "provider": {
   "anthropic": {
    "l": "Claude",
-   "m": "AN",
-   "a": 55
+   "m": "AN"
   },
   "openai": {
    "l": "OpenAI",
-   "m": "OA",
-   "a": 36
+   "m": "OA"
   },
   "google": {
    "l": "Google",
-   "m": "GG",
-   "a": 37
+   "m": "GG"
   },
   "xai": {
    "l": "xAI",
-   "m": "XA",
-   "a": 31
+   "m": "XA"
   },
   "deepseek": {
    "l": "DeepSeek",
-   "m": "DS",
-   "a": 25
+   "m": "DS"
   },
   "qwen": {
    "l": "Qwen",
-   "m": "QW",
-   "a": 91
+   "m": "QW"
   },
   "moonshot": {
    "l": "Moonshot",
-   "m": "MO",
-   "a": 35
+   "m": "MO"
   },
   "meta": {
    "l": "Meta",
-   "m": "ME",
-   "a": 25
+   "m": "ME"
   },
   "mistral": {
    "l": "Mistral",
-   "m": "MI",
-   "a": 125
+   "m": "MI"
   },
   "microsoft": {
    "l": "Microsoft",
-   "m": "MC",
-   "a": 55
+   "m": "MC"
   }
  },
  "unknown": "unknown"

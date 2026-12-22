@@ -1288,9 +1288,11 @@
     var e = brandObj && brandObj.effort ? brandObj.effort.requested : null;
     var C = BR.copy();
     var txt = BR.compactReasoning({ requested_effort: e === undefined ? null : e });
+    var reg = BR.registry();
+    var bucketed = e === 'high' && !(reg && reg.capabilities && reg.capabilities.effortRaw === true);
     var tip = e === null || e === undefined ? C.notRecorded
-      : (e === 'none' ? C.noneOrNotCaptured : e + ' (' + C.requestedWord + ')');
-    return '<td title="' + esc(tip + (brandObj && brandObj.effort && brandObj.effort.served ? '' : ' · ' + C.notAppliedByCheaper)) + '">' + esc(txt) + '</td>';
+      : (e === 'none' ? C.noneOrNotCaptured : BR.reasoningCell({ requested_effort: e }, true));
+    return '<td title="' + esc(tip + (bucketed ? ' · ' + C.highBucketTip : '') + (brandObj && brandObj.effort && brandObj.effort.served ? '' : ' · ' + C.appliedNotRecorded)) + '">' + esc(txt) + '</td>';
   }
   function tokenCount(v){
     v = num(v, 0);

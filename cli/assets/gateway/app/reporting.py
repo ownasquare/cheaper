@@ -1166,6 +1166,25 @@ def report_comparisons(rows, tz=None, now_ms=None, state=None) -> dict:
 _DIMS = ("served", "base", "tier", "harness", "decision")
 
 
+def harness_group(r: dict) -> str:
+    """The `harness` group key of one report row.
+
+    The SAME resolution `/logs?include=brand` and the dashboard chip use
+    (`brand.harness_of_row`): the transcript's own field when it has one, else the request
+    source, so one call lands in one harness on every surface. A name the registry does not
+    know keeps its raw text (as before), and a row with neither is "(unknown)". Never raises:
+    a missing or broken registry leaves the previous behaviour."""
+    raw = r.get("harness") or ""
+    try:
+        import brand  # flat module in this folder
+        h = brand.harness_of_row(raw, r.get("source"))
+        if isinstance(h, dict) and h.get("key"):
+            return h["key"]
+    except Exception:
+        pass
+    return raw or "(unknown)"
+
+
 def report_breakdown(rows, dim: str, frm=None, to=None) -> list:
     """Grouped aggregates. Dollars stay split by basis all the way through, because a
     per-call measured figure and a per-chat estimated one in the same column is the same
@@ -1191,7 +1210,7 @@ def report_breakdown(rows, dim: str, frm=None, to=None) -> list:
         if dim == "tier":
             return r.get("ctier") or r.get("_tier") or "(unclassified)"
         if dim == "harness":
-            return r.get("harness") or "(unknown)"
+            return harness_group(r)
         return decision_of(r, store.derive_row(r))
 
     groups: dict = {}

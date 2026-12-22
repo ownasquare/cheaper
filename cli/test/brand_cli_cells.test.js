@@ -63,10 +63,11 @@ test('peek: marks on puts [CC] [CX] and [--] in front of each name and keeps eve
 
 test('peek: the cell is coloured only when colour is on, and NO_COLOR strips it from the new cell only', () => {
   const colour = withEnv({ CHEAPER_MARKS: 'always', FORCE_COLOR: '1' }, () => render(REPORT));
-  assert.match(colour, /\x1b\[38;5;\d+m\[CC\]\x1b\[0m/);
+  assert.equal(colour.includes('\x1b[1m[CC]\x1b[0m'), true);
+  assert.ok(!/\x1b\[38;5;\d+m\[CC\]/.test(colour), 'the cell carries no hue');
   const none = withEnv({ CHEAPER_MARKS: 'always', FORCE_COLOR: '1', NO_COLOR: '1' }, () => render(REPORT));
-  assert.ok(/\[CC\]/.test(none) && !/\x1b\[38;5;\d+m\[CC\]/.test(none));
-  assert.ok(!/\x1b\[38;5;\d+m\[--\]/.test(colour), 'an unknown cell is never coloured');
+  assert.ok(/\[CC\]/.test(none) && !/\x1b\[1m\[CC\]/.test(none));
+  assert.ok(!/\x1b\[1m\[--\]/.test(colour), 'an unknown cell is never emphasised');
 });
 
 function logRows(withBrand) {
@@ -88,7 +89,7 @@ test('logs: a Reasoning column appears only when a row carries the level the cal
   const head = out.find((l) => l.includes('When'));
   assert.match(head, /Decision\s+Reasoning\s+Tokens/);
   const codex = out.find((l) => l.includes('codex'));
-  assert.match(codex, /downgrade\s+high\s+1,000\/500/);
+  assert.match(codex, /downgrade\s+high\+\s+1,000\/500/, 'a bucketed high is the short "high+", never a plain "high"');
   assert.match(out.find((l) => l.includes('cursor')), /downgrade\s+none\*\s+1,000\/500/);
   assert.match(out.find((l) => l.includes('curl')), /downgrade\s+—\s+1,000\/500/, 'not recorded is an em dash');
 });
