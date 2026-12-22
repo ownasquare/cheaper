@@ -79,6 +79,21 @@ Short form; each line is evidenced in research.md.
 - The savings profile cannot be turned off from the screen. A draft switch exists but is not committed (section 8).
 - A build from today's folders would miss landed work: both sibling folders are over 40 commits behind (section 8).
 
+## Clarifications
+
+Answered by the author from the brief, the code and the official documentation. The owner has not confirmed them and may overrule any.
+
+### Session 2026-12-22
+
+- Q: Which uses of Claude must "anytime I'm using Claude" cover? → A: Claude Code in a terminal and in editors that read its settings file.
+  The desktop app and cloud sessions are shown as not covered, with the reason, until the owner decides open question 1.
+- Q: When a user switches a feature or profile, does it change conversations already running? → A: No. It applies to new conversations. The
+  provider refuses a conversation whose earlier text changes (FR-014).
+- Q: Does turning the savings profile off forget the choice or pause it? → A: Pause. On brings back the last choice (FR-058).
+- Q: May a feature be judged before any real Claude traffic exists? → A: Yes, to fix it, hold it or propose its removal for being unsafe, too
+  costly or unable to act. Never to keep it (FR-039). The owner approves every removal (FR-061).
+- Q: What may housekeeping delete without asking? → A: Only stores marked temporary. Usage history is packed and never deleted (FR-052).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Claude always works, with Cheaper or without it (Priority: P1)
@@ -457,7 +472,8 @@ place of rules 3 and 8. "Remove" always means *candidate*: FR-061 applies.
 
 - **FR-057**: The profile MUST have an on/off switch in the dashboard, command line, desktop app and website, all reading the same state.
 - **FR-058**: Off MUST keep the last choice and apply no profile. On MUST bring it back, or Balanced if there was none.
-- **FR-059**: The surface MUST say how many features the profile switches on now, and why when it is none.
+- **FR-059**: The surface MUST say how many features the profile switches on now, and why when it is none. It MUST also say that a change applies
+  to new conversations.
 
 #### Removal (US8)
 
