@@ -41,7 +41,11 @@ Consequences:
   port. launchd is set to restart only on a non-zero exit (`cli/src/autostart.js`, `KeepAlive`/`SuccessfulExit`), so in
   that case nothing brings it back later. **Observed** in code; the sequence was not run.
 - Nothing in the repository writes `ANTHROPIC_BASE_URL` for the user. Automatic routing is new work. **Observed.**
-- "Autostart is registered, not loaded" (reported in the brief). Cause **unverified**.
+- "Autostart is registered, not loaded" (reported in the brief) means the start-up file exists but launchd has not read it yet.
+  The code says it will "at your next login" (`cli/src/autostart.js:493`). **Observed.** So nothing restarts the gateway
+  between switching autostart on and the next login.
+- The pid file holds the Python process, not the supervisor (`gateway.js`, `serve`), and its identity check looks for
+  `uvicorn app:app`. A supervisor that owns the port needs a new kind of record. **Observed.**
 
 ## 3. The preserved-thinking check: a hard limit on what a feature may change
 
@@ -161,6 +165,15 @@ The Python features start no child processes (a search for `subprocess`, `multip
 - **Machine measurement precedent**: `.claude/hooks/session_budget.py` reads memory with libproc, never `ps`.
 - **Savings views**: `/api/v1/layers/net`, `/api/v1/layers/timing`, `/api/v1/attribution/*`, the dashboard Features tab,
   the desktop Features panel, the web admin page.
+- **Natural seams** (**observed**), which keep the change to shared files small:
+  - every feature asks for its mode through one function, `layer_kit.layer_mode`; 72 files call it;
+  - `app.py` sends all its provider requests through one HTTP client (`_client`, line 483), so one hook on it sees every
+    request leave;
+  - `attribution.AttributionMiddleware` (line 469) shows how to wrap a request without editing the handlers, and
+    `attribution_api.router` (line 914) shows how to add routes;
+  - features outside the main stage exist: `layers.apply_request` runs before `more_layers.apply_more`.
+- **Only Anthropic-shaped requests reach the features.** `more_layers._apply_more` returns at once for any other family
+  (line 272). So for Codex, Gemini and other shapes these features do nothing today. **Observed.**
 
 ## 8. Work already in flight (checked 2026-12-22, must be re-checked before each task)
 
@@ -260,6 +273,5 @@ same gates apply; its owner makes any change.
 - Whether dropping `?beta=true` from the forwarded address changes anything. `_forward` opens the upstream without the
   query string.
 - JetBrains, SSH sessions and third-party inference in the desktop app.
-- Why autostart reports "registered, not loaded".
 - Whether hooks can see the effective base address and which app started them. The coverage report depends on it and
   its task checks this first.
