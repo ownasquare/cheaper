@@ -10,31 +10,35 @@ File `connect.json` in the Cheaper folder. Written by `connect.js` and `link.js`
 
 | Field | Type | Rule |
 |---|---|---|
-| `claude.enabled` | bool | What the user wants. Only `connect` and `disconnect` change it |
+| `claude.enabled` | bool | What the user wants. Only `connect`, `disconnect` and `uninstall` change it |
 | `claude.wired` | bool | Whether the settings file holds Cheaper's address now |
 | `claude.mode` | `observe` or `save` | `observe` at first connection |
 | `claude.previous` | `{present: bool, value: string or null}` | The value before the first change. Only the provider's own address or an old Cheaper address can be here, because anything else is refused |
 | `claude.settings_file` | string | Path used |
 | `claude.changed_at` | time | |
-| `claude.last_undo` | `{at, why}` or null | `why`: `user`, `stop`, `uninstall`, `front_door_dead` |
+| `claude.last_undo` | `{at, why}` or null | `why`: `user`, `stop`, `uninstall`, `front_door_dead`, `provider_unreachable` |
+| `claude.start_tried_at` | time or null | Last time a hook tried to start the gateway. Not again within 10 minutes |
 
-State: not connected → connected (`enabled`, `wired`) → undone by a fault (`enabled`, not `wired`) → connected again; or → turned off (not
-`enabled`, not `wired`). Nothing goes from turned off to connected except `connect`.
+State: not connected → connected (`enabled`, `wired`) → undone by a fault or a stop (`enabled`, not `wired`) → connected again; or →
+turned off (not `enabled`, not `wired`). Nothing goes from turned off to connected except `connect`.
 
 ## RuntimeState
 
-File `run/runtime.json`. Written by the front door on every change of state, and at most every 10 seconds for counts.
+File `run/runtime.json`. Written by the front door on every change of state, for counts at most every 10 seconds, and at least every 20 seconds as
+a sign of life.
 
 | Field | Type | Rule |
 |---|---|---|
 | `updated_at` | time | Older than 30 s means the front door is not running |
 | `front_door` | `{pid, port, started_at, build}` | |
-| `engine.state` | `stopped`, `starting`, `up`, `unhealthy`, `draining`, `held` | |
+| `engine.state` | `stopped`, `starting`, `up`, `unhealthy`, `held` | |
 | `engine` (rest) | `{pid, port, code_sha, restarts_10m, last_exit: {code, signal, at} or null}` | |
+| `engine_old` | `{pid, port, since}` or null | An engine that has been replaced and is finishing its last answers |
 | `level` | 0 to 3 | Copied from the engine's health answer; 3 when the engine is not `up` |
 | `counts` | `{requests, straight, taken_back, unprotected, provider_unreachable}` | Since the front door started |
-| `upstreams` | `{anthropic: url, providers: {name: url}}` | Copied from the engine's last health answer |
-| `last_error` | string or null | A code such as `ECONNREFUSED`, never a message with an address query |
+| `upstreams` | `{anthropic: url, openai: url, providers: {name: url}}` | Copied from the engine's last health answer |
+| `provider_ok` | bool | False after three failed connections to a provider in a row, true again after one that works |
+| `last_error` | string or null | A code such as `ECONNREFUSED` or `python_missing`, never a message with an address query |
 
 ## ProcessRecord
 
@@ -60,8 +64,8 @@ File `cli/assets/gateway/app/limits.json`, shipped, read by both languages.
 | `status` | `owner`, `policy`, `design`, `calibrated`, `proposed` | Only `proposed` does not act |
 
 Product limits: `wait_p95_ms`, `wait_one_ms`, `wait_s_per_usd`, `mem_total_mb`, `mem_growth_mb_per_1k`, `cpu_idle_pct`, `cpu_busy_pct`,
-`disk_work_mb`, `disk_temp_growth_mb_per_1k`, `proc_count`, `proc_orphans`, `hook_p95_ms`, `engine_restarts_10m`. Values and status:
-the limit table in spec.md.
+`disk_work_mb`, `disk_temp_growth_mb_per_1k`, `proc_count`, `proc_orphans`, `hook_p95_ms`, `hook_one_ms`, `engine_restarts_10m`. Values and
+status: the limit table in spec.md.
 
 Feature limits: `f_wait_p95_ms` 100 (`policy`); `f_cpu_ms` 20, `f_mem_kept_mb` 10, `f_mem_growth_mb_per_1k` 0.5, `light_wait_ms` 20,
 `light_cpu_ms` 5, `light_mem_mb` 1 (all `proposed`).
@@ -87,20 +91,23 @@ SQLite file `plans.db`. At most 20,000 rows and 7 days since last use.
 
 | Field | Type | Rule |
 |---|---|---|
-| `key` | 32 hex | Hash of session, agent and the first message's digest. Without a session: of the system text and first message |
+| `key` | 32 hex | Hash of session, agent and the first message's digest, `cache_control` left out. Without a session: of the system text and first message |
 | `features` | map of feature id to 8 hex | The digest of the module file when the plan was made. Empty means "never edit" |
+| `answers` | number or null | Messages with role `assistant` in the last request that left for this conversation. Null until one has left. It shows when turns were missed |
+| `updated` | bool | A planned feature's module has changed since. The feature stays in use |
 | `mode` | `observe` or `save` | Fixed with the plan |
 | `origin` | `first_request` or `late` | `late` always has empty `features` |
 | `created_at`, `last_seen` | time | |
-| `broken` | null, `straight`, `deadline`, `version`, `refused` | Once set, no more edits for this conversation |
+| `broken` | null, `straight`, `deadline`, `refused` | Once set, no more edits for this conversation |
 
 ## EditZone
 
 File `cli/assets/gateway/app/edit_zones.json`, made by the lab.
 
-`{feature: {"zones": [...], "module_sha": "8 hex", "run": "id"}}`. Zones: `system`, `tools`, `history` (any message but the newest), `newest`,
-`params`, `cache_marks`. A feature is **byte-changing** when it has any zone other than `params` and `cache_marks`, when it is missing from
-the file, or when `module_sha` no longer matches.
+`{feature: {"zones": [...], "stateful": bool, "module_sha": "8 hex", "run": "id"}}`. Zones: `system`, `tools`, `history` (any message but the
+newest), `newest`, `params`, `cache_marks`. A feature is **byte-changing** when it has any zone other than `params` and `cache_marks`, when it
+is missing from the file, or when `module_sha` no longer matches. `stateful` means that its output for a request depends on requests it saw
+before; the lab finds this by giving it the same request with and without the earlier ones.
 
 ## ResourceSample and Hour
 
@@ -113,10 +120,16 @@ SQLite file `resources.db`, at most 5 MB.
 
 `memory_mb` is the physical footprint on macOS, resident memory less shared pages on Linux, private bytes on Windows. The API says which.
 
+File `run/resources.json`: `{v, written_at, periods: {today, 7d, 30d}}`, each period in the shape of the API's answer (`contracts/machine.md`).
+Written by the engine once a minute. The command line tool reads it when the engine is stopped.
+
 ## HookTiming
 
-Added to the state file each hook already writes: `hooks: {<event>: {n, ms_total, ms_max, cpu_ms_total, mem_max_mb}}`, and per
+Added to the state file each hook already writes: `hooks: {<event>: {n, ms_total, ms_max, ms_buckets, cpu_ms_total, mem_max_mb}}`, and per
 session `route: {through: "cheaper", "provider", "other" or "unknown", app: string or null}`. Never the address itself.
+
+`ms_buckets` holds six counts: up to 25, 50, 100, 250 and 1,000 ms, and more. The 95th percentile is the upper edge of the bucket it falls in,
+so the two limits (100 and 250 ms) can be judged without keeping every time.
 
 ## LabResult
 
@@ -133,7 +146,7 @@ File `lab/<run>/result.json` in the lab's output folder, outside the repository.
 | `features.<id>.disk` | `{unlisted: [...], growth_bytes_per_1k}` | |
 | `features.<id>.processes` | `{children_left, threads_left}` | |
 | `features.<id>.lifecycle` | `{off_restores_output, off_restores_memory, off_restores_files, survives_restart}` | |
-| `features.<id>.tools` | `{shape: acted, stood_down or error}` | |
+| `features.<id>.tools` | `{shape: acted, stood_down, error or system_moved}` | `system_moved`: the first `system` block no longer arrives first and unchanged |
 | `features.<id>.tokens_removed` | `{alone, added_to_family, basis: "lab_tokens"}` | Never shown as savings |
 
 ## ScorecardRow
@@ -145,11 +158,12 @@ Made by `build.py` and by the API. One per feature, plus `model_router`, `hooks`
 | `feature`, `name`, `family`, `kind` | string | `kind`: `saver` or `observer` |
 | `dimensions` | twelve of `{id, state, value, limit, basis, measured_at, build}` | `state`: `pass`, `fail`, `not_measured`, `not_applicable` |
 | `decision` | `keep`, `fix`, `remove`, `hold` | |
-| `rule` | 1 to 9, or `observer` | The spec's decision rule |
+| `rule` | 1 to 9, `hold_ended` or `observer` | The spec's decision rule |
 | `reason` | string | Plain words with the figures |
 | `missing` | list | What was not measured |
+| `first_decided_at` | date | Kept from the earlier `scorecard_data.json`. A hold counts from it |
 | `hold_until` | date or null | Set only for `hold` |
-| `repair` | `{tried: bool, at, dimension}` | |
+| `repair` | `{tried: bool, dimension, module_sha}` | `module_sha` is the version that failed. `tried` becomes true when a changed module has been measured |
 | `locked` | bool | True when safety failed |
 | `stale` | bool | The module changed since it was measured |
 | `scorecard_v` | number | Starts at 1. Separate from the verdict policy's version |

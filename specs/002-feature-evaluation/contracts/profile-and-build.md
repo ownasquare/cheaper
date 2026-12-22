@@ -27,7 +27,8 @@ dimmed by colour tokens, not by transparency, and show the last choice. Under it
 conversations." When N is 0: "No feature has enough evidence yet, so nothing is switched on." The switch works by keyboard, has a name and a
 state for screen readers, and shows an error and returns to its old place if saving fails.
 
-This builds on the switch drafted in `wt/replay-features`. That draft sends `{"profile": null}`; the change is to send `{"enabled": false}`.
+This builds on the switch committed in `wt/replay-features` (`e969f59f`, not merged on 2026-12-22). That switch sends `{"profile": null}`; the change
+is to send `{"enabled": false}`. The command `cheaper profile clear` stays and keeps its meaning.
 
 ## Local build
 
@@ -44,17 +45,21 @@ This builds on the switch drafted in `wt/replay-features`. That draft sends `{"p
 2. Fetch each repository, then `git worktree add --detach <root>/<name> <ref>` for `cheaper-app`, `cheaper-desktop`, `cheaper-web`. The names matter: the
    desktop app depends on `file:../cheaper-app/cli`. The `cheaper-app` copy needs `cli/`, `scripts/`, `tests/` and `docs/local-build/`.
 3. Without `--allow-behind`: stop if `<ref>` is not the remote's newest commit, or a given `--from <folder>` has local changes.
-4. `cheaper-app`: `npm pack` in `cli/`, install that file under `<root>/sandbox/prefix`. This is what a user gets, not the source folder.
+4. `cheaper-app`: `npm pack` in `cli/`, install that file under `<root>/sandbox/prefix`. This is what a user gets, not the source folder. The npm
+   cache is inside `<root>` too.
 5. `cheaper-desktop`: `npm ci`, then `npm run verify:bundle`. Packaging (`npm run dist:mac`) only with `--package`; it never publishes.
 6. `cheaper-web`: `npm ci`. It is served locally with `npm run dev`. It is never deployed.
 7. Write `<root>/build.json`: three commits, content identity, tool versions, warnings.
 
 **Identity**: `build_info.js` gives `{version, commit, content}`; `content` is the same digest as the gateway's `code_sha` over the packaged files.
-`cheaper version --json`, `/healthz`, the desktop About window and the website admin page show it. Two builds with version 0.4.2 and
-different content are different.
+`cheaper version --json`, `/healthz`, the foot of the dashboard, the desktop About window and the website admin page show it. The website may only
+call the two features routes of a local gateway (`admin_cors.py`), so it reads `code_sha` from `GET /api/v1/features`, and so does the dashboard. Two builds with version 0.4.2 and different content
+are different.
 
 **Run**: `HOME`, `CLAUDE_CONFIG_DIR` and every variable in `stores.json` point inside `<root>/sandbox`. Free ports. The desktop app runs with
-`npm start` and its own user-data folder. No Claude setting outside `<root>` is read or written.
+`npm start`, its own user-data folder and `CHEAPER_SANDBOX=1`. That variable stops it from registering the `cheaper://` address and the login item,
+which would otherwise change the user's own Mac. `CHEAPER_ADMIN_ORIGINS` of the sandbox gateway lists the local website. No Claude setting outside
+`<root>` is read or written.
 
 **Check**
 
@@ -70,5 +75,5 @@ it goes to the "cannot be shown" part of the report.
 ## Must be tested
 
 Profile: every row of the table; off, restart, on; hand-set switches survive; older store files; both keys. Screens: keyboard, failed save,
-reload. Build: a behind copy, a changed copy, a missing item, a wrong identity, stop with nothing left (ports, processes, files), and the
-real home folder unchanged (listing before and after, names and times only).
+reload. Build: a behind copy, a changed copy, a missing item, a wrong identity, stop with nothing left (ports, processes, files), the real
+home folder unchanged (listing before and after, names and times only), and no new `cheaper://` handler or login item.
