@@ -389,6 +389,10 @@ function uninstall({ components, purge } = {}) {
       });
       return results;
     }
+    // The optional account's sign-in lives in the OS credential store, which removing ~/.cheaper does not reach. Delete it
+    // here too: local only, no network, and a no-op (no process spawned) unless an account base is in force. The
+    // best-effort server-side revoke happens in run() below, before this point, because it needs the network.
+    try { require('./account').clearCredentialSync(); } catch (e) { /* best effort: purge never depends on the account */ }
     removePath(P.CHEAPER_DIR);
     // removePath() is best-effort BY CONTRACT — util.js:25-28 swallows every error — so the
     // literal `ok: true` that used to sit here could never be falsified. A purge blocked by
@@ -432,7 +436,16 @@ async function run(argv) {
   const components = preset.size ? [...preset] : null;
 
   console.log(c.amber('\n  Cheaper uninstaller') + c.dim('  — remove adaptive model routing\n'));
+  // The optional Cheaper account (src/account): when a sign-in is stored and an account base is in force, give this
+  // computer's access back to the server (3 s, best effort) and delete the local credential BEFORE the files go.
+  // Silent, offline and instant otherwise: no base or no credential means no network and no output. A scoped
+  // uninstall of other components leaves a sign-in alone.
+  let acct = null;
+  if (purge || !components || components.includes('cli')) {
+    try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }
+  }
   const results = uninstall({ components, purge });
+  if (acct) results.unshift({ key: 'account', ok: acct.ok, msg: acct.msg });
   for (const r of results) {
     console.log('  ' + (r.ok ? c.green('✓') : c.red('✗')) + ' ' + r.msg);
   }
