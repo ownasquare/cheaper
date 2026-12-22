@@ -4842,6 +4842,7 @@
     if (p > 0 && p < 0.1) return '<0.1%';
     return (p < 10 ? p.toFixed(1) : String(Math.round(p))) + '%';
   }
+  function attrPct1(frac){ return frac === null ? '\u2014' : (frac * 100).toFixed(1) + '%'; }   // a rate keeps its decimal
   function attrMs(v){ return v === null ? '\u2014' : (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' ms'; }
   function attrPct100(n){ n = Number(n); return isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0; }
   function attrWords(code){ return String(code === null || code === undefined ? '' : code).replace(/_/g, ' '); }
@@ -5496,7 +5497,7 @@
   function attrImpactRowHtml(r){
     var f = r.raw, id = r.id, name = attrS(f, 'label', 120) || id, seen = attrSeen(r), all = attrN(attrData.coverage, 'calls_seen');
     var fr = attrN(f, 'action.fire_rate.point'), w = attrGet(f, 'action.fire_rate.wilson95'), g = attrS(f, 'grade.value', 20), sp = attrSpendText(r), p95 = attrN(f, 'cost.overhead_ms.p95');
-    var fired = fr === null ? '\u2014' : attrPct(fr) + ((Array.isArray(w) && typeof w[0] === 'number' && typeof w[1] === 'number') ? ' (' + attrPct(w[0]) + ' to ' + attrPct(w[1]) + ')' : '');
+    var fired = fr === null ? '\u2014' : attrPct1(fr) + ((Array.isArray(w) && typeof w[0] === 'number' && typeof w[1] === 'number') ? ' (' + attrPct1(w[0]) + ' to ' + attrPct1(w[1]) + ')' : '');
     var val = sp ? esc(sp) + ' <span class="ev-gchip' + ((g === 'measured' || g === 'lab') ? ' ev-t-green' : '') + '">' + esc(ATTR_GRADE_WORD[attrHas(ATTR_GRADE_WORD, g) ? g : 'none']) + '</span>' : '<span class="muted">\u2014</span>';
     var open = !!attrImpOpen[id];
     return '<tr><td><button type="button" class="ev-exp" data-ev-imp="' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="ev-imp-' + id + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>' + esc(name) + '</button></td>'

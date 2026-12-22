@@ -27,6 +27,9 @@ async function loaded(extra) {
   return p;
 }
 const text = (h) => String(h).replace(/<[^>]*>/g, '');
+// Tags become spaces here: stripping them with nothing in between glues "minor" and a following "Total" into one word,
+// and a word-boundary scan then misses it (the mutation driver caught exactly that with a planted Total row).
+const words = (h) => String(h).replace(/<[^>]*>/g, ' ');
 
 test('drawer: seven sections, only the first open; a toggle is made in place and does not rewrite the drawer', async () => {
   const p = await loaded();
@@ -56,6 +59,7 @@ test('drawer section 1: every count with its denominator, and the zero bound whe
 
 test('drawer section 2: a price range that says estimated, never "saved"; a feature with no value record says so instead of showing zero', async () => {
   const p = await loaded();
+  await p.fn.attrFetchBases();
   const t = text(p.fn.attrDrawerHtml('hoist'));
   assert.ok(t.includes('Value: estimated $1.12 to $12.40 (a price range; estimator error is not included). Stored figure $4.31'));
   assert.ok(t.includes('Basis: net estimate (net).') && t.includes('In shadow it would have changed an estimated 63k tokens. Those were not applied.'));
@@ -98,7 +102,8 @@ test('S5: the impact card has no total, keeps absence visible in a collapsed gro
   const h = card.innerHTML;
   assert.strictEqual(card.hidden, false);
   assert.ok(h.includes('Feature impact') && h.includes('Estimated price range') && h.includes('Layer figures are estimates and are never added to each other or to routing figures.'));
-  assert.ok(!/\btotals?\b/i.test(text(h)) && !/sav/i.test(text(h)), 'no total row, no total word, no savings word beside an estimate');
+  assert.ok(!/\btotals?\b/i.test(words(h)) && !/sav/i.test(words(h)), 'no total row, no total word, no savings word beside an estimate');
+  assert.ok(words(h).length > 1500 && /Verdict/.test(words(h)), 'the scan inspected the whole card');
   assert.strictEqual((h.match(/data-ev-imp="/g) || []).length, 5, 'four wired features and the quiet one are listed; the unwired are not');
   assert.ok(h.includes('Not measurable (1)') && h.includes('aria-expanded="false"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable'));
   assert.ok(h.includes('data-ev-imp="hoist"') && !h.includes('data-ev-imp="applies_quietly"'), 'the unmeasurable row is not listed until the group opens');
