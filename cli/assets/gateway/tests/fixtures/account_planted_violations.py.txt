@@ -1,0 +1,11 @@
+# G6 PLANTED VIOLATIONS (python mode). Each line below is a violation the scanner must flag, one per pattern id.
+# This file is a fixture, never imported and never scanned as part of the real gateway tree (tests/ is out of scope).
+import account
+from account import client
+import cheaper_account
+from somewhere import account_client
+ACCOUNT_BASE = "https://account.cheaper.app"
+TOKEN_PREFIX = "chd_"
+ENTITLEMENT_PATH = "~/.cheaper/entitlement.json"
+STATE_DIR = "~/.cheaper/account"
+SERVICE = "cheaper-account"
