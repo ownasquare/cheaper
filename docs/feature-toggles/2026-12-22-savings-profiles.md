@@ -1,0 +1,172 @@
+# Savings profiles: Speed, Balanced, Quality
+
+Written 2026-12-22. Owner request (2026-12-21): a radio group beside the individual feature toggles that applies a
+mechanically derived collection of feature states as one action, Balanced by default, with every toggle still working.
+Labels used below: **observed** (a command was run and read), **inferred** (reasoned, not run), **unverified**.
+
+## What a person gets today, in one paragraph
+
+**Every profile switches 0 layers today, and upgrading changes nothing.** The owner's constraint is that nothing is
+turned on without evidence. The classifier found `measured_real_traffic` evidence for none of the 229 classified layers
+(evidence counts across them: none 65, estimate_only 117, measured_synthetic 33, absent 14), and the shipped rule demands
+real-traffic evidence, so the Speed, Balanced and Quality collections are all empty. What ships is the complete mechanism:
+the store, the API, the dashboard control (which is also the desktop app's control), the web admin control, tests, and an
+"N changes ready to apply" path. The three radios differ only in what each is *waiting for*: Speed waits for `budget` and
+`structured_output`, Balanced and Quality each wait for `hoist` and `delta`. The day a layer's evidence is promoted, one
+reviewed data change makes it a member, an install that already chose a profile sees "ready to apply", and nothing switches
+until a person clicks. **Balanced is the default selection** but applying it for an install that never chose is a separate
+constant, `AUTO_APPLY_DEFAULT_BALANCED`, and it ships `False`.
+
+Count of layers whose state changes for an existing install under Balanced: **0**. List: empty.
+
+## The rule (`app/profiles.py`, pure)
+
+A layer is a member of a profile only when every gate holds. The first failing gate is recorded (`why_not`):
+
+1. `states_lack_on`: the registry state list intersected with the classifier's `states_allowed` must contain `on`.
+2. `serial_steps`: it adds no serial step. 3. `adds_call`: it is not a blocking call. 4. `risk_high`: its quality risk is not high.
+5. `kind`: Quality needs lossless and risk none; Balanced needs that or low risk; Speed needs a delay or step lever
+   (`latency == reduces` or `can_save_steps`) and either lossless-risk-none or at most medium risk.
+6. `evidence_below_floor`: evidence at least `E_LOSSLESS` (lossless, risk none) or `E_LOSSY` (anything else). **Both are
+   `measured_real_traffic`; `FLOOR_EXCEPTIONS` is empty.** The schema's top value is spelt `measured_real_traffic`; `measured_real`
+   is not a value and is rejected (test T9).
+7. `reviewer_ceiling`: the classifier's reviewer `recommended[profile]` must be `on` (a veto only; absent means not admitted).
+
+A profile writes only `on` (the store and API also carry `shadow`; no rule admits it, see owner decision 3). It never writes
+`off`, so it cannot lower what an operator or the environment chose. A cell of "left alone" means no opinion: the layer is
+unclassified (no record, missing fields, or a self-contradicting row), unmanaged (not wired, or read once at gateway start),
+or an observer. Left-alone layers keep their own toggle, are never switched by a profile, and are counted in the payload.
+
+**Partition of the 351 registry rows (observed at origin/dev `59cf3362`, by `profiles.build` over the live registry):** 121 judged
+(`ok`), 85 observers, 4 not wired (cascade, decompose, local_test_gen, multi_probe), 3 needs-restart (grok_effort, meta_fallback,
+terminate_shadow), 138 unclassified (122 no record, 14 incomplete, 2 inconsistent: `docstring_compress`, `tokenizer_norm`).
+All 363 `off` cells match the design spec's own table; the 690 left-alone cells are `null` there and `-` in its markdown.
+A layer added later (the worked example is `tool_diet`) is `unclassified:no_record`: untouched, counted, and no test fails.
+
+**Waiting, not admitted (observed):** Speed `budget`, `structured_output`; Balanced and Quality `delta`, `hoist`. The other 53
+low-risk Balanced candidates are lossy rewriters whose reviewer ceiling is below `on`; they need real-traffic evidence and a
+reviewer upgrade.
+
+## Precedence (`features.effective_env`)
+
+Strongest first: the kill switch `CHEAPER_LAYERS_DISABLE` (read from the base environment, never in any overlay), then the
+per-request header `x-cheaper-layers-off`, then an explicit per-feature override (the `overrides` map), then the process
+environment `CHEAPER_LAYER_<ID>` (any value, including garbage or an empty string, which reads as `off`), then a profile member,
+then the default `off`. The profile is the tail of a `ChainMap(explicit, base, profile)`, so it supplies only what nothing
+above it said. With nothing stored, `effective_env` returns the base mapping itself (identity), so the request path is
+byte-for-byte unchanged and every existing "all off" pin stays true. `layer_kit.py` and `more_layers.py` are not edited.
+
+## Store (`~/.cheaper/features.json`, `STORE_VERSION` stays 1)
+
+```json
+{"version": 1, "updated_at": 1766400000, "overrides": {"hoist": "shadow"},
+ "profile": {"id": "quality", "applied_at": 1766400000, "table_rev": "9f3a1c20", "members": {"hoist": "on"}}}
+```
+
+`profile` is optional and written only after an apply; with none chosen the file has exactly the old three keys. Unknown
+top-level keys are now carried through every write (before this change they were dropped). Every writer (`set_state`,
+`clear_state`, `apply_profile`) goes through one `_update`: one read-modify-write under the lock and one atomic write (mode
+0600, directory 0700), so a single toggle can never erase the profile and an apply is one write, not one per layer. A profile
+that is not an object, names an unknown id, or has no members object is ignored with `store.error` saying
+`store profile ignored: <reason>`; overrides are still honoured and nothing raises. Members that are not valid today (not
+wired, restart-only, unknown, or a state the registry does not list) are dropped on read.
+
+**Snapshot.** Apply stores the member list. Effective members = stored members intersected with the current table (same state)
+and with what is valid now. A profile can therefore only *lose* members silently (a layer reclassified lossy, unwired, or whose
+evidence was withdrawn); a table that grows shows `pending.add > 0` and the status "N changes ready to apply" with an Apply
+action, and nothing switches until a person applies. Choosing another profile replaces the snapshot; `{"profile": null}` removes the key
+(selection returns to the default, nothing applied, overrides untouched). An older gateway sharing the same home rewrites the file
+without `profile`: members vanish and behaviour falls back to the default (fail safe).
+
+**Custom** is derived on read, never stored, and only for an explicitly applied profile. *Held*: a member whose effective state
+differs because of an explicit override or an environment value (an override equal to what the profile asks is not held).
+*Outside*: a classified, managed, non-observer layer that is not a member, is on, and violates the profile's kind (Quality: not
+lossless-risk-none; Balanced: risk high, adds a call or serial steps; Speed: adds a call or serial steps). Status `exact` when both
+lists are empty, else `custom` with the count; with the kill switch on, status `paused` ("your choice is saved"). The default state is
+never Custom. Nothing forces a conflict away: the per-row link resolves a held member.
+
+## API
+
+`GET /api/v1/features` keeps `features`, `store`, `kill_switch` and gains `profile` (the object below). Each row gains `profile_state`
+(`on`, `shadow` or `null`: what the profile asks of it) and `source` may now be `profile` (no override and no environment value decides
+the row and it is an effective member). Older gateways have no `profile` key: every client hides the control, so that key is the
+capability probe. The object's keys are pinned by `test_profiles_api.py`; a recursive scan asserts no key names a plan, price,
+tier, entitlement or billing field (board hard rule 3: the gateway invents no tiers, `Feature.tier` stays `None` for all rows).
+
+`profile`: `version`, `default`, `selected {id, source (default|chosen), applied_at}`, `status {kind (default|exact|custom|paused), text,
+action}`, `applied {on, shadow}`, `pending {add, change, remove}`, `held`/`outside` (entries `{id, label, by (override|env), state}`,
+capped at 50, with `held_total`/`outside_total`), `options` (one per profile: `id, label, caption, detail, on, on_total, shadow,
+shadow_total, waiting, waiting_total`, lists capped at 200), `identical` (all three options hold the same members), `unclassified
+{count, reasons {no_record, missing_fields, inconsistent, invalid_fields}, on}`, `note`, `kill_switch`, `error`. Strings are server-owned
+(`profiles.COPY`); clients print them and compute nothing.
+
+`PUT /api/v1/features/profile` (token plus `x-cheaper-admin: 1`) with `{"profile": "speed"|"balanced"|"quality"}` applies, `{"profile":
+null}` clears. 200 answers `{profile, changed {on, shadow, released}, previous {id, source}, kill_switch}`. Errors: 403
+`missing_admin_header`, 400 `bad_json` (not an object or no `profile` key; also what a gateway older than this change answers, writing
+nothing), 400 `bad_profile`, 500 `store_unwritable`; nothing is written on any error. The branch sits before the existing `state` check in
+`api_feature_set`, so a body for a real feature that lacks `state` is still a 400 `bad_json`. `profile` can never be a feature id (a
+registry test pins it). Apply while the kill switch is set is accepted (as `set_state` already is) and reported as `paused`.
+
+**CORS (owner decision 7).** `admin_cors.py` is unchanged. `PUT /api/v1/features/profile` matches its item-route pattern, so an
+origin the operator lists in `CHEAPER_ADMIN_ORIGINS` can call it with the item route's allow-headers; `GET /api/v1/features/profile` is
+not granted. **This makes a bulk switch reachable from a listed origin.** Today a bulk switch touches 0 features, and the residual
+risk the admin-CORS review already records (script injection on a listed origin controls every switch) is the same one. Shipping the
+web admin radio group accepts that decision; leaving profiles out of the web admin, or a separate route with its own review, are the
+alternatives.
+
+## Surfaces
+
+- **Gateway dashboard, Features tab** (`dashboard.html`): the control. **The desktop app shows this page** (`main.js`
+  `showWindow` loads `loadURLWithToken(win.webContents, dashUrl())`; `renderer/index.html` is not loaded by anything, observed
+  at desktop `040dba3`), so there is no separate desktop control and no change to `cheaper-desktop` source.
+- **Web admin** (`cheaper-web` `web/admin.html`, `web/js/admin-features.js`): same data, same strings.
+
+## Files (cheaper-app)
+
+New: `app/profiles.py` (rule, copy, payload builder; pure), `app/layer_class.py` (generated facts), `scripts/gen_layer_class.py`
+(generator), `tests/test_profiles.py`, `tests/test_profiles_store.py`, `tests/test_profiles_api.py`,
+`tests/fixtures/{layer_class_facts.json, profile_known_answer.json, features_payload_profile.json}`, `tests/golden/profile_on_sets.json`.
+Edited: `app/features.py` (store, cache, `effective_env`, `_write`, `_update`, `apply_profile`, `describe`), `app/app.py` (the
+`profile` branch and `bad_profile`: 14 lines), `tests/test_features_api.py` (the key pin: one line), `tests/test_admin_cors_security.py`
+(profile route cases). Not touched: `router.py` and the decide path (board rule 1), `cli/src/peek/*` (rule 2), `layer_catalog.py`,
+`admin_cors.py`, `layer_kit.py`, `more_layers.py`.
+
+## Promoting evidence and regenerating the facts
+
+`layer_class.py` is generated and orchestrator-owned like the all-layers ledger; layer lanes do not edit it.
+
+```bash
+python3 scripts/gen_layer_class.py <classification.json> --out cli/assets/gateway/app/layer_class.py --registry <registry.json> --origin-sha <origin/dev sha>
+```
+
+The generator keeps only the nine mechanical fields (plus optional `saving_kind`), sorts by id, stamps the source digest, and writes nothing
+(exit 2) on bad input; `--strict` also refuses any unusable row (exit 3), while without it an incomplete row is kept and the runtime
+treats it as unclassified. When `classification.json` replaces the interim facts, replace `tests/fixtures/layer_class_facts.json` in the
+same commit (a test regenerates the module from it and demands a byte-identical file). To promote a layer to `measured_real_traffic`:
+change its row, name an existing basis doc, regenerate, and update `tests/golden/profile_on_sets.json`; the golden diff is what a
+reviewer reads. **The classification used today is interim:** `profiles/classification.json` did not exist when the spec was written, so
+the facts are the orchestrator's merge of the per-chunk classifier files (229 of 351 live ids; 215 complete, 14 incomplete). Regenerate
+from the final file when it lands; layers absent from it stay `unclassified:no_record`.
+
+## Owner decisions (what shipped, how to change it)
+
+1. **Evidence floor**: shipped strict (real traffic only, 0 members). Variant A (estimate_only for lossless risk-none layers) would add
+   `hoist` and `delta` to Balanced and Quality; variant C (estimate_only for everything) would also add `budget` and `structured_output` to
+   Speed; B and D (measured_synthetic) add nothing today. `hoist` and `delta` say "Shadow first" in their own registry proof and may do
+   nothing for traffic with no session id (a lead, not verified).
+2. **Auto-apply Balanced for installs that never chose**: `AUTO_APPLY_DEFAULT_BALANCED = False` in `profiles.py`.
+3. **Shadow in profiles**: not admitted. 14 context layers in shadow measured 870.79 ms through `apply_more` (a scratch measurement, not
+   re-run here) against a 200 ms request-path budget with nothing bounding the total, so bulk shadow would be a stall risk.
+4. **Profile below the environment**: shipped below, so an operator's `CHEAPER_LAYER_*` pin is never undone by a click.
+5. **Apply immediately with a 10 s Undo**, no review step (the tables are empty).
+6. **Name**: "Savings profile".
+7. **Cross-origin bulk switch**: accepted (see CORS above).
+8. **What Speed means**: features that cut delay or steps; none available today (`can_save_steps` is set only on `local_test_gen`, which is
+   not wired). The payload says so from the data.
+9. **Classification ownership**: the orchestrator owns `layer_class.py`; promoting evidence needs a doc path and a golden-file change.
+10. **Kill switch during apply**: accepted and shown as paused.
+11. **Left out of v1**: a bulk reset of overrides, a CLI command, a digest check on the PUT, a native desktop control.
+
+## Tests
+
+(see the evidence section, filled in after the runs)
