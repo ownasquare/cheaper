@@ -9,7 +9,8 @@ Four premises fail on the code as it is (docs/infra-savings/<date>-success-bias-
   * There is no preference score. `router.decide` picks a CONTENT tier from a regex cascade and
     then caps it (requested model, floor, dollar ceiling). The only thing a bias can do is lower
     that content tier by one step on a request the cascade did NOT mark auto-escalate. The
-    consumer is therefore one optional argument to `decide` (see the patch), not a score table.
+    consumer is therefore one optional argument to `decide` (`bias_tier`, keyword-only, default
+    None), not a score table. The /v1/messages handler reaches it through `seam` below.
   * There is no outcome label. The only candidate is the retry-rate proxy in `learning_store`
     (`sim_next`), which is unvalidated and has no data on any machine. Success here is read from
     that store and from nothing else, and only once an operator supplies a threshold
@@ -481,6 +482,33 @@ def route(body: Any, *, decide_fn: Callable, headers: Any = None, family: str = 
     except Exception:
         COUNTERS["errors"] += 1
         return base, None
+
+
+def seam(body: Any, *, decide_fn: Callable, **kw: Any) -> tuple:
+    """(decision, plan): the ONE call the request handler makes, around `route`.
+
+    `decide_fn(bias_tier=None)` is the handler's own `decide` call. The unbiased decision is
+    computed once and memoised, so `off` costs exactly the one `decide` call the handler made
+    before this seam existed, with exactly the same arguments. A fault anywhere in this layer
+    (the mode read included, which `route` does outside its own guard) serves that unbiased
+    decision and is counted; only an exception raised by `decide` itself on the unbiased call
+    propagates, which is what the handler did without this seam."""
+    memo: list = []
+
+    def once(bias_tier: Optional[str] = None):
+        if bias_tier is None:
+            if not memo:
+                memo.append(decide_fn())
+            return memo[0]
+        return decide_fn(bias_tier=bias_tier)
+
+    try:
+        return route(body, decide_fn=once, **kw)
+    except Exception:
+        if not memo:
+            raise
+        COUNTERS["errors"] += 1
+        return memo[0], None
 
 
 def _route(body, base, decide_fn, mode, family, session, models, env, now, params, record_event):
