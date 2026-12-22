@@ -283,3 +283,23 @@ exception; the ledger is not modified; the route is token-gated and passes `sinc
 **Not verified.** Real traffic: no measurement was run against the audited machine's ledger (the running
 gateway there does not have the layer tables). The detector's thresholds (30 and 30 calls, 5 per model) are
 a judgment, not a measurement.
+
+## G10 (detection only) and G38 (rotation) - additions to `cheaper doctor` and `cheaper maintenance`
+
+**What changed.** `doctor` now compares the gateway code in the staged CLI copy a login item runs
+(`~/.cheaper/cli`) with the CLI executing the command, and warns with `cheaper install cli`, then
+`cheaper gateway restart`, when they differ. `maintenance.logFiles` (used by the in-place trim and by doctor)
+also names `desktop-gateway.log`, the file the desktop app's gateway now writes (cheaper-desktop, same date).
+
+**Why.** The skeptic pass (`gaps-verified.md`, G10 REWRITTEN) found the root cause is a staged CLI that is only
+refreshed when a newer CLI runs the `cli` install component, plus a version string that does not change when
+400+ modules do (0.4.2 against old contents): `serve` comparing the gateway folder with the CLI's own assets
+would compare old with old, and `cheaper status` is blind to it for the same reason. Comparing the staged copy
+with the running CLI is the check that can see it.
+
+**Not done (G10 proper).** A content-derived build id shown in `status`, `/healthz` and the desktop, and an
+explicit `cheaper update` that refreshes the staged CLI, the gateway and restarts the supervised process. They
+cross the desktop and the supervisor; this change only makes the condition visible, with the exact fix command.
+
+**Tests.** `cli/test/doctor.test.js`: a differing staged copy warns with both commands; an identical one is ok;
+no staged copy, or running the staged copy itself, is silent; the watched logs include `desktop-gateway.log`.
