@@ -164,7 +164,7 @@ def test_t3_quality_is_a_subset_of_balanced_on_the_fixture_and_on_the_real_facts
     for floors in [None] + list(VARIANTS.values()):
         for row in FIXTURE:
             cls = row["classification"]
-            if cls is None:
+            if not isinstance(cls, dict):
                 continue
             cells, _, _ = P.derive(feat_of(row), dict(cls, recommended={p: "on" for p in P.PROFILE_IDS}), floors)
             if cells["quality"] == "on":
