@@ -57,3 +57,29 @@ build, so only the ones its sections 0 to 14 name are listed)
   raw session ids in `decisions.session` and `layer_events.session`) and how `cheaper forget` should treat `call_attr`.
 * **D16** the tagline's per-chat dollar clause prices layer estimates at the fresh-input rate, which conflicts with the
   interval rule; owned by the Tagline row (board rule 2).
+
+## What was proven on 2026-12-22, and what was not
+
+Observed (each with the command that produced it; the Mac was over heavy-run's load limit for hours, so the gateway tests ran
+on the remote host, whose `/usr/local/bin/python3` 3.11.0 has pytest, fastapi and httpx; its default `python3` is 3.9.6 and does not):
+
+* **Blast-radius batch on the merged candidate `a2bc54df`** (96 files: every test importing `app`, `more_layers`, `metrics` or
+  `features`, the layer registry tests, all `test_attribution_*`, the verdict, timing and baseline analyze/runner tests):
+  parts 1,507 + 4,374 + 241 = **6,122 passed, 1 skipped, 0 failed, 0 errors**.
+* **First run (`9effcfb4`) was not green** and is part of the record: 5 failures and 14 errors, all in tests this work
+  added, plus `test_net_report::test_rows_it_cannot_trust_are_left_out_not_guessed`. Causes found and fixed in `6acb281e`
+  and `f4ec4f7b`: a reused provider request id (the call record is idempotent on it), a seed that held a write lock across a
+  second connection, a route walk that sees nothing on this FastAPI (an included router is one opaque entry), a fixture
+  with 9 chats where the verdict policy needs 20, and my own runner pointing the features file at a path that cannot be written.
+* **`test_net_report` is not caused by this work.** At origin/dev `94eccd6a` (a detached control, same file, same flags, same
+  host) it failed by the same name with the same `Too many open files` error at the host's default descriptor limit, and passed
+  8 of 8 once the limit was raised to 8192; with the limit raised, the full batch above is green on the branch too.
+* **Red-green-red:** `scripts/mutate_attribution_capture.py` (docs: capture doc): control green, **9 of 9 planted defects
+  killed**, files restored byte for byte.
+
+Not proven: no test ran on this Mac itself; the remote host's fastapi/starlette versions were not read (this Mac has fastapi
+0.141.1, where `test_auth.py`'s walk of `app.routes` is blind to an included router, so it silently skips the attribution
+routes; their gating is proven by `test_attribution_api.py::test_the_routes_need_the_token`, which is a follow-up for the
+shared guard); the dashboard's Playwright spec was written and never run; the web copy's planted-defect runs did not run; a
+real Claude Code or Codex session through the gateway was never observed (the chat id header and the wire shape are
+`UNVERIFIED` until baseline tier T-wire); and no real model call was made by this work.
