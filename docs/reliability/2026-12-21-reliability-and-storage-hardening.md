@@ -1,0 +1,114 @@
+# Reliability, storage and regression-gate fixes (2026-12-21)
+
+Thread: reliability-gc (branch `claude/reliability-gc-2dc7cb`). Scope and gap ids come from the
+readiness audit `gaps.md` (30 gaps, G01 to G30). Each section below says what changed, why,
+what else it affects, the tests that prove it and what is still unverified. Evidence tags: **observed**
+means I ran or read it at the commit named; **inferred** means not run.
+
+Out of scope here and listed in the final report instead: owner decisions (signing and
+notarisation, crash reporting, telemetry consent, hosted resources), the local learning model,
+real model calls, spend, hosted deploys and `router.decide`.
+
+## G23 - the gateway suite no longer reaches the real `~/.cheaper`
+
+**What changed.** `cli/assets/gateway/tests/conftest.py` now redirects four more stores to the
+scratch directory: `CHEAPER_CLUSTER_DB`, `CHEAPER_MEMORY_DB`, `CHEAPER_FEATURES_FILE` and
+`CHEAPER_REWRITE_MEMO`. A new `tests/test_test_isolation.py` fails when a module builds a path under
+the real home without being listed with its redirect.
+
+**Why.** Observed at `bde2922`: `conftest.py` redirected five variables while ten modules build a
+default path under `~/.cheaper`. A test that reaches the default `rewrite_memo`, `clusters.db` or
+`memory.db` path can write the developer's real files (inferred from the code; I did not trace a
+specific test). Another lane observed that a real `features.json` with a layer forced on makes
+`test_layers_endpoint.py::test_the_body_shape_and_defaults` fail at `origin/dev`, and worked around it
+by exporting `CHEAPER_FEATURES_FILE=/nonexistent` by hand.
+
+**Affects.** Every gateway test run (the redirect is `setdefault`, so a caller that pins a variable
+keeps its choice). No product code changed.
+
+**Tests.** `tests/test_test_isolation.py`: three guards (every home-path module accounted for; every
+listed variable points at scratch; every listed variable is read by its module).
+
+## G01 - the event store is read and sealed in bounded pieces
+
+**What changed.**
+- `cli/src/peek/events.js::readSegment` streams a plain segment in chunks (4 MiB by default,
+  `CHEAPER_SEGMENT_CHUNK_BYTES` overrides) and cuts it on the 0x0A byte; every line is decoded on its
+  own. A gzip member is inflated into a Buffer and walked the same way. A line past 16 MiB is one `bad`
+  line and is skipped. A read that fails part-way sets `unreadable` instead of returning a short month.
+  The result object (`rows`, `bad`, `partialTail`, `futureSchema`, `bytes`, `unreadable`, `corrupt`) has the
+  same meaning as before. `opts.gz` forces the gzip path for a file not named `.gz`.
+- `cli/src/forget.js::sealTo` no longer joins the month into one string. `gzipChunks` cuts the rows into
+  members of about 8 MiB (`CHEAPER_SEAL_CHUNK_BYTES` overrides) and appends them to the one file; the
+  read-back before the unlink goes through `readSegment`. The syscall order the durability test pins
+  (write, fsync file, rename, fsync directory, unlink) is unchanged.
+
+**Why.** V8 refuses a string past 536,870,888 characters. The old reader decoded a whole file with
+one `toString` outside any try block, and the old sealer built the whole month as one string, so a
+segment past that size would fail in every report AND in `cheaper compact`, the tool that shrinks it
+(inferred from the code and from the documented V8 cap; I did not build a 537 MB file). Observed on the
+audited machine: the largest segment was 224 MB, 41.8% of the cap, with no sealed segments.
+
+**Affects.** Every caller of `events.readAll` (savings, logs, reports, the tagline, import, forget) and
+`compact`. Rows, counters and the sealed file format are unchanged for any input the old code could
+read; concatenated gzip members inflate as one stream through `gunzipSync`.
+
+**Tests.** `cli/test/segment_stream.test.js` (new): a decode cap stands in for the string ceiling (a
+plain file and a `.gz` far past it read fully); chunk sizes 1 to 4 MiB give identical rows and counters
+over a file with multi-byte characters, a CRLF row, a torn tail, two bad lines and a newer-schema row; an
+over-long line costs one `bad` and the rows after it still read; a failing read is `unreadable`;
+`gzipChunks` members inflate to the single-string text; `compact` seals a 120-row month with a cap on
+each gzip call. The existing `compact.test.js`, `events.test.js` and `store.test.js` pin the unchanged
+behaviour (corrupt seal, unreadable source, durability order, digest gate).
+
+**Not verified.** A real segment past 512 MB (not built); peak heap of `compact` on a month of that size
+(it still holds the month's rows in memory).
+
+## G01 and G24 - the housekeeping that needs no human
+
+**What changed.**
+- New `cli/src/maintenance.js`. The supervised gateway (`gateway serve`, the process launchd and
+  systemd run) now starts it two minutes after the gateway child is up and every hour after. A pass
+  (1) trims a log past 5 MiB in place (copy to `<log>.1`, truncate; the gateway log and the autostart
+  log) and (2) when a finished month still holds plain segments written by this install, spawns
+  `node cheaper.js compact --json` as a separate low-priority process (`--max-old-space-size=4096`,
+  nice 10), at most once a day after a clean run and once every six hours after a failed one. The
+  outcome (counts only) goes to `~/.cheaper/maintenance.json` at mode 0600.
+- `CHEAPER_AUTO_COMPACT=0` switches the automatic seal off. `cheaper maintenance` prints whether a pass
+  is due and what the last one did; `cheaper maintenance --run` does one pass now and ignores the gap and
+  the off switch (the entry for a machine that is not on autostart, for the desktop app and for cron).
+- `cli/src/tool_diet.js`: each edit's timestamped backup of the user's Claude settings is now pruned to
+  the newest 20 per file (it was one more file per edit, never removed).
+
+**Why.** Observed on the audited machine: 448,152 KB of 460,772 KB in `~/.cheaper` was the event store,
+six plain segments, no sealed one, and `compact` ran only when someone typed it. Compaction is lossless
+(count, six token sums and an id digest are verified before a source is removed) and resumable after a
+crash, so sealing is a change of format, not of retention. Raw events are still kept.
+
+**Decision recorded, not made by the owner.** The automatic seal is ON by default for the supervised
+gateway because the audit asked for storage that cleans itself. It is the one operation that unlinks
+files, so `forget.js` documents that it must never be lazily triggered from a CLI run or a hook. This
+pass is neither: it is a separate process started by the supervisor, with the hook flag stripped from its
+environment. A machine that starts the gateway with plain `cheaper gateway start` leaves no supervisor
+behind and relies on `cheaper maintenance --run` or `cheaper compact`.
+
+**Affects.** `gateway.js` (`serve` only), `bin/cheaper.js` (one command and its help text),
+`tool_diet.js` (`backup`), a new state file `~/.cheaper/maintenance.json`.
+
+**Tests.** `cli/test/maintenance.test.js` (decision table; in-place rotation with a held O_APPEND
+descriptor; an injected child gets the right argv, no hook flag, and its outcome is recorded; failures
+retry after six hours; a still-open month and the off switch spawn nothing; a real compactor child seals
+a scratch month and every event still reads back; one pass at a time; status), the two new `serve` tests
+in `cli/test/gateway.test.js` (started with the gateway, stopped with it, and a broken module never stops
+the gateway), `cli/test/tool_diet_backups.test.js`.
+
+**Not verified.** In-place trimming assumes the process that writes the log opens it for append: the
+systemd unit `autostart.js` writes uses `append:` (observed in the source) and the gateway child writes
+through the supervisor's inherited descriptor, but I did not confirm that launchd opens `StandardOutPath`
+with `O_APPEND`. If it does not, the file keeps a hole after the truncate and the next hourly pass copies
+it again (wasteful, not harmful). No real launchd pass was run, and no real supervisor ran a pass; the
+real compactor child ran only against a scratch store in the test.
+
+**Not done.** Trimming `~/.cheaper/events/.hw` cursor files (817 small files, about 3 MB): deleting a
+session's cursor changes how its next events are restated, and I could not prove that harmless. Deleting
+rows from `metrics.db`: that is the user's cost ledger, so a retention window is the owner's call.
