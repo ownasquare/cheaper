@@ -64,7 +64,7 @@ function driver(responses) {
   const clearT = (id) => { const t = timers.find((x) => x.id === id); if (t) t.cleared = true; };
   const m = new Function('document', 'api', 'setTimeout', 'clearTimeout',
     fnSource(JS, 'esc') + '\n' + FEAT_BLOCK()
-    + '\nreturn { spRender, spInit, spQueue, spPut, spFlush, refreshFeatures, renderFeatures, initFeaturesUi, featureRowHtml, featureControlHtml, spS };')(document, api, setT, clearT);
+    + '\nreturn { spSwitch, spRender, spInit, spQueue, spPut, spFlush, refreshFeatures, renderFeatures, initFeaturesUi, featureRowHtml, featureControlHtml, spS };')(document, api, setT, clearT);
   const live = () => timers.filter((t) => !t.cleared);
   const box = () => els.savingsProfile || document.getElementById('savingsProfile');
   const checked = () => radios.filter((r) => r.checked).map((r) => r.value);
@@ -116,7 +116,7 @@ test('profile dashboard: every real state is printed from the server strings, wi
     const p = FX[name].profile, d = driver([]);
     d.m.spRender(p);
     assert.strictEqual(d.box().hidden, false, name);
-    assert.deepStrictEqual(d.checked(), [selected], name);
+    assert.deepStrictEqual(d.checked(), p.selected.source === 'chosen' ? [selected] : [], name);
     assert.deepStrictEqual(d.caps.map((c) => c.textContent), p.options.map((o) => o.caption), name);
     assert.ok(d.els.spStatus.innerHTML.startsWith(p.status.text), name);
     const apply = /data-sp-act="apply" data-sp-id="(\w+)"/.exec(d.els.spStatus.innerHTML);
@@ -167,7 +167,7 @@ test('profile dashboard: renderFeatures paints the control, and the list refresh
   d.m.renderFeatures({ features: [], profile: FX.applied_exact.profile });
   assert.deepStrictEqual(d.checked(), ['quality']);
   d.m.renderFeatures({ features: [], profile: FX.shipped_default.profile });
-  assert.deepStrictEqual(d.checked(), ['balanced']);
+  assert.deepStrictEqual(d.checked(), [], 'no stored choice: nothing looks selected');
   assert.strictEqual(d.box().innerHTML, '', 'the fieldset itself is never rewritten: only its radios, captions, status and popover are updated in place');
 });
 
@@ -189,14 +189,24 @@ test('profile dashboard: three quick changes send exactly one PUT, after 350 ms,
   assert.strictEqual(d.calls[1].path, '/api/v1/features', 'the list is re-read afterwards');
 });
 
-test('profile dashboard: choosing what is already selected, with nothing ready to apply, sends nothing', async () => {
+test('profile dashboard: choosing what is already in effect sends nothing', async () => {
   const d = driver([]);
-  d.m.spRender(FX.shipped_default.profile);
+  const p = FX.shipped_default.profile;
+  d.m.spRender({ ...p, selected: { ...p.selected, source: 'chosen' }, options: p.options.map((o) => ({ ...o, pending: 0, pending_total: 0 })) });
   d.m.initFeaturesUi();
   d.choose(1);
   await d.live()[0].fn();
   assert.strictEqual(d.calls.length, 0);
   assert.deepStrictEqual(d.checked(), ['balanced']);
+});
+
+test('profile dashboard: with the switch off, picking the preselected profile turns it on', async () => {
+  const d = driver([]);
+  d.m.spRender(FX.shipped_default.profile);
+  d.m.initFeaturesUi();
+  d.choose(1);
+  await d.live()[0].fn();
+  assert.deepStrictEqual(JSON.parse(d.calls[0].init.body), { profile: 'balanced' });
 });
 
 test('profile dashboard: the radios are frozen while a choice is on its way, and follow the server again afterwards', async () => {
@@ -272,7 +282,7 @@ test('profile dashboard: a refused change says why in words, re-reads the list, 
   assert.strictEqual(d.els.featuresAlert.textContent, 'That profile is not available.');
   assert.strictEqual(d.els.featuresAlert.hidden, false);
   assert.strictEqual(d.calls[1].path, '/api/v1/features');
-  assert.deepStrictEqual(d.checked(), ['balanced']);
+  assert.deepStrictEqual(d.checked(), [], 'back to the server: no stored choice');
   const old = driver([{ ok: false, status: 400, json: { error: 'bad_json' } }, ok({ features: [], profile: undefined })]);
   old.m.spRender(FX.shipped_default.profile);
   old.m.initFeaturesUi();
@@ -288,7 +298,7 @@ test('profile dashboard: an unreachable gateway is said in words and leaves the 
   d.choose(2);
   await d.live()[0].fn();
   assert.match(d.els.featuresAlert.textContent, /could not be reached/);
-  assert.deepStrictEqual(d.checked(), ['balanced']);
+  assert.deepStrictEqual(d.checked(), [], 'back to the server: no stored choice');
   assert.strictEqual(d.box().attrs['aria-busy'], 'false');
 });
 
@@ -345,4 +355,27 @@ test('profile dashboard: initFeaturesUi wires the control, and a page without it
   const bare = new Function('document', 'api', 'setTimeout', 'clearTimeout', fnSource(JS, 'esc') + '\n' + FEAT_BLOCK() + '\nreturn { spInit, spRender };')(
     { getElementById: () => null }, () => Promise.resolve({ ok: true }), setTimeout, clearTimeout);
   bare.spInit(); bare.spRender(FX.default.profile);          // neither throws when the element is missing
+});
+
+test('profile dashboard: the switch is off until a profile is chosen, and sends the choice or clears it', async () => {
+  assert.match(FIELDSET, /<input type="checkbox" id="spOn" name="savingsProfileOn" role="switch">/);
+  const base = FX.default.profile;
+  const d = driver([]);
+  d.m.spInit();
+  d.m.spRender(base);
+  const sw = d.document.getElementById('spOn');
+  assert.strictEqual(base.selected.source, 'default');
+  assert.strictEqual(sw.checked, false, 'the preselected default is not in effect');
+
+  d.m.spRender({ ...base, selected: { ...base.selected, source: 'chosen' } });
+  assert.strictEqual(sw.checked, true);
+
+  const sent = () => d.calls.filter((c) => c.path === '/api/v1/features/profile').map((c) => JSON.parse(c.init.body).profile);
+  sw.checked = false;
+  d.box().listeners.change({ target: { name: 'savingsProfileOn', checked: false } });
+  await new Promise((r) => setImmediate(r));
+  d.m.spRender(base);
+  d.box().listeners.change({ target: { name: 'savingsProfileOn', checked: true } });
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(sent(), [null, base.selected.id]);
 });
