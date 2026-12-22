@@ -3,6 +3,9 @@
 const { c } = require('../src/util');
 
 const VERSION = require('../package.json').version;
+// '' unless an account base is in force (src/account/config.js): the HELP below is then byte-identical to a build
+// that never heard of accounts, and login/logout/whoami are not listed.
+const ACCOUNT_HELP = require('../src/account/help').helpText();
 
 const HELP = `
   ${c.amber('Cheaper')} ${c.dim('v' + VERSION)} — adaptive Claude model routing
@@ -107,7 +110,7 @@ const HELP = `
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
-                        Options: --all  --harness <key>  --remove  --dry-run
+                        Options: --all  --harness <key>  --remove  --dry-run${ACCOUNT_HELP}
     status              Show what's installed and running.
     help, --help        This help.
     version, --version  Print version.
@@ -252,6 +255,10 @@ async function main() {
       return require('../src/tagline_install').run(rest);
     case 'tools':
       return require('../src/tool_diet').run(rest);
+    case 'login':
+    case 'logout':
+    case 'whoami':
+      return require('../src/account').run(cmd, rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));
