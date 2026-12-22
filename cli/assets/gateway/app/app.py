@@ -829,6 +829,28 @@ async def api_layers(request: Request):
     })
 
 
+@app.get("/api/v1/layers/net", dependencies=[Depends(require_token)])
+async def api_layers_net(request: Request):
+    """Which layers look NET-NEGATIVE (readiness gap G02). READ-ONLY, token-gated, local ledger only.
+
+    Compares the calls each layer fired on with the calls no layer touched, on the same model, by
+    cost per input token (cache reads, writes and fresh input at the model's own rates), and sets
+    the excess against the dollars the layer booked as saved. OBSERVATIONAL: a `net_negative_suspect`
+    verdict is a reason to switch that layer to shadow and look, not proof (see `net_report`).
+    `?since=` is epoch seconds. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    since = None
+    raw = request.query_params.get("since")
+    if raw not in (None, ""):
+        try:
+            since = float(raw)
+        except ValueError:
+            return JSONResponse({"error": "since must be epoch seconds"}, status_code=400)
+    import net_report
+    report = await asyncio.to_thread(lambda: net_report.net_report(METRICS.db_path, since_ts=since))
+    return JSONResponse(report)
+
+
 @app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
 async def api_layers_lookup(request: Request):
     """One chat's layer savings, read by the provider request ids its transcript carries.
@@ -1073,9 +1095,12 @@ async def _forward_meta(request, body, route, api, original_model, source, sessi
         _notify_metrics()
 
     try:
+        # fail_open=False: this caller READS the transport error (it marks the provider failed and
+        # re-raises so the quota fallback can decline and the caller keeps the original answer), so
+        # `_forward` must not turn it into a typed 502 here.
         return await _forward(url, raw, headers, request, extra_response_headers=extra,
                               stream=bool(body.get("stream")), want_usage=True,
-                              on_complete=_record)
+                              on_complete=_record, fail_open=False)
     except httpx.HTTPError:
         META_GW.mark_failed(provider)
         raise
@@ -1546,7 +1571,7 @@ def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
 
 async def _forward(url, raw, headers, request, extra_response_headers=None,
                    stream=False, want_usage=False, on_complete=None, fallback=None,
-                   observer=None):
+                   observer=None, fail_open=True):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -1577,6 +1602,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         try:
             upstream = await _client.send(req, stream=True)
         except httpx.HTTPError as exc:
+            if not fail_open:
+                raise
             return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
         if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                             upstream.headers):
@@ -1631,6 +1658,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
     try:
         upstream = await _client.post(url, headers=headers, content=raw)
     except httpx.HTTPError as exc:
+        if not fail_open:
+            raise
         return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
     if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                         upstream.headers):
