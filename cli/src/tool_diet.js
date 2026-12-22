@@ -114,11 +114,28 @@ function writeJsonAtomic(file, data, priorText, mode) {
   try { fs.chmodSync(target, m); } catch { /* best effort */ }
 }
 
+// Every edit writes one timestamped copy of the file it is about to change, and nothing ever
+// removed them, so the folder grew by one file per edit for the life of the install (readiness
+// gap G24). The newest BACKUP_KEEP copies of each file are kept: enough to undo the last
+// several edits by hand, and a fixed ceiling instead of a growing pile of copies of the
+// user's Claude settings. The stamp is an ISO time, so a plain sort is chronological.
+const BACKUP_KEEP = 20;
+
+function pruneBackups(p, base, keep = BACKUP_KEEP) {
+  try {
+    const mine = fs.readdirSync(p.backups).filter((n) => n.startsWith(base + '.')).sort();
+    for (const n of mine.slice(0, Math.max(0, mine.length - keep))) {
+      try { fs.rmSync(path.join(p.backups, n), { force: true }); } catch { /* best effort */ }
+    }
+  } catch { /* an unreadable folder is not a reason to fail the edit that wanted a backup */ }
+}
+
 function backup(p, file, text) {
   fs.mkdirSync(p.backups, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const dest = path.join(p.backups, path.basename(file) + '.' + stamp);
   fs.writeFileSync(dest, text, { mode: 0o600 });
+  pruneBackups(p, path.basename(file));
   return dest;
 }
 
@@ -470,5 +487,5 @@ function run(argv, opts) {
 
 module.exports = {
   run, status, apply, restore, undoAll, recordCount, turnOn, turnOff, setOptOut, loadRegistry, resolvePaths, render, line,
-  countProcesses, envOff, REGISTRY_FILE,
+  countProcesses, envOff, REGISTRY_FILE, backup, pruneBackups, BACKUP_KEEP,
 };

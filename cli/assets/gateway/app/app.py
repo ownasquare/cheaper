@@ -1466,6 +1466,40 @@ async def _try_fallback(fallback):
         return None
 
 
+def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
+    """The provider never answered: connection refused, DNS, TLS, a timeout, or a connection
+    dropped before the first response byte (readiness gap G04).
+
+    Without this the exception left `_forward` with nobody to catch it, so the harness saw a bare
+    500 from the gateway (no JSON, nothing a client retries on sensibly) and the failed call left
+    no ledger row. Now the caller gets a provider-shaped error it already knows how to handle:
+    502 for "could not connect", 504 for a timeout, both 5xx so the SDKs retry them, with an
+    `x-cheaper-upstream-error` header saying which. The same shape serves the Anthropic and the
+    OpenAI-compatible routes (`error.type`/`error.message` are read by both).
+
+    The failure is written to the ledger as a non-2xx row, which is COUNTED, NEVER PRICED
+    (`row_is_priceable`). The message names only the kind of failure: the exception text can carry
+    a URL or a host, and nothing from the caller's request is echoed back."""
+    timeout = isinstance(exc, httpx.TimeoutException)
+    status = 504 if timeout else 502
+    kind = "timeout" if timeout else "connect"
+    logging.getLogger("cheaper.upstream").warning("upstream %s failure (%s)", kind, type(exc).__name__)
+    usage["status"] = status
+    usage["usage_source"] = "estimate"
+    fire()
+    out_headers = dict(extra_response_headers or {})
+    out_headers["x-cheaper-upstream-error"] = kind
+    resp = JSONResponse(
+        {"type": "error",
+         "error": {"type": "api_error",
+                   "message": ("Cheaper's gateway is running, but the upstream provider did not answer "
+                               + ("in time" if timeout else "(the connection failed)")
+                               + ". Nothing was lost on your side: retry, or unset ANTHROPIC_BASE_URL / "
+                               "your OpenAI base URL to bypass the gateway.")}},
+        status_code=status, headers=out_headers)
+    return (resp, usage) if want_usage else resp
+
+
 async def _forward(url, raw, headers, request, extra_response_headers=None,
                    stream=False, want_usage=False, on_complete=None, fallback=None,
                    observer=None):
@@ -1496,7 +1530,10 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
 
     if stream:
         req = _client.build_request("POST", url, headers=headers, content=raw)
-        upstream = await _client.send(req, stream=True)
+        try:
+            upstream = await _client.send(req, stream=True)
+        except httpx.HTTPError as exc:
+            return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
         if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                             upstream.headers):
             alt = await _try_fallback(fallback)
@@ -1547,7 +1584,10 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                                  media_type=upstream.headers.get("content-type"))
         return (resp, usage) if want_usage else resp
 
-    upstream = await _client.post(url, headers=headers, content=raw)
+    try:
+        upstream = await _client.post(url, headers=headers, content=raw)
+    except httpx.HTTPError as exc:
+        return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
     if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                         upstream.headers):
         alt = await _try_fallback(fallback)

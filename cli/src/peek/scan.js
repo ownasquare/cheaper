@@ -71,6 +71,12 @@ const REASONING_RE = /(\bo1\b|\bo3\b|\bo4\b|reasoner|thinking|deepseek-r1|\bqwq\
 function snippet(text) {
   let s = String(text || '').replace(/\s+/g, ' ').trim();
   s = s.replace(/\b[A-Za-z0-9_\-]{28,}\b/g, '…'); // mask key/token-ish blobs
+  // Then the same credential-shaped redactions `stop-trippin scan` applies (PEM, JWT, vendor and
+  // cloud keys, `password=...` style assignments, connection-string credentials, emails). The
+  // blob mask above only ever caught long tokens, so a short secret typed into a prompt reached
+  // ~/.cheaper/peek.json verbatim (readiness gap G07). It runs AFTER the mask: a redaction marker
+  // such as `[redacted-credential-assignment]` is itself 28+ word characters and would be masked.
+  try { s = require('../stop_trippin').redact(s); } catch { /* the blob mask above still ran */ }
   return s.length > 90 ? s.slice(0, 89) + '…' : s;
 }
 
