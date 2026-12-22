@@ -184,4 +184,30 @@ healthy upstream is untouched; the gateway answers 200 again the moment the upst
 **Not done / not claimed.** This does not make the user's harness survive a DEAD GATEWAY: nothing in the
 codebase sets `ANTHROPIC_BASE_URL` (the user exports it), so when the gateway process itself is down the
 harness still gets connection refused. The remedies are a supervised gateway (autostart, which restarts it)
-and the bypass message above; an un-wire or health-checked launcher command is not built.
+and the bypass message above; an un-wire or health-checked launcher command is not built. What now
+exists is detection: `cheaper doctor` (next section) fails when `ANTHROPIC_BASE_URL` in the current shell
+points at a loopback port where no Cheaper gateway answers.
+
+## G26 - `cheaper doctor`
+
+**What changed.** New `cli/src/doctor.js` and the `cheaper doctor [--json] [--strict]` command (help
+text and README row added; `bytesUnder` moved from `uninstall.js` to `util.js` so both use one copy). One
+read-only report, each finding with the command that fixes it: build freshness (folded in from the
+existing `freshness.report()` that `cheaper status` prints, so it is not a second opinion); whether
+`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` in this shell points at a loopback port where no Cheaper
+gateway answers (a FAILURE: every call from a harness started in that shell fails), printed as host:port
+only; how much `~/.cheaper` holds and how much of the event store is plain finished-month segments
+waiting to be sealed; log sizes; the last automatic seal; and who can read the folder, the token, the
+database, `peek.json` and `install.json`. Exit 1 on a failure, and on a warning with `--strict`.
+
+**Why.** Observed: `grep doctor cli/src cli/bin` matched one comment in `gateway.js` that already told
+people to run a command that did not exist, and nothing reported storage size, log size, file modes or a
+base URL aimed at nothing.
+
+**Affects.** A new command only; `cheaper status` is unchanged. It reads sizes, modes and counts and probes
+the loopback gateway's `/healthz` identity route (the same probe `status` uses).
+
+**Tests.** `cli/test/doctor.test.js` (new): the verdicts for known inputs (dead base URL FAIL, a squatter
+that answers but is not ours FAIL, remote/unset/invalid URLs, stale and broken build states, plain
+segments warn or info by threshold, oversized log, a 0644 token FAIL), the credentials in a base URL never
+appear in the output, and a spy proves no token, database, `peek.json` or event segment is opened.
