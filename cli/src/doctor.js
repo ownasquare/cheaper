@@ -63,6 +63,30 @@ async function collect(opts = {}) {
     add('build', 'warn', 'Could not check build freshness', String(e && e.message || e).slice(0, 120));
   }
 
+  // ---- the CLI copy a login item runs (readiness gap G10) -----------------------------------
+  // launchd and systemd run `~/.cheaper/cli/bin/cheaper.js gateway serve`: a STAGED copy that is
+  // refreshed only when a newer CLI runs the `cli` install component. `serve` compares nothing, and the
+  // package version string does not change when the contents do (0.4.2 against 400+ modules), so a
+  // machine could serve a months-old gateway while `cheaper status` compared old with old. Compare the
+  // staged copy's gateway code with the CLI that is running THIS command.
+  try {
+    const cliHome = opts.cliHome || P.CLI_HOME;
+    const assets = opts.assets || P.ASSETS;
+    const stagedGw = path.join(cliHome, 'assets', 'gateway');
+    if (fs.existsSync(stagedGw) && path.resolve(assets) !== path.resolve(cliHome, 'assets')) {
+      const { gatewayCodeHash } = require('./freshness');
+      const a = gatewayCodeHash(stagedGw);
+      const b = gatewayCodeHash(path.join(assets, 'gateway'));
+      if (a && b && a !== b) {
+        add('staged.cli', 'warn', `The CLI copy your login item runs (${cliHome}) is a different build than this CLI`,
+          'its gateway code differs; the version number does not tell them apart',
+          'cheaper install cli   then   cheaper gateway restart');
+      } else if (a && b) {
+        add('staged.cli', 'ok', 'The staged CLI copy is the same build as this CLI', '');
+      }
+    }
+  } catch { /* a check that could not run is silence, not a finding */ }
+
   // ---- the harness base URL in this shell ----------------------------------------------------
   const probe = opts.probeHealth || ((port) => require('./gateway').probeHealth(port, 700));
   const isOurs = opts.isOurGateway || ((h) => require('./gateway').isOurGateway(h));
@@ -108,13 +132,23 @@ async function collect(opts = {}) {
   }
 
   // ---- logs ----------------------------------------------------------------------------------
-  const logs = opts.logs || [P.GATEWAY_LOG, path.join(dir, 'autostart.log')];
+  const logs = opts.logs || require('./maintenance').logFiles(dir);
   for (const f of logs) {
     let size = null;
     try { size = fs.statSync(f).size; } catch { size = null; }
     if (size === null) continue;
     add(`log.${path.basename(f)}`, size > th.logWarnBytes ? 'warn' : 'ok',
       `${path.basename(f)} is ${fmt(size)}`, '', size > th.logWarnBytes ? 'cheaper maintenance --run   (trims it in place)' : '');
+  }
+
+  // ---- prompt text left on disk by an older build ----------------------------------------------
+  // Counts keys by name; it never prints or returns a value from the file (readiness gap G07).
+  const peekRows = require('./peek/persist').countFile(path.join(dir, 'peek.json'));
+  if (peekRows) {
+    add('peek.prompt', 'warn', `peek.json still holds ${peekRows} stored prompt snippet(s) written by an older build`,
+      'current builds keep none; the next refresh or maintenance pass removes them', 'cheaper maintenance --run');
+  } else if (peekRows === 0) {
+    add('peek.prompt', 'ok', 'peek.json holds no prompt text', '');
   }
 
   // ---- who can read it (POSIX only) ----------------------------------------------------------
