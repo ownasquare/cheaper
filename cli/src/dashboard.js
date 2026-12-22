@@ -26,9 +26,10 @@ function parseArgs(argv) {
 }
 
 async function collect(o) {
-  const [metrics, peek] = await Promise.all([
+  const [metrics, peek, features] = await Promise.all([
     api.getJson('/metrics'),
     o.peek ? api.getJson('/peek') : Promise.resolve({ ok: false }),
+    require('./attribution').dashboardBlock(),
   ]);
   return {
     generated_at: Date.now(),
@@ -41,9 +42,16 @@ async function collect(o) {
     // calls that were never routed. It is not an event and must never be added to
     // either basis above.
     peek: peek.ok ? peek.body : { available: false },
+    // BLOCK 4 — what each token-saving feature did, read from the gateway's evidence routes
+    // (`cheaper features` prints the full table). Per-feature estimates only: verdict-family
+    // counts, the largest LOWER bounds of estimated spend share, and the features that need
+    // a decision. It carries no total and no sum, and it is not a fourth basis to add up.
+    features,
     note: 'gateway / savings / peek are three different measurement bases. They are '
       + 'never summed: peek is a counterfactual about calls that did not route, and '
-      + 'adding it to realized savings would count the same money twice.',
+      + 'adding it to realized savings would count the same money twice. features is a '
+      + 'fourth labelled block of per-feature estimates; it is never added to any of them, '
+      + 'and its figures are never added to each other.',
   };
 }
 
