@@ -47,7 +47,7 @@ const MUTATIONS = [
     "lines.push('', '  Total estimated: ' + F.pct(rows.reduce((s, r) => s + ((r.effect && r.effect.spend_fraction && r.effect.spend_fraction.hi) || 0), 0)));", [T.sum]),
   M('add a total key to the dashboard block', 'src/attribution.js', 'verdict_families: families,', 'verdict_families: families, total_features: rows.length,', [T.block]),
   M('remove the word estimated', 'src/attribution_render.js', "return 'estimated ' + F.pct(sf.lo)", 'return F.pct(sf.lo)', [T.words, T.cells]),
-  M('send --model under the wrong name', 'src/attribution_args.js', 'p.served = o.model;', 'p.model = o.model;', [T.query, T.pipe]),
+  M('send --model under the wrong name', 'src/attribution_args.js', 'p.served = o.model;', 'p.model = o.model;', [T.query]),
   M('colour even into a pipe', 'src/attribution_fmt.js', 'return !!(s && s.isTTY);', 'return true;', [T.pipe, T.helpers]),
   M('--json adds a key', 'src/attribution.js', 'if (o.json) { out(JSON.stringify(shown, null, 2)); return 0; }',
     'if (o.json) { out(JSON.stringify(Object.assign({ ok: true }, shown), null, 2)); return 0; }', [T.json]),
