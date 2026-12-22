@@ -14,6 +14,11 @@ const gateway = require('./gateway');
 const { withToken } = require('./token');
 const persist = require('./peek/persist');
 
+// The tabs a CLI verb may deep-link to. The name goes into a URL fragment, so an unknown one
+// is dropped (the dashboard opens on its default tab) rather than passed through.
+const TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
+function tabFor(tab) { return TABS.includes(tab) ? tab : ''; }
+
 const HEALTH_TIMEOUT_MS = 15000;
 const HEALTH_POLL_MS = 500;
 const PEEK_REFRESH_MS = 120000;
@@ -138,7 +143,7 @@ async function run(argv = [], opts = {}) {
   // The token is read AFTER ensureGatewayUp(): on a clean machine the gateway mints it
   // during start-up, so reading it earlier would hand the browser a token-less URL and
   // 401 the very first dashboard a new user ever opens.
-  const tab = (opts && opts.tab) || '';
+  const tab = tabFor(opts && opts.tab);
   const dashUrl = withToken(`http://localhost:${port}/dashboard` + (tab ? '#' + tab : ''));
 
   refreshPeek();
@@ -167,4 +172,4 @@ async function run(argv = [], opts = {}) {
 // `ensureGatewayUp` is exported because `cheaper export` streams from the gateway and
 // must use the SAME lifecycle every other consumer does — one health-gated process, not
 // a second way of starting one.
-module.exports = { run, ensureGatewayUp, isGatewayRunning, refreshPeek };
+module.exports = { run, ensureGatewayUp, isGatewayRunning, refreshPeek, TABS, tabFor };
