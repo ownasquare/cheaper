@@ -13,7 +13,7 @@
     "p2-changed": { "harness_id": "cursor", "source": "cursor (openai)", "served_basis": "gateway-sent", "status": 200, "requested": "grok-5", "served": "grok-5-fast", "effort_req_raw": null, "effort_req_src": "absent", "effort_srv_raw": "low", "delta_usd": 0.05, "basis": "measured" }
   },
   "expect": {
-    "downgrade-p1": { "harness": "Claude Code", "model": "claude-opus-5-5 \u2192 claude-haiku-5-5", "reasoning": "high", "reasoningCompact": "high", "saved": "$0.42 measured \u00b7 1.2K tokens avoided by layers (provider-reported)", "sentence": "Harness: Claude Code \u00b7 Routed to claude-haiku-5-5 (requested claude-opus-5-5) \u00b7 Reasoning: high (requested) \u00b7 Saved: $0.42 measured \u00b7 1.2K tokens avoided by layers (provider-reported)" },
+    "downgrade-p1": { "harness": "Claude Code", "model": "claude-opus-5-5 \u2192 claude-haiku-5-5", "reasoning": "high or above", "reasoningCompact": "high+", "saved": "$0.42 measured \u00b7 1.2K tokens avoided by layers (provider-reported)", "sentence": "Harness: Claude Code \u00b7 Routed to claude-haiku-5-5 (requested claude-opus-5-5) \u00b7 Reasoning: high or above (requested) \u00b7 Saved: $0.42 measured \u00b7 1.2K tokens avoided by layers (provider-reported)" },
     "kept-p1": { "harness": "Claude Code", "model": "claude-opus-5-5", "reasoning": "medium", "reasoningCompact": "medium", "saved": "$0.00 measured", "sentence": "Harness: Claude Code \u00b7 Routed to claude-opus-5-5 (as requested) \u00b7 Reasoning: medium (requested) \u00b7 Saved: $0.00 measured" },
     "subagent-p1": { "harness": "Claude Code (sub-agent)", "model": "claude-sonnet-5 \u2192 claude-haiku-5-5", "reasoning": "none or not captured", "reasoningCompact": "none*", "saved": "$0.07 measured", "sentence": "Harness: Claude Code (sub-agent) \u00b7 Routed to claude-haiku-5-5 (requested claude-sonnet-5) \u00b7 Reasoning: none or not captured \u00b7 Saved: $0.07 measured" },
     "transcript-estimated": { "harness": "Codex", "model": "gpt-5.2-mini", "reasoning": "not recorded", "reasoningCompact": "\u2014", "saved": "$0.31 estimated", "sentence": "Harness: Codex \u00b7 Ran on gpt-5.2-mini (requested model not recorded; baseline gpt-5.2, session ceiling) \u00b7 Reasoning: not recorded \u00b7 Saved: $0.31 estimated" },
@@ -25,16 +25,16 @@
     "p2-changed": { "harness": "Cursor", "model": "grok-5 \u2192 grok-5-fast", "reasoning": "low (changed by Cheaper; requested model default)", "saved": "$0.05 measured", "sentence": "Harness: Cursor \u00b7 Routed to grok-5-fast (requested grok-5) \u00b7 Reasoning: low (changed by Cheaper; requested model default) \u00b7 Saved: $0.05 measured" }
   },
   "mixes": {
-    "all-same": { "in": { "levels": { "high": 12 } }, "out": "high" },
-    "mostly": { "in": { "levels": { "high": 31, "medium": 7 }, "notRecorded": 2 }, "out": "mostly high (31 of 38 calls), 2 not recorded" },
-    "mixed": { "in": { "levels": { "high": 12, "medium": 10, "low": 8, "none": 1 } }, "out": "mixed (high 12, medium 10, low 8, +1 more)" },
+    "all-same": { "in": { "levels": { "high": 12 } }, "out": "high or above" },
+    "mostly": { "in": { "levels": { "high": 31, "medium": 7 }, "notRecorded": 2 }, "out": "mostly high or above (31 of 38 calls), 2 not recorded" },
+    "mixed": { "in": { "levels": { "high": 12, "medium": 10, "low": 8, "none": 1 } }, "out": "mixed (high or above 12, medium 10, low 8, +1 more)" },
     "claude-code-phase-one": { "in": { "levels": {}, "notCaptured": 40 }, "out": "none or not captured" },
     "none-recorded": { "in": { "levels": {} }, "out": "not recorded" }
   },
   "clauses": {
     "harness-only": { "label": "Codex", "mix": null, "out": " Harness: Codex." },
     "claude-code-phase-one": { "label": "Claude Code", "mix": { "levels": {}, "notCaptured": 40 }, "out": " Harness: Claude Code." },
-    "claude-code-with-levels": { "label": "Claude Code", "mix": { "levels": { "high": 31, "medium": 7 }, "notRecorded": 2 }, "out": " Harness: Claude Code. Reasoning: mostly high (31 of 38 calls), 2 not recorded." },
+    "claude-code-with-levels": { "label": "Claude Code", "mix": { "levels": { "high": 31, "medium": 7 }, "notRecorded": 2 }, "out": " Harness: Claude Code. Reasoning: mostly high or above (31 of 38 calls), 2 not recorded." },
     "refuses-a-dollar": { "label": "Pro $5", "mix": null, "out": "" },
     "refuses-non-ascii": { "label": "Caf\u00e9", "mix": null, "out": "" }
   }

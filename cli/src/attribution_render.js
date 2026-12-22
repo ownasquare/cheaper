@@ -1,0 +1,157 @@
+'use strict';
+// `cheaper features` — the table. PURE: payload in, lines out, nothing printed here.
+//
+// What this view may and may not say (design-final section 7 and 8.6):
+//   * a value figure is ALWAYS a range, always preceded by the word "estimated";
+//   * the word "saved" never appears (the gateway's own labels do not use it either);
+//   * nothing is added across features, and there is no total row;
+//   * only a `measured` or `lab` grade may be coloured green, and colour is never the only
+//     carrier of a verdict: the code is printed as text.
+
+const F = require('./attribution_fmt');
+
+const FAMILIES = [
+  ['contributing', 'Contributing', 'contributing'],
+  ['lab_only', 'Shown by lab results only', 'shown by lab results only'],
+  ['decide', 'Needs a decision', 'need a decision'],
+  ['fix_first', 'Fix first', 'need fixing first'],
+  ['unmeasured', 'Cannot be measured', 'cannot be measured'],
+  ['waiting', 'Waiting for data', 'waiting for data'],
+  ['inactive', 'Off or not wired', 'off or not wired'],
+];
+
+const NOTICE = 'Feature figures are estimates; they are never added to each other or to the routing figures. '
+  + 'Answer quality is not measured here (lab only).';
+// What a value range means, stated once above the table and again beside each range in `explain`.
+const VALUE_LABEL = 'price range (estimator error not included)';
+const LEGEND = 'Value is an estimated range of API-equivalent spend: a ' + VALUE_LABEL + '.';
+
+// A lab result is evidence from tasks built to trigger the feature, not from this user's traffic,
+// so it is never counted as "contributing" (critic change, 2026-12-21).
+const familyOf = (row) => {
+  const v = row && row.verdict;
+  if (!v) return 'warming';
+  return v.code === 'lab_effective' ? 'lab_only' : v.family;
+};
+
+function chip(p, row) {
+  const v = row.verdict;
+  if (!v) return p.dim('warming');
+  const g = row.grade || {};
+  const measured = g.value === 'measured' || g.value === 'lab';
+  if (v.family === 'contributing') return measured ? p.green(v.code) : p.bold(v.code);
+  if (v.family === 'decide') return p.amber(v.code);
+  if (v.family === 'fix_first') return p.red(v.code);
+  return p.dim(v.code);                    // unmeasured, waiting, inactive: neutral grey
+}
+
+function callsCell(row) {
+  const e = row.exposure;
+  if (!e || (!F.finite(e.seen_on) && !F.finite(e.seen_shadow))) return '— calls seen';
+  return F.int((Number(e.seen_on) || 0) + (Number(e.seen_shadow) || 0)) + ' calls seen';
+}
+
+function fireCell(row) {
+  const fr = row.action && row.action.fire_rate;
+  return 'fires ' + (fr ? F.pct(fr.point) : '—');
+}
+
+// The only value figure in the table. No range means no sentence about value at all.
+function spendCell(row) {
+  if (!row.verdict) return '—';
+  if (!row.effect) return 'no value record';
+  const sf = row.effect.spend_fraction;
+  if (!sf || !F.finite(sf.lo) || !F.finite(sf.hi)) return 'not priced';
+  return 'estimated ' + F.pct(sf.lo) + ' to ' + F.pct(sf.hi) + ' of spend';
+}
+
+function sortRows(rows, rankIds) {
+  const rank = new Map((rankIds || []).map((id, i) => [id, i]));
+  return rows.slice().sort((a, b) => {
+    const ra = rank.has(a.id) ? rank.get(a.id) : Infinity;
+    const rb = rank.has(b.id) ? rank.get(b.id) : Infinity;
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+function windowText(scope) {
+  const s = scope || {};
+  if (s.from || s.to) return 'from ' + (s.from || 'the start') + ' to ' + (s.to || 'now');
+  const w = s.window || 'all';
+  return w === 'all' ? 'all time' : 'last ' + w;
+}
+
+function filterText(scope) {
+  const f = (scope && scope.filters) || {};
+  const out = Object.keys(f).filter((k) => f[k] && f[k] !== 'any').map((k) => k + '=' + F.clean(f[k]));
+  return out.length ? out.join(', ') : 'none';
+}
+
+function summaryLine(rows) {
+  const n = {};
+  let warming = 0;
+  for (const r of rows) { const f = familyOf(r); if (f === 'warming') warming += 1; else n[f] = (n[f] || 0) + 1; }
+  const parts = FAMILIES.filter(([k]) => n[k]).map(([k, , w]) => n[k] + ' ' + w);
+  if (warming) parts.push(warming + ' still warming up');
+  return F.int(rows.length) + (rows.length === 1 ? ' feature' : ' features') + ' listed: '
+    + (parts.join(', ') || 'none with a verdict yet') + '.';
+}
+
+function renderReport(payload, opts) {
+  const o = opts || {};
+  const p = F.palette(!!o.color);
+  const rows = (payload.features || []).filter((r) => r && r.id);
+  const unreg = (payload.unregistered || []).filter((r) => r && r.id);
+  const cov = payload.coverage || {};
+  const idW = Math.min(32, Math.max(10, ...rows.concat(unreg).map((r) => String(r.id).length)));
+  const callW = Math.max(...rows.concat(unreg).map((r) => callsCell(r).length), 14);
+  const lines = [''];
+  lines.push('  ' + p.amber('cheaper features') + p.dim('  — what each feature did on your traffic'
+    + ` (policy v${payload.policy_v}, instrumentation v${payload.instr_v})`));
+  lines.push('  ' + p.dim('window: ' + windowText(payload.scope) + ' · filters: ' + filterText(payload.scope)
+    + (payload.ranking && payload.ranking.rank_by ? ' · ranked by: ' + F.clean(payload.ranking.rank_by) : '')));
+  lines.push('  ' + summaryLine(rows));
+  lines.push('  ' + p.dim(LEGEND));
+  if (F.finite(cov.calls_seen)) {
+    lines.push('  ' + p.dim(F.int(cov.calls_with_attr) + ' of ' + F.int(cov.calls_seen)
+      + ' calls have an evidence record.'));
+  }
+  if (cov.cache && cov.cache.warm === false) {
+    lines.push('  ' + p.amber('The gateway is still reading its ledger for the first time; run this again in a minute.'));
+  }
+  if (cov.row_caps && cov.row_caps.truncated) {
+    lines.push('  ' + p.amber('The scan hit its row cap: figures cover the newest rows only.'));
+  }
+  const block = (title, list) => {
+    if (!list.length) return;
+    lines.push('', '  ' + p.bold(title) + p.dim('  (' + list.length + ')'));
+    for (const r of list) {
+      const code = r.verdict ? r.verdict.code : 'warming';
+      const tag = r.verdict && r.verdict.sunset_candidate ? '  ' + p.amber('sunset candidate') : '';
+      lines.push('    ' + String(r.id).slice(0, idW).padEnd(idW) + '  ' + chip(p, r)
+        + ' '.repeat(Math.max(1, 21 - code.length)) + callsCell(r).padStart(callW) + '  '
+        + fireCell(r).padEnd(11) + '  ' + spendCell(r) + tag);
+      const label = r.verdict ? r.verdict.label : 'The gateway is still reading its ledger for this feature.';
+      for (const l of F.wrap(label, 100, 6)) lines.push(p.dim(l));
+    }
+  };
+  for (const [fam, title] of FAMILIES) {
+    block(title, sortRows(rows.filter((r) => familyOf(r) === fam), (payload.ranking || {}).ids));
+  }
+  block('Still warming up', rows.filter((r) => familyOf(r) === 'warming'));
+  block('Not in the registry (learned strategies, removed layers)', sortRows(unreg, []));
+  const ex = ((payload.ranking || {}).excluded || []).slice(0, 8);
+  if (ex.length) {
+    lines.push('', '  ' + p.dim('Left out of the ranking: '
+      + ex.map((e) => F.clean(e.id) + ' (' + F.clean(e.reason).replace(/_/g, ' ') + ')').join(', ')
+      + (payload.ranking.excluded.length > ex.length ? ', and ' + (payload.ranking.excluded.length - ex.length) + ' more' : '')));
+  }
+  if ((o.notes || []).length) lines.push('', ...o.notes.map((n) => '  ' + p.dim(F.clean(n))));
+  lines.push('', '  ' + p.dim(NOTICE));
+  lines.push('  ' + p.dim('One feature in detail: cheaper features explain <id>'), '');
+  return lines;
+}
+
+module.exports = { renderReport, FAMILIES, NOTICE, VALUE_LABEL, LEGEND, familyOf, chip, callsCell, fireCell, spendCell, sortRows,
+  windowText, filterText };

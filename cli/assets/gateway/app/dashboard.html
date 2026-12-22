@@ -1067,6 +1067,10 @@
             <th class="num">Actual $</th>
             <th class="num">&Delta; $</th>
             <th>Why</th>
+            <!-- Last, on purpose: the columns before it keep their positions. What the caller ASKED
+                 for (requested), in the registry's words; "applied" needs a capture the gateway
+                 does not have, so the tooltip says so. -->
+            <th title="The reasoning level the caller asked for. Not recorded for calls that predate the column; none is shown as &quot;none*&quot; because the gateway cannot tell off from not set.">Reasoning</th>
           </tr></thead>
           <tbody id="logsBody"></tbody>
         </table>
@@ -1172,6 +1176,11 @@
      placeholder is replaced with an empty string, and the panels that use the primitives
      fall back to their own empty states rather than taking the page down. -->
 <script>__CHART_LIB__</script>
+<!-- The brand registry (harness and provider names, hues, monograms, logo marks as data) and its
+     runtime, filled in by the gateway exactly as the chart primitives above are. The data block is
+     escaped so it cannot close its own tag. If either substitution fails the page keeps its plain text labels. -->
+<script type="application/json" id="brand-data">__BRAND_DATA__</script>
+<script>__BRAND_LIB__</script>
 
 <script>
 (function(){
@@ -1301,6 +1310,74 @@
   function truncate(s, n){
     s = String(s === undefined || s === null ? "" : s);
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  }
+
+  // ---------- brand: the harness and provider names and logos, from the shared registry ----------
+  // Nothing here knows a tool's name or colour: the registry (inlined by the gateway) and its
+  // runtime hold every one. If either is missing or invalid BR stays null and every cell below
+  // falls back to the plain text this page always showed. A chip is decoration beside a visible
+  // label (aria-hidden); an unrecognised client is a neutral dashed tile with the raw text, never
+  // a guessed brand.
+  var BR = null;
+  (function(){
+    try {
+      var el = document.getElementById('brand-data');
+      var reg = el ? JSON.parse(el.textContent) : null;
+      if (reg && window.CheaperBrand && window.CheaperBrand.init(reg)){
+        BR = window.CheaperBrand;
+        var st = document.createElement('style');
+        st.id = 'brand-css';
+        st.textContent = BR.css('dashboard');
+        document.head.appendChild(st);
+        var sp = BR.sprite(document, 'dashboard');
+        if (sp) document.body.insertBefore(sp, document.body.firstChild);
+      }
+    } catch (e) { BR = null; }
+  })();
+  // One harness cell: chip + label. `brandObj` is the row's `brand` (when the gateway sent one);
+  // otherwise the page resolves the source with the SAME resolver the gateway uses.
+  function harnessCell(source, brandObj, harnessField, max){
+    var raw = String(source === undefined || source === null ? '' : source);
+    if (!BR) return esc(truncate(raw || '—', max));
+    var hit = null, sub = false;
+    if (brandObj && brandObj.harness && brandObj.harness.key){
+      hit = BR.harnessByKey(brandObj.harness.key);
+      sub = !!brandObj.harness.sub;
+    } else if (!brandObj){
+      var h = BR.harnessOfRow({ harness: harnessField, source: raw });
+      if (h.entity && h.entity.known){ hit = h.entity; sub = h.sub; }
+    }
+    if (hit){
+      var lab = hit.label + (sub ? ' (' + BR.copy().subagent + ')' : '');
+      return BR.chip(hit, { surface: 'dashboard' }) + '<span class="bm-l">' + esc(truncate(lab, max)) + '</span>';
+    }
+    return BR.chip(BR.unknown('harness', raw), { surface: 'dashboard' })
+      + '<span class="bm-l">' + esc(truncate(raw || BR.copy().unknown, max)) + '</span>';
+  }
+  // Just the tile for a transcript harness value (the Reports "harness" dimension keeps its
+  // own key text beside it). Unrecognised values get the neutral tile.
+  function harnessChipFor(harnessField){
+    if (!BR) return '';
+    var h = BR.harnessOfRow({ harness: harnessField, source: '' });
+    return h.entity && h.entity.known ? BR.chip(h.entity, { surface: 'dashboard' })
+      : BR.chip(BR.unknown('harness', String(harnessField || '')), { surface: 'dashboard' });
+  }
+  function providerChip(key){
+    var p = BR && key ? BR.providerByKey(key) : null;
+    return p ? BR.chip(p, { surface: 'dashboard' }) : '';
+  }
+  // The reasoning level the caller ASKED for, in the registry's own words. `brandObj` absent (an
+  // older gateway) means it was not recorded.
+  function reasoningCell(brandObj){
+    if (!BR) return '<td class="muted">—</td>';
+    var e = brandObj && brandObj.effort ? brandObj.effort.requested : null;
+    var C = BR.copy();
+    var txt = BR.compactReasoning({ requested_effort: e === undefined ? null : e });
+    var reg = BR.registry();
+    var bucketed = e === 'high' && !(reg && reg.capabilities && reg.capabilities.effortRaw === true);
+    var tip = e === null || e === undefined ? C.notRecorded
+      : (e === 'none' ? C.noneOrNotCaptured : BR.reasoningCell({ requested_effort: e }, true));
+    return '<td title="' + esc(tip + (bucketed ? ' · ' + C.highBucketTip : '') + (brandObj && brandObj.effort && brandObj.effort.served ? '' : ' · ' + C.appliedNotRecorded)) + '">' + esc(txt) + '</td>';
   }
   function tokenCount(v){
     v = num(v, 0);
@@ -2572,7 +2649,7 @@
       var savedPctW = tot > 0 ? (saved / tot) * 100 : 0;
       var spentPctW = tot > 0 ? (spent / tot) * 100 : 0;
       html += '<div class="tool-row">' +
-        '<div class="tool-name" title="' + esc(t.tool) + '">' + esc(truncate(t.tool || 'unknown', 18)) + '</div>' +
+        '<div class="tool-name" title="' + esc(t.tool) + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(t.tool || 'unknown', null, '', 14) : esc(truncate(t.tool || 'unknown', 18))) + '</div>' +
         '<div class="tool-calls">' + num(t.calls,0).toLocaleString('en-US') + '</div>' +
         '<div class="two-tone"><div class="seg-green" style="width:' + savedPctW.toFixed(1) + '%"></div><div class="seg-red" style="width:' + spentPctW.toFixed(1) + '%"></div></div>' +
         '<div class="tool-saved">' + money(saved) + '</div>' +
@@ -2606,7 +2683,7 @@
         '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(tier) + '</span></td>' +
         '<td>' + esc(truncate(r.original_model || '—', 28)) + '</td>' +
         '<td title="' + esc(r.reason || '') + '">' + esc(truncate(r.reason || '', 70)) + '</td>' +
-        '<td class="muted">' + esc(truncate(r.source || '', 20)) + '</td>' +
+        '<td class="muted" title="' + esc(r.source || '') + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(r.source || '', null, '', 16) : esc(truncate(r.source || '', 20))) + '</td>' +
         '</tr>';
     });
     body.innerHTML = html;
@@ -3091,7 +3168,11 @@
         + (up ? ' — ' + up + ' of them could not be priced and are already counted in '
                 + 'those figures, never added to them' : '');
       html += '<div class="comp-row">'
-        + '<span class="k" title="' + esc(g.key) + '">' + esc(g.key) + '</span>'
+        + '<span class="k" title="' + esc(g.key) + '">'
+        // The harness dimension draws the registry chip beside the key; every other dimension
+        // (served model, tier, decision) stays plain text.
+        + (typeof BR !== 'undefined' && BR && reportsState.dim === 'harness' ? harnessChipFor(g.key) : '') + esc(g.key)
+        + '</span>'
         + '<span class="m">' + compSaved(g, 'measured') + '</span>'
         + '<span class="e muted">' + compSaved(g, 'estimated') + '</span>'
         + '<span class="c" title="' + esc(title) + '">'
@@ -3506,7 +3587,9 @@
         if (installedKnown){
           html += '<span class="installed-dot ' + (h.installed ? 'yes' : '') + '" title="' + (h.installed ? 'installed' : 'not installed') + '"></span>';
         }
-        html += '<span class="hlabel">' + esc(h.label || h.key || 'unknown') + '</span>';
+        // `typeof` guard: these renderers are lifted by name into harnesses that never declare BR.
+        var hEnt = typeof BR !== 'undefined' && BR && h.key ? BR.harnessByKey(h.key) : null;
+        html += '<span class="hlabel">' + (hEnt ? BR.chip(hEnt, { surface: 'dashboard' }) : '') + esc(h.label || h.key || 'unknown') + '</span>';
         html += '<span class="hcalls">' + num(h.calls,0).toLocaleString('en-US') + ' calls</span>';
         // The bar is the share of calls that could have used a CHEAPER TIER. It is labelled
         // "tier moves" in the tooltip on purpose: scan.js documents that `downgradable` (tier
@@ -4155,7 +4238,7 @@
     if (!rows.length){
       // The empty state matters: a measured-only register renders blank on a machine
       // that has never proxied anything, and a blank table reads as "you saved nothing".
-      body.innerHTML = '<tr><td colspan="11" class="muted" style="padding:18px 8px;line-height:1.7">'
+      body.innerHTML = '<tr><td colspan="12" class="muted" style="padding:18px 8px;line-height:1.7">'
         + '<strong>No events in this range.</strong><br>'
         + '<span class="muted">Measured rows need the gateway in the request path: '
         + '<code>export ANTHROPIC_BASE_URL=' + esc(location.origin) + '</code></span><br>'
@@ -4173,14 +4256,17 @@
         var fullIso = d ? d.toISOString() : '';
         var basis = String(r.basis || 'unknown');
         var why = r.unpriced_reason || '';
-        var pair = esc(truncate(r.base || r.original_model || '?', 24))
+        // The provider tile beside each model comes from the gateway's catalogue lookup
+        // (`brand.model.*Family`), never from guessing at the model's name here.
+        var fam = r.brand && r.brand.model ? r.brand.model : {};
+        var pair = providerChip(fam.requestedFamily) + esc(truncate(r.base || r.original_model || '?', 24))
           + '<span class="arrow">&rarr;</span>'
-          + esc(truncate(r.served || r.routed_model || '?', 24));
+          + providerChip(fam.servedFamily) + esc(truncate(r.served || r.routed_model || '?', 24));
         html += '<tr>' +
           '<td class="muted" title="' + esc(fullIso) + '">' + esc(timeStr) + '</td>' +
           '<td><span class="basis-pill ' + esc(basis) + '">' + esc(basis) + '</span></td>' +
           '<td><span class="grain-pill">' + esc(r.grain || 'call') + '</span></td>' +
-          '<td title="' + esc(r.source || '') + '">' + esc(truncate(r.source || '—', 18)) + '</td>' +
+          '<td title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
           '<td class="modelpair">' + pair + '</td>' +
           '<td><span class="decpill ' + decClass(r.decision || r.decision_type) + '">'
             + esc(r.decision || r.decision_type || 'kept') + '</span></td>' +
@@ -4195,6 +4281,7 @@
           // as "no reason was recorded".
           '<td class="whycell" title="' + esc(whyText(r, why, true)) + '"><span>'
             + esc(whyText(r, why, false)) + '</span></td>' +
+          reasoningCell(r.brand) +
           '</tr>';
       });
       body.innerHTML = html;
@@ -4241,7 +4328,7 @@
   }
 
   function logsQuery(cursor){
-    var p = ['limit=' + LOGS_LIMIT];
+    var p = ['limit=' + LOGS_LIMIT, 'include=brand'];
     if (logsFilters.basis) p.push('basis=' + encodeURIComponent(logsFilters.basis));
     if (logsFilters.decision) p.push('decision=' + encodeURIComponent(logsFilters.decision));
     if (logsFilters.from) p.push('from=' + encodeURIComponent(logsFilters.from));
@@ -4268,7 +4355,7 @@
           return null;
         }
         // Fallback for a gateway older than /api/v1: the legacy proxy log, offset-paged.
-        return api('/logs?limit=' + LOGS_LIMIT + '&offset=' + logsOffset)
+        return api('/logs?limit=' + LOGS_LIMIT + '&offset=' + logsOffset + '&include=brand')
           .then(function(r){ return r.ok ? r.json() : {rows:[], total:0}; })
           .then(function(k){
             logsLoading = false;
