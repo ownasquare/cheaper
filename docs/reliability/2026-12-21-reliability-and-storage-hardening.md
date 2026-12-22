@@ -112,3 +112,38 @@ real compactor child ran only against a scratch store in the test.
 **Not done.** Trimming `~/.cheaper/events/.hw` cursor files (817 small files, about 3 MB): deleting a
 session's cursor changes how its next events are restated, and I could not prove that harmless. Deleting
 rows from `metrics.db`: that is the user's cost ledger, so a retention window is the owner's call.
+
+## G05 - uninstall no longer leaves Cheaper's text in other tools' files
+
+**What changed.** `cli/src/uninstall.js`:
+- A new `taglines` component (run by a plain `cheaper uninstall`, before the `cli` row) removes the
+  savings-line block `cheaper taglines` wrote into Codex, Grok, Pi, Copilot, Gemini, OpenCode and Cursor.
+  Only the block between Cheaper's own markers is removed; the user's text stays, and a file that held
+  nothing but the block (so the installer created it) is deleted instead of left empty
+  (`tagline_install.js::removeTarget`).
+- `plugin` and `hook` remove the `<file>.bak` copies of the user's Claude settings and plugin registries
+  that still name Cheaper, but only when the live file no longer mentions Cheaper and the copy does.
+  `util.writeJSON` overwrites its `.bak` on every write, so the one left by the last write still carried
+  the wiring just removed; the comment that called it "one-time" is corrected.
+- The closing line of a non-purge uninstall now says what it kept, with sizes, in the form
+  `~/.cheaper (<total>: events <n>, metrics.db <n>)`; it named only `metrics.db`, while the event store
+  was 448,152 KB of the 460,772 KB folder on the audited machine.
+
+**Why.** Observed in the source at `bde2922`: `uninstall.js` had no reference to the tagline installer,
+and `cheaper taglines --remove` disappears with the CLI, so after an uninstall every chat in those seven
+tools was still told to run `cheaper peek --tagline`. The desktop app's Uninstall button runs the plain
+`cheaper uninstall` (reported by the audit, not re-read here).
+
+**Affects.** `cheaper uninstall` and the desktop Uninstall button; `tagline_install.removeTarget` (also
+used by `cheaper taglines --remove`, which now also deletes a file it empties); the README command table
+gains the `maintenance` row the help text added.
+
+**Tests.** `cli/test/uninstall_residue.test.js` (new): component order; all seven blocks removed with the
+user's own Codex text kept and the file the installer created deleted; a scoped uninstall of another
+component leaves the blocks; a stale `.bak` is removed while a user's own and an unprovable one are kept;
+the kept-data line names the event store and sizes.
+
+**Not done.** The Python packages `pip install -r requirements.txt` put into the user's interpreter are
+not removed: they may be shared with the user's own projects, and `pip uninstall` of a shared package is
+not a decision an uninstaller can make for them. The desktop app's own `pip --break-system-packages` call
+is a separate gap (G06) in the desktop repo.
