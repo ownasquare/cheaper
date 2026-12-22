@@ -325,39 +325,110 @@ function listSegments(dir) {
 // mode bits, a hostile umask, a half-synced file) and `corrupt` (the bytes were read but
 // the gzip did not inflate). Neither is a new dollar figure; both are the label that
 // stops a truncated read from passing for a complete one.
-function readSegment(file, onRow) {
+//
+// STREAMED, NOT SLURPED (readiness gap G01). The whole file used to be turned into ONE
+// string (`bytes.toString('utf8')`, then `split`). V8 refuses a string past 536,870,888
+// characters (the same cap this file's header cites for the JSON ledger), so a plain
+// segment past that size threw `ERR_STRING_TOO_LONG` from OUTSIDE every try block, in
+// every reader (savings, logs, reports) AND in `compact`'s `readSources`, the one tool
+// that exists to shrink the file. A heavy multi-agent month is about 100 MB a month on
+// the machine that measured it and one segment was already 224 MB, so the ceiling was a
+// matter of when, and the remedy would have shared the failure.
+//
+// A plain segment is now read in chunks and cut into lines on the 0x0A BYTE (a UTF-8
+// continuation or lead byte is never 0x0A, so cutting on the byte is exactly equivalent
+// to splitting the decoded string), and each line is decoded on its own. Nothing longer
+// than one line is ever a string. A gzip member is still inflated whole into a Buffer
+// (a Buffer has no such cap) and walked the same way.
+//
+// `opts.gz` forces the gzip path for a name that does not end in `.gz`: the compactor
+// reads its own `<name>.tmp` back through it before it publishes the seal.
+const DEFAULT_CHUNK_BYTES = 4 * 1024 * 1024;
+// A "line" longer than this has no newline in sight and is not a record this store wrote
+// (a row is about 700 bytes). It is counted as ONE bad line and skipped, so a binary or
+// runaway file cannot make the reader hold hundreds of megabytes while it looks for an
+// end it will not find.
+const MAX_LINE_BYTES = 16 * 1024 * 1024;
+
+function chunkBytes() {
+  const n = parseInt(process.env.CHEAPER_SEGMENT_CHUNK_BYTES || '', 10);
+  return Number.isFinite(n) && n >= 1 ? n : DEFAULT_CHUNK_BYTES;
+}
+
+function readSegment(file, onRow, opts) {
   const stats = { rows: 0, bad: 0, partialTail: 0, futureSchema: 0, bytes: 0,
                   unreadable: 0, corrupt: 0 };
-  let raw;
-  let bytes;
-  try {
-    bytes = fs.readFileSync(file);
-  } catch { stats.unreadable = 1; return stats; }
-  if (/\.gz$/i.test(file)) {
-    // A sealed segment is written whole and verified before the sources are unlinked,
-    // so it is never torn — but a truncated gzip must still not throw here, and must not
-    // be indistinguishable from a sealed month that happened to hold nothing.
-    try { raw = require('zlib').gunzipSync(bytes).toString('utf8'); }
-    catch { stats.corrupt = 1; return stats; }
-  } else {
-    raw = bytes.toString('utf8');
-  }
-  stats.bytes = Buffer.byteLength(raw);
-  const parts = raw.split('\n');
-  const tail = parts.pop();                      // '' when the file ends in \n
-  if (tail && tail.length) stats.partialTail = 1; // a genuinely partial last record
-  for (const line of parts) {
+  const isGz = opts && opts.gz != null ? !!opts.gz : /\.gz$/i.test(file);
+  const handleLine = (line) => {
     const s = line.trim();
-    if (!s) continue;
-    if (s[0] !== '{') { stats.bad++; continue; }
+    if (!s) return;
+    if (s[0] !== '{') { stats.bad++; return; }
     let o;
-    try { o = JSON.parse(s); } catch { stats.bad++; continue; }
+    try { o = JSON.parse(s); } catch { stats.bad++; return; }
     // A schema version higher than this reader understands is a VISIBLE REFUSAL, never
     // a zero. ledger.js's `catch → {chats:{}}` meant a forward-incompatible file read
     // as "you saved nothing", which is the worst possible way to be wrong here.
-    if (Number(o.v) > SCHEMA_V) { stats.futureSchema++; continue; }
+    if (Number(o.v) > SCHEMA_V) { stats.futureSchema++; return; }
     stats.rows++;
     try { onRow(o); } catch { /* one bad row must not end the scan */ }
+  };
+  // Cut `buf` into lines, decoding each on its own; returns the offset after the last
+  // newline, i.e. where the unfinished tail starts.
+  const eachLine = (buf) => {
+    let start = 0;
+    for (;;) {
+      const nl = buf.indexOf(10, start);
+      if (nl === -1) return start;
+      handleLine(buf.toString('utf8', start, nl));
+      start = nl + 1;
+    }
+  };
+
+  if (isGz) {
+    let bytes;
+    try { bytes = fs.readFileSync(file); } catch { stats.unreadable = 1; return stats; }
+    // A sealed segment is written whole and verified before the sources are unlinked,
+    // so it is never torn — but a truncated gzip must still not throw here, and must not
+    // be indistinguishable from a sealed month that happened to hold nothing.
+    let raw;
+    try { raw = require('zlib').gunzipSync(bytes); }
+    catch { stats.corrupt = 1; return stats; }
+    stats.bytes = raw.length;
+    const end = eachLine(raw);
+    if (end < raw.length) stats.partialTail = 1;   // a genuinely partial last record
+    return stats;
+  }
+
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch { stats.unreadable = 1; return stats; }
+  try {
+    const size = chunkBytes();
+    const chunk = Buffer.allocUnsafe(size);
+    let carry = null;          // the unfinished line at the end of the previous chunk
+    let discarding = false;    // inside an over-long line: drop bytes up to the next newline
+    for (;;) {
+      let n;
+      try { n = fs.readSync(fd, chunk, 0, size, null); }
+      catch { stats.unreadable = 1; return stats; }   // a read that fails part-way is labelled, not truncated
+      if (n === 0) break;
+      stats.bytes += n;
+      let buf = chunk.subarray(0, n);
+      if (discarding) {
+        const nl = buf.indexOf(10);
+        if (nl === -1) continue;
+        buf = buf.subarray(nl + 1);
+        discarding = false;
+      }
+      if (carry) { buf = Buffer.concat([carry, buf]); carry = null; }
+      const end = eachLine(buf);
+      if (end < buf.length) {
+        if (buf.length - end > MAX_LINE_BYTES) { stats.bad++; discarding = true; }
+        else carry = Buffer.from(buf.subarray(end));   // copy: `chunk` is reused by the next read
+      }
+    }
+    if (carry && carry.length) stats.partialTail = 1;  // a genuinely partial last record
+  } finally {
+    try { fs.closeSync(fd); } catch { /* nothing left to release */ }
   }
   return stats;
 }
