@@ -143,12 +143,7 @@ user's own Codex text kept and the file the installer created deleted; a scoped 
 component leaves the blocks; a stale `.bak` is removed while a user's own and an unprovable one are kept;
 the kept-data line names the event store and sizes.
 
-**Verified.** Node blast radius for G01, housekeeping and G05 (FMP, `node --test`): G01 13 files, 463
-tests, 463 pass on the branch and the 5 new tests that need the fix fail at the control (parent commit
-plus the new test file); housekeeping 12 files, 351 tests, the only failure on the branch was the README
-sync check the new `maintenance` command tripped (fixed in the G05 commit); G05 11 files, 329 tests, 329
-pass on the branch, and 6 fail at the control (the 4 new uninstall tests, that README check, and one
-watchdog test that passes on the branch and fails only in the sparse control).
+**Verified.** See "Verification" at the end of this file.
 
 **Not done.** The Python packages `pip install -r requirements.txt` put into the user's interpreter are
 not removed: they may be shared with the user's own projects, and `pip uninstall` of a shared package is
@@ -181,7 +176,157 @@ a timeout, the OpenAI-shaped route and the bypass path all get the typed error w
 header and no echoed secret; the ledger holds exactly one row with that status and no token counts; a
 healthy upstream is untouched; the gateway answers 200 again the moment the upstream does.
 
+**Correction, caught by the blast-radius run.** The first version (`77f4fca1`, already on `origin/dev`) made
+`_forward` swallow the transport error for EVERY caller. `_forward_meta` reads that error: it marks the
+provider failed and re-raises, so the quota fallback can decline and the caller keeps the original 429.
+With the error swallowed the Meta fallback's own failure came back as a 502 and
+`tests/test_app_meta_wiring.py::test_a_failing_fallback_costs_the_caller_nothing` failed on the branch and
+passed at the control (FMP pytest, 20 failures on the branch against 26 at the control, that one the only
+name unique to the branch). `_forward` now takes `fail_open=True`; `_forward_meta` passes `False` and sees
+the exception exactly as before, and `test_upstream_failure.py` pins that. The branch was red on that one
+test from `77f4fca1` until this fix.
+
 **Not done / not claimed.** This does not make the user's harness survive a DEAD GATEWAY: nothing in the
 codebase sets `ANTHROPIC_BASE_URL` (the user exports it), so when the gateway process itself is down the
 harness still gets connection refused. The remedies are a supervised gateway (autostart, which restarts it)
-and the bypass message above; an un-wire or health-checked launcher command is not built.
+and the bypass message above; an un-wire or health-checked launcher command is not built. What now
+exists is detection: `cheaper doctor` (next section) fails when `ANTHROPIC_BASE_URL` in the current shell
+points at a loopback port where no Cheaper gateway answers.
+
+## G26 - `cheaper doctor`
+
+**What changed.** New `cli/src/doctor.js` and the `cheaper doctor [--json] [--strict]` command (help
+text and README row added; `bytesUnder` moved from `uninstall.js` to `util.js` so both use one copy). One
+read-only report, each finding with the command that fixes it: build freshness (folded in from the
+existing `freshness.report()` that `cheaper status` prints, so it is not a second opinion); whether
+`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` in this shell points at a loopback port where no Cheaper
+gateway answers (a FAILURE: every call from a harness started in that shell fails), printed as host:port
+only; how much `~/.cheaper` holds and how much of the event store is plain finished-month segments
+waiting to be sealed; log sizes; the last automatic seal; and who can read the folder, the token, the
+database, `peek.json` and `install.json`. Exit 1 on a failure, and on a warning with `--strict`.
+
+**Why.** Observed: `grep doctor cli/src cli/bin` matched one comment in `gateway.js` that already told
+people to run a command that did not exist, and nothing reported storage size, log size, file modes or a
+base URL aimed at nothing.
+
+**Affects.** A new command only; `cheaper status` is unchanged. It reads sizes, modes and counts and probes
+the loopback gateway's `/healthz` identity route (the same probe `status` uses).
+
+**Tests.** `cli/test/doctor.test.js` (new): the verdicts for known inputs (dead base URL FAIL, a squatter
+that answers but is not ours FAIL, remote/unset/invalid URLs, stale and broken build states, plain
+segments warn or info by threshold, oversized log, a 0644 token FAIL), the credentials in a base URL never
+appear in the output, and a spy proves no token, database, `peek.json` or event segment is opened.
+
+## G07 - prompt snippets in `peek.json` are redacted, and the file is private
+
+**What changed.** `cli/src/peek/scan.js::snippet` (the one-line prompt example the report carries) now
+also passes through `stop_trippin.redact`, the credential redactor `stop-trippin scan` already uses (PEM,
+JWT, vendor/cloud/SCM tokens, `password=...` style assignments, connection-string credentials, emails),
+after the existing 28-character blob mask and before the 90-character cap. `cli/src/launch.js::refreshPeek`
+writes `~/.cheaper/peek.json` with mode 0600 and tightens an older 0644 copy (the mode argument only
+applies when a file is created).
+
+**Why.** Observed in the source at `bde2922`: `snippet()` masked only 28+ character blobs, so a short
+secret in a prompt was written verbatim, and both writers (`launch.js`, and `cheaper-desktop/main.js`
+every 180 s) called `writeFileSync` with no mode. The gateway's `_harden_perms` tightens `peek.json` only
+once, at gateway start.
+
+**Affects.** The text of the examples in the dashboard's peek panel: credential-shaped text and emails now
+show as `[redacted-...]`. Counts, dollars and everything else in the report are unchanged. The desktop
+writer is a separate repo (see the desktop section).
+
+**Tests.** `cli/test/peek_privacy.test.js` (new): short secrets, emails and vendor keys are redacted; long
+blobs are still elided, prose is untouched, the 90-character cap holds; a fresh `peek.json` is 0600 and a
+0644 one is tightened.
+
+**Not done.** Dropping prompt text from the report altogether: the dashboard's examples list shows it, so
+that is a product decision (it is also what the README means by "classifies prompt text only").
+
+## G02 - a layer that costs more than it saves can now be flagged
+
+**What changed.** New `cli/assets/gateway/app/net_report.py` and a token-gated, read-only
+`GET /api/v1/layers/net` (`?since=` epoch seconds) in `app.py`, declared beside `/api/v1/layers` and
+nowhere near the decide path. For each layer it joins the calls the layer fired on (`layer_events`, joined
+to `decisions` by the provider request id, body-reported usage and a 2xx status only) against the calls
+no layer touched, on the same model, and compares the cost per input token (cache reads, writes and
+fresh input weighted by the model's own rates from the price catalog; nothing is hard-coded). The
+excess, valued at the model's fresh input rate, is set against the dollars the layer booked as saved.
+Verdicts: `net_negative_suspect` (enough calls on both sides and net below zero), `ok`,
+`insufficient_data` (fewer than 30 applied or 30 untouched calls). Rows with no price, no usage report or a
+failed call are left out and counted, never guessed. A layer that improves reuse is never credited negative
+collateral.
+
+**Why.** Observed in the source at `bde2922`: `record_layer_event` books only what a layer says it
+saved (`tokens_avoided`, `dollars_avoided`) and clamps both at zero; its docstring says "Nothing here nets
+that out", and `layer_catalog.py` says dropping tools "invalidates the whole cache". A layer that edits the
+cached prefix could therefore show a positive saving while the provider bill rose, and nothing could notice.
+
+**What it is not.** Observational: the two groups are not randomised, so a flag is a reason to switch that
+layer to shadow and look, not proof; a shadow-mode event on an unchanged request dilutes a layer's group.
+It does not stop a layer by itself (a self-disabling guard in `more_layers.apply_more` is the next step and
+touches code other lanes own). Tokens and dollars are the ledger's own; no prompt text is read.
+
+**Affects.** One new route and module. `layer_events` and `decisions` are read through a read-only
+connection and never written (asserted).
+
+**Tests.** `cli/assets/gateway/tests/test_net_report.py` (new): the arithmetic derived by hand in the file
+header (collateral $1.3662 against $0.004 booked, net -$1.3622, relative cost 1.2475 against 0.109) and
+asserted number by number; the baseline never contains a call a layer fired on; failed, estimated, unpriced
+and unjoinable rows change nothing; `since` scopes both sides; an unreadable ledger is a reason, not an
+exception; the ledger is not modified; the route is token-gated and passes `since` through.
+
+**Not verified.** Real traffic: no measurement was run against the audited machine's ledger (the running
+gateway there does not have the layer tables). The detector's thresholds (30 and 30 calls, 5 per model) are
+a judgment, not a measurement.
+
+## G10 (detection only) and G38 (rotation) - additions to `cheaper doctor` and `cheaper maintenance`
+
+**What changed.** `doctor` now compares the gateway code in the staged CLI copy a login item runs
+(`~/.cheaper/cli`) with the CLI executing the command, and warns with `cheaper install cli`, then
+`cheaper gateway restart`, when they differ. `maintenance.logFiles` (used by the in-place trim and by doctor)
+also names `desktop-gateway.log`, the file the desktop app's gateway now writes (cheaper-desktop, same date).
+
+**Why.** The skeptic pass (`gaps-verified.md`, G10 REWRITTEN) found the root cause is a staged CLI that is only
+refreshed when a newer CLI runs the `cli` install component, plus a version string that does not change when
+400+ modules do (0.4.2 against old contents): `serve` comparing the gateway folder with the CLI's own assets
+would compare old with old, and `cheaper status` is blind to it for the same reason. Comparing the staged copy
+with the running CLI is the check that can see it.
+
+**Not done (G10 proper).** A content-derived build id shown in `status`, `/healthz` and the desktop, and an
+explicit `cheaper update` that refreshes the staged CLI, the gateway and restarts the supervised process. They
+cross the desktop and the supervisor; this change only makes the condition visible, with the exact fix command.
+
+**Tests.** `cli/test/doctor.test.js`: a differing staged copy warns with both commands; an identical one is ok;
+no staged copy, or running the staged copy itself, is silent; the watched logs include `desktop-gateway.log`.
+
+## Verification
+
+Every run below went through `heavy-run.py` on the FMP with explicit paths (no whole suite, no Cypress). The
+control is the same commit with the change reversed (or its parent) plus the new test files; failures are
+compared by test name, never by count.
+
+| Surface | Branch | Control | Control-only failures |
+| --- | --- | --- | --- |
+| G01 node blast radius (13 files) | 463 / 463 | 458 / 463 | the 5 new `segment_stream` tests |
+| Housekeeping, gateway, tool_diet, autostart (12 files) | 350 / 351, the one failure was the README row check for `maintenance` (fixed in the G05 commit) | 324 / 344 | the new tests, plus watchdog tests that fail only in a sparse control |
+| G05 uninstall (11 files) | 329 / 329 | 323 / 329 | the 4 new `uninstall_residue` tests, the README check, one watchdog test |
+| G26 doctor (8 files) | 159 / 159 | 151 / 152 | `doctor.test.js` fails to load |
+| G07 peek privacy (7 files) | 306 / 306 | 304 / 306 | the 2 new `peek_privacy` tests |
+| G10 / G38 (8 files: doctor, maintenance, cli_help, gateway, tool_diet_backups, uninstall_residue, segment_stream, peek_privacy) | 127 / 127 | 124 / 127 | the 3 new doctor tests (staged copy differs, identical staged copy, desktop log watched) |
+| Gateway pytest (76 files: G23, G04, G02 and every module they import) | 19 failed, 5984 passed, 1 skipped | 28 failed or errored, 5967 passed | isolation 1, `test_upstream_failure` 8, `test_net_report` (collection error); no name fails on the branch that passes at the control |
+| Desktop `npm test` (cheaper-desktop, merge `0d1cff3`) | exit 0, all 13 scripts | `test-gateway-deps.js` and `test-gateway-log.js` stop with `Cannot find module` | the two new scripts |
+
+The 19 gateway failures common to both sides are `test_app.py::test_gateway_lifespan_starts_catalog_refresh_without_blocking`,
+two `test_repeat_hoist_layers.py` lambda-to-def tests and 16 `test_text_norm_layers.py` tests. They fail
+identically at the control on the FMP's Python 3.9.6; that they also fail on the local interpreter is
+**unverified**.
+
+Two things that looked like failures and were not code: the desktop worktree was sparse and lacked
+`.github/workflows`, so `check-workflows` reported "found no workflow files" and two `test-account-removal`
+checks that run it failed; adding `.github` to the sparse folder list made all 13 desktop scripts pass. The
+first gateway control run aborted on collection because `net_report` did not exist there, so it was rerun with
+`--continue-on-collection-errors`.
+
+**Not verified:** a real segment past 512 MB, launchd `O_APPEND` behaviour for the trimmed logs, the real
+`~/.cheaper` of the audited machine (nothing on this machine was opened), and the local Python interpreter for
+the 19 common gateway failures.
