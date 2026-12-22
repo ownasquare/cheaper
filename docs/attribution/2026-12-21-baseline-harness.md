@@ -28,7 +28,7 @@ planted defect that turns the named test red.
 | `baseline_prices.py`, `baseline_cost_estimate.py`, `baseline_runner.py` | the pinned catalog and the cheapest-model rule; the estimate document; the CLI |
 | `baseline_mutation_check.py` | red-green-red: 25 planted defects, each must turn its named test red |
 
-Also `docs/attribution/baseline-manifests.json` (the register; empty: nothing is authorised) and `cli/assets/gateway/tests/test_baseline_runner.py` (54 tests).
+Also `docs/attribution/baseline-manifests.json` (the register; empty: nothing is authorised) and `cli/assets/gateway/tests/test_baseline_runner.py` (56 tests).
 
 ## What was measured offline (observed, with the fake provider, no spend)
 
@@ -42,10 +42,16 @@ Also `docs/attribution/baseline-manifests.json` (the register; empty: nothing is
 ## Findings the parent should know
 
 * A nonce in the first user message does NOT isolate runs: the cached head (tools, system) stays shared. The nonce now opens the system prompt.
-* Additive keys outside bundle schema v1: `tasks[].fixture_sha`, `features[].changes_cached_prefix` and `judged_on`, `thresholds.cache_share_tol` (ASSUMED 0.05),
-  `max_run_usd`, `max_run_seconds`, `usage_sources`. A5 must tolerate unknown keys. `thresholds.null_band` (0.03) is also an ASSUMED default for A5 to confirm.
+* The runner writes what the analysis (A5, `baseline_analyze.py`) reads from the critic's protocol additions: `attempt` and `infra_code` on every run row, the
+  manifest `infra_rerun_codes`, `features[].prefix_edit` (`tools`, `system` or `none`, measured by the replay: `hoist`, `delta`, `synonym_compress` and `url_short` edit the
+  system, so they are judged on billed cost only) and `risk_class` (`observer` for the negative control), `thresholds.cache_share_tol` (ASSUMED 0.05; the analysis reads
+  the same key) and a register entry `{manifest_sha, registered_at, label, status, spend_usd}`. `catalog_sha` is `pricing.catalog_status()["digest"]`, which is what
+  the analysis compares. Observed: the analysis ran on a smoke bundle and, with a register entry, its only failed required check was `known_harm_detected` (one pair is too
+  few to see the planted harm), which is the smoke tier's size and says nothing about a real run.
+* Keys outside the schema in the manifest: `tasks[].fixture_sha`, `max_run_usd`, `max_run_seconds`, `usage_sources`. `thresholds.null_band` (0.03) is an ASSUMED default.
 * `manifest.sha` is not written: the frozen manifest is `manifest.json`, hashed canonically (the hash is in every run row). The fake provider's log sits beside the
-  bundle (`<bundle>.fake_provider.jsonl`), not inside it. A re-run row has `run_id` `<id>.rN`; ceilings and per-run kills use `exit_status` `aborted_cap`.
+  bundle (`<bundle>.fake_provider.jsonl`), not inside it. A re-run row has `run_id` `<id>.rN` and `attempt` N+1; the superseded row keeps its `infra_code`. Ceilings and
+  per-run kills use `exit_status` `aborted_cap`.
 * The catalog's maximum rate is $150 / $600 per million tokens (some model sheet), so one call served by an unpriced model costs about 1,000 times a normal one in
   the meter: by design it trips the cap quickly rather than under-count.
 

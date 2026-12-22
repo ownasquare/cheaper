@@ -221,6 +221,8 @@ def test_positive_control_every_designed_feature_fires_and_shadow_changes_no_byt
     assert len(designed) >= 25
     assert all(d["known"] and d["fires"] and d["shadow_byte_equal"] for _, _, d in designed), [t for t, _, d in designed if not d.get("fires")]
     assert all(r["fails_positive_control"] == [] for r in rep["fixtures"].values())
+    edit = {f: d["prefix_edit"] for r in rep["fixtures"].values() for f, d in r["designed"].items()}
+    assert edit["hoist"] == "system" and edit["url_short"] == "system" and edit["nonllm_compress"] == "none" and edit["comment_strip"] == "none"     # a prefix edit is judged on billed cost only
     controls = [r for r in rep["fixtures"].values() if r["family"] == "control"]
     assert len(controls) == 2 and all(r["control_fired"] == [] for r in controls)         # nothing fires with every wired layer on
 
@@ -438,7 +440,7 @@ def test_the_call_ceiling_stops_before_the_extra_call(tmp_path):
 SENTINEL_KEY = "sk-ant-test-SENTINEL-KEY-0001"
 RUN_KEYS = {"run_id", "manifest_sha", "arm", "task_id", "rep", "block", "order", "seed", "started_at", "ended_at", "gateway_sha", "harness_version", "model_id",
             "served_model_id", "n_calls", "n_turns", "n_tool_errors", "stop_reason", "success", "grader_exit", "wall_ms", "ttft_ms_median", "tokens",
-            "gateway_tokens", "feature_est_tokens", "routing_neutral_frac", "cold_nonce", "exit_status"}
+            "gateway_tokens", "feature_est_tokens", "routing_neutral_frac", "cold_nonce", "exit_status", "attempt", "infra_code"}
 CALL_KEYS = {"run_id", "call_idx", "request_id", "ts", "status", "tokens", "t_first_ms", "t_total_ms", "stop_reason"}
 SMOKE_ARGS = ["--tier", "smoke", "--cap-usd", "5", "--created-at", "2026-12-22T00:00:00Z"]
 SMOKE_ARMS = ("A0", "A1", "A2", "F_schema_delta", "S_schema_delta", "N", "B", "H")
@@ -584,8 +586,9 @@ import baseline_register as REG  # noqa: E402
 import baseline_summary as SUM  # noqa: E402
 
 
-def row(arm, block, status="ok", fresh=100, read=0, w5=0, w1=0, run_id=None, code=None):
-    return {"run_id": run_id or "b%03d%s" % (block, arm), "arm": arm, "block": block, "exit_status": status, "n_calls": 1, "stop_reason": code or "end_turn",
+def row(arm, block, status="ok", fresh=100, read=0, w5=0, w1=0, run_id=None, code=None, attempt=1):
+    return {"run_id": run_id or "b%03d%s" % (block, arm), "arm": arm, "block": block, "exit_status": status, "n_calls": 1, "stop_reason": "end_turn",
+            "attempt": attempt, "infra_code": code,
             "tokens": {"in": fresh, "out": 5, "cache_read": read, "cache_c5": w5, "cache_c1": w1}}
 
 
@@ -609,24 +612,26 @@ def test_intention_to_treat_keeps_every_started_run_and_drops_an_incomplete_bloc
     arms = ["A0", "A1"]
     rows = [row("A0", 0), row("A1", 0), row("A0", 1), row("A1", 1, status="aborted_cap"), row("A0", 2)]
     assert SUM.complete_blocks(rows, arms) == [0]                                          # block 1 has an aborted arm, block 2 a missing one
-    c = SUM.itt_counts(rows + [row("A1", 2, status="error", run_id="b002A1.r1")])
+    c = SUM.itt_counts(rows + [row("A1", 2, status="error", run_id="b002A1.r1", attempt=2)])
     assert c["started"] == 6 and c["aborted_cap"] == 1 and c["error"] == 1 and c["ok"] == 4 and c["rerun_rows"] == 1
-    assert SUM.complete_blocks([row("A0", 0), row("A1", 0, run_id="b000A1.r1")], arms) == []     # a re-run row never completes a block
+    again = [row("A0", 0), row("A1", 0, status="error", code="infra_connection"), row("A1", 0, run_id="b000A1.r1", attempt=2)]
+    assert SUM.complete_blocks(again, arms) == [0] and SUM.complete_blocks(again[:2], arms) == []        # the LAST attempt of an arm decides
 
 
 def test_a_rerun_is_allowed_only_for_a_listed_infrastructure_code():
     for code in SUM.RERUN_CODES:
-        assert SUM.rerun_allowed(row("A1", 0, status="error", code="error:" + code)) is True
-    assert SUM.rerun_allowed(row("A1", 0)) is False and SUM.rerun_allowed(row("A1", 0, status="aborted_cap", code="aborted_cap")) is False
-    assert SUM.rerun_allowed(row("A1", 0, status="error", code="error:KeyError")) is False and SUM.rerun_allowed(row("A1", 0, status="error", code="error:http_400")) is False
+        assert SUM.rerun_allowed(row("A1", 0, status="error", code=code)) is True
+    assert SUM.rerun_allowed(row("A1", 0)) is False and SUM.rerun_allowed(row("A1", 0, status="aborted_cap", code="infra_connection")) is False
+    assert SUM.rerun_allowed(row("A1", 0, status="ok", code="infra_connection")) is False
+    assert SUM.rerun_allowed(row("A1", 0, status="error", code=None)) is False and SUM.rerun_allowed(row("A1", 0, status="error", code="KeyError")) is False
 
 
 def test_a_rerun_appends_a_new_row_and_the_original_stays(smoke, tmp_path, monkeypatch):
     d = tmp_path / "bundle"
     shutil.copytree(smoke["dir"], d)
     runs = [json.loads(ln) for ln in (d / "runs.jsonl").read_text().splitlines()]
-    runs[0].update({"exit_status": "error", "stop_reason": "error:infra_connection"})
-    runs[1].update({"exit_status": "error", "stop_reason": "error:KeyError"})
+    runs[0].update({"exit_status": "error", "stop_reason": "error:infra_connection", "infra_code": "infra_connection"})
+    runs[1].update({"exit_status": "error", "stop_reason": "error:KeyError", "infra_code": None})
     (d / "runs.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in runs))
     for arm in SMOKE_ARMS:
         monkeypatch.setenv("BASELINE_KEY_" + arm, SENTINEL_KEY + arm)
@@ -637,6 +642,9 @@ def test_a_rerun_appends_a_new_row_and_the_original_stays(smoke, tmp_path, monke
     assert RUN.main([*base, "--rerun", runs[0]["run_id"]]) == 0
     after = [json.loads(ln) for ln in (d / "runs.jsonl").read_text().splitlines()]
     assert len(after) == 9 and after[:8] == runs and after[8]["run_id"] == runs[0]["run_id"] + ".r1" and after[8]["exit_status"] == "ok"
+    assert after[8]["attempt"] == 2 and after[8]["infra_code"] is None and runs[0]["attempt"] == 1 and runs[0]["infra_code"] == "infra_connection"
+    assert RUN.main([*base, "--rerun", runs[0]["run_id"]]) == 2                                                   # the original is no longer the last attempt
+    assert json.loads((d / "manifest.json").read_text())["infra_rerun_codes"] == list(SUM.RERUN_CODES)
     assert (after[8]["arm"], after[8]["task_id"], after[8]["rep"], after[8]["block"], after[8]["seed"]) == (runs[0]["arm"], runs[0]["task_id"], runs[0]["rep"], runs[0]["block"], runs[0]["seed"])
 
 
@@ -650,6 +658,18 @@ def git_repo(tmp_path, manifests, commit=True):
         subprocess.run(["git", "-C", str(repo), "add", "docs/baseline-manifests.json"], check=True)
         subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "register"], check=True)
     return reg
+
+
+def test_a_register_entry_carries_what_the_analysis_reads():
+    e = REG.entry_from_plan({"manifest_sha": "ab" * 32, "tier": "pilot", "model_id": MODEL, "proposed_cap_usd": 0.05, "runs": 48}, now=1797900000.5)
+    assert (e["manifest_sha"], e["registered_at"], e["status"], e["spend_usd"]) == ("ab" * 32, 1797900000.5, "registered", None) and "pilot" in e["label"]
+
+
+def test_the_manifest_catalog_sha_is_the_pricing_digest_the_analysis_compares_with(smoke):
+    man = json.loads((smoke["dir"] / "manifest.json").read_text())
+    digest = PR.load_pricing(APP_DIR).catalog_status()["digest"].replace("sha256:", "")
+    assert man["catalog_sha"] == digest == PR.catalog_sha(APP_DIR) and man["infra_rerun_codes"] == list(SUM.RERUN_CODES)
+    assert all(f["prefix_edit"] in ("none", "tools", "system") for f in man["features"]) and next(f for f in man["features"] if f["id"] == "prefetch")["risk_class"] == "observer"
 
 
 def test_the_register_is_verified_with_git_not_trusted(tmp_path):

@@ -13,8 +13,12 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from baseline_summary import RERUN_CODES  # noqa: E402
 
 SCHEMA = 1
 ARM_KINDS = ("direct", "gateway_neutral", "aa", "feature_on", "shadow_check", "negative_control", "bundle", "known_harm")
@@ -50,6 +54,7 @@ def build_manifest(*, features, tasks, arms, repetitions, seed, model_id, gatewa
             "primary_metric": "billed_usd_per_success", "quality_margin_pts": 10, "thresholds": thresholds or dict(DEFAULT_THRESHOLDS),
             "analysis_sha": analysis_sha, "stopping_rule": stopping_rule, "cap_usd": cap_usd, "max_runs": max_runs, "max_calls": max_calls,
             "max_turns": max_turns, "max_run_usd": max_run_usd, "max_run_seconds": max_run_seconds,
+            "infra_rerun_codes": list(RERUN_CODES),
             "usage_sources": {"A0": "driver_log (the response usage of every call; no gateway rows exist for a direct arm)",
                               "gateway_arms": "driver_log, reconciled with the gateway ledger"}}
 

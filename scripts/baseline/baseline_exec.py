@@ -19,6 +19,7 @@ import baseline_driver as D
 import baseline_fences as F
 import baseline_prices as PR
 import baseline_sandbox as S
+import baseline_summary as SUM
 
 
 class PlanAbort(Exception):
@@ -119,7 +120,7 @@ class Executor:
         nonce = nonce_for(self.m["seed"], spec["run_id"])
         headers = {"x-api-key": self.keys.get(spec["arm"], self.key), "anthropic-version": "2023-06-01", "user-agent": "cheaper-baseline-driver/1"}
         root = proxy = gw = None
-        started, abort, status_note = time.time(), None, "ok"
+        started, abort, status_note, infra_code = time.time(), None, "ok", None
         self._run = {"spent": 0.0, "t0": started, "turns": 0, "last": 0.0, "max_turns": min(self.m["max_turns"], fx.max_turns)}
         try:
             if arm["kind"] == "direct":
@@ -147,13 +148,16 @@ class Executor:
             if res.stop_reason == "error" and res.calls:        # the provider answered with an error status
                 st = res.calls[-1].status
                 res.stop_reason, status_note = ("error:infra_provider_5xx" if st >= 500 else "error:http_%d" % st), "error"
+                infra_code = "infra_provider_5xx" if st >= 500 else None
             gt = est = None
             if gw is not None:
                 gt, est = _gateway_view(root + "/metrics.db", res.calls)
         except F.Refused:
             raise
         except Exception as exc:                       # a run that errors is recorded, never fatal to the plan on its own
-            res, gt, est, status_note = D.RunResult([], 0, "error:" + error_code(exc), {"tool_errors": 0, "texts": []}, 1), None, None, "error"
+            code = error_code(exc)
+            infra_code = code if code in SUM.RERUN_CODES else None
+            res, gt, est, status_note = D.RunResult([], 0, "error:" + code, {"tool_errors": 0, "texts": []}, 1), None, None, "error"
         finally:
             for x in (proxy, gw):
                 if x is not None:
@@ -169,7 +173,7 @@ class Executor:
                "success": res.success, "grader_exit": res.grader_exit, "wall_ms": round((ended - started) * 1000), "ttft_ms_median": round(statistics.median([c.t_first_ms for c in res.calls]), 2) if res.calls else None,
                "tokens": _sum_tokens([c.tokens for c in res.calls]) if res.calls else D.zero_tokens(), "gateway_tokens": gt, "feature_est_tokens": est,
                "routing_neutral_frac": (sum(1 for c in gw_calls if c.router_model == c.router_original) / len(gw_calls)) if gw_calls else None,
-               "cold_nonce": nonce, "exit_status": "aborted_cap" if abort else status_note}
+               "cold_nonce": nonce, "exit_status": "aborted_cap" if abort else status_note, "attempt": spec.get("attempt", 1), "infra_code": infra_code}
         calls = [{"run_id": spec["run_id"], "call_idx": i, "request_id": c.request_id, "ts": round(c.ts, 3), "status": c.status, "tokens": c.tokens,
                   "t_first_ms": round(c.t_first_ms, 2), "t_total_ms": round(c.t_total_ms, 2), "stop_reason": c.stop_reason} for i, c in enumerate(res.calls)]
         return row, calls, abort

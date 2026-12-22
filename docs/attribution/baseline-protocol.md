@@ -56,9 +56,9 @@ with one `--arm-key-env ARM=NAME` for every arm.
   hazard in the fake and `test_stateful_layers_fire_through_a_sandbox_gateway_and_runs_stay_cold` shows a second run does not read the first run's head.
 * The report gives cache read, cache write (5m + 1h) and fresh input per arm (`baseline_summary.arm_cache_summary`, printed at the end of a run), and a
   pre-registered check that A1 and A2 have the same cache-read share within `thresholds.cache_share_tol` (an ASSUMED 0.05) or the instrument is invalid.
-  A feature whose rewrite changes the tools or the system is flagged `changes_cached_prefix` in the manifest and is judged on billed cost only.
+  A feature whose rewrite changes the tools or the system is flagged `prefix_edit` (`tools` or `system`) in the manifest and is judged on billed cost only.
 * Intention to treat: every started run counts, an aborted run stays as aborted, an incomplete block is dropped whole (`complete_blocks`), and an infrastructure
-  re-run (`--rerun RUN_ID`) is allowed only for `infra_gateway_start`, `infra_connection` or `infra_provider_5xx`; it appends `<RUN_ID>.r1`, the original stays.
+  re-run (`--rerun RUN_ID`) is allowed only for a run whose `infra_code` is `infra_gateway_start`, `infra_connection` or `infra_provider_5xx` (the manifest lists them in `infra_rerun_codes`) and only for the last attempt; it appends `<RUN_ID>.rN` with `attempt` N+1 and the same seed, the original stays.
 * A0 has one usage source: the driver log (the response usage of each call). The manifest says so (`usage_sources`).
 
 ## Cleanup (same session)

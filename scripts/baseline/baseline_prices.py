@@ -36,7 +36,8 @@ def load_pricing(app_dir=None):
 
 
 def catalog_sha(app_dir=None) -> str:
-    return hashlib.sha256((Path(app_dir or DEFAULT_APP_DIR) / "model_prices.json").read_bytes()).hexdigest()
+    """The pinned catalog's own digest (`pricing.catalog_status()["digest"]`, without the sha256: prefix): what the analysis compares with."""
+    return str(load_pricing(app_dir).catalog_status()["digest"]).replace("sha256:", "")
 
 
 def cheapest_claude(pricing) -> dict:
