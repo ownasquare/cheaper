@@ -154,6 +154,32 @@ is `cheaper@0.4.2`.
     project name, and the report says so.
 - **`cheaper estimate --tokens N [--out N] [--model ID]`** — what a job would cost before it runs, priced at
   each tier's route target from the catalog.
+- **Any provider, any model: OpenRouter, Hugging Face and TGI.** New gateway mounts are
+  `/openrouter/v1`, `/hf/v1` and `/tgi/v1`. Each forwards your own key **only** to the provider
+  you named, and has its own catch-all, so a `GET /models` from an OpenRouter client can no
+  longer reach api.anthropic.com.
+  - Calls are recorded as `openrouter:…`, `hf:…` or `tgi:…`. Peek and the ledger can show the
+    provider and the model apart.
+  - **Spend is priced from the provider's own price.** That is the reviewed catalog for vendor
+    models on OpenRouter, and otherwise the provider's dated public price list. `:free` is $0
+    because it is published as $0. Every other unknown is **unpriced**, never $0 and never a
+    neighbour's rate. TGI is always unpriced, because it bills per hour.
+  - **No savings are claimed for calls Cheaper passes through**, which is the default on these
+    mounts. OpenRouter routing is opt-in per vendor (`CHEAPER_OPENROUTER_ROUTE_VENDORS`). It
+    only lands on a real OpenRouter slug that the reviewed catalog prices as no more expensive.
+  - **Local models** at `/local/v1` (set `CHEAPER_LOCAL_URL`). They are recorded as $0 billed
+    spend with the price source `local`.
+  - **Opt-in cost features:**
+    - `CHEAPER_OPENROUTER_LOW_STAKES_MODEL` sends requests with no escalation signal to the model
+      you name, often a `:free` one. It does so only when that model is listed and costs no
+      more. The saving is the difference between two published prices.
+    - `CHEAPER_HF_CHEAPEST_PROVIDER` pins an unpinned HF model to its cheapest live provider.
+      Your bill is lower, but no saving is claimed, because there is nothing honest to compare
+      against.
+  - **Spend by provider:** the gateway summary gains `by_provider` (calls, priced, unpriced,
+    spent and saved for each provider).
+  - Setup: `docs/providers/`.
+
 - **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
   (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
   avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.
@@ -214,6 +240,12 @@ is `cheaper@0.4.2`.
   the reasoning tokens when the response's own `total_tokens` proves they were left out, so OpenAI
   calls (where reasoning is already inside) are not double-counted. Older rows are not rewritten.
   Details in `docs/model-catalog/2026-12-20-xai-reasoning-usage.md`.
+### Fixed
+- A model id that names a provider namespace (`z-ai/glm-4.6`, `openai/gpt-5.5`, `x/y:free`) sent
+  to `/v1/messages` or `/v1/chat/completions` now passes through unchanged. Before, an id from a
+  vendor the router did not recognise could be swapped for a Claude model. On an
+  OpenRouter-style upstream, an id could also be rewritten to a bare one that the upstream does
+  not serve.
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its
