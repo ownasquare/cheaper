@@ -5052,8 +5052,8 @@ test('dashboard.html: the model panel degrades if the shared module fails to loa
 
 const ACCT_HTML = fs.readFileSync(DASHBOARD, 'utf8');
 const ACCT_JS = () => scriptBlocks(ACCT_HTML).join('\n');
-const ACCT_PURE = ['num', 'measuredValue', 'money', 'esc', 'capTier', 'accountBodyHtml',
-                   'accountActionsHtml', 'accountPitchText', 'feeCardHtml'];
+const ACCT_PURE = ['num', 'measuredValue', 'money', 'esc', 'capTier', 'billingOpen', 'acctTier', 'upgradeOpen', 'paidPlan',
+                   'accountBodyHtml', 'accountActionsHtml', 'accountPitchText', 'feeCardHtml'];
 
 function acctPure() {
   const js = ACCT_JS();
@@ -5108,13 +5108,15 @@ test('dashboard.html account: signed-out, signed-in free, paid and disabled bodi
   assert.match(P.accountBodyHtml(pend), /Finish signing in[\s\S]*<b>WXYZ-1234<\/b>/);
   assert.strictEqual(P.accountActionsHtml(pend), '', 'no second Sign in button while one is pending');
 
-  const free = { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free' };
+  // `upgradeAvailable: true` is the bridge saying billing exists; without it the button is
+  // hidden (account-dashboard-gate.test.js pins the absent/false cases).
+  const free = { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free', upgradeAvailable: true };
   assert.match(P.accountBodyHtml(free), /me@example\.com[\s\S]*Free/);
   const fa = P.accountActionsHtml(free);
   assert.match(fa, /data-act="upgrade">Upgrade to Saver/); assert.match(fa, /data-act="signout"/);
   assert.ok(!/data-act="manage"/.test(fa));
 
-  const paid = { enabled: true, signedIn: true, email: 'me@example.com', tier: 'saver',
+  const paid = { enabled: true, signedIn: true, email: 'me@example.com', tier: 'saver', upgradeAvailable: true,
                  subscription: { renewsAt: '2027-01-05T12:00:00Z' }, upgradePollTimedOut: true };
   const pb = P.accountBodyHtml(paid);
   assert.match(pb, /class="green">Saver/); assert.match(pb, /Renews/);
@@ -5172,7 +5174,7 @@ function mountDriver(bridge, lastPeek, hash) {
   const doc = { getElementById: el };
   const calls = { showTab: 0 };
   const win = bridge === undefined ? {} : { cheaper: bridge };
-  const fns = ['num', 'measuredValue', 'money', 'esc', 'capTier', 'acctBridge', 'accountBodyHtml', 'accountActionsHtml',
+  const fns = ['num', 'measuredValue', 'money', 'esc', 'capTier', 'billingOpen', 'acctTier', 'upgradeOpen', 'paidPlan', 'acctBridge', 'accountBodyHtml', 'accountActionsHtml',
                'accountPitchText', 'feeCardHtml', 'renderAccountUi', 'refreshAccount', 'initAccountUi'];
   const api = new Function('document', 'window', 'location', 'calls', 'lastPeekIn',
     'var lastPeek = lastPeekIn; var acctLast = null; var acctCelebrate = null;\n'
@@ -5202,7 +5204,7 @@ test('dashboard.html account: stub bridge, free user — tab, badge, upgrade but
   const bridge = {
     account: async () => null, upgrade: async () => ({ ok: true }), onChanged() {},
     subscription: async (o) => { seen.push(o); return {
-      account: { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free', celebrateUntil: 0 },
+      account: { enabled: true, signedIn: true, email: 'me@example.com', tier: 'free', celebrateUntil: 0, upgradeAvailable: true },
       subscription: null,
       comparison: { tier: 'free', paid: false, state: 'free', monthly: 40, fee: 0, net: null,
                     pitch: { monthly: 40, saverFee: 19 } } }; },
@@ -5232,7 +5234,7 @@ test('dashboard.html account: paid user — badge is amber, no Upgrade, no pitch
   const until = Date.now() + 5000;
   const bridge = { account: async () => null, upgrade: async () => ({}), onChanged() {},
     subscription: async () => ({
-      account: { enabled: true, signedIn: true, email: 'p@example.com', tier: 'saver', celebrateUntil: until },
+      account: { enabled: true, signedIn: true, email: 'p@example.com', tier: 'saver', celebrateUntil: until, upgradeAvailable: true },
       comparison: { paid: true, monthly: 100, fee: 19, net: 81, pitch: null } }) };
   const m = mountDriver(bridge);
   await m.api.refreshAccount();
