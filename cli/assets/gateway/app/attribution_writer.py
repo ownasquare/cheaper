@@ -42,21 +42,19 @@ _FIXED_REASONS = frozenset(("error", "unmapped_action", "usage_unreported", "sel
 
 
 def _gate(reason):
-    """WRITE-TIME allowlist for a stand-down reason: only a reason in the closed set (the reasons the layers are known to
-    emit, `attribution_classes.known_reasons()`, plus the codec's own fixed tokens) is stored; anything else becomes
-    `other` and is counted. A regex clamp alone is not an allowlist: it would let a future layer put a path-shaped or
-    vocabulary-shaped string into the database."""
+    """WRITE-TIME allowlist for a stand-down reason: a reason is stored only if `skip_reasons.json` lists it (or it is one of
+    the codec's own fixed tokens); anything else becomes `other` and is counted. A regex clamp alone is not an allowlist: it
+    would let a future layer put a path-shaped or vocabulary-shaped string into the database."""
     if reason is None or reason in _FIXED_REASONS:
         return reason
     try:
         import attribution_classes as ac
-        known = ac.known_reasons()
-    except Exception:                                    # noqa: BLE001 - the closed set is not available yet
-        known = None
-    if known is None or reason in known:
+        out = ac.normalize_reason(reason)
+    except Exception:                                    # noqa: BLE001 - the closed set is unavailable: fall to the clamp
         return reason
-    STATS["reason_gated"] += 1
-    return "other"
+    if out == "other":
+        STATS["reason_gated"] += 1
+    return out
 
 
 def encode_row(ctx, code_sha):
