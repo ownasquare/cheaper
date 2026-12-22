@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const P = require('./paths');
-const { c, removePath, readJSONForUpdate, writeJSON, whichSync } = require('./util');
+const { c, removePath, readJSONForUpdate, writeJSON, whichSync, bytesUnder } = require('./util');
 const { AGENT_FILES, pluginRegistered, dewireStandaloneHook, runClaude } = require('./install');
 const { uninstallCliLauncher } = require('./clilink');
 
@@ -115,19 +115,6 @@ function fmtBytes(n) {
   if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
   if (n >= 1024 * 1024) return `${Math.round(n / 1024 / 1024)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
-}
-
-// Bytes under a path, never following links, never throwing: this only feeds a sentence.
-function bytesUnder(p) {
-  let st;
-  try { st = fs.lstatSync(p); } catch { return 0; }
-  if (st.isSymbolicLink()) return 0;
-  if (!st.isDirectory()) return st.size;
-  let n = 0;
-  let names = [];
-  try { names = fs.readdirSync(p); } catch { return 0; }
-  for (const name of names) n += bytesUnder(path.join(p, name));
-  return n;
 }
 
 // What a non-purge uninstall leaves behind, named with sizes. It used to say only "Kept your
