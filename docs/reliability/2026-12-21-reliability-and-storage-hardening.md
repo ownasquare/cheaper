@@ -28,3 +28,38 @@ keeps its choice). No product code changed.
 
 **Tests.** `tests/test_test_isolation.py`: three guards (every home-path module accounted for; every
 listed variable points at scratch; every listed variable is read by its module).
+
+## G01 - the event store is read and sealed in bounded pieces
+
+**What changed.**
+- `cli/src/peek/events.js::readSegment` streams a plain segment in chunks (4 MiB by default,
+  `CHEAPER_SEGMENT_CHUNK_BYTES` overrides) and cuts it on the 0x0A byte; every line is decoded on its
+  own. A gzip member is inflated into a Buffer and walked the same way. A line past 16 MiB is one `bad`
+  line and is skipped. A read that fails part-way sets `unreadable` instead of returning a short month.
+  The result object (`rows`, `bad`, `partialTail`, `futureSchema`, `bytes`, `unreadable`, `corrupt`) has the
+  same meaning as before. `opts.gz` forces the gzip path for a file not named `.gz`.
+- `cli/src/forget.js::sealTo` no longer joins the month into one string. `gzipChunks` cuts the rows into
+  members of about 8 MiB (`CHEAPER_SEAL_CHUNK_BYTES` overrides) and appends them to the one file; the
+  read-back before the unlink goes through `readSegment`. The syscall order the durability test pins
+  (write, fsync file, rename, fsync directory, unlink) is unchanged.
+
+**Why.** V8 refuses a string past 536,870,888 characters. The old reader decoded a whole file with
+one `toString` outside any try block, and the old sealer built the whole month as one string, so a
+segment past that size would fail in every report AND in `cheaper compact`, the tool that shrinks it
+(inferred from the code and from the documented V8 cap; I did not build a 537 MB file). Observed on the
+audited machine: the largest segment was 224 MB, 41.8% of the cap, with no sealed segments.
+
+**Affects.** Every caller of `events.readAll` (savings, logs, reports, the tagline, import, forget) and
+`compact`. Rows, counters and the sealed file format are unchanged for any input the old code could
+read; concatenated gzip members inflate as one stream through `gunzipSync`.
+
+**Tests.** `cli/test/segment_stream.test.js` (new): a decode cap stands in for the string ceiling (a
+plain file and a `.gz` far past it read fully); chunk sizes 1 to 4 MiB give identical rows and counters
+over a file with multi-byte characters, a CRLF row, a torn tail, two bad lines and a newer-schema row; an
+over-long line costs one `bad` and the rows after it still read; a failing read is `unreadable`;
+`gzipChunks` members inflate to the single-string text; `compact` seals a 120-row month with a cap on
+each gzip call. The existing `compact.test.js`, `events.test.js` and `store.test.js` pin the unchanged
+behaviour (corrupt seal, unreadable source, durability order, digest gate).
+
+**Not verified.** A real segment past 512 MB (not built); peak heap of `compact` on a month of that size
+(it still holds the month's rows in memory).

@@ -238,6 +238,40 @@ function unaccountedIds(inputRows, foldedRows) {
   return { noId, missing: [...missing].sort() };
 }
 
+// THE BODY IS NEVER ONE STRING (readiness gap G01). `rows.map(JSON.stringify).join('\n')` built
+// the whole month as a single string, and V8 refuses one past 536,870,888 characters, so a month
+// that big could not be sealed, and sealing is the only remedy for a month that big. The rows are
+// now cut into chunks of about SEAL_CHUNK_BYTES, each chunk is gzipped as its own member and the
+// members are appended to the one file. Concatenated gzip members are one valid gzip stream and
+// `gunzipSync` inflates them as one, so every reader (and the read-back in sealTo) sees the same
+// bytes the single-string version wrote.
+const SEAL_CHUNK_BYTES = 8 * 1024 * 1024;
+
+function sealChunkBytes() {
+  const n = parseInt(process.env.CHEAPER_SEAL_CHUNK_BYTES || '', 10);
+  return Number.isFinite(n) && n >= 1 ? n : SEAL_CHUNK_BYTES;
+}
+
+// The gzip members for `rows`: an array of Buffers, none built from more than about `limit`
+// characters of text. An empty month still yields one member (a lone newline), exactly what the
+// single-string version wrote.
+function gzipChunks(rows, limit) {
+  const members = [];
+  let parts = [];
+  let size = 0;
+  const flush = () => {
+    members.push(zlib.gzipSync(Buffer.from(parts.join(''), 'utf8'), { level: 9 }));
+    parts = []; size = 0;
+  };
+  for (const r of rows) {
+    const line = JSON.stringify(r) + '\n';
+    parts.push(line); size += line.length;
+    if (size >= limit) flush();
+  }
+  if (parts.length || !members.length) { if (!parts.length) parts.push('\n'); flush(); }
+  return members;
+}
+
 // Write `rows` to `outPath` durably and verify the round trip against `digest` BEFORE the
 // name is published. Returns NULL on success, or a `result.errors` entry (minus its `ym`)
 // describing what stopped it. It never unlinks a source — that stays with the caller, and
@@ -246,7 +280,6 @@ function unaccountedIds(inputRows, foldedRows) {
 // The syscall ORDER is the durability guarantee and is asserted by compact.test.js:
 //   write -> fsync the FILE -> rename -> fsync the DIRECTORY -> (caller) unlink.
 function sealTo(dir, outPath, rows, digest) {
-  const body = rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
   const tmp = outPath + '.tmp';
   // stdlib zlib — no dependency. Retention default is KEEP EVERYTHING: an audit log
   // that discards its evidence to save a few megabytes is not an audit log.
@@ -260,18 +293,20 @@ function sealTo(dir, outPath, rows, digest) {
   // operation in the whole store that DELETES the source of what it just wrote.
   // So: write → fsync the FILE → rename → fsync the DIRECTORY (a rename publishes a
   // NAME, and the name lives in the directory) → only then unlink.
-  const gz = zlib.gzipSync(Buffer.from(body, 'utf8'), { level: 9 });
   let fd = null;
   try {
+    const members = gzipChunks(rows, sealChunkBytes());
     fd = fs.openSync(tmp, 'w', 0o600);
-    let off = 0;
-    while (off < gz.length) {
-      // writeSync does not loop internally; a short write would truncate the segment
-      // whose sources are about to be deleted. Retry the remainder, and refuse to go
-      // on if it makes no progress rather than sealing a partial file.
-      const n = fs.writeSync(fd, gz, off, gz.length - off);
-      if (n <= 0) throw new Error('short write');
-      off += n;
+    for (const gz of members) {
+      let off = 0;
+      while (off < gz.length) {
+        // writeSync does not loop internally; a short write would truncate the segment
+        // whose sources are about to be deleted. Retry the remainder, and refuse to go
+        // on if it makes no progress rather than sealing a partial file.
+        const n = fs.writeSync(fd, gz, off, gz.length - off);
+        if (n <= 0) throw new Error('short write');
+        off += n;
+      }
     }
     fs.fsyncSync(fd);
   } catch (e) {
@@ -283,18 +318,23 @@ function sealTo(dir, outPath, rows, digest) {
   }
   // Read the new file BACK and re-verify before anything is unlinked.
   const check = [];
-  let round;
+  let back;
   try {
-    round = zlib.gunzipSync(fs.readFileSync(tmp)).toString('utf8');
+    // The same reader every report uses, forced onto its gzip path because `tmp` does not
+    // end in `.gz`: it walks the inflated bytes line by line, so the read-back cannot hit
+    // the string ceiling either. An unparseable line or a torn tail is counted by the
+    // reader and surfaces below as a digest mismatch, exactly as it did when this loop
+    // swallowed the JSON.parse error itself.
+    back = events.readSegment(tmp, (o) => check.push(o), { gz: true });
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* ignore */ }
     return { why: 'the sealed segment could not be read back — sources left untouched',
              error: String((e && e.message) || e) };
   }
-  for (const line of round.split('\n')) {
-    const t = line.trim();
-    if (!t) continue;
-    try { check.push(JSON.parse(t)); } catch { /* counted by the digest mismatch */ }
+  if (back.unreadable || back.corrupt) {
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    return { why: 'the sealed segment could not be read back — sources left untouched',
+             error: back.corrupt ? 'its gzip did not inflate' : 'its bytes could not be read' };
   }
   const after = verifyDigest(check);
   if (!sameDigest(digest, after)) {
@@ -519,4 +559,4 @@ function compact(argv = []) {
 }
 
 module.exports = { forget, compact, verifyDigest, sameDigest, segmentInstall,
-                   unaccountedWhy, unaccountedIds };
+                   unaccountedWhy, unaccountedIds, gzipChunks };
