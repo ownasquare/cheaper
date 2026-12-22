@@ -112,3 +112,174 @@ real compactor child ran only against a scratch store in the test.
 **Not done.** Trimming `~/.cheaper/events/.hw` cursor files (817 small files, about 3 MB): deleting a
 session's cursor changes how its next events are restated, and I could not prove that harmless. Deleting
 rows from `metrics.db`: that is the user's cost ledger, so a retention window is the owner's call.
+
+## G05 - uninstall no longer leaves Cheaper's text in other tools' files
+
+**What changed.** `cli/src/uninstall.js`:
+- A new `taglines` component (run by a plain `cheaper uninstall`, before the `cli` row) removes the
+  savings-line block `cheaper taglines` wrote into Codex, Grok, Pi, Copilot, Gemini, OpenCode and Cursor.
+  Only the block between Cheaper's own markers is removed; the user's text stays, and a file that held
+  nothing but the block (so the installer created it) is deleted instead of left empty
+  (`tagline_install.js::removeTarget`).
+- `plugin` and `hook` remove the `<file>.bak` copies of the user's Claude settings and plugin registries
+  that still name Cheaper, but only when the live file no longer mentions Cheaper and the copy does.
+  `util.writeJSON` overwrites its `.bak` on every write, so the one left by the last write still carried
+  the wiring just removed; the comment that called it "one-time" is corrected.
+- The closing line of a non-purge uninstall now says what it kept, with sizes, in the form
+  `~/.cheaper (<total>: events <n>, metrics.db <n>)`; it named only `metrics.db`, while the event store
+  was 448,152 KB of the 460,772 KB folder on the audited machine.
+
+**Why.** Observed in the source at `bde2922`: `uninstall.js` had no reference to the tagline installer,
+and `cheaper taglines --remove` disappears with the CLI, so after an uninstall every chat in those seven
+tools was still told to run `cheaper peek --tagline`. The desktop app's Uninstall button runs the plain
+`cheaper uninstall` (reported by the audit, not re-read here).
+
+**Affects.** `cheaper uninstall` and the desktop Uninstall button; `tagline_install.removeTarget` (also
+used by `cheaper taglines --remove`, which now also deletes a file it empties); the README command table
+gains the `maintenance` row the help text added.
+
+**Tests.** `cli/test/uninstall_residue.test.js` (new): component order; all seven blocks removed with the
+user's own Codex text kept and the file the installer created deleted; a scoped uninstall of another
+component leaves the blocks; a stale `.bak` is removed while a user's own and an unprovable one are kept;
+the kept-data line names the event store and sizes.
+
+**Verified.** Node blast radius for G01, housekeeping and G05 (FMP, `node --test`): G01 13 files, 463
+tests, 463 pass on the branch and the 5 new tests that need the fix fail at the control (parent commit
+plus the new test file); housekeeping 12 files, 351 tests, the only failure on the branch was the README
+sync check the new `maintenance` command tripped (fixed in the G05 commit); G05 11 files, 329 tests, 329
+pass on the branch, and 6 fail at the control (the 4 new uninstall tests, that README check, and one
+watchdog test that passes on the branch and fails only in the sparse control).
+
+**Not done.** The Python packages `pip install -r requirements.txt` put into the user's interpreter are
+not removed: they may be shared with the user's own projects, and `pip uninstall` of a shared package is
+not a decision an uninstaller can make for them. The desktop app's own `pip --break-system-packages` call
+is a separate gap (G06) in the desktop repo.
+
+## G04 - an unreachable provider is a typed error, not a bare 500
+
+**What changed.** `cli/assets/gateway/app/app.py::_forward` wraps both upstream calls (the streamed
+`send` and the buffered `post`) and answers `httpx.HTTPError` (connection refused, DNS, TLS, a timeout, a
+drop before the first response byte) through the new `_upstream_unavailable`: a JSON error
+`{"type":"error","error":{"type":"api_error","message":...}}` with status 502 for a failed connection and 504
+for a timeout (both 5xx, which the Anthropic and OpenAI SDKs retry), the `x-router-*` headers the caller
+would have received, an `x-cheaper-upstream-error: connect|timeout` header, and one ledger row with that
+status (counted, never priced, no token counts). The message names only the kind of failure and tells the
+user how to bypass the gateway; the exception text, the upstream host and the caller's headers are never
+echoed. One edit covers `/v1/messages`, `/v1/chat/completions` and the `x-router-bypass` raw path.
+
+**Why.** Observed in the source at `bde2922`: `_forward` did `upstream = await _client.send(req, stream=True)`
+with no `try`, so a connect error escaped the handler (inferred from the code that the harness then saw a
+plain 500 with no body; I did not run it before the change). The Meta route already caught
+`httpx.HTTPError` and degrades; the main path did not.
+
+**Affects.** Every proxied call when the provider is down. `app.py` is shared with other lanes and this is
+the only function touched; the decide path (`decide`, the model assignment, the handlers' routing) is not
+edited. A mid-stream failure after the response has started cannot change its status and is unchanged.
+
+**Tests.** `cli/assets/gateway/tests/test_upstream_failure.py` (new): streamed and buffered Messages calls,
+a timeout, the OpenAI-shaped route and the bypass path all get the typed error with the right status and
+header and no echoed secret; the ledger holds exactly one row with that status and no token counts; a
+healthy upstream is untouched; the gateway answers 200 again the moment the upstream does.
+
+**Correction, caught by the blast-radius run.** The first version (`77f4fca1`, already on `origin/dev`) made
+`_forward` swallow the transport error for EVERY caller. `_forward_meta` reads that error: it marks the
+provider failed and re-raises, so the quota fallback can decline and the caller keeps the original 429.
+With the error swallowed the Meta fallback's own failure came back as a 502 and
+`tests/test_app_meta_wiring.py::test_a_failing_fallback_costs_the_caller_nothing` failed on the branch and
+passed at the control (FMP pytest, 20 failures on the branch against 26 at the control, that one the only
+name unique to the branch). `_forward` now takes `fail_open=True`; `_forward_meta` passes `False` and sees
+the exception exactly as before, and `test_upstream_failure.py` pins that. The branch was red on that one
+test from `77f4fca1` until this fix.
+
+**Not done / not claimed.** This does not make the user's harness survive a DEAD GATEWAY: nothing in the
+codebase sets `ANTHROPIC_BASE_URL` (the user exports it), so when the gateway process itself is down the
+harness still gets connection refused. The remedies are a supervised gateway (autostart, which restarts it)
+and the bypass message above; an un-wire or health-checked launcher command is not built. What now
+exists is detection: `cheaper doctor` (next section) fails when `ANTHROPIC_BASE_URL` in the current shell
+points at a loopback port where no Cheaper gateway answers.
+
+## G26 - `cheaper doctor`
+
+**What changed.** New `cli/src/doctor.js` and the `cheaper doctor [--json] [--strict]` command (help
+text and README row added; `bytesUnder` moved from `uninstall.js` to `util.js` so both use one copy). One
+read-only report, each finding with the command that fixes it: build freshness (folded in from the
+existing `freshness.report()` that `cheaper status` prints, so it is not a second opinion); whether
+`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` in this shell points at a loopback port where no Cheaper
+gateway answers (a FAILURE: every call from a harness started in that shell fails), printed as host:port
+only; how much `~/.cheaper` holds and how much of the event store is plain finished-month segments
+waiting to be sealed; log sizes; the last automatic seal; and who can read the folder, the token, the
+database, `peek.json` and `install.json`. Exit 1 on a failure, and on a warning with `--strict`.
+
+**Why.** Observed: `grep doctor cli/src cli/bin` matched one comment in `gateway.js` that already told
+people to run a command that did not exist, and nothing reported storage size, log size, file modes or a
+base URL aimed at nothing.
+
+**Affects.** A new command only; `cheaper status` is unchanged. It reads sizes, modes and counts and probes
+the loopback gateway's `/healthz` identity route (the same probe `status` uses).
+
+**Tests.** `cli/test/doctor.test.js` (new): the verdicts for known inputs (dead base URL FAIL, a squatter
+that answers but is not ours FAIL, remote/unset/invalid URLs, stale and broken build states, plain
+segments warn or info by threshold, oversized log, a 0644 token FAIL), the credentials in a base URL never
+appear in the output, and a spy proves no token, database, `peek.json` or event segment is opened.
+
+## G07 - prompt snippets in `peek.json` are redacted, and the file is private
+
+**What changed.** `cli/src/peek/scan.js::snippet` (the one-line prompt example the report carries) now
+also passes through `stop_trippin.redact`, the credential redactor `stop-trippin scan` already uses (PEM,
+JWT, vendor/cloud/SCM tokens, `password=...` style assignments, connection-string credentials, emails),
+after the existing 28-character blob mask and before the 90-character cap. `cli/src/launch.js::refreshPeek`
+writes `~/.cheaper/peek.json` with mode 0600 and tightens an older 0644 copy (the mode argument only
+applies when a file is created).
+
+**Why.** Observed in the source at `bde2922`: `snippet()` masked only 28+ character blobs, so a short
+secret in a prompt was written verbatim, and both writers (`launch.js`, and `cheaper-desktop/main.js`
+every 180 s) called `writeFileSync` with no mode. The gateway's `_harden_perms` tightens `peek.json` only
+once, at gateway start.
+
+**Affects.** The text of the examples in the dashboard's peek panel: credential-shaped text and emails now
+show as `[redacted-...]`. Counts, dollars and everything else in the report are unchanged. The desktop
+writer is a separate repo (see the desktop section).
+
+**Tests.** `cli/test/peek_privacy.test.js` (new): short secrets, emails and vendor keys are redacted; long
+blobs are still elided, prose is untouched, the 90-character cap holds; a fresh `peek.json` is 0600 and a
+0644 one is tightened.
+
+**Not done.** Dropping prompt text from the report altogether: the dashboard's examples list shows it, so
+that is a product decision (it is also what the README means by "classifies prompt text only").
+
+## G02 - a layer that costs more than it saves can now be flagged
+
+**What changed.** New `cli/assets/gateway/app/net_report.py` and a token-gated, read-only
+`GET /api/v1/layers/net` (`?since=` epoch seconds) in `app.py`, declared beside `/api/v1/layers` and
+nowhere near the decide path. For each layer it joins the calls the layer fired on (`layer_events`, joined
+to `decisions` by the provider request id, body-reported usage and a 2xx status only) against the calls
+no layer touched, on the same model, and compares the cost per input token (cache reads, writes and
+fresh input weighted by the model's own rates from the price catalog; nothing is hard-coded). The
+excess, valued at the model's fresh input rate, is set against the dollars the layer booked as saved.
+Verdicts: `net_negative_suspect` (enough calls on both sides and net below zero), `ok`,
+`insufficient_data` (fewer than 30 applied or 30 untouched calls). Rows with no price, no usage report or a
+failed call are left out and counted, never guessed. A layer that improves reuse is never credited negative
+collateral.
+
+**Why.** Observed in the source at `bde2922`: `record_layer_event` books only what a layer says it
+saved (`tokens_avoided`, `dollars_avoided`) and clamps both at zero; its docstring says "Nothing here nets
+that out", and `layer_catalog.py` says dropping tools "invalidates the whole cache". A layer that edits the
+cached prefix could therefore show a positive saving while the provider bill rose, and nothing could notice.
+
+**What it is not.** Observational: the two groups are not randomised, so a flag is a reason to switch that
+layer to shadow and look, not proof; a shadow-mode event on an unchanged request dilutes a layer's group.
+It does not stop a layer by itself (a self-disabling guard in `more_layers.apply_more` is the next step and
+touches code other lanes own). Tokens and dollars are the ledger's own; no prompt text is read.
+
+**Affects.** One new route and module. `layer_events` and `decisions` are read through a read-only
+connection and never written (asserted).
+
+**Tests.** `cli/assets/gateway/tests/test_net_report.py` (new): the arithmetic derived by hand in the file
+header (collateral $1.3662 against $0.004 booked, net -$1.3622, relative cost 1.2475 against 0.109) and
+asserted number by number; the baseline never contains a call a layer fired on; failed, estimated, unpriced
+and unjoinable rows change nothing; `since` scopes both sides; an unreadable ledger is a reason, not an
+exception; the ledger is not modified; the route is token-gated and passes `since` through.
+
+**Not verified.** Real traffic: no measurement was run against the audited machine's ledger (the running
+gateway there does not have the layer tables). The detector's thresholds (30 and 30 calls, 5 per model) are
+a judgment, not a measurement.
