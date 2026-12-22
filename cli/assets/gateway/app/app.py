@@ -914,7 +914,7 @@ app.include_router(attribution_api.router)
 # (SameSite=Strict, no Allow-Credentials). Free-vs-paid gating is NOT decided here (billing contract is
 # cheaper-web's, board rule 3). See features.py for what is live, what needs a restart and why.
 _FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
-                   "needs_restart": 409, "store_unwritable": 500}
+                   "needs_restart": 409, "store_unwritable": 500, "bad_profile": 400}
 
 
 @app.get("/api/v1/features", dependencies=[Depends(require_token)])
@@ -932,6 +932,19 @@ async def api_feature_set(feature_id: str, request: Request):
         payload = await request.json()
     except Exception:
         return JSONResponse({"error": "bad_json"}, status_code=400)
+    if feature_id == "profile":
+        # The savings profile (features.apply_profile). `profile` can never be a feature id (a registry test pins
+        # it), so this branch shadows nothing. It sits BEFORE the `state` check on purpose: a body for a real
+        # feature that lacks `state` is still a 400 bad_json, and an older gateway without this branch answers a
+        # profile request with that same 400 and writes nothing.
+        if not isinstance(payload, dict) or "profile" not in payload:
+            return JSONResponse({"error": "bad_json", "message": 'send {"profile": "speed|balanced|quality"} '
+                                 'or {"profile": null}'}, status_code=400)
+        ok, err, info = await asyncio.to_thread(features.apply_profile, payload["profile"])
+        if not ok:
+            return JSONResponse({"error": err, "feature": "profile"}, status_code=_FEATURE_ERRORS.get(err, 400))
+        logging.getLogger("cheaper.features").info("profile set to %s", payload["profile"])
+        return JSONResponse(info)
     if not isinstance(payload, dict) or "state" not in payload:
         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
                              'or {"state": null} to return to the environment'}, status_code=400)
