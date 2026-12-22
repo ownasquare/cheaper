@@ -63,13 +63,11 @@ def rows(gw, sql="SELECT * FROM call_attr ORDER BY ts"):
 
 
 def _ok(rid="req_cap_1"):
-    """The first call answers with `rid`, later ones `rid_2`, `rid_3`: a real provider id is unique per response and
-    the call record is idempotent on it, so a reused id would (rightly) make the second call's row a no-op."""
-    n = [0]
-
+    """One fixed provider request id per client. A test that needs two DISTINCT call rows builds a second client with
+    another id: a real provider id is unique per response and the call record is idempotent on it, so a reused id
+    would (rightly) make the second call's row a no-op."""
     def handler(request):
-        n[0] += 1
-        return httpx.Response(200, headers={"anthropic-request-id": rid if n[0] == 1 else "%s_%d" % (rid, n[0])}, json={
+        return httpx.Response(200, headers={"anthropic-request-id": rid}, json={
             "id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": "claude-haiku-4-5",
             "usage": {"input_tokens": 12, "output_tokens": 313, "cache_read_input_tokens": 45702}})
     return handler
@@ -167,6 +165,7 @@ def test_the_chat_is_a_salted_hash_and_the_raw_id_is_never_stored(gw):
     r = rows(gw)[0]
     assert r["chat_src"] == "x_session_id" and len(r["chat"]) == 12 and raw not in json.dumps(r)
     assert r["chat"] == attribution.chat_hash(raw), "stable per machine"
+    c = gw.make(_ok("req_chat_2"))
     c.post("/v1/messages", headers=HDR, json=BODY)
     assert [x["chat"] for x in rows(gw)].count(None) == 1
 
@@ -245,6 +244,7 @@ def test_a_trim_edit_already_on_the_body_is_a_recorded_stand_down_for_the_cache_
     entries = {e[0]: e for e in codec.decode(r["layers"], r["nlayers"])[0]}
     assert entries["hoist"][1:4] == ("s", "S", "trim_active")
     assert entries["delta"][1:4] == ("o", "S", "trim_active")
+    c = gw.make(_ok("req_trim_2"))
     c.post("/v1/messages", headers=HDR, json=BODY)
     plain = {e[0]: e for e in codec.decode(rows(gw)[-1]["layers"], rows(gw)[-1]["nlayers"])[0]}
     assert plain["hoist"][3] != "trim_active", "without the edit the reason must not appear"
