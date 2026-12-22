@@ -1074,6 +1074,19 @@ function referralSegment(tot) {
   return ` · Share Cheaper, unlock a paid-plan feature — cheaper.app/r/${state.code}`;
 }
 
+// Tool-diet memory, appended after the referral ask on the same line (docs/tool-diet, sec 7.3). It names
+// only what CHEAPER ITSELF switched off in Claude Code's settings (`cheaper tools apply`, opt-in), says the
+// figure is a registry estimate, reads small local files and spawns nothing (no process count: that
+// would fork from a Stop hook). Anything unreadable, opted out or never applied is the empty string, so
+// for a user who never ran `cheaper tools apply` the line is byte-for-byte what it was. No `$` in it.
+function toolDietSegment(opts) {
+  try {
+    const td = require('../tool_diet');
+    const l = td.line(td.status(Object.assign({ countProcesses: () => null }, opts || {})));
+    return l ? ' · ' + l.replace(/^Cheaper\.app tool diet: /, 'Tool diet: ') : '';
+  } catch { return ''; }
+}
+
 async function run(opts = {}) {
   const o = Array.isArray(opts) ? { current: true } : (opts || {});
   // Collect ONCE and reuse. The transcript walk is the expensive part of the Stop hook
@@ -1122,6 +1135,8 @@ async function run(opts = {}) {
   // Referral ask, appended AFTER the See logs link on the same line. It rides only on a
   // real saving (lifetime >= $1), only for a free-tier user, and at most once per 30 days.
   if (out) out += referralSegment(tot);
+  // Tool-diet memory, AFTER the referral ask. Rides only on a line that already prints.
+  if (out) out += toolDietSegment();
   if (o.json) {
     console.log(JSON.stringify({
       // Provenance ships WITH the numbers. A rate stale by months is otherwise
@@ -1150,7 +1165,7 @@ async function run(opts = {}) {
 }
 
 module.exports = { run, computeSavings, realizedFromRecords, fromGateway, buildTagline, money,
-                   gatewayIsCurrent,
+                   gatewayIsCurrent, toolDietSegment,
                    // The layer-savings clause, exported so its honesty rules (own basis per layer,
                    // dollars only when trustworthy, never merged into routing) can be asserted
                    // directly rather than only through a rendered line.

@@ -158,7 +158,24 @@ function uninstallPlugin() {
   return `plugin -> unregistered ${P.PLUGIN_ID} (via ${via})`;
 }
 
+// The tool diet (cli/src/tool_diet.js) edits Claude Code's own settings: `enabledPlugins` keys in the
+// user file, and per-project `on` keys in `<project>/.claude/settings.local.json`. Uninstall undoes ALL of
+// it from the record in ~/.cheaper/tool-diet.json: a key is put back only while it still holds the value
+// Cheaper wrote, and a file is deleted only when Cheaper created it and left it empty. A record whose file
+// cannot be parsed is KEPT (and reported red), never dropped, so the edit can still be undone later.
+function uninstallToolDiet() {
+  const r = require('./tool_diet').undoAll({});
+  const done = r.results.map((x) => x.key + ' ' + x.action).join('; ');
+  if (r.pending) {
+    throw new Error('tool-diet -> ' + r.pending + ' edit(s) could NOT be undone (a settings file is not '
+      + 'valid JSON); the record is kept in ~/.cheaper/tool-diet.json. Fix the file, then run '
+      + '`cheaper tools restore`.' + (done ? ' Done: ' + done : ''));
+  }
+  return done ? 'tool-diet -> ' + done : 'tool-diet -> (nothing switched by Cheaper)';
+}
+
 const COMPONENTS = [
+  { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   { key: 'plugin', label: 'Plugin', fn: uninstallPlugin },
   { key: 'skill', label: 'Skill', fn: uninstallSkill },
@@ -282,6 +299,31 @@ function uninstall({ components, purge } = {}) {
       // as it is — replacing it with `removed.ok` would read as a real check while only ever
       // being able to be true.
       results.push({ key: 'autostart', ok: true, msg: `${removed.msg}   (deregistered before --purge)` });
+    }
+    // --purge deletes ~/.cheaper/tool-diet.json, the ONLY record of what the tool diet switched off in
+    // Claude Code's settings. Undo it first (a scoped `uninstall gateway --purge` never ran the tool-diet
+    // row), and refuse the purge while any edit is still on record: deleting it would make the edit permanent.
+    let tdLeft = 0;
+    try {
+      const td = require('./tool_diet');
+      if (td.recordCount({})) {
+        const r = td.undoAll({});
+        tdLeft = r.pending;
+        if (!keys.includes('tool-diet')) {
+          results.push({ key: 'tool-diet', ok: !r.pending,
+            msg: 'tool-diet -> ' + (r.results.map((x) => x.key + ' ' + x.action).join('; ') || 'nothing to undo')
+              + '   (undone before --purge)' });
+        }
+      }
+    } catch (e) { tdLeft = -1; }
+    if (tdLeft) {
+      results.push({
+        key: 'purge', ok: false,
+        msg: `refusing to delete ${P.CHEAPER_DIR}: it holds the only record of the tool-diet edits to your `
+          + `Claude Code settings, and they could not all be undone (a settings file is not valid JSON). `
+          + `Fix that file, run \`cheaper tools restore\`, then re-run --purge.`,
+      });
+      return results;
     }
     removePath(P.CHEAPER_DIR);
     // removePath() is best-effort BY CONTRACT — util.js:25-28 swallows every error — so the

@@ -11,7 +11,7 @@ const HELP = `
     cheaper <command> [options]
 
   ${c.bold('Commands')}
-    install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]
+    install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]
                         Install components into your Claude environment.
                         The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin.
                         --all selects it; Enter selects it in the interactive picker.
@@ -23,6 +23,8 @@ const HELP = `
                         skill+agents+hook — install it instead of those three.
                         "autostart" is NOT in --all and never will be: a login
                         daemon is opt-in only. Name it, or use "autostart enable".
+                        "tool-diet" is NOT in --all either: it edits your Claude
+                        Code plugin switches. Name it, or use "tools apply".
     uninstall [components] [--purge]
                         Remove installed components (default: all). --purge
                         also deletes ~/.cheaper (including gateway metrics).
@@ -91,6 +93,13 @@ const HELP = `
                         --harness <key> targets one; --all-harnesses writes every
                         known target; --remove uninstalls. scan [--json] mines
                         local correction history explicitly; install never scans.
+    tools [command]     Tool diet, opt-in: switch heavy MCP servers (Chrome DevTools)
+                        off in Claude Code's settings so new sessions do not launch
+                        them. Default command: status (--json, --line). Commands:
+                        apply [--dry-run], restore (puts every value back), on <id>
+                        [--project DIR] and off <id> (one project needs a server),
+                        opt-out, opt-in. Desktop Commander is switched in the Claude
+                        desktop app; this prints where. uninstall undoes all of it.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
@@ -235,6 +244,8 @@ async function main() {
     }
     case 'taglines':
       return require('../src/tagline_install').run(rest);
+    case 'tools':
+      return require('../src/tool_diet').run(rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));

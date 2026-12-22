@@ -166,3 +166,26 @@ It is a different layer from the shadow `incremental_tools` already in the catal
 nothing, kind `advise`, kept as it is with its tests). The two share no module, no env variable and no ledger layer.
 Doc: `2026-12-21-incremental-inject.md`. Tests: `test_incremental_inject.py` (99), `test_incremental_inject_route.py` (8, the
 real `/v1/messages` route including a layer that raises in `pre_forward` and in `post_usage`).
+
+## `tool_diet` (added 2026-12-21, the held tool-diet branch)
+
+The request half of the tool diet (branch `claude/tool-diet-c7d619`, held because it also edits the shared tagline)
+was written against the old hand-edited registries: a `Feature` row in `features.py`, a name in `layer_kit.LAYERS`, a
+`DEFAULT_MODES` table making it `shadow` by default, and its own call in `more_layers.apply_more`. None of that was
+ported. It is adopted the catalog way: module `tool_diet.py` (with `tool_diet_registry.json`, shared with the CLI's
+`cheaper tools`), one `NEW_ROWS` entry (group Tools, row-level `proof`, doc `docs/tool-diet/2026-12-21-tool-diet-design.md`)
+and one `ADOPTED_DIRECT` id. **Default `off`**, like every layer; `layer_kit.py`, `features.py`, `more_layers.py` and
+`app.py` are not edited.
+
+Two things the generic stage does differently from the old hand-wired call, and what the module now does about them:
+
+- The stage's sink folds only `detail["sums"]` (into `tool_diet.sum.<name>`); the old `detail["counters"]` and its
+  sink hook are gone, so the module emits `sums`.
+- The sink books observe rows only for its own cache layers, so `tool_diet.post_usage` books its own net-estimate row
+  through `record_event` (basis `net_cache_estimate`, class `in_tok`, a net loss as `tokens_spent`). It is NOT in
+  `BOOKED_NAMES`, which would book it a second time.
+
+Order: the generic stage runs after resize and before hoist and delta, which is where an edit to `tools` (the head of
+the cached prefix) has to happen; a fault in the cache stage keeps the stage's output. Tests: `test_tool_diet.py`
+(the decision, the seam through `apply_more`, the self-booked row, and the registry read through Python and through
+the Node CLI) and `test_tool_diet_measure.py`.

@@ -279,6 +279,20 @@ function cheaperInvocation() {
 
 // skill/agents/hook/gateway/cli/stop-trippin are the reliable default set.
 // plugin is an opt-in managed packaging of skill+agents+hook (mutually exclusive).
+// The host side of the tool diet (docs/tool-diet/2026-12-21-tool-diet-design.md): switches heavy MCP
+// servers off in Claude Code's own settings (`enabledPlugins` keys only), records every prior value, and
+// is undone by `cheaper tools restore` or `cheaper uninstall`. OPT-IN: it is NOT in DEFAULT_KEYS, so
+// neither a bare `cheaper install` nor `--all` touches a user's plugin switches; name it
+// (`cheaper install tool-diet`) or run `cheaper tools apply`. It reaches new sessions only.
+function installToolDiet() {
+  const r = require('./tool_diet').apply({});
+  if (r.skipped) return 'tool-diet -> not applied (' + r.skipped + ')';
+  if (!r.ok) throw new Error(r.error);
+  return r.changes.length
+    ? 'tool-diet -> switched off ' + r.changes.map((x) => x.id).join(', ') + ' for new sessions (undo: cheaper tools restore)'
+    : 'tool-diet -> nothing to switch off';
+}
+
 function installStopTrippin() {
   const result = require('./stop_trippin').apply([], null);
   if (result.failed) {
@@ -307,6 +321,9 @@ const COMPONENTS = [
   // CLI copy it supervises must already be on disk before a login entry is pointed at
   // them (autostart.js refuses outright if ~/.cheaper/cli is missing).
   { key: 'autostart', label: 'Autostart (opt-in login entry that keeps the gateway running)', fn: installAutostart },
+  // Opt-in, like autostart, and NOT in DEFAULT_KEYS: it edits the user's Claude Code plugin switches.
+  // Appended after autostart (it depends on nothing above) so the picker's existing numbers stay put.
+  { key: 'tool-diet', label: 'Tool diet (opt-in: switch heavy MCP servers off in Claude Code; reversible)', fn: installToolDiet },
 ];
 // NOTE: 'autostart' is deliberately absent, and `all` below is built from this list, so
 // NEITHER a bare `cheaper install` NOR `cheaper install --all` can ever register a login
@@ -365,6 +382,8 @@ const ALIASES = {
   // instead of falling through to "Nothing selected" — but NONE of them is reachable
   // from `all`, which is DEFAULT_KEYS and does not contain autostart.
   autostart: ['autostart'], login: ['autostart'], daemon: ['autostart'],
+  // Opt-in like autostart: reachable by name only, never from `all`.
+  'tool-diet': ['tool-diet'], tooldiet: ['tool-diet'],
   rules: ['skill', 'agents', 'hook'], rule: ['skill', 'agents', 'hook'],
   policy: ['skill', 'agents', 'hook'], router: ['skill', 'agents', 'hook'],
   all: DEFAULT_KEYS.slice(),

@@ -253,6 +253,14 @@ NEW_ROWS: tuple = (
      'proof': 'The gateway cannot run a slice request itself (phase two), so the saving depends on the model fetching a part '
               'instead of the whole; the follow-up rate, the share of traffic without thinking and the quality effect are '
               'unmeasured. Shadow counts what it would do and changes nothing. Default off; estimates are characters over four.'},
+    {'id': 'tool_diet', 'label': 'Heavy-tool diet (tool_diet)', 'group': 'Tools', 'kind': 'code',
+     'summary': 'Counts the helper-server tools (Chrome DevTools, Desktop Commander, from tool_diet_registry.json) a request '
+                'carries that nothing in the conversation asks for. Shadow only counts. On leaves them out of a request '
+                'that asks for no thinking, has none in its history and would keep at least one tool.',
+     'spec': 'tool-diet design', 'doc': 'docs/tool-diet/2026-12-21-tool-diet-design.md',
+     'proof': 'Dropping tools edits the head of the cached prefix, which the provider says invalidates the whole cache, '
+              'so On is opt-in and stands down on thinking. Shadow measures how often it could fire. No measured saving on '
+              'real traffic yet; sizes are estimates at 4 characters a token. Default off.'},
 )
 NEW_NAMES: tuple = tuple(r["id"] for r in NEW_ROWS)
 NEW_BY_ID: dict = {r["id"]: r for r in NEW_ROWS}
@@ -264,7 +272,7 @@ ADOPTED_DIRECT: tuple = (
     "partial_eval", "substring_hoist", "parallelism_throttle", "const_prop", "tokenizer_norm",
     "dead_code", "early_exit", "pre_inject", "cluster",
     "diff_context", "set_norm", "temp_adapt", "prompt_compress", "tool_result_reuse", "rewrite",
-    "incremental_inject")
+    "incremental_inject", "tool_diet")
 # Ids reached through a thin adapter in `adopt_adapters.py` (the module has a sound body-level API but no pre_forward).
 ADAPTER_IDS: tuple = ("error_template", "path_norm", "array_trunc", "model_switch", "effort_downgrade",
                       "depth_limit", "pattern", "except_extract", "sum_trigger")
