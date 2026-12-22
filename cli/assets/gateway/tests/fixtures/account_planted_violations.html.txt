@@ -1,0 +1,12 @@
+<!-- G6 PLANTED VIOLATIONS (html mode: only the four literals). Never served, never scanned as the real page. -->
+<script>
+  var base = 'https://account.cheaper.app';
+  var tok = 'chd_';
+  var ent = 'entitlement.json';
+  var dir = '~/.cheaper/account';
+  // NOT flagged in html mode: python-import shapes and the module names (they are python-only patterns)
+  // import account
+  // cheaper_account account_client cheaper-account
+  // The existing Account tab bridge identifiers are an explicit ALLOWLIST and are never flagged:
+  // acctBridge  b.account('manage')  b.subscription(opts)  b.upgrade()
+</script>

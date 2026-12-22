@@ -689,6 +689,84 @@
   .info-pop{flex-basis:100%;margin:2px 0 0;max-height:8.5em;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:0.82rem;line-height:1.55;color:var(--text);}
   .info-pop b{color:var(--text);}
   .info-pop[hidden]{display:none;}
+  /* ATTRIBUTION:BEGIN */
+  /* Feature evidence (design 10.1). Existing dashboard tokens only, so all four theme layers apply (dark, OS light,
+     explicit light, explicit dark). Text is --text or --muted on --card or --bg. A chip's tone is carried by its icon and
+     border, never by a text colour, and every chip spells its state in words: colour is never the only cue. The waiting,
+     unmeasured and off families are neutral grey; green exists only for a measured or lab grade. Nothing dims a row with
+     opacity. */
+  .feat-row[hidden],.feat-group[hidden]{display:none;}
+  #evSummary[hidden],#evImpact[hidden],#evChats[hidden]{display:none;}
+  .ev-sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.9rem;margin:2px 0 6px;}
+  .ev-note{font-size:0.78rem;color:var(--muted);margin:2px 0 6px;}
+  .ev-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 10px;}
+  .ev-sel{display:inline-flex;align-items:center;gap:6px;font-size:0.76rem;color:var(--muted);}
+  .ev-sel select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;font-size:0.78rem;min-height:26px;}
+  .ev-sel select:focus-visible,.ev-exp:focus-visible,.ev-sec-h:focus-visible,.ev-ib:focus-visible,.ev-g:focus-visible,.ev-tilde:focus-visible{outline:2px solid var(--green);outline-offset:1px;}
+  .ev-strip{flex:1 1 100%;min-height:58px;display:flex;flex-direction:column;gap:6px;}
+  .ev-strip[hidden],.ev-drawer[hidden]{display:none;}
+  .ev-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:24px;}
+  .ev-l2{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:0.76rem;color:var(--muted);min-height:28px;}
+  .ev-l2 b{color:var(--text);font-weight:600;}
+  .ev-reason{font-size:0.82rem;color:var(--text);min-width:0;overflow-wrap:anywhere;}
+  .ev-acts{margin-left:auto;display:inline-flex;align-items:center;gap:6px;}
+  .ev-skel{display:inline-block;width:150px;height:24px;border-radius:99px;background:var(--line);}
+  .ev-chip,.ev-gchip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:99px;background:var(--bg);color:var(--text);font-size:0.75rem;font-weight:600;white-space:nowrap;}
+  .ev-gchip{height:20px;padding:0 7px;font-size:0.7rem;font-weight:500;color:var(--muted);}
+  .ev-ic{font-weight:800;color:var(--muted);}
+  .ev-code{font-weight:500;color:var(--muted);}
+  .ev-t-green{border-color:var(--green);} .ev-t-green .ev-ic{color:var(--green);}
+  .ev-t-blue{border-color:var(--blue);} .ev-t-blue .ev-ic{color:var(--blue);}
+  .ev-t-amber{border-color:var(--amber);} .ev-t-amber .ev-ic{color:var(--amber);}
+  .ev-t-red{border-color:var(--red);} .ev-t-red .ev-ic{color:var(--red-fg);}
+  .ev-stale,.ev-inf{font-size:0.7rem;color:var(--muted);border:1px dashed var(--muted);border-radius:99px;padding:0 7px;}
+  .ev-g,.ev-tilde{border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted);}
+  .ev-tilde{margin-right:6px;font-weight:700;}
+  .ev-tip{position:relative;cursor:help;}
+  .ev-tip::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 4px);z-index:6;display:none;width:max-content;max-width:min(260px,70vw);padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:0.75rem;font-weight:400;line-height:1.45;white-space:normal;text-align:left;box-shadow:0 4px 14px rgba(0,0,0,0.25);}
+  .ev-acts .ev-tip::after{left:auto;right:0;}
+  .ev-tip:hover::after,.ev-tip:focus-visible::after{display:block;}
+  .ev-ib{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--muted);cursor:pointer;padding:0;}
+  .ev-ib:hover{color:var(--text);}
+  .ev-ib svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+  .ev-pop{margin:0;}
+  .ev-link{color:var(--text);text-decoration:underline;}
+  .ev-drawer{flex:1 1 100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px 12px;font-size:0.82rem;}
+  .ev-sec{border-top:1px solid var(--line);}
+  .ev-sec:first-child{border-top:0;}
+  .ev-sec-h,.ev-exp{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:none;border:0;color:var(--text);font:inherit;font-weight:600;padding:9px 0;cursor:pointer;text-align:left;}
+  .ev-exp{width:auto;justify-content:flex-start;padding:2px 0;}
+  .ev-chev{color:var(--muted);display:inline-block;transition:transform .15s;}
+  .ev-sec-h[aria-expanded="true"] .ev-chev,.ev-exp[aria-expanded="true"] .ev-chev{transform:rotate(180deg);}
+  .ev-sec-b{padding:0 0 10px;line-height:1.55;}
+  .ev-sec-b[hidden]{display:none;}
+  .ev-muted{color:var(--muted);font-size:0.78rem;margin:6px 0;}
+  .ev-pad{padding:10px 0;}
+  .ev-ul{margin:6px 0;padding-left:18px;}
+  .ev-dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:6px 0;}
+  .ev-dl dt{color:var(--muted);}
+  .ev-dl dd{margin:0;}
+  .ev-ob{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:8px 0;}
+  .ev-ob i{display:block;height:100%;}
+  .ev-o-a{background:var(--blue);} .ev-o-w{background:var(--amber);} .ev-o-o{background:var(--muted);} .ev-o-n{background:var(--line);}
+  .ev-o-s{background:repeating-linear-gradient(45deg,var(--amber) 0 2px,var(--bg) 2px 5px);} .ev-o-e{background:var(--red);} .ev-o-x{background:var(--red-fg);}
+  .ev-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;border:1px solid var(--line);}
+  .ev-progs{display:flex;gap:4px 18px;flex-wrap:wrap;}
+  .ev-prog{font-size:0.74rem;color:var(--muted);}
+  .ev-meter{width:150px;max-width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:3px;}
+  .ev-meter i{display:block;height:100%;background:var(--blue);}
+  .ev-un td{font-style:italic;}
+  .ev-rb{display:inline-flex;gap:1px;vertical-align:middle;}
+  .ev-rd{display:block;width:6px;height:14px;box-sizing:border-box;border:1px solid var(--muted);border-radius:1px;}
+  .ev-rd-on{background:var(--text);}
+  .ev-rd-shadow{background:repeating-linear-gradient(45deg,var(--muted) 0 2px,var(--card) 2px 4px);}
+  .ev-imp-d td{background:var(--bg);}
+  .ev-impb h3{font-size:0.8rem;margin:10px 0 4px;color:var(--muted);}
+  .ev-spark{display:flex;align-items:flex-end;gap:2px;height:48px;border-bottom:1px solid var(--line);}
+  .ev-spark i{display:block;flex:1 1 0;min-height:1px;background:var(--blue);}
+  @media (max-width:760px){.ev-strip{min-height:104px;}}
+  @media (prefers-reduced-motion:reduce){.ev-chev{transition:none;}}
+  /* ATTRIBUTION:END */
 </style>
 
 <nav class="topnav">
@@ -922,6 +1000,9 @@
       <h2>Peek &mdash; what you could have saved sooner</h2>
       <div id="peekPanel"></div>
     </div>
+
+    <!-- Feature impact: hidden until /healthz advertises attribution (see the ATTRIBUTION block). -->
+    <div class="panel" id="evImpact" hidden></div>
   </section>
 
   <!-- ============================== LOGS =============================== -->
@@ -1039,6 +1120,9 @@
         </table>
       </div>
     </div>
+
+    <!-- Chats: hidden until /healthz advertises attribution (see the ATTRIBUTION block). -->
+    <div class="panel" id="evChats" hidden></div>
   </section>
 
   <!-- ============================= ACCOUNT ============================= -->
@@ -1052,6 +1136,7 @@
       <div class="info-pop" id="featuresInfo" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price.</div>
       <div class="empty-note" id="featuresNote" role="status" aria-live="polite" hidden></div>
       <div class="empty-note" id="featuresAlert" role="alert" hidden></div>
+      <div id="evSummary" hidden></div>
       <div id="featuresBody"><div class="empty-note">Loading features&hellip;</div></div>
     </div>
   </section>
@@ -3985,7 +4070,7 @@
     var value = r.dollars === null
       ? '<td class="num muted" title="' + esc(r.why) + '">&mdash;</td>'
       : '<td class="num">about ' + esc(money(r.dollars)) + '</td>';
-    return '<tr><td>' + esc(r.name) + '</td>'
+    return '<tr><td>' + (typeof attrLayerCell === 'function' ? attrLayerCell(r.name) : esc(r.name)) + '</td>'
       + '<td class="num' + (neg ? ' money-neg' : '') + '" title="' + esc(netTitle) + '">' + esc(about + tokenCount(r.net) + (r.unit ? ' ' + r.unit : '')) + '</td>'
       + value + '<td>' + esc(r.basis || 'basis not stated') + '</td></tr>';
   }
@@ -4618,6 +4703,7 @@
       + '" aria-label="About ' + esc(f.label) + '">i</button>'
       + '<div class="feat-meta">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + ' &middot; ' + src + '</div></div>'
       + '<div>' + featureControlHtml(f) + '</div>'
+      + (typeof attrRowExtra === 'function' ? attrRowExtra(f) : '')
       + '<div class="info-pop" id="feat-info-' + id + '" hidden>' + pop + '</div></div>';
   }
 
@@ -4643,6 +4729,7 @@
     var body = document.getElementById('featuresBody');
     var note = document.getElementById('featuresNote');
     if (body) body.innerHTML = featuresHtml(data);
+    if (typeof attrAfterList === 'function') attrAfterList();
     var t = featuresNoteText(data);
     if (note){ note.hidden = !t; note.textContent = t; }
   }
@@ -4706,7 +4793,8 @@
   // ---------- Tab routing (location.hash driven) ----------
   var TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
   function currentTab(){
-    var h = (location.hash || '').replace(/^#/, '');
+    // Cut at ? and / so #features?f=<id> is still the features tab (S1 links each layer name that way).
+    var h = (location.hash || '').replace(/^#/, '').split(/[?\/]/)[0];
     return TABS.indexOf(h) >= 0 ? h : 'dashboard';
   }
   function showTab(name){
@@ -4734,8 +4822,914 @@
     if (name === 'monitor') refreshMonitor(true);
     if (name === 'features') refreshFeatures();
     if (name === 'account') refreshAccount();
+    if (typeof attrOnTab === 'function') attrOnTab(name);
   }
   window.addEventListener('hashchange', function(){ showTab(currentTab()); });
+
+  /* ATTRIBUTION:BEGIN */
+  // ---------- Feature evidence: per-feature verdicts and proof (design 10.1, screens S1 to S6) ----------
+  // HIDDEN UNLESS /healthz SAYS `attribution: true`. A gateway that does not is never asked for
+  // /api/v1/attribution/* (the analytics block's capability rule), and a failed fetch leaves the Features tab
+  // exactly as it was: strips, summary, drawers and the two extra panels simply do not appear.
+  // Rules this block keeps (each is a test in cli/test/attribution_dashboard_*.test.js):
+  //   * every server string goes through esc(); ids are matched by ATTR_ID_RE before they reach an id, an
+  //     attribute or a URL; only numbers reach a style attribute;
+  //   * no chip is green unless the value grade is measured or lab; the waiting family is neutral grey; a chip is
+  //     an icon plus words, never colour alone; the word "estimated" sits beside every value range;
+  //   * nothing is summed across features, and there is no total anywhere;
+  //   * markup is replaced only when it changed (a refresh must not drop focus or reset a scroll position);
+  //   * a failed refresh keeps the last good figures and marks them stale.
+  // Every name in this block starts with attr or ATTR. Nothing here runs until attrInit().
+  var ATTR_PATH = '/api/v1/attribution';
+  var ATTR_ID_RE = /^[a-z0-9_]{1,40}$/;
+  var ATTR_PREF_KEY = 'cheaper.ev.v1';
+  var ATTR_FAMILIES = {
+    contributing: {label: 'Contributing',   icon: '\u2713', tone: 'blue',  order: 1},
+    decide:     {label: 'Needs a decision', icon: '?',      tone: 'amber', order: 2},
+    fix_first:  {label: 'Fix first',        icon: '!',      tone: 'red',   order: 3},
+    unmeasured: {label: 'Cannot measure',   icon: '\u2205', tone: 'grey',  order: 4},
+    waiting:    {label: 'Waiting for data', icon: '\u2026', tone: 'grey',  order: 5},
+    inactive:   {label: 'Off',              icon: '\u25CB', tone: 'grey',  order: 6}
+  };
+  var ATTR_UNKNOWN = {label: 'Unclassified', icon: '~', tone: 'grey', order: 9};
+  var ATTR_GRADE_WORD = {none: 'none', counted: 'counted', estimated: 'estimated', observational: 'observed', measured: 'measured', lab: 'lab'};
+  var ATTR_GRADE_TIP = {
+    none: 'No figure of this kind has been recorded.',
+    counted: 'Counted by the layer itself and reported to the gateway. Not independently measured.',
+    estimated: 'The layer\u2019s own token estimate, valued as a range. Not a measurement.',
+    observational: 'A before and after comparison. Other things changed too, so it is not proof.',
+    measured: 'Counted from the gateway\u2019s own per-call records, or a randomised comparison.',
+    lab: 'From a pre-registered real-model run shipped with Cheaper.'
+  };
+  var ATTR_GRADE_DIM = {apply: 'Whether it applied', value: 'What it is worth', overhead: 'The time it adds', quality: 'Answer quality'};
+  var ATTR_OPTS = {
+    window: ['all', '30d', '7d', 'today'],
+    rank_by: ['value', 'speed', 'cost', 'low_risk'],
+    harness: ['', 'claude-code', 'codex', 'copilot', 'cursor', 'grok', 'opencode', 'windsurf'],
+    served: ['', 'opus', 'sonnet', 'haiku', 'other'],
+    effort: ['', 'none', 'low', 'medium', 'high'],     // the folded vocabulary /analytics/v1 and the Reports tab already use
+    effort_raw: ['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'adaptive', 'other', 'unknown'],
+    show: ['all', 'contributing', 'decide', 'fix_first', 'unmeasured', 'waiting', 'inactive', 'ever_on'],
+    sort: ['group', 'verdict', 'spend', 'calls']
+  };
+  var ATTR_OPT_TEXT = {
+    window: {all: 'All time', '30d': '30 days', '7d': '7 days', today: 'Today'},
+    rank_by: {value: 'Value', speed: 'Speed', cost: 'Cost', low_risk: 'Low risk'},
+    harness: {'': 'Any harness', 'claude-code': 'Claude Code', codex: 'Codex', copilot: 'Copilot', cursor: 'Cursor', grok: 'Grok', opencode: 'OpenCode', windsurf: 'Windsurf'},
+    served: {'': 'Any model', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', other: 'Other'},
+    effort: {'': 'Any level', none: 'None', low: 'Low', medium: 'Medium', high: 'High'},
+    effort_raw: {'': 'Any', none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', adaptive: 'Adaptive', other: 'Other', unknown: 'Unknown'},
+    show: {all: 'All', contributing: 'Contributing', decide: 'Needs a decision', fix_first: 'Fix first', unmeasured: 'Cannot measure', waiting: 'Waiting', inactive: 'Off', ever_on: 'Ever on'},
+    sort: {group: 'Group', verdict: 'Verdict', spend: 'Spend share', calls: 'Calls seen'}
+  };
+  var ATTR_SEL_LABEL = {window: 'Window', rank_by: 'Rank by', harness: 'Harness', served: 'Model', effort: 'Reasoning level', effort_raw: 'Exact level', show: 'Show', sort: 'Sort'};
+  var attrOn = false;          // the gateway advertised the capability
+  var attrData = null;         // last GOOD normalized features payload
+  var attrStale = false;       // the latest refresh failed after a good one
+  var attrLoading = false;     // the first fetch is in flight: skeleton strips
+  var attrBusy = null;         // single-flight promise for the features fetch
+  var attrKey = '';            // query string attrData answers
+  var attrBases = null;        // basis catalog from /bases
+  var attrTimeline = null;     // {ts, fail, by: {id: [interval]}}
+  var attrTimelineBusy = null;
+  var attrChats = null;        // last GOOD normalized chats payload
+  var attrChatsStale = false;
+  var attrChatsBusy = null;
+  var attrDetail = {};         // 'id:by' -> {ts, ok, fail, body}
+  var attrBase = {};           // id -> {editable, states, state} captured when the base list row was built
+  var attrStripPrev = {};      // id -> strip markup currently in the DOM
+  var attrDrawerPrev = {};     // id -> drawer markup currently in the DOM
+  var attrOpen = {};           // id -> evidence drawer open
+  var attrSecOpen = {};        // 'id:n' -> section open (section 1 is open by default)
+  var attrInfoOpen = {};       // id -> caveat popover open
+  var attrBy = {};             // id -> 'harness' | 'served' | 'effort' | 'day'
+  var attrImpOpen = {};        // id -> Reports row expanded
+  var attrImpHidden = true;    // the collapsed "Not measurable" group
+  var attrSumInfoOpen = false;
+  var attrWant = '';           // id from #features?f=<id>, waiting for its row to exist
+  var attrBound = false;
+  var attrSummaryPrev = '';
+  var attrImpactPrev = '';
+  var attrChatsPrev = '';
+  var attrPrefs = attrLoadPrefs();
+
+  function attrHas(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
+  function attrIs(v){ return v !== null && typeof v === 'object'; }
+  function attrGet(o, path){
+    var v = o, k = path.split('.');
+    for (var i = 0; i < k.length; i++){ if (!attrIs(v)) return undefined; v = v[k[i]]; }
+    return v;
+  }
+  function attrN(o, path){ var v = attrGet(o, path); return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  function attrS(o, path, max){ var v = attrGet(o, path); return typeof v === 'string' ? v.slice(0, max || 300) : ''; }
+  function attrInt(n){ return n === null ? '\u2014' : Math.round(n).toLocaleString('en-US'); }
+  function attrPct(frac){
+    if (frac === null) return '\u2014';
+    var p = frac * 100;
+    if (p > 0 && p < 0.1) return '<0.1%';
+    return (p < 10 ? p.toFixed(1) : String(Math.round(p))) + '%';
+  }
+  function attrPct1(frac){ return frac === null ? '\u2014' : (frac * 100).toFixed(1) + '%'; }   // a rate keeps its decimal
+  function attrMs(v){ return v === null ? '\u2014' : (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' ms'; }
+  function attrPct100(n){ n = Number(n); return isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0; }
+  function attrWords(code){ return String(code === null || code === undefined ? '' : code).replace(/_/g, ' '); }
+  function attrCap(s){ s = String(s); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function attrDay(ts){
+    var d = new Date(ts * 1000);
+    if (isNaN(d.getTime())) return '';
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+  function attrStamp(ts){
+    var d = new Date(ts * 1000);
+    if (isNaN(d.getTime())) return '\u2014';
+    var h = d.getHours(), mi = d.getMinutes();
+    return attrDay(ts) + ' ' + (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+  }
+  function attrFam(name){ return (typeof name === 'string' && attrHas(ATTR_FAMILIES, name)) ? ATTR_FAMILIES[name] : ATTR_UNKNOWN; }
+
+  function attrLoadPrefs(){
+    var out = {}, saved = {};
+    try { saved = JSON.parse(localStorage.getItem(ATTR_PREF_KEY) || '{}') || {}; } catch (e){ saved = {}; }
+    Object.keys(ATTR_OPTS).forEach(function(k){
+      out[k] = ATTR_OPTS[k].indexOf(saved[k]) >= 0 ? saved[k] : ATTR_OPTS[k][0];
+    });
+    return out;
+  }
+  function attrSavePrefs(){ try { localStorage.setItem(ATTR_PREF_KEY, JSON.stringify(attrPrefs)); } catch (e){ /* storage off */ } }
+
+  function attrQuery(forDetail){
+    var q = [], w = attrPrefs.window;
+    if (w === '30d' || w === '7d') q.push('window=' + w);
+    else if (w === 'today') q.push('from=' + encodeURIComponent(attrDay(Date.now() / 1000)));
+    if (!forDetail && attrPrefs.rank_by !== 'value') q.push('rank_by=' + attrPrefs.rank_by);
+    ['harness', 'served', 'effort', 'effort_raw'].forEach(function(k){ if (attrPrefs[k]) q.push(k + '=' + encodeURIComponent(attrPrefs[k])); });
+    return q.length ? '?' + q.join('&') : '';
+  }
+
+  // S1: the id in #features?f=<id>. currentTab() already cuts the hash at ? and / before it matches TABS.
+  function attrHashF(){
+    var h = '';
+    try { h = String(location.hash || ''); } catch (e){ h = ''; }
+    var q = h.indexOf('?');
+    if (q < 0) return '';
+    var out = '';
+    h.slice(q + 1).split('&').forEach(function(kv){
+      var i = kv.indexOf('=');
+      if (i < 0 || kv.slice(0, i) !== 'f') return;
+      var v = '';
+      try { v = decodeURIComponent(kv.slice(i + 1)); } catch (e){ v = ''; }
+      if (ATTR_ID_RE.test(v)) out = v;
+    });
+    return out;
+  }
+
+  function attrNormalize(body){
+    if (!attrIs(body) || !Array.isArray(body.features)) return {ok: false};
+    var rows = [], by = {};
+    body.features.forEach(function(f){
+      if (!attrIs(f) || typeof f.id !== 'string' || !ATTR_ID_RE.test(f.id) || attrHas(by, f.id)) return;
+      var v = attrIs(f.verdict) ? f.verdict : null;
+      var code = (v && typeof v.code === 'string' && /^[a-z0-9_]{1,40}$/.test(v.code)) ? v.code : '';
+      var fam = code ? ((typeof v.family === 'string' && attrHas(ATTR_FAMILIES, v.family)) ? v.family : 'unknown') : '';
+      var r = {id: f.id, raw: f, code: code, family: fam};
+      rows.push(r); by[f.id] = r;
+    });
+    var cov = attrIs(body.coverage) ? body.coverage : {};
+    var rank = attrIs(body.ranking) && Array.isArray(body.ranking.ids) ? body.ranking.ids.filter(function(i){ return typeof i === 'string' && ATTR_ID_RE.test(i); }) : [];
+    return {ok: true, rows: rows, by: by, rank: rank, coverage: cov, thresholds: attrIs(body.thresholds) ? body.thresholds : {},
+      policyV: attrN(body, 'policy_v'), instrV: attrN(body, 'instr_v'), warm: !(attrIs(cov.cache) && cov.cache.warm === false)};
+  }
+  function attrRow(id){ return (attrData && attrHas(attrData.by, id)) ? attrData.by[id] : null; }
+
+  var ATTR_RANGE_NOTE = 'A price range. Estimator error is not included.';
+  // ---- the verdict chip: an icon and words, the tone comes from OUR table and never from a server string ----
+  function attrTone(r){
+    if (r.family === 'contributing'){
+      var g = attrS(r.raw, 'grade.value', 20);
+      return (g === 'measured' || g === 'lab') ? 'green' : 'blue';   // an estimate is never green
+    }
+    return attrFam(r.family).tone;
+  }
+  function attrChipHtml(r){
+    if (!r || !r.code) return '<span class="ev-chip ev-t-grey" data-family="pending"><span class="ev-ic" aria-hidden="true">\u2026</span>Calculating</span>';
+    var fam = attrFam(r.family);
+    return '<span class="ev-chip ev-t-' + attrTone(r) + '" data-family="' + esc(r.family) + '" data-code="' + esc(r.code) + '">'
+      + '<span class="ev-ic" aria-hidden="true">' + fam.icon + '</span>' + esc(fam.label)
+      + '<span class="ev-code">\u00b7 ' + esc(attrWords(r.code)) + '</span></span>';
+  }
+  function attrSpendText(r){
+    var lo = attrN(r.raw, 'effect.spend_fraction.lo'), hi = attrN(r.raw, 'effect.spend_fraction.hi');
+    if (lo === null || hi === null) return '';
+    var g = attrS(r.raw, 'grade.value', 20);
+    var word = (lo === hi && (g === 'measured' || g === 'lab')) ? 'measured' : 'estimated';
+    var shadowOnly = (attrN(r.raw, 'exposure.seen_on') || 0) === 0 && (attrN(r.raw, 'exposure.seen_shadow') || 0) > 0;
+    var range = attrPct(lo) === attrPct(hi) ? attrPct(lo) : attrPct(lo) + ' to ' + attrPct(hi);
+    return (shadowOnly ? 'in shadow, would be ' : '') + word + ' ' + range + ' of API-equivalent spend' + (shadowOnly ? ' (not applied)' : '');
+  }
+  function attrProgress(p, compact){
+    if (!attrIs(p)) return '';
+    var parts = [];
+    function one(label, have, need){
+      if (have === null || need === null || need <= 0) return;
+      var txt = label + ' ' + attrInt(have) + ' of ' + attrInt(need);
+      parts.push('<div class="ev-prog"><span>' + esc(txt) + '</span><div class="ev-meter" role="img" aria-label="' + esc(txt)
+        + '"><i style="width:' + attrPct100(100 * have / need) + '%"></i></div></div>');
+    }
+    one('Calls', attrN(p, 'have_calls'), attrN(p, 'need_calls'));
+    one('Days', attrN(p, 'have_days'), attrN(p, 'need_days'));
+    return parts.length ? '<div class="ev-progs' + (compact ? ' ev-progs-c' : '') + '">' + parts.join('') + '</div>' : '';
+  }
+  function attrGradesHtml(f){
+    return ['apply', 'value', 'overhead', 'quality'].map(function(k){
+      var g = attrS(f, 'grade.' + k, 20);
+      if (!attrHas(ATTR_GRADE_WORD, g)) g = 'none';
+      var tip = (k === 'quality' && g === 'none') ? 'Answer quality is not measured (lab only).' : ATTR_GRADE_DIM[k] + ': ' + ATTR_GRADE_TIP[g];
+      return '<span class="ev-g ev-tip" tabindex="0" role="note" data-tip="' + esc(tip) + '" aria-label="' + esc(attrCap(k) + ' grade ' + ATTR_GRADE_WORD[g] + '. ' + tip)
+        + '">' + esc(attrCap(k)) + ' ' + esc(ATTR_GRADE_WORD[g]) + '</span>';
+    }).join('');
+  }
+  var ATTR_ICON = {
+    evidence: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 13V8M8 13V3M13 13V6"/></svg>',
+    off: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2v6M4.5 4.5a5 5 0 1 0 7 0"/></svg>',
+    on: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3l8 5-8 5z"/></svg>',
+    shadow: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2"/></svg>'
+  };
+  function attrIconBtn(attrs, tip, icon){
+    return '<button type="button" class="ev-ib ev-tip" ' + attrs + ' data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + icon + '</button>';
+  }
+  // Two icon buttons and the info icon: the Evidence drawer, and the recommended action. The action button is the
+  // EXISTING switch (data-feature / data-state), so the page's own click handler sends the existing PUT; nothing
+  // here changes a state by itself, and the Off/Shadow/On control stays where it was.
+  function attrButtons(r){
+    var id = r.id, name = attrS(r.raw, 'label', 120) || id, b = attrBase[id] || {};
+    var html = attrIconBtn('data-ev-open="' + id + '" aria-expanded="' + (attrOpen[id] ? 'true' : 'false') + '" aria-controls="ev-drawer-' + id + '"', 'Evidence for ' + name, ATTR_ICON.evidence);
+    var act = attrS(r.raw, 'verdict.action', 24);
+    var target = act === 'turn_off' ? 'off' : (act === 'try_on' ? 'on' : (act === 'try_in_shadow' ? 'shadow' : ''));
+    if (target && b.editable && Array.isArray(b.states) && b.states.indexOf(target) >= 0 && b.state !== target){
+      var label = {off: 'Turn off', on: 'Try on', shadow: 'Try in shadow'}[target];
+      html += attrIconBtn('data-feature="' + id + '" data-state="' + target + '"', label + ': ' + name, ATTR_ICON[target]);
+    }
+    return html + '<button type="button" class="info-btn" data-ev-info="' + id + '" aria-expanded="' + (attrInfoOpen[id] ? 'true' : 'false')
+      + '" aria-controls="ev-info-' + id + '" aria-label="' + esc('About the verdict for ' + name) + '">i</button>';
+  }
+  function attrCaveatsHtml(f){
+    var out = '', label = attrS(f, 'verdict.label', 300);
+    if (label) out += '<p>' + esc(label) + '</p>';
+    ['verdict.reasons', 'verdict.caveats'].forEach(function(p){
+      var list = attrGet(f, p);
+      if (!Array.isArray(list) || !list.length) return;
+      out += '<ul class="ev-ul">' + list.slice(0, 8).map(function(x){
+        var t = typeof x === 'string' ? x.slice(0, 240) : attrS(x, 'text', 240);
+        return t ? '<li>' + esc(t) + '</li>' : '';
+      }).join('') + '</ul>';
+    });
+    var pv = attrN(f, 'policy_v');
+    return out + (pv !== null ? '<p class="ev-muted">Policy version ' + attrInt(pv) + '. A verdict is guidance: nothing changes by itself.</p>' : '');
+  }
+
+  // S3: the evidence strip under .feat-meta. Same markup builds it (in a base row) and repaints it (attrPaint).
+  function attrStripInner(id){
+    if (!attrOn) return '';
+    var r = attrRow(id);
+    if (!r) return (attrLoading && !attrData) ? '<div class="ev-l1"><span class="ev-skel" aria-hidden="true"></span></div>' : '';
+    var f = r.raw;
+    var reason = attrS(f, 'verdict.reasons.0.text', 220) || attrS(f, 'verdict.label', 220);
+    var on = attrN(f, 'exposure.seen_on'), sh = attrN(f, 'exposure.seen_shadow');
+    var seen = (on === null && sh === null) ? null : (on || 0) + (sh || 0);
+    var p95 = attrN(f, 'cost.overhead_ms.p95'), risk = attrS(f, 'risk', 40), sp = attrSpendText(r), facts = '';
+    facts += '<span>calls seen <b>' + attrInt(seen) + '</b></span>';
+    if (sp) facts += '<span class="ev-tip" tabindex="0" role="note" data-tip="' + esc(ATTR_RANGE_NOTE) + '" aria-label="' + esc(sp + '. ' + ATTR_RANGE_NOTE) + '">' + esc(sp) + '</span>';
+    if (r.family === 'waiting') facts += attrProgress(attrGet(f, 'progress') || attrGet(f, 'verdict.progress'), true);
+    if (/^[a-z_]+$/.test(risk)) facts += '<span>risk: ' + esc(attrWords(risk)) + '</span>';
+    if (p95 !== null) facts += '<span>p95 ' + esc(attrMs(p95)) + '</span>';
+    return '<div class="ev-l1">' + attrChipHtml(r) + (reason ? '<span class="ev-reason">' + esc(reason) + '</span>' : '')
+      + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
+      + '<div class="ev-l2">' + facts + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
+      + '<div class="info-pop ev-pop" id="ev-info-' + id + '"' + (attrInfoOpen[id] ? '' : ' hidden') + '>' + attrCaveatsHtml(f) + '</div>';
+  }
+  // The two seams the page's own code calls (both guarded with typeof, so a lifted copy of the old function still runs).
+  function attrRowExtra(f){
+    if (!attrOn || !attrIs(f) || typeof f.id !== 'string' || !ATTR_ID_RE.test(f.id)) return '';
+    var id = f.id, inner = attrStripInner(id), open = !!attrOpen[id], dh = open ? attrDrawerHtml(id) : '';
+    attrBase[id] = {editable: !!f.editable, states: Array.isArray(f.states) ? f.states.slice(0, 6) : [], state: f.state};
+    attrStripPrev[id] = inner; attrDrawerPrev[id] = dh;
+    return '<div class="ev-strip" id="ev-strip-' + id + '"' + (inner ? '' : ' hidden') + '>' + inner + '</div>'
+      + '<div class="ev-drawer" id="ev-drawer-' + id + '"' + (open ? '' : ' hidden') + '>' + dh + '</div>';
+  }
+  function attrLayerCell(name){
+    if (attrOn && ATTR_ID_RE.test(String(name))) return '<a class="ev-link" href="#features?f=' + esc(name) + '">' + esc(name) + '</a>';   // S1
+    return esc(name);
+  }
+
+  // S2: the summary card. The selects are NOT part of the compared markup's state: their values are written after
+  // each repaint (attrSyncSelects), so changing one never rebuilds the control the reader is using.
+  function attrCounts(rows){
+    var c = {wired: 0, unwired: 0, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0, other: 0, lab: 0};
+    rows.forEach(function(r){
+      if (r.code === 'not_wired'){ c.unwired++; return; }
+      c.wired++;
+      if (r.code === 'lab_effective') c.lab++;                 // a lab result is never counted as contributing
+      else if (attrHas(ATTR_FAMILIES, r.family)) c[r.family]++; else c.other++;
+    });
+    return c;
+  }
+  function attrCountsSentence(c){
+    var p = [c.contributing + ' contributing', c.decide + (c.decide === 1 ? ' needs a decision' : ' need a decision'),
+      c.fix_first + (c.fix_first === 1 ? ' needs fixing first' : ' need fixing first'), c.unmeasured + ' cannot be measured',
+      c.waiting + ' waiting for data', c.inactive + ' off'];
+    if (c.other) p.push(c.other + ' not classified yet');
+    if (c.lab) p.push(c.lab + ' shown by lab runs only');
+    return 'Of ' + c.wired + ' wired features: ' + p.join(', ') + '.';
+  }
+  function attrSelectHtml(key){
+    return '<label class="ev-sel">' + esc(ATTR_SEL_LABEL[key]) + '<select data-ev-pref="' + key + '">' + ATTR_OPTS[key].map(function(v){
+      return '<option value="' + esc(v) + '">' + esc(ATTR_OPT_TEXT[key][v]) + '</option>';
+    }).join('') + '</select></label>';
+  }
+  function attrSyncSelects(el){
+    var list = el && el.querySelectorAll ? el.querySelectorAll('select[data-ev-pref]') : [];
+    for (var i = 0; i < list.length; i++){
+      var k = list[i].getAttribute('data-ev-pref');
+      if (attrHas(attrPrefs, k) && list[i].value !== attrPrefs[k]) list[i].value = attrPrefs[k];
+    }
+  }
+  function attrSummaryInfo(){
+    var t = attrData.thresholds, calls = attrN(t, 'MIN_SEEN'), days = attrN(t, 'MIN_DAYS'), cov = attrData.coverage;
+    var seen = attrN(cov, 'calls_seen'), withAttr = attrN(cov, 'calls_with_attr');
+    return '<b>Six families.</b> <b>Contributing</b>: it applies and is estimated to reduce your spend. <b>Needs a decision</b>: the evidence says to turn it off, leave it off or tune it. '
+      + '<b>Fix first</b>: something blocks it, which says nothing about whether it works. <b>Cannot measure</b>: it applies but records no value. '
+      + '<b>Waiting for data</b>: not enough calls or days yet' + (calls !== null && days !== null ? ' (at least ' + attrInt(calls) + ' calls over ' + attrInt(days) + ' days)' : '') + '. <b>Off</b>: not switched on. '
+      + '<b>Grades.</b> Every figure carries one: none, estimated (the layer\u2019s own estimate, shown as a range), observed (a before and after comparison), measured, or lab. '
+      + 'Value is a price range and estimator error is not included. Estimates are never added to each other or to routing figures. Ranking never changes a setting, and nothing here changes one by itself.'
+      + (seen !== null && withAttr !== null ? ' <b>Coverage.</b> ' + attrInt(withAttr) + ' of ' + attrInt(seen) + ' calls have a record.' : '')
+      + (attrData.policyV !== null ? ' Policy ' + attrInt(attrData.policyV) + (attrData.instrV !== null ? ', instrumentation ' + attrInt(attrData.instrV) : '') + '.' : '');
+  }
+  function attrSummaryHtml(){
+    if (!attrOn || !attrData) return '';
+    return '<div class="ev-sum"><span>' + esc(attrCountsSentence(attrCounts(attrData.rows))) + '</span>'
+      + '<button type="button" class="info-btn" data-ev-sinfo="1" aria-expanded="' + (attrSumInfoOpen ? 'true' : 'false') + '" aria-controls="evSumInfo" aria-label="How to read these verdicts">i</button>'
+      + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
+      + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')
+      + '<div class="info-pop" id="evSumInfo"' + (attrSumInfoOpen ? '' : ' hidden') + '>' + attrSummaryInfo() + '</div>'
+      + '<div class="ev-bar">' + ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw', 'show', 'sort'].map(attrSelectHtml).join('') + '</div>'
+      + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '');
+  }
+  function attrRenderSummary(){
+    var el = document.getElementById('evSummary');
+    if (!el) return;
+    var h = attrSummaryHtml();
+    if (!h){ el.hidden = true; if (attrSummaryPrev){ el.innerHTML = ''; attrSummaryPrev = ''; } return; }
+    if (h !== attrSummaryPrev){ el.innerHTML = h; attrSummaryPrev = h; }
+    el.hidden = false;
+    attrSyncSelects(el);
+  }
+
+  // ---- S4: the evidence drawer: seven accordion sections, only the first open ----
+  var ATTR_BY_TEXT = {harness: 'Harness', served: 'Model', effort: 'Reasoning level', day: 'Day'};
+  function attrSecIsOpen(id, n){ var k = id + ':' + n; return attrHas(attrSecOpen, k) ? !!attrSecOpen[k] : n === 1; }
+  function attrSecHtml(id, n, title, body){
+    var open = attrSecIsOpen(id, n), pid = 'ev-sec-' + id + '-' + n;
+    return '<section class="ev-sec"><button type="button" class="ev-sec-h" data-ev-sec="' + id + ':' + n + '" aria-expanded="' + (open ? 'true' : 'false')
+      + '" aria-controls="' + pid + '">' + esc(title) + '<span class="ev-chev" aria-hidden="true">\u25BE</span></button>'
+      + '<div class="ev-sec-b" id="' + pid + '"' + (open ? '' : ' hidden') + '>' + body + '</div></section>';
+  }
+  function attrDl(rows){
+    return '<dl class="ev-dl">' + rows.map(function(x){ return '<dt>' + esc(x[0]) + '</dt><dd>' + x[1] + '</dd>'; }).join('') + '</dl>';
+  }
+  function attrList(items){
+    return items.length ? '<ul class="ev-ul">' + items.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul>' : '';
+  }
+  var ATTR_OUTCOME = [['a', 'Applied', 'applied'], ['w', 'Would apply (shadow)', 'would_apply'], ['o', 'Observed', 'observed'], ['n', 'No change needed', 'no_change'],
+    ['s', 'Stood down: plumbing', 'skipped.plumbing'], ['s', 'Stood down: your workload', 'skipped.workload'], ['s', 'Stood down: unclassified', 'skipped.unclassified'],
+    ['e', 'Errors', 'errors'], ['x', 'Silent', 'silent']];
+  function attrSecDid(r){
+    var f = r.raw, a = attrGet(f, 'action');
+    var out = attrChipHtml(r) + (attrS(f, 'verdict.label', 300) ? '<p>' + esc(attrS(f, 'verdict.label', 300)) + '</p>' : '');
+    var reasons = attrGet(f, 'verdict.reasons');
+    if (Array.isArray(reasons)) out += attrList(reasons.slice(0, 8).map(function(x){ var t = attrS(x, 'text', 240); return t ? esc(t) : ''; }).filter(Boolean));
+    if (!attrIs(a)) return out + '<p class="ev-muted">No per-call outcome has been recorded for this feature.</p>';
+    var parts = ATTR_OUTCOME.map(function(o){ return [o[0], o[1], attrN(a, o[2])]; }), total = 0;
+    parts.forEach(function(p){ total += p[2] || 0; });
+    var seen = (attrN(f, 'exposure.seen_on') || 0) + (attrN(f, 'exposure.seen_shadow') || 0), eligible = attrN(f, 'exposure.eligible');
+    out += total > 0 ? '<div class="ev-ob" role="img" aria-label="' + esc('Outcome of ' + attrInt(total) + ' calls') + '">' + parts.map(function(p){
+      return p[2] ? '<i class="ev-o-' + p[0] + '" style="width:' + attrPct100(100 * p[2] / total) + '%"></i>' : '';
+    }).join('') + '</div>' : '';
+    out += attrList(parts.map(function(p){ return '<i class="ev-sw ev-o-' + p[0] + '" aria-hidden="true"></i>' + esc(p[1]) + ' ' + attrInt(p[2]); }));
+    out += '<p class="ev-muted">Of ' + attrInt(seen) + ' calls seen, ' + attrInt(eligible) + ' were eligible. Stand-downs for plumbing, errors and silent runs are not counted as eligible.</p>';
+    var zero = attrN(a, 'zero_upper95');
+    return out + (zero !== null ? '<p>Did not fire on ' + attrInt(eligible) + ' eligible calls: under ' + esc(attrPct(zero)) + ' at 95% confidence.</p>' : '');
+  }
+  function attrBasisText(b){
+    if (typeof b !== 'string' || !/^[a-z0-9_]{1,40}$/.test(b)) return '';
+    var e = (attrBases && attrHas(attrBases, b) && attrIs(attrBases[b])) ? attrBases[b] : null;
+    var lab = e ? attrS(e, 'label', 80) : '', kind = e ? attrS(e, 'kind', 12) : '';
+    return (lab || attrWords(b)) + (kind ? ' (' + kind + ')' : '');
+  }
+  function attrSecValue(r){
+    var f = r.raw, eff = attrGet(f, 'effect');
+    if (!attrIs(eff)) return '<p class="ev-muted">No value record exists for this feature, so no figure is shown.</p>';
+    var rows = [['Input tokens kept out', attrInt(attrN(eff, 'tokens_avoided.in_tok'))], ['Output tokens kept out', attrInt(attrN(eff, 'tokens_avoided.out_tok'))],
+      ['Cache-read tokens', attrInt(attrN(eff, 'tokens_avoided.cache_read'))], ['Tokens it spent', attrInt(attrN(eff, 'tokens_spent'))], ['Net tokens', attrInt(attrN(eff, 'net_tokens'))]];
+    var out = '<p class="ev-muted">These are the layer\u2019s own estimates, not provider counts, and they are not added to any other feature or to routing figures.</p>' + attrDl(rows);
+    var lo = attrN(eff, 'value_usd.lo'), hi = attrN(eff, 'value_usd.hi'), st = attrN(eff, 'value_usd.stored'), un = attrN(eff, 'value_usd.unpriced_events');
+    if (lo !== null && hi !== null) out += '<p>Value: <b>estimated ' + esc(money(lo)) + ' to ' + esc(money(hi)) + '</b> (a price range; estimator error is not included).' + (st !== null ? ' Stored figure ' + esc(money(st)) + ' (valued at the fresh-input rate; a cross-check, not the headline).' : '') + '</p>';
+    if (un) out += '<p class="ev-muted">' + attrInt(un) + ' events used a model outside the price catalog and are not valued.</p>';
+    var basis = attrGet(eff, 'value_usd.basis');
+    if (Array.isArray(basis) && basis.length) out += '<p class="ev-muted">Basis: ' + esc(basis.map(attrBasisText).filter(Boolean).join(', ')) + '.</p>';
+    var would = attrN(eff, 'est_would_tokens');
+    return out + (would ? '<p>In shadow it would have changed an estimated ' + esc(tokenCount(would)) + ' tokens. Those were not applied.</p>' : '');
+  }
+  function attrIntervalLine(x){
+    var mode = attrS(x, 'mode', 8), from = attrN(x, 'from'), to = attrN(x, 'to');
+    if ((mode !== 'on' && mode !== 'shadow') || from === null || to === null) return '';
+    var src = attrS(x, 'source', 24);
+    return esc(attrCap(mode)) + ': ' + esc(attrDay(from)) + ' to ' + esc(attrDay(to)) + (/^[a-z_]+$/.test(src) ? ' (' + esc(attrWords(src)) + ')' : '');
+  }
+  function attrSecWhen(r){
+    var f = r.raw, ex = attrGet(f, 'exposure');
+    var rows = [['First seen', esc(attrS(ex, 'first_seen', 12) || '\u2014')], ['Last seen', esc(attrS(ex, 'last_seen', 12) || '\u2014')],
+      ['Days observed', attrInt(attrN(ex, 'days_observed'))], ['Days on', attrInt(attrN(ex, 'days_on'))], ['Days in its current mode', attrInt(attrN(ex, 'age_days_in_mode'))]];
+    var out = attrDl(rows);
+    if (attrTimeline && attrHas(attrTimeline.by, r.id)){
+      out += attrList(attrTimeline.by[r.id].map(attrIntervalLine).filter(Boolean)) + (attrTimeline.fail ? '<p class="ev-muted">Switch history is stale: the last refresh failed.</p>' : '');
+    } else if (attrTimeline && !attrTimeline.fail) out += '<p class="ev-muted">No switch history is recorded for this feature.</p>';
+    else out += '<p class="ev-muted">' + (attrTimeline ? 'The switch history could not be loaded.' : 'Loading the switch history\u2026') + '</p>';
+    return out;
+  }
+  function attrSliceNum(o, k){ return attrInt(attrN(o, k)); }
+  function attrSlicesTable(d){
+    var s = attrGet(d, 'slices');
+    if (!attrIs(s) || !Array.isArray(s.rows)) return '<p class="ev-muted">The gateway sent no breakdown for this view.</p>';
+    var rows = s.rows.slice(0, 60).map(function(x){
+      var key = attrS(x, 'key', 60) || attrS(x, 'label', 60);
+      return key ? '<tr><td>' + esc(key) + '</td><td class="num">' + attrSliceNum(x, 'seen') + '</td><td class="num">' + attrSliceNum(x, 'applied') + '</td><td class="num">' + attrSliceNum(x, 'net_tokens') + '</td></tr>' : '';
+    }).join('');
+    var un = attrIs(s.unattributed) ? '<tr class="ev-un"><td>Unattributed</td><td class="num">' + attrSliceNum(s.unattributed, 'seen') + '</td><td class="num">' + attrSliceNum(s.unattributed, 'applied') + '</td><td class="num">' + attrSliceNum(s.unattributed, 'net_tokens') + '</td></tr>'
+      : '<tr class="ev-un"><td>Unattributed</td><td colspan="3" class="muted">not reported by this gateway</td></tr>';
+    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Breakdown (scrollable)"><table><thead><tr><th>Group</th><th class="num">Calls seen</th><th class="num">Applied</th><th class="num">Net tokens, estimated</th></tr></thead><tbody>' + rows + un + '</tbody></table></div>';
+  }
+  function attrSecWhere(r){
+    var by = attrBy[r.id] || 'harness', d = attrHas(attrDetail, r.id + ':' + by) ? attrDetail[r.id + ':' + by] : null;
+    var sel = '<label class="ev-sel">Group by<select data-ev-by="' + r.id + '">' + Object.keys(ATTR_BY_TEXT).map(function(k){
+      return '<option value="' + k + '"' + (k === by ? ' selected' : '') + '>' + esc(ATTR_BY_TEXT[k]) + '</option>';
+    }).join('') + '</select></label>';
+    if (!d) return sel + '<p class="ev-muted">Loading the breakdown\u2026</p>';
+    return sel + (d.ok ? attrSlicesTable(d.body) : '<p class="ev-muted">The breakdown could not be loaded.</p>') + (d.ok && d.fail ? '<p class="ev-muted">Stale: the last refresh failed.</p>' : '');
+  }
+  function attrSecSpeed(r){
+    var f = r.raw, ov = attrGet(f, 'cost.overhead_ms'), cov = attrN(ov, 'coverage');
+    var out = attrDl([['Mean added', esc(attrMs(attrN(ov, 'mean')))], ['p95 added', esc(attrMs(attrN(ov, 'p95')))], ['Calls timed', attrInt(attrN(ov, 'n'))],
+      ['Coverage', cov === null ? '\u2014' : esc(attrPct(cov)) + ' of calls seen'], ['Tokens per ms', attrInt(attrN(f, 'cost.tok_per_ms'))]]);
+    var d = attrHas(attrDetail, r.id + ':harness') ? attrDetail[r.id + ':harness'] : null, hist = d && d.ok ? attrGet(d.body, 'overhead.hist') : null, lat = d && d.ok ? attrGet(d.body, 'latency') : null;
+    if (Array.isArray(hist) && hist.length) out += attrList(hist.slice(0, 20).map(function(b){ var le = attrN(b, 'le_ms'); return esc((le === null ? 'slower' : 'up to ' + attrMs(le)) + ': ' + attrInt(attrN(b, 'n')) + ' calls'); }));
+    if (attrIs(lat)) out += '<p class="ev-muted">Same served model, effort, harness and stream flag. Not randomised: do not read it as cause.</p>' + attrDl([['With it, p50', esc(attrMs(attrN(lat, 'applied.p50_ms')))], ['Without it, p50', esc(attrMs(attrN(lat, 'other.p50_ms')))]]);
+    return out;
+  }
+  function attrSecSkips(r){
+    var a = attrGet(r.raw, 'action'), top = attrGet(a, 'skip_top');
+    if (!Array.isArray(top) || !top.length) return '<p class="ev-muted">No stand-downs were recorded.</p>';
+    return '<div class="table-wrap" tabindex="0" role="region" aria-label="Stand-downs (scrollable)"><table><thead><tr><th>Reason</th><th>Class</th><th class="num">Calls</th></tr></thead><tbody>' + top.slice(0, 12).map(function(x){
+      var why = attrS(x, 'reason', 40), cls = attrS(x, 'class', 20);
+      return /^[a-z0-9_]+$/.test(why) ? '<tr><td>' + esc(attrWords(why)) + '</td><td>' + esc(attrWords(cls)) + '</td><td class="num">' + attrSliceNum(x, 'n') + '</td></tr>' : '';
+    }).join('') + '</tbody></table></div>';
+  }
+  function attrSecEvidence(r){
+    var f = r.raw, lab = attrGet(f, 'lab'), pc = attrS(lab, 'positive_control', 20), rows = [];
+    rows.push(['Lab record', attrIs(lab) && lab.evidence ? 'on file: on lab tasks built to trigger it, not on your traffic' + (lab.stale ? ' (stale: the code changed since)' : '') : 'none']);
+    rows.push(['Positive control', esc(pc ? attrWords(pc) : '\u2014')]);
+    rows.push(['Policy / instrumentation', attrInt(attrData.policyV) + ' / ' + attrInt(attrData.instrV)]);
+    var cal = attrN(f, 'calibration.ratio');
+    if (cal !== null) rows.push(['Calibration (measured over estimated)', esc(cal.toFixed(2))]);
+    return attrDl(rows) + attrProgress(attrGet(f, 'progress') || attrGet(f, 'verdict.progress'), false);
+  }
+  function attrDrawerHtml(id){
+    var r = attrRow(id);
+    if (!r) return '<div class="ev-muted ev-pad">' + (attrLoading ? 'Loading the evidence\u2026' : 'No evidence is available for this feature yet.') + '</div>';
+    var g = attrS(r.raw, 'grade.value', 20), measured = (g === 'measured' || g === 'lab');
+    return (attrStale ? '<div class="ev-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '')
+      + attrSecHtml(id, 1, 'Did it do anything?', attrSecDid(r))
+      + attrSecHtml(id, 2, measured ? 'What it is worth, measured' : 'What it is worth, estimated', attrSecValue(r))
+      + attrSecHtml(id, 3, 'When it was on', attrSecWhen(r))
+      + attrSecHtml(id, 4, 'Where it worked', attrSecWhere(r))
+      + attrSecHtml(id, 5, 'Speed', attrSecSpeed(r))
+      + attrSecHtml(id, 6, 'Skips', attrSecSkips(r))
+      + attrSecHtml(id, 7, 'Evidence', attrSecEvidence(r));
+  }
+
+  // ---- fetchers: gated on attrOn, single flight, and a failure keeps the last good figures (marked stale) ----
+  var attrDetailBusy = {};
+  function attrGetJson(path){
+    return api(path).then(function(r){
+      if (!r || !r.ok) throw new Error('attribution ' + (r ? r.status : 'unreachable'));
+      return r.json();
+    });
+  }
+  function attrFetchFeatures(){
+    if (!attrOn) return Promise.resolve();
+    if (attrBusy) return attrBusy;
+    var key = attrQuery(false);
+    attrLoading = !attrData;
+    attrBusy = attrGetJson(ATTR_PATH + '/features' + key).then(function(body){
+      var n = attrNormalize(body);
+      if (!n.ok) throw new Error('shape');
+      attrData = n; attrKey = key; attrStale = false;
+    }).catch(function(){ attrStale = !!attrData; }).then(function(){
+      attrLoading = false; attrBusy = null; attrPaint();
+      if (attrOn && attrQuery(false) !== key) attrFetchFeatures();      // a control moved while this was in flight
+    });
+    return attrBusy;
+  }
+  function attrFetchDetail(id, by){
+    if (!attrOn || !ATTR_ID_RE.test(id) || !attrHas(ATTR_BY_TEXT, by)) return Promise.resolve();
+    var k = id + ':' + by, d = attrHas(attrDetail, k) ? attrDetail[k] : null;
+    if (attrHas(attrDetailBusy, k)) return attrDetailBusy[k];
+    if (d && d.ok && !d.fail && Date.now() - d.ts < 25000) return Promise.resolve();
+    attrDetailBusy[k] = attrGetJson(ATTR_PATH + '/features/' + encodeURIComponent(id) + '?by=' + by + attrQuery(true).replace('?', '&')).then(function(body){
+      attrDetail[k] = {ok: true, ts: Date.now(), fail: false, body: body};
+    }).catch(function(){
+      attrDetail[k] = (d && d.ok) ? {ok: true, ts: Date.now(), fail: true, body: d.body} : {ok: false, ts: Date.now(), fail: true};
+    }).then(function(){ delete attrDetailBusy[k]; attrPaintDrawers(); attrPaintImpDetails(); });
+    return attrDetailBusy[k];
+  }
+  function attrFetchTimeline(){
+    if (!attrOn) return Promise.resolve();
+    if (attrTimelineBusy) return attrTimelineBusy;
+    if (attrTimeline && !attrTimeline.fail && Date.now() - attrTimeline.ts < 60000) return Promise.resolve();
+    attrTimelineBusy = attrGetJson(ATTR_PATH + '/timeline').then(function(body){
+      var by = {}, list = Array.isArray(body) ? body : (attrIs(body) && Array.isArray(body.features) ? body.features : []);
+      list.forEach(function(e){
+        if (attrIs(e) && typeof e.id === 'string' && ATTR_ID_RE.test(e.id) && Array.isArray(e.intervals)) by[e.id] = e.intervals.slice(0, 400);
+      });
+      attrTimeline = {ts: Date.now(), fail: false, by: by};
+    }).catch(function(){
+      attrTimeline = {ts: Date.now(), fail: true, by: attrTimeline ? attrTimeline.by : {}};
+    }).then(function(){ attrTimelineBusy = null; attrPaint(); });
+    return attrTimelineBusy;
+  }
+  function attrFetchBases(){
+    if (!attrOn || attrBases) return Promise.resolve();
+    return attrGetJson(ATTR_PATH + '/bases').then(function(body){
+      var m = (attrIs(body) && attrIs(body.bases)) ? body.bases : body;
+      attrBases = attrIs(m) ? m : {};
+    }).catch(function(){ /* labels fall back to the raw basis name */ }).then(attrPaintDrawers);
+  }
+
+  // ---- repaint: only what changed, never under the reader's focus ----
+  function attrPaintStrips(){
+    Object.keys(attrBase).forEach(function(id){
+      var el = document.getElementById('ev-strip-' + id);
+      if (!el) return;
+      var h = attrStripInner(id);
+      if (h !== attrStripPrev[id]){ el.innerHTML = h; attrStripPrev[id] = h; }
+      el.hidden = !h;
+    });
+  }
+  function attrPaintDrawers(){
+    Object.keys(attrOpen).forEach(function(id){
+      if (!attrOpen[id]) return;
+      var el = document.getElementById('ev-drawer-' + id);
+      if (!el) return;
+      var h = attrDrawerHtml(id);
+      if (h !== attrDrawerPrev[id]){ el.innerHTML = h; attrDrawerPrev[id] = h; }
+      el.hidden = false;
+    });
+  }
+  function attrSeen(r){
+    var on = attrN(r.raw, 'exposure.seen_on'), sh = attrN(r.raw, 'exposure.seen_shadow');
+    return (on === null && sh === null) ? null : (on || 0) + (sh || 0);
+  }
+  function attrMatch(r, show){
+    if (show === 'all') return true;
+    if (!r) return false;
+    return show === 'ever_on' ? attrGet(r.raw, 'exposure.ever_on') === true : r.family === show;
+  }
+  function attrCompare(sort){
+    return function(a, b){
+      var ra = attrRow(a.id), rb = attrRow(b.id), d = 0, va, vb;
+      if (sort === 'verdict'){
+        d = attrFam(ra && ra.family).order - attrFam(rb && rb.family).order;
+        if (!d) d = String(ra ? ra.code : '').localeCompare(String(rb ? rb.code : ''));
+      } else {
+        va = ra ? (sort === 'spend' ? attrN(ra.raw, 'effect.spend_fraction.hi') : attrSeen(ra)) : null;
+        vb = rb ? (sort === 'spend' ? attrN(rb.raw, 'effect.spend_fraction.hi') : attrSeen(rb)) : null;
+        d = (vb === null ? -1 : vb) - (va === null ? -1 : va);
+      }
+      return d || (a.i - b.i);
+    };
+  }
+  // S2: the filter and the sort. Without evidence the list is left exactly as the page built it.
+  function attrApplyView(){
+    var body = document.getElementById('featuresBody');
+    var items = (body && body.querySelectorAll) ? body.querySelectorAll('.feat-group, .feat-row') : [];
+    if (!items || !items.length) return;
+    var live = attrOn && !!attrData, show = live ? attrPrefs.show : 'all', sort = live ? attrPrefs.sort : 'group';
+    var rows = [], visible = {}, last = null, any = false, i, id;
+    for (i = 0; i < items.length; i++){
+      id = items[i].getAttribute('data-id');
+      if (id){ rows.push({el: items[i], id: id, i: i}); visible[id] = attrMatch(attrRow(id), show); items[i].hidden = !visible[id]; }
+    }
+    for (i = 0; i < items.length; i++){
+      id = items[i].getAttribute('data-id');
+      if (!id){ if (last) last.hidden = (sort !== 'group') || !any; last = items[i]; any = false; }
+      else if (visible[id]) any = true;
+    }
+    if (last) last.hidden = (sort !== 'group') || !any;
+    if (sort !== 'group' && body.appendChild){
+      var want = rows.slice().sort(attrCompare(sort));
+      if (want.map(function(x){ return x.id; }).join() !== rows.map(function(x){ return x.id; }).join()) want.forEach(function(x){ body.appendChild(x.el); });
+    }
+  }
+  // S1: #features?f=<id> scrolls to the row and opens its drawer, as soon as the row exists.
+  function attrApplyWant(){
+    if (!attrWant) return;
+    var id = attrWant, strip = document.getElementById('ev-strip-' + id);
+    if (!strip) return;
+    attrWant = '';
+    attrOpen[id] = true;
+    var d = document.getElementById('ev-drawer-' + id);
+    if (d){ var h = attrDrawerHtml(id); d.innerHTML = h; attrDrawerPrev[id] = h; d.hidden = false; }
+    attrPaintStrips();
+    var row = (strip.closest && strip.closest('.feat-row')) || strip;
+    if (row.scrollIntoView) row.scrollIntoView({block: 'start'});
+    attrLoadDrawerData(id);
+  }
+  function attrAfterList(){ if (attrOn){ attrApplyView(); attrApplyWant(); } }   // called by renderFeatures
+  function attrPaint(){
+    attrRenderSummary(); attrPaintStrips(); attrPaintDrawers(); attrApplyView(); attrApplyWant();
+    attrRenderImpact(); attrRenderChats();
+  }
+
+  // ---- events (delegated; every toggle is made in place so the focused control survives) ----
+  function attrLoadDrawerData(id){ attrFetchTimeline(); attrFetchBases(); attrFetchDetail(id, attrBy[id] || 'harness'); }
+  function attrToggleOpen(id, btn){
+    if (!ATTR_ID_RE.test(String(id))) return;
+    attrOpen[id] = !attrOpen[id];
+    var d = document.getElementById('ev-drawer-' + id);
+    if (d){ d.hidden = !attrOpen[id]; if (attrOpen[id]){ var h = attrDrawerHtml(id); d.innerHTML = h; attrDrawerPrev[id] = h; } }
+    if (btn) btn.setAttribute('aria-expanded', attrOpen[id] ? 'true' : 'false');
+    attrStripPrev[id] = attrStripInner(id);
+    if (attrOpen[id]) attrLoadDrawerData(id);
+  }
+  function attrFlipInfo(id, btn){
+    if (!ATTR_ID_RE.test(String(id))) return;
+    attrInfoOpen[id] = !attrInfoOpen[id];
+    var pop = document.getElementById('ev-info-' + id);
+    if (pop) pop.hidden = !attrInfoOpen[id];
+    if (btn) btn.setAttribute('aria-expanded', attrInfoOpen[id] ? 'true' : 'false');
+    attrStripPrev[id] = attrStripInner(id);
+  }
+  function attrToggleSec(key, btn){
+    var m = /^([a-z0-9_]{1,40}):([1-7])$/.exec(String(key));
+    if (!m) return;
+    var id = m[1], n = Number(m[2]), open = !attrSecIsOpen(id, n);
+    attrSecOpen[id + ':' + n] = open;
+    var body = document.getElementById('ev-sec-' + id + '-' + n);
+    if (body) body.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    attrDrawerPrev[id] = attrDrawerHtml(id);
+  }
+  function attrOnBodyClick(ev){
+    var t = ev && ev.target, hit = function(s){ return (t && t.closest) ? t.closest(s) : null; }, b;
+    if ((b = hit('button[data-ev-open]'))) return attrToggleOpen(b.getAttribute('data-ev-open'), b);
+    if ((b = hit('button[data-ev-info]'))) return attrFlipInfo(b.getAttribute('data-ev-info'), b);
+    if ((b = hit('button[data-ev-sec]'))) return attrToggleSec(b.getAttribute('data-ev-sec'), b);
+  }
+  function attrOnBodyChange(ev){
+    var t = ev && ev.target, id = (t && t.getAttribute) ? t.getAttribute('data-ev-by') : null;
+    if (!id || !ATTR_ID_RE.test(id) || !attrHas(ATTR_BY_TEXT, t.value)) return;
+    attrBy[id] = t.value; attrPaintDrawers(); attrFetchDetail(id, t.value);
+  }
+  function attrOnSummaryClick(ev){
+    var t = ev && ev.target, b = (t && t.closest) ? t.closest('button[data-ev-sinfo]') : null;
+    if (!b) return;
+    attrSumInfoOpen = !attrSumInfoOpen;
+    var pop = document.getElementById('evSumInfo');
+    if (pop) pop.hidden = !attrSumInfoOpen;
+    b.setAttribute('aria-expanded', attrSumInfoOpen ? 'true' : 'false');
+    attrSummaryPrev = attrSummaryHtml();
+  }
+  function attrOnPrefChange(ev){
+    var t = ev && ev.target, k = (t && t.getAttribute) ? t.getAttribute('data-ev-pref') : null;
+    if (!k || !attrHas(ATTR_OPTS, k) || ATTR_OPTS[k].indexOf(t.value) < 0) return;
+    attrPrefs[k] = t.value; attrSavePrefs();
+    attrSyncSelects(document.getElementById('evSummary')); attrSyncSelects(document.getElementById('evImpact'));
+    if (k === 'show' || k === 'sort'){
+      attrApplyView();
+      if (k === 'sort' && t.value === 'group') refreshFeatures();     // the page's own list rebuilds in group order
+      return;
+    }
+    attrDetail = {};
+    attrFetchFeatures();
+    if (k === 'harness') attrFetchChats();
+  }
+  function attrOnTab(name){
+    if (!attrOn) return;
+    attrWant = '';
+    if (name === 'features'){
+      attrWant = attrHashF();
+      if (attrWant && attrPrefs.show !== 'all'){ attrPrefs.show = 'all'; attrSavePrefs(); attrSyncSelects(document.getElementById('evSummary')); }
+      attrFetchFeatures(); attrApplyView(); attrApplyWant();
+    } else if (name === 'reports'){ attrFetchFeatures(); attrFetchTimeline(); attrRenderImpact(); }
+    else if (name === 'monitor') attrFetchChats();
+  }
+  function attrTick(){
+    if (!attrOn) return;
+    var t = currentTab();
+    if (t === 'features' || t === 'reports') attrFetchFeatures();
+    if (t === 'reports') attrFetchTimeline();
+    if (t === 'monitor') attrFetchChats();
+  }
+
+  // ---- S5: Reports tab, "Feature impact". No total row, no figure that adds two features. ----
+  var attrImpDetPrev = {};
+  var attrImpInfoOpen = false;
+  var attrChatsInfoOpen = false;
+  var ATTR_RIBBON_DAYS = 14;
+  function attrRibbonHtml(id){
+    var iv = (attrTimeline && attrHas(attrTimeline.by, id)) ? attrTimeline.by[id] : null;
+    if (!iv) return '<span class="muted">\u2014</span>';
+    var t0 = new Date(), cells = '', n = {on: 0, shadow: 0, off: 0};
+    t0.setHours(0, 0, 0, 0);
+    var end = t0.getTime() / 1000 + 86400;
+    for (var d = ATTR_RIBBON_DAYS - 1; d >= 0; d--){
+      var from = end - (d + 1) * 86400, to = from + 86400, mon = 0, msh = 0;
+      iv.forEach(function(x){
+        var a = attrN(x, 'from'), b = attrN(x, 'to'), m = attrS(x, 'mode', 8);
+        if (a === null || b === null) return;
+        var ov = Math.min(b, to) - Math.max(a, from);
+        if (ov > 0){ if (m === 'on') mon += ov; else if (m === 'shadow') msh += ov; }
+      });
+      var mode = (mon > 0 && mon >= msh) ? 'on' : (msh > 0 ? 'shadow' : 'off');
+      n[mode]++;
+      cells += '<i class="ev-rd ev-rd-' + mode + '"></i>';
+    }
+    return '<span class="ev-rb" role="img" aria-label="' + esc('Last ' + ATTR_RIBBON_DAYS + ' days: on ' + n.on + ', shadow ' + n.shadow + ', off ' + n.off) + '">' + cells + '</span>';
+  }
+  function attrDayBars(body){
+    var rows = attrGet(body, 'slices.rows');
+    if (!Array.isArray(rows) || !rows.length) return '<p class="ev-muted">No daily figures yet.</p>';
+    var pts = rows.slice(-30).map(function(x){ return [attrS(x, 'key', 12), attrN(x, 'applied') || 0]; }), max = 0;
+    pts.forEach(function(p){ if (p[1] > max) max = p[1]; });
+    return '<div class="ev-spark" role="img" aria-label="' + esc('Calls it applied on, by day: ' + pts.length + ' days, busiest day ' + attrInt(max)) + '">'
+      + pts.map(function(p){ return '<i style="height:' + attrPct100(max ? 100 * p[1] / max : 0) + '%" title="' + esc(p[0] + ': ' + attrInt(p[1])) + '"></i>'; }).join('') + '</div>';
+  }
+  function attrImpDetailHtml(id){
+    return ['harness', 'served', 'effort', 'day'].map(function(by){
+      var d = attrHas(attrDetail, id + ':' + by) ? attrDetail[id + ':' + by] : null;
+      var body = !d ? '<p class="ev-muted">Loading\u2026</p>' : (!d.ok ? '<p class="ev-muted">Could not be loaded.</p>' : (by === 'day' ? attrDayBars(d.body) : attrSlicesTable(d.body)));
+      return '<div class="ev-impb"><h3>' + esc(ATTR_BY_TEXT[by]) + '</h3>' + body + '</div>';
+    }).join('');
+  }
+  function attrImpactRowHtml(r){
+    var f = r.raw, id = r.id, name = attrS(f, 'label', 120) || id, seen = attrSeen(r), all = attrN(attrData.coverage, 'calls_seen');
+    var fr = attrN(f, 'action.fire_rate.point'), w = attrGet(f, 'action.fire_rate.wilson95'), g = attrS(f, 'grade.value', 20), sp = attrSpendText(r), p95 = attrN(f, 'cost.overhead_ms.p95');
+    var fired = fr === null ? '\u2014' : attrPct1(fr) + ((Array.isArray(w) && typeof w[0] === 'number' && typeof w[1] === 'number') ? ' (' + attrPct1(w[0]) + ' to ' + attrPct1(w[1]) + ')' : '');
+    var val = sp ? esc(sp) + ' <span class="ev-gchip' + ((g === 'measured' || g === 'lab') ? ' ev-t-green' : '') + '">' + esc(ATTR_GRADE_WORD[attrHas(ATTR_GRADE_WORD, g) ? g : 'none']) + '</span>' : '<span class="muted">\u2014</span>';
+    var open = !!attrImpOpen[id];
+    return '<tr><td><button type="button" class="ev-exp" data-ev-imp="' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="ev-imp-' + id + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>' + esc(name) + '</button></td>'
+      + '<td>' + attrRibbonHtml(id) + '</td><td class="num">' + (seen === null ? '\u2014' : attrInt(seen) + ' calls' + (all ? ' (' + esc(attrPct(seen / all)) + ')' : '')) + '</td>'
+      + '<td class="num">' + esc(fired) + '</td><td>' + val + '</td><td class="num">' + esc(attrMs(p95)) + '</td><td>' + attrChipHtml(r) + '</td></tr>'
+      + '<tr class="ev-imp-d" id="ev-imp-' + id + '"' + (open ? '' : ' hidden') + '><td colspan="7" id="ev-impc-' + id + '"></td></tr>';
+  }
+  function attrImpactHtml(){
+    if (!attrOn || !attrData) return '';
+    var rank = {};
+    attrData.rank.forEach(function(id, i){ rank[id] = i; });
+    var ordered = attrData.rows.filter(function(r){ return r.code !== 'not_wired'; }).sort(function(a, b){
+      return ((attrHas(rank, a.id) ? rank[a.id] : 1e6) - (attrHas(rank, b.id) ? rank[b.id] : 1e6)) || (attrFam(a.family).order - attrFam(b.family).order) || (a.id < b.id ? -1 : 1);
+    });
+    var main = ordered.filter(function(r){ return r.family !== 'unmeasured'; }), absent = ordered.filter(function(r){ return r.family === 'unmeasured'; });
+    var tb = main.map(attrImpactRowHtml).join('');
+    if (absent.length) tb += '<tr class="ev-grp"><td colspan="7"><button type="button" class="ev-exp" id="ev-grp-btn" data-ev-grp="1" aria-expanded="' + (attrImpHidden ? 'false' : 'true')
+      + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable (' + absent.length + ')</button> <span class="muted">they apply but record no value</span></td></tr>'
+      + (attrImpHidden ? '' : absent.map(attrImpactRowHtml).join(''));
+    return '<h2>Feature impact<span class="h2note">estimates, kept apart</span><button type="button" class="info-btn" data-ev-iinfo="1" aria-expanded="' + (attrImpInfoOpen ? 'true' : 'false') + '" aria-controls="evImpInfo" aria-label="How to read the feature impact table">i</button></h2>'
+      + '<div class="info-pop" id="evImpInfo"' + (attrImpInfoOpen ? '' : ' hidden') + '><b>Exposure</b> is the calls the gateway saw with the feature on or in shadow, and their share of every call recorded. <b>Fired</b> is how often it applied on eligible calls, with a 95% interval. '
+      + '<b>Estimated price range</b> is a range of API-equivalent spend, because the layers estimate the tokens they keep out and the price of those tokens depends on what the cache would have done. Estimator error is not included. <b>Overhead</b> is the time it adds at p95. Nothing in this table is added up, and a row with no value record says so.</div>'
+      + '<div class="ev-bar">' + ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw'].map(attrSelectHtml).join('') + '</div>'
+      + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '')
+      + '<div class="table-wrap" tabindex="0" role="region" aria-label="Feature impact (scrollable)"><table class="ev-imp"><thead><tr><th>Feature</th><th>Last ' + ATTR_RIBBON_DAYS + ' days</th><th class="num">Exposure</th><th class="num">Fired</th><th>Estimated price range</th><th class="num">Overhead p95</th><th>Verdict</th></tr></thead><tbody>' + tb + '</tbody></table></div>'
+      + '<div class="unpriced-note">Layer figures are estimates and are never added to each other or to routing figures.</div>';
+  }
+  function attrPaintImpDetails(){
+    Object.keys(attrImpOpen).forEach(function(id){
+      var cell = document.getElementById('ev-impc-' + id), row = document.getElementById('ev-imp-' + id);
+      if (!attrImpOpen[id] || !cell) return;
+      var h = attrImpDetailHtml(id);
+      if (h !== attrImpDetPrev[id]){ cell.innerHTML = h; attrImpDetPrev[id] = h; }
+      if (row) row.hidden = false;
+    });
+  }
+  function attrRenderImpact(){
+    var el = document.getElementById('evImpact');
+    if (!el) return;
+    var h = attrImpactHtml();
+    if (!h){ el.hidden = true; if (attrImpactPrev){ el.innerHTML = ''; attrImpactPrev = ''; attrImpDetPrev = {}; } return; }
+    if (h !== attrImpactPrev){ el.innerHTML = h; attrImpactPrev = h; attrImpDetPrev = {}; }
+    el.hidden = false;
+    attrSyncSelects(el); attrPaintImpDetails();
+  }
+  function attrOnImpactClick(ev){
+    var t = ev && ev.target, hit = function(s){ return (t && t.closest) ? t.closest(s) : null; }, b, id;
+    if ((b = hit('button[data-ev-imp]'))){
+      id = b.getAttribute('data-ev-imp');
+      if (!ATTR_ID_RE.test(String(id))) return;
+      attrImpOpen[id] = !attrImpOpen[id];
+      b.setAttribute('aria-expanded', attrImpOpen[id] ? 'true' : 'false');
+      var row = document.getElementById('ev-imp-' + id);
+      if (row) row.hidden = !attrImpOpen[id];
+      attrImpactPrev = attrImpactHtml();
+      if (attrImpOpen[id]){ ['harness', 'served', 'effort', 'day'].forEach(function(by){ attrFetchDetail(id, by); }); attrPaintImpDetails(); }
+    } else if ((b = hit('button[data-ev-grp]'))){
+      attrImpHidden = !attrImpHidden;
+      attrRenderImpact();
+      var nb = document.getElementById('ev-grp-btn');
+      if (nb && nb.focus) nb.focus();
+    } else if ((b = hit('button[data-ev-iinfo]'))){
+      attrImpInfoOpen = !attrImpInfoOpen;
+      var pop = document.getElementById('evImpInfo');
+      if (pop) pop.hidden = !attrImpInfoOpen;
+      b.setAttribute('aria-expanded', attrImpInfoOpen ? 'true' : 'false');
+      attrImpactPrev = attrImpactHtml();
+    }
+  }
+
+  // ---- S6: Monitor tab, "Chats". Numbers, enums and short ids only: no text of any kind. ----
+  function attrWordList(a){
+    return Array.isArray(a) ? a.filter(function(x){ return typeof x === 'string' && /^[a-z0-9_-]{1,24}$/.test(x); }).slice(0, 6).map(attrWords).join(', ') : '';
+  }
+  function attrChatRowHtml(c){
+    var s = attrN(c, 'start_ts'), e = attrN(c, 'end_ts'), dur = attrN(c, 'duration_s'), fh = attrN(c, 'first_headers_ms'), ft = attrN(c, 'first_total_ms');
+    var har = attrS(c, 'harness', 24), confirmed = attrS(c, 'harness_basis', 24) === 'x_cheaper_source', tok = attrN(c, 'est_layer_tokens');
+    var tilde = attrS(c, 'key_kind', 12) === 'inferred' ? '<span class="ev-tilde ev-tip" tabindex="0" role="note" data-tip="This chat\u2019s boundaries are a guess: the client sent no session header, so calls from one harness that are close together are grouped." aria-label="Chat boundaries are inferred">~</span>' : '';
+    return '<tr><td>' + tilde + esc(s === null ? '\u2014' : attrStamp(s)) + '</td><td>' + esc(e === null ? '\u2014' : attrStamp(e)) + '</td><td class="num">' + esc(dur === null ? '\u2014' : seconds(dur)) + '</td>'
+      + '<td class="num">' + ((fh === null && ft === null) ? '\u2014' : esc('headers ' + attrMs(fh) + ', complete ' + attrMs(ft))) + '</td>'
+      + '<td>' + esc(/^[a-z0-9-]{1,24}$/.test(har) ? har : '\u2014') + (confirmed ? '' : ' <span class="ev-inf">inferred</span>') + '</td>'
+      + '<td>' + esc(attrWordList(attrGet(c, 'served_classes')) || '\u2014') + '</td><td>' + esc(attrWordList(attrGet(c, 'efforts')) || '\u2014') + '</td>'
+      + '<td class="num">' + attrSliceNum(c, 'calls') + '</td><td class="num">' + attrSliceNum(c, 'features_on') + '</td>'
+      + '<td class="num">' + (tok === null ? '\u2014' : esc('about ' + tokenCount(tok))) + '</td></tr>';
+  }
+  function attrChatsHtml(){
+    if (!attrOn || !attrChats) return '';
+    var info = '<b>Chats</b> are groups of calls. A chat whose client sent a session header is exact. Without one, calls from one harness that are close together are grouped and marked <b>~ inferred</b>, which is a guess. '
+      + 'Times are measured at the gateway, not by the provider. Layer tokens are the layers\u2019 own estimates, in tokens only, and are not added to anything. No chat text is ever stored or shown.';
+    return '<h2>Chats<span class="h2note">newest 50</span><button type="button" class="info-btn" data-ev-cinfo="1" aria-expanded="' + (attrChatsInfoOpen ? 'true' : 'false') + '" aria-controls="evChatsInfo" aria-label="How to read the chat list">i</button></h2>'
+      + '<div class="info-pop" id="evChatsInfo"' + (attrChatsInfoOpen ? '' : ' hidden') + '>' + info + '</div>'
+      + (attrChatsStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last chats received.</div>' : '')
+      + (attrChats.rows.length ? '<div class="table-wrap" tabindex="0" role="region" aria-label="Chats (scrollable)"><table><thead><tr><th>Start</th><th>End</th><th class="num">Duration</th><th class="num">First response</th><th>Harness</th><th>Models</th><th>Reasoning</th><th class="num">Calls</th><th class="num">Features on</th><th class="num">Estimated layer tokens</th></tr></thead><tbody>'
+        + attrChats.rows.map(attrChatRowHtml).join('') + '</tbody></table></div>' : '<div class="empty-note">No chats have been recorded yet.</div>');
+  }
+  function attrRenderChats(){
+    var el = document.getElementById('evChats');
+    if (!el) return;
+    var h = attrChatsHtml();
+    if (!h){ el.hidden = true; if (attrChatsPrev){ el.innerHTML = ''; attrChatsPrev = ''; } return; }
+    if (h !== attrChatsPrev){ el.innerHTML = h; attrChatsPrev = h; }
+    el.hidden = false;
+  }
+  function attrFetchChats(){
+    if (!attrOn) return Promise.resolve();
+    if (attrChatsBusy) return attrChatsBusy;
+    attrChatsBusy = attrGetJson(ATTR_PATH + '/chats?limit=50' + (attrPrefs.harness ? '&harness=' + encodeURIComponent(attrPrefs.harness) : '')).then(function(body){
+      if (!attrIs(body) || !Array.isArray(body.chats)) throw new Error('shape');
+      attrChats = {rows: body.chats.filter(attrIs).slice(0, 50)}; attrChatsStale = false;
+    }).catch(function(){ attrChatsStale = !!attrChats; }).then(function(){ attrChatsBusy = null; attrRenderChats(); });
+    return attrChatsBusy;
+  }
+  function attrOnChatsClick(ev){
+    var t = ev && ev.target, b = (t && t.closest) ? t.closest('button[data-ev-cinfo]') : null;
+    if (!b) return;
+    attrChatsInfoOpen = !attrChatsInfoOpen;
+    var pop = document.getElementById('evChatsInfo');
+    if (pop) pop.hidden = !attrChatsInfoOpen;
+    b.setAttribute('aria-expanded', attrChatsInfoOpen ? 'true' : 'false');
+    attrChatsPrev = attrChatsHtml();
+  }
+
+  // ---- start-up: the ONLY thing that runs when the page loads is one /healthz read ----
+  function attrBind(){
+    if (attrBound) return;
+    attrBound = true;
+    var on = function(id, type, fn){ var el = document.getElementById(id); if (el) el.addEventListener(type, fn); };
+    on('featuresBody', 'click', attrOnBodyClick); on('featuresBody', 'change', attrOnBodyChange);
+    on('evSummary', 'click', attrOnSummaryClick); on('evSummary', 'change', attrOnPrefChange);
+    on('evImpact', 'click', attrOnImpactClick); on('evImpact', 'change', attrOnPrefChange);
+    on('evChats', 'click', attrOnChatsClick);
+  }
+  function attrProbe(){
+    return api('/healthz').then(function(r){ return (r && r.ok) ? r.json() : null; }).then(function(j){
+      attrOn = !!(j && j.attribution === true);
+      if (attrOn) lsRender();                   // S1: the layer names become links
+    }, function(){ attrOn = false; });
+  }
+  function attrInit(){
+    attrBind();
+    attrProbe().then(function(){ if (attrOn) attrOnTab(currentTab()); });
+    setInterval(attrTick, 30000);
+  }
+  /* ATTRIBUTION:END */
+
 
   // ---------- Light/dark theme ----------
   //
@@ -5100,5 +6094,6 @@
   showTab(currentTab());
   initAccountUi();
   initFeaturesUi();
+  attrInit();
 })();
 </script>
