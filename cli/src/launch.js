@@ -12,6 +12,7 @@ const P = require('./paths');
 const { c } = require('./util');
 const gateway = require('./gateway');
 const { withToken } = require('./token');
+const persist = require('./peek/persist');
 
 const HEALTH_TIMEOUT_MS = 15000;
 const HEALTH_POLL_MS = 500;
@@ -89,12 +90,11 @@ function refreshPeek() {
     const { scan } = require('./peek');
     const report = scan({});
     fs.mkdirSync(P.CHEAPER_DIR, { recursive: true });
-    // The report carries one-line snippets of the user's own prompts, so it is private to the
-    // user (readiness gap G07): 0600 at creation, and an older 0644 copy is tightened too
-    // because the mode argument only applies when the file is created.
-    const file = path.join(P.CHEAPER_DIR, 'peek.json');
-    fs.writeFileSync(file, JSON.stringify(report), { mode: 0o600 });
-    try { fs.chmodSync(file, 0o600); } catch { /* best effort: a failure here must not stop the refresh */ }
+    // The live report carries one-line snippets of the user's own prompts. The copy left on disk does
+    // NOT (readiness gap G07): persist.writeReport drops every prompt-bearing key, writes through a
+    // temp file and renames it (a reader never sees half a file), and creates it 0600, which also
+    // replaces an older 0644 copy because a rename brings the new file's mode with it.
+    persist.writeReport(path.join(P.CHEAPER_DIR, 'peek.json'), report);
   } catch (e) {
     console.log(c.dim('  (peek refresh failed — continuing) ') + c.dim(String(e && e.message || e)));
   }

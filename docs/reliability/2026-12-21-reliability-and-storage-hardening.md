@@ -215,7 +215,8 @@ the loopback gateway's `/healthz` identity route (the same probe `status` uses).
 **Tests.** `cli/test/doctor.test.js` (new): the verdicts for known inputs (dead base URL FAIL, a squatter
 that answers but is not ours FAIL, remote/unset/invalid URLs, stale and broken build states, plain
 segments warn or info by threshold, oversized log, a 0644 token FAIL), the credentials in a base URL never
-appear in the output, and a spy proves no token, database, `peek.json` or event segment is opened.
+appear in the output, and a spy proves no token, database or event segment is opened (`peek.json` is parsed only to count
+prompt-bearing keys, see "G07, second half").
 
 ## G07 - prompt snippets in `peek.json` are redacted, and the file is private
 
@@ -231,8 +232,10 @@ secret in a prompt was written verbatim, and both writers (`launch.js`, and `che
 every 180 s) called `writeFileSync` with no mode. The gateway's `_harden_perms` tightens `peek.json` only
 once, at gateway start.
 
-**Affects.** The text of the examples in the dashboard's peek panel: credential-shaped text and emails now
-show as `[redacted-...]`. Counts, dollars and everything else in the report are unchanged. The desktop
+**Affects.** The snippet text of an example, which is what `cheaper peek` and the desktop window print from the
+live scan: credential-shaped text and emails now show as `[redacted-...]` there. (Corrected by the second half
+below: this section first said the dashboard's peek panel shows the text. It does not; it reads each example's
+route, saving, source and reason only.) Counts, dollars and everything else in the report are unchanged. The desktop
 writer is a separate repo (see the desktop section).
 
 **Tests.** `cli/test/peek_privacy.test.js` (new): short secrets, emails and vendor keys are redacted; long
@@ -241,6 +244,58 @@ blobs are still elided, prose is untouched, the 90-character cap holds; a fresh 
 
 **Not done.** Dropping prompt text from the report altogether: the dashboard's examples list shows it, so
 that is a product decision (it is also what the README means by "classifies prompt text only").
+
+## G07, second half - `peek.json` keeps no prompt text
+
+**What changed.** A new module, `cli/src/peek/persist.js`, is the one gate between a peek report and the file.
+`forDisk` copies the report without every `text`, `prompt` and `snippet` key at any depth (the names emit.js
+already refuses to send to analytics) and never mutates its input; `writeReport` writes that copy through a
+0600 temp file renamed into place. `launch.js::refreshPeek` uses it, and so does `cheaper-desktop`'s
+`refreshPeek` through its own mirror, `src/peek-disk.js`. For files an older build wrote:
+`maintenance.runDue` (the supervised gateway's pass, and `cheaper maintenance --run`) calls `scrubFile`, which
+strips a parseable file in place, leaves a clean one untouched, leaves an unparseable one modified in the last
+minute alone (a writer may be mid-way) and deletes an older unparseable one (it is a regenerable cache and
+cannot be proved clean). `cheaper doctor` reports `peek.json still holds N stored prompt snippet(s)` with the
+fix. `uninstall` of the gateway component (so also a plain `cheaper uninstall`) removes `peek.json`; `--purge`
+already removed the whole folder.
+
+**Why.** Observed in the source at `a4232021`: `scan.js` puts `text: snippet(r.text)` on every example row,
+`refreshPeek` in both repos serialised the report as it was, and `app.py`'s `/peek` serves the file to the
+dashboard. The readers of an example's text are `render.js` (the terminal, from the live scan) and the desktop
+window (from the `peek:scan` IPC, also live). `dashboard.html` reads `from`, `to`, `saved`, `source` and
+`reason` only. So the file kept 90 characters of the user's prompt per example for nobody, while product copy
+says Cheaper "classifies prompt text only". On the audited machine the file is 12,074 bytes (size only; it
+was not opened).
+
+**Decisions.** The snippet is removed, not hashed: no reader needs a hash, and an unsalted hash of a short
+prompt can be guessed from a dictionary. `reason` stays: it is a fixed vocabulary from `classify.js`
+(`simple/short request`, `moderate task signals: ...`, `auto-escalate: ...` plus signal names), not prompt
+text. The live scan still carries `text`, so the terminal view and the desktop window are unchanged. The scrub
+deletes an unparseable old file instead of keeping it: keeping a file that cannot be shown clean is the worse
+failure, and the next refresh (every 2 to 3 minutes while the monitor or the desktop runs) rebuilds it.
+
+**Affects.** `cheaper doctor` now opens `peek.json` (the only file it parses) to count keys; it prints the
+count and never a value, and `doctor.test.js`'s "no token, database or segment is opened" test was narrowed to
+say so. `cheaper maintenance --run --json` gains a `peek` object (`state`, `removed`). `cheaper peek --json`
+still prints snippets to stdout: that is the user asking for the report, not persistence.
+
+**Tests.** `cli/test/peek_no_prompt_on_disk.test.js` (new, 10 tests): the live scan carries the canary prompts
+(so a clean file is not an empty scan); after `refreshPeek` neither canary appears in `peek.json`, in any
+other file under `~/.cheaper`, or in any gzip member there, and the example rows keep `from`, `to`, `saved`,
+`source`, `reason` and the totals; `forDisk` removes the keys at any depth and keeps `0`, `''`, `null` and
+arrays; the maintenance pass strips an old 0644 file to 0600 with the other fields equal; a clean file keeps
+its mtime; a missing file is not an error; a fresh corrupt file survives and an older one is deleted; doctor
+warns with the count, the report never repeats the canary, and turns ok once stripped; uninstall of the
+gateway removes the file; `--purge` removes the folder. Desktop: `scripts/test-peek-disk.js` (new) with the
+same canary and a check that `main.js` writes through the module.
+
+**Not done / not verified.** (1) A CLI or desktop build older than this change keeps writing snippets until it
+is updated; a current CLI's maintenance pass strips what it left, but only while a current CLI runs it.
+(2) The `--purge` and uninstall tests stub `autostart` because `autostart.disable` calls `launchctl bootout`
+by a label that is global to the user, not to the test's HOME; the real deregistration path was not run.
+(3) The canary walk covers what a refresh and a scan write into a sandbox `~/.cheaper`; it does not cover
+`gateway.log`, `metrics.db` or the event store of a real gateway run. (4) Whether the audited machine's
+`peek.json` holds snippets was not read (only its size was); the survey's "6 of 6 examples" is relayed.
 
 ## G02 - a layer that costs more than it saves can now be flagged
 
@@ -313,6 +368,8 @@ compared by test name, never by count.
 | G26 doctor (8 files) | 159 / 159 | 151 / 152 | `doctor.test.js` fails to load |
 | G07 peek privacy (7 files) | 306 / 306 | 304 / 306 | the 2 new `peek_privacy` tests |
 | G10 / G38 (8 files: doctor, maintenance, cli_help, gateway, tool_diet_backups, uninstall_residue, segment_stream, peek_privacy) | 127 / 127 | 124 / 127 | the 3 new doctor tests (staged copy differs, identical staged copy, desktop log watched) |
+| G07 second half (15 files: `peek_no_prompt_on_disk`, `peek_privacy`, `doctor`, `maintenance`, `uninstall_residue`, `account-uninstall`, `autostart`, `freshness`, `install`, `tool_diet`, `html`, `cli_help`, `gateway`, `peek`, `tagline`) | 559 / 559 | 553 / 559 | 6 of the 10 new tests, the ones that exercise the wiring: no canary after a refresh, the whole-folder walk, the in-place scrub, a clean file left alone, the doctor count, uninstall removing the file (the module's own unit tests pass at the control because the module is copied in) |
+| G07 second half, desktop (`ffda572`, merged as `3e47842`) | every script passes except `test-analytics`, `test-brand`, `test-account-removal` | the same three fail; `test-peek-disk.js` fails only its `main.js` wiring check | the wiring check |
 | Gateway pytest (76 files: G23, G04, G02 and every module they import) | 19 failed, 5984 passed, 1 skipped | 28 failed or errored, 5967 passed | isolation 1, `test_upstream_failure` 8, `test_net_report` (collection error); no name fails on the branch that passes at the control |
 | Desktop `npm test` (cheaper-desktop, merge `0d1cff3`) | exit 0, all 13 scripts | `test-gateway-deps.js` and `test-gateway-log.js` stop with `Cannot find module` | the two new scripts |
 
