@@ -175,3 +175,27 @@ def test_the_window_grammar():
     assert rep.parse_bound("not a date") is None and rep.parse_bound("1700000000") == 1700000000.0
     a, b = rep.parse_bound("2026-12-01"), rep.parse_bound("2026-12-01", end=True)
     assert b - a in (86400.0, 86400.0 + 3600, 86400.0 - 3600), "exclusive end is the next local midnight"
+
+
+# ---- the producer and its consumers agree on the shape (a stub looser than the real thing tests the stub) ----------------
+def test_every_key_the_cli_fixture_shows_exists_in_the_real_payload(m):
+    """The CLI and the dashboard are tested against `cli/test/fixtures/attribution-features.json`. If the real producer
+    ever drops or renames a key the fixture still shows, both consumers stay green over a payload that no longer exists."""
+    import json
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "test", "fixtures", "attribution-features.json")
+    fx = json.load(open(path, encoding="utf-8"))
+    real = rep.features_payload(m, now=NOW)
+    missing = [k for k in fx if k not in real]
+    assert not missing, "envelope keys the fixture shows but the producer lacks: %s" % missing
+    for sec in ("coverage", "scope", "ranking"):
+        gone = [k for k in fx[sec] if k not in real[sec]]
+        assert not gone, "%s keys missing from the producer: %s" % (sec, gone)
+    frow = next(r for r in fx["features"] if r["id"] == "hoist")
+    rrow = by_id(real, "hoist")
+    assert [k for k in frow if k not in rrow] == [], "top-level row keys missing from the producer"
+    for sec in ("verdict", "grade", "exposure", "action", "effect", "cost"):
+        assert isinstance(rrow.get(sec), dict), "the seeded feature must populate %s, or this check proves nothing" % sec
+        gone = [k for k in frow[sec] if k not in rrow[sec]]
+        assert not gone, "%s keys the fixture shows but the producer lacks: %s" % (sec, gone)
+    assert [k for k in frow["effect"]["value_usd"] if k not in rrow["effect"]["value_usd"]] == []
+    assert [k for k in frow["action"]["fire_rate"] if k not in rrow["action"]["fire_rate"]] == []
