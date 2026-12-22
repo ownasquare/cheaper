@@ -45,6 +45,15 @@ os.environ.setdefault("CHEAPER_REWRITE_MEMO", str(_TMP / "rewrite_memo"))
 import pytest  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _fresh_layer_timing():
+    """The latency tally and the per-layer breaker are process-wide (readiness gaps G15 and G22): without
+    this a layer that three earlier tests happened to run slowly would be switched off for the next one."""
+    import layer_timing
+    layer_timing.TIMING.reset()
+    yield
+
+
 @pytest.fixture()
 def gw_token() -> str:
     """The token the test gateway is enforcing. Tests attach it as the
