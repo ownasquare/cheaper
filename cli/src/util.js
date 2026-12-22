@@ -73,9 +73,10 @@ function readJSONForUpdate(file, fallback) {
   }
 }
 
-// Atomic write (temp file + rename) with a one-time .bak of the prior contents,
-// so an interrupted write can't truncate the target and the previous version stays
-// recoverable.
+// Atomic write (temp file + rename) with a .bak of the prior contents, so an interrupted
+// write can't truncate the target and the previous version stays recoverable. The .bak is
+// OVERWRITTEN by every write (it holds the state before the LAST write, not the original),
+// and uninstall.js removes the ones that still name Cheaper once the wiring is gone.
 function writeJSON(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const data = JSON.stringify(obj, null, 2) + '\n';

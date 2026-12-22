@@ -141,6 +141,9 @@ function removeTarget(t) {
   const e = cur.indexOf(END, s);
   if (e === -1) return false; // malformed (start with no end) — don't truncate to EOF
   const next = (cur.slice(0, s) + cur.slice(e + END.length)).replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
+  // A file that held nothing but our block (the installer created it) would otherwise be left
+  // behind empty, for ever, in a tool's config folder.
+  if (!next.trim()) { fs.unlinkSync(t.file); return true; }
   fs.writeFileSync(t.file, next);
   return true;
 }
