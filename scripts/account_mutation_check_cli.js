@@ -89,7 +89,7 @@ module.exports = function register({ GROUPS, add }) {
   // ---- dispatcher, help and uninstall wiring
   m('B1', 'cli/bin/cheaper.js', "const ACCOUNT_HELP = require('../src/account/help').helpText();", "const ACCOUNT_HELP = '\\n' + require('../src/account/help').ENTRIES.join('\\n');", ['account-bin.test.js'], ['empty base: `--help` lists none of the three']);
   m('B2', 'cli/bin/cheaper.js', "    case 'whoami':\n", '', ['account-bin.test.js'], ['empty base: login, logout and whoami exit 0']);
-  m('U1', 'cli/src/uninstall.js', "try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }", '', ['account-uninstall.test.js'], ['real bin: `uninstall --purge` with a stored sign-in revokes it']);
+  m('U1', 'cli/src/uninstall.js', "try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }", '', ['account-uninstall.test.js'], ['real bin: `uninstall --purge hook` with a stored sign-in revokes it']);
   m('U2', 'cli/src/uninstall.js', "if (purge || !components || components.includes('cli')) {", 'if (true) {', ['account-uninstall.test.js'], ['a scoped `uninstall skill` leaves the sign-in alone']);
   m('U3', 'cli/src/uninstall.js', "try { require('./account').clearCredentialSync(); } catch (e) { /* best effort: purge never depends on the account */ }", '', ['account-uninstall.test.js'], ['programmatic purge']);
 
