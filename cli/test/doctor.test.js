@@ -152,6 +152,10 @@ test('a token readable by other accounts is a FAILURE; 0600 files and a 0700 fol
   });
 });
 
+// peek.json is the ONE file the doctor parses: it must say whether an older build left prompt snippets in
+// it (readiness gap G07), and the only way to know is to count the forbidden keys. It reports the count,
+// never a value, which the SENTINEL check below still enforces. The token, the database and the event
+// segments are never opened.
 test('the report is built from sizes and modes: no token, database or segment is ever opened', async () => {
   await withDirAsync(async (dir) => {
     fs.writeFileSync(path.join(dir, 'dash.token'), 'SENTINEL-TOKEN', { mode: 0o600 });
@@ -171,7 +175,7 @@ test('the report is built from sizes and modes: no token, database or segment is
       });
     } finally { fs.readFileSync = realRead; fs.openSync = realOpen; }
     const touched = opened.filter((p) => p.startsWith(dir));
-    for (const name of ['dash.token', 'metrics.db', 'peek.json', '.jsonl']) {
+    for (const name of ['dash.token', 'metrics.db', '.jsonl']) {
       assert.ok(!touched.some((p) => p.includes(name)), `${name} was opened: ${touched.join(', ')}`);
     }
     const blob = JSON.stringify(rep) + D.render(rep);
@@ -200,4 +204,43 @@ test('run sets a failing exit code on a failure, and --strict on a warning', asy
     } finally { console.log = realLog; process.exitCode = prev; }
     assert.ok(lines.length >= 4);
   });
+});
+
+// ---- the staged CLI copy a login item runs (G10) and the desktop gateway log (G38) ---------------
+
+function stage(root, name, appFiles) {
+  const app = path.join(root, name, 'assets', 'gateway', 'app');
+  fs.mkdirSync(app, { recursive: true });
+  for (const [f, body] of Object.entries(appFiles)) fs.writeFileSync(path.join(app, f), body);
+  return path.join(root, name);
+}
+
+test('a staged CLI copy whose gateway code differs from this CLI is a warning with the refresh command', async () => {
+  await withDirAsync(async (dir) => {
+    const stagedHome = stage(dir, 'staged', { 'app.py': 'print("old")\n' });
+    const hereAssets = path.join(stage(dir, 'here', { 'app.py': 'print("new")\n', 'extra.py': 'x=1\n' }), 'assets');
+    const rep = await D.collect(base({ dir, env: {}, cliHome: stagedHome, assets: hereAssets }));
+    const k = byId(rep, 'staged.cli');
+    assert.strictEqual(k.level, 'warn');
+    assert.match(k.fix, /cheaper install cli/);
+    assert.match(k.fix, /cheaper gateway restart/);
+  });
+});
+
+test('an identical staged copy is ok; no staged copy, or running the staged copy itself, says nothing', async () => {
+  await withDirAsync(async (dir) => {
+    const same = { 'app.py': 'print("same")\n' };
+    const stagedHome = stage(dir, 'staged', same);
+    const hereAssets = path.join(stage(dir, 'here', same), 'assets');
+    assert.strictEqual(byId(await D.collect(base({ dir, env: {}, cliHome: stagedHome, assets: hereAssets })), 'staged.cli').level, 'ok');
+    assert.strictEqual(byId(await D.collect(base({ dir, env: {}, cliHome: path.join(dir, 'nope'), assets: hereAssets })), 'staged.cli'), undefined);
+    assert.strictEqual(byId(await D.collect(base({ dir, env: {}, cliHome: stagedHome, assets: path.join(stagedHome, 'assets') })), 'staged.cli'), undefined,
+      'comparing a copy with itself is not a finding');
+  });
+});
+
+test('the logs doctor and maintenance watch include the desktop gateway log', () => {
+  const M = require('../src/maintenance');
+  const names = M.logFiles('/x/.cheaper').map((f) => path.basename(f));
+  assert.deepStrictEqual(names.sort(), ['autostart.log', 'desktop-gateway.log', 'gateway.log']);
 });
