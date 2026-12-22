@@ -20,17 +20,21 @@ Tests go through the shared heavy-run tool; add `--local --reason "<why>"` for g
 
 ## US1 - Claude always works
 
-1. `cli/test/front_door.test.js` and `cli/test/connect.test.js`.
-2. `tests/e2e/fail-safe.spec.js`: 100 requests, 20 forced failures. Expect 100 answers, and the counting provider saw each request once.
+1. `cli/test/front_door.test.js`, `engine_keeper.test.js`, `link.test.js` and `connect.test.js`.
+2. `tests/e2e/fail-safe.spec.js`: 100 requests, 20 forced failures, with a client that repairs and repeats a request as Claude Code does.
+   - Observe mode: 100 answers and no refusal.
+   - Save mode, with one byte-changing feature: 100 answers, and at most one refusal for each conversation that went round the engine.
+   - Both: the counting provider saw every request that was not claimed exactly once. A claimed one may come a second time from the client,
+     never from Cheaper.
 3. In the sandbox: `cheaper connect --dry-run` shows one changed line. `cheaper connect --yes`, then compare the settings file with its copy.
 4. Kill the front door and delete the sandbox's installed copy. Run the hook once by hand. The address is the provider's again.
 
 ## US2 - the machine stays fast
 
-1. `test_request_scope.py`, `test_conversation_plan.py`, `test_shadow_worker.py`, `test_stage_deadline.py`, `test_backoff.py`.
+1. `test_request_scope.py`, `test_conversation_plan.py`, `test_shadow_worker.py`, `test_stage_deadline.py`, `test_backoff.py`, `test_limits.py`.
 2. `scripts/scorecard/soak.py` with everything allowed in shadow: added waiting at the 95th percentile is at most 200 ms, memory and disk within
    limits, no process left.
-3. The planted slow and leaking features: a level change or a restart is recorded, and every request is answered.
+3. The planted slow and leaking features: a level change or a replaced engine is recorded with its reason, and every request is answered.
 
 ## US4 - the scorecard
 
@@ -60,6 +64,8 @@ Remove the planted feature through the normal steps. Start with a saved switch f
 ## Real Claude traffic (not before 2026-12-27 without paid keys)
 
 1. The owner agrees to connect their own Claude Code, in observe mode.
-2. `cheaper connect` and one ordinary terminal session.
-3. `cheaper connect status` counts it as routed. `cheaper resources` shows its requests. The provider refused nothing.
-4. `cheaper disconnect`. The next session goes straight to the provider.
+2. `cheaper connect` and one ordinary terminal session in auto mode.
+3. In that session, `/status` shows "Auto mode server" as `Enabled`, before the first answer and again after it. If it does not, or Claude starts to
+   refuse actions it allowed before, run `cheaper disconnect` and report it: Cheaper has damaged the safety check (FR-068).
+4. `cheaper connect status` counts the session as routed. `cheaper resources` shows its requests. The provider refused nothing.
+5. `cheaper disconnect`. The next session goes straight to the provider.
