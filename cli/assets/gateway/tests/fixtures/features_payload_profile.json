@@ -880,7 +880,7 @@
    "held_total": 0,
    "identical": true,
    "kill_switch": false,
-   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. 138 features are not classified yet; profiles leave them alone.",
+   "note": "Today all three profiles switch the same features: none has been measured on real traffic. A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. 138 features are not classified yet; profiles leave them alone.",
    "options": [
     {
      "caption": "Least added delay and fewest steps",
