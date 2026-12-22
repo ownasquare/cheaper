@@ -42,7 +42,8 @@ from typing import Any, Mapping, Optional
 import layer_kit as lk
 
 LAYER = "tool_result_reuse"
-EST_BASIS = "duplicate_result_chars_div_4_minus_pointer"
+# A ledger key: layer_events.basis keeps 40 characters, and the two display tables are keyed by it.
+EST_BASIS = "dup_result_chars_div4_less_pointer"
 
 ENV_ALLOW = "CHEAPER_TOOL_REUSE_ALLOW"
 ENV_DENY = "CHEAPER_TOOL_REUSE_DENY"
