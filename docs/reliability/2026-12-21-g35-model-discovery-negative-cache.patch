@@ -1,0 +1,208 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 55c3bb6d..5043314d 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -552,7 +552,16 @@ try:
+ except ValueError:
+     _MODEL_DISCOVERY_TTL = 300
+ _MODEL_DISCOVERY_LIMIT = 2 * 1024 * 1024
+-_MODEL_AVAILABILITY: dict[tuple[str, str, bytes], tuple[float, set[str]]] = {}
++# A FAILED discovery is remembered for a short time too (readiness gap G35): a caller whose credential cannot
++# list models (an OAuth bearer that needs a beta header, a key without list permission) used to pay the 2 s
++# discovery timeout on EVERY request, because only a success was cached. 0 switches this off.
++try:
++    _MODEL_DISCOVERY_FAIL_TTL = max(0, int(os.environ.get("CHEAPER_MODEL_DISCOVERY_FAIL_TTL", "30")))
++except ValueError:
++    _MODEL_DISCOVERY_FAIL_TTL = 30
++_MODEL_AVAILABILITY_MAX = 256
++# value is None for a remembered failure
++_MODEL_AVAILABILITY: dict[tuple[str, str, bytes], tuple[float, set[str] | None]] = {}
+ 
+ 
+ def _credential_fingerprint(headers: dict[str, str]) -> bytes:
+@@ -593,8 +602,9 @@ async def _account_model_map(
+     cache_key = (family, models_url, _credential_fingerprint(headers))
+     now = asyncio.get_running_loop().time()
+     cached = _MODEL_AVAILABILITY.get(cache_key)
+-    available = cached[1] if cached and cached[0] > now else None
+-    if available is None:
++    fresh = bool(cached and cached[0] > now)
++    available = cached[1] if fresh else None
++    if not fresh:
+         discovery_headers = {
+             key: value for key, value in headers.items()
+             if str(key).lower() in (
+@@ -611,10 +621,17 @@ async def _account_model_map(
+             if len(response.content) > _MODEL_DISCOVERY_LIMIT:
+                 raise ValueError("provider model list exceeds the download limit")
+             available = extract_available_ids(response.json())
+-            if available and _MODEL_DISCOVERY_TTL > 0:
+-                _MODEL_AVAILABILITY[cache_key] = (now + _MODEL_DISCOVERY_TTL, available)
+         except Exception:
+             available = None
++        # A success is kept for the full TTL, as before. Anything that is not an answer (a failure, an empty
++        # list) is kept only for the short failure TTL, so it is retried soon but not on every request.
++        ttl = _MODEL_DISCOVERY_TTL if available else _MODEL_DISCOVERY_FAIL_TTL
++        if ttl > 0:
++            if len(_MODEL_AVAILABILITY) >= _MODEL_AVAILABILITY_MAX:
++                for stale in [k for k, v in _MODEL_AVAILABILITY.items() if v[0] <= now]:
++                    del _MODEL_AVAILABILITY[stale]
++            if len(_MODEL_AVAILABILITY) < _MODEL_AVAILABILITY_MAX:
++                _MODEL_AVAILABILITY[cache_key] = (now + ttl, available or None)
+     candidates = {
+         tier: pricing.route_candidates_for(family, tier)
+         for tier in ("haiku", "sonnet", "opus")
+diff --git a/cli/assets/gateway/tests/test_model_discovery_negative_cache.py b/cli/assets/gateway/tests/test_model_discovery_negative_cache.py
+new file mode 100644
+index 00000000..9ce6be94
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_model_discovery_negative_cache.py
+@@ -0,0 +1,148 @@
++"""A failed model-discovery call is remembered for a short time (readiness gap G35).
++
++`_account_model_map` asks the provider which models the caller's own credential can use, with a 2 s
++timeout. Only a SUCCESS was cached, so a caller whose credential cannot list models (an OAuth bearer that
++needs a beta header, a key with no list permission) paid up to 2 s on every request. Known answers:
++
++  ten calls, one credential, the provider answers 401        -> 1 discovery request, not 10
++  the failure entry has expired                              -> the next call asks again (2 in all)
++  the provider answers with a model list                     -> 1 request for five calls, kept for the full TTL
++  an EMPTY model list                                        -> not an answer: kept for the short TTL only
++  a second credential                                        -> its own discovery, unaffected by the first
++  CHEAPER_MODEL_DISCOVERY_FAIL_TTL=0                         -> the old behaviour, a request per call
++  more distinct credentials than the cap                     -> the table stays bounded, nothing raises
++"""
++
++import asyncio
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import httpx  # noqa: E402
++import pytest  # noqa: E402
++
++import app as app_module  # noqa: E402
++
++URL = "https://api.example.test/v1/models"
++INSTALLED = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
++
++
++class Provider:
++    def __init__(self, status=401, models=None, raises=False):
++        self.status, self.models, self.raises, self.requests = status, models, raises, []
++
++    def handler(self, request: httpx.Request) -> httpx.Response:
++        self.requests.append(request.headers.get("x-api-key"))
++        if self.raises:
++            raise httpx.ConnectError("refused", request=request)
++        if self.status == 200:
++            return httpx.Response(200, json={"data": [{"id": m} for m in (self.models or [])]})
++        return httpx.Response(self.status, json={"error": "no"})
++
++
++@pytest.fixture()
++def provider(monkeypatch):
++    app_module._MODEL_AVAILABILITY.clear()
++    p = Provider()
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(p.handler)))
++    yield p
++    app_module._MODEL_AVAILABILITY.clear()
++
++
++def ask(key="k1"):
++    return app_module._account_model_map("anthropic", INSTALLED, set(), {"x-api-key": key}, URL)
++
++
++def run(coro):
++    return asyncio.run(coro)
++
++
++def test_a_failed_discovery_is_asked_once_not_on_every_request(provider):
++    async def go():
++        return [await ask() for _ in range(10)]
++    maps = run(go())
++    assert len(provider.requests) == 1, f"{len(provider.requests)} discovery requests for 10 calls"
++    assert all(m == maps[0] for m in maps), "the answer changed between the asked call and the remembered ones"
++
++
++def test_a_transport_error_is_remembered_the_same_way(provider):
++    provider.raises = True
++
++    async def go():
++        for _ in range(5):
++            await ask()
++    run(go())
++    assert len(provider.requests) == 1
++
++
++def test_the_remembered_failure_expires_and_the_next_call_asks_again(provider):
++    async def go():
++        await ask()
++        key = next(iter(app_module._MODEL_AVAILABILITY))
++        now = asyncio.get_running_loop().time()
++        assert 0 < app_module._MODEL_AVAILABILITY[key][0] - now <= app_module._MODEL_DISCOVERY_FAIL_TTL
++        app_module._MODEL_AVAILABILITY[key] = (now - 1.0, None)
++        await ask()
++        await ask()
++    run(go())
++    assert len(provider.requests) == 2
++
++
++def test_a_success_is_still_kept_for_the_full_ttl(provider):
++    provider.status, provider.models = 200, ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
++
++    async def go():
++        for _ in range(5):
++            await ask()
++        key = next(iter(app_module._MODEL_AVAILABILITY))
++        return app_module._MODEL_AVAILABILITY[key][0] - asyncio.get_running_loop().time()
++    left = run(go())
++    assert len(provider.requests) == 1
++    assert left > app_module._MODEL_DISCOVERY_FAIL_TTL, "a success was kept only as long as a failure"
++    assert left <= app_module._MODEL_DISCOVERY_TTL
++
++
++def test_an_empty_model_list_is_not_an_answer_and_is_kept_only_briefly(provider):
++    provider.status, provider.models = 200, []
++
++    async def go():
++        for _ in range(4):
++            await ask()
++        key = next(iter(app_module._MODEL_AVAILABILITY))
++        return app_module._MODEL_AVAILABILITY[key]
++    expiry, ids = run(go())
++    assert len(provider.requests) == 1
++    assert ids is None
++
++
++def test_a_second_credential_has_its_own_discovery(provider):
++    async def go():
++        await ask("k1")
++        await ask("k2")
++        await ask("k1")
++        await ask("k2")
++    run(go())
++    assert provider.requests == ["k1", "k2"]
++
++
++def test_a_zero_failure_ttl_restores_the_old_behaviour(provider, monkeypatch):
++    monkeypatch.setattr(app_module, "_MODEL_DISCOVERY_FAIL_TTL", 0)
++
++    async def go():
++        for _ in range(3):
++            await ask()
++    run(go())
++    assert len(provider.requests) == 3
++    assert not app_module._MODEL_AVAILABILITY
++
++
++def test_the_table_stays_bounded_when_credentials_keep_changing(provider, monkeypatch):
++    monkeypatch.setattr(app_module, "_MODEL_AVAILABILITY_MAX", 3)
++
++    async def go():
++        for i in range(8):
++            await ask(f"k{i}")
++    run(go())
++    assert len(provider.requests) == 8
++    assert len(app_module._MODEL_AVAILABILITY) <= 3
