@@ -6,6 +6,7 @@ import json
 import pytest
 
 import dead_code as dc
+from ci_budget import latency_budget_ms
 import layer_kit as lk
 
 
@@ -413,7 +414,7 @@ def test_a_cold_pass_over_a_large_file_stays_inside_the_latency_budget():
             out, ctx, _ = run(body)
         times.append(t.ms)
     assert ctx is not None and len(src) > 100_000
-    assert lk.p95(times) < lk.LATENCY_BUDGET_MS
+    assert lk.p95(times) < latency_budget_ms()
 
 
 def test_the_layer_name_is_registered_so_its_switches_exist():

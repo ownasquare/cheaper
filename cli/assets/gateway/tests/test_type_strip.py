@@ -11,6 +11,7 @@ import json
 
 import pytest
 
+from ci_budget import latency_budget_ms
 import layer_kit as lk
 import type_strip as ts
 
@@ -451,5 +452,5 @@ def test_a_cold_memo_over_a_long_history_stays_inside_the_latency_budget():
     cold = run(b)[2].events[0]
     warm = run(b)[2].events[0]
     assert cold.detail["sites"] == 15 * 25
-    assert cold.overhead_ms < lk.LATENCY_BUDGET_MS, cold.overhead_ms
-    assert warm.overhead_ms < lk.LATENCY_BUDGET_MS / 4, warm.overhead_ms
+    assert cold.overhead_ms < latency_budget_ms(), cold.overhead_ms
+    assert warm.overhead_ms < latency_budget_ms() / 4, warm.overhead_ms

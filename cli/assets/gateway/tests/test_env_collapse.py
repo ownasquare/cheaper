@@ -7,6 +7,7 @@ import json
 import pytest
 
 import env_collapse as ec
+from ci_budget import latency_budget_ms
 import layer_kit as lk
 
 
@@ -258,4 +259,4 @@ def test_p95_overhead_is_far_under_the_two_hundred_millisecond_budget():
         with lk.timed() as t:
             ec.analyze(big)
         samples.append(t.ms)
-    assert len(big) < ec.MAX_SOURCE_CHARS and lk.p95(samples) < lk.LATENCY_BUDGET_MS
+    assert len(big) < ec.MAX_SOURCE_CHARS and lk.p95(samples) < latency_budget_ms()
