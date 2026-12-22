@@ -63,3 +63,52 @@ behaviour (corrupt seal, unreadable source, durability order, digest gate).
 
 **Not verified.** A real segment past 512 MB (not built); peak heap of `compact` on a month of that size
 (it still holds the month's rows in memory).
+
+## G01 and G24 - the housekeeping that needs no human
+
+**What changed.**
+- New `cli/src/maintenance.js`. The supervised gateway (`gateway serve`, the process launchd and
+  systemd run) now starts it two minutes after the gateway child is up and every hour after. A pass
+  (1) trims a log past 5 MiB in place (copy to `<log>.1`, truncate; the gateway log and the autostart
+  log) and (2) when a finished month still holds plain segments written by this install, spawns
+  `node cheaper.js compact --json` as a separate low-priority process (`--max-old-space-size=4096`,
+  nice 10), at most once a day after a clean run and once every six hours after a failed one. The
+  outcome (counts only) goes to `~/.cheaper/maintenance.json` at mode 0600.
+- `CHEAPER_AUTO_COMPACT=0` switches the automatic seal off. `cheaper maintenance` prints whether a pass
+  is due and what the last one did; `cheaper maintenance --run` does one pass now and ignores the gap and
+  the off switch (the entry for a machine that is not on autostart, for the desktop app and for cron).
+- `cli/src/tool_diet.js`: each edit's timestamped backup of the user's Claude settings is now pruned to
+  the newest 20 per file (it was one more file per edit, never removed).
+
+**Why.** Observed on the audited machine: 448,152 KB of 460,772 KB in `~/.cheaper` was the event store,
+six plain segments, no sealed one, and `compact` ran only when someone typed it. Compaction is lossless
+(count, six token sums and an id digest are verified before a source is removed) and resumable after a
+crash, so sealing is a change of format, not of retention. Raw events are still kept.
+
+**Decision recorded, not made by the owner.** The automatic seal is ON by default for the supervised
+gateway because the audit asked for storage that cleans itself. It is the one operation that unlinks
+files, so `forget.js` documents that it must never be lazily triggered from a CLI run or a hook. This
+pass is neither: it is a separate process started by the supervisor, with the hook flag stripped from its
+environment. A machine that starts the gateway with plain `cheaper gateway start` leaves no supervisor
+behind and relies on `cheaper maintenance --run` or `cheaper compact`.
+
+**Affects.** `gateway.js` (`serve` only), `bin/cheaper.js` (one command and its help text),
+`tool_diet.js` (`backup`), a new state file `~/.cheaper/maintenance.json`.
+
+**Tests.** `cli/test/maintenance.test.js` (decision table; in-place rotation with a held O_APPEND
+descriptor; an injected child gets the right argv, no hook flag, and its outcome is recorded; failures
+retry after six hours; a still-open month and the off switch spawn nothing; a real compactor child seals
+a scratch month and every event still reads back; one pass at a time; status), the two new `serve` tests
+in `cli/test/gateway.test.js` (started with the gateway, stopped with it, and a broken module never stops
+the gateway), `cli/test/tool_diet_backups.test.js`.
+
+**Not verified.** In-place trimming assumes the process that writes the log opens it for append: the
+systemd unit `autostart.js` writes uses `append:` (observed in the source) and the gateway child writes
+through the supervisor's inherited descriptor, but I did not confirm that launchd opens `StandardOutPath`
+with `O_APPEND`. If it does not, the file keeps a hole after the truncate and the next hourly pass copies
+it again (wasteful, not harmful). No real launchd pass was run, and no real supervisor ran a pass; the
+real compactor child ran only against a scratch store in the test.
+
+**Not done.** Trimming `~/.cheaper/events/.hw` cursor files (817 small files, about 3 MB): deleting a
+session's cursor changes how its next events are restated, and I could not prove that harmless. Deleting
+rows from `metrics.db`: that is the user's cost ledger, so a retention window is the owner's call.
