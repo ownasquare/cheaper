@@ -44,3 +44,17 @@ test('mdc rule file is well-formed for Cursor', () => {
   assert.match(mdc, /alwaysApply: true/);
   assert.match(mdc, /--harness cursor/);
 });
+
+// B2 (savings backlog): these blocks sit in files every harness loads on EVERY turn, so
+// their size is a per-request cost. The block was 1,054 bytes; keep it under 500 so a
+// later edit cannot quietly grow it back, and keep the rules it must still carry.
+test('the managed block stays small and still carries its rules', () => {
+  for (const t of T.TARGETS) {
+    const block = t.format === 'mdc' ? T.mdcFile(t.key) : T.mdBlock(t.key);
+    assert.ok(Buffer.byteLength(block) < 500, `${t.key}: ${Buffer.byteLength(block)} bytes`);
+    assert.ok(block.includes(`cheaper peek --tagline --current --harness ${t.key} --format markdown`), t.key);
+    assert.match(block, /silently/);
+    assert.match(block, /never show the command or compose the numbers/);
+    assert.match(block, /if it\s+prints nothing, add nothing/);
+  }
+});
