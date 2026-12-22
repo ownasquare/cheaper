@@ -30,6 +30,15 @@ layers have real-traffic evidence (the owner chose the strict floor), so choosin
 behaviour today. cheaper-web's E2E workflow was already failing on `dev` on 2026-12-21, before this;
 its dev push here started no run.
 
+## CI after landing
+
+At `f711a0e9` the CLI step passed, so the gateway step ran: 13,812 passed, 5 failed (run
+`51135546505`). `test_skeleton_measure.py::test_positive_control_the_threshold_moves_the_classes`
+also fails locally at `87c6308a`, before any recovery change. The other four are latency budgets
+(`dead_code`, `env_collapse`, `except_extract`, `type_strip`, 270 to 410 ms against 200 ms) that
+pass locally both at `87c6308a` and at the tip; a slow CI runner is the likely cause, not proven.
+All five are still open.
+
 ## Not on `origin/dev`
 
 | Item | Where | State | Next |
