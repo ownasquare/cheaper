@@ -851,6 +851,18 @@ async def api_layers_net(request: Request):
     return JSONResponse(report)
 
 
+@app.get("/api/v1/layers/timing", dependencies=[Depends(require_token)])
+async def api_layers_timing():
+    """What the layers cost per request, measured (readiness gaps G15 and G22). READ-ONLY, token-gated.
+
+    Per layer: calls, mean, p95 of the last 256, max, how many went over the budget, how often the layer was
+    switched off for breaking it, and for how much longer. `(apply_more)` is the whole stage on every request,
+    layers on or off. In-process, since start. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    import layer_timing
+    return JSONResponse(layer_timing.TIMING.snapshot())
+
+
 @app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
 async def api_layers_lookup(request: Request):
     """One chat's layer savings, read by the provider request ids its transcript carries.
