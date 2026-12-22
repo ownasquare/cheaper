@@ -186,9 +186,12 @@ Each has the reason and what was turned down.
 **D1. One supervisor owns the public port and can go round the engine.** The Node process that already supervises
 `gateway serve` becomes the *front door*: it listens on the public port, sends requests to the Python *engine* on a
 private port, and sends them straight to the provider when the engine is down, starting or unhealthy. `start` and `serve`
-use the same process. *Why*: an engine that fails to import after an update would otherwise leave Claude with a dead
+use the same process. The engine must *claim* each request at the front door before it forwards it. A request not claimed
+within one second is taken back and sent on unchanged, so a stuck or slow engine cannot hold a request and no request is
+ever sent twice. *Why*: an engine that fails to import after an update would otherwise leave Claude with a dead
 port. *Turned down*: only undoing the setting when the gateway dies (nothing of Cheaper's is alive to do it, and
-requests already fail); a second always-on process (more memory).
+requests already fail); health checks alone (a stuck engine would hold requests for several seconds, and nobody could
+tell whether it had already sent them); a second always-on process (more memory).
 
 **D2. Connect through the user settings file.** One reversible command. *Turned down*: shell exports (background agents
 miss them); a TLS-intercepting proxy to catch the desktop app (needs a trusted certificate and reads all traffic).
