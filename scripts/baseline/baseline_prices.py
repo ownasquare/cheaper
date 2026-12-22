@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_APP_DIR = HERE.parents[1] / "cli" / "assets" / "gateway" / "app"
+DEFAULT_APP_DIR = Path(os.environ.get("BASELINE_APP_DIR") or HERE.parents[1] / "cli" / "assets" / "gateway" / "app")   # the override is for a copy of this directory (the mutation driver)
 _cache: dict = {}
 
 

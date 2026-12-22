@@ -2,8 +2,8 @@
 """The committed manifest register: `docs/attribution/baseline-manifests.json`.
 
 Every manifest hash is committed to the repo BEFORE the first real call. The runner refuses a real (non-loopback) run unless the
-manifest hash is listed in the register at HEAD AND the working copy of the register equals HEAD (so the entry cannot be an
-uncommitted edit). Verified with git, not by trusting the file. The report lists every manifest started and its spend.
+manifest hash is listed in the register AS COMMITTED at HEAD (`git show HEAD:<file>`; an entry that exists only in the working
+copy does not count). Verified with git, not by trusting the file. The report lists every manifest started and its spend.
 
   python3 baseline_register.py entry --plan <PATH-TO-PLAN-JSON>     # prints the entry to commit; it writes nothing
 """
@@ -28,7 +28,7 @@ def _git(cwd, *args):
 
 
 def check_register(manifest_sha: str, register_path=None) -> None:
-    """Raises F.Refused unless `manifest_sha` is in the register file COMMITTED at HEAD and the working copy is unchanged."""
+    """Raises F.Refused unless `manifest_sha` is listed in the register file as COMMITTED at HEAD (`git show HEAD:<file>`); an entry that exists only in the working copy does not count."""
     p = Path(register_path or DEFAULT_REGISTER)
     if not SHA_RE.fullmatch(manifest_sha or ""):
         raise F.Refused("the manifest hash is not a sha256")
@@ -41,8 +41,6 @@ def check_register(manifest_sha: str, register_path=None) -> None:
     rel = str(p.resolve().relative_to(root))
     if _git(root, "ls-files", "--error-unmatch", rel).returncode != 0:
         raise F.Refused("the manifest register is not tracked by git")
-    if _git(root, "diff", "--quiet", "HEAD", "--", rel).returncode != 0:
-        raise F.Refused("the manifest register has changes that are not committed")
     shown = _git(root, "show", "HEAD:" + rel)
     try:
         listed = {e.get("manifest_sha") for e in json.loads(shown.stdout).get("manifests", [])}
