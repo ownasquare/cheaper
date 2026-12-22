@@ -16,13 +16,24 @@ and what is not. Observed at `origin/dev` `87c6308a` (cheaper-app).
 The session records that join to a board row are mostly `landed`. Sessions with no board row
 (largely thread watchdogs and older layer lanes) were not verified one by one.
 
+## Landed by this recovery (2026-12-22)
+
+| Item | On `origin/dev` | Proof |
+|---|---|---|
+| Red dev CI: two layers without display rows | `482cf5d0` | 478 node tests, 98 gateway tests |
+| Savings profiles, cheaper-app | merged by verify-and-reap (tip `2142f57f`) | 488 CLI tests; 4,252 gateway tests passed, the 3 that failed pass in a 138-test rerun |
+| Savings profiles, cheaper-web admin control | `dc06361` | 50 of 50 unit tests; one gate hole fixed (a missing gateway address still sent the token) |
+| Feature-verdict follow-up | tip `f711a0e9` | 337 gateway tests |
+
+Not run for any of these: Playwright, a real browser, a real provider. Profiles switch nothing until
+layers have real-traffic evidence (the owner chose the strict floor), so choosing one changes no
+behaviour today. cheaper-web's E2E workflow was already failing on `dev` on 2026-12-21, before this;
+its dev push here started no run.
+
 ## Not on `origin/dev`
 
 | Item | Where | State | Next |
 |---|---|---|---|
-| Savings profiles (Speed, Balanced, Quality) | `claude/savings-profiles-91dbdf` (7 commits), cheaper-web `wt/savings-profiles` (4) | one conflict with dev, `app/features.py` | merge dev, test, land both |
-| Dev CI is red | `cli/test/layer_display_bases.test.js` | `structured_output` basis has no display row; `tool_result_cache` basis is 42 characters, column keeps 40 | fix |
-| Feature verdict engine follow-up | `wt/fe-a1-verdict` (2 commits) | not tested against current dev | merge dev, test, land |
 | Constrained-decode route | `constrain-seam` worktree, uncommitted | proposal, not reviewed by the decide-path owner | decide |
 | Incremental tool injection seam | `layer-incremental-tools-add073` worktree, uncommitted | held patches | decide |
 | OpenRouter, Hugging Face, TGI mounts and pricing | `wt/provider-coverage` (2026-12-15) | no matching module on dev | rebuild on current gateway |
