@@ -48,8 +48,17 @@ data files ship with no list edit; `app._code_sha()` and `freshness.js` (`GATEWA
 - The derivation of `books` reproduces the survey exactly (189 / 129 / 19 / 6 / 4 / 2 / 2 at this base) with 0 disagreements by id.
   Overrides (18) cite the emitter file and line; `pre_inject` is blocked because its module-level `pre_forward(**kw)` receives only
   headers, env, session and sink from `layer_catalog._pick`, so `record_event` is None (the survey's claim, now read and probed).
-- A real positive-control run of every stage layer (about 4 bodies, 2 providers, 2 modes) emitted 56 distinct `skip:` reasons; all are
-  classified or declared unclassified on purpose, and a test fails when a new one appears.
+- A real positive-control run of every stage layer (5 bodies, 2 providers, 2 modes) emitted 56 distinct `skip:` reasons; all are
+  classified or declared unclassified on purpose, and a test fails when a new one appears. The session-state reasons
+  (`first_call`, `first_request`, `warmup`, `warm_no_memo`) are NOT classified: a client whose session id changes on every call would
+  show them on every call and read as "the traffic offered nothing" (a false `mismatch` and sunset flag).
+- The ledger writer's own default token class is `cache_read`. Self-booking layers are valued at what their site states: `ast_diff`,
+  `loop_unroll`, `partial_eval`, `substring_hoist` and `trim` say `cache_read`; `tool_diet`, `incremental_inject` (first-appearance
+  row) and the stage's own writer say `in_tok`. A test reads each site. `incremental_inject` also writes a second row under the
+  unregistered layer id `incremental_inject_resent` (class `cache_read`), which the report will see in `unregistered[]`.
+- `ast_diff`, `tool_diet` and `incremental_inject` ARE reached by the stage: their `pre_forward` or `post_usage` name `record_event`,
+  `model` and `request_id`, and their usage guard accepts the stage's normalised usage (`usage_source` None); the four row-blocked
+  layers do not (`!= "body"`, or no `record_event` through `**kw`).
 
 ## Unverified (stated, not assumed)
 

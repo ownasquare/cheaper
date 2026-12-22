@@ -533,18 +533,6 @@
     "sampling_plan.py:325"
    ]
   },
-  "first_call": {
-   "class": "workload",
-   "emitters": [
-    "branch_prune.py:682"
-   ]
-  },
-  "first_request": {
-   "class": "workload",
-   "emitters": [
-    "skeleton_reuse.py:83"
-   ]
-  },
   "has_thinking": {
    "class": "workload",
    "emitters": [
@@ -562,18 +550,6 @@
    "class": "workload",
    "emitters": [
     "incremental_inject.py:783"
-   ]
-  },
-  "warmup": {
-   "class": "workload",
-   "emitters": [
-    "max_tokens_adapt.py:197"
-   ]
-  },
-  "warm_no_memo": {
-   "class": "workload",
-   "emitters": [
-    "branch_prune.py:719"
    ]
   },
   "no_opt_in": {
@@ -635,6 +611,10 @@
  },
  "layer_overrides": {},
  "not_listed_on_purpose": [
+  "first_call",
+  "first_request",
+  "warmup",
+  "warm_no_memo",
   "api_version",
   "class_default",
   "family",
@@ -650,5 +630,5 @@
   "none",
   "ok"
  ],
- "not_listed_why": "Seen or read but deliberately NOT classified, so they stay 'unclassified' (they can block a verdict, never count as workload). api_version: the provider rejects the sampling field on every current model (neither fixable nor the traffic's doing). no_history: plumbing in the sampling planners (no history provider injected) and workload elsewhere; a per-layer reading is needed first. no_baseline, class_default, ineligible_task_class_de (cut to 24 characters), family, no_conv, context_management, cache_miss: ambiguous between a request property and a fixable gap, or not traced to an emitter that explains them. no_python_fence, nothing_to_fold: emitted by a dynamic construction not traced to a line. control_arm: an experiment arm, not a stand-down. none and ok: not stand-downs (skip:none is outcome N, 'ran, nothing to change')."
+ "not_listed_why": "Seen or read but deliberately NOT classified, so they stay 'unclassified' (they can block a verdict, never count as workload). first_call, first_request, warmup, warm_no_memo: session-state reasons; a client whose session id changes on every call would show them on 100% of calls and read as 'the traffic offered nothing', so they stay unlisted until the emitters are proven safe for an empty or unstable session id. api_version: the provider rejects the sampling field on every current model (neither fixable nor the traffic's doing). no_history: plumbing in the sampling planners (no history provider injected) and workload elsewhere; a per-layer reading is needed first. no_baseline, class_default, ineligible_task_class_de (cut to 24 characters), family, no_conv, context_management, cache_miss: ambiguous between a request property and a fixable gap, or not traced to an emitter that explains them. no_python_fence, nothing_to_fold: emitted by a dynamic construction not traced to a line. control_arm: an experiment arm, not a stand-down. none and ok: not stand-downs (skip:none is outcome N, 'ran, nothing to change')."
 }

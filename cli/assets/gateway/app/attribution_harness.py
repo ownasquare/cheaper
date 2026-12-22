@@ -49,6 +49,7 @@ RULE_UNMATCHED = "unmatched"
 RESERVED_RULE_IDS = (RULE_REGISTRY, RULE_UNMATCHED)
 UA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "harness_ua.json")
 UA_HARD_CAP = 512
+SOURCE_HARD_CAP = 256        # brand.norm walks every character, so the source is cut BEFORE any registry call
 _RULE_ID = re.compile(r"^[a-z0-9_]{1,24}$")
 _PATTERN_MAX = 200
 
@@ -148,7 +149,10 @@ def _closed_of_key(key: str) -> str:
 
 def _from_source(source: Any) -> str | None:
     """Closed id for a self-reported source, or None when the registry does not know it."""
-    if not isinstance(source, str) or not source.strip():
+    if not isinstance(source, str):
+        return None
+    source = source[:SOURCE_HARD_CAP]
+    if not source.strip():
         return None
     if _brand is not None and _brand.available():
         info = _brand.classify_source(source)

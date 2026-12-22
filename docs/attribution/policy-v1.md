@@ -103,7 +103,7 @@ grid-tested on 50,000 samples:
     sunset_candidate  is true exactly when  sunset_blockers == []
 
 The one exception to "needs the gates" is the lab overlay: a pre-registered lab run that found net harm (`lab = "harm"`) sets the flag on
-any wired feature regardless of this user's exposure and of the age gate, and says so ("on lab tasks built to trigger it, not on your
+any wired feature regardless of this user's exposure and of the age gates (it still keeps the `bad_input` blocker: garbage counts never produce a flag), and says so ("on lab tasks built to trigger it, not on your
 traffic"). `lab = "effective"` is shown but never changes a code or a family, so it is never counted as "contributing".
 
 `verdict()` receives `instr_v` as an input (default 1). The design says the `instr_v` gate is "enforced at the call site and tested, not
