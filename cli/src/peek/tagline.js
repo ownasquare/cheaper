@@ -1087,6 +1087,29 @@ function toolDietSegment(opts) {
   } catch { return ''; }
 }
 
+// The harness NAME, in the registry's own words, as one short sentence before the "See logs" link
+// (docs/branding/2026-12-21-brand-registry.md, section "The display contract"). It exists so the
+// pasted line, `cheaper logs`, the dashboard and the desktop all call the same tool by the same
+// name. Plain ASCII, no `$`, no newline, no emoji, the same text in plain, markdown and ansi, so
+// both copies of the hooks' acceptTagline() accept it. OFF by default: it is the owner's switch
+// (CONTEXT_DEFAULT below, or CHEAPER_TAGLINE_CONTEXT=on|off), because a person already knows which
+// harness they typed into and the line is pinned by many tests. Anything unreadable gives ''.
+const CONTEXT_DEFAULT = false;
+function contextEnabled(env) {
+  const v = String((env || process.env).CHEAPER_TAGLINE_CONTEXT || '').toLowerCase();
+  if (v === 'on') return true;
+  if (v === 'off') return false;
+  return CONTEXT_DEFAULT;
+}
+function contextClause(o, env) {
+  if (!contextEnabled(env)) return '';
+  try {
+    const brand = require('../brand.js'); // the file, not the src/brand/ folder beside it
+    if (!brand.ready()) return '';
+    return brand.contextSentence(brand.harnessLabel((o && o.only) || 'claude-code'), null);
+  } catch { return ''; }
+}
+
 async function run(opts = {}) {
   const o = Array.isArray(opts) ? { current: true } : (opts || {});
   // Collect ONCE and reuse. The transcript walk is the expensive part of the Stop hook
@@ -1128,6 +1151,9 @@ async function run(opts = {}) {
   const lifetime = lifetimeSentence(tot, o.format,
     (line || layerClause) ? 'Lifetime' : 'Cheaper.app lifetime');
   let out = line ? line + layerClause + lifetime : (layerClause + lifetime).trimStart();
+  // The harness name (off by default), BEFORE the link so the line still ends with it. Only on a
+  // line that already prints: an empty chat stays empty.
+  if (out) out += contextClause(o);
   // A "See logs" link to the local dashboard at the end of every rendered line — but only
   // when the probe found something listening. An unreachable gateway now prints no link
   // rather than one that resolves to ERR_CONNECTION_REFUSED.
@@ -1165,7 +1191,7 @@ async function run(opts = {}) {
 }
 
 module.exports = { run, computeSavings, realizedFromRecords, fromGateway, buildTagline, money,
-                   gatewayIsCurrent, toolDietSegment,
+                   gatewayIsCurrent, toolDietSegment, contextClause, contextEnabled, CONTEXT_DEFAULT,
                    // The layer-savings clause, exported so its honesty rules (own basis per layer,
                    // dollars only when trustworthy, never merged into routing) can be asserted
                    // directly rather than only through a rendered line.

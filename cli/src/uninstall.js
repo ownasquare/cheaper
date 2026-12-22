@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const P = require('./paths');
-const { c, removePath, readJSONForUpdate, writeJSON, whichSync } = require('./util');
+const { c, removePath, readJSONForUpdate, writeJSON, whichSync, bytesUnder } = require('./util');
 const { AGENT_FILES, pluginRegistered, dewireStandaloneHook, runClaude } = require('./install');
 const { uninstallCliLauncher } = require('./clilink');
 
@@ -115,19 +115,6 @@ function fmtBytes(n) {
   if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
   if (n >= 1024 * 1024) return `${Math.round(n / 1024 / 1024)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
-}
-
-// Bytes under a path, never following links, never throwing: this only feeds a sentence.
-function bytesUnder(p) {
-  let st;
-  try { st = fs.lstatSync(p); } catch { return 0; }
-  if (st.isSymbolicLink()) return 0;
-  if (!st.isDirectory()) return st.size;
-  let n = 0;
-  let names = [];
-  try { names = fs.readdirSync(p); } catch { return 0; }
-  for (const name of names) n += bytesUnder(path.join(p, name));
-  return n;
 }
 
 // What a non-purge uninstall leaves behind, named with sizes. It used to say only "Kept your
@@ -402,6 +389,10 @@ function uninstall({ components, purge } = {}) {
       });
       return results;
     }
+    // The optional account's sign-in lives in the OS credential store, which removing ~/.cheaper does not reach. Delete it
+    // here too: local only, no network, and a no-op (no process spawned) unless an account base is in force. The
+    // best-effort server-side revoke happens in run() below, before this point, because it needs the network.
+    try { require('./account').clearCredentialSync(); } catch (e) { /* best effort: purge never depends on the account */ }
     removePath(P.CHEAPER_DIR);
     // removePath() is best-effort BY CONTRACT — util.js:25-28 swallows every error — so the
     // literal `ok: true` that used to sit here could never be falsified. A purge blocked by
@@ -445,7 +436,16 @@ async function run(argv) {
   const components = preset.size ? [...preset] : null;
 
   console.log(c.amber('\n  Cheaper uninstaller') + c.dim('  — remove adaptive model routing\n'));
+  // The optional Cheaper account (src/account): when a sign-in is stored and an account base is in force, give this
+  // computer's access back to the server (3 s, best effort) and delete the local credential BEFORE the files go.
+  // Silent, offline and instant otherwise: no base or no credential means no network and no output. A scoped
+  // uninstall of other components leaves a sign-in alone.
+  let acct = null;
+  if (purge || !components || components.includes('cli')) {
+    try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }
+  }
   const results = uninstall({ components, purge });
+  if (acct) results.unshift({ key: 'account', ok: acct.ok, msg: acct.msg });
   for (const r of results) {
     console.log('  ' + (r.ok ? c.green('✓') : c.red('✗')) + ' ' + r.msg);
   }
