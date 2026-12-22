@@ -26,6 +26,7 @@ REGISTRY_FILE = os.path.join(_DIR, "brand_registry.json")
 _REG: dict | None = None
 _IDX: dict | None = None
 _LOADED_FROM: str | None = None
+_TRIED = False  # the default file is read lazily ONCE; a failed load never falls back to it
 
 
 def norm(s: Any) -> str:
@@ -71,7 +72,8 @@ def _index_space(items: list[dict]) -> dict[str, dict]:
 
 def load(path: str | None = None) -> bool:
     """Read the wire registry. Returns False (and clears state) when it is missing or invalid."""
-    global _REG, _IDX, _LOADED_FROM
+    global _REG, _IDX, _LOADED_FROM, _TRIED
+    _TRIED = True
     p = path or REGISTRY_FILE
     try:
         with open(p, "r", encoding="utf-8") as f:
@@ -107,7 +109,7 @@ def load(path: str | None = None) -> bool:
 
 
 def available() -> bool:
-    if _REG is None and _LOADED_FROM is None:
+    if not _TRIED:
         load()
     return _REG is not None
 
