@@ -90,7 +90,8 @@ written.
   non-tier advice values.
 - Off parity against the previous code: every string literal in the router test files, crossed with 7 requested
   models, 3 configs and 4 triage values, compared `origin/dev`'s `decide` (at `b1fd367`) with this branch's `decide`,
-  field by field. Result: pending at the first commit; recorded here by the follow-up commit.
+  field by field (tier, model, reason, vendor, rung, effort), and also against `bias_tier=None` passed explicitly.
+  Result: 1,156 texts, 97,104 comparisons, 0 differences.
 - Negative controls: `scripts/success_bias_seam_mutants.py` breaks 14 guard lines in a scratch copy (the `not hard`
   and triage exclusions, the one-step rule, the floor order, the seam's fault handling and memo, the shadow and
   critical-class guards, the store's migration and unlabelled statement, and the handler's two wiring points); each
