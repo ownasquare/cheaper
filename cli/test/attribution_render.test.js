@@ -129,12 +129,25 @@ test('explain prints state, reasons, thresholds, numbers, skip reasons by class 
   for (const k of Object.keys(FIX.thresholds)) assert.ok(e.includes(k + ' ' + FIX.thresholds[k]), 'threshold ' + k + '\n' + e);
   for (const r of hoist.verdict.reasons) assert.ok(e.includes(r.text), 'reason ' + r.code + '\n' + e);
   for (const s of ['state now: on (source: override)', 'fire rate 15.4% (95% interval 14.3% to 16.5%)', 'skipped by class: plumbing 143 · workload 0 · unclassified 0',
-    'no_session (plumbing) 143', 'tokens avoided: input 1,841,000', 'estimated 0.4% to 4.9% of spend over 3,977 successful calls',
+    'no_session (plumbing) 143', 'tokens avoided: input 1,841,000', 'estimated 0.4% to 4.9% of API-equivalent spend over 3,977 successful calls, a price range (estimator error not included)',
     'overhead mean 0.6 ms · p95 2.1 ms']) assert.ok(e.includes(s), 'missing: ' + s + '\n' + e);
   const w = renderExplain(FIX.features.find((r) => r.id === 'tool_subset'), FIX, {}).join('\n');
   assert.ok(w.includes('calls 118 of 300, days 2 of 3') && w.includes('blocked by: min_days'), w);
   const z = renderExplain(FIX.features.find((r) => r.id === 'comment_strip'), FIX, {}).join('\n');
   assert.ok(z.includes('never fired: under 0.4% at 95%') && z.includes('sunset candidate: yes'), z);
+});
+
+test('explain reads the gateway row as it is built now: cache-read guardrail, chat meter, chats and active days, p50', () => {
+  const row = clone(hoist);
+  row.guardrails = { kind: 'cache_read_share', n_applied: 612, n_other: 3300, applied_share: 0.41, other_share: 0.62, diff: 0.21, breach: true, grade: 'observational' };
+  row.verdict.progress = { have_calls: 118, need_calls: 300, have_chats: 3, need_chats: 20, have_days: 2, need_days: 3 };
+  row.exposure.eligible_chats = 57; row.exposure.active_days = 17;
+  row.cost.overhead_ms.p50 = 0.4;
+  const e = renderExplain(row, FIX, {}).join('\n');
+  assert.ok(e.includes('cache-read share of input tokens 41% on applied calls against 62% on the others (612 applied, 3,300 others'), e);
+  assert.ok(e.includes('· BREACH') && e.includes('observational, not a cause'), e);
+  assert.ok(e.includes('calls 118 of 300, chats 3 of 20, days 2 of 3'), e);
+  assert.ok(e.includes('eligible chats 57 · active days 17') && e.includes('p50 0.4 ms · p95 2.1 ms'), e);
 });
 
 test('flags: every error is a plain sentence and every accepted form is parsed', () => {

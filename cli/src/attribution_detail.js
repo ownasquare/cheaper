@@ -32,12 +32,17 @@ function renderExplain(row, payload, opts) {
   }
   const pr = (v && v.progress) || row.progress;
   head('Evidence needed');
-  L.push(pr ? '    calls ' + F.int(pr.have_calls) + ' of ' + F.int(pr.need_calls) + ', days ' + F.int(pr.have_days)
-    + ' of ' + F.int(pr.need_days) : '    ' + p.dim('no evidence meter for this verdict'));
+  // Every have_X / need_X pair the gateway publishes (calls, chats, days), in its own order.
+  const meter = pr ? Object.keys(pr).filter((k) => k.startsWith('have_') && F.finite(pr['need_' + k.slice(5)]))
+    .map((k) => k.slice(5) + ' ' + F.int(pr[k]) + ' of ' + F.int(pr['need_' + k.slice(5)])) : [];
+  L.push(meter.length ? '    ' + meter.join(', ') : '    ' + p.dim('no evidence meter for this verdict'));
   const e = row.exposure;
   if (e) {
     head('Exposure');
     L.push(`    seen on ${F.int(e.seen_on)} · seen in shadow ${F.int(e.seen_shadow)} · eligible ${F.int(e.eligible)} · chats ${F.int(e.chats)}`);
+    if (F.finite(e.eligible_chats) || F.finite(e.active_days)) {
+      L.push(`    eligible chats ${F.int(e.eligible_chats)} · active days ${F.int(e.active_days)}`);
+    }
     L.push(`    days observed ${F.int(e.days_observed)} · days on ${F.int(e.days_on)} · first seen ${F.clean(e.first_seen) || '—'} · last seen ${F.clean(e.last_seen) || '—'}`);
   }
   const a = row.action;
@@ -69,11 +74,17 @@ function renderExplain(row, payload, opts) {
     }
   }
   const c = row.cost && row.cost.overhead_ms;
-  if (c) { head('Cost'); L.push(`    overhead mean ${F.ms(c.mean)} · p95 ${F.ms(c.p95)} · measured on ${F.int(c.n)} calls · coverage ${F.finite(c.coverage) ? F.pct(c.coverage) : '—'}`); }
+  if (c) { head('Cost'); L.push(`    overhead mean ${F.ms(c.mean)}${F.finite(c.p50) ? ' · p50 ' + F.ms(c.p50) : ''} · p95 ${F.ms(c.p95)} · measured on ${F.int(c.n)} calls · coverage ${F.finite(c.coverage) ? F.pct(c.coverage) : '—'}`); }
   const g = row.guardrails;
   if (g) {
     head('Guardrails');
-    L.push(`    error rate on applied calls ${F.pct(g.applied_err_rate)} against ${F.pct(g.other_err_rate)} on the others (${F.int(g.n_applied)} applied) · ${g.breach ? 'BREACH' : 'no breach'}`);
+    // Two shapes: the cache-read-share check (what the gateway publishes now) and the older error-rate check.
+    if (g.kind === 'cache_read_share') {
+      L.push(`    cache-read share of input tokens ${F.pct(g.applied_share)} on applied calls against ${F.pct(g.other_share)} on the others`
+        + ` (${F.int(g.n_applied)} applied, ${F.int(g.n_other)} others; observational, not a cause) · ${g.breach ? 'BREACH' : 'no breach'}`);
+    } else {
+      L.push(`    error rate on applied calls ${F.pct(g.applied_err_rate)} against ${F.pct(g.other_err_rate)} on the others (${F.int(g.n_applied)} applied) · ${g.breach ? 'BREACH' : 'no breach'}`);
+    }
   }
   const gr = row.grade || {};
   head('Grades');
