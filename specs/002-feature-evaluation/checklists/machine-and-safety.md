@@ -16,23 +16,29 @@ work is complete.
 
 ## Request safety
 
-- [ ] CHK001 Is the extra waiting allowed in a failure given as a figure for each kind of failure: engine down, starting, stuck, slow? [Clarity, Spec §FR-005]
+- [ ] CHK001 Is the extra waiting allowed in a failure given as a figure for each kind of failure: engine down, starting, stuck, slow? [Clarity,
+  Spec §FR-005]
 - [ ] CHK002 Is it stated who may send a request when the engine and the front door both could, and how that is decided? [Completeness, Spec §FR-006]
-- [ ] CHK003 Are the cases where a conversation's edits may stop listed as closed exceptions to the rule that they stay fixed? [Consistency, Spec §FR-014]
+- [ ] CHK003 Are the cases where a conversation's edits may stop listed as closed exceptions to the rule that they stay fixed? [Consistency, Spec
+  §FR-014]
 - [ ] CHK004 Is "byte-changing" defined well enough to sort any feature, including one the lab has never seen? [Clarity, Data model §EditZone]
 - [ ] CHK005 Are requirements given for a conversation that Cheaper first sees half-way? [Coverage, Spec §FR-015]
 - [ ] CHK006 Is the expected number of provider refusals caused by Cheaper stated for the lab and for real use? [Measurability, Spec §FR-017, §SC-005]
 - [ ] CHK007 Does the spec say what happens to a large request that cannot be kept in memory? [Edge Case, Contract front-door]
 - [ ] CHK008 Are requests from tools other than Claude covered while the engine is down? [Coverage, Spec §Edge Cases]
-- [ ] CHK039 Are the parts of a request that Claude Code's own permission checks need named, so that a test can compare them? [Measurability, Spec §FR-068, Contract scorecard §Strict stand-in provider]
-- [ ] CHK040 Is it stated what save mode accepts that observe mode does not, and who has to accept it? [Clarity, Spec §Open questions 3, Plan §Constitution Check]
+- [ ] CHK039 Are the parts of a request that Claude Code's own permission checks need named, so that a test can compare them? [Measurability,
+  Spec §FR-068, Contract scorecard §Strict stand-in provider]
+- [ ] CHK040 Is it stated what save mode accepts that observe mode does not, and who has to accept it? [Clarity, Spec §Open questions 3, Plan
+  §Constitution Check]
 
 ## Connecting
 
 - [ ] CHK009 Is every reason to refuse connecting listed, with the promise that nothing changes? [Completeness, Spec §FR-003]
-- [ ] CHK010 Is the difference between "the user turned it off" and "Cheaper undid it because of a fault" defined, with what may follow each? [Clarity, Spec §FR-007, §FR-009]
+- [ ] CHK010 Is the difference between "the user turned it off" and "Cheaper undid it because of a fault" defined, with what may follow each?
+  [Clarity, Spec §FR-007, §FR-009]
 - [ ] CHK011 Does "whenever Claude is used" name the Claude surfaces that are and are not covered? [Ambiguity, Spec §FR-010, §Clarifications]
-- [ ] CHK012 Are the Claude features lost while connected stated as something the user is told before connecting? [Completeness, Spec §Open questions 2]
+- [ ] CHK012 Are the Claude features lost while connected stated as something the user is told before connecting? [Completeness, Spec §Open
+  questions 2]
 - [ ] CHK013 Is it clear what stays in the user's settings after uninstalling? [Clarity, Contract connect §Undoing]
 
 ## Machine limits
@@ -42,8 +48,10 @@ work is complete.
 - [ ] CHK016 Are idle and busy defined, so that the two CPU limits can be told apart? [Ambiguity, Spec limit table]
 - [ ] CHK017 Is memory defined the same way for macOS, Linux and Windows, or are the differences stated? [Consistency, Data model §ResourceSample]
 - [ ] CHK018 Are the steps of backing off ordered, with the condition for going up and coming down? [Completeness, Spec §FR-023, §FR-024]
-- [ ] CHK019 Does the spec say which limit leads to which action: a level, a replaced engine, housekeeping or a warning? [Clarity, Contract machine §Back-off]
-- [ ] CHK041 Is it stated what happens to running requests while an engine is replaced, and how long two engines may run at once? [Completeness, Spec §FR-025, Contract front-door §Looking after the engine]
+- [ ] CHK019 Does the spec say which limit leads to which action: a level, a replaced engine, housekeeping or a warning? [Clarity, Contract
+  machine §Back-off]
+- [ ] CHK041 Is it stated what happens to running requests while an engine is replaced, and how long two engines may run at once? [Completeness,
+  Spec §FR-025, Contract front-door §Looking after the engine]
 - [ ] CHK020 Are requirements given for a computer that sleeps, has a full disk or a clock that moves back? [Edge Case, Spec §Edge Cases]
 - [ ] CHK021 Does the measuring itself have limits? [Completeness, Spec §FR-028]
 
@@ -57,7 +65,8 @@ work is complete.
 
 - [ ] CHK025 Does each of the twelve dimensions have a pass condition that can be measured? [Measurability, Spec scorecard table]
 - [ ] CHK026 Is it clear for each dimension whether the lab or only real traffic can decide it? [Clarity, Spec §FR-039]
-- [ ] CHK027 Can two of the nine rules both match, and does the order settle every such case as the owner would want? [Consistency, Spec §Decision rule]
+- [ ] CHK027 Can two of the nine rules both match, and does the order settle every such case as the owner would want? [Consistency, Spec
+  §Decision rule]
 - [ ] CHK028 Is "one repair" defined well enough to know when it has been used? [Ambiguity, Spec §FR-042]
 - [ ] CHK029 Is the end date of a hold worked out the same way for features that wait for different evidence? [Clarity, Spec §FR-043]
 - [ ] CHK030 Is it stated what makes a lab run invalid? [Completeness, Spec §FR-041]

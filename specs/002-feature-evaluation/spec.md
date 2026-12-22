@@ -332,8 +332,8 @@ changes nothing.
   forwards it, and a request the front door has taken back can no longer be claimed. The one exception is a fallback the user has set up, after
   the provider refused the request.
 - **FR-007**: If the front door cannot be reached at a session start, a prompt or a failed turn, or cannot reach the provider itself, Claude's
-  address MUST be changed back to the provider's within 2 seconds. The check itself MUST take at most 100 milliseconds when all is well. At the next session start, once both
-  paths pass again, the address is set again, unless the user turned routing off.
+  address MUST be changed back to the provider's within 2 seconds. The check itself MUST take at most 100 milliseconds when all is well. At the
+  next session start, once both paths pass again, the address is set again, unless the user turned routing off.
 - **FR-008**: Stop, uninstall and disconnect MUST change the address back before they stop anything.
 - **FR-009**: After the user turns routing off, nothing in Cheaper may turn it on again: not an update, a login, a hook or a repair.
 - **FR-010**: Status MUST list each Claude surface as covered, not covered or unknown, with the reason, and the share of today's Claude Code

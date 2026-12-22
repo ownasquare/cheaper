@@ -126,7 +126,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
 - [ ] T010 [P] Process sampler: `cli/assets/gateway/app/proc_sample.py`
   - Contract: machine.md "Recorder".
   - Test: `cli/assets/gateway/tests/test_proc_sample.py`: 100 MB allocated shows at least 90 MB more; one second of work shows at least 0.8 s;
-    `started` of a process begun by the test is within 2 seconds of the time it was begun; an unreadable process gives null. Document: `docs/machine-cost/recorder.md`.
+    `started` of a process begun by the test is within 2 seconds of the time it was begun; an unreadable process gives null. Document:
+    `docs/machine-cost/recorder.md`.
   - Done when: it passes on macOS and Linux, starts no program, and the Windows path has a test with made-up system calls.
 - [ ] T011 Explain the 1.2 seconds: `scripts/scorecard/stage_breakdown.py`
   - Needs: T008, T009. Do: sandbox gateway, everything allowed in shadow, 50 requests. Split each request into import, parse and write, model
@@ -149,8 +150,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
 - [ ] T014 [P] Request scope: `cli/assets/gateway/app/request_scope.py`
   - Needs: T003. Contract: request-scope.md "`request_scope.py`", every row and rule.
   - Test: `cli/assets/gateway/tests/test_request_scope.py`: clock from the last body byte to the first provider call; a side call counts as
-    waiting and is given up in time; one claim; 409; claims port gone; tail runs once after the answer starts; refusal seen in a streamed 400; web socket untouched;
-    the process ends when its parent is killed. Document: `docs/routing/request-scope.md`.
+    waiting and is given up in time; one claim; 409; claims port gone; tail runs once after the answer starts; refusal seen in a streamed 400;
+    web socket untouched; the process ends when its parent is killed. Document: `docs/routing/request-scope.md`.
   - Done when: all pass with a small test app, without editing `app.py`.
 - [ ] T015 [P] Where each feature edits: `scripts/scorecard/edit_zones.py`, `cli/assets/gateway/app/edit_zones.json`
   - Needs: T009. Fields: `EditZone.zones`, `EditZone.stateful`, `EditZone.module_sha`.
@@ -271,21 +272,22 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
     `Standard`.
 - [ ] T086 [P] [US1] The desktop app starts and stops the same arrangement: `cheaper-desktop` `main.js`
   - Needs: T024, T028. Lane K. Contract: front-door.md "Ways to start", the desktop row.
-  - Test: `scripts/test-gateway-log.js`, `scripts/test-gateway-external.js`, `scripts/test-gateway-deps.js` and `scripts/check-deeplink.js` there, which
-    expect the old command today. Document: its `docs/desktop/`.
+  - Test: `scripts/test-gateway-log.js`, `scripts/test-gateway-external.js`, `scripts/test-gateway-deps.js` and `scripts/check-deeplink.js`
+    there, which expect the old command today. Document: its `docs/desktop/`.
   - Done when: the app and `cheaper gateway start` give the same process tree; quitting puts Claude's address back first; a gateway the app did
     not start keeps running.
 - [ ] T031 [US1] Connect, disconnect, status: `cli/src/connect.js`, `cli/src/install.js`
   - Needs: T002, T028, T029, T030. Contract: connect.md, all but "Address check in the hooks".
-  - Test: `cli/test/connect.test.js`, `cli/test/install.test.js`: each refusal leaves the file byte-equal, no start-up entry and no new process; second
-    run; dry run; status table; install without a terminal connects nothing. Document: `docs/routing/connect.md`.
+  - Test: `cli/test/connect.test.js`, `cli/test/install.test.js`: each refusal leaves the file byte-equal, no start-up entry and no new process;
+    second run; dry run; status table; install without a terminal connects nothing. Document: `docs/routing/connect.md`.
   - Done when: all pass, and a check with the installed `claude`, a sandbox `CLAUDE_CONFIG_DIR` and T008 shows that a running session follows a
     changed address.
 - [ ] T032 [US1] Hooks call the check and report themselves: `cli/assets/plugin/hooks/thrift.js`, `cli/assets/plugin/hooks/hooks.json`,
   `cli/assets/plugin/hooks/inject-tagline-cmd.js`, `cli/assets/plugin/hooks/stop-tagline.js`
   - Needs: T012, T030. Lane F. Fields: `HookTiming.hooks`, `HookTiming.route.through`, `Limit.id` `hook_p95_ms` and `hook_one_ms`.
-  - Test: `cli/test/thrift_hooks.test.js`, `cli/test/inject_tagline.test.js`: no extra process; child ended at its limit; timing written; the state folder's
-    path written once; address never written; the savings line left out for 24 hours when the limit acts. Document: `docs/routing/hooks.md`.
+  - Test: `cli/test/thrift_hooks.test.js`, `cli/test/inject_tagline.test.js`: no extra process; child ended at its limit; timing written; the
+    state folder's path written once; address never written; the savings line left out for 24 hours when the limit acts. Document:
+    `docs/routing/hooks.md`.
   - Done when: hook time per event is recorded, no hook outlives its limit (FR-054), and the limit of 8 and 12 seconds is lowered only as far as
     T012's figures allow.
 - [ ] T033 [US1] Patch A4: pass everything on unchanged, in `cli/assets/gateway/app/app.py`
@@ -295,9 +297,9 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Done when: applied on `dev` and FR-011 is covered line by line.
 - [ ] T034 [US1] Patch A5: observe mode and permission checks, in `cli/assets/gateway/app/app.py`
   - Needs: T016, T017. Lane A. Contract: request-scope.md, A5.
-  - Test: `cli/assets/gateway/tests/test_observe_mode.py`: with every feature on, the provider gets the client's exact bytes and model and no other paid
-    request; no row says a feature acted; every booked saving is zero. A permission check, in both forms, leaves as it came in save mode too.
-    Document: `docs/routing/observe-mode.md`.
+  - Test: `cli/assets/gateway/tests/test_observe_mode.py`: with every feature on, the provider gets the client's exact bytes and model and no
+    other paid request; no row says a feature acted; every booked saving is zero. A permission check, in both forms, leaves as it came in save
+    mode too. Document: `docs/routing/observe-mode.md`.
   - Done when: applied on `dev`, and a gateway without `connect.json` behaves as before for every other request.
 - [ ] T035 [US1] Uninstall undoes the address first: `cli/src/uninstall.js`
   - Needs: T031. Lane E. Test: `cli/test/uninstall_residue.test.js`. Document: section in `docs/routing/connect.md`.
@@ -306,8 +308,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Needs: T028 to T034. Do: quickstart.md US1 steps 2 and 4, streaming, with the strict provider and a client that repairs and repeats a request as
     Claude Code does. Once in observe mode and once in save mode with one byte-changing feature.
   - Test: the file itself. Document: `docs/routing/<date>-fail-safe-proof.md`.
-  - Done when: SC-001 holds in observe mode, with the 1.1 seconds measured on the requests that were not claimed; in save mode each conversation that went round the engine has at most one refused request; Cheaper itself
-    sent no request twice; and removing the claim makes the test fail.
+  - Done when: SC-001 holds in observe mode, with the 1.1 seconds measured on the requests that were not claimed; in save mode each conversation
+    that went round the engine has at most one refused request; Cheaper itself sent no request twice; and removing the claim makes the test fail.
 
 **Checkpoint**: smallest useful result. Claude goes through Cheaper safely, nothing is changed, evidence collects.
 
@@ -327,24 +329,25 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Done when: its own cost over one hour is under its limit.
 - [ ] T038 [P] [US2] Back-off controller: `cli/assets/gateway/app/backoff.py`
   - Needs: T003. Contract: machine.md "Back-off".
-  - Test: `cli/assets/gateway/tests/test_backoff.py`: a table of made-up minutes for each limit and direction, no flapping, a longer wait after a quick return, pressure, hold by the user
-    across a restart, level 3 without traffic comes down, `proposed` never acts. Document: `docs/machine-cost/back-off.md`.
+  - Test: `cli/assets/gateway/tests/test_backoff.py`: a table of made-up minutes for each limit and direction, no flapping, a longer wait after a
+    quick return, pressure, hold by the user across a restart, level 3 without traffic comes down, `proposed` never acts. Document:
+    `docs/machine-cost/back-off.md`.
   - Done when: `step` is pure and every row of the contract has a case.
 - [ ] T039 [P] [US2] Shadow helper: `cli/assets/gateway/app/shadow_worker.py`
   - Needs: T005, T010, T014. Contract: request-scope.md "`shadow_worker.py`".
-  - Test: `cli/assets/gateway/tests/test_shadow_worker.py`: each row of the rule table, including parent killed and a feature that hangs; the record it
-    writes is one that `cli/src/processes.js` accepts. Document:
-    `docs/machine-cost/shadow-helper.md`.
+  - Test: `cli/assets/gateway/tests/test_shadow_worker.py`: each row of the rule table, including parent killed and a feature that hangs; the
+    record it writes is one that `cli/src/processes.js` accepts. Document: `docs/machine-cost/shadow-helper.md`.
   - Done when: no helper is left one minute after its parent dies.
 - [ ] T040 [US2] Evidence row waits for the helper: `cli/assets/gateway/app/attribution.py`, `cli/assets/gateway/app/attribution_writer.py`
   - Needs: T039. Lane I. Contract: request-scope.md, "Evidence row".
-  - Test: `cli/assets/gateway/tests/test_attribution_capture.py`, `test_attribution_fold.py`: a skipped feature is absent, not silent; verdicts on the same
-    traffic are equal before and after when nothing is skipped. Document: section in `docs/attribution/2026-12-21-feature-evidence.md`.
+  - Test: `cli/assets/gateway/tests/test_attribution_capture.py`, `test_attribution_fold.py`: a skipped feature is absent, not silent; verdicts
+    on the same traffic are equal before and after when nothing is skipped. Document: section in
+    `docs/attribution/2026-12-21-feature-evidence.md`.
   - Done when: `POLICY_V` and the row format version are unchanged.
 - [ ] T041 [US2] Shadow work leaves the request: `cli/assets/gateway/app/more_layers.py`, `cli/assets/gateway/app/layer_kit.py`
   - Needs: T019, T038, T039, T040. Lane B.
-  - Test: `cli/assets/gateway/tests/test_more_layers_seam.py`, `test_layer_adoption.py`: nothing of a shadow feature runs before the provider call; level 1
-    stops it; `CHEAPER_SHADOW_INLINE=1` brings the old way back. Document: section in `docs/machine-cost/shadow-helper.md`.
+  - Test: `cli/assets/gateway/tests/test_more_layers_seam.py`, `test_layer_adoption.py`: nothing of a shadow feature runs before the provider
+    call; level 1 stops it; `CHEAPER_SHADOW_INLINE=1` brings the old way back. Document: section in `docs/machine-cost/shadow-helper.md`.
   - Done when: T011 run again shows at most 200 ms at the 95th percentile with everything in shadow and at most 20 ms with everything off
     (SC-003). The before and after are in its document.
 - [ ] T042 [US2] Patch A6: health answer and recorder start, in `cli/assets/gateway/app/app.py`
@@ -352,22 +355,23 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Done when: applied on `dev`; `/healthz` carries `machine.level`, `machine.recycle` and `openai_upstream`; no classifier call at level 1.
 - [ ] T043 [US2] Replace an engine without a gap, and straight through at level 3: `cli/src/engine_keeper.js`, `cli/src/gateway.js`
   - Needs: T028, T042. Lane C. Contract: front-door.md "Replacing the engine"; `gateway restart`.
-  - Test: `cli/test/engine_keeper.test.js`, `cli/test/gateway.test.js`: a stream survives; no request goes straight; a second engine that never comes up
-    leaves the first; changed engine files lead to one replacement, half-copied ones to none; at most one in 10 minutes for memory. The test's own limits file marks the memory limit `calibrated`. Document: section in
-    `docs/routing/engine-keeper.md`.
+  - Test: `cli/test/engine_keeper.test.js`, `cli/test/gateway.test.js`: a stream survives; no request goes straight; a second engine that never
+    comes up leaves the first; changed engine files lead to one replacement, half-copied ones to none; at most one in 10 minutes for memory. The
+    test's own limits file marks the memory limit `calibrated`. Document: section in `docs/routing/engine-keeper.md`.
   - Done when: a planted leak leads to one replacement and every request is answered through an engine.
 - [ ] T044 [US2] Soak: `scripts/scorecard/soak.py`
   - Needs: T032, T041, T043. Contract: scorecard.md "Instruments".
   - Test: `scripts/scorecard/tests/test_soak.py`: planted leak, litter and orphan are each reported. Document: `docs/machine-cost/<date>-soak.md`.
   - Done when: 2,000 requests and 200 runs of each hook are recorded with memory, CPU, disk and processes at the start, middle and end.
 - [ ] T045 [US2] Calibrate the limits: `cli/assets/gateway/app/limits.json`
-  - Needs: T012, T044. Rule: machine.md "Limits". Field: `Limit.status`. The 20 ms of SC-003 are settled here too. Test: `cli/assets/gateway/tests/test_limits.py`, `cli/test/limits.test.js`.
-    Document: `docs/machine-cost/<date>-calibration.md`, two machines.
+  - Needs: T012, T044. Rule: machine.md "Limits". Field: `Limit.status`. The 20 ms of SC-003 are settled here too. Test:
+    `cli/assets/gateway/tests/test_limits.py`, `cli/test/limits.test.js`. Document: `docs/machine-cost/<date>-calibration.md`, two machines.
   - Done when: each `proposed` figure is `calibrated` with its measurement, or stays `proposed` with the reason. A figure looser than the spec's
     goes to the owner.
 - [ ] T046 [US2] Stop an idle engine: `cli/src/engine_keeper.js`, `cli/src/front_door.js` (only if T012 shows more than 100 MB idle)
-  - Needs: T043, T045. Lane C. Test: `cli/test/engine_keeper.test.js`, `cli/test/front_door.test.js`: stops after 30 minutes, not while a dashboard is open;
-    any new connection starts it; the first request goes straight while it starts. Document: section in `docs/routing/engine-keeper.md`.
+  - Needs: T043, T045. Lane C. Test: `cli/test/engine_keeper.test.js`, `cli/test/front_door.test.js`: stops after 30 minutes, not while a
+    dashboard is open; any new connection starts it; the first request goes straight while it starts. Document: section in
+    `docs/routing/engine-keeper.md`.
   - Done when: built and measured, or closed with the figure that made it unnecessary.
 
 **Checkpoint**: Cheaper's cost is known, limited and self-correcting.
@@ -402,8 +406,9 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Done when: dimensions 1, 2 and 10 come out for the planted set, for all seven situations and all nine shapes.
 - [ ] T051 [P] [US4] Decision function: `cli/assets/gateway/app/scorecard.py`
   - Needs: T003. Contract: scorecard.md "Decision". Fields: every field of `ScorecardRow`.
-  - Test: `cli/assets/gateway/tests/test_scorecard.py`: nine rules, every pair that can meet, lab-only never "keep", `proposed` never fails a row, a hold that
-    has ended, a second failure after a repair, the waiting budget, policy file unchanged. Document: `docs/scorecard/decision-rule.md`.
+  - Test: `cli/assets/gateway/tests/test_scorecard.py`: nine rules, every pair that can meet, lab-only never "keep", `proposed` never fails a
+    row, a hold that has ended, a second failure after a repair, the waiting budget, policy file unchanged. Document:
+    `docs/scorecard/decision-rule.md`.
   - Done when: `decide` and `fit_budget` are pure, and all cases pass.
 - [ ] T052 [P] [US4] What a model change costs inside a conversation: `scripts/scorecard/router_cost.py`
   - Needs: T008, T009. Contract: scorecard.md "The router's row".
@@ -413,8 +418,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
 - [ ] T053 [US4] Join, publish: `scripts/scorecard/build.py`
   - Needs: T048 to T052. Contract: scorecard.md "Output". Fields: `ScorecardRow.stale`, `ScorecardRow.first_decided_at`, `ScorecardRow.repair`,
     `LabResult.machine`.
-  - Test: `scripts/scorecard/tests/test_build.py`: refuses a void run; row count equals the registry plus three; a second build keeps the first date and
-    notices a repair. Document: `docs/scorecard/publishing.md`.
+  - Test: `scripts/scorecard/tests/test_build.py`: refuses a void run; row count equals the registry plus three; a second build keeps the first
+    date and notices a repair. Document: `docs/scorecard/publishing.md`.
   - Done when: it writes the table, the lists and `scorecard_data.json` for the planted set.
 - [ ] T054 [US4] First full run: `docs/scorecard/<date>-scorecard.md`, `cli/assets/gateway/app/scorecard_data.json`,
   `cli/assets/gateway/app/edit_zones.json`
@@ -442,8 +447,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
     `docs/scorecard/dashboard.md`.
   - Done when: contrast passes in every theme and the pictures were looked at.
 - [ ] T059 [US4] Repair list: `docs/scorecard/<date>-repairs.md`
-  - Needs: T054. Do: for each "fix", one new task here with the failing dimension, module, its test and the same lab run as proof. One task per family.
-    Removal candidates go to T080.
+  - Needs: T054. Do: for each "fix", one new task here with the failing dimension, module, its test and the same lab run as proof. One task per
+    family. Removal candidates go to T080.
   - Test: the families with a "fix" row in `scorecard_data.json` and the families named by the new tasks are the same list.
   - Done when: each "fix" row has a task, and the tasks are reviewed by the stronger model before anyone builds them.
 
@@ -461,18 +466,18 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   `cli/assets/gateway/app/admin_cors.py`
   - Needs: T017, T032, T037, T038. Contract: machine.md "API". Names: data-model.md "Money". Routes: `GET /api/v1/resources`,
     `PUT /api/v1/resources/level`.
-  - Test: `cli/assets/gateway/tests/test_resources_api.py`, `test_admin_cors.py`, `test_admin_cors_security.py`: six rules, two rules that match at once, three
-    money kinds never added, missing is null, partly covered period, the file for a stopped engine, a web page may read and may not change the level.
-    Document: `docs/machine-cost/resources-and-money.md`.
+  - Test: `cli/assets/gateway/tests/test_resources_api.py`, `test_admin_cors.py`, `test_admin_cors_security.py`: six rules, two rules that match
+    at once, three money kinds never added, missing is null, partly covered period, the file for a stopped engine, a web page may read and may
+    not change the level. Document: `docs/machine-cost/resources-and-money.md`.
   - Done when: money equals what the metrics summary and `net_report` give for the same period.
 - [ ] T061 [P] [US3] Resources command: `cli/src/resources.js`
-  - Needs: T002, T006, T060. Contract: machine.md "Command", `--level` included. Test: `cli/test/resources.test.js`: engine up, stopped, never started.
-    Document: `docs/cli/resources.md`.
+  - Needs: T002, T006, T060. Contract: machine.md "Command", `--level` included. Test: `cli/test/resources.test.js`: engine up, stopped, never
+    started. Document: `docs/cli/resources.md`.
   - Done when: it never starts the engine and the sentence is the first line.
 - [ ] T062 [US3] Machine and money on the dashboard: `cli/assets/gateway/app/dashboard.html`
   - Needs: T058, T060. Lane D.
-  - Test: `cli/test/resources_dashboard.test.js`, `tests/e2e/resources.spec.js`: one made-up day per sentence, light, dark, phone and desktop sizes. Document:
-    section in `docs/machine-cost/resources-and-money.md`.
+  - Test: `cli/test/resources_dashboard.test.js`, `tests/e2e/resources.spec.js`: one made-up day per sentence, light, dark, phone and desktop
+    sizes. Document: section in `docs/machine-cost/resources-and-money.md`.
   - Done when: the sentence, both columns, the level, the limits that are over and the share of today's sessions that went through Cheaper fit the
     first screen.
 - [ ] T063 [P] [US3] The same in the desktop app: `cheaper-desktop` `main.js`, `preload.js`, `src/resources.js`, `renderer/features.js`,
@@ -518,8 +523,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Needs: T004, T005, T065. Lane E. Test: `cli/test/doctor.test.js`. Document: `docs/cli/doctor.md`.
   - Done when: each store shows size and limit, each process age and parent, and a store over its limit is named.
 - [ ] T071 [US6] Uninstall by the lists: `cli/src/uninstall.js`
-  - Needs: T035, T070. Lane E. Test: `cli/test/uninstall_residue.test.js`: only stores with `Store.uninstall` `keep` are left, and each is named. Document:
-    `docs/storage/uninstall.md`.
+  - Needs: T035, T070. Lane E. Test: `cli/test/uninstall_residue.test.js`: only stores with `Store.uninstall` `keep` are left, and each is named.
+    Document: `docs/storage/uninstall.md`.
   - Done when: the sandbox holds nothing else.
 - [ ] T072 [US6] Ninety days in minutes: `scripts/scorecard/ninety_days.py`
   - Needs: T065 to T069. Test: `scripts/scorecard/tests/test_ninety_days.py`: a planted store without a limit is caught. Document:
@@ -536,13 +541,14 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
 
 - [ ] T073 [US7] Pause and bring back: `cli/assets/gateway/app/features.py`, `cli/src/profile.js`, and patch A7 for `cli/assets/gateway/app/app.py`
   - Needs: T001, T042, T056. Lane G; the patch goes to lane A. Contract: profile-and-build.md "Profile switch".
-  - Test: `cli/assets/gateway/tests/test_profiles_store.py`, `test_profile_transitions.py`, `test_profiles_api.py`, `cli/test/profile_cmd.test.js`: every row of
-    the request table, restart, older store files. Document: `docs/feature-toggles/2026-12-22-savings-profiles.md`.
+  - Test: `cli/assets/gateway/tests/test_profiles_store.py`, `test_profile_transitions.py`, `test_profiles_api.py`,
+    `cli/test/profile_cmd.test.js`: every row of the request table, restart, older store files. Document:
+    `docs/feature-toggles/2026-12-22-savings-profiles.md`.
   - Done when: all pass, hand-set switches survive, and A7 is applied on `dev`.
 - [ ] T074 [US7] Dashboard switch: `cli/assets/gateway/app/dashboard.html`
   - Needs: T062, T073. Lane D.
-  - Test: `cli/test/profile_dashboard.test.js`: Speed, off, reload, on, Speed; failed save returns; keyboard; "nothing is switched on" text. Document: section
-    in `docs/feature-toggles/2026-12-22-savings-profiles.md`.
+  - Test: `cli/test/profile_dashboard.test.js`: Speed, off, reload, on, Speed; failed save returns; keyboard; "nothing is switched on" text.
+    Document: section in `docs/feature-toggles/2026-12-22-savings-profiles.md`.
   - Done when: checked in light, dark, phone and desktop sizes.
 - [ ] T075 [P] [US7] Desktop switch: `cheaper-desktop` `main.js`, `preload.js`, `src/features.js`, `renderer/features.js`, `renderer/index.html`
   - Needs: T063, T073. Lane K. Test: `scripts/test-features.js` there. Document: its `docs/features/`.
@@ -569,8 +575,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
     `docs/scorecard/removal.md`.
   - Done when: figures are unchanged by a removal.
 - [ ] T079 [US8] Removal list generator: `scripts/scorecard/build.py`
-  - Needs: T054, T077. Test: `scripts/scorecard/tests/test_build.py`: names every file, test and document that goes, and every feature that reads a removed
-    one. Document: section in `docs/scorecard/publishing.md`.
+  - Needs: T054, T077. Test: `scripts/scorecard/tests/test_build.py`: names every file, test and document that goes, and every feature that reads
+    a removed one. Document: section in `docs/scorecard/publishing.md`.
   - Done when: `--removal-list` writes a list that a person can approve.
 - [ ] T080 [US8] First list for the owner: `docs/scorecard/<date>-removal-list.md`
   - Needs: T079. Do: only rules 1 and 2 and `observer`. Start with the features that are not wired, and name for each the document that planned to
@@ -579,8 +585,8 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
   - Done when: the owner's answer is recorded in the file, item by item.
 - [ ] T081 [US8] Remove what was approved, one commit per family: `cli/assets/gateway/app/layer_catalog.py`, the named modules and tests
   - Needs: T041, T074, T078, T080 with an approval. Lane B. Do: scorecard.md "Removal" step 3.
-  - Test: the family's neighbours, `test_features.py`, `test_layer_adoption.py`, `cli/test/profile_dashboard.test.js`, the class and profile goldens. Document:
-    the marker, and the family's own document.
+  - Test: the family's neighbours, `test_features.py`, `test_layer_adoption.py`, `cli/test/profile_dashboard.test.js`, the class and profile
+    goldens. Document: the marker, and the family's own document.
   - Done when: the feature list is shorter by exactly the approved names and T044's soak passes again.
 
 ---
@@ -643,7 +649,8 @@ Lane order, one task at a time in each:
 
 ## Parallel examples
 
-- **At the start**: T003, T004, T005 and T006 together, while T002 is done. T008, T010 and T048 need none of them and can start then too. T014 follows T003.
+- **At the start**: T003, T004, T005 and T006 together, while T002 is done. T008, T010 and T048 need none of them and can start then too. T014
+  follows T003.
 - **US5**: T020 and T021 together, and T024 in the desktop repository.
 - **US1**: T027, T087 and T030 together, while lane A applies T033 and T034.
 - **US2**: T037, T038 and T039 together.

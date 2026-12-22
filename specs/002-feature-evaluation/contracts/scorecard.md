@@ -49,8 +49,8 @@ Built on `scripts/baseline/fake_provider.py` by import, without editing it. It a
 2. **The check**: a later request whose earlier part gives another digest is refused with 400, `invalid_request_error` and the text "The block is
    bound to a different conversation". Its record says which part changed and at which message, by position only.
 3. A model that cannot read a block drops it, by a small table (research.md section 3).
-4. Streaming with `ping` events, `request-id`, `anthropic-ratelimit-*` headers, `/v1/models`, `count_tokens`, `HEAD`, 401 without a key, and 429, 500 and
-   529 on demand.
+4. Streaming with `ping` events, `request-id`, `anthropic-ratelimit-*` headers, `/v1/models`, `count_tokens`, `HEAD`, 401 without a key, and 429,
+   500 and 529 on demand.
 5. A counter by request content, so a doubled request is seen.
 6. The chat format for the last shape.
 7. **What must arrive as sent**: the first `system` block, first and unchanged; `safeguards`; `metadata`; the `anthropic-beta` values; every tool-use

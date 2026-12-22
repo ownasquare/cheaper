@@ -189,8 +189,8 @@ The three are never added.
 
 File `docs/local-build/finished-work.json`.
 
-`{id, title, thread, repository, branch, commit, proof: {kind: "text", "route", "command" or "element", where, expect}, surfaces: [...]}`. `commit` must be an
-ancestor of the commit being built.
+`{id, title, thread, repository, branch, commit, proof: {kind: "text", "route", "command" or "element", where, expect}, surfaces: [...]}`.
+`commit` must be an ancestor of the commit being built.
 
 ## RemovalMarker
 

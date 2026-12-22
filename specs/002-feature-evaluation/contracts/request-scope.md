@@ -91,12 +91,12 @@ behaviour. The model router follows `current()` at once. Edits follow the plan: 
 
 ## Patches for lane A
 
-- **A1**: add `request_scope.RequestScopeMiddleware` right after `AttributionMiddleware`, so it stays inside the CORS and host guards,
-  whose order `test_admin_cors_security.py` pins; `event_hooks={"request": [request_scope.on_provider_request]}` on `_client`;
-  `watch_parent()` at start-up; `conversation_plan.begin(body, request.headers)` after `json.loads` in `messages()` and
-  `chat_completions()`; `side_call(_triage_tier(...))` in place of the bare call; `trim_config(LAYER_TRIM_CFG)` where `cfg=` is passed; `code_sha` in the answer
-  of `GET /api/v1/features`; include `resources_api.router` and `scorecard_api.router`, which start as empty routers and are filled by
-  their own tasks.
+- **A1**: add `request_scope.RequestScopeMiddleware` right after `AttributionMiddleware`, so it stays inside the CORS and host guards, whose
+  order `test_admin_cors_security.py` pins; `event_hooks={"request": [request_scope.on_provider_request]}` on `_client`; `watch_parent()` at
+  start-up; `conversation_plan.begin(body, request.headers)` after `json.loads` in `messages()` and `chat_completions()`;
+  `side_call(_triage_tier(...))` in place of the bare call; `trim_config(LAYER_TRIM_CFG)` where `cfg=` is passed; `code_sha` in the answer of
+  `GET /api/v1/features`; include `resources_api.router` and `scorecard_api.router`, which start as empty routers and are filled by their own
+  tasks.
 - **A2**: one value, `feature_session`: `x-session-id` when the client sends it, as today; else 32 hex of a hash over
   `x-claude-code-session-id` and `x-claude-code-agent-id`; else empty. Only `layers.apply_request` and `more_layers.apply_more` get it.
   `METRICS.record`, `success_bias`, `learning_store` and `constrained_decode` keep the value they get today, because reports look calls up
@@ -139,8 +139,8 @@ the verdict `silent_inert` because it was skipped.
 
 ## Stage deadline and loading (lane B)
 
-- Between two features `more_layers` asks `request_scope.time_left()`. At zero it returns the original body, marks the plan `deadline` and counts it. That leaves time to send before the front door takes the request
-  back. A single feature that never returns is covered by the take-back.
+- Between two features `more_layers` asks `request_scope.time_left()`. At zero it returns the original body, marks the plan `deadline` and counts
+  it. That leaves time to send before the front door takes the request back. A single feature that never returns is covered by the take-back.
 - `more_layers._code_modes` collects the features to run from the switches. It must also collect the ones in this conversation's plan, or
   a feature that was switched off would silently stop editing a running conversation.
 - The breaker keeps its rules, except that a tripped feature stays `on` where `pinned()` is true.
