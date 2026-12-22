@@ -11,7 +11,7 @@
 //                               licence, licenceUrl, copyright, homepage, termsNote, downloadedAt } },
 //     "ownerNote": "<the owner's words that authorise the download>",
 //     "approvedAt": "YYYY-MM-DD",
-//     "approvedFor": ["dashboard", "report", "desktop", "web"],
+//     "approvedFor": ["dashboard", "report", "web"],
 //     "marks": [ { id, brand, pack, packFile, file (absolute path to the upstream svg), usage? } ] }
 //
 // An agent cannot approve a mark: the script refuses to run without an ownerNote, and it
@@ -49,7 +49,9 @@ function main(argv) {
       brand: m.brand,
       pack: m.pack,
       packFile: m.packFile,
-      sourceUrl: m.sourceUrl || null,
+      sourceUrl: m.sourceUrl || `${prov.packs[m.pack].tarballUrl}#${m.packFile}`,
+      checkedOn: man.approvedAt,
+      terms: `${prov.packs[m.pack].licence} (${prov.packs[m.pack].licenceUrl}); ${prov.packs[m.pack].copyright}; no trademark rights granted`,
       originalBytes: raw.length,
       originalSha256: sha(raw),
       file: `${m.id}.svg`,

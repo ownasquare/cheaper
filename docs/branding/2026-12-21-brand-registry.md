@@ -4,6 +4,73 @@ Status 2026-12-21. Part 1 (this file's first commit): the registry, the logo ass
 runtime, the Python twin, the terminal cells and their gates. Later parts (gateway pages, CLI
 tables, end-of-chat clause, desktop, web) are listed under "What is not done yet".
 
+## Corrected plan (after the design critic and the owner's override, 2026-12-21)
+
+What differs from `design-final.md`, in the order the owner will notice it:
+
+1. **Logos are downloaded.** The design shipped zero third-party logos; the owner's instruction
+   overrides that. 31 marks are in the repository with source, terms, check date and size per
+   file (`docs/branding/logo-assets.md`). Marks are drawn on the HTML surfaces only: dashboard,
+   report, web. Terminals, the end-of-chat line and plugin notices stay monogram (a test reads the
+   terminal projection and fails if any path data appears). The trademark and comparative
+   advertising question is **not resolved** and the files are not counsel-reviewed.
+2. **The desktop window is the gateway's `/dashboard`.** `cheaper-desktop/renderer/*` is loaded by
+   nothing (the desktop work confirmed it: `loadFile` has zero uses). Desktop gets the dashboard's
+   marks through that page, plus a registry-built splash and error page. No third-party logo is
+   drawn in the tray, menu, splash or app icon.
+3. **The five facts, honestly.** Harness on live gateway rows: **not nameable yet**, because no
+   user-agent token is verified (the only local evidence is 4 ledger rows of unconfirmed origin
+   among 94, 90 of them test-client fixtures), so a live row shows a neutral tile and its raw
+   source text. Rows that carry a transcript harness are named. Mistral Vibe and Antigravity have
+   no token and no installer header, so they are named only from a transcript or an exact
+   configured name until a captured string is verified. Gate to close this: run
+   `/api/v1/brand/sources` on real traffic from each reachable tool, then set `verified: true`
+   with an `evidence` note (the validator now refuses `verified` without one). Sending an
+   `x-cheaper-source` header from `cheaper install` per tool is the follow-up that makes it
+   exact; it needs each tool's own config to support a custom header and is not done here.
+   Reasoning is the requested level in four buckets. Tokens saved per harness is not shown (see
+   below). Default versus picked model is not recorded and is never guessed.
+4. **No schema added.** The `brand` object on a row is derived at read time from fields the
+   gateway already stores (`requested_effort`, `source`, `harness`). New attribution fields belong
+   to the feature-analytics lane; this work reads them when they land.
+5. **Reasoning labels.** The gateway folds `max`, `xhigh` and any large thinking budget into
+   `high`. A bucketed `high` is therefore shown as **high or above** (short form `high+`, with a
+   tooltip), never as plain `high`. The fold is a registry fact that switches off with
+   `capabilities.effortRaw` once raw capture exists. `max` is now a level in the registry.
+6. **"Not applied by Cheaper" was false** when `ROUTER_GROK_EFFORT_ROUTING` is on (the router
+   rewrites the request's effort and no applied level is stored). The words are now
+   **applied level not recorded**, and the other phrase is out of the registry.
+7. **Fail open.** Every public function of the shared runtime returns a safe value for any input
+   (null, a number, an object whose `toString` throws, 10 KB of text, a row from an older
+   gateway). A fuzz test calls each function with hostile input, with and without a registry. A
+   registry with a schema the runtime does not know is refused and callers fall back to the
+   neutral tile. Names such as `constructor` and `__proto__` find nothing (the desktop work found
+   `harness('constructor')` returning a built-in).
+8. **Terminal cells are not hue-coloured.** A terminal has one colour per entity and an unknown
+   background, and the design critic measured 31 of 46 hues under 4.5:1 on a dark terminal. The
+   cell is `[CC]` in the terminal's own foreground, bold on a colour terminal, with the registry
+   label beside it. The `ansi` mapping is gone.
+9. **The same call shows the same harness everywhere.** The reports `harness` dimension (and so
+   `cheaper reports --dim harness`) now groups by the same resolution as `/logs?include=brand`
+   and the dashboard chip (`reporting.harness_group`). One fixture of ten rows is asserted by
+   JavaScript and Python.
+10. **Packaging.** The dashboard is served out of the npm package, so the marks do ship, once,
+    inside `assets/gateway/app/brand_registry.json`, next to `THIRD-PARTY-NOTICES.md`. The raw
+    SVG sources, the provenance ledger, the registry source and the build tooling are excluded
+    from the package, and `cli/test/brand_packaging.test.js` reads `npm pack --dry-run` to prove
+    it. The design's "npm stays monogram" claim is therefore dropped for the dashboard and kept
+    for the terminal data.
+11. **Tokens saved per harness** is not shown. The product already has the join
+    (`Metrics.layer_summary_for_requests`, `/api/v1/layers/lookup`, board row 147's layers panel);
+    a later part should group those request ids by harness rather than add a second join, and
+    report how many rows it covers. Not built here to avoid colliding in `dashboard.html` and
+    `tagline.js`.
+12. **Model defaults** (`effort_downgrade.DEFAULT_LEVEL`, five-level `LADDER`) are the first source
+    for a verified "model default" on Anthropic models. Not wired: the registry's `defaults`
+    field is empty at launch.
+13. **Aliases are names.** `anti-gravity` and `anti gravity` resolve to Antigravity; the validator
+    refuses an alias with brackets, slashes or notes.
+
 ## Why this exists
 
 Cheaper shows which tool a person used, where they saved, which reasoning level a call asked
@@ -71,8 +138,9 @@ and added for each AI tool whose token spend Cheaper changes. This overrides the
   refuses.
 * Stored in the repository, no hotlinking, no runtime fetch, no remote image. The gateway pages
   carry `Content-Security-Policy: img-src 'self' data:` (a later part).
-* Logos are drawn only on HTML surfaces (dashboard, report, desktop window, web). Terminals,
-  the end-of-chat line and plugin notices carry names and ASCII monograms only.
+* Logos are drawn only on HTML surfaces (dashboard, report, web); the desktop window shows the
+  dashboard, so it gets the dashboard's. Terminals, the end-of-chat line and plugin notices carry
+  names and ASCII monograms only (`brand_packaging.test.js`).
 * Nominative use: a logo appears only beside the name of the tool or provider it identifies.
   The MIT and CC0 licences cover the files; the logos are trademarks of their owners and neither
   pack grants trademark rights. Cheaper is not affiliated with or endorsed by them
@@ -95,12 +163,30 @@ the bundled core in cheaper-desktop assert the same file.
 |---|---|---|
 | Harness | `Claude Code`, `Claude Code (sub-agent)` | neutral tile and the raw source, tagged `(unidentified)` |
 | Requested / Served | `Routed to X (requested Y)`, `Ran on X (...)`, `not served (HTTP n)` | `not recorded` |
-| Reasoning | `high (requested)`; `none` is shown as `none or not captured` | `not recorded` |
+| Reasoning | `medium (requested)`; a bucketed high is `high or above (requested)` (`high+` in a narrow cell); `none` is shown as `none or not captured` | `not recorded` |
 | Saved | `$0.42 measured`, `$0.31 estimated`, tokens only with their own basis | `- (reason)` |
 | Default versus picked | never shown: the gateway cannot tell a harness default from an explicit pick | the pair is Requested to Served |
 
 "Reasoning applied" needs the raw-effort capture inside `messages()` and `chat_completions()`,
-which belong to the router owner (board rule 1). It is reported as not done.
+which belong to the router owner (board rule 1). It is reported as not done, and the tooltip says
+`applied level not recorded`, never that Cheaper did not apply it.
+
+### Where the end-of-chat line differs from the other surfaces
+
+The line a harness prints (`tagline.js`) and the tables share the registry's words for the tool
+(`Harness: Claude Code`) and for reasoning (`Reasoning: mostly high or above (31 of 38 calls)`),
+because the optional clause is built by the same `contextSentence`. They differ on purpose where
+the hook grammar or the line's purpose requires it:
+
+| Fact | Chat line | Dashboard, logs, reports | Why |
+|---|---|---|---|
+| Saved | lifetime and per-chat sentence, `~$0.42`, a `~` marking an estimate | `Saved: $0.42 measured` or `estimated` per row | the line is one short ASCII sentence the hooks accept; it is a running total, a table row is one call |
+| Model | `haiku tier` | `Routed to claude-haiku-5-5 (requested claude-opus-5-5)` | a tier is the line's own vocabulary; a row names the model id |
+| Reasoning | only when the clause is on, one aggregate sentence | one level per row | a chat has no single level |
+| Tool | only when the clause is on (default off) | always | the person already knows which tool they typed into |
+
+The line's existing wording is not changed (many suites pin it); making it say "measured" or a
+model id is a product decision for the owner, listed under the open items.
 
 ## Gates in this part
 
@@ -116,9 +202,11 @@ which belong to the router owner (board rule 1). It is reported as not done.
 | Provider lookup | `cli/assets/gateway/tests/test_brand.py` | the regex answer and the catalogue answer are both pinned |
 | Cross-surface drift | `cli/test/brand_drift.test.js` | a hard-coded name or logo injected into the real dashboard, a pasted mark path, a roster label that disagrees |
 | Dashboard cells | `cli/test/dashboard_brand.test.js` | the page's own cell functions run against the real runtime; unknown stays unbranded |
-| Terminal tables | `cli/test/brand_cli_cells.test.js` | alignment shifts by exactly the cell; pipes unchanged |
+| Terminal tables | `cli/test/brand_cli_cells.test.js` | alignment shifts by exactly the cell; pipes unchanged; the cell carries no hue |
+| Fail open and honest labels | `cli/test/brand_failopen.test.js` | hostile input to every function with and without a registry; `constructor`; unknown schema; `high or above`; forced-colors specificity beats every theme layer; the cross-surface harness fixture |
+| Packaging | `cli/test/brand_packaging.test.js` | `npm pack --dry-run`: one wire registry and its notice ship; no raw SVG, ledger or tooling; terminal data holds no path |
 | Gateway over HTTP | `cli/assets/gateway/tests/test_brand_routes.py` | routes, placeholders, CSP, `include=brand` (not yet run under pytest, see Measured) |
-| All of the above | `cli/scripts/check-brand-mutations.js` | 19 named mutations; control green, 19 of 19 caught |
+| All of the above | `cli/scripts/check-brand-mutations.js` | 26 named mutations (M1 to M26), each must turn its named gate red |
 
 ## How to add a harness or a provider
 
@@ -168,7 +256,7 @@ refuses any SVG that is not plain filled paths. Point the entity's `mark` at the
 `cheaper peek`, `cheaper logs --terminal` and `cheaper reports --terminal --dim harness` put an
 ASCII cell (`[CC]` for a harness, `(OA)` for a provider, `[--]` for anything the registry does not
 know) in front of the name. It is TTY-only (`CHEAPER_MARKS=never` is the screen-reader switch,
-`always` forces it; `NO_COLOR` strips only the new cell's colour), so a pipe, a file, CI or a test
+`always` forces it; `NO_COLOR` strips the bold of the new cell only; the cell is never hue-coloured), so a pipe, a file, CI or a test
 prints exactly what it printed before, and with the cell on the header and every row move by the
 same five characters, so the columns stay aligned. `logs` shows the registry label behind the cell
 for a recognised source and the raw text behind `[--]`; it also asks the gateway for `include=brand`
@@ -209,7 +297,7 @@ clause on is the owner's first switch.
 
 ## What is not done yet
 
-A `brand` object in `peek --json`, desktop and web (being built by their own commits), the darwin
+A `brand` object in `peek --json`, per-harness tokens saved, a verified user-agent token for any tool, `x-cheaper-source` from `cheaper install`, the darwin
 Playwright baselines for the dashboard Logs screens (the new column and tiles change
 them; they must be regenerated on the reference Mac and each diff reviewed), per-chat layer
 tokens, and the raw-effort capture. Raw-effort capture belongs to the router owner. No user agent token is verified: capture

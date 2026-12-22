@@ -123,6 +123,18 @@ def test_the_registry_text_cannot_close_its_script_tag():
     assert json.loads(text)["harnesses"][0]["label"].startswith("</script>")
 
 
+def test_the_report_payload_is_substituted_last_and_never_expanded():
+    """G6: a source or model string that spells a placeholder must reach the page verbatim."""
+    import app as app_module
+
+    html = "<i>__CHART_LIB__</i><b>__BRAND_LIB__</b><u>__BRAND_DATA__</u><s>__REPORT_DATA__</s>"
+    payload = "x __CHART_LIB__ y __BRAND_LIB__ z __BRAND_DATA__ w __REPORT_DATA__"
+    out = app_module._render_page(html, payload)
+    assert out.count(payload) == 1
+    assert out.endswith("<s>" + payload + "</s>")
+    assert out.count("__BRAND_LIB__") == 1 and out.count("__BRAND_DATA__") == 1  # only inside the payload
+
+
 def test_default_log_rows_are_unchanged_and_include_brand_adds_exactly_one_key(gw, auth_headers):
     c, m = gw
     base_keys = set(m.logs()["rows"][0])

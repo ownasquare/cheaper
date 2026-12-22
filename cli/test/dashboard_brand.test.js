@@ -73,7 +73,9 @@ test('with no registry the cells are the plain text the page always showed', () 
 
 test('reasoning cells use the registry words: a word, none*, or not recorded, and never claim it was applied', () => {
   const td = (b) => A.reasoningCell(b);
-  assert.match(td({ effort: { requested: 'high', served: null } }), /^<td title="high \(requested\) · not applied by Cheaper">high<\/td>$/);
+  assert.match(td({ effort: { requested: 'high', served: null } }), /^<td title="high or above \(requested\) · The gateway keeps four buckets[^"]*· applied level not recorded">high\+<\/td>$/);
+  assert.ok(!/not applied by Cheaper/.test(td({ effort: { requested: 'medium', served: null } })), 'the false claim is gone');
+  assert.match(td({ effort: { requested: 'medium', served: null } }), /^<td title="medium \(requested\) · applied level not recorded">medium<\/td>$/);
   assert.match(td({ effort: { requested: 'none' } }), /title="none or not captured/);
   assert.match(td({ effort: { requested: 'none' } }), />none\*<\/td>$/);
   assert.match(td(undefined), />—<\/td>$/);
