@@ -127,7 +127,7 @@ def fold_rows(rows, *, skip_class=None, token_class_of=None, codec_v=codec.CODEC
     """Fold `call_attr` row dicts (oldest first). Returns {"cells": {(fid, mode, harness, model, effort, day): Cell},
     "totals": {...}}.
 
-    `skip_class(reason) -> plumbing|workload|unclassified`; None means every reason is unclassified (it can only BLOCK a
+    `skip_class(reason, layer_id) -> plumbing|workload|unclassified`; None means every reason is unclassified (it can only BLOCK a
     verdict, never inflate "did nothing"). `token_class_of(fid) -> in_tok|out_tok|cache_read` says which rate an estimate
     is valued at (default in_tok)."""
     cells = {}
@@ -199,7 +199,7 @@ def fold_rows(rows, *, skip_class=None, token_class_of=None, codec_v=codec.CODEC
             elif outcome == "N":
                 c.N += 1
             elif outcome == "S":
-                klass = (skip_class(reason) if skip_class else None) or UNCLASSIFIED
+                klass = (skip_class(reason, fid) if skip_class else None) or UNCLASSIFIED
                 if klass == PLUMBING:
                     c.S_plumb += 1
                     eligible = False

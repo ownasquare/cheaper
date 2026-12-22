@@ -50,6 +50,7 @@ import store
 import success_bias
 import analytics
 import attribution
+import attribution_api
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
 from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
@@ -837,6 +838,11 @@ async def api_layers_lookup(request: Request):
     out = await asyncio.to_thread(METRICS.layer_summary_for_requests, ids)
     out["estimated_layers"] = list(more_layers.ESTIMATED_LAYERS)
     return JSONResponse(out)
+
+
+# Per-feature evidence read routes (docs/attribution): token-gated, declared HERE, before the `/{path:path}` proxy
+# catch-all, so an unknown subpath is a gateway 404 and is never proxied upstream. Not on the admin CORS list.
+app.include_router(attribution_api.router)
 
 
 # ---------------------------------------------------------------------------

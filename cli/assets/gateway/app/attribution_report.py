@@ -22,7 +22,7 @@ import attribution_chats
 ATTR_CAP = 2_000_000
 CALL_COLS = ("ts", "tzo", "status", "usage_source", "harness", "harness_src", "chat", "model_req", "model_srv",
              "effort", "effort_raw", "effort_applied", "in_tok", "out_tok", "cache_read", "cache_c5", "cache_c1", "layers",
-             "nlayers", "fallback", "stream", "t_headers_ms", "t_total_ms", "arm", "request_id")
+             "nlayers", "fallback", "stream", "t_headers_ms", "t_total_ms", "arm", "request_id", "v")
 from attribution_window import parse_bound, window_bounds   # noqa: E402,F401 - shared grammar
 
 

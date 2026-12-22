@@ -19,7 +19,8 @@ def row(entries, *, ts=T0, status=200, us="body", harness="claude-code", model="
             "nlayers": len(entries) if nlayers is None else nlayers}
 
 
-PLUMB = {"no_session": fold.PLUMBING, "nothing_to_strip": fold.WORKLOAD}.get
+def PLUMB(reason, layer=None):
+    return {"no_session": fold.PLUMBING, "nothing_to_strip": fold.WORKLOAD}.get(reason)
 
 ROWS = [
     # call 1: hoist applied (est 800, booked), delta stood down for a plumbing reason, budget had nothing to change
