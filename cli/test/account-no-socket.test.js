@@ -40,7 +40,7 @@ function sandbox() {
 }
 function env(sb, extra) {
   const e = Object.assign({}, process.env, { HOME: sb.home, USERPROFILE: sb.home, CLAUDE_CONFIG_DIR: path.join(sb.home, '.claude'),
-    CHEAPER_SOCKET_SPY_LOG: sb.log, NODE_OPTIONS: '--require ' + SPY }, extra || {});
+    CHEAPER_SOCKET_SPY_LOG: sb.log, NODE_OPTIONS: '--require ' + SPY.replace(/\\/g, '/') }, extra || {});
   delete e.CHEAPER_ACCOUNT_BASE; delete e.CHEAPER_ACCOUNT;
   return Object.assign(e, extra || {});
 }
@@ -117,9 +117,11 @@ test('`cheaper peek --tagline` opens exactly one socket, a loopback connect to t
     const r = cli(['peek', '--tagline'], sb, extra);
     assert.strictEqual(r.status, 0, r.out);
     const rec = records(sb);
-    assert.ok(rec.length >= 1, 'non-empty companion: the one expected probe was recorded (the spy works on this command)');
-    assert.deepStrictEqual(rec.map((x) => x.kind), ['connect'], JSON.stringify(rec));
-    assert.deepStrictEqual(rec.map((x) => [x.host, String(x.port)]), [['127.0.0.1', '8787']], 'only the local gateway health probe');
+    assert.ok(rec.length >= 1, 'non-empty companion: peek\'s local gateway probe was recorded (the spy works on this command)');
+    // Measured: with nothing listening, exactly one connect to 127.0.0.1:8787. With a gateway running on that port peek can
+    // make more requests, so the pin is the PROPERTY: loopback connects only, no DNS, no fetch, no UDP, never the account.
+    assert.ok(rec.every((x) => x.kind === 'connect' && ['127.0.0.1', 'localhost', '::1'].includes(x.host)), JSON.stringify(rec));
+    assert.ok(rec.some((x) => String(x.port) === '8787'), 'the local gateway probe');
     assert.ok(!rec.some((x) => String(x.port) === '9'), 'the account base was contacted');
   }
 });
