@@ -63,6 +63,30 @@ async function collect(opts = {}) {
     add('build', 'warn', 'Could not check build freshness', String(e && e.message || e).slice(0, 120));
   }
 
+  // ---- the CLI copy a login item runs (readiness gap G10) -----------------------------------
+  // launchd and systemd run `~/.cheaper/cli/bin/cheaper.js gateway serve`: a STAGED copy that is
+  // refreshed only when a newer CLI runs the `cli` install component. `serve` compares nothing, and the
+  // package version string does not change when the contents do (0.4.2 against 400+ modules), so a
+  // machine could serve a months-old gateway while `cheaper status` compared old with old. Compare the
+  // staged copy's gateway code with the CLI that is running THIS command.
+  try {
+    const cliHome = opts.cliHome || P.CLI_HOME;
+    const assets = opts.assets || P.ASSETS;
+    const stagedGw = path.join(cliHome, 'assets', 'gateway');
+    if (fs.existsSync(stagedGw) && path.resolve(assets) !== path.resolve(cliHome, 'assets')) {
+      const { gatewayCodeHash } = require('./freshness');
+      const a = gatewayCodeHash(stagedGw);
+      const b = gatewayCodeHash(path.join(assets, 'gateway'));
+      if (a && b && a !== b) {
+        add('staged.cli', 'warn', `The CLI copy your login item runs (${cliHome}) is a different build than this CLI`,
+          'its gateway code differs; the version number does not tell them apart',
+          'cheaper install cli   then   cheaper gateway restart');
+      } else if (a && b) {
+        add('staged.cli', 'ok', 'The staged CLI copy is the same build as this CLI', '');
+      }
+    }
+  } catch { /* a check that could not run is silence, not a finding */ }
+
   // ---- the harness base URL in this shell ----------------------------------------------------
   const probe = opts.probeHealth || ((port) => require('./gateway').probeHealth(port, 700));
   const isOurs = opts.isOurGateway || ((h) => require('./gateway').isOurGateway(h));
@@ -108,7 +132,7 @@ async function collect(opts = {}) {
   }
 
   // ---- logs ----------------------------------------------------------------------------------
-  const logs = opts.logs || [P.GATEWAY_LOG, path.join(dir, 'autostart.log')];
+  const logs = opts.logs || require('./maintenance').logFiles(dir);
   for (const f of logs) {
     let size = null;
     try { size = fs.statSync(f).size; } catch { size = null; }
