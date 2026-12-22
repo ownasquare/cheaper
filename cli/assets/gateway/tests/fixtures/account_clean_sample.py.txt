@@ -1,0 +1,16 @@
+# G6 NEGATIVE CONTROL: vocabulary the real gateway uses legitimately. The scanner must report ZERO hits here,
+# otherwise a loose "account" word pattern has crept back in (it matches 20 files today).
+class AccountState:
+    """Per-account error history for a provider (a Gemini account), not a Cheaper account."""
+async def _account_model_map(client, key):
+    return {}
+NEW_ACCOUNTS_CLOSED = "2026-10-31"   # "closed to new accounts" (a vendor notice)
+# xhigh was demoted for this account after repeated 400s
+# repeat_text: a reference like .../LoginForm.tsx; a "login" field in a JSON fixture; the word signup in prose
+headers = {"WWW-Authenticate": 'Bearer realm="cheaper"'}
+# lookalikes of the device-token prefix inside longer words: touchd_x batchd_y
+def test_it_shares_model_switchs_ground_and_its_evidence_rule(): pass
+# a plain "accounting" function and an account number in prose
+def judge_accounting(verdicts): return {}
+# dash.token is the LOCAL gateway guard, unrelated to any account
+TOKEN_FILE = "~/.cheaper/dash.token"

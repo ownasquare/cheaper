@@ -794,6 +794,28 @@ async def api_layers(request: Request):
     })
 
 
+@app.get("/api/v1/layers/net", dependencies=[Depends(require_token)])
+async def api_layers_net(request: Request):
+    """Which layers look NET-NEGATIVE (readiness gap G02). READ-ONLY, token-gated, local ledger only.
+
+    Compares the calls each layer fired on with the calls no layer touched, on the same model, by
+    cost per input token (cache reads, writes and fresh input at the model's own rates), and sets
+    the excess against the dollars the layer booked as saved. OBSERVATIONAL: a `net_negative_suspect`
+    verdict is a reason to switch that layer to shadow and look, not proof (see `net_report`).
+    `?since=` is epoch seconds. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    since = None
+    raw = request.query_params.get("since")
+    if raw not in (None, ""):
+        try:
+            since = float(raw)
+        except ValueError:
+            return JSONResponse({"error": "since must be epoch seconds"}, status_code=400)
+    import net_report
+    report = await asyncio.to_thread(lambda: net_report.net_report(METRICS.db_path, since_ts=since))
+    return JSONResponse(report)
+
+
 @app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
 async def api_layers_lookup(request: Request):
     """One chat's layer savings, read by the provider request ids its transcript carries.
@@ -1041,9 +1063,12 @@ async def _forward_meta(request, body, route, api, original_model, source, sessi
         _notify_metrics()
 
     try:
+        # fail_open=False: this caller READS the transport error (it marks the provider failed and
+        # re-raises so the quota fallback can decline and the caller keeps the original answer), so
+        # `_forward` must not turn it into a typed 502 here.
         return await _forward(url, raw, headers, request, extra_response_headers=extra,
                               stream=bool(body.get("stream")), want_usage=True,
-                              on_complete=_record)
+                              on_complete=_record, fail_open=False)
     except httpx.HTTPError:
         META_GW.mark_failed(provider)
         raise
@@ -1478,9 +1503,43 @@ async def _try_fallback(fallback):
         return None
 
 
+def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
+    """The provider never answered: connection refused, DNS, TLS, a timeout, or a connection
+    dropped before the first response byte (readiness gap G04).
+
+    Without this the exception left `_forward` with nobody to catch it, so the harness saw a bare
+    500 from the gateway (no JSON, nothing a client retries on sensibly) and the failed call left
+    no ledger row. Now the caller gets a provider-shaped error it already knows how to handle:
+    502 for "could not connect", 504 for a timeout, both 5xx so the SDKs retry them, with an
+    `x-cheaper-upstream-error` header saying which. The same shape serves the Anthropic and the
+    OpenAI-compatible routes (`error.type`/`error.message` are read by both).
+
+    The failure is written to the ledger as a non-2xx row, which is COUNTED, NEVER PRICED
+    (`row_is_priceable`). The message names only the kind of failure: the exception text can carry
+    a URL or a host, and nothing from the caller's request is echoed back."""
+    timeout = isinstance(exc, httpx.TimeoutException)
+    status = 504 if timeout else 502
+    kind = "timeout" if timeout else "connect"
+    logging.getLogger("cheaper.upstream").warning("upstream %s failure (%s)", kind, type(exc).__name__)
+    usage["status"] = status
+    usage["usage_source"] = "estimate"
+    fire()
+    out_headers = dict(extra_response_headers or {})
+    out_headers["x-cheaper-upstream-error"] = kind
+    resp = JSONResponse(
+        {"type": "error",
+         "error": {"type": "api_error",
+                   "message": ("Cheaper's gateway is running, but the upstream provider did not answer "
+                               + ("in time" if timeout else "(the connection failed)")
+                               + ". Nothing was lost on your side: retry, or unset ANTHROPIC_BASE_URL / "
+                               "your OpenAI base URL to bypass the gateway.")}},
+        status_code=status, headers=out_headers)
+    return (resp, usage) if want_usage else resp
+
+
 async def _forward(url, raw, headers, request, extra_response_headers=None,
                    stream=False, want_usage=False, on_complete=None, fallback=None,
-                   observer=None):
+                   observer=None, fail_open=True):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -1508,7 +1567,12 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
 
     if stream:
         req = _client.build_request("POST", url, headers=headers, content=raw)
-        upstream = await _client.send(req, stream=True)
+        try:
+            upstream = await _client.send(req, stream=True)
+        except httpx.HTTPError as exc:
+            if not fail_open:
+                raise
+            return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
         if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                             upstream.headers):
             alt = await _try_fallback(fallback)
@@ -1559,7 +1623,12 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                                  media_type=upstream.headers.get("content-type"))
         return (resp, usage) if want_usage else resp
 
-    upstream = await _client.post(url, headers=headers, content=raw)
+    try:
+        upstream = await _client.post(url, headers=headers, content=raw)
+    except httpx.HTTPError as exc:
+        if not fail_open:
+            raise
+        return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
     if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                         upstream.headers):
         alt = await _try_fallback(fallback)

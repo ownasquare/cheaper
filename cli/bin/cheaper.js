@@ -3,6 +3,9 @@
 const { c } = require('../src/util');
 
 const VERSION = require('../package.json').version;
+// '' unless an account base is in force (src/account/config.js): the HELP below is then byte-identical to a build
+// that never heard of accounts, and login/logout/whoami are not listed.
+const ACCOUNT_HELP = require('../src/account/help').helpText();
 
 const HELP = `
   ${c.amber('Cheaper')} ${c.dim('v' + VERSION)} — adaptive Claude model routing
@@ -79,6 +82,10 @@ const HELP = `
                         drop is stated rather than silent.
     compact             Seal finished months: merge, dedupe, verify, gzip. Explicit
                         only — never runs from a hook. --dry-run  --json
+    doctor              Is anything about to hurt you? Build freshness, whether your
+                        base URL points at a gateway that is there, how much Cheaper
+                        keeps on disk, log sizes, who can read it. Sizes and modes
+                        only, never contents. --json  --strict
     maintenance         Is the automatic housekeeping due, and when did it last run?
                         The supervised gateway (autostart) seals finished months and
                         trims oversized logs on its own; CHEAPER_AUTO_COMPACT=0
@@ -107,7 +114,7 @@ const HELP = `
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
-                        Options: --all  --harness <key>  --remove  --dry-run
+                        Options: --all  --harness <key>  --remove  --dry-run${ACCOUNT_HELP}
     status              Show what's installed and running.
     help, --help        This help.
     version, --version  Print version.
@@ -237,6 +244,8 @@ async function main() {
       return require('../src/forget').compact(rest);
     case 'maintenance':
       return require('../src/maintenance').run(rest);
+    case 'doctor':
+      return require('../src/doctor').run(rest);
     case 'stop-trippin':
     case 'stop-strippin':
     case 'stop-tripping':
@@ -252,6 +261,10 @@ async function main() {
       return require('../src/tagline_install').run(rest);
     case 'tools':
       return require('../src/tool_diet').run(rest);
+    case 'login':
+    case 'logout':
+    case 'whoami':
+      return require('../src/account').run(cmd, rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));
