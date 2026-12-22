@@ -118,6 +118,22 @@ def test_a_healthy_upstream_is_untouched(gw):
     assert recorded[0]["in_tokens"] == 11
 
 
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_caller_that_reads_the_transport_error_still_gets_it(gw, stream):
+    # `_forward_meta` marks the provider failed and re-raises, so the quota fallback can decline and
+    # the caller keeps the ORIGINAL answer (test_app_meta_wiring::test_a_failing_fallback_costs_the_caller_nothing).
+    # The first version of the fail-open change swallowed the error for it too and turned that 429 into
+    # a 502; `fail_open=False` is how a caller that handles the error itself keeps seeing it.
+    import asyncio
+    import app as app_module
+    client, state, recorded = gw
+    state["raise"] = httpx.ConnectError("refused")
+    with pytest.raises(httpx.ConnectError):
+        asyncio.run(app_module._forward("https://api.anthropic.com/v1/messages", b"{}", {}, None,
+                                        stream=stream, fail_open=False))
+    assert recorded == [], "a re-raised failure must not also write a ledger row"
+
+
 def test_the_gateway_recovers_the_moment_the_upstream_does(gw):
     client, state, recorded = gw
     state["raise"] = httpx.ConnectError("down")
