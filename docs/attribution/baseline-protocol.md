@@ -46,8 +46,8 @@ with one `--arm-key-env ARM=NAME` for every arm.
    block aborts the plan. Per-run kills: projected spend (`--max-run-usd`) and wall clock (`--max-run-seconds`); a killed run stays in the bundle as aborted.
 6. The API key arrives only through an environment variable NAME, one per arm (`--arm-key-env ARM=NAME`, distinct names and distinct keys, so the provider's
    own totals are per arm). It is never printed, stored or put in argv.
-7. A real run is refused unless its manifest hash is in `docs/attribution/baseline-manifests.json`, committed at HEAD and unchanged in the working tree
-   (verified with git). The manifest is frozen: a changed manifest is refused and the frozen bundle is untouched.
+7. A real run is refused unless its manifest hash is in `docs/attribution/baseline-manifests.json`, as committed at HEAD
+   (`git show HEAD:<file>`; an entry that exists only in the working copy does not count). The manifest is frozen: a changed manifest is refused and the frozen bundle is untouched.
 
 ## Changes from the design critic (all applied)
 

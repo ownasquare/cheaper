@@ -57,7 +57,7 @@ MUTATIONS = [
      ["test_intention_to_treat_keeps_every_started_run_and_drops_an_incomplete_block_whole"]),
     ("rerun-guard", "baseline_summary.py", '    return row.get("exit_status") == "error" and str(row.get("stop_reason", "")).split("error:", 1)[-1] in RERUN_CODES',
      "    return True", ["test_a_rerun_is_allowed_only_for_a_listed_infrastructure_code", "test_a_rerun_appends_a_new_row_and_the_original_stays"]),
-    ("register-uncommitted", "baseline_register.py", '    if _git(root, "diff", "--quiet", "HEAD", "--", rel).returncode != 0:', "    if False:",
+    ("register-working-copy", "baseline_register.py", '    shown = _git(root, "show", "HEAD:" + rel)', '    shown = type("S", (), {"stdout": p.read_text()})()',
      ["test_the_register_is_verified_with_git_not_trusted"]),
     ("register-membership", "baseline_register.py", "    if manifest_sha not in listed:", "    if False:",
      ["test_the_register_is_verified_with_git_not_trusted"]),
@@ -83,7 +83,7 @@ def pytest_cmd(names):
 
 
 def run(names, scripts_dir):
-    env = {**os.environ, "BASELINE_SCRIPTS_DIR": str(scripts_dir), "CHEAPER_FEATURES_FILE": "/nonexistent/cheaper-features.json"}
+    env = {**os.environ, "BASELINE_SCRIPTS_DIR": str(scripts_dir), "BASELINE_APP_DIR": str(GATEWAY / "app"), "CHEAPER_FEATURES_FILE": "/nonexistent/cheaper-features.json"}
     cp = subprocess.run(pytest_cmd(names), cwd=str(GATEWAY), env=env, capture_output=True, text=True)
     return cp.returncode, cp.stdout + cp.stderr
 
@@ -111,7 +111,15 @@ def main(argv=None) -> int:
         return 0
     all_names = sorted({n for m in chosen for n in m[4]})
     rc, out = run(all_names, HERE)
-    print("GREEN on the real tree: %s" % ("yes" if rc == 0 else "NO"))
+    print("GREEN on the real tree: %s" % ("yes" if rc == 0 else "NO"), flush=True)
+    if rc != 0:
+        print(out[-3000:])
+        return 1
+    with tempfile.TemporaryDirectory() as td:                      # the same tests on an UNEDITED copy: proves a red is not the copy breaking
+        root = Path(td) / "b"
+        shutil.copytree(HERE, root, ignore=shutil.ignore_patterns("__pycache__"))
+        rc, out = run(all_names, root)
+    print("GREEN on an unedited copy: %s" % ("yes" if rc == 0 else "NO"), flush=True)
     if rc != 0:
         print(out[-3000:])
         return 1
@@ -125,7 +133,7 @@ def main(argv=None) -> int:
         failed = set(re.findall(r"FAILED [^\s]*::(\w+)", out))
         red = [n for n in names if n in failed]
         ok = rc != 0 and len(red) == len(names)
-        print("%-18s %s  red: %s" % (_id, "RED (good)" if ok else "NOT RED", ",".join(red) or "-"))
+        print("%-22s %s  red: %s" % (_id, "RED (good)" if ok else "NOT RED", ",".join(red) or "-"), flush=True)
         if not ok:
             bad.append(_id)
             print(out[-1500:])
