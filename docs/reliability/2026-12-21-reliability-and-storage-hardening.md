@@ -297,6 +297,72 @@ by a label that is global to the user, not to the test's HOME; the real deregist
 `gateway.log`, `metrics.db` or the event store of a real gateway run. (4) Whether the audited machine's
 `peek.json` holds snippets was not read (only its size was); the survey's "6 of 6 examples" is relayed.
 
+## G15 and G22 (part) - what a layer costs is measured, and a slow one is switched off
+
+**What changed.** New `cli/assets/gateway/app/layer_timing.py` (it imports nothing from the gateway: `layer_kit`
+imports `layer_catalog`, which now imports it). `layer_catalog.call_layer`, the one door every catalog layer goes
+through, times each call with `time.perf_counter`; `more_layers.apply_more` is wrapped so the whole stage is timed on
+every request, layers on or off. Per name it keeps the call count, the mean, the p95 of the last 256, the max and how
+many calls went over the budget. The budget is 200 ms (the figure `layer_kit.LATENCY_BUDGET_MS` already names;
+`CHEAPER_LAYER_BUDGET_MS` overrides it). Three over-budget calls within a minute switch THAT layer off for five
+minutes: `call_layer` hands the request on untouched (counted as `more.layer_budget_skip`), the same outcome as the layer
+being off. `CHEAPER_LAYER_BREAKER=off` measures without ever switching a layer off; the whole-stage entry is never
+switched off. New `GET /api/v1/layers/timing` (token-gated, read-only, next to `/api/v1/layers/net`) returns it.
+`tests/conftest.py` resets the tally between tests.
+
+**Why.** Observed in the source at `a4232021`: `layer_kit.timed()` and `LayerEvent.overhead_ms` existed and `apply_more`
+never used them; `LATENCY_BUDGET_MS` was read in one module (`elision.py`); the "time saved" figures are a constant
+table. So nothing could say what turning a layer on costs every request, and a layer that took a second was only
+noticed by a user.
+
+**What it does not do (open).** (1) It cannot interrupt a layer that is already running: the layers are plain
+synchronous functions and Python cannot stop one, so a slow layer costs at most three slow requests, not none. Running
+`apply_more` off the event loop would remove that and is not done here: it would run the layers' in-memory memos on
+worker threads, and none of the layer modules was written for that, so it needs the owner of the request handler.
+(2) The named stages inside `apply_more` (hoist, delta, budget, quota, and the rest) are not individually timed,
+only the whole stage and the catalog layers; instrumenting each `try` block means a dozen hunks in the one function
+every layer lane patches. (3) Nothing is persisted: the tally resets on restart, like the counters beside it, and
+`overhead_ms` is not written to `layer_events` (a `metrics.py` migration), nor request duration or time to first
+byte (a hook in `_forward`, the handler's ground). (4) `json.loads` and `json.dumps` of the body still run inline on
+the event loop, as the audit found. A measurement of what they cost on a large body was not made.
+
+**Affects.** `call_layer` gains a timing call and an early return for a tripped layer; every layer lane that calls
+it (the whole catalog) now has its calls counted. With every layer off the added cost is one lock and a few
+additions in `apply_more` per request; the figure was not measured.
+
+**Tests.** `tests/test_layer_timing.py` (new, 15 tests): the default budget equals `layer_kit.LATENCY_BUDGET_MS`;
+known answers for count, mean, p95 and max over 1..20 ms; the ring keeps 256 samples but every call is counted; three
+strikes inside a minute switch a layer off for 300 s, it comes back at 300 s with its strikes forgotten, strikes more
+than a minute apart do not add up, a layer under budget is never switched off, the breaker can be turned off, the
+whole stage is never switched off, a bad budget value falls back; through `call_layer` with a fake clock: a layer is
+timed under its module name, a layer that keeps breaking the budget is skipped (its `pre_forward` is not called) and
+returns after the window, a layer that raises is still timed and still fails open, a fault in the timing never
+reaches the request; `apply_more` records the whole stage with every layer off; the route is token-gated.
+
+## G35 - a failed model discovery is remembered (a patch for the decide-path owner, NOT applied)
+
+**What it is.** `_account_model_map` in `app.py` asks the provider which models the caller's own credential can use, with
+a 2 s timeout, and caches only a success. Observed in the source: the `except` leaves `available = None` and stores
+nothing, so a caller whose credential cannot list models (an OAuth bearer that needs a beta header, a key with no list
+permission) pays up to 2 s on every request. The patch, `docs/reliability/2026-12-21-g35-model-discovery-negative-cache.patch`,
+remembers a failure (and an empty list, which is not an answer) for `CHEAPER_MODEL_DISCOVERY_FAIL_TTL` seconds (default 30;
+0 restores today's behaviour), keeps a success for the full TTL as before, and bounds the table at 256 entries by dropping
+expired ones first. `select_model_map` already treats `None` and an empty set the same (`if not available: return
+defaults`), so the answer a caller gets is unchanged; only the repeat requests go.
+
+**Why it is a patch.** The function sits in the router's request path and board rule 1 gives `decide` and its callers
+one owner. The patch applies cleanly to this branch (`git apply --check`), carries its own test file
+(`tests/test_model_discovery_negative_cache.py`, 8 tests: ten calls on a 401 make one discovery request; a transport error
+the same; an expired failure is asked again; a success is kept for the full TTL; an empty list is kept briefly; a second
+credential has its own discovery; TTL 0 is the old behaviour; the table stays bounded), and was run both ways. With the
+patch on the six files that touch discovery (`test_app`, `test_app_meta_wiring`, `test_model_discovery`, the new file,
+`test_no_account_in_gateway`, `test_upstream_failure`): 78 passed. Without it, on this branch: the 8 new tests fail and the
+other 70 pass.
+
+**Not done.** The audit's second suggestion, forwarding the beta headers or skipping discovery for OAuth callers, changes
+which models a credential can see and was not attempted. The latency itself (an added 2 s per request) was read from the
+code and not measured against a real provider.
+
 ## G02 - a layer that costs more than it saves can now be flagged
 
 **What changed.** New `cli/assets/gateway/app/net_report.py` and a token-gated, read-only
@@ -370,6 +436,9 @@ compared by test name, never by count.
 | G10 / G38 (8 files: doctor, maintenance, cli_help, gateway, tool_diet_backups, uninstall_residue, segment_stream, peek_privacy) | 127 / 127 | 124 / 127 | the 3 new doctor tests (staged copy differs, identical staged copy, desktop log watched) |
 | G07 second half (15 files: `peek_no_prompt_on_disk`, `peek_privacy`, `doctor`, `maintenance`, `uninstall_residue`, `account-uninstall`, `autostart`, `freshness`, `install`, `tool_diet`, `html`, `cli_help`, `gateway`, `peek`, `tagline`) | 559 / 559 | 553 / 559 | 6 of the 10 new tests, the ones that exercise the wiring: no canary after a refresh, the whole-folder walk, the in-place scrub, a clean file left alone, the doctor count, uninstall removing the file (the module's own unit tests pass at the control because the module is copied in) |
 | G07 second half, desktop (`ffda572`, merged as `3e47842`) | every script passes except `test-analytics`, `test-brand`, `test-account-removal` | the same three fail; `test-peek-disk.js` fails only its `main.js` wiring check | the wiring check |
+| G15 and G22, gateway (45 files that import `more_layers`, `apply_more`, `layer_catalog` or `call_layer`, plus `test_app` and `test_test_isolation`), FMP, Python 3.9.6 | 77 failed, 3679 passed | 79 failed, 3673 passed, 4 errors | none only on the branch; control-only are 6 of the 15 new tests (4 setup errors because `layer_catalog.time` does not exist there, 2 failures). The 77 common failures are 42 in `test_b4_constants`, 16 in `test_expr_fold_layers`, 16 in `test_text_norm_layers`, 2 in `test_repeat_hoist_layers`, 1 in `test_nonllm_compress_seam`, identical by name on both sides; their cause on this interpreter was not investigated |
+| G35 patch (6 files) | 78 passed with the patch | 8 failed, 70 passed on this branch without it | the 8 new tests |
+| G25 and G36, desktop (`d927c34`) | every script passes except `test-analytics` and `test-brand` | the same two fail; `test-peek-refresh` and `test-gateway-external` fail with the new files copied into `origin/dev` | the two new scripts (the failing pair is the missing `node_modules/cheaper` link on the remote stage, read for `test-analytics` only) |
 | Gateway pytest (76 files: G23, G04, G02 and every module they import) | 19 failed, 5984 passed, 1 skipped | 28 failed or errored, 5967 passed | isolation 1, `test_upstream_failure` 8, `test_net_report` (collection error); no name fails on the branch that passes at the control |
 | Desktop `npm test` (cheaper-desktop, merge `0d1cff3`) | exit 0, all 13 scripts | `test-gateway-deps.js` and `test-gateway-log.js` stop with `Cannot find module` | the two new scripts |
 
