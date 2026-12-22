@@ -76,7 +76,7 @@ def test_positive_control_the_threshold_moves_the_classes():
     assert huge["calls"] == 9 and huge["small_calls"] == 9        # everything is below it
     assert huge["uncached_large_calls"] == 0 and huge["cached_calls"] == 0
     tiny = sm.measure(FIXTURE, 1)["groups"][KEY]
-    assert tiny["small_calls"] == 0 and tiny["uncached_large_calls"] == 6
+    assert tiny["small_calls"] == 0 and tiny["uncached_large_calls"] == 7
     # 2100 is S1's third call exactly (in 100 + cr 2000): that call is NOT small, and it reads the
     # cache, so with this floor only the two cached calls clear it and no uncached call does.
     mid = sm.measure(FIXTURE, 2100)["groups"][KEY]
