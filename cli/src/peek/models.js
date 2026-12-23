@@ -113,6 +113,14 @@ const BUNDLED_CATALOG = [
   // Canonical id is `claude-mythos`: normalizeId() strips a `-preview` suffix, so an
   // entry literally named `claude-mythos-preview` could never be matched.
   anthropic('claude-mythos', 'opus', 10, 50, { aliases: ['claude-mythos-preview'] }),
+  // Claude 5.6 (read 2026-12-23). Source for ids:
+  // https://platform.claude.com/docs/en/about-claude/models/overview ; for every rate
+  // (input, output, 0.05x cache hits, 5m/1h cache writes, fast mode):
+  // https://platform.claude.com/docs/en/about-claude/pricing . Priceable, NOT route
+  // targets: making one a target is the decide-path owner's choice.
+  anthropic('claude-opus-5-6', 'opus', 4, 20,
+    { cacheRead: 0.2, routingEligible: false, speed: { fast: { in: 8, out: 40 } } }),
+  anthropic('claude-sonnet-5-6', 'sonnet', 2, 10, { cacheRead: 0.1, routingEligible: false }),
   // Opus 5.5 and Sonnet 5.5: cache hits are 0.05x input per Anthropic's footnote.
   // Like every Claude 4.6+ model they bill the full 1M window at the standard rate.
   anthropic('claude-opus-5-5', 'opus', 4, 20,
