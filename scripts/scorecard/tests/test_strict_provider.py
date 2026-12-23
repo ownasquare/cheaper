@@ -80,8 +80,8 @@ def next_turn(body, content):
     body = copy.deepcopy(body)
     body["messages"].append({"role": "assistant", "content": content})
     used = [b["id"] for b in content if b["type"] == "tool_use"]
-    body["messages"].append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": used[0], "content": "ok"}]}
-                            if used else {"role": "user", "content": "go on"}["content"])
+    body["messages"].append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": used[0], "content": "ok"}]
+                             if used else "go on"})
     return body
 
 
