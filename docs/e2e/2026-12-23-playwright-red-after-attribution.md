@@ -60,8 +60,8 @@ Two boxes were too short while the page waited for the answer.
 | Page width | Tallest strip in the fixture (56 widths measured, macOS fonts) | Kept before | Kept now |
 |---|---|---|---|
 | 660 to 760 px | 92 px | 150 px | 92 px |
-| 520 to 640 px | 131 px | 150 px | 132 px |
-| 380 to 500 px | 177 px | 150 px | 180 px |
+| 540 to 640 px | 131 px | 150 px | 132 px |
+| 380 to 520 px | 177 px | 150 px | 180 px |
 | 340 to 375 px | 219 px | 150 px | 220 px |
 | 320 px | 244 px | 150 px | 220 px |
 
@@ -70,6 +70,9 @@ Commit `17cb21bd` sized the summary for the longest possible sentence, and CI re
 The test now lists how far every row moved, which tells the two boxes apart.
 
 In the same measurement the summary's placeholder and its loaded form had the same height at 55 of the 56 widths (17 px apart at 340 px).
+
+A second sweep with the steps in place found no row or summary moving more than 1 px from 360 px up, except one row by 9 px at 520 px, where
+the step began 10 px too late. That step was then moved from 510 to 530 px.
 
 * **Cost:** a short strip on a phone has more empty space under it than before.
 * **Limit:** these are typical heights, not guarantees. A page under 340 px, a longer reason in a row, or a note that appears only sometimes
