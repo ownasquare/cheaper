@@ -22,7 +22,7 @@ checks that finished work is in the result.
 | **Why** (the goal) | Claude goes through Cheaper by itself and never breaks; each feature is judged on what it saves and on what it costs the machine; bad ones are fixed or removed. Today nothing routes, no feature has real evidence, and one request took 1.2 s in shadow |
 | **Who** | The owner asked for it and approves removals and defaults. One implementer per task. The decide-path owner applies the `app.py` patches. A fresh reviewer checks the spec once before work starts |
 | **What** | In scope, out of scope and what must not be touched: spec.md, "The brief" |
-| **When** | "Order of work" below. Real traffic from 2026-12-27 |
+| **When** | "Order of work" below. Real traffic starts when the owner has agreed to connect |
 | **Where** | "Project Structure" below, `cheaper-desktop` and `cheaper-web`. The user's own machine; no hosted service |
 | **How** | "Design by part" below and the contracts. Risks and the way back: below |
 | **Current state** | spec.md "Current state", evidence in research.md. Nothing in this plan is built |
@@ -236,7 +236,7 @@ Patches for lane A, each small, each with its own test:
    machine baseline.
 3. **Stories**, which can run side by side once the foundation is in: US5 local build; US1 routing; US2 machine limits; US4
    scorecard; then US3 the shared view; then US6, US7; then US8, which waits for the scorecard and the owner.
-4. **Real traffic**: observe-mode run from 2026-12-27, or earlier with paid keys if the owner agrees.
+4. **Real traffic**: observe-mode run as soon as the owner has agreed to connect and its tasks are done.
 
 Smallest useful result: US5 plus US1 in observe mode. Claude goes through Cheaper safely and evidence starts to collect.
 

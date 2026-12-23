@@ -110,7 +110,7 @@ the spec in order, with these details:
   `not_applicable` for observers. A rewrite that loses nothing may pass by its class in `layer_class.py`; then `basis` says "by class".
 - Dimension 12 and rule 8 read `attribution_report.features_payload()`. The lab never feeds them.
 - `hold_until` is 30 days after the later of: `first_decided_at`, and the date from which the missing evidence can be collected. For real
-  Claude traffic that is 2026-12-27 at the earliest. After it, the decision is `remove` with rule `hold_ended`.
+  Claude traffic that is the day the gateway first carries it. After it, the decision is `remove` with rule `hold_ended`.
 - Rule 1 needs `repair.tried`: the module that failed has changed since (`repair.module_sha`), and the same dimension fails again.
 - Observers: `keep` when a kept feature or a named decision reads them and they are light; otherwise rule `observer`, `remove`.
 
