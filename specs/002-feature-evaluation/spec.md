@@ -81,7 +81,7 @@ Short form. A line with a section number is evidenced in research.md. The others
 - In auto mode, Claude Code's safety check travels inside its requests. A gateway that damages it makes Claude refuse actions or ask for each
   one (section 1). Whether Cheaper leaves it whole has not been tested.
 - Every tool call starts a Node process of Cheaper, and a Bash or MCP call a second one. With default settings both do nothing, because the
-  limits they enforce are off (`hooks.json`, `thrift.js`). Timed during the review, three runs on one busy computer: 35 MB and about 0.02
+  limits they enforce are off (`hooks.json`, `thrift.js`). Timed during the review, three runs on one busy computer: 35 MB and at most 0.02
   seconds of CPU each, but 0.2 to 1.4 seconds of waiting. The savings line starts another process at each prompt and each stop: 57 to 72 MB,
   about 0.1 to 0.2 seconds of CPU, and 0.08 to 13.8 seconds of waiting, on made-up conversations of 203 and 1,201 calls.
 - The plugin adds its own text to conversations: 3,854 bytes at a session start and a line with instructions at each prompt. No report counts
@@ -124,8 +124,8 @@ Answered by the author from the brief, the code and the official documentation. 
 
 ### User Story 1 - Claude always works, with Cheaper or without it (Priority: P1)
 
-I connect Cheaper once. From then on my Claude sessions go through it by themselves, after a login or a restart too. If any
-part of Cheaper dies, hangs or is removed, Claude carries on as if it were not there.
+I connect Cheaper once. From then on my Claude Code sessions go through it by themselves, after a login or a restart too. If any
+part of Cheaper dies, hangs or is removed, I lose at most the answer that was being written. I never have to repair Claude.
 
 **Why this priority**: nothing can be saved or measured until requests go through Cheaper, and nobody will leave it on if it can
 stop them working.
@@ -140,22 +140,23 @@ in turn. Every request must finish.
 2. **Given** Claude is connected, **When** the engine is killed in the middle of a conversation, **Then** the next request reaches the
    provider with at most 1.1 seconds of extra waiting. (For a conversation Cheaper has already edited, see Edge Cases.)
 3. **Given** Claude is connected, **When** the whole of Cheaper is killed and cannot restart, **Then** the running session returns to
-   the provider's own address at its next prompt, without being restarted.
+   the provider's own address at its next prompt, without being restarted. A turn that was under way may stop after Claude Code's own
+   retries (up to 10); then it needs one new prompt.
 4. **Given** the user turned routing off, **When** Cheaper is updated, the machine restarts or a new session begins, **Then** routing
    stays off.
 5. **Given** another gateway's address is already set, **When** the user runs connect, **Then** nothing is changed and the message
    says why.
 6. **Given** a machine that has just started, **When** the user logs in and opens Claude Code, **Then** it goes through Cheaper with no
    command typed.
-7. **Given** the user works in the Claude desktop app, **When** they ask for Cheaper's status, **Then** it says that app is not covered
-   and why.
+7. **Given** the user works in the Claude desktop app, **When** they ask for Cheaper's status, **Then** it says that requests from that app
+   are not covered and why, that the plugin's hooks do run there, and what share of all sessions is covered.
 
 ---
 
 ### User Story 2 - Cheaper never slows my machine down (Priority: P1)
 
-Cheaper keeps within fixed limits for waiting time, memory, CPU, disk and processes. When it passes one it does less by
-itself, tells me, and comes back when things are calm.
+Cheaper keeps within fixed limits for waiting time, memory, CPU, disk and processes, with one chat open or about 50. When it passes one it
+does less by itself, tells me, and comes back when things are calm.
 
 **Why this priority**: the owner ranks this above money.
 
@@ -167,12 +168,16 @@ and recovers, while every request still finishes.
 1. **Given** every feature that allows it is in shadow, **When** 200 requests are sent, **Then** the waiting Cheaper adds is at most 200
    milliseconds for 95 in 100 of them.
 2. **Given** a planted feature takes 5 seconds, **When** a request arrives, **Then** it leaves unchanged within 1.1 seconds.
-3. **Given** a planted feature keeps 1 MB per request, **When** memory passes its limit, **Then** a fresh engine takes over, every request is
-   answered through it or the old one, and the event is shown with the reason.
+3. **Given** a planted feature keeps 1 MB per request and the test has made the memory limit an acting one, **When** memory passes it,
+   **Then** a fresh engine takes over, every request is answered through it or the old one, and the event is shown with the reason.
 4. **Given** the computer reports that memory is short, **When** the next check runs, **Then** Cheaper stops all optional work.
 5. **Given** Cheaper has backed off, **When** ten quiet minutes pass, **Then** it returns one step and records it.
 6. **Given** a conversation whose earlier text Cheaper has edited, **When** a feature is switched, a limit trips or the engine is
    replaced, **Then** that conversation's requests are still accepted by the provider.
+7. **Given** full load, **When** all 50 chats send at the same moment, **Then** every request finishes, none waits in Cheaper for more than 1.1
+   seconds, and no conversation is broken by the waiting.
+8. **Given** 150 answers are being received at once, **When** one more request arrives, **Then** it leaves without waiting for one of them to end.
+9. **Given** the default settings, **When** Claude uses a tool, **Then** no process of Cheaper starts.
 
 ---
 
@@ -195,13 +200,15 @@ command line and in the dashboard.
 3. **Given** no samples exist for a period, **When** the user looks, **Then** it says there is no data, not zero.
 4. **Given** the engine is stopped, **When** the user runs the command, **Then** it still reports the last known state and says the engine
    is stopped.
+5. **Given** Cheaper only watches, **When** the user looks, **Then** the sentence says that nothing is saved yet, whatever the estimates are.
 
 ---
 
 ### User Story 4 - Every feature has a scorecard and a decision (Priority: P1)
 
 For each feature I can see how it scored on safety, speed, memory, CPU, disk, processes, life cycle, working with other tools,
-ease of use and savings, and whether it stays, gets fixed, goes, or waits for evidence and until when.
+ease of use and savings, and whether it stays, gets fixed, goes, or waits for evidence and until when. I can see as a fact how many tokens
+it took out of real requests, and whether my whole bill went down is answered with yes, no or not known yet.
 
 **Why this priority**: this is the first thing the owner asked for.
 
@@ -211,14 +218,19 @@ conversation, one that never acts) and check that each gets the expected decisio
 **Acceptance Scenarios**:
 
 1. **Given** the feature list, **When** the scorecard is built, **Then** it has exactly one row per listed feature, plus one for the model
-   router, one for the hooks and one for Cheaper as a whole.
+   router, one for each thing the plugin does (FR-036) and one for Cheaper as a whole.
 2. **Given** a feature that breaks a conversation, **When** it is scored, **Then** it is marked "fix" for safety and cannot be switched on,
    whatever it saves.
 3. **Given** only lab evidence, **When** a feature passes everything, **Then** the decision is "hold", not "keep".
 4. **Given** two features that save the same tokens, **When** they are scored, **Then** the second is shown as adding nothing.
-5. **Given** a feature on hold, **When** its date passes without enough evidence, **Then** it becomes a removal candidate.
+5. **Given** a feature on hold whose missing evidence could be collected, **When** its date passes without it, **Then** it becomes a removal
+   candidate. If the evidence could not be collected, the row says so and the time does not run.
 6. **Given** any decision, **When** the user opens it, **Then** it names the rule that decided, the figures used and what was not
    measured.
+7. **Given** real requests that a feature shortened, **When** the user opens its row, **Then** it shows the tokens removed as a count and not a
+   guess, the number of requests counted, and what is known about the whole bill.
+8. **Given** the owner accepts a "keep", **When** the next build runs, **Then** each profile the feature is allowed in switches it on for new
+   conversations.
 
 ---
 
@@ -240,6 +252,8 @@ apart from my installed copy, with a check that each finished piece of work is r
 3. **Given** a folder is behind the shared branch, **When** the build starts, **Then** it stops and says so.
 4. **Given** the build is running, **When** it is stopped, **Then** no process or file of it is left, and the user's installed copy was
    never touched.
+5. **Given** a thread was meant to be in this build and its work is not finished, **When** the list is made, **Then** the work is finished and
+   landed first, or the report names it with the reason, its owner and the next step.
 
 ---
 
@@ -277,6 +291,8 @@ desktop app and website.
 2. **Given** no choice was ever made, **When** the user turns it on, **Then** Balanced is chosen.
 3. **Given** a profile is on but no feature has passed yet, **When** the user looks, **Then** it says that nothing is switched on yet and
    why.
+4. **Given** a feature was switched on by hand, **When** the profile is turned off, **Then** that feature stays on, and the screen names it and
+   the one action that stops everything.
 
 ---
 
@@ -298,12 +314,21 @@ When a feature is judged not worth keeping, it leaves the product, and nothing t
 ### Edge Cases
 
 - The engine began forwarding a request and then dies. The request may already be paid for, so Cheaper does not send it again;
-  the connection ends and Claude's own retry goes straight through.
+  the connection ends and Claude's own retry goes straight through. If part of the answer had arrived, Claude Code may end the turn instead.
 - The engine is alive but stuck. The front door takes the request back after 1 second. Three failed health checks in a row mark the
   engine unhealthy, so later requests go straight through.
 - A conversation Cheaper has edited has to go round the engine: a crash, the deadline, or level 3. Its older reasoning belongs to the edited
   text, so the provider may refuse that one request. Claude Code then drops the older reasoning and repeats the request by itself (research.md,
-  section 3). The user loses some seconds and that reasoning, not the work. It is counted, and the conversation is not edited again.
+  section 3). The user loses some seconds and that reasoning, not the work. The provider's cache of the conversation is lost too, so that
+  request costs about 25 to 50 times a normal one of the same size (estimate at list prices). It is counted as a side cost, and the
+  conversation is not edited again.
+- About 50 chats send at the same moment. Waiting in line counts inside the one deadline (FR-022), and conversations with edits go first, so
+  that none of them has to go round the engine (FR-069).
+- Node is upgraded and its program file moves. The login service names one file, so the front door cannot start, while the plugin's check uses
+  whatever `node` the user has. The check changes the address back and says how to repair the service. If Node is gone altogether, neither can
+  run: connect says beforehand which line of the settings file to change by hand.
+- The plugin is switched off or removed after connecting. Then nothing would notice a dead front door, so the front door looks for the plugin
+  at its start and once an hour. When the plugin is gone, it changes the address back and says so.
 - Claude Code runs in auto mode and asks whether an action is safe. That request, and the check inside ordinary requests, passes untouched
   (FR-068). The lab and the first real session both test it, because a damaged check makes Claude refuse actions.
 - The gateway is shared on a network address. The front door is not used: behind it every caller looks like this computer, and local callers
@@ -326,13 +351,25 @@ When a feature is judged not worth keeping, it leaves the product, and nothing t
 - The disk is full. Requests still go through; recording stops and says so.
 - Two copies of Cheaper are installed (package and desktop app). Only one front door runs, and status names it.
 - A feature has a lock on a file it owns when it is switched off. It is closed within its stop time or reported.
-- The user has no savings yet. The view says "not enough data yet", not "costing more than it saves".
+- The user has no savings yet. While Cheaper only watches, or with too few requests, the view says so. It says "costing more than it saves" only
+  when there is enough data and the saving is not above zero.
+- The user pays by subscription. No dollars leave the account per request, so the view leads with tokens and calls the amount "worth at list
+  price".
 
 ## Requirements *(mandatory)*
 
 Words used below. *Front door*: the small process that owns the address Claude talks to. *Engine*: the process that decides, edits and
 records. *Byte-changing feature*: one that alters the text sent to the provider. *Shadow*: a feature that works out what it would do and
-changes nothing.
+changes nothing. *Observe mode*: Cheaper only watches (FR-012). *Save mode*: kept features act, and features on trial act in some new
+conversations (FR-072).
+
+*Full load*: 50 chats at once with their sub-agents and hooks. The 50 is the owner's figure. Request sizes, and half of all requests coming from
+sub-agents, are measured (`docs/infra-savings/2026-12-21-step-one-traffic-measurement.md`). The rest is `proposed` until a recording gives better
+figures: 150 answers under way at once, five requests a second (one per chat every ten seconds) for ten minutes, and one moment in which all 50
+send together.
+
+*Side costs*: what using Cheaper itself adds to the bill. They are its own extra model calls, cache that has to be written again because of an
+edit, a model change or a broken conversation, and the text its hooks and advice add to conversations.
 
 ### Functional Requirements
 
@@ -351,52 +388,65 @@ changes nothing.
   milliseconds when the engine is known to be down, and at most 1.1 seconds for a request it accepted but did not begin to forward.
 - **FR-006**: Cheaper MUST NOT send a request a second time after the engine began forwarding it. The engine MUST claim a request before it
   forwards it, and a request the front door has taken back can no longer be claimed. The one exception is a fallback the user has set up, after
-  the provider refused the request.
+  the provider refused the request. The engine MUST NOT claim a request that it cannot send at once, for instance while all its connections to
+  the provider are in use.
 - **FR-007**: If the front door cannot be reached at a session start, a prompt or a failed turn, or cannot reach the provider itself, Claude's
   address MUST be changed back to the provider's within 2 seconds. The check itself MUST take at most 100 milliseconds when all is well. At the
-  next session start, once both paths pass again, the address is set again, unless the user turned routing off.
+  next session start, once both paths pass again, the address is set again, unless the user turned routing off. The front door MUST change the
+  address back by itself when it starts and cannot serve, and when the plugin that makes this check is gone. It looks for the plugin at its
+  start and once an hour.
 - **FR-008**: Stop, uninstall and disconnect MUST change the address back before they stop anything.
 - **FR-009**: After the user turns routing off, nothing in Cheaper may turn it on again: not an update, a login, a hook or a repair.
-- **FR-010**: Status MUST list each Claude surface as covered, not covered or unknown, with the reason, and the share of today's Claude Code
-  sessions that went through Cheaper. The dashboard MUST show the same share.
+- **FR-010**: Status MUST list each Claude surface as covered, not covered or unknown, with the reason. It MUST give two shares of today's
+  sessions that went through Cheaper: of the Claude Code sessions, and of all Claude sessions on this computer, the desktop app's included. The
+  dashboard MUST show the same. The plugin counts sessions when they start, which needs no routing, so this count SHOULD run before anything
+  else is built: it shows the most that routing can reach.
 - **FR-011**: The gateway MUST pass on, unchanged: provider errors, status codes, retry and rate-limit headers, streaming keep-alives, every
   `anthropic-*` header, unknown body fields, and the address query without Cheaper's own token.
 - **FR-012**: In observe mode Cheaper MUST NOT change any byte or the model, and MUST NOT send a paid request of its own. It records what it
   would have done, and never counts that as a saving. The first connection starts in this mode. A gateway already in use without the connect
-  command keeps its present behaviour.
+  command keeps its present behaviour. Observe mode MUST NOT go on unnoticed: when it has enough data for FR-072, and at the latest after 30 days
+  (`proposed`), the view says what was found and asks whether to save, to go on watching or to disconnect.
 - **FR-013**: The front door MUST listen on this computer only, and MUST NOT log or store a header value, credential or message text.
 - **FR-068**: Cheaper MUST NOT weaken Claude Code's own permission checks, in any mode. A request that only checks whether an action is allowed
   MUST go out unchanged, with the model Claude Code chose. The fields, header values and tool-use ids that the provider's built-in check needs
   MUST pass unchanged in both directions.
+- **FR-071**: Claude's login or key MUST be passed on unchanged, and only to the provider it was sent for. No part of Cheaper may store it, log
+  it or show it. A subscription login MUST NOT be used for a request Cheaper makes by itself, such as the optional triage call, token counting
+  or a test.
 
 #### Conversation safety (US1, US2)
 
 - **FR-014**: The set of byte-changing features of a conversation, with their versions, MUST be fixed at its first request and applied the same
   way on every later request, including after a restart, a switch, a profile change, a latency trip and back-off levels 1 and 2. The only
-  exceptions are requests sent straight through (FR-005, FR-022, level 3 of FR-023, whether Cheaper or the user chose it). A conversation this
-  happens to is counted as broken and is not edited again.
+  exceptions are requests sent straight through (FR-005, FR-022, level 3 of FR-023, whether Cheaper or the user chose it), the switch that stops
+  every feature, and a request whose sender opted out. A conversation this happens to is counted as broken and is not edited again.
 - **FR-015**: A conversation that already had an answer when Cheaper first saw it MUST NOT be edited.
 - **FR-016**: Two agents of one session MUST be treated as two conversations.
 - **FR-017**: Cheaper MUST detect a provider refusal caused by a changed conversation, count it, show it, and stop giving that conversation's
-  byte-changing features to new conversations until the lab clears them. In normal use the count MUST be zero.
+  byte-changing features to new conversations until the lab clears them. Only conversations Cheaper has edited are counted. For those that were
+  never sent round the engine the count MUST be zero.
 - **FR-018**: A model change inside a conversation MUST be scored with its full cost: lost cache and lost reasoning included.
 
 #### Machine limits and back-off (US2)
 
 - **FR-019**: The limits in the table below MUST be stored in one versioned place that every part reads, each with its source and its status:
   `owner`, `policy` (a constant already in force), `design` (a safety value that can only make Cheaper do less, in force from the start),
-  `calibrated` or `proposed`. A `proposed` limit warns. It MUST NOT block, back off or decide.
+  `calibrated` or `proposed`. A `proposed` limit warns. It MUST NOT block, back off or decide. It becomes `calibrated` when recordings with one
+  chat and at full load exist (FR-069), the figure is written down with its source, and the owner has seen it.
 - **FR-020**: Cheaper MUST sample its own waiting time, memory, CPU, disk and processes at least once a minute while the engine runs, for
-  the front door, engine, helper and hooks separately and together.
-- **FR-021**: Shadow and observe-only work MUST run after the request has left, off the request's path, under a CPU limit, and MUST be dropped
-  rather than queued when it falls behind.
-- **FR-022**: All work on a request before it leaves MUST share one deadline, an extra model call that helps to choose the model included. When it
-  passes, the original request is sent and the event is counted.
+  the front door, engine and helper separately and together. Hooks live too briefly to be sampled, so they report for themselves (FR-070).
+- **FR-021**: Shadow and observe-only work MUST run after the request has left, off the request's path, with at most 5% of one core on average
+  over ten minutes (`design`), and MUST be dropped rather than queued when it falls behind.
+- **FR-022**: All work on a request before it leaves MUST share one deadline. An extra model call that helps to choose the model, and waiting in
+  line for the engine or for a free connection, count inside it. When it passes, the original request is sent and the event is counted.
 - **FR-023**: Cheaper MUST back off in this order: (1) stop shadow and observe-only work, and the extra model call of the optional triage mode;
   (2) give new conversations no byte-changing features; (3) pass everything straight through. Level 1 also applies when the computer reports
-  memory pressure.
+  memory pressure. Waiting alone MUST NOT lead to level 3: FR-022 already bounds it, and level 3 breaks every conversation with edits. Level 3
+  needs an unstable engine (the restart limit), memory or CPU over a hard limit that may act, or the user's choice.
 - **FR-024**: It MUST go up a level after two bad minutes in a row, or at once on a hard limit, and come down one level after ten good
-  minutes. When it has to go up again within ten minutes of coming down, the good time needed doubles, up to two hours.
+  minutes. A minute is bad when a limit that may act is over its "warn" figure. When it has to go up again within ten minutes of coming down, the
+  good time needed doubles, up to two hours.
 - **FR-025**: An engine over its hard memory limit for three samples in a row MUST be replaced by a fresh one, at most once in ten minutes. The
   fresh one MUST be ready before the old one stops taking requests, so that no request goes round Cheaper because of it.
 - **FR-026**: Each change of level MUST be recorded with its time, cause and figure, be visible to the user, and be overridable by the user.
@@ -404,10 +454,15 @@ changes nothing.
 - **FR-028**: The recorder MUST have its own limits: at most 0.5% of one core on average and 5 MB of disk.
 - **FR-029**: After 30 minutes without a request the engine SHOULD stop, and SHOULD start again at the next session start. Build this only if
   the measured idle memory of the engine is over 100 MB.
+- **FR-069**: Every limit below MUST be tested with one chat and at full load, and both results published. At full load every request MUST
+  finish, and requests of conversations with edits MUST be served first, so that waiting breaks none of them. The memory, CPU and disk limits MUST
+  be `calibrated` from such a run in the lab before save mode is offered.
+- **FR-070**: Hooks run in every chat. With default settings a tool call MUST NOT start a process of Cheaper. Each hook MUST report its own time,
+  CPU and peak memory when it ends. The tokens that its text adds to conversations MUST be counted as a side cost.
 
 | Limit (whole of Cheaper) | Warn, back off | Hard limit | Source and status |
 |---|---|---|---|
-| Waiting added per request, 95th percentile of the last 100 requests of the last 10 minutes | 100 ms | 200 ms | `policy` (verdict policy v1 and the product's latency budget) |
+| Waiting added per request, 95th percentile of the last 100 requests of the last 10 minutes | 100 ms | 200 ms | `policy`: the verdict policy's and the latency budget's figures for one feature, used here for all of Cheaper. A starting point, not derived from data |
 | Waiting added to any single request | none | 1,000 ms, then sent unchanged | `design` |
 | Waiting per dollar saved, proven or billed | 60 s | 120 s | `proposed`; 120 s is one dollar of time at 30 dollars an hour |
 | Memory, all processes together | 300 MB | 500 MB | `proposed` |
@@ -422,23 +477,30 @@ changes nothing.
 | Time of any single hook | none | 3,000 ms, then its child process is ended | `proposed`. The limits of 8 and 12 seconds in today's hooks stay until this is measured |
 | Engine restarts in 10 minutes | 3 | 5, then pass through for one hour | `design` |
 
+At first release, then, only waiting, processes, engine restarts and the computer's own memory warning make Cheaper do less. Memory, CPU and disk
+only warn until they are `calibrated`. Whether a memory stop should act before that is open question 7.
+
 #### Resources beside dollars (US3)
 
 - **FR-030**: One view, on the command line and in the dashboard, MUST show waiting, memory, CPU, disk and processes beside tokens and dollars
-  saved, for the same period: now, today, 7 days, 30 days. The desktop app and website show the same figures from the same source.
+  saved, for the same period: now, today, 7 days, 30 days. The desktop app shows the same screen. The website does not: it would need access to
+  a person's own computer, and the brief does not ask for it.
 - **FR-031**: Each amount MUST carry its basis, and the three are never added. *Proven*: measured with a control, a held-back group or a paired run.
-  *Billed*: worked out from the usage the provider billed, against the price of the model the user asked for, less known side costs.
-  *Estimated*: a feature's own estimate.
+  *Billed*: worked out from the usage the provider billed, against the price of the model the user asked for, less side costs.
+  *Estimated*: a feature's own estimate. Side costs MUST be shown as a line of their own. Under a subscription login the view leads with tokens
+  and calls the amount "worth at list price".
 - **FR-032**: The view MUST show seconds of waiting and CPU seconds per dollar saved, using only proven or billed dollars. With none, it says
   so.
-- **FR-033**: The view MUST open with one sentence, chosen by the first rule that matches:
+- **FR-033**: The view MUST open with one sentence, chosen by the first rule that matches. Rules 2 to 7 always look at the last 30 days, whatever
+  period is on the screen:
   1. a hard limit that is not `proposed` was passed in the last hour: "Slowing your machine";
-  2. fewer than 300 requests or 3 days of data: "Not enough data yet";
-  3. proven or billed saving at or below zero: "Costing more than it saves";
-  4. only estimated savings exist: "Not proven yet";
-  5. waiting per dollar saved is over its hard limit: "Saves money, but costs you more in waiting" (this only informs, so the limit may still be
+  2. Cheaper is in observe mode: "Watching only: nothing is changed and nothing is saved yet";
+  3. fewer than 300 requests or 3 days of data: "Not enough data yet";
+  4. proven or billed saving at or below zero: "Costing more than it saves";
+  5. only estimated savings exist: "Not proven yet";
+  6. waiting per dollar saved is over its hard limit: "Saves money, but costs you more in waiting" (this only informs, so the limit may still be
      `proposed`; then the sentence says so);
-  6. otherwise: "Worth it".
+  7. otherwise: "Worth it", with the basis: proven, or by the provider's bill.
 - **FR-034**: Missing samples MUST be shown as missing. A period that is only partly covered says how much is covered.
 - **FR-035**: The command MUST work when the engine is stopped, from the last saved state.
 
