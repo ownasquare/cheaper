@@ -128,7 +128,7 @@ test('while the first answer is awaited the strip is a fixed skeleton, never a v
   assert.match(D.cssBlock(), /\.ev-strip\{[^}]*min-height:92px/, 'the floor equals the data strip: a chip line and two fixed lines');
   const floors = Array.from(D.cssBlock().matchAll(/@media \(max-width:(\d+)px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/g)).map((m) => [Number(m[1]), Number(m[2])]);
   const at = (w) => floors.filter((f) => w <= f[0]).reduce((_, f) => f[1], 92);     // the last matching rule wins, as in CSS
-  for (const [w, need] of [[660, 92], [620, 107], [560, 131], [500, 156], [430, 177], [390, 177], [375, 203], [360, 219]]) {
+  for (const [w, need] of [[660, 92], [620, 107], [540, 131], [520, 141], [500, 156], [430, 177], [390, 177], [375, 203], [360, 219]]) {
     assert.ok(at(w) >= need, `at ${w}px the tallest strip in the fixture is ${need}px and ${at(w)}px is kept for it`);
   }
 });
