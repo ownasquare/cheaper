@@ -1,0 +1,17 @@
+{
+  "description": "Registered only while the tool-output cap (CHEAPER_TOOL_OUTPUT_CAP) is on: the installer names this file in plugin.json.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

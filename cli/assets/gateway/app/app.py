@@ -46,6 +46,7 @@ import learning_store
 import meta_gateway
 import more_layers
 import pricing
+import provider_prices
 import reporting
 import store
 import success_bias
@@ -54,8 +55,8 @@ import attribution
 import attribution_api
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
-from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
-                    routable_text)
+from router import (Decision, RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
+                    requested_tier, routable_text)
 from metrics import Metrics, normalize_effort
 
 
@@ -714,6 +715,17 @@ async def healthz():
             "openai_models": compatible_models,
             "openai_compat_family": OPENAI_COMPAT_FAMILY,
             "routable_families": list(dict.fromkeys(["anthropic", OPENAI_COMPAT_FAMILY])),
+            # Provider mounts: where each forwards, and which OpenRouter vendors the
+            # operator opted into routing. No key material -- the gateway holds none.
+            "providers": {
+                p: {"mount": f"/{p}/v1", "upstream": PROVIDER_UPSTREAMS.get(p) or None,
+                    "routing_vendors": sorted(OPENROUTER_ROUTE_VENDORS)
+                    if p == "openrouter" else [],
+                    "low_stakes_model": (OPENROUTER_LOW_STAKES_MODEL or None)
+                    if p == "openrouter" else None,
+                    "cheapest_provider": HF_CHEAPEST_PROVIDER if p == "hf" else False,
+                    "price_sheet_days": provider_prices._snapshot_days(p)[-3:]}
+                for p in provider_prices.PROVIDERS},
             "catalog": catalog,
             "meta": META_GW.describe(),
             # The build actually running, so `cheaper status` can prove freshness
@@ -1181,6 +1193,26 @@ def _meta_fallback_for(request, body, api, original_model, source, session, effo
     return _fb
 
 
+def _namespaced(model) -> bool:
+    """True for an id that names a provider namespace: ``vendor/model`` (OpenRouter, HF).
+
+    The routing maps on ``/v1/messages`` and ``/v1/chat/completions`` hold BARE
+    first-party ids. Rewriting ``z-ai/glm-4.6`` or ``scaledown/toolcall:free`` to
+    ``claude-haiku-4-5`` would be a cross-namespace substitution the caller never chose
+    (``decide()`` deliberately routes ids it does not recognise), and rewriting
+    ``openai/gpt-5.5`` to bare ``gpt-5.4-mini`` sends an id the upstream that understood
+    the namespace does not serve. Such calls pass through; the provider mounts
+    (``/openrouter/v1``, ``/hf/v1``, ``/tgi/v1``) are where namespaced ids are handled.
+    """
+    return "/" in str(model or "")
+
+
+def _namespace_passthrough(model) -> Decision:
+    return Decision(tier=None, model=str(model or ""),
+                    reason="model id names a provider namespace; this endpoint holds no "
+                           "same-namespace route map -- passthrough")
+
+
 @app.post("/v1/messages")
 async def messages(request: Request):
     raw = await request.body()
@@ -1215,26 +1247,33 @@ async def messages(request: Request):
             request, body, mroute, meta_gateway.API_ANTHROPIC, original_model, source,
             session, effort, "", fallback=False)
         return resp
-    anthropic_models = await _account_model_map(
-        "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
-        f"{UPSTREAM}/v1/models?limit=1000",
-    )
-    from router import requested_tier as _req_tier
-    req_tier = _req_tier(body, CFG)
-    triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
-    # The success-bias seam (layer `success_bias`, docs/infra-savings/2026-12-20-success-bias.md).
-    # `decide` is still the decision maker: `seam` computes the UNBIASED decision with exactly the
-    # call that stood here before, and that is what is served whenever the layer is off (the
-    # default), in shadow, ineligible, in the control arm, unarmed (no CHEAPER_SUCCESS_BIAS_TAU or
-    # no learning store) or faulty. Only in `on`, armed, eligible and in the bias arm is the result
-    # `decide(..., bias_tier=<one step down>)`, which applies before every ceiling and floor and
-    # never to an auto-escalate or triage classification. It reads `body` before the model id is
-    # rewritten below (the requested-model ceiling needs the caller's own id).
-    decision, _sb_plan = success_bias.seam(
-        body, decide_fn=lambda **kw: decide(body, CFG, triage_tier=triage_tier,
-                                            models=anthropic_models, **kw),
-        headers=request.headers, family="anthropic", session=session, models=anthropic_models,
-        record_event=METRICS.record_layer_event)
+    if _namespaced(body.get("model")):
+        # A namespaced id is served as written: see _namespaced().
+        from router import requested_tier as _req_tier
+        req_tier, triage_tier = _req_tier(body, CFG), None
+        anthropic_models, _sb_plan = CFG.models, None
+        decision = _namespace_passthrough(body.get("model"))
+    else:
+        anthropic_models = await _account_model_map(
+            "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
+            f"{UPSTREAM}/v1/models?limit=1000",
+        )
+        from router import requested_tier as _req_tier
+        req_tier = _req_tier(body, CFG)
+        triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
+        # The success-bias seam (layer `success_bias`, docs/infra-savings/2026-12-20-success-bias.md).
+        # `decide` is still the decision maker: `seam` computes the UNBIASED decision with exactly the
+        # call that stood here before, and that is what is served whenever the layer is off (the
+        # default), in shadow, ineligible, in the control arm, unarmed (no CHEAPER_SUCCESS_BIAS_TAU or
+        # no learning store) or faulty. Only in `on`, armed, eligible and in the bias arm is the result
+        # `decide(..., bias_tier=<one step down>)`, which applies before every ceiling and floor and
+        # never to an auto-escalate or triage classification. It reads `body` before the model id is
+        # rewritten below (the requested-model ceiling needs the caller's own id).
+        decision, _sb_plan = success_bias.seam(
+            body, decide_fn=lambda **kw: decide(body, CFG, triage_tier=triage_tier,
+                                                models=anthropic_models, **kw),
+            headers=request.headers, family="anthropic", session=session, models=anthropic_models,
+            record_event=METRICS.record_layer_event)
     body["model"] = decision.model
     # THE SEAM for the infrastructure layers: one call AFTER `decide`, never inside it. Flag
     # gated and fail-open: with CHEAPER_LAYER_TRIM unset it returns the very same body and
@@ -1379,6 +1418,19 @@ def _reasoning_outside_completion(u: dict) -> int:
     if reasoning > 0 and total == prompt + comp + reasoning:
         return reasoning
     return 0
+
+
+_PROVIDER_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def _inference_provider(upstream) -> str | None:
+    """Which inference provider served the call, when the upstream says (HF router).
+
+    Only ever used to pick that provider's row in a public price sheet, so it is
+    clamped to a slug charset and dropped otherwise -- it reaches stored model ids.
+    """
+    v = str(upstream.headers.get("x-inference-provider") or "").strip().lower()
+    return v if _PROVIDER_SLUG_RE.match(v) else None
 
 
 def _usage_from_body(u: dict) -> dict:
@@ -1670,6 +1722,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                 return alt
         usage["status"] = upstream.status_code
         usage["request_id"] = _request_id(upstream)
+        usage["inference_provider"] = _inference_provider(upstream)
         usage["usage_source"] = "estimate"
         resp_headers = {k: v for k, v in upstream.headers.items()
                         if k.lower() not in _HOP_BY_HOP}
@@ -1725,6 +1778,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
             return alt
     usage["status"] = upstream.status_code
     usage["request_id"] = _request_id(upstream)
+    usage["inference_provider"] = _inference_provider(upstream)
     usage["usage_source"] = "estimate"
     if want_usage:
         try:
@@ -1852,9 +1906,10 @@ async def chat_completions(request: Request):
         # vendor; xai / mistral keep the Claude vocabulary they were always routed on. (DeepSeek's
         # patterns are copies of Claude's, so its tier choice is unchanged; the rung and effort
         # labels are what it adds.)
-        decision = decide(body, CFG, models=openai_models,
-                          vendor=(OPENAI_COMPAT_FAMILY
-                                  if OPENAI_COMPAT_FAMILY in ("openai", "deepseek") else None))
+        decision = (_namespace_passthrough(body.get("model")) if _namespaced(body.get("model"))
+                    else decide(body, CFG, models=openai_models,
+                                vendor=(OPENAI_COMPAT_FAMILY
+                                        if OPENAI_COMPAT_FAMILY in ("openai", "deepseek") else None)))
     body["model"] = decision.model
     # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
     # gateway's own advice were folded in first, the ledger would report Cheaper's choice as
@@ -1904,6 +1959,329 @@ async def chat_completions(request: Request):
                                     original_model, source.rsplit(" (", 1)[0], session,
                                     effort, ""))
     return resp
+
+
+# ===========================================================================
+# Provider mounts -- OpenRouter, Hugging Face (Inference Providers router), TGI
+# ===========================================================================
+#
+# One mount per provider, each with its OWN catch-all, so a credential only ever goes
+# to the upstream its client named. The global `/{path}` catch-all always targets the
+# Anthropic upstream; an OpenRouter or HF client pointed at it would have sent its key
+# to api.anthropic.com on its first `GET /v1/models`.
+#
+# Point an OpenAI-compatible client at:
+#     http://localhost:8787/openrouter/v1     (OpenRouter, `vendor/model` ids)
+#     http://localhost:8787/hf/v1             (router.huggingface.co, `org/model[:provider]`)
+#     http://localhost:8787/tgi/v1            (CHEAPER_TGI_URL, e.g. http://host:8080/v1)
+#
+# KEYS: the client's own `Authorization` header is forwarded, exactly as on the other
+# routes. The gateway does NOT inject a key from its own environment: `/v1/*`-style
+# routes are unauthenticated on loopback, so a web page could POST here, and a
+# server-side key would let it spend the user's money.
+#
+# ROUTING: passthrough by default -- a call Cheaper did not route claims no savings.
+# OpenRouter routing is opt-in per vendor (CHEAPER_OPENROUTER_ROUTE_VENDORS, e.g.
+# `anthropic,openai`), and even then only lands on a target that is (a) a real slug in
+# OpenRouter's own list, (b) priced from the same reviewed catalog as the requested
+# model, and (c) no more expensive than it. HF and TGI are never routed.
+#
+# ROWS: stored as `openrouter:<id>` / `hf:<id>` / `tgi:<id>`, so provider and model stay
+# separable in every reader, and pricing goes through provider_prices.py.
+
+PROVIDER_UPSTREAMS = {
+    "openrouter": os.environ.get("CHEAPER_OPENROUTER_URL",
+                                 "https://openrouter.ai/api/v1").rstrip("/"),
+    "hf": os.environ.get("CHEAPER_HF_URL", "https://router.huggingface.co/v1").rstrip("/"),
+    "tgi": os.environ.get("CHEAPER_TGI_URL", "").rstrip("/"),
+    # Your own machine (Ollama http://localhost:11434/v1, LM Studio, llama.cpp, vLLM).
+    # Unset -> the mount answers 503; it never guesses a port.
+    "local": os.environ.get("CHEAPER_LOCAL_URL", "").rstrip("/"),
+}
+PROVIDER_LIST_URLS = {
+    "openrouter": os.environ.get("CHEAPER_OPENROUTER_MODELS_URL",
+                                 provider_prices.DEFAULT_LIST_URLS["openrouter"]),
+    "hf": os.environ.get("CHEAPER_HF_MODELS_URL", provider_prices.DEFAULT_LIST_URLS["hf"]),
+}
+OPENROUTER_ROUTE_VENDORS = frozenset(
+    v.strip().lower() for v in os.environ.get("CHEAPER_OPENROUTER_ROUTE_VENDORS", "").split(",")
+    if v.strip())
+# #5/#6: an OPERATOR-CHOSEN OpenRouter model (often a `:free` SKU) for requests the
+# classifier finds no escalation or moderate signal in. Cross-vendor by design, which is
+# why it is a separate, explicit opt-in and never on by default -- the vendor guard's
+# position ("a request naming vendor X is never answered by vendor Y") still holds for
+# everyone who has not named a low-stakes model themselves.
+OPENROUTER_LOW_STAKES_MODEL = os.environ.get("CHEAPER_OPENROUTER_LOW_STAKES_MODEL", "").strip()
+# #15: pin an unpinned HF model to the cheapest live provider in today's price sheet.
+HF_CHEAPEST_PROVIDER = os.environ.get("CHEAPER_HF_CHEAPEST_PROVIDER", "").lower() in (
+    "1", "true", "yes")
+_PRICE_REFRESH_RETRY_S = 900.0
+_price_refresh_state: dict[str, float] = {}
+
+
+def _provider_refresh_disabled() -> bool:
+    return os.environ.get("CHEAPER_PROVIDER_PRICES_DISABLE_REFRESH", "").lower() in (
+        "1", "true", "yes")
+
+
+def _ensure_provider_sheet(provider: str) -> None:
+    """Snapshot today's public price list in the background, at most once per window.
+
+    Never awaited on the request path: a call that arrives before the snapshot exists
+    is recorded now and priced at read time from the snapshot for its own day, or
+    stays unpriced if no snapshot that old ever lands. Never a guess.
+    """
+    if provider not in provider_prices.PRICED_PROVIDERS or _provider_refresh_disabled():
+        return
+    day = pricing.today_utc()
+    if day in provider_prices._snapshot_days(provider):
+        return
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    if now - _price_refresh_state.get(provider, -1e18) < _PRICE_REFRESH_RETRY_S:
+        return
+    _price_refresh_state[provider] = now
+
+    async def run():
+        try:
+            await provider_prices.refresh_snapshot(
+                _client, provider, PROVIDER_LIST_URLS[provider], day)
+        except Exception:
+            pass  # stays unpriced; retried after _PRICE_REFRESH_RETRY_S
+
+    loop.create_task(run())
+
+
+def _openrouter_slug(vendor: str, target: str) -> str | None:
+    """The EXACT OpenRouter id for a bare catalog target, from OpenRouter's own list.
+
+    OpenRouter spells Anthropic versions with dots (`anthropic/claude-haiku-4.5`) where
+    the catalog uses dashes, so the id is looked up, never constructed. Variant SKUs
+    (`:batch`, `:free`) are never a routing target.
+    """
+    want = pricing.canonical(target)
+    _, models = provider_prices.load_sheet("openrouter", pricing.today_utc())
+    for oid in sorted(models):
+        v, slash, rest = oid.partition("/")
+        if not slash or v != vendor or ":" in rest:
+            continue
+        if pricing.canonical(rest) == want:
+            return oid
+    return None
+
+
+def _provider_decision(provider: str, body: dict) -> Decision:
+    model = str(body.get("model") or "")
+
+    def through(why: str) -> Decision:
+        return Decision(tier=None, model=model, reason=f"{provider}: {why} -- passthrough")
+
+    if provider == "hf" and HF_CHEAPEST_PROVIDER:
+        head, slash_, last = model.rpartition("/")
+        name, colon, suffix = last.partition(":")
+        if not colon or suffix.lower() == "cheapest":
+            prov = provider_prices.cheapest_hf_provider(f"{head}{slash_}{name}",
+                                                        pricing.today_utc())
+            if prov:
+                # The model is unchanged; only WHO serves it is pinned. The unpinned
+                # request has no single price (providers differ), so there is no
+                # counterfactual to subtract: recorded as a passthrough, no saving
+                # claimed, even though the bill is genuinely the lowest listed.
+                return Decision(tier=None, model=f"{head}{slash_}{name}:{prov}",
+                                reason=f"hf: pinned to the cheapest live provider "
+                                       f"'{prov}' in today's price sheet -- no saving claimed")
+    if provider != "openrouter":
+        return through("Cheaper does not route on this provider")
+    low = _low_stakes_decision(body)
+    if low is not None:
+        return low
+    vendor, slash, rest = model.lower().partition("/")
+    if not slash or vendor not in OPENROUTER_ROUTE_VENDORS:
+        return through(f"routing not enabled for vendor '{vendor or '?'}' "
+                       "(CHEAPER_OPENROUTER_ROUTE_VENDORS)")
+    if ":" in rest:
+        return through("variant SKU is never substituted")
+    if vendor not in pricing.ROUTE_TARGETS:
+        return through(f"no reviewed route map for vendor '{vendor}'")
+    req_entry = pricing.resolve_model(model)
+    if req_entry is None or req_entry.get("priceSource"):
+        return through("requested model is not in the reviewed catalog")
+    models = _current_model_defaults(vendor, dict(pricing.ROUTE_TARGETS[vendor]), set())
+    d = decide(body, CFG, models=models)
+    if d.tier is None:
+        return Decision(tier=None, model=model, reason=f"openrouter: {d.reason}")
+    if pricing.same_model(d.model, model):
+        return Decision(tier=d.tier, model=model, reason=d.reason)
+    slug = _openrouter_slug(vendor, d.model)
+    if not slug:
+        return through(f"target '{d.model}' has no OpenRouter slug in today's price sheet")
+    req_cost = pricing.cost_of_model(model, in_tok=1_000_000, out_tok=1_000_000)
+    tgt_entry = pricing.resolve_model(f"openrouter:{slug}")
+    tgt_cost = pricing.cost_of_model(f"openrouter:{slug}", in_tok=1_000_000,
+                                     out_tok=1_000_000)
+    if (tgt_entry is None or tgt_entry.get("priceSource") or req_cost is None
+            or tgt_cost is None or tgt_cost > req_cost):
+        return through(f"target '{slug}' is not provably cheaper on the reviewed catalog")
+    return Decision(tier=d.tier, model=slug, reason=f"{d.reason}; openrouter slug {slug}")
+
+
+def _low_stakes_decision(body: dict) -> Decision | None:
+    """Send an evidently simple OpenRouter request to the operator's low-stakes model.
+
+    Every condition must hold, or this returns None and ordinary handling continues:
+      * CHEAPER_OPENROUTER_LOW_STAKES_MODEL is set and is listed in today's sheet;
+      * the classifier found NO hard signal and too few moderate ones (haiku band);
+      * the requested model has a published price (catalog or sheet) -- otherwise there
+        is no counterfactual and no saving could be claimed honestly;
+      * the target is no more expensive than the requested model on a fixed basket.
+    """
+    target = OPENROUTER_LOW_STAKES_MODEL
+    model = str(body.get("model") or "")
+    if not target or not model or model.lower() == target.lower():
+        return None
+    from router import _content_tier  # the same classifier decide() uses
+    tier, _reason, hard = _content_tier(routable_text(body), CFG)
+    if hard or tier != "haiku":
+        return None
+    _, sheet = provider_prices.load_sheet("openrouter", pricing.today_utc())
+    if target.lower() not in sheet:
+        return None
+    basket = dict(in_tok=1_000_000, out_tok=1_000_000)
+    req_cost = pricing.cost_of_model(f"openrouter:{model}", **basket)
+    tgt_cost = pricing.cost_of_model(f"openrouter:{target}", **basket)
+    if req_cost is None or tgt_cost is None or tgt_cost > req_cost:
+        return None
+    return Decision(tier="haiku", model=target,
+                    reason=f"low-stakes request (no escalation or moderate signal); "
+                           f"operator-chosen low-stakes model {target}")
+
+
+def _served_marked(provider: str, model: str, usage: dict) -> str:
+    """The stored id: provider-qualified, and for HF the serving provider when known."""
+    m = str(model or "")
+    served_by = usage.get("inference_provider")
+    if provider == "hf" and served_by:
+        head, slash, last = m.rpartition("/")
+        name, colon, suffix = last.partition(":")
+        # Unpinned, or pinned only to a selection POLICY: HF chose the provider, and
+        # its header names which one -- the only thing that decides the price.
+        if not colon or suffix.lower() in ("fastest", "cheapest", "preferred"):
+            m = f"{head}{slash}{name}:{served_by}"
+    return provider_prices.mark(provider, _sanitize_model(m))
+
+
+async def _provider_call(provider: str, request: Request, kind: str):
+    base = PROVIDER_UPSTREAMS.get(provider) or ""
+    if not base:
+        return JSONResponse(
+            {"error": {"type": "provider_not_configured",
+                       "message": f"set CHEAPER_{provider.upper()}_URL to use /{provider}/v1"}},
+            status_code=503)
+    url = f"{base}/{kind}"
+    raw = await request.body()
+    headers = _fwd_headers(request)
+    source = _sanitize_source((request.headers.get("x-cheaper-source")
+                               or request.headers.get("user-agent", "")[:48])) + f" ({provider})"
+    session = request.headers.get("x-session-id") or ""
+    _ensure_provider_sheet(provider)
+
+    if request.headers.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
+        return await _forward(url, raw, headers, request)
+    try:
+        body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise ValueError
+    except Exception:
+        return await _forward(url, raw, headers, request)
+
+    original_model = _sanitize_model(body.get("model"))
+    req_tier = requested_tier(body, CFG)
+    decision = _provider_decision(provider, body)
+    if decision.model != body.get("model"):
+        body["model"] = decision.model
+        new_raw = json.dumps(body).encode()
+    else:
+        new_raw = raw  # untouched bytes: a passthrough must not reserialise the body
+    extra = {
+        "x-router-tier": decision.tier or "passthrough",
+        "x-router-model": decision.model,
+        "x-router-original-model": str(original_model),
+        "x-router-reason": decision.reason[:300],
+        "x-router-provider": provider,
+    }
+    effort = _extract_effort(body)
+
+    def _record(u: dict) -> None:
+        served = _served_marked(provider, decision.model, u)
+        # A passthrough records the SAME id on both sides: Cheaper changed nothing, so
+        # there is no counterfactual and no saving to claim -- even when HF picked the
+        # serving provider.
+        original = served if decision.tier is None or decision.model == original_model \
+            else provider_prices.mark(provider, original_model)
+        METRICS.record(
+            tier=decision.tier or "passthrough", model=served,
+            original_model=original, requested_tier=str(req_tier),
+            reason=decision.reason, source=source,
+            in_tokens=u.get("input_tokens"),
+            cache_read=u.get("cache_read") or 0,
+            cache_create_5m=u.get("cache_create_5m") or 0,
+            cache_create_1h=u.get("cache_create_1h") or 0,
+            out_tokens=u.get("output_tokens"), status=u.get("status", 0),
+            requested_effort=effort, session=session,
+            request_id=u.get("request_id"), message_id=u.get("message_id"),
+            usage_source=u.get("usage_source"))
+        _notify_metrics()
+
+    resp, _usage = await _forward(url, new_raw, headers, request,
+                                  extra_response_headers=extra,
+                                  stream=bool(body.get("stream")), want_usage=True,
+                                  on_complete=_record)
+    return resp
+
+
+async def _provider_passthrough(provider: str, path: str, request: Request):
+    base = PROVIDER_UPSTREAMS.get(provider) or ""
+    if not base:
+        return JSONResponse(
+            {"error": {"type": "provider_not_configured",
+                       "message": f"set CHEAPER_{provider.upper()}_URL to use /{provider}/v1"}},
+            status_code=503)
+    raw = await request.body()
+    headers = _fwd_headers(request)
+    params = {k: v for k, v in request.query_params.items() if k != "token"}
+    upstream = await _client.request(request.method, f"{base}/{path}", headers=headers,
+                                     content=raw, params=params)
+    resp_headers = {k: v for k, v in upstream.headers.items()
+                    if k.lower() not in _HOP_BY_HOP}
+    return Response(content=upstream.content, status_code=upstream.status_code,
+                    headers=resp_headers, media_type=upstream.headers.get("content-type"))
+
+
+def _register_provider_routes(provider: str) -> None:
+    async def chat(request: Request):
+        return await _provider_call(provider, request, "chat/completions")
+
+    app.add_api_route(f"/{provider}/v1/chat/completions", chat, methods=["POST"],
+                      name=f"{provider}_chat_completions")
+    if provider == "openrouter":
+        # OpenRouter's Anthropic-compatible Messages endpoint, for Claude Code in
+        # bring-your-own-model mode. Not verified against the live API in this change.
+        async def msgs(request: Request):
+            return await _provider_call(provider, request, "messages")
+
+        app.add_api_route("/openrouter/v1/messages", msgs, methods=["POST"],
+                          name="openrouter_messages")
+
+    async def rest(path: str, request: Request):
+        return await _provider_passthrough(provider, path, request)
+
+    app.add_api_route(f"/{provider}/v1/{{path:path}}", rest,
+                      methods=["GET", "POST", "DELETE", "PUT", "PATCH"],
+                      name=f"{provider}_passthrough")
+
+
+for _prov in provider_prices.PROVIDERS:
+    _register_provider_routes(_prov)
 
 
 # ===========================================================================

@@ -1,4 +1,6 @@
 'use strict';
+
+const providerPrices = require('./provider_prices');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -641,6 +643,21 @@ function inWindow(win, at) {
 // catalog itself is not refreshed. (Rates that change WITHOUT a scheduled window still
 // need a catalog refresh; that is what the staleness signal is for.)
 function resolveModel(modelId, opts) {
+  // PROVIDER-QUALIFIED ids (`openrouter:` / `hf:` / `tgi:`), stored by the gateway's
+  // provider mounts. Mirrors pricing.py::resolve_model: OpenRouter forwards vendor ids
+  // at the vendor's list price, so the reviewed catalog answers first and the provider's
+  // own dated sheet only fills SKUs the catalog does not carry; HF and TGI never consult
+  // the vendor catalog. See provider_prices.js.
+  if (typeof modelId === 'string' && modelId.includes(':')) {
+    const { provider, rest } = providerPrices.splitMarker(modelId);
+    if (provider) {
+      if (provider === 'openrouter') {
+        const ent = resolveModel(rest, opts);
+        if (ent) return ent;
+      }
+      return providerPrices.resolveProvider(provider, rest, (opts && opts.at) || todayUTC());
+    }
+  }
   const cand = canonical(modelId);
   if (!cand) return null;
   let best = null;
