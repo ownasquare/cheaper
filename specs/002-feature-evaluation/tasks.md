@@ -756,7 +756,8 @@ FR-074 allows into the repository: decisions, rules, steps, lab figures and yes 
     `cheaper scorecard` on the owner's computer. If the provider refuses the first conversation: trials end, the owner is told, and the document says
     what follows for logins of that kind.
 - [ ] T083 Decisions from real use: `docs/scorecard/<date>-scorecard.md`
-  - Needs: T054, T098 and the verdict policy's sample sizes. Do: run `build.py` again.
+  - Needs: T054, T098 and the verdict policy's sample sizes. Do: run `build.py` again. The paired run that shows whether one feature lowers the whole
+    bill costs money, so it is not a task: it waits for open question 4. Until then `ScorecardRow.bill` says `not_known_yet`, never "no effect".
   - Test: `scripts/scorecard/tests/test_build.py` over the written files.
   - Done when: each "hold" has moved or has a new reason and date, or says that its time does not run and why; every feature that was tried rests on
     step 2 or 3 or is a removal candidate; and the owner has the list of features that may be kept.
