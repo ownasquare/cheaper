@@ -7,6 +7,7 @@ missing, and no page may ship a literal placeholder.
 
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -121,6 +122,27 @@ def test_the_registry_text_cannot_close_its_script_tag():
     text = brand.data_json()
     assert "</script" not in text and "<script" not in text and "\u2028" not in text
     assert json.loads(text)["harnesses"][0]["label"].startswith("</script>")
+
+
+@pytest.mark.parametrize("path", ["/dashboard", "/report"])
+def test_no_page_ships_a_64_hex_literal_that_looks_like_a_leaked_token(gw, auth_headers, path):
+    """tests/e2e/security.spec.js refuses one in /dashboard; the inlined registry carried `coreSha256`."""
+    text = gw[0].get(path, headers=auth_headers).text
+    assert 'id="brand-data"' in text and '"harnesses":[' in text, "the registry is inlined at all"
+    assert re.search(r"[0-9a-f]{64}", text) is None
+
+
+def test_the_exported_report_does_not_carry_the_brand_build_hash_either(gw, auth_headers):
+    """Not the 64-hex rule: that page prints its row digest and its price-catalog digest on purpose."""
+    text = gw[0].get("/api/v1/report.html", headers=auth_headers).text
+    assert 'id="brand-data"' in text and '"harnesses":[' in text, "the registry is inlined at all"
+    assert brand.registry()["coreSha256"] not in text
+
+
+def test_the_inlined_registry_differs_from_the_file_by_the_build_hash_only():
+    reg = brand.registry()
+    assert re.fullmatch(r"[0-9a-f]{64}", reg["coreSha256"]), "the registry itself keeps it for /healthz and /api/v1/brand"
+    assert json.loads(brand.data_json()) == {k: v for k, v in reg.items() if k != "coreSha256"}
 
 
 def test_the_report_payload_is_substituted_last_and_never_expanded():

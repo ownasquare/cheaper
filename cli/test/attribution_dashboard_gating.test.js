@@ -126,6 +126,11 @@ test('while the first answer is awaited the strip is a fixed skeleton, never a v
   assert.strictEqual(p.fn.attrStripInner('hoist'), '<div class="ev-l1"><span class="ev-skel" aria-hidden="true"></span></div>');
   assert.match(D.cssBlock(), /\.ev-skel\{[^}]*width:150px;height:24px/, 'the chip slot has a fixed size');
   assert.match(D.cssBlock(), /\.ev-strip\{[^}]*min-height:92px/, 'the floor equals the data strip: a chip line and two fixed lines');
+  const floors = Array.from(D.cssBlock().matchAll(/@media \(max-width:(\d+)px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/g)).map((m) => [Number(m[1]), Number(m[2])]);
+  const at = (w) => floors.filter((f) => w <= f[0]).reduce((_, f) => f[1], 92);     // the last matching rule wins, as in CSS
+  for (const [w, need] of [[660, 92], [620, 107], [540, 131], [520, 141], [500, 156], [430, 177], [390, 177], [375, 203], [360, 219]]) {
+    assert.ok(at(w) >= need, `at ${w}px the tallest strip in the fixture is ${need}px and ${at(w)}px is kept for it`);
+  }
 });
 
 test('the skeleton shows as soon as the first fetch starts, not when the answer lands', () => {
@@ -137,6 +142,30 @@ test('the skeleton shows as soon as the first fetch starts, not when the answer 
   p.fn.attrFetchFeatures();
   assert.strictEqual(strip.hidden, false);
   assert.match(strip.innerHTML, /ev-skel/);
+});
+
+test('while the first answer is awaited the summary above the list holds its height, invisible and with no figure in it', async () => {
+  const p = D.attrPage({ routes: ROUTES() });
+  const box = p.dom.mk('evSummary', true);
+  p.set('attrOn', true);
+  p.fn.attrRowExtra(BASE);
+  const pending = p.fn.attrFetchFeatures();
+  assert.strictEqual(box.hidden, false, 'the space is taken when the fetch starts, not when the answer lands');
+  assert.match(box.innerHTML, /^<div class="ev-wait" aria-hidden="true">/);
+  assert.match(D.cssBlock(), /\.ev-wait\{[^}]*visibility:hidden/, 'not focusable, not read aloud');
+  assert.match(box.innerHTML, /Of 1 wired features: 0 contributing, .* 0 waiting for data, 0 off\./, 'no count that could pass for an answer');
+  const selects = (h) => Array.from(h.matchAll(/data-ev-pref="(\w+)"/g)).map((m) => m[1]);
+  const held = selects(box.innerHTML);
+  assert.strictEqual(held.length, 8);
+  await pending;
+  assert.ok(!/ev-wait/.test(box.innerHTML), 'the placeholder does not stay');
+  assert.deepStrictEqual(selects(box.innerHTML), held, 'the same controls, so the same wrapping and the same height');
+  // A first fetch that fails gives the space back, as the strips do.
+  const q = D.attrPage({ routes: ROUTES({ '/api/v1/attribution/features': () => 500 }) });
+  const qbox = q.dom.mk('evSummary', true);
+  q.set('attrOn', true);
+  await q.fn.attrFetchFeatures();
+  assert.strictEqual(qbox.hidden, true);
 });
 
 test('the strip is two fixed lines under the chip line: facts on one, grades and actions on the other', async () => {
