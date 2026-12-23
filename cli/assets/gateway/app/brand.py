@@ -236,10 +236,14 @@ def registry_sha256() -> str | None:
 def data_json() -> str:
     """The registry as one compact JSON text that cannot close its host <script> tag: the same
     escaping /report applies to its payload (<, >, & and the two JavaScript line separators).
-    "null" when there is no registry, so the page's JSON.parse yields null and it falls back."""
+    "null" when there is no registry, so the page's JSON.parse yields null and it falls back.
+
+    ``coreSha256`` is left out: no page reads it (it is a build check; /healthz and /api/v1/brand carry it), and a
+    64-hex literal in a served page is what a leaked dash.token looks like, which security.spec.js refuses outright."""
     if not available():
         return "null"
-    text = json.dumps(_REG, separators=(",", ":"), ensure_ascii=False)
+    page_reg = {k: v for k, v in _REG.items() if k != "coreSha256"}  # type: ignore[union-attr]
+    text = json.dumps(page_reg, separators=(",", ":"), ensure_ascii=False)
     return (text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 

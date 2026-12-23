@@ -71,6 +71,22 @@ def test_an_unknown_parameter_or_a_bad_value_is_a_400_that_never_echoes_it(gw, a
         assert "script" not in r.text and "forever" not in r.text and "zzz" not in r.text, q
 
 
+def test_every_route_accepts_the_token_as_a_query_parameter_the_way_the_dashboard_sends_it(gw, auth_headers):
+    """The page authenticates with `?token=` (dashboard.html `api()`), not the header the other tests here use. The
+    closed grammar called it an unknown parameter, so every evidence panel was a 400 for anyone holding a token."""
+    seed_call(gw)
+    token = auth_headers["x-cheaper-token"]
+    for path in ("features", "features/hoist?by=day", "features?window=30d&rank_by=cost", "chats?limit=50", "timeline", "bases"):
+        url = "/api/v1/attribution/" + path + ("&" if "?" in path else "?") + "token=" + token
+        r = gw.client.get(url)
+        assert r.status_code == 200, (path, r.text[:200])
+        assert token not in r.text, path
+    # Allowing it opens nothing: a wrong token is still a 401, and a typo beside a good token is still a 400.
+    assert gw.client.get("/api/v1/attribution/timeline?token=" + "0" * 64).status_code == 401
+    r = gw.client.get("/api/v1/attribution/timeline?bogus=1&token=" + token)
+    assert r.status_code == 400 and r.json()["param"] == "bogus" and token not in r.text
+
+
 def test_an_unknown_subpath_is_a_gateway_404_and_is_never_proxied_upstream(gw, auth_headers):
     for method in ("get", "post", "put", "delete"):
         r = getattr(gw.client, method)("/api/v1/attribution/nope/deeper", headers=auth_headers)
