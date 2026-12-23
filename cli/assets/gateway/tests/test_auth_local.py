@@ -127,14 +127,14 @@ def test_healthz_reports_the_local_mode(local):
 
 
 def test_a_local_websocket_needs_no_token(local):
-    with local.websocket_connect("/ws", headers={"origin": "http://localhost:8787"}) as ws:
+    with local.websocket_connect("/ws", headers={"host": "localhost:8787", "origin": "http://localhost:8787"}) as ws:
         assert ws.receive_json()["type"] == "metrics"
 
 
 def test_a_local_websocket_from_another_origin_is_refused(local):
     from starlette.websockets import WebSocketDisconnect
     with pytest.raises(WebSocketDisconnect) as ei:
-        with local.websocket_connect("/ws", headers={"origin": "http://localhost:3000"}) as ws:
+        with local.websocket_connect("/ws", headers={"host": "localhost:8787", "origin": "http://localhost:3000"}) as ws:
             ws.receive_json()
     assert ei.value.code == 1008
 
