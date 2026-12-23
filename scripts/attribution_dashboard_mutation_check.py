@@ -51,7 +51,7 @@ MUTATIONS = [
      'a list built before /healthz answered'),
     ('the summary takes no space until the answer lands', 'if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }', 'if (attrLoading){ attrPaintStrips(); }',
      'the summary above the list holds its height'),
-    ('the phone floor is shorter than a wrapped strip', '.ev-strip{min-height:168px;}', '.ev-strip{min-height:150px;}', 'while the first answer is awaited the strip is a fixed skeleton'),
+    ('the phone floor is shorter than a wrapped strip', '.ev-strip{min-height:180px;}', '.ev-strip{min-height:168px;}', 'while the first answer is awaited the strip is a fixed skeleton'),
     ('the held summary can be read and focused', '.ev-wait{position:relative;visibility:hidden;}', '.ev-wait{position:relative;}', 'the summary above the list holds its height'),
     ('the skeleton waits for the answer', 'if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }', 'if (attrLoading){ attrRenderSummary(); }',
      'the skeleton shows as soon as the first fetch starts'),
