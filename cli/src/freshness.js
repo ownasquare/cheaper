@@ -54,13 +54,15 @@ function walk(dir, base, out) {
 function hashDir(dir, opts) {
   if (!dir || !fs.existsSync(dir)) return null;
   const only = opts && opts.only;
+  const replace = (opts && opts.replace) || {}; // relpath ('/') -> expected content
   const files = walk(dir, dir, []).filter((f) => !only || only.test(f));
   if (!files.length) return null;
   const h = crypto.createHash('sha256');
   for (const rel of files.sort()) {
     h.update(rel.split(path.sep).join('/'));
     h.update('\0');
-    try { h.update(fs.readFileSync(path.join(dir, rel))); } catch { h.update('UNREADABLE'); }
+    const given = replace[rel.split(path.sep).join('/')];
+    try { h.update(given !== undefined ? given : fs.readFileSync(path.join(dir, rel))); } catch { h.update('UNREADABLE'); }
     h.update('\0');
   }
   return h.digest('hex').slice(0, 16);
@@ -739,15 +741,24 @@ async function report() {
   // because a warning that is always on is a warning nobody reads.
   let cacheDst = null, cacheVersion = null;
   try {
-    cacheVersion = require(path.join(pluginDst, '.claude-plugin', 'plugin.json')).version;
+    cacheVersion = JSON.parse(fs.readFileSync(path.join(pluginDst, '.claude-plugin', 'plugin.json'), 'utf8')).version; // not require(): it caches
   } catch { /* marketplace copy absent or malformed */ }
   if (cacheVersion) cacheDst = path.join(P.PLUGINS_CACHE, P.MARKETPLACE_NAME, P.PLUGIN_NAME, cacheVersion);
+
+  // The installed plugin.json names the tool-call hooks of the limits that are on, so
+  // the source is compared as the installer would write it now.
+  const replace = {};
+  try {
+    const install = require('./install');
+    const pj = fs.readFileSync(path.join(pluginSrc, '.claude-plugin', 'plugin.json'), 'utf8');
+    replace['.claude-plugin/plugin.json'] = install.pluginManifestText(pj, install.toolLimits());
+  } catch { /* unreadable source: the plain comparison says so */ }
 
   for (const [key, label, src, dst] of [
     ['plugin', 'Plugin (marketplace)', pluginSrc, pluginDst],
     ['plugin-cache', 'Plugin (Claude Code cache)', pluginSrc, cacheDst],
   ]) {
-    const s = hashDir(src), d = dst ? hashDir(dst) : null;
+    const s = hashDir(src, { replace }), d = dst ? hashDir(dst) : null;
     items.push({
       key, label, source: s, installed: d, dir: dst,
       state: !d ? 'missing' : (s === d ? 'ok' : 'stale'),

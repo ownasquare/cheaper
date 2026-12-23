@@ -33,6 +33,7 @@ STORE_ENV = {
     "learning_store.py": "CHEAPER_LEARNING_DB",
     "metrics.py": "CHEAPER_DB",
     "pricing.py": "CHEAPER_CATALOG_FILE",
+    "provider_prices.py": "CHEAPER_PROVIDER_PRICES_DIR",
     "query_rewrite.py": "CHEAPER_REWRITE_MEMO",
     "session_tool_share.py": "CHEAPER_DB",
     "store.py": "CHEAPER_EVENTS_DIR",

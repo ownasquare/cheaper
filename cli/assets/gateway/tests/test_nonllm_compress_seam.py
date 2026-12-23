@@ -5,6 +5,7 @@ import json
 import delta_context
 import hoist
 import layer_kit as lk
+from ci_budget import latency_budget_ms
 import more_layers as ml
 import prefetch
 import nonllm_compress as nc
@@ -132,4 +133,4 @@ def test_the_added_time_on_a_long_conversation_stays_inside_half_the_two_hundred
         _, last = nc.pre_forward(conv(*steps[:k]), sink=sink, env=ON, model=UNCHECKED_MODEL)
         times.append(sink.events[0].overhead_ms)
     assert last.plan.n_hist >= 20, "the layer really re-shortened 20 or more history blocks per request"
-    assert lk.p95(times) < lk.LATENCY_BUDGET_MS / 2, lk.p95(times)
+    assert lk.p95(times) < latency_budget_ms() / 2, lk.p95(times)

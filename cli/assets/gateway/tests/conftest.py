@@ -27,6 +27,7 @@ os.environ.setdefault("CHEAPER_DB", str(_TMP / "metrics.db"))
 os.environ.setdefault("CHEAPER_TOKEN_FILE", str(_TMP / "dash.token"))
 os.environ.setdefault("CHEAPER_EVENTS_DIR", str(_TMP / "events"))
 os.environ.setdefault("CHEAPER_CATALOG_FILE", str(_TMP / "catalog" / "current.json"))
+os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DIR", str(_TMP / "provider-prices"))
 os.environ.setdefault("CHEAPER_CATALOG_DISABLE_REFRESH", "true")
 # The phase-A learning store is OFF unless ROUTER_LEARNING=record, but if a test ever turns it
 # on without choosing a path it must still never reach the developer's real ~/.cheaper.
