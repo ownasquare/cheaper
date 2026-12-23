@@ -1,7 +1,8 @@
 # Contract: front door and engine
 
-Covers FR-004 to FR-006, FR-008, FR-011, FR-013, FR-025, FR-029. Files: `cli/src/front_door.js`, `cli/src/engine_keeper.js`,
-`cli/src/runtime_state.js`, `cli/src/processes.js`, lane C (`gateway.js`, `autostart.js`), and `main.js` in the desktop app.
+Covers FR-004 to FR-008, FR-011, FR-013, FR-025, FR-029, FR-069 (its connections) and FR-071. Files: `cli/src/front_door.js`,
+`cli/src/engine_keeper.js`, `cli/src/runtime_state.js`, `cli/src/processes.js`, lane C (`gateway.js`, `autostart.js`), and `main.js` in the desktop
+app.
 
 **Where** and **what** are named above; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
 **current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
@@ -11,8 +12,9 @@ Covers FR-004 to FR-006, FR-008, FR-011, FR-013, FR-025, FR-029. Files: `cli/src
 Two modules in one process, so that each can be built and tested alone. Node 16, built-in modules only. Everything outside is passed in, so
 tests need no Python and no network.
 
-- `front_door.js`: `createFrontDoor({port, keeper, clock, log})` returns `{listen(), close(), state()}`. It serves requests, holds the copies and
-  answers claims. It listens on `127.0.0.1` only: on the public port for tools, and on a second port, chosen by the system, for claims from its
+- `front_door.js`: `createFrontDoor({port, keeper, undo, pluginPresent, clock, log})` returns `{listen(), close(), state()}`. It serves requests,
+  holds the copies and answers claims. `undo(why)` is `link.undo` (`connect.md`), the only code that changes Claude's address.
+  It listens on `127.0.0.1` only: on the public port for tools, and on a second port, chosen by the system, for claims from its
   own engines.
 - `engine_keeper.js`: `createEngineKeeper({startEngine, engineHealth, limits, clock, log, onChange})` returns `{start(), stop(), replace(why),
   target(), touch(), state()}`. It starts, checks, restarts and replaces engines. `target()` is the private port for a new request, or null when
@@ -31,12 +33,12 @@ too, and a stranger on the network can write that header.
 | Any other request for a provider: other `/v1/...`, `/api/hello` | To the engine, with take-back but without the time limit. `GET` and `HEAD` need no claim and may be sent again if the engine fails before the first byte of an answer | Straight to its provider |
 | `/dashboard` | To the engine | 503 with a small page: "Cheaper's engine is starting. Claude is not affected." |
 | `/ws` upgrade | Joined to the engine | 503 |
-| `/healthz` | The engine's answer plus `front_door` | The last engine answer plus `front_door`, with `ok: true`. Before any engine ran: see below |
+| `/healthz` | The last answer of the keeper's own health check plus `front_door`. It never waits for the engine, because it has to show that the front door itself is alive | The same, with `ok: true`. Before any engine ran: see below |
 | Everything else | To the engine | 503, JSON, `retry-after: 2` |
 
-`front_door` holds `{pid, build, engine_state, level}`. Before any engine has answered, `/healthz` gives what `isOurGateway` in `gateway.js` and
-in the desktop app asks for: `ok: true`, `mode: "starting"`, `auth_required` and `token_private` true, and `code_sha` from `gatewayCodeHash` of
-the installed copy.
+`front_door` holds `{pid, build, engine_state, level, provider_ok}`. Before any engine has answered, `/healthz` gives what `isOurGateway` in
+`gateway.js` and in the desktop app asks for: `ok: true`, `mode: "starting"`, `auth_required` and `token_private` true, and `code_sha` from
+`gatewayCodeHash` of the installed copy.
 
 The header `x-cheaper-direct: 1` sends a request straight through at any time. `connect` uses it to prove the second path.
 
@@ -56,8 +58,10 @@ engine has run it holds only the configured Anthropic address.
 
 1. The front door makes a 32-hex random id, removes any incoming `x-cheaper-rid`, sets its own, and starts sending the body to the engine
    while keeping a copy.
-2. The engine calls `POST /claim/<id>` on the claims port before its first provider request that is not `GET` or `HEAD`. The front door
-   answers 200 if the id is `pending`, marks it `claimed` and frees the copy. For `taken` or unknown it answers 409.
+2. The engine calls `POST /claim/<id>` on the claims port before its first provider request that is not `GET` or `HEAD`, and only when it holds a
+   free connection for it (`request-scope.md`, "Line and connections"). A request that waits for its turn or for a connection is not claimed, so
+   it can still be taken back. The front door answers 200 if the id is `pending`, marks it `claimed` and frees the copy. For `taken` or unknown it
+   answers 409.
 3. If no claim came 1,000 ms (`wait_one_ms`) after the last body byte was handed over, or the engine's connection failed before a claim,
    the front door marks the id `taken`, drops the engine's side and sends the copy to the provider.
 4. If the engine **answers before a claim**, no provider was asked. A status of 500 or more, for a request that can be placed, is an engine
@@ -66,6 +70,8 @@ engine has run it holds only the configured Anthropic address.
 6. If the client goes away, both sides are dropped and the id is forgotten.
 
 Claim and take-back run in one JavaScript thread, so an id can only go one way.
+
+The 1,000 ms are the one deadline of FR-022. Waiting in line for the engine, waiting for a connection and an extra model call all count in it.
 
 Copies: at most 64 MB for one request and 128 MB together. Above that the request streams without take-back and
 `counts.unprotected` goes up.
@@ -83,6 +89,14 @@ look like a dead engine and go round it for nothing.
 `_FWD_PREFIXES` in `app.py`, plus `accept-encoding`, `content-encoding` and `content-length`, which describe bytes the front door does not touch.
 The query is kept in order, without the key `token`. Cookies, `referer` and Cheaper's token never leave: the list exists because a
 cookie once took the local token to the provider. A test reads both names from `app.py` and fails when the two lists differ.
+
+**Claude's login or key** goes on unchanged, in the header it came in, and only to the provider the table above gives for that path. It is never
+written to a file, a log or an error text, and the front door never uses it for a request of its own (FR-071). The two proofs that `connect` asks for
+carry no login.
+
+**As many connections as needed.** Neither the listener nor the agent for the providers has an upper limit on connections, so 150 answers under
+way never make a request wait here. The gateway command raises the number of files each of the two processes may open to at least 2,048, or to what
+the system allows, and says so when it stays under 1,024.
 
 Connections to a provider are kept and used again, because a new TLS connection can take longer than the 50 ms allowed. If a kept one turns out
 to be closed, the client's connection is closed too and the client repeats the request. Cheaper does not send it again.
@@ -108,8 +122,21 @@ safety check needs (FR-068).
 - Front door told to stop (SIGTERM, SIGINT, SIGHUP): take no new connection, let running answers finish for at most 10 seconds, stop the
   engine, exit 0. An unexpected error exits 1, so the service manager restarts it.
 - When its engine is `up` for the first time and `Connection.claude.enabled` is true but `wired` is false, it runs `connect --repair --json` once.
+
 - Idle stop (only if FR-029 is built): after 30 minutes without a request or an open dashboard the engine stops. Any new connection, the hook's
   check at a session start included, starts it again.
+
+**The front door looks after itself** (FR-004, FR-007):
+
+| What is wrong | Who notices | What happens |
+|---|---|---|
+| It crashed | The service manager | Started again after 5 seconds. Without a service manager, the hook starts it (`connect.md`) |
+| It is stuck: the port opens and nothing answers | The engine: `watch_parent` asks for `/healthz` every 5 seconds with 1 second of patience | Three misses in a row, counted in time awake: the engine checks the identity of its parent, ends it (SIGKILL, because a stuck process does not react to a request to stop) and ends itself. Then as after a crash |
+| It is stuck and no engine runs | The hook | Address back, then `gateway restart --stuck` (`connect.md`) |
+| It starts and cannot serve: the port is taken by a stranger, or a request straight to the provider fails through it and works without it | Itself, within 10 seconds of its start | `undo("front_door_cannot_serve")`, then exit 1. If the provider can be reached neither way it is offline: nothing is changed |
+| The plugin that makes the address check is gone or switched off | Itself, at its start and once an hour, with the plugin check in `freshness.js` | `undo("plugin_missing")`. It keeps running for other tools. `cheaper connect status` says why |
+
+It exists once: the port is the lock. A second one sees the port held by a Cheaper front door, checks its identity and exits 0.
 
 **Replacing the engine**: on `machine.recycle` in the health answer, on `gateway restart`, or when the installed engine code has changed. To notice
 that, the keeper looks once a minute at the time and size of the installed engine files. Only when they changed does it compare
@@ -117,8 +144,8 @@ that, the keeper looks once a minute at the time and size of the installed engin
 installation is never started.
 
 1. Start a second engine on another private port. The first one keeps working.
-2. When the second is `up`, new requests go to it. The first finishes its running answers, for at most 10 minutes, and is stopped. Open dashboard
-   sockets are closed, and the page connects again.
+2. Only when the second is `up`, which means that it has loaded its features and answers, new requests go to it. Until then the first takes them.
+   The first finishes its running answers, for at most 10 minutes, and is stopped. Open dashboard sockets are closed, and the page connects again.
 3. If the second is not `up` within 30 seconds, it is stopped, the first one stays, and `last_error` says why.
 
 Nothing goes straight through because of a replacement, so no conversation loses its edits. For `machine.recycle`: at most once in 10 minutes.
@@ -160,6 +187,15 @@ back (FR-005).
 
 *Bytes*: streaming with keep-alives; query kept without `token`; a cookie, a `referer` and `x-cheaper-token` never reach the provider on either path;
 `/v1/responses` goes nowhere; error bodies and rate-limit headers byte-equal; web socket; wrong `host`.
+
+*Room*: 150 answers under way and one more request, which leaves at once; an engine that waits for its turn or for a connection and never claims:
+taken back once, sent once.
+
+*Login*: a made-up login and a made-up key arrive at their own provider as they came, on both paths; neither is in the log, `runtime.json`, an error
+text or any file of the sandbox; a request for another provider never carries them.
+
+*Itself*: stuck with an engine, stuck without one, a port taken by a stranger, offline at the start, the plugin removed while running and at the start.
+After a kill it answers again within 15 seconds under the service manager.
 
 *Life*: no Python; five crashes; port held by a stranger; two starts at once; a shared address uses no front door; stop during a stream; a
 replacement during a stream loses nothing and sends nothing straight; a replacement whose second engine never comes up; changed engine files lead

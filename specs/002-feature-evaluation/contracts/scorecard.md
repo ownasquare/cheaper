@@ -1,7 +1,7 @@
 # Contract: the lab, the scorecard and the decision
 
-Covers FR-018, FR-036 to FR-047, FR-060 to FR-062, FR-068. Entities: `LabResult`, `EditZone`, `ScorecardRow`, `RemovalMarker`.
-Files: `scripts/scorecard/*`, `scorecard.py`, `scorecard_api.py`, `cli/src/scorecard.js`.
+Covers FR-018, FR-036 to FR-047, FR-060 to FR-062, FR-068, FR-069 (the full-load run), FR-072 to FR-074. Entities: `LabResult`, `EditZone`,
+`ScorecardRow`, `RemovalMarker`. Files: `scripts/scorecard/*`, `scorecard.py`, `scorecard_api.py`, `cli/src/scorecard.js`.
 
 **Where** and **what** are named above; **how** is this file; the **acceptance criteria** are under "Must be tested". **Who**, **when**, **why**,
 **current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
@@ -67,7 +67,8 @@ the ignored fields passes.
 | `edit_zones.py` | `EditZone` | Runs each feature `on` over every shape and compares input and output part by part. Runs the same request again in a fresh process without the earlier ones: another result means `stateful` |
 | `feature_bench.py` | 4, 5, 6, 7, 8, 9 | One fresh Python process per feature. Imports it, runs 200 calls after 20 warm-up calls, then 2,000 for memory. Lists files, children and threads before, after, and after switching off |
 | `conformance.py` | 1, 2, 10 | Whole gateway and strict provider. Each feature alone, `on` (or shadow if that is all it has), every shape, the seven situations |
-| `soak.py` | The same for sets of features and for Cheaper as a whole, 2,000 requests, two at once. Also each hook, 200 times, and the time to the first byte and to the end against a direct run | Whole gateway, helper, housekeeping |
+| `full_load.py` | All of Cheaper at full load as the spec defines it: waiting, requests that went round, broken conversations, memory and CPU by role, hooks included. The 50 chats' hooks are run for real | Whole gateway and front door, the strict provider with slow answers, a client that repeats a request as Claude Code does. Ten chats are edited by `planted_ok`; everything else is in shadow. Once as it is, once with a planted slow feature |
+| `soak.py` | The same as the bench for sets of features and for Cheaper as a whole, 2,000 requests, two at once. Also each hook, 200 times, and the time to the first byte and to the end against a direct run | Whole gateway, helper, housekeeping |
 
 Tools for one question each are described in their tasks: `stage_breakdown.py`, `machine_baseline.py`, `reach_probe.py`, `router_cost.py`,
 `ninety_days.py`.
@@ -94,6 +95,7 @@ They exist only in the lab's own entry point (`lab_app.py`), never in the produc
 | `planted_never` | Never acts, gives a reason | 1 fails, no missing input |
 | `planted_needs_id` | Acts only when it gets a session id | 1 explained by a missing input when the id is withheld |
 | `planted_raises` | Throws | 10 fails |
+| `planted_known` | None: removes exactly 1,000 made-up tokens from the newest tool result | Counted by `trials.py` within its stated error |
 
 ## Decision (`scorecard.py`)
 
@@ -103,15 +105,22 @@ the spec in order, with these details:
 - A dimension **fails** only when it was measured and is over a limit that acts, or breaks a rule without a figure (2, 7, 8, 9, 10, 11).
 - A figure over a `proposed` limit gives `pass` with a warning in `reason`.
 - `not_measured` never fails. It stops "keep" and goes into `missing`. `not_applicable` counts as passed.
+- For each dimension that fails, `dimensions[].correctable` says `yes`, `no` or `not_judged`, `how` says what to change, and `judged_by` who said so.
+  The repair list sets them (T059). `no` needs a reason: the saving would be lost with the fault.
+- Rule 1 has two ways in: `repair.tried` and the same dimension fails again, or a failed dimension with `correctable: no`.
 - Rule 2 needs dimension 1 to fail in every shape, or a stand-down rule in the code that is true for every supported tool.
-- Rule 3 needs the verdict policy's own sample sizes, counted in eligible calls, or `added_to_family` under 0.1% of the family's tokens on lab
-  conversations *and* a kept member that covers the same text.
+- Rule 3 has three ways in: enough *eligible* calls by the verdict policy's own sample sizes and even the most generous estimate under 0.1% of spend
+  (watching is enough for this); under 0.1% added to its family; or the lab shows that a **kept** feature already removes the same text.
 - Dimension 3 reads runs of `scripts/baseline/`. None exist yet, so it is `not_measured` for every feature that drops or changes content. It is
   `not_applicable` for observers. A rewrite that loses nothing may pass by its class in `layer_class.py`; then `basis` says "by class".
-- Dimension 12 and rule 8 read `attribution_report.features_payload()`. The lab never feeds them.
-- `hold_until` is 30 days after the later of: `first_decided_at`, and the date from which the missing evidence can be collected. For real
-  Claude traffic that is the day the gateway first carries it. After it, the decision is `remove` with rule `hold_ended`.
-- Rule 1 needs `repair.tried`: the module that failed has changed since (`repair.module_sha`), and the same dimension fails again.
+- Dimension 12 and rule 8 read `attribution_report.features_payload()` and `trials.report()`. The lab never feeds them.
+- `repair.tried`: the module that failed has changed since (`repair.module_sha`) and has been measured again.
+- **Rule 8** needs `evidence_step` `tried` or `compared`, and names it. A saving of 1% of spend or more is enough by itself. Between 0.1% and 1% the
+  feature must also be light. If it is not: rule 7, `fix`, when the light limits act; `keep` with a warning while they are `proposed`.
+- **Hold**: `missing_from` is the date from which the missing evidence could be collected, and `hold_until` is 30 days after it. While that date is
+  not known, `hold_until` is null and the row says that the time does not run. That is so for:
+  real traffic before the gateway carries any; a trial before the user agreed, or for a feature that passed the lab and was never given one; the
+  answer-quality run before the owner allows it to be paid for. After `hold_until`: `remove`, rule `hold_ended`.
 - Observers: `keep` when a kept feature or a named decision reads them and they are light; otherwise rule `observer`, `remove`.
 
 **Families**: features with the same group and the same edit zones. Best first by tokens removed alone, then each next one by what it still
@@ -120,8 +129,34 @@ removes after those chosen. Lab tokens are used only to order and to find copies
 **The waiting budget** (FR-045): `fit_budget(rows, limits)`, pure, after all rows are decided. It adds up the mean waiting of the kept features. While
 the sum is over the limit `wait_p95_ms.hard`, the kept feature that saves least per millisecond goes to `hold`, with that as its reason.
 
-**The three extra rows**: `model_router` (below); `hooks`, from the hook part of the soak, without dimension 12; `cheaper`, the whole product
-against the product limits, with the money of the resource view as dimension 12. The last two can be `keep`, `fix` or `hold`, never `remove`.
+**Evidence in three steps** (FR-072). Every row says which it has reached:
+
+| `evidence_step` | From | Counts in the view as | In the feature's evidence record |
+|---|---|---|---|
+| `none` | Lab only | not shown | unchanged |
+| `watched` | Observe mode or shadow on real requests | estimated | `estimate_only` |
+| `tried` | `trials.py`: tokens counted with their possible error | billed | `measured_real_traffic` |
+| `compared` | The two arms of a trial, or a paired run of the baseline protocol | proven | `measured_real_traffic` |
+
+A row also holds `bill`: `yes`, `no` or `not_known_yet`, for whether the whole bill went down. Only `compared` can answer it. The policy's own grade
+`counted` is not used for any of this: it means how often a feature acted.
+
+**The rows that are not in the feature list**, from one list, `EXTRA_ROWS` in `scorecard.py`:
+
+| Row | What it judges | Specialities |
+|---|---|---|
+| `model_router` | The gateway's model choice | Below |
+| `plugin_routing_advice` | The routing text at a session start, the reminder of it, the skills and the three agents | Its text counts as a cost |
+| `plugin_savings_line` | The line at each prompt and stop | The only one that skips dimension 12 |
+| `plugin_reminders` | Hints about a long, old or heavy session | They are shown to the user and add no text to the conversation; checked, not assumed |
+| `plugin_compact_guide` | The instructions for summarising a chat | |
+| `plugin_limit_tool_calls`, `plugin_limit_tool_output`, `plugin_limit_session_tokens` | Each limit it can enforce, switched on | Dimension 1 is judged with the limit on. Off, it must start no process |
+| `cheaper` | The whole product against the product limits, with the money of the view | Never `remove`. `keep`, `fix` or `hold` |
+
+The plugin's rows follow the same nine rules and can become removal candidates. They are measured with the hooks part of the soak and from the
+hooks' own reports. A dimension that cannot apply says so and counts as passed.
+
+**A list for what cannot fail yet**: while limits are `proposed`, `build.py` writes the features over them, worst first, for each such limit.
 
 **The router's row**: `static_facts.py` lists where it changes the model inside a conversation. Its cost side needs prices: cache write on
 the new model for the whole prompt, less the cache read on the old one, plus output with the lost thinking. `router_cost.py` computes it for the
@@ -129,12 +164,23 @@ median session of research.md section 6 from the price table, marked `estimated`
 
 ## Output
 
-- `build.py --run <dir> --out docs/scorecard/<date>-scorecard.md` writes the published table, one line per feature with decision, rule and reason, and
-  the lists "remove", "fix" and "hold until". It refuses a run with `instrument_ok: false`.
-- The same command writes `scorecard_data.json` (shipped): the lab dimensions with `module_sha`. A changed module makes the row `stale`. It reads
-  the file it is about to replace, keeps each `first_decided_at`, and sets `repair.tried` where a failed module has changed.
+- `build.py --run <dir> --out docs/scorecard/<date>-scorecard.md` writes the published table, one line per row with decision, rule, evidence step and
+  reason, and the lists "remove", "fix" (largest estimated saving first, by rank only), "hold until", "time does not run" and "over a proposed limit".
+  It refuses a run with `instrument_ok: false`.
+- **What may be published** (FR-074). The repository is public. The written file holds decisions, rules, evidence steps and lab figures. It holds no
+  figure from a person's own use: no number of requests, chats, days or tokens, no amount, no date of use. A reason that rests on such a figure
+  says only which test it met ("under 0.1% of spend, with enough calls"). A percentage from real use appears only when it is in
+  `docs/scorecard/approved-percentages.json` (feature, percentage, step, the owner's approval). The full table with figures goes to `scorecard.json`
+  in the user's Cheaper folder and is shown by `cheaper scorecard`. Neither holds message text.
+- The same command writes `scorecard_data.json` (shipped, so public by the same rule): the lab dimensions with `module_sha`. A changed module makes
+  the row `stale`. It reads the file it is about to replace, keeps each `first_decided_at`, and sets `repair.tried` where a failed module has changed.
 - `GET /api/v1/scorecard` and `/api/v1/scorecard/<feature>`: shipped lab data joined with live verdicts. `cheaper scorecard [feature] [--decision
   keep|fix|remove|hold] [--json]`.
+- **From "keep" to a profile** (FR-073). `accept_keep.py --feature <id> --approval <file>` changes the feature's row in the classification facts to
+  `measured_real_traffic`, names the scorecard as its basis, runs `scripts/gen_layer_class.py`, and updates
+  `cli/assets/gateway/tests/golden/profile_on_sets.json`. It refuses when the row is not `keep`, the owner's approval does not name it, or the feature
+  has no facts row yet; then it prints the fields a reviewer has to fill in first. The change goes through review like any other. Until it lands a
+  "keep" switches nothing on.
 - A locked feature is refused by `PUT /api/v1/features/<id>` for `on`, with the reason. Shadow stays allowed.
 
 ## Removal
@@ -146,6 +192,16 @@ median session of research.md section 6 from the price table, marked `estimated`
 
 ## Must be tested
 
-Each of the nine rules, and each pair where two could match. A `proposed` limit never fails a row. A lab-only row is never "keep". A hold that
-has ended. A second build keeps the first date and notices a repair. The waiting budget with one feature too many. The verdict policy file and
-`POLICY_V` are unchanged. The published table has exactly the features of the registry plus three rows.
+Each of the nine rules, each way into rules 1 and 3, and each pair where two could match. A `proposed` limit never fails a row. A lab-only row and a
+watched one are never "keep". A saving between 0.1% and 1% that is light, not light, and not light with `proposed` limits. A hold that has ended; one
+whose time does not run, 90 days later. A second build keeps the first date and notices a repair. The waiting budget with one feature too many. The
+verdict policy file and `POLICY_V` are unchanged. The published table has exactly the features of the registry plus `EXTRA_ROWS`, each once.
+
+*Full load* (`test_full_load.py`): on a small copy of the run, taking away "served first" breaks at least one of the ten edited chats and fails it; so
+does a limit of 100 connections. A planted 50 MB in a hook shows up in its figures.
+
+*Public* (`test_build.py`): a made-up ledger with known counts, dates and amounts; none of them, in any usual way of writing a number, is in the two
+written files, and an unapproved percentage is not either.
+
+*Accepted* (`test_accept_keep.py` and the profile tests): an accepted "keep" is on in each profile it is allowed in; without the evidence record nothing
+changes; a missing approval and a missing facts row are refused.
