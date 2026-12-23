@@ -1,6 +1,7 @@
 # The 156 Playwright failures on `dev` (2026-12-21 to 2026-12-23)
 
-**Branch:** `wt/pw-red` · **CI evidence:** run 51290628187 at `3b225976` (156 failed, 611 passed, 44 skipped)
+**Branch:** `wt/pw-red` · **Before:** run 51290628187 at `3b225976` (156 failed, 611 passed, 44 skipped) · **After:** run 51341804914 at
+`b97f302b` (0 failed, 767 passed, 44 skipped; the whole CI job is green)
 
 ## What it was not
 
