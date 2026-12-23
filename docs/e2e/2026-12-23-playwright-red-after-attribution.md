@@ -20,7 +20,7 @@ red, so the Playwright step was skipped. `tests/e2e/attribution.spec.js` had lan
 |---|---|---|---|
 | 135: `networkidle` timeouts on `#reports` and `#monitor`, and tab navigation logging HTTP 400 | the evidence routes refused the page's own `?token=` | `f01ffadc` (routes), reached `dev` with `a2bc54df` | **product** |
 | 5: `security.spec.js` "never contains the secret" | the inlined brand registry carried a 64-hex build hash | `919539ac` | **product** |
-| 5: `attribution.spec.js` "moves nothing" | the summary above the list took no space until its data landed | `0df81a59` | **product** |
+| 5: `attribution.spec.js` "moves nothing" | the summary above the list took no space until its data landed; on a phone the space kept in each row was also 15 px short | `0df81a59` | **product** |
 | 5: `attribution.spec.js` "the action icon sends the existing PUT" | the locator matches two buttons | `0df81a59` | **test** |
 | 6: `perf.spec.js` page size | first-party growth and comments, not a library | `6e926868`, the merge of `0df81a59` and `919539ac` | **test** |
 
@@ -48,20 +48,22 @@ now leaves that key out. `/healthz` and `/api/v1/brand` still carry it.
 
 ### 3. The feature list jumped when the evidence arrived (product)
 
-`#evSummary` sits above the list and was hidden until its data landed, then pushed every row down: 100 px on a desktop, 140 px on
-a tablet, 258 px on a phone. The strips in each row already had a skeleton; the summary did not. It now holds its own height
-while the first answer is awaited: the same eight controls, laid out but invisible (so nothing can take focus or be read aloud), under
-one grey bar.
+Two boxes were too short while the page waited for the answer.
 
-The first version of this fix put an all-zero sentence in the placeholder. The real sentence then wrapped to one more line on the
-phone project, and the rows still moved 15 px (run 51325544175, the only failure left of the 156). So the counts no longer decide the
-height at all: before and after the answer, the box is as tall as the longest ordinary sentence, which is generated content that is
-never shown, never read aloud and not in the page's text (`.ev-say::after`).
+* **The summary above the list** (`#evSummary`) was hidden until its data landed, then pushed every row down: 100 px on a desktop, 140 px on
+  a tablet, 258 px on a phone. It now holds its height while the first answer is awaited: the same sentence and the same eight controls,
+  laid out but invisible (so nothing can take focus or be read aloud), under one grey bar. Every count in the placeholder is 0.
+* **The strip inside each row, on a phone.** The space kept for it was 150 px, and the longest strip in the test fixture needs 165 px at
+  390 px wide. That one was hidden behind the first: only once the summary stood still did the test show row 1 moving by 15 px while
+  row 0 did not. The space kept on a phone is now 168 px.
 
-* **Cost:** at some widths there is an empty line, or a small gap before the "i" button, when the counts are short.
-* **Limit:** the notes that appear only sometimes ("Still reading the ledger", "stale", "not classified yet") still add their own
-  height. A first fetch that fails gives the space back.
-* **Test:** `attribution_dashboard_gating.test.js`, "the summary above the list holds its height", and the browser test itself.
+A wrong turn, so nobody repeats it: the 15 px was first put down to the summary's sentence wrapping one line further than its placeholder.
+Commit `17cb21bd` sized the summary for the longest possible sentence, and CI reported the same 15 px (run 51331829011). It is reverted.
+The test now lists how far every row moved, which tells the two boxes apart.
+
+* **Limit:** both are typical heights, not guarantees. A narrower phone, a longer reason in a row, or a note that appears only sometimes
+  ("Still reading the ledger", "stale") can still move the rows below it by a line. A first fetch that fails gives the space back.
+* **Test:** `attribution_dashboard_gating.test.js` (the skeleton and the summary) and the browser test itself, in five projects.
 
 ### 4. A locator that matches two buttons (test)
 
