@@ -31,7 +31,17 @@ work is complete.
 - [ ] CHK040 Is it stated what save mode accepts that observe mode does not, and who has to accept it? [Clarity, Spec §Open questions 3, Plan
   §Constitution Check]
 
+- [ ] CHK042 Is it stated when the engine may claim a request, so that waiting for its turn or for a connection can never be taken for sending?
+  [Clarity, Spec §FR-006, Contract request-scope §Line and connections]
+- [ ] CHK043 Is it stated which requests of Cheaper's own exist, and which of them a subscription login rules out? [Completeness, Spec §FR-071]
+
 ## Connecting
+
+- [ ] CHK044 Are a dead, a stuck and an offline front door told apart by something that can be measured, with what follows each? [Clarity,
+  Spec §FR-007, Contract connect §Address check in the hooks]
+- [ ] CHK045 Is it clear who changes the address back when the plugin that checks it is gone, or when Node has moved or is gone? [Coverage, Spec
+  §FR-007, §Edge Cases]
+- [ ] CHK046 Is it stated what waits for the answer about other people's subscription logins? [Dependency, Spec §Open questions 8]
 
 - [ ] CHK009 Is every reason to refuse connecting listed, with the promise that nothing changes? [Completeness, Spec §FR-003]
 - [ ] CHK010 Is the difference between "the user turned it off" and "Cheaper undid it because of a fault" defined, with what may follow each?
@@ -55,11 +65,19 @@ work is complete.
 - [ ] CHK020 Are requirements given for a computer that sleeps, has a full disk or a clock that moves back? [Edge Case, Spec §Edge Cases]
 - [ ] CHK021 Does the measuring itself have limits? [Completeness, Spec §FR-028]
 
+- [ ] CHK047 Is full load defined in figures, each marked as measured, given by the owner or `proposed`? [Measurability, Spec §Requirements, §FR-069]
+- [ ] CHK048 Is it stated who goes first and who goes without edits when room runs short? [Completeness, Spec §FR-069]
+- [ ] CHK049 Is the highest level each limit can cause stated, waiting included? [Consistency, Spec §FR-023, Contract machine §Limits]
+- [ ] CHK050 Is the cost of hooks defined (time, CPU, memory, text added), and what a tool call may start by default? [Completeness, Spec §FR-070]
+
 ## Money beside resources
 
 - [ ] CHK022 Are "proven", "billed" and "estimated" defined so that two people would sort the same figure the same way? [Clarity, Spec §FR-031]
 - [ ] CHK023 Is the order of the sentences complete, so that exactly one always applies? [Consistency, Spec §FR-033]
 - [ ] CHK024 Is it stated what is shown when data is missing or covers only part of the period? [Coverage, Spec §FR-034]
+
+- [ ] CHK051 Are side costs listed one by one, and is it stated where they are taken off? [Clarity, Spec §Requirements, §FR-031]
+- [ ] CHK052 Is it stated what is shown for a model without a price and under a subscription login? [Coverage, Spec §FR-031, §FR-034]
 
 ## Scorecard and decisions
 
@@ -72,6 +90,13 @@ work is complete.
 - [ ] CHK030 Is it stated what makes a lab run invalid? [Completeness, Spec §FR-041]
 - [ ] CHK031 Are features that overlap, only observe, or are not connected to anything each covered by a rule? [Coverage, Spec §FR-040, §FR-044]
 
+- [ ] CHK053 Is each evidence step defined by what is counted, by whom, and what it may decide? [Clarity, Spec §FR-072]
+- [ ] CHK054 Is consent to trials separate from consent to saving, and is it stated what ends a trial? [Completeness, Spec §FR-072, Contract
+  request-scope §Trials]
+- [ ] CHK055 Is every step from an accepted "keep" to a profile named, with who approves it? [Completeness, Spec §FR-073]
+- [ ] CHK056 Is it stated which figures may be published, so that a test can look for the others? [Measurability, Spec §FR-074]
+- [ ] CHK057 Is it stated when the time of a hold does not run? [Clarity, Spec §FR-043]
+
 ## Storage and processes
 
 - [ ] CHK032 Is every store sorted into temporary or not, with only temporary ones open to automatic deletion? [Consistency, Spec §FR-051, §FR-052]
@@ -81,12 +106,13 @@ work is complete.
 ## Dependencies and assumptions
 
 - [ ] CHK035 Is each assumption about how Claude Code behaves tied to a source or marked as not checked? [Assumption, Research §1, §2, §10]
-- [ ] CHK036 Is it stated which evidence cannot exist before the owner connects Cheaper, and what "done" means until then? [Dependency, Spec §Definition of done]
+- [ ] CHK036 Is it stated which evidence cannot exist before the owner connects Cheaper, and what "done" means until then? [Dependency, Spec
+  §Definition of done]
 - [ ] CHK037 Are the decisions that wait for the owner listed with what happens until each is made? [Completeness, Spec §Open questions]
 - [ ] CHK038 Are requirements that depend on the router's owner or on the sibling repositories marked as such? [Dependency, Plan §lanes]
 
 ## Notes
 
-- CHK039 to CHK041 were added after the contracts were rewritten, so their numbers are out of order.
+- CHK039 to CHK041 were added after the contracts were rewritten, and CHK042 to CHK057 after the review of the spec, so their numbers are out of order.
 - Mark an item `[x]` when the text meets it. Write findings next to the item.
 - An item that fails is fixed in the spec or the contract it names, not in the code.
