@@ -18,3 +18,9 @@ The CI run for `928aea15` failed 11 tests. Three are latency tests on the shared
 `latency_budget_ms()` like the first four. The other eight were `test_rubric_corpus_parity`: the
 rubric rewrite in the rubric port removed example rows that test anchors to. They are restored. The
 port ran the node tests for that file and not the gateway test that reads it.
+
+## One more latency test (2026-12-23)
+
+`test_regex_simplify.py::test_worst_case_block_is_far_inside_the_latency_budget` failed once on the shared
+runner (one of five samples at 288 ms against 200 ms; the others near 58 ms). It now uses
+`ci_budget.latency_budget_ms()`, like the other latency tests: the bound is unchanged off CI.
