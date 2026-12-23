@@ -27,7 +27,9 @@ import pytest  # noqa: E402
 import pricing  # noqa: E402
 import provider_prices as pp  # noqa: E402
 
-DAY = pricing.today_utc()
+# Yesterday (UTC), not today: a ledger row is priced by its LOCAL day, which west of UTC is still the day before for
+# part of every evening, and a sheet dated after the row's day does not apply to it.
+DAY = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
 
 
 def _dotted(bare: str) -> str:
