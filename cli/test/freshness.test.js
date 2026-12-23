@@ -683,3 +683,30 @@ test('installed_plugins.json holding only OTHER plugins is "not installed", not 
 });
 
 test.after(() => { rm(SANDBOX); });
+
+// The installed plugin.json differs from the source while a tool-call limit is on.
+test('a fresh plugin installation is current with and without a tool-call limit', async () => {
+  const names = ['PATH', 'CHEAPER_MAX_TOOL_CALLS', 'CHEAPER_TOOL_OUTPUT_CAP'];
+  const saved = names.map((n) => process.env[n]);
+  const rows = async () => (await freshness.report()).items.filter((i) => i.key === 'plugin' || i.key === 'plugin-cache');
+  const installed = () => JSON.parse(fs.readFileSync(P.INSTALLED_PLUGINS, 'utf8')).plugins[P.PLUGIN_ID][0];
+  try {
+    rm(path.join(SANDBOX, '.claude'));
+    rm(path.join(SANDBOX, '.cheaper'));
+    process.env.PATH = ''; // no `claude`: the installer writes the registry itself
+    delete process.env.CHEAPER_MAX_TOOL_CALLS;
+    delete process.env.CHEAPER_TOOL_OUTPUT_CAP;
+    const install = require('../src/install');
+    for (const [limit, suffix] of [[null, ''], ['5', '-calls'], [null, '']]) {
+      if (limit) process.env.CHEAPER_MAX_TOOL_CALLS = limit; else delete process.env.CHEAPER_MAX_TOOL_CALLS;
+      install.installPlugin();
+      assert.ok(installed().version.endsWith(suffix) && installed().version.includes('-') === !!suffix, installed().version);
+      assert.ok(fs.existsSync(installed().installPath), installed().installPath);
+      assert.deepStrictEqual((await rows()).map((r) => r.state), ['ok', 'ok'], 'limit ' + limit);
+    }
+    process.env.CHEAPER_MAX_TOOL_CALLS = '5';
+    assert.strictEqual((await rows())[0].state, 'stale', 'a limit switched on after the install needs a reinstall');
+  } finally {
+    names.forEach((n, i) => { if (saved[i] === undefined) delete process.env[n]; else process.env[n] = saved[i]; });
+  }
+});

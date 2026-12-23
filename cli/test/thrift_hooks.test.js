@@ -264,15 +264,50 @@ test('the script exits 0 and stays silent on malformed input', (t) => {
   assert.ok(start.stdout.includes('Adaptive Model Router'), 'event name from argv when stdin lacks it');
 });
 
-test('hooks.json wires every thrift event to thrift.js and keeps the tagline hooks', () => {
+test('hooks.json wires the session, prompt, compaction and stop hooks and none at a tool call', () => {
   const h = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'hooks.json'), 'utf8')).hooks;
-  for (const evt of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PreCompact']) {
+  for (const evt of ['SessionStart', 'UserPromptSubmit', 'PreCompact']) {
     const cmds = h[evt].flatMap((e) => e.hooks.map((x) => x.command));
     assert.ok(cmds.some((c) => c.includes('hooks/thrift.js') && c.endsWith(evt)), evt);
   }
   assert.ok(h.UserPromptSubmit[0].hooks.some((x) => x.command.includes('inject-tagline-cmd.js')));
   assert.ok(h.Stop[0].hooks.some((x) => x.command.includes('stop-tagline.js')));
-  assert.equal(h.PostToolUse[0].matcher, 'Bash|mcp__.*');
+  assert.deepEqual(Object.keys(h).sort(), ['PreCompact', 'SessionStart', 'Stop', 'UserPromptSubmit'],
+    'no hook at a tool call: each one is a process at every call (FR-070)');
+});
+
+test('each tool-call limit has one hook file with only its own event', () => {
+  for (const [file, evt, matcher] of [['limit-tool-calls', 'PreToolUse', undefined], ['limit-tool-output', 'PostToolUse', 'Bash|mcp__.*']]) {
+    const h = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'plugin', 'hooks', file + '.json'), 'utf8')).hooks;
+    assert.deepEqual(Object.keys(h), [evt]);
+    assert.equal(h[evt][0].matcher, matcher);
+    assert.ok(h[evt][0].hooks[0].command.endsWith('hooks/thrift.js" ' + evt), h[evt][0].hooks[0].command);
+  }
+});
+
+test('a limit that is on without its hook is named at session start', (t) => {
+  const root = sandbox(t);
+  const plugin = path.join(root, 'plugin');
+  fs.cpSync(path.join(__dirname, '..', 'assets', 'plugin'), plugin, { recursive: true });
+  const manifest = path.join(plugin, '.claude-plugin', 'plugin.json');
+  const start = (env, hooks) => {
+    const pj = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    delete pj.hooks;
+    fs.writeFileSync(manifest, JSON.stringify(Object.assign(pj, hooks ? { hooks } : {})));
+    const r = spawnSync(process.execPath, [path.join(plugin, 'hooks', 'thrift.js'), 'SessionStart'],
+      { input: '{"session_id":"l","source":"resume"}', env: Object.assign({}, process.env, env), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes('Adaptive Model Router'), 'the policy is still injected');
+    const out = parse(r.stdout);
+    return (out && out.systemMessage) || '';
+  };
+  assert.equal(start({}), '', 'no limit, no line');
+  assert.equal(start({ CHEAPER_MAX_TOOL_CALLS: '0', CHEAPER_TOOL_OUTPUT_CAP: '0' }), '');
+  const calls = start({ CHEAPER_MAX_TOOL_CALLS: '5' });
+  assert.match(calls, /CHEAPER_MAX_TOOL_CALLS is set but not enforced until `cheaper install plugin` has run/);
+  assert.ok(!calls.includes('OUTPUT_CAP'));
+  assert.match(start({ CHEAPER_TOOL_OUTPUT_CAP: '12000' }, ['./hooks/limit-tool-calls.json']), /CHEAPER_TOOL_OUTPUT_CAP is set but not/);
+  assert.equal(start({ CHEAPER_MAX_TOOL_CALLS: '5' }, ['./hooks/limit-tool-calls.json']), '', 'registered: nothing to say');
 });
 
 // ---------------------------------------------------------------- fail-open and containment

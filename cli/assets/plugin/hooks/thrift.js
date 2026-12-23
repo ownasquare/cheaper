@@ -11,6 +11,7 @@
 //                     POLICY_REFRESH prompts a <300-byte reminder (#49, #77); nudge to compact past a context
 //                     threshold (#32, #33) or to start fresh after the prompt cache
 //                     expired (#104); opt-in session token cap (#79).
+//   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
 //                     marker (#41, #38).
@@ -298,6 +299,25 @@ function emit(event, context, notices) {
   return JSON.stringify(out);
 }
 
+// The two tool-call hooks are registered only while their limit is on (the installer
+// names the file in plugin.json), so a limit set after the last install has no hook.
+const LIMIT_HOOKS = [
+  ['maxToolCalls', 'limit-tool-calls.json', 'CHEAPER_MAX_TOOL_CALLS'],
+  ['outputCap', 'limit-tool-output.json', 'CHEAPER_TOOL_OUTPUT_CAP'],
+];
+
+function unenforcedLimits(cfg) {
+  const on = LIMIT_HOOKS.filter(([key]) => cfg[key] > 0);
+  if (!on.length) return '';
+  const pj = readJson(path.join(__dirname, '..', '.claude-plugin', 'plugin.json'), null);
+  if (!pj) return ''; // cannot tell, so claim nothing
+  const listed = [].concat(pj.hooks || []).map(String);
+  const names = on.filter(([, file]) => !listed.some((h) => h.endsWith('/' + file))).map(([, , name]) => name);
+  if (!names.length) return '';
+  return names.join(' and ') + (names.length > 1 ? ' are' : ' is')
+    + ' set but not enforced until `cheaper install plugin` has run.';
+}
+
 function onSessionStart(ev, cfg, now) {
   const st = readJson(stateFile(ev.session_id), {}) || {};
   st.policyAtPrompt = st.prompts || 0;
@@ -305,7 +325,7 @@ function onSessionStart(ev, cfg, now) {
   if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0 });
   writeJson(stateFile(ev.session_id), st);
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
-  return emit('SessionStart', policyText(), notes);
+  return emit('SessionStart', policyText(), [unenforcedLimits(cfg)].concat(notes));
 }
 
 function onUserPrompt(ev, cfg, now) {
