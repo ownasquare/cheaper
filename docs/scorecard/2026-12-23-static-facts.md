@@ -37,7 +37,9 @@ Against research.md section 3 (ten module names): found here and not named there
 - A feature run through `adopt_adapters` is read from the module named after it.
 - "Stand down" covers a whole request left alone and a feature that protects everything before the last thinking
   block. The reader does not tell the two apart.
-- Command-line switch: no file under `cli/bin` or `cli/src` writes `/api/v1/features/<id>`.
+- Command-line switch: a search of `cli/bin` and `cli/src` for a write of `/api/v1/features/<id>` did not match;
+  the only write of the features API there is the profile route. A `CHEAPER_LAYER_*` variable set where the
+  gateway starts is not counted as a command-line switch.
 - The router's row (where it changes the model inside a conversation) is not made here.
 
 ## Every feature
