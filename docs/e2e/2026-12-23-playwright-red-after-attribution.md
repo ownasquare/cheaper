@@ -43,7 +43,8 @@ with no token there is no parameter.
 string in a page is exactly what a leaked `dash.token` looks like, so the test's rule is worth keeping whole. The inlined copy
 now leaves that key out. `/healthz` and `/api/v1/brand` still carry it.
 
-* **Test:** `test_brand_routes.py`, two tests: none of the three pages has a 64-hex literal; the inlined copy differs from the registry by that key only.
+* **Test:** `test_brand_routes.py`, two tests: none of the three pages has a 64-hex literal (the exported report's own
+  `row_digest`, printed on purpose, is the one exception); the inlined copy differs from the registry by that key only.
 
 ### 3. The feature list jumped when the evidence arrived (product)
 
@@ -82,6 +83,15 @@ The single number is replaced, not just raised:
   425 KB.
 * **No external script, stylesheet or `@import`**, in the markup and in the browser's own resource list. New.
 * **Whole page, 480 KB** as decoded by the browser. This one is raised, for the reasons above.
+
+## What kept the step from running: one timing test (test)
+
+CI runs Playwright only when the gateway pytest step passes. `test_partial_eval.py` "p95 overhead is far under the critical path
+budget" times one cold pass over the largest block allowed and compared it with the 200 ms product budget on every machine. The shared
+runner took 240 and 269 ms (runs 51319363086 and 51320718882), and the same test failed on `dev` in runs 51290602882, 51255817237,
+51224792513 and 51170593341. The repository already has a rule for this, `ci_budget.latency_budget_ms()` (2.5 times the budget when
+`CI` is set, the product budget everywhere else, since `8dd73478`); this test had been missed. It uses it now. The first
+assertion, the p95 of 15 ordinary requests, keeps the plain 200 ms.
 
 ## Unread bodies: why a 400 looked like a timeout
 
