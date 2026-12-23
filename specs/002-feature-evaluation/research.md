@@ -132,7 +132,7 @@ calls come from sub-agents (section 6), so agents of one session would overwrite
 |---|---|---|
 | Time | With 326 features in shadow, one replayed request took about 1.2 s against an instant upstream; the budget is 200 ms | Reported in the brief; cause not broken down |
 | Memory and CPU | Never recorded. The evidence row (`attribution.py`) holds `overhead_ms` and nothing about memory, CPU, disk or processes | Observed |
-| Disk | The data folder is 471 MB. Usage history is 438 MB of that: six plain monthly files, none sealed | Observed (sizes only) |
+| Disk | Usage history is the largest part of the data folder, kept as plain monthly files that had not been sealed | Observed (sizes only; figures not published) |
 | Processes | Each tool call starts a Node process for a hook. Each prompt starts two, and each prompt and each stop also starts a second-level `cheaper` process for the savings line, with a 12 s limit on the stop one | Observed (`hooks.json`, `stop-tagline.js:123`, `inject-tagline-cmd.js:137`) |
 
 Four explanations compete for the 1.2 s. None has been measured, so the first evidence task breaks it down before
@@ -145,9 +145,8 @@ anything is changed:
    answered only `POST`. An unapplied patch exists: `docs/reliability/2026-12-21-g35-model-discovery-negative-cache.patch`;
 4. parsing and re-writing a large JSON body.
 
-Traffic shape, from `docs/infra-savings/2026-12-21-step-one-traffic-measurement.md` (**observed**, its own method and
-limits apply): 137,749 Claude calls in 264 sessions; a median session has 203 calls and 256k-token prompts; half of all
-calls are sub-agent calls; cache reads are 98.2% of input tokens and 76% of input spend; output is 9.8% of spend.
+Traffic shape: see `docs/infra-savings/2026-12-21-step-one-traffic-measurement.md` for its method and limits. In short, sessions
+are long, prompts are large, many calls come from sub-agents, and cache reads are most of the input.
 
 ### Stores
 
@@ -155,10 +154,10 @@ calls are sub-agent calls; cache reads are 98.2% of input tokens and 76% of inpu
 
 | Store | Limit today | Gap |
 |---|---|---|
-| `events/` monthly usage history | Finished months are sealed (merged, checked, gzipped) by `compact`, never deleted. `forget.js:554` promises that | Sealing runs from `maintenance.js`, which only `gateway serve` starts (`gateway.js:892`). A gateway begun with `start` never seals. No `maintenance.json` and no `.gz` exist on the measured machine |
-| `events/.hw/` | One small cursor file per session | Nothing deletes them. 819 files on the measured machine |
+| `events/` monthly usage history | Finished months are sealed (merged, checked, gzipped) by `compact`, never deleted. `forget.js:554` promises that | Sealing runs from `maintenance.js`, which only `gateway serve` starts (`gateway.js:892`). A gateway begun with `start` never seals. No `maintenance.json` and no `.gz` were present where this was checked |
+| `events/.hw/` | One small cursor file per session | Nothing deletes them, so they accumulate |
 | `metrics.db`, with one row per feature per call | None | Grows with use |
-| `clusters.db` | 30 days, 200,000 rows | Its write-ahead log was 4.1 MB; no truncation seen |
+| `clusters.db` | 30 days, 200,000 rows | No truncation of its write-ahead log was seen |
 | `memory.db`, `learning.db` | 7 days, 30 days | none seen |
 | `rewrite_memo` | 50,000 entries, trimmed at load | Not trimmed while running |
 | `provider-prices/<provider>/<day>.json` | None | Whether old days are read back is unverified |
