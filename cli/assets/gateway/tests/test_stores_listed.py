@@ -26,6 +26,10 @@ os.makedirs(os.path.dirname(path), exist_ok=True)
 with open(path, "w", encoding="utf-8") as fh:
     json.dump({"version": features.STORE_VERSION, "overrides": {f.id: "shadow" for f in features.FEATURES}}, fh)
 
+features.load_overrides(fresh=True)
+on = features.load_overrides()[0]
+assert len(on) > 200, "the features were not switched on: %d" % len(on)
+
 import app
 
 def provider(request):
