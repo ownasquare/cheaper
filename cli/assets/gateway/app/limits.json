@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "limits": [
+  {"id": "wait_p95_ms", "warn": 100, "hard": 200, "unit": "ms", "window": "95th percentile of the last 100 requests of the last 10 minutes", "source": "the verdict policy's and the latency budget's figures for one feature, used for all of Cheaper", "status": "policy", "max_level": 2, "measured": null},
+  {"id": "wait_one_ms", "warn": null, "hard": 1000, "unit": "ms", "window": "any single request; over hard it leaves unchanged", "source": "specs/002-feature-evaluation spec, limit table", "status": "design", "max_level": 0, "measured": null},
+  {"id": "wait_s_per_usd", "warn": 60, "hard": 120, "unit": "s/usd", "window": "seconds of waiting per dollar saved, proven or billed", "source": "120 s is one dollar of time at 30 dollars an hour", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "mem_total_mb", "warn": 300, "hard": 500, "unit": "MB", "window": "all processes together", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 3, "measured": null},
+  {"id": "mem_growth_mb_per_1k", "warn": 1, "hard": 5, "unit": "MB", "window": "per 1,000 requests after warm-up", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 3, "measured": null},
+  {"id": "cpu_idle_pct", "warn": 1, "hard": 3, "unit": "% of one core", "window": "mean of 10 minutes without a request", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 3, "measured": null},
+  {"id": "cpu_busy_pct", "warn": 15, "hard": 40, "unit": "% of one core", "window": "mean of 10 minutes with at least one request", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 3, "measured": null},
+  {"id": "disk_work_mb", "warn": 100, "hard": 200, "unit": "MB", "window": "working data, without sealed history and program files", "source": "the owner's \"hundreds of megabytes\"", "status": "proposed", "max_level": 1, "measured": null},
+  {"id": "disk_temp_growth_mb_per_1k", "warn": 0, "hard": 1, "unit": "MB", "window": "growth of temporary stores after clean-up, per 1,000 requests", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 1, "measured": null},
+  {"id": "proc_count", "warn": 4, "hard": 6, "unit": "processes", "window": "background processes at once", "source": "specs/002-feature-evaluation spec, limit table", "status": "design", "max_level": 1, "measured": null},
+  {"id": "proc_orphans", "warn": null, "hard": 1, "unit": "processes", "window": "orphaned processes older than 60 seconds", "source": "specs/002-feature-evaluation spec, limit table", "status": "design", "max_level": 0, "measured": null},
+  {"id": "hook_p95_ms", "warn": 100, "hard": 250, "unit": "ms", "window": "hook time per event, 95th percentile", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 1, "measured": null},
+  {"id": "hook_one_ms", "warn": null, "hard": 3000, "unit": "ms", "window": "any single hook", "source": "specs/002-feature-evaluation spec, limit table", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "engine_restarts_10m", "warn": 3, "hard": 5, "unit": "restarts", "window": "in 10 minutes", "source": "specs/002-feature-evaluation spec, limit table", "status": "design", "max_level": 3, "measured": null},
+  {"id": "f_wait_p95_ms", "warn": null, "hard": 100, "unit": "ms", "window": "waiting one feature adds, 95th percentile", "source": "the verdict policy's constant", "status": "policy", "max_level": 0, "measured": null},
+  {"id": "f_cpu_ms", "warn": null, "hard": 20, "unit": "ms", "window": "CPU one feature takes per request, mean", "source": "spec, feature dimensions and 'light'", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "f_mem_kept_mb", "warn": null, "hard": 10, "unit": "MB", "window": "memory one feature keeps after 2,000 requests", "source": "spec, feature dimensions and 'light'", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "f_mem_growth_mb_per_1k", "warn": null, "hard": 0.5, "unit": "MB", "window": "memory growth of one feature per 1,000 requests", "source": "spec, feature dimensions and 'light'", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "light_wait_ms", "warn": null, "hard": 20, "unit": "ms", "window": "a light feature, waiting, 95th percentile", "source": "spec, feature dimensions and 'light'", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "light_cpu_ms", "warn": null, "hard": 5, "unit": "ms", "window": "a light feature, CPU per request", "source": "spec, feature dimensions and 'light'", "status": "proposed", "max_level": 0, "measured": null},
+  {"id": "light_mem_mb", "warn": null, "hard": 1, "unit": "MB", "window": "a light feature, memory kept", "source": "spec, feature dimensions and 'light'", "status": "proposed", "max_level": 0, "measured": null}
+ ]
+}
