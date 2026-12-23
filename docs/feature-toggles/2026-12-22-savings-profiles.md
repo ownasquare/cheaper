@@ -282,3 +282,10 @@ from the final file when it lands; layers absent from it stay `unclassified:no_r
 this branch's single locked write and notify after it: a single toggle as `api`, and a profile switch
 as `profile`, once per feature whose effective state moves. A feature with its own override does not
 move, so it is not reported. Proof: `tests/test_profile_transitions.py`, `tests/test_attribution_capture.py`.
+
+## On/off switch (dashboard)
+
+The Features tab has a "Use a savings profile" switch above Speed, Balanced and Quality. It is on only
+when a choice is stored (`selected.source == "chosen"`). Turning it off sends `{"profile": null}`;
+turning it on applies the radio that is showing. Before this, Balanced looked selected and there was no
+way to turn a profile off from the screen. Test: `cli/test/profile_dashboard.test.js`.

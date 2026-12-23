@@ -104,7 +104,7 @@ def test_no_page_ships_a_literal_placeholder_and_every_page_carries_the_csp(gw, 
     assert r.status_code == 200
     for token in ("__CHART_LIB__", "__BRAND_LIB__", "__BRAND_DATA__", "__REPORT_DATA__"):
         assert token not in r.text, f"{path} still contains {token}"
-    assert r.headers["content-security-policy"] == "img-src 'self' data:"
+    assert r.headers["content-security-policy"] == "img-src 'self' data:; frame-ancestors 'none'"
     assert "window.CheaperBrand" in r.text or "CheaperBrand" in r.text, "the runtime is inlined"
     assert 'id="brand-data"' in r.text
 
@@ -112,7 +112,7 @@ def test_no_page_ships_a_literal_placeholder_and_every_page_carries_the_csp(gw, 
 def test_the_auth_wall_also_carries_the_csp(gw):
     r = gw[0].get("/dashboard")
     assert r.status_code == 401
-    assert r.headers["content-security-policy"] == "img-src 'self' data:"
+    assert r.headers["content-security-policy"] == "img-src 'self' data:; frame-ancestors 'none'"
 
 
 def test_the_registry_text_cannot_close_its_script_tag():

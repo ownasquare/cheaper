@@ -118,12 +118,53 @@ function installGateway() {
   return `gateway -> ${P.GATEWAY_DIR} (run: cheaper gateway start)`;
 }
 
+// A hook at a tool call starts a process each time, so the plugin registers the two
+// tool-call hooks only while their limit is on (FR-070).
+const LIMIT_HOOKS = [
+  { key: 'calls', env: 'CHEAPER_MAX_TOOL_CALLS', file: './hooks/limit-tool-calls.json' },
+  { key: 'output', env: 'CHEAPER_TOOL_OUTPUT_CAP', file: './hooks/limit-tool-output.json' },
+];
+
+// Which limits are on: the command's environment, else `env` in Claude's settings
+// file, which is only read. "Above 0" means what it means to hooks/thrift.js.
+function toolLimits(env = process.env, settings = readJSON(P.SETTINGS, {})) {
+  const fromSettings = (settings && settings.env) || {};
+  const limits = {};
+  for (const l of LIMIT_HOOKS) {
+    const own = env[l.env];
+    const n = Number(own === undefined || own === '' ? fromSettings[l.env] : own);
+    limits[l.key] = Number.isFinite(n) && n > 0;
+  }
+  return limits;
+}
+
+// The plugin manifest for these limits. With none on it is returned as it is. The
+// version suffix makes Claude Code record the changed plugin as a new version; "-"
+// and not "+", which Claude Code rewrites to "-" in its cache directory name.
+function pluginManifestFor(manifest, limits) {
+  const on = LIMIT_HOOKS.filter((l) => limits && limits[l.key]);
+  if (!on.length) return manifest;
+  return Object.assign({}, manifest, {
+    version: `${manifest.version}-${on.map((l) => l.key).join('.')}`,
+    hooks: [].concat(manifest.hooks || [], on.map((l) => l.file)),
+  });
+}
+
+// The bytes an installed plugin.json has. freshness.js compares against the same.
+function pluginManifestText(sourceText, limits) {
+  const manifest = JSON.parse(sourceText);
+  const next = pluginManifestFor(manifest, limits);
+  return next === manifest ? sourceText : JSON.stringify(next, null, 2) + '\n';
+}
+
 // Build the local marketplace source directory Claude will register.
 function buildMarketplace() {
   removePath(P.MARKETPLACE_DIR);
   const pluginDst = path.join(P.MARKETPLACE_DIR, 'plugins', P.PLUGIN_NAME);
   fs.mkdirSync(path.join(P.MARKETPLACE_DIR, '.claude-plugin'), { recursive: true });
   copyDir(path.join(P.ASSETS, 'plugin'), pluginDst);
+  const pjFile = path.join(pluginDst, '.claude-plugin', 'plugin.json');
+  fs.writeFileSync(pjFile, pluginManifestText(fs.readFileSync(pjFile, 'utf8'), toolLimits()));
 
   // Keep this to the keys `claude plugin validate` accepts: root { name, owner,
   // plugins }, and per-plugin { name, description, author, category, source }.
@@ -146,8 +187,25 @@ function buildMarketplace() {
   };
   writeJSON(path.join(P.MARKETPLACE_DIR, '.claude-plugin', 'marketplace.json'), manifest);
 
-  const pj = readJSON(path.join(pluginDst, '.claude-plugin', 'plugin.json'), {});
+  const pj = readJSON(pjFile, {});
   return { pluginDst, version: pj.version || '0.0.0' };
+}
+
+function registeredVersion() {
+  const list = (readJSON(P.INSTALLED_PLUGINS, {}).plugins || {})[P.PLUGIN_ID];
+  return list && list[0] && list[0].version;
+}
+
+// An installed plugin whose recorded version did not follow (no `claude` on PATH,
+// or its update failed): copy the new one and record it. Settings are not touched,
+// so a plugin the user disabled stays disabled.
+function refreshRegisteredCopy(version) {
+  const cacheDst = path.join(P.PLUGINS_CACHE, P.MARKETPLACE_NAME, P.PLUGIN_NAME, version);
+  removePath(cacheDst);
+  copyDir(path.join(P.MARKETPLACE_DIR, 'plugins', P.PLUGIN_NAME), cacheDst);
+  const reg = readJSONForUpdate(P.INSTALLED_PLUGINS, {});
+  Object.assign(reg.plugins[P.PLUGIN_ID][0], { installPath: cacheDst, version, lastUpdated: nowIso() });
+  writeJSON(P.INSTALLED_PLUGINS, reg);
 }
 
 // Fallback: replicate exactly what `claude plugin install` writes (registry v2).
@@ -207,11 +265,14 @@ function installPlugin() {
   if (claudeBin) {
     runClaude(claudeBin, ['plugin', 'marketplace', 'add', P.MARKETPLACE_DIR]);
     runClaude(claudeBin, ['plugin', 'install', P.PLUGIN_ID]);
+    // `install` leaves an installed plugin's recorded version as it was.
+    runClaude(claudeBin, ['plugin', 'update', P.PLUGIN_ID]);
     if (pluginRegistered()) via = 'claude CLI';
   }
   // Verify; fall back to direct registry writes if the CLI wasn't there or didn't take.
   if (!pluginRegistered()) { registerPluginDirect(version); via = 'registry'; }
   if (!pluginRegistered()) throw new Error('plugin registration could not be verified');
+  if (registeredVersion() !== version) { refreshRegisteredCopy(version); via = 'registry'; }
 
   let msg = `plugin -> registered ${c.bold(P.PLUGIN_ID)} (v${version}, via ${via}); marketplace source at ${P.MARKETPLACE_DIR}`;
   if (cleaned.length) msg += c.dim(`\n           cleaned up: ${cleaned.join(', ')} (superseded by the plugin)`);
@@ -701,4 +762,5 @@ module.exports = {
   run, install, status, COMPONENTS, DEFAULT_KEYS, AGENT_FILES,
   pluginRegistered, dewireStandaloneHook, isCheaperHookEntry, runClaude,
   detectHarnesses, installEverywhereElse, cheaperInvocation,
+  installPlugin, toolLimits, pluginManifestFor, pluginManifestText,
 };

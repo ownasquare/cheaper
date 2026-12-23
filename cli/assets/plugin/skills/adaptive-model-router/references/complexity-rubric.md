@@ -119,6 +119,22 @@ The whole gap is the requested-model ceiling. `RouterConfig.allow_upgrade_above_
 default, so a request that matches an auto-escalate pattern is still capped at the caller's model: a Haiku
 caller asking about a deadlock is answered by Haiku. That default costs nothing extra and is kept.
 
+### Ordinary requests that must stay Tier 1
+
+These once escalated on a single word or on size alone. `test_rubric_corpus_parity.py` checks the gateway
+against each row, so keep the wording.
+
+| Request | Tier |
+|---|---|
+| "Update the API contract doc for the new field." | 1 |
+| "Explain the architecture of this file in two sentences." | 1 |
+| "What does this cryptocurrency ticker symbol stand for?" | 1 |
+| "Add a sanitizer flag to the build script." | 1 |
+| "Where is the lock file for this package manager?" | 1 |
+| "Diagnose why this unit test is flaky." | 1 |
+| 6,250-char "reformat this list, one per line" | 1 |
+| one-typo fix wrapped in a code fence | 1 |
+
 ### What the gateway must change
 
 Nothing is required for an Opus caller. For cheaper callers, escalation above the requested model is opt-in
