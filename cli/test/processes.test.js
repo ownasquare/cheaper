@@ -14,6 +14,8 @@ test.after(() => {
   cleanup();
 });
 
+// Windows has no SIGTERM to ignore and ends a process outright; these real-process cases are not run there.
+const POSIX = { skip: process.platform === 'win32' && 'needs POSIX signals' };
 const IDLE = 'setInterval(() => {}, 1000)';
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -59,7 +61,7 @@ test('a record holds every field, with the start time of the system', async () =
   child.kill('SIGKILL');
 });
 
-test('an orphan is ended and its record removed; a child with a living parent is left', async () => {
+test('an orphan is ended and its record removed; a child with a living parent is left', POSIX, async () => {
   const dir = tmpdir('proc-');
   const lost = orphan();
   const kept = idle();
@@ -74,7 +76,7 @@ test('an orphan is ended and its record removed; a child with a living parent is
   kept.kill('SIGKILL');
 });
 
-test('a process past its time is ended, with SIGKILL when SIGTERM is ignored', async () => {
+test('a process past its time is ended, with SIGKILL when SIGTERM is ignored', POSIX, async () => {
   const dir = tmpdir('proc-');
   const child = idle(`process.on('SIGTERM', () => {}); console.log('ready'); ${IDLE}`);
   await new Promise((done) => child.stdout.once('data', done));
@@ -86,7 +88,7 @@ test('a process past its time is ended, with SIGKILL when SIGTERM is ignored', a
   assert.ok(await gone(child.pid));
 });
 
-test('a pid that now belongs to something else is not signalled and its record is removed', async () => {
+test('a pid that now belongs to something else is not signalled and its record is removed', POSIX, async () => {
   const dir = tmpdir('proc-');
   const other = idle();
   const r = procs.record('engine', other, { dir, parent: deadPid() });
@@ -110,7 +112,7 @@ test('a pid that changes hands during the wait is not killed', async () => {
   assert.deepStrictEqual(sent, [[4242, 'SIGTERM']]);
 });
 
-test('a process without a record, without a readable start, or a front door is left alone', async () => {
+test('a process without a record, without a readable start, or a front door is left alone', POSIX, async () => {
   const dir = tmpdir('proc-');
   const unknown = orphan();
   const unread = orphan();

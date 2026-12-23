@@ -45,4 +45,4 @@ No other program's arguments are ever read.
 
 `cli/test/processes.test.js`. It reads `limits.json` through `cli/src/limits.js`. Nothing calls it yet: the front
 door and the gateway are later tasks. The Linux and Windows paths are tested with made-up system text only; they have
-not been run on those systems.
+not been run on those systems. The cases that signal real processes are skipped on Windows.
