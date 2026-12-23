@@ -100,7 +100,8 @@ local dependency).
   waited in the local line for about two and a half hours behind other sessions' alone-jobs and ended with heavy-run exit 75
   ("the line did not move"). A remote host cannot run it (the FMP has no `fastapi`). To run it: from a checkout of this branch,
   `heavy-run --local --reason "<why>" --env NODE_PATH=/Volumes/Harness-Cache/dependencies/cheaper-app-e2e/node_modules -- /Volumes/Harness-Cache/dependencies/cheaper-app-e2e/node_modules/.bin/playwright test tests/e2e/attribution.spec.js --project=desktop-dark --project=desktop-light --reporter=list`.
-  Screenshots land in the test output folder; open each one.
+  Screenshots land in the test output folder; open each one. **Update 2026-12-23:** it ran in CI, and two of its tests failed; causes and
+  fixes are in `docs/e2e/2026-12-23-playwright-red-after-attribution.md`.
 * What was looked at instead: the page, served by a loopback stub of the routes (`cli`'s real `dashboard.html`, the e2e stubs), in
   the built-in browser: the Features tab in dark and light at 1202 px (chips, summary, strips, tooltip, the open drawer), the same
   tab at 375 px (no horizontal overflow, strips wrap), the Reports "Feature impact" card and the Monitor "Chats" list. That found

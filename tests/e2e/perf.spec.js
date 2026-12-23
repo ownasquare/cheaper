@@ -12,8 +12,24 @@ const BUDGET = {
   load: 3000,
   api: 1200,                // a partitioned read answers period queries in ~10 ms
   tabSwitch: 1200,
-  transferKB: 400,          // the whole page, uncompressed
+  // The page's own CODE: comments and indentation removed (codeOf below). This is the "no vendored library" guard, and
+  // it is tight on purpose: 295 KB on 2026-12-23, so 45 KB of room, where react-dom, Chart.js or d3 each add 130 KB up.
+  // It replaced a single 400 KB limit on the raw page. That one had 300 KB of room when it was written (a 100 KB page),
+  // counted ~145 KB of comments as weight, and was crossed on 2026-12-21 by first-party code alone (feature evidence
+  // +68 KB, the brand runtime and logo data +59 KB). docs/e2e/2026-12-23-playwright-red-after-attribution.md has the sums.
+  codeKB: 340,
+  // The whole page as the browser decodes it, comments included. It is served over loopback only, so speed is guarded by
+  // domContentLoaded and load above; this catches a payload that balloons for any other reason. 441 KB on 2026-12-23.
+  pageKB: 480,
 };
+
+// A vendored library arrives minified, so removing full-line comments and indentation removes nothing from it.
+function codeOf(html) {
+  return html.replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '')
+    .replace(/^[ \t]*\/\/.*$/gm, '')
+    .replace(/\n\s*/g, '\n');
+}
 
 test.describe('page load', () => {
   test('the dashboard meets its load budget', async ({ dash, page }, testInfo) => {
@@ -23,6 +39,8 @@ test.describe('page load', () => {
       const n = performance.getEntriesByType('navigation')[0];
       return { dcl: n.domContentLoadedEventEnd - n.startTime,
                load: n.loadEventEnd - n.startTime,
+               subresources: performance.getEntriesByType('resource')
+                 .filter((e) => ['script', 'link', 'css'].includes(e.initiatorType)).map((e) => e.name),
                decoded: n.decodedBodySize || 0 };
     });
     expect(t.dcl, 'DOMContentLoaded').toBeLessThan(BUDGET.domContentLoaded);
@@ -31,19 +49,23 @@ test.describe('page load', () => {
     // is a budget in name only. `decodedBodySize`, not `transferSize`: transferSize is 0
     // for a memory-cache hit, so a budget built on it silently passes for free on exactly
     // the runs where nothing was downloaded. decodedBodySize is the real payload the
-    // browser parsed, always populated same-origin, and it is the same budget the served
-    // -bytes test below applies — asserted here against what the BROWSER actually got,
-    // which is the number that would move if a subresource or an inlined library appeared.
+    // browser parsed, always populated same-origin — asserted here against what the
+    // BROWSER actually got. An inlined library is caught by the served-code test below; a
+    // library loaded beside the page is caught by the subresource list, which must be empty.
     expect(t.decoded, 'the browser reported no navigation payload at all').toBeGreaterThan(0);
-    expect(t.decoded / 1024, 'decoded navigation payload in KB').toBeLessThan(BUDGET.transferKB);
+    expect(t.decoded / 1024, 'decoded navigation payload in KB').toBeLessThan(BUDGET.pageKB);
+    expect(t.subresources, 'the page loads no script or stylesheet of its own').toEqual([]);
   });
 
   test('the served page stays small enough to have no dependencies', async ({ request, token }) => {
     const r = await request.get(`/dashboard?token=${token}`);
-    const bytes = (await r.body()).length;
-    // `dependencies: {}` is a deliberate property of this product. A page that grew
+    const html = (await r.body()).toString('utf8');
+    // `dependencies: {}` is a deliberate property of this product. A page whose CODE grew
     // past this budget would mean a library got vendored in.
-    expect(bytes / 1024, 'dashboard.html size in KB').toBeLessThan(BUDGET.transferKB);
+    const code = Buffer.byteLength(codeOf(html)) / 1024;
+    expect(code, 'codeOf() removed the code as well as the comments').toBeGreaterThan(150);
+    expect(code, 'dashboard code size in KB (comments and indentation removed)').toBeLessThan(BUDGET.codeKB);
+    expect(html, 'an external script or stylesheet').not.toMatch(/<script[^>]*\ssrc=|<link[^>]*\shref=|@import\s/i);
   });
 
   test('there are no layout shifts after first paint', async ({ dash, page }, testInfo) => {

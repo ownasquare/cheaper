@@ -727,6 +727,8 @@
   #evSummary[hidden],#evImpact[hidden],#evChats[hidden]{display:none;}
   .ev-sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.9rem;margin:2px 0 6px;}
   .ev-note{font-size:0.78rem;color:var(--muted);margin:2px 0 6px;}
+  .ev-wait{position:relative;visibility:hidden;}
+  .ev-wait::before{content:'';visibility:visible;position:absolute;left:0;top:2px;width:min(420px,60%);height:20px;border-radius:99px;background:var(--line);}
   .ev-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 10px;}
   .ev-sel{display:inline-flex;align-items:center;gap:6px;font-size:0.76rem;color:var(--muted);}
   .ev-sel select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;font-size:0.78rem;min-height:26px;}
@@ -5394,6 +5396,7 @@
     if (c.lab) p.push(c.lab + ' shown by lab runs only');
     return 'Of ' + c.wired + ' wired features: ' + p.join(', ') + '.';
   }
+  var ATTR_SUM_SELECTS = ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw', 'show', 'sort'];
   function attrSelectHtml(key){
     return '<label class="ev-sel">' + esc(ATTR_SEL_LABEL[key]) + '<select data-ev-pref="' + key + '">' + ATTR_OPTS[key].map(function(v){
       return '<option value="' + esc(v) + '">' + esc(ATTR_OPT_TEXT[key][v]) + '</option>';
@@ -5417,14 +5420,24 @@
       + (seen !== null && withAttr !== null ? ' <b>Coverage.</b> ' + attrInt(withAttr) + ' of ' + attrInt(seen) + ' calls have a record.' : '')
       + (attrData.policyV !== null ? ' Policy ' + attrInt(attrData.policyV) + (attrData.instrV !== null ? ', instrumentation ' + attrInt(attrData.instrV) : '') + '.' : '');
   }
+  // While the first answer is awaited the summary holds its own height: the same sentence and controls, laid out but
+  // invisible (so no focus and nothing read aloud), under one grey bar. Every count in it is 0, so it can never be taken
+  // for a real answer. It sits ABOVE the feature list, so appearing
+  // only when the data landed pushed every row down by 100 px (258 px on a phone).
+  function attrSummaryWaitHtml(){
+    var c = {wired: Object.keys(attrBase).length, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0};
+    return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
+      + '<div class="ev-bar">' + ATTR_SUM_SELECTS.map(attrSelectHtml).join('') + '</div></div>';
+  }
   function attrSummaryHtml(){
+    if (attrOn && !attrData && attrLoading) return attrSummaryWaitHtml();
     if (!attrOn || !attrData) return '';
     return '<div class="ev-sum"><span>' + esc(attrCountsSentence(attrCounts(attrData.rows))) + '</span>'
       + '<button type="button" class="info-btn" data-ev-sinfo="1" aria-expanded="' + (attrSumInfoOpen ? 'true' : 'false') + '" aria-controls="evSumInfo" aria-label="How to read these verdicts">i</button>'
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')
       + '<div class="info-pop" id="evSumInfo"' + (attrSumInfoOpen ? '' : ' hidden') + '>' + attrSummaryInfo() + '</div>'
-      + '<div class="ev-bar">' + ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw', 'show', 'sort'].map(attrSelectHtml).join('') + '</div>'
+      + '<div class="ev-bar">' + ATTR_SUM_SELECTS.map(attrSelectHtml).join('') + '</div>'
       + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '');
   }
   function attrRenderSummary(){
@@ -5610,7 +5623,7 @@
     if (attrBusy) return attrBusy;
     var key = attrQuery(false);
     attrLoading = !attrData;
-    if (attrLoading) attrPaintStrips();                  // the skeleton shows now, not when the answer lands
+    if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }      // the skeletons show now, not when the answer lands
     attrBusy = attrGetJson(ATTR_PATH + '/features' + key).then(function(body){
       var n = attrNormalize(body);
       if (!n.ok) throw new Error('shape');
