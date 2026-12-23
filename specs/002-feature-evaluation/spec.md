@@ -93,8 +93,8 @@ Short form. A line with a section number is evidenced in research.md. The others
   seconds (`app.py:483` with the client library's defaults). The design of the front door would count that request as already forwarded.
 - Of 351 features, 19 are not connected to anything and none has real-traffic evidence, so every savings profile switches on
   nothing (section 5).
-- On the measured computer usage history is 438 MB and has never been sealed, because the housekeeping runs under only one of the two ways to
-  start the gateway. Several small stores are never cleaned (section 6).
+- On the measured computer usage history takes hundreds of megabytes and has never been sealed, because the housekeeping runs under only one of the
+  two ways to start the gateway. Several small stores are never cleaned (section 6).
 - No feature's saving has ever been counted on real requests or compared with chats that ran without it. The baseline documents describe such
   runs; none was made (`docs/attribution/baseline-protocol.md`).
 - The savings profile cannot be turned off from the screen. A first switch exists on a branch that is not merged (section 8).
@@ -111,8 +111,8 @@ Answered by the author from the brief, the code and the official documentation. 
   only as far as those are not used, and the status shows the share of all sessions that is covered (FR-010).
 - Q: For how many chats at once must the limits hold? → A: About 50, the owner's figure (FR-069).
 - Q: What does "know for a fact" that tokens were saved mean? → A: Two facts, kept apart. How many tokens a feature takes out of real requests
-  can be counted. Whether the whole bill went down needs a comparison with chats that ran without it, and one person's chats can show only a
-  large difference (FR-072).
+  can be counted, with a stated error. Whether the whole bill went down needs a comparison with chats that ran without it, and one person's chats
+  can show only a large difference (FR-072).
 - Q: When a user switches a feature or profile, does it change conversations already running? → A: No. It applies to new conversations. The
   provider refuses a conversation whose earlier text changes (FR-014).
 - Q: Does turning the savings profile off forget the choice or pause it? → A: Pause. On brings back the last choice (FR-058).
@@ -220,8 +220,8 @@ command line and in the dashboard.
 ### User Story 4 - Every feature has a scorecard and a decision (Priority: P1)
 
 For each feature I can see how it scored on safety, speed, memory, CPU, disk, processes, life cycle, working with other tools,
-ease of use and savings, and whether it stays, gets fixed, goes, or waits for evidence and until when. I can see as a fact how many tokens
-it took out of real requests, and whether my whole bill went down is answered with yes, no or not known yet.
+ease of use and savings, and whether it stays, gets fixed, goes, or waits for evidence and until when. I can see how many tokens it took out of
+real requests, counted and with the possible error, and whether my whole bill went down: yes, no or not known yet.
 
 **Why this priority**: this is the first thing the owner asked for.
 
@@ -240,8 +240,8 @@ conversation, one that never acts) and check that each gets the expected decisio
    candidate. If the evidence could not be collected, the row says so and the time does not run.
 6. **Given** any decision, **When** the user opens it, **Then** it names the rule that decided, the figures used and what was not
    measured.
-7. **Given** real requests that a feature shortened, **When** the user opens its row, **Then** it shows the tokens removed as a count and not a
-   guess, the number of requests counted, and what is known about the whole bill.
+7. **Given** real requests that a feature shortened, **When** the user opens its row, **Then** it shows the tokens removed as a count with its
+   possible error, not the feature's own guess, the number of requests counted, and what is known about the whole bill.
 8. **Given** the owner accepts a "keep", **When** the next build runs, **Then** each profile the feature is allowed in switches it on for new
    conversations.
 
@@ -384,8 +384,8 @@ conversations (FR-072).
 
 *Full load*: 50 chats at once with their sub-agents and hooks. The 50 is the owner's figure. Request sizes, and half of all requests coming from
 sub-agents, are measured (`docs/infra-savings/2026-12-21-step-one-traffic-measurement.md`). The rest is `proposed` until a recording gives better
-figures: 150 answers under way at once, five requests a second (one per chat every ten seconds) for ten minutes, and one moment in which all 50
-send together.
+figures: 150 answers under way at once, five requests a second (one per chat every ten seconds) for ten minutes, one moment in which all 50 send
+together, and ten of the 50 chats holding a conversation that Cheaper has edited.
 
 *Side costs*: what using Cheaper itself adds to the bill. They are its own extra model calls, cache that has to be written again because of an
 edit, a model change or a broken conversation, and the text its hooks and advice add to conversations.
@@ -420,16 +420,16 @@ edit, a model change or a broken conversation, and the text its hooks and advice
 - **FR-008**: Stop, uninstall and disconnect MUST change the address back before they stop anything.
 - **FR-009**: After the user turns routing off, nothing in Cheaper may turn it on again: not an update, a login, a hook or a repair.
 - **FR-010**: Status MUST list each Claude surface as covered, not covered or unknown, with the reason. It MUST give two shares of today's
-  sessions that went through Cheaper: of the Claude Code sessions, and of all Claude sessions on this computer, the desktop app's included. The
-  dashboard MUST show the same. The plugin counts sessions when they start, which needs no routing, so this count SHOULD run before anything
-  else is built: it shows the most that routing can reach.
+  sessions that went through Cheaper: of the Claude Code sessions, and of all sessions in which the plugin ran, the desktop app's included. When
+  the plugin cannot tell which app started a session, it counts as unknown. The dashboard MUST show the same. The plugin counts sessions when they
+  start, which needs no routing, so this count SHOULD run before anything else is built: it shows the most that routing can reach.
 - **FR-011**: The gateway MUST pass on, unchanged: provider errors, status codes, retry and rate-limit headers, streaming keep-alives, every
   `anthropic-*` header, unknown body fields, and the address query without Cheaper's own token.
 - **FR-012**: In observe mode the gateway MUST NOT change any byte or the model, and MUST NOT send a paid request of its own. It records what it
   would have done, and never counts that as a saving. The first connection starts in this mode. A gateway already in use without the connect
-  command keeps its present behaviour. Observe mode MUST NOT go on unnoticed. After about 3,600 requests over at least 3 days, which is 300 looks
-  at each feature (D10), and at the latest after 30 days (`proposed`), the view says what was found and asks whether to save, to go on watching or
-  to disconnect.
+  command keeps its present behaviour. Observe mode MUST NOT go on unnoticed. Once each feature that can be watched has been looked at on 300
+  requests over at least 3 days, and at the latest after 30 days (`proposed`), the view says what was found and asks whether to save, to go on
+  watching or to disconnect.
 - **FR-013**: The front door MUST listen on this computer only, and MUST NOT log or store a header value, credential or message text.
 - **FR-068**: Cheaper MUST NOT weaken Claude Code's own permission checks, in any mode. A request that only checks whether an action is allowed
   MUST go out unchanged, with the model Claude Code chose. The fields, header values and tool-use ids that the provider's built-in check needs
@@ -456,7 +456,7 @@ edit, a model change or a broken conversation, and the text its hooks and advice
 - **FR-019**: The limits in the table below MUST be stored in one versioned place that every part reads, each with its source and its status:
   `owner`, `policy` (a constant already in force), `design` (a safety value that can only make Cheaper do less, in force from the start),
   `calibrated` or `proposed`. A `proposed` limit warns. It MUST NOT block, back off or decide. It becomes `calibrated` when recordings with one
-  chat and at full load exist (FR-069), the figure is written down with its source, and the owner has seen it.
+  chat and at full load exist (FR-069) and the figure is written down with its source. A figure looser than the table's goes to the owner first.
 - **FR-020**: Cheaper MUST sample its own waiting time, memory, CPU, disk and processes at least once a minute while the engine runs, for
   the front door, engine and helper separately and together. Hooks live too briefly to be sampled, so they report for themselves (FR-070).
 - **FR-021**: Shadow and observe-only work MUST run after the request has left, off the request's path, with at most 5% of one core on average
@@ -478,8 +478,9 @@ edit, a model change or a broken conversation, and the text its hooks and advice
 - **FR-029**: After 30 minutes without a request the engine SHOULD stop, and SHOULD start again at the next session start. Build this only if
   the measured idle memory of the engine is over 100 MB.
 - **FR-069**: Every limit below MUST be tested with one chat and at full load, and both results published. At full load every request MUST
-  finish, and requests of conversations with edits MUST be served first, so that waiting breaks none of them. The memory, CPU and disk limits MUST
-  be `calibrated` from such a run in the lab before save mode is offered.
+  finish. Requests of conversations with edits MUST be served first. When room runs short, for connections too, new conversations MUST go without
+  edits before an edited one is sent round the engine. The memory, CPU and disk limits MUST be `calibrated` from such a run in the lab before save
+  mode is offered.
 - **FR-070**: Hooks run in every chat. With default settings a tool call MUST NOT start a process of Cheaper. Each hook MUST report its own time,
   CPU and peak memory when it ends. The tokens that its text adds to conversations MUST be counted as a side cost.
 
@@ -544,8 +545,9 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
 - **FR-040**: Features that work on the same text MUST be scored in families, by what each adds to those already chosen.
 - **FR-041**: Each lab run MUST include planted features with known faults and one harmless one. If any planted fault is missed or the harmless one
   is flagged, the whole run is void.
-- **FR-042**: A failed feature gets one repair, tested again by the same test. A second failure makes it a removal candidate, and so does a fault
-  that cannot be corrected without losing the saving. The owner sees the features to fix with the largest estimated saving first.
+- **FR-042**: A failed feature gets one repair, tested again by the same test. A second failure makes it a removal candidate. So does a fault that
+  is recorded as not correctable without losing the saving, with the reason and who judged it. The owner sees the features to fix with the largest
+  estimated saving first.
 - **FR-043**: "Hold" MUST name what is missing and the date from which that evidence could be collected. It ends 30 days after that date. Then the
   feature is a removal candidate. The time MUST NOT run for a feature that passed the lab and was never given a trial (FR-072), and the row says so.
 - **FR-044**: An observe-only feature stays only while a kept feature or a named decision reads its output and it counts as light (defined below).
@@ -554,18 +556,21 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
 - **FR-047**: The scorecard MUST NOT change the verdict policy, its version or its stored verdicts.
 - **FR-072**: Evidence from real use comes in three steps, and each row MUST say which one it has reached:
   1. *Watched*: in observe mode, what the feature would have removed from real requests. This can end a feature (rule 3) but never keep one.
-  2. *Counted*: in save mode, and only after the user agreed, features that passed rows 1 to 11 act in a share of new conversations chosen by
-     chance, those with the largest watched effect first. The tokens they removed are counted against the usage the provider reported for the
-     same requests, and the possible error is stated.
+  2. *Tried*: in save mode, and only after the user agreed, features that passed rows 1 to 11 act in a share of new conversations chosen by
+     chance, those with the largest watched effect first. The provider reports only the size of what was sent. So the removed text is counted on
+     the user's computer, scaled by the provider's figure for the same request, and shown with the possible error. With an API key, a sample is
+     also checked with the provider's own token counting.
   3. *Compared*: the whole bill with the feature against the whole bill without it, from those conversations or from a paired run of the baseline
-     protocol. About 264 chats, half of them without the feature, show only a difference of some 17 to 52% of the bill (verdict policy, section 8),
-     and ten times as many chats show about a third of that. So for most single features only the paired run can give an answer. Until then the
-     row says "not known yet", never "no effect".
+     protocol. With half the chats running without the feature, the verdict policy's own example shows only a difference of some 17 to 52% of the
+     bill (section 8). Ten times as many chats show about a third of that. So for most single features only the paired run can give an answer.
+     Until then the row says "not known yet", never "no effect".
 
-  A "keep" MUST rest on step 2 at least, and MUST name its step.
+  A "keep" MUST rest on step 2 at least, and MUST name its step. In the view (FR-031) the three steps count as estimated, billed and proven. In a
+  feature's evidence record the first is `estimate_only` and the other two are `measured_real_traffic`. The policy's own grade `counted` means how
+  often a feature acted, which is something else.
 - **FR-073**: A "keep" that the owner accepts MUST reach the savings profiles: the next build changes that feature's evidence record, through the
   same review as any other change to it. Without that change a "keep" switches nothing on. A feature without a record (122 of 351 today) gets one
-  first. A profile holds at most 12 features; when more are kept, those with the most saving per millisecond go in.
+  first. A profile holds at most 12 features; when more are kept, the surface names those that did not fit.
 - **FR-074**: The repository is public. Figures from a person's own use (how many requests, chats or tokens, when, and what they cost) MUST stay on
   that person's computer. A published scorecard gives the decision, the rule, the evidence step and lab figures, plus any percentage the owner has
   approved. What observe mode, trials and the scorecard record MUST hold no message text.
@@ -595,8 +600,8 @@ The limits in rows 5, 6 and in this line are `proposed`. Rows 4 and 12 use the v
 
 **Decision rule**, first match wins. A row fails only on a limit that is not `proposed`.
 
-1. **Remove: failed repair** if any of rows 2 to 11 failed, and the fault was repaired once and failed again, or cannot be corrected without
-   losing the saving (FR-042).
+1. **Remove: failed repair** if any of rows 2 to 11 failed, and the fault was repaired once and failed again, or is recorded as not correctable
+   (FR-042).
 2. **Remove: cannot act** if row 1 shows it can never act on any supported tool, by its own code or in every lab shape, and no missing
    input explains it.
 3. **Remove: no value** if it had enough *eligible* calls and even the most generous estimate is under 0.1% of spend, or it adds under 0.1%
@@ -680,7 +685,7 @@ candidate. "Remove" always means *candidate*: FR-061 applies.
   the client, which takes as long as that takes; Cheaper adds nothing to it. After the front door itself is killed, it answers again within 15
   seconds, or Claude's address is the provider's at the next prompt. No open chat loses more than the turn it was in.
 - **SC-002**: After connecting, at least 95% of a day's Claude Code sessions on covered surfaces go through Cheaper without a command. The share of
-  all Claude sessions on the computer is shown beside it, whatever it is.
+  all sessions in which the plugin ran is shown beside it, whatever it is.
 - **SC-003**: Cheaper adds at most 200 milliseconds for 95 in 100 requests with everything allowed in shadow, and at most 20 milliseconds with
   every feature off. The 20 milliseconds are `proposed`: nobody has measured the bare gateway yet, and the first baseline confirms or changes
   them. Both hold with one chat and at full load.
@@ -696,8 +701,9 @@ candidate. "Remove" always means *candidate*: FR-061 applies.
 - **SC-010**: After uninstalling, Claude works at once and nothing is left that the uninstaller did not name.
 - **SC-011**: The savings called "proven" rest only on measurements with a control and on the usage the provider reported. Until such data exists
   the figure reads "not proven yet". For each feature that had a trial, the tokens it removed are a count with a stated error.
-- **SC-012**: At full load, with everything allowed in shadow, every request finishes, none waits in Cheaper for more than 1.1 seconds, and no
-  conversation is broken by waiting. The memory and CPU of all of Cheaper's processes during that run, hooks included, are published.
+- **SC-012**: At full load, with everything allowed in shadow and ten chats already edited by a planted feature, every request finishes, none waits
+  in Cheaper for more than 1.1 seconds, and none of the ten is broken. The memory and CPU of all of Cheaper's processes during that run, hooks
+  included, are published.
 
 ## Acceptance criteria
 
@@ -718,7 +724,7 @@ The requirements added by the review need these tests. The tasks do not name the
 
 | Requirement | Test |
 |---|---|
-| FR-069, SC-012 | A full-load run beside the soak, `scripts/scorecard/tests/test_full_load.py`, with one planted feature slow enough that waiting would break a conversation |
+| FR-069, SC-012 | A full-load run beside the soak, `scripts/scorecard/tests/test_full_load.py`: ten chats with real edits, and a planted slow feature. Taking away "served first" makes it fail |
 | FR-070 | `cli/test/thrift_hooks.test.js`: no process on a tool call with default settings; each hook's own report; its tokens booked as a cost |
 | FR-071 | `test_transparency.py` and `cli/test/front_door.test.js`: the login leaves as it came, only to its provider; no file or log holds it; no request of Cheaper's own carries a subscription login |
 | FR-072 | `cli/assets/gateway/tests/test_trials.py`: nothing acts before consent; chosen by chance at a conversation's start and never changed; the count agrees with a planted feature whose removal is known |
@@ -736,6 +742,7 @@ There are two finish lines. Work that has passed only the first is called "built
 - The first scorecard is published in the repository with a decision for every feature (FR-074 says what it may hold), and the owner has the first
   removal list.
 - One local build has been run and checked on all three surfaces.
+- A running Claude Code session has left a dead front door at its next prompt without being restarted.
 - One real Claude Code conversation has gone through Cheaper in observe mode, and its record was read back. In auto mode, `/status` showed the
   server's safety check as enabled before and after the first answer.
 - Each source change shipped with its test and document. No production deploy or package publish was made.
@@ -752,8 +759,9 @@ There are two finish lines. Work that has passed only the first is called "built
 ## Assumptions
 
 - The user runs Claude Code from a terminal or an editor for at least part of their work. How much happens in the desktop app is not measured.
-- A connected Claude Code session applies a changed address when the settings file is saved, as its documentation says. The first connect task
-  tests it.
+- A running Claude Code session uses a changed address for its next request. This is not verified. Its documentation says that changed values reach
+  a running session, except for parts that read them only at the start, and does not say which applies to the address. The first connect task tests
+  it. If it is not so, a dead front door means restarting each open session, and the owner has to know that before connecting.
 - Claude Code's own retries, up to 10 with growing pauses by its documentation, cover the seconds the front door needs to restart.
 - The provider accepts edited requests that carry a subscription login. This has not been tested, so the first trial is a single conversation.
 - The verdict policy's thresholds and sample sizes are used as they are. By its own words they are starting points and not derived from data. This
@@ -773,8 +781,9 @@ There are two finish lines. Work that has passed only the first is called "built
    is being edited, one request is refused once and Claude Code repeats it without the older reasoning (Edge Cases). A change of model in
    mid-conversation loses older reasoning too (FR-018).
 4. **May a small amount be spent on API keys that have a spending limit?** A paired run with a real model is the only way to show whether a single
-   feature lowers the whole bill (FR-072), and the only way to clear features that drop content (row 3). The repository's own estimates are at
-   most $0.05 for a pilot and $0.52 for a paired run, for a handful of features. *Until decided*: those answers stay "not known yet".
+   feature lowers the whole bill (FR-072), to count removed tokens exactly, and to clear features that drop content (row 3). The repository's own
+   estimates are at most $0.05 for a pilot and $0.52 for a paired run, for a handful of features. *Until decided*: those answers stay "not known
+   yet".
 5. **Keep usage history for ever, or set a limit?** *Until decided*: kept, packed.
 6. **Are the proposed machine limits right**, once calibrated?
 7. **Should a memory stop act before anything is measured?** *Until decided*: no. Memory limits only warn, and the computer's own memory warning
