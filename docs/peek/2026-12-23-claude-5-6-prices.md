@@ -14,6 +14,9 @@ Task T090 of `specs/002-feature-evaluation`: requests naming the current 5.6 mod
 | `claude-opus-5-6` | 4 | 20 | 0.20 | 5 | 8 | 8 / 40 | opus | false |
 | `claude-sonnet-5-6` | 2 | 10 | 0.10 | 2.50 | 4 | none listed | sonnet | false |
 
+The pricing page adds a note that the Opus 5.6 fast prices apply on Claude Models on Google Cloud (Anthropic
+managed); the row carries that published rate.
+
 Every other model on those two pages already had a row. Only Anthropic's pages were read, so
 `BUNDLED_CATALOG_AS_OF` stays `2026-12-15`: that date means every provider's page was re-read.
 The other providers' current lists were not checked.
@@ -33,6 +36,9 @@ is a route target. Decisions for requests that **name** the new ids were compare
 The reason: without a row the id had no tier, so the requested-model ceiling did not apply and a hard request
 was upgraded to opus, above what the caller asked for, although upgrades are disabled. With the row it is
 capped to sonnet, as `claude-sonnet-5-5` already is. `router.py` was not edited.
+
+The comparison used the default tier map only. Both ids are now priced, so an operator map with a dearer target
+also meets the dollar ceiling for them.
 
 ## For the decide-path owner: tables that stop at 5.5
 
