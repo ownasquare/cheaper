@@ -727,9 +727,6 @@
   #evSummary[hidden],#evImpact[hidden],#evChats[hidden]{display:none;}
   .ev-sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.9rem;margin:2px 0 6px;}
   .ev-note{font-size:0.78rem;color:var(--muted);margin:2px 0 6px;}
-  .ev-say{display:grid;}
-  .ev-say>span,.ev-say::after{grid-area:1/1;}
-  .ev-say::after{content:attr(data-w);visibility:hidden;}
   .ev-wait{position:relative;visibility:hidden;}
   .ev-wait::before{content:'';visibility:visible;position:absolute;left:0;top:2px;width:min(420px,60%);height:20px;border-radius:99px;background:var(--line);}
   .ev-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0 10px;}
@@ -799,7 +796,8 @@
   .ev-spark i{display:block;flex:1 1 0;min-height:1px;background:var(--blue);}
   #evImpact td:first-child{min-width:150px;} #evImpact td:nth-child(5){min-width:170px;}
   #evChats td:nth-child(1),#evChats td:nth-child(2){white-space:nowrap;}
-  @media (max-width:760px){.ev-strip{min-height:150px;}}
+  /* A phone wraps the strip: the longest one in the test fixture needs 165px at 390px wide. */
+  @media (max-width:760px){.ev-strip{min-height:168px;}}
   @media (prefers-reduced-motion:reduce){.ev-chev{transition:none;}}
   /* ATTRIBUTION:END */
 </style>
@@ -5423,23 +5421,19 @@
       + (seen !== null && withAttr !== null ? ' <b>Coverage.</b> ' + attrInt(withAttr) + ' of ' + attrInt(seen) + ' calls have a record.' : '')
       + (attrData.policyV !== null ? ' Policy ' + attrInt(attrData.policyV) + (attrData.instrV !== null ? ', instrumentation ' + attrInt(attrData.instrV) : '') + '.' : '');
   }
-  // The summary sits ABOVE the feature list, so its height must not depend on the answer: appearing only when the data
-  // landed pushed every row down by 100 px (258 px on a phone), and a placeholder with other counts in it could still wrap
-  // one line shorter. So the box is as tall as the longest ordinary sentence, before and after: the sizer is generated
-  // content (never in the DOM text, never read aloud) and the real sentence is laid over it.
-  function attrSayHtml(text){
-    var w = attrCountsSentence({wired: 888, contributing: 88, decide: 88, fix_first: 88, unmeasured: 88, waiting: 888, inactive: 888});
-    return '<span class="ev-say" data-w="' + esc(w) + '"><span>' + esc(text) + '</span></span>';
-  }
-  // Awaiting the first answer: the same box and the same eight controls, laid out but invisible, under one grey bar.
+  // While the first answer is awaited the summary holds its own height: the same sentence and controls, laid out but
+  // invisible (so no focus and nothing read aloud), under one grey bar. Every count in it is 0, so it can never be taken
+  // for a real answer. It sits ABOVE the feature list, so appearing
+  // only when the data landed pushed every row down by 100 px (258 px on a phone).
   function attrSummaryWaitHtml(){
-    return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum">' + attrSayHtml('') + '<span class="info-btn"></span></div>'
+    var c = {wired: Object.keys(attrBase).length, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0};
+    return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
       + '<div class="ev-bar">' + ATTR_SUM_SELECTS.map(attrSelectHtml).join('') + '</div></div>';
   }
   function attrSummaryHtml(){
     if (attrOn && !attrData && attrLoading) return attrSummaryWaitHtml();
     if (!attrOn || !attrData) return '';
-    return '<div class="ev-sum">' + attrSayHtml(attrCountsSentence(attrCounts(attrData.rows)))
+    return '<div class="ev-sum"><span>' + esc(attrCountsSentence(attrCounts(attrData.rows))) + '</span>'
       + '<button type="button" class="info-btn" data-ev-sinfo="1" aria-expanded="' + (attrSumInfoOpen ? 'true' : 'false') + '" aria-controls="evSumInfo" aria-label="How to read these verdicts">i</button>'
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')

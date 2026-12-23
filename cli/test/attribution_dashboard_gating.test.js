@@ -126,6 +126,8 @@ test('while the first answer is awaited the strip is a fixed skeleton, never a v
   assert.strictEqual(p.fn.attrStripInner('hoist'), '<div class="ev-l1"><span class="ev-skel" aria-hidden="true"></span></div>');
   assert.match(D.cssBlock(), /\.ev-skel\{[^}]*width:150px;height:24px/, 'the chip slot has a fixed size');
   assert.match(D.cssBlock(), /\.ev-strip\{[^}]*min-height:92px/, 'the floor equals the data strip: a chip line and two fixed lines');
+  const phone = /@media \(max-width:760px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/.exec(D.cssBlock());
+  assert.ok(phone && Number(phone[1]) >= 165, 'a phone wraps the strip to 165px (CI run 51331829011), so the floor there is at least that');
 });
 
 test('the skeleton shows as soon as the first fetch starts, not when the answer lands', () => {
@@ -139,7 +141,7 @@ test('the skeleton shows as soon as the first fetch starts, not when the answer 
   assert.match(strip.innerHTML, /ev-skel/);
 });
 
-test('while the first answer is awaited the summary above the list holds its height, invisible and saying nothing', async () => {
+test('while the first answer is awaited the summary above the list holds its height, invisible and with no figure in it', async () => {
   const p = D.attrPage({ routes: ROUTES() });
   const box = p.dom.mk('evSummary', true);
   p.set('attrOn', true);
@@ -148,18 +150,12 @@ test('while the first answer is awaited the summary above the list holds its hei
   assert.strictEqual(box.hidden, false, 'the space is taken when the fetch starts, not when the answer lands');
   assert.match(box.innerHTML, /^<div class="ev-wait" aria-hidden="true">/);
   assert.match(D.cssBlock(), /\.ev-wait\{[^}]*visibility:hidden/, 'not focusable, not read aloud');
-  const sizer = (h) => (/<span class="ev-say" data-w="([^"]+)"><span>([^<]*)<\/span><\/span>/.exec(h) || []).slice(1);
-  const [heldBy, said] = sizer(box.innerHTML);
-  assert.match(heldBy, /^Of 888 wired features: .* 888 off\.$/, 'the height comes from the longest ordinary sentence');
-  assert.strictEqual(said, '', 'nothing is said before there is an answer');
-  assert.match(D.cssBlock(), /\.ev-say::after\{content:attr\(data-w\);visibility:hidden;\}/, 'the sizer is not DOM text');
+  assert.match(box.innerHTML, /Of 1 wired features: 0 contributing, .* 0 waiting for data, 0 off\./, 'no count that could pass for an answer');
   const selects = (h) => Array.from(h.matchAll(/data-ev-pref="(\w+)"/g)).map((m) => m[1]);
   const held = selects(box.innerHTML);
   assert.strictEqual(held.length, 8);
   await pending;
   assert.ok(!/ev-wait/.test(box.innerHTML), 'the placeholder does not stay');
-  assert.strictEqual(sizer(box.innerHTML)[0], heldBy, 'the same sizer once the answer is in, whatever the counts are');
-  assert.match(sizer(box.innerHTML)[1], /^Of \d+ wired features: \d+ contributing/);
   assert.deepStrictEqual(selects(box.innerHTML), held, 'the same controls, so the same wrapping and the same height');
   // A first fetch that fails gives the space back, as the strips do.
   const q = D.attrPage({ routes: ROUTES({ '/api/v1/attribution/features': () => 500 }) });

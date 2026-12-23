@@ -44,6 +44,10 @@ is `cheaper@0.4.2`.
   - Nothing runs unless you ask: it is not part of `install --all`.
 
 ### Fixed
+- **The dashboard's feature evidence works when the gateway asks for a token.** Feature verdicts, "Feature
+  impact" on Reports and "Chats" on Monitor stayed empty for anyone opening the dashboard with a token,
+  because the gateway refused the page's own requests.
+- **The Features list no longer jumps down when its evidence arrives.**
 - **`cheaper peek` no longer opens files in `~/.pi` outside Pi's sessions folder.** It used to
   walk all of `~/.pi`, which includes `agent/auth.json`, and read any JSON file there as chat
   history. It now reads `~/.pi/agent/sessions` only.

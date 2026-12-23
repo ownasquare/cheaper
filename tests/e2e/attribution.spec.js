@@ -89,7 +89,10 @@ test.describe('feature evidence', () => {
     release();
     await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
     const after = await tops();
-    after.forEach((t, i) => expect(Math.abs(t - before[i]), `row ${i} moved from ${before[i]} to ${t}`).toBeLessThanOrEqual(1));
+    // Every row, not only the first to fail: row 0 moving means the summary above the list grew, row N moving while
+    // row N-1 stood still means row N-1 itself did.
+    expect(after).toHaveLength(before.length);
+    expect(after.map((t, i) => t - before[i]).map((d) => (Math.abs(d) <= 1 ? 0 : d)), 'pixels each row moved').toEqual(before.map(() => 0));
   });
 
   test('S1: a layer name on the Dashboard links to its evidence; the drawer opens at that row with only section 1 open', async ({ dash, page, pageErrors }, testInfo) => {
