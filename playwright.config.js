@@ -209,6 +209,11 @@ module.exports = defineConfig({
         // the dashboard's escaping code does. See tests/e2e/mock-anthropic-upstream.js.
         ANTHROPIC_UPSTREAM_URL: `http://127.0.0.1:${MOCK_UPSTREAM_PORT}`,
         PYTHONDONTWRITEBYTECODE: '1',
+        // Local use needs no token since 2026-12-15 (auth.local_request). This suite's
+        // security/a11y/capture specs assert the TOKEN path -- the one every non-local
+        // caller still gets -- so they run with the gate forced on. The token-free local
+        // path is proven by tests/e2e/acceptance/.
+        CHEAPER_REQUIRE_TOKEN: '1',
       },
     },
   ],

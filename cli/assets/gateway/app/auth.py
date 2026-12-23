@@ -29,11 +29,34 @@ streaming the whole usage record. See `origin_is_self`.
 Deliberate non-goals: this is not a defence against a process running AS the
 user (it can read the file), and it is not a network auth scheme. It closes the
 same-machine, different-principal hole and nothing more.
+
+LOCAL USE NEEDS NO TOKEN (owner decision, 2026-12-15: "We don't need a login token
+for the cheaper app. We can use it without logging in.")
+
+A request that is provably LOCAL is let through with no token. All three must hold
+(see `local_request`):
+
+  * the TCP peer is a loopback address (127.0.0.0/8, ::1, ::ffff:127.x);
+  * the Host header names a loopback host (localhost, 127.0.0.1, ::1) -- this is
+    what stops DNS rebinding: a page on evil.example that re-points its own name at
+    127.0.0.1 still sends `Host: evil.example`, so it is refused;
+  * the Origin header is absent or is this gateway's own origin -- this is what
+    stops a page on another http://localhost:<port> from reading the API or opening
+    /ws (WebSockets are exempt from CORS, so Origin is the only check there is).
+
+Everything else still needs the token exactly as before: a request from another
+host when someone binds the gateway off loopback with CHEAPER_HOST, a request
+relayed by a local reverse proxy (uvicorn rewrites the peer from X-Forwarded-For
+when the proxy is on loopback), and any request at all when CHEAPER_REQUIRE_TOKEN=1
+is set -- the opt-back-in for a Mac shared with other user accounts, since the cost
+of this decision is that any account or process on THIS machine can now read the
+usage record over loopback, which is the hole the token originally closed.
 """
 
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import os
 import secrets
 import stat
@@ -278,6 +301,9 @@ COOKIE_NAME = "cheaper_token"
 # the desktop shell and `cheaper dashboard` use — several of which send no Origin at
 # all, and a shell-embedded page may legitimately send a non-http one.
 _LOOPBACK_ORIGIN_HOSTS = ("localhost", "127.0.0.1")
+# Host names a LOCAL request may carry (local_request). Wider than the origin list on
+# purpose: a browser addressing the gateway as http://[::1]:8787 is just as local.
+_LOCAL_HOSTNAMES = ("localhost", "127.0.0.1", "::1")
 
 # What TrustedHostMiddleware is enforcing in app.py. app.py pushes its list in at
 # import so the two can never drift; the loopback names are always included because a
@@ -397,7 +423,49 @@ def enforcing() -> bool:
     return bool(current_token()) or token_file_present()
 
 
+_TRUTHY = ("1", "true", "yes", "on")
+
+
+def require_token_everywhere() -> bool:
+    """CHEAPER_REQUIRE_TOKEN=1 turns local no-token access OFF (shared machines)."""
+    return (os.environ.get("CHEAPER_REQUIRE_TOKEN") or "").strip().lower() in _TRUTHY
+
+
+def _peer_is_loopback(request) -> bool:
+    client = getattr(request, "client", None)
+    host = getattr(client, "host", None) if client else None
+    if not host:
+        return False
+    try:
+        ip = ipaddress.ip_address(str(host).split("%", 1)[0])
+    except ValueError:
+        return False          # "testclient", a unix socket path, anything unparseable
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return bool(ip.is_loopback or (mapped is not None and mapped.is_loopback))
+
+
+def local_request(request) -> bool:
+    """True when this request may skip the token: loopback peer, loopback Host, and
+    no foreign Origin. See the module docstring for why each of the three matters."""
+    if require_token_everywhere():
+        return False
+    if not _peer_is_loopback(request):
+        return False
+    host = (request.headers.get("host") or "").strip().lower()
+    if not host or _hostname_of(host) not in _LOCAL_HOSTNAMES:
+        return False
+    raw = request.headers.get("origin")
+    if raw is None:
+        return True
+    origin = raw.strip().lower().rstrip("/")
+    # The browser's own origin for this page is exactly http(s)://<Host>. Anything else
+    # -- another localhost port, "null", a rebinding domain -- is a different origin.
+    return origin in (f"http://{host}", f"https://{host}")
+
+
 def check(request: Request) -> bool:
+    if local_request(request):
+        return True
     want = current_token()
     if not want:
         if token_file_present():
@@ -462,4 +530,4 @@ def set_session_cookie(response, token: str | None = None) -> None:
 __all__ = ["ensure_token", "current_token", "require_token", "check", "token_path",
            "presented", "presented_with_kind", "token_is_private", "set_session_cookie",
            "COOKIE_NAME", "origin_is_self", "self_origins", "set_trusted_hostnames",
-           "token_file_present", "enforcing"]
+           "token_file_present", "enforcing", "local_request", "require_token_everywhere"]
