@@ -152,7 +152,8 @@ test('catalog status makes the routing quarantine visible', () => {
 // catalog could never fail on the gap this guards (a current id the catalog lacks).
 // When a provider ships a newer model, add it here first and watch this test go red.
 const NEWEST_BY_FAMILY = {
-  anthropic: { 'claude-opus-5-5': 'opus', 'claude-sonnet-5-5': 'sonnet',
+  anthropic: { 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet',
+    'claude-opus-5-5': 'opus', 'claude-sonnet-5-5': 'sonnet',
     'claude-haiku-5-5': 'haiku', 'claude-fable-5-2': 'opus', 'claude-mythos-5-2': 'opus' },
   openai: { 'gpt-6.3-astra': 'opus', 'gpt-6.2-sol': 'opus', 'gpt-6.1-terra': 'sonnet',
     'gpt-6-luna': 'haiku' },
@@ -278,4 +279,38 @@ test('Mistral route targets are Nano / Flash / Large 4, priced, approved and tie
     assert.ok(bundled.models.find((model) => model.id === id), id + ' must stay priced');
     assert.ok(!Object.values(bundled.route_targets.mistral).includes(id), id + ' is no longer a target');
   }
+});
+
+// ---- 2026-12-23: the 5.6 rows (specs/002-feature-evaluation T090) ----------
+// Rates read 2026-12-23 from platform.claude.com/docs/en/about-claude/pricing; ids from
+// platform.claude.com/docs/en/about-claude/models/overview. docs/peek/2026-12-23-claude-5-6-prices.md
+test('Claude 5.6 rows carry the published 2026-12-23 rates and are not route targets', () => {
+  const { resolveModel } = require('../src/peek/models');
+  const want = {
+    'claude-opus-5-6': { tier: 'opus', in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8 },
+    'claude-sonnet-5-6': { tier: 'sonnet', in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
+  };
+  assert.strictEqual(Object.keys(want).length, 2, 'the expectation table must not be empty');
+  const candidates = Object.values(bundled.route_candidates.anthropic).flat();
+  assert.ok(candidates.length >= 3, 'the candidate lists were read');
+  for (const [id, exp] of Object.entries(want)) {
+    const entry = bundled.models.find((model) => model.id === id);
+    assert.ok(entry, id + ' must be in the generated gateway table');
+    for (const row of [entry, resolveModel(id, { at: '2026-12-23' })]) {
+      for (const [k, v] of Object.entries(exp)) assert.strictEqual(row[k], v, id + '.' + k);
+      assert.strictEqual(row.routingEligible, false, id + ' stays quarantined');
+    }
+    assert.ok(!candidates.includes(id), id + ' is not a route candidate');
+  }
+  assert.deepStrictEqual(resolveModel('claude-opus-5-6').speed, { fast: { in: 8, out: 40 } });
+});
+
+test('a model in no table gives tokens and no dollar figure, not zero', () => {
+  const { costOfModel, normalizeTokens } = require('../src/peek/pricing');
+  const usage = { inFresh: 1e6, outTok: 1e6 };
+  const id = 'claude-sonnet-9-9';
+  assert.ok(!bundled.models.some((model) => model.id === id), 'the probe id must stay uncatalogued');
+  assert.strictEqual(normalizeTokens(usage).outTok, 1e6, 'the tokens are still counted');
+  assert.strictEqual(costOfModel(id, usage), null, 'unknown price is null, never 0');
+  assert.ok(costOfModel('claude-sonnet-5-6', usage) > 0, 'control: a catalogued id is priced');
 });

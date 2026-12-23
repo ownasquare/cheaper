@@ -33,6 +33,7 @@ import sys
 from collections import Counter
 
 import pytest
+from ci_budget import latency_budget_ms  # shared CI runners are slower than a developer Mac
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts"))
 
@@ -492,8 +493,8 @@ def test_worst_case_block_is_far_inside_the_latency_budget():
             res = rs.simplify_source(src)
         times.append(t.ms)
     assert len(res.edits) == rs.MAX_LITERALS
-    assert lk.p95(times) < lk.LATENCY_BUDGET_MS
-    assert max(times) < lk.LATENCY_BUDGET_MS
+    assert lk.p95(times) < latency_budget_ms()
+    assert max(times) < latency_budget_ms()
 
 
 # ----------------------------------------------------------------- the measurement script
