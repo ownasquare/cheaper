@@ -53,15 +53,26 @@ Two boxes were too short while the page waited for the answer.
 * **The summary above the list** (`#evSummary`) was hidden until its data landed, then pushed every row down: 100 px on a desktop, 140 px on
   a tablet, 258 px on a phone. It now holds its height while the first answer is awaited: the same sentence and the same eight controls,
   laid out but invisible (so nothing can take focus or be read aloud), under one grey bar. Every count in the placeholder is 0.
-* **The strip inside each row, on a phone.** The space kept for it was 150 px, and the longest strip in the test fixture needs 165 px at
-  390 px wide. That one was hidden behind the first: only once the summary stood still did the test show row 1 moving by 15 px while
-  row 0 did not. The space kept on a phone is now 168 px.
+* **The strip inside each row, on a phone.** The space kept for it was 150 px at every width up to 760 px, and CI measured 165 px for
+  the first row at 390 px wide. That one was hidden behind the first: only once the summary stood still did the test show row 1 moving by 15 px while
+  row 0 did not. One number cannot fit: the strip wraps more as the page narrows, so the space kept now follows it in steps.
+
+| Page width | Tallest strip in the fixture (56 widths measured, macOS fonts) | Kept before | Kept now |
+|---|---|---|---|
+| 660 to 760 px | 92 px | 150 px | 92 px |
+| 520 to 640 px | 131 px | 150 px | 132 px |
+| 380 to 500 px | 177 px | 150 px | 180 px |
+| 340 to 375 px | 219 px | 150 px | 220 px |
+| 320 px | 244 px | 150 px | 220 px |
 
 A wrong turn, so nobody repeats it: the 15 px was first put down to the summary's sentence wrapping one line further than its placeholder.
 Commit `17cb21bd` sized the summary for the longest possible sentence, and CI reported the same 15 px (run 51331829011). It is reverted.
 The test now lists how far every row moved, which tells the two boxes apart.
 
-* **Limit:** both are typical heights, not guarantees. A narrower phone, a longer reason in a row, or a note that appears only sometimes
+In the same measurement the summary's placeholder and its loaded form had the same height at 55 of the 56 widths (17 px apart at 340 px).
+
+* **Cost:** a short strip on a phone has more empty space under it than before.
+* **Limit:** these are typical heights, not guarantees. A page under 340 px, a longer reason in a row, or a note that appears only sometimes
   ("Still reading the ledger", "stale") can still move the rows below it by a line. A first fetch that fails gives the space back.
 * **Test:** `attribution_dashboard_gating.test.js` (the skeleton and the summary) and the browser test itself, in five projects.
 

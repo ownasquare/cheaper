@@ -126,8 +126,11 @@ test('while the first answer is awaited the strip is a fixed skeleton, never a v
   assert.strictEqual(p.fn.attrStripInner('hoist'), '<div class="ev-l1"><span class="ev-skel" aria-hidden="true"></span></div>');
   assert.match(D.cssBlock(), /\.ev-skel\{[^}]*width:150px;height:24px/, 'the chip slot has a fixed size');
   assert.match(D.cssBlock(), /\.ev-strip\{[^}]*min-height:92px/, 'the floor equals the data strip: a chip line and two fixed lines');
-  const phone = /@media \(max-width:760px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/.exec(D.cssBlock());
-  assert.ok(phone && Number(phone[1]) >= 165, 'a phone wraps the strip to 165px (CI run 51331829011), so the floor there is at least that');
+  const floors = Array.from(D.cssBlock().matchAll(/@media \(max-width:(\d+)px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/g)).map((m) => [Number(m[1]), Number(m[2])]);
+  const at = (w) => floors.filter((f) => w <= f[0]).reduce((_, f) => f[1], 92);     // the last matching rule wins, as in CSS
+  for (const [w, need] of [[660, 92], [620, 107], [560, 131], [500, 156], [430, 177], [390, 177], [375, 203], [360, 219]]) {
+    assert.ok(at(w) >= need, `at ${w}px the tallest strip in the fixture is ${need}px and ${at(w)}px is kept for it`);
+  }
 });
 
 test('the skeleton shows as soon as the first fetch starts, not when the answer lands', () => {
