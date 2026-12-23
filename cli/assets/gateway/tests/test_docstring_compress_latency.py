@@ -10,6 +10,7 @@ import pytest
 
 import docstring_compress as dc
 import layer_kit as lk
+from ci_budget import latency_budget_ms
 from docstring_fixtures import body, listing
 
 ON = {"CHEAPER_LAYER_DOCSTRING_COMPRESS": "on"}
@@ -57,7 +58,7 @@ def test_a_cold_memo_over_a_whole_history_stays_inside_the_latency_budget():
     for _ in range(5):
         dc._SEEN.clear()
         cold.append(ms(lambda: dc.pre_forward(b, env=ON, memo=dc.Memo())))
-    assert lk.p95(cold) < lk.LATENCY_BUDGET_MS, cold
+    assert lk.p95(cold) < latency_budget_ms(), cold
 
 
 def test_a_warm_request_costs_a_small_fraction_of_a_cold_one():
