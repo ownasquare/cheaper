@@ -17,7 +17,9 @@
 >    we do a build, we can expect to see what's needed to be seen on the build because of the actual fix."
 > 3. "for each of the features, we have to test to see what actually happens with the features over time... does it eat up
 >    a lot of RAM? ... CPU? Does it store too many files... gigs or even hundreds of megabytes of space over time? ... Does
->    it not clear any running processes... stale or... orphaned? ... whether they can self manage themselves."
+>    it not clear any running processes... stale or... orphaned? ... by its performance, by its reliability, by its
+>    interoperability, by its... usability... starting something, stopping something, onboarding something, off ramping
+>    something... whether they can self manage themselves."
 > 4. "We need to understand whether or not it's something that we can course correct on"
 > 5. "let cheaper do what it does, but we need to be monitoring how much resources it actually is using compared to how much
 >    dollars it's saving... if people are seeing that they can't use their machines, doesn't matter how much money they're
@@ -30,7 +32,7 @@ below.
 
 **Who**: the owner asked for it and approves removals and defaults. Affected: anyone who runs Claude Code or another
 supported tool through Cheaper. Built by separate implementer threads, one per task. The router's owner applies every
-change to the decide path. A fresh reviewer checks this spec once before work starts.
+change to the decide path. A fresh reviewer checked this spec once, on 2026-12-22, before any work started.
 
 **What**: five things. (1) Claude goes through Cheaper by itself, and never breaks when Cheaper does. (2) Cheaper's use of the
 machine is limited, measured and shown beside the money. (3) Each saving feature gets a scorecard and a decision: keep,
@@ -38,9 +40,9 @@ fix, remove or hold. (4) Storage and processes clean themselves up. (5) One loca
 gateway, desktop app and website shows the work that was meant to be in it.
 
 **When**: routing applies from the moment the user connects, at every login and every Claude session after that. Limits are
-checked all the time the gateway runs. Lab evidence can start now. Evidence from real Claude traffic can start on 2026-12-27 at the
-earliest. Order of work: local build, routing safety, machine limits, the shared view and the scorecard first; clean-up, the profile
-switch and removals next.
+checked all the time the gateway runs. Lab evidence can start now. Evidence from real use starts when the owner connects Cheaper, and that
+needs the routing safety and the machine limits first. Order of work: local build, routing safety, machine limits, the shared view and the
+scorecard first; then real use, first only watching, then saving (FR-072); clean-up, the profile switch and removals beside it.
 
 **Where**: this repository (`cli/`, `cli/assets/gateway/app/`, `cli/assets/plugin/`, `scripts/`, `tests/`, `docs/`), and the
 sibling repositories `cheaper-desktop` and `cheaper-web`. It runs on the user's own machine. No hosted service changes.
@@ -50,11 +52,13 @@ disconnects Claude (D2, D3). Conversations keep the edits they started with (D5)
 strict stand-in provider tests every feature (D8, D9). A resource recorder and a step-by-step back-off protect the
 machine (D11, D13). The details, contracts and file owners are in [plan.md](plan.md).
 
-**Why**: 351 features exist and none has evidence from real traffic. Nothing routes today, so nothing is saved. With 326
-features in shadow, one request took about 1.2 seconds against a 200 millisecond budget. Nobody has ever measured
-Cheaper's memory or CPU.
+**Why**: 351 features exist and none has evidence from real traffic. Nothing in Cheaper sends Claude's requests to the gateway, so its features
+cannot save anything on Claude today. Only the plugin's hooks and advice run there, and nobody has measured what they save or cost. With
+326 features in shadow, one replayed request took about 1.2 seconds (one run, cause unknown) against a budget of 200 milliseconds. This
+repository holds no memory or CPU figure for the gateway.
 
-**In scope**: everything in the "What" line, including the plugin's hooks and the model router as rows on the scorecard.
+**In scope**: everything in the "What" line. The plugin's hooks and advice, and the model router, are rows on the scorecard too. All of it has
+to hold for someone who runs about 50 chats at once ("full load", under "Words used").
 
 **Out of scope**: production deploys, package publishing, new saving features, changes to billing or accounts, moving the
 desktop app back into this repository, and any change to the router's decisions except through its owner.
@@ -64,20 +68,32 @@ verdict policy's constants and version; session transcripts, which no implemente
 
 ## Current state
 
-Short form; each line is evidenced in research.md.
+Short form. A line with a section number is evidenced in research.md. The others name their source or come from the review of this spec.
 
-- Claude does not go through Cheaper. Nothing sets the address, and a dead gateway would stop Claude (section 2).
-- The Claude desktop app ignores the setting a local gateway needs (section 1).
-- The two features switched on, `hoist` and `delta`, are expected to do nothing on Claude Code: the session id is read from a
-  header Claude Code does not send, and the features also stand down when the client manages its own cache (section 4).
+- Nothing in Cheaper sets the address Claude uses, so Claude goes through it only if someone set it by hand. A dead gateway would then stop
+  Claude (section 2).
+- The Claude desktop app ignores the setting a local gateway needs (section 1). The plugin's hooks do run there; this was seen once, during the
+  review of this spec.
+- `hoist` and `delta`, off by default and switched on where this was measured, are expected to do nothing on Claude Code: the session id is
+  read from a header Claude Code does not send, and both also stand down when the client manages its own cache (section 4).
 - A feature that changes earlier text can make the provider refuse the request, and the latency breaker can cause that by
   switching a feature off in mid-conversation (section 3).
 - In auto mode, Claude Code's safety check travels inside its requests. A gateway that damages it makes Claude refuse actions or ask for each
   one (section 1). Whether Cheaper leaves it whole has not been tested.
+- Every tool call starts a Node process of Cheaper, and a Bash or MCP call a second one. With default settings both do nothing, because the
+  limits they enforce are off (`hooks.json`, `thrift.js`). Timed during the review, three runs on one busy computer: 35 MB and about 0.02
+  seconds of CPU each, but 0.2 to 1.4 seconds of waiting. The savings line starts another process at each prompt and each stop: 57 to 72 MB,
+  about 0.1 to 0.2 seconds of CPU, and 0.08 to 13.8 seconds of waiting, on made-up conversations of 203 and 1,201 calls.
+- The plugin adds its own text to conversations: 3,854 bytes at a session start and a line with instructions at each prompt. No report counts
+  those tokens as a cost.
+- The engine is one Python process. It can have 100 provider requests open at once; the next one waits for a free connection for up to 600
+  seconds (`app.py:483` with the client library's defaults). The design of the front door would count that request as already forwarded.
 - Of 351 features, 19 are not connected to anything and none has real-traffic evidence, so every savings profile switches on
   nothing (section 5).
-- Usage history is 438 MB and has never been sealed, because the housekeeping runs under only one of the two ways to start the
-  gateway. Several small stores are never cleaned (section 6).
+- On the measured computer usage history is 438 MB and has never been sealed, because the housekeeping runs under only one of the two ways to
+  start the gateway. Several small stores are never cleaned (section 6).
+- No feature's saving has ever been counted on real requests or compared with chats that ran without it. The baseline documents describe such
+  runs; none was made (`docs/attribution/baseline-protocol.md`).
 - The savings profile cannot be turned off from the screen. A first switch exists on a branch that is not merged (section 8).
 - A build from today's folders would miss landed work: both sibling folders are over 40 commits behind (section 8).
 
@@ -88,7 +104,12 @@ Answered by the author from the brief, the code and the official documentation. 
 ### Session 2026-12-22
 
 - Q: Which uses of Claude must "anytime I'm using Claude" cover? → A: Claude Code in a terminal and in editors that read its settings file.
-  The desktop app and cloud sessions are shown as not covered, with the reason, until the owner decides open question 1.
+  The desktop app and cloud sessions are shown as not covered, with the reason, until the owner decides open question 1. So the ask is met
+  only as far as those are not used, and the status shows the share of all sessions that is covered (FR-010).
+- Q: For how many chats at once must the limits hold? → A: About 50, the owner's figure (FR-069).
+- Q: What does "know for a fact" that tokens were saved mean? → A: Two facts, kept apart. How many tokens a feature takes out of real requests
+  can be counted. Whether the whole bill went down needs a comparison with chats that ran without it, and one person's chats can show only a
+  large difference (FR-072).
 - Q: When a user switches a feature or profile, does it change conversations already running? → A: No. It applies to new conversations. The
   provider refuses a conversation whose earlier text changes (FR-014).
 - Q: Does turning the savings profile off forget the choice or pause it? → A: Pause. On brings back the last choice (FR-058).
