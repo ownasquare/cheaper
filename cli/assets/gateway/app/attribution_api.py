@@ -5,7 +5,7 @@ Placement rules this module keeps (each is a test):
   * declared BEFORE the `/{path:path}` proxy catch-all, and a trailing `/api/v1/attribution/{rest:path}` answers an
     unknown subpath with a gateway 404, so a typo is never proxied upstream with the caller's key;
   * never on the admin CORS list (admin_cors.py handles only `/api/v1/features` by exact path);
-  * unknown query parameters are a 400 `bad_param`, not a silent drop;
+  * unknown query parameters are a 400 `bad_param`, not a silent drop (`token` is the auth layer's, not unknown);
   * every answer carries Cache-Control: no-store, X-Cheaper-Attribution-Schema and the coverage header.
 
 READ-ONLY: nothing here writes to the ledger. The work is done by `attribution_report` in a worker thread.
@@ -38,6 +38,9 @@ FEATURE_PARAMS = {"window", "from", "to", "tz", "harness", "served", "effort", "
 DETAIL_PARAMS = {"window", "from", "to", "tz", "harness", "served", "effort", "effort_raw", "mode", "by"}
 CHAT_PARAMS = {"from", "to", "tz", "harness", "limit", "cursor", "enrich"}
 TIMELINE_PARAMS = {"from", "to", "tz"}
+# `?token=` is how the dashboard page authenticates every call (auth.presented_with_kind): it belongs to the auth
+# layer, which has already checked it, so it is not an unknown ROUTE parameter. It is ignored here and never echoed.
+AUTH_PARAMS = {"token"}
 
 
 class BadParam(Exception):
@@ -57,7 +60,7 @@ def _one(qp, name, test, why):
 
 def parse(qp, allowed) -> dict:
     """Validate a query string against a closed grammar. Raises BadParam; never echoes the offending value."""
-    extra = sorted(k for k in qp.keys() if k not in allowed)
+    extra = sorted(k for k in qp.keys() if k not in allowed and k not in AUTH_PARAMS)
     if extra:
         raise BadParam(extra[0][:24], "unknown parameter")
     out = {}

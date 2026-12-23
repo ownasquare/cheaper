@@ -130,7 +130,9 @@ test.describe('feature evidence', () => {
     await expect(page.locator('.feat-row[data-id="comment_strip"]')).toBeVisible();
     await page.reload(); await page.waitForLoadState('networkidle');
     await expect(page.locator('#evSummary select[data-ev-pref="show"]')).toHaveValue('decide');
-    await page.locator('.feat-row[data-id="comment_strip"] button[data-feature][data-state="off"]').click();
+    // The ACTION icon in the evidence strip, not the row's own Off/Shadow/On segment (both send the same PUT, and both
+    // carry data-feature and data-state, so an unscoped locator matches two buttons).
+    await page.locator('.feat-row[data-id="comment_strip"] .ev-acts button[data-feature][data-state="off"]').click();
     await expect.poll(() => seen.put.join('|')).toBe('comment_strip,off');
     await page.locator('#evSummary select[data-ev-pref="show"]').selectOption('all');
   });

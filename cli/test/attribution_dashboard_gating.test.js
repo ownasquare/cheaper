@@ -139,6 +139,30 @@ test('the skeleton shows as soon as the first fetch starts, not when the answer 
   assert.match(strip.innerHTML, /ev-skel/);
 });
 
+test('while the first answer is awaited the summary above the list holds its height, invisible and with no figure in it', async () => {
+  const p = D.attrPage({ routes: ROUTES() });
+  const box = p.dom.mk('evSummary', true);
+  p.set('attrOn', true);
+  p.fn.attrRowExtra(BASE);
+  const pending = p.fn.attrFetchFeatures();
+  assert.strictEqual(box.hidden, false, 'the space is taken when the fetch starts, not when the answer lands');
+  assert.match(box.innerHTML, /^<div class="ev-wait" aria-hidden="true">/);
+  assert.match(D.cssBlock(), /\.ev-wait\{[^}]*visibility:hidden/, 'not focusable, not read aloud');
+  assert.match(box.innerHTML, /Of 1 wired features: 0 contributing, .* 0 waiting for data, 0 off\./, 'no count that could pass for an answer');
+  const selects = (h) => Array.from(h.matchAll(/data-ev-pref="(\w+)"/g)).map((m) => m[1]);
+  const held = selects(box.innerHTML);
+  assert.strictEqual(held.length, 8);
+  await pending;
+  assert.ok(!/ev-wait/.test(box.innerHTML), 'the placeholder does not stay');
+  assert.deepStrictEqual(selects(box.innerHTML), held, 'the same controls, so the same wrapping and the same height');
+  // A first fetch that fails gives the space back, as the strips do.
+  const q = D.attrPage({ routes: ROUTES({ '/api/v1/attribution/features': () => 500 }) });
+  const qbox = q.dom.mk('evSummary', true);
+  q.set('attrOn', true);
+  await q.fn.attrFetchFeatures();
+  assert.strictEqual(qbox.hidden, true);
+});
+
 test('the strip is two fixed lines under the chip line: facts on one, grades and actions on the other', async () => {
   const p = D.attrPage({ routes: ROUTES() });
   await p.fn.attrProbe(); await p.fn.attrFetchFeatures();

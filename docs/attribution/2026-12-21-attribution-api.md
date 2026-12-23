@@ -20,7 +20,7 @@ Branch `claude/feature-analytics-78805f`, 2026-12-21. Additive: no existing rout
 Placement rules, each a test: every route is token-gated with the same dependency as `/api/v1/layers`; declared before
 the `/{path:path}` proxy catch-all and closed by `/api/v1/attribution/{rest:path}`, which answers an unknown subpath
 with a gateway 404 so a typo is never proxied upstream with the caller's key; none is on the admin CORS list (that list
-handles `/api/v1/features` by exact path); unknown or malformed parameters are `400 bad_param` and the offending value
+handles `/api/v1/features` by exact path); unknown or malformed parameters are `400 bad_param` (`token`, the auth layer's own parameter, is accepted since 2026-12-23) and the offending value
 is never echoed. `GET /healthz` gains the boolean `attribution`; a client asks for these routes only when it is true.
 Every answer carries `Cache-Control: no-store`, `X-Cheaper-Attribution-Schema: 1` and `X-Cheaper-Attribution-Coverage:
 <calls with a record>/<calls seen>`.
