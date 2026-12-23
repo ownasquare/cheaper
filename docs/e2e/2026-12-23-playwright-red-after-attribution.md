@@ -43,8 +43,8 @@ with no token there is no parameter.
 string in a page is exactly what a leaked `dash.token` looks like, so the test's rule is worth keeping whole. The inlined copy
 now leaves that key out. `/healthz` and `/api/v1/brand` still carry it.
 
-* **Test:** `test_brand_routes.py`, two tests: none of the three pages has a 64-hex literal (the exported report's own
-  `row_digest`, printed on purpose, is the one exception); the inlined copy differs from the registry by that key only.
+* **Test:** `test_brand_routes.py`, three tests: `/dashboard` and `/report` have no 64-hex literal; the exported
+  report does not carry the brand hash (it prints its own row digest and price-catalog digest on purpose); the inlined copy differs from the registry by that key only.
 
 ### 3. The feature list jumped when the evidence arrived (product)
 
