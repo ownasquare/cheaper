@@ -66,7 +66,7 @@ Pick Speed, off, reload, on: Speed is back. Repeat with `cheaper profile off` an
 
 Remove the planted feature through the normal steps. Start with a saved switch for it: one message, no error. Old reports still show it.
 
-## Real Claude traffic (not before 2026-12-27 without paid keys)
+## Real Claude traffic (only after the owner has agreed)
 
 1. The owner agrees to connect their own Claude Code, in observe mode.
 2. `cheaper connect` and one ordinary terminal session in auto mode.

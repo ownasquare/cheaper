@@ -594,7 +594,7 @@ One `spec-implementer` agent (Sonnet, medium effort) per task, unless this table
 ## Phase 11: Real traffic and closing
 
 - [ ] T082 Observe-mode run on real Claude Code, recorded in `docs/scorecard/<date>-first-real-run.md`
-  - Needs: T036, T041, T061; the owner's agreement; not before 2026-12-27 without paid keys. Do: quickstart.md "Real Claude traffic", with auto mode
+  - Needs: T036, T041, T061; the owner's agreement. Do: quickstart.md "Real Claude traffic", with auto mode
     on. Record counts only, no content.
   - Test: steps 3 to 5 of that section.
   - Done when: one session is counted as routed, nothing was refused, auto mode's server check stayed enabled, and the first evidence rows were read
@@ -662,7 +662,7 @@ Lane order, one task at a time in each:
 1. **First useful result**: Setup, Foundation, US5, US1. Claude goes through Cheaper in observe mode, safely, on a build that is known.
 2. **Then the owner's veto**: US2 and US3. From here the cost is visible and limited.
 3. **Then the decisions**: US4, and the first removal list.
-4. **Then** US6, US7, US8, and real traffic from 2026-12-27.
+4. **Then** US6, US7, US8, and real traffic once the owner has agreed to connect.
 
 Stop after any checkpoint: each leaves a working product, and `CHEAPER_FRONT_DOOR=0`, `CHEAPER_SHADOW_INLINE=1` and `cheaper disconnect` lead back.
 

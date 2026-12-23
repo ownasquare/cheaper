@@ -81,7 +81,7 @@ work is complete.
 ## Dependencies and assumptions
 
 - [ ] CHK035 Is each assumption about how Claude Code behaves tied to a source or marked as not checked? [Assumption, Research §1, §2, §10]
-- [ ] CHK036 Is it stated which evidence cannot exist before 2026-12-27, and what "done" means until then? [Dependency, Spec §Definition of done]
+- [ ] CHK036 Is it stated which evidence cannot exist before the owner connects Cheaper, and what "done" means until then? [Dependency, Spec §Definition of done]
 - [ ] CHK037 Are the decisions that wait for the owner listed with what happens until each is made? [Completeness, Spec §Open questions]
 - [ ] CHK038 Are requirements that depend on the router's owner or on the sibling repositories marked as such? [Dependency, Plan §lanes]
 
