@@ -1,0 +1,260 @@
+[
+ {
+  "name": "missing file",
+  "text": null,
+  "error": "missing",
+  "expect": {}
+ },
+ {
+  "name": "empty file",
+  "text": "",
+  "error": "invalid",
+  "expect": {}
+ },
+ {
+  "name": "half a file",
+  "text": "{\"v\":1,\"limits\":[{\"id\":\"a\"",
+  "error": "invalid",
+  "expect": {}
+ },
+ {
+  "name": "top level is a list",
+  "text": "[]",
+  "error": "invalid",
+  "expect": {}
+ },
+ {
+  "name": "limits is not a list",
+  "text": "{\"v\":1,\"limits\":{}}",
+  "error": "invalid",
+  "expect": {}
+ },
+ {
+  "name": "another version",
+  "text": "{\"v\":2,\"limits\":[]}",
+  "error": "invalid",
+  "expect": {}
+ },
+ {
+  "name": "NaN is not JSON",
+  "text": "{\"v\":1,\"limits\":[{\"id\":\"a\",\"warn\":NaN}]}",
+  "error": "invalid",
+  "expect": {}
+ },
+ {
+  "name": "entry without an id and entry that is not an object",
+  "text": "{\"v\":1,\"limits\":[7,null,{\"warn\":1}]}",
+  "error": null,
+  "expect": {}
+ },
+ {
+  "name": "good entry acts",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": true,
+    "status": "policy",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "unknown status",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"sometime\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "no status",
+  "text": "{\"v\":1,\"limits\":[{\"id\":\"a\",\"warn\":1,\"hard\":2,\"max_level\":2}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "proposed never acts",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"proposed\", \"max_level\": 2, \"measured\": {\"one_chat\": 1, \"full_load\": 2, \"machine\": \"lab\", \"doc\": \"d.md\"}}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "calibrated with both figures",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"calibrated\", \"max_level\": 2, \"measured\": {\"one_chat\": 1, \"full_load\": 2, \"machine\": \"lab\", \"doc\": \"d.md\"}}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": true,
+    "status": "calibrated",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "calibrated with no measurement",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"calibrated\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "calibrated with one chat only",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"calibrated\", \"max_level\": 2, \"measured\": {\"one_chat\": 1, \"full_load\": null}}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "calibrated with full load only",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"calibrated\", \"max_level\": 2, \"measured\": {\"full_load\": 1}}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "figure that is text",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": \"1\", \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": null,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "figure that is a boolean",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": true, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": null,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "figure too large to hold",
+  "text": "{\"v\":1,\"limits\":[{\"id\":\"a\",\"warn\":1,\"hard\":1e999,\"status\":\"policy\",\"max_level\":2}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": null,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "warn above hard",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 3, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 3,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "no figure at all",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": null, \"hard\": null, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": null,
+    "hard": null,
+    "max_level": 2
+   }
+  }
+ },
+ {
+  "name": "level out of range",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 9, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": true,
+    "status": "policy",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 0
+   }
+  }
+ },
+ {
+  "name": "first of two entries counts",
+  "text": "{\"v\": 1, \"limits\": [{\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"proposed\", \"max_level\": 2, \"measured\": null}, {\"id\": \"a\", \"warn\": 1, \"hard\": 2, \"unit\": \"ms\", \"window\": \"w\", \"source\": \"s\", \"status\": \"policy\", \"max_level\": 2, \"measured\": null}]}",
+  "error": null,
+  "expect": {
+   "a": {
+    "acts": false,
+    "status": "proposed",
+    "warn": 1,
+    "hard": 2,
+    "max_level": 2
+   }
+  }
+ }
+]
