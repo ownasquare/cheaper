@@ -665,3 +665,28 @@ test('the closing notes name a command that actually resolves, in all three PATH
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// ---- the tool-call hooks are registered only with their limit (FR-070) -------
+
+test('pluginManifestFor adds a hook file and a version suffix only for a limit that is on', () => {
+  const { pluginManifestFor } = require('../src/install');
+  const base = { name: 'p', version: '1.2.3' };
+  assert.strictEqual(pluginManifestFor(base, { calls: false, output: false }), base);
+  const calls = './hooks/limit-tool-calls.json', output = './hooks/limit-tool-output.json';
+  assert.deepStrictEqual(pluginManifestFor(base, { calls: true }), { name: 'p', version: '1.2.3-calls', hooks: [calls] });
+  assert.deepStrictEqual(pluginManifestFor(base, { output: true }), { name: 'p', version: '1.2.3-output', hooks: [output] });
+  assert.deepStrictEqual(pluginManifestFor(base, { calls: true, output: true }),
+    { name: 'p', version: '1.2.3-calls.output', hooks: [calls, output] });
+  assert.deepStrictEqual(base, { name: 'p', version: '1.2.3' }, 'the input is not changed');
+  for (const f of [calls, output]) assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'plugin', f)), f);
+});
+
+test('toolLimits reads the environment first, else env in the settings file', () => {
+  const { toolLimits } = require('../src/install');
+  const off = { calls: false, output: false };
+  assert.deepStrictEqual(toolLimits({}, {}), off);
+  assert.deepStrictEqual(toolLimits({}, { env: { CHEAPER_MAX_TOOL_CALLS: '3' } }), { calls: true, output: false });
+  assert.deepStrictEqual(toolLimits({ CHEAPER_TOOL_OUTPUT_CAP: '12000' }, {}), { calls: false, output: true });
+  assert.deepStrictEqual(toolLimits({ CHEAPER_MAX_TOOL_CALLS: '0' }, { env: { CHEAPER_MAX_TOOL_CALLS: '3' } }), off);
+  assert.deepStrictEqual(toolLimits({ CHEAPER_MAX_TOOL_CALLS: 'many', CHEAPER_TOOL_OUTPUT_CAP: '-1' }, {}), off);
+});
