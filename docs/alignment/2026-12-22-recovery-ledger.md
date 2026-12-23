@@ -85,3 +85,16 @@ audit; its status column describes 2026-12-15.
 Single-copy work is bundled (local-only commits of all three repos) and patched (four dirty
 worktrees) under `/Volumes/General-Cache/worktrees/ownasquare/cheaper-app/_snapshots-2026-12-22/`.
 Nothing was pushed to the public remotes for backup.
+
+## Outcome of the ports (2026-12-22)
+
+| Old branch | Result |
+|---|---|
+| `wt/report-insights`, `wt/terminal-report` | landed: `cheaper report` and `cheaper estimate` |
+| `wt/provider-coverage` | landed |
+| `wt/harness-coverage` | landed: what `dev` lacked |
+| `wt/dashboard-proof` | landed: local use needs no token. Not ported: its clean-install acceptance run |
+| `wt/desktop-app` | landed: `cheaper desktop`; dropped: its `desktop/` app (cheaper-desktop owns it) and the `--open` flag |
+| `wt/plugin-followups` | landed: rubric test; the rubric rewrite broke anchored rows, fixed the same day |
+
+Not verified: a real desktop app build, a clean-install run, real Claude traffic through the gateway.
