@@ -501,28 +501,50 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
   6. waiting per dollar saved is over its hard limit: "Saves money, but costs you more in waiting" (this only informs, so the limit may still be
      `proposed`; then the sentence says so);
   7. otherwise: "Worth it", with the basis: proven, or by the provider's bill.
-- **FR-034**: Missing samples MUST be shown as missing. A period that is only partly covered says how much is covered.
+- **FR-034**: Missing samples MUST be shown as missing. A period that is only partly covered says how much is covered. A request to a model that
+  has no price in the table counts its tokens and is shown as "price unknown", never as zero dollars.
 - **FR-035**: The command MUST work when the engine is stopped, from the last saved state.
 
 #### Scorecard and decision (US4)
 
-- **FR-036**: Every feature in the list MUST have one scorecard row, and every row one decision. The model router, the hooks and Cheaper as a whole
-  have rows too.
+- **FR-036**: Every feature in the list MUST have one scorecard row, and every row one decision. The model router, each thing the plugin does and
+  Cheaper as a whole have rows too. The plugin's rows are: the routing advice with its agents, the savings line, the reminders, the guide for
+  summarising a chat, and each limit it can enforce.
 - **FR-037**: Each row MUST hold the figures in the table below, how each was obtained, its date, the build it was measured on, and what
-  was not measured.
+  was not measured. For each dimension that failed it MUST say whether the fault can be corrected, and how.
 - **FR-038**: The decision MUST be worked out by rule, first match wins, in the order given under "Decision rule". Same input, same decision.
-- **FR-039**: Lab evidence MAY decide safety, machine cost, reach and life cycle. It MUST NOT decide "keep", which needs real traffic that meets the
-  verdict policy's sample sizes.
+- **FR-039**: Lab evidence MAY decide safety, machine cost, reach and life cycle, and that a feature only repeats a kept one. It MUST NOT decide
+  "keep", which needs real traffic that meets the verdict policy's sample sizes and step 2 of FR-072.
 - **FR-040**: Features that work on the same text MUST be scored in families, by what each adds to those already chosen.
 - **FR-041**: Each lab run MUST include planted features with known faults and one harmless one. If any planted fault is missed or the harmless one
   is flagged, the whole run is void.
-- **FR-042**: A failed feature gets one repair, tested again by the same test. A second failure makes it a removal candidate.
-- **FR-043**: "Hold" MUST name what is missing and end after 30 days in which that evidence could have been collected. Then it is a removal
-  candidate.
+- **FR-042**: A failed feature gets one repair, tested again by the same test. A second failure makes it a removal candidate, and so does a fault
+  that cannot be corrected without losing the saving. The owner sees the features to fix with the largest estimated saving first.
+- **FR-043**: "Hold" MUST name what is missing and the date from which that evidence could be collected. It ends 30 days after that date. Then the
+  feature is a removal candidate. The time MUST NOT run for a feature that was never given a turn on real requests, and the row says so.
 - **FR-044**: An observe-only feature stays only while a kept feature or a named decision reads its output and it counts as light (defined below).
 - **FR-045**: The total waiting of all kept features MUST fit the budget. If not, those with the least saving per millisecond wait on hold.
 - **FR-046**: Only lab conversations that are made up may be used, stored or committed. No test may open a session transcript.
 - **FR-047**: The scorecard MUST NOT change the verdict policy, its version or its stored verdicts.
+- **FR-072**: Evidence from real use comes in three steps, and each row MUST say which one it has reached:
+  1. *Watched*: in observe mode, what the feature would have removed from real requests. This can end a feature (rule 3) but never keep one.
+  2. *Counted*: in save mode, and only after the user agreed, features that passed rows 1 to 11 act in a share of new conversations chosen by
+     chance, those with the largest watched effect first. The tokens they removed are counted against the usage the provider reported for the
+     same requests, and the possible error is stated.
+  3. *Compared*: the whole bill with the feature against the whole bill without it, from those conversations or from a paired run of the baseline
+     protocol. One person's chats can show only a very large difference, about 17 to 52% of the bill (verdict policy, section 8). So for most
+     single features only the paired run can give an answer. Until then the row says "not known yet", never "no effect".
+
+  A "keep" MUST rest on step 2 at least, and MUST name its step.
+- **FR-073**: A "keep" that the owner accepts MUST reach the savings profiles: the next build changes that feature's evidence record, through the
+  same review as any other change to it. Without that change a "keep" switches nothing on. A feature without a record (122 of 351 today) gets one
+  first. A profile holds at most 12 features; when more are kept, those with the most saving per millisecond go in.
+- **FR-074**: The repository is public. Figures from a person's own use (how many requests, chats or tokens, when, and what they cost) MUST stay on
+  that person's computer. A published scorecard gives the decision, the rule, the evidence step and lab figures, plus any percentage the owner has
+  approved.
+
+The owner's words map to the rows below like this. Performance: 4 to 6. Reliability: 2, 3 and 9. Interoperability: 10. Usability: 11. RAM, CPU, files
+and processes left behind: 6, 5, 7 and 8. Starting, stopping, onboarding and off-ramping: 9. "Know for a fact": 12 with FR-072.
 
 | Dimension | Pass | Not passed when | How it is measured |
 |---|---|---|---|
@@ -537,10 +559,11 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
 | **9. Life cycle**: start, stop, first use, removal | Switching off returns output, memory and files to the starting point; it says whether state survives a restart | Any step missing | Lab |
 | **10. Working with other tools** | Acts correctly or stands down with a reason for each supported tool and request type; no error | An error, or a damaged request | Lab, one made-up request shape per tool |
 | **11. Ease of use** | Plain name and description, visible state, reason when idle, switch on both command line and dashboard | Any missing | Static check |
-| **12. Savings** | At least 0.1% of spend, lower bound above zero, tokens and dollars with basis | Less, or not enough data | Real traffic only, by the verdict policy |
+| **12. Savings** | At least 0.1% of spend, lower bound above zero (the policy's price range, not a statistical bound), tokens counted, dollars with basis | Less, or not enough data | Real traffic only, by the verdict policy and FR-072 |
 
 A feature is *light* when it adds under 20 ms (95th percentile) and under 5 ms of CPU, keeps under 1 MB, and has no store and no process.
-The limits in rows 5, 6 and in this line are `proposed`. Rows 4 and 12 use the verdict policy's constants.
+The limits in rows 5, 6 and in this line are `proposed`. Rows 4 and 12 use the verdict policy's constants. Until the `proposed` ones are
+`calibrated`, the scorecard lists every feature over them, worst first, so that nothing heavy hides behind a limit that cannot decide yet.
 
 **Decision rule**, first match wins. A row fails only on a limit that is not `proposed`.
 
@@ -548,27 +571,30 @@ The limits in rows 5, 6 and in this line are `proposed`. Rows 4 and 12 use the v
 2. **Remove: cannot act** if row 1 shows it can never act on any supported tool, by its own code or in every lab shape, and no missing
    input explains it.
 3. **Remove: no value** if it had enough *eligible* calls and even the most generous estimate is under 0.1% of spend, or it adds under 0.1%
-   to its family.
+   to its family, or the lab shows that a kept feature already removes the same text.
 4. **Fix: safety** if row 2 fails.
 5. **Fix: missing input** if row 1 is explained by an input Cheaper could supply.
 6. **Fix: answers** if row 3 fails.
 7. **Fix: machine** if any of rows 4 to 11 fails.
-8. **Keep** if rows 1 to 11 pass and row 12 passes. Between 0.1% and 1% of spend it must also be light.
+8. **Keep** if rows 1 to 11 pass and row 12 passes. Between 0.1% and 1% of spend it must also be light. If it is not, the decision is **fix:
+   machine**, or, while the limits for "light" are `proposed`, "keep" with a warning.
 9. **Hold** otherwise, with what is missing and the end date. After that date (FR-043): **remove: hold ended**.
 
 Whatever its decision, a feature that fails row 2 is locked off until it passes. An observe-only feature skips row 12 and uses FR-044 in
-place of rules 3 and 8. The hooks skip row 12 too. The rows for the hooks and for Cheaper as a whole are never removal candidates. "Remove"
-always means *candidate*: FR-061 applies.
+place of rules 3 and 8. The plugin's rows follow the same rules, with the text they add counted as a cost. Only the savings line skips row 12,
+because it is not meant to save anything. A row that cannot apply says so and counts as passed. The row for Cheaper as a whole is never a removal
+candidate. "Remove" always means *candidate*: FR-061 applies.
 
 #### Storage and processes (US6)
 
 - **FR-048**: Each file store MUST be on one list with its owner, purpose, limit, clean-up and whether uninstall removes it. A file written outside
   the list MUST fail the tests.
-- **FR-049**: Housekeeping MUST run under every way of starting the gateway, once a day, at low priority, with at most 512 MB of memory, and
-  MUST wait while Cheaper is backed off.
+- **FR-049**: Housekeeping MUST run under every way of starting the gateway, once a day, at low priority, with at most 512 MB of memory for its
+  whole process. That limit is its own, beside the 500 MB for the rest of Cheaper, so it MUST wait while Cheaper is backed off or the computer
+  reports memory pressure. When it has not run for seven days, the health command says so.
 - **FR-050**: Sealing MUST prove that the packed history gives the same call count and the same token totals before it removes a source file.
-- **FR-051**: These stores MUST gain a limit: hook session files and cursor files 7 days after last use; settings backups the newest one
-  per file, 7 days; daily price files 400 days; per-feature rows in the metrics store 400 days (`proposed`, set after their growth is
+- **FR-051**: These stores MUST gain a limit: hook session files and cursor files 7 days after last use; settings backups 7 days, but the newest
+  one of each file always stays; daily price files 400 days; per-feature rows in the metrics store 400 days (`proposed`, set after their growth is
   measured), with daily totals kept.
 - **FR-052**: Usage history MUST NOT be deleted automatically. A limit that the user can set is not built until the owner answers open question 5.
 - **FR-053**: Each background process MUST be recorded with its role, parent, start time and longest life, and MUST end itself when its parent goes
@@ -582,7 +608,8 @@ always means *candidate*: FR-061 applies.
 - **FR-057**: The profile MUST have an on/off switch in the dashboard, command line, desktop app and website, all reading the same state.
 - **FR-058**: Off MUST keep the last choice and apply no profile. On MUST bring it back, or Balanced if there was none.
 - **FR-059**: The surface MUST say how many features the profile switches on now, and why when it is none. It MUST also say that a change applies
-  to new conversations.
+  to new conversations. A feature switched on by hand stays on when the profile is off; the surface names it, with the one action that stops
+  every feature.
 
 #### Removal (US8)
 
@@ -598,7 +625,8 @@ always means *candidate*: FR-061 applies.
 - **FR-064**: It MUST stop if a copy is behind the shared branch or has local changes, unless told to go on, and then it says so in its report.
 - **FR-065**: Every surface MUST show the same build identity, worked out from content and commit, not only the version number.
 - **FR-066**: A list of finished work MUST name, for each piece, its thread or branch, its commit and one thing that proves it is in the build. The
-  build MUST fail if one is missing.
+  build MUST fail if one is missing. The list MUST start from every thread, branch and pull request that was meant for this build. Work that is not
+  finished is finished and landed first, or the report names it with the reason, its owner and the next step.
 - **FR-067**: Stopping the build MUST leave no process, port or file behind, and MUST NOT touch the installed copy or the user's settings.
 
 ### Key Entities
@@ -609,7 +637,8 @@ always means *candidate*: FR-061 applies.
 - **Machine limit**: name, warn value, hard value, source, status.
 - **Resource sample**: time, process role, memory, CPU, waiting, disk by store.
 - **Store** and **process** records: owner, limit, clean-up, life.
-- **Scorecard row**: a feature, twelve dimensions, evidence level, decision, rule, dates.
+- **Scorecard row**: a feature, twelve dimensions, evidence step (FR-072), decision, rule, dates.
+- **Trial**: which features act in which share of new conversations, from when to when, and the user's consent.
 - **Finished-work item**: thread, commit, proof.
 - **Removal marker**: feature, reason, evidence, approval.
 
