@@ -126,9 +126,14 @@ def test_the_registry_text_cannot_close_its_script_tag():
 
 @pytest.mark.parametrize("path", ["/dashboard", "/report", "/api/v1/report.html"])
 def test_no_page_ships_a_64_hex_literal_that_looks_like_a_leaked_token(gw, auth_headers, path):
-    """tests/e2e/security.spec.js refuses one in /dashboard; the inlined registry carried `coreSha256`."""
+    """tests/e2e/security.spec.js refuses one in /dashboard; the inlined registry carried `coreSha256`.
+
+    The exported report prints its own `row_digest` (a sha256 of the exported rows) on purpose, so that one is allowed."""
     text = gw[0].get(path, headers=auth_headers).text
     assert 'id="brand-data"' in text and '"harnesses":[' in text, "the registry is inlined at all"
+    if path == "/api/v1/report.html":
+        text, n = re.subn(r'"row_digest": ?"[0-9a-f]{64}"', "", text)
+        assert n == 1, "the report still carries its row digest"
     assert re.search(r"[0-9a-f]{64}", text) is None
 
 
