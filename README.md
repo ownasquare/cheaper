@@ -183,14 +183,13 @@ cheaper dashboard    # same, in the browser
 Both read the gateway's SQLite decision log, so the numbers are your real traffic —
 not a model.
 
-`/dashboard` is token-gated (since 0.3.0) — `cheaper dashboard` mints the token and
-opens your browser at the tokened URL for you, so use it instead of opening the bare
-URL yourself. (The line it prints to the terminal is the bare, secret-free URL — safe
-to paste into chats or screenshots — because the browser it opened already has the
-tokened copy.) Once a browser has loaded a tokened dashboard, it gets a same-origin
-session cookie and a plain reload (Cmd-R) keeps working without the token in the URL;
-a fresh browser or profile that has never opened the dashboard hits a 401 until it
-goes through `cheaper dashboard` at least once.
+On the same machine you need **no login token**: a request from a loopback peer, addressed to
+`localhost`, `127.0.0.1` or `[::1]`, with no foreign `Origin`, is served directly. Every other
+caller (another host when you bind with `CHEAPER_HOST`, another web origin such as the web admin
+page, a request relayed by a reverse proxy that sends `X-Forwarded-For`) still needs the token in
+`~/.cheaper/dash.token`. The cost: any account or process on this machine can read your usage
+record over loopback. On a shared machine set `CHEAPER_REQUIRE_TOKEN=1` and open the dashboard
+with `cheaper dashboard`.
 
 ---
 
@@ -465,6 +464,7 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `CHEAPER_DB` | `~/.cheaper/metrics.db` | Gateway decision log (SQLite). |
 | `CHEAPER_HOST` | `127.0.0.1` | Interface the gateway binds to. Loopback by default: the gateway serves a per-call record of your AI usage, and on `0.0.0.0` every device on your network could read it. Set it only to expose the gateway on purpose, and pair it with `CHEAPER_ALLOWED_HOSTS`. |
 | `CHEAPER_ALLOWED_HOSTS` | `localhost,127.0.0.1,testserver` | Comma-separated `Host` header values the gateway accepts (a DNS-rebinding defence). `*` switches the check off, which only makes sense together with `CHEAPER_HOST`. IPv6 literals such as `::1` are not supported: use `localhost` or `127.0.0.1`. |
+| `CHEAPER_REQUIRE_TOKEN` | unset | `1` makes local requests need the token too (shared machines). |
 | `CHEAPER_TOKEN_FILE` | `~/.cheaper/dash.token` | Where the dashboard and API token is read from. A rotated token takes effect without a restart. |
 | `CHEAPER_CATALOG_DISABLE_REFRESH` | unset | `1` or `true` stops the gateway's background catalog refresh (the same effect as `CHEAPER_CATALOG_REFRESH_INTERVAL=0`). |
 | `CHEAPER_CATALOG_DISABLE_RUNTIME` | unset | `1` or `true` ignores any runtime catalog and prices from the catalog bundled with the gateway only. |

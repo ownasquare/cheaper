@@ -1,0 +1,16 @@
+{
+  "description": "Registered only while the tool-call cap (CHEAPER_MAX_TOOL_CALLS) is on: the installer names this file in plugin.json.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/thrift.js\" PreToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
