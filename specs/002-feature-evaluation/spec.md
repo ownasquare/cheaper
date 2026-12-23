@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft. It still needs the one fresh maximum-effort review that the owner's rule asks for before implementation.
+**Status**: Reviewed once at maximum effort on 2026-12-22, as the owner's rule asks. The corrections are in this text; "Review of 2026-12-22"
+lists them. The plan, tasks and contracts do not follow them yet.
 
 **Input**: The owner, by voice and pasted text, 2026-12-22 (speech-to-text, shortened where marked):
 
@@ -119,6 +120,14 @@ Answered by the author from the brief, the code and the official documentation. 
 - Q: What happens to a conversation Cheaper has edited when the engine fails? → A: The request goes to the provider unedited, and the provider
   may refuse it once. Claude Code repairs that by itself. It is counted, and that conversation is not edited again (Edge Cases).
 - Q: May Cheaper touch the requests with which Claude Code checks whether an action is allowed? → A: Never, in any mode (FR-068).
+
+### Review of 2026-12-22
+
+- **New**: FR-069 full load, FR-070 cost of hooks, FR-071 login, FR-072 evidence in three steps, FR-073 from "keep" to a profile, FR-074 what may
+  be published, SC-012, open questions 7 and 8.
+- **Changed**: FR-006, FR-007, FR-010, FR-012, FR-014, FR-017, FR-019 to FR-024, FR-030, FR-031, FR-033, FR-034, FR-036, FR-037, FR-039, FR-042,
+  FR-043, FR-049, FR-051, FR-059, FR-066; rules 3 and 8; SC-001 to SC-004, SC-006, SC-007, SC-009, SC-011; the definition of done.
+- **Dropped**: resource figures on the website (FR-030).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -405,8 +414,9 @@ edit, a model change or a broken conversation, and the text its hooks and advice
   `anthropic-*` header, unknown body fields, and the address query without Cheaper's own token.
 - **FR-012**: In observe mode Cheaper MUST NOT change any byte or the model, and MUST NOT send a paid request of its own. It records what it
   would have done, and never counts that as a saving. The first connection starts in this mode. A gateway already in use without the connect
-  command keeps its present behaviour. Observe mode MUST NOT go on unnoticed: when it has enough data for FR-072, and at the latest after 30 days
-  (`proposed`), the view says what was found and asks whether to save, to go on watching or to disconnect.
+  command keeps its present behaviour. Observe mode MUST NOT go on unnoticed. After about 3,600 requests over at least 3 days, which is 300 looks
+  at each feature (D10), and at the latest after 30 days (`proposed`), the view says what was found and asks whether to save, to go on watching or
+  to disconnect.
 - **FR-013**: The front door MUST listen on this computer only, and MUST NOT log or store a header value, credential or message text.
 - **FR-068**: Cheaper MUST NOT weaken Claude Code's own permission checks, in any mode. A request that only checks whether an action is allowed
   MUST go out unchanged, with the model Claude Code chose. The fields, header values and tool-use ids that the provider's built-in check needs
@@ -649,21 +659,26 @@ candidate. "Remove" always means *candidate*: FR-061 applies.
 - **SC-001**: In observe mode, in a scripted conversation of 100 requests with 20 forced engine failures, all 100 finish and no error is shown to
   the user. A request that the engine had not begun to forward waits at most 1.1 seconds longer. One that it had begun to forward is repeated by
   the client, which takes as long as that takes; Cheaper adds nothing to it. After the front door itself is killed, it answers again within 15
-  seconds, or Claude's address is the provider's at the next prompt.
-- **SC-002**: After connecting, at least 95% of a day's Claude Code sessions on covered surfaces go through Cheaper without a command.
+  seconds, or Claude's address is the provider's at the next prompt. No open chat loses more than the turn it was in.
+- **SC-002**: After connecting, at least 95% of a day's Claude Code sessions on covered surfaces go through Cheaper without a command. The share of
+  all Claude sessions on the computer is shown beside it, whatever it is.
 - **SC-003**: Cheaper adds at most 200 milliseconds for 95 in 100 requests with everything allowed in shadow, and at most 20 milliseconds with
   every feature off. The 20 milliseconds are `proposed`: nobody has measured the bare gateway yet, and the first baseline confirms or changes
-  them.
-- **SC-004**: Over 2,000 requests, memory and disk stay within their limits and no process is left behind.
+  them. Both hold with one chat and at full load.
+- **SC-004**: Over 2,000 requests with one chat, and in the full-load run, memory and disk stay within the table's limits, `proposed` ones included,
+  and no process is left behind. A missed limit goes to the owner with its figure.
 - **SC-005**: No conversation is refused by the provider because of a change Cheaper made, in the lab's seven situations and in real use. The one
   exception is a conversation that had to go round the engine (Edge Cases): at most one refused request, repaired by Claude Code and counted.
-- **SC-006**: All 351 features (or the number listed on the day) have a decision, and none that cannot act is still offered to users.
-- **SC-007**: A user finds out whether Cheaper is worth it from one screen or one command, in under 10 seconds.
+- **SC-006**: All 351 features (or the number listed on the day) have a decision, and none that cannot act is still offered to users. The table says
+  how many are only on hold, and why.
+- **SC-007**: The sentence of FR-033 is the first thing on the screen, visible without scrolling, and the command prints it within 2 seconds.
 - **SC-008**: After 90 simulated days, working data is at most 200 MB and no call is missing from history.
-- **SC-009**: The local build shows every item on the finished-work list.
+- **SC-009**: The local build shows every item on the finished-work list, and its report names every thread meant for this build that is not on it.
 - **SC-010**: After uninstalling, Claude works at once and nothing is left that the uninstaller did not name.
 - **SC-011**: The savings called "proven" rest only on measurements with a control and on the usage the provider reported. Until such data exists
-  the figure reads "not proven yet".
+  the figure reads "not proven yet". For each feature that had its turn in save mode, the tokens it removed are a count with a stated error.
+- **SC-012**: At full load, with everything allowed in shadow, every request finishes, none waits in Cheaper for more than 1.1 seconds, and no
+  conversation is broken by waiting. The memory and CPU of all of Cheaper's processes during that run, hooks included, are published.
 
 ## Acceptance criteria
 
@@ -671,8 +686,8 @@ Acceptance criteria are the scenarios above. Each is proven by a named test that
 
 | Story | Proof |
 |---|---|
-| US1 | `cli/test/front_door.test.js`, `cli/test/connect.test.js`, `tests/e2e/fail-safe.spec.js` (kills each part in turn) |
-| US2 | gateway tests `test_shadow_worker.py`, `test_stage_deadline.py`, `test_backoff.py`, `test_conversation_plan.py`; the 2,000-request soak |
+| US1 | `cli/test/front_door.test.js`, `cli/test/engine_keeper.test.js`, `cli/test/connect.test.js`, `cli/test/link.test.js`, `test_transparency.py`, `test_observe_mode.py`, `test_request_scope.py`, `tests/e2e/fail-safe.spec.js` (kills each part in turn) |
+| US2 | gateway tests `test_shadow_worker.py`, `test_stage_deadline.py`, `test_backoff.py`, `test_conversation_plan.py`; the 2,000-request soak; the full-load run |
 | US3 | `test_resources.py`, `cli/test/resources.test.js`, `tests/e2e/resources.spec.js` |
 | US4 | `scripts/scorecard/tests/`, `test_scorecard.py`; the planted-feature run |
 | US5 | `scripts/local-build/test/`, and one recorded run with screenshots of all surfaces |
@@ -680,40 +695,72 @@ Acceptance criteria are the scenarios above. Each is proven by a named test that
 | US7 | `cli/test/profile_dashboard.test.js`, `cli/test/profile_cmd.test.js`, `test_profiles_store.py`, desktop and website feature tests |
 | US8 | `test_tombstones.py`, one approved batch |
 
+The requirements added by the review need these tests. The tasks do not name them yet:
+
+| Requirement | Test |
+|---|---|
+| FR-069, SC-012 | A full-load run beside the soak, `scripts/scorecard/tests/test_full_load.py`, with one planted feature slow enough that waiting would break a conversation |
+| FR-070 | `cli/test/thrift_hooks.test.js`: no process on a tool call with default settings; each hook's own report; its tokens booked as a cost |
+| FR-071 | `test_transparency.py` and `cli/test/front_door.test.js`: the login leaves as it came, only to its provider; no file or log holds it; no request of Cheaper's own carries a subscription login |
+| FR-072 | `cli/assets/gateway/tests/test_trials.py`: nothing acts before consent; chosen by chance at a conversation's start and never changed; the count agrees with a planted feature whose removal is known |
+| FR-073 | The profile tests: an accepted "keep" switches the feature on in each allowed profile, and without the evidence record nothing changes |
+| FR-074 | `scripts/scorecard/tests/test_build.py`: a made-up ledger with known counts, dates and amounts, none of which is in the published file |
+
 ## Definition of done
 
+There are two finish lines. Work that has passed only the first is called "built, not judged on real use".
+
+**Built**
+
 - Every requirement above has a passing test, or is listed as not done with the reason.
-- The machine limits are calibrated on at least two machines, or still marked `proposed` and warn-only.
-- The first scorecard is published in the repository with a decision for every feature, and the owner has the first removal list.
+- The machine limits are calibrated on at least two machines, with one chat and at full load, or still marked `proposed` and warn-only.
+- The first scorecard is published in the repository with a decision for every feature (FR-074 says what it may hold), and the owner has the first
+  removal list.
 - One local build has been run and checked on all three surfaces.
 - One real Claude Code conversation has gone through Cheaper in observe mode, and its record was read back. In auto mode, `/status` showed the
-  server's safety check as enabled before and after the first answer. This cannot happen before 2026-12-27 without paid keys. Until then the
-  work is "built, not proven on real traffic".
+  server's safety check as enabled before and after the first answer.
 - Each source change shipped with its test and document. No production deploy or package publish was made.
 - What was not verified is written down: at least the desktop app, JetBrains, SSH sessions, auto mode with a smaller model, and the machine limits
   on Windows and Linux.
+
+**Judged on real use**, which answers the owner's first question
+
+- Observe mode has run on real chats until it had enough data (FR-012), and the user has seen the result and chosen how to go on.
+- Each feature that had its turn has a decision resting on step 2 or 3 of FR-072, or is a removal candidate.
+- At least one accepted "keep" is switched on by a profile, or the scorecard says that no feature passed.
+- The view has shown resources beside money during a real day with many chats at once.
 
 ## Assumptions
 
 - The user runs Claude Code from a terminal or an editor for at least part of their work. How much happens in the desktop app is not measured.
 - A connected Claude Code session applies a changed address when the settings file is saved, as its documentation says. The first connect task
   tests it.
-- Claude Code's own retries cover the seconds the front door needs to restart.
-- The verdict policy's sample sizes are right. This work does not revisit them.
+- Claude Code's own retries, up to 10 with growing pauses by its documentation, cover the seconds the front door needs to restart.
+- The verdict policy's thresholds and sample sizes are used as they are. By its own words they are starting points and not derived from data. This
+  work does not revisit them.
 - The owner's strict floor stays: a profile switches a feature on only with real-traffic evidence.
 - macOS is measured first. Linux and Windows get the same code paths, and their limits stay `proposed` until measured.
 
 ## Open questions only the owner can decide
 
 1. **The Claude desktop app cannot be covered by a settings file.** Accept terminal and editor coverage only, or try the app's third-party
-   setup, which probably gives up the subscription login? *Until decided*: not covered, and the status says so.
+   setup, which probably gives up the subscription login? *Until decided*: not covered, and the status says so. The count in FR-010 shows how
+   much this choice is worth.
 2. **While Cheaper is connected, Claude Code turns off Remote Control and similar features.** Is that acceptable? *Until decided*: connect
    says it before it writes anything.
-3. **Observe first, or save from the first request?** *Until decided*: observe. Saving also accepts this: if the engine fails while a conversation
+3. **Observe first, or save from the first request?** *Until decided*: observe. Later the same question comes again for trials: may features that
+   passed the lab act in a share of new conversations (FR-072)? Saving also accepts this: if the engine fails while a conversation
    is being edited, one request is refused once and Claude Code repeats it without the older reasoning (Edge Cases). A change of model in
    mid-conversation loses older reasoning too (FR-018).
-4. **Spend-limited API keys** for the baseline pilot before 2026-12-27? Without them the first real evidence waits until that day.
+4. **May a small amount be spent on API keys that have a spending limit?** A paired run with a real model is the only way to show whether a single
+   feature lowers the whole bill (FR-072), and the only way to clear features that drop content (row 3). The repository's own estimates are at
+   most $0.05 for a pilot and $0.52 for a paired run, for a handful of features. *Until decided*: those answers stay "not known yet".
 5. **Keep usage history for ever, or set a limit?** *Until decided*: kept, packed.
 6. **Are the proposed machine limits right**, once calibrated?
+7. **Should a memory stop act before anything is measured?** *Until decided*: no. Memory limits only warn, and the computer's own memory warning
+   stops optional work. If yes, a starting figure could be 1,000 MB for all of Cheaper (`proposed`), an eighth of an 8 GB computer.
+8. **May Cheaper carry a Claude subscription login for other people?** Anthropic's gateway guide describes logins passing through a gateway. Its
+   legal page limits what other companies' products may do with subscription logins. This spec takes no side; Anthropic can answer. *Until
+   answered*: the connect command exists, but the installer does not offer to connect.
 
 Approval of each removal list (FR-061) is also the owner's.
