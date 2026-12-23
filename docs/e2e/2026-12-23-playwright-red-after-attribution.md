@@ -50,11 +50,17 @@ now leaves that key out. `/healthz` and `/api/v1/brand` still carry it.
 
 `#evSummary` sits above the list and was hidden until its data landed, then pushed every row down: 100 px on a desktop, 140 px on
 a tablet, 258 px on a phone. The strips in each row already had a skeleton; the summary did not. It now holds its own height
-while the first answer is awaited: the same sentence and the same eight controls, laid out but invisible (so nothing can take
-focus or be read aloud), under one grey bar. Every count in the placeholder is 0.
+while the first answer is awaited: the same eight controls, laid out but invisible (so nothing can take focus or be read aloud), under
+one grey bar.
 
-* **Limit:** the real sentence can wrap to one line more than the placeholder when counts have several digits. A first fetch that fails gives
-  the space back.
+The first version of this fix put an all-zero sentence in the placeholder. The real sentence then wrapped to one more line on the
+phone project, and the rows still moved 15 px (run 51325544175, the only failure left of the 156). So the counts no longer decide the
+height at all: before and after the answer, the box is as tall as the longest ordinary sentence, which is generated content that is
+never shown, never read aloud and not in the page's text (`.ev-say::after`).
+
+* **Cost:** at some widths there is an empty line, or a small gap before the "i" button, when the counts are short.
+* **Limit:** the notes that appear only sometimes ("Still reading the ledger", "stale", "not classified yet") still add their own
+  height. A first fetch that fails gives the space back.
 * **Test:** `attribution_dashboard_gating.test.js`, "the summary above the list holds its height", and the browser test itself.
 
 ### 4. A locator that matches two buttons (test)
@@ -95,6 +101,15 @@ assertion, the p95 of 15 ordinary requests, keeps the plain 200 ms.
 
 ## Unread bodies: why a 400 looked like a timeout
 
-The gateway log shows one attribution request per page load, not a loop. `attrGetJson()` throws on a bad status without reading the
-answer's body, and Chromium does not report such a request as finished, so `networkidle` never comes. **Unverified** until the probe
-in this branch's history has run (inferred from the pattern: only the tabs that ask for evidence timed out).
+The gateway log shows one attribution request per page load, not a loop, so polling was not the reason. `attrGetJson()` throws on a bad
+status without reading the answer's body, and Chromium does not report a request as finished until its body is read, so `networkidle`
+never comes. Measured in a headless Chromium against the test gateway, four seconds after the answer:
+
+| Answer | Body read by the page | Still counted as in flight |
+|---|---|---|
+| 400 | no | yes |
+| 400 | yes | no |
+| 200 | no | yes |
+
+So a panel whose route answers an error shows up in this suite as a timeout, not as an error. When a whole group of tests times out in
+`waitForLoadState('networkidle')`, look for a 4xx or 5xx in the gateway log first.

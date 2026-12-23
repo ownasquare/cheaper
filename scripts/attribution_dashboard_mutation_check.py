@@ -51,6 +51,8 @@ MUTATIONS = [
      'a list built before /healthz answered'),
     ('the summary takes no space until the answer lands', 'if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }', 'if (attrLoading){ attrPaintStrips(); }',
      'the summary above the list holds its height'),
+    ('the answer drops the sizer, so its counts decide the height', 'attrSayHtml(attrCountsSentence(attrCounts(attrData.rows)))',
+     "'<span>' + esc(attrCountsSentence(attrCounts(attrData.rows))) + '</span>'", 'the summary above the list holds its height'),
     ('the held summary can be read and focused', '.ev-wait{position:relative;visibility:hidden;}', '.ev-wait{position:relative;}', 'the summary above the list holds its height'),
     ('the skeleton waits for the answer', 'if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }', 'if (attrLoading){ attrRenderSummary(); }',
      'the skeleton shows as soon as the first fetch starts'),
