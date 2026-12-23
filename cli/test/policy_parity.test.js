@@ -545,7 +545,12 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   //     each at sonnet and opus: 2 x (0.39 + 1.59 + 6.19 + 8.19 + 7.19) = +47.10.
   //   re-priced (9): mistral-small-4, magistral-small and mixtral-8x7b x3, -0.105 each = -0.945.
   //   2072.30 - 1.40 + 47.10 - 0.945 = 2117.055. n: 94 - 10 + 10. moved: 78 - 7 + 10 = 81.
-  assert.equal(n, 94, 'same-tier substitutions in the shipped catalog');
+  //
+  // CLAUDE 5.6 ROWS (2026-12-23): 94 / 81 / $2117.055 -> 97 / 81 / $2117.055. Two quarantined
+  // ids were catalogued as callers. Three pairs enter, each at $0.00 because the 5.5 target has
+  // the same 1M/1M basket: claude-opus-5-6/opus -> claude-opus-5-5 ($24 - $24), and
+  // claude-sonnet-5-6 /sonnet and /opus (capped to sonnet) -> claude-sonnet-5-5 ($12 - $12).
+  assert.equal(n, 97, 'same-tier substitutions in the shipped catalog');
   assert.equal(moved, 81, 'of which this many really move a dollar at 1M/1M');
   assert.ok(Math.abs(total - 2117.055) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
