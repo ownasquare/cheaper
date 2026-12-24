@@ -121,7 +121,7 @@ the installed app.
 3. **Given** the Mac was offline on Tuesday when I changed a setting there, and I changed the same one on the web on Wednesday, **When** it comes back, **Then** Wednesday's choice stands and the Mac tells me, with "Use mine".
 4. **Given** I have the free plan, **Then** the web shows only Speed, Balanced and Quality, and the service refuses a change to a single feature.
 5. **Given** a feature without a proof of no quality loss, **Then** I cannot switch it on from the web, and if such a wish reaches the Mac it changes no request.
-6. **Given** I never make an account, **Then** nothing is different from today.
+6. **Given** I never make an account, **Then** nothing is different from today, apart from the plan rule (FR-098).
 
 ### US8 (P2) I see on my phone what Cheaper did while I am away
 
@@ -151,7 +151,7 @@ the installed app.
 - Web: signed out, a password change or "sign out everywhere": sync stops, local settings stay.
 - Web: another account signs in on the same computer: nothing of the first account is sent to the second; consent starts again at off.
 - Web: a feature that this computer's version does not have: "not in this computer's version".
-- Web: the paid plan ends: choices per feature are kept by the service, not sent, and come back if the plan does. What the computer does with its own is set by the plan rule.
+- Web: the paid plan ends: choices per feature are kept by the service, not sent, and come back if the plan does. What the computer does with its own is set by the plan rule (FR-098).
 - Web: a wrong clock on the computer, a clock change, a day with 23 or 25 hours; `cheaper forget` on old chats: the days concerned are sent again.
 
 ## Requirements
@@ -271,12 +271,28 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **FR-090** Every read and write is bound to the account of the session or token. A device token cannot read or delete reports or change the account.
 - **FR-091** A confirmed email address is required for both kinds of sync. Limits per account and address, as S4.
 - **FR-092** No log of the service, the agent or the gateway may hold a token, email address, body or computer id.
-- **FR-093** Without an account, or with the service down, every function of Cheaper works as before (005 FR-022).
+- **FR-093** Without an account, or with the service down, every function of the free plan works (005 FR-022, FR-098).
 - **FR-094** cheaper-web writes and owns the sync contract. Desktop, command line and service test against the same file by digest.
 - **FR-095** Both parts have their own switch on the service, off at first. While off, nothing about them is visible anywhere.
 - **FR-096** Before `REPORTS_OPEN` may be turned on: the privacy page describes it (data, purpose, times, backups, hosting provider, deletion, company name and contact), a **legal review** is recorded with reviewer, date and findings, and every
   text that says nothing leaves the computer has been corrected. At least `web/privacy.html`, two places in the gateway's sign-in page and its test texts say so today.
 - **FR-097** Opening is the owner's step, after a trial with made-up accounts on a staging service. No agent deploys, creates a database or turns a switch.
+
+### The plan rule on the computer
+
+- **FR-098** *(added 2026-12-24)* **On the free plan the user chooses Speed, Balanced or Quality, or turns the profile off. Switches for single features belong to the paid plan.** No account, signed out, no answer about
+  the plan, and a plan that has ended all count as free. *Reason*: the owner's decision of 2026-12-24; FR-068 states it for the service, and the computer had no rule.
+  - (a) **Hidden**: on the free plan the dashboard, the menu and `admin.html` show no switch for a single feature. What each feature did stays readable (FR-025). `PUT /api/v1/features/<id>` answers `plan_required` and
+    writes nothing.
+  - (b) **Choices already stored** are neither deleted nor changed, and can only make Cheaper do **less**: the state is the lower of the stored choice and what the profile, or without one the default, gives
+    (`off`, then `shadow`, then `on`). So a feature that the user switched off stays off, and a stored `on` does not act by itself.
+  - (c) If a stored choice holds a feature back, the page names the feature and offers one button, "Follow my profile". Only that press removes these choices.
+  - (d) **Paid plan**: stored choices count again as they are, always behind 007's lock.
+  - (e) On every plan: the profile and its switch, and the switch that turns everything off. Environment variables are for developers and tests; they work as before, behind 007's lock, and no page offers them.
+  - (f) A change of plan acts on new conversations only (002 FR-014).
+  - (g) The gateway learns only "may single features be chosen, and until when" from the agent, never the plan, email or token (FR-070). Without a valid answer it is "no". `proposed`: T060 fixes the form. This is a
+    product rule and no copy protection: whoever edits their own files can get round it, but not round 007's lock.
+  - (h) While no paid plan can be bought, no page mentions one (005 FR-026).
 
 ## Acceptance criteria (success criteria)
 
@@ -298,6 +314,8 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **SC-024** With reports off, a network record of one day shows 0 report requests. After "Delete", a search of the database finds 0 rows and blocks of that account's reports.
 - **SC-025** At 360 x 740 the four values of FR-086 are visible at first; no page scrolls sideways; axe finds no serious fault; LCP under 2.5 s on a slow phone profile.
 - **SC-026** The removal and skip tests of the desktop account pass unchanged: without an account there is no request at all.
+- **SC-027** Every stored choice (none, `off`, `shadow`, `on`) with every state from the profile or default (`off`, `shadow`, `on`) and every plan answer (paid, free, missing, ended): 48 of 48 cases give the state of
+  FR-098, and the stored file is byte for byte the same afterwards.
 
 ## Which test proves what
 
@@ -320,6 +338,7 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 | FR-082 to FR-084 | `workers/account/tests/reports-retention.test.mjs`, `reports-crypto.test.mjs` |
 | FR-060, FR-069, FR-086 to FR-089, SC-025 | `workers/account/tests/e2e/sync-pages.spec.js` |
 | FR-094 to FR-096 | contract drift tests in all three repositories; `workers/account/tests/sync-closed.test.mjs`; `workers/account/tests/privacy-claims.test.mjs` (exists, extended) |
+| FR-098, SC-027 | `GW/tests/test_plan_rule.py` (the 48 cases, the refused `PUT`, the "Follow my profile" press), `cli/test/plan_rule_dashboard.test.js` (no switch on the free plan, no word about a plan while none can be bought) |
 | FR-040 | a check in `tests/e2e/evidence-008.spec.js` that the words "test data" are on every pictured page |
 
 `GW` = `cli/assets/gateway`.
@@ -358,5 +377,5 @@ For the web part (work goes on with the defaults):
 - **W2. How long are web reports kept?** *Default*: hours 90 days, days 13 months.
 - **W3. Legal review.** Company name, contact address and the time that backups are kept must be confirmed for the privacy page. *Default*: reports on the web stay closed until then.
 - **W4. Are web reports part of the free plan?** *Default*: yes, with an account; evidence per feature only with the paid plan.
-- **W5. Choice per feature.** Today everyone can switch single features on their own computer, and 005 FR-022 says that the free tier keeps everything it has today. The new plan rule takes that away. *Default*: follow the newer rule, and 005 FR-022 is
-  corrected by its owner.
+- **W5. Choice per feature.** *Answered 2026-12-24*: only on the paid plan (FR-098); 005 FR-022 was corrected the same day. *Still open*: does this start in 0.5.0, before anyone can buy the paid plan? *Default*: yes. Until
+  then nobody can switch a single feature on their computer, except by the switch that turns everything off.

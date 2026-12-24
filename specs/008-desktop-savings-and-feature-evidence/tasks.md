@@ -71,6 +71,14 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
   - Do: real gateway, seeded store, no made-up answers. Light, dark, 1280, 768, 375. Heights, overflow, contrast, axe, keyboard, LCP, click time, layout shift.
   - Done when: it passes, each picture was opened and looked at, and what was seen is written in `docs/dashboard/2026-12-24-chosen-and-used.md`.
 
+- [ ] **T035** (FR-098, SC-027) *high* The plan rule on the computer (added 2026-12-24). Needs: T033, 007 T010 and T011. Files: `GW/app/features.py` (in turn with 007 T013, 002 T073 and T061), a patch for `GW/app/app.py` (the answer of
+  `PUT /api/v1/features/<id>`), `GW/app/dashboard.html`, `GW/tests/test_plan_rule.py`, `cli/test/plan_rule_dashboard.test.js` (new), the existing tests that expect a switch on the free plan (name each in the commit),
+  `docs/feature-toggles/2026-12-21-features-tab.md`; then, as its own commit, cheaper-web `web/js/admin-features.js`, `web/admin.html`, `tests/unit/admin-features.test.mjs`, `docs/admin/2026-12-21-web-admin-features.md`.
+  - Do: until T061 delivers a plan answer there is none, so every computer follows the free plan. The paid cases are tested with a made-up answer.
+  - Test: the 48 cases; a refused `PUT` writes nothing; a stored `off` survives a profile change; "Follow my profile" removes only the choices it named; the switch that turns everything off works on both plans. Letting a stored
+    `on` act on the free plan turns the test red.
+  - Done when: they pass on `dev`, the router's owner applied the patch, and the free and the made-up paid page were looked at in light and dark. It belongs in 0.5.0 (question W5).
+
 ## Phase 4: menu bar (cheaper-desktop)
 
 - [ ] **T040** [P] (FR-008, FR-011, FR-035 to FR-037) The module. Needs: C3's shape, not its code; 005 T004 for the old branch. Files: `src/tray-savings.js` (new), `scripts/test-tray-savings.js` (new), `scripts/fixtures/savings_*.json` (new),
@@ -100,7 +108,7 @@ owner steps (T079). Not needed for 0.5.0.
   `docs/account/sync-contract-v1.json`, `docs/account/account-contract-v1.json` and `.md` (history payload taken out), `tests/unit/sync-contract.test.mjs` (new).
   - Do: routes, exact keys, value lists, limits, errors, consent text with version, examples for every state, the 15 conflict cases as `sync-conflicts.json`.
   - Done when: a fresh reviewer has passed privacy, conflict rules and plan rule, and it is on cheaper-web `dev`. T061 to T078 wait for it.
-- [ ] **T061** (FR-062, FR-064, FR-066, FR-070) *high* Lane F: local settings. Needs: T060, 007 T010 and T011 (the lock). Files: `GW/app/features.py`, `GW/app/settings_local.py` (new), one line in a patch for `GW/app/app.py`,
+- [ ] **T061** (FR-062, FR-064, FR-066, FR-070, FR-098 g) *high* Lane F: local settings, and the yes or no about single features with its end time. Needs: T060, T035, 007 T010 and T011 (the lock). Files: `GW/app/features.py`, `GW/app/settings_local.py` (new), one line in a patch for `GW/app/app.py`,
   `GW/tests/test_settings_local.py` (new), `docs/feature-toggles/2026-12-24-settings-sync.md` (new).
   - Test: a batch is one write; a moved sequence number refuses it; edit times survive an old gateway; `source=sync` is not reported as a user's edit; the kill switch and environment win; files 0600.
 - [ ] **T062** (FR-067, SC-021) *high* Lane F: no way round the proof. Needs: T061. Files: `GW/tests/test_sync_cannot_unlock.py` (new).
@@ -148,7 +156,7 @@ owner steps (T079). Not needed for 0.5.0.
 
 ## Order
 
-T001 and T002 first. Then lane A (T010, T011) beside T012, T020 and T040. T013 to T016 follow T012 and T010. T021 follows T010 and T020. Screens T030 to T034 in a row. T041 and T042 last.
+T001 and T002 first. Then lane A (T010, T011) beside T012, T020 and T040. T013 to T016 follow T012 and T010. T021 follows T010 and T020. Screens T030 to T035 in a row. T041 and T042 last.
 **Smallest useful result**: T002, T010 to T012, T014, T040, T041: the right figure in the menu bar.
 
 Phase 6: T060 first. Then T061 to T063 (cheaper-app) beside T064 to T066 (cheaper-web). T067 to T069 join them. T070 to T074 are the reports. T075 to T077 before any opening. If time is short, settings sync (T060 to T069) is useful alone.
