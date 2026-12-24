@@ -25,6 +25,9 @@ A block is marked when it is unprotected, has at least `min_tokens` estimated to
   protected tool block, and system blocks (the two system-reorder layers read them). The engine re-checks
   every mark a scorer returns, so a scorer fault cannot mark one.
 - A tool_use and its tool_result are marked together or not at all.
+- This layer adds its own keep checks over the whole block (marker, error, user directive, open item), because
+  the shared engine reads only the first 4000 and last 1000 characters. A pair is also left alone when one half is
+  kept or is mentioned in a later turn, and the mark cap never splits it.
 - A block that any later message refers to (shared identifier, or two shared rare words) is never marked, however old.
 
 ## Kill switch and modes
@@ -71,3 +74,40 @@ recording nothing, kill switches, and the keep-set.
 A catalog row in `layer_catalog.py` (kind `advise`, group `Context`) is its whole registration: the generic
 stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing, fingerprint, effort or
 `decide` path, and no file outside its module, its row, its test and this doc.
+
+## Spec conformance (2026-12-24)
+
+Audited against `2026-12-21-lstrip-set-spec.md` sections 5 and 8. Tests: `tests/test_age_density_drop_spec.py`.
+
+| promise | verdict | evidence |
+| --- | --- | --- |
+| tracks age and token density of each block | holds, per request | `context_advice.split_blocks` (density) and `_references` (age) derive both from the resent history; nothing is stored between turns |
+| old and high-density blocks are marked to drop or summarize | holds | `age_density_drop.score` |
+| advisory to the existing pruning layers | **fails in part: open gap** | it never edits, but no pruning layer reads its marks; `more_layers` keeps a context only for adopted layers, so a catalog `advise` layer's result is discarded |
+| never applied to a required block | failed, **fixed** | the engine's `_probe` skipped the middle of blocks over 5000 characters, so a `[keep]` there was marked; `_keep_more` reads the whole block |
+| test: old high-density marked, recent low-density not | holds | `test_old_dense_is_marked_and_recent_low_density_is_not` |
+| all drops are logged | failed for counts, **fixed** | nothing is dropped; the event had a token estimate only. `detail.sums` now counts flagged, drop and summarize blocks, also past the mark cap (`GET /api/v1/layers`, `counters.more`) |
+| kill switch | holds | env, `CHEAPER_LAYERS_DISABLE`, header; tested through `apply_more` |
+| under 200 ms p95 added | see the run below | `test_latency_p95_stays_under_200_ms_on_a_large_request` |
+| tokens and dollars avoided separate, never blended into routing savings | holds | the event carries a would-save token estimate only; `more_layers._Sink` books no `layer_events` row for it, so no dollars exist |
+| no routing, fingerprint or effort code touched | holds | the module imports `context_advice` only |
+| no prompt text stored | holds | counts, sizes, parameters; in memory or in the content-free call record |
+
+Also fixed, from this doc's own claims: a tool result mentioned later could be pulled into the marks by its call,
+and `MAX_MARKS` could cut a call from its result.
+
+**Prefix cache and thinking.** The layer returns the caller's own body, so it cannot break either. Anything that
+later ACTS on a mark would: editing an earlier block changes the cached prefix from that point and the history a
+thinking signature was made over (inferred, not sent to a provider). The estimate is gross; it does not subtract
+that cache cost.
+
+**Density.** Estimated tokens (characters / 3.5) divided by the block's distinct words of 3 or more characters.
+It differs from `sum_trigger`, which ranks `tokens / (1 + references)`; this layer needs zero references.
+
+**Open gaps (not fixed here).**
+- No pruning layer consumes the marks.
+- A request with more than 400 blocks is skipped whole (`skip:too_many_blocks`), which is where old blocks pile up.
+- Age counts human turns, so a long tool loop inside one turn never ages, and a client compaction resets it.
+- The middle-of-block blind spot and the cap splitting a pair remain in `context_advice.py` for its other scorers.
+- Not measured: any saving on real traffic.
+
