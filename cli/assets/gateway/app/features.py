@@ -120,8 +120,8 @@ FEATURES: tuple = (
         id="midstream_cap", label="Mid-stream cap (observer)", group="Output length",
         summary="Observe-only: for a tool-free, thinking-free, short-form streamed answer, records "
                 "where the early-termination sentinel says the answer was already complete. It "
-                "never cuts a stream, and on behaves exactly like shadow.",
-        states=MODES, env="CHEAPER_LAYER_MIDSTREAM_CAP", live=True, wired=True,
+                "never cuts a stream; an env value of on is read as shadow.",
+        states=SHADOW_ONLY, env="CHEAPER_LAYER_MIDSTREAM_CAP", live=True, wired=True,
         proof="Claims no saving (tokens_avoided is 0). Records nothing unless the sentinel "
               "(CHEAPER_LAYER_TERMINATE_SHADOW, read at gateway start) is on. Whether a "
               "disconnect stops output billing is unverified; no real traffic measured.",
