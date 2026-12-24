@@ -4,6 +4,12 @@ Written by the dispatching thread on 2026-12-20 (Pacific), from what sibling lan
 notes. Each item was observed by a sibling lane unless it says otherwise; where one is wrong for you, record what you
 saw. Spec: `2026-12-21-concat-set-spec.md`; survey: `2026-12-21-concat-set-survey.md`.
 
+0. **Owner rule, 2026-12-23, no exceptions; it overrides every item below that says otherwise.** The minute your
+   source, tests and docs are written, commit them with explicit paths, merge `origin/dev` into your branch, push to
+   `origin/dev` and read the commit back. Run tests only after all your work has landed on `origin/dev`, at that exact
+   commit; a fix is a new commit pushed at once. Raise no PR until source, tests and docs are all on `origin/dev`. If
+   the push to `dev` is refused by a release hook, stop and report `BLOCKED` with the refusal text; do not fall back
+   to a PR.
 1. **The board gate.** Every tool except Read is refused until your session has Read
    `docs/alignment/2026-12-20-thread-alignment-board.md` at the commit now on `origin/dev`, and that commit moves about
    every minute. Start and end every message with a narrow Read of it (`offset` 1, `limit` 3), keep each Write or Edit
@@ -19,12 +25,12 @@ saw. Spec: `2026-12-21-concat-set-spec.md`; survey: `2026-12-21-concat-set-surve
 4. **After your first push** bring in `origin/dev` with `git merge`, never `git rebase`: a rebase rewrites pushed commits
    and leaves only a force-push, which the owner's rules forbid. Check `git merge-base --is-ancestor <remote tip> HEAD`
    before you push again.
-5. **Pull request.** `gh pr create --body-file <file>` works (write the body with the Write tool). `gh pr edit` and
+5. **Pull request, only after item 0 is met.** `gh pr create --body-file <file>` works (write the body with the Write tool). `gh pr edit` and
    `gh pr comment` fail with a Projects (classic) error and change nothing: use
    `gh api -X PATCH repos/ownasquare/cheaper/pulls/N -F body=@<file>` and
    `gh api repos/ownasquare/cheaper/issues/N/comments -F body=@<file>`, and read the body back. Do not merge your own PR.
-   If a push to `dev` is refused with `RELEASE_BLOCKED`, look for no other route: land the doc through a docs-only PR and
-   say so on your board row.
+   If a push to `dev` is refused with `RELEASE_BLOCKED`, look for no other route: stop and report `BLOCKED` (item 0). An
+   earlier version of this item said to land the doc through a docs-only PR; the owner's rule supersedes that.
 
 6. **Your board row.** Your own row only. Insert it after the last line that starts with `|` before the
    `## Known issues` heading (the rows table has a stray blank line in the middle, so do not stop at the first run of
@@ -43,5 +49,6 @@ saw. Spec: `2026-12-21-concat-set-spec.md`; survey: `2026-12-21-concat-set-surve
 8. **Honest status.** A started session is not a running one: say what you ran, not what you meant to run. If you stop
    mid-spec, write your board row to `stalled` with the last step, the next step and the decision you need.
 9. **The ends of a lane.** A boundary doc or a measured N/A is a valid result (survey section 2). `LANE DONE` only when
-   the PR is open (or the boundary doc is on `origin/dev`), CI is read back, your board row is updated, your worktree is
+   source, tests and docs (or the boundary doc) are on `origin/dev`, the tests were run at that commit, any PR you raised
+   came after that, CI is read back, your board row is updated, your worktree is
    removed once its commits are in `origin/dev`, and nothing is left unreported; otherwise `LANE OPEN: <what is left>`.
