@@ -66,3 +66,12 @@ def test_one_giant_message_cannot_blow_the_scan_budget():
     em.ingest(b, state)
     assert (time.perf_counter() - t0) * 1000 < lk.LATENCY_BUDGET_MS
     assert state.scanned_chars <= 60_000 + 40        # the cap itself, not whatever the module now says
+
+
+def test_an_identical_sentence_repeated_thousands_of_times_is_one_record_and_one_extraction(monkeypatch):
+    calls = []
+    real = em._mk
+    monkeypatch.setattr(em, "_mk", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    out, ctx, sink, st = run(body([U("start"), A("ok"), U("Never do this. " * 3000), A("ok"), U("go")]))
+    assert len([r for r in kinds(st)["directive"] if r.text == "Never do this."]) == 1
+    assert len(calls) < 10
