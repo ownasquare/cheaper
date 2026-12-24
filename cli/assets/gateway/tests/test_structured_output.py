@@ -522,3 +522,10 @@ def test_the_generic_stage_in_shadow_changes_nothing_and_off_runs_nothing():
     assert out is b and snap["structured_output.shadow"] == 1
     out, snap = _stage({}, H, b)
     assert out is b and not any(k.startswith("structured_output") for k in snap)
+
+
+def test_the_feature_row_says_it_runs_and_that_the_fallback_is_not_fed():
+    import features
+    f = next(x for x in features.FEATURES if x.id == "structured_output")
+    assert f.wired is True and "generic layer stage" in f.proof
+    assert "fallback to free text never triggers" in f.proof and "no caller" not in f.proof

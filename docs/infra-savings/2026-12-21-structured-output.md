@@ -231,6 +231,18 @@ note: `docs/infra-savings/2026-12-21-structured-output-seam-for-the-decide-path-
 Stage order, fixed for every batch by the layers-c survey: `hoist`, `delta`, `budget`, **`structured_output`**,
 then observers. It is after the cache layers so a breakpoint never lands on the appended text.
 
+### Why the fallback still never triggers (2026-12-24)
+
+The 15 % fallback needs the reply's text and `stop_reason`. The generic stage's completion callback receives only
+status, request id and token counts, so no file of this layer can see an outcome. Only `_forward` and
+`_SseUsageSniffer` in `app.py` see the reply, and board hard rule 1 gives that path to its owner
+(`local_10d3b300`, recorded on the board as not relaunched). This lane did not edit `app.py`, and did not read the
+text through another layer's stream watcher. Effect: with the switch on and the header, a cell that keeps failing
+keeps being forced; the layer is off by default and the header is per request, so a caller can stop sending it.
+The `Feature` row now says this (`wired=True` with its own proof line), tested by
+`test_the_feature_row_says_it_runs_and_that_the_fallback_is_not_fed`. This supersedes item 4 above; items 2 and 3
+remain.
+
 ## 7. Not verified
 
 - Any real model response: whether a model writes the marker, where, and whether it obeys "only the JSON".

@@ -204,11 +204,10 @@ FEATURES: tuple = (
         summary="For a caller that sends x-cheaper-structured, asks for only the JSON, XML or code block "
                 "and sets one stop marker, so the reply carries no preamble or closing remarks. Needs the "
                 "header; never touches a request with tools, thinking or its own stop sequences.",
-        states=MODES, env="CHEAPER_LAYER_STRUCTURED_OUTPUT", live=True, wired=False,
-        proof="A library with no caller in the gateway yet: switching it does nothing. Provider-reported "
-              "output tokens would be kept per group (forced vs control); the saving is a population "
-              "estimate and is not measured. Format conformance feeds a 15 % fallback only once a response "
-              "probe is wired; whether the consumer succeeded is NOT observable.",
+        states=MODES, env="CHEAPER_LAYER_STRUCTURED_OUTPUT", live=True, wired=True,
+        proof="Run by the generic layer stage for Anthropic requests. The 15 % fallback to free text never "
+              "triggers: the gateway does not feed it response outcomes yet. Off by default; no saving is "
+              "measured on real traffic, and whether the consumer succeeded is NOT observable.",
         docs="docs/infra-savings/2026-12-21-structured-output.md"),
     Feature(
         id="resize", label="Long-context cliff resize", group="Context size",
