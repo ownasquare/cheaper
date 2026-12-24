@@ -1,0 +1,607 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index f472fce8..310b1054 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -39,6 +39,7 @@ import fingerprints_grok
+ import fingerprints_kimi
+ import fingerprints_meta
+ import fingerprints_qwen
++import cheap_validate
+ import constrained_decode
+ import layer_kit
+ import layers
+@@ -1306,6 +1307,18 @@ async def messages(request: Request):
+             model=decision.model, record_event=METRICS.record_layer_event)
+     except Exception:
+         _cd_obs, _cd_done = None, (lambda _u: None)
++    # The cheap-model stream validator (layer `validate`): off unless CHEAPER_LAYER_VALIDATE is shadow or on.
++    # It reads the caller's own `body` and the ORIGINAL headers, changes neither, and returns a per-stream
++    # run for `_forward` (or None). With no judge configured it can never cancel, and the judge is a separate
++    # opt-in (CHEAPER_VALIDATE_JUDGE) because its calls bill the caller. Never raises.
++    try:
++        _cv_run = cheap_validate.new_run(
++            body, request.headers, family="anthropic", model=decision.model,
++            judge=_validate_judge(headers), out_rate_per_mtok=_validate_out_rate(decision.model))
++    except Exception:
++        _cv_run = None
++    _cv_done = cheap_validate.make_on_complete(_cv_run, decision.model, session,
++                                               METRICS.record_layer_event)
+     new_raw = json.dumps(up_body).encode()
+     # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
+     # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
+@@ -1331,6 +1344,10 @@ async def messages(request: Request):
+             _cd_done(u)
+         except Exception:
+             pass
++        try:
++            _cv_done(u)
++        except Exception:
++            pass
+         _learn_done(u)
+         try:
+             success_bias.post_usage(_sb_plan, u, record_event=METRICS.record_layer_event,
+@@ -1363,7 +1380,7 @@ async def messages(request: Request):
+         fallback=_meta_fallback_for(request, body, meta_gateway.API_ANTHROPIC,
+                                     original_model, source, session, effort,
+                                     str(req_tier)),
+-        observer=_cd_obs)
++        observer=_cd_obs, validate=_cv_run)
+     return resp
+ 
+ 
+@@ -1490,6 +1507,41 @@ def _usage_from_body(u: dict) -> dict:
+ _SSE_MAX_LINE = 1 << 20   # 1 MB: no legitimate SSE data line approaches this
+ 
+ 
++def _validate_out_rate(model):
++    """Dollars per million OUTPUT tokens for `model` from the catalog, or None when it is not there.
++    Used only to put an estimated dollar figure in the shadow row's detail. Never raises."""
++    try:
++        return pricing.cost_of_model(model, out_tok=1_000_000)
++    except Exception:
++        return None
++
++
++def _validate_judge(headers):
++    """The `validate` layer's judge, or None, which means the default: no verdict, so nothing can cancel.
++
++    Off unless CHEAPER_VALIDATE_JUDGE is truthy. A judge call rides on the CALLER'S credentials (the
++    forwarded `headers`) and bills them, and it sends the user's question and the partial answer to the
++    same provider the main call went to: both are the owner's decision, never a default. A call that
++    fails (a 4xx from an `anthropic-beta` the small model does not take, a timeout) is a missing verdict."""
++    if str(os.environ.get("CHEAPER_VALIDATE_JUDGE", "")).strip().lower() not in ("1", "true", "yes", "on"):
++        return None
++    cfg = cheap_validate.config_from_env()
++
++    async def post(body):
++        r = await _client.post(ANTHROPIC_MSG_URL, headers=headers, content=json.dumps(body).encode())
++        r.raise_for_status()
++        return r.json()
++    rates = None
++    try:
++        rin = pricing.cost_of_model(cfg.judge_model, in_tok=1_000_000)
++        rout = pricing.cost_of_model(cfg.judge_model, out_tok=1_000_000)
++        if rin is not None and rout is not None:
++            rates = cheap_validate.Rates(rin, rout)
++    except Exception:
++        rates = None
++    return cheap_validate.ApiJudge(post, cfg, rates)
++
++
+ class _SseUsageSniffer:
+     """Reads provider usage out of a Server-Sent-Events stream WITHOUT altering it.
+ 
+@@ -1510,9 +1562,9 @@ class _SseUsageSniffer:
+     """
+ 
+     __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
+-                 "sentinel", "constrain", "quota")
++                 "sentinel", "constrain", "quota", "validate", "boundary")
+ 
+-    def __init__(self, constrain=None, request_headers=None):
++    def __init__(self, constrain=None, request_headers=None, validate=None):
+         self._buf = b""
+         self.usage: dict = {}
+         self.message_id = None
+@@ -1529,6 +1581,11 @@ class _SseUsageSniffer:
+         self.constrain = constrain
+         # The quota layer's stream watcher, or None while it is off for this request. Observation only.
+         self.quota = quota_scheduler.new_waste_watch(request_headers)
++        # The `validate` layer's per-stream run, or None. It is handed every parsed event and only reads.
++        self.validate = validate
++        # True when the last chunk fed ended on a blank line with no partial line left over: an SSE event
++        # boundary, the only place a cancel may append its own closing events.
++        self.boundary = False
+ 
+     def _watch(self, method: str, *args) -> None:
+         """Call one method of the `constrain` observer. A fault is dropped here, so it can never reach the
+@@ -1544,6 +1601,8 @@ class _SseUsageSniffer:
+             while True:
+                 nl = self._buf.find(b"\n")
+                 if nl < 0:
++                    if self._buf:
++                        self.boundary = False         # a partial line is waiting for its newline
+                     # Guard against a pathological single line growing without bound.
+                     if len(self._buf) > _SSE_MAX_LINE:
+                         self._buf = b""
+@@ -1551,6 +1610,7 @@ class _SseUsageSniffer:
+                     return
+                 line = self._buf[:nl]
+                 self._buf = self._buf[nl + 1:]
++                self.boundary = not line.strip()      # an SSE event ends on a blank line
+                 self._line(line)
+         except Exception:
+             # Observation must never be able to break the proxied response.
+@@ -1571,6 +1631,11 @@ class _SseUsageSniffer:
+             return
+         typ = obj.get("type")
+         quota_scheduler.watch_event(self.quota, obj)
++        if self.validate is not None:
++            try:
++                self.validate.on_event(obj)
++            except Exception:
++                pass
+         if typ == "message_start":
+             msg = obj.get("message") or {}
+             if isinstance(msg, dict):
+@@ -1684,7 +1749,7 @@ def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
+ 
+ async def _forward(url, raw, headers, request, extra_response_headers=None,
+                    stream=False, want_usage=False, on_complete=None, fallback=None,
+-                   observer=None, fail_open=True):
++                   observer=None, fail_open=True, validate=None):
+     """Proxy one call upstream.
+ 
+     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
+@@ -1734,13 +1799,26 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+         if extra_response_headers:
+             resp_headers.update(extra_response_headers)
+ 
+-        sniffer = _SseUsageSniffer(constrain=observer, request_headers=request.headers)
++        sniffer = _SseUsageSniffer(constrain=observer, request_headers=request.headers, validate=validate)
++        cancelled = False
+ 
+         async def body_iter():
++            nonlocal cancelled
+             try:
+                 async for chunk in upstream.aiter_raw():
+                     sniffer.feed(chunk)
++                    if validate is not None:
++                        validate.launch()         # schedules the judge as a task; never awaited here
+                     yield chunk
++                    if validate is not None and sniffer.boundary:
++                        # `on` mode only, and only at an event boundary: end the stream cleanly (see
++                        # cheap_validate.synthetic_ending) and stop reading. `cancel_bytes` is None in
++                        # shadow, with no cut, with a tool block seen or tools offered.
++                        tail = validate.cancel_bytes()
++                        if tail is not None:
++                            cancelled = True
++                            yield tail
++                            break
+             finally:
+                 # Runs on normal completion AND on client disconnect (GeneratorExit),
+                 # so a cancelled request still books whatever the provider had already
+@@ -1749,9 +1827,20 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+                     await upstream.aclose()
+                 except Exception:
+                     pass
+-                if sniffer.saw_body:
++                if cancelled:
++                    # The provider never reported this answer's output tokens, and the closing events
++                    # were ours: the row stays `estimate` (excluded from every dollar figure) and says why.
++                    usage["cancelled_by"] = "validate"
++                elif sniffer.saw_body:
+                     usage.update(sniffer.usage)
+                     usage["usage_source"] = "body"
++                if validate is not None and validate.pending is not None:
++                    # A judge call still in flight when the stream ended is real spend: let it finish
++                    # (its own timeout bounds this) so the row books it. The client already has every byte.
++                    try:
++                        await asyncio.wait_for(asyncio.shield(validate.pending), 3.0)
++                    except Exception:
++                        pass
+                 if sniffer.message_id:
+                     usage["message_id"] = sniffer.message_id
+                 if sniffer.applied_edits:
+diff --git a/cli/assets/gateway/app/layer_catalog.py b/cli/assets/gateway/app/layer_catalog.py
+index 5cb7a5ba..da08fd45 100644
+--- a/cli/assets/gateway/app/layer_catalog.py
++++ b/cli/assets/gateway/app/layer_catalog.py
+@@ -167,7 +167,6 @@ ROWS: tuple = (
+ # moves to ADOPTED or ROWS.
+ HELD_ROWS: tuple = (
+     {"id": "budget_allocator", "label": "Session budget allocator (budget_allocator)", "why": "advice for other layers, no request entry"},
+-    {"id": "cheap_validate", "label": "Cheap-model stream validator (cheap_validate)", "why": "it watches the response stream, which the request stage cannot see"},
+     {"id": "context_pack", "label": "Context-window packing (context_pack)", "why": "a scorer that returns a plan and records no event"},
+     {"id": "elision", "label": "Predictive tool-call elision (elision)", "why": "an observer; the client harness runs the tools"},
+     {"id": "external_memory", "label": "External conversation memory (external_memory)", "why": "a per-session store with its own ingest and no mode switch"},
+@@ -219,6 +218,18 @@ SEAM_ROWS: tuple = (
+      "proof": "Wired, default off. Shadow counts eligible requests and changes nothing. The outcome proxy (retry "
+               "similarity) is unvalidated, the thresholds are placeholders and there is no real-traffic data, so "
+               "no saving is measured; the dollar figure per request is a labelled gross estimate."},
++    # Wired by `cheap_validate.new_run(...)` in the /v1/messages handler, `on_event` from the stream sniffer and
++    # a boundary-gated cancel in `_forward`: what it watches is the response stream, not the request body.
++    # Shadow only here: `on` is an environment value that cancels only with a judge, which is its own opt-in.
++    {"id": "validate", "module": "cheap_validate", "label": "Cheap-model stream validator (validate, shadow only)",
++     "group": "Observation", "states": ("off", "shadow"), "doc": "docs/infra-savings/2026-12-21-validate.md",
++     "summary": "Observer only: for a streamed Anthropic request with no tools and an eligible task class "
++                "(summarize, explain, review), notes when the shipped sentinel fired and, if a judge is enabled, "
++                "what a cancel would have saved and whether it would have cut the answer. It never cancels or "
++                "alters the stream.",
++     "proof": "Shadow estimates only; no saving is claimed or recorded. Whether a disconnect stops billing is "
++              "unverified, the eligible share of real traffic is unmeasured (Claude Code offers tools, which "
++              "blocks a cancel), and the judge bills the caller, so it is a separate opt-in."},
+ )
+ SEAM_NAMES: tuple = tuple(r["id"] for r in SEAM_ROWS)
+ 
+diff --git a/cli/assets/gateway/app/skip_reasons.json b/cli/assets/gateway/app/skip_reasons.json
+index 003b3e75..b36f0c84 100644
+--- a/cli/assets/gateway/app/skip_reasons.json
++++ b/cli/assets/gateway/app/skip_reasons.json
+@@ -605,7 +605,7 @@
+   "layer_breaker": {
+    "class": "error",
+    "emitters": [
+-    "layer_catalog.py:430"
++    "layer_catalog.py:441"
+    ]
+   }
+  },
+diff --git a/cli/assets/gateway/tests/fixtures/features_payload_profile.json b/cli/assets/gateway/tests/fixtures/features_payload_profile.json
+index 9b239d88..30cd4165 100644
+--- a/cli/assets/gateway/tests/fixtures/features_payload_profile.json
++++ b/cli/assets/gateway/tests/fixtures/features_payload_profile.json
+@@ -166,10 +166,10 @@
+     "remove": 0
+    },
+    "registry": {
+-    "not_wired": 19,
++    "not_wired": 18,
+     "restart_only": 4,
+     "total": 351,
+-    "wired": 332
++    "wired": 333
+    },
+    "selected": {
+     "applied_at": 1766400000,
+@@ -380,10 +380,10 @@
+     "remove": 0
+    },
+    "registry": {
+-    "not_wired": 19,
++    "not_wired": 18,
+     "restart_only": 4,
+     "total": 351,
+-    "wired": 332
++    "wired": 333
+    },
+    "selected": {
+     "applied_at": 1766400000,
+@@ -580,10 +580,10 @@
+     "remove": 0
+    },
+    "registry": {
+-    "not_wired": 19,
++    "not_wired": 18,
+     "restart_only": 4,
+     "total": 351,
+-    "wired": 332
++    "wired": 333
+    },
+    "selected": {
+     "applied_at": null,
+@@ -784,10 +784,10 @@
+     "remove": 0
+    },
+    "registry": {
+-    "not_wired": 19,
++    "not_wired": 18,
+     "restart_only": 4,
+     "total": 351,
+-    "wired": 332
++    "wired": 333
+    },
+    "selected": {
+     "applied_at": 1766400000,
+@@ -983,10 +983,10 @@
+     "remove": 0
+    },
+    "registry": {
+-    "not_wired": 19,
++    "not_wired": 18,
+     "restart_only": 4,
+     "total": 351,
+-    "wired": 332
++    "wired": 333
+    },
+    "selected": {
+     "applied_at": null,
+diff --git a/cli/assets/gateway/tests/test_features_api.py b/cli/assets/gateway/tests/test_features_api.py
+index 812f1403..cf8ad4c4 100644
+--- a/cli/assets/gateway/tests/test_features_api.py
++++ b/cli/assets/gateway/tests/test_features_api.py
+@@ -119,7 +119,7 @@ def test_null_returns_to_the_environment(rig, monkeypatch):
+     ("trim", {"state": "on"}, 409, "needs_restart"),
+     ("grok_effort", {"state": "on"}, 409, "needs_restart"),
+     ("cascade", {"state": "on"}, 409, "not_wired"),
+-    ("cheap_validate", {"state": "on"}, 409, "not_wired"),
++    ("budget_allocator", {"state": "on"}, 409, "not_wired"),     # a held row (it was cheap_validate)
+     ("multi_probe", {"state": "shadow"}, 409, "not_wired"),
+ ])
+ def test_refusals_have_a_status_and_a_code_and_write_nothing(rig, fid, body, code, err):
+diff --git a/cli/assets/gateway/tests/test_layer_held_rows.py b/cli/assets/gateway/tests/test_layer_held_rows.py
+index 8669bc66..febf594b 100644
+--- a/cli/assets/gateway/tests/test_layer_held_rows.py
++++ b/cli/assets/gateway/tests/test_layer_held_rows.py
+@@ -14,7 +14,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
+ 
+ def test_every_held_library_has_exactly_one_unwired_row_that_says_why():
+     ids = [r["id"] for r in C.HELD_ROWS]
+-    assert len(ids) == len(set(ids)) >= 13
++    assert len(ids) == len(set(ids)) >= 12     # 13 until `cheap_validate` moved to SEAM_ROWS as `validate`
+     for i in ids:
+         f = F.BY_ID[i]
+         assert f.wired is False and f.live is False and f.states == ("off", "on")
+diff --git a/cli/assets/gateway/tests/test_validate_seam.py b/cli/assets/gateway/tests/test_validate_seam.py
+new file mode 100644
+index 00000000..d0b8debc
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_validate_seam.py
+@@ -0,0 +1,257 @@
++"""The `validate` seam through the real `/v1/messages` route, the real stream sniffer and the real
++`_forward`. Only the upstream and the two ledger writes are replaced (a MockTransport and recorders).
++
++Pinned, in order of how badly each would hurt:
++  1. OFF IS A NO-OP: the stream is relayed byte for byte, the upstream request is unchanged and no
++     `validate` row is written.
++  2. SHADOW CHANGES NOTHING: the same bytes, the same upstream request, one row with `tokens_avoided = 0`.
++  3. NO MONEY IS SPENT WHERE A CANCEL IS IMPOSSIBLE: a request that offers tools never reaches the judge.
++  4. `on` WITHOUT A JUDGE NEVER CUTS (the default judge gives no verdict).
++  5. `on` WITH A JUDGE ENDS THE STREAM CLEANLY at an event boundary and books an ESTIMATE, never a
++     provider-reported row.
++The streams are SYNTHETIC (validate_fixtures.py) and the judge's reply is a canned JSON object.
++"""
++
++import asyncio
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.dirname(__file__))
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import httpx  # noqa: E402
++import pytest  # noqa: E402
++
++import cheap_validate as cv  # noqa: E402
++import features  # noqa: E402
++import layer_kit  # noqa: E402
++import layers  # noqa: E402
++from validate_fixtures import FINISHED, stream  # noqa: E402
++
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json",
++        "x-session-id": "sess-v"}
++QBODY = {"model": "claude-opus-4-6", "max_tokens": 4096, "stream": True,
++         "messages": [{"role": "user", "content": "Explain how to normalise a list of values"}]}
++JUDGE_REPLY = {"id": "msg_j", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
++               "content": [{"type": "text", "text": '{"complete": true, "valid": true, "confidence": 0.97}'}],
++               "usage": {"input_tokens": 900, "output_tokens": 12}}
++
++
++def sse(events):
++    return [("event: %s\ndata: %s\n\n" % (e["type"], json.dumps(e))).encode() for e in events]
++
++
++@pytest.fixture()
++def vrig(monkeypatch, tmp_path):
++    import app as app_module
++
++    class Rig:
++        chunks = sse(stream(FINISHED))
++        pause = 0.02            # a pause between chunks, so a judge task gets loop turns mid-stream
++        judge_reply = JUDGE_REPLY
++        judge_status = 200
++
++    rig = Rig()
++    rig.sent, rig.sent_headers, rig.routing_rows, rig.layer_rows = [], [], [], []
++
++    async def slow(chunks):
++        for c in chunks:
++            await asyncio.sleep(rig.pause)
++            yield c
++
++    def handler(request):
++        if request.url.path != "/v1/messages":
++            return httpx.Response(200, json={"data": []})
++        body = json.loads(request.content)
++        rig.sent.append(body)
++        rig.sent_headers.append(dict(request.headers))
++        if body.get("stream"):
++            return httpx.Response(200, headers={"content-type": "text/event-stream",
++                                                "anthropic-request-id": "req_v"}, content=slow(rig.chunks))
++        if rig.judge_status != 200:
++            return httpx.Response(rig.judge_status, json={"error": {"type": "invalid_request_error"}})
++        return httpx.Response(200, headers={"anthropic-request-id": "req_j"}, json=rig.judge_reply)
++
++    monkeypatch.setenv("CHEAPER_FEATURES_FILE", str(tmp_path / "no-overrides.json"))
++    for k in ("CHEAPER_LAYER_VALIDATE", "CHEAPER_VALIDATE_JUDGE", "CHEAPER_LAYERS_DISABLE"):
++        monkeypatch.delenv(k, raising=False)
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: rig.routing_rows.append(kw))
++    monkeypatch.setattr(app_module.METRICS, "record_layer_event",
++                        lambda *a, **kw: rig.layer_rows.append((a, kw)))
++    layers.COUNTERS.reset()
++    from fastapi.testclient import TestClient
++    rig.client = TestClient(app_module.app)
++    rig.mode = lambda m: monkeypatch.setenv("CHEAPER_LAYER_VALIDATE", m)
++    rig.judge = lambda: monkeypatch.setenv("CHEAPER_VALIDATE_JUDGE", "1")
++    rig.post = lambda body=QBODY: rig.client.post("/v1/messages", headers=HDRS, content=json.dumps(body))
++    yield rig
++    layers.COUNTERS.reset()
++
++
++def _rows(rig):
++    return [(a, kw) for a, kw in rig.layer_rows if a and a[0] == cv.LAYER]
++
++
++def _stream_upstream(rig):
++    return [b for b in rig.sent if b.get("stream")]
++
++
++# ---- 1. off is a no-op --------------------------------------------------------------------------
++
++def test_the_layer_is_registered_as_a_seam_row_with_shadow_as_its_only_switch():
++    f = features.BY_ID["validate"]
++    assert (f.wired, f.live, f.states, f.env) == (True, True, ("off", "shadow"), "CHEAPER_LAYER_VALIDATE")
++    assert "validate" in layer_kit.LAYERS and "cheap_validate" not in features.BY_ID, "no longer a held row"
++
++
++def test_the_seam_never_shadows_the_routers_decide():
++    import app as app_module
++    import router
++    assert app_module.decide is router.decide and app_module.decide is not cv.decide
++    assert app_module.cheap_validate is cv, "imported as a module, so `decide` stays the router's"
++
++
++def test_off_relays_every_byte_and_writes_no_validate_row(vrig):
++    r = vrig.post()
++    assert r.status_code == 200 and r.content == b"".join(vrig.chunks)
++    assert _rows(vrig) == [] and len(vrig.sent) == 1
++
++
++# ---- 2. shadow changes nothing ------------------------------------------------------------------
++
++def test_shadow_without_a_judge_relays_unchanged_and_records_one_funnel_row(vrig):
++    vrig.mode("shadow")
++    r = vrig.post()
++    assert r.content == b"".join(vrig.chunks), "the stream is relayed byte for byte"
++    up = _stream_upstream(vrig)
++    assert len(vrig.sent) == 1 and up[0] == {**QBODY, "model": r.headers["x-router-model"]}, \
++        "the upstream request is the caller's, with only the model rewritten by the router"
++    (args, kw), = _rows(vrig)
++    assert kw["tokens_avoided"] == 0 and kw["basis"] == "shadow_estimate" and kw["tokens_spent"] == 0
++    assert kw["detail"]["stage"] == "fired_no_judge" and kw["detail"]["status"] == "no_cancel"
++    assert kw["detail"]["class"] == "explain" and kw["detail"]["tools"] is False
++
++
++def test_routing_facts_are_identical_with_the_layer_off_and_on(vrig):
++    off = vrig.post()
++    off_row = dict(vrig.routing_rows[-1])
++    vrig.sent.clear()
++    vrig.mode("shadow")
++    on = vrig.post()
++    assert on.headers["x-router-model"] == off.headers["x-router-model"]
++    assert dict(vrig.routing_rows[-1]) == off_row
++
++
++# ---- 3. no money where a cancel is impossible ----------------------------------------------------
++
++def test_a_request_that_offers_tools_never_reaches_the_judge(vrig):
++    vrig.mode("on")
++    vrig.judge()
++    b = {**QBODY, "tools": [{"name": "Read", "input_schema": {"type": "object"}}]}
++    r = vrig.post(b)
++    assert r.content == b"".join(vrig.chunks)
++    assert len(vrig.sent) == 1, "no judge call was made"
++    (args, kw), = _rows(vrig)
++    assert kw["detail"]["stage"] == "tools_offered" and kw["tokens_spent"] == 0
++
++
++# ---- 4. `on` without a judge never cuts ----------------------------------------------------------
++
++def test_on_without_a_judge_never_cuts(vrig):
++    vrig.mode("on")
++    r = vrig.post()
++    assert r.content == b"".join(vrig.chunks) and len(vrig.sent) == 1
++    (args, kw), = _rows(vrig)
++    assert kw["detail"]["stage"] == "fired_no_judge" and kw["tokens_avoided"] == 0
++    assert vrig.routing_rows[-1]["usage_source"] == "body", "an uncut stream is booked from the provider's usage"
++
++
++# ---- 5. `on` with a judge ends the stream cleanly ------------------------------------------------
++
++def _events(raw):
++    return [json.loads(l[len("data: "):]) for l in raw.decode().split("\n") if l.startswith("data: ")]
++
++
++def test_on_with_a_judge_ends_the_stream_cleanly_and_books_an_estimate(vrig):
++    vrig.mode("on")
++    vrig.judge()
++    r = vrig.post()
++    full = b"".join(vrig.chunks)
++    assert r.status_code == 200 and len(r.content) < len(full), "the stream was cut"
++    ev = _events(r.content)
++    assert [e["type"] for e in ev[-3:]] == ["content_block_stop", "message_delta", "message_stop"]
++    assert ev[-2]["delta"]["stop_reason"] == "end_turn" and ev[-2]["usage"]["output_tokens"] > 0
++    ending = cv.synthetic_ending(ev[-3]["index"], ev[-2]["usage"]["output_tokens"])
++    assert r.content.endswith(ending)
++    prefix = r.content[:-len(ending)]
++    assert full.startswith(prefix) and prefix.endswith(b"\n\n"), "a real prefix, cut on an event boundary"
++    judge_calls = [h for b, h in zip(vrig.sent, vrig.sent_headers) if not b.get("stream")]
++    assert len(judge_calls) == 1 and judge_calls[0]["x-api-key"] == "t", "the caller's own credentials"
++    assert [b["model"] for b in vrig.sent if not b.get("stream")] == ["claude-haiku-5-5"]
++    (args, kw), = _rows(vrig)
++    # the rest of a cut answer is never read, so no saving is claimed: an unmeasured row, in output tokens
++    assert kw["token_class"] == "output" and kw["tokens_avoided"] == 0 and kw["basis"] == "unmeasured"
++    assert kw["tokens_spent"] == 912 and kw["detail"]["status"] == "cancelled" and kw["detail"]["cut"] > 0
++    row = vrig.routing_rows[-1]
++    assert row["usage_source"] == "estimate", "the provider never reported this answer's output tokens"
++
++
++def test_a_judge_that_declines_leaves_the_stream_whole_and_books_its_spend(vrig):
++    vrig.mode("on")
++    vrig.judge()
++    vrig.judge_reply = {**JUDGE_REPLY, "content": [{"type": "text", "text":
++                        '{"complete": false, "valid": true, "confidence": 0.9}'}]}
++    r = vrig.post()
++    assert r.content == b"".join(vrig.chunks)
++    (args, kw), = _rows(vrig)
++    assert kw["detail"]["stage"] == "judge_declined" and kw["tokens_avoided"] == 0 and kw["tokens_spent"] == 912
++
++
++def test_a_failing_judge_call_is_no_verdict_and_never_breaks_the_stream(vrig):
++    vrig.mode("on")
++    vrig.judge()
++    vrig.judge_status = 400
++    r = vrig.post()
++    assert r.status_code == 200 and r.content == b"".join(vrig.chunks)
++    (args, kw), = _rows(vrig)
++    assert kw["detail"]["stage"] == "judge_no_verdict" and kw["tokens_avoided"] == 0
++    assert vrig.routing_rows[-1]["usage_source"] == "body"
++
++
++def test_shadow_with_a_judge_measures_a_premature_cut_and_changes_nothing(vrig):
++    from validate_fixtures import RESTATE_THEN_MORE
++    vrig.chunks = sse(stream(RESTATE_THEN_MORE))
++    vrig.mode("shadow")
++    vrig.judge()
++    r = vrig.post()
++    assert r.content == b"".join(vrig.chunks), "shadow never cuts"
++    (args, kw), = _rows(vrig)
++    d = kw["detail"]
++    assert kw["tokens_avoided"] == 0 and d["status"] == "would_cancel"
++    assert d["premature"] is True and d["why"] == ["new_content_after"]
++
++
++# ---- the boundary the cancel waits for ------------------------------------------------------------
++
++def test_the_sniffer_knows_when_it_is_on_an_event_boundary():
++    import app as app_module
++    s = app_module._SseUsageSniffer()
++    s.feed(b'event: ping\ndata: {"type":"ping"}\n\n')
++    assert s.boundary is True
++    s.feed(b'event: ping\nda')
++    assert s.boundary is False
++    s.feed(b'ta: {"type":"ping"}\n')
++    assert s.boundary is False, "the event is not finished until its blank line"
++    s.feed(b"\n")
++    assert s.boundary is True
++
++
++def test_a_sniffer_without_a_run_is_exactly_what_it_was():
++    import app as app_module
++    s = app_module._SseUsageSniffer()
++    assert s.validate is None
++    for e in stream(FINISHED, out_tokens=77):
++        s.feed(("event: %s\ndata: %s\n\n" % (e["type"], json.dumps(e))).encode())
++    assert s.saw_body and s.usage["output_tokens"] == 77

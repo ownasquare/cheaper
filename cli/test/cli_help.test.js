@@ -248,7 +248,7 @@ test('README and HELP name the exact default install set', () => {
   const section = readmeCommandsSection();
   const installRow = section.split('\n').find((line) => line.includes('| `install ['));
   assert.ok(installRow, 'README has no install command row');
-  const exact = 'skill+agents+hook+gateway+cli+stop-trippin';
+  const exact = 'skill+agents+hook+gateway+cli+stop-trippin+tool-diet';
   assert.ok(installRow.includes('`--all` = ' + exact),
     'README must name the exact --all set, including cli and stop-trippin:\n' + installRow);
   assert.ok(FULL.includes('The default set is exactly: ' + exact + '.'),

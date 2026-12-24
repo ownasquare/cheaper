@@ -16,7 +16,7 @@ const HELP = `
   ${c.bold('Commands')}
     install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]
                         Install components into your Claude environment.
-                        The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin.
+                        The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin+tool-diet.
                         --all selects it; Enter selects it in the interactive picker.
                         "cli" puts a 'cheaper' command on your
                         PATH and is in the default set because everything else
@@ -26,8 +26,8 @@ const HELP = `
                         skill+agents+hook — install it instead of those three.
                         "autostart" is NOT in --all and never will be: a login
                         daemon is opt-in only. Name it, or use "autostart enable".
-                        "tool-diet" is NOT in --all either: it edits your Claude
-                        Code plugin switches. Name it, or use "tools apply".
+                        "tool-diet" is in the default set: it switches heavy MCP
+                        servers off in Claude Code. Skip it: "tools opt-out".
     uninstall [components] [--purge]
                         Remove installed components (default: all). --purge
                         also deletes ~/.cheaper (including gateway metrics).
@@ -147,7 +147,7 @@ const HELP = `
                         --harness <key> targets one; --all-harnesses writes every
                         known target; --remove uninstalls. scan [--json] mines
                         local correction history explicitly; install never scans.
-    tools [command]     Tool diet, opt-in: switch heavy MCP servers (Chrome DevTools)
+    tools [command]     Tool diet, on by default: heavy MCP servers (Chrome DevTools)
                         off in Claude Code's settings so new sessions do not launch
                         them. Default command: status (--json, --line). Commands:
                         apply [--dry-run], restore (puts every value back), on <id>
