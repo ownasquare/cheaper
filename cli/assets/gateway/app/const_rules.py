@@ -246,6 +246,17 @@ def with_rule(s):
     return "unproven_name" if r == "unproven" else s.plan("inline", taken=s.node.body, dead=[])
 
 
+def _may_be_rebound(tree: ast.AST) -> bool:
+    """True when `nullcontext` could be replaced without a name binding the proof counts: a `from x import *`
+    (other than contextlib's own) or a store/delete of some `.nullcontext` attribute."""
+    for x in ast.walk(tree):
+        if _is(x, ast.ImportFrom) and x.module != "contextlib" and any(a.name == "*" for a in x.names):
+            return True
+        if _is(x, ast.Attribute) and x.attr == "nullcontext" and _is(x.ctx, ast.Store, ast.Del):
+            return True
+    return False
+
+
 def with_else_rule(s):
     """`if <const>:` whose taken branch is exactly one `with nullcontext():`: both layers' ideas in one edit."""
     n = s.node
@@ -260,7 +271,7 @@ def with_else_rule(s):
     r = _null_with(taken[0], s.tree)
     if r is None:
         return None
-    if r == "unproven":
+    if r == "unproven" or _may_be_rebound(s.tree):
         return "unproven_name"
     return s.plan("inline", taken=taken[0].body, dead=list(dead))
 

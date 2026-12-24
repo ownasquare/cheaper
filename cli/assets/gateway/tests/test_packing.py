@@ -68,6 +68,12 @@ def corpus():
     b["messages"][0]["content"] = "a plain string turn"
     b["messages"][-1]["content"] = [marked("u")]
     out["str_content"] = b
+    # Three distinctly named tools, the last one marked: a reversed or shuffled `tools` list is visible here and
+    # nowhere else, since every other body carries zero or one tool.
+    b = turns(1, model=OPUS, system=[marked("sys")],
+              tools=[tool("alpha"), tool("bravo"), {**tool("charlie"), "cache_control": dict(CC)}])
+    b["messages"][-1]["content"] = [marked("u")]
+    out["three_tools_last_marked"] = b
     return out
 
 
@@ -234,6 +240,19 @@ def test_only_the_path_to_a_changed_block_is_copied():
     assert out["max_tokens"] == body["max_tokens"]
 
 
+@pytest.mark.parametrize("tid", ["ttl_1h", "ttl_1h_slow"])
+def test_the_order_of_the_tools_is_never_changed(tid):
+    """Tools lead the cached prefix (docs/infra-savings/2026-12-21-layer-packing.md, section 3): a different
+    order is a different prefix and a different prompt, so the client's own order must come back, marker included."""
+    body = corpus()["three_tools_last_marked"]
+    names = [t["name"] for t in body["tools"]]
+    out, info = pk.apply_template(body, pk.template_by_id("anthropic", tid), gap_s=1000.0)
+    assert info["reason"] == "ok" and names == ["alpha", "bravo", "charlie"]
+    assert [t["name"] for t in out["tools"]] == names
+    assert out["tools"][-1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert not any("cache_control" in t for t in out["tools"][:-1])
+
+
 @pytest.mark.parametrize("name,reason", [
     ("plain", "no_breakpoints"), ("already_1h", "already_1h")])
 def test_nothing_to_do_returns_the_same_object(name, reason):
@@ -353,6 +372,25 @@ def test_a_challenger_that_is_not_clearly_better_does_not_win():
     fill(w, "ttl_1h_slow", cr=905)
     s = pk.select(w, "anthropic", POL, NOW, "sess")
     assert (s.template, s.reason) == (pk.FALLBACK, "no_better_template")
+
+
+def _arm(mean, se, sessions=25, calls=500):
+    return pk.ArmStats(calls, sessions, mean, se, 0.9, calls * 1000)
+
+
+def test_a_difference_over_the_margin_that_the_noise_could_explain_is_neither_better_nor_worse():
+    # The verdict rests on the LOWER bound of the interval, not on the point estimate. diff = 0.02 clears the 0.01
+    # margin, but with se 0.03 per arm the interval is wide enough that control could be as good as the challenger.
+    ctrl, chal = _arm(0.30, 0.03), _arm(0.28, 0.03)
+    r = pk.compare(ctrl, chal, POL)
+    lo, hi = r["ci"]
+    assert r["diff"] > POL.margin >= lo and hi > -POL.margin, r      # the fixture sits in the case under test
+    assert r["kind"] == "no_difference"
+    r2 = pk.compare(chal, ctrl, POL)                                  # the mirror: looks worse, is not shown worse
+    assert r2["diff"] < -POL.margin <= r2["ci"][1] and r2["kind"] == "no_difference", r2
+    # The same differences with a tight interval are decided, so the rule is not simply "never decide".
+    assert pk.compare(_arm(0.30, 0.002), _arm(0.28, 0.002), POL)["kind"] == "better"
+    assert pk.compare(_arm(0.28, 0.002), _arm(0.30, 0.002), POL)["kind"] == "worse"
 
 
 def test_rows_older_than_the_window_are_ignored():
