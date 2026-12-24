@@ -145,7 +145,7 @@ def _remember(seen: dict, by_len: dict, tid: Any, txt: str) -> None:
 def _clean_name(name: Any) -> str:
     """A tool name safe for a stored row: ASCII letters, digits and `_.:-`, at most MAX_NAME; `?` is the unnamed placeholder."""
     s = name if isinstance(name, str) else "?"
-    return "".join(c if c.isascii() and (c.isalnum() or c in "_.:-") else "_" for c in s[:MAX_NAME])
+    return "".join(c if c.isascii() and (c.isalnum() or c in "_.:-?") else "_" for c in s[:MAX_NAME])
 
 
 def _marked(block: Any) -> bool:
