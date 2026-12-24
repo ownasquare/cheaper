@@ -29,7 +29,10 @@ Cheaper must never make things worse. Before this change, against a local stand-
 - The query goes on as written, without `token`. The Meta route is another provider and gets none.
 - A header sent twice leaves twice. Inside the gateway the two values are joined with a comma, so
   layers see both.
-- `HEAD` passes through the catch-all.
+- `HEAD` passes through the catch-all. A local route that only answers `GET` (`/healthz`, `/dashboard`)
+  has no `HEAD` of its own, so `HEAD` on it now goes to the provider where it used to get 405.
+- With the bypass, request headers are still limited to the forwarding allowlist (no cookie, no local
+  token), so it is exact for bytes and query, not for every header.
 
 ## Not covered
 
