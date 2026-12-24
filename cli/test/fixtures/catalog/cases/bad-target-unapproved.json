@@ -1,0 +1,84 @@
+{
+ "schema_version": 2,
+ "revision": 2026122401,
+ "as_of": "2026-12-24",
+ "published_at": "2026-12-24T10:00:00Z",
+ "vendors": {
+  "acme": {
+   "label": "Acme",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/acme"
+   ],
+   "id_prefixes": [
+    "acme-"
+   ]
+  },
+  "other": {
+   "label": "Other",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/other"
+   ],
+   "id_prefixes": [
+    "other-"
+   ]
+  }
+ },
+ "models": [
+  {
+   "id": "acme-small",
+   "family": "acme",
+   "tier": "haiku",
+   "tierBasis": "reviewed",
+   "in": 1,
+   "out": 2,
+   "routingEligible": true
+  },
+  {
+   "id": "acme-mid",
+   "family": "acme",
+   "tier": "sonnet",
+   "tierBasis": "reviewed",
+   "in": 3,
+   "out": 6,
+   "routingEligible": false,
+   "aliases": [
+    "acme-mid-alias"
+   ],
+   "apiIds": [
+    "acme-mid-2512"
+   ]
+  },
+  {
+   "id": "acme-big",
+   "family": "acme",
+   "tier": "opus",
+   "tierBasis": "reviewed",
+   "in": 5,
+   "out": 10,
+   "routingEligible": true
+  },
+  {
+   "id": "other-one",
+   "family": "other",
+   "tier": "sonnet",
+   "tierBasis": "reviewed",
+   "in": 4,
+   "out": 8,
+   "routingEligible": true
+  }
+ ],
+ "route_targets": {
+  "acme": {
+   "haiku": "acme-small",
+   "sonnet": "acme-mid",
+   "opus": "acme-big"
+  },
+  "other": {
+   "sonnet": "other-one"
+  }
+ }
+}

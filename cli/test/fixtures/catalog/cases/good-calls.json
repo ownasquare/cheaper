@@ -1,0 +1,389 @@
+{
+ "schema_version": 2,
+ "revision": 2026122401,
+ "as_of": "2026-12-24",
+ "published_at": "2026-12-24T10:00:00Z",
+ "vendors": {
+  "anthropic": {
+   "label": "Anthropic",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/anthropic"
+   ],
+   "id_prefixes": []
+  },
+  "google": {
+   "label": "Google",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/google"
+   ],
+   "id_prefixes": []
+  },
+  "openai": {
+   "label": "Openai",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/openai"
+   ],
+   "id_prefixes": []
+  },
+  "deepseek": {
+   "label": "Deepseek",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/deepseek"
+   ],
+   "id_prefixes": []
+  },
+  "moonshot": {
+   "label": "Moonshot",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/moonshot"
+   ],
+   "id_prefixes": []
+  },
+  "example": {
+   "label": "Example",
+   "tracked": true,
+   "checked_at": "2026-12-24",
+   "sources": [
+    "https://example.com/example"
+   ],
+   "id_prefixes": []
+  }
+ },
+ "models": [
+  {
+   "id": "claude-opus-5-5",
+   "family": "anthropic",
+   "tier": "opus",
+   "tierBasis": "reviewed",
+   "in": 4,
+   "out": 20,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "speed",
+     "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "regionFactor",
+     "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "cacheRead": 0.2,
+   "cacheWrite": 5,
+   "cacheWrite1h": 8,
+   "speed": {
+    "fast": {
+     "in": 8,
+     "out": 40
+    }
+   },
+   "regionFactor": {
+    "us": 1.1
+   }
+  },
+  {
+   "id": "claude-sonnet-5-5",
+   "family": "anthropic",
+   "tier": "sonnet",
+   "tierBasis": "reviewed",
+   "in": 2,
+   "out": 10,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "serviceTiers",
+     "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "serviceTiers": {
+    "batch": {
+     "in": 1,
+     "out": 5
+    }
+   }
+  },
+  {
+   "id": "gemini-3.1-pro",
+   "family": "google",
+   "tier": "opus",
+   "tierBasis": "reviewed",
+   "in": 2,
+   "out": 12,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "serviceTiers",
+     "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "cacheRead": 0.2,
+   "serviceTiers": {
+    "priority": {
+     "in": 3.6,
+     "out": 21.6,
+     "cacheRead": 0.36
+    }
+   }
+  },
+  {
+   "id": "gpt-5.5",
+   "family": "openai",
+   "tier": "opus",
+   "tierBasis": "reviewed",
+   "in": 5,
+   "out": 30,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://developers.openai.com/api/docs/pricing.md",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "serviceTiers",
+     "url": "https://developers.openai.com/api/docs/pricing.md",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "cacheRead": 0.5,
+   "serviceTiers": {
+    "flex": {
+     "in": 2.5,
+     "out": 15,
+     "cacheRead": 0.25
+    }
+   }
+  },
+  {
+   "id": "gpt-5.5-pro",
+   "family": "openai",
+   "tier": "opus",
+   "tierBasis": "reviewed",
+   "in": 30,
+   "out": 180,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://developers.openai.com/api/docs/pricing.md",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "longContext",
+     "url": "https://developers.openai.com/api/docs/pricing.md",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "longContext": {
+    "over": 272000,
+    "in": 60,
+    "out": 270
+   }
+  },
+  {
+   "id": "deepseek-flash",
+   "family": "deepseek",
+   "tier": "haiku",
+   "tierBasis": "reviewed",
+   "in": 0.3,
+   "out": 1.2,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://api-docs.deepseek.com/quick_start/pricing.md",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "offPeak",
+     "url": "https://api-docs.deepseek.com/quick_start/pricing.md",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "cacheRead": 0.006,
+   "offPeak": {
+    "in": 0.15,
+    "out": 0.6,
+    "cacheRead": 0.003,
+    "peak": {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "hours": [
+      [
+       1,
+       4
+      ],
+      [
+       6,
+       10
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "id": "gemini-2.5-pro",
+   "family": "google",
+   "tier": "opus",
+   "tierBasis": "reviewed",
+   "in": 1.25,
+   "out": 10,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "servedAs": {
+    "id": "gemini-3.8-flash",
+    "from": "2026-12-01",
+    "billed": true
+   }
+  },
+  {
+   "id": "gemini-3.8-flash",
+   "family": "google",
+   "tier": "sonnet",
+   "tierBasis": "reviewed",
+   "in": 1.5,
+   "out": 7.5,
+   "routingEligible": false,
+   "evidence": [
+    {
+     "field": "price",
+     "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+     "read_at": "2026-12-24"
+    },
+    {
+     "field": "windows",
+     "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+     "read_at": "2026-12-24"
+    }
+   ],
+   "windows": [
+    {
+     "from": "2026-09-01",
+     "until": "2026-12-31",
+     "in": 0.75,
+     "out": 3.75
+    }
+   ]
+  },
+  {
+   "id": "kimi-k3",
+   "family": "moonshot",
+   "routingEligible": false
+  },
+  {
+   "id": "example-offpeak",
+   "family": "example",
+   "tier": "haiku",
+   "tierBasis": "reviewed",
+   "in": 2,
+   "out": 4,
+   "routingEligible": false,
+   "offPeak": {
+    "in": 1,
+    "out": 2,
+    "peak": {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "hours": [
+      [
+       1,
+       4
+      ],
+      [
+       6,
+       10
+      ]
+     ]
+    },
+    "exceptDays": [
+     "2030-05-01"
+    ],
+    "knownUntil": "2030-12-31"
+   }
+  },
+  {
+   "id": "example-redirected",
+   "family": "example",
+   "tier": "haiku",
+   "tierBasis": "reviewed",
+   "in": 2,
+   "out": 4,
+   "routingEligible": false,
+   "servedAs": {
+    "id": "example-offpeak",
+    "from": "2026-12-01",
+    "billed": false
+   }
+  },
+  {
+   "id": "example-needs",
+   "family": "example",
+   "tier": "haiku",
+   "tierBasis": "reviewed",
+   "in": 2,
+   "out": 4,
+   "routingEligible": false,
+   "priceNeeds": [
+    "by_moon_phase"
+   ]
+  },
+  {
+   "id": "example-unknown",
+   "family": "example",
+   "tier": "haiku",
+   "tierBasis": "reviewed",
+   "in": 2,
+   "out": 4,
+   "routingEligible": false,
+   "unknown": [
+    "cacheRead"
+   ]
+  }
+ ],
+ "route_targets": {}
+}

@@ -1,0 +1,1157 @@
+{
+ "documents": {
+  "good-base.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-unknown-words.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-unknown-price-rule.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-unpriced-row.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-tier-left-out.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-tier-falls-down.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-retired-target-warns.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": [
+    "target_unusable:acme.sonnet"
+   ]
+  },
+  "good-redirected-target-warns.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": [
+    "target_unusable:acme.sonnet"
+   ]
+  },
+  "good-every-block.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-optional-top.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-emoji-summary-140.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-tomorrow-plus-one.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-newer-than-previous.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": [],
+   "previous": "good-base.json"
+  },
+  "good-same-bytes-as-previous.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": [],
+   "previous": "good-base.json"
+  },
+  "good-id-moved-to-another-row.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": [],
+   "previous": "good-base.json"
+  },
+  "bad-duplicate-key.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "duplicate_key"
+  },
+  "bad-duplicate-key-escaped.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "duplicate_key"
+  },
+  "bad-infinite-number.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "number"
+  },
+  "bad-nan.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "syntax"
+  },
+  "bad-float-for-whole.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "revision"
+  },
+  "bad-huge-whole.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "number"
+  },
+  "bad-not-utf8.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "utf8"
+  },
+  "bad-half-pair.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "surrogate"
+  },
+  "bad-deep.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "depth"
+  },
+  "bad-very-deep.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "depth"
+  },
+  "bad-emoji-summary-141.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "purpose"
+  },
+  "bad-trailing-text.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "syntax"
+  },
+  "bad-byte-order-mark.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "syntax"
+  },
+  "bad-null.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "null"
+  },
+  "bad-schema-1.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "schema_version"
+  },
+  "bad-revision-not-a-day.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "revision"
+  },
+  "bad-as-of-not-a-day.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "date"
+  },
+  "bad-published-at.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "published_at"
+  },
+  "bad-control-character.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "text"
+  },
+  "bad-direction-mark.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "text"
+  },
+  "bad-angle-bracket.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "text"
+  },
+  "bad-address-with-query.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "addresses"
+  },
+  "bad-address-http.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "addresses"
+  },
+  "bad-short-prefix.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "id_prefixes"
+  },
+  "bad-prefix-reaches-other.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "id_prefixes"
+  },
+  "bad-no-models.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "models"
+  },
+  "bad-bad-id.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "id"
+  },
+  "bad-unknown-family.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "family"
+  },
+  "bad-one-price-only.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "in_and_out"
+  },
+  "bad-negative-price.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "price_number"
+  },
+  "bad-price-as-text.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "price_number"
+  },
+  "bad-approved-unpriced.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "approved_needs_price_and_tier"
+  },
+  "bad-approved-by-name-rule.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "approved_needs_price_and_tier"
+  },
+  "bad-tier-without-basis.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "tier_basis"
+  },
+  "bad-no-routing-flag.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "routing_eligible"
+  },
+  "bad-same-id-twice.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "duplicate_id"
+  },
+  "bad-preview-and-final.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "duplicate_id"
+  },
+  "bad-served-as-nobody.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "served_as"
+  },
+  "bad-served-as-chain.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "served_as_chain"
+  },
+  "bad-successor-nobody.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "successor"
+  },
+  "bad-dates-order.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "dates_order"
+  },
+  "bad-retires-without-kind.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "retires_on_kind"
+  },
+  "bad-windows-overlap.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "windows_overlap"
+  },
+  "bad-target-missing.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_missing"
+  },
+  "bad-target-unapproved.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_unapproved"
+  },
+  "bad-target-unpriced.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_unpriced"
+  },
+  "bad-target-other-vendor.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_family"
+  },
+  "bad-target-tier-up.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_tier"
+  },
+  "bad-target-withdrawn.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_withdrawn"
+  },
+  "bad-target-upcoming.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "bad_schema",
+   "rule": "target_upcoming"
+  },
+  "bad-future.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "future",
+   "rule": "future"
+  },
+  "bad-older.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "older",
+   "rule": "older",
+   "previous": "good-base.json"
+  },
+  "bad-same-revision.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "same_revision_differs",
+   "rule": "same_revision",
+   "previous": "good-base.json"
+  },
+  "bad-id-removed.json": {
+   "ok": false,
+   "now": "2026-12-24",
+   "code": "ids_removed",
+   "rule": "ids_removed",
+   "previous": "good-base.json"
+  },
+  "good-standins.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  },
+  "good-calls.json": {
+   "ok": true,
+   "now": "2026-12-24",
+   "warnings": []
+  }
+ },
+ "lifecycle": [
+  {
+   "name": "plain",
+   "row": {
+    "id": "x"
+   },
+   "day": "2026-06-01",
+   "state": "current"
+  },
+  {
+   "name": "withdrawn",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "withdrawn": true,
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "exact"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "withdrawn"
+  },
+  {
+   "name": "redirected",
+   "row": {
+    "id": "x",
+    "servedAs": {
+     "id": "y",
+     "from": "2026-06-01",
+     "billed": true
+    }
+   },
+   "day": "2026-05-31",
+   "state": "current"
+  },
+  {
+   "name": "redirected",
+   "row": {
+    "id": "x",
+    "servedAs": {
+     "id": "y",
+     "from": "2026-06-01",
+     "billed": true
+    }
+   },
+   "day": "2026-06-01",
+   "state": "redirected"
+  },
+  {
+   "name": "redirected",
+   "row": {
+    "id": "x",
+    "servedAs": {
+     "id": "y",
+     "from": "2026-06-01",
+     "billed": true
+    }
+   },
+   "day": "2026-06-02",
+   "state": "redirected"
+  },
+  {
+   "name": "retired",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "exact"
+    }
+   },
+   "day": "2026-05-31",
+   "state": "deprecated"
+  },
+  {
+   "name": "retired",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "exact"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "retired"
+  },
+  {
+   "name": "retired",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "exact"
+    }
+   },
+   "day": "2026-06-02",
+   "state": "retired"
+  },
+  {
+   "name": "earliest",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "earliest"
+    }
+   },
+   "day": "2026-05-31",
+   "state": "deprecated"
+  },
+  {
+   "name": "earliest",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "earliest"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "deprecated"
+  },
+  {
+   "name": "earliest",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "earliest"
+    }
+   },
+   "day": "2026-06-02",
+   "state": "deprecated"
+  },
+  {
+   "name": "available-from",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "announced_on": "2026-05-01",
+     "available_from": "2026-06-01"
+    }
+   },
+   "day": "2026-05-31",
+   "state": "upcoming"
+  },
+  {
+   "name": "available-from",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "announced_on": "2026-05-01",
+     "available_from": "2026-06-01"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "current"
+  },
+  {
+   "name": "available-from",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "announced_on": "2026-05-01",
+     "available_from": "2026-06-01"
+    }
+   },
+   "day": "2026-06-02",
+   "state": "current"
+  },
+  {
+   "name": "announced-only",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "announced_on": "2026-05-01"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "upcoming"
+  },
+  {
+   "name": "deprecated",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "deprecated_on": "2026-06-01"
+    }
+   },
+   "day": "2026-05-31",
+   "state": "current"
+  },
+  {
+   "name": "deprecated",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "deprecated_on": "2026-06-01"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "deprecated"
+  },
+  {
+   "name": "deprecated",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "deprecated_on": "2026-06-01"
+    }
+   },
+   "day": "2026-06-02",
+   "state": "deprecated"
+  },
+  {
+   "name": "preview",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "preview": true
+    }
+   },
+   "day": "2026-06-01",
+   "state": "preview"
+  },
+  {
+   "name": "preview-to-be-retired",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "preview": true,
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "exact"
+    }
+   },
+   "day": "2026-05-31",
+   "state": "deprecated"
+  },
+  {
+   "name": "preview-to-be-retired",
+   "row": {
+    "id": "x",
+    "lifecycle": {
+     "preview": true,
+     "retires_on": "2026-06-01",
+     "retires_on_kind": "exact"
+    }
+   },
+   "day": "2026-06-01",
+   "state": "retired"
+  }
+ ],
+ "standins": [
+  {
+   "name": "target usable",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2027-01-09",
+   "available": null,
+   "answer": {
+    "haiku": "acme-small",
+    "sonnet": "acme-mid",
+    "opus": "acme-big"
+   }
+  },
+  {
+   "name": "target retires today, list unknown",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2027-01-10",
+   "available": null,
+   "answer": {
+    "haiku": "acme-small",
+    "sonnet": "acme-mid-cheap",
+    "opus": "acme-big"
+   }
+  },
+  {
+   "name": "target retired, account lists only the preview",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2027-01-11",
+   "available": [
+    "acme-small",
+    "acme-mid-cheaper-preview",
+    "acme-big"
+   ],
+   "answer": {
+    "haiku": "acme-small",
+    "sonnet": "acme-mid-cheaper-preview",
+    "opus": "acme-big"
+   }
+  },
+  {
+   "name": "target retired, account lists nothing for the tier",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2027-01-11",
+   "available": [
+    "acme-small",
+    "acme-big"
+   ],
+   "answer": {
+    "haiku": "acme-small",
+    "opus": "acme-big"
+   }
+  },
+  {
+   "name": "account list empty",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2026-12-24",
+   "available": [],
+   "answer": {}
+  },
+  {
+   "name": "account lists the api id",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2026-12-24",
+   "available": [
+    "acme-mid-2512"
+   ],
+   "answer": {
+    "sonnet": "acme-mid"
+   }
+  },
+  {
+   "name": "target not in the account list",
+   "document": "good-standins.json",
+   "vendor": "acme",
+   "day": "2026-12-24",
+   "available": [
+    "acme-mid-cheap",
+    "acme-mid-unapproved"
+   ],
+   "answer": {
+    "sonnet": "acme-mid-cheap"
+   }
+  },
+  {
+   "name": "no such vendor",
+   "document": "good-standins.json",
+   "vendor": "nobody",
+   "day": "2026-12-24",
+   "available": null,
+   "answer": {}
+  }
+ ],
+ "calls": [
+  {
+   "name": "standard",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24"
+   },
+   "steps": "10,000 x $4 + 2,000 x $20 = 40,000 + 40,000, per million: $0.08",
+   "usd": 0.08,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "fast",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "speed": "fast"
+   },
+   "steps": "10,000 x $8 + 2,000 x $40 = $0.16",
+   "usd": 0.16,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "priority",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "gemini-3.1-pro",
+    "day": "2026-12-24",
+    "serviceTier": "priority"
+   },
+   "steps": "prompt 10,000 is under 200k: 10,000 x $3.60 + 2,000 x $21.60 = $0.036 + $0.0432 = $0.0792",
+   "usd": 0.0792,
+   "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
+  },
+  {
+   "name": "batch",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "claude-sonnet-5-5",
+    "day": "2026-12-24",
+    "serviceTier": "batch"
+   },
+   "steps": "10,000 x $1 + 2,000 x $5 = $0.02",
+   "usd": 0.02,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "flex",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "gpt-5.5",
+    "day": "2026-12-24",
+    "serviceTier": "flex"
+   },
+   "steps": "10,000 x $2.50 + 2,000 x $15 = $0.025 + $0.03 = $0.055",
+   "usd": 0.055,
+   "url": "https://developers.openai.com/api/docs/pricing.md"
+  },
+  {
+   "name": "long prompt",
+   "call": {
+    "id": "gpt-5.5-pro",
+    "day": "2026-12-24",
+    "inputTokens": 300000,
+    "outputTokens": 1000
+   },
+   "steps": "300,000 is over 272k: 300,000 x $60 + 1,000 x $270 = $18 + $0.27 = $18.27",
+   "usd": 18.27,
+   "url": "https://developers.openai.com/api/docs/pricing.md"
+  },
+  {
+   "name": "5-minute cache write",
+   "call": {
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "inputTokens": 1000,
+    "outputTokens": 500,
+    "cacheWriteTokens": 100000
+   },
+   "steps": "1,000 x $4 + 500 x $20 + 100,000 x $5 = $0.004 + $0.01 + $0.5 = $0.514",
+   "usd": 0.514,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "1-hour cache write",
+   "call": {
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "inputTokens": 1000,
+    "outputTokens": 500,
+    "cacheWrite1hTokens": 100000
+   },
+   "steps": "1,000 x $4 + 500 x $20 + 100,000 x $8 = $0.004 + $0.01 + $0.8 = $0.814",
+   "usd": 0.814,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "cached read",
+   "call": {
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "inputTokens": 1000,
+    "outputTokens": 500,
+    "cacheReadTokens": 100000
+   },
+   "steps": "1,000 x $4 + 500 x $20 + 100,000 x $0.20 = $0.004 + $0.01 + $0.02 = $0.034",
+   "usd": 0.034,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "cheap hours",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "deepseek-flash",
+    "time": "2026-12-24T12:00:00Z",
+    "cacheReadTokens": 100000
+   },
+   "steps": "Thursday 12:00 UTC is off-peak: 10,000 x $0.15 + 2,000 x $0.60 + 100,000 x $0.003 = $0.003",
+   "usd": 0.003,
+   "url": "https://api-docs.deepseek.com/quick_start/pricing.md"
+  },
+  {
+   "name": "US-only",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "region": "us"
+   },
+   "steps": "$0.08 x 1.1 = $0.088",
+   "usd": 0.088,
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+  },
+  {
+   "name": "reseller",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "openrouter:mistralai/mistral-5-flash",
+    "day": "2026-12-24"
+   },
+   "steps": "the reseller's own sheet of the day is not in the list, and the vendor's price never stands in",
+   "reason": "seller_not_priced"
+  },
+  {
+   "name": "partner cloud",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "us.anthropic.claude-opus-5-5-v1:0",
+    "day": "2026-12-24"
+   },
+   "steps": "an id in Bedrock's form: that seller's prices are not in the list",
+   "reason": "seller_not_priced"
+  },
+  {
+   "name": "no price",
+   "call": {
+    "inputTokens": 10000,
+    "outputTokens": 2000,
+    "id": "kimi-k3",
+    "day": "2026-12-24"
+   },
+   "steps": "the row has no in or out",
+   "reason": "no_official_price"
+  }
+ ],
+ "moreCalls": [
+  {
+   "name": "gemini-2.5-pro the day before its redirect",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "gemini-2.5-pro",
+    "day": "2026-11-30"
+   },
+   "steps": "$1.25 + $10",
+   "usd": 11.25,
+   "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
+  },
+  {
+   "name": "gemini-2.5-pro on the day of its redirect",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "gemini-2.5-pro",
+    "day": "2026-12-01"
+   },
+   "steps": "served and billed as gemini-3.8-flash, inside its window: $0.75 + $3.75",
+   "usd": 4.5,
+   "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
+  },
+  {
+   "name": "gemini-3.8-flash after its window",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "gemini-3.8-flash",
+    "day": "2027-01-01"
+   },
+   "steps": "$1.50 + $7.50",
+   "usd": 9,
+   "url": "https://ai.google.dev/gemini-api/docs/pricing.md.txt"
+  },
+  {
+   "name": "DeepSeek weekday 02:00 UTC",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "deepseek-flash",
+    "time": "2026-12-24T02:00:00Z"
+   },
+   "steps": "peak: $0.30 + $1.20",
+   "usd": 1.5,
+   "url": "https://api-docs.deepseek.com/quick_start/pricing.md"
+  },
+  {
+   "name": "DeepSeek weekday 12:00 UTC",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "deepseek-flash",
+    "time": "2026-12-24T12:00:00Z"
+   },
+   "steps": "off-peak: $0.15 + $0.60",
+   "usd": 0.75,
+   "url": "https://api-docs.deepseek.com/quick_start/pricing.md"
+  },
+  {
+   "name": "DeepSeek Sunday 02:00 UTC",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "deepseek-flash",
+    "time": "2026-12-27T02:00:00Z"
+   },
+   "steps": "weekend: off-peak",
+   "usd": 0.75,
+   "url": "https://api-docs.deepseek.com/quick_start/pricing.md"
+  },
+  {
+   "name": "DeepSeek day only",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "deepseek-flash",
+    "day": "2026-12-24"
+   },
+   "steps": "the hour decides the price",
+   "reason": "time_unknown"
+  },
+  {
+   "name": "listed holiday",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "example-offpeak",
+    "time": "2030-05-01T02:00:00Z"
+   },
+   "steps": "Wednesday holiday: $1 + $2",
+   "usd": 3,
+   "url": null
+  },
+  {
+   "name": "weekday beyond the holiday list",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "example-offpeak",
+    "time": "2031-01-06T02:00:00Z"
+   },
+   "steps": "nobody knows whether it is a holiday",
+   "reason": "time_unknown"
+  },
+  {
+   "name": "redirect without stated billing",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "example-redirected",
+    "day": "2026-12-24"
+   },
+   "steps": "no price from then on",
+   "reason": "no_official_price"
+  },
+  {
+   "name": "unknown price rule",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "example-needs",
+    "day": "2026-12-24"
+   },
+   "steps": "needs a newer reader",
+   "reason": "needs_newer_reader"
+  },
+  {
+   "name": "part not read",
+   "call": {
+    "id": "example-unknown",
+    "day": "2026-12-24",
+    "cacheReadTokens": 5
+   },
+   "steps": "cacheRead unknown",
+   "reason": "no_official_price"
+  },
+  {
+   "name": "fast and batch at once",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "speed": "fast",
+    "serviceTier": "batch"
+   },
+   "steps": "no such sheet",
+   "reason": "kind_not_priced"
+  },
+  {
+   "name": "a speed nobody knows",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "claude-opus-5-5",
+    "day": "2026-12-24",
+    "speed": "ultrafast"
+   },
+   "steps": "never the standard price",
+   "reason": "kind_not_priced"
+  },
+  {
+   "name": "batch without a batch sheet",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "gpt-5.5",
+    "day": "2026-12-24",
+    "serviceTier": "batch"
+   },
+   "steps": "no factor",
+   "reason": "kind_not_priced"
+  },
+  {
+   "name": "region without a factor",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "gpt-5.5",
+    "day": "2026-12-24",
+    "region": "us"
+   },
+   "steps": "no factor",
+   "reason": "kind_not_priced"
+  },
+  {
+   "name": "1-hour write without its price",
+   "call": {
+    "id": "gpt-5.5",
+    "day": "2026-12-24",
+    "cacheWrite1hTokens": 5
+   },
+   "steps": "not borrowed",
+   "reason": "kind_not_priced"
+  },
+  {
+   "name": "unknown id",
+   "call": {
+    "inputTokens": 1000000,
+    "outputTokens": 1000000,
+    "id": "nobody-9",
+    "day": "2026-12-24"
+   },
+   "steps": "no row",
+   "reason": "no_official_price"
+  }
+ ]
+}
