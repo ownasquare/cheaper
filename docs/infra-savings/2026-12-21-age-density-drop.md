@@ -25,8 +25,8 @@ A block is marked when it is unprotected, has at least `min_tokens` estimated to
   protected tool block, and system blocks (the two system-reorder layers read them). The engine re-checks
   every mark a scorer returns, so a scorer fault cannot mark one.
 - A tool_use and its tool_result are marked together or not at all.
-- The shared engine reads only the first 4000 and last 1000 characters of a block. Before this layer marks a
-  longer block it reads the whole of it (marker, error, user directive, open item), up to 300,000 characters per
+- For errors, user directives and open items the shared engine reads only the first 4000 and last 1000 characters
+  of a block (required markers it reads everywhere). Before this layer marks a longer block it reads the whole of it, up to 300,000 characters per
   request; what is over that budget is kept (`protected.unchecked`). A pair is also left alone when one half is
   kept or is mentioned in a later turn, and the mark cap never splits it.
 - A block that any later message refers to (shared identifier, or two shared rare words) is never marked, however old.
@@ -85,7 +85,7 @@ Audited against `2026-12-21-lstrip-set-spec.md` sections 5 and 8. Tests: `tests/
 | tracks age and token density of each block | holds, per request | `context_advice.split_blocks` (density) and `_references` (age) derive both from the resent history; nothing is stored between turns |
 | old and high-density blocks are marked to drop or summarize | holds | `age_density_drop.score` |
 | advisory to the existing pruning layers | **fails in part: open gap** | it never edits, but no pruning layer reads its marks; `more_layers` keeps a context only for adopted layers, so a catalog `advise` layer's result is discarded |
-| never applied to a required block | failed, **fixed** | the engine's `_probe` skipped the middle of blocks over 5000 characters, so a `[keep]` there was marked; `_keep_more` reads the whole block |
+| never applied to a required block | failed, **fixed** | the engine's `_probe` skipped the middle of blocks over 5000 characters, so a `[keep]` there was marked; fixed in the engine by `3378b715` (another lane) |
 | test: old high-density marked, recent low-density not | holds | `test_old_dense_is_marked_and_recent_low_density_is_not` |
 | all drops are logged | failed for counts, **fixed** | nothing is dropped; the event had a token estimate only. `detail.sums` now counts flagged, drop and summarize blocks, also past the mark cap (`GET /api/v1/layers`, `counters.more`) |
 | kill switch | holds | env, `CHEAPER_LAYERS_DISABLE`, header; tested through `apply_more` |
@@ -110,7 +110,7 @@ It differs from `sum_trigger`, which ranks `tokens / (1 + references)`; this lay
 - Latency in the shared engine (`context_advice.py`) passes 200 ms on large requests; it serves every advisory scorer.
 - A request with more than 400 blocks is skipped whole (`skip:too_many_blocks`), which is where old blocks pile up.
 - Age counts human turns, so a long tool loop inside one turn never ages, and a client compaction resets it.
-- The middle-of-block blind spot and the cap splitting a pair remain in `context_advice.py` for its other scorers.
+- The middle-of-block blind spot for errors, directives and open items, and the cap splitting a pair, remain in `context_advice.py` for its other scorers.
 - Not measured: any saving on real traffic.
 
 **How it was run.** No remote machine had pytest and this Mac was held at memory-pressure level 2, so the fixture-free

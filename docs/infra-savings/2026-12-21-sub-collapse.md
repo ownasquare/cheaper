@@ -27,8 +27,8 @@ full and evaluates where it did, and the later copies have a name to refer to.
 
 ## Spec conformance
 
-Owner spec: `2026-12-21-gen-set-spec.md`. Tests are in `test_sub_collapse_spec.py` unless named. Every "conforms" and
-"fixed" line is `unverified` until the tests have run.
+Owner spec: `2026-12-21-gen-set-spec.md`. Tests are in `test_sub_collapse_spec.py` unless named. The tests passed at `df45ad7d` on
+`origin/dev`; see "Tests".
 
 | Rule | Status | Proof or reason |
 |---|---|---|
@@ -46,13 +46,21 @@ Owner spec: `2026-12-21-gen-set-spec.md`. Tests are in `test_sub_collapse_spec.p
 | 7 tokens and dollars as distinct categories, never blended into routing | gap outside this lane | One ledger row under `sub_collapse`, basis `chars_over_3.5_no_tokenizer`, which `tagline.js` (`LAYER_BASES`) and `dashboard.html` (`LS_BASES`) do not list: tokens show with "basis not stated" and no dollars |
 | 8 no routing, fingerprint or effort change | conforms | The commit touches no such file |
 | 8 kill switch | conforms | `test_every_kill_switch_leaves_the_callers_body` |
-| 8 p95 added latency at most 200 ms | pending | Measured after UNFREEZE, see "Latency" |
+| 8 p95 added latency at most 200 ms | conforms | p95 32 ms at 20,000 characters, see "Latency" |
 | 8 savings attributed separately | conforms | Its own layer name, as in the logging test |
 | 8 collapsing is local only | conforms | A text rewrite in the gateway; no model or network call |
 
 ## Latency
 
-Not measured yet (no run is allowed during the freeze).
+`pre_forward` with the layer on, memo cleared before each call, 200 calls, one user block of functions that each collapse.
+Machine: Apple M1 Max, Python 3.11.0 (the FMP host, not the gateway owner's Mac), 2026-12-24.
+
+| Input | Collapses | p50 | p95 | max |
+|---|---|---|---|---|
+| 20,011 characters | 107 | 29.7 ms | 32.3 ms | 63.3 ms |
+| 58,975 characters (near the 60,000 block limit) | 311 | 98.5 ms | 101.9 ms | 201.6 ms |
+
+One call of the 200 at the largest size took 201.6 ms; p95 is under the 200 ms limit at both sizes.
 
 ## Gaps outside this lane
 
@@ -70,7 +78,11 @@ over 3.5, no tokenizer, no measured saving on real traffic yet; a separate categ
 ## Tests and what it touches
 
 `cli/assets/gateway/tests/test_sub_collapse_spec.py` (spec section 4, the wrong-rewrite cases, kill switch, booking):
-written, not yet run.
+run 2026-12-24 at `df45ad7d` with
+`test_repeat_text_layers.py`, `test_engine_rewrite_holes.py`, `test_attribution_classes.py`, `test_features.py` and
+`test_layers_endpoint.py`: `246 passed, 1 warning`. Red proof, one guard broken at a time in `local_bind.py`, then
+restored: the alias guard (5 tests failed), the `assert` guard (1), the three-access threshold (1) and the `.get` guard
+(1). The annotation and `inplace=` guards were not broken on their own.
 
 `cli/assets/gateway/tests/test_repeat_text_layers.py` (handled case with an executed oracle (original and rewrite return the same value), guarded cases left intact and measured, shadow/on/off). Touches only its own module, `local_bind.py` and one catalog
 row; no routing, fingerprint, `app.py`, `router.py` or tagline edits. Session-level means all text blocks of the request
