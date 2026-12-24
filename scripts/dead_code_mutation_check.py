@@ -19,7 +19,7 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GW = os.path.join(ROOT, "cli", "assets", "gateway")
-FILES = ["app/dead_code.py", "app/layer_kit.py", "app/features.py", "tests/conftest.py", "tests/test_dead_code.py"]
+FILES = ["tests/conftest.py", "tests/ci_budget.py", "tests/test_dead_code.py"]     # plus the whole of app/
 REPARSE = ('        ast.parse("\\n".join(ln for k, ln in enumerate(lines, 1) if k not in gone))\n',
            '        pass\n')
 
@@ -44,6 +44,8 @@ M = [  # (name, [(old, new), ...], substrings of the tests that must go red)
     ("hub", [("if used == 0 and len(imports) * 2 >= len(body):", "if False:")], ["partly_used_import_is_counted"]),
     ("terminators", [("_TERMINATORS = (ast.Return, ast.Raise, ast.Continue, ast.Break)",
                       "_TERMINATORS = (ast.Return, ast.Raise)")], ["continue", "break"]),
+    ("generator-guard", [("if any(isinstance(n, _KEEP) for st in group for n in ast.walk(st)):", "if False:")],
+     ["same_kind", "global_or_nonlocal"]),
     ("if-false-with-else", [("and _is_false(st.test) and not st.orelse]", "and _is_false(st.test)]")],
      ["not_provably_dead"]),
     ("only-the-literals", [("type(test.value) is int and test.value == 0", "test.value == 0")], ["not_provably_dead"]),
@@ -81,6 +83,9 @@ def pytest_run(py, work):
 
 
 def fresh(work):
+    # layer_kit pulls in other app modules, so copy them all rather than list them
+    shutil.copytree(os.path.join(GW, "app"), os.path.join(work, "app"), dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__"))
     for rel in FILES:
         dst = os.path.join(work, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
