@@ -52,11 +52,14 @@ No prompt or response text is stored, ever.
 
 ## What it does not do
 
-* It sees no headroom until the handler patch lands. The request seam (`more_layers.apply_more`) calls it, after
-  budget, and its completion callback feeds the tracker before the callback's 200-only guard (so a 429 counts), but
-  the upstream's headers reach `usage` only through the patch (`2026-12-20-quota-scheduler-handler-seam.md`).
-  Until then every decision is `none` and nothing is recorded. The feature row is `wired: true`, so the admin
-  switch works and changes only that unfed stage.
+* It sees almost no headroom until the handler patch lands. The request seam (`more_layers.apply_more`) calls it,
+  after budget, and its completion callback feeds the tracker before the callback's 200-only guard (so a 429
+  counts), but the upstream's headers reach `usage` only through the patch (`2026-12-20-quota-scheduler-handler-seam.md`).
+  Without them a 429 alone still marks that model exhausted for 60 s (the status is already in `usage`), so the next
+  request for that model records a `downgrade` decision in shadow. Low-but-not-exhausted headroom needs the
+  headers, so no soft-stop hint can be added until the patch lands. The feature row is `wired: true`, so the admin
+  switch works. (The `features.py` proof text still says "today it records nothing"; that is too strong and is a
+  follow-up edit to source.)
 * It does not delay, switch a model, or abort a stream. Those are handler code (board rule 1).
 * In `on` mode the only body change is the soft-stop hint, appended to the last user turn exactly where the budget
   layer's hint goes, with the same skips (a request with `tools`, a `tool_result` turn) and never stacked with it.
@@ -70,3 +73,14 @@ No prompt or response text is stored, ever.
 * Whether the provider stops billing when a client disconnects mid-stream.
 * The false-positive rate of the two signals on real answers: the tests use constructed text. Shadow rows will
   measure it.
+
+## Status and proof (2026-12-23)
+
+The layer, its tests, the feature row and the `apply_more` stage are on `origin/dev` (a harvest merge brought both
+branches in, `cb855ebf` and `b309203e`, while this thread waited on its proof run; it opened no PR). The handler patch is **not** applied and was rebuilt
+against `09151ef3ab`; see `2026-12-20-quota-scheduler-handler-seam.md`. Proof, heavy-run `--local` at that commit:
+1,782 tests passed over 15 selected files (the layer's own two, those that pin the layer list or the features
+listing, and 8 of the roughly 23 test files that import `more_layers`; the rest were not run); 217 passed with the patch applied to a
+copy; the mutation check caught 19 of 19. The first proof run (2026-12-21) found two defects in this thread's own tests
+(a bytes-built mock response that cannot stream, and `test_features_api` not expecting the new editable id), both fixed
+before landing.
