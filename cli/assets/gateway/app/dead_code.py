@@ -94,6 +94,9 @@ def _is_false(test: ast.expr) -> bool:
 
 
 _TERMINATORS = (ast.Return, ast.Raise, ast.Continue, ast.Break)
+# Unreachable code holding one of these still changes its function: `yield` makes it a generator, and `global`
+# and `nonlocal` rebind names. A run holding one is kept whole (the same five types as `dead_branch._BAD`).
+_KEEP = (ast.Yield, ast.YieldFrom, ast.Await, ast.Global, ast.Nonlocal)
 
 
 def _plan_list(stmts: list, lines: list, removed: set, out: list, recurse: list) -> None:
@@ -114,6 +117,8 @@ def _plan_list(stmts: list, lines: list, removed: set, out: list, recurse: list)
     for group, a, b in runs:
         if any(";" in lines[k - 1] for k in range(a, b + 1)):
             continue                          # a semicolon may hide a second statement on a line
+        if any(isinstance(n, _KEEP) for st in group for n in ast.walk(st)):
+            continue                          # removing it could turn a generator into a plain function
         out.append((a, b, group))
         for st in group:
             removed.add(id(st))
