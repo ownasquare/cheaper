@@ -33,9 +33,9 @@ Priority: P0 fix before the next release, P1 next, P2 soon, P3 when touching the
 | ID | P | Screenshot (`<view>`) | What is wrong (rule) | Fix |
 | --- | --- | --- | --- | --- |
 | D1 | P0 | `dash-features` | Features tab is one flat list of 332 wired features: about 66 desktop screens and 131 mobile screens, 13,000 words, with "Off. Turn on shadow to learn.", four "none" chips and "calls seen 0" repeated on every row (long views become accordions) | Group accordions with only the first open, as `web/admin.html` already does; a row is name, info icon, Off/Shadow/On; hint, chips and counts move into the evidence drawer; add search |
-| D2 | P0 | `dash-dashboard`, `dash-logs`, `dash-monitor`, `dash-reports` | A 720-character "Partly measured" banner sits above the content on every tab; on mobile it fills the first screen (long text behind an info icon) | Keep one always-visible line ("Partly measured. Figures marked *about* are estimates.") with the explanation behind an info icon. The code wants the line always rendered; keep that |
+| D2 | P0 | `dash-dashboard`, `dash-logs`, `dash-monitor`, `dash-reports` | In the mixed measured/estimated state the seed creates, a 720-character "Partly measured" banner sits above the content on every tab; on mobile it fills most of the first screen (long text behind an info icon). Other basis states have their own text, not captured | Keep one always-visible line ("Partly measured. Figures marked *about* are estimates.") with the explanation behind an info icon. The code wants the line always rendered; keep that |
 | D3 | P1 | `dash-reports`, `dash-evidence-features` | Reports is 18 desktop / 25 mobile screens: "Feature impact" lists every feature, almost all empty (6,400 words) | Show only features with data; the rest behind "Show all". Collapse every block after the first |
-| D4 | P1 | `dash-reports`, `dash-monitor` | Explanations printed inline: a repeated "Only part of this period is covered" line under rows, a 437-character coverage note, the Monitor "Active sessions" paragraph, heading side notes, footnotes on "What the figures above cover" and "Where routing moved a model" (long text behind info icon) | One marker plus info icon per table or heading |
+| D4 | P1 | `dash-reports`, `dash-monitor` | Explanations printed inline (the coverage lines appear when a window is partly covered, as in the seed): a repeated "Only part of this period is covered" line under rows, a 437-character coverage note, the Monitor "Active sessions" paragraph, heading side notes, footnotes on "What the figures above cover" and "Where routing moved a model" (long text behind info icon) | One marker plus info icon per table or heading |
 | D5 | P1 | `dash-dashboard` | The same saved figure appears four times (stat card, breakdown Money, "Where the savings came from", effort chart); "Requests intercepted" and "Total routed" show the same count in two card rows (simplicity) | One KPI row, one breakdown; drop the duplicate counts |
 | D6 | P2 | `dash-dashboard` (mobile) | Tabs wrap to two rows, then status, Theme, GitHub and Love pills take two more; KPI cards stack one per row (more than two buttons become icons) | Icons with tooltips for theme, GitHub, Love; tabs scroll in one row; two-column KPI cards |
 | D7 | P2 | `dash-logs`, `dash-monitor`, `dash-reports` (mobile) | Table columns are cut off at 390 px; the Source cell wraps icon and name onto three lines (breakpoints) | Card rows on narrow screens, or show fewer columns with a row detail |
@@ -50,11 +50,11 @@ Also captured, with no separate finding: `dash-account-paid`, `dash-features-inf
 
 | ID | P | Screenshot (`<view>`) | What is wrong (rule) | Fix |
 | --- | --- | --- | --- | --- |
-| W1 | P0 | `web-privacy` | The live text shows `<supplied by the owner>` for backup retention, legal entity and contact (`privacy.html` lines 60 and 63). Not clutter; it is unfinished public legal copy | The owner supplies the three values, or the lines are removed before publishing |
+| W1 | P0 | `web-privacy` | The page at `origin/dev` `ae09fc9` (the deployed site was not checked) shows `<supplied by the owner>` for backup retention, legal entity and contact (`privacy.html` lines 60 and 63). Not clutter; it is unfinished public legal copy | The owner supplies the three values, or the lines are removed before publishing |
 | W2 | P0 | `web-kimi-savings`, `web-mistral-savings`, `web-grok-savings`, `web-deepseek-savings`, `web-qwen-savings` | Internal language on public pages: "merged to cheaper-app's dev branch", "the Cheaper router spec", "On the owner's VulcanBench run" (`js/trackers.js`) | Plain public wording; one "Sources" info icon |
 | W3 | P1 | `web-ai-tokens-savings-tracker`, `web-claude-code-savings-tracker`, `web-codex-savings`, `web-gemini-savings`, `web-qwen-savings` | 4.5 to 6.6 desktop screens (7 to 10 mobile): a 468-character intro, vendor disclaimers, calculator, chart, sample output all open; Qwen has two blocks with the same title "Coding Plan Pro vs per-token API" (accordions, long text) | Calculator first; intro one line plus info icon; vendor facts, chart and sample collapsed; merge the two Qwen blocks |
 | W4 | P1 | `web-codex-savings` and the other calculator trackers | The chart's Settings panel is faded almost to invisible on the default view (contrast, clutter) | Hide it until "By model" or "By supported tool" is chosen |
-| W5 | P1 | `web-compare-ccusage`, `web-love`, `web-post-download`, `web-thanks`, `web-index`, `web-codex-savings` | Contrast below 4.5:1: white on mint in dark ("Star it on GitHub", selected platform chip) 1.9; "STEP 2" 2.2; "Yes" cells in light 3.5; light green eyebrows and buttons 3.8 (design tokens) | Per-theme "text on accent" and accent-text tokens, fixed once in `style.css` |
+| W5 | P1 | `web-compare-ccusage`, `web-love`, `web-post-download`, `web-thanks`, `web-index`, `web-codex-savings` | Contrast below 4.5:1: white on mint in dark ("Star it on GitHub", selected platform chip) 1.9; "STEP 2" 2.2; "Yes" cells in light 3.5; light green eyebrows and buttons 3.8. Seen again in a full-scale crop of the dark button and chip. `ddf4333` (an earlier contrast fix) is in the reviewed branch, so these are places it did not reach (design tokens) | Per-theme "text on accent" and accent-text tokens, fixed once in `style.css` |
 | W6 | P1 | `web-codex-savings` (all calculator trackers) | Six inputs (spend box and sliders) have no accessible name (accessibility labels) | `<label for>` or `aria-label` |
 | W7 | P1 | `web-changelog` | 8.5 desktop / 17 mobile screens of dense paragraphs, all open (accordions) | One section per version, latest open; one line per entry with details |
 | W8 | P2 | `web-method` | 6 to 13 screens of prose with no way to jump (long view) | Accordions per heading, first open |
@@ -65,7 +65,7 @@ Also captured, with no separate finding: `dash-account-paid`, `dash-features-inf
 | W13 | P2 | `web-index`, `web-changelog` (mobile) | Header links are cut off at the right edge with no cue (breakpoints) | Menu icon on mobile |
 | W14 | P3 | `web-index` | The theme button renders as a boxed default button, unlike other pages (consistency) | Use the shared theme button style |
 | W15 | P3 | `web-admin-connected`, `web-admin`, `web-pricing`, `acct-signup` (see A1) | Feature descriptions, the token note and the empty "Your number" card print long text | Info icons; hide "Your number" when empty |
-| W16 | P3 | any page footer | About 20 footer links, many duplicating the Trackers menu (clutter) | Group trackers into one link |
+| W16 | P3 | `web-admin` (desktop footer) | About 20 footer links, many duplicating the Trackers menu (clutter) | Group trackers into one link |
 
 ### Account pages
 
@@ -92,9 +92,11 @@ deliberate exception to the two-button rule.
 | ID | P | Evidence | What is wrong | Fix |
 | --- | --- | --- | --- | --- |
 | X1 | P2 | `dash-dashboard`, `web-admin-connected`, `acct-login` | Primary buttons and accents differ (green on dashboard and admin, black or cream on the site and account pages) | One documented token set with states, used by all three |
-| X2 | P3 | source search of the three stylesheets | No compact/normal density mode was found | Decide whether it is wanted; if so, add it to the tokens first |
 
 ## Not a finding, but seen
+
+The mandate asks for normal and compact views. A text search of the three UIs found no density mode; there is no screenshot
+for something absent, so it is listed here. Decide whether it is wanted before adding tokens for it.
 
 The tracker calculators compare against "all on the top model" (`web-claude-code-savings-tracker`: "vs. all-frontier"), while
 the text above says routing is capped at the model you asked for. The dashboard defaults to "vs your model". If savings claims
@@ -107,6 +109,7 @@ should compare with the model the user actually chose, the calculators need that
 - Tablet, TV and other widths; hover tooltips; keyboard and screen-reader use; reduced motion; theme flipping in place.
 - Email templates, the 404 page, account pages reached by email links (reset and verify with a token), error states of
   account forms, Turnstile.
+- Dashboard empty first-run, all-measured, all-estimated-only and nothing-priced states.
 - Dashboard states with real traffic volume. Features evidence, Account and the desktop bridge used stubbed data.
 - External requests were blocked, so anything loaded from another host was not seen.
 - Content below the top 1050 px of each contact-sheet column was measured by the audit but not all of it was looked at.
