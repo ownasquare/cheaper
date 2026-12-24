@@ -201,7 +201,7 @@ None of these tasks switches anything on. They come before the first record of a
   - Agree the order with spec 006's patches for the same file (its T022, T030 to T032).
   - Neighbours: `test_app.py`, `test_router.py`, `test_layer_seam.py`, `test_providers.py`, `test_app_meta_wiring.py`, `test_success_bias_seam.py`; `node cli/scripts/check-policy-parity.js --check`.
   - Done when: the owner of the router has applied it and the tests pass on `dev`.
-- [ ] **T043** [P] (FR-015, FR-032, SC-009, A17, A18) *high* **What comes back, and what happens when Cheaper fails. First of all tasks, because it may hurt people today.** Needs nothing. A patch for the router's owner, joined with spec
+- [x] **T043** [P] (FR-015, FR-032, SC-009, A17, A18) *high* **What comes back, and what happens when Cheaper fails. First of all tasks, because it may hurt people today.** Needs nothing. A patch for the router's owner, joined with spec
   002's T033 if that has not landed. Files: `docs/quality/2026-12-24-answer-seam.patch` and its note; target `GW/app/app.py`; tests `GW/tests/test_loss_answer.py`, `GW/tests/test_loss_own_fault.py` (new).
   - Do: an answer that the gateway has unpacked loses the label `content-encoding`; the address query goes on, without Cheaper's own token; a header sent twice arrives twice; a streamed answer passes piece by piece on every path,
     also with `x-router-bypass`; a fault before sending (the choice of model, the model list, a body that is no object) sends the original request and counts the event.
