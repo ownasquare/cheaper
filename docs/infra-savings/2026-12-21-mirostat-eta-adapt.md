@@ -80,6 +80,6 @@ llama.cpp documents `--mirostat` as **0 (disabled) by default**, eta as the lear
 On `origin/dev` `57385194`, FMP, `/usr/local/bin/python3.11` (3.11.0, pytest 9.0.2), through heavy-run `--remote-only`.
 
 - Twelve files naming this layer, the planner engine or the catalog: **1950 passed**.
-- `test_mirostat_eta_adapt_spec.py`: 19 passed. Break-it check on a scratch copy: 11 of 12 mutants caught. The one that survived disables only this module's floor guard; the engine clamp added in `4be8adb0` covers it, so that guard is now redundant. The double mutant (both guards off) is run at the next commit.
+- `test_mirostat_eta_adapt_spec.py`: 19 passed. Break-it check on a scratch copy: 11 of 12 mutants caught. The one that survived disables only this module's floor guard; the engine clamp added in `4be8adb0` covers it, so that guard is now redundant. At `4f33468e`, with `test_sampling_plan_floor.py` added (thirteen files): **1957 passed**, and **12 of 12 mutants caught** with the floor mutant disabling both guards.
 - An earlier run on `e41749a1` had one failure, `test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it`, present without this change too; it was observed passing at `57385194`.
 - Not run: the whole gateway suite, CI for this commit, any live provider or llama.cpp server.
