@@ -153,6 +153,13 @@ def test_a_session_still_running_does_not_leak_its_final_spend_into_a_later_sess
     assert analyze(five + after)["derived_default"]["sessions_with_a_derived_default"] == 1
 
 
+def test_a_session_that_starts_at_a_running_sessions_last_call_does_not_count_it_as_ended():
+    # seq4 started before this session and has not finished when it starts, so only four have ended.
+    five = sequential(5)
+    tied = session("tied", five[-1].ts, 2)
+    assert analyze(five + tied)["derived_default"]["sessions_with_a_derived_default"] == 0
+
+
 def test_the_note_says_a_p90_default_is_exceeded_by_construction():
     assert "by construction" in analyze(sequential(6))["derived_default"]["note"]
 
