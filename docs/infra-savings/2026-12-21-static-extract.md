@@ -60,3 +60,9 @@ after three copies, a unique one sent in full, extractions logged with tokens sa
 
 What else it touches: nothing outside this module's docstring, the new test file and this section. No routing,
 fingerprint, effort, engine, tagline or dashboard code.
+
+### Test evidence (2026-12-24)
+
+CI run 51560482935 (`dev` at `cfbb6a65`, `python3 -m pytest cli/assets/gateway/tests -q`): 18 failed, 14854 passed,
+2 skipped, 6 xfailed, and no failure names `test_static_extract_spec.py`. `-q` prints no passing names, so that the file
+ran is inferred from the directory-wide command. No local pytest run exists (`heavy-run` refused for memory pressure).
