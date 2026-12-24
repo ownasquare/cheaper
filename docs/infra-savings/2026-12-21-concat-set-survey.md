@@ -200,3 +200,24 @@ Sections 1 to 6 were checked before this merge. Where they say "none has landed"
   beside the evaluator family. Re-run the boundary check before step one and again before your PR.
 - None of the six names of this set exists in code or docs other than the spec and this survey (grep over `cli` and
   `docs` at `0416413`; the control in the same session matched `presence_penalty` in `presence_adapt.py`).
+
+## 8. Status on 2026-12-23 (observed on `origin/dev` `85b650f`): no sub-threads were started; the six layers were built elsewhere
+
+The dispatch above was not carried out. The owner's memory gate refused the first session start (the app tree read 42.2,
+then 36.95 and 35.66 GB against the 32 GB ceiling, and a 25-minute wait found no room). While it waited, the all-layers
+build (`2026-12-21-all-layers-ledger.md`, spec group 10, rows 63 to 68) built all six: each is `BUILT` with a module, a
+test, a doc and a wired toggle row, and `layer_catalog.py` holds one row per layer. Starting six sessions now would
+build them twice, so none was started. The catalog summaries agree with what sections 2 and 4 predicted:
+
+| Layer | Kind | Built behaviour (the catalog row) | Against section 2 and 4 |
+|---|---|---|---|
+| `concat_collapse` | code | merges adjacent str literals in a `+` chain of three or more, only when everything to their left is provably a str | the literal slice only |
+| `const_expr` | code | a numeric constant expression of 12+ characters seen three times keeps those copies; the fourth and later get a "same value as NAME" comment, only when shorter | the row describes no legend table (an inline comment instead), so the wire-form problem does not arise |
+| `freq_anneal` | plan | past 6 user turns it records +0.03 per turn, never past 1; it writes nothing | a planner, as predicted |
+| `append_collapse` | code | three or more consecutive appends on a list bound by a literal in one block fold into one literal when shorter | one of the three twins; whether it shares a run-finder with the others is unverified |
+| `result_hash` | code | a tool result of 100+ tokens identical to an earlier one in the same request becomes a one-line back-reference | the one form the model can follow |
+| `await_simplify` | code | measure only: counts `await <constant>` and rewrites nothing, because the await raises | a measured N/A |
+
+I read the catalog rows and the ledger rows only. I did not read the six modules or run their tests, so whether they
+work as the rows say is **unverified** here. Sections 1 to 7 describe the state before that build; where they say "not
+landed" or "no writer exists", this section governs. The per-layer docs are `2026-12-21-<layer-with-hyphens>.md`.
