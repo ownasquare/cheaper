@@ -32,6 +32,7 @@ its `est_basis`. A layer that cannot compute a counterfactual leaves both None.
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import threading
@@ -245,6 +246,32 @@ def timed():
         yield t
     finally:
         t.ms = (time.perf_counter() - start) * 1000.0
+
+
+_gc_lock = threading.Lock()
+_gc_depth = 0
+_gc_resume = False
+
+
+@contextmanager
+def gc_paused():
+    """No automatic garbage collection while a layer parses. A request makes hundreds of thousands of AST objects
+    that reference counting frees; with the collector on, they age into the old generation and set off full
+    collections of the whole process heap (over 100 ms in a large one). Process wide and counted, so overlapping
+    requests share one pause and the last one out restores what the first one found."""
+    global _gc_depth, _gc_resume
+    with _gc_lock:
+        if _gc_depth == 0:
+            _gc_resume = gc.isenabled()
+            gc.disable()
+        _gc_depth += 1
+    try:
+        yield
+    finally:
+        with _gc_lock:
+            _gc_depth -= 1
+            if _gc_depth == 0 and _gc_resume:
+                gc.enable()
 
 
 def p95(values: Iterable[float]) -> Optional[float]:
