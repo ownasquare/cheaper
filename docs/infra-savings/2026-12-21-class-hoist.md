@@ -15,8 +15,9 @@ Wire form of a later copy: `TABLE = ...  # same value as A.TABLE above`
   `tool_result`, an assistant turn or a thinking block. The first 4 occurrences stay byte-identical; only from the FIFTH identical copy on (a pattern must appear four times).
 - A later copy is replaced only by a form the model can resolve from text it still sees in the same request (the
   spec's local cache has no wire path). The result must parse, be shorter, and the line must end in nothing but a comment.
-- The pattern key is `ast.dump` with the class name and the receiver masked, so equal definitions on different classes
-  match; any difference (a name, a default, a decorator, one statement) is a different pattern and is sent in full.
+- The pattern key is `ast.dump` of the whole assignment. The class name is masked only when the statement names it
+  outside the value (an annotation such as `list[Foo]`, which stays in place); a value that names its class is left in
+  full. Any other difference is a different pattern and is sent in full.
 - Stub bodies (`pass`, `...`, a lone docstring) are never counted. A rewrite that saves less than the comment costs is
   skipped (`skipped.no_gain`). Blocks over 60,000 characters or that do not parse are left alone.
 - Pure and prefix-stable: a later copy depends only on earlier text, so earlier messages never change between turns.
