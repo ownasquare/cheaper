@@ -1,0 +1,817 @@
+{
+ "read_at": "2026-12-24",
+ "pages": {
+  "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+  "openai": "https://developers.openai.com/api/docs/pricing.md",
+  "codex": "https://developers.openai.com/api/docs/models/gpt-5.3-codex.md",
+  "google": "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+  "xai": "https://docs.x.ai/developers/models.md",
+  "composer": "https://docs.grok.com/build/agents-window/models/cursor-composer-2-5.md",
+  "deepseek": "https://api-docs.deepseek.com/quick_start/pricing.md",
+  "mistral": "https://docs.mistral.ai/inference/pricing.md",
+  "mai": "https://raw.githubusercontent.com/github/docs/main/data/tables/copilot/models-and-pricing.yml"
+ },
+ "facts": {
+  "claude-fable-5-2": {
+   "page": "anthropic",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.2,
+   "fast": [
+    16,
+    80
+   ]
+  },
+  "claude-mythos-5-2": {
+   "page": "anthropic",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.2,
+   "fast": [
+    16,
+    80
+   ]
+  },
+  "claude-fable-5-1": {
+   "page": "anthropic",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 0.25
+  },
+  "claude-mythos-5-1": {
+   "page": "anthropic",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 0.25
+  },
+  "claude-fable-5": {
+   "page": "anthropic",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 1
+  },
+  "claude-mythos-5": {
+   "page": "anthropic",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 1
+  },
+  "claude-opus-5-6": {
+   "page": "anthropic",
+   "in": 4,
+   "out": 20,
+   "cacheRead": 0.2,
+   "fast": [
+    8,
+    40
+   ]
+  },
+  "claude-opus-5-5": {
+   "page": "anthropic",
+   "in": 4,
+   "out": 20,
+   "cacheRead": 0.2,
+   "fast": [
+    8,
+    40
+   ]
+  },
+  "claude-opus-5": {
+   "page": "anthropic",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5,
+   "fast": [
+    10,
+    50
+   ]
+  },
+  "claude-opus-4-8": {
+   "page": "anthropic",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5
+  },
+  "claude-opus-4-7": {
+   "page": "anthropic",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5
+  },
+  "claude-opus-4-6": {
+   "page": "anthropic",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5
+  },
+  "claude-opus-4-5": {
+   "page": "anthropic",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5
+  },
+  "claude-opus-4-1": {
+   "page": "anthropic",
+   "in": 15,
+   "out": 75,
+   "cacheRead": 1.5
+  },
+  "claude-opus-4": {
+   "page": "anthropic",
+   "in": 15,
+   "out": 75,
+   "cacheRead": 1.5
+  },
+  "claude-sonnet-5-6": {
+   "page": "anthropic",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.1
+  },
+  "claude-sonnet-5-5": {
+   "page": "anthropic",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.1
+  },
+  "claude-sonnet-5": {
+   "page": "anthropic",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.2
+  },
+  "claude-sonnet-4-6": {
+   "page": "anthropic",
+   "in": 3,
+   "out": 15,
+   "cacheRead": 0.3
+  },
+  "claude-sonnet-4-5": {
+   "page": "anthropic",
+   "in": 3,
+   "out": 15,
+   "cacheRead": 0.3
+  },
+  "claude-sonnet-4": {
+   "page": "anthropic",
+   "in": 3,
+   "out": 15,
+   "cacheRead": 0.3
+  },
+  "claude-haiku-5-5": {
+   "page": "anthropic",
+   "in": 0.1,
+   "out": 0.5,
+   "cacheRead": 0.01,
+   "long": [
+    0.5,
+    2.5,
+    0.05
+   ]
+  },
+  "claude-haiku-4-5": {
+   "page": "anthropic",
+   "in": 1,
+   "out": 5,
+   "cacheRead": 0.1
+  },
+  "gpt-6.3-astra": {
+   "page": "openai",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.4,
+   "long": [
+    16,
+    60,
+    0.8
+   ]
+  },
+  "gpt-6.2-astra": {
+   "page": "openai",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.4,
+   "long": [
+    16,
+    60,
+    0.8
+   ]
+  },
+  "gpt-6.3-astra-law": {
+   "page": "openai",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.4,
+   "long": [
+    16,
+    60,
+    0.8
+   ]
+  },
+  "gpt-6.2-astra-law": {
+   "page": "openai",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.4,
+   "long": [
+    16,
+    60,
+    0.8
+   ]
+  },
+  "gpt-6.3-astra-healthcare": {
+   "page": "openai",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.4,
+   "long": [
+    16,
+    60,
+    0.8
+   ]
+  },
+  "gpt-6.2-astra-healthcare": {
+   "page": "openai",
+   "in": 8,
+   "out": 40,
+   "cacheRead": 0.4,
+   "long": [
+    16,
+    60,
+    0.8
+   ]
+  },
+  "gpt-6.2-sol": {
+   "page": "openai",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.1,
+   "long": [
+    4,
+    15,
+    0.2
+   ]
+  },
+  "gpt-6.1-sol": {
+   "page": "openai",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.1,
+   "long": [
+    4,
+    15,
+    0.2
+   ]
+  },
+  "gpt-6.2-sol-healthcare": {
+   "page": "openai",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.1,
+   "long": [
+    4,
+    15,
+    0.2
+   ]
+  },
+  "gpt-6.1-sol-healthcare": {
+   "page": "openai",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.1,
+   "long": [
+    4,
+    15,
+    0.2
+   ]
+  },
+  "gpt-6-sol": {
+   "page": "openai",
+   "in": 2,
+   "out": 10,
+   "cacheRead": 0.2,
+   "long": [
+    4,
+    15,
+    0.4
+   ]
+  },
+  "gpt-6.1-terra": {
+   "page": "openai",
+   "in": 1,
+   "out": 5,
+   "cacheRead": 0.05,
+   "long": [
+    2,
+    7.5,
+    0.1
+   ]
+  },
+  "gpt-6.1-terra-healthcare": {
+   "page": "openai",
+   "in": 1,
+   "out": 5,
+   "cacheRead": 0.05,
+   "long": [
+    2,
+    7.5,
+    0.1
+   ]
+  },
+  "gpt-6-luna": {
+   "page": "openai",
+   "in": 0.1,
+   "out": 0.5,
+   "cacheRead": 0.01,
+   "long": [
+    0.2,
+    0.75,
+    0.02
+   ]
+  },
+  "gpt-6-luna-healthcare": {
+   "page": "openai",
+   "in": 0.1,
+   "out": 0.5,
+   "cacheRead": 0.01,
+   "long": [
+    0.2,
+    0.75,
+    0.02
+   ]
+  },
+  "gpt-6-astra": {
+   "page": "openai",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 1,
+   "long": [
+    20,
+    75,
+    2
+   ]
+  },
+  "gpt-6-astra-law": {
+   "page": "openai",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 1,
+   "long": [
+    20,
+    75,
+    2
+   ]
+  },
+  "gpt-6-astra-healthcare": {
+   "page": "openai",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 1,
+   "long": [
+    20,
+    75,
+    2
+   ]
+  },
+  "gpt-6-rosalind": {
+   "page": "openai",
+   "in": 10,
+   "out": 50,
+   "cacheRead": 1,
+   "long": [
+    20,
+    75,
+    2
+   ]
+  },
+  "gpt-6.2-cyber": {
+   "page": "openai",
+   "in": 40,
+   "out": 200,
+   "cacheRead": 2,
+   "long": [
+    80,
+    300,
+    4
+   ]
+  },
+  "gpt-6-cyber": {
+   "page": "openai",
+   "in": 20,
+   "out": 100,
+   "cacheRead": 2,
+   "long": [
+    40,
+    150,
+    4
+   ]
+  },
+  "gpt-5.6-cyber": {
+   "page": "openai",
+   "in": 12.5,
+   "out": 75,
+   "cacheRead": 1.25
+  },
+  "gpt-5.5-cyber-preview": {
+   "page": "openai",
+   "in": 12.5,
+   "out": 75,
+   "cacheRead": 1.25
+  },
+  "gpt-rosalind-research": {
+   "page": "openai",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5
+  },
+  "gpt-rosalind-discovery": {
+   "page": "openai",
+   "in": 5,
+   "out": 25,
+   "cacheRead": 0.5
+  },
+  "gpt-5.6-sol": {
+   "page": "openai",
+   "in": 5,
+   "out": 30,
+   "cacheRead": 0.5,
+   "long": [
+    10,
+    45,
+    1
+   ]
+  },
+  "gpt-5.6-terra": {
+   "page": "openai",
+   "in": 2,
+   "out": 12,
+   "cacheRead": 0.2,
+   "long": [
+    4,
+    18,
+    0.4
+   ]
+  },
+  "gpt-5.6-luna": {
+   "page": "openai",
+   "in": 0.2,
+   "out": 1.2,
+   "cacheRead": 0.02,
+   "long": [
+    0.4,
+    1.8,
+    0.04
+   ]
+  },
+  "gpt-5.5": {
+   "page": "openai",
+   "in": 5,
+   "out": 30,
+   "cacheRead": 0.5,
+   "long": [
+    10,
+    45,
+    1
+   ]
+  },
+  "gpt-5.5-pro": {
+   "page": "openai",
+   "in": 30,
+   "out": 180,
+   "long": [
+    60,
+    270
+   ]
+  },
+  "gpt-5.4-pro": {
+   "page": "openai",
+   "in": 30,
+   "out": 180,
+   "long": [
+    60,
+    270
+   ]
+  },
+  "gpt-5.4": {
+   "page": "openai",
+   "in": 2.5,
+   "out": 15,
+   "cacheRead": 0.25,
+   "long": [
+    5,
+    22.5,
+    0.5
+   ]
+  },
+  "gpt-5.4-mini": {
+   "page": "openai",
+   "in": 0.75,
+   "out": 4.5,
+   "cacheRead": 0.075
+  },
+  "gpt-5.4-nano": {
+   "page": "openai",
+   "in": 0.2,
+   "out": 1.25,
+   "cacheRead": 0.02
+  },
+  "gpt-5.2-pro": {
+   "page": "openai",
+   "in": 21,
+   "out": 168
+  },
+  "gpt-5.2": {
+   "page": "openai",
+   "in": 1.75,
+   "out": 14,
+   "cacheRead": 0.175
+  },
+  "gpt-5.1": {
+   "page": "openai",
+   "in": 1.25,
+   "out": 10,
+   "cacheRead": 0.125
+  },
+  "gpt-4.1": {
+   "page": "openai",
+   "in": 2,
+   "out": 8,
+   "cacheRead": 0.5
+  },
+  "gpt-4.1-mini": {
+   "page": "openai",
+   "in": 0.4,
+   "out": 1.6,
+   "cacheRead": 0.1
+  },
+  "gpt-4o": {
+   "page": "openai",
+   "in": 2.5,
+   "out": 10,
+   "cacheRead": 1.25
+  },
+  "gpt-4o-mini": {
+   "page": "openai",
+   "in": 0.15,
+   "out": 0.6,
+   "cacheRead": 0.075
+  },
+  "gpt-5.3-codex": {
+   "page": "codex",
+   "in": 1.75,
+   "out": 14,
+   "cacheRead": 0.175
+  },
+  "gemini-3.8-flash": {
+   "page": "google",
+   "in": 0.75,
+   "out": 3.75,
+   "cacheRead": 0.075
+  },
+  "gemini-3.6-flash": {
+   "page": "google",
+   "in": 0.75,
+   "out": 3.75,
+   "cacheRead": 0.075
+  },
+  "gemini-3-flash": {
+   "page": "google",
+   "in": 0.5,
+   "out": 3,
+   "cacheRead": 0.05
+  },
+  "gemini-3.5-flash-lite": {
+   "page": "google",
+   "in": 0.3,
+   "out": 2.5,
+   "cacheRead": 0.03
+  },
+  "gemini-3.1-flash-lite": {
+   "page": "google",
+   "in": 0.25,
+   "out": 1.5,
+   "cacheRead": 0.025
+  },
+  "gemini-3.1-pro": {
+   "page": "google",
+   "in": 2,
+   "out": 12,
+   "cacheRead": 0.2,
+   "long": [
+    4,
+    18,
+    0.4
+   ]
+  },
+  "gemini-2.5-flash-lite": {
+   "page": "google",
+   "in": 0.1,
+   "out": 0.4,
+   "cacheRead": 0.01
+  },
+  "gemini-4-carbon": {
+   "page": "google",
+   "in": 4,
+   "out": 20,
+   "cacheRead": 0.2
+  },
+  "gemini-4-neon": {
+   "page": "google",
+   "in": 3,
+   "out": 15,
+   "cacheRead": 0.15
+  },
+  "gemini-helium": {
+   "page": "google",
+   "in": 1.5,
+   "out": 7.5,
+   "cacheRead": 0.075
+  },
+  "gemini-4-hydrogen": {
+   "page": "google",
+   "in": 1.5,
+   "out": 7.5,
+   "cacheRead": 0.075
+  },
+  "grok-4.7": {
+   "page": "xai",
+   "in": 2,
+   "out": 6,
+   "cacheRead": 0.5,
+   "long": [
+    4,
+    12,
+    1
+   ]
+  },
+  "grok-4.6": {
+   "page": "xai",
+   "in": 2,
+   "out": 6,
+   "cacheRead": 0.5,
+   "long": [
+    4,
+    12,
+    1
+   ]
+  },
+  "grok-4.5": {
+   "page": "xai",
+   "in": 2,
+   "out": 6,
+   "cacheRead": 0.3,
+   "long": [
+    4,
+    12,
+    0.6
+   ]
+  },
+  "grok-4.3": {
+   "page": "xai",
+   "in": 1.25,
+   "out": 2.5,
+   "cacheRead": 0.2,
+   "long": [
+    2.5,
+    5,
+    0.4
+   ]
+  },
+  "grok-4.20": {
+   "page": "xai",
+   "in": 1.25,
+   "out": 2.5,
+   "cacheRead": 0.2,
+   "long": [
+    2.5,
+    5,
+    0.4
+   ]
+  },
+  "composer-2.5": {
+   "page": "composer",
+   "in": 0.5,
+   "out": 2.5,
+   "cacheRead": 0.2,
+   "fast": [
+    3,
+    15
+   ]
+  },
+  "deepseek-flash": {
+   "page": "deepseek",
+   "in": 0.3,
+   "out": 1.2,
+   "cacheRead": 0.006
+  },
+  "deepseek-v4-flash": {
+   "page": "deepseek",
+   "in": 0.3,
+   "out": 1.2,
+   "cacheRead": 0.006
+  },
+  "deepseek-v4-pro": {
+   "page": "deepseek",
+   "in": 1.32,
+   "out": 3.96,
+   "cacheRead": 0.044
+  },
+  "mai-code-2": {
+   "page": "mai",
+   "in": 0.5,
+   "out": 2.5,
+   "cacheRead": 0.025
+  },
+  "mai-code-2-flash": {
+   "page": "mai",
+   "in": 0.05,
+   "out": 0.25,
+   "cacheRead": 0.005
+  },
+  "mistral-large-4": {
+   "page": "mistral",
+   "in": 0.7,
+   "out": 2.1,
+   "cacheRead": 0.07
+  },
+  "mistral-small-4": {
+   "page": "mistral",
+   "in": 0.15,
+   "out": 0.6
+  },
+  "ministral-3-14b": {
+   "page": "mistral",
+   "in": 0.2,
+   "out": 0.2
+  },
+  "ministral-3-8b": {
+   "page": "mistral",
+   "in": 0.15,
+   "out": 0.15
+  },
+  "ministral-3-3b": {
+   "page": "mistral",
+   "in": 0.1,
+   "out": 0.1
+  },
+  "mistral-5-nano": {
+   "page": "mistral",
+   "in": 0.105,
+   "out": 0.3,
+   "cacheRead": 0.0125
+  },
+  "mistral-5-flash": {
+   "page": "mistral",
+   "in": 0.21,
+   "out": 0.6,
+   "cacheRead": 0.025
+  },
+  "magistral-small": {
+   "page": "mistral",
+   "in": 0.5,
+   "out": 1.5
+  },
+  "magistral-medium": {
+   "page": "mistral",
+   "in": 2,
+   "out": 5
+  }
+ },
+ "unsourced": {
+  "claude-mythos": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "claude-3-opus": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "claude-3-7-sonnet": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "claude-3-5-sonnet": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "claude-3-5-haiku": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "claude-3-haiku": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "gpt-5": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "gpt-5-mini": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "gpt-5-nano": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "gpt-5-pro": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "gpt-4.1-nano": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "o1": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "o1-pro": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "o3": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "o3-pro": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "o3-mini": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "o4-mini": "Retired; not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "gemini-2.5-pro": "No longer on Google price page (redirected; D04, D05 wait for schema 2).",
+  "gemini-2.5-flash": "No longer on Google price page (redirected; D04, D05 wait for schema 2).",
+  "gemini-3.5-flash": "No longer on Google price page (redirected; D04, D05 wait for schema 2).",
+  "gemini-3.7-flash": "No longer on Google price page (redirected; D04, D05 wait for schema 2).",
+  "grok-build-0.1": "Not on xAI page (D12). It is still a route target.",
+  "mistral-medium-3.5": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "mistral-large-3": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "codestral": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "devstral-2": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "devstral-small-2": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "mistral-nemo": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "mixtral-8x22b": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "mixtral-8x7b": "Not on the vendor price page read that day; the number is carried from an earlier reading.",
+  "kimi-k3": "Moonshot page shows empty price tables (D11).",
+  "kimi-k3.1-pro": "Moonshot page shows empty price tables (D11)."
+ },
+ "partial": {
+  "claude-opus-4-8 speed.fast": "The fast price is no longer on Anthropic page (D13)."
+ }
+}

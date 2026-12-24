@@ -324,20 +324,28 @@ const BUNDLED_CATALOG = [
   // Rates and tiers are from the owner's "Cheaper Router v2 -- Gemini / Antigravity" spec,
   // 2026-12-20. NOT read from Google's documentation (they post-date the author's training
   // data), so treat every figure here as the owner's word. The spec gives NO prompt-cache
-  // rates, so none are catalogued: a cached read is priced as ordinary input until one is.
+  // rates; those were added from Google's page on 2026-12-24 (below).
   // QUARANTINED (routingEligible: false): the tier cascade must never route a caller TO
   // these; they are catalogued so a request that NAMES one is priced and tier-capped, and
   // so fingerprints_gemini.py reads its prices here instead of keeping a second table.
   // Carbon's window is its pre-2026-12-01 price (API doubled $2/$10 -> $4/$20 that day).
+  // Cached reads: added 2026-12-24 from Google's pricing page ("Context caching price"), which the
+  // owner settled on (spec 006 D4: official prices only). Each row's window names its old input
+  // price for cached reads, so that calls before the change price as before.
   // `gemini-4-argon` was retired 2026-11-30 and is served by Carbon, hence the alias.
   // The Antigravity 3x quota weight on Carbon is NOT a price and lives in the fingerprint.
   { id: 'gemini-4-carbon', family: 'google', tier: 'opus', in: 4, out: 20,
-    routingEligible: false, aliases: ['gemini-4-argon'],
-    window: { until: '2026-11-30', in: 2, out: 10 } },
-  { id: 'gemini-4-neon', family: 'google', tier: 'opus', in: 3, out: 15, routingEligible: false },
-  { id: 'gemini-helium', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, routingEligible: false },
+    routingEligible: false, aliases: ['gemini-4-argon'], cacheRead: 0.2,
+    window: { until: '2026-11-30', in: 2, out: 10, cacheRead: 2 } },
+  { id: 'gemini-4-neon', family: 'google', tier: 'opus', in: 3, out: 15, routingEligible: false,
+    cacheRead: 0.15,
+    window: { until: '2026-12-23', in: 3, out: 15, cacheRead: 3 } },
+  { id: 'gemini-helium', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, routingEligible: false,
+    cacheRead: 0.075,
+    window: { until: '2026-12-23', in: 1.5, out: 7.5, cacheRead: 1.5 } },
   { id: 'gemini-4-hydrogen', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5,
-    routingEligible: false },
+    routingEligible: false, cacheRead: 0.075,
+    window: { until: '2026-12-23', in: 1.5, out: 7.5, cacheRead: 1.5 } },
   { id: 'gemini-2.5-flash-lite', family: 'google', tier: 'haiku', in: 0.1, out: 0.4, cacheRead: 0.01 },
   { id: 'gemini-2.5-flash', family: 'google', tier: 'sonnet', in: 0.3, out: 2.5, cacheRead: 0.03 },
 
@@ -372,8 +380,17 @@ const BUNDLED_CATALOG = [
     speed: { fast: { in: 3, out: 15, cacheRead: 0.5 } } },
 
   // ---- DeepSeek -------------------------------------------------------------
-  { id: 'deepseek-v4-flash', family: 'deepseek', tier: 'haiku', in: 0.14, out: 0.28, cacheRead: 0.0028 },
-  { id: 'deepseek-v4-pro', family: 'deepseek', tier: 'opus', in: 0.435, out: 0.87, cacheRead: 0.003625 },
+  // Read 2026-12-24 from https://api-docs.deepseek.com/quick_start/pricing . The page prices by
+  // the hour; a row holds the PEAK price (01:00-04:00 and 06:00-10:00 UTC on Chinese working
+  // days), so a call at any other hour, which costs half, is shown at twice its price until
+  // schema 2 can hold `offPeak`. A window up to the day before the page was read keeps the earlier
+  // price for earlier calls. `deepseek-v4-flash` is a retired name billed as `deepseek-flash`.
+  { id: 'deepseek-flash', family: 'deepseek', tier: 'haiku', in: 0.3, out: 1.2, cacheRead: 0.006,
+    routingEligible: false },
+  { id: 'deepseek-v4-flash', family: 'deepseek', tier: 'haiku', in: 0.3, out: 1.2, cacheRead: 0.006,
+    window: { until: '2026-12-23', in: 0.14, out: 0.28, cacheRead: 0.0028 } },
+  { id: 'deepseek-v4-pro', family: 'deepseek', tier: 'opus', in: 1.32, out: 3.96, cacheRead: 0.044,
+    window: { until: '2026-12-23', in: 0.435, out: 0.87, cacheRead: 0.003625 } },
 
   // ---- Microsoft MAI (GitHub Copilot per-token rates) -----------------------
   // Source: GitHub's Copilot models-and-pricing table (github/docs

@@ -44,6 +44,9 @@ rule (T016, T015) removes any price it cannot source.
 
 ## Waits for T015 ("Rows due now")
 
+Update, same day: the pages were read again and the DeepSeek and Gemini 4 cached prices went in; see
+`2026-12-24-price-reread.md`, which replaces what D03 (cached price) and D06 (peak price) say below.
+
 D03 Gemini 4 cached and cache-write prices; D04, D05 redirects; D06 DeepSeek (`deepseek-flash` stays unpriced
 until off-peak prices can be written); D07 Muse; D08 `kimi-k3.1-pro-highspeed` and `kimi-k3.2-flash` (no price);
 D10 decommission dates; D11 to D17; D18 retired models with no row (`gpt-5-codex`, `gpt-4-turbo`, `gpt-3.5-turbo`

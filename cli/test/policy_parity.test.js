@@ -566,7 +566,10 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // 21 + 21 + 40 + 21 + 21 + 40 = $729. gpt-5.5-pro gained a long tier, so its own basket is $330 and
   // its saving 155 -> 275 (+120). gemini-3.8-flash equals 3.6 Flash at list price (2 pairs, $0.00).
   //   n: 97 + 11 + 2 = 110. moved: 81 + 11 = 92. total: 2117.055 + 729 + 120 = 2966.055.
-  assert.equal(n, 110, 'same-tier substitutions in the shipped catalog');
+  // DEEPSEEK PRICES READ 2026-12-24: 110 / 92 / $2966.055 -> 113 / 92 / $2966.055. `deepseek-flash`
+  // got a row (haiku) and is a caller at all three contents, each served by `deepseek-v4-flash`
+  // at the same $1.50 basket, so three pairs enter at $0.00.
+  assert.equal(n, 113, 'same-tier substitutions in the shipped catalog');
   assert.equal(moved, 92, 'of which this many really move a dollar at 1M/1M');
   assert.ok(Math.abs(total - 2966.055) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
