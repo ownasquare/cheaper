@@ -8,7 +8,8 @@ This module adds fail-closed guards in front of the shared fold, each leaving th
                   statement, marks that code as needing its original form.
   comment         the fold would drop a comment (a folded literal chain can span lines).
   fstring         the fold would edit an f-string: `f"{x=}"` prints its own source.
-  request_budget  one request scans at most MAX_REQUEST_CHARS of text holding `.rstrip` (spec section 8).
+  request_budget  one request scans at most MAX_REQUEST_CHARS of text holding `.rstrip`, with at most
+                  MAX_REQUEST_CALLS `.rstrip` uses in it (spec section 8; each chain is verified by a parse).
 Kill switch: CHEAPER_LAYER_RSTRIP_COLLAPSE off | shadow | on (default off), the x-cheaper-layers-off header and
 CHEAPER_LAYERS_DISABLE. Doc: docs/infra-savings/2026-12-21-rstrip-collapse.md.
 """
@@ -28,6 +29,8 @@ MIN_BLOCK_CHARS = 0
 # Spec section 8 (p95 added under 200 ms). Counted in request order, so a turn's earlier blocks always get the
 # same decision and the provider's cached prefix holds.
 MAX_REQUEST_CHARS = 100_000
+MAX_REQUEST_CALLS = 1_200
+_FSTRING = re.compile(r"""[fF][rR]?['"]""")            # cheap precheck: may over-match, never under-matches
 _KEEP = re.compile(r"#\s*keep\b", re.I)
 _fold = cf.make_transform("rstrip")
 
@@ -75,7 +78,7 @@ def _transform(src: str) -> tuple:
             return src, 0, {**skipped, "keep": 1}
         if sorted(t for _, t in before) != sorted(t for _, t in _comments(new)):
             return src, 0, {**skipped, "comment": 1}
-    strings = _fstrings(src)
+    strings = _fstrings(src) if _FSTRING.search(src) else []
     if strings and strings != _fstrings(new):
         return src, 0, {**skipped, "fstring": 1}
     return new, edits, skipped
@@ -88,7 +91,7 @@ class _Layer(cl.CodeLayer):
     _request = threading.local()
 
     def process_body(self, body):
-        self._request.used = 0
+        self._request.used = (0, 0)
         try:
             return super().process_body(body)
         finally:
@@ -97,9 +100,10 @@ class _Layer(cl.CodeLayer):
     def process_text(self, text):
         used = getattr(self._request, "used", None)
         if used is not None and isinstance(text, str) and ".rstrip" in text:
-            if used + len(text) > MAX_REQUEST_CHARS:
+            chars, calls = used[0] + len(text), used[1] + text.count(".rstrip")
+            if chars > MAX_REQUEST_CHARS or calls > MAX_REQUEST_CALLS:
                 return cl.Result(text, False, skipped={"request_budget": 1})
-            self._request.used = used + len(text)
+            self._request.used = (chars, calls)
         return super().process_text(text)
 
 
