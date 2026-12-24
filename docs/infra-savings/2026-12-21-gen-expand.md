@@ -17,6 +17,7 @@ Example: `sum(i * 2 for i in range(5))` becomes `sum([0, 2, 4, 6, 8])`.
 - Python-tagged fences only, system and user text only; `x-cheaper-literal` skips a request. Needles keep a non-matching block to one substring test.
 - Every edit is proved: re-parsed and compared with the expected tree (`verify_failed` on any mismatch), the whole block re-parsed, and a result that is not shorter is refused (`no_gain`). The output is a pure function of the text, memoized by content hash.
 - Threshold 5 elements.
+- More than 16 generator expressions in one block: the block is left alone (cost bound, see "Latency").
 - After `from x import *` no builtin name is trusted (`expr_util.is_builtin`, `06f9e3ca`), so those consumers and `range` stay. `join` on a str literal over a literal source still expands: an import cannot rebind it.
 
 ## Kill switch and toggles
@@ -68,12 +69,18 @@ One limit cannot be closed: a `sum` or `range` rebound outside the fenced block 
   no dollars are shown for this layer (spec `004`, follow-up D1; not re-checked here).
 - Closed 2026-12-24: `expr_util.is_builtin` now answers no after `from x import *`, so `list_expand` and `dict_expand`
   are covered too. This module's own guard stays.
+- On Python below 3.10, `const_scope._binds_here` raises (`ast.MatchAs` is missing), so every layer that asks
+  `is_builtin` rewrites nothing and counts `error`. CI and the image are 3.11.
+- `expr_util.is_builtin` walks the whole tree on every call, which is why this module needs a cap.
 - `expr_expand.source_values` calls `len(range(...))`, which raises for an enormous range. The engine then returns the whole
   block unchanged, so other expansions in that block are lost. Nothing is rewritten wrongly.
 
 ## Latency
 
-p95 not measured: the dispatcher's freeze allows no runs.
+Measured 2026-12-24 at `c4f788ea` (before the two bounds below), Python 3.11.0, arm64 remote Mac, `process_text` with the memo
+cleared, up to 200 calls or 45 s per case. p95 was over 200 ms: 435 ms at 20,000 characters with 10 generators and 25 s with 497.
+Added in response: the replacement keeps the call's parentheses so all edits are proved at once, and a block with more than 16
+generator expressions is left alone (counted as `too_many_generators`). Figures after that change: not yet measured.
 
 ## Tests
 
