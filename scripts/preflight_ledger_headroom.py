@@ -40,7 +40,8 @@ import traffic_analysis as ta  # noqa: E402  (also puts the gateway app on sys.p
 import context_advice as ca  # noqa: E402
 import store  # noqa: E402
 
-WINDOWS_SOURCE = ("Anthropic Models overview, 'All models' table, read 2026-12-23. This repo's catalog "
+WINDOWS_SOURCE = ("Anthropic Models overview, 'All models' table, read by the preflight_budget lane session; the "
+                  "docs server was unreachable afterwards, so it was not re-read. This repo's catalog "
                   "(model_prices.json, fingerprints_claude.py) carries no Claude context window.")
 W_1M = frozenset("""claude-opus-4-6 claude-opus-4-7 claude-opus-4-8 claude-opus-5 claude-opus-5-5
     claude-sonnet-4-6 claude-sonnet-5 claude-sonnet-5-5 claude-haiku-5-5 claude-fable-5 claude-fable-5-1
