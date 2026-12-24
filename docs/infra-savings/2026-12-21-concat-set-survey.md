@@ -201,7 +201,7 @@ Sections 1 to 6 were checked before this merge. Where they say "none has landed"
 - None of the six names of this set exists in code or docs other than the spec and this survey (grep over `cli` and
   `docs` at `0416413`; the control in the same session matched `presence_penalty` in `presence_adapt.py`).
 
-## 8. Status on 2026-12-23 (observed on `origin/dev` `85b650f`): no sub-threads were started; the six layers were built elsewhere
+## 8. Status on 2026-12-23 (observed on `origin/dev` `85b650f`): no sub-threads were started; the six layers were built elsewhere (the start decision is superseded by section 9)
 
 The dispatch above was not carried out. The owner's memory gate refused the first session start (the app tree read 42.2,
 then 36.95 and 35.66 GB against the 32 GB ceiling, and a 25-minute wait found no room). While it waited, the all-layers
@@ -221,3 +221,28 @@ build them twice, so none was started. The catalog summaries agree with what sec
 I read the catalog rows and the ledger rows only. I did not read the six modules or run their tests, so whether they
 work as the rows say is **unverified** here. Sections 1 to 7 describe the state before that build; where they say "not
 landed" or "no writer exists", this section governs. The per-layer docs are `2026-12-21-<layer-with-hyphens>.md`.
+
+## 9. Update 2026-12-24: the owner asked for each layer on its own sub-thread, and all six were started
+
+After section 8 was on `origin/dev`, the owner told the dispatcher to put each of the six layers on a different
+sub-thread, and that every sub-thread must follow one rule with no exceptions: the minute source, tests and docs are
+written, commit, merge `origin/dev` in, push to `origin/dev`; run tests only after all of it has landed there; raise no
+PR before that. That rule is item 0 of `2026-12-21-concat-set-working-rules.md` and is in every brief.
+
+Six separate sessions were started at about 00:56 Pacific, in the spec's order (wave 1, wave 2, then phase two), one at a
+time because the memory gate asks for that. Each brief says the module, catalog row and toggle row already exist, so a
+session's job is to compare its layer with the spec, the non-negotiables and the collision rules, close each real gap
+with a test that can fail, or land a measured N/A doc; it must not rebuild the layer.
+
+| Layer | Spec order | Session name | Session id |
+|---|---|---|---|
+| `concat_collapse` | wave 1 | `concat-collapse` | `local_33d4e735-bd55-4154-b794-bebbe86069f2` |
+| `append_collapse` | wave 1 | `append-collapse` | `local_d17c3909-dcba-45b4-9224-26139727e1ce` |
+| `await_simplify` | wave 1 | `await-simplify` | `local_a7b7e468-622b-452d-a9d7-408af2077fdf` |
+| `const_expr` | wave 2 | `const-expr` | `local_21dc7aaa-ab92-44f7-8cf9-1f649bee00a1` |
+| `freq_anneal` | wave 2 | `freq-anneal` | `local_f7a8e2a5-e064-4cb4-9c63-24772aa4a38e` |
+| `result_hash` | phase two | `result-hash` | `local_68195014-e0e0-4665-b9f6-93ce985c2d0f` |
+
+Observed (session list, 08:56 UTC): all six rows were `working`, each with its own worktree under
+`.claude/worktrees/concat-set-<layer>-<hash>`, started by this dispatcher session. **Not verified:** anything they did
+after that, and the model each runs on (Sonnet 5.6 at medium effort was requested; the list does not show it).
