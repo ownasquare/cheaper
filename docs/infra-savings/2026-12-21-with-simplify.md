@@ -40,7 +40,7 @@ Written, not yet run (the owner ordered implementation first). `test_const_branc
 
 ## Audit against the owner's spec (class-hoist set, sections 6 to 8), 2026-12-24
 
-"Observed" means read in the source. Nothing was run for this audit (owner freeze on push; tests run only after landing).
+"Observed" means read in the source. The audit was written before anything ran; the run after landing is recorded below.
 
 | Requirement | Verdict | Basis |
 |---|---|---|
@@ -63,3 +63,16 @@ Smaller limits, left as they are: a comment on the `with` line is dropped with t
 that the import comes before the statement; `async with` is not handled.
 
 `tests/test_with_simplify.py` covers the rebinding cases (they should fail without the change), the two kill switches and the logged figures.
+
+### Run after landing, at `1efcaea8` (2026-12-24)
+
+- The pytest run of the four related files did **not run**: this Mac stayed at memory pressure 2 for the whole 30 minute wait
+  (`NOT RUN`), and the remote host has no pytest. `test_with_simplify.py` and `test_const_branch_layers.py` are still unrun.
+- A throwaway standard-library check on a remote host (Python 3.10 or newer): the module before this change rewrote all four
+  rebinding cases; the module after it leaves all four intact (`unproven_name`) and still rewrites the three proven forms.
+
+### Patch note: Python 3.9 (shared engine, not this lane)
+
+On Python 3.9.6 `const_scope._binds_here` raises `AttributeError: module 'ast' has no attribute 'MatchAs'`, so this layer changes
+nothing there (it fails closed, counted as `skip: error`). Guard the `MatchAs`, `MatchStar` and `MatchMapping` checks with
+`getattr(ast, ...)`. Other layers that use `const_scope` are likely affected (not checked). Whether 3.9 is supported was not checked.
