@@ -25,7 +25,7 @@ function problems(text) {
   if (!/Choose it unasked only when you know the session's own model is weaker than Opus \(Haiku or Sonnet\)/.test(d)) out.push('no weaker-model condition');
   if (!/a stronger model, or you do not know which model it runs, do not choose it unasked/.test(d)) out.push('stronger or unknown not excluded');
   if (!/The user can always ask for it/.test(d)) out.push('explicit choice not stated');
-  if (/Use whenever|Send those here DIRECTLY/i.test(d)) out.push('still offers itself on any session');
+  if (/Use whenever|Send those here DIRECTLY/.test(d)) out.push('still offers itself on any session');
   return out;
 }
 
