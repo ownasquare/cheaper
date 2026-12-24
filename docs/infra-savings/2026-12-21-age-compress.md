@@ -28,6 +28,8 @@ A block is marked `compress` when it is unprotected, has at least `min_tokens` (
 - Age counts from the last REFERENCE, so an old block that a recent turn mentions is young again and is not marked.
 - The engine reads the keep-set in a block's first 4,000 and last 1,000 characters only. This module reads a longer
   block whole, so a `[keep]` or `[required]` marker, error, directive or open item in its middle keeps it.
+- That re-reading stops at `read_chars` (300,000 characters per request). A long block that does not fit is kept
+  (reason `unread`) and never marked, so very large blocks get no advice.
 - A tool pair is left alone when either half is protected or younger than `min_age`, and the mark cap never
   leaves one half marked.
 
@@ -51,6 +53,7 @@ clamped to its range; none of them was tuned on real traffic.
 | `CHEAPER_AGE_COMPRESS_MAX_MARKS` | 50 | 1 to 400 | PLACEHOLDER |
 | `CHEAPER_AGE_COMPRESS_MIN_AGE` | 6 | 1 to 1000 | PLACEHOLDER |
 | `CHEAPER_AGE_COMPRESS_KEEP` | 0.5 | 0.0 to 1.0 | PLACEHOLDER |
+| `CHEAPER_AGE_COMPRESS_READ_CHARS` | 300000 | 0 to 10000000 | PLACEHOLDER |
 
 ## Honest numbers
 
@@ -63,12 +66,13 @@ Both numbers are placeholders. The estimate is chars / 3.5; no tokenizer is avai
 - `test_age_compress_marks_block_unreferenced_for_six_turns`
 - `test_age_compress_leaves_recent_and_short_blocks`
 
-In `cli/assets/gateway/tests/test_age_compress.py` (written 2026-12-24, **not run**):
+In `cli/assets/gateway/tests/test_age_compress.py` (written 2026-12-24):
 
 - `test_a_marker_in_the_middle_of_a_long_block_keeps_it` (five markers)
 - `test_a_required_marker_inside_a_long_tool_result_spares_both_halves`
 - `test_a_recently_referenced_half_spares_both_halves`
 - `test_the_mark_cap_never_splits_a_tool_pair`
+- `test_a_long_block_over_the_read_budget_is_kept`
 - `test_the_event_carries_the_counter_sums`
 - `test_the_age_threshold_includes_the_sixth_turn` (pins current behaviour; it passes without this change)
 
@@ -83,9 +87,9 @@ stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing
 
 ## Audit against the class-hoist spec (2026-12-24)
 
-Spec: `2026-12-21-classhoist-set-spec.md` sections 5, 7 and 8. Read at `origin/dev` `5cca7418`; at `3087abd9` the
-only change in the files read is a `layer_catalog.py` line of another layer. "Observed" means read
-in the code or an existing test; nothing was run (the branch freeze was in force).
+Spec: `2026-12-21-classhoist-set-spec.md` sections 5, 7 and 8. Read before the 2026-12-24 history
+rewrite; the module, engine and this doc were byte-identical after it. "Observed" means read in the code or an
+existing test; run results are under "Runs" below.
 
 | requirement | verdict | basis |
 | --- | --- | --- |

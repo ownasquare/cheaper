@@ -29,19 +29,19 @@ None measured. Nothing here is a saving claim. The module's `post_usage` can rec
 `cli/assets/gateway/tests/test_temp_anneal_spec.py`: the schedule at 6, 7, 9, 51 and 60 turns, the 0.1 floor, the retry body, the skips, the off switches, booking, wrong-shape bodies and privacy.
 `cli/assets/gateway/tests/test_sampling_plan_layers.py` (shared): the qualifying request gets the adjusted value and the non-qualifying one does not, floor/cap hold, shadow/on/off through `pre_forward`, the explicit client value wins.
 
-**Run on 2026-12-24** at `50ff8ac3` on `origin/dev`, on an arm64 Mac worker with Python 3.11.0: the two files above and `test_attribution_classes.py`, `224 passed in 0.93s`.
+**Run on 2026-12-24** at `68a7441d` on `origin/dev`, on an arm64 Mac worker with Python 3.11.0: the two files above and `test_attribution_classes.py`, `224 passed in 1.10s`.
 
-**The spec test can fail.** With the module from before this change put back, `test_temp_anneal_spec.py` gave `8 failed, 35 passed`: the floor tests, including turn 52 and the write, were the red ones.
+**The spec test can fail.** With the engine's floor line in `sampling_plan.py` broken, `test_temp_anneal_spec.py` gave `8 failed, 35 passed`: the floor tests, including turn 52 and the write, were the red ones.
 
 ## Latency
 
-Time added by `pre_forward` in shadow with a zero floor configured, 300 calls per size (the layer keeps no memo). Arm64 Mac worker, macOS 27.2.1, Python 3.9.6.
+Time added by `pre_forward` in shadow with a zero floor configured, 300 calls per size (the layer keeps no memo). The same machine, macOS 27.2.1, at `68a7441d`.
 
 | User turns | Characters of message text | p50 | p95 |
 |---|---|---|---|
-| 10 | 1,295 | 0.041 ms | 0.042 ms |
-| 100 | 14,074 | 0.101 ms | 0.110 ms |
-| 1,000 | 142,773 | 0.730 ms | 0.755 ms |
+| 10 | 1,295 | 0.022 ms | 0.023 ms |
+| 100 | 14,074 | 0.057 ms | 0.058 ms |
+| 1,000 | 142,773 | 0.415 ms | 0.423 ms |
 
 ## Spec conformance
 
@@ -61,7 +61,7 @@ Checked by reading the code; the tests named here passed in the run above. Test 
 | §7 no saving blended into routing savings | conforms: no saving is booked at all | `test_a_successful_call_books_no_saving_row` |
 | §8 no routing, fingerprint or effort change | conforms | the files under "What it touches" |
 | §8 kill switch | conforms | `test_every_off_switch_returns_the_callers_body_and_records_nothing` |
-| §8 p95 latency up by no more than 200 ms | conforms: 0.755 ms at 1,000 turns | Latency, above |
+| §8 p95 latency up by no more than 200 ms | conforms: 0.423 ms at 1,000 turns | Latency, above |
 | §8 savings attributed separately | conforms: none booked | `test_a_successful_call_books_no_saving_row` |
 | §8 local-only expansion, collapsing and simplification | N/A: not this layer | none |
 
