@@ -53,7 +53,8 @@ def score(blocks: list, cfg: ca.Config) -> ca.Advice:
         taken |= need
         out.append((b.index, "compress", "age=%d tokens=%d" % (b.age, b.tokens)))
         saved += ca.est_saved(b, "compress", cfg.get("keep"))
-    return ca.Advice(out, saved)
+    # `sums` reaches the gateway's counters (GET /api/v1/layers, counters.more): the log of what would go.
+    return ca.Advice(out, saved, detail={"sums": {"marked": len(taken), "marked_tokens_est": saved}})
 
 
 _L = ca.AdviceLayer(LAYER, score, PARAMS)

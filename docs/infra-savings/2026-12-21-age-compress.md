@@ -69,6 +69,7 @@ In `cli/assets/gateway/tests/test_age_compress.py` (written 2026-12-24, **not ru
 - `test_a_required_marker_inside_a_long_tool_result_spares_both_halves`
 - `test_a_recently_referenced_half_spares_both_halves`
 - `test_the_mark_cap_never_splits_a_tool_pair`
+- `test_the_event_carries_the_counter_sums`
 - `test_the_age_threshold_includes_the_sixth_turn` (pins current behaviour; it passes without this change)
 
 Also covered for every layer in the same file: the body returned untouched in `shadow` and `on`, `off`
@@ -82,20 +83,22 @@ stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing
 
 ## Audit against the class-hoist spec (2026-12-24)
 
-Spec: `2026-12-21-classhoist-set-spec.md` sections 5, 7 and 8. Read at `origin/dev` `3087abd9`. "Observed" means read
+Spec: `2026-12-21-classhoist-set-spec.md` sections 5, 7 and 8. Read at `origin/dev` `5cca7418`; at `3087abd9` the
+only change in the files read is a `layer_catalog.py` line of another layer. "Observed" means read
 in the code or an existing test; nothing was run (the branch freeze was in force).
 
 | requirement | verdict | basis |
 | --- | --- | --- |
 | age = turns since last reference, per block | met | observed: `context_advice._references` |
+| age tracked across turns (section 7) | met without stored state: derived from the message array | observed: same |
 | blocks older than a threshold get a stronger pass | advice only: marked, never compressed; inclusive (`>=` 6) | observed |
-| advisory to the existing compression layers | **open**: no compression layer reads the advice | observed: grep of `cli` for `age_compress` finds only its module, catalog and class rows and tests |
-| never on user-required blocks | **gap, closed here** (middle of a long block; tool partner) | observed in `_probe` and `close_pairs`; fix not run |
-| old marked, recent not (unit test) | met | observed: `test_context_advice_layers.py` |
-| all compressions are logged | partial: counters per action; no per-block record and no ledger row | observed: `more_layers._Sink.record`, survey bucket `D_no_row_counters_only` |
+| advisory to the existing compression layers | **open**: no compression layer reads the advice | observed: `git grep` of `cli` finds only its module, engine docstring, catalog and class rows and tests, and no outside `advise` caller |
+| never on user-required blocks | **gap, closed here** (marker in the middle of a long block) | observed in `_probe`; fix not run |
+| old marked, recent not (unit test) | **gap, closed here**: a recent tool partner was pulled in | observed: `close_pairs`; `test_context_advice_layers.py`; fix not run |
+| all compressions are logged | met as counters (action, marked blocks, estimated tokens); no per-block record and no ledger row, since nothing is compressed | observed: `more_layers._Sink.record`; `sums` added here, not run |
 | tokens and dollars distinct, attributed apart from routing | nothing to attribute while it never edits: the estimate stays in the event and books no saving | observed: `record` returns before any row for `advise` and `shadow` |
 | kill switch, env and header | met | observed: `layer_kit.layer_mode`, `x-cheaper-literal` in the engine |
-| p95 at most 200 ms | **unverified** | not measured; the added work is linear regex over long blocks only |
+| p95 at most 200 ms | **unverified** | not measured; the added regex reads each long block whole (no 60,000-character bound), so time a multi-megabyte tool result |
 | no routing, fingerprint or effort change | met | observed: the module imports only `context_advice` |
 | thresholds | placeholders (6 turns, 80 tokens, 0.5 kept), all overridable by env | observed |
 

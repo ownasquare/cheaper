@@ -114,6 +114,15 @@ def test_the_mark_cap_never_splits_a_tool_pair():
     assert not set(pair_of(blocks)) & marked
 
 
+def test_the_event_carries_the_counter_sums():
+    sink = lk.MemorySink()
+    body = {"model": "claude-sonnet-5-5", "max_tokens": 64, "messages": old_block(long_text())}
+    _, ctx = m.pre_forward(body, headers=None, session="s", sink=sink, env={"CHEAPER_LAYER_AGE_COMPRESS": "shadow"})
+    sums = sink.events[-1].detail["sums"]
+    assert sums == {"marked": len(ctx.advice.marked), "marked_tokens_est": ctx.advice.saved_estimate}
+    assert sums["marked"] >= 1 and sums["marked_tokens_est"] > 0
+
+
 def test_the_age_threshold_includes_the_sixth_turn():
     blocks, marked = run([H("start the audit"), A(words("pro", 45))] + later(2, 7))
     i = index_of(blocks, "pro000")
