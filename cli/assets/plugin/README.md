@@ -6,9 +6,13 @@ Bundles two things so they install and activate together:
    route each request through the cheapest model first, escalate to a stronger one
    only when warranted, with auto-escalate categories and per-subtask sizing for
    spawned agents.
-2. **An always-on hook** — a `SessionStart` + `UserPromptSubmit` hook that injects
-   the routing policy every turn, so the behavior is active without waiting for the
-   skill's description to trigger.
+2. **An always-on hook** — injects the routing policy at session start, with a short
+   reminder every 25 prompts (`CHEAPER_POLICY_REFRESH`), so the behavior is active without
+   waiting for the skill's description to trigger.
+3. **Token-thrift** (v0.4.0) — the `token-thrift` skill plus `hooks/thrift.js`:
+   compaction and stale-session nudges, a tool-call cap, an output cap for oversized
+   Bash/MCP results, compaction instructions, and a daily audit of always-loaded
+   memory size and unused MCP servers/plugins. See `docs/plugin/` in the repo.
 
 ## What it does when enabled
 
@@ -37,7 +41,8 @@ backstop so it lands even if the model forgets.
 |-----------|----------|---------|
 | Skill | `skills/adaptive-model-router/` | The routing procedure + complexity rubric. Runs in your session like any skill; it keeps the main loop thin and delegates the actual work to the tiered agents. |
 | Agents | `agents/` | Three ready-made tiered solvers to dispatch to by name: `router-triage` (haiku), `router-solver-sonnet` (sonnet), `router-solver-opus` (opus). |
-| Hook | `hooks/hooks.json` | Injects `hooks/context/router-policy.md` on SessionStart + UserPromptSubmit |
+| Thrift skill | `skills/token-thrift/` | Short guidance on spending fewer tokens; size is pinned by `cli/test/thrift_budget.test.js`. |
+| Hook | `hooks/hooks.json` → `hooks/thrift.js` | Injects `hooks/context/router-policy.md` at SessionStart and a short reminder every `CHEAPER_POLICY_REFRESH` prompts; runs the thrift hooks on UserPromptSubmit, PreToolUse, PostToolUse and PreCompact. |
 
 ## Versioning discipline (read before editing anything in this directory)
 
@@ -84,6 +89,16 @@ note it still cannot change the *base session model* or reach background/utility
 calls, scheduled tasks, or non-plugin surfaces. For routing that covers *every*
 surface uniformly, use the companion LLM-gateway router (a proxy in front of the
 API).
+
+### What v0.4.0 changed
+
+The policy was injected on every prompt, and every injection stays in the
+transcript, so a 50-prompt session carried 51 copies (~1k tokens each). It is now
+injected once at session start (which Claude Code re-runs after compaction), with a
+210-byte reminder every 25 prompts. The thrift hooks are new; their nudges go to the user as `systemMessage`
+and cost the model no tokens. Settings: `CHEAPER_POLICY_REFRESH`,
+`CHEAPER_COMPACT_AT`, `CHEAPER_STALE_MINUTES`, `CHEAPER_MAX_TOOL_CALLS`,
+`CHEAPER_SESSION_TOKEN_CAP`, `CHEAPER_TOOL_OUTPUT_CAP`, `CHEAPER_MEMORY_BUDGET`.
 
 ### What v0.3.0 changed
 
