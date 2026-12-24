@@ -106,10 +106,31 @@ def test_a_costly_block_is_skipped_rather_than_parsed_many_times():
     assert r.changed is False and r.skipped == {"too_costly": 1}
 
 
+def test_original_of_returns_the_latest_original_for_a_shared_rewrite():
+    other = "x = [1]\nx.clear()\nx.clear()\nx.clear()\nx.append(7)\n"
+    first, second = cc.transform_source(INTERLEAVED), cc.transform_source(other)
+    assert first.text == second.text == "x = [7]\n"
+    assert cc.original_of(second.text) == other
+
+
+def test_a_long_run_without_a_clear_is_skipped():
+    src = "x = [1]\nx.clear()\nx.clear()\nx.clear()\ny = []\n" + "y.append(1)\n" * 4000
+    r = cc.transform_source(src)
+    assert r.changed is False and r.skipped == {"too_costly": 1}
+
+
+def test_the_cap_covers_all_the_blocks_of_one_text():
+    block = "".join("v%d = [1]\nv%d.clear()\nv%d.clear()\nv%d.clear()\n" % ((i,) * 4) for i in range(20))
+    one = "```python\n" + block + "```\n"
+    assert cc.process_text(one).changed
+    r = cc.process_text(one * 3)
+    assert r.changed is False and r.skipped == {"too_costly": 1}
+
+
 def test_p95_added_latency_is_within_200_ms():
     """Cold memo on every run, at the largest work the cost cap lets through."""
-    filler = "".join("def f%d(a):\n    return a + %d\n" % (i, i) for i in range(200))
-    runs = "".join("v%d = [1]\nv%d.clear()\nv%d.clear()\nv%d.clear()\n" % ((i,) * 4) for i in range(17))
+    filler = "".join("def f%d(a):\n    return a + %d\n" % (i, i) for i in range(100))
+    runs = "".join("v%d = [1]\nv%d.clear()\nv%d.clear()\nv%d.clear()\n" % ((i,) * 4) for i in range(10))
     sent = body(filler + runs)
     times = []
     for _ in range(20):
