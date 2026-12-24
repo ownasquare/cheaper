@@ -65,6 +65,7 @@ Also: PRs #29, #37 and #96 are merged, and the `context_pack` reference commit `
 
 ## Other loose ends
 
+- At 06:24Z on 2026-12-24 the watchdog had restarted three open sessions (9b6bed50, be409256, 6db01878); they were working when this was recorded, so their rows above may be out of date.
 - Recovery ledger: five CI tests failing at `f711a0e9` (one `skeleton_measure`, four latency budgets).
 - `relevance_decay.py:37` hard-codes cache read/write at 0.1 and 1.25; a lane reported newer prices are lower (not checked).
 - Three finished handoffs are untracked in `beladed-workspace-docs/handoffs/` (set-norm, session-memory-budget, dict-update dispatch).
