@@ -72,4 +72,8 @@ is assumed to have an idempotent `lstrip`. The comment and f-string faults are i
 
 Mutation check: `cli/assets/gateway/scripts/lstrip_collapse_mutations.py` (works on a temporary copy).
 
-Test status (2026-12-24): the spec tests and the mutation check have **not run**. heavy-run gave up twice with exit 75 (no room on this Mac). A run on fmp-2022-1 at `453363a5` stopped at `No module named pytest`. The verdicts above come from plain-Python probes.
+Test status (2026-12-24): run on fmp-2022-1 (CPython 3.11, `/usr/local/bin/python3`) at `c9a95fd6`: 84 passed over
+`test_lstrip_collapse_spec.py`, `test_chain_fold_layers.py`, `test_code_layer.py`, `test_layer_adoption.py` and
+`test_layers_endpoint.py`; the mutation check control passed 26 and caught 14 of 14 mutants. Earlier attempts did not run
+(this Mac had no room; the FMP's default `python3` has no pytest). The before-and-after p95 figures above were measured with
+plain Python on this Mac, not by that run.
