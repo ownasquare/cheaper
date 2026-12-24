@@ -2,20 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from typing import Iterable
 
+from pricing import canonical
+
 TIERS = ("haiku", "sonnet", "opus")
-
-
-def canonical_model_id(model_id: object) -> str:
-    value = str(model_id or "").strip().lower()
-    value = re.sub(r"^[a-z0-9_-]+/", "", value)
-    value = re.sub(r"^(?:[a-z]{2}\.)?anthropic\.", "", value)
-    value = re.sub(r"@\d{8}$", "", value)
-    value = re.sub(r"-\d{8}$", "", value)
-    value = re.sub(r"-(?:latest|preview|exp)$", "", value)
-    return value.replace(".", "-")
 
 
 def extract_available_ids(payload: object) -> set[str]:
@@ -36,7 +27,7 @@ def extract_available_ids(payload: object) -> set[str]:
         else:
             continue
         if isinstance(model_id, str) and model_id.strip():
-            result.add(canonical_model_id(model_id))
+            result.add(canonical(model_id))
     return result
 
 
@@ -59,7 +50,7 @@ def select_model_map(
         if tier in pinned:
             continue
         for model_id in candidates.get(tier, []):
-            if canonical_model_id(model_id) in available:
+            if canonical(model_id) in available:
                 selected[tier] = model_id
                 break
     return selected
