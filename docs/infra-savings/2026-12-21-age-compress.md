@@ -7,7 +7,7 @@ Engine, block splitting, reference detector, keep-set, history provider and even
 
 ## What it does
 
-Records blocks that have gone unreferenced for more than a turn threshold as candidates for an additional compression pass (summarize or truncate).
+Records blocks that have gone unreferenced for at least a turn threshold as candidates for an additional compression pass (summarize or truncate).
 
 It is ADVISORY. `pre_forward` always returns the caller's own body object and records counts, sizes and
 estimated tokens in the event (never text). The existing pruning layers stay the deciders.
@@ -26,6 +26,10 @@ A block is marked `compress` when it is unprotected, has at least `min_tokens` (
   every mark a scorer returns, so a scorer fault cannot mark one.
 - A tool_use and its tool_result are marked together or not at all.
 - Age counts from the last REFERENCE, so an old block that a recent turn mentions is young again and is not marked.
+- The engine reads the keep-set in a block's first 4,000 and last 1,000 characters only. This module reads a longer
+  block whole, so a `[keep]` or `[required]` marker, error, directive or open item in its middle keeps it.
+- A tool pair is left alone when either half is protected or younger than `min_age`, and the mark cap never
+  leaves one half marked.
 
 ## Kill switch and modes
 
@@ -59,6 +63,14 @@ Both numbers are placeholders. The estimate is chars / 3.5; no tokenizer is avai
 - `test_age_compress_marks_block_unreferenced_for_six_turns`
 - `test_age_compress_leaves_recent_and_short_blocks`
 
+In `cli/assets/gateway/tests/test_age_compress.py` (written 2026-12-24, **not run**):
+
+- `test_a_marker_in_the_middle_of_a_long_block_keeps_it` (five markers)
+- `test_a_required_marker_inside_a_long_tool_result_spares_both_halves`
+- `test_a_recently_referenced_half_spares_both_halves`
+- `test_the_mark_cap_never_splits_a_tool_pair`
+- `test_the_age_threshold_includes_the_sixth_turn` (pins current behaviour; it passes without this change)
+
 Also covered for every layer in the same file: the body returned untouched in `shadow` and `on`, `off`
 recording nothing, kill switches, and the keep-set.
 
@@ -67,3 +79,30 @@ recording nothing, kill switches, and the keep-set.
 A catalog row in `layer_catalog.py` (kind `advise`, group `Context`) is its whole registration: the generic
 stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing, fingerprint, effort or
 `decide` path, and no file outside its module, its row, its test and this doc.
+
+## Audit against the class-hoist spec (2026-12-24)
+
+Spec: `2026-12-21-classhoist-set-spec.md` sections 5, 7 and 8. Read at `origin/dev` `3087abd9`. "Observed" means read
+in the code or an existing test; nothing was run (the branch freeze was in force).
+
+| requirement | verdict | basis |
+| --- | --- | --- |
+| age = turns since last reference, per block | met | observed: `context_advice._references` |
+| blocks older than a threshold get a stronger pass | advice only: marked, never compressed; inclusive (`>=` 6) | observed |
+| advisory to the existing compression layers | **open**: no compression layer reads the advice | observed: grep of `cli` for `age_compress` finds only its module, catalog and class rows and tests |
+| never on user-required blocks | **gap, closed here** (middle of a long block; tool partner) | observed in `_probe` and `close_pairs`; fix not run |
+| old marked, recent not (unit test) | met | observed: `test_context_advice_layers.py` |
+| all compressions are logged | partial: counters per action; no per-block record and no ledger row | observed: `more_layers._Sink.record`, survey bucket `D_no_row_counters_only` |
+| tokens and dollars distinct, attributed apart from routing | nothing to attribute while it never edits: the estimate stays in the event and books no saving | observed: `record` returns before any row for `advise` and `shadow` |
+| kill switch, env and header | met | observed: `layer_kit.layer_mode`, `x-cheaper-literal` in the engine |
+| p95 at most 200 ms | **unverified** | not measured; the added work is linear regex over long blocks only |
+| no routing, fingerprint or effort change | met | observed: the module imports only `context_advice` |
+| thresholds | placeholders (6 turns, 80 tokens, 0.5 kept), all overridable by env | observed |
+
+### Patch notes for read-only files (not applied)
+
+1. `context_advice._protect` probes only the ends of a long block, so the same hole exists in every advisory layer
+   on the shared keep-set that does not read the block whole itself (`age_density_drop` does). Fix: search
+   `b.text` for the keep-set patterns. Which other layers compensate is unverified.
+2. `layer_catalog.py`, `age_compress` summary: "more than 6 turns" should read "6 or more turns".
+3. Wiring the advice into a compression layer needs the stage in `more_layers.py` and an owner for that layer.
