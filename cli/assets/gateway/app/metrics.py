@@ -344,7 +344,7 @@ def _headline(dollars_basis: str, saved: float, priced: int, measured: int) -> d
     --------------------------------------------------------------------
     The owner's store holds 94 rows with ``usage_source`` NULL on every one of them --
     the gateway's measured path has never fired against it -- and four of those rows
-    carry the entire $80.52 the dashboard prints under a headline that reads as
+    carry the entire $12.34 the dashboard prints under a headline that reads as
     measured. `usage_source IS NULL` does not mean the arithmetic is wrong; it means
     NOBODY EVER CONFIRMED THOSE TOKEN COUNTS AGAINST A PROVIDER RESPONSE. The numbers
     are whatever the request body implied, not what was billed.
@@ -927,7 +927,7 @@ class Metrics:
             # ...and THIS is the count that explains the Logs/Reports contradiction the
             # user actually sees: 90 of 94 rows produced no output tokens, so their cost
             # is a few input tokens each and every one of them renders as $0.00, while
-            # the four rows that did produce output carry the whole $80.52. Both surfaces
+            # the four rows that did produce output carry the whole $12.34. Both surfaces
             # are arithmetically right; nothing here changes either. What was missing was
             # any figure a renderer could use to SAY so.
             if _out == 0:
@@ -1357,7 +1357,7 @@ class Metrics:
             # existing key or a cent of existing arithmetic; every value is a count over
             # the same rows, or a name for what those rows are.
             #
-            # It exists because the product published $80.52 as a measured saving from a
+            # It exists because the product published $12.34 as a measured saving from a
             # store in which `usage_source` is NULL on every one of 94 rows -- i.e. the
             # gateway's measured path had never fired even once against that database.
             # The dollars were not wrong. The CLAIM around them was, and no field on this
@@ -1396,7 +1396,7 @@ class Metrics:
                 # reconciles without a reader having to cross-reference `counts`.
                 "examined_calls": min(total, max_rows),
                 # THE LOGS/REPORTS CONTRADICTION, IN DATA. Logs shows $0.00 on 90 of 94
-                # rows while Reports shows $80.52, and BOTH ARE ARITHMETICALLY RIGHT: 90
+                # rows while Reports shows $12.34, and BOTH ARE ARITHMETICALLY RIGHT: 90
                 # rows produced no output tokens, so each costs a few input tokens and
                 # renders as $0.00, and the 4 rows that did produce output carry the
                 # entire figure. The arithmetic is untouched -- what is added is the pair

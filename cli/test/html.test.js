@@ -3667,7 +3667,7 @@ test('dashboard.html: the spark line BREAKS across buckets that were never recor
 //
 // renderSpark read only p.saved and p.t. It never consulted measurement.dollars_basis, so
 // on the owner's own store — 94 rows, every one with usage_source NULL, dollars_basis
-// "unmeasured", headline.saved null — it plotted $80.52, labelled the value axis with it
+// "unmeasured", headline.saved null — it plotted $12.34, labelled the value axis with it
 // and put it in the aria-label, directly beneath a banner explaining that the figure must
 // not be quoted as measured. The page contradicted itself in two adjacent elements.
 // ---------------------------------------------------------------------------
@@ -3782,7 +3782,7 @@ test('dashboard.html: toggling the theme re-renders the spark chart, not only fi
 // PROVIDER reported them; anything else means they were inferred from the request, which
 // is a guess about what was billed. On the database that produced this defect every one
 // of 94 rows had usage_source NULL — the gateway's measured path had never fired once —
-// and the page printed "SAVED $80.52 / SAVINGS 86.4%" in the same type it would have used
+// and the page printed "SAVED $12.34 / SAVINGS 86.4%" in the same type it would have used
 // for a figure read off an invoice.
 //
 // The contract is additive: metrics.summary() publishes a `measurement` block, and
@@ -3833,8 +3833,8 @@ test('dashboard.html: a money headline whose dollars are not measured is qualifi
    + 'every card that shows one', () => {
     const cards = cardsDriver();
     const dims = dimDriver();
-    const figures = { total: 9, dollars: { saved: 80.52, spent: 12.7, savings_pct: 86.4 },
-                      baselines: { requested_default: 80.52, highest_tier: 90 } };
+    const figures = { total: 9, dollars: { saved: 12.34, spent: 12.7, savings_pct: 86.4 },
+                      baselines: { requested_default: 12.34, highest_tier: 90 } };
 
     for (const [why, m] of UNMEASURED_CASES) {
       const payload = withBasis(figures, m);
@@ -3872,15 +3872,15 @@ test('dashboard.html: a MEASURED basis leaves every figure unqualified', () => {
   const cards = cardsDriver();
   const dims = dimDriver();
   const payload = { total: 9, measurement: MEASURED,
-                    dollars: { saved: 80.52, spent: 12.7, savings_pct: 86.4 },
-                    baselines: { requested_default: 80.52, highest_tier: 90 } };
+                    dollars: { saved: 12.34, spent: 12.7, savings_pct: 86.4 },
+                    baselines: { requested_default: 12.34, highest_tier: 90 } };
   const html = cards(payload);
   assert.ok(!/approx/.test(html), 'a measured figure was qualified as "about"');
-  assert.strictEqual(statCard(html, 2).value, '$80.52');
+  assert.strictEqual(statCard(html, 2).value, '$12.34');
   assert.strictEqual(statCard(html, 3).value, '$12.70');
   assert.strictEqual(statCard(html, 4).value, '86.4%');
   const d = moneyDim(dims('requested_default', payload, null));
-  assert.strictEqual(d.value, '$80.52');
+  assert.strictEqual(d.value, '$12.34');
   assert.ok(!/approx/.test(d.card), 'a measured spend line was qualified as "about"');
 });
 
@@ -4016,7 +4016,7 @@ test('dashboard.html: the basis line states the basis on every payload, includin
   const ACK = 'This figure is arithmetic over 4 priced call(s), none of which carried '
     + 'provider-reported usage.';
   const acked = render({ measurement: Object.assign({}, UNMEASURED_CASES[0][1],
-    { headline: { saved: null, unsubstantiated_saved: 80.52,
+    { headline: { saved: null, unsubstantiated_saved: 12.34,
                   withheld_reason: 'unmeasured_usage', acknowledgement: ACK } }) });
   assert.ok(text(acked.innerHTML).includes(ACK),
     'the gateway published an acknowledgement and the page did not print it');
@@ -4906,7 +4906,7 @@ test('dashboard.html: no source-attributed traffic still says so', () => {
 // THE SHARED CHART VOCABULARY (chart_primitives.js).
 //
 // Four panels had each hand-rolled their own geometry, and the honesty rule was a convention
-// re-applied by hand in every one — which is how renderSpark came to plot $80.52 in confident
+// re-applied by hand in every one — which is how renderSpark came to plot $12.34 in confident
 // green while the banner directly above it explained the figure was not measured. The rule
 // now lives at ONE chokepoint, and the shapes cannot draw without being handed a basis.
 // ===========================================================================

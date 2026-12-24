@@ -2505,7 +2505,7 @@ def test_gateway_row_to_event_prefers_the_rows_frozen_frame_over_reconstruction(
 # The reporting layer has always been honest here: `gateway_row_to_event` maps an
 # unknown `usage_source` to ``conf: "estimated"``, `store.fold_rows` returns the two
 # bases separately, and nothing in this module ever adds them. The legacy `/metrics`
-# summary was NOT -- it published $80.52 under a headline that reads as measured from a
+# summary was NOT -- it published $12.34 under a headline that reads as measured from a
 # store in which `usage_source` is NULL on all 94 rows.
 #
 # So the fix landed in `metrics.summary()`, and what needs guarding from here is that
