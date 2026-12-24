@@ -213,7 +213,7 @@ def test_it_is_registered_as_an_adopted_catalog_layer_and_a_wired_feature():
     assert "tool_diet" in lc.ADOPTED_DIRECT and "tool_diet" in lc.NEW_NAMES and "tool_diet" in lk.LAYERS
     assert lc.load("tool_diet") is td and "tool_diet" not in lc.BOOKED_NAMES, "it books its own row"
     f = F.BY_ID["tool_diet"]
-    assert f.wired and f.live and f.env == "CHEAPER_LAYER_TOOL_DIET" and f.default == "on"
+    assert f.wired and f.live and f.env == "CHEAPER_LAYER_TOOL_DIET" and f.default == "shadow"
     assert os.path.exists(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", f.docs))
 
 
