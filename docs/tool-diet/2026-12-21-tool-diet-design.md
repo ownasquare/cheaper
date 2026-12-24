@@ -101,7 +101,10 @@ stage of `more_layers.apply_more` runs it. Nothing in `layer_kit.py`, `features.
   file is unreadable, not JSON, of an unknown version, has no overrides object, or its `tool_diet` entry is
   invalid, `features.effective_env` treats the layer as `off` (an environment variable still wins, and a missing
   file is no choice, so the default applies). A later switch write rewrites such a file with `tool_diet: off`.
-  A damaged `profile` object alone holds nothing: the overrides beside it were read.
+  A damaged `profile` object alone holds nothing: the overrides beside it were read. The next switch write persists
+  the `off`; until then the listing shows it off, source "default", beside the store error.
+- **A chosen Quality profile holds it off.** Quality promises not to change what the model sees, and this layer
+  does. An environment variable or an explicit switch still wins. Speed, Balanced and no choice leave it on.
 - **Counters.** Events carry `detail["sums"]`, which the stage's sink keeps as `tool_diet.sum.<name>` beside the
   automatic `tool_diet.<action>` count.
 - **Ledger row.** The sink books observe rows only for its own cache layers, so `tool_diet.post_usage` books its own
@@ -342,8 +345,18 @@ were for a different wiring and are not repeated here.
 `features` or `profiles`, plus `test_tool_diet_measure.py`) first showed 22 failures with only the default flipped.
 Two were real: the stage no longer returned the shared no-op for a request with nothing to diet (it recorded evidence
 and, on a failed call, a counter), and an unreadable feature store turned the diet on over a possible `off`. Both
-are fixed in source. The rest asserted "every layer is off" and now name `tool_diet` as the one exception. Final
-counts are in the landing commit message.
+are fixed in source. The rest asserted "every layer is off" and now name `tool_diet` as the one exception. The
+Quality profile rule was added after reading `profiles.py`: its caption is "Never changes what the model sees".
+
+Results, `heavy-run.py --local`, on the branch with `origin/dev` merged in:
+
+- Gateway: 108 test files (every importer of `more_layers`, `layer_catalog`, `features` or `profiles`, plus those
+  that use `apply_more`, `layer_kit.LAYERS`, `incremental_inject` or `tool_diet`): **8184 passed, 0 failed**.
+- `scripts/scorecard/tests/test_static_facts.py`: 14 passed.
+- Mutation script: **53 of 53 mutants killed by the named test**, 2 of 2 controls green (run before the Quality rule
+  was added). By hand: with the store hold removed, 9 tests in `test_features.py` go red, then pass again restored.
+- Node: `test/stores.test.js` has one failure ("leaves no unlisted file": `export` overflows `spawnSync` with
+  `ENOBUFS`), and fails the same way on a clean checkout of `origin/dev` `0b28c57e`.
 
 ## 9. Not verified, and decisions for the owner
 
