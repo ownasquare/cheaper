@@ -30,7 +30,7 @@ No tokenizer in the gateway: the saving is `chars / 3.5` with basis `chars_over_
 
 ## Tests
 
-Written, not yet run (the owner ordered implementation first, and a dispatcher hold keeps the work unpushed). `test_const_branch_layers.py`: a qualifying construct is simplified and the original and rewrite are EXECUTED with the same outcomes; a non-qualifying construct is byte-identical (with a check that the transform really ran); the token floor; shadow/on/off and the literal header through `pre_forward`.
+On `origin/dev`, not yet run: two heavy-run attempts on 2026-12-24 ended exit 75 (memory pressure). `test_const_branch_layers.py`: a qualifying construct is simplified and the original and rewrite are EXECUTED with the same outcomes; a non-qualifying construct is byte-identical (with a check that the transform really ran); the token floor; shadow/on/off and the literal header through `pre_forward`.
 
 ## What else it touches
 
