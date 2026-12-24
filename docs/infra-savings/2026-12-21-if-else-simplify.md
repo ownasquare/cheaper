@@ -40,10 +40,11 @@ collision guard, the block budget or the request budget each turned tests red.
 p95 in ms at `a92f2f00` on FMP, three rounds: 900,000-character request 109 to 114; 25 blocks 84 to 89; largest
 rewritten block 55 to 73; over-budget block 9 to 12.
 
-**On the GitHub Linux runner the limit is not met.** Run 51570470051 (commit `c2058d58`, same budgets): the 900,000-character
-request took 616 ms, many blocks 357 ms, and both largest-rewritten-block cases exceeded 200 ms. Those four tests are red on
-`dev`. Other layers' timing tests fail in the same step. Open decision: smaller budgets (the layer would rewrite very
-little), a speed-calibrated limit, or a faster shared transform in `const_branch.py`. No assertion was loosened.
+**GitHub Linux runner: red once, green since.** Run 51570470051 (commit `c2058d58`) failed four of this layer's timing
+tests: the 900,000-character request took 616 ms and many blocks 357 ms. Later `dev` runs that contain `a92f2f00` passed
+them; the latest, 51583544711 at `b87ac004`, had 15118 passed and 0 failed. Why the earlier run was slow is unverified
+(`a92f2f00` changed what the request budget charges, and runner speed varies), so these tests may fail again on a slow
+runner. No assertion was loosened.
 
 ## Work budgets (the latency guardrail)
 
@@ -77,7 +78,7 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 | 6.3 Tokens saved logged under this layer | Met. Event at `code_layer.py:266-272`; ledger row at `more_layers.py:164-177`, only for an applied call that succeeded. | The basis and the event fields are not asserted | `test_tokens_saved_are_logged_under_this_layer_apart_from_routing`, `test_shadow_changes_nothing_and_books_nothing`; `test_the_event_and_the_row_carry_the_estimate_and_its_basis` |
 | 7 Tokens and dollars avoided shown apart from routing savings | Met in the ledger (`layer_events`). | **Shared:** the basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` (`cli/src/peek/tagline.js:450`) nor `LS_BASES` (`dashboard.html:4065`), so the dashboard gives this layer no dollar value, and the tagline uses the same lookup. | N/A here: both files belong to another owner |
 | 8 Kill switch | Met. `layer_kit.py:148-158`: unset or `off`, `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off` with `all` or this name. | None found | `test_every_kill_switch_leaves_the_request_alone` |
-| 8 Adds at most 200 ms at p95 | Met on FMP; **not met on the GitHub Linux runner** (see Latency results) | Slower machines | `test_the_most_work_that_is_still_rewritten_stays_under_200_ms`, `test_a_cold_request_of_900k_characters_stays_under_200_ms_at_p95`, `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_over_the_work_bound_is_left_whole_and_quickly` |
+| 8 Adds at most 200 ms at p95 | Met on FMP and on the latest GitHub Linux run (see Latency results) | May not hold on a slower machine | `test_the_most_work_that_is_still_rewritten_stays_under_200_ms`, `test_a_cold_request_of_900k_characters_stays_under_200_ms_at_p95`, `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_over_the_work_bound_is_left_whole_and_quickly` |
 | Never rewrites the same text as `dead_branch` | Met when both are `on` (note 3) | In shadow both estimate the same saving | `test_with_dead_branch_on_too_one_construct_is_rewritten_once`; `test_two_shadow_layers_estimate_the_same_construct_and_book_nothing` |
 | 8 Local only; no routing, fingerprint or effort code | Met. The module imports the standard library and three local modules. | None found | N/A: checked by reading the imports |
 
