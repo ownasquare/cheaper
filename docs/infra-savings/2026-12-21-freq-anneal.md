@@ -52,9 +52,10 @@ Proofs are in `test_freq_anneal.py` unless named.
 
 ## Verification record (2026-12-24)
 
-- Proof of record is CI at `21a9829d` (run 51550838420): the gateway step ran 14201 passed, 4 failed. None of the failures is in `test_freq_anneal.py` or `test_sampling_plan_layers.py`.
-- The `ceiling` change added three lines to `sampling_plan.py` and made its five line references in `skip_reasons.json` stale. They are shifted in the follow-up commit (`test_attribution_classes.py` covers them; checked by reading each cited line, the test was not re-run).
-- `test_every_listed_reason_names_the_line_that_emits_it` stays red for ten stale `dead_code.py` references, which the run on the previous commit `56abbe2e` also failed on. Not this layer's.
-- The other three failures are in `test_await_simplify.py` (another layer); one is a timing limit (200.8 ms against 200).
-- The local run did not start (`heavy-run` exit 75, memory pressure), so the mutation checks were **not run**. The one red control observed is the ceiling: before the fix, `CAP=2` planned 1.62.
-- The Windows CI run at the same commit passed.
+Commit ids are those after the `dev` history rewrite of 2026-12-24.
+
+- Fix and tests: `84e94448`. Line references in `skip_reasons.json` and the previous record, landed at `acfb604c`.
+- Proof of record is CI at `acfb604c` (run 51560098693): the gateway step ran 14667 passed, 18 failed. No failed test is in `test_freq_anneal.py`, `test_sampling_plan_layers.py` or `test_b4_sampling.py`. The Windows run passed.
+- Compared by test name with the run on the preceding tip `b83aeb7e` (19 failed): the one name that is new is a 200 ms timing limit in `test_if_else_simplify_spec.py`, another layer's.
+- `test_every_listed_reason_names_the_line_that_emits_it` is still red for ten stale `dead_code.py` references, not this layer's. The five `sampling_plan.py` references were checked by reading each cited line.
+- The local run did not start on either attempt (`heavy-run` exit 75, memory pressure), so the mutation checks were **not run**. The one red control observed is the ceiling: before the fix, `CAP=2` planned 1.62.
