@@ -198,17 +198,30 @@ def test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95():
     assert timed_cold(text) < lk.LATENCY_BUDGET_MS
 
 
-def test_a_block_of_refused_and_accepted_ifs_stays_under_200_ms():
-    # Every accepted edit restarts the scan, so each refused `if` above it is checked again on every pass.
-    src = "def f(x):\n" + "    x = x + 1  # filler filler filler filler filler\n" * 900
-    src += "    if 1: x = 1\n" * 40 + "".join(f"    if 1:\n        x = {i}\n" for i in range(40)) + "    return x\n"
+def padded(chars, ifs, body="    if 1:\n        x = {i}\n"):
+    """A function of about `chars` characters holding `ifs` constant `if`s."""
+    tail = "".join(body.format(i=i) for i in range(ifs)) + "    return x\n"
+    line = "    x = x + 1  # filler filler filler filler filler\n"
+    return "def f(x):\n" + line * ((chars - len(tail)) // len(line)) + tail
+
+
+@pytest.mark.parametrize("chars,ifs", [(7_200, 40), (59_000, 4)])
+def test_the_most_work_that_is_still_rewritten_stays_under_200_ms(chars, ifs):
+    src = padded(chars, ifs)
+    assert 0.9 * ie.WORK_MAX < len(src) * (ifs + 1) <= ie.WORK_MAX
+    assert ie.transform_source(src).edits == ifs, "the edit path must have run"
+    assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
+
+
+@pytest.mark.parametrize("body", ["    if 1:\n        x = {i}\n", "    if 1: x = {i}\n"])
+def test_a_block_over_the_work_bound_is_left_whole_and_quickly(body):
+    src = padded(48_000, 40, body)
     r = ie.transform_source(src)
-    assert r.edits == 40 and r.skipped.get("inline_body"), r.skipped
+    assert r.changed is False and r.text == src and r.skipped == {"work_bound": 1}
     assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
 
 
-def test_the_worst_block_adds_no_more_than_200_ms():
-    src = worst_block()
-    assert 40_000 < len(src) <= ie.cl.MAX_SOURCE_CHARS
-    assert ie.transform_source(src).edits == 40, "the edit path must have run"
-    assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
+def test_a_cold_request_of_900k_characters_stays_under_200_ms_at_p95():
+    text = "".join(fence(statements(1100) + constant(mark=f"# n{i}")) for i in range(16))
+    assert len(text) > 750_000
+    assert timed_cold(text) < lk.LATENCY_BUDGET_MS
