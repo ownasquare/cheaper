@@ -12,7 +12,7 @@ measurement.
 
 ## 0. Status and evidence
 
-Status as of 2026-12-24. The two open items of 2026-12-23 are closed: sections 5, 8 and 9 and the table below were re-measured at `origin/dev` `fda03392` (tests commit `4bc409b7`); section 7's replay is still the 2026-12-23 run at `bddcae4e`. **Provenance:** the authoring session was archived mid-draft and its work reached `origin/dev` as a harvest snapshot of "wip" commits (`a46c2b02`), with this document still holding six placeholders. The orchestrator session `local_aab056c2` filled them from its own run on 2026-12-23 (this section, sections 5, 7, 8 and 9, and the lock-step table). The author's own measurements were not recovered, so every figure marked *measured* is from that run. Dollar amounts are left out because the repository is public; the replay prints them when run.
+Status as of 2026-12-24. The two open items of 2026-12-23 are closed: sections 5, 8 and 9 and the table below were re-measured at `origin/dev` `d0fe8b74` (tests commit `394f5cfc`); section 7's replay is still the 2026-12-23 run at `bddcae4e`. **Provenance:** the authoring session was archived mid-draft and its work reached `origin/dev` as a harvest snapshot of "wip" commits (`a46c2b02`), with this document still holding six placeholders. The orchestrator session `local_aab056c2` filled them from its own run on 2026-12-23 (this section, sections 5, 7, 8 and 9, and the lock-step table). The author's own measurements were not recovered, so every figure marked *measured* is from that run. Dollar amounts are left out because the repository is public; the replay prints them when run.
 
 | Piece | State |
 |---|---|
@@ -20,7 +20,7 @@ Status as of 2026-12-24. The two open items of 2026-12-23 are closed: sections 5
 | `scripts/packing_replay.py` | built; read-only; its output is summarised in section 7 |
 | `scripts/packing_mutants.py` | built; **22 of 22 mutants caught** (section 8) |
 | `test_packing.py`, `test_packing_replay.py` | 85 and 13 tests, all pass (measured, section 8) |
-| Registration patch | regenerated 2026-12-24 as a held-to-shadow promotion; `git apply --check` passes at `fda03392`; **not applied** (section 9) |
+| Registration patch | regenerated 2026-12-24 as a held-to-shadow promotion; `git apply --check` passes at `d0fe8b74`; **not applied** (section 9) |
 | Seam, wiring, per-session outcome collection | none (sections 9 and 10) |
 
 ## 1. Bottom line
@@ -165,7 +165,7 @@ Measured 2026-12-23 at `origin/dev` `bddcae4e`: `python3 scripts/packing_replay.
 
 ## 8. Tests and mutation check
 
-Measured 2026-12-24 at `origin/dev` `fda03392` (the tests are `4bc409b7`), explicit paths, Python 3.11.0, pytest 9.0.2. The figures below come from a run on a second machine (`fmp-2022-1`, through heavy-run; this Mac's pytest was put on `PYTHONPATH` inside a throwaway copy of the commit and nothing was installed there). The `heavy-run --local` run on this Mac **did not run**: it waited in line under memory pressure level 2 and ended with exit 75, so these figures have no local confirmation.
+Measured 2026-12-24 at `origin/dev` `d0fe8b74` (the tests are `394f5cfc`), explicit paths, Python 3.11.0, pytest 9.0.2. The figures below come from a run on a second machine (`fmp-2022-1`, through heavy-run; this Mac's pytest was put on `PYTHONPATH` inside a throwaway copy of the commit and nothing was installed there). The `heavy-run --local` run on this Mac **did not run**: it waited in line under memory pressure level 2 and ended with exit 75, so these figures have no local confirmation.
 
 - `tests/test_packing.py` and `tests/test_packing_replay.py`: **98 passed**, nothing deselected (85 and 13). The two latency tests ran; a separate p95 figure was not taken (`unverified`).
 - Mutation check (`scripts/packing_mutants.py`; control 96 passed with the 2 latency tests deselected): **22 of 22 mutants caught.** Each names the test that goes red.
@@ -173,7 +173,7 @@ Measured 2026-12-24 at `origin/dev` `fda03392` (the tests are `4bc409b7`), expli
   - `reorders_tools`: no body in the corpus carried more than one tool, so reversing the list changed nothing a test could see. Now a corpus body with three named tools (the last one marked), covered by the neutrality test for both templates, plus a direct assertion on the order.
   - `overconfident_comparison`: the fixtures had almost no spread between sessions, so the lower bound cleared the margin whenever the point estimate did. Now a `compare()` test with hand-built arms: the difference (0.02) is over the 0.01 margin but the lower bound is under it, and `no_difference` is required; the precondition is asserted inside the test so the fixture cannot drift into the easy region. Tight-interval arms are still decided.
   - `overconfident_worse_verdict` (added with that test): the mirror rule, `worse` rests on the upper bound.
-- **Control on the old tests (red).** The same three mutants against `test_packing.py` as of `7d755854` (before `4bc409b7`), same `packing.py`: all three **SURVIVED** (91 passed each). With the new tests they are caught (green control first, then red on the mutant), so the new tests are what turn them red.
+- **Control on the old tests (red).** The same three mutants against `test_packing.py` as of `394f5cfc^` (before the new tests), same `packing.py`: all three **SURVIVED** (91 passed each). With the new tests they are caught (green control first, then red on the mutant), so the new tests are what turn them red.
 - Instrument check: the mutation control is green before any mutant runs; both files collected and ran; 22 mutants turned a named test red.
 
 ## 9. Wiring: why no seam patch, and what the registration patch is
@@ -192,7 +192,7 @@ Measured 2026-12-24 at `origin/dev` `fda03392` (the tests are `4bc409b7`), expli
 When the owner decides to collect, the order is: persist per-session aggregates (the `layer_events` detail or a
 small table), then the `apply_more` stage, then shadow on, then read the replay again.
 
-**Registration patch** (`docs/infra-savings/2026-12-21-packing-registration.patch`, **not applied**). Regenerated 2026-12-24 against `origin/dev` `fda03392`, where `git apply --check` passes. The old patch failed there as it had on `bddcae4e` (`features.py:145`, `layer_kit.py:51`). It touches `features.py`, so it waits for the owner's word; dev moves fast, so run `git apply --check` again first.
+**Registration patch** (`docs/infra-savings/2026-12-21-packing-registration.patch`, **not applied**). Regenerated 2026-12-24 against `origin/dev` `d0fe8b74`, where `git apply --check` passes. The old patch failed there as it had on `bddcae4e` (`features.py:145`, `layer_kit.py:51`). It touches `features.py`, so it waits for the owner's word; dev moves fast, so run `git apply --check` again first.
 
 **It is a promotion, not a first registration.** `packing` already has a Features row: `layer_catalog.HELD_ROWS` lists it `off`/`on`, not live and not wired, because "it edits cache_control lifetimes, whose order against hoist and delta those layers own". That is the shape `external_memory` has. (`structured_output` is no longer a like-for-like precedent: it is now wired through `ADOPTED_DIRECT`.) The patch makes the layer shadow-capable and keeps it unwired:
 - `layer_kit.LAYERS` gains `"packing"` and `features.py` gains a `Feature` row (`off/shadow/on`, `live=True`, `wired=False`), which `test_features.py` requires as a pair;
@@ -200,7 +200,7 @@ small table), then the `apply_more` stage, then shadow on, then read the replay 
 
 **It changes no behaviour.** `mode()` already honours the kill switch without it and no seam calls the layer, so switching it does nothing (the row's proof text says so). `layer_class.py` (orchestrator-owned) is not touched: an unclassified layer is allowed. When it is applied, the held lists in `2026-12-21-adoption-table.md` (lines 126 and 152) need `packing` taken out.
 
-**Proof of the patch**, applied only to a throwaway copy, never to the checkout: 21 explicit test files covering `LAYERS`, the Features registry, held rows, attribution classes, profiles and packing, run unpatched and patched on `fmp-2022-1`. Control 1 failed and 2,340 passed; patched 1 failed and 2,344 passed; **no failure id appears only with the patch**. The one failure (`test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it`) is in both, and also at `6fff844e` before this lane's commit: the skip-reason list names `dead_code.py:402`, which no longer holds that line. Unrelated to packing. Not run: the JS tests and CI.
+**Proof of the patch**, applied only to a throwaway copy, never to the checkout: 21 explicit test files covering `LAYERS`, the Features registry, held rows, attribution classes, profiles and packing, run unpatched and patched on `fmp-2022-1`. Control 1 failed and 2,340 passed; patched 1 failed and 2,344 passed; **no failure id appears only with the patch**. The one failure (`test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it`) is in both, and also before this lane's commits: the skip-reason list names `dead_code.py:402`, which no longer holds that line. Unrelated to packing. Not run: the JS tests and CI.
 
 ## 10. Decisions for the owner, and what still needs metric collection
 
