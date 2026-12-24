@@ -548,11 +548,20 @@ function appendLog(logPath, lines) {
 // The scheduled-task prompt
 // ----------------------------------------------------------------------------------------
 
+// Added 2026-12-24, after cheaper-app dev was rewritten: merging or pushing a branch cut from the old dev would bring the removed
+// history back. 1efa17b4 is the first tip of the rewritten dev. No double quotes, as above.
+const REWRITE_STEP =
+  'History rewrite check, before any merge or push: run git merge-base --is-ancestor 1efa17b4 HEAD. Exit 0: carry on. ' +
+  'Anything else (in cheaper-app): your branch was cut from the old dev, so never merge or push it as it is. If you are on dev in the shared checkout, ' +
+  'change nothing and reply BLOCKED old history. Otherwise commit your work, note the ids of the commits you made yourself for this task, ' +
+  'run git checkout -B <your-branch> origin/dev, then cherry-pick only those ids. Never force-push: if a push needs force, reply BLOCKED. ';
+
 // The land protocol. No double quotes anywhere in it: the scheduled-task prompt wraps it in double quotes.
 const RESUME_MESSAGE =
   "Watchdog (owner's standing rule, 2026-12-21): your thread stopped, so finish it and land it. Run each git command as its own Bash call. " +
   '1) Read docs/alignment/2026-12-20-thread-alignment-board.md and your own row, and obey its hard rules. ' +
-  '2) git fetch origin dev, then merge origin/dev into your branch (merge, never rebase once you have pushed). ' +
+  '2) git fetch origin dev. ' + REWRITE_STEP +
+  'Then merge origin/dev into your branch (merge, never rebase once you have pushed). ' +
   '3) Run the tests your change can reach through heavy-run, chosen by blast radius: never the full suite, never Cypress. ' +
   'A failure that is identical by test id at origin/dev is not yours: show that baseline. Any other failure is yours to fix. ' +
   '4) Push with git push origin <your-branch>:dev as its own call. If a release hook refuses it, open a pull request instead (never merge it yourself) and make your one reply line READY <PR number> <sha>. ' +
@@ -575,7 +584,8 @@ const PR_RESUME_MESSAGE =
   'Run each git command as its own Bash call. ' +
   '1) Read docs/alignment/2026-12-20-thread-alignment-board.md and your own row, and obey its hard rules. ' +
   '2) Finish your own task if it is unfinished. ' +
-  '3) git fetch origin dev, then merge origin/dev into your PR branch (merge, never rebase once you have pushed) so CI runs again on a fresh merge ref. ' +
+  '3) git fetch origin dev. ' + REWRITE_STEP +
+  'Then merge origin/dev into your PR branch (merge, never rebase once you have pushed) so CI runs again on a fresh merge ref. ' +
   '4) Run the tests your change can reach through heavy-run, chosen by blast radius: never the full suite, never Cypress. ' +
   'A failure that is identical by test id at origin/dev is not yours: show that baseline. Any other failure is yours to fix. ' +
   '5) Push your PR branch under its own name as its own call (git push origin <your-branch>). Do not push your work to dev. ' +
