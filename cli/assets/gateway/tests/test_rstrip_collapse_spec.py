@@ -166,8 +166,23 @@ def test_no_prompt_text_reaches_the_event():
     assert "ZQCANARY" not in json.dumps(sink.events[0].to_dict())
 
 
+CHAIN_LINE = "v = s.rstrip().rstrip().rstrip()\n"
+
+
 def big_block(i):
-    return fence("v = s.rstrip().rstrip().rstrip()\n" * 1700) + str(i)
+    return fence(CHAIN_LINE * 300 + "pad = 1\n" * 5000) + str(i)      # 900 calls in about 50,000 characters
+
+
+@pytest.mark.parametrize("block", [
+    CHAIN_LINE * 300,                                    # over the call budget only
+    CHAIN_LINE + "pad = 1\n" * 7000,                     # over the character budget only
+])
+def test_each_request_budget_stops_the_second_block(block):
+    first, second = fence(block) + "a", fence(block) + "b"
+    out, ctx = m.pre_forward(body_of(first, second), env=ON)
+    blocks = out["messages"][0]["content"]
+    assert blocks[0]["text"] != first and blocks[1]["text"] == second
+    assert ctx.result.skipped.get("request_budget") == 1
 
 
 def test_one_request_scans_a_bounded_amount_and_an_appended_turn_keeps_the_earlier_bytes():
@@ -192,8 +207,9 @@ def test_a_cold_request_of_900k_characters_adds_less_than_200_ms_at_p95():
     for _ in range(10):
         m.clear_memo()
         with lk.timed() as t:
-            m.pre_forward(body, env=ON)
+            _, ctx = m.pre_forward(body, env=ON)
         times.append(t.ms)
+        assert ctx.result.edits == 300                   # the scanned block was really rewritten
     assert len(json.dumps(body)) > 900_000 and lk.p95(times) < lk.LATENCY_BUDGET_MS
 
 
