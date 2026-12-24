@@ -57,7 +57,7 @@ patterns being inspected, because Python never evaluates them.
 | 7 Never blended into routing savings | conforms | T: `test_the_event_and_the_row_carry_the_tokens_saved_apart_from_routing` |
 | 8 No routing, fingerprint or effort code is modified | conforms | the module imports only `code_layer`, `const_branch`, `const_rules` |
 | 8 Every layer has a kill switch | conforms | T: `test_every_kill_switch_returns_the_callers_body_with_no_event` |
-| 8 No more than 200 ms added p95 | **gap outside this lane** for many matches in one block; met with one match up to 60,000 characters | Latency table; `const_branch.make_transform` |
+| 8 No more than 200 ms added p95 | fixed for separate matches (under 50 ms at 60,000 characters); **gap** for 40 name-binding matches in one 60,000-character function | Latency tables; T: `test_independent_matches_are_edited_without_a_parse_per_edit` in `test_const_branch_batch.py` |
 | 8 Savings are attributed separately | conforms: rows are under `match_simplify` | T: `test_with_both_on_one_match_is_edited_once_and_booked_once` |
 | 8 Local only | conforms: a pure text transform in the gateway, no call out | `code_layer.py` |
 
@@ -123,19 +123,29 @@ block, memo cleared before each of 200 calls.
 | 20,000 | 40 | 371.7 | **384.1** |
 | 60,000 | 40 | 1174.3 | **1204.8** |
 
-**Over the 200 ms budget with many matches in one block** at that commit, because the engine re-parsed the whole block
-after every edit. `const_branch` now batches the two match rules' edits (see `2026-12-21-const-branch-engine.md`,
-"Batched edits"). The table above is the old code; the new code is not yet measured.
+**That table is the old engine.** It was over the 200 ms budget with many matches, because the engine re-parsed the
+whole block after every edit. `const_branch` now batches the two match rules' edits (see
+`2026-12-21-const-branch-engine.md`, "Batched edits"). Same machine and method, at `d7dd858a`:
+
+| Block characters | Constant matches | p95 ms |
+|---|---|---|
+| 5,000 | 1 / 20 | 3.7 / 3.6 |
+| 20,000 | 1 / 40 | 15.8 / 15.5 |
+| 60,000 | 1 / 40 | 45.1 / 48.8 |
+
+**One shape is still over the budget.** With all 40 matches inside one large function and dropped cases that bind a
+name, p95 was 29.9 ms at 5,000 characters, 184.1 ms at 20,000 and **434.4 ms at 60,000**. By reading, not profiling,
+the cause is `const_scope.dead_region_ok`, which walks the whole enclosing function once per edit. It was not changed.
+All of these are made-up blocks; no real traffic was measured.
 
 ## Tests
 
-Run on 2026-12-24 on `FMP-2022-1` at `cd504ad9` on `origin/dev`, over `test_match_simplify_spec.py`,
-`test_const_branch_layers.py`, `test_attribution_classes.py`, `test_features.py` and `test_layers_endpoint.py`:
-`172 passed, 1 warning in 1.62s`.
+On `FMP-2022-1`, 2026-12-24.
 
-Red proof: with `MIN_BLOCK_CHARS = 279`, the spec file gave `2 failed, 43 passed`; both failures were the floor tests
-(`test_the_floor_is_280_characters_which_is_80_tokens_at_chars_over_3_5`,
-`test_the_floor_is_applied_to_the_code_block_not_the_match_or_the_message`). The line was then restored.
+- At `cd504ad9` (before the batching), the two layer files plus `test_attribution_classes.py`, `test_features.py` and
+  `test_layers_endpoint.py`: `172 passed, 1 warning`.
+- Red proof: with `MIN_BLOCK_CHARS = 279`, the spec file gave `2 failed, 43 passed`, both floor tests. Restored.
+- After the batching: see `2026-12-21-const-branch-engine.md`, "Batched edits".
 
 ## What else it touches
 
