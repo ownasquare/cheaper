@@ -8,8 +8,8 @@
 
 ## Rules for every implementer
 
-- Sparse worktree under `/Volumes/General-Cache/worktrees/ownasquare/<repo>/<task>`, cut from the current `origin/dev`, with `docs` checked out. Run `git merge-base --is-ancestor 1efa17b4 HEAD` first (or the id the
-  coordinator gives after a second rewrite). If it fails, do not merge or push.
+- Sparse worktree under `/Volumes/General-Cache/worktrees/ownasquare/<repo>/<task>`, cut from the current `origin/dev`, with `docs` checked out. Run `git merge-base --is-ancestor 8b01d7a8 HEAD` first, then the second
+  history check in `REWRITE_STEP` of `cli/scripts/thread-watchdog.js` (`dev` was rewritten twice on 2026-12-24). If either fails, do not merge or push.
 - Read the alignment board on `origin/dev`. Use `git -C` and absolute paths. Push as its own command, never with force.
 - Write the test and see it fail. Commit source, test and document together, land them on `origin/dev`, **then** run the tests at that commit and fix forward. No PR before that.
 - Tests through `heavy-run` with explicit paths. Gateway tests: `/usr/local/bin/python3 -m pytest <paths> -q` with `--remote-only`; read the summary line, an empty result is not a pass. Never a bare runner, never Cypress.
