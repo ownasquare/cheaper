@@ -169,7 +169,7 @@ def test_post_usage_estimates_net_and_the_layer_switches_itself_off_after_two_dr
     calls = [step(layer, turns(1 + k, **HEAD), now=1000.0 + 10 * k) for k in range(4)]
     sink = lk.MemorySink()
     layer.post_usage(calls[1][1], {"cache_read": 3000, "cache_create_5m": 400}, sink=sink)
-    assert sink.events[0].est_tokens_avoided == 2600 and sink.events[0].est_basis
+    assert sink.events[0].est_tokens_avoided == 2750 and sink.events[0].est_basis   # claude-sonnet-5-5: catalog read ratio 0.05
     layer.post_usage(calls[2][1], {"cache_read": 0})
     layer.post_usage(calls[3][1], {"cache_read": 0})
     out, ctx, sink2 = step(layer, turns(5, **HEAD), now=1100.0)
