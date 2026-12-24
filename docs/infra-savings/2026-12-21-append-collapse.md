@@ -1,6 +1,7 @@
 # append_collapse: local repeated list-append collapsing
 
-Written 2026-12-21 by the seq-fold build thread against `origin/dev`. Spec: append set, section 1. Module:
+Written 2026-12-21 by the seq-fold build thread; checked 2026-12-24 by the concat-set append lane.
+Spec: append set, section 1, and concat set, section 4 (`2026-12-21-concat-set-spec.md`). Module:
 `cli/assets/gateway/app/append_collapse.py` (thin module over `seq_fold.py` and `code_layer.py`; engine doc
 `2026-12-21-seq-fold-engine.md`). Tests: `cli/assets/gateway/tests/test_seq_fold_layers.py`.
 
@@ -51,11 +52,49 @@ default-off and shadow-first.
 
 ## Tests
 
-`append_collapse` in `test_seq_fold_layers.py`: the sequence is collapsed and the executed value equals the original's (an
-oracle); a sequence of two is left intact; `# keep` leaves it alone; a name used between statements leaves it alone;
-shadow changes nothing, `on` applies through a python fence and off returns the caller's body.
+`test_seq_fold_layers.py` (shared by ten layers): the sequence is collapsed and its executed value equals the
+original's; two appends are left intact; `# keep` leaves it alone; a statement between the calls splits the run;
+shadow changes nothing, `on` applies through a python fence. `test_append_collapse.py` (this lane): the name is
+registered in the real `LAYERS`; code it must not change (non-literal, self-referencing and aliased lists, rebound
+`list`, attribute receivers, appends in a loop); each kill switch; booking under `append_collapse` only after a
+successful call; the cost bound.
 
-Written, not yet run: the owner ordered every layer implemented before any test run.
+## Latency (spec section 8: at most 200 ms added)
+
+The shared engine re-parses the whole block and compares two `ast.dump`s for every fold (`seq_fold._verify`), so time
+grows with folds x block size. Measured on this Mac on a synthetic worst case, before any bound: 50 folds in 2.5k
+characters 90 ms, 100 in 5k 370 ms, 400 in 21k 6.5 s (cProfile: 97% in `_verify`). Shadow runs the transform too, so
+this reaches the request path in the recommended profile. This layer now leaves a block whole, counted as
+`too_costly`, when `(".append" count // 3) x characters` exceeds 150,000; the measured 50-fold, 2.5k block (125,500)
+takes 95 ms. The rule reads only the block, so output stays stable across turns. These are not p95 figures from real
+traffic, and the bound is per block: several large new blocks in one request can add up (a block is computed once, then
+memoized). The other layers on `seq_fold` share the quadratic and are not bounded by this change.
+
+A 52k block of loop appends, with nothing to fold, took 34 ms before the bound.
+
+## Spec check (concat set, section 4)
+
+| Requirement | Result |
+|---|---|
+| detects appends on one list, rewrites as one construction when values are pure | met; "pure" means literal values only, so a name is never moved (narrower than the survey allows) |
+| original sequence kept in the local cache | N/A: the gateway runs no tool loop, so the model cannot fetch it; only the bounded memo of the result is kept |
+| skip under three appends, and lists needing incremental construction | met (`short_run`, `# keep`) |
+| unit test: collapsed, and short left intact | met |
+| collapses logged with tokens saved | met: a layer event with `est_tokens_avoided`, booked as `append_collapse` |
+| kill switch | met: env, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`, `x-cheaper-literal` |
+| p95 adds at most 200 ms | bounded per block as above; not measured on real traffic |
+| no routing, fingerprint or effort edit; local only | met: `append_collapse.py`, its test and this doc |
+
+## Boundary and ceiling
+
+The mechanism is `seq_fold`, shared with `set_add_collapse`, `dict_update_collapse` and the other sequence-fold layers,
+so this module is only the `append` mapping (the survey's open question). `deque_append_collapse` handles proven deques.
+Measured ceiling on this repository: the transform made 0 edits over 896 tracked `.py` files (12 skipped as over the
+size cap; a 3-append control folded), and a pattern count over `git log -p` found 0 runs of three or more literal
+appends among 1,952 added `.append` lines. Real code appends inside loops. Expect close to no saving.
+
+One known hazard, shared by every code-text layer: a user-pasted python fence that is rewritten no longer matches the
+file on disk, so a model that quotes it for an exact-string edit can miss. The layer ships off.
 
 ## What else it touches
 
