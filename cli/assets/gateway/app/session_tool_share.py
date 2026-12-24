@@ -40,6 +40,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
@@ -54,7 +55,9 @@ EST_BASIS = "chars_div_4"       # a deliberately LOW token estimate (the metrics
 MIN_CHARS = 1024                # a stub costs ~150 characters, so a smaller result saves nothing
 MAX_MESSAGES = 4000             # work bounds: past these the layer stands down, never slows a call
 MAX_SCAN = 20000
-MAX_CANDIDATES = 64
+MAX_CANDIDATES = 64             # the NEWEST this many are compared: the likeliest duplicate is recent
+MAX_NEWEST = 256                # results in one turn
+DEADLINE_MS = 100.0             # half the 200 ms budget; past it the layer stands down (`too_slow`)
 MAX_INPUT_JSON = 65536
 MAX_DUPS_LISTED = 6
 MAX_NAME = 40
@@ -139,6 +142,26 @@ def _remember(seen: dict, by_len: dict, tid: Any, txt: str) -> None:
         by_len.setdefault(len(txt), []).append(txt)
 
 
+def _clean_name(name: Any) -> str:
+    """A tool name safe for a stored row: ASCII letters, digits and `_.:-`, at most MAX_NAME."""
+    s = name if isinstance(name, str) else "?"
+    return "".join(c if c.isascii() and (c.isalnum() or c in "_.:-") else "_" for c in s[:MAX_NAME])
+
+
+def _marked(block: Any) -> bool:
+    """A `cache_control` marker on this block, or on a content item nested in it."""
+    if not isinstance(block, dict):
+        return False
+    if "cache_control" in block:
+        return True
+    c = block.get("content")
+    return isinstance(c, list) and any(isinstance(x, dict) and "cache_control" in x for x in c)
+
+
+def _late(started: float) -> bool:
+    return (time.perf_counter() - started) * 1000.0 > DEADLINE_MS
+
+
 def analyse(body: Any, allow: frozenset = frozenset()) -> Observation:
     """Pure. Never mutates `body`. Compares the newest message's tool results with the history."""
     if not lk.is_anthropic_messages(body):
@@ -155,6 +178,9 @@ def analyse(body: Any, allow: frozenset = frozenset()) -> Observation:
     newest = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
     if not newest:
         return Observation("no_tool_result_turn")
+    if len(newest) > MAX_NEWEST:
+        return Observation("too_large")
+    started = time.perf_counter()
 
     obs = Observation("ok", results=len(newest), hist_msgs=len(msgs), thinking=lk.has_thinking(body))
     uses: dict = {}       # tool_use id -> (name, call key)
@@ -172,16 +198,23 @@ def analyse(body: Any, allow: frozenset = frozenset()) -> Observation:
             scanned += 1
             if scanned > MAX_SCAN:
                 return Observation("too_large")
-            if "cache_control" in b:
+            if scanned % 64 == 1 and _late(started):
+                return Observation("too_slow")
+            if _marked(b):
                 obs.cc_any = True
             t = b.get("type")
             if t == "tool_use":
+                uid = _sid(b.get("id"))
+                if uid is None:
+                    continue                  # no id: no result can name it, and None must not alias
                 name = b.get("name") if isinstance(b.get("name"), str) else "?"
                 key = _call_key(name, b.get("input"))
-                uid = _sid(b.get("id"))
                 uses[uid] = (name, key)
                 if key is not None:
-                    calls.setdefault(key, []).append(uid)
+                    ids = calls.setdefault(key, [])
+                    ids.append(uid)
+                    if len(ids) > MAX_CANDIDATES:
+                        del ids[0]
             elif t in ("thinking", "redacted_thinking"):
                 obs.thinking = True
             elif t == "tool_result" and not b.get("is_error"):
@@ -191,8 +224,10 @@ def analyse(body: Any, allow: frozenset = frozenset()) -> Observation:
                     _remember(seen, by_len, _sid(b.get("tool_use_id")), txt)
 
     for b in newest:
+        if _late(started):
+            return Observation("too_slow")
         tid = _sid(b.get("tool_use_id"))
-        name, key = uses.get(tid, (None, None))
+        name, key = uses.get(tid, (None, None)) if tid is not None else (None, None)
         txt = _text(b)
         if txt is None or b.get("is_error"):
             obs.excluded += 1
@@ -202,15 +237,16 @@ def analyse(body: Any, allow: frozenset = frozenset()) -> Observation:
         obs.new_chars += n
         same_call_identical = None
         if key is not None:
-            others = [i for i in calls.get(key, ()) if i != tid]
+            # only calls whose result has already been read: a parallel sibling is not an earlier call
+            others = [i for i in calls.get(key, ()) if i != tid and i in seen]
             if others:
                 obs.repeat_call_n += 1
-                same_call_identical = any(seen.get(i) == txt for i in others[:MAX_CANDIDATES])
+                same_call_identical = any(seen[i] == txt for i in others)
                 if not same_call_identical:
                     obs.repeat_changed_n += 1
         if n < MIN_CHARS:
             obs.small += 1
-        elif any(t == txt for t in by_len.get(n, ())[:MAX_CANDIDATES]):
+        elif any(t == txt for t in by_len.get(n, ())[-MAX_CANDIDATES:]):
             eligible = name in allow
             obs.dup_n += 1
             obs.dup_chars += n
@@ -218,11 +254,11 @@ def analyse(body: Any, allow: frozenset = frozenset()) -> Observation:
                 obs.elig_n += 1
                 obs.elig_chars += n
             if len(obs.dups) < MAX_DUPS_LISTED:
-                obs.dups.append({"tool": (name or "?")[:MAX_NAME], "chars": n,
+                obs.dups.append({"tool": _clean_name(name or "?"), "chars": n,
                                  "same_call": bool(same_call_identical), "eligible": eligible})
         _remember(seen, by_len, tid, txt)
 
-    obs.cc_newest = any("cache_control" in b for b in content if isinstance(b, dict))
+    obs.cc_newest = any(_marked(b) for b in content)
     obs.cc_any = obs.cc_any or obs.cc_newest or any(
         isinstance(x, dict) and "cache_control" in x
         for part in (body.get("system"), body.get("tools")) if isinstance(part, list) for x in part)
