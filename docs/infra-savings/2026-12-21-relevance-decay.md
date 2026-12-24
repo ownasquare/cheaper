@@ -28,11 +28,13 @@ Not touched: `router.py`, `fingerprints_*`, effort code, `app.py`, `_forward`, `
   only on a cold call (a gap past the session's cache lifetime, 3,600 s until usage shows no 1-hour write); a
   warm call replays it; a session's first call decides nothing. Tested: for nine replays the decided prefix is
   byte-identical, and a scorer that re-scores every turn is NOT (the control).
-* **Net accounting**, fresh-input-token equivalents, `D` = tokens removed: cold commit `1.25*D`, replay `0.1*D` per
-  call, a warm checkpoint `0.1*T - 1.25*(T - D)` (`T` = tokens from the first changed message to the end). It
-  pays back in `N = (1.15*T - 1.25*D) / (0.1*D)` replays, so within 20 calls only when `D` is at least 35% of `T`
-  (fixtures: `D/T` 74% pays in 4 replays, 27% needs 31). Off by default (`allow_warm`). **This corrects step zero 5, which
-  said a warm checkpoint almost never pays: that depends on `D/T`, which is unmeasured on real traffic.**
+* **Net accounting**, fresh-input-token equivalents, `D` = tokens removed, `r` and `w` = the served model's cache
+  read and 5-minute write price over its input price: cold commit `w*D`, replay `r*D` per call, a warm checkpoint
+  `r*T - w*(T - D)` (`T` = tokens from the first changed message to the end). It pays back in
+  `N = ((w - r)*T - w*D) / (r*D)` replays, so within 20 calls only when `D` is at least 35% of `T` at `r` = 0.1,
+  53% at 0.05 and 70% at 0.025 (the fixtures' `D/T` 74% pays in 4 replays and 27% needs 31, both at `r` = 0.1).
+  Off by default (`allow_warm`). **This corrects step zero 5, which said a warm checkpoint almost never pays: that
+  depends on `D/T`, which is unmeasured on real traffic.**
 * **Ledger:** `record_outcome` writes one `layer_events` row under `relevance_decay`, basis `decay_net_estimate`,
   `token_class="in_tok"`; a net loss goes in `tokens_spent`. Only when a consumer says it applied the levels and
   the provider reported usage. Counts, sizes and hashes only; a test checks no prompt text reaches an event.
@@ -115,3 +117,25 @@ switch this one off. `shadow` and `on` compute the same decision; neither touche
 * **Follow-ups, none started:** a consumer that applies `levels` (the `prune` owner, at a handler seam: board hard
   rule 1); a shadow run on live traffic to measure the two unverified shares; the `prune` adapter once its scorer
   exists; `x-cheaper-literal` as a shared marker.
+
+## 7. Catalog cache ratios (2026-12-23, spec 003 T5)
+
+* **Was:** `relevance_decay` and `cache_prefix` (`hoist`, `delta`) assumed a cache read costs 0.1x input. The price
+  catalog says 0.05x for Opus and Sonnet 5.6 and 5.5 and 0.025x for Fable and Mythos 5.2 and 5.1, so the figures were
+  wrong for current models.
+* **Now:** `cache_prefix.cache_ratios(model)` reads `pricing.rates_for(pricing.resolve_model(model))` and divides by
+  the input price. `CacheCtx` carries the request body's `model` (the model the gateway serves). No model, no
+  catalog row, a zero read price or a fault keeps 0.1 / 1.25 / 2.0. A catalog row that publishes no cache price
+  bills that traffic at the input price, as `pricing` does everywhere else.
+* **Which figures change:** estimates only (`hoist` and `delta` `est_tokens_avoided`; `relevance_decay` `equiv`,
+  `warm_net`, `warm_breakeven` and so which warm checkpoints it accepts). No served request changes: nothing
+  applies a `relevance_decay` decision. 10,000 cache-read tokens on `claude-opus-5-6` now estimate 9,500, not 9,000.
+* **Checked:** the Anthropic ratios against `model_prices.json` (as of 2026-12-15) and against the provider's
+  pricing page (platform.claude.com/docs/en/about-claude/pricing, read 2026-12-23). Other providers' rows were
+  not checked against their own pages.
+* **Tests:** `test_cache_prefix.py` and `test_relevance_decay.py` (new catalog-ratio cases). The older
+  `relevance_decay` arithmetic tests now run on `claude-sonnet-4-6`, whose catalog read ratio is 0.1.
+  The expected estimates in `test_hoist.py`, `test_delta_context_usage.py` and `test_more_layers.py` moved to
+  the 0.05 figures, because their fixtures are `claude-sonnet-5-5`.
+* **Open, same constants, not changed:** `arg_elide`, `early_exit`, `prompt_compress`, `prompt_drop`,
+  `query_rewrite`, `prefetch_elide`, `packing`, `result_hash`.

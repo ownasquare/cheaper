@@ -12,7 +12,16 @@ measurement.
 
 ## 0. Status and evidence
 
-@@STATUS@@
+Status as of 2026-12-23, read from `origin/dev` `bddcae4e`. **Provenance:** the authoring session was archived mid-draft and its work reached `origin/dev` as a harvest snapshot of "wip" commits (`a46c2b02`), with this document still holding six placeholders. The orchestrator session `local_aab056c2` filled them from its own run on 2026-12-23 (this section, sections 5, 7, 8 and 9, and the lock-step table). The author's own measurements were not recovered, so every figure marked *measured* is from that run. Dollar amounts are left out because the repository is public; the replay prints them when run.
+
+| Piece | State |
+|---|---|
+| `packing.py` (templates, selector, simulator, ledger) | built, on `origin/dev`, no caller |
+| `scripts/packing_replay.py` | built; read-only; its output is summarised in section 7 |
+| `scripts/packing_mutants.py` | built; 19 of 21 mutants caught, **2 survive** (section 8) |
+| `test_packing.py`, `test_packing_replay.py` | 80 and 13 tests, all pass (measured, section 8) |
+| Registration patch | **does not apply** to the current `layer_kit.py` and `features.py`; it must be regenerated (section 9) |
+| Seam, wiring, per-session outcome collection | none (sections 9 and 10) |
 
 ## 1. Bottom line
 
@@ -126,7 +135,7 @@ Exploring a worse layout costs real money, so the policy is bounded in four plac
   session (intent to treat), so a gate that stayed closed does not move a session into the control arm.
 
 **Money at risk if the owner turns exploration on.** The worst case for the 1h template is that every 5-minute
-write is repriced at the 1-hour rate and nothing more is ever read: @@EXPOSURE@@ The expected extra spend is that
+write is repriced at the 1-hour rate and nothing more is ever read: On the maintainer's store (section 7) that bound is 0.01539 of total spend on the main thread and 0.05686 across all streams; it is a ceiling, not a forecast. The expected extra spend is that
 figure times the explored fraction, and the window stops it when the explored arm shows `worse`.
 
 ## 6. The decision log (shape)
@@ -144,11 +153,25 @@ No prompt text is logged (a test searches the serialised events for a sentinel).
 
 ## 7. Replay result
 
-@@REPLAY@@
+Measured 2026-12-23 at `origin/dev` `bddcae4e`: `python3 scripts/packing_replay.py --summary` through heavy-run, read-only, over the maintainer's local event store as it stood then (the store changes, so a rerun will differ). Basis of every estimate below: a simulator of prefix residency, **not a measurement**. Dollar amounts are omitted (public repository); counts and shares are kept.
+
+- **Census.** 142,392 calls in 484 streams (475 with two or more calls) across 306 sessions. Usable rows by family, harness and usage source: anthropic, claude-code, provider-reported body usage 142,392 of 142,392; google, claude-code, body 779 of 779; openai, claude-code, body 13 of 13; openai, codex, estimated usage 43,148 rows, **0 usable**. Only Anthropic has enough rows to select from.
+- **Calibration** (does the simulator reproduce what the provider reported?). Simulated reads over observed reads 0.9904; calls within 2% of the observed extent 0.9161; cold restarts also cold 1.0 (of 303); warm also warm 0.9817 (of 139,549). Main thread only: 0.998 and 0.9888 (of 71,003 calls). That is close enough for the estimates below to be about this traffic and not about an uncalibrated model.
+- **Estimate** (`delta` = the template's simulated input cost minus the simulated as-sent cost, so **a positive delta means the template would cost more**). Main thread only: `ttl_1h_slow` +0.00165 of input spend (0.00149 of total), `ttl_1h` +0.00917 of input (0.00829 of total). All streams: `ttl_1h_slow` +0.00753 of input (0.00673 of total), `ttl_1h` +0.09607 of input (0.0859 of total).
+- **Bounds.** The worst-case exposure of the 1h premium (every 5-minute write repriced, nothing more read) is 0.01539 of total spend on the main thread and 0.05686 across all streams. The most a 1h TTL could rescue (a cold rewrite after a gap a 1h entry would have survived, turned wholly into a read) is about 0.35 of that exposure on the main thread (19 cold calls) and about 0.13 across all streams (157 cold calls).
+- **Selection.** `select` (observed outcomes only) answered `as_sent:thin_metrics` for all 51 weekly windows, because every historical row is one arm. `recommend` (estimated, report only) answered `as_sent:thin_metrics` for 42 windows and `as_sent:no_better_template` for 9.
+- **Reading (inferred).** On this history neither TTL template is estimated to save money: both cost more than leaving the client's markers alone, and the rescue ceiling is below the exposure. The estimate does not support turning exploration on (section 10, item 2; the owner decides). It is one maintainer's traffic; for any other it is `unverified`.
 
 ## 8. Tests and mutation check
 
-@@TESTS@@
+Measured 2026-12-23 at `origin/dev` `bddcae4e`, through heavy-run `--local`, Python 3.11, explicit paths.
+
+- `tests/test_packing.py`: **80 passed** (0.55 s). `tests/test_packing_replay.py`: **13 passed** (0.09 s). Nothing was deselected, so the two latency tests ran inside the 80; a separate p95 figure was not taken (`unverified`).
+- Mutation check (`scripts/packing_mutants.py`; control 91 passed with the two latency tests deselected): **19 of 21 mutants caught, 2 SURVIVED.**
+  - `reorders_tools`: control and mutant both give 91 passed, so no test fails when the output's `tools` list is reversed. Section 3 says order is not a free dimension, so this is a gap in the tests, not evidence that reordering is harmless.
+  - `overconfident_comparison`: also 91 passed.
+  - Whether either is an equivalent mutant (its change cannot alter behaviour) was not examined: `unverified`. Follow-up: one test per survivor, or a written proof of equivalence.
+- Instrument check: both files collected and ran (93 tests in two named files); the mutation control passed before any mutant ran; 19 mutants turned a named test red.
 
 ## 9. Wiring: why no seam patch, and what the registration patch is
 
@@ -168,7 +191,7 @@ small table), then the `apply_more` stage, then shadow on, then read the replay 
 
 **Registration patch** (`docs/infra-savings/2026-12-21-packing-registration.patch`, not applied): one name in
 `layer_kit.LAYERS` and one `Feature` row (`wired=False`, `live=True`) in `features.py`, which together are what
-`test_features.py:53` requires. @@REGCHECK@@ It touches `features.py`, so it waits for the owner's word.
+`test_features.py:53` requires. **Checked 2026-12-23: it no longer applies.** `git apply --check` against `origin/dev` `bddcae4e` fails on `features.py` at line 145 and on `layer_kit.py` at line 51, because other lanes have edited both since (`structured_output` was registered in `3a865537`); regenerate it before anyone uses it. It touches `features.py`, so it waits for the owner's word.
 
 ## 10. Decisions for the owner, and what still needs metric collection
 
@@ -207,7 +230,7 @@ Application code, so the full lock-step applies.
 | sprint-planner | done | the stage order and the seam constraint in section 9 |
 | dev-implementer | done | the files in section 4 |
 | reviewer | **not run** | the author plus one advisor read of the transcript; not an independent review |
-| qa-runner | @@QA@@ | section 8 |
+| qa-runner | partial: 93 tests pass, 2 of 21 mutants survive, no independent QA | section 8 |
 | reviewer-qa | **not run** | no independent review of the test selection or the mutants |
 | uat-releaser | N/A | nothing is wired, deployed or user-visible; the layer is off by default |
 | auditor | partial | section 11 lists what was not verified; no separate audit pass |
