@@ -59,7 +59,7 @@ registered in the real `LAYERS`; code it must not change (non-literal, self-refe
 `list`, attribute receivers, appends in a loop); each kill switch; booking under `append_collapse` only after a
 successful call; the cost bound.
 
-Run at `39ea5e5e` (2026-12-24), under a stdlib stand-in for pytest on a remote machine, which is not the proof of
+Run on 2026-12-24 (commit since rewritten, same file contents), under a stdlib stand-in for pytest on a remote machine, which is not the proof of
 record: `test_append_collapse.py` 17 passed, `test_seq_fold_layers.py` 99 passed; with the bound removed the bound test
 fails, and with the switches ignored four kill-switch cases fail. Pytest itself has not run: this Mac refused the run
 (memory pressure).
@@ -75,7 +75,9 @@ takes 95 ms. The rule reads only the block, so output stays stable across turns.
 traffic, and the bound is per block: several large new blocks in one request can add up (a block is computed once, then
 memoized). The other layers on `seq_fold` share the quadratic and are not bounded by this change.
 
-A 52k block of loop appends, with nothing to fold, took 34 ms before the bound.
+A 52k block of loop appends, with nothing to fold, took 34 ms before the bound. The bound counts every `.append`,
+not only foldable ones, so a large block of loop appends is now skipped whole (a 20k block with about 24 of them
+exceeds it). The worst case per request is not bounded: it is the number of large new blocks times the per-block cost.
 
 ## Spec check (concat set, section 4)
 
