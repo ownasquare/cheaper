@@ -1225,6 +1225,15 @@ async def messages(request: Request):
     # provider-request-id join plus the sessionId read from inside the transcript
     # record, not a client-supplied header. Do not re-add it.
     session = request.headers.get("x-session-id") or ""
+    # What the layers and the learning store key on. Equal to `session` unless CHEAPER_CLAUDE_SESSION_KEY
+    # is on and the client is Claude Code. The ledger, METRICS and the fallback keep `session`.
+    layer_session = attribution.session_key(request.headers)
+
+    def _layer_event(*args, **kwargs):
+        # A layer's row is written under the ledger's `session`, so the derived key never reaches disk.
+        if kwargs.get("session") == layer_session:
+            kwargs["session"] = session
+        return METRICS.record_layer_event(*args, **kwargs)
 
     if request.headers.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
         return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
@@ -1273,8 +1282,8 @@ async def messages(request: Request):
         decision, _sb_plan = success_bias.seam(
             body, decide_fn=lambda **kw: decide(body, CFG, triage_tier=triage_tier,
                                                 models=anthropic_models, **kw),
-            headers=request.headers, family="anthropic", session=session, models=anthropic_models,
-            record_event=METRICS.record_layer_event)
+            headers=request.headers, family="anthropic", session=layer_session, models=anthropic_models,
+            record_event=_layer_event)
     body["model"] = decision.model
     # THE SEAM for the infrastructure layers: one call AFTER `decide`, never inside it. Flag
     # gated and fail-open: with CHEAPER_LAYER_TRIM unset it returns the very same body and
@@ -1285,8 +1294,8 @@ async def messages(request: Request):
     # Anthropic-only field that must never travel to another provider. `headers` may be rebound:
     # it is used only for the Anthropic call, and the fallback builds its own.
     up_body, headers, _layers_done = layers.apply_request(
-        body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=session,
-        model=decision.model, record_event=METRICS.record_layer_event)
+        body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=layer_session,
+        model=decision.model, record_event=_layer_event)
     # The same shape, chained: the "more" layers that transform the request (hoist, delta,
     # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
     # ORIGINAL `request.headers` because `headers` above had every `x-cheaper-*` stripped by
@@ -1294,16 +1303,16 @@ async def messages(request: Request):
     # replaces `up_body` only: `body` is still never rebound, so the Meta quota fallback below
     # keeps the caller's own body and never sees a hint or a `cache_control`.
     up_body, headers, _more_done = more_layers.apply_more(
-        up_body, headers, req_headers=request.headers, family="anthropic", session=session,
-        model=decision.model, record_event=METRICS.record_layer_event)
+        up_body, headers, req_headers=request.headers, family="anthropic", session=layer_session,
+        model=decision.model, record_event=_layer_event)
     # The grammar-completion detector (layer `constrain`): SHADOW ONLY, off unless CHEAPER_LAYER_CONSTRAIN is
     # shadow, and then it watches only a streamed request that declares a grammar (the `x-cheaper-grammar`
     # header or `output_config.format`). It reads the caller's own `body` and the ORIGINAL headers, changes
     # nothing, and returns an observer for `_forward` plus a completion hook. Never raises.
     try:
         _cd_obs, _cd_done = constrained_decode.plan(
-            body, request.headers, stream=bool(body.get("stream")), session=session,
-            model=decision.model, record_event=METRICS.record_layer_event)
+            body, request.headers, stream=bool(body.get("stream")), session=layer_session,
+            model=decision.model, record_event=_layer_event)
     except Exception:
         _cd_obs, _cd_done = None, (lambda _u: None)
     new_raw = json.dumps(up_body).encode()
@@ -1312,7 +1321,7 @@ async def messages(request: Request):
     # not `up_body`: a layer's edit must not change what counts as the human turn. Pinned by
     # test_the_store_reads_the_conversation_not_the_layer_edited_body.
     _learn_done = learning_store.observe_request(
-        body, family="anthropic", session=session, model=decision.model,
+        body, family="anthropic", session=layer_session, model=decision.model,
         tier=decision.tier, effort=effort, arm=getattr(_sb_plan, "arm", None))
 
     extra = {
@@ -1333,8 +1342,8 @@ async def messages(request: Request):
             pass
         _learn_done(u)
         try:
-            success_bias.post_usage(_sb_plan, u, record_event=METRICS.record_layer_event,
-                                    session=session)
+            success_bias.post_usage(_sb_plan, u, record_event=_layer_event,
+                                    session=layer_session)
         except Exception:
             pass
         METRICS.record(
@@ -1940,7 +1949,8 @@ async def chat_completions(request: Request):
     new_raw = json.dumps(body).encode()
     # Phase A learning loop (see messages()): record-only, off by default, never raises.
     _learn_done = learning_store.observe_request(
-        body, family=OPENAI_COMPAT_FAMILY, session=session, model=decision.model,
+        body, family=OPENAI_COMPAT_FAMILY, session=attribution.session_key(request.headers),
+        model=decision.model,
         tier=decision.tier, effort=effort)
 
     def _record(u: dict) -> None:

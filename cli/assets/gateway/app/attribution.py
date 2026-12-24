@@ -193,6 +193,30 @@ def chat_hash(raw_session_id):
     return hmac.new(salt, str(raw_session_id).encode("utf-8", "replace"), hashlib.sha256).hexdigest()[:12]
 
 
+def session_key(headers, env=None) -> str:
+    """The id that session-keyed layers use. Never raises.
+
+    A client's own `x-session-id` is returned unchanged. Otherwise, only with CHEAPER_CLAUDE_SESSION_KEY on
+    (default off), a salted hash of Claude Code's session and agent ids. The agent id is in it because whether
+    a sub-agent reuses its parent's session id is unverified. It is for layer state only: the ledger and the
+    metrics database keep the raw `x-session-id`.
+    """
+    try:
+        own = headers.get("x-session-id") or ""
+        if own:
+            return own
+        if (os.environ if env is None else env).get("CHEAPER_CLAUDE_SESSION_KEY", "").strip().lower() \
+                not in ("1", "true", "yes", "on"):
+            return ""
+        raw = headers.get("x-claude-code-session-id") or ""
+        if not raw:
+            return ""
+        digest = chat_hash(raw + "\0" + (headers.get("x-claude-code-agent-id") or ""))
+        return "cc:" + digest if digest else ""
+    except Exception:                                      # noqa: BLE001
+        return ""
+
+
 def _guard(fn):
     """A hook never raises: a fault is counted and the proxied call carries on."""
     def wrapper(*a, **kw):
