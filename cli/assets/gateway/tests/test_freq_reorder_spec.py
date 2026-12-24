@@ -74,9 +74,10 @@ def test_a_high_rate_segment_moves_forward_and_a_low_rate_one_does_not():
     assert moved[0] > 0                      # the least referenced one goes back, never forward
 
 
-def test_a_position_marker_anywhere_in_a_long_segment_pins_it():
-    pinned = words("lg", 800) + " [position] " + words("lh", 400)
-    assert ca._POSITION.search(ca._probe(pinned)) is None      # the engine's two-ends probe misses it
+@pytest.mark.parametrize("marker", ["[position]", "[keep]", "[required]"])
+def test_a_position_marker_anywhere_in_a_long_segment_pins_it(marker):
+    pinned = words("lg", 800) + " " + marker + " " + words("lh", 400)
+    assert marker not in ca._probe(pinned)                     # the engine's two-ends probe misses it
     segs = (pinned, SEGS[1], SEGS[2])
     _, ctx, _ = run(body(segs), history_provider=rates((0.9, 0.1, 0.5), segs))
     assert ctx.advice.detail["order"] == [2, 1] and 0 not in slots(ctx)
@@ -140,11 +141,12 @@ def test_a_reorder_is_logged_through_apply_more_with_no_token_saving(caplog):
         call(body(first=name + " conversation", reply="using sb000 sb001 now"))
     before = ml.COUNTERS.snapshot().get("freq_reorder.advise", 0)
     b = body(first="third conversation")
-    with caplog.at_level(logging.INFO, logger="cheaper.freq_reorder"):
-        out, _, _ = call(b)
+    caplog.clear()
+    out, _, _ = call(b)                                         # no level is raised: it must show by default
     assert out == body(first="third conversation")
     assert ml.COUNTERS.snapshot().get("freq_reorder.advise", 0) == before + 1
-    lines = [r.getMessage() for r in caplog.records if r.name == "cheaper.freq_reorder"]
+    lines = [r.getMessage() for r in caplog.records
+             if r.name == "cheaper.freq_reorder" and r.levelno >= logging.WARNING]
     assert len(lines) == 1 and "original=[0, 1, 2]" in lines[0] and "advised=[1, 0, 2]" in lines[0]
     assert "sb000" not in lines[0]
     assert rows == []                                           # a reorder saves nothing: no ledger row
