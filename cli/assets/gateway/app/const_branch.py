@@ -246,7 +246,10 @@ def _count(skipped: dict, reason: str) -> None:
 
 
 def make_transform(rule: Callable) -> Callable:
-    """`rule(site) -> Plan | reason str | None` becomes the engine transform `src -> (new, edits, skipped)`."""
+    """`rule(site) -> Plan | reason str | None` becomes the engine transform `src -> (new, edits, skipped)`.
+
+    A rule with a `batch_node` attribute (the statement type it rewrites) takes the batched path below; it gives the
+    same result as this one-edit-per-parse loop."""
     def transform(src: str) -> tuple:
         cur, edits, skipped = src, 0, {}
         for _ in range(MAX_EDITS + 1):
@@ -271,6 +274,70 @@ def make_transform(rule: Callable) -> Callable:
             if hit is None or edits >= MAX_EDITS:
                 break
             cur, edits = hit, edits + 1
+        return cur, edits, skipped
+    node_type = getattr(rule, "batch_node", None)
+    return transform if node_type is None else _batched(rule, node_type, transform)
+
+
+def _batched(rule: Callable, node_type: type, one_at_a_time: Callable) -> Callable:
+    """Several edits per parse, proved together, for a rule whose answer for a statement reads only that statement.
+    `dead_region_ok` is the one test that reads other code, and it runs on the tree as already edited.
+
+    A pass ends early, so the next parse rescans from the top as the one-edit loop does, when the edited statement
+    held another candidate (it must be handled before later siblings), or when an earlier candidate was refused for
+    `scope_effect` (removing code can unblock it). If the combined proof fails, the whole block is redone one edit at
+    a time."""
+    def transform(src: str) -> tuple:
+        cur, edits, skipped = src, 0, {}
+        for _ in range(MAX_EDITS + 1):
+            tree, lines = ast.parse(cur), split_lines(cur)
+            skipped, pieces, blocked = {}, [], False
+            room = MAX_EDITS - edits
+            for site in list(iter_sites(tree, lines)):
+                try:
+                    plan = rule(site)
+                    if plan is None:
+                        continue
+                    if isinstance(plan, str):
+                        _count(skipped, plan)
+                        continue
+                    if not room:                  # at the cap: only find where the one-edit loop would stop
+                        attempt(plan, lines, tree)
+                        break
+                    if plan.kind not in ("inline", "delete"):
+                        return one_at_a_time(src)
+                    stmt = plan.stmt
+                    plan.idx = next(i for i, n in enumerate(plan.lst) if n is stmt)     # earlier edits moved it
+                    why = cs.dead_region_ok(plan.dead, plan.scopes)
+                    if why:
+                        raise Skip(why)
+                    nested = any(n is not stmt and isinstance(n, node_type) for n in ast.walk(stmt))
+                    out = _BUILD[plan.kind](plan, lines)
+                    tail = len(lines) - stmt.end_lineno
+                    pieces.append((stmt.lineno - 1, stmt.end_lineno, out[stmt.lineno - 1:len(out) - tail]))
+                    _mutate(plan)
+                    if nested or blocked or len(pieces) == room:
+                        break
+                except Skip as e:
+                    _count(skipped, str(e))
+                    blocked = blocked or str(e) == "scope_effect"
+                except (SyntaxError, ValueError, RecursionError):
+                    raise
+                except Exception:
+                    _count(skipped, "error")
+                    blocked = True
+            if not pieces:
+                break
+            for a, b, repl in reversed(pieces):
+                lines[a:b] = repl
+            new = "".join(lines)
+            try:
+                proved = ast.dump(ast.parse(new)) == ast.dump(tree)
+            except (SyntaxError, ValueError):
+                proved = False
+            if not proved:
+                return one_at_a_time(src)
+            cur, edits = new, edits + len(pieces)
         return cur, edits, skipped
     return transform
 

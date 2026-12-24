@@ -24,9 +24,9 @@ LONG = "the computed value must match the expected value for the tenant and the 
 
 # id -> (same pattern, unique pattern); `@@` is the copy number. In SAME only the class name varies.
 T = {
-    "inst_extract": ("class A@@:\n    def area(self):\n        side = self.side * self.scale\n        return side * side * 2 + A@@.offset\n",
-                     "class A@@:\n    def area(self):\n        side = self.side * self.scale + @@\n        return side * side * 2 + A@@.offset\n"),
-    "magic_extract": ("class P@@:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + P@@.suffix\n",
+    "inst_extract": ("class A@@:\n    def area(self):\n        side = self.side * self.scale\n        return side * side * 2 + Base.offset\n",
+                     "class A@@:\n    def area(self):\n        side = self.side * self.scale + @@\n        return side * side * 2 + Base.offset\n"),
+    "magic_extract": ("class P@@:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + Base.suffix\n",
                       "class P@@:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + repr(@@)\n"),
     "static_extract": ('def slugify(text, sep="-"):\n    words = [w for w in text.lower().split() if w.isalnum()]\n    return sep.join(words)\n',
                        'def slugify(text, sep="-"):\n    words = [w for w in text.lower().split() if w.isalnum()]\n    return sep.join(words) + "@@"\n'),
@@ -228,8 +228,8 @@ def test_a_pattern_only_in_the_cache_prefix_is_never_changed_by_a_later_turn():
     assert _texts_of(o2)[:2] == _texts_of(o1)[:2]
 
 
-ROUTE = ("class Q@@:\n    def inst_m(self):\n        a = self.alpha + self.beta + self.gamma\n        return a * a * a + Q@@.k\n"
-         "    def __repr__(self):\n        return type(self).__name__ + repr(self.alpha) + repr(self.beta) + Q@@.suffix\n"
+ROUTE = ("class Q@@:\n    def inst_m(self):\n        a = self.alpha + self.beta + self.gamma\n        return a * a * a + Base.k\n"
+         "    def __repr__(self):\n        return type(self).__name__ + repr(self.alpha) + repr(self.beta) + Base.suffix\n"
          "    @staticmethod\n    def st_m(raw):\n        return [p.strip() for p in raw.strip().split(',') if p.strip()]\n"
          "    @classmethod\n    def cm(cls, **kw):\n        obj = cls()\n        obj.__dict__.update(kw)\n        return obj\n"
          "    @property\n    def pr(self):\n        text = str(self._label).strip()\n        return text.title() if text else 'unnamed'\n"

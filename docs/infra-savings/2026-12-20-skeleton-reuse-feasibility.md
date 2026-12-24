@@ -116,7 +116,8 @@ unmeasured how often this shape occurs: see section 5.
 
 ## 5. How much traffic could a skeleton layer reach
 
-Method (`scripts/skeleton_measure.py`, read-only, through the step-one analyzer's reader and `store.fold`):
+Method (`scripts/skeleton_measure.py`, read-only, through the step-one analyzer's reader and `store.fold`; a
+`--since` not written YYYY-MM-DD, or a missing events directory, exits 2 rather than printing an empty answer):
 a call is **uncached_large** when its prompt (`in + cr + c5 + c1 + cu`) is at least the floor and the provider
 reported no cache read and no cache write. On those calls a breakpoint layer's whole saving is still open; the
 others are below the floor or already cached by someone (a call with a little cache usage can still carry a large
@@ -141,8 +142,9 @@ Result, `~/.cheaper/events` read on 2026-12-20 (645,014 raw lines, folded to 180
 - Even if every one of those 48 calls had been fully cacheable and read at the cache rate, the saving is bounded
   by 0.9 x 16,759,077 = 15,083,169 fresh-input-token equivalents, 0.032% of the input tokens in the store.
   Dollars: **unverified** (not priced; the model mix of those 48 calls was not extracted).
-- Floors: @@FLOORS@@
-- Population check: @@RECON@@
+- Floors (4,096 tokens) and the positive control: **not run** (section 8).
+- Population check: step-one counts 137,749 calls from 2026-08-01; this table has 6 more, the January seed rows it
+  excluded. A review estimated 42 uncached calls and 10,759,077 tokens without them (inferred, not re-run).
 
 Reading. This is the case the layer was never for: Claude Code sets its own breakpoints, which is why 99.965% of
 its calls already read or write the cache (step-one reports cache reads at 98.2% of input tokens). It says
@@ -173,8 +175,16 @@ Section 6 says how to measure it on the gateway itself.
 
 ## 7. Lock-step record
 
-@@LOCKSTEP@@
+Ran: issue-reporter (sections 1-2), dev-implementer, reviewer (findings applied), reviewer-qa (mutation reasoning
+only; its new assertions never executed), sprint-reporter. **Not run:** qa-runner (heavy-run refused for memory
+pressure). N/A: backlog-groomer, sprint-planner (one dispatcher brief), uat-releaser (nothing deployed). auditor:
+not independent. The AI plan sub-agents and team manifestos were not run or read.
 
 ## 8. Verified and not verified
 
-@@VERIFIED@@
+Verified: the code claims cited by line (read at `9159e26f`), the measurement table (one read-only run, before
+the January and `--since` changes), and that the files compile. **Not verified:** no test of this lane has passed
+under pytest at the landed commit `143eb5e0`; the mutation check never ran; the script's current output
+(`--since`, the 4,096 floor, the positive control) was never run; Gemini and OpenAI statements rest on partial page
+reads; the share of non-Claude-Code traffic with no `cache_control` is unknown. To close: run the two test files
+and the measurement passes under heavy-run when this Mac is at memory pressure 1.

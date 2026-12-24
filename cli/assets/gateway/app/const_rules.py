@@ -189,6 +189,7 @@ def make_match_rule(allow_or: bool):
                     continue
             return s.plan("inline", taken=c.body, dead=[x for x in n.cases if x is not c])
         return s.plan("delete", dead=[n])                  # every case was a literal and none matched
+    rule.batch_node = _MATCH                               # reads only this statement: const_branch may batch edits
     return rule
 
 
@@ -247,14 +248,14 @@ def with_rule(s):
 
 
 def _may_be_rebound(tree: ast.AST) -> bool:
-    """True when `nullcontext` could be replaced without a name binding the proof counts: a `from x import *`
-    (other than contextlib's own) or a store/delete of some `.nullcontext` attribute."""
-    for x in ast.walk(tree):
-        if _is(x, ast.ImportFrom) and x.module != "contextlib" and any(a.name == "*" for a in x.names):
-            return True
-        if _is(x, ast.Attribute) and x.attr == "nullcontext" and _is(x.ctx, ast.Store, ast.Del):
-            return True
-    return False
+    """A star import (other than contextlib's) or an assignment to `.nullcontext`. Walked once per tree."""
+    hit = getattr(tree, "_may_be_rebound", None)
+    if hit is None:
+        hit = tree._may_be_rebound = any(
+            (_is(x, ast.ImportFrom) and x.module != "contextlib" and any(a.name == "*" for a in x.names))
+            or (_is(x, ast.Attribute) and x.attr == "nullcontext" and _is(x.ctx, ast.Store, ast.Del))
+            for x in ast.walk(tree))
+    return hit
 
 
 def with_else_rule(s):
