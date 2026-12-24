@@ -159,6 +159,6 @@ def test_a_rebound_container_constructor_is_not_trusted():
 
 
 def test_dead_operations_before_the_last_clear_are_dropped_and_the_tail_is_kept():
-    src = "x = [4]\nx.append(1)\nx.clear()\nx.append(2)\nx.clear()\nx.clear()\nx.append(7)\nx.append(8)\n"
+    src = "x = [4]\ny = x\nx.append(1)\nx.clear()\nx.append(2)\nx.clear()\nx.clear()\nx.append(7)\nx.append(8)\n"
     r = mod("clear_collapse").transform_source(src)
-    assert r.text == "x = [4]\nx.clear()\nx.append(7)\nx.append(8)\n"
+    assert r.text == "x = [4]\ny = x\nx.clear()\nx.append(7)\nx.append(8)\n"
