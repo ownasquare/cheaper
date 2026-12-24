@@ -255,19 +255,19 @@ seam patch the row moves from `HELD_ROWS` to `SEAM_ROWS` as id `validate`, modul
 third bullet is done by someone else and `test_cheap_validate_metrics.py` pins that this layer's rows use it.
 
 **Real traffic, measured read-only on 2026-12-23** with `scripts/traffic_analysis.py`'s own readers
-through `heavy-run --local` (counts, ratios and rounded dollars only; the store holds no text): 651,743
+through `heavy-run --local` (counts and ratios only; absolute dollar amounts are left out because this repository is public, and the script prints them; the store holds no text): 651,743
 raw lines folded to 186,332 rows, of which **143,184 Claude Code calls with provider-reported usage**, all
 priced from the catalog.
 
 | What | Value |
 |---|---|
-| Output dollars / total dollars | [amount omitted] of [amount omitted] = **10.57 % of spend** (the 8 to 10 % in section 4 was an estimate; this is a count) |
+| Output dollars / total dollars | **10.57 % of spend** (the 8 to 10 % in section 4 was an estimate; this is a count; the dollar amounts are left out) |
 | Output tokens per call | p10 88, p25 234, **median 506**, p75 1,014, p90 1,901, p99 6,873, mean 935 |
 | Calls with under 100 output tokens | 10.4 % of calls, 0.15 % of output tokens: they can never reach the break-even |
 | 100 to 300 / 300 to 1,000 | 21.5 % of calls (4.7 % of output tokens) / 42.7 % (26.6 %) |
 | 1,000 to 3,000 / 3,000 and over | 20.6 % of calls (35.4 % of output tokens) / 4.8 % (33.2 %) |
-| Served on opus | 120,953 calls, 116.5 M output tokens, [amount omitted] = 95.4 % of the output dollars, at a mean of $27.85 per million (above the $20 list price: fast mode and long-context repricing, not decomposed here) |
-| Served on sonnet / haiku / other | 21,002 calls [amount omitted] / 437 calls [amount omitted] / 792 calls [amount omitted] |
+| Served on opus | 120,953 calls, 116.5 M output tokens = 95.4 % of the output dollars, at a mean of $27.85 per million (above the $20 list price: fast mode and long-context repricing, not decomposed here) |
+| Served on sonnet / haiku / other | 21,002 calls / 437 calls / 792 calls (dollar amounts left out) |
 
 What this does **not** show. The store has no tools field, no stop reason and no text, so it cannot say
 what share of calls offered tools (inferred: nearly all, from Claude Code), how many answers ended in a
