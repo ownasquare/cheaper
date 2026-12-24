@@ -6,21 +6,20 @@ Bundles two things so they install and activate together:
    route each request through the cheapest model first, escalate to a stronger one
    only when warranted, with auto-escalate categories and per-subtask sizing for
    spawned agents.
-2. **An always-on hook** — injects the routing policy at session start, with a short
-   reminder every 25 prompts (`CHEAPER_POLICY_REFRESH`), so the behavior is active without
-   waiting for the skill's description to trigger.
+2. **An always-on hook** — injects the policy at session start, with a short
+   reminder every 25 prompts (`CHEAPER_POLICY_REFRESH`). Since 0.5.5 the policy asks for nothing less: it sends risky
+   work to a stronger model and keeps the savings line. Routing to smaller models and saving tokens act only when you
+   ask for them (the two skills).
 3. **Token-thrift** (v0.5.0) — the `token-thrift` skill plus `hooks/thrift.js`:
-   compaction and stale-session nudges, compaction instructions, opt-in caps (tool-call
+   compaction and stale-session nudges, compaction instructions (only with `CHEAPER_COMPACT_GUIDE=1`), opt-in caps (tool-call
    count, tool-output size, session tokens) that are all OFF by default, and a daily audit of always-loaded
    memory size and unused MCP servers/plugins. See `docs/plugin/` in the repo.
 
 ## What it does when enabled
 
-For every new session (and every prompt within it), the hook puts the routing
-policy in front of Claude. Claude then triages: simple requests are handled at the
-cheapest level; correctness-critical or complex ones are delegated to a
-stronger-model subagent (Haiku → Sonnet → Opus). When Claude spawns agents for
-subtasks, each is sized to its subtask's difficulty. Every completed reply ends
+For every new session, the hook puts the policy in front of Claude:
+correctness-critical work is delegated to a stronger-model subagent. Claude does not
+move work to a smaller model unless you ask for routing. Every completed reply ends
 with the **Cheaper.app savings line** — the real tokens and dollars this chat saved
 and which tiers did the work (via `cheaper peek --tagline`), with a `Stop`-hook
 backstop so it lands even if the model forgets.
@@ -107,6 +106,13 @@ environment or in `env` in Claude's settings file), run `cheaper install plugin`
 that finds a limit on without its hook says so. After switching a limit off, the same command removes its hook. Settings: `CHEAPER_POLICY_REFRESH`,
 `CHEAPER_COMPACT_AT`, `CHEAPER_STALE_MINUTES`, `CHEAPER_MAX_TOOL_CALLS`,
 `CHEAPER_SESSION_TOKEN_CAP`, `CHEAPER_TOOL_OUTPUT_CAP`, `CHEAPER_MEMORY_BUDGET`.
+
+### What you lose when you set one (0.5.5)
+
+- `CHEAPER_TOOL_OUTPUT_CAP`: the model does not see the middle of a long tool result.
+- `CHEAPER_MAX_TOOL_CALLS`: a long run stops before the work is done.
+- `CHEAPER_SESSION_TOKEN_CAP`: further prompts in that session are refused.
+- `CHEAPER_COMPACT_GUIDE=1`: the summary drops file contents and tool output, which the model can then no longer see.
 
 ### What v0.3.0 changed
 

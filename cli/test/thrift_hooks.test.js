@@ -16,7 +16,7 @@ const T = require(HOOK);
 
 const ENV_KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_POLICY_REFRESH',
   'CHEAPER_COMPACT_AT', 'CHEAPER_STALE_MINUTES', 'CHEAPER_MAX_TOOL_CALLS', 'CHEAPER_SESSION_TOKEN_CAP',
-  'CHEAPER_TOOL_OUTPUT_CAP', 'CHEAPER_MEMORY_BUDGET'];
+  'CHEAPER_TOOL_OUTPUT_CAP', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_COMPACT_GUIDE'];
 
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'thrift-'));
@@ -96,6 +96,7 @@ test('a context past the threshold gets one zero-token /compact nudge per band',
   const first = parse(T.handle(prompt('c1', { transcript_path: f }), NOW));
   assert.ok(first && /\/compact/.test(first.systemMessage), JSON.stringify(first));
   assert.match(first.systemMessage, /~130k tokens/);
+  assert.match(first.systemMessage, /can no longer see the file contents and tool output/, 'the hint says what is lost');
   assert.equal(T.handle(prompt('c1', { transcript_path: f }), NOW), '', 'not repeated in the same band');
   fs.appendFileSync(f, JSON.stringify(usage(190000, NOW - 30000)) + '\n');
   const again = parse(T.handle(prompt('c1', { transcript_path: f }), NOW));
@@ -115,6 +116,7 @@ test('a session idle past the cache lifetime gets one fresh-session nudge', (t) 
   T.handle({ hook_event_name: 'SessionStart', session_id: 'i1', source: 'resume' }, NOW);
   const out = parse(T.handle(prompt('i1', { transcript_path: f }), NOW));
   assert.ok(out && /fresh session/.test(out.systemMessage), JSON.stringify(out));
+  assert.match(out.systemMessage, /no longer sees the file contents and tool output/);
   assert.equal(T.handle(prompt('i1', { transcript_path: f }), NOW + 1000), '', 'once per idle gap');
 });
 
@@ -200,9 +202,12 @@ test('oversized MCP text blocks are capped; other tools are untouched (opt-in)',
 
 // ---------------------------------------------------------------- compaction
 
-test('PreCompact supplies the guide unless the user gave their own instructions', (t) => {
+test('PreCompact supplies the guide only when chosen, and never over the user\'s own instructions', (t) => {
   sandbox(t);
-  assert.match(T.handle({ hook_event_name: 'PreCompact', trigger: 'auto', custom_instructions: null }, NOW), /Keep: the task/);
+  const auto = { hook_event_name: 'PreCompact', trigger: 'auto', custom_instructions: null };
+  assert.equal(T.handle(auto, NOW), '', 'off by default: the guide drops file contents and tool output');
+  process.env.CHEAPER_COMPACT_GUIDE = '1';
+  assert.match(T.handle(auto, NOW), /Keep: the task/);
   assert.equal(T.handle({ hook_event_name: 'PreCompact', trigger: 'manual', custom_instructions: 'focus on tests' }, NOW), '');
 });
 
@@ -218,6 +223,7 @@ test('the audit flags oversized always-loaded memory, once a day', (t) => {
   const out = parse(T.handle({ hook_event_name: 'SessionStart', session_id: 'a1', source: 'startup', cwd: os.tmpdir() }, NOW));
   assert.ok(out && /Always-loaded instructions/.test(out.systemMessage), JSON.stringify(out));
   assert.match(out.systemMessage, /huge\.md/);
+  assert.match(out.systemMessage, /does not see that text until/);
   assert.ok(!/scoped\.md/.test(out.systemMessage), 'path-scoped rules load on demand and are not counted');
   assert.equal(out.hookSpecificOutput.additionalContext, POLICY, 'the policy still reaches the model');
   assert.equal(T.handle({ hook_event_name: 'SessionStart', session_id: 'a2', source: 'startup', cwd: os.tmpdir() }, NOW + 3600000),
@@ -240,6 +246,7 @@ test('the audit names unused MCP servers by key and never prints a config value'
   }
   const out = parse(T.handle({ hook_event_name: 'SessionStart', session_id: 'u1', source: 'startup', cwd: os.tmpdir() }, NOW));
   assert.ok(out && /MCP servers idle/.test(out.systemMessage), JSON.stringify(out));
+  assert.match(out.systemMessage, /cannot call their tools/);
   assert.ok(!/\bused\b/.test(out.systemMessage.replace('unused', '')), 'the used server is not flagged');
   assert.ok(!JSON.stringify(out).includes(SECRET), 'config values never reach output');
 });

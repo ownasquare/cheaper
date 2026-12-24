@@ -128,19 +128,24 @@ function ruleBody() {
 }
 
 /** Cursor consumes .mdc with frontmatter; everything else reads plain markdown. */
-function mdcBody() {
+function mdcBody(thrift) {
   return [
     '---',
     'description: Never assume — verify first. The five shapes of avoidable agent error, a protocol for causal claims, and a trigger index.',
     'alwaysApply: true',
     '---',
     '',
-    blockBody(),
+    blockBody(thrift),
   ].join('\n');
 }
 
+// Inside the managed block when the person chose --thrift, so that a later install keeps the choice.
+// A block with the thrift section and without this mark is from before it was a choice: an install removes it.
+const THRIFT_MARK = '<!-- cheaper:thrift chosen with `cheaper stop-trippin --thrift`; `--no-thrift` removes it -->';
+
 /**
- * Token-thrift guidance for harnesses that have no hooks (Codex, Cursor, Copilot,
+ * Token-thrift guidance, written only when asked for (`--thrift`): it asks the model to read,
+ * write and think less, which can lower the quality of answers (spec 007 FR-019). For harnesses that have no hooks (Codex, Cursor, Copilot,
  * Gemini, Grok, OpenCode, PI.dev). Claude Code gets the same guidance from the
  * Cheaper plugin's skill, policy and hooks, so its rules file does NOT carry this
  * section: ~/.claude/rules/*.md loads on every request, and a second copy there
@@ -165,9 +170,19 @@ function thriftBody() {
   ].join('\n');
 }
 
-/** What the plain-markdown and .mdc targets carry: the rules plus the thrift section. */
-function blockBody() {
-  return ruleBody() + '\n\n' + thriftBody();
+/** What the plain-markdown and .mdc targets carry: the rules, plus the thrift section if it was chosen. */
+function blockBody(thrift) {
+  return thrift ? ruleBody() + '\n\n' + THRIFT_MARK + '\n' + thriftBody() : ruleBody();
+}
+
+/** Did this file's own managed block choose thrift? Text outside Cheaper's markers never counts. */
+function choseThrift(t) {
+  if (t.format === 'own') return false;
+  let existing;
+  try { existing = fs.readFileSync(t.file, 'utf8'); } catch (_) { return false; }
+  if (t.format === 'mdc') return existing.includes(THRIFT_MARK);
+  const range = managedBlockRange(existing);
+  return !!range && existing.slice(range.startIndex, range.endIndex).includes(THRIFT_MARK);
 }
 
 /**
@@ -250,10 +265,12 @@ function writeOwnedFile(file, body) {
   return true;
 }
 
-function writeTarget(t) {
-  if (t.format === 'mdc') return writeOwnedFile(t.file, mdcBody());
+// thrift: true or false is the person's choice now; undefined keeps what the file already has.
+function writeTarget(t, thrift) {
   if (t.format === 'own') return writeOwnedFile(t.file, ruleBody());
-  return upsertMdBlock(t.file, blockBody());
+  const want = thrift === undefined ? choseThrift(t) : thrift;
+  if (t.format === 'mdc') return writeOwnedFile(t.file, mdcBody(want));
+  return upsertMdBlock(t.file, blockBody(want));
 }
 
 function removeTarget(t) {
@@ -313,11 +330,12 @@ function apply(argv, home) {
   const args = Array.isArray(argv) ? argv : [];
   const remove = args.includes('--remove') || args.includes('--uninstall');
   const chosen = selectTargets(args, home);
+  const thrift = args.includes('--no-thrift') ? false : args.includes('--thrift') ? true : undefined;
   const results = [];
 
   for (const t of chosen) {
     try {
-      const changed = remove ? removeTarget(t) : writeTarget(t);
+      const changed = remove ? removeTarget(t) : writeTarget(t, thrift);
       results.push({ key: t.key, label: t.label, file: t.file, ok: true, changed });
     } catch (error) {
       results.push({
@@ -353,13 +371,13 @@ function inspectTarget(t) {
       return { key: t.key, label: t.label, file: t.file, installed: existing === expected, state: existing === expected ? 'current' : 'stale' };
     }
     if (t.format === 'mdc') {
-      const expected = mdcBody().replace(/\s*$/, '') + '\n';
+      const expected = mdcBody(choseThrift(t)).replace(/\s*$/, '') + '\n';
       return { key: t.key, label: t.label, file: t.file, installed: existing === expected, state: existing === expected ? 'current' : 'stale' };
     }
     const range = managedBlockRange(existing);
     if (!range) return { key: t.key, label: t.label, file: t.file, installed: false, state: 'absent' };
     const actual = existing.slice(range.startIndex, range.endIndex + END.length);
-    const expected = START + '\n\n' + blockBody() + '\n\n' + END;
+    const expected = START + '\n\n' + blockBody(choseThrift(t)) + '\n\n' + END;
     return { key: t.key, label: t.label, file: t.file, installed: actual === expected, state: actual === expected ? 'current' : 'stale' };
   } catch (error) {
     return {
@@ -380,6 +398,9 @@ function status(home) {
     targets: states,
   };
 }
+
+const THRIFT_WARNING = 'Warning: "Spend fewer tokens" asks Codex, Cursor, Copilot, Gemini, Grok, OpenCode and Pi for '
+  + 'shorter answers, less reading and less effort. Answers can be worse. Remove it: cheaper stop-trippin --no-thrift';
 
 function run(argv, home) {
   let outcome;
@@ -411,6 +432,7 @@ function run(argv, home) {
   } else {
     console.log('stop-trippin: rules installed for ' + outcome.changed + ' harness(es).');
     console.log('  Re-run any time; it replaces its own managed block and leaves your text alone.');
+    if (argv && argv.includes('--thrift') && !argv.includes('--no-thrift')) console.log('  ' + THRIFT_WARNING);
     console.log('  To mine THIS machine for new patterns: cheaper stop-trippin scan');
   }
   if (outcome.failed) {
@@ -607,6 +629,8 @@ module.exports = {
   ruleBody,
   mdcBody,
   thriftBody,
+  THRIFT_MARK,
+  THRIFT_WARNING,
   blockBody,
   targets,
   selectTargets,

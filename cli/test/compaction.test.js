@@ -109,3 +109,17 @@ test('bad input exits non-zero and writes nothing', () => {
   process.exitCode = 0;
   assert.strictEqual(read(P.gemini).model.compressionThreshold, 0.9);
 });
+
+test('setting a threshold says in one sentence what gets lost (spec 007 FR-023)', () => {
+  const said = [];
+  const log = console.log;
+  console.log = (s) => said.push(String(s));
+  try {
+    C.run(['--at', '70', '--dry-run']);
+    assert.ok(said.join('\n').includes(C.LOST), said.join('\n'));
+    said.length = 0;
+    C.run([]);
+    assert.ok(!said.join('\n').includes(C.LOST), 'a report sets nothing');
+  } finally { console.log = log; }
+  assert.match(C.LOST, /file contents and tool output/);
+});

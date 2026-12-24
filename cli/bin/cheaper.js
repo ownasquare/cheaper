@@ -146,7 +146,9 @@ const HELP = `
     stop-trippin | stop-strippin | stop-tripping | trippin
                         Install anti-assumption rules in detected agent harnesses.
                         --harness <key> targets one; --all-harnesses writes every
-                        known target; --remove uninstalls. scan [--json] mines
+                        known target; --remove uninstalls. --thrift also asks
+                        those tools for less, which can lower quality (--no-thrift
+                        removes it). scan [--json] mines
                         local correction history explicitly; install never scans.
     tools [command]     Tool diet, only on your yes: switches heavy MCP servers (Chrome
                         DevTools) off in Claude Code's settings so new sessions do

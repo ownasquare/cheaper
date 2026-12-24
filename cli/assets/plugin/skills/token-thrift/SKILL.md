@@ -1,6 +1,6 @@
 ---
 name: token-thrift
-description: Spend fewer tokens on a task without losing correctness. Use when planning multi-step work, delegating to subagents, reading large files or logs, or when a session is getting long.
+description: Use only when the user asks to spend fewer tokens. Following it can lower the quality of answers.
 ---
 
 # Token thrift

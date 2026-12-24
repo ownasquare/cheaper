@@ -95,8 +95,8 @@ function installAgents() {
 }
 
 function installHook() {
-  // Copy the policy the hook injects, then wire SessionStart + UserPromptSubmit
-  // command hooks into settings.json that cat it every turn.
+  // Copy the policy the hook injects, then wire a SessionStart command hook into settings.json
+  // that cats it once a session. Before 0.5.5 it also ran at every prompt; that entry is removed.
   fs.mkdirSync(P.CHEAPER_DIR, { recursive: true });
   const policySrc = path.join(P.ASSETS, 'plugin', 'hooks', 'context', 'router-policy.md');
   fs.copyFileSync(policySrc, P.HOOK_POLICY);
@@ -106,10 +106,11 @@ function installHook() {
   const entry = { matcher: '', hooks: [{ type: 'command', command: cheaperHookCmd(), timeout: 10 }] };
   for (const evt of ['SessionStart', 'UserPromptSubmit']) {
     settings.hooks[evt] = (settings.hooks[evt] || []).filter((e) => !isCheaperHookEntry(e));
-    settings.hooks[evt].push(entry);
+    if (evt === 'SessionStart') settings.hooks[evt].push(entry);
+    else if (!settings.hooks[evt].length) delete settings.hooks[evt];
   }
   writeJSON(P.SETTINGS, settings);
-  return `hook   -> ${P.SETTINGS} (SessionStart + UserPromptSubmit)`;
+  return `hook   -> ${P.SETTINGS} (SessionStart)`;
 }
 
 function installGateway() {
@@ -375,6 +376,28 @@ function installToolDiet(opts) {
       + ', whose tools would then not exist in new sessions. To do it: cheaper tools apply';
   }
   return 'tool-diet -> switched off ' + r.changes.map((x) => x.id).join(', ') + ' for new sessions (undo: cheaper tools restore)';
+}
+
+// An install before 2026-12-24 switched heavy servers off without asking. An update names them and offers to
+// bring them back; without a terminal, or on Enter, it changes no server. A "no" is remembered.
+async function offerToolRestore(opts) {
+  const o = opts || {};
+  const diet = require('./tool_diet');
+  const found = diet.unasked();
+  if (!found.length) return false;
+  const log = o.log || console.log;
+  log('\n  An earlier install switched these off in Claude Code, and Cheaper has no record that you agreed: '
+    + toolDietLabels(found) + '.');
+  log(c.dim('  Their tools do not exist in new sessions. Bring them back: cheaper tools restore'));
+  if (!o.isTTY) return false;
+  const keys = found.map((x) => x.key);
+  if (!/^y(es)?$/i.test(String(await (o.ask || ask)('  Bring them back now? [y/N] ')).trim())) {
+    diet.keepOff(keys);
+    return false;
+  }
+  const r = diet.restore({ keys });
+  if (!r.ok) throw new Error(r.error);
+  return true;
 }
 
 function installStopTrippin() {
@@ -670,6 +693,7 @@ async function run(argv) {
   // did not do what was asked, so it must not report success.
   if (results.some((r) => !r.ok)) process.exitCode = 1;
   chosen = results.map((r) => r.key); // reflect plugin-supersede filtering for the notes below
+  await offerToolRestore({ isTTY: !!(process.stdin.isTTY && process.stdout.isTTY) });
   // The rows that actually SUCCEEDED. `chosen` above is every row, ok:false included, so
   // `chosen.includes('gateway')` was true even when installGateway() threw — and the
   // autostart offer at the bottom of this function then asked the user to register a login
@@ -789,5 +813,5 @@ module.exports = {
   run, install, status, COMPONENTS, DEFAULT_KEYS, AGENT_FILES,
   pluginRegistered, dewireStandaloneHook, isCheaperHookEntry, runClaude,
   detectHarnesses, installEverywhereElse, cheaperInvocation,
-  installPlugin, toolLimits, pluginManifestFor, pluginManifestText, askToolDiet,
+  installPlugin, toolLimits, pluginManifestFor, pluginManifestText, offerToolRestore, askToolDiet,
 };

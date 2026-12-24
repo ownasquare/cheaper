@@ -253,7 +253,8 @@ function apply(opts) {
   const at = new Date().toISOString();
   for (const ch of changes) {
     st.applied = st.applied.filter((a) => !(a.key === ch.key && a.file === p.settings));
-    st.applied.push({ harness: 'claude-code', file: p.settings, key: ch.key, prior: ch.prior, at, backup: backupFile });
+    // Every caller that writes has the person's yes (install asks; `tools apply` is asked for by name).
+    st.applied.push({ harness: 'claude-code', file: p.settings, key: ch.key, prior: ch.prior, at, backup: backupFile, asked: true });
   }
   saveState(p, st);
   return { ok: true, changes, backup: backupFile };
@@ -267,7 +268,12 @@ function restore(opts) {
   const results = [];
   const keep = [];      // records that could not be acted on: kept, so a later restore can still undo them
   const byFile = new Map();
-  for (const a of st.applied) { if (!byFile.has(a.file)) byFile.set(a.file, []); byFile.get(a.file).push(a); }
+  for (const a of st.applied) {
+    // opts.keys: put back only these, and keep the record of the rest.
+    if (opts && opts.keys && !opts.keys.includes(a.key)) { keep.push(a); continue; }
+    if (!byFile.has(a.file)) byFile.set(a.file, []);
+    byFile.get(a.file).push(a);
+  }
   for (const [file, entries] of byFile) {
     const r = readJson(file);
     if (!r.exists && r.ok) {
@@ -296,6 +302,25 @@ function restore(opts) {
   st.applied = keep;
   saveState(p, st);
   return { ok: true, results, pending: keep.length };
+}
+
+// Servers still off by a record that carries no yes: written by an install before it asked.
+function unasked(opts) {
+  const p = resolvePaths(opts);
+  const ep = enabledMap(readJson(p.settings));
+  const labels = new Map(loadRegistry(opts && opts.registry).servers
+    .map((s) => [s.claudeCode && s.claudeCode.key, s.id]));
+  return loadState(p).applied
+    .filter((a) => !a.asked && a.file === p.settings && ep[a.key] === false)
+    .map((a) => ({ key: a.key, id: labels.get(a.key) || a.key }));
+}
+
+// The person chose to leave these off: record it, so that they are not asked again.
+function keepOff(keys, opts) {
+  const p = resolvePaths(opts);
+  const st = loadState(p);
+  for (const a of st.applied) if (keys.includes(a.key) && a.file === p.settings) a.asked = true;
+  saveState(p, st);
 }
 
 // How many edits Cheaper has on record and could still undo (user-level switch-offs + per-project ons).
@@ -489,6 +514,6 @@ function run(argv, opts) {
 }
 
 module.exports = {
-  run, status, apply, restore, undoAll, recordCount, turnOn, turnOff, setOptOut, loadRegistry, resolvePaths, render, line,
+  run, status, apply, restore, unasked, keepOff, undoAll, recordCount, turnOn, turnOff, setOptOut, loadRegistry, resolvePaths, render, line,
   countProcesses, envOff, REGISTRY_FILE, backup, pruneBackups, BACKUP_KEEP,
 };

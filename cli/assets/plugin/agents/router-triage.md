@@ -1,43 +1,9 @@
 ---
 name: router-triage
 description: |-
-  Cheapest-tier classifier and mechanical worker for the adaptive model router. It
-  either answers a genuinely simple task itself or returns an escalation verdict
-  naming the tier to hand off to.
-
-  Use it when deciding the tier would require READING material you don't already
-  have, or for mechanical fan-out legs. Do NOT use it to classify a request that is
-  already in your context: dispatching costs the session model's OUTPUT rate to
-  re-emit the request plus its INPUT rate to read the verdict back, which is 169x this
-  agent's own bill and 1.69x simply answering the request. Classify in-loop instead —
-  see the cost arithmetic in the adaptive-model-router skill.
-
-  <example>
-  Context: The tier depends on material the orchestrator has not read.
-  user: "Have a look at the files under src/sync/ and tell me how hard this refactor is."
-  assistant: "Deciding needs a survey of files I don't have in context, so I'll send router-triage to read them and come back with a verdict."
-  <commentary>
-  The reading is real churn that never crosses back, so this dispatch clears the break-even bar. Classifying text already in context would not.
-  </commentary>
-  </example>
-
-  <example>
-  Context: A wide, mechanical gathering leg inside a larger job.
-  user: "Pull the error code and timestamp out of each of these 40 log files."
-  assistant: "Forty parallel router-triage agents, one per file, each returning two fields."
-  <commentary>
-  Big private churn, tiny prompt and answer per leg — the shape where delegating to the cheapest tier genuinely saves money.
-  </commentary>
-  </example>
-
-  <example>
-  Context: A request that is obviously correctness-critical.
-  user: "Prove this lock-free queue is free of the ABA problem."
-  assistant: "Concurrency plus a proof is an auto-escalate category, so this goes straight to router-solver-opus — no classification round-trip."
-  <commentary>
-  Routing an obvious escalation through triage first adds a full boundary tax to learn something already known, and gives the weakest tier a chance to answer it instead.
-  </commentary>
-  </example>
+  Smallest-model classifier and mechanical worker for the adaptive model router.
+  Use only when the user asks for model routing or for a Haiku subagent. A smaller
+  model than the session's can give a worse answer, so never choose it unasked.
 model: haiku
 effort: low
 color: cyan

@@ -15,8 +15,8 @@
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
 //                     marker (#41, #38).
-//   PreCompact        compaction instructions that keep decisions and drop stale
-//                     tool output (#32, #34, #56).
+//   PreCompact        only with CHEAPER_COMPACT_GUIDE=1: compaction instructions that
+//                     keep decisions and drop tool output (#32, #34, #56).
 //
 // WHY NUDGES GO IN systemMessage. A systemMessage is shown to the user and never
 // enters the model's context, so a nudge costs zero tokens. Only the policy (which
@@ -28,7 +28,8 @@
 // only block, deny or rewrite when the user opts in: the tool-call cap
 // (CHEAPER_MAX_TOOL_CALLS), the output cap (CHEAPER_TOOL_OUTPUT_CAP) and the session
 // token cap (CHEAPER_SESSION_TOKEN_CAP) are ALL OFF unless set to a positive number.
-// By default the only things it does are inject context and show nudges. It makes no
+// By default the only things it does are inject context and show nudges. No default text asks
+// the model to read, write or think less (spec 007 FR-019, cli/test/loss_policy_text.test.js). It makes no
 // network call and writes only inside the plugin data directory (CLAUDE_PLUGIN_DATA,
 // or CHEAPER_HOOK_STATE for tests); with neither set it writes nothing at all. It
 // never logs or stores prompt text. Reads ~/.claude.json and settings.json for KEY NAMES only; never prints
@@ -99,8 +100,8 @@ function writeJson(file, obj) {
 // What the refresh re-sends. The full policy goes out once per session (and again
 // after compaction, which re-runs SessionStart); a long session only needs a
 // pointer back to it. Held under 300 bytes by cli/test/thrift_hooks.test.js.
-const REMINDER = '[Cheaper reminder] The adaptive-routing and token-thrift policy from session start still applies: '
-  + 'cheapest sufficient tier, short complete answers, diffs not rewrites, end with the injected savings line if any.';
+const REMINDER = '[Cheaper reminder] The policy from session start still applies: risky work goes to a stronger model, '
+  + 'correctness outranks cost, end with the injected savings line if any.';
 
 function policyText() {
   try { return fs.readFileSync(path.join(__dirname, 'context', 'router-policy.md'), 'utf8'); } catch { return ''; }
@@ -197,7 +198,7 @@ function memoryNotice(cwd, cfg) {
     .map((f) => path.basename(path.dirname(f.file)) + '/' + path.basename(f.file) + ' ~' + k(f.tokens));
   return 'Always-loaded instructions are ~' + k(total) + ' tokens, re-sent on every request (largest: '
     + top.join(', ') + '). Move detail into files loaded on demand: a rules file with `paths:` frontmatter, '
-    + 'or a doc the main file links to.';
+    + 'or a doc the main file links to. The model then does not see that text until it reads the file.';
 }
 
 function recentTranscripts(days, maxBytes) {
@@ -273,7 +274,7 @@ function unusedNotice(cwd, cfg) {
   if (unusedServers.length) parts.push('MCP servers ' + unusedServers.join(', '));
   if (unusedPlugins.length) parts.push('plugins ' + unusedPlugins.join(', '));
   return 'Enabled but unused in ' + files.length + ' recent sessions: ' + parts.join('; ')
-    + '. Each enabled server adds its tool schemas to every request; disable the ones you do not need (/mcp, /plugin).';
+    + '. Each enabled server adds its tool schemas to every request; disable the ones you do not need (/mcp, /plugin). The model then cannot call their tools.';
 }
 
 function audit(cwd, cfg, now) {
@@ -359,14 +360,16 @@ function onUserPrompt(ev, cfg, now) {
   if (cfg.staleMinutes && idleMs > cfg.staleMinutes * 60000 && t.context >= cfg.staleMinContext && s.staleNoticeFor !== t.lastAt) {
     s.staleNoticeFor = t.lastAt;
     notes.push('This session sat idle ' + Math.round(idleMs / 60000) + ' min, past the prompt-cache lifetime, so this turn re-bills ~'
-      + k(t.context) + ' tokens of context at the full rate. If this is a new task, a fresh session is cheaper.');
+      + k(t.context) + ' tokens of context at the full rate. If this is a new task, a fresh session is cheaper, but the model then no longer sees '
+      + 'the file contents and tool output of this one.');
   }
   if (cfg.compactAt && t.context >= cfg.compactAt) {
     const band = 1 + Math.floor((t.context - cfg.compactAt) / cfg.compactStep);
     if (band > (s.nudgedBand || 0)) {
       s.nudgedBand = band;
       notes.push('Context is ~' + k(t.context) + ' tokens and every turn re-sends all of it. Run /compact now '
-        + '(or /clear if the task changed) instead of waiting for the automatic limit.');
+        + '(or /clear if the task changed) instead of waiting for the automatic limit. Afterwards the model can no longer see '
+        + 'the file contents and tool output that were dropped.');
     }
   } else if (s.nudgedBand) {
     s.nudgedBand = 0; // compacted: re-arm
@@ -445,7 +448,9 @@ const COMPACT_GUIDE = [
 ].join('\n');
 
 function onPreCompact(ev) {
-  // A user who typed /compact <instructions> chose their own; do not compete.
+  // The guide makes the summary drop file contents and tool output, so it is sent only when chosen
+  // (spec 007 FR-019). A user who typed /compact <instructions> chose their own; do not compete.
+  if (process.env.CHEAPER_COMPACT_GUIDE !== '1') return '';
   if (ev.custom_instructions && String(ev.custom_instructions).trim()) return '';
   return COMPACT_GUIDE;
 }

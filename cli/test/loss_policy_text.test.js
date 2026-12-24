@@ -1,0 +1,108 @@
+'use strict';
+// Spec 007 FR-019 (T030, T032): no text that a default install gives a model asks it to read, write or think less,
+// to use a smaller model or to drop content. The same texts may ask for it once a person chooses.
+// The list of forbidden requests is fixtures/asks_for_less.json. Scanned: what a model is given unasked (the
+// policy, the reminder, the summary instructions, the descriptions that make a skill or agent start by itself,
+// the plugin's description and the block written into other tools' instruction files). Skill and agent bodies
+// are read only when one is started, and are not scanned.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PLUGIN = path.join(__dirname, '..', 'assets', 'plugin');
+const LIST = require('./fixtures/asks_for_less.json');
+const PATTERNS = LIST.patterns.map((p) => ({ id: p.id, re: new RegExp(p.match, 'i'), example: p.example }));
+const HOOK = require(path.join(PLUGIN, 'hooks', 'thrift.js'));
+const ST = require('../src/stop_trippin');
+
+const read = (...p) => fs.readFileSync(path.join(PLUGIN, ...p), 'utf8');
+const asks = (text) => PATTERNS.filter((p) => p.re.test(text)).map((p) => p.id);
+
+function description(text) {
+  const front = text.split(/^---$/m)[1] || '';
+  const m = front.match(/^description:[\s\S]*?(?=\n[a-z_]+:|$(?![\s\S]))/m);
+  return m ? m[0] : '';
+}
+
+function withEnv(env, fn) {
+  const saved = {};
+  for (const k of Object.keys(env)) {
+    saved[k] = process.env[k];
+    if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+  }
+  try { return fn(); } finally {
+    for (const k of Object.keys(env)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+}
+
+const preCompact = () => HOOK.handle({ hook_event_name: 'PreCompact', trigger: 'auto', custom_instructions: null });
+
+function defaultTexts(home) {
+  const out = {
+    'policy': read('hooks', 'context', 'router-policy.md'),
+    'reminder': HOOK.REMINDER,
+    'pre-compact': withEnv({ CHEAPER_COMPACT_GUIDE: undefined }, preCompact),
+    'plugin.json description': JSON.parse(read('.claude-plugin', 'plugin.json')).description,
+  };
+  for (const s of fs.readdirSync(path.join(PLUGIN, 'skills'))) out['skill ' + s] = description(read('skills', s, 'SKILL.md'));
+  for (const a of fs.readdirSync(path.join(PLUGIN, 'agents'))) out['agent ' + a] = description(read('agents', a));
+  ST.apply(['--all-harnesses'], home);
+  for (const t of ST.targets(home)) out['rules ' + t.key] = fs.readFileSync(t.file, 'utf8');
+  return out;
+}
+
+const tempHome = (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'loss-text-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  return home;
+};
+
+test('every listed request is one the list can catch, and the texts shipped before are caught', () => {
+  assert.ok(PATTERNS.length >= 8);
+  for (const p of PATTERNS) assert.match(p.example, p.re, p.id);
+  const old = Object.entries(LIST.shipped_before);
+  assert.ok(old.length >= 4);
+  for (const [name, text] of old) assert.ok(asks(text).length, name + ' is not caught');
+  assert.ok(asks(ST.thriftBody()).length >= 5, 'the thrift section is what the list is about');
+});
+
+test('no default text asks a model for less', (t) => {
+  const texts = defaultTexts(tempHome(t));
+  assert.equal(texts['pre-compact'], '', 'the summary instructions are sent only when chosen');
+  const names = Object.keys(texts);
+  assert.ok(names.length >= 3 + 2 + 3 + 8, names.join(', '));
+  for (const [name, text] of Object.entries(texts)) {
+    if (name !== 'pre-compact') assert.ok(text.length > 60, name + ' was not read');
+    assert.deepEqual(asks(text), [], name);
+  }
+});
+
+test('a planted sentence fails', (t) => {
+  const texts = defaultTexts(tempHome(t));
+  assert.ok(asks(texts.policy + '\nAnswer in the fewest words.').includes('fewest_words'));
+});
+
+test('the policy keeps the escalation of risky work and the savings line word for word', () => {
+  const lines = read('hooks', 'context', 'router-policy.md').split('\n');
+  const line = (start) => lines.find((l) => l.startsWith(start)) || '';
+  assert.match(line('AUTO-ESCALATE'), /^AUTO-ESCALATE categories go straight to a stronger-model subagent .*pay it every time\.$/);
+  assert.match(line('A partial answer'), /escalate instead\./);
+  assert.match(line('Correctness outranks cost'), /spend the money\.$/);
+  assert.match(line('End every completed reply'), /with the Cheaper\.app savings line\..*never invent one\./);
+  assert.match(lines.join('\n'), /in parallel in one turn\. Never poll/);
+});
+
+test('each less-saving text still works when a person chooses it', (t) => {
+  const home = tempHome(t);
+  assert.match(withEnv({ CHEAPER_COMPACT_GUIDE: '1' }, preCompact), /Keep: the task[\s\S]*Drop: raw tool output/);
+  ST.apply(['--all-harnesses', '--thrift'], home);
+  for (const target of ST.targets(home)) {
+    const text = fs.readFileSync(target.file, 'utf8');
+    if (target.key === 'claude') assert.ok(!text.includes('Spend fewer tokens'), 'Claude gets it from the skill');
+    else assert.ok(text.includes(ST.thriftBody()), target.key);
+  }
+  assert.match(read('skills', 'token-thrift', 'SKILL.md'), /^description: Use only when the user asks/m);
+});

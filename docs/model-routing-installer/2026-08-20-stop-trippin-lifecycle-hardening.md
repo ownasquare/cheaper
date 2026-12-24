@@ -88,3 +88,10 @@ Work began on `main` at local commit `d3238dc`, one commit ahead of `origin/main
 `ebe63f1`. The existing local feature commit was preserved. This hardening is a second
 scoped local commit; its hash is reported in the completion handoff rather than embedded in
 the commit that contains this document.
+
+## 2026-12-24: "Spend fewer tokens" is a choice
+
+The section left the default block (spec 007 T032): it asks for less, which can lower quality. `stop-trippin --thrift`
+writes it with a warning and a mark inside the block; later installs keep a marked section and remove an unmarked one.
+`--no-thrift` removes it. Text outside the markers is never changed. See
+[text-for-the-model](../quality/text-for-the-model.md); tests `cli/test/stop_trippin.test.js`, `loss_policy_text.test.js`.

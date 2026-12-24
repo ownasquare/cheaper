@@ -1,18 +1,10 @@
 ---
 name: adaptive-model-router
 description: >-
-  Run each request on the cheapest model that will actually get it right, and pay
-  for a stronger one only when the request genuinely needs it. Use this whenever
-  the user wants tiered / adaptive / cost-aware model selection, "use the cheapest
-  model that works", automatic model switching, token or cost savings on routing,
-  or a "triage first, escalate if needed" workflow. Trigger on phrases like
-  "pick the model automatically", "don't waste Opus on easy stuff", "only use the
-  big model when needed", "route by complexity", or "save tokens by using a
-  smaller model first". Also use this when spawning subagents / delegating subtasks
-  and you want each spawned agent sized to its subtask's difficulty ("which model
-  should each agent use", "size the agents by task", "don't spawn everything on
-  Opus", per-subtask or multi-agent model selection). The tiers are Haiku
-  (cheapest), then Sonnet (mid), then Opus (most capable).
+  Model routing by difficulty, only when the user asks for it: "pick the model
+  automatically", "route by complexity", "size the agents by task", or asking
+  for a cheaper model to do some of the work. A smaller model can give a worse
+  answer, so never start this unasked.
 ---
 
 # Adaptive Model Router

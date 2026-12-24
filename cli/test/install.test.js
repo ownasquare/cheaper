@@ -690,3 +690,99 @@ test('toolLimits reads the environment first, else env in the settings file', ()
   assert.deepStrictEqual(toolLimits({ CHEAPER_MAX_TOOL_CALLS: '0' }, { env: { CHEAPER_MAX_TOOL_CALLS: '3' } }), off);
   assert.deepStrictEqual(toolLimits({ CHEAPER_MAX_TOOL_CALLS: 'many', CHEAPER_TOOL_OUTPUT_CAP: '-1' }, {}), off);
 });
+
+// ---------------------------------------------------------------------------- upgrade from 0.4.2 (spec 007 T031)
+
+// The published 0.4.2 wrote the same `cat <policy>` command at SessionStart AND UserPromptSubmit.
+function home042() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-042-'));
+  const policy = path.join(home, '.cheaper', 'router-policy.md');
+  const cmd = process.platform === 'win32' ? `type "${policy}"` : `cat "${policy}"`;
+  const entry = { matcher: '', hooks: [{ type: 'command', command: cmd, timeout: 10 }] };
+  const own = { matcher: '', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.cheaper'), { recursive: true });
+  fs.writeFileSync(policy, 'Spend fewer tokens: answer in the fewest words.\n');
+  const heavy = require('../src/tool_diet').loadRegistry().servers
+    .find((x) => x.claudeCode && x.claudeCode.kind === 'enabledPlugins' && x.claudeCode.key);
+  const settings = path.join(home, '.claude', 'settings.json');
+  fs.writeFileSync(settings, JSON.stringify({
+    enabledPlugins: { [heavy.claudeCode.key]: true },
+    hooks: { SessionStart: [entry], UserPromptSubmit: [entry, own] },
+  }));
+  return { home, settings, policy, cmd, key: heavy.claudeCode.key };
+}
+
+test('an upgrade from 0.4.2 adds the policy at session start only and changes no server', () => {
+  const h = home042();
+  const r = runCli(['install', 'hook', 'tool-diet'], h.home);
+  assert.strictEqual(r.status, 0, r.out);
+  const s = JSON.parse(fs.readFileSync(h.settings, 'utf8'));
+  const commands = (evt) => (s.hooks[evt] || []).flatMap((e) => e.hooks.map((x) => x.command));
+  assert.deepEqual(commands('SessionStart'), [h.cmd]);
+  assert.deepEqual(commands('UserPromptSubmit'), ['echo mine'], 'the old entry is gone, the person\'s own stays');
+  assert.equal(s.enabledPlugins[h.key], true, 'no server is switched without a yes');
+  assert.ok(!fs.readFileSync(h.policy, 'utf8').includes('fewest words'), 'the old policy text is replaced');
+  fs.rmSync(h.home, { recursive: true, force: true });
+});
+
+// An earlier install switched a server off and recorded no yes.
+function switchedOffUnasked() {
+  const h = home042();
+  const s = JSON.parse(fs.readFileSync(h.settings, 'utf8'));
+  s.enabledPlugins[h.key] = false;
+  fs.writeFileSync(h.settings, JSON.stringify(s));
+  const state = path.join(h.home, '.cheaper', 'tool-diet.json');
+  fs.writeFileSync(state, JSON.stringify({ version: 1, optOut: false, projectOn: [],
+    applied: [{ harness: 'claude-code', file: h.settings, key: h.key, prior: true }] }));
+  return Object.assign(h, { state });
+}
+
+const enabled = (h) => JSON.parse(fs.readFileSync(h.settings, 'utf8')).enabledPlugins[h.key];
+
+test('an update names servers switched off without asking and, unattended, changes none', () => {
+  const h = switchedOffUnasked();
+  const r = runCli(['install', 'hook'], h.home);
+  assert.strictEqual(r.status, 0, r.out);
+  assert.match(r.out, /no record that you agreed/);
+  assert.match(r.out, /cheaper tools restore/);
+  assert.equal(enabled(h), false);
+  assert.match(runCli(['install', 'hook'], h.home).out, /no record that you agreed/, 'no answer is not a no');
+  fs.rmSync(h.home, { recursive: true, force: true });
+});
+
+test('the offer brings them back on a yes, leaves them on Enter, and then stops asking', async () => {
+  const { offerToolRestore } = require('../src/install');
+  for (const [answer, on, again] of [['y', true, false], ['', false, false]]) {
+    const h = switchedOffUnasked();
+    const prev = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+    process.env.HOME = h.home;
+    process.env.CLAUDE_CONFIG_DIR = path.join(h.home, '.claude');
+    try {
+      let asked = 0;
+      const offer = () => offerToolRestore({ isTTY: true, log: () => {}, ask: async () => { asked += 1; return answer; } });
+      await offer();
+      assert.equal(enabled(h), on, 'answer ' + JSON.stringify(answer));
+      await offer();
+      assert.equal(asked, again ? 2 : 1);
+    } finally {
+      Object.assign(process.env, prev);
+      fs.rmSync(h.home, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a server switched off with a yes is not offered back', () => {
+  const h = home042();
+  const diet = require('../src/tool_diet');
+  const prev = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+  process.env.HOME = h.home;
+  process.env.CLAUDE_CONFIG_DIR = path.join(h.home, '.claude');
+  try {
+    assert.equal(diet.apply({}).changes.length, 1);
+    assert.deepEqual(diet.unasked(), []);
+  } finally {
+    Object.assign(process.env, prev);
+    fs.rmSync(h.home, { recursive: true, force: true });
+  }
+});

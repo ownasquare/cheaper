@@ -304,3 +304,48 @@ test('programmatic apply and status prove install, exact readback, and removal',
   assert.ok(fs.readFileSync(file, 'utf8').includes('# outside managed block'));
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+// ---------------------------------------------------------------------------- the thrift choice (spec 007 T032)
+
+const thriftHome = (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stop-thrift-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  for (const d of ['.codex', '.cursor']) fs.mkdirSync(path.join(home, d));
+  return home;
+};
+
+test('an update removes the old "Spend fewer tokens" part inside the markers only', (t) => {
+  const home = thriftHome(t);
+  const file = path.join(home, '.codex', 'AGENTS.md');
+  // Written by an earlier version: rules and thrift section, no mark. The person also pasted the section outside.
+  const before = '# Mine\n\n' + T.thriftBody() + '\n\n';
+  const after = '\n\nMy own last line.\n';
+  fs.writeFileSync(file, before + T.START + '\n\n' + T.ruleBody() + '\n\n' + T.thriftBody() + '\n\n' + T.END + after);
+  assert.equal(T.status(home).targets.find((x) => x.key === 'codex').state, 'stale');
+  T.apply([], home);
+  assert.equal(fs.readFileSync(file, 'utf8'), before + T.START + '\n\n' + T.ruleBody() + '\n\n' + T.END + after);
+});
+
+test('--thrift is opt-in, survives a later install, and --no-thrift removes it', (t) => {
+  const home = thriftHome(t);
+  const files = ['.codex/AGENTS.md', '.cursor/rules/never-assume-verify-first.mdc'].map((f) => path.join(home, f));
+  const has = () => files.map((f) => fs.readFileSync(f, 'utf8').includes('# Spend fewer tokens'));
+  T.apply([], home);
+  assert.deepEqual(has(), [false, false]);
+  T.apply(['--thrift'], home);
+  assert.deepEqual(has(), [true, true]);
+  T.apply([], home);
+  assert.deepEqual(has(), [true, true], 'an install keeps what the person chose');
+  assert.ok(T.status(home).installed, 'a chosen section counts as current');
+  T.apply(['--no-thrift'], home);
+  assert.deepEqual(has(), [false, false]);
+});
+
+test('the command warns when the choice is made', (t) => {
+  const home = thriftHome(t);
+  const said = [];
+  const log = console.log;
+  console.log = (s) => said.push(String(s));
+  try { T.run(['--thrift'], home); } finally { console.log = log; }
+  assert.ok(said.join('\n').includes('Answers can be worse'), said.join('\n'));
+});

@@ -48,6 +48,9 @@ const KNOBS = [
   },
 ];
 
+// A limit a person sets says what gets lost (spec 007 FR-023).
+const LOST = 'Compacting earlier means the model sooner stops seeing file contents and tool output from earlier in the chat.';
+
 const REPORT_ONLY = [
   { key: 'pi', label: 'PI.dev', setting: 'settings.json compaction.reserveTokens', why: 'counts free TOKENS, so a percentage needs the model\'s window size' },
   { key: 'codex', label: 'Codex CLI', setting: 'config.toml model_auto_compact_token_limit', why: 'token count, and the docs page was only partly read; TOML is not edited here' },
@@ -204,7 +207,8 @@ function run(argv = []) {
     process.exitCode = 1;
     return [];
   }
-  if (json) { console.log(JSON.stringify({ mode, rows, reportOnly: REPORT_ONLY }, null, 2)); return rows; }
+  const lost = mode === 'apply' || mode === 'dry-run' ? LOST : null;
+  if (json) { console.log(JSON.stringify({ mode, rows, reportOnly: REPORT_ONLY, lost }, null, 2)); return rows; }
   console.log(c.amber('\n  Auto-compaction threshold per harness') + c.dim(`  (${mode})\n`));
   for (const r of rows) {
     const cur = r.current == null ? 'not set (tool default)' : JSON.stringify(r.current);
@@ -220,8 +224,8 @@ function run(argv = []) {
     console.log(c.dim('\n  Not writable here:'));
     for (const r of REPORT_ONLY) console.log('  ' + c.dim('–') + ' ' + r.label.padEnd(20) + c.dim(r.why));
     console.log(c.dim('\n  Set one threshold for all of them with `cheaper compaction --at <pct>`; `--remove` undoes it.\n'));
-  } else console.log('');
+  } else console.log(lost ? '\n  ' + lost + '\n' : '');
   return rows;
 }
 
-module.exports = { run, plan, apply, remove, KNOBS, REPORT_ONLY, parsePct };
+module.exports = { run, plan, apply, remove, KNOBS, REPORT_ONLY, LOST, parsePct };

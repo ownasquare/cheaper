@@ -410,7 +410,7 @@ function cliOrigin() {
 //
 //   ~/.claude/skills/adaptive-model-router/                      install.js:74-82
 //   ~/.claude/agents/router-*.md                                 install.js:84-95
-//   settings.json hooks.SessionStart + hooks.UserPromptSubmit    install.js:97-113
+//   settings.json hooks.SessionStart                              install.js installHook
 //   settings.json extraKnownMarketplaces + enabledPlugins        install.js:179-186
 //   plugins/known_marketplaces.json                              install.js:160-166
 //   plugins/installed_plugins.json                               install.js:168-176
@@ -450,7 +450,7 @@ function pluginRegistered() {
   return Array.isArray(list) && list.length > 0;
 }
 
-const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit'];
+const HOOK_EVENTS = ['SessionStart'];
 
 // Matches on the POLICY FILE NAME, not on install.js's exact command string, which is
 // `cat "..."` on posix and `type "..."` on win32. install.js::isCheaperHookEntry needs
@@ -550,6 +550,11 @@ function hookItem(viaPlugin) {
   if (!fs.existsSync(P.HOOK_POLICY)) return Object.assign(base, { state: 'broken',
     hint: `hooks are wired but ${P.HOOK_POLICY} is gone — every session injects an empty `
       + 'policy — run: cheaper install hook' });
+  // Before 0.5.5 the whole policy was also printed at every prompt; an install removes that entry.
+  if (Array.isArray(hooks.UserPromptSubmit) && hooks.UserPromptSubmit.some(mentionsPolicy)) {
+    return Object.assign(base, { state: 'stale',
+      hint: 'hooks.UserPromptSubmit still adds the policy at every prompt — run: cheaper install hook' });
+  }
   return Object.assign(base, { state: 'ok', hint: HOOK_EVENTS.join(' + ') + ' wired' });
 }
 

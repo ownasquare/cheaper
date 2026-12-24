@@ -1,0 +1,19 @@
+{
+  "_about": "Requests for less that no default-installed text for a model may hold (spec 007 FR-019, T030, T032). Each pattern is matched without regard to case; `example` is a sentence it must catch.",
+  "patterns": [
+    { "id": "fewest_words", "match": "fewest words|shortest (complete )?answer|short,? complete answers?|\\bbe (concise|brief|terse)\\b", "example": "Answer in the fewest words that are complete." },
+    { "id": "line_ranges", "match": "line ranges?\\b|not whole files", "example": "Read line ranges, not whole files." },
+    { "id": "partial_edits", "match": "targeted (diffs|edits)|diffs not rewrites|never rewrite (a )?whole files?|write minimal code", "example": "Edit with targeted diffs." },
+    { "id": "lower_effort", "match": "lower(ing)? (the )?effort|lower(-| )effort|lower the effort or thinking", "example": "Lower effort for mechanical work." },
+    { "id": "smaller_model", "match": "-> ?(haiku|sonnet)|haiku for mechanical|\\(haiku\\)|cheapest[ -](sufficient[ -])?(tier|model)|size (each|its model|the model)|cheap(er)? model", "example": "When you spawn agents, size each: mechanical -> Haiku." },
+    { "id": "drop_content", "match": "\\bdrop\\b[^\\n]*(tool output|file contents)", "example": "- Drop: raw tool output, file contents, logs." },
+    { "id": "short_results", "match": "conclusions, not dumps|ask (workers )?for short|in a few lines", "example": "Ask for conclusions, not dumps." },
+    { "id": "compact", "match": "compact at a natural break|summarise or compact", "example": "When the context gets long, summarise or compact at a natural break." }
+  ],
+  "shipped_before": {
+    "policy": "Spend fewer tokens; output costs ~5x input. Answer in the fewest words that are complete: no preamble, recap or restated question, one answer not alternatives. Edit with targeted diffs; never rewrite whole files or echo code the user already has. Read line ranges, not whole files. Brief subagents in a few lines and ask for conclusions, not dumps. Lower effort for mechanical work.",
+    "reminder": "cheapest sufficient tier, short complete answers, diffs not rewrites",
+    "compact_guide": "- Drop: raw tool output, file contents, logs and stack traces (keep only the one line that mattered)",
+    "sizing": "size each by its subtask's difficulty: mechanical/fetch/format -> Haiku, ordinary reasoning -> Sonnet"
+  }
+}

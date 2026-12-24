@@ -330,7 +330,7 @@ test('SKILL.md no longer carries the cost-increasing triage mandate', () => {
   assert.ok(/boundary tax/i.test(skill), 'SKILL.md names the cost of crossing the boundary');
   // The policy is injected verbatim every turn, so it is the copy that actually
   // steers behavior; it must carry the same rule, not the old one.
-  assert.ok(/boundary tax/i.test(policy), 'router-policy.md carries the boundary-tax rule');
+  assert.ok(!/router-triage|\bHaiku\b/i.test(policy), 'router-policy.md sends no work to a smaller model');
   assert.ok(!/Triage before answering/.test(policy),
     'router-policy.md must not still mandate a triage pass');
 });

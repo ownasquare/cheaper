@@ -150,7 +150,7 @@ function installEverything() {
   // settings.json: hooks (install.js:104-111) + plugin keys (install.js:179-186)
   const cmd = process.platform === 'win32' ? `type "${P.HOOK_POLICY}"` : `cat "${P.HOOK_POLICY}"`;
   writeJson(P.SETTINGS, {
-    hooks: { SessionStart: [hookEntry(cmd)], UserPromptSubmit: [hookEntry(cmd)] },
+    hooks: { SessionStart: [hookEntry(cmd)] },
     extraKnownMarketplaces: {
       [P.MARKETPLACE_NAME]: { source: { source: 'directory', path: P.MARKETPLACE_DIR } },
     },
@@ -503,20 +503,23 @@ test('the agent list is read from source, so a new agent is covered without an e
   }
 });
 
-test('a hook entry that no longer references router-policy is BROKEN, naming the event', () => {
+test('a hook entry that no longer references router-policy is not "wired"', () => {
   installEverything();
   const s = readJson(P.SETTINGS);
   // The realistic corruption: the entry survives, the command it runs does not.
-  s.hooks.UserPromptSubmit = [hookEntry('echo "some other tool took this slot"')];
+  s.hooks.SessionStart = [hookEntry('echo "some other tool took this slot"')];
   writeJson(P.SETTINGS, s);
+  assert.notStrictEqual(row(freshness.claudeSurfaces(), 'hook').state, 'ok');
+});
 
+test('a leftover per-prompt policy hook from before 0.5.5 is STALE', () => {
+  installEverything();
+  const s = readJson(P.SETTINGS);
+  s.hooks.UserPromptSubmit = s.hooks.SessionStart.slice();
+  writeJson(P.SETTINGS, s);
   const i = row(freshness.claudeSurfaces(), 'hook');
-  assert.strictEqual(i.state, 'broken',
-    'half-wired hooks inject the policy on session start and never again\n' + i.hint);
-  assert.match(i.hint, /UserPromptSubmit/,
-    'the row must name the event that lost its entry\n' + i.hint);
-  assert.doesNotMatch(i.hint, /SessionStart/,
-    'and must not accuse the event that is still correctly wired\n' + i.hint);
+  assert.strictEqual(i.state, 'stale', i.hint);
+  assert.match(i.hint, /UserPromptSubmit.*cheaper install hook/);
 });
 
 test('hooks wired to a policy file that is gone is BROKEN, not ok', () => {

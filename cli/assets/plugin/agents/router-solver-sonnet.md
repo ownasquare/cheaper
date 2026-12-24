@@ -1,29 +1,9 @@
 ---
 name: router-solver-sonnet
 description: |-
-  Mid-tier solver for the adaptive model router. Use when you have classified a
-  request or subtask as needing ordinary reasoning or well-scoped implementation but
-  not top-tier care — normal coding, standard analysis, structured writing, a
-  defined-method data task. Also the destination when router-triage returns
-  "ESCALATE tier=sonnet".
-
-  <example>
-  Context: The orchestrator classified a moderate implementation task in-loop.
-  user: "Add cursor-based pagination to this endpoint and update the tests."
-  assistant: "Well-scoped engineering with a clear target, and it needs to read the endpoint and its tests — router-solver-sonnet."
-  <commentary>
-  Mid-tier work whose file reading stays on the worker's side of the boundary: the shape delegation is for.
-  </commentary>
-  </example>
-
-  <example>
-  Context: The orchestrator sizes a subtask directly as moderate.
-  user: "Summarize these six meeting notes into themes with action items."
-  assistant: "This is ordinary synthesis with a clear method — router-solver-sonnet."
-  <commentary>
-  No auto-escalate category applies, but it's more than trivial, so the mid tier fits.
-  </commentary>
-  </example>
+  Mid-tier solver for the adaptive model router. Use only when the user asks for
+  model routing or for a Sonnet subagent. A smaller model than the session's can
+  give a worse answer, so never choose it unasked.
 model: sonnet
 effort: medium
 color: blue

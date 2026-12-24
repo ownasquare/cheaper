@@ -10,6 +10,11 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Changed
+- **Cheaper no longer asks a model to read, write or think less unless you choose it** (plugin 0.5.5). The policy,
+  the reminder, the skill and subagent descriptions and the rules for other tools lose those requests. To choose them:
+  `cheaper stop-trippin --thrift`, `CHEAPER_COMPACT_GUIDE=1`, or ask for the `token-thrift` or routing skill. The policy
+  hook now runs at session start only. An update names servers an earlier install switched off without asking and offers
+  to bring them back. See [docs/quality/text-for-the-model.md](docs/quality/text-for-the-model.md).
 - **`cheaper install` now reports the AI-coding tools that are really on your machine.**
   - The "Agent" row is gone. Its check matched any program named `agent`, and on at least one
     machine that program was the Grok CLI, so it reported a tool that was not installed. Cursor's
