@@ -80,3 +80,49 @@ Phase one: layers 1 and 3. Phase one-b: layers 4 and 5. Phase two: layers 2 and 
 step-zero doc. A phase-two thread ends at its feasibility doc and a shadow-only library; it does not wire
 anything. All six ship off by default and must not change a request in `shadow`. Pytest runs through heavy-run
 with `--local --reason` (remote hosts lack pytest). Do not merge your own PR.
+
+## 6. Final status (2026-12-24)
+
+This section records how the dispatch ended. It changes no code; the layers are in the files and commits named
+below. All six layers are on `origin/dev`, each one off by default.
+
+| Layer | Name | Landed as | Verdict in its own doc |
+| --- | --- | --- | --- |
+| 1 | `resize` | PR #49 merged (library), stage `b5242c5b` (PR #53 closed unmerged) | tier is a cliff; real traffic never crossed one; stays off |
+| 2 | `constrain` | PR #51 merged; shadow-only, default-off wiring in `a43b9dbd` (not reviewed here) | no-go as specified; session ended on a usage limit that resets 2026-12-27 |
+| 3 | `validate` | `3446845d`, no PR; own scrub `86706a7f` | library and shadow measurement shipped; a cancel is no-go on today's evidence |
+| 4 | `elide` | library by the 2026-12-21 harvest `9674de07`, no PR | observer only; held row in `layer_catalog.HELD_ROWS`; ceiling not sizable from the ledger |
+| 5 | `allocate` | library by the harvest `ed375128`, no PR | advice library; held row; nothing consumes a dollar allowance yet |
+| 6 | `cluster` | PR #48 merged | text-free observer; nothing above chance |
+
+**Validation (observed 2026-12-23, `origin/dev` `9d165134`, heavy-run `--local`, explicit paths):** the ten test
+files of the six layers gave 363 passed, 0 failed, exit 0 (`test_marginal_resize`, `test_constrained_decode`,
+`test_cheap_validate` and its `_cost`, `_judge`, `_metrics`, `_run` siblings, `test_elision`,
+`test_budget_allocator`, `test_cluster_reuse`). Other tests that name these layers were not run and CI was not
+checked.
+
+**Mutation checks.** Each lane's own: `resize` 38 of 38 and 11 of 11, `validate` 29 of 29, `cluster` 27 of 27.
+`elide` has no script of its own, so an ad hoc scratch check (not committed) gave: control 29 passed, five
+guardrail mutants caught by named tests (allowlist admits a mutating tool, 5 % cap, strict `>`, latch, minimum
+sample), the comment-only edit survived as it must, restore 29 passed. `allocate`'s own
+`scripts/mutate_budget_allocator.py` caught 32 of 33: `script-leaks-running-sessions` survived. The cleanup
+session added the test that kills it in `6e6e12b5` and reported 33 of 33 caught with a control of 51 passed; I did
+not re-run that.
+
+**Hygiene.** The repository is public, so the maintainer's absolute spend figures were removed from the resize and
+validate docs, the resize board row and the constrain ledger evidence (`12e80a24`, `ef6425bc`, plus `86706a7f` for
+layer 3) and replaced by shares. Old commits still hold the earlier text; purging history is the owner's call
+(plan in the layer-3 notes, `validate-history-purge-plan.md`). Other docs and board rows outside these six layers
+still carry total-spend figures; I did not sweep them.
+
+**Board.** The dispatcher row landed in `7d755854`; the board holds one row for it.
+
+**Open, none blocking:**
+
+- `elide` and `allocate` have step-zero docs but no layer doc and no seam patch.
+- The `validate` seam patch (`docs/infra-savings/2026-12-23-validate-seam.patch`) is not applied; it touches the
+  decide path, whose owner is `local_10d3b300`.
+- Owner decisions: may `cluster` store prompt-derived strings on disk (default: none); may a `validate` judge call
+  ride on the caller's credentials; who runs the billing probe for `validate`; apply the `validate` seam patch;
+  purge git history of the earlier spend figures.
+- Not verified: CI on these layers, any real traffic through a wired layer, and the `constrain` wiring.

@@ -222,8 +222,8 @@ used for "worth a seam review" is 1 % of spend (my choice, not the owner's), whi
 ## 8. Reproduce
 
 Numbers move with the window; the evidence files are the snapshot taken 2026-12-21, about 01:00 UTC, in
-`docs/infra-savings/2026-12-21-constrain-evidence/`. They hold counts and fixed key names only (checked for
-paths, session ids and file names: none).
+`docs/infra-savings/2026-12-21-constrain-evidence/`. They hold counts, shares and fixed key names only (checked for
+paths, session ids and file names: none); dollar amounts are left out because this repository is public.
 
 ```bash
 python3 scripts/constrain_measure.py ledger --since 2026-08-01

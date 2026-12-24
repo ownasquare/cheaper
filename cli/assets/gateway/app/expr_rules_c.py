@@ -2,7 +2,8 @@
 
 concat_collapse. `a + b + c` is `(a + b) + c`. Two adjacent str literals may be merged only when everything to their
 left is PROVABLY a str, because `x + "a" + "b"` and `x + "ab"` differ for an `x` whose `__add__` / `__radd__` is its own.
-Provably str: a str literal, an f-string, or a Name bound exactly once in the block by `name = <str literal>`. So
+Provably str: a str literal, an f-string, or a Name bound exactly once in the block by `name = <str literal>`,
+in the same scope as the use and on an earlier line (`_str_names`). So
 `"a" + "b" + x` and `s + "a" + "b"` (s bound once to a str literal) fold; `x + "a" + "b"` for an unknown `x` does not.
 
 lambda_simplify. `(lambda a, b=2: a * b + 1)(3)` is evaluated by const_eval with the arguments (and defaults) as
@@ -12,9 +13,11 @@ constants; only a body that is entirely a pure constant afterwards is replaced, 
 from __future__ import annotations
 
 import ast
+from collections import Counter
 from typing import Optional
 
 import const_eval as ce
+import const_scope as cs
 import expr_util as ut
 from expr_edit import Cand
 
@@ -27,15 +30,41 @@ def _str_const(n) -> bool:
     return isinstance(n, ast.Constant) and type(n.value) is str
 
 
-def _str_names(tree: ast.AST) -> set:
-    """Names bound exactly once in the block, by `name = <str literal or f-string>`."""
-    once = set()
-    for n in ast.walk(tree):
-        if (isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-                and (_str_const(n.value) or isinstance(n.value, ast.JoinedStr))
-                and ut.bound_count(tree, n.targets[0].id) == 1):
-            once.add(n.targets[0].id)
-    return once
+_SCOPE = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _str_names(tree: ast.AST) -> dict:
+    """`{name: (scope_node, end_line)}` for names that are PROVABLY a str where they are read: bound exactly once in the
+    block, by `name = <str literal or f-string>` written directly in the body of the module or of a function or class.
+    A use counts only in that same scope and on a later line (see `concat_collapse_finder`): a name bound in another
+    function, in an `if`, or below the use may be a different object. A star import can rebind anything. One walk."""
+    nodes = list(ast.walk(tree))
+    if any(isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names) for n in nodes):
+        return {}
+    bound: Counter = Counter()
+    for n in nodes:
+        bound.update(cs._binds_here(n))
+        if isinstance(n, ast.arg):
+            bound[n.arg] += 1
+        elif isinstance(n, (ast.Global, ast.Nonlocal)):
+            bound.update(n.names)
+    out = {}
+    for scope in nodes:
+        if not isinstance(scope, (ast.Module,) + _SCOPE) or not isinstance(scope.body, list):
+            continue
+        for n in scope.body:
+            if (isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
+                    and (_str_const(n.value) or isinstance(n.value, ast.JoinedStr)) and bound[n.targets[0].id] == 1):
+                out[n.targets[0].id] = (scope, n.end_lineno)
+    return out
+
+
+def _scope_of(ctx, n: ast.AST) -> ast.AST:
+    while id(n) in ctx.pm:
+        n = ctx.pm[id(n)][0]
+        if isinstance(n, _SCOPE):
+            return n
+    return ctx.tree
 
 
 def _wrap(ctx, n) -> str:
@@ -54,7 +83,7 @@ def _flatten(n: ast.AST) -> list:
 
 
 def concat_collapse_finder(ctx):
-    names = _str_names(ctx.tree)
+    names = None                        # computed only if a long enough chain holds a Name (most blocks: never)
     kids = {id(n.left) for n in ast.walk(ctx.tree) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add)}
     for n in ast.walk(ctx.tree):
         if not (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add)) or id(n) in kids or ctx.in_fstring(n):
@@ -62,9 +91,19 @@ def concat_collapse_finder(ctx):
         items = _flatten(n)
         if len(items) < MIN_CHAIN:
             continue
-        known = lambda x: _str_const(x) or isinstance(x, ast.JoinedStr) or (isinstance(x, ast.Name) and x.id in names)
+        if names is None and any(isinstance(x, ast.Name) for x in items):
+            names = _str_names(ctx.tree)
+
+        def known(x, at=n):
+            if _str_const(x) or isinstance(x, ast.JoinedStr):
+                return True
+            if not (isinstance(x, ast.Name) and x.id in (names or {})):
+                return False
+            scope, end = names[x.id]
+            return end < x.lineno and _scope_of(ctx, at) is scope
+
         m = 0
-        while m < len(items) and known(items[m]) and (m == 0 or known(items[m])):
+        while m < len(items) and known(items[m]):
             m += 1
         out, want, i = [], [], 0
         while i < len(items):
