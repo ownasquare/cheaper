@@ -31,7 +31,7 @@ def test_post_usage_records_the_providers_numbers_and_a_net_estimate():
                            "input_tokens": 50}, sink=sink)
     ev = sink.events[0]
     assert ev.action == "observe" and ev.observed["cache_read"] == 10000
-    assert ev.est_tokens_avoided == 8900 and ev.est_basis and ev.to_dict()["est_tokens_avoided"] == 8900
+    assert ev.est_tokens_avoided == 9400 and ev.est_basis and ev.to_dict()["est_tokens_avoided"] == 9400   # claude-sonnet-5-5: catalog read ratio 0.05
 
 
 def test_post_usage_in_shadow_is_the_control_group_with_no_estimate():

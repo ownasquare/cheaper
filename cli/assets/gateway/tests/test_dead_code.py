@@ -1,6 +1,7 @@
 """dead_code: unused imports and unreachable statements, stripped from whole-file Python reads."""
 
 import ast
+import inspect
 import json
 
 import pytest
@@ -138,6 +139,69 @@ def test_a_decorated_function_after_return_is_removed_with_its_decorator():
 def test_the_output_always_parses():
     for src in [*KEEP.values(), "def f():\n    return 1\n    x = 2\n", "if False:\n    a()\nx = 1\n"]:
         ast.parse(strip(src)[0])
+
+
+# ---- a generator or coroutine stays one (yield, await, global, nonlocal are never removed) -----
+
+def _kinds(code, prefix=""):
+    """{qualified name: generator / coroutine / async-generator flag bits} for every function in `code`."""
+    mask = inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR
+    found = {}
+    for const in code.co_consts:
+        if inspect.iscode(const):
+            name = f"{prefix}{const.co_name}"
+            found[name] = const.co_flags & mask
+            found.update(_kinds(const, name + "."))
+    return found
+
+
+@pytest.mark.parametrize("src", [
+    "def f():\n    return\n    yield\n",
+    "def f():\n    raise ValueError()\n    yield\n",
+    "def f():\n    if False:\n        yield\n",
+    "def f():\n    if 0:\n        yield 1\n    return 2\n",
+    "def f():\n    return\n    yield from ()\n",
+    "def f():\n    return\n    x = yield\n",
+    "def f():\n    return\n    print((yield))\n",
+    "def f():\n    for i in ():\n        continue\n        yield i\n",
+    "def f():\n    while True:\n        break\n        yield\n",
+    "def f():\n    try:\n        return\n        yield\n    finally:\n        pass\n",
+    "def f():\n    try:\n        pass\n    except OSError:\n        return\n        yield\n",
+    "def f(a):\n    match a:\n        case 1:\n            return\n            yield\n",
+    "class C:\n    def f(self):\n        return\n        yield\n",
+    "def outer():\n    def inner():\n        return\n        yield\n    return inner\n",
+    "def outer():\n    x = 1\n    return x\n    def inner():\n        yield\n",
+    "async def f():\n    return\n    yield\n",
+    "async def f():\n    if False:\n        yield\n",
+    "def f():\n    if False:\n        yield\n    x = 1\n",
+    "async def f():\n    if False:\n        yield\n    x = 1\n",
+    "def f():\n    return\n    g = lambda: (yield)\n",
+])
+def test_removing_dead_code_keeps_the_function_the_same_kind(src):
+    out, _ = strip(src)
+    assert _kinds(compile(out, "<out>", "exec")) == _kinds(compile(src + PAD, "<src>", "exec"))
+    ns_before, ns_after = {}, {}
+    exec(src, ns_before)
+    exec(out, ns_after)
+    for name, obj in ns_before.items():
+        if inspect.isfunction(obj):
+            assert inspect.isgeneratorfunction(ns_after[name]) == inspect.isgeneratorfunction(obj)
+            assert inspect.isasyncgenfunction(ns_after[name]) == inspect.isasyncgenfunction(obj)
+
+
+@pytest.mark.parametrize("src", [
+    "async def f(g):\n    return 1\n    await g()\n",
+    "def f():\n    return 1\n    global x\n",
+    "def outer():\n    x = 1\n    def f():\n        return 1\n        nonlocal x\n    return f\n",
+])
+def test_a_tail_with_await_global_or_nonlocal_keeps_the_function_untouched(src):
+    out, r = strip(src)
+    assert out == src + PAD and r.unreachable == 0
+
+
+def test_a_plain_dead_statement_is_still_removed():
+    out, r = strip("def f():\n    return 1\n    x = 2\n")
+    assert "x = 2" not in out and r.unreachable == 1
 
 
 # ---- fail closed ------------------------------------------------------------------------------
