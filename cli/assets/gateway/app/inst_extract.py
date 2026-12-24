@@ -23,7 +23,7 @@ def _key(fn, cls_name: str, recv: str) -> str:
     """`rd.dump(fn, cls_name, recv)` without the deep copy: mask the names in place, dump, put them back."""
     undo = []
     try:
-        for n in ast.walk(fn):
+        for n in rd.walk(fn):
             attr = "id" if isinstance(n, ast.Name) else "arg" if isinstance(n, ast.arg) else ""
             if not attr:
                 continue
@@ -40,7 +40,7 @@ def _key(fn, cls_name: str, recv: str) -> str:
 
 def _detect(tree, data, starts) -> list:
     out = []
-    for cls in ast.walk(tree):
+    for cls in rd.walk(tree):
         if not isinstance(cls, ast.ClassDef):
             continue
         for fn in cls.body:

@@ -17,3 +17,10 @@ The collector is off for the length of one `pre_forward`. Temporary syntax trees
 counting, so they no longer age into the old generation and set off full collections. Output bytes are unchanged.
 The switch is process wide, counted under a lock, and restores the state it found. Under unbroken overlapping
 traffic the pause can last longer than one request; reference cycles wait until it ends.
+
+## Second step: a faster tree walk
+
+The first CI run with the pause (51571534645, a slow runner) passed lstrip, rstrip and with_else, and still failed
+classprop_extract (about 255 ms) and inst_extract (about 230 ms) with every sample high, so no longer collections.
+`repeat_detect.walk` returns `ast.walk`'s nodes in the same order without its generators, and the repeat detectors,
+inst_extract and classprop_extract use it. Test: `tests/test_repeat_walk.py`.
