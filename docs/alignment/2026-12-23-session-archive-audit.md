@@ -4,7 +4,7 @@ Audit of the Cheaper sessions on the current account before archiving. Six read-
 
 Why it exists: transcripts get cleaned up (one already was), so the open items are recorded here. Archiving is reversible (`unarchive_session`). No source changed, so no test change; affects only this record.
 
-Counts: DONE: 122, DONE (watchdog run): 12, DONE, not archived: 4, HOLD: 13, OPEN: 6.
+Counts: DONE: 121, DONE (watchdog run): 12, DONE, not archived: 4, HOLD: 14, OPEN: 6.
 
 ## Held or open
 
@@ -21,6 +21,7 @@ Counts: DONE: 122, DONE (watchdog run): 12, DONE, not archived: 4, HOLD: 13, OPE
 | HOLD | `local_bdd501d8-9ca5-4f3b-965a-874c3d51da07` | Six token-saving layers spec | Prompt-derived memos on disk; temp_adapt on code; pointer-mechanism ownership; stage order. |
 | HOLD | `local_9d8b8a57-9b66-4386-9782-633d1731849c` | Layer: local test-case generation (phase two) | local_test_gen held: apply the local-answer hook? model id, usage, valuation, hook placement, reply shape. |
 | HOLD | `local_63c943dd-0a54-401c-9b65-2360b226ad31` | Six token-saving infrastructure layers spec | Should metrics.py get an output-token price class? |
+| HOLD | `local_5821758c-83e4-4ffd-b6eb-6a2b385e570b` | Six token-saving infrastructure layers spec | Unanswered owner questions: may prompts/originals be written to disk; who owns the shared sampling-field writer; add the app.py patch for live presence_adapt shadow measurement? |
 | HOLD | `local_76047597-43a6-463f-9fb8-881050865d91` | Six token-saving layers spec | Delete local branch backup-pop-prerebase-rewritten (needs branch -D)? |
 | HOLD | `local_04be30f2-f9d9-4c2f-9021-d64c4ea28279` | Layer: cost-aware prompt-template selection | Apply seam patch; 5% success rule; evidence floors; variant approval; success label. |
 | HOLD | `local_2c086a4e-1c48-49f7-92be-7d50c7d51959` | Layer: adaptive parallelism throttling (phase two) | Should a client send x-session-id? |
@@ -33,6 +34,34 @@ Counts: DONE: 122, DONE (watchdog run): 12, DONE, not archived: 4, HOLD: 13, OPE
 | DONE, not archived | `local_1c85dd37-ff07-4743-b608-5074b1258e5c` | Six token-saving layers spec | children 07fdaec4, 68efda1e are on hold |
 | DONE, not archived | `local_9755c9e7-0b55-4108-8033-1fb571ce1e16` | Six token-saving layers spec | child c94ae174 is open |
 | HOLD | `local_aab056c2-ff21-45e3-b9ab-782348cde50b` | Six token-saving layers spec | app.py seam route and whether derived prompt text may be stored on disk. |
+
+## Archive result (read back with `list_sessions include_archived`)
+
+Of 157 sessions: 116 archived, 41 not archived. Not archived = held, open, their dispatchers, and the 17 finished ones below, which the app refused twice as still having live work. Archive those from the sidebar.
+
+Five of the refused dispatchers show "needs input". Their question is only how to start layer lanes past the memory gate; all 35 module names from those sets are on `origin/dev`, so it no longer applies.
+
+| Refused session | Title |
+|---|---|
+| `local_dae0e8a6-21df-4bd1-ab0b-9718514cc7c1` | Six token-saving infrastructure layers spec |
+| `local_7e44f5e8-8906-4b26-aa85-43121241ae9a` | Token-saving layers spec |
+| `local_91d253c8-8fff-43df-8013-9660c30da31c` | Token-saving infrastructure layers spec |
+| `local_8053637a-af9b-4eb4-85c5-39b956669cde` | Token-saving layers spec |
+| `local_3f9b19c2-4f2b-4e46-a571-ca4f0f525bcc` | Join collapsing and eta-cutoff layers |
+| `local_18f90a83-6375-44a3-8dbf-08b6b232b2b8` | Six token-saving infrastructure layers spec |
+| `local_6f071c3a-6b6d-424c-ba0b-10f716f795aa` | Six token-saving infrastructure layers spec |
+| `local_58a28e6f-3945-453a-ba6b-484b1a301a18` | Token-saving layers spec |
+| `local_542780cc-6735-42e7-849d-487878cffc20` | Six token-saving layers spec |
+| `local_effc335b-c6db-4c4e-828c-a733599ed3e7` | Token-saving layers spec for cheaper |
+| `local_08cc6480-fdbf-4adb-8f87-7b4cd3929fc0` | Six token-saving layers spec |
+| `local_2f2ba86e-4053-43d4-8715-98a1e0c42eb2` | Six unique token-saving layers spec |
+| `local_c4908f06-7964-4227-9dea-eef4ac507025` | Layer: fmt_spec (dict-update set, 2 of 6) |
+| `local_4c203474-e92e-42f5-9ed8-4f026d9a306b` | Layer: dict_update_collapse (dict-update set, 1 of 6) |
+| `local_d5bb65c1-fcc1-4358-8110-8bc77a1a77ae` | Layer: set_add_collapse (dict-update set, 4 of 6) |
+| `local_2c6e411d-5b19-4f90-b8fc-ec170a3835ea` | Layer: complexity_temp (dict-update set, 5 of 6) |
+| `local_eee1f874-c031-44d9-9048-dee2ebcedd47` | Layer: presence_anneal (dict-update set, 3 of 6) |
+
+Also: PRs #29, #37 and #96 are merged. The `context_pack` reference module stays on `claude/ip-context-pack-267858` with no PR (that lane asked whether to open one).
 
 ## Other loose ends
 
@@ -111,7 +140,6 @@ Counts: DONE: 122, DONE (watchdog run): 12, DONE, not archived: 4, HOLD: 13, OPE
 | `local_19dd1e3a-543e-4d13-a792-30d05cc13331` | arg_elide: tool-argument elision (phase two feasibility) |
 | `local_a12d9d4e-d1ec-43ee-9dcd-94f47150f6d8` | Token-saving layers spec |
 | `local_542780cc-6735-42e7-849d-487878cffc20` | Six token-saving layers spec |
-| `local_5821758c-83e4-4ffd-b6eb-6a2b385e570b` | Six token-saving infrastructure layers spec |
 | `local_cdc14b34-efde-4ab1-a33e-e324a7e8376a` | # Spec: Six Unique Token-Saving Layers |
 | `local_ea6ab6a7-1a86-4fa2-aacd-94cf8a66d7fb` | Six token-saving infrastructure layers |
 | `local_bf50efaa-af9a-4268-8846-1be26cddf63a` | Cheaper app thread watchdog |
