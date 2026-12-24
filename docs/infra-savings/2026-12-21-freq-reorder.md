@@ -92,7 +92,7 @@ Audit of the built layer against sections 5, 7 and 8 of `2026-12-21-rstrip-set-s
 Test names are in `test_freq_reorder_spec.py`. "Fix" marks a test that fails without the change; "guardrail" marks behaviour
 that already held, so its test fails only if the behaviour is removed.
 
-**Status (2026-12-24, at `7281af1c` on `origin/dev`):** run on FMP with `/usr/local/bin/python3.11` through heavy-run.
+**Status (2026-12-24, at `7281af1c`, a commit from before `dev` was rewritten that day):** run on FMP with `/usr/local/bin/python3.11` through heavy-run.
 The eight files (`test_freq_reorder_spec.py`, `test_context_advice_layers.py`, `test_layer_kit.py`, `test_features.py`,
 `test_features_api.py`, `test_layers_endpoint.py`, `test_layer_catalog_family_rows.py`, `test_catalog_runtime.py`):
 1507 passed, 0 failed. Mutation check: breaking each of nine lines of this module, and the engine's sort direction, turned
