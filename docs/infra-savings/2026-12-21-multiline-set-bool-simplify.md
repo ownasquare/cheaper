@@ -1,5 +1,7 @@
 # Layer 6 of the multi-line set: `bool_simplify` (boundary doc, no code)
 
+> **Update 2026-12-23.** The statements below that no `bool_simplify` module, `features.py` row or `LAYERS` name exists were true when this doc was written (2026-12-21). They no longer hold for the module: `cli/assets/gateway/app/bool_simplify.py` reached `dev` afterwards from another batch (commit `71f8455c`, merged by `378d3dee`, "fifteen expression-folding code layers"; its own header says default off). By a grep for the quoted name, `layer_kit.py` and `features.py` still do not list it, and I did not read the catalog that registers it. The census below was not re-run, and I did not compare it with that module, so whether the module makes the boundary reading obsolete is unverified.
+
 Step zero written 2026-12-20 (Pacific); last re-read on `origin/dev` `88cf775`. Spec: `2026-12-21-multiline-set-spec.md`
 section 6. Survey: `2026-12-21-multiline-set-survey.md` (sections 1, 3, 4). **observed** = read or run in this
 session; **inferred** = not checked.
