@@ -19,6 +19,7 @@ Fixture (min_tokens 1024, `tin` = in + cr + c5 + c1 + cu):
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -66,9 +67,9 @@ def test_known_answer_totals():
 
 def test_sessions_where_every_large_call_is_uncached():
     # S1 is mixed (its third call reads the cache) so it is out; S2 has no large call; S3 is
-    # cached. S4 (1 large call) and S5 (3) qualify: 2 sessions, 2 first calls, 0 + 2 later calls.
+    # cached. S4 (1 large call) and S5 (3) qualify: 2 sessions and 0 + 2 calls after each one's first.
     s = sm.measure(FIXTURE, 1024)["sessions_all_large_uncached"]
-    assert s == {"sessions": 2, "first_calls": 2, "later_large_calls": 2}
+    assert s == {"sessions": 2, "later_large_calls": 2}
 
 
 def test_positive_control_the_threshold_moves_the_classes():
@@ -92,12 +93,58 @@ def test_a_missing_class_reads_zero_not_none():
 
 
 def test_the_output_names_no_session_or_text():
-    flat = repr(sm.measure(FIXTURE, 1024))
-    for s in ("S1", "S2", "S3", "S4", "S5"):
-        assert "'%s'" % s not in flat
+    ids = ("sess-alpha-91x", "sess-bravo-72q")        # distinctive, so a leak cannot hide in a key
+    rows = [row(ids[0], 1, inn=2000), row(ids[1], 1, inn=3000, cr=10)]
+    flat = repr(sm.measure(rows, 1024))
+    assert "uncached_large_calls" in flat              # non-empty companion: it printed something
+    for s in ids:
+        assert s not in flat
 
 
-@pytest.mark.parametrize("bad", [None, {}, {"usrc": "body", "status": "x"}])
+@pytest.mark.parametrize("bad", [{}, {"usrc": "body", "status": "x"}, {"usrc": "body", "in": "7"}])
 def test_junk_rows_do_not_raise(bad):
-    rows = [bad] if isinstance(bad, dict) else []
-    assert isinstance(sm.measure(rows, 1024), dict)
+    res = sm.measure([bad], 1024)
+    assert isinstance(res, dict) and set(res["groups"]) <= {"?|?"}
+
+
+def test_since_drops_older_days_and_counts_them():
+    old = dict(row("A", 1, inn=2000), pday="2026-01-05")
+    new = dict(row("B", 1, inn=3000), pday="2026-08-15")
+    undated = dict(row("C", 1, inn=4000), pday=None)
+    both = sm.measure([old, new, undated], 1024)["groups"][KEY]
+    assert both["calls"] == 3
+    cut = sm.measure([old, new, undated], 1024, since="2026-08-01")
+    assert cut["groups"][KEY]["calls"] == 1 and cut["groups"][KEY]["tin_total"] == 3000
+    assert cut["skipped"] == {"before_since": 2}      # the old day and the undated row
+
+
+def store_row(rid, inn=0, cr=0):
+    return {"v": 1, "id": "rid:" + rid, "rev": 1, "w": "cli", "prov": "transcript", "usrc": "body",
+            "sess": "sess-main-" + rid, "sessions": ["sess-main-" + rid], "ts": 1_786_000_000_000,
+            "tzo": 0,
+            "pday": "2026-08-15", "harness": "claude-code", "sub": False, "served": "claude-opus-4-5",
+            "in": inn, "out": 5, "cr": cr, "c5": 0, "c1": 0, "cu": 0, "speed": None,
+            "svc": "standard", "status": 200}
+
+
+def test_main_reads_a_real_segment_and_surfaces_reader_loss(tmp_path):
+    d = tmp_path / "events"
+    d.mkdir()
+    lines = [json.dumps(store_row("r1", inn=3000)), json.dumps(store_row("r2", cr=3000)),
+             "{this is not json"]
+    (d / "2026-08.testinst.cli.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = tmp_path / "out.json"
+    assert sm.main(["--events-dir", str(d), "--json-out", str(out)]) == 0
+    res = json.loads(out.read_text(encoding="utf-8"))
+    g = res["groups"][KEY]
+    assert (g["calls"], g["cached_calls"], g["uncached_large_calls"]) == (2, 1, 1)
+    assert res["source"]["reader"]["bad"] == 1            # the bad line is counted, not dropped
+    assert res["source"]["folded_rows"] == 2
+    assert sm.main(["--events-dir", str(d), "--json-out", str(out), "--since", "2026-08-16"]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["groups"] == {}
+
+
+def test_main_refuses_a_missing_events_directory(tmp_path, capsys):
+    assert sm.main(["--events-dir", str(tmp_path / "nope")]) == 2
+    cap = capsys.readouterr()
+    assert "not found" in cap.err and str(tmp_path) not in cap.err + cap.out
