@@ -72,8 +72,8 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
   - Test: every case named there, both runtimes, same code. Red proof: compare only the last 32 bytes, and the "extra bytes" case must turn red.
   - Done when: a reviewer other than the author has read both files and signed off in the document. State the time per check in Python.
 
-- [ ] **T021** [P] (FR-008, FR-009, FR-032; A1, A2) *high* The store in Node. Needs: T011, T020. Files: `cli/src/catalog_store.js`, `cli/test/catalog_store.test.js` (new), `cli/src/stores.js`, `GW/tests/test_stores_listed.py`.
-  - Do: choose, install, lock, last-good, pin, settings, seen ids, as data-model.md, section 9. List the folder and its six files in the store registry (`cli/src/stores.js`, `GW/tests/test_stores_listed.py`). Test: each failure code leaves the files unchanged byte for byte; two processes install at once; read-only folder; a lock 31 seconds old. Done when: A1, A2 and all 12 codes pass.
+- [ ] **T021** [P] (FR-008, FR-009, FR-032; A1, A2) *high* The store in Node. Needs: T011, T020. Files: `cli/src/catalog_store.js`, `cli/test/catalog_store.test.js` (new), `GW/app/stores.json`, `GW/tests/test_stores_listed.py`.
+  - Do: choose, install, lock, last-good, pin, settings, seen ids, as data-model.md, section 9. List the folder and its six files in the store registry (`GW/app/stores.json`). Test: each failure code leaves the files unchanged byte for byte; two processes install at once; read-only folder; a lock 31 seconds old. Done when: A1, A2 and all 12 codes pass.
 
 - [ ] **T022** (FR-007 to FR-010, FR-013, FR-019; A1, A2, A11) *high* Store and fetch in the gateway. Needs: T012, T020. Files: `GW/app/catalog_store.py` (new), `GW/app/pricing.py`, `GW/tests/test_catalog_store.py`, `GW/tests/test_catalog_fetch.py` (new); a patch for `GW/app/app.py`
   (`_refresh_catalog_once`, `_catalog_refresh_loop`, `/healthz`) handed to the decide-path owner with its test.
@@ -145,7 +145,7 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
 - [ ] **T051** [P] (US8) Desktop. Repository: `cheaper-desktop`. Needs: T022. Files: `renderer/index.html`, `src/catalog-status.js` (new), `main.js`, `preload.js`, `scripts/test-catalog-status.js` (new), `scripts/verify-bundle.js` (read `published_at`; keep its 45-day limit), `package.json`.
   - Do: one line: "Model list: checked <day>", or "out of date", with a refresh button that runs the CLI's command. Take turns on shared files with specs 005 and 008 through the coordinator. Test: each state, light and dark. Done when: seen in the built app, not only in a test.
 - [ ] **T052** [P] Documents. Needs: T023. Files: `README.md` ("How the list stays current"), `CHANGELOG.md`, `docs/model-catalog/README.md` (new: how to add a vendor, a model, approve one, correct one). Test: every command in them runs. Done when: they state the limits: one upgrade needed, new protocols and price shapes need a release, GitHub sees the address.
-- [ ] **T053** [P] (US8, FR-029) Website. Repository: `cheaper-web`. Needs: T015. Files: `scripts/sync-catalog.mjs` (new), `web/js/trackers.js` (figures between markers), its unit test, the privacy page's sentence. Test: a changed figure fails the comparison. Done when: `catalogAsOf` and the figures equal the list, and spec 005's web tasks can read the generated data. Deploying is the owner's (O6).
+- [ ] **T053** [P] (US8, FR-029) Website. Repository: `cheaper-web`. Needs: T015. Files: `scripts/sync-catalog.mjs` (new), `web/js/trackers.js` (figures between markers), its unit test, one sentence in `web/privacy.html`. Test: a changed figure fails the comparison. Done when: `catalogAsOf` and the figures equal the list, and spec 005's web tasks can read the generated data. Deploying is the owner's (O6).
 
 ## Phase 6: proof
 
