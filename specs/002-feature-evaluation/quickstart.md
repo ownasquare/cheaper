@@ -90,7 +90,7 @@ that item.
 ## US7 - the profile switch
 
 Pick Speed, off, reload, on: Speed is back. Repeat with `cheaper profile off` and `on`, in the desktop app (its window shows the dashboard) and on the
-website admin page. Switch one feature on by hand first: with the profile off it stays on, and the screen names it and the one action that stops
+website admin page. With a made-up paid plan, switch one feature on by hand first (the free plan has no such switch, 008 FR-098): with the profile off it stays on, and the screen names it and the one action that stops
 everything.
 
 ## US8 - removal

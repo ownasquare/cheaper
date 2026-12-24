@@ -130,7 +130,8 @@ screen. Rule 6 also works while its limit is `proposed`, and `because` then says
 **The last answer on disk**: once a minute the engine writes the answers for today, 7 days and 30 days to `run/resources.json`, by temp file and
 rename. The command reads it when the engine is stopped, because the command line tool cannot open SQLite files.
 
-**Not on the website** (FR-030). `admin_cors.py` stays as it is: a listed page reaches only the two features routes. A test asserts that neither
+**Not on the website** (FR-030). Reports on the web (spec 008, 2026-12-24) are sent by a program on the computer and never read through this route.
+`admin_cors.py` stays as it is: a listed page reaches only the two features routes. A test asserts that neither
 resources route answers one.
 
 ## Command

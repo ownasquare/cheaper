@@ -613,7 +613,7 @@ owner's installed plugin: the owner installs when they want to.
   - Test: `scripts/test-features.js` there: the window's address is the dashboard's, and the dashboard it loads holds the resource view. Document: its
     `docs/features/`.
   - Done when: the test fails if the window loads a file of its own, and a picture of the desktop window with the view was looked at.
-- T064 was dropped: the website does not show resource figures (FR-030).
+- T064 was dropped: the website does not show resource figures (FR-030). Savings and usage on the web are spec 008, tasks T070 to T073 there (2026-12-24).
 
 ---
 
@@ -675,8 +675,8 @@ owner's installed plugin: the owner installs when they want to.
   - Done when: all pass, hand-set switches survive, and A7 is applied on `dev`.
 - [ ] T074 [US7] Dashboard switch: `cli/assets/gateway/app/dashboard.html`
   - Needs: T062, T073. Lane D.
-  - Test: `cli/test/profile_dashboard.test.js`: Speed, off, reload, on, Speed; failed save returns; keyboard; "nothing is switched on" text; a feature
-    switched on by hand is named, with the action that stops everything; kept features that did not fit are named. Document: section in
+  - Test: `cli/test/profile_dashboard.test.js`: Speed, off, reload, on, Speed; failed save returns; keyboard; "nothing is switched on" text; on the
+    paid plan a feature switched on by hand is named, with the action that stops everything (free plan: 008 T035); kept features that did not fit are named. Document: section in
     `docs/feature-toggles/2026-12-22-savings-profiles.md`.
   - Done when: checked in light, dark, phone and desktop sizes.
 - [ ] T075 [P] [US7] The desktop window shows the switch: `cheaper-desktop` `scripts/test-features.js`
@@ -724,7 +724,7 @@ owner's installed plugin: the owner installs when they want to.
 ## Phase 11: Real traffic and closing
 
 Two finish lines. *Built* ends with T085. *Judged on real use* ends with T100 and answers the owner's first question. Everything here writes only what
-FR-074 allows into the repository: decisions, rules, steps, lab figures and yes or no. Counts, amounts and dates of use stay on the user's computer.
+FR-074 allows into the repository: decisions, rules, steps, lab figures and yes or no. Counts, amounts and dates of use never go into it.
 
 - [ ] T082 First real conversation in observe mode, recorded in `docs/scorecard/<date>-first-real-run.md`
   - Needs: T036, T041, T061, T090; the owner's agreement. Do: quickstart.md "Real Claude traffic", part 1, with auto mode on.
@@ -757,7 +757,7 @@ FR-074 allows into the repository: decisions, rules, steps, lab figures and yes 
     what follows for logins of that kind.
 - [ ] T083 Decisions from real use: `docs/scorecard/<date>-scorecard.md`
   - Needs: T054, T098 and the verdict policy's sample sizes. Do: run `build.py` again. The paired run that shows whether one feature lowers the whole
-    bill costs money, so it is not a task: it waits for open question 4. Until then `ScorecardRow.bill` says `not_known_yet`, never "no effect".
+    bill costs money, so it is not a task: it needs its own go-ahead and stays inside the $5 for all runs together (open question 4, answered 2026-12-24). Until then `ScorecardRow.bill` says `not_known_yet`, never "no effect".
   - Test: `scripts/scorecard/tests/test_build.py` over the written files.
   - Done when: each "hold" has moved or has a new reason and date, or says that its time does not run and why; every feature that was tried rests on
     step 2 or 3 or is a removal candidate; and the owner has the list of features that may be kept.

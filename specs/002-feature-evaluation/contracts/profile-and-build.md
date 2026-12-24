@@ -22,8 +22,8 @@ going back loses nothing.
 (text when that is 0), `not_fitting` (names of accepted features beyond the 12 a profile holds) and `by_hand` (names of features the user switched
 on). Existing fields keep their meaning.
 
-Changes apply to new conversations (`contracts/request-scope.md`). Single switches set by hand still win over a profile, as today. They stay on
-when the profile is off. The screen then names them, and names the one action that stops every feature at once: `cheaper resources --level 3`. It
+Changes apply to new conversations (`contracts/request-scope.md`). On the paid plan single switches set by hand still win over a profile, as today. They stay
+on when the profile is off. On the free plan they can only hold a feature back (008 FR-098; the owner, 2026-12-24), so `by_hand` is empty there. The screen then names them, and names the one action that stops every feature at once: `cheaper resources --level 3`. It
 says what that costs (`machine.md`, "Back-off").
 
 **What a profile switches on**: features whose facts row says `measured_real_traffic`, at most 12. The row changes only through an accepted "keep"

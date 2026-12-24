@@ -7,6 +7,9 @@
 **Status**: Reviewed once at maximum effort on 2026-12-22, as the owner's rule asks. The corrections are in this text; "Review of 2026-12-22"
 lists them. The plan, tasks and contracts do not follow them yet.
 
+**Corrected 2026-12-24** for newer decisions of the owner: FR-030 and FR-074 (reports on the web, if the user turns them on), FR-059, story 7 and row 11 (switches for single features only on
+the paid plan), FR-072 and open question 4 (paid comparisons, at most $5 in total). The last two decisions came through the coordinator's brief and are not quoted.
+
 **Input**: The owner, by voice and pasted text, 2026-12-22 (speech-to-text, shortened where marked):
 
 > 1. "we have a lot of new features we've added to cheaper to be able to reduce the token spend... we haven't implemented
@@ -47,7 +50,8 @@ tool call today (FR-070). Next come the local build, routing safety, machine lim
 watching, then saving (FR-072), with clean-up, the profile switch and removals beside it.
 
 **Where**: this repository (`cli/`, `cli/assets/gateway/app/`, `cli/assets/plugin/`, `scripts/`, `tests/`, `docs/`), and the
-sibling repositories `cheaper-desktop` and `cheaper-web`. It runs on the user's own machine. No hosted service changes.
+sibling repositories `cheaper-desktop` and `cheaper-web`. It runs on the user's own machine. This spec changes no hosted service; the
+account and reports on the web are spec 008's.
 
 **How**: a small always-on front door owns the gateway's address and can go round the engine (D1). One command connects and
 disconnects Claude (D2, D3). Conversations keep the edits they started with (D5). A lab with made-up conversations and a
@@ -304,7 +308,7 @@ desktop app and website.
 2. **Given** no choice was ever made, **When** the user turns it on, **Then** Balanced is chosen.
 3. **Given** a profile is on but no feature has passed yet, **When** the user looks, **Then** it says that nothing is switched on yet and
    why.
-4. **Given** a feature was switched on by hand, **When** the profile is turned off, **Then** that feature stays on, and the screen names it and
+4. **Given** the paid plan (FR-059) and a feature that was switched on by hand, **When** the profile is turned off, **Then** that feature stays on, and the screen names it and
    the one action that stops everything.
 
 ---
@@ -507,8 +511,11 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
 #### Resources beside dollars (US3)
 
 - **FR-030**: One view, on the command line and in the dashboard, MUST show waiting, memory, CPU, disk and processes beside tokens and dollars
-  saved, for the same period: now, today, 7 days, 30 days. The desktop app shows the same screen. The website does not: it would need access to
-  a person's own computer, and the brief does not ask for it.
+  saved, for the same period: now, today, 7 days, 30 days. The desktop app shows the same screen. *(Changed 2026-12-24)* The
+  website shows figures only to a user who turned on "Reports on the web" on that computer, which is off by default: counts, tokens, prices, tool, model, level and feature,
+  as spec 008 FR-073 to FR-085 say. The website still never reads a person's computer; a program on that computer sends the counts. The machine figures of this view (waiting,
+  memory, CPU, disk, processes) stay on the computer: the owner's decision does not name them. 008 FR-077 expects them on the web too; that waits for the owner's word.
+  *Reason*: this said that the website shows nothing, because nobody had asked for it. On 2026-12-24 the owner asked for reports that can be read online and on a phone.
 - **FR-031**: Each amount MUST carry its basis, and the three are never added. *Proven*: measured with a control, a held-back group or a paired run.
   *Billed*: worked out from the usage the provider billed: the price of the model the user asked for against that of the one that answered, and the
   tokens counted as removed (FR-072), less side costs.
@@ -563,7 +570,8 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
   3. *Compared*: the whole bill with the feature against the whole bill without it, from those conversations or from a paired run of the baseline
      protocol. With half the chats running without the feature, the verdict policy's own example shows only a difference of some 17 to 52% of the
      bill (section 8). Ten times as many chats show about a third of that. So for most single features only the paired run can give an answer.
-     Until then the row says "not known yet", never "no effect".
+     Until then the row says "not known yet", never "no effect". All paid comparison runs together, spec 007's included, MUST cost at most $5
+     (the owner, 2026-12-24; open question 4).
 
   A "keep" MUST rest on step 2 at least, and MUST name its step. In the view (FR-031) the three steps count as estimated, billed and proven. In a
   feature's evidence record the first is `estimate_only` and the other two are `measured_real_traffic`. The policy's own grade `counted` means how
@@ -571,8 +579,10 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
 - **FR-073**: A "keep" that the owner accepts MUST reach the savings profiles: the next build changes that feature's evidence record, through the
   same review as any other change to it. Without that change a "keep" switches nothing on. A feature without a record (122 of 351 today) gets one
   first. A profile holds at most 12 features; when more are kept, the surface names those that did not fit.
-- **FR-074**: The repository is public. Figures from a person's own use (how many requests, chats or tokens, when, and what they cost) MUST stay on
-  that person's computer. A published scorecard gives the decision, the rule, the evidence step and lab figures, plus any percentage the owner has
+- **FR-074**: The repository is public. Figures from a person's own use (how many requests, chats or tokens, when, and what they cost) MUST NOT be in
+  it. They MUST stay on that person's computer, with one exception *(added 2026-12-24)*: a user who turned on "Reports on the web" sends the fields that
+  008 FR-074 names to their own account, and nothing else. That consent never allows a figure in this repository. *Reason*: the owner asked on
+  2026-12-24 to see savings and usage on the web and on a phone. A published scorecard gives the decision, the rule, the evidence step and lab figures, plus any percentage the owner has
   approved. What observe mode, trials and the scorecard record MUST hold no message text.
 
 The owner's words map to the rows below like this. Performance: 4 to 6. Reliability: 2, 3 and 9. Interoperability: 10. Usability: 11. RAM, CPU, files
@@ -591,7 +601,7 @@ FR-072.
 | **8. Processes and threads** | None left 60 seconds after switching off | Any left | Lab |
 | **9. Life cycle**: start, stop, first use, removal | Switching off returns output, memory and files to the starting point; it says whether state survives a restart | Any step missing | Lab |
 | **10. Working with other tools** | Acts correctly or stands down with a reason for each supported tool and request type; no error | An error, or a damaged request | Lab, one made-up request shape per tool |
-| **11. Ease of use** | Plain name and description, visible state, reason when idle, switch on both command line and dashboard | Any missing | Static check |
+| **11. Ease of use** | Plain name and description, visible state, reason when idle, switch on both command line and dashboard (offered to users on the paid plan only, 005 FR-022) | Any missing | Static check |
 | **12. Savings** | At least 0.1% of spend, lower bound above zero (the policy's price range, not a statistical bound), tokens counted, dollars with basis | Less, or not enough data | Real traffic only, by the verdict policy and FR-072 |
 
 A feature is *light* when it adds under 20 ms (95th percentile) and under 5 ms of CPU, keeps under 1 MB, and has no store and no process.
@@ -642,8 +652,9 @@ candidate. "Remove" always means *candidate*: FR-061 applies.
 - **FR-057**: The profile MUST have an on/off switch in the dashboard, command line, desktop app and website, all reading the same state.
 - **FR-058**: Off MUST keep the last choice and apply no profile. On MUST bring it back, or Balanced if there was none.
 - **FR-059**: The surface MUST say how many features the profile switches on now, and why when it is none. It MUST also say that a change applies
-  to new conversations. A feature switched on by hand stays on when the profile is off; the surface names it, with the one action that stops
-  every feature.
+  to new conversations. On the paid plan a feature switched on by hand stays on when the profile is off; the surface names it, with the one action that
+  stops every feature. *(Changed 2026-12-24)* The free plan has no switches for single features (005 FR-022): there a stored "on" does not act and a
+  stored "off" stays in force, as 008 FR-098 says. *Reason*: the owner decided that free users choose Speed, Balanced or Quality only.
 
 #### Removal (US8)
 
@@ -780,10 +791,13 @@ There are two finish lines. Work that has passed only the first is called "built
    passed the lab act in a share of new conversations (FR-072)? Saving also accepts this: if the engine fails while a conversation
    is being edited, one request is refused once and Claude Code repeats it without the older reasoning (Edge Cases). A change of model in
    mid-conversation loses older reasoning too (FR-018).
-4. **May a small amount be spent on API keys that have a spending limit?** A paired run with a real model is the only way to show whether a single
+4. **May a small amount be spent on API keys that have a spending limit?** *Answered 2026-12-24*: yes, at most **$5 in total** for all paid comparison
+   runs, not for each. The limit is not an order to start: a run still needs its written plan, its estimate, the confirmation flag and the word that 007
+   FR-028 asks for. The runner's `--cap-usd` limits one run only, so before each run the cost of earlier ones is added up, outside this repository
+   (FR-074), and only the rest is passed as the cap. *The question was*: a paired run with a real model is the only way to show whether a single
    feature lowers the whole bill (FR-072), to count removed tokens exactly, and to clear features that drop content (row 3). The repository's own
-   estimates are at most $0.05 for a pilot and $0.52 for a paired run, for a handful of features. *Until decided*: those answers stay "not known
-   yet".
+   estimates are at most $0.05 for a pilot and $0.52 for a paired run, for a handful of features. Until such a run was made, those answers stay "not
+   known yet".
 5. **Keep usage history for ever, or set a limit?** *Until decided*: kept, packed.
 6. **Are the proposed machine limits right**, once calibrated?
 7. **Should a memory stop act before anything is measured?** *Until decided*: no. Memory limits only warn, and the computer's own memory warning
