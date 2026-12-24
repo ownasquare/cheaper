@@ -42,7 +42,7 @@ def parses(monkeypatch, transform, src):
 @pytest.mark.parametrize("n,edits", [(1, 1), (20, 20), (40, 40), (60, 40)])
 def test_independent_matches_are_edited_without_a_parse_per_edit(monkeypatch, n, edits):
     out, calls = parses(monkeypatch, cb.make_transform(cr.match_rule), many(n))
-    assert out[1] == edits and calls <= 3, calls
+    assert out[1] == edits and calls <= 4, calls      # past the 40-edit cap the last pass proves the 41st hit too
     assert out == one_at_a_time(cr.match_rule)(many(n))
 
 
