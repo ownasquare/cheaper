@@ -228,8 +228,8 @@ def test_a_pattern_only_in_the_cache_prefix_is_never_changed_by_a_later_turn():
     assert _texts_of(o2)[:2] == _texts_of(o1)[:2]
 
 
-ROUTE = ("class Q@@:\n    def inst_m(self):\n        a = self.alpha + self.beta + self.gamma\n        return a * a * a + Q@@.k\n"
-         "    def __repr__(self):\n        return type(self).__name__ + repr(self.alpha) + repr(self.beta) + Q@@.suffix\n"
+ROUTE = ("class Q@@:\n    def inst_m(self):\n        a = self.alpha + self.beta + self.gamma\n        return a * a * a + Base.k\n"
+         "    def __repr__(self):\n        return type(self).__name__ + repr(self.alpha) + repr(self.beta) + Base.suffix\n"
          "    @staticmethod\n    def st_m(raw):\n        return [p.strip() for p in raw.strip().split(',') if p.strip()]\n"
          "    @classmethod\n    def cm(cls, **kw):\n        obj = cls()\n        obj.__dict__.update(kw)\n        return obj\n"
          "    @property\n    def pr(self):\n        text = str(self._label).strip()\n        return text.title() if text else 'unnamed'\n"
