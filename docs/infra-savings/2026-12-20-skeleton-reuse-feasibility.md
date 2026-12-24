@@ -142,9 +142,9 @@ Result, `~/.cheaper/events` read on 2026-12-20 (645,014 raw lines, folded to 180
 - Even if every one of those 48 calls had been fully cacheable and read at the cache rate, the saving is bounded
   by 0.9 x 16,759,077 = 15,083,169 fresh-input-token equivalents, 0.032% of the input tokens in the store.
   Dollars: **unverified** (not priced; the model mix of those 48 calls was not extracted).
-- Floors (4,096 tokens) and the positive control: **not run** (section 8).
-- Population check: step-one counts 137,749 calls from 2026-08-01; this table has 6 more, the January seed rows it
-  excluded. A review estimated 42 uncached calls and 10,759,077 tokens without them (inferred, not re-run).
+- Re-run at `83946430` (`--since 2026-08-01`, the store had grown): 143,178 calls, **42** uncached_large (10,759,077
+  tokens), no session in which every large call is uncached; the 4,096 floor gives the same 42; a 1,000,000,000 floor
+  puts all 143,178 in small (positive control). Without `--since`, 143,184 calls and 48 uncached (6 January rows).
 
 Reading. This is the case the layer was never for: Claude Code sets its own breakpoints, which is why 99.965% of
 its calls already read or write the cache (step-one reports cache reads at 98.2% of input tokens). It says
@@ -175,16 +175,15 @@ Section 6 says how to measure it on the gateway itself.
 
 ## 7. Lock-step record
 
-Ran: issue-reporter (sections 1-2), dev-implementer, reviewer (findings applied), reviewer-qa (mutation reasoning
-only; its new assertions never executed), sprint-reporter. **Not run:** qa-runner (heavy-run refused for memory
-pressure). N/A: backlog-groomer, sprint-planner (one dispatcher brief), uat-releaser (nothing deployed). auditor:
-not independent. The AI plan sub-agents and team manifestos were not run or read.
+Ran: issue-reporter (sections 1-2), dev-implementer, reviewer (findings applied), qa-runner (at `83946430`),
+reviewer-qa, sprint-reporter. N/A: backlog-groomer, sprint-planner (one dispatcher brief), uat-releaser (nothing
+deployed). auditor: not independent. The AI plan sub-agents and team manifestos were not run or read.
 
 ## 8. Verified and not verified
 
-Verified: the code claims cited by line (read at `9159e26f`), the measurement table (one read-only run, before
-the January and `--since` changes), and that the files compile. **Not verified:** no test of this lane has passed
-under pytest at the landed commit `143eb5e0`; the mutation check never ran; the script's current output
-(`--since`, the 4,096 floor, the positive control) was never run; Gemini and OpenAI statements rest on partial page
-reads; the share of non-Claude-Code traffic with no `cache_control` is unknown. To close: run the two test files
-and the measurement passes under heavy-run when this Mac is at memory pressure 1.
+Verified: at `83946430`, the lane and sibling test files gave 133 passed, 1 xfailed; all nine mutants (M1-M9) turned
+named tests red and every file was restored; the measurement passes above ran. The code claims cited by line were
+read at `9159e26f`.
+
+**Not verified:** Gemini and OpenAI statements rest on partial page reads; the share of non-Claude-Code traffic with
+no `cache_control` is unknown; line numbers may have drifted since they were read.
