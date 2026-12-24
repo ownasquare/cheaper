@@ -73,7 +73,7 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
   - Done when: a reviewer other than the author has read both files and signed off in the document. State the time per check in Python.
 
 - [ ] **T021** [P] (FR-008, FR-009, FR-032; A1, A2) *high* The store in Node. Needs: T011, T020. Files: `cli/src/catalog_store.js`, `cli/test/catalog_store.test.js` (new), `GW/app/stores.json`, `GW/tests/test_stores_listed.py`.
-  - Do: choose, install, lock, last-good, pin, settings, seen ids, as data-model.md, section 9. List the folder and its six files in the store registry (`GW/app/stores.json`). Test: each failure code leaves the files unchanged byte for byte; two processes install at once; read-only folder; a lock 31 seconds old. Done when: A1, A2 and all 12 codes pass.
+  - Do: choose, install, lock, last-good, pin, settings, seen ids, as data-model.md, section 9. The store registry (`GW/app/stores.json`) already names `catalog/*`: update its owner and limit, and make sure no clean-up deletes `settings.json`, which holds the user's choices. Test: each failure code leaves the files unchanged byte for byte; two processes install at once; read-only folder; a lock 31 seconds old. Done when: A1, A2 and all 12 codes pass.
 
 - [ ] **T022** (FR-007 to FR-010, FR-013, FR-019; A1, A2, A11) *high* Store and fetch in the gateway. Needs: T012, T020. Files: `GW/app/catalog_store.py` (new), `GW/app/pricing.py`, `GW/tests/test_catalog_store.py`, `GW/tests/test_catalog_fetch.py` (new); a patch for `GW/app/app.py`
   (`_refresh_catalog_once`, `_catalog_refresh_loop`, `/healthz`) handed to the decide-path owner with its test.
