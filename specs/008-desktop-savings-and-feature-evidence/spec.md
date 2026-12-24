@@ -8,6 +8,8 @@
 
 **Added 2026-12-24**: FR-098, SC-027 and task T035, the plan rule on the computer. The text used that rule without stating it. The owner's decision came through the coordinator's brief and is not quoted.
 
+**Added later on 2026-12-24**, with the review of spec 006: FR-041, SC-010 and task T017 (official prices, flat fees), and in FR-098 (a) where the refusal sits.
+
 **Input**, the owner by voice, 2026-12-24, shortened:
 
 > 1. "adding the actual menu bar on the desktop for cheaper, that actually shows how much someone saved... With a dollar amount"
@@ -20,6 +22,8 @@
 >    features that automatically get updated on the desktop"
 > 6. "if cheaper reports savings or reports usage related reporting, that should be able to be available online as well, so that someone is using their phone
 >    as they're going about... They can still see what cheaper was able to do"
+> 7. (paraphrased by the coordinator) Every dollar figure has to be what each company actually charges for its model, not something reasoned. A lower total is fine if it is accurate. Savings far above
+>    the price of a subscription make no sense.
 
 What exists today is in [audit.md](audit.md); for the web part it is in [contracts/web-sync.md](contracts/web-sync.md). Build steps are in [plan.md](plan.md) and [tasks.md](tasks.md).
 
@@ -78,6 +82,7 @@ the installed app.
 4. **Given** the gateway is stopped, or nothing can be priced, **Then** it reads `$—`, never `$0.00`, and the tooltip says why.
 5. **Given** I left-click, **Then** the Cheaper window opens. **Given** I right-click, **Then** the menu shows today, this week and this month, each with dollars, basis and tokens used.
 6. **Given** I choose "This month" for the menu bar, **Then** the figure reads `$42 / mo`, after a restart too.
+7. **Given** I pay a flat fee, **Then** the menu bar shows tokens used, such as `2.1M tok`, and no dollar sign. The menu says how many of them a cheaper model answered, and puts "value at API list prices" beside any amount (FR-041).
 
 ### US2 (P1) The saving is compared with what I chose
 
@@ -147,7 +152,8 @@ the installed app.
 - An old gateway with a new app: rows it cannot fill say "update Cheaper".
 - Recording is off (`CHEAPER_ATTRIBUTION=off`): harness and levels say "recording is off"; dollars still work.
 - One request is retried or falls back to another provider: one row, with the model that answered.
-- Subscription users pay no price per token: labels say "worth at list price" (002 FR-031).
+- Subscription users pay no price per token: FR-041.
+- Nobody can tell how the user pays (a chat file does not say it, an unknown login): treated like a flat fee. The user can say it once, in one place.
 - Text in the menu bar is hidden by the notch: the tooltip, the menu and the window carry the same figure.
 - Web: the account service is down: the computer works as before; pages say so; nothing is lost and nothing piles up beyond one version of each day.
 - Web: signed out, a password change or "sign out everywhere": sync stops, local settings stay.
@@ -211,7 +217,19 @@ the installed app.
 - **FR-030** Tools for which features cannot act today (Codex, Grok and others on the chat route) MUST be named on the page.
 - **FR-031** The opened view keeps its sections and adds by day, harness, model and level, with a link to those calls.
 - **FR-032** Switches use the existing `PUT /api/v1/features/<id>`. The switch moves at once and goes back if refused. A feature locked by 007 says why.
-- **FR-033** On opening, Features MUST list only features that are on or acted in the period. All others are in closed groups with counts, reached by search or by opening a group.
+- **FR-033** On opening, Features MUST list only features that are on or acted in the period. All others are in closed groups with counts, reached by search or by opening a group. So one group is open, "On or active" (interface review D1).
+
+### Official prices and flat fees
+
+- **FR-041** *(added 2026-12-24)* **A dollar figure rests on an official price, and a flat fee has no "saved".** *Reason*: the owner's words 7.
+  - (a) Every dollar figure MUST come from the price that the company which bills the call publishes for that model and day (spec 006, FR-036). Without one the call shows "price unknown", its tokens count, and no total
+    includes it. A swap between two models that count the same text as a different number of tokens (006, FR-039) makes no dollar claim.
+  - (b) For a person who pays a **flat fee** (a subscription login, or one that cannot be told), a difference in list prices is not money saved. Every screen, the menu bar, `cheaper report`, the line at the end of a chat and
+    the reports on the web MUST lead with tokens: how many were used; how many of them a cheaper model than the chosen one answered, which is not called "tokens saved", because moving a call saves none; and how much of the plan's
+    own limit is left, or "not reported by the provider".
+  - (c) A dollar amount may stand beside them only with the words **"value at API list prices"**. It is never called saved, never part of a savings total, and never compared with the fee. These words replace "worth at list
+    price" (002 FR-031).
+  - (d) Calls paid per token and calls under a flat fee are never added. On the web, each row that a computer sends says how the call was paid, because the service cannot know it.
 
 ### Menu bar
 
@@ -289,8 +307,8 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **FR-098** *(added 2026-12-24)* **On the free plan the user chooses Speed, Balanced or Quality, or turns the profile off. Switches for single features belong to the paid plan.** No account, signed out, no answer about
   the plan, and a plan that has ended all count as free. *Reason*: the owner's decision of 2026-12-24; FR-068 states it for the service, and the computer had no rule. The decision covers
   who chooses what, and (a). Points (b), (c), (e) and (g) are this spec's defaults, `proposed`; the owner may change them.
-  - (a) **Hidden**: on the free plan the dashboard, the menu and `admin.html` show no switch for a single feature. On the computer, what each feature did stays readable (FR-025); on the web FR-081 applies. `PUT /api/v1/features/<id>` answers `plan_required` and
-    writes nothing.
+  - (a) **Hidden**: on the free plan the dashboard, the menu and `admin.html` show no switch for a single feature, not even a greyed-out one. On the computer, savings, Reports, Logs and what each feature did stay readable (FR-025); on the web FR-081 applies.
+    The refusal sits in the writer, `features.set_state`, so that the API, the command line and any later caller get it: `PUT /api/v1/features/<id>` answers `plan_required` and writes nothing.
   - (b) **Choices already stored** are neither deleted nor changed, and can only make Cheaper do **less**: the state is the lower of the stored choice and what the profile, or without one the default, gives
     (`off`, then `shadow`, then `on`). So a feature that the user switched off stays off, and a stored `on` does not act by itself.
   - (c) If a stored choice holds a feature back, the page names the feature and offers one button, "Follow my profile". Only that press removes these choices.
@@ -314,6 +332,8 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **SC-007** Text contrast is at least 4.5 to 1 in both themes; every control works by keyboard; axe reports no serious fault.
 - **SC-008** Recording adds at most 1 ms at the 95th percentile over 2,000 calls.
 - **SC-009** No Cheaper screen or command contains "all-frontier" or a figure made from the constants of FR-006.
+- **SC-010** For a flat-fee user, 0 places put a dollar amount next to "saved" or into a savings total: every screen, the menu bar, `cheaper report`, the line at the end of a chat and the pages on the web are searched, with a planted one that
+  must be found. A call without an official price is in 0 totals.
 - **SC-020** With both sides online and on mains power, 20 of 20 changes in each direction arrive within 60 seconds. A table of 15 conflict cases (offline edits, same second, wrong clocks, repeats, two computers, plan ended, old gateway) gives the written result.
 - **SC-021** For each of the 351 features (or the number that day) without a valid proof, a forged "on" from the service changes 0 bytes of a request.
 - **SC-022** A planted word in every text field of a made-up chat (prompt, answer, path, file, chat name, model name) is found in 0 requests to the service, 0 stored bytes and 0 log lines.
@@ -336,6 +356,7 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 | FR-024 | `cheaper-desktop/scripts/test-features.js` (the test exists) |
 | FR-025 to FR-033, SC-004 | `GW/tests/test_feature_evidence_rows.py`, `cli/test/features_layout.test.js`, `tests/e2e/evidence-008.spec.js` |
 | FR-034 to FR-039 | `cheaper-desktop/scripts/test-tray-savings.js` |
+| FR-041, SC-010 | `GW/tests/test_flat_fee.py`, `cli/test/flat_fee.test.js`, `cheaper-desktop/scripts/test-tray-savings.js`; for the web `workers/account/tests/reports-schema.test.mjs` and `tests/e2e/sync-pages.spec.js` there |
 | FR-061 to FR-066, FR-072, SC-020 | `cli/test/sync_settings.test.js` (agent), `GW/tests/test_settings_local.py`, `workers/account/tests/settings-*.test.mjs`, one shared table `sync-conflicts.json` |
 | FR-067, SC-021 | `GW/tests/test_sync_cannot_unlock.py`, over the whole registry |
 | FR-068, FR-081, FR-090 to FR-092 | `workers/account/tests/settings-access.test.mjs`, `reports-access.test.mjs` |

@@ -2,7 +2,8 @@
 
 Spec: [spec.md](spec.md). Contracts C1 to C7 and lanes A to E: [plan.md](plan.md). `GW` = `cli/assets/gateway`. No source has been changed yet.
 
-**Added 2026-12-24**: T035, and its mention in T061 and under Order. Reason: spec.md, FR-098.
+**Added 2026-12-24**: T035, and its mention in T061 and under Order. Reason: spec.md, FR-098. Later that day T017, with a line in T060, T070 and T073. Reason: spec.md, FR-041.
+**Paid plan**: who has it comes from the billing contract of spec 005 (its T041 to T043), which does not exist yet. Until then everybody is on the free plan.
 
 **Who**: `spec-implementer`, medium effort, *high* where marked; `test-runner` only runs what is written. **Why**: the spec's brief.
 **Rules for every task**: write the failing test first and keep its red output; commit source, test and document together and push at once; read the commit back on `origin/dev`; run the selected tests at that commit
@@ -48,6 +49,16 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
   - Test: C4 groups and filters; version 1 rows read "not recorded"; harness reaches history rows; answers without the parameter are unchanged byte for byte; levels in `/analytics/v1` come from the call record.
   - Done when: the audit's request mix gives the expected groups.
 
+- [ ] **T017** (FR-041, SC-010) *high* Lane B: official prices and flat fees (added 2026-12-24). Needs: T014; 006 T014 (a price or none) and T017 (what kind of call it was). Files: `GW/app/savings_api.py`, `GW/app/reporting.py`, `cli/src/report.js`,
+  `cli/src/reports.js`, `GW/tests/test_flat_fee.py`, `cli/test/flat_fee.test.js` (new), `docs/savings/how-savings-are-counted.md`; T013's patch for `cli/src/peek/tagline.js` gains the same rule.
+  - Do: C3 gains one block, `flat`: `{"calls": 0, "tokens": 0, "tokens_on_cheaper_model": 0, "value_at_list_prices": null, "limit_left": null, "unknown_login": 0}`. `billed` and `estimated` hold only calls that are known to be paid per token. If a period has nothing else,
+    `headline.saved` is null and `headline.status` is `flat_fee`. C4 gains `pays` per group (`metered`, `flat`, `unknown`), and `saved` is null unless it is `metered`.
+  - How a call was paid: 002's `login_kind()`, kept with the call; until that has landed, one function with the same rule. The user's own word wins: `pays` (`metered` or `flat`) in `~/.cheaper/config.json`, the file that the savings line reads already.
+  - `limit_left` stays null unless a provider documents a figure for the limit of the **plan**. The `anthropic-ratelimit-` headers that `quota_scheduler.py` keeps are limits of an API key; never show them as the plan's.
+  - C6 gains one line: `flat`, 2.1M tokens used: title `2.1M tok`, tooltip `2.1M tokens used today, 0.8M on a cheaper model · value at API list prices $…`.
+  - Test: key, subscription, unknown login and a chat file; the user's own word; a period with both kinds never adds them; a call without an official price is counted and in no total; the search of SC-010 with its planted fault.
+  - Done when: the figures agree in the four places of FR-010, and the owner of the savings line applied the patch.
+
 ## Phase 2: feature rows
 
 - [ ] **T020** (FR-029) *high* Lane C: the four that may be unable to record. Files: `GW/tests/test_attribution_booking.py`, then either `GW/app/attribution_classes.py` or the module at fault.
@@ -61,7 +72,7 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
 
 ## Phase 3: screens (one writer for `dashboard.html`)
 
-- [ ] **T030** Turn-taking. Files: `docs/alignment/2026-12-20-thread-alignment-board.md` (own row only). Agree on the order for `GW/app/dashboard.html` with 002 (T058, T062, T074), 005 (T043), 006 (T051: it names `renderer/index.html`, which no window loads, so its line belongs in this dashboard) and 007 (T051). Done when: the row names the order.
+- [ ] **T030** Turn-taking. Files: `docs/alignment/2026-12-20-thread-alignment-board.md` (own row only). Agree on the order for `GW/app/dashboard.html` with 002 (T058, T062, T074), 005 (T043), 006 (T051) and 007 (T051). Done when: the row names the order.
 - [ ] **T031** (FR-006, FR-007, FR-008, FR-011, FR-020 to FR-022) *high* Dashboard tab and shared parts. Needs: T014, T030. Files: `GW/app/dashboard.html`, `cli/test/chosen_used_dashboard.test.js` (new), `cli/test/html.test.js`,
   `cli/test/no_ceiling_claims.test.js`.
   - Test: money format table of C6; each state of FR-022; tiles read C3; removed parts are gone. Done when: also looked at in light and dark at three widths.
@@ -76,8 +87,8 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
 - [ ] **T035** (FR-098, SC-027) *high* The plan rule on the computer (added 2026-12-24). Needs: T033, 007 T010 and T011. Files: `GW/app/features.py` (in turn with 007 T013, 002 T073 and T061), a patch for `GW/app/app.py` (the answer of
   `PUT /api/v1/features/<id>`), `GW/app/dashboard.html`, `GW/tests/test_plan_rule.py`, `cli/test/plan_rule_dashboard.test.js` (new), the existing tests that expect a switch on the free plan (name each in the commit),
   `docs/feature-toggles/2026-12-21-features-tab.md`; then, as its own commit, cheaper-web `web/js/admin-features.js`, `web/admin.html`, `tests/unit/admin-features.test.mjs`, `docs/admin/2026-12-21-web-admin-features.md`.
-  - Do: until T061 delivers a plan answer there is none, so every computer follows the free plan. The paid cases are tested with a made-up answer.
-  - Test: the 48 cases; a refused `PUT` writes nothing; a stored `off` survives a profile change; "Follow my profile" removes only the choices it named; the switch that turns everything off works on both plans. Letting a stored
+  - Do: until T061 delivers a plan answer there is none, so every computer follows the free plan. The paid cases are tested with a made-up answer. The check sits in `features.set_state`, not in the route.
+  - Test: the 48 cases; a refused `PUT` writes nothing, and a direct call of `set_state` is refused too (moving the check to the route turns this red); the free page holds no switch for a single feature, greyed out and hidden parts included; a stored `off` survives a profile change; "Follow my profile" removes only the choices it named; the switch that turns everything off works on both plans. Letting a stored
     `on` act on the free plan turns the test red.
   - Done when: they pass on `dev`, the router's owner applied the patch, and the free and the made-up paid page were looked at in light and dark. It belongs in 0.5.0 (question W5).
 
@@ -85,7 +96,7 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
 
 - [ ] **T040** [P] (FR-008, FR-011, FR-035 to FR-037) The module. Needs: C3's shape, not its code; 005 T004 for the old branch. Files: `src/tray-savings.js` (new), `scripts/test-tray-savings.js` (new), `scripts/fixtures/savings_*.json` (new),
   `package.json` (`test`).
-  - Test: every line of the C6 table; port taken by another program; bad token; old gateway; slow answer; one request at a time; no request in sleep; battery interval; a new day.
+  - Test: every line of the C6 table and T017's flat-fee line; port taken by another program; bad token; old gateway; slow answer; one request at a time; no request in sleep; battery interval; a new day.
   - Done when: plain Node passes. No Electron needed.
 - [ ] **T041** (FR-034, FR-036, FR-038, FR-039) Wire it. Needs: T014, T040, and 005 T029, T031, T033, T034. If 005 T030 waits for the owner's certificate, agree on the board to go before it. Files: `main.js` (tray and menu lines), `scripts/test-tray-savings.js`, `scripts/test-tray.js`, `docs/desktop/tray.md`.
   - Test with the stand-in Electron of `scripts/lib/main-harness.js`: title set on macOS, tooltip on Windows; left click opens the window and shows no menu; period and hidden state survive a restart; menu rows for three periods; no
@@ -108,7 +119,7 @@ owner steps (T079). Not needed for 0.5.0.
 
 - [ ] **T060** (FR-094, FR-068, FR-073 to FR-075) **Written by `spec-author-max`, not by an implementer**: the final contract. Needs: 005 T041. Repository: cheaper-web. Files: `docs/account/sync-contract-v1.md`,
   `docs/account/sync-contract-v1.json`, `docs/account/account-contract-v1.json` and `.md` (history payload taken out), `tests/unit/sync-contract.test.mjs` (new).
-  - Do: routes, exact keys, value lists, limits, errors, consent text with version, the table "What each text must say" as data (a field that is in no row, or a row that a text does not name, turns the test red), examples for every state, the 15 conflict cases as `sync-conflicts.json`.
+  - Do: routes, exact keys, value lists, limits, errors, how each row of `calls` was paid (`metered`, `flat`, `unknown`; FR-041 d) with its line in the consent text and the privacy page, consent text with version, the table "What each text must say" as data (a field that is in no row, or a row that a text does not name, turns the test red), examples for every state, the 15 conflict cases as `sync-conflicts.json`.
   - Done when: a fresh reviewer has passed privacy, conflict rules and plan rule, and it is on cheaper-web `dev`. T061 to T078 wait for it.
 - [ ] **T061** (FR-062, FR-064, FR-066, FR-070, FR-098 g) *high* Lane F: local settings, and the yes or no about single features with its end time. Needs: T060, T035, 007 T010 and T011 (the lock). Files: `GW/app/features.py`, `GW/app/settings_local.py` (new), one line in a patch for `GW/app/app.py`,
   `GW/tests/test_settings_local.py` (new), `docs/feature-toggles/2026-12-24-settings-sync.md` (new).
@@ -135,7 +146,7 @@ owner steps (T079). Not needed for 0.5.0.
   - Do: local service, two stand-in computers, one browser: 20 changes each way, times written down.
 - [ ] **T070** (FR-073 to FR-076, FR-079, FR-085, SC-022) *high* Agent: reports. Needs: T063, T016, T021. Files: `cli/src/account/sync/reports.js`, `consent.js` (new), `GW/app/savings_api.py` (hourly rows for one local day), `cli/test/sync_reports.test.js` (new),
   `GW/tests/test_report_days.py` (new).
-  - Test: exact fields; no machine figure in any request, also when the gateway has them; planted words found nowhere; unknown model becomes `other`; off by default; web can only turn off; the consent shown is the contract's text, word for word, amounts of money, computer id and call marks included; its version and date are stored and shown; no call marks with only one computer; changed consent text asks again; days sent again after `forget`; size and CPU written down.
+  - Test: exact fields; `saved_u` is null unless the row was paid per token (FR-041); no machine figure in any request, also when the gateway has them; planted words found nowhere; unknown model becomes `other`; off by default; web can only turn off; the consent shown is the contract's text, word for word, amounts of money, computer id and call marks included; its version and date are stored and shown; no call marks with only one computer; changed consent text asks again; days sent again after `forget`; size and CPU written down.
 - [ ] **T071** (FR-074, FR-075, FR-079, FR-083, FR-084, FR-090) *high* Service: receive and store, **with the deletion records in the same change** (review action 9). Needs: T060, T064. Files: `workers/account/src/deletions.mjs`, `src/sql.mjs`, `tests/deletions.test.mjs`, `workers/account/src/reports.mjs`, `src/report-crypto.mjs`, `tests/reports-schema.test.mjs`, `reports-access.test.mjs`, `reports-merge.test.mjs`,
   `reports-crypto.test.mjs` (new).
   - Test: one extra field refuses the whole request; lower `rev` ignored; two computers with copied chats; a copied computer; a removed computer frees its keys; a changed block does not decrypt; a device token cannot read. Restore, as in the existing test: rows put back after deleting one computer's reports are gone after the hourly run, the other computer's and later ones stay; the same for
@@ -144,7 +155,7 @@ owner steps (T079). Not needed for 0.5.0.
   - Test: 400 made-up days; folding keeps every sum; delete one, all, account, each with its record written first; with `REPORTS_OPEN` off no report is shown or taken in; export holds the same sums.
 - [ ] **T073** (FR-077, FR-078, FR-080, FR-081, FR-086 to FR-088, SC-023, SC-025) *high* Overview and Reports pages. Needs: T066, T071. Files: `src/page-overview.mjs`, `src/page-reports.mjs` (new), `src/static.mjs`, `tests/e2e/sync-pages.spec.js`,
   cheaper-app `cli/test/reports_web_parity.test.js` (new).
-  - Test: the same store on both sides; each freshness state; one computer and all; loss, estimate, unknown price; free and paid. Load the data-visualisation guidance before drawing. Done when: phone pictures, light and dark, were looked at by
+  - Test: the same store on both sides; a flat-fee computer leads with tokens and shows no "saved" amount (FR-041); each freshness state; one computer and all; loss, estimate, unknown price; free and paid. Load the data-visualisation guidance before drawing. Done when: phone pictures, light and dark, were looked at by
     someone who did not write the page.
 - [ ] **T074** Measure. Needs: T072, T073. `test-runner`. Files: `docs/account/2026-12-24-sync-cost.md` (cheaper-web, new). A made-up year for 100 accounts on the local database: size, time of each page, bytes per day per computer. Compare with FR-085 and S2.
 - [ ] **T075** (FR-096) Texts. Needs: T070. **Written by `spec-author`.** Files: cheaper-web `web/privacy.html`, `docs/account/2026-12-21-privacy-and-data.md`, `workers/account/tests/privacy-*.test.mjs`, the page texts in `workers/account/src/`; cheaper-app
@@ -162,7 +173,7 @@ owner steps (T079). Not needed for 0.5.0.
 
 ## Order
 
-T001 and T002 first. Then lane A (T010, T011) beside T012, T020 and T040. T013 to T016 follow T012 and T010. T021 follows T010 and T020. Screens T030 to T035 in a row. T041 and T042 last.
+T001 and T002 first. Then lane A (T010, T011) beside T012, T020 and T040. T013 to T017 follow T012 and T010. T021 follows T010 and T020. Screens T030 to T035 in a row. T041 and T042 last.
 **Smallest useful result**: T002, T010 to T012, T014, T040, T041: the right figure in the menu bar.
 
 Phase 6: T060 first. Then T061 to T063 (cheaper-app) beside T064 to T066 (cheaper-web). T067 to T069 join them. T070 to T074 are the reports. T075 to T077 before any opening. If time is short, settings sync (T060 to T069) is useful alone.
