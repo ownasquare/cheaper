@@ -70,7 +70,7 @@ EST_BASIS_TEXT = "same provider-reported usage priced at the base model's list p
 class Params:
     margin: float = 0.03        # the owner's 3 %: how much worse the cheap tier may be
     window: int = 50            # the owner's 50: a look happens every `window` cheap-arm outcomes
-    z: float = 2.326            # one-sided normal quantile per look (99 %); see the simulation
+    z: float = 2.576            # one-sided normal quantile per look (99.5 %); scripts/success_bias_sim.py
     min_n: int = 50             # outcomes per arm before a look can say anything
     horizon: int = 2000         # trailing outcomes per arm a look may use (old evidence ages out)
     step: float = 0.10          # bias gained per passing look
@@ -591,8 +591,13 @@ def post_usage(plan: Optional[Plan], usage: Any, *, record_event: Callable,
 
     `tokens_avoided` is 0 BY DESIGN: this layer sends the same tokens at a cheaper rate, it does
     not remove any, so there is no token saving to claim. The dollar figure lives in `detail`,
-    labelled an estimate, until the ledger can store a caller-valued dollar amount. It is never
-    added to routing savings (`layer_events` is a separate table)."""
+    labelled an estimate, until the ledger can store a caller-valued dollar amount.
+
+    ATTRIBUTION, STATED PLAINLY: unlike every other layer, this one changes the MODEL, so the
+    routing ledger (`decisions`) already prices the downshift as a routing saving (served model
+    against requested model). `layer_events` is a separate table, but the dollars in `detail` are
+    a SUBSET of the routing figure, never an addition to it: the row says so with
+    `in_routing_savings`. Summing the two would count the same dollars twice."""
     if plan is None or not plan.eligible:
         return
     try:
@@ -607,6 +612,7 @@ def post_usage(plan: Optional[Plan], usage: Any, *, record_event: Callable,
         if plan.applied and plan.served_model and plan.base_model:
             est = price_delta(u, plan.served_model, plan.base_model)
             detail["est_dollars_avoided"] = None if est is None else round(est, 8)
+            detail["in_routing_savings"] = True
             if est is not None:
                 detail["est_basis"] = EST_BASIS_TEXT
         basis = BASIS_EST if plan.applied else ("shadow" if plan.mode == "shadow" else "control")
