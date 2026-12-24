@@ -10,7 +10,7 @@ import sampling_plan as sp
 
 LAYER = "freq_anneal"
 SPEC = sp.Spec(LAYER, "frequency_penalty", "anneal", step=0.03, bound=1.0, baseline=0.0, baseline_source='assumed engine default (Hugging Face / OpenAI-style 1.0 or 0.0); the Messages API documents none',
-               turns=6, hist_kind="", min_rate=0, writable=True)
+               turns=6, hist_kind="", min_rate=0, writable=True, ceiling=1.0)
 _L = sp.PlanLayer(SPEC)
 mode_for = _L.mode_for
 plan = _L.plan
