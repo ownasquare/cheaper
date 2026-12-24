@@ -21,7 +21,8 @@ Wire form of a later copy: `TABLE = ...  # same value as A.TABLE above`
   skipped (`skipped.no_gain`). Blocks over 60,000 characters or that do not parse are left alone.
 - Pure and prefix-stable: a later copy depends only on earlier text, so earlier messages never change between turns.
 
-Added 2026-12-24, in `class_hoist.py` (a copy is only ever "the same value as" text that really means the same):
+Added 2026-12-24, in `class_hoist.py` (three cases where "same value as" was false or lossy; not a proof of every case,
+see the patch notes):
 
 - A value that reads a name its own class body binds, names its own class, `__class__`, a private `__x` or a bare
   `super()` is left in full (`skipped.class_local`). Before this, `total = base * 3` in two classes with different
@@ -70,5 +71,11 @@ the new tests, their red state without the change, and every timing are unverifi
   is to skip a later copy when its label has also been seen with another key.
 - The dollar display for code layers needs `chars_over_3.5_no_tokenizer` in `LAYER_BASES` (`cli/src/peek/tagline.js`)
   and `LS_BASES` (`dashboard.html`); another session holds that work.
+- Not checked by `class_local`: a name from an enclosing function or the module (two functions that each define a
+  class reading their own `base`), and a name bound by a `def`, import or `except` nested inside an `if`, `try` or loop
+  of the class body.
+- `repeat_detect.methods()` and `class_attrs(True)` also mask the class name and do not call `_class_specific`, so
+  `classstatic_extract` and the method layers can call a self-referencing value or body identical (observed in code;
+  whether "identical apart from the class name" is intended there is the engine owner's call).
 - "Same value" means the same expression text. A call that returns something new each time (`uuid4()`, `next(c)`) is
   still treated as equal; purity cannot be read from the source.
