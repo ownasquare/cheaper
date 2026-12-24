@@ -15,6 +15,7 @@ Monitor:
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
@@ -22,6 +23,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 import httpx
 from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -556,8 +558,93 @@ def _fwd_headers(request: Request) -> dict:
     for k, v in request.headers.items():
         lk = k.lower()
         if lk in _FWD_EXACT or lk.startswith(_FWD_PREFIXES):
-            out[k] = v
+            # Joined so that the layers see every value; `_as_sent` splits it back.
+            out[k] = f"{out[k]}, {v}" if k in out else v
     return out
+
+
+def _as_sent(headers: dict, request: Request) -> list[tuple[str, str]]:
+    """`headers` as pairs, with a header the client sent twice leaving twice."""
+    pairs: list[tuple[str, str]] = []
+    for k, v in headers.items():
+        seen = request.headers.getlist(k)
+        if len(seen) > 1 and v == ", ".join(seen):
+            pairs += [(k, one) for one in seen]
+        else:
+            pairs.append((k, v))
+    return pairs
+
+
+def _with_query(url: str, request: Request) -> str:
+    """`url` with the client's query as written, less `token`: that is this machine's own
+    dashboard credential (auth.presented reads it) and must not reach a provider."""
+    kept = [part for part in request.url.query.split("&")
+            if part and unquote_plus(part.split("=", 1)[0]) != "token"]
+    return f"{url}?{'&'.join(kept)}" if kept else url
+
+
+def _answer_headers(upstream) -> dict:
+    """For an answer handed on unpacked: it must not stay labelled as packed."""
+    return {k: v for k, v in upstream.headers.items()
+            if k.lower() not in _HOP_BY_HOP and k.lower() != "content-encoding"}
+
+
+# Set per routed request; a send of the client's request appends to it.
+_SENT: contextvars.ContextVar[list | None] = contextvars.ContextVar("cheaper_sent", default=None)
+
+
+def _mark_sent() -> None:
+    box = _SENT.get()
+    if box is not None:
+        box.append(True)
+
+
+async def _relay(url: str, request: Request):
+    """The client's own request to `url` and the provider's answer back, with nothing of
+    Cheaper's in between. An event stream is handed on piece by piece."""
+    req = _client.build_request(
+        request.method, _with_query(url, request),
+        headers=_as_sent(_fwd_headers(request), request), content=await request.body())
+    _mark_sent()
+    try:
+        upstream = await _client.send(req, stream=True)
+        if not upstream.headers.get("content-type", "").startswith("text/event-stream"):
+            try:
+                content = await upstream.aread()
+            finally:
+                await upstream.aclose()
+            return Response(content=content, status_code=upstream.status_code,
+                            headers=_answer_headers(upstream))
+    except httpx.HTTPError as exc:
+        return _upstream_unavailable(exc, {}, lambda: None, None, False)
+
+    async def pieces():
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        finally:
+            await upstream.aclose()
+
+    return StreamingResponse(
+        pieces(), status_code=upstream.status_code,
+        headers={k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP})
+
+
+async def _or_original(url: str, request: Request, routed):
+    """Run `routed()`; if Cheaper itself fails before the client's request has left, send that
+    request unchanged. After a send it is never repeated: the fault is raised as before."""
+    sent: list = []
+    token = _SENT.set(sent)
+    try:
+        return await routed()
+    except Exception:
+        if sent:
+            raise
+        layers.COUNTERS.bump("own_fault")
+        logging.getLogger("cheaper").warning("own fault; original request sent", exc_info=True)
+        return await _relay(url, request)
+    finally:
+        _SENT.reset(token)
 
 
 try:
@@ -1170,7 +1257,7 @@ async def _forward_meta(request, body, route, api, original_model, source, sessi
         # `_forward` must not turn it into a typed 502 here.
         return await _forward(url, raw, headers, request, extra_response_headers=extra,
                               stream=bool(body.get("stream")), want_usage=True,
-                              on_complete=_record, fail_open=False)
+                              on_complete=_record, fail_open=False, query=False)
     except httpx.HTTPError:
         META_GW.mark_failed(provider)
         raise
@@ -1216,6 +1303,10 @@ def _namespace_passthrough(model) -> Decision:
 
 @app.post("/v1/messages")
 async def messages(request: Request):
+    return await _or_original(ANTHROPIC_MSG_URL, request, lambda: _routed_messages(request))
+
+
+async def _routed_messages(request: Request):
     raw = await request.body()
     headers = _fwd_headers(request)
     source = _sanitize_source(request.headers.get("x-cheaper-source") or request.headers.get("user-agent", "")[:60])
@@ -1236,12 +1327,12 @@ async def messages(request: Request):
         return METRICS.record_layer_event(*args, **kwargs)
 
     if request.headers.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
-        return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
+        return await _relay(ANTHROPIC_MSG_URL, request)
 
     try:
         body = json.loads(raw)
     except Exception:
-        return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
+        return await _relay(ANTHROPIC_MSG_URL, request)
 
     original_model = _sanitize_model(body.get("model"))
     effort = _extract_effort(body)
@@ -1252,7 +1343,7 @@ async def messages(request: Request):
         mroute = decide_meta(body, CFG, provider_health=META_GW.health_view(),
                              usable=META_GW.usable(meta_gateway.API_ANTHROPIC))
         if mroute.tier is None:
-            return await _forward(ANTHROPIC_MSG_URL, raw, headers, request)
+            return await _relay(ANTHROPIC_MSG_URL, request)
         resp, _usage = await _forward_meta(
             request, body, mroute, meta_gateway.API_ANTHROPIC, original_model, source,
             session, effort, "", fallback=False)
@@ -1693,7 +1784,7 @@ def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
 
 async def _forward(url, raw, headers, request, extra_response_headers=None,
                    stream=False, want_usage=False, on_complete=None, fallback=None,
-                   observer=None, fail_open=True):
+                   observer=None, fail_open=True, query=True):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -1719,8 +1810,11 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         except Exception:
             pass  # metrics must never break the proxied response
 
+    # Built before the send is marked: a request that cannot be built was never sent.
+    req = _client.build_request("POST", _with_query(url, request) if query else url,
+                                headers=_as_sent(headers, request), content=raw)
+    _mark_sent()
     if stream:
-        req = _client.build_request("POST", url, headers=headers, content=raw)
         try:
             upstream = await _client.send(req, stream=True)
         except httpx.HTTPError as exc:
@@ -1781,7 +1875,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         return (resp, usage) if want_usage else resp
 
     try:
-        upstream = await _client.post(url, headers=headers, content=raw)
+        upstream = await _client.send(req)
     except httpx.HTTPError as exc:
         if not fail_open:
             raise
@@ -1814,8 +1908,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["usage_source"] = "body"
         except Exception:
             pass
-    resp_headers = {k: v for k, v in upstream.headers.items()
-                    if k.lower() not in _HOP_BY_HOP}
+    resp_headers = _answer_headers(upstream)
     if extra_response_headers:
         resp_headers.update(extra_response_headers)
     resp = Response(content=upstream.content, status_code=upstream.status_code,
@@ -1827,6 +1920,10 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
 
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
+    return await _or_original(OPENAI_CHAT_URL, request, lambda: _routed_chat(request))
+
+
+async def _routed_chat(request: Request):
     """OpenAI-compatible front-end. Same routing logic, but resolves the chosen tier
     to an OpenAI model id and forwards to the OpenAI upstream — so any tool that lets
     you set an OpenAI base URL (Codex, Cursor, Copilot, OpenCode, …) routes too."""
@@ -1840,11 +1937,11 @@ async def chat_completions(request: Request):
     session = request.headers.get("x-session-id") or ""
 
     if request.headers.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
-        return await _forward(OPENAI_CHAT_URL, raw, headers, request)
+        return await _relay(OPENAI_CHAT_URL, request)
     try:
         body = json.loads(raw)
     except Exception:
-        return await _forward(OPENAI_CHAT_URL, raw, headers, request)
+        return await _relay(OPENAI_CHAT_URL, request)
 
     original_model = _sanitize_model(body.get("model"))
     if META_GW.enabled and fingerprints_meta.resolve_meta_model(body.get("model")):
@@ -1852,7 +1949,7 @@ async def chat_completions(request: Request):
         mroute = decide_meta(body, CFG, provider_health=META_GW.health_view(),
                              usable=META_GW.usable(meta_gateway.API_OPENAI_CHAT))
         if mroute.tier is None:
-            return await _forward(OPENAI_CHAT_URL, raw, headers, request)
+            return await _relay(OPENAI_CHAT_URL, request)
         resp, _usage = await _forward_meta(
             request, body, mroute, meta_gateway.API_OPENAI_CHAT, original_model,
             source.rsplit(" (", 1)[0], session, _extract_effort(body), "",
@@ -2188,6 +2285,11 @@ def _served_marked(provider: str, model: str, usage: dict) -> str:
 
 
 async def _provider_call(provider: str, request: Request, kind: str):
+    url = f"{PROVIDER_UPSTREAMS.get(provider)}/{kind}"
+    return await _or_original(url, request, lambda: _routed_provider(provider, request, kind))
+
+
+async def _routed_provider(provider: str, request: Request, kind: str):
     base = PROVIDER_UPSTREAMS.get(provider) or ""
     if not base:
         return JSONResponse(
@@ -2203,13 +2305,13 @@ async def _provider_call(provider: str, request: Request, kind: str):
     _ensure_provider_sheet(provider)
 
     if request.headers.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
-        return await _forward(url, raw, headers, request)
+        return await _relay(url, request)
     try:
         body = json.loads(raw)
         if not isinstance(body, dict):
             raise ValueError
     except Exception:
-        return await _forward(url, raw, headers, request)
+        return await _relay(url, request)
 
     original_model = _sanitize_model(body.get("model"))
     req_tier = requested_tier(body, CFG)
@@ -2263,15 +2365,7 @@ async def _provider_passthrough(provider: str, path: str, request: Request):
             {"error": {"type": "provider_not_configured",
                        "message": f"set CHEAPER_{provider.upper()}_URL to use /{provider}/v1"}},
             status_code=503)
-    raw = await request.body()
-    headers = _fwd_headers(request)
-    params = {k: v for k, v in request.query_params.items() if k != "token"}
-    upstream = await _client.request(request.method, f"{base}/{path}", headers=headers,
-                                     content=raw, params=params)
-    resp_headers = {k: v for k, v in upstream.headers.items()
-                    if k.lower() not in _HOP_BY_HOP}
-    return Response(content=upstream.content, status_code=upstream.status_code,
-                    headers=resp_headers, media_type=upstream.headers.get("content-type"))
+    return await _relay(f"{base}/{path}", request)
 
 
 def _register_provider_routes(provider: str) -> None:
@@ -2639,23 +2733,9 @@ async def api_brand_sources():
     return JSONResponse(await asyncio.to_thread(work))
 
 
-@app.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"])
+@app.api_route("/{path:path}", methods=["GET", "HEAD", "POST", "DELETE", "PUT", "PATCH"])
 async def passthrough(path: str, request: Request):
-    raw = await request.body()
-    headers = _fwd_headers(request)
-    url = f"{UPSTREAM}/{path}"
-    # Same leak as the Cookie header, different channel: `?token=` is the query-string
-    # form of this machine's dashboard credential (auth.presented reads it), and
-    # forwarding the query string verbatim would put it in a third party's access log.
-    # It is ours, consumed here, and never means anything upstream.
-    params = {k: v for k, v in request.query_params.items() if k != "token"}
-    upstream = await _client.request(request.method, url, headers=headers,
-                                     content=raw, params=params)
-    resp_headers = {k: v for k, v in upstream.headers.items()
-                    if k.lower() not in _HOP_BY_HOP}
-    return Response(content=upstream.content, status_code=upstream.status_code,
-                    headers=resp_headers,
-                    media_type=upstream.headers.get("content-type"))
+    return await _relay(f"{UPSTREAM}/{path}", request)
 
 
 _DASHBOARD_HTML = """<!doctype html><html><head><meta charset=utf-8>

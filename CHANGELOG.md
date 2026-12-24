@@ -49,6 +49,7 @@ is `cheaper@0.4.2`.
   - Nothing runs unless you ask: it is not part of `install --all`.
 
 ### Fixed
+- The gateway no longer returns a compressed answer that cannot be read, and a fault in its own routing now sends your request unchanged instead of failing it.
 - **The dashboard's feature evidence works when the gateway asks for a token.** Feature verdicts, "Feature
   impact" on Reports and "Chats" on Monitor stayed empty for anyone opening the dashboard with a token,
   because the gateway refused the page's own requests.
