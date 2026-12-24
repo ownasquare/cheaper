@@ -11,7 +11,6 @@ import ast
 import copy
 import json
 import os
-import sqlite3
 from pathlib import Path
 
 import pytest
@@ -124,8 +123,9 @@ def test_parallel_results_in_the_newest_message_compare_with_each_other():
 
 def test_a_result_with_no_matching_tool_use_is_analysed_and_unnamed():
     body = agent([("t1", "Read", {"p": 1}, BIG)], par=[result("orphan", BIG)])
-    o = sts.analyse(body, allow=frozenset({"?"}))
+    o = sts.analyse(body, allow=frozenset({"Read"}))
     assert o.dup_n == 1 and o.dups[0]["tool"] == "?"
+    assert o.elig_n == 0 and o.dups[0]["eligible"] is False
 
 
 def test_unhashable_ids_and_odd_shapes_do_not_raise():
@@ -211,7 +211,7 @@ def test_the_module_cannot_make_a_call_or_reach_the_routing_path():
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert imported <= {"__future__", "argparse", "dataclasses", "json", "layer_kit", "os", "sqlite3",
-                        "sys", "typing", "urllib.parse"}, imported
+                        "sys", "time", "typing", "urllib.parse"}, imported
 
 
 # ---- pre_forward -------------------------------------------------------------------------
@@ -226,9 +226,10 @@ def test_pre_forward_never_changes_or_returns_the_body():
 
 
 def test_off_reads_nothing_and_emits_nothing(monkeypatch):
-    monkeypatch.setattr(sts, "analyse", lambda *a, **k: (_ for _ in ()).throw(AssertionError("read")))
+    calls = []          # a raising stub would be swallowed by the fault guard, so count instead
+    monkeypatch.setattr(sts, "analyse", lambda *a, **k: calls.append(1))
     s = Sink()
-    assert sts.pre_forward(DUP, env={}, sink=s) is None and s.events == []
+    assert sts.pre_forward(DUP, env={}, sink=s) is None and s.events == [] and calls == []
 
 
 def test_shadow_emits_one_event_carrying_the_counts():
@@ -446,3 +447,91 @@ def test_the_feature_offers_off_and_shadow_only_and_takes_effect_on_the_next_cal
     assert lk.layer_mode("session_tool_share") == "off"
     assert F.set_state("session_tool_share", "shadow") == (True, None)
     assert lk.layer_mode("session_tool_share") == "shadow"
+
+
+# ---- review findings ----------------------------------------------------------------------
+
+def _many(n, newest_copies, same_call=False):
+    calls = [(f"t{i}", "Read", {"p": 0 if same_call else i}, f"{i:04d}" + "z" * 1400) for i in range(n)]
+    calls.append(("tn", "Read", {"p": 0 if same_call else -1}, calls[newest_copies][3]))
+    return agent(calls)
+
+
+def test_a_duplicate_of_a_recent_result_is_found_past_the_candidate_cap():
+    n = sts.MAX_CANDIDATES + 6
+    assert sts.analyse(_many(n, n - 1)).dup_n == 1
+    o = sts.analyse(_many(n, n - 1, same_call=True))
+    assert (o.repeat_call_n, o.repeat_changed_n) == (1, 0)
+
+
+def test_two_identical_calls_in_one_turn_are_not_a_changed_repeat():
+    body = {"model": "m", "messages": [
+        {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "a", "name": "Read", "input": {"p": 1}},
+            {"type": "tool_use", "id": "b", "name": "Read", "input": {"p": 1}}]},
+        {"role": "user", "content": [result("a", BIG), result("b", BIG)]}]}
+    o = sts.analyse(body)
+    assert (o.dup_n, o.repeat_call_n, o.repeat_changed_n) == (1, 1, 0)
+
+
+def test_too_many_new_results_or_too_long_an_analysis_stands_down(monkeypatch):
+    body = agent([("t1", "Read", {"p": 1}, BIG)], par=[result("t2", BIG)])
+    monkeypatch.setattr(sts, "MAX_NEWEST", 1)
+    assert sts.analyse(body).reason == "too_large"
+    monkeypatch.setattr(sts, "MAX_NEWEST", 256)
+    monkeypatch.setattr(sts, "DEADLINE_MS", -1.0)
+    assert sts.analyse(body).reason == "too_slow"                        # in the history
+    assert sts.analyse({"model": "m", "messages": [body["messages"][-1]]}).reason == "too_slow"
+
+
+def test_a_stored_tool_name_is_short_and_plain():
+    name = "bad name\u00e9/" + "x" * 80
+    o = sts.analyse(agent([("t1", name, {"p": 1}, BIG), ("t2", name, {"p": 2}, BIG)]))
+    assert o.dups[0]["tool"] == ("bad_name__" + "x" * 80)[:sts.MAX_NAME]
+
+
+def test_a_result_without_an_id_never_borrows_a_name():
+    body = agent([("t1", "Read", {"p": 1}, BIG)], par=[{"type": "tool_result", "content": BIG}])
+    body["messages"].insert(1, {"role": "assistant", "content": [
+        {"type": "tool_use", "name": "Grep", "input": {}}]})
+    assert sts.analyse(body).dups[0]["tool"] == "?"
+
+
+def test_a_marker_nested_in_a_result_is_a_cache_marker():
+    body = agent([("t1", "Read", {"p": 1}, [{"type": "text", "text": BIG,
+                                              "cache_control": {"type": "ephemeral"}}])])
+    o = sts.analyse(body)
+    assert (o.cc_newest, o.cc_any) == (True, True)
+
+
+def test_the_summary_totals_every_field_and_ignores_junk():
+    row = {"results": 2, "new_chars": 10, "dup_n": 1, "dup_chars": 5, "dup_tokens_est": 1, "elig_n": 1,
+           "elig_chars": 5, "repeat_call_n": 2, "repeat_changed_n": 1, "thinking": True, "cc_newest": True,
+           "dups": [{"tool": "R" * 90, "chars": 5}]}
+    junk = {"results": -3, "new_chars": True, "dup_n": "7", "thinking": "yes", "cc_newest": 1}
+    s = sts.summarize([row, junk])
+    assert {k: s[k] for k in row if k not in ("thinking", "cc_newest", "dups")} == {
+        k: v for k, v in row.items() if k not in ("thinking", "cc_newest", "dups")}
+    assert (s["requests"], s["thinking_requests"], s["cc_newest_requests"]) == (2, 1, 1)
+    assert s["by_tool"] == {"R" * sts.MAX_NAME: {"n": 1, "chars": 5}}
+
+
+def test_the_report_reads_only_its_own_rows_and_creates_nothing(tmp_path, capsys):
+    m = Metrics(str(tmp_path / "m.db"))
+    sts.post_usage(sts.pre_forward(DUP, env=SHADOW), USAGE, record_event=m.record_layer_event, model="m")
+    m.record_layer_event("hoist", tokens_avoided=5, model="m", request_id="o", detail={"dup_n": 9})
+    assert sts.main(["--db", m.db_path]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert (out["requests"], out["dup_n"], out["unreadable"]) == (1, 1, 0)
+    assert sts.main(["--db", str(tmp_path / "missing.db")]) == 2
+    assert not (tmp_path / "missing.db").exists()
+
+
+def test_a_fault_in_this_layers_callback_does_not_skip_the_rest(fresh, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(sts, "post_usage", boom)
+    _, _, done, _ = seam(copy.deepcopy(DUP), SHADOW)
+    done({"status": 200, "usage_source": "estimate"})
+    snap = ml.COUNTERS.snapshot()
+    assert snap["more.record_error"] == 1 and snap["more.usage_unreported"] == 1

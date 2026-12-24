@@ -62,6 +62,8 @@ MUTANTS = [
      'verdicts[t.id] = compare(ctrl, window.arm(fam, t.id, now, policy.window_s, "observed"), policy)',
      'verdicts[t.id] = compare(ctrl, window.arm(fam, t.id, now, policy.window_s, "estimated"), policy)'),
     ("overconfident_comparison", 'kind = "better" if lo > policy.margin', 'kind = "better" if diff > policy.margin'),
+    # The mirror of the line above, added with the test that pins both (`worse` rests on the UPPER bound).
+    ("overconfident_worse_verdict", 'else "worse" if hi < -policy.margin', 'else "worse" if diff < -policy.margin'),
     ("exploration_cap_removed",
      'explore_fraction=min(MAX_EXPLORE, num("CHEAPER_PACKING_EXPLORE", 0.0, 0.0, 1.0)),',
      'explore_fraction=num("CHEAPER_PACKING_EXPLORE", 0.0, 0.0, 1.0),'),
