@@ -100,7 +100,7 @@ test('every row is well formed: a key the ledger keeps whole, a label, an honest
   const rows = Object.entries(T.LAYER_BASES);
   assert.ok(rows.length >= 4);
   for (const [key, b] of rows) {
-    assert.match(key, /^[a-z0-9_]{1,40}$/, `${key}: layer_events.basis keeps 40 characters of a plain key`);
+    assert.match(key, /^[a-z0-9_.]{1,40}$/, `${key}: layer_events.basis keeps 40 characters of a plain key`);
     assert.ok(typeof b.label === 'string' && b.label.length > 0, `${key}: a label`);
     assert.strictEqual(typeof b.estimate, 'boolean', `${key}: estimate is true or false, never unstated`);
     assert.ok(b.unit === undefined || ['output'].includes(b.unit), `${key}: unit is absent or 'output'`);
@@ -118,7 +118,7 @@ const SECOND_WAVE = ['structured_output', 'external_memory', 'packing', 'increme
 // spaces and is not a ledger key).
 function ledgerBases(py) {
   const found = new Set();
-  const key = '"([a-z][a-z0-9_]*)"';
+  const key = '"([a-z][a-z0-9_.]*)"';
   for (const m of py.matchAll(new RegExp(`^[ \\t]*[A-Z0-9_]*BASIS[A-Z0-9_]*[ \\t]*=[ \\t]*${key}[ \\t]*(?:#.*)?$`, 'gm'))) found.add(m[1]);
   for (const m of py.matchAll(new RegExp(`\\bbasis[ \\t]*=[ \\t]*${key}`, 'g'))) found.add(m[1]);
   return [...found].sort();
@@ -191,6 +191,49 @@ test('dashboard: template_select is a row with its own label, "about", and a dol
   assert.match(html, /about \$0\.09/);
   assert.match(html, /characters\/4 estimate, cache-read rate/);
   assert.match(html, /characters\/4 estimate<\/b> is a size in characters divided by four/, 'the info text explains the basis');
+});
+
+// ---- the code-text layers' basis --------------------------------------------------------
+
+const CODE_BASIS = 'chars_over_3.5_no_tokenizer';
+const CODE_LABEL = 'characters/3.5 estimate, fresh input rate';
+const codeRow = (over) => row(Object.assign({ bases: [CODE_BASIS] }, over));
+
+test('the basis code_layer.py writes has a row in the table', () => {
+  const found = ledgerBases(fs.readFileSync(path.join(APP, 'code_layer.py'), 'utf8'));
+  assert.ok(found.length >= 1, 'the scan found no basis in code_layer.py, so it proved nothing');
+  assert.deepStrictEqual(found.filter((b) => !Object.prototype.hasOwnProperty.call(T.LAYER_BASES, b)), []);
+});
+
+test('tagline: a code layer prints its dollars, labelled as a characters/3.5 estimate', () => {
+  const ls = T.layerSavingsFrom({ layers: { set_norm: codeRow() } });
+  assert.deepStrictEqual([ls.layers[0].basis, ls.layers[0].estimate, ls.layers[0].dollars], [CODE_LABEL, true, 0.09]);
+  assert.match(T.layerSentence(ls, 'plain'),
+    /set_norm about 3\.1K tokens \(characters\/3\.5 estimate, fresh input rate, about \$0\.09\)\.$/);
+});
+
+test('dashboard: a code layer row shows its dollars and the characters/3.5 label', () => {
+  const p = panel();
+  const n = p.lsNormalize({ events: { layers: { set_norm: codeRow() } } });
+  const r = n.rows[0];
+  assert.deepStrictEqual([r.basis, r.estimate, r.dollars], [CODE_LABEL, true, 0.09]);
+  const html = p.lsHtml(n, false, false);
+  assert.match(html, /about \$0\.09/);
+  assert.match(html, /characters\/3\.5 estimate<\/b> is the same with 3\.5 characters a token/);
+});
+
+test('both clients: spent tokens, unpriced events, a mixed or an unknown basis still print no dollars', () => {
+  const cases = {
+    spent: codeRow({ tokens_spent: 400 }),
+    unpriced: codeRow({ events_unpriced: 1 }),
+    mixed: codeRow({ bases: [CODE_BASIS, 'net_cache_estimate'] }),
+    unknown: codeRow({ bases: ['chars_over_3.5_no_tokenizer_shadow'] }),
+  };
+  const p = panel();
+  for (const [why, r] of Object.entries(cases)) {
+    assert.strictEqual(T.layerSavingsFrom({ layers: { set_norm: r } }).layers[0].dollars, null, `tagline: ${why}`);
+    assert.strictEqual(p.lsNormalize({ events: { layers: { set_norm: r } } }).rows[0].dollars, null, `dashboard: ${why}`);
+  }
 });
 
 // ---- 3. output tokens are named ---------------------------------------------------------
