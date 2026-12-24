@@ -55,7 +55,40 @@ default-off and shadow-first.
 oracle); a sequence of two is left intact; `# keep` leaves it alone; a name used between statements leaves it alone;
 shadow changes nothing, `on` applies through a python fence and off returns the caller's body.
 
-Written, not yet run: the owner ordered every layer implemented before any test run.
+Spec promises that file did not pin are in `test_insert_collapse_spec.py` (see "Spec conformance" below).
+
+## Work bound
+
+The shared engine (`seq_fold`) re-parses the whole block once for every sequence it folds, so cost grows with
+sequences times block size. Measured 2026-12-24 on the unbounded layer (heavy-run on FMP-2022-1, stdlib probe):
+10 sequences 9 ms, 40: 124 ms, 100: 773 ms, 300 (18.7k chars): 7,011 ms. That broke section 8's 200 ms limit.
+`insert_collapse.py` now leaves a block alone (`work_bound`) when (count of "insert" // 3) x length passes
+20,000. The count over-estimates on purpose. It is a pure function of the block. Inferred from reading `seq_fold._verify`,
+not measured: the other nine layers built on it have the same cost curve. They are not changed here; the fix
+belongs in `seq_fold` (verify all edits of a block in one pass).
+
+## Spec conformance (2026-12-24, insert set sections 4 and 8)
+
+| Promise | Verdict | Evidence |
+|---|---|---|
+| 4.2 detects a run of inserts and writes one list construction | holds, narrowly | only when a literal or `list()` binds the list in the statement just before (`seq_fold._fold`) |
+| 4.2 only when inserted values are pure | holds | `seq_fold._args_ok` / `_lit`; impure-argument test |
+| 4.2 order of the result | holds | value computed by running the original; 300 random cases with negative and past-end indexes |
+| 4.2 "the original sequence remains in the local cache" | **fails as written** | `code_layer.process_text` keeps only the rewritten block, in memory. The gateway has no way to hand the model the original; the client's own history still holds it. Not built: it would store prompt text for no reader |
+| 4.3 fewer than three skipped | holds | `seq_fold.MIN_RUN`; `test_seq_fold_layers` |
+| 4.3 lists needing incremental modification skipped | holds for the documented mark | a comment (`# keep`) on any line of the sequence. A mark on the line ABOVE the list is not read |
+| 4.3 unit test collapsed and left intact | holds | both test files |
+| 4.3 collapses logged with tokens saved | holds for applied, successful calls | `more_layers._Sink.flush_code`; shadow and failed calls are counted, not booked |
+| 7/8 tokens and dollars avoided are separate, never blended into routing | holds | `layer_events.tokens_avoided` / `dollars_avoided`; ledger test shows no `decisions` row. `tagline.js:521-528` and `dashboard.html:4090` read the two fields (read, not rendered here) |
+| 8 kill switch | holds | env, global disable, header, typo reads `off`; `x-cheaper-literal` |
+| 8 under 200 ms p95 added | holds per block after the work bound; **fails on first sight of a very long history** | per-block test with `layer_kit.timed`. The bound is per block: 200 distinct small blocks (92,600 chars) took 235 ms cold (FMP, stdlib probe), 0.8 ms once memoised. `layer_timing` switches a layer off for five minutes only after three over-budget calls in a minute, so it does not stop that first call |
+| 8 no routing, fingerprint or effort code | holds | the module imports only `code_layer` and `seq_fold`; request settings unchanged (test) |
+| 8 local only in v1 | holds | same import test |
+| no prompt text stored | holds for disk, ledger and events | the in-memory memo does hold rewritten block text, bounded (512 entries, 4M chars) |
+
+Reported, not changed (shared files): the ledger values the avoided tokens at the fresh input rate
+(`token_class="in_tok"` in `flush_code`), while resent history is usually billed as cache reads, so
+`dollars_avoided` is likely high. Tokens are `chars / 3.5`. No saving is measured on real traffic.
 
 ## What else it touches
 
