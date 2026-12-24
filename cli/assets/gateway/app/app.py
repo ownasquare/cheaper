@@ -45,6 +45,7 @@ import layers
 import learning_store
 import meta_gateway
 import more_layers
+import quota_scheduler
 import pricing
 import provider_prices
 import reporting
@@ -1509,9 +1510,9 @@ class _SseUsageSniffer:
     """
 
     __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
-                 "sentinel", "constrain")
+                 "sentinel", "constrain", "quota")
 
-    def __init__(self, constrain=None):
+    def __init__(self, constrain=None, request_headers=None):
         self._buf = b""
         self.usage: dict = {}
         self.message_id = None
@@ -1526,6 +1527,8 @@ class _SseUsageSniffer:
         # The `constrain` layer's shadow grammar observer for THIS request, or None (off, or no grammar
         # declared). Same contract as the sentinel: it only reads text the stream already carries.
         self.constrain = constrain
+        # The quota layer's stream watcher, or None while it is off for this request. Observation only.
+        self.quota = quota_scheduler.new_waste_watch(request_headers)
 
     def _watch(self, method: str, *args) -> None:
         """Call one method of the `constrain` observer. A fault is dropped here, so it can never reach the
@@ -1567,6 +1570,7 @@ class _SseUsageSniffer:
         if not isinstance(obj, dict):
             return
         typ = obj.get("type")
+        quota_scheduler.watch_event(self.quota, obj)
         if typ == "message_start":
             msg = obj.get("message") or {}
             if isinstance(msg, dict):
@@ -1722,6 +1726,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                 return alt
         usage["status"] = upstream.status_code
         usage["request_id"] = _request_id(upstream)
+        quota_scheduler.note_response(usage, upstream.headers, request.headers)
         usage["inference_provider"] = _inference_provider(upstream)
         usage["usage_source"] = "estimate"
         resp_headers = {k: v for k, v in upstream.headers.items()
@@ -1729,7 +1734,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
         if extra_response_headers:
             resp_headers.update(extra_response_headers)
 
-        sniffer = _SseUsageSniffer(constrain=observer)
+        sniffer = _SseUsageSniffer(constrain=observer, request_headers=request.headers)
 
         async def body_iter():
             try:
@@ -1758,6 +1763,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                         usage["constrain_shadow"] = sniffer.constrain.result(usage.get("output_tokens"))
                     except Exception:
                         pass
+                quota_scheduler.finish_waste_watch(usage, sniffer.quota)
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
@@ -1778,6 +1784,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
             return alt
     usage["status"] = upstream.status_code
     usage["request_id"] = _request_id(upstream)
+    quota_scheduler.note_response(usage, upstream.headers, request.headers)
     usage["inference_provider"] = _inference_provider(upstream)
     usage["usage_source"] = "estimate"
     if want_usage:
