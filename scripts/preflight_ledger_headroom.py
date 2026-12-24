@@ -14,6 +14,10 @@ WHAT IT ANSWERS (per model family)
                figure. 0.71 is the provider's own rough conversion on the current tokenizer
                (1M tokens ~ 2.5M characters, so 2.5 chars per token against the 3.5 the code assumes).
 
+NOT THE PAIRED TABLE. `scripts/preflight_calibration.py` (spec 003 T4) prints the estimate against the
+provider's prompt tokens from a saved `GET /api/v1/layers` file, once the layer runs. This script reads the
+ledger instead, which exists today. Doc: docs/infra-savings/2026-12-21-dead-branch-set-preflight-budget.md.
+
 WHAT IT CANNOT ANSWER, AND SAYS SO IN ITS OUTPUT
   estimate error  a ledger row carries tokens, never a request size, so (estimate / real) is not
                   computable here. The layer's own event would have to record both.
@@ -21,7 +25,7 @@ WHAT IT CANNOT ANSWER, AND SAYS SO IN ITS OUTPUT
                   rejected request leaves no usage row, so "how many times was a prompt too long" is
                   not observable from this store.
 
-    python3 scripts/preflight_calibration.py [--events-dir DIR] [--since YYYY-MM-DD] [--summary]
+    python3 scripts/preflight_ledger_headroom.py [--events-dir DIR] [--since YYYY-MM-DD] [--summary]
 """
 
 from __future__ import annotations
