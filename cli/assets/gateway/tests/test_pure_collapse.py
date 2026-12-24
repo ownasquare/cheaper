@@ -50,3 +50,10 @@ def test_a_numeric_counter_step_still_allows_the_collapse():
     r = pc.transform_source(src)
     assert r.changed and r.edits == 1
     assert _run(r.text, [7], 0) == _run(src, [7], 0) == (1, 1, 1, 1)
+
+
+def test_a_running_total_built_from_a_literal_does_not_stop_the_collapse():
+    src = _fn("total = 0", "a = " + CALL, "total += extra", "b = " + CALL, "c = " + CALL, "return a, b, c, total")
+    r = pc.transform_source(src)
+    assert r.changed and r.edits == 1 and r.text.count(CALL) == 1
+    assert _run(r.text, [7], 5) == _run(src, [7], 5) == (1, 1, 1, 5)
