@@ -59,7 +59,7 @@ disagree, this section is right: the shared fold did not protect a comment insid
 | 1.2 the original chain remains in the local cache | the memo (`code_layer._memo_put`) holds the rewritten text, not the original; the client still holds its own original | **not met as written, not changed**: a store of originals would hold prompt text that nothing reads | none |
 | 1.3, 8 collapses are logged with tokens saved, attributed separately | an applied rewrite on a call that succeeds books one row under `rstrip_collapse` (`more_layers.flush_code`), with tokens and dollars in separate fields. Shadow runs and failed calls book nothing | holds; the token count is an estimate (characters / 3.5) | `test_an_applied_collapse_is_logged_with_tokens_and_dollars_apart_from_routing`, `test_a_shadow_run_and_a_failed_call_log_no_saving` |
 | 8 kill switch | `CHEAPER_LAYER_RSTRIP_COLLAPSE`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`; unknown values read as off | holds | `test_every_kill_switch_leaves_the_body_alone_and_records_nothing` |
-| 8 under 200 ms added at p95 | one request scans at most 100,000 characters of text holding `.rstrip` and at most 1,200 `.rstrip` uses in it, counted in request order (`request_budget`); the f-string check runs only when a block has an f-string, so an appended turn does not change what happened to earlier text | **failed, fixed**: a cold request of 16 blocks of 1,700 chains (about 900 kB) took 865 to 1,071 ms at load average 14 to 23. A character limit alone was not enough: CI measured 327 ms at p95 on commit `0fd6380d`, so the call limit and the precheck were added | `test_a_cold_request_of_900k_characters_adds_less_than_200_ms_at_p95`, `test_one_request_scans_a_bounded_amount_and_an_appended_turn_keeps_the_earlier_bytes`, `test_each_request_budget_stops_the_second_block` |
+| 8 under 200 ms added at p95 | one request scans at most 100,000 characters of text holding `.rstrip` and at most 1,200 `.rstrip` uses in it, counted in request order (`request_budget`); the f-string check runs only when a block has an f-string, so an appended turn does not change what happened to earlier text | **failed, fixed**: a cold request of 16 blocks of 1,700 chains (about 900 kB) took 865 to 1,071 ms at load average 14 to 23. A character limit alone was not enough: CI measured 327 ms at p95 on commit `0fd6380d`, so the call limit and the precheck were added. After them: p95 50.7 ms on an Intel/FMP worker (`lk.timed`, 10 cold runs, 16 blocks) at commit `04ccfe7f` | `test_a_cold_request_of_900k_characters_adds_less_than_200_ms_at_p95`, `test_one_request_scans_a_bounded_amount_and_an_appended_turn_keeps_the_earlier_bytes`, `test_each_request_budget_stops_the_second_block` |
 | 8 local only; no routing, fingerprint or effort code | the module imports the standard library, `chain_fold` and `code_layer` only | holds | `test_the_layer_imports_nothing_from_routing_and_nothing_that_leaves_the_machine` |
 | 7 shown in the peek tagline and dashboard | not checked for this layer | `unverified` | none |
 
@@ -78,9 +78,12 @@ disagree, this section is right: the shared fold did not protect a comment insid
 the request is forwarded, in `shadow` or `on`. Why: the shared fold could change what a block says or prints, and one request
 could add about a second. Rollback: the kill switch, or revert the commit.
 
-**Acceptance criteria.** Every test named above passes, as does `test_chain_fold_layers.py`. The comment, f-string, `# keep`,
-request-budget and p95 tests fail against the module at `daa72576`.
+**Acceptance criteria.** Every test named above passes, as does `test_chain_fold_layers.py`.
 
-**Definition of done.** Module, tests and this doc are in one commit, read back on `origin/dev`; the p95 after the fix replaces
-`unverified` in the table; the cache row and the display row stay reported as not met and not verified. No test had been run
-when this section was written: the "before" results are the lane's own observations, and the rest was read from source.
+**Results (commit `04ccfe7f`, Python 3.11.0).** `test_rstrip_collapse_spec.py`, `test_chain_fold_layers.py` and
+`test_features.py`: 109 passed. Mutation check on a temporary copy, one guard removed at a time, each turned a named test
+red: chain minimum, `keep`, comment, f-string and request budget. Not run against the module at the earlier commit, not run:
+the whole gateway suite, and the peek tagline or dashboard display.
+
+**Definition of done.** Met for the module, tests and this doc on `origin/dev`; the cache row and the display row stay
+reported as not met and not verified.
