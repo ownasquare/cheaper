@@ -11,7 +11,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 ## Guardrails as built
 
 - The step (-0.02) and the floor (0.1) are the owner's. The 6-turn threshold is ours, a placeholder: §3.2 says only "configurable". Each is overridable with `CHEAPER_TEMP_ANNEAL_STEP`, `CHEAPER_TEMP_ANNEAL_FLOOR`, `CHEAPER_TEMP_ANNEAL_TURNS`.
-- 0.1 is a hard minimum: a configured floor under it is read as 0.1, a higher one is used as given. `temp_anneal.py` enforces this for `plan` and `pre_forward`, whether or not an environment is passed in. Before this, `CHEAPER_TEMP_ANNEAL_FLOOR=0` planned down to 0 on a long session (from reading the engine).
+- 0.1 is a hard minimum: a configured floor under it is read as 0.1, a higher one is used as given. `temp_anneal.py` enforces this for `plan` and `pre_forward`, whether or not an environment is passed in. Before this, `CHEAPER_TEMP_ANNEAL_FLOOR=0` planned down to 0 on a long session (from reading the engine: the first turn that went under 0.1 was the 52nd; shorter sessions were never affected).
 - Baseline when the caller sent none: 1 (docs: a request that omits temperature samples at 1.0). When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_TEMP_ANNEAL_BASELINE`.
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
@@ -22,7 +22,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 
 ## Honest numbers
 
-None measured. Nothing here is a saving claim; `post_usage` records provider-reported output tokens for a call the layer would have changed so a later two-group comparison is possible.
+None measured. Nothing here is a saving claim. The module's `post_usage` can record provider-reported output tokens for a call the layer would have changed, but `more_layers` does not call it for this layer (it keeps a context only for adopted layers), so on the gateway nothing is collected for a two-group comparison.
 
 ## Tests
 
@@ -46,6 +46,7 @@ Checked by reading the code. Every row is unverified until the tests run. Test n
 | §3.3 all anneal steps are logged | conforms at the layer: one event per decision. Through `more_layers` the event is counted and handed to attribution; which values attribution keeps was not checked | the schedule test, `test_a_successful_call_books_no_saving_row` |
 | §7 temperature annealing follows the three local layers | conforms: built | catalog row `temp_anneal` |
 | §7 tokens and dollars avoided logged as distinct categories | N/A: nothing is applied and a sampling change has no honest token estimate, so no ledger row | `test_a_successful_call_books_no_saving_row` |
+| §7 no saving blended into routing savings | conforms: no saving is booked at all | `test_a_successful_call_books_no_saving_row` |
 | §8 no routing, fingerprint or effort change | conforms | the files under "What it touches" |
 | §8 kill switch | conforms | `test_every_off_switch_returns_the_callers_body_and_records_nothing` |
 | §8 p95 latency up by no more than 200 ms | not yet measured | none |
@@ -57,6 +58,7 @@ Narrower than §3.2 on purpose: a client that sends its own `temperature` is lef
 ## Gaps outside this lane
 
 - Nothing applies the planned value. That is deliberate: there should be one writer of sampling fields.
+- `more_layers` never calls `post_usage` for this layer (from reading `_apply_more`; the same holds for any catalog row that is not adopted).
 - `length_temp`, a separate layer from another spec, plans down to 0.05, under §3.3's 0.1. It records only as well.
 - The shared engine puts the client's own `temperature` value in the event as sent. A non-numeric value would be recorded verbatim.
 - The catalog row's `spec` field still names the digest, not the owner's text.
