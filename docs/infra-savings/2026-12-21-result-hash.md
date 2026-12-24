@@ -71,8 +71,8 @@ on the newest tool result is **unverified**).
 provider and size stand-downs, local-only memory, attribution) and `test_tool_layers.py` (replace, left intact,
 shadow/off, byte-for-byte reproduction, re-ask disable).
 
-Run 2026-12-24 on FMP (Python 3.9.6, a stdlib runner that calls each test function, at `6e275555` plus a one-line
-correction to the store test): `test_result_hash` 9 passed, 0 failed; `test_tool_layers` 30 passed, 0 failed. Three
+Run 2026-12-24 on FMP (Python 3.9.6, a stdlib runner that calls each test function, at commit `2afcc1e7` (as renumbered by the
+2026-12-24 history rewrite) plus a one-line correction to the store test): `test_result_hash` 9 passed, 0 failed; `test_tool_layers` 30 passed, 0 failed. Three
 mutations (the floor `>=` to `>`, hashing only the first 100 characters, booking under another layer name) each failed
 exactly the matching named test.
 
