@@ -66,6 +66,22 @@ def test_a_configured_floor_under_the_spec_floor_is_read_as_the_spec_floor(floor
     assert events[0].detail["would_set"] == 0.1 and events[0].detail["bound"] == 0.1
 
 
+@pytest.mark.parametrize("turns,want", [(6, None), (7, 0.98), (9, 0.94), (51, 0.1), (52, 0.1)])
+def test_a_zero_floor_changes_nothing_for_short_sessions_and_holds_from_turn_52(turns, want):
+    """Unfloored, 1 - 0.02 * (turns - 6) first falls under 0.1 at turn 52 (0.08)."""
+    env = dict(SHADOW, **{FLOOR: "0"})
+    assert ta.plan(body(turns), env).would_set == want
+    assert forward(body(turns), env=env)[2][0].detail["would_set"] == want
+
+
+@pytest.mark.parametrize("extra", [{}, {FLOOR: "0"}], ids=["default-floor", "zero-floor"])
+def test_a_baseline_already_under_the_floor_is_not_moved(extra):
+    env = dict(SHADOW, CHEAPER_TEMP_ANNEAL_BASELINE="0.05", **extra)
+    p = ta.plan(body(60), env)
+    assert p.reason == "at_bound" and p.would_set is None
+    assert forward(body(60), env=env)[2][0].action == "skip:at_bound"
+
+
 def test_the_floor_holds_on_a_write():
     env = dict(ON, **{FLOOR: "0"})
     out, ctx, _ = forward(body(60), env=env, allow_write=True)
