@@ -51,9 +51,36 @@ that write is **not timed** and can wait on a locked database. The tests bound `
 
 Run on 2026-12-24 on the FMP host at `6f58d84e` (Python 3.11):
 
-- 51 importer-derived test files: 2838 passed, 1 xfailed, 2 failed. Both failures are in `test_session_tool_share.py` and fail identically at `34938ab9`, the commit before this layer's last three, so they are not from this layer.
+- 51 importer-derived test files: 2838 passed, 1 xfailed, 2 failed. Both failures are in `test_session_tool_share.py` and fail identically at `34938ab9`, the commit before this layer's last three, so those three commits did not cause them. The cause is `e41749a1` (`session_tool_share`): its name cleaner turns the `"?"` placeholder into `"_"`.
 - Mutation check: 20 of 20 mutants turn their named test red (control: 1490 passed).
 - Not verified: the layer has no real shadow traffic yet, and nothing has been run against a live provider.
+
+Mutants (each guard broken in a scratch copy, then restored):
+
+| Mutant | Test that went red | Red |
+|---|---|---|
+| has_tools guard removed | `test_midstream_cap.py::test_each_request_guard_skips_with_its_own_reason` | 3 |
+| thinking guard removed | `test_midstream_cap.py::test_each_request_guard_skips_with_its_own_reason` | 2 |
+| stream guard removed | `test_midstream_cap.py::test_each_request_guard_skips_with_its_own_reason` | 1 |
+| tool_result guard removed | `test_midstream_cap.py::test_a_tool_result_turn_a_missing_user_turn_and_a_bad_shape_are_skipped` | 1 |
+| class guard removed | `test_midstream_cap.py::test_long_form_and_unknown_classes_are_skipped` | 3 |
+| long-form classes made eligible | `test_midstream_cap.py::test_long_form_and_unknown_classes_are_skipped` | 3 |
+| hypothetical booked as avoided | `test_midstream_cap.py::test_a_row_always_stores_zero_avoided_and_keeps_the_hypothetical_in_detail` | 5 |
+| ineligible request still recorded | `test_midstream_cap.py::test_each_request_guard_skips_with_its_own_reason` | 7 |
+| missing sentinel result not skipped | `test_midstream_cap.py::test_no_sentinel_result_means_no_row_and_a_counted_skip` | 2 |
+| ledger failure not swallowed | `test_midstream_cap.py::test_a_failing_ledger_write_is_counted_and_never_raised` | 2 |
+| per-request kill header ignored | `test_midstream_cap.py::test_the_kill_switches_turn_it_off_per_request_and_for_the_process` | 1 |
+| on differs from shadow | `test_midstream_cap.py::test_on_behaves_exactly_like_shadow_and_never_returns_or_edits_a_body` | 1 |
+| sentinel dict mutated in place | `test_midstream_cap.py::test_a_row_always_stores_zero_avoided_and_keeps_the_hypothetical_in_detail` | 2 |
+| hook handed the rewritten body | `test_midstream_cap_seam.py::test_it_is_handed_the_original_body_not_the_one_a_budget_hint_rewrote` | 1 |
+| hook runs after the other layers | `test_midstream_cap_seam.py::test_a_later_layer_failing_cannot_skip_this_row` | 1 |
+| unreported-usage guard removed | `test_midstream_cap_seam.py::test_unreported_usage_writes_nothing` | 2 |
+| hook never called in on_complete | `test_midstream_cap_seam.py::test_shadow_returns_the_callers_own_body_and_headers_and_writes_one_zero_saving_row` | 10 |
+| layer missing from LAYERS | `test_midstream_cap_seam.py::test_shadow_returns_the_callers_own_body_and_headers_and_writes_one_zero_saving_row` | 32 |
+| registry says unwired | `test_midstream_cap.py::test_the_registry_row_is_live_wired_off_by_default_and_honest_about_the_sentinel` | 1 |
+| prefill guard removed | `test_midstream_cap.py::test_an_assistant_prefill_after_the_user_turn_is_skipped` | 1 |
+
+The first run scored 19 of 20 because the script expected `test_features` to catch "registry says unwired"; the registry test in `test_midstream_cap.py` caught it. The expectation was corrected and that run repeated.
 
 ## The request-side gates (each is a test, with a positive control)
 
