@@ -96,7 +96,7 @@ class ValidateConfig:
     min_tokens: int = 150            # never cancel before this many (estimated) output tokens
     min_confidence: float = 0.8      # the judge's own confidence must reach this
     stale_chars: int = 600           # a signal older than this much NEW text no longer counts
-    max_checks: int = 2              # judge calls per stream; the sentinel gates the first
+    max_checks: int = 2              # judge calls per stream: one, plus one retry after NO verdict
     judge_model: str = "claude-haiku-5-5"
     judge_timeout_s: float = 1.5
     question_chars: int = 2000       # the judge reads the question, truncated to this
@@ -251,8 +251,10 @@ def decide(partial_text, task_class, tokens_so_far, judge_verdicts, sentinel_sig
                 j_why = "judge_incomplete"
             elif not (isinstance(latest.confidence, (int, float)) and latest.confidence >= cfg.min_confidence):
                 j_why = "judge_low_confidence"
-            elif n - latest.at_chars > cfg.stale_chars or (
-                    isinstance(sig.fire_char, int) and latest.at_chars < sig.fire_char):
+            elif isinstance(sig.fire_char, int) and latest.at_chars < sig.fire_char:
+                # The verdict must have read the whole fire window. It cannot also be too OLD: the
+                # sentinel is fresh only within `stale_chars` of its fire point, and a verdict read at
+                # or after that point is then at most as old (so an age test here would be dead code).
                 j_why = "judge_stale"
             else:
                 j_ok, j_why = True, ""
@@ -581,8 +583,10 @@ class ValidateRun:
             ok, _stale = _sentinel_ok(sig, len(text), self.cfg)
             if not ok:
                 return False
-            latest = _latest_verdict(self.verdicts)
-            return latest is None or len(text) - latest.at_chars > self.cfg.stale_chars
+            # A second call only follows a call that gave NO verdict (a timeout or a fault). A real
+            # verdict is never re-asked: the sentinel's own window (`stale_chars`) closes at the same
+            # offset the verdict goes stale, so by then there is nothing left to confirm.
+            return _latest_verdict(self.verdicts) is None
         except Exception:
             return False
 
