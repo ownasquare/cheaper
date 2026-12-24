@@ -252,3 +252,13 @@ def test_appending_a_block_never_changes_what_earlier_blocks_got():
     ie.process_body(many(blocks[4:]))          # seen first on another request: must not be cached as refused
     long, _ = ie.process_body(many(blocks))
     assert long["messages"][0]["content"][:4] == short["messages"][0]["content"]
+
+
+@pytest.mark.parametrize("extra", [
+    {"system": "if (ready) go\nif \"x\" then\n" * 2000},
+    {"messages": [{"role": "user", "content": "if not (this) is prose\n" * 7000 + fence(constant())}]},
+])
+def test_prose_never_spends_the_request_budget(extra):
+    body = {**body_of(fence(constant())), **extra}
+    agg = ie.process_body(body)[1]
+    assert agg.edits >= 1 and "request_budget" not in agg.skipped, agg.skipped

@@ -10,11 +10,11 @@ checked. Nothing here made a model call.
 
 ## 0. Status
 
-**Landed on `origin/dev`:** the library `987bff6` and its registration `3a86553`. Off by default.
+**Landed on `origin/dev`:** the library `e33a3a40` and its registration `e1a89e3e`. Off by default.
 **Update 2026-12-24: it has a caller.** After it landed, the all-layers thread adopted it into the generic
 stage of `more_layers.apply_more` (`layer_catalog.ADOPTED_DIRECT`), so with `CHEAPER_LAYER_STRUCTURED_OUTPUT=on`
 and the header the stage changes a request. Observed by running `apply_more` on an extracted copy of
-`origin/dev` `fd874ac5`: header plus `on` gave `stop_sequences == ['<END_JSON>']` and the counters `apply` and
+`origin/dev` `fd874ac5` (an id from before the 2026-12-24 history rewrite): header plus `on` gave `stop_sequences == ['<END_JSON>']` and the counters `apply` and
 `observe`; no header gave `skip:no_opt_in` and an unchanged body; header plus `shadow` changed nothing. This
 layer's own commits edit no `app.py`, `router.py`, `fingerprints_*`, `store.py`, `metrics.py`, `tagline.js` or
 `dashboard.html`. What the generic stage does NOT do is feed the response probe, so the 15 % fallback has no
@@ -26,7 +26,7 @@ outcomes; that part is still a patch for the decide-path owner (section 6).
 | `test_structured_output.py` | 70 tests, all pass (section 5) |
 | Mutation check | 36 of 36 caught (section 5) |
 | `LAYERS` registration (`layer_kit.py`) | its own commit: the name plus an unwired `Feature` row, the shape `model_switch` and `loop_unroll` landed (section 2, item 11) |
-| Seam patch and cover note | `docs/infra-savings/2026-12-21-structured-output-seam-for-the-decide-path-owner.md` and `.patch`: **stale**, it no longer applies since the adoption (`git apply --check` fails at `39ea5e5e` in five files); only the response-probe plumbing is still needed (section 6) |
+| Seam patch and cover note | `docs/infra-savings/2026-12-21-structured-output-seam-for-the-decide-path-owner.md` and `.patch`: **stale**, it no longer applies since the adoption (`git apply --check` fails at `39ea5e5e` (an id from before the 2026-12-24 history rewrite) in five files); only the response-probe plumbing is still needed (section 6) |
 | Learned selection from outcomes | **phase two**: the rule is built and tested on synthetic outcomes, and nothing feeds it until the `_forward` hunk lands |
 
 ## 1. Bottom line
@@ -71,7 +71,7 @@ The spec could not be built as written. Eleven premises fail (section 2). What s
    `cost_of_model(model, **kw)` with `kw = {"cache_read": ...}` or `{"in_tok": ...}` only (`metrics.py:787`). Avoided
    OUTPUT tokens would be valued at an input rate. There is also no per-request counterfactual. So events carry no
    `tokens_avoided`, and the estimate is computed at read time from a population difference with the caller's own
-   output price (`est_savings`). That class has since landed on `dev` (`aacf50d8`: `token_class="out_tok"` valued at the output rate); this layer still writes no row, because there is no per-request counterfactual.
+   output price (`est_savings`). That class has since landed on `dev` (`f5cb1460`: `token_class="out_tok"` valued at the output rate); this layer still writes no row, because there is no per-request counterfactual.
 7. **Thinking.** A request with no `thinking` field is adaptive on every 5.x model in the docs' table, so
    `layer_kit.has_thinking` (`layer_kit.py:227`) is False for a request that will think. The docs also say
    `stop_sequences` are "matched only outside thinking". So thinking is a measurement problem (`output_tokens`
@@ -188,7 +188,10 @@ Selected by blast radius, run through `heavy-run --local` (Python 3.11, an empty
   with the kill switch off, 0.0007 ms. All far below the 200 ms budget; the cost is the copy of the last turn.
 - **Adoption check on the current tip** (a one-off run of `apply_more` on an extracted copy of `origin/dev` `fd874ac5`,
   empty `HOME`, not pytest): header plus `on` changed the request, no header left it alone, header plus `shadow` changed
-  nothing, and no `layer_events` row was written. A pytest for the adopted path was not written.
+  nothing, and no `layer_events` row was written. Three generic-stage pytests were added afterwards (`f746d114`).
+- **Post-landing pytest** at `origin/dev` `4add8472` (heavy-run local, empty `HOME`, 19 test files that reach the
+  layer): 2014 passed, 0 failed, 1 warning. A first run stopped at collection because the proof checkout lacked
+  `scripts/`; it was added and the run repeated.
 - **The original seam patch** (against the base of 2026-12-21, now stale), applied to a scratch copy and run over 18 test
   files by blast radius: first run 297 passed, 1 failed (the editable-feature set pinned in `test_features_api.py`); the
   fixed patch, 299 passed, 0 failed, 5.1 s; seven mutants of its hunks, 7 of 7 caught (the probe never fed an SSE event
@@ -247,7 +250,7 @@ then observers. It is after the cache layers so a breakpoint never lands on the 
   (`~/.cheaper/`, 0600) and loading it at start is a gateway decision.
 - **Other vendors.** `chat_completions()` needs a layer seam first; then each vendor's stop field must be read
   from its own docs.
-- **Dollars.** `record_layer_event` now values `token_class="out_tok"` at the output rate (`aacf50d8`, another lane). This layer writes no row: there is no per-request counterfactual, so a row would be an estimate from `est_savings`; the owner decides whether to book one.
+- **Dollars.** `record_layer_event` now values `token_class="out_tok"` at the output rate (`f5cb1460`, another lane). This layer writes no row: there is no per-request counterfactual, so a row would be an estimate from `est_savings`; the owner decides whether to book one.
 - **Auto trigger.** Acting on `skip:no_opt_in_text_declared` (a request that asks for JSON in its words) is the
   obvious next step and is deliberately not taken: it needs the measured share and the owner's word.
 - **Tagline and dashboard categories** for tokens and dollars avoided, shown separately from routing savings.
@@ -263,7 +266,7 @@ then observers. It is after the cache layers so a breakpoint never lands on the 
    the marker. Confirm that is acceptable for a caller that sends the header.
 4. **The control group.** In `on`, one eligible request in ten is left unchanged so the saving can be measured.
    That gives up about a tenth of the saving; set `holdout_every=0` to drop the control and the measurement.
-5. ~~An output-rate class in `metrics.record_layer_event`~~ landed as `aacf50d8`; whether this layer books an estimate row with it is open (section 8).
+5. ~~An output-rate class in `metrics.record_layer_event`~~ landed as `f5cb1460`; whether this layer books an estimate row with it is open (section 8).
 6. **Apply the reduced seam** (the probe on `_forward`; `local_10d3b300`, board rule 1) once it is regenerated against the current tip.
 
 ## 10. Task-support lock-step

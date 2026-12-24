@@ -12,7 +12,8 @@ original of every rewritten block is kept in a bounded in-memory store (never di
 The transform re-parses the block after every edit, so its cost grows with length times the number of constant `if`s.
 A block over WORK_MAX (that product) is left whole, counted `work_bound`: a fixed rule, no clock, so the same block
 always gets the same answer. A whole request has REQUEST_WORK_MAX of the same product, spent in request order, so a
-later turn never changes what earlier blocks got. A text with no `if` that looks constant is not parsed at all.
+later turn never changes what earlier blocks got. Only python fences are charged, and a text whose fences hold no `if`
+that looks constant is not parsed at all.
 """
 from __future__ import annotations
 
@@ -49,6 +50,23 @@ def _bounded(src: str) -> tuple:
     return _rewrite(src)
 
 
+def _cost(text: str) -> tuple:
+    """`(work, candidates)` for the python fences of `text`; prose and other fences are never parsed, so cost nothing."""
+    cost = found = 0
+    for m in cl._FENCE.finditer(text):
+        code = m.group("code")
+        if m.group("lang").lower() not in cl.PY_LANGS or len(code) > cl.MAX_SOURCE_CHARS:
+            continue
+        n = len(_CANDIDATE.findall(code))
+        if not n:
+            continue
+        found += n
+        if len(code) >= MIN_BLOCK_CHARS:
+            work = len(code) * (1 + min(n, cb.MAX_EDITS))
+            cost += work if work <= WORK_MAX else len(code)      # over the block bound: one parse only
+    return cost, found
+
+
 def _key(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
 
@@ -68,12 +86,11 @@ class _KeepsOriginals(cl.CodeLayer):
     def process_text(self, text: Any) -> cl.Result:
         """Refused before the memo, so a budget refusal is never cached under the block's text."""
         if isinstance(text, str):
-            found = len(_CANDIDATE.findall(text))
+            cost, found = _cost(text)
             if not found:
                 return cl.Result(text, False)
             used = getattr(self._request, "used", None)
             if used is not None:
-                cost = len(text) * (1 + min(found, cb.MAX_EDITS))
                 if used + cost > REQUEST_WORK_MAX:
                     return cl.Result(text, False, skipped={"request_budget": 1})
                 self._request.used = used + cost
