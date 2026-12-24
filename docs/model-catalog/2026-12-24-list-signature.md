@@ -13,7 +13,8 @@ by a later key in `KEY_ORDER`; a key can never end itself or a later one.
 
 **No key exists.** The built-in public-key set is empty, so every signed list is refused until the owner makes keys
 (O1) and T028 adds the public halves. `cases.json` holds two test **public** keys and pre-signed cases. Their private
-halves were made in memory by `make_cases.js` and never stored (tasks.md says "test keys"; storing no private half in
+halves were made in memory by `cli/scripts/catalog/make-sig-cases.js` and never stored
+(it lives outside `cli/test` because `node --test test/` would run it and rewrite `cases.json`) (tasks.md says "test keys"; storing no private half in
 a public repository is the difference).
 
 **Proof** (`catalog_sig.test.js`, `test_catalog_sig.py`, 33 shared cases plus nesting and size):

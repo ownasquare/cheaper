@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 
-// Writes cases.json: TEST ONLY signature cases for cli/src/catalog_sig.js and app/catalog_sig.py.
+// Kept outside cli/test: `node --test test/` runs every .js there, and this rewrites a tracked file.
+// Writes cli/test/fixtures/catalog/sig/cases.json: TEST ONLY signature cases for cli/src/catalog_sig.js and app/catalog_sig.py.
 // The two test key pairs exist only in this process's memory; only their public halves are written.
 // No private key is ever stored, and these keys are not trusted by any shipped reader.
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { signEnvelope } = require('../../../../scripts/catalog/sign');
+const { signEnvelope } = require('./sign');
 
 const PAD = crypto.constants.RSA_NO_PADDING;
 const KID1 = 'cheaper-catalog-1';
@@ -81,8 +82,8 @@ const cases = [
   { name: 'key 1 cannot end key 2', envelope: signEnvelope(body({ revokes: [KID2] }), [signer(KID1, one)]), ok: true, signers: [KID1], ended: [], ignored: [KID2] },
 ];
 
-fs.writeFileSync(path.join(__dirname, 'cases.json'), JSON.stringify({
-  _comment: 'TEST ONLY. Written by make_cases.js; the private halves were never stored. No shipped reader trusts these keys.',
+fs.writeFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', 'catalog', 'sig', 'cases.json'), JSON.stringify({
+  _comment: 'TEST ONLY. Written by cli/scripts/catalog/make-sig-cases.js; the private halves were never stored. No shipped reader trusts these keys.',
   keys: { [KID1]: jwkN(one), [KID2]: jwkN(two) }, cases,
 }, null, 1) + '\n');
 console.log(cases.length + ' cases');
