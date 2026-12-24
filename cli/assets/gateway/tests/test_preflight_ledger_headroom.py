@@ -1,4 +1,4 @@
-"""Known-answer tests for ``scripts/preflight_calibration.py``.
+"""Known-answer tests for ``scripts/preflight_ledger_headroom.py``.
 
 The script steers one decision (whether a context-window pre-flight gate is worth wiring and where
 its threshold may come from), so every expected value below is derived BY HAND from the fixture, not
@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts"))
 
 import context_advice as ca  # noqa: E402  (path added by conftest)
-import preflight_calibration as pcal  # noqa: E402
+import preflight_ledger_headroom as pcal  # noqa: E402
 
 DAY, SESS = "2026-08-15", "sess-secret-calibration-77"
 T0 = 1_786_000_000_000
