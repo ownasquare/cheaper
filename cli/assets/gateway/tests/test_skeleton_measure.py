@@ -90,6 +90,7 @@ def test_a_missing_class_reads_zero_not_none():
     only_cached = sm.measure([row("A", 1, inn=10, cr=5000)], 1024)["groups"][KEY]
     assert only_cached["small_calls"] == 0 and only_cached["uncached_large_calls"] == 0
     assert only_cached["uncached_large_call_share"] == 0.0
+    assert only_cached["small_tin"] == 0 and only_cached["uncached_large_tin"] == 0
 
 
 def test_the_output_names_no_session_or_text():
@@ -104,7 +105,10 @@ def test_the_output_names_no_session_or_text():
 @pytest.mark.parametrize("bad", [{}, {"usrc": "body", "status": "x"}, {"usrc": "body", "in": "7"}])
 def test_junk_rows_do_not_raise(bad):
     res = sm.measure([bad], 1024)
-    assert isinstance(res, dict) and set(res["groups"]) <= {"?|?"}
+    if bad.get("usrc") != "body":
+        assert res["groups"] == {} and res["skipped"] == {"estimated_usage": 1}
+    else:
+        assert res["groups"]["?|?"]["calls"] == 1
 
 
 def test_since_drops_older_days_and_counts_them():
@@ -148,3 +152,72 @@ def test_main_refuses_a_missing_events_directory(tmp_path, capsys):
     assert sm.main(["--events-dir", str(tmp_path / "nope")]) == 2
     cap = capsys.readouterr()
     assert "not found" in cap.err and str(tmp_path) not in cap.err + cap.out
+
+
+def test_either_cache_write_ttl_alone_counts_as_cached():
+    g = sm.measure([row("W", 1, inn=10, c5=3000), row("V", 1, inn=10, c1=3000)], 1024)["groups"][KEY]
+    assert (g["cached_calls"], g["uncached_large_calls"], g["tin_total"]) == (2, 0, 6020)
+
+
+def session_totals(rows):
+    return sm.measure(rows, 1024)["sessions_all_large_uncached"]
+
+
+def test_sessions_ignore_small_calls_and_keep_harnesses_apart():
+    mixed = [row("M", 1, inn=100), row("M", 2, inn=2000), row("M", 3, inn=2000)]
+    assert session_totals(mixed) == {"sessions": 1, "later_large_calls": 1}
+    two = [row("H", 1, inn=2000), dict(row("H", 2, inn=2000), harness="codex")]
+    assert session_totals(two) == {"sessions": 2, "later_large_calls": 0}
+
+
+def test_rows_without_a_session_or_a_time_make_no_session():
+    rows = [row("", 1, inn=2000), row("", 2, inn=2000), row("Z", 0, inn=2000)]
+    assert session_totals(rows) == {"sessions": 0, "later_large_calls": 0}
+
+
+@pytest.mark.parametrize("status,counted", [(0, True), (199, False), (200, True), (299, True),
+                                            (300, False), (399, False), (500, False)])
+def test_only_2xx_or_unknown_status_is_counted(status, counted):
+    res = sm.measure([row("A", 1, inn=2000, status=status)], 1024)
+    assert (res["groups"] != {}) is counted
+    assert res["skipped"] == ({} if counted else {"non_2xx": 1})
+
+
+def test_blank_usage_source_is_not_provider_reported():
+    res = sm.measure([row("A", 1, inn=2000, usrc="")], 1024)
+    assert res["groups"] == {} and res["skipped"] == {"estimated_usage": 1}
+
+
+def test_since_keeps_its_own_day_and_drops_a_non_string_day():
+    same = dict(row("A", 1, inn=2000), pday="2026-08-15")
+    assert sm.measure([same], 1024, since="2026-08-15")["groups"][KEY]["calls"] == 1
+    number = dict(row("B", 1, inn=2000), pday=20260815)
+    assert sm.measure([number], 1024, since="2026-08-01")["skipped"] == {"before_since": 1}
+
+
+def test_the_result_echoes_its_settings_and_default_floor():
+    res = sm.measure(FIXTURE, 2000, since=None)
+    assert (res["min_tokens"], res["since"], res["label"]) == (2000, None, sm.LABEL)
+    assert sm.measure([], 5, since="2026-08-01")["since"] == "2026-08-01"
+    assert sm.DEFAULT_MIN == 1024 and sm.measure(FIXTURE) == sm.measure(FIXTURE, 1024)
+
+
+def test_main_passes_the_floor_prints_json_and_folds_duplicates(tmp_path, capsys):
+    d = tmp_path / "events"
+    d.mkdir()
+    again = dict(store_row("r1", inn=3000), rev=2)
+    lines = [json.dumps(x) for x in (store_row("r1", inn=3000), again, store_row("r2", cr=3000))]
+    (d / "2026-08.testinst.cli.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert sm.main(["--events-dir", str(d), "--min-tokens", "5000"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["min_tokens"] == 5000 and res["groups"][KEY]["small_calls"] == 2
+    assert (res["source"]["reader"]["rows"], res["source"]["folded_rows"]) == (3, 2)
+
+
+def test_main_refuses_a_file_and_a_badly_formed_day(tmp_path, capsys):
+    f = tmp_path / "plain.txt"
+    f.write_text("x", encoding="utf-8")
+    assert sm.main(["--events-dir", str(f)]) == 2
+    assert sm.main(["--events-dir", str(tmp_path), "--since", "2026-8-1"]) == 2
+    assert "YYYY-MM-DD" in capsys.readouterr().err
+
