@@ -3,8 +3,8 @@
 A segment is a system text block, or a paragraph of a system string. The reference rate comes from the
 injectable history provider (`ref_rate`, key `<task class>:seg:<segment sha>`), or, only when
 CHEAPER_FREQ_REORDER_LOCAL_HISTORY=1 and no provider is given, from `LocalHistory` below. With neither it
-records `skip:no_history`. Position-sensitive segments (an ordered step, a [position] marker anywhere in the
-segment) are never moved. The detail keeps the original order, and every advised reordering is logged.
+records `skip:no_history`. Position-sensitive segments (an ordered step, or a [position], [keep] or [required]
+marker anywhere in the segment) are never moved. The detail keeps the original order, and every advised reordering is logged.
 ADVISORY: records which segments would change slot; never edits the request.
 Docs: docs/infra-savings/2026-12-21-freq-reorder.md. Engine, keep-set, events: context_advice.py.
 """
@@ -81,8 +81,8 @@ def _observe(blocks: list, cfg: ca.Config) -> None:
 
 
 def score(blocks: list, cfg: ca.Config) -> ca.Advice:
-    for b in blocks:                         # the engine probes only the two ends of a long block for the marker
-        if b.role == "system" and ca._POSITION.search(b.text):
+    for b in blocks:                         # the engine probes only the two ends of a long block for these markers
+        if b.role == "system" and (ca._POSITION.search(b.text) or ca._REQUIRED.search(b.text)):
             b.position = True
     local = cfg.history is None and _local_wanted(cfg)
     if local:
@@ -112,7 +112,7 @@ class _LoggingSink:
     def record(self, ev: Any) -> None:
         d = ev.detail
         if d.get("marked") and "original_order" in d:
-            _LOG.info("reorder advised (%s): task=%s original=%s advised=%s prefix_tokens_invalidated=%s",
+            _LOG.warning("reorder advised (%s): task=%s original=%s advised=%s prefix_tokens_invalidated=%s",
                       ev.mode, d.get("task_class"), d["original_order"], d["order"],
                       d.get("est_prefix_tokens_invalidated"))
         if self.sink is not None:
