@@ -17,7 +17,7 @@ Example: `sum(i * 2 for i in range(5))` becomes `sum([0, 2, 4, 6, 8])`.
 - Python-tagged fences only, system and user text only; `x-cheaper-literal` skips a request. Needles keep a non-matching block to one substring test.
 - Every edit is proved: re-parsed and compared with the expected tree (`verify_failed` on any mismatch), the whole block re-parsed, and a result that is not shorter is refused (`no_gain`). The output is a pure function of the text, memoized by content hash.
 - Threshold 5 elements.
-- A block holding `from x import *` is left alone (added in this module, not in the shared finder).
+- A block holding `from x import *` is left alone: `expr_util.is_builtin` answers no after one (`06f9e3ca`).
 
 ## Kill switch and toggles
 
