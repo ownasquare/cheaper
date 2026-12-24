@@ -2,6 +2,9 @@
 
 **Spec**: [spec.md](./spec.md) | **Schema version**: 2 | **Date**: 2026-12-24
 
+**The brief in short.** *Who*: the implementers and reviewers named in spec.md. *What* and *why*: installed copies learn new, retiring and retired models by themselves. *When*, *where*, *how*: [plan.md](./plan.md).
+*Requirements, acceptance criteria, definition of done*: spec.md, in the sections of those names. *Current state*: research.md.
+
 Ids and prices in the examples come from the pages in [research.md](./research.md), section 3. Fields not listed here are ignored by readers.
 
 ## 1. The document
@@ -77,8 +80,9 @@ Both validators apply all of these, and give the same verdict on every file in t
 1. Types, lengths and number ranges as today. `NaN`, `Infinity`, `null` and duplicate JSON keys are refused.
 2. No id, alias or API id belongs to two rows. `servedAs.id` and `successor` name a row in the document, and `servedAs` does not chain.
 3. Dates are real; `deprecated_on` ≤ `retires_on`; windows do not overlap.
-4. A route target exists, has a price that is not `unverified`, is approved, is of the same family, matches its tier (today's "gap falls down, never up" exception stays), and is in state `current`,
-   `preview` or `deprecated` on `as_of`.
+4. A route target exists, has a price that is not `unverified`, is approved, is of the same family, matches its tier (today's "gap falls down, never up" exception stays), and is not `withdrawn` or
+   `upcoming`. A target that is `retired` or `redirected` on `as_of` is a **warning** (`target_unusable`), not a refusal: otherwise one passed date would block every later revision for all vendors. Readers replace such a target
+   by themselves (FR-015).
 5. An approved row has a reviewed tier and a price.
 6. Compared with the document in use: `revision` is higher, and **no id, alias or API id has disappeared**. A mistake is marked `withdrawn`, not removed.
 7. The same `revision` with different bytes is refused and reported: it means a publishing error or tampering.

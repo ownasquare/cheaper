@@ -33,7 +33,10 @@ collect.js ──► change classes ──► safe ─────────�
 
 - **The published payload is byte for byte `app/model_prices.json` of a commit on `dev`.** So the list inside a release is always a published one (FR-027), and there is one file to test.
 - The `catalog` branch holds outputs only: the signed file and the readable copy. Nobody edits it by hand.
-- A push to `dev` that changes that file starts the publish job. That trigger works from `dev`. Only the **scheduled** collector needs its file on `main` (O2).
+- A push to `dev` by a person or an agent that changes that file starts the publish job. That trigger works from `dev`. Only the **scheduled** collector needs its file on `main` (O2).
+- A push made by a workflow with GitHub's own token does **not** start another workflow (*read*, GitHub documentation). So the collector's job runs the same publish script itself, after its commit. Checks on proposals it opens wait
+  for someone to press "Approve workflows to run".
+- `publish.js` is the gate, not the collector: it sorts the difference from the last published revision (FR-023a), so a direct push to `dev` cannot skip the review.
 
 ## Technical context
 
@@ -58,13 +61,14 @@ collect.js ──► change classes ──► safe ─────────�
 |---|---|---|---|
 | **0. Refresh now** | Today's facts on today's schema; no retired model allowed as a target | nothing | 1 |
 | **1. The document** | Schema 2, one source per vendor, one set of checks in two runtimes, lifecycle, full refresh | 0 for the data file | 2, except the shared files below |
-| **2. Reader and channel** | Signed fetch, install, last-good, pin, rollback, automatic in CLI and gateway; publish job | 1's document; O1 and O3 to go live | 3 |
-| **3. Using it** | Price-aware replacement, provider lifecycle, unknown ids, facts out of code | 1; the decide-path owner | 2, 4 |
+| **2. Reader and channel** | Signed fetch, install, last-good, pin, rollback, automatic in CLI and gateway; publish job | 1; T040 from Phase 4; O1 and O3 to go live | 4 |
+| **3. Using it** | Price-aware replacement, provider lifecycle, unknown ids, facts out of code | 1; T022; the decide-path owner | 4 |
 | **4. The watcher** | Collector per vendor, change classes, schedule, alarms | 1; 2 to publish; O2 for the schedule | 3, 5 |
 | **5. Seeing it** | `cheaper models`, status, docs, desktop, web | 1, 2 | 4 |
 | **6. Proof** | The published package learns a model without an upgrade; 7 days live | 2, 3, 5; spec 005's release (O5) | nothing |
 
-**Release 0.5.0 needs Phases 0, 1 and 2, with O1 and O3 done.** Spec 005's FR-010 and its task T021 ask only for a refreshed list. If 0.5.0 is frozen with today's reader, its users keep an address on `main` that
+**Release 0.5.0 needs Phases 0, 1 and 2, with O1 and O3 done.** Spec 005 differs: its FR-010 and T021 ask only for a refreshed list, and its risk table freezes without 006 if 006 is late. **The coordinator must
+reconcile the two**; this spec does not edit 005. If 0.5.0 is frozen with today's reader, its users keep an address on `main` that
 moves only with a release, and the owner's request is not met until a second release. If the release cannot wait, the fallback is task T027: today's reader pointed at `v1/` on the `catalog`
 branch, unsigned, which this plan does not recommend because that address then has to be kept alive.
 
@@ -89,7 +93,7 @@ say waits for Phase 1: redirects, off-peak prices, models without a price, per-v
 - **Gateway**: stream the response with a byte count; wait times per FR-010 kept in `refresh-state.json`, shared with the CLI so that the two do not both fetch.
 - **CLI**: `bin/cheaper.js` starts a detached child after the command's own work, only if the check is due. Never for the Stop-hook command when a gateway is running. `tagline.js` is not edited.
 - **Install rule** lives in one function per runtime. `install_catalog_document` and `installDocument` become thin callers.
-- **Publish job** (`.github/workflows/catalog-publish.yml`, on push to `dev` for `model_prices.json`): check out the commit, run `sync-prices.js --check`, both validators and the published-version check, sign with the
+- **Publish job** (`.github/workflows/catalog-publish.yml`, on push to `dev` for `model_prices.json`): check out the commit, run `sync-prices.js --check`, both validators, the change rules with the approval file, and the published-version check, sign with the
   key from the protected environment `catalog-publish`, commit to `catalog`, wait for the raw address to show the revision, then install it with a clean reader. Until O1 is done it runs with a test key and stops before the commit.
 
 ### Phase 3
@@ -120,10 +124,12 @@ so the generator writes the data and 005's tasks read it.
 | File | Order, one writer at a time |
 |---|---|
 | `cli/src/peek/models.js` | T001, T013, T014 |
-| `app/pricing.py` | T013, T014, T022, T030 |
+| `app/pricing.py`, `cli/src/peek/pricing.js` | T013, T014, T022, T030 |
+| `app/model_discovery.py` | T002, T031 |
+| `cli/catalog/sources/` | T013, T015, T033, then the collector |
 | `app/model_prices.json` | Generated: whoever changes sources, through the coordinator |
 | `cli/src/catalog.js`, `cli/bin/cheaper.js` | T023, T024, T050 |
-| `app/app.py` | Decide-path owner applies the patches of T022, T030, T031, T032 |
+| `app/app.py` | Decide-path owner applies the patches in this order: T022, T030, T031, T032 |
 | `app/router.py`, `cli/src/peek/classify.js` | Decide-path owner applies T032, T034 |
 | `app/effort_downgrade.py`, `cache_prefix.py`, `model_switch.py` | T033 |
 | `.github/workflows/ci.yml` | After spec 005's T001, T003 and T020 |

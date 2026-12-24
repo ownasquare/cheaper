@@ -143,7 +143,7 @@ async function expectProvenanceStated(page, where) {
 // The measurement-basis statement answers "over what TOKEN COUNTS?" — the question
 // #provenance's price-catalog line does not. They are independent: a page can apply an
 // impeccable price catalog to token counts nobody ever measured, which is exactly the
-// state that produced a confident "$80.52 saved / 86.4%" headline out of 94 rows whose
+// state that produced a confident "$12.34 saved / 86.4%" headline out of 94 rows whose
 // usage_source was NULL from end to end.
 //
 // It is masked out of the pixel comparison (its wording moves with the gateway build, not
@@ -160,7 +160,7 @@ async function expectBasisStated(page, where) {
   expect(txt, `${where}: the basis statement names no basis: "${txt}"`)
     .toMatch(/^(Measured\.|Not measured\.|Partly measured\.|Basis unknown\.|No dollar figure is claimed\.)/);
   // …and when it is NOT "Measured.", the headline figures must carry the qualifier that
-  // statement promises. A banner saying "not measured" over an unqualified $80.52 is the
+  // statement promises. A banner saying "not measured" over an unqualified $12.34 is the
   // original defect with a disclaimer bolted on.
   // The stat cards live inside #tab-dashboard, so this half only runs on the tab that
   // renders them — a hidden pane has no readable text.

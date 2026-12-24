@@ -1,6 +1,6 @@
 # Tasks: live model catalog
 
-**Input**: [spec.md](./spec.md), [plan.md](./plan.md), [data-model.md](./data-model.md), [research.md](./research.md). Goal, why, where and definition of done: spec.md, "The brief" and "Definition of done".
+**Input**: [spec.md](./spec.md), [plan.md](./plan.md), [data-model.md](./data-model.md), [research.md](./research.md). Goal, why, where: spec.md, "The brief". Acceptance criteria (A1 to A15) and definition of done: spec.md, in the sections of those names.
 
 **Format**: `T001 [P] (requirement) title`. **[P]**: can run beside the other tasks of its phase once its *Needs* are done, because no other open task edits its files. No task has been started.
 
@@ -29,7 +29,8 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
   - Do: read every page in research.md, section 3, again. Then: the 27 retired rows to `routingEligible: false`; `gpt-5.5-pro` long-context price; `gemini-3.6-flash` window from 2026-12-15 to 2026-12-31; the vendors' API ids as aliases for Mistral rows; rows
     for the models without one whose official price you can read; new ids found since. List what waits for T015. Keep the Gemini 4 cached prices out (D4). Do not move a route target (D1).
   - Test: a hand-written table of retired ids with dates, checked against the list in both runtimes, and the API ids resolve. Red before: 27 names, and `mistral-large-2512` unpriced.
-  - Done when: A4 and the Mistral half of A7 pass, and the document has one line per vendor: page, day, changes, what could not be read. Move `as_of` only if every vendor's page was read.
+  - Done when: A4 and the Mistral half of A7 pass, and the document has one line per vendor: page, day, changes, what could not be read. `as_of` becomes the day on which all pages of research.md, section 3, were read. A page that was read but shows no price (Moonshot) counts as read; that price stays `unverified` in the document. This is
+    the date spec 005's T021 looks for, until schema 2 replaces it with `revision`.
 
 - [ ] **T002** [P] (FR-015; A6) One id normaliser. Files: `GW/app/model_discovery.py`, `GW/tests/test_model_discovery.py`.
   - Do: use `pricing.canonical` instead of the module's own copy. Test: `global.anthropic.claude-opus-5-5` and every catalog id and alias normalise the same way in both. Done when: the copy is gone and A6 passes.
@@ -61,7 +62,7 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
 
 - [ ] **T015** (FR-002; US4, A7) The rest of the refresh. Needs: T014. Files: `cli/catalog/sources/*.json`, the T001 document, `cli/test/catalog_refresh_facts.test.js` (new).
   - Do: everything left in research.md, section 4: redirects (Google, DeepSeek), off-peak prices, lifecycle dates, `apiIds`, upcoming and restricted models, Meta's Muse rows (compare with `fingerprints_meta.py`; keep Llama unpriced), Fast prices under `serviceTiers`, and a purpose for every
-    model that is not retired.
+    model that is not retired. DeepSeek's two `deepseek-v4-flash` slots move to `deepseek-flash`, because the vendor already serves that; the decide-path owner reviews this one move.
   - Test: a hand-written table of at least 60 facts (id, field, value, address), not read from the list. Every price has evidence or is `unverified`. Purposes are at most 140 characters and no 8-word run equals the vendor's text on the day (checked by the implementer, recorded in the document).
   - Done when: A7 passes, and a second agent has compared 20 random rows with the live pages and written the result down.
 
@@ -72,10 +73,10 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
   - Test: every case named there, both runtimes, same code. Red proof: compare only the last 32 bytes, and the "extra bytes" case must turn red.
   - Done when: a reviewer other than the author has read both files and signed off in the document. State the time per check in Python.
 
-- [ ] **T021** [P] (FR-008, FR-009, FR-032; A1, A2) *high* The store in Node. Needs: T011, T020. Files: `cli/src/catalog_store.js`, `cli/test/catalog_store.test.js` (new), `cli/src/stores.js`, `GW/tests/test_stores_listed.py`.
-  - Do: choose, install, lock, last-good, pin, settings, seen ids, as data-model.md, section 9. List the folder and its six files in the store registry (`cli/src/stores.js`, `GW/tests/test_stores_listed.py`). Test: each failure code leaves the files unchanged byte for byte; two processes install at once; read-only folder; a lock 31 seconds old. Done when: A1, A2 and all 12 codes pass.
+- [ ] **T021** [P] (FR-008, FR-009, FR-032; A1, A2) *high* The store in Node. Needs: T011, T020. Files: `cli/src/catalog_store.js`, `cli/test/catalog_store.test.js` (new), `GW/app/stores.json`, `GW/tests/test_stores_listed.py`.
+  - Do: choose, install, lock, last-good, pin, settings, seen ids, as data-model.md, section 9. The store registry (`GW/app/stores.json`) already names `catalog/*`: update its owner and limit, and make sure no clean-up deletes `settings.json`, which holds the user's choices. Test: each failure code leaves the files unchanged byte for byte; two processes install at once; read-only folder; a lock 31 seconds old. Done when: A1, A2 and all 12 codes pass.
 
-- [ ] **T022** (FR-007 to FR-010, FR-013, FR-019; A1, A2, A11) *high* Store and fetch in the gateway. Needs: T012, T020. Files: `GW/app/catalog_store.py` (new), `GW/app/pricing.py`, `GW/tests/test_catalog_store.py`, `GW/tests/test_catalog_fetch.py` (new); a patch for `GW/app/app.py`
+- [ ] **T022** (FR-007 to FR-010, FR-013, FR-019; A1, A2, A11) *high* Store and fetch in the gateway. Needs: T014, T020. Files: `GW/app/catalog_store.py` (new), `GW/app/pricing.py`, `GW/tests/test_catalog_store.py`, `GW/tests/test_catalog_fetch.py` (new); a patch for `GW/app/app.py`
   (`_refresh_catalog_once`, `_catalog_refresh_loop`, `/healthz`) handed to the decide-path owner with its test.
   - Do: the same store; streaming with a byte count; the new address; request headers exactly as the contract; wait times. Test: a local server that sends an endless body, a redirect to `http`, a slow body, a valid file; a request in flight during an install still finishes. A capture test lists the
     headers sent. Done when: A11 and SC-008 pass and the owner has landed the patch.
@@ -87,8 +88,9 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
   - Do: after a command, if due, `auto` is on and no gateway handled it: start one detached child, at most 15 s. Register it through `cli/src/processes.js`, as spec 002 asks for every process we start. Test: 20 commands at once start one child; it is gone after 15 s against a server that never answers; the parent's
     exit is not delayed; `auto off` and `CHEAPER_CATALOG_DISABLE_REFRESH` stop it; output and exit code of the command do not change. Done when: the added time is measured over 50 runs and written down.
 
-- [ ] **T025** (FR-020, FR-025 to FR-027) The publish job. Needs: T013, T020. Files: `.github/workflows/catalog-publish.yml`, `cli/scripts/catalog/publish.js`, `cli/scripts/catalog/check-released.js`, `cli/test/catalog_publish.test.js`, `docs/model-catalog/channel-runbook.md` (new).
-  - Do: plan.md, Phase 2, last point. `--dry-run` is the default. The runbook covers: first publication, correction, key change, pausing, dead schedule. Test: against a local bare repository: publishes once, does nothing for the same revision, refuses a lower one, stops when a check fails.
+- [ ] **T025** (FR-020, FR-023a, FR-025 to FR-027) *high* The publish job. Needs: T013, T020, T040. Files: `.github/workflows/catalog-publish.yml`, `cli/catalog/approvals/` (new; one small file per approved change), `cli/scripts/catalog/publish.js`, `cli/scripts/catalog/check-released.js`, `cli/test/catalog_publish.test.js`, `docs/model-catalog/channel-runbook.md` (new).
+  - Do: plan.md, Phase 2, last point. `--dry-run` is the default. The runbook covers: first publication, correction, key change, pausing, dead schedule. Test: against a local bare repository: publishes once, does nothing for the same revision, refuses a lower one, stops when a check fails; a target moved by a direct commit is refused without an approval file, refused with an
+    approval for a different difference, and published with the right one; a target whose retirement day has passed does not block another vendor's change.
   - Done when: a dry run in GitHub on `dev` is green with the test key and has written nothing.
 
 - [ ] **T026** (SC-001, SC-004, SC-005, SC-006; A13) Try it whole, on a local channel. Needs: T021 to T025. Files: `scripts/catalog-e2e.mjs`, `docs/model-catalog/2026-12-catalog-e2e.md` (new).
@@ -102,13 +104,13 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
 
 ## Phase 3: using it
 
-- [ ] **T030** [P] (FR-015; US2, A5) Replacement that never costs more. Needs: T014. Files: `GW/app/pricing.py` (`route_candidates_for`), `cli/src/peek/pricing.js` (`ROUTE_CANDIDATES_BY_TIER`), `GW/tests/test_route_candidates.py` (new), `cli/test/route_candidates.test.js` (new); patch for `app.py` if an empty slot reaches it.
+- [ ] **T030** (FR-015; US2, A5) Replacement that never costs more. Needs: T022. Files: `GW/app/pricing.py` (`route_candidates_for`), `cli/src/peek/pricing.js` (`ROUTE_CANDIDATES_BY_TIER`), `GW/tests/test_route_candidates.py` (new), `cli/test/route_candidates.test.js` (new); patch for `app.py` if an empty slot reaches it.
   - Test: the two accounts of F9; a target retiring tomorrow, day by day; no candidate; operator pins still win. Red proof: remove the price rule. Done when: A5 and the rest of A9 pass for all six vendors with targets.
 
-- [ ] **T031** [P] (FR-016) Listen to the provider's own lifecycle. Needs: T030. Files: `GW/app/model_discovery.py`, `GW/tests/test_model_discovery.py`; patch for `app.py::_account_model_map`.
+- [ ] **T031** (FR-016) Listen to the provider's own lifecycle. Needs: T002, T030. Files: `GW/app/model_discovery.py`, `GW/tests/test_model_discovery.py`; patch for `app.py::_account_model_map`.
   - Do: read `lifecycle` and `retires_at` when present (Anthropic). Keep them in the same short-lived memory as the list, by credential fingerprint. Test: a retired model in the list is not chosen for that account and still is for another; no extra request; nothing written to disk. Done when: the owner landed the patch.
 
-- [ ] **T032** (FR-017; US7, A12) *high* Unknown ids, for the decide-path owner. Needs: T014. Files: `docs/model-catalog/2026-12-unknown-ids.patch` with tests for `router.py`, `cli/src/peek/classify.js`, `cli/scripts/check-policy-parity.js`, and a recording call to `catalog_store.seen`.
+- [ ] **T032** (FR-017; US7, A12) *high* Unknown ids, for the decide-path owner. Needs: T014, T021; its `app.py` part goes after T031. Files: `docs/model-catalog/2026-12-unknown-ids.patch` with tests for `router.py`, `cli/src/peek/classify.js`, `cli/scripts/check-policy-parity.js`, and a recording call to `catalog_store.seen`.
   - Test: `claude-sonnet-6` and `claude-nova-1` with light and hard text go out unchanged; `claude-opus-6` keeps today's behaviour; an operator's own id keeps its tier; a cross-vendor id still passes through. Done when: the owner accepts and lands it, or refuses in writing and FR-017 is changed.
 
 - [ ] **T033** [P] (FR-018) Facts out of the feature modules. Needs: T014, T015. Files: `GW/app/effort_downgrade.py`, `GW/app/cache_prefix.py`, `GW/app/model_switch.py`, `cli/catalog/sources/*.json` (capabilities), `GW/tests/test_catalog_capabilities.py` (new).
@@ -133,19 +135,19 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
 - [ ] **T046** [P] Meta and Qwen. Needs: T041. Files: `vendors/meta.js`, `vendors/qwen.js`, pages and tests. Do: read `robots.txt` and the terms first; if either forbids it, record that and keep the vendor `tracked: false`. Qwen: name the region of every price.
   - **Done for T042 to T046**: as T041, and the vendor's terms are recorded in the runbook.
 
-- [ ] **T047** (FR-021, FR-022, FR-028) The schedule. Needs: T025, T040, T042 to T045. Files: `.github/workflows/catalog-watch.yml`, `cli/scripts/catalog/propose.js`, `cli/test/catalog_propose.test.js`, the runbook.
-  - Do: twice a day; safe changes become one commit on `dev`; others one PR per vendor, updated, not repeated; issues for stops; a 7-day heartbeat; an issue after 8 days without a revision. Test: propose against a local repository for each class, and two runs with the same input make one proposal. Done when: it has run by hand on GitHub in dry-run mode for every tracked vendor.
+- [ ] **T047** (FR-021, FR-022, FR-023b, FR-028) The schedule. Needs: T025, T040, T042 to T045. Files: `.github/workflows/catalog-watch.yml`, `cli/scripts/catalog/propose.js`, `cli/test/catalog_propose.test.js`, the runbook.
+  - Do: twice a day; safe changes become one commit on `dev`, **followed by `publish.js` in the same job**, because that commit starts no other workflow; target warnings at 60 and 14 days; others one PR per vendor, updated, not repeated; issues for stops; a 7-day heartbeat; an issue after 8 days without a revision. Test: propose against a local repository for each class, and two runs with the same input make one proposal. Done when: it has run by hand on GitHub in dry-run mode for every tracked vendor.
 
 - [ ] **T048** **Owner: O2.** The workflow file on `main`, best with the 0.5.0 promotion. Done when: `gh run list --workflow catalog-watch.yml` shows two scheduled runs.
 
 ## Phase 5: seeing it
 
-- [ ] **T050** [P] (FR-033, FR-034; US6) `cheaper models` and status. Needs: T023, T015. Files: `cli/src/models_cmd.js` (new), `cli/bin/cheaper.js`, `cli/test/models_cmd.test.js` (new).
+- [ ] **T050** [P] (FR-033, FR-034; US6) `cheaper models` and status. Needs: T015, T024. Files: `cli/src/models_cmd.js` (new), `cli/bin/cheaper.js`, `cli/test/models_cmd.test.js` (new).
   - Do: options `--vendor`, `--state`, `--json`. Default view: usable models by vendor, one line each: id, state or date, purpose, price; the target marked. Retired ones behind `--all`. `status` adds revision, days checked, last failure in words, ids seen without a row. Test: 80 columns; no price; unverified; pinned; out of date. Done when: `--help` and README agree.
 - [ ] **T051** [P] (US8) Desktop. Repository: `cheaper-desktop`. Needs: T022. Files: `renderer/index.html`, `src/catalog-status.js` (new), `main.js`, `preload.js`, `scripts/test-catalog-status.js` (new), `scripts/verify-bundle.js` (read `published_at`; keep its 45-day limit), `package.json`.
   - Do: one line: "Model list: checked <day>", or "out of date", with a refresh button that runs the CLI's command. Take turns on shared files with specs 005 and 008 through the coordinator. Test: each state, light and dark. Done when: seen in the built app, not only in a test.
 - [ ] **T052** [P] Documents. Needs: T023. Files: `README.md` ("How the list stays current"), `CHANGELOG.md`, `docs/model-catalog/README.md` (new: how to add a vendor, a model, approve one, correct one). Test: every command in them runs. Done when: they state the limits: one upgrade needed, new protocols and price shapes need a release, GitHub sees the address.
-- [ ] **T053** [P] (US8, FR-029) Website. Repository: `cheaper-web`. Needs: T015. Files: `scripts/sync-catalog.mjs` (new), `web/js/trackers.js` (figures between markers), its unit test, the privacy page's sentence. Test: a changed figure fails the comparison. Done when: `catalogAsOf` and the figures equal the list, and spec 005's web tasks can read the generated data. Deploying is the owner's (O6).
+- [ ] **T053** [P] (US8, FR-029) Website. Repository: `cheaper-web`. Needs: T015. Files: `scripts/sync-catalog.mjs` (new), `web/js/trackers.js` (figures between markers), its unit test, one sentence in `web/privacy.html`. Test: a changed figure fails the comparison. Done when: `catalogAsOf` and the figures equal the list, and spec 005's web tasks can read the generated data. Deploying is the owner's (O6).
 
 ## Phase 6: proof
 
@@ -157,13 +159,14 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
 
 ```text
 T001 ─► T013 ─► T014 ─► T015 ─► T033 ─► T034        T002 (free)
-T010 ─► T011, T012 ─► T013                          T014 ─► T030 ─► T031     T014 ─► T032
-T020 ─► T021, T022 ─► T023 ─► T024 ─► T026          T013 + T020 ─► T025 ─► T028 (owner)
+T010 ─► T011, T012 ─► T013                          T022 ─► T030 ─► T031 ─► T032 (its app.py part)
+T020 ─► T021 ─► T023 ─► T024 ─► T026                T014 + T020 ─► T022 ─► T026
+T013 + T020 + T040 ─► T025 ─► T026, T028 (owner)
 T011 ─► T040    T013 ─► T041 ─► T042..T046 ─► T047 ─► T048 (owner)
-T023 ─► T050, T052    T022 ─► T051    T015 ─► T053    all ─► T060 ─► T061 (owner) ─► T062
+T024 ─► T050    T023 ─► T052    T022 ─► T051    T015 ─► T053    all ─► T060 ─► T061 (owner) ─► T062
 ```
 
-Start at once, side by side: T001, T002, T010, T020. For 0.5.0: T001 to T026 and T028.
+Start at once, side by side: T001, T002, T010, T020. For 0.5.0: T001 to T026, T028 and T040.
 
 ## Coverage
 
@@ -172,7 +175,7 @@ Start at once, side by side: T001, T002, T010, T020. For 0.5.0: T001 to T026 and
 | FR-001 | T011, T012, T013 | FR-019 | T022, T026 |
 | FR-002 | T001, T015 | FR-020 | T025, T028 |
 | FR-003, 004 | T011, T012, T014 | FR-021 | T041 to T047 |
-| FR-005 | T001 | FR-022 to 024 | T040, T041, T047 |
+| FR-005 | T001 | FR-022 to 024 | T025, T040, T041, T047 |
 | FR-006 | T013 | FR-025 to 027 | T025 |
 | FR-007 to 009 | T020 to T023 | FR-028 | T047 |
 | FR-010 | T022 | FR-029 | T022, T053 |

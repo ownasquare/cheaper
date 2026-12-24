@@ -37,7 +37,7 @@ quality by running it.
 ## Current state in seven lines
 
 1. The idea is built but not working for anyone. No published Cheaper contains the fetcher: npm 0.4.2 carries a fixed list from 2026-08-09.
-2. The address it would fetch is the release branch, last updated 2026-09-09. Builds from `dev` refuse it as too old, on every try, including on a real machine.
+2. The address it would fetch is the release branch, last updated 2026-09-09. Builds from `dev` refuse it as too old. A gateway running on a real machine reports a failed refresh and uses its bundled list.
 3. Nobody and nothing checks the vendors' pages on a schedule.
 4. The list has no idea of "retired" or "upcoming". 27 retired models are still marked as allowed targets.
 5. A same-day document can silently remove models. The backup copy is written and never read. The two validators disagree.
@@ -130,10 +130,14 @@ The CLI, gateway, desktop app and website show the same revision's facts, or say
 
 - **FR-020** The live address MUST change without moving `main` or `dev`.
 - **FR-021** A job MUST read every tracked vendor at least twice a day with fixed parsers. It MUST NOT use a language model to read ids, prices or dates.
-- **FR-022** These changes are **safe** and publish without a person: a new unapproved row; a retirement, deprecation or redirect, or a changed date for one; removing approval; a price change of at most two times
+- **FR-022** These changes are **safe** and publish without a person: a new unapproved row; a retirement, deprecation or redirect, or a changed date for one; removing approval from a row that is no target; a price change of at most two times
   either way, seen the same in two runs at least 6 hours apart; a capability or a new API id for an existing row.
 - **FR-023** Every other change MUST wait for a review by someone other than its author: approving a model, a tier, a target, a larger price change, undoing a retirement, a new vendor, more than 10
   rows of one vendor in one run, a target left with no replacement.
+- **FR-023a** The publish step itself MUST sort the difference from the last published revision by the same rules, whoever made the change, and refuse one that needs review and has no recorded
+  approval: who reviewed, what evidence, and the digest of exactly that difference.
+- **FR-023b** A target that is deprecated, redirected, or within 60 days of its retirement day MUST open an issue and a proposal naming the replacement, and again at 14 days. The job never moves a target
+  by itself and never takes approval from one: until a person or reviewer acts, readers replace it under FR-015.
 - **FR-024** A model that vanishes from a page MUST NOT be treated as retired. It opens an issue.
 - **FR-025** Before signing, the job MUST run both validators, the price comparison between runtimes, and the validator of every published Cheaper that reads this channel.
 - **FR-026** A correction or a return to older content MUST be a new, higher revision that names the bad one.
@@ -171,7 +175,7 @@ The CLI, gateway, desktop app and website show the same revision's facts, or say
 - **SC-001** On a machine with the released CLI and no upgrade, a model added to the channel is priced within 24 hours plus the random 10%, and at once after `cheaper catalog refresh`.
 - **SC-002** A model that appears on a tracked vendor's page is in the channel within 24 hours in at least 95% of cases, measured by comparing the vendor's announced date with the revision's time for 60 days.
   `proposed`.
-- **SC-003** Zero approved models are past their retirement day, on any day, checked with the clock moved forward 1, 30, 180 and 400 days.
+- **SC-003** No model on or past its retirement day is ever chosen automatically, checked with the clock moved forward 1, 30, 180 and 400 days.
 - **SC-004** All bad documents in the shared folder (at least 30) are refused by both runtimes with the same code, and at least 10 good ones are accepted.
 - **SC-005** Adding the check to a CLI command costs under 20 ms at the 95th percentile, and a gateway request pays nothing measurable (under 1 ms). `proposed`.
 - **SC-006** After a bad revision, a corrected one reaches a test client in one check, and `rollback` works offline in under a second.
@@ -187,7 +191,7 @@ Each test fails on `cb4bf79c`. "Seen" means the failure was already observed on 
 | A1 | A document with fewer ids and the same day is refused | Accepted (seen, F4) |
 | A2 | Broken `current.json`, good `last-good.json`: last-good is used, both runtimes | Bundled is used (seen, F5) |
 | A3 | Every shared case gets the same verdict in JS and Python, `cacheRead: null` included | They differ (seen, F6) |
-| A4 | No approved row is retired on `as_of` | 27 are (seen, F8) |
+| A4 | No row that is retired on `as_of` is among the automatic candidates | 27 are (seen, F8) |
 | A5 | Account without the opus target gets a model that costs no more, or its own | Gets `claude-fable-5`; `gpt-5.5-pro` for OpenAI (seen, F9) |
 | A6 | `global.anthropic.claude-opus-5-5` matches in discovery | Does not (seen, F7) |
 | A7 | `mistral-large-2512` and `deepseek-flash` have a price | None (seen, F11) |
@@ -222,7 +226,7 @@ Each test fails on `cb4bf79c`. "Seen" means the failure was already observed on 
 ### Questions, each with the default used until answered
 
 - **D1** Move the automatic targets to newer models now? Vendors recommend `claude-opus-5-6` and `claude-sonnet-5-6` (same price as today's targets) and OpenAI's GPT-6 line (cheaper).
-  *Default*: not in this work; each move is a reviewed change with evidence. Opus 5.6 has a data-retention condition that some organisations cannot meet, so it must not replace 5.5 unseen.
+  *Default*: not in this work; each move is a reviewed change with evidence. The one forced move is DeepSeek, where the vendor already answers both `deepseek-v4-flash` slots with `deepseek-flash`. Opus 5.6 has a data-retention condition that some organisations cannot meet, so it must not replace 5.5 unseen.
 - **D2** May the job publish the safe changes in FR-022 with nobody looking? *Default*: yes.
 - **D3** Who approves the others? *Default*: a second agent with the evidence, plus the decide-path owner for targets. Not the owner.
 - **D4** Google publishes cached prices for the four Gemini 4 models. On 2026-12-21 you chose to keep them out. Add them? *Default*: keep your choice; until then cached Gemini 4 input is shown
