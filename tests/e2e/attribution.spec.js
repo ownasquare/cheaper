@@ -140,6 +140,20 @@ test.describe('feature evidence', () => {
     await page.locator('#evSummary select[data-ev-pref="show"]').selectOption('all');
   });
 
+  test('the action icon is there when the list is built after the evidence has arrived', async ({ dash, page }) => {
+    await gateway(page);
+    let arrived; const evidence = new Promise((r) => { arrived = r; });
+    page.on('response', (res) => { if (new URL(res.url()).pathname === '/api/v1/attribution/features') arrived(); });
+    await page.route('**/api/v1/features*', async (route) => {
+      await evidence;                       // the order a slow list request gives on a busy machine
+      await new Promise((r) => setTimeout(r, 200));
+      await route.fulfill({ json: S.baseFeatures({}) });
+    });
+    await dash.open('features');
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row[data-id="comment_strip"] .ev-acts button[data-feature][data-state="off"]')).toBeVisible();
+  });
+
   test('a failed refresh keeps the last figures and says they are stale', async ({ dash, page }) => {
     const fail = { value: false };
     await gateway(page, { fail });

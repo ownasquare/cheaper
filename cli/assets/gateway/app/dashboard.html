@@ -5372,8 +5372,9 @@
   // The two seams the page's own code calls (both guarded with typeof, so a lifted copy of the old function still runs).
   function attrRowExtra(f){
     if (!attrOn || !attrIs(f) || typeof f.id !== 'string' || !ATTR_ID_RE.test(f.id)) return '';
-    var id = f.id, inner = attrStripInner(id), open = !!attrOpen[id], dh = open ? attrDrawerHtml(id) : '';
-    attrBase[id] = {editable: !!f.editable, states: Array.isArray(f.states) ? f.states.slice(0, 6) : [], state: f.state};
+    var id = f.id;
+    attrBase[id] = {editable: !!f.editable, states: Array.isArray(f.states) ? f.states.slice(0, 6) : [], state: f.state};  // first: the strip's action icon reads it
+    var inner = attrStripInner(id), open = !!attrOpen[id], dh = open ? attrDrawerHtml(id) : '';
     attrStripPrev[id] = inner; attrDrawerPrev[id] = dh;
     return '<div class="ev-strip" id="ev-strip-' + id + '"' + (inner ? '' : ' hidden') + '>' + inner + '</div>'
       + '<div class="ev-drawer" id="ev-drawer-' + id + '"' + (open ? '' : ' hidden') + '>' + dh + '</div>';
