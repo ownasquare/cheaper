@@ -17,7 +17,7 @@ Example: `sum(i * 2 for i in range(5))` becomes `sum([0, 2, 4, 6, 8])`.
 - Python-tagged fences only, system and user text only; `x-cheaper-literal` skips a request. Needles keep a non-matching block to one substring test.
 - Every edit is proved: re-parsed and compared with the expected tree (`verify_failed` on any mismatch), the whole block re-parsed, and a result that is not shorter is refused (`no_gain`). The output is a pure function of the text, memoized by content hash.
 - Threshold 5 elements.
-- A block holding `from x import *` is left alone (added in this module, not in the shared finder).
+- After `from x import *` no builtin name is trusted (`expr_util.is_builtin`, `06f9e3ca`), so those consumers and `range` stay. `join` on a str literal over a literal source still expands: an import cannot rebind it.
 
 ## Kill switch and toggles
 
@@ -66,8 +66,8 @@ One limit cannot be closed: a `sum` or `range` rebound outside the fenced block 
 
 - The basis `chars_over_3.5_no_tokenizer` is missing from `LAYER_BASES` (`tagline.js`) and `LS_BASES` (`dashboard.html`), so
   no dollars are shown for this layer (spec `004`, follow-up D1; not re-checked here).
-- `const_scope._binds_here` skips `import *`, so `expr_util.is_builtin` answers yes after one. This module guards itself;
-  `list_expand` and `dict_expand` read `range` through the same check and share the hole (by reading the code).
+- Closed 2026-12-24: `expr_util.is_builtin` now answers no after `from x import *`, so `list_expand` and `dict_expand`
+  are covered too. This module's own guard stays.
 - `expr_expand.source_values` calls `len(range(...))`, which raises for an enormous range. The engine then returns the whole
   block unchanged, so other expansions in that block are lost. Nothing is rewritten wrongly.
 

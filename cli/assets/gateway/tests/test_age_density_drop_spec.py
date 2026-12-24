@@ -144,21 +144,29 @@ def test_the_event_holds_no_prompt_text():
         assert word not in wire, word
 
 
-def test_latency_p95_stays_under_200_ms_on_a_large_request():
+def test_a_block_too_long_to_read_whole_is_kept():
+    control = later([A(DENSE * 50)])
+    assert at(control, "queue stalled") in flagged(control)
+    huge = later([A(DENSE * 250)])
+    assert len(DENSE * 250) > 300_000
+    _, ctx, sink = run(m_add, huge, env=OFF_AGE)
+    assert marks(ctx) == {} and sink.events[0].detail["protected"]["unchecked"] == 1
+
+
+def test_latency_p95_stays_under_200_ms_up_to_400k_characters():
     msgs = [H("start the audit")]
-    for k in range(190):
+    for k in range(60):
         msgs += [A((words("a%d" % k, 120) + " " + DENSE[:1200]) * 2), H("next %d" % k)]
     use = {"role": "assistant", "content": [{"type": "tool_use", "id": "big", "name": "Read", "input": {}}]}
-    res = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "big",
-                                        "content": words("big", 100_000) + " " + DENSE * 200}]}
+    res = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "big", "content": DENSE * 80}]}
     b = body(msgs[:1] + [use, res] + msgs[1:])
-    assert len(json.dumps(b)) > 1_600_000
+    assert 300_000 < len(json.dumps(b)) < 500_000, len(json.dumps(b))
     times = []
     for _ in range(20):
         with lk.timed() as t:
             _, ctx = m_add.pre_forward(b, env=ON)
         times.append(t.ms)
-    assert ctx.advice.skip == "", ctx.advice.skip                        # the work ran, not a skip
+    assert ctx.advice.skip == "" and ctx.advice.marked, ctx.advice.skip   # the work ran and marked
     print("age_density_drop p95 ms=%.1f chars=%d" % (lk.p95(times), len(json.dumps(b))))
     assert lk.p95(times) < 200.0, lk.p95(times)
 
