@@ -8,8 +8,8 @@ were not run as separate steps. Code read at `origin/dev` `04875a22`. No source 
   to get to work to make sure we get these implemented quickly".
 - **Who:** the parent session dispatches; one implementer per lane; another session reviews lane 1 as board rule 1's
   decide-path reviewer. **Users affected:** nobody until a switch is turned on; lane 3 also corrects an estimate.
-- **When:** lanes 2, 3 and 4 start now. Lane 1 starts when the uncommitted `cheap_validate` seam (worktree `validate-seam`,
-  session `9b6bed50`) has landed or been dropped: it edits the same `_SseUsageSniffer` and `_forward` lines.
+- **When:** all four lanes start now. Overlap: the uncommitted `cheap_validate` seam (worktree `validate-seam`, session
+  `9b6bed50`) edits the same `_SseUsageSniffer` and `_forward` lines as T1. Neither waits; whichever lands second rebases.
 
 ## Current state (observed unless marked)
 
@@ -24,10 +24,10 @@ were not run as separate steps. Code read at `origin/dev` `04875a22`. No source 
 | Output-token price class (`63c943dd`) | **Done, drop** | `record_layer_event(token_class="out_tok")`, `test_layer_events_out_tok.py`. |
 | `dead_code` strips `yield` | **Build** | Reproduced: `return` or `raise` then `yield`, and `if False: yield`, are all planned for removal. That turns a generator into a function. `dead_branch._BAD` already guards this. |
 | Cache-read rate | **Build** | `relevance_decay.py:37` and `cache_prefix.py:348` assume 0.1. The catalog says 0.05 for Opus/Sonnet 5.6 and 0.025 for Fable 5.2. |
-| Five failing CI tests | **Done, drop** | `specs/001` T0. |
+| Five failing CI tests | **Done, drop** | Per the ticked T0 in `specs/001`; not re-checked. |
 | `presence_adapt` patch (`5821758c`) | **Not scheduled** | Its allow list is empty and its doc counts eligible traffic as 0; the patch no longer applies. |
 
-## What and how
+## Requirements (what and how)
 
 **R1 quota feed.** Apply the stored patch. Response rate headers and a stream verdict reach `usage`; the layer keeps its own
 off/shadow/on switch. Relayed bytes never change. It does not touch `decide()` or a caller of it.
@@ -93,15 +93,17 @@ unset the flag, set the layer to `off`, or revert the task's commit. No migratio
 4. May Cheaper answer simple test-writing requests itself, without calling the provider? (`9d8b8a57`)
 5. Which one layer may write sampling settings, and in what order do the overlapping layers run? (`bdd501d8`, `5821758c`)
 6. Delete the two finished worktrees and the branch `backup-pop-prerebase-rewritten`? Each needs a forced delete; the two
-   worktrees' files are kept in local refs only.
+   worktrees' files are kept in local refs only (`git ls-remote origin 'refs/harvest/*'` lists none).
 7. May a counts-only pass read past chat transcripts? (`68efda1e`)
 8. Pay for a small-model extractor for `external_memory` (its doc estimates 1.03% of spend)?
 9. Watchdog and Desktop Commander permissions. (`b2b07f1b`)
 
 ## Threads
-- **Archive now:** `63c943dd`; `aa92aba1` (its transcript is gone, and the layer ledger lists no missing layer).
+- **Archive now:** `63c943dd`; `aa92aba1` (its transcript is gone; per the audit the layer ledger
+  lists no missing layer, not re-checked).
 - **Archive after question 6:** `07fdaec4`, `3332ae42`, `76047597`. Archiving may clean up a worktree, so settle it first.
 - **Archive when its task lands:** `be409256` (T1), `07a5167d` and `2c086a4e` (T2), `c94ae174` (T4).
+- **Dispatchers** `f13dfe02`, `890913b7`, `1c85dd37`, `9755c9e7`: archive each when its last child is archived.
 - **Keep for an answer:** `04be30f2`, `bdd501d8`, `5821758c`, `aab056c2`, `9d8b8a57`, `68efda1e`, `b2b07f1b`, `6db01878`.
 - **Still working, not mine:** `9b6bed50` and `69ec9303` (`cheap_validate`), `95d03b10` (tool diet).
 
