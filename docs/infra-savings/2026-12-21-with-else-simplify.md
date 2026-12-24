@@ -34,3 +34,34 @@ Written, not yet run (the owner ordered implementation first). `test_const_branc
 ## What else it touches
 
 `layer_catalog.py` (one row); `features.py` and `layer_kit.LAYERS` are generated from it. Nothing in routing, fingerprints or effort.
+
+## Spec conformance (2026-12-23)
+
+Audit of the built layer against lstrip-set spec section 6 and section 8 (`2026-12-21-lstrip-set-spec.md`). This doc's
+header line names a "with-else set, section 1"; my search of `docs/` found no such spec file, so section 6 of the lstrip
+set is the text used here. Tests: `cli/assets/gateway/tests/test_with_else_simplify_spec.py` (run results below).
+
+| Promise | Verdict | Evidence |
+|---|---|---|
+| With-else with a pure-constant context manager is simplified | **fails as written**, built as the neighbour | Python has no `with ... else` (`ast.parse` raises `SyntaxError`, pinned by test). The layer rewrites `if <constant>:` around one `with nullcontext():` (`const_rules.with_else_rule`), which equals `if_else_simplify` then `with_simplify`. |
+| Module `with_else_simplify.py`, taken branch kept, rest removed | holds (for the neighbour) | `app/with_else_simplify.py:14-16`; behaviour checked by executing original and rewrite. |
+| Skipped for non-constant managers | **was failing in one case, fixed** | A `from mylib import *` after the `contextlib` import, or `contextlib.nullcontext = X`, could replace the manager while the name proof still passed. `with_else_rule` now refuses both (`unproven_name`). `with_simplify` shares the proof and still has the hole (not this lane's file scope). |
+| Skipped for blocks under 60 tokens | holds, with a reading to confirm | `MIN_BLOCK_CHARS = 210` (60 tokens at 3.5 chars) applies to the **whole fenced block**, not to the construct, so a small construct in a padded block is rewritten. |
+| The original construct remains in the local cache | **fails** | The memo holds only the rewritten text (`code_layer.py` `process_text`); the gateway has no way for a model to ask for the original. Only the caller's own request still has it. Open owner question (survey section 7, item 4). |
+| All simplifications logged with tokens saved | holds, as estimates | One ledger row per applied, successful call (`more_layers.py` `_Sink.flush_code`), `tokens_avoided` = chars removed / 3.5, basis `chars_over_3.5_no_tokenizer`; shadow and failed calls book nothing. |
+| Tokens and dollars avoided are separate from routing savings (sections 7 and 8) | holds in the ledger | `layer_events` is its own table with `tokens_avoided` and `dollars_avoided` columns; `Metrics.summary()` is unchanged after a row (test). |
+| ... and shown in the peek tagline and dashboard | **fails for dollars, open gap** | The tagline (`cli/src/peek/tagline.js`, `layerSavingsFrom`) and dashboard (`dashboard.html`, `LS_BASES`) print dollars only for bases they list; `chars_over_3.5_no_tokenizer` is not listed (my `git grep` for it matched neither file). Tokens show, dollars do not, for every code-family layer. Both files are outside this lane. |
+| Kill switch | holds | `CHEAPER_LAYER_WITH_ELSE_SIMPLIFY`, `CHEAPER_LAYERS_DISABLE=1`, `x-cheaper-layers-off` (`layer_kit.layer_mode`), plus `x-cheaper-literal`; default off. |
+| p95 added latency under 200 ms | see run results below | measured with `layer_kit.timed` over `pre_forward`, memo cleared each time |
+| Local only, no model call | holds | pure `ast` and string edits; the module imports no HTTP or provider client. |
+| No routing, fingerprint or effort code changed | holds | this pass edits `const_rules.py` (one layer rule), one test file, this doc and a board row. |
+| No prompt text stored | holds for events and ledger | event `detail` is counts and reason codes (test). The in-process memo does hold rewritten block text in memory, bounded at 4,000,000 characters, never on disk. |
+
+Caveats not in the spec: dollars are valued at the fresh input rate (`token_class="in_tok"` in `flush_code`), while a
+block repeated from earlier turns would usually be read from the provider's cache at a lower rate, so the figure is
+likely overstated (inferred, not measured on traffic). A `with` that runs before its own `import` would hide the
+`NameError` it raises today (not handled).
+
+### Run results
+
+Pending at first push: the owner's order is to land first and test at that commit.
