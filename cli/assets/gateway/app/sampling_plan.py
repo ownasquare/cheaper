@@ -218,6 +218,7 @@ class Spec:
     stops: tuple = ()             # short_answer: the stop sequences it would add
     writable: bool = True         # False: shadow only, no write path exists
     budget: str = ""              # remaining rule: `ctx` (soft input window) or `out` (max_tokens)
+    ceiling: Optional[float] = None  # a value no planned raise passes, whatever CHEAPER_<L>_CAP says
 
 
 VENDOR_STOPS: dict = {}           # vendor -> tested extra stop sequences. EMPTY: nothing is tested yet.
@@ -259,6 +260,8 @@ def _numeric(spec: Spec, facts: Facts, env: Mapping[str, str], steps: int, extra
     step = _env_num(env, spec.layer, "STEP", spec.step) or spec.step
     key = "FLOOR" if spec.step < 0 else "CAP"
     bound = _env_num(env, spec.layer, key, spec.bound)
+    if spec.ceiling is not None and bound is not None:
+        bound = min(bound, spec.ceiling)
     src = "env" if "CHEAPER_%s_BASELINE" % spec.layer.upper() in env else spec.baseline_source
     extra = dict(extra, baseline=base, baseline_source=src, step=step, bound=bound, steps=steps)
     target = _clamp_move(base, step * steps, bound if bound is not None else base)
