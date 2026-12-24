@@ -25,8 +25,8 @@ A block is marked when it is unprotected, has at least `min_tokens` estimated to
   protected tool block, and system blocks (the two system-reorder layers read them). The engine re-checks
   every mark a scorer returns, so a scorer fault cannot mark one.
 - A tool_use and its tool_result are marked together or not at all.
-- The shared engine reads only the first 4000 and last 1000 characters of a block. Before this layer marks a
-  longer block it reads the whole of it (marker, error, user directive, open item), up to 300,000 characters per
+- For errors, user directives and open items the shared engine reads only the first 4000 and last 1000 characters
+  of a block (required markers it reads everywhere). Before this layer marks a longer block it reads the whole of it, up to 300,000 characters per
   request; what is over that budget is kept (`protected.unchecked`). A pair is also left alone when one half is
   kept or is mentioned in a later turn, and the mark cap never splits it.
 - A block that any later message refers to (shared identifier, or two shared rare words) is never marked, however old.
@@ -85,11 +85,11 @@ Audited against `2026-12-21-lstrip-set-spec.md` sections 5 and 8. Tests: `tests/
 | tracks age and token density of each block | holds, per request | `context_advice.split_blocks` (density) and `_references` (age) derive both from the resent history; nothing is stored between turns |
 | old and high-density blocks are marked to drop or summarize | holds | `age_density_drop.score` |
 | advisory to the existing pruning layers | **fails in part: open gap** | it never edits, but no pruning layer reads its marks; `more_layers` keeps a context only for adopted layers, so a catalog `advise` layer's result is discarded |
-| never applied to a required block | failed, **fixed** | the engine's `_probe` skipped the middle of blocks over 5000 characters, so a `[keep]` there was marked; `_keep_more` reads the whole block |
+| never applied to a required block | failed, **fixed** | the engine's `_probe` skipped the middle of blocks over 5000 characters, so a `[keep]` there was marked; fixed in the engine by `3378b715` (another lane) |
 | test: old high-density marked, recent low-density not | holds | `test_old_dense_is_marked_and_recent_low_density_is_not` |
 | all drops are logged | failed for counts, **fixed** | nothing is dropped; the event had a token estimate only. `detail.sums` now counts flagged, drop and summarize blocks, also past the mark cap (`GET /api/v1/layers`, `counters.more`) |
 | kill switch | holds | env, `CHEAPER_LAYERS_DISABLE`, header; tested through `apply_more` |
-| under 200 ms p95 added | **holds to about 400,000 characters, fails above: open gap** | 142 ms p95 at 384,973 characters (FMP, Python 3.9.6). The shared engine alone took about 240 ms at 810,000 characters. `layer_timing` switches a layer off for 300 s after three calls over 200 ms in 60 s |
+| under 200 ms p95 added | **holds to about 400,000 characters, fails above: open gap** | on the FMP (Python 3.9.6): p95 107 ms at 384,973 characters (`c8e1596e`); slowest of 12 calls 262 ms at 809,410 and 279 ms at 2,042,603 characters (`8067a633`). Most of that is the shared engine. `layer_timing` switches a layer off for 300 s after three calls over 200 ms in 60 s |
 | tokens and dollars avoided separate, never blended into routing savings | holds | the event carries a would-save token estimate only; `more_layers._Sink` books no `layer_events` row for it, so no dollars exist; the per-call record files an `advise` event as observed (`attribution_codec.classify`), which `attribution_fold` adds to the would-save total and never to the applied one |
 | no routing, fingerprint or effort code touched | holds | the module imports `context_advice` only |
 | no prompt text stored | holds | counts, sizes, parameters; in memory or in the content-free call record |
@@ -110,10 +110,13 @@ It differs from `sum_trigger`, which ranks `tokens / (1 + references)`; this lay
 - Latency in the shared engine (`context_advice.py`) passes 200 ms on large requests; it serves every advisory scorer.
 - A request with more than 400 blocks is skipped whole (`skip:too_many_blocks`), which is where old blocks pile up.
 - Age counts human turns, so a long tool loop inside one turn never ages, and a client compaction resets it.
-- The middle-of-block blind spot and the cap splitting a pair remain in `context_advice.py` for its other scorers.
+- The middle-of-block blind spot for errors, directives and open items, and the cap splitting a pair, remain in `context_advice.py` for its other scorers.
 - Not measured: any saving on real traffic.
 
 **How it was run.** No remote machine had pytest and this Mac was held at memory-pressure level 2, so the fixture-free
 tests ran on the FMP through a temporary stdlib runner (not committed). Not run, because they import pytest:
 `test_features`, `test_layer_catalog_family_rows`, `test_attribution_classes`, `test_layer_kit`.
+
+At `c8e1596e`: 102 passed, 0 failed over `test_age_density_drop_spec` (15), `test_context_advice_layers` (35),
+`test_b4_context` (35), `test_layer_adoption` (13) and `test_layer_held_rows` (4); 6 of 6 mutants caught.
 
