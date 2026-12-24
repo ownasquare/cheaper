@@ -6,6 +6,7 @@ import gc
 import pytest
 
 import code_layer as cl
+import context_advice as ca
 import layer_kit as lk
 
 BODY = {"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "```python\nx = 1\n```"}]}
@@ -52,3 +53,17 @@ def test_an_overlapping_request_keeps_the_pause_until_the_last_one_leaves():
     assert not gc.isenabled()
     second.__exit__(None, None, None)
     assert gc.isenabled()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_an_advisory_layer_scores_with_the_collector_paused_and_it_comes_back(fail):
+    seen = []
+
+    def score(blocks, cfg):
+        seen.append(gc.isenabled())
+        if fail:
+            raise ValueError("boom")
+        return ca.Advice()
+
+    ca.AdviceLayer("freq_reorder", score).pre_forward(BODY, env={"CHEAPER_LAYER_FREQ_REORDER": "on"})
+    assert seen == [False] and gc.isenabled()

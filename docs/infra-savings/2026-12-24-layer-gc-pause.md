@@ -24,3 +24,17 @@ The first CI run with the pause (51571534645, a slow runner) passed lstrip, rstr
 classprop_extract (about 255 ms) and inst_extract (about 230 ms) with every sample high, so no longer collections.
 `repeat_detect.walk` returns `ast.walk`'s nodes in the same order without its generators, and the repeat detectors,
 inst_extract and classprop_extract use it. Test: `tests/test_repeat_walk.py`.
+
+## Third step: the advisory layers (`context_advice.AdviceLayer`)
+
+`AdviceLayer.pre_forward`, used by every advisory context layer, now pauses the collector the same way.
+
+Why: CI on `dev` failed `test_freq_reorder_spec.py::test_overhead_stays_under_200ms_p95` at 213 to 235 ms
+(runs 51588071841, 51653970291 job, 51654058150). Measured on FMP, running the gateway test files up to that one
+(4901 passed) with timing added to the test: 36 of the 40 samples took 21 to 24 ms and 4 took 72 to 79 ms; CPU time
+equalled wall time, and there were exactly 4 full (generation 2) collections of 52 to 57 ms over about 251,000
+tracked objects. The p95 of 40 samples tolerates only 2 such outliers, so it measured the pytest process's heap,
+which grows as test files are added, not the layer. That the slower CI runner stretches the same collections past
+200 ms is inferred, not observed. The 200 ms limit and the p95 index are unchanged; the failure message now
+prints the sorted samples. Test: `test_gc_pause.py`.
+
