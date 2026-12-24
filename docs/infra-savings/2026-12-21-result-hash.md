@@ -69,4 +69,13 @@ on the newest tool result is **unverified**).
 
 `cli/assets/gateway/tests/test_result_hash.py` (floor edge, one substituted character, reference target, kill switches,
 provider and size stand-downs, local-only memory, attribution) and `test_tool_layers.py` (replace, left intact,
-shadow/off, byte-for-byte reproduction, re-ask disable). Run results are recorded below once run on the landed commit.
+shadow/off, byte-for-byte reproduction, re-ask disable).
+
+Run 2026-12-24 on FMP (Python 3.9.6, a stdlib runner that calls each test function, at commit `2afcc1e7` (as renumbered by the
+2026-12-24 history rewrite) plus a one-line correction to the store test): `test_result_hash` 9 passed, 0 failed; `test_tool_layers` 30 passed, 0 failed. Three
+mutations (the floor `>=` to `>`, hashing only the first 100 characters, booking under another layer name) each failed
+exactly the matching named test.
+
+**Not obtained: the pytest proof of record.** The local pytest run never started (this Mac stayed at memory pressure 2,
+heavy-run exit 75) and the remote machines have no pytest. `test_layer_kit`, `test_layers_endpoint`, `test_features`
+and `test_features_api` were not run; this change edits no source or shared module.

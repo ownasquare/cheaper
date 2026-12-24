@@ -19,6 +19,10 @@ WHEN IT APPLIES (every guard is checked, otherwise the repeats are only COUNTED 
     mutate the receiver, so the group is measure-only;
   * the function has no `global`/`nonlocal`; the block has no `# mutable` marker; the allowlisted builtin names are not
     rebound in the block; the new name is not used anywhere in the block; the net gain is at least 8 characters.
+  * between the first statement and the last replaced copy there is also no augmented assignment to a bare name that may
+    be another reference to a container, no `.get` on an object other than the one being read, and no `inplace=` keyword;
+    the first copy is not in an `assert` (`python -O` removes it) or an annotation (not evaluated for a local); after a
+    `from x import *` no bare name or `math` is known to be the builtin.
 The rewrite is local to ONE block, so it is a pure function of that block and prefix-stable between turns.
 """
 from __future__ import annotations
@@ -53,7 +57,8 @@ class _Ctx:
         self.bound = te.bound_names(tree)
         imp = any(isinstance(n, ast.Import) and any(a.name == "math" and a.asname is None for a in n.names)
                   for n in ast.walk(tree))
-        self.math = imp and self.bound.get("math", 0) == 1
+        self.star = self.bound.get("*", 0) > 0            # `from x import *` can rebind any builtin or `math`
+        self.math = imp and self.bound.get("math", 0) == 1 and not self.star
 
 
 def _chain(n) -> bool:
@@ -88,7 +93,7 @@ def pure_call(n, cx) -> bool:
     if not isinstance(n, ast.Call):
         return False
     f = n.func
-    if isinstance(f, ast.Name) and cx.bound.get(f.id, 0) == 0:
+    if isinstance(f, ast.Name) and cx.bound.get(f.id, 0) == 0 and not cx.star:
         if not (f.id in _PURE_FUNCS or (f.id in _MINMAX and len(n.args) >= 2 and not n.keywords)):
             return False
     elif not (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "math"
@@ -140,19 +145,87 @@ def first_ok(n, par, stmt) -> bool:
     return True
 
 
-def range_ok(stmts, deps, cx) -> bool:
-    """No store to a name the expression reads, no heap store, no suspension, no call that is not on the pure list."""
+def _frozen(v) -> bool:
+    """A literal that no augmented assignment can change in place."""
+    if isinstance(v, ast.UnaryOp):
+        v = v.operand
+    if isinstance(v, ast.Tuple):
+        return all(_frozen(e) for e in v.elts)
+    return isinstance(v, ast.Constant)
+
+
+def _private(fn, name: str, par) -> bool:
+    """True only when `name` cannot be another reference to a container: every binding of it in `fn` is a literal
+    or an augmented assignment, and at least one is a literal. A parameter, `alias = data` or a loop target is not."""
+    literal = False
+    for n in ast.walk(fn):
+        if isinstance(n, ast.arg) and n.arg == name:
+            return False
+        if isinstance(n, ast.alias) and (n.asname or n.name).split(".")[0] == name:
+            return False
+        if isinstance(n, (ast.ExceptHandler, ast.ClassDef) + _FN) and n is not fn and n.name == name:
+            return False
+        if isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name == name:
+            return False
+        if isinstance(n, ast.MatchMapping) and n.rest == name:
+            return False
+        if not (isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del))):
+            continue
+        p = par[id(n)]
+        if isinstance(p, ast.AugAssign):
+            continue
+        if isinstance(p, (ast.Assign, ast.AnnAssign)) and p.value is not None and _frozen(p.value) \
+                and (n in p.targets if isinstance(p, ast.Assign) else p.target is n):
+            literal = True
+            continue
+        return False
+    return literal
+
+
+def _number_step(n) -> bool:
+    """`+= 1` / `-= 2`: they raise on list, set, dict and str (array types are the documented limit)."""
+    return (isinstance(n.value, ast.Constant) and type(n.value.value) in (int, float)
+            and isinstance(n.op, (ast.Add, ast.Sub)))
+
+
+def _read_objects(first) -> set:
+    """The objects the repeated expression itself reads from: a `.get` on one of them is that same read."""
+    out = {ast.dump(first.value)} if isinstance(first, (ast.Attribute, ast.Subscript)) else set()
+    out.update(ast.dump(n.func.value) for n in ast.walk(first)
+               if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute))
+    return out
+
+
+def range_ok(kind, fn, stmts, first, cx, par):
+    """None when the copies may share one value, else the skip reason. No store to a name the expression reads, no
+    heap store, no suspension, no call that is not on the pure list, and nothing that can change a value unseen."""
+    deps = {x.id for x in ast.walk(first) if isinstance(x, ast.Name)}
+    holders = _read_objects(first)
     for st in stmts:
         for n in ast.walk(st):
             if isinstance(n, _BAD_ALL):
-                return False
-            if isinstance(n, ast.Call) and not (pure_call(n, cx) or pure_method(n, cx)):
-                return False
+                return "measured_repeat"
+            if isinstance(n, ast.Call):
+                if not (pure_call(n, cx) or pure_method(n, cx)) or any(k.arg == "inplace" for k in n.keywords):
+                    return "measured_repeat"
+                f = n.func
+                if isinstance(f, ast.Attribute) and f.attr == "get" and ast.dump(f.value) not in holders:
+                    return "measured_repeat"
             if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)) and n.id in deps:
-                return False
+                return "measured_repeat"
             if isinstance(n, (ast.Attribute, ast.Subscript)) and isinstance(n.ctx, (ast.Store, ast.Del)):
-                return False
-    return True
+                return "measured_repeat"
+            if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name):
+                # `pure` has always let a counter step through; the other kinds read into containers, arrays included
+                if not (_private(fn, n.target.id, par) or (kind == "pure" and _number_step(n))):
+                    return "alias_augassign"
+    return None
+
+
+def _may_not_run(stmt, node) -> bool:
+    """A first copy here would never bind the name: `assert` under `python -O`, or a local's annotation."""
+    return isinstance(stmt, ast.Assert) or (isinstance(stmt, ast.AnnAssign)
+                                            and any(x is node for x in ast.walk(stmt.annotation)))
 
 
 def _names_used(tree) -> set:
@@ -187,7 +260,7 @@ def _runs(lst) -> list:
     return [r for r in out if len(r) >= 3]
 
 
-def _groups(kind, run, cx, par, skipped) -> list:
+def _groups(kind, fn, run, cx, par, skipped) -> list:
     """Candidate groups of one run: `(items, first, laters)` with items = `(stmt index, node)` sorted in text order."""
     occ: dict = {}
     for si, st in enumerate(run):
@@ -205,10 +278,13 @@ def _groups(kind, run, cx, par, skipped) -> list:
             continue
         f_si, f_n = firsts[0]
         laters = [(si, n) for si, n in items if si > f_si and later_ok(n, par, run[si])]
-        deps = {x.id for x in ast.walk(f_n) if isinstance(x, ast.Name)}
         last = max([si for si, _ in laters] or [f_si])
-        if len(laters) < 2 or not range_ok(run[f_si:last + 1], deps, cx):
+        reason = "measured_repeat" if len(laters) < 2 or _may_not_run(run[f_si], f_n) \
+            else range_ok(kind, fn, run[f_si:last + 1], f_n, cx, par)
+        if reason:
             skipped["measured_repeat"] = skipped.get("measured_repeat", 0) + len(items)
+            if reason != "measured_repeat":
+                skipped[reason] = 1
             continue
         out.append((items, (f_si, f_n), laters))
     return out
@@ -230,7 +306,7 @@ def transform(kind: str):
                 continue
             for lst in rd._stmt_lists(fn):
                 for run in _runs(lst):
-                    cands += _groups(kind, run, cx, par, skipped)
+                    cands += _groups(kind, fn, run, cx, par, skipped)
         if skipped.get("marked_mutable"):
             m = sum(len(c[0]) for c in cands)
             return src, 0, {"measured_repeat": m + skipped.get("measured_repeat", 0), "marked_mutable": 1}

@@ -116,7 +116,8 @@ unmeasured how often this shape occurs: see section 5.
 
 ## 5. How much traffic could a skeleton layer reach
 
-Method (`scripts/skeleton_measure.py`, read-only, through the step-one analyzer's reader and `store.fold`):
+Method (`scripts/skeleton_measure.py`, read-only, through the step-one analyzer's reader and `store.fold`; a
+`--since` not written YYYY-MM-DD, or a missing events directory, exits 2 rather than printing an empty answer):
 a call is **uncached_large** when its prompt (`in + cr + c5 + c1 + cu`) is at least the floor and the provider
 reported no cache read and no cache write. On those calls a breakpoint layer's whole saving is still open; the
 others are below the floor or already cached by someone (a call with a little cache usage can still carry a large
