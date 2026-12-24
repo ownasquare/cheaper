@@ -162,10 +162,10 @@ def test_super_class_cell_and_mangled_names_are_class_specific(body):
     assert r.changed is False and out == srcs and r.skipped.get("class_specific") == THR + 2
 
 
-def test_the_generic_layer_has_no_class_specific_check_and_still_shortens():
+def test_the_generic_layer_leaves_a_method_naming_its_own_class_in_full():
     srcs = blocks("repr_extract", THR + 2, "specific")
     r, out = run("magic_extract", srcs)
-    assert r.changed and r.skipped.get("class_specific") is None
+    assert r.changed is False and out == srcs
 
 
 @pytest.mark.parametrize("name", tuple(DUNDERS))

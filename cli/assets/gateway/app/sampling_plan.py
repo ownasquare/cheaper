@@ -258,8 +258,12 @@ def _numeric(spec: Spec, facts: Facts, env: Mapping[str, str], steps: int, extra
     if base is None:
         return _skip(spec, facts, "no_baseline", None, **extra)
     step = _env_num(env, spec.layer, "STEP", spec.step) or spec.step
+    if (step < 0) != (spec.step < 0):
+        step = spec.step                    # an override may resize the step, never turn it round
     key = "FLOOR" if spec.step < 0 else "CAP"
     bound = _env_num(env, spec.layer, key, spec.bound)
+    if spec.step < 0 and spec.bound is not None and bound is not None:
+        bound = max(bound, spec.bound)      # the owner's floor: an override may raise it, never lower it
     if spec.ceiling is not None and bound is not None:
         bound = min(bound, spec.ceiling)
     src = "env" if "CHEAPER_%s_BASELINE" % spec.layer.upper() in env else spec.baseline_source

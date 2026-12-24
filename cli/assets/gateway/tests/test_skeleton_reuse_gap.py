@@ -68,6 +68,8 @@ def test_control_a_fully_stable_head_is_marked_by_both_layers():
     body, why = res[1]                                              # the second call
     assert why == {"hoist": "ok", "delta": "ok"}
     assert cp.count_breakpoints(body) == 2
+    assert body["system"][-1].get("cache_control") == cp.CACHE_CONTROL          # hoist: head end
+    assert body["messages"][-1]["content"][-1].get("cache_control") == cp.CACHE_CONTROL  # delta
 
 
 def test_control_a_stamped_system_with_a_short_conversation_is_marked_by_delta():
@@ -102,4 +104,5 @@ def test_the_over_half_limit_is_the_only_thing_standing_in_the_way(monkeypatch):
                    "although the stable run is a cacheable leading block; see the feasibility doc")
 def test_wanted_default_a_stable_tools_block_is_marked_whatever_share_changed():
     body, _why = run(stamped_long)[1]
-    assert cp.count_breakpoints(body) >= 1
+    assert body["tools"][-1].get("cache_control") == cp.CACHE_CONTROL
+    assert "cache_control" not in repr(body["system"])      # marking the stamp is not the fix
