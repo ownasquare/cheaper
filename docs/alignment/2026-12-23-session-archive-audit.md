@@ -39,7 +39,7 @@ Counts: DONE: 121, DONE (watchdog run): 12, DONE, not archived: 4, HOLD: 14, OPE
 
 Of 157 sessions: 116 archived, 41 not archived. Not archived = held, open, their dispatchers, and the 17 finished ones below, which the app refused twice as still having live work. Archive those from the sidebar.
 
-Five of the refused dispatchers show "needs input". Their question is only how to start layer lanes past the memory gate; all 35 module names from those sets are on `origin/dev`, so it no longer applies.
+Five of the refused dispatchers show "needs input". Their question is only how to start layer lanes past the memory gate; the all-layers ledger on `origin/dev` shows 186 layers built and none missing across 31 specs, so it no longer applies (the flagged sampling layers are shadow-first: they record, per their own docstrings).
 
 | Refused session | Title |
 |---|---|
@@ -61,14 +61,17 @@ Five of the refused dispatchers show "needs input". Their question is only how t
 | `local_2c6e411d-5b19-4f90-b8fc-ec170a3835ea` | Layer: complexity_temp (dict-update set, 5 of 6) |
 | `local_eee1f874-c031-44d9-9048-dee2ebcedd47` | Layer: presence_anneal (dict-update set, 3 of 6) |
 
-Also: PRs #29, #37 and #96 are merged. The `context_pack` reference module stays on `claude/ip-context-pack-267858` with no PR (that lane asked whether to open one).
+Also: PRs #29, #37 and #96 are merged, and the `context_pack` reference commit `9372243` is on `origin/dev`.
 
 ## Other loose ends
 
+- At 06:24Z on 2026-12-24 the watchdog had restarted three open sessions (9b6bed50, be409256, 6db01878); they were working when this was recorded, so their rows above may be out of date.
 - Recovery ledger: five CI tests failing at `f711a0e9` (one `skeleton_measure`, four latency budgets).
 - `relevance_decay.py:37` hard-codes cache read/write at 0.1 and 1.25; a lane reported newer prices are lower (not checked).
 - Three finished handoffs are untracked in `beladed-workspace-docs/handoffs/` (set-norm, session-memory-budget, dict-update dispatch).
-- Today's three watchdog runs failed on the weekly limit (resets 2026-12-27 15:00 PT).
+- `dead_code`: a lane reported its draft strips a `yield` that follows a `return` (not tested by me).
+- Three watchdog sessions newer than this baseline (85a65373, e4e68c06, 9a57baea) are not counted above.
+- The cheaper-app watchdog (every 30 min, resume mode) does not see archived sessions, but it can still message held sessions that read as stopped, including 3332ae42 with its uncommitted seam.
 
 ## Finished
 
