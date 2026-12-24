@@ -79,7 +79,7 @@ None of these tasks switches anything on. They come before the first record of a
 - [ ] **T015** [P] (FR-033 to FR-040, FR-043, FR-044, SC-007, SC-010, A14) *high* The step itself. Files: `GW/app/act_gate.py`, `GW/app/act_rules.json`, `GW/tests/test_act_gate.py`, `docs/quality/act-watch-skip.md` (all new).
   - As plan section 10: facts in, answer out. No clock, network or disk inside; the rules file is read once at start. Not connected yet.
   - Test: the known answers of research R8 (29, 59 and 149 conversations without a miss; 46, 93 and 236 with one); no conversations never gives `act`, for each profile and 10,000 random rules files; `same` acts at once; a
-    feature with proof D uses the figure of its record; a missing fact counts as the worst; a feature without a sign gives `skip` and "needs a comparison"; more than 30 days away gives `skip`; high risk uses the stricter
+    feature with proof D uses the figure of its record; a missing fact counts as the worst; a feature with neither a sign nor a comparison never gets `act`; more than 30 days away gives `skip`; high risk uses the stricter
     profile; a new condition is added inside the test without touching another file; one that tries to loosen the answer is ignored; a damaged rules file gives the values of the package.
   - Done when: each condition, taken out one at a time, turns its named test red, and every answer has a reason.
 - [ ] **T016** [P] (FR-045, FR-043, A15) *high* **What was watched goes to disk.** Files: `GW/app/attribution.py`, `attribution_codec.py`, `attribution_schema.py`, `attribution_writer.py`, `GW/app/tool_diet.py`, `GW/app/watch_history.py` (new),

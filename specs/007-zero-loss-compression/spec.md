@@ -115,7 +115,8 @@ A feature that shows code or file text must also pass the edit check (FR-009), w
 
 **Proof F** has four parts. (1) By program: the request names each thing left out, and each comes back whole when asked for. (2) By watching with nothing left out: how often
 conversations of this kind use such a thing. (3) With a real model, on made-up tasks that need the thing and do not name it: how often the model asks for it. (4) While the
-feature acts, some conversations, chosen by chance, keep everything, so that misses stay visible. Parts 2 and 4 belong to "Act, watch or skip".
+feature acts, some conversations, chosen by chance, keep everything, so that misses stay visible. Parts 1 and 3 are shipped in the proof record and open the lock. Parts 2 and 4 are
+seen on the user's own computer and belong to "Act, watch or skip".
 
 ### What the paired comparison (proof D) can and cannot prove
 
@@ -194,7 +195,7 @@ saving, misses in the latest conversations, and the state of the provider's cach
 - **Nothing to gain**, or more to lose in the cache than to gain: skip.
 - **Enough evidence, and the saving is larger than what misses cost**: act. The evidence is what was seen here (proof F) or a passed comparison (proof D).
 - **Not enough evidence, and more watching could change the answer**: watch.
-- **More watching could not change the answer**: skip. The saving is too small, too few such conversations come along, or a miss of this feature cannot be seen by watching.
+- **More watching could not change the answer**: skip. The saving is too small, or too few such conversations come along.
 
 **Two kinds of miss.** An *open* miss: the model asks for what was left out and gets it. That costs tokens and time, and is weighed against the saving. A *silent* miss: the model needed it and
 did not ask. The result is worse and nobody sees it. **No saving pays for that.** Its limit is 2 points under every profile, the same as in the paired comparison (FR-025).
@@ -276,7 +277,7 @@ A saving that has to be paid back by a second try is not a saving, and I can see
 1. **Given** an allowed feature that leaves something out and too few watched conversations, **then** it watches, and the screen says "watching first: 22 of 59 conversations".
 2. **Given** enough evidence and a saving larger than the cost of misses, **then** it acts in new conversations, and the reason is kept.
 3. **Given** two misses among the latest 50 conversations, **then** it goes back to watching, and both misses are in the figure that I see, also when that is below zero.
-4. **Given** a feature whose misses cannot be seen by watching, **then** it never waits; it says "needs a comparison".
+4. **Given** a feature whose misses cannot be seen by watching, **then** Cheaper does not wait for evidence that cannot come; it says "needs a comparison".
 
 ### Edge cases
 
@@ -422,8 +423,9 @@ A saving that has to be paid back by a second try is not a saving, and I can see
 - **FR-037** The cost of a miss MUST include the wasted answer, sending everything again, writing the provider's cache again, and the saving lost for the rest of the conversation.
 - **FR-038** Silent misses MUST stay within the margin of FR-025 under every profile. Their highest likely share is the share of conversations that would have needed the thing, times the share of
   cases in which the model does not ask for it.
-- **FR-039** Watching counts as evidence only for a feature whose misses can be seen by watching. Its record names the sign, and a test plants a miss that the sign must show. Every other feature needs
-  proof D; until it has one, the step answers `skip` with "needs a comparison", never an endless `watch`. A sign that was never checked against real misses may take a permission away, never give one.
+- **FR-039** Watching counts as evidence of no harm only for a feature whose misses can be seen by watching. Its record names the sign, and a test plants a miss that the sign must show. For every other
+  feature watching shows what it would save, never that it does no harm: it needs proof D, the lock keeps it from acting until then, and the screen says "needs a comparison". A sign that was never checked
+  against real misses may take a permission away, never give one.
 - **FR-040** It MUST watch only while more watching can change the answer. If the conversations still needed will not come within 30 days (`proposed`) at the present pace, the answer is `skip`; it is
   asked again when a fact changes.
 - **FR-041** While a feature acts, a share of new conversations, chosen by chance, keeps everything, and the test of FR-036 runs again after each finished conversation. If it fails, or if two of the

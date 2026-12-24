@@ -1,6 +1,6 @@
 # Inventory: everything in Cheaper that can lower the quality of the model's result
 
-**Read at** commit `ee5c65a5`, 2026-12-24. **For** [spec.md](spec.md), which holds the short list of what is on today.
+**Read at** commit `ee5c65a5`, 2026-12-24; corrected by the review at `472ecf2a` (the table "Outside the registry", the two rows about left-out tools, and what follows them). **For** [spec.md](spec.md), which holds the short list of what is on today.
 
 ## How this list was made
 
@@ -10,7 +10,8 @@
 - **Probed.** Each of the 326 features that the request stage can run was switched on, one at a time, over 11 made-up request bodies. The probe recorded
   which part of the request changed. No provider was called and no transcript was read.
 - **The probe has limits.** 155 features that can change content did not act on those 11 bodies. That says nothing about them: their row is
-  classed from their code and description only. `dead_code`, `docstring_compress`, `resize`, `branch_prune` and `error_template` are among them.
+  classed from their code and description only. `dead_code`, `docstring_compress`, `resize`, `branch_prune` and `error_template` are among them. A second probe with 100 bodies in 27 growing
+  conversations left 154 of 206 that neither had seen act (research R2). Task T005 gives each a case in which it must act.
 - **Classed by hand-written rules**, applied by family. The class of a single row in a family was not checked by reading that module line by line.
 
 ## The classes
@@ -23,6 +24,7 @@
 | `lossy` | Content, comments, tool results or tools are removed. | 16 |
 | `behaviour` | The content stays, but another model, effort, length or answerer is used, or the model is asked to answer differently. | 10 |
 | `unknown` | Not decided: it would add stored facts from earlier in the chat. | 1 |
+| `on_request` | Something is left out, the request says what, and the model can get it back. `tool_diet` moves here once its way back exists (T019). | 0 |
 | `added` | Cheaper adds a text that asks for nothing less. Used only outside the registry. | 0 |
 | `user_choice` | Off until a person sets it for themselves, outside the gateway. | 0 |
 | `observer` | Measures or advises. By its code it returns the request unchanged; the probe saw no change from any of the 121 it could run. | 133 |
@@ -35,12 +37,19 @@ None of the 351 has a loss proof as the spec defines it.
 
 | Id | What it changes | Class | On today | Evidence |
 |---|---|---|---|---|
-| `route.decide` | Replaces the model the user asked for with a cheaper one | behaviour | **On** whenever a request passes the gateway | `app.py` `messages()` and `chat_completions()`; `router.py` `decide()` |
+| `route.decide` | Replaces the model the user asked for with a cheaper one. Reads the last message only; does not ask whether the other model can take the request's size, effort or tools | behaviour | **On** whenever a request passes the gateway | `app.py` `messages()` and `chat_completions()`; `router.py` `decide()` |
 | `route.account_map` | Picks the concrete model id for a tier from the account's model list | behaviour | **On** with `route.decide` | `app.py` `_account_model_map` |
 | `route.triage` | An extra call to a cheap model picks the tier, from the first 6,000 characters of the turn | behaviour | Opt-in (`ROUTER_MODE=triage`) | `app.py` `_triage_tier` |
 | `route.vendor` | Kimi, Qwen, Gemini, Grok, DeepSeek and Mistral model choice | behaviour | Opt-in (`OPENAI_COMPAT_FAMILY`) | `app.py` `chat_completions()` |
 | `route.openrouter` | Model choice for OpenRouter requests | behaviour | Opt-in (vendor list or low-stakes model) | `app.py` `_provider_decision` |
 | `route.meta` | Sends the request to another company's model and removes `thinking`, `reasoning` and `reasoning_effort` | behaviour and lossy | Opt-in (`ROUTER_META_UPSTREAMS`, `ROUTER_META_FALLBACK`) | `meta_gateway.py` `_STRIP_FIELDS` |
+| `route.hf_cheapest` | Picks the cheapest provider for a Hugging Face model; the same model name can be served at another precision or limit | behaviour | Opt-in (`CHEAPER_HF_CHEAPEST_PROVIDER`), for Hugging Face requests | `app.py` `_provider_decision`, 2090 to 2109 |
+| `route.refusal` | Cheaper's own refusal in place of the provider's answer: 410 for Kimi K2, 403 for a refused Qwen route | behaviour | With `route.vendor` | `app.py` 1861 to 1898 |
+| `route.pins` | Models that an operator names for each tier, and leave to choose a dearer one (`ROUTER_MODEL_*`, `OPENAI_MODEL_*`, `*_MODEL_MAP`, `ROUTER_ALLOW_UPGRADE`) | behaviour | Opt-in. An operator's choice is not the choice of the person who sends the request, so it needs a record too | `app.py`, `router.py` |
+| `wire.query` | The address query is lost (`?beta=true`), also with `x-router-bypass: 1` | lossy | **On** for `/v1/messages` | Observed: research R10 |
+| `wire.headers` | Of a header sent twice only the last arrives | lossy | **On** | Observed: research R10; `_fwd_headers` |
+| `wire.answer` | A packed answer without streaming arrives unpacked but labelled as packed; bypass and other paths hold a stream back to its end | lossy (the answer) | **On**, if the provider packs such answers | Observed with a stand-in: research R10; `_forward`, `passthrough` |
+| `wire.fault` | A fault in the choice of model or a body that is no object: error 500, nothing sent | lossy | **On** | Observed: research R10 |
 | `wire.reencode` | Rebuilds the whole request with a JSON library | lossy for some inputs | **On** for `/v1/messages` and `/v1/chat/completions` | Probe: a repeated key loses its first value, `1e400` becomes `Infinity` (not valid JSON), `1.10` becomes `1.1` |
 | `policy.full` | Tells the model to answer in the fewest words, read line ranges and not whole files, lower effort for mechanical work, and give subtasks to Haiku or Sonnet | behaviour | **On**. The `hook` component prints the full text at session start and at **every** prompt (`cat`); the plugin prints it once per session | `router-policy.md`; `install.js` `cheaperHookCmd`, `DEFAULT_KEYS` |
 | `policy.reminder` | "cheapest sufficient tier, short complete answers, diffs not rewrites" every 25 prompts | behaviour | **On** with the plugin | `thrift.js` `REMINDER` |
@@ -48,26 +57,32 @@ None of the 351 has a loss proof as the spec defines it.
 | `compact.threshold` | Makes Claude Code, Gemini CLI or OpenCode compact earlier | user_choice (lossy) | Opt-in (`cheaper compaction --at`) | `compaction.js` |
 | `hook.output_cap` | Cuts the middle out of long Bash and MCP results | user_choice (lossy) | Opt-in (`CHEAPER_TOOL_OUTPUT_CAP`) | `thrift.js` `truncateText` |
 | `hook.call_cap`, `hook.session_cap` | Refuses tool calls, or a prompt, above a number the user set | user_choice | Opt-in | `thrift.js` |
-| `agents.bundled` | Subagents fixed to Haiku, Sonnet and Opus; the Sonnet one has `effort: medium` | behaviour | **Installed by default**, used when `policy.full` tells the model to | `cli/assets/plugin/agents/` |
+| `agents.bundled` | Subagents fixed to Haiku (`effort: low`), Sonnet (`medium`) and Opus (`high`, which is below a user's `xhigh` or `max`) | behaviour | **Installed by default**, used when `policy.full` tells the model to | `cli/assets/plugin/agents/` |
 | `skill.router`, `skill.thrift` | The same advice in longer form, loaded on demand | behaviour | **Installed by default** | `cli/assets/plugin/skills/` |
-| `tools.host` | Switches heavy helper servers off in Claude Code, so their tools do not exist in the session | lossy (tools) | **On**: in the default install set | `install.js` `DEFAULT_KEYS`, `cli/src/tool_diet.js` |
-| `tagline` | Asks the model to end with the savings line; other tools are told to run a command first | added | **On** with the plugin; other tools by `cheaper taglines` | `inject-tagline-cmd.js`, `tagline_install.js` |
-| `rules.stop_trippin` | Adds a rule text to every tool's instruction file | added | **On**: in the default install set | `stop_trippin.js` |
+| `tools.host` | Switches heavy helper servers off in Claude Code, so their tools do not exist in the session | user_choice (lossy, tools) | Since `4d9df89b`: install names them and asks; Enter is no, no terminal is no. **Servers that an earlier install switched off are still off** until `cheaper tools restore` | `install.js` `askToolDiet`, `installToolDiet`; `cli/src/tool_diet.js` |
+| `tagline` | Asks the model to end with the savings line; other tools are told to run a command first | added | **On** with the plugin, and for every other tool that a default install finds (`installEverywhereElse`) | `inject-tagline-cmd.js`, `tagline_install.js` |
+| `rules.stop_trippin` | Adds the "verify first" rules to every tool's instruction file | added | **On**: in the default install set | `stop_trippin.js` `ruleBody` |
+| `rules.thrift` | In the same file, for Codex, Cursor, Copilot, Gemini, Grok, OpenCode and Pi: fewest words, line ranges and not whole files, lower effort, smaller helpers, compact or start again | behaviour | **On**: in the default install set, read on every request of those tools, with or without the gateway | `stop_trippin.js` `thriftBody`, lines 150 to 171 |
+| `nudge.compact` | Tells the user to run `/compact` or `/clear`, from 100,000 tokens and at each further step | user_choice (lossy), without saying what is lost | **On** with the plugin | `thrift.js` 366 to 369 |
+| `nudge.stale`, `nudge.memory`, `nudge.unused` | Tells the user that the cache is cold, that memory files are long, or that servers and plugins are unused | user_choice, without saying what is lost | **On** with the plugin | `thrift.js` `memoryNotice`, `unusedNotice`, line 359 |
 
 **Not found**: a stored answer given instead of asking the model. No response cache is connected. `local_test_gen` would answer locally and is not
 connected. An answer is never cut in mid-stream: `terminate_shadow`, `midstream_cap` and `constrain` only watch.
 
-**Checked and unchanged**: with `x-router-bypass`, and on every path other than the two above, the gateway forwards the original bytes (`app.py`
-`passthrough`). An OpenRouter, Hugging Face or TGI request keeps its bytes unless its model is changed.
+**Checked**: with `x-router-bypass`, and on every path other than the two above, the gateway forwards the original **body** (`app.py` `passthrough`). **It is not an exact way through** (corrected by the review): the bypass loses the address query,
+both lose all but the last of a repeated header, and both hold a streamed answer back until its end. An OpenRouter, Hugging Face or TGI request keeps its bytes unless its model is changed.
 
-## Two gaps in the switches themselves
+## Three gaps in the switches themselves
 
 1. **The environment can switch on what the screen forbids.** Seven features offer only `off` and `shadow` (`max_tokens_adapt`, `midstream_cap`,
    `session_tool_share`, `tool_subset`, `prune`, `docstring_compress`, `constrain`). With their environment variable at `on`, `layer_mode` answers `on` for
    all seven (observed). Six only watch all the same (read in each module); `docstring_compress` then edits the request (read in its code at the `mode == "on"` branch; the probe
    did not make it act).
 2. **"Lossless" in the profile facts means something else.** `layer_class.py` marks a layer lossless when it changes nothing or only the cache. Of its 229
-   rows, 14 lack fields. 122 connected or listed features have no row at all, and `tool_diet`, the one that is on, is one of them.
+   rows, 14 lack fields. 122 connected or listed features have no row at all, and `tool_diet`, the one that watches by default, is one of them.
+3. **A second setting changes what a feature does.** A feature that is `on` can be widened by another variable, for example `CHEAPER_ERROR_TEMPLATE_ALLOW_THINKING`, `CHEAPER_ERROR_TEMPLATE_KEEP_NEWEST`,
+   `CHEAPER_ERROR_TEMPLATE_SKIP_IS_ERROR`, `CHEAPER_SCHEMA_DELTA_SCOPE`, `CHEAPER_VAR_ELISION_KINDS`, `CHEAPER_SUBSTRING_HOIST_ZONES`, `CHEAPER_DIFF_CONTEXT_TOOLS`, `CHEAPER_ARRAY_TRUNC_TOOLS`, `CHEAPER_NONLLM_FULL_TOOLS`,
+   `CHEAPER_RESIZE_KEEP_TOOLS`, `CHEAPER_TOOL_DIET_MIN_DROP`, `CHEAPER_LAYER_TRIM_MODE` and `CHEAPER_SUCCESS_BIAS_TAU` (read). A proof holds only for the values it was made with.
 
 ## Every registry entry
 
@@ -99,7 +114,7 @@ Columns: id, class, state today, what the probe saw, what it does (from the regi
 | `rewrite` | lossy | off, can be switched on | changed: user text | A deterministic compressor over the user-visible part of a prompt; version 1, rule based. |
 | `synonym_compress` | lossy | off, can be switched on | changed: user text | A curated dictionary of 40 verbose phrases (`in order to` to `to`, `due to the fact that` to `because`) applied as a final pass over prose only: ... |
 | `template_select` | lossy | not connected | not probed | Library only, not callable from the request path yet: it picks a system-prompt template for the decide path. |
-| `tool_diet` | lossy | default ON | changed: tools | Counts the helper-server tools (Chrome DevTools, Desktop Commander, from tool_diet_registry.json) a request carries that nothing in the ... |
+| `tool_diet` | lossy | default watching since `4d9df89b`, can be switched on | changed: tools | Counts the helper-server tools (Chrome DevTools, Desktop Commander, from tool_diet_registry.json) a request carries that nothing in the ... |
 | `trim` | lossy | off, on at gateway start | not probed | Asks the provider to clear old tool results itself (a context_management edit); the history is never rewritten by the gateway. |
 | `external_memory` | unknown | not connected | not probed | Library only, not callable from the request path yet: a per-session store with its own ingest and no mode switch. |
 | `alias_control` | rewritten | off, can be switched on | no change seen | In a comment of the same python block, the full name of a module imported once as `import pkg as alias` becomes the alias (`numpy.linalg` to ... |

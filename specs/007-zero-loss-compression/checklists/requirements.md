@@ -11,8 +11,13 @@
 - [x] The conflict between cheaper models and zero loss is stated, with a recommended default
 - [x] The profiles are checked, not redesigned
 - [x] Errors, restarts, damaged files, large and unusual input are covered
-- [x] No task needs a paid run except the one that is blocked
+- [x] No task needs a paid run except T054, which stays inside $5 for all runs together
+- [x] Every requirement has a task and every acceptance test is named in one (checked by script, 2026-12-24)
+- [x] Without evidence nothing acts, and no setting can change that
+- [x] The answer and Cheaper's own faults are covered, not only the request
 - [ ] The class of each single row was read at the code (T001)
 - [ ] The outside figures were checked at their source (T050)
-- [ ] The spec had its one review at maximum effort
-- [ ] The owner answered the seven questions
+- [x] The spec had its one review at maximum effort (2026-12-24, [review.md](../review.md))
+- [ ] Each feature that changes content has a case in which it must act (T005)
+- [ ] The owners of specs 002, 005, 006 and 008 agreed to the conflicts listed in the review
+- [ ] The owner answered the seven questions (3 and 5 are answered)
