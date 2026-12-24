@@ -16,6 +16,51 @@ Wire form: `a = (_sc1 := data["customer_account_identifier"]) + 1`, later `b = _
 - No `global`/`nonlocal` in the function, no `# mutable` marker in the block, allowlisted builtin names not rebound, the new name unused anywhere in the block, net gain of 8+ characters (the walrus costs `len(name) + 6`).
 - Per block and per function, so it is a pure function of the block: earlier blocks never change. The first copy stays in full inside `(name := ...)` and evaluates exactly where it did, so order, short-circuiting and exceptions are unchanged. A store to any subscript or attribute between the copies (`data["k"] = 0`) makes the group measure-only.
 
+The guards for in-place changes through another name, `.get` on another object, `inplace=`, and a first copy in an
+`assert` or an annotation were added here first and now live in the engine (2026-12-24), where a group that trips one is
+counted in `skipped.measured_repeat`. See "Holes closed" in `2026-12-21-local-bind-engine.md`.
+
+## Stated deviation: the first access
+
+Spec 4.2 says the first access is left intact. It is wrapped as `(_sc1 := data["..."])`: the access is still written in
+full and evaluates where it did, and the later copies have a name to refer to.
+
+## Spec conformance
+
+Owner spec: `2026-12-21-gen-set-spec.md`. Tests are in `test_sub_collapse_spec.py` unless named. Every "conforms" and
+"fixed" line is `unverified` until the tests have run.
+
+| Rule | Status | Proof or reason |
+|---|---|---|
+| 4.1 repeated access to one container within a block | narrower | One run of simple statements in one function, so the rewrite is provably in order: `local_bind._runs` |
+| 4.2 `sub_collapse.py` detects repeated subscripts | conforms | `test_sc1_three_accesses_collapse_and_two_or_one_do_not` |
+| 4.2 index kinds | narrower | Constant or name index on a name or attribute chain: `local_bind.is_cand`. `data[-1]` and `data["a"]["b"]` are not read |
+| 4.2 first access left intact | narrower | Wrapped, see above: `test_sc4_the_first_access_is_wrapped_and_later_ones_use_the_name` |
+| 4.2 later accesses use a short local binding | conforms | same test |
+| 4.2 original accesses remain in the local cache | gap outside this lane | No route on the wire; `code_layer.py` keeps a bounded memo of the result, for every layer |
+| 4.3 fewer than three accesses skipped | conforms, narrower | Two stay. Three also stay when two are in the first statement, since only a later statement is replaced: `test_sc1_three_accesses_stay_when_two_are_in_the_first_statement`. Net gain under 8 characters is skipped |
+| 4.3 mutable containers skipped | fixed | `test_sc2_*`, `test_sc3_*`, and the assert and annotation tests |
+| 4.3 unit test: repeated collapse, single stays | conforms | `test_sc1_three_accesses_collapse_and_two_or_one_do_not` |
+| 4.3 collapses logged with tokens saved | conforms | `test_savings_are_booked_only_when_applied_and_no_text_is_recorded` |
+| 7 ships in the first phase | conforms | Built and wired; off by default |
+| 7 tokens and dollars as distinct categories, never blended into routing | gap outside this lane | One ledger row under `sub_collapse`, basis `chars_over_3.5_no_tokenizer`, which `tagline.js` (`LAYER_BASES`) and `dashboard.html` (`LS_BASES`) do not list: tokens show with "basis not stated" and no dollars |
+| 8 no routing, fingerprint or effort change | conforms | The commit touches no such file |
+| 8 kill switch | conforms | `test_every_kill_switch_leaves_the_callers_body` |
+| 8 p95 added latency at most 200 ms | pending | Measured after UNFREEZE, see "Latency" |
+| 8 savings attributed separately | conforms | Its own layer name, as in the logging test |
+| 8 collapsing is local only | conforms | A text rewrite in the gateway; no model or network call |
+
+## Latency
+
+Not measured yet (no run is allowed during the freeze).
+
+## Gaps outside this lane
+
+- The `pure_collapse`, `attr_collapse` and `method_collapse` alias, `.get`, `assert` and annotation holes are closed
+  in the engine (2026-12-24).
+- Still assumed pure, here and in the engine: the other allow-listed methods on any object (`find`, `count`, `join`,
+  `format`, ...), property getters, and custom `__getitem__` or operator methods.
+
 ## Kill switch and numbers
 
 `CHEAPER_LAYER_SUB_COLLAPSE` = off | shadow | on (default off), the `x-cheaper-layers-off` header, `CHEAPER_LAYERS_DISABLE`, and
@@ -23,6 +68,9 @@ Wire form: `a = (_sc1 := data["customer_account_identifier"]) + 1`, later `b = _
 over 3.5, no tokenizer, no measured saving on real traffic yet; a separate category from routing savings.
 
 ## Tests and what it touches
+
+`cli/assets/gateway/tests/test_sub_collapse_spec.py` (spec section 4, the wrong-rewrite cases, kill switch, booking):
+written, not yet run.
 
 `cli/assets/gateway/tests/test_repeat_text_layers.py` (handled case with an executed oracle (original and rewrite return the same value), guarded cases left intact and measured, shadow/on/off). Touches only its own module, `local_bind.py` and one catalog
 row; no routing, fingerprint, `app.py`, `router.py` or tagline edits. Session-level means all text blocks of the request

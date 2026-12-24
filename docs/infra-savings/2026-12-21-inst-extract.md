@@ -70,3 +70,8 @@ Python 3.11.0; line numbers are in `cli/assets/gateway/`.
 Also corrected: the catalog row and this doc said "no decorator"; decorated instance methods are matched.
 
 Tests: `tests/test_inst_extract_spec.py`, mutants in `scripts/inst_extract_mutations.py`.
+
+## Self-referencing bodies (2026-12-24)
+
+The key no longer masks the enclosing class name (`return C3()` had become "identical to C0.make above"). `inst_extract`
+has its own detector and was fixed too. See `2026-12-21-repeat-hoist-engine.md`; test `test_repeat_self_reference.py`.

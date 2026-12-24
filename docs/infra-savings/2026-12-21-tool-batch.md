@@ -1,36 +1,74 @@
 # Tool batch (`tool_batch`)
 
-Written 2026-12-21. Spec: owner digest, tool_batch (gen 5, phase two), digest section D (docs/infra-savings/2026-12-21-owner-layer-specs-digest.md). Group "Tools" in
-`layer_catalog.py`. Shared readers: `tool_layer_core.py`.
+Written 2026-12-21, revised 2026-12-24 against the owner text. Spec: `2026-12-21-gen-set-spec.md` §5, §7, §8. Lane tasks:
+`specs/004-gen-set-conformance`, group TB. Group "Tools" in `layer_catalog.py`. Shared readers: `tool_layer_core.py`.
 
 ## What it does
 
-SHADOW ONLY: `pre_forward` returns the caller's own body object in `shadow` and in `on`; it records counts and estimated tokens (chars / 3.5, no tokenizer) and never a text.
+SHADOW ONLY: `pre_forward` returns the caller's own body object in `shadow` and in `on`. From the history in the request it records
 
-Counts the tool pairs called in consecutive assistant turns with no data dependence, seen at least 2 times (placeholder) and never once dependent, that one batched turn would have saved.
+- **recommended pairs**: two tool names seen at least 2 times (a placeholder; `CHEAPER_TOOL_BATCH_MIN_SUPPORT`) either issued in
+  the same assistant turn or called in neighbouring turns with no data dependence, and never seen dependent in either order;
+- **turns that would be saved**: turn boundaries where an independent pair, seen that way at least 2 times, sat;
+- counts: pairs seen, dependent pairs, pairs already issued in one turn (`co_issued_pairs`).
 
-## Guardrails as built
+A pair only ever issued in one turn is recommended but adds no saved turn: it was already one turn. Pairs are logged as digests,
+never as tool names, at most 100 per event (`recommended_kinds` counts all).
 
-A dependence is any string or number of 3+ characters from B's input found in A's result or input; an A result that is not plain text counts as dependent. Protected blocks (cache_control, error result, unresolved call, orphan) are never paired. The gateway cannot merge two calls into one turn (the model decides, the harness runs), so it records `turns_would_save` and gives no token estimate: the replay a saved turn avoids depends on the provider cache.
+## Why merging calls stays with the harness
 
-Every layer here: kill switch `CHEAPER_LAYER_TOOL_BATCH` = off|shadow|on (default off), `x-cheaper-layers-off`, `CHEAPER_LAYERS_DISABLE`;
-no routing, fingerprint, effort or `decide` edit; no change to `app.py`; a fault is a counted skip, never an error on the
-request; `walk` never reads a user text block, and treats a cache_control block, an error result, a non-plain result, an
-unresolved `tool_use` and an orphan `tool_result` as protected.
+The model decides which tools to call and the client runs them. A proxy sees a finished call only when the client sends it back,
+so it cannot add a second call to a turn or merge two turns without writing tool calls the model never made. The advice has no
+reader yet: nothing in the tool-execution logic consumes the event.
 
-## Honest numbers
+## Dependence rule
 
-Tokens are chars / 3.5 (no tokenizer in the gateway). Shadow events carry `sums` only; no saving is booked unless the body
-changed (only `result_hash`). No measured saving on real traffic exists yet.
+B depends on the turn before it when a string or number of B's input occurs in any result or input of that turn. A value of one
+or two characters must occur as a whole word or number (`7` matches `id: 7` and `item-7`, not `1700` or `3.7`); values with no
+letter or digit, booleans and `null` are ignored. A result that is not readable (error, not plain text, unresolved call) makes
+the whole next turn dependent. A user message with any non-blank text between two turns means they are not a pair; only the
+presence of text is read.
+
+**What it cannot see.** The rule is textual. A dependence through a side effect with no shared value (run a build, then read a
+file the command line never named) is not detected, so a recommendation is not proof that two calls are safe to run together.
+Short values such as `1` now match often, which drops pairs that are in fact independent. A harness that adds reminder text to
+tool-result messages breaks those pairs too; how often is not measured.
+
+## Spec conformance
+
+Tests are in `tests/test_tool_batch_spec.py` unless named.
+
+| Rule | Verdict | Evidence |
+|---|---|---|
+| §5.2 module `tool_batch.py` tracks pairs of tools called together without data dependence | fixed: pairs issued in one turn were never counted | `test_a_historically_co_issued_pair_is_recommended`, `test_a_co_issued_and_a_consecutive_sighting_add_up` |
+| §5.2 when one of the pair is about to be issued, the second is included in the same turn if still pending | gap outside this lane: the gateway cannot make the model call a tool, and "pending" is not on the wire | `analyze` returns counts and digests only |
+| §5.2 the decision is advisory to the existing tool-execution logic | narrower: advisory, but no channel carries it to that logic | `test_a_historically_co_issued_pair_is_recommended` (body unchanged in `on`) |
+| §5.3 never applied when a data dependence is detected | fixed: ids under 3 characters, parallel calls, the reverse order, a skipped protected turn and a new request are now handled | `test_a_short_id_taken_from_the_result_is_a_dependence`, `test_using_one_parallel_result_makes_every_pair_with_that_turn_dependent`, `test_a_dependence_in_the_other_order_blocks_the_pair_too`, `test_a_turn_is_never_skipped_to_make_neighbours`, `test_calls_with_new_user_text_between_them_are_not_a_pair` |
+| §5.3 unit test: a historically co-issued pair is batched, a dependent pair is not | fixed ("batched" means recommended) | `test_a_historically_co_issued_pair_is_recommended`, `test_a_dependent_pair_is_not_recommended_even_with_an_independent_sighting_beside_it` |
+| §5.3 all batch recommendations are logged | fixed: the event named how many kinds, not which pair; narrower: at most 100 digests | `test_no_tool_name_input_result_or_user_text_reaches_the_event` |
+| §7 phase two: needs historical co-occurrence tracking | narrower: the history is the request body, with no store across sessions | `_scan` |
+| §7 tokens and dollars avoided as distinct categories in tagline and dashboard | N/A: books nothing, there is no honest token estimate (the saved replay depends on the provider cache) | `test_the_layer_books_no_tokens` |
+| §8 no routing, fingerprint or effort code | conforms | only the four lane files changed |
+| §8 kill switch | conforms | `test_every_off_switch_returns_the_callers_body_and_records_nothing` |
+| §8 p95 up by no more than 200 ms | not yet measured | see Latency |
+| §8 savings attributed separately | N/A: books nothing | `test_the_layer_books_no_tokens` |
+| §8 local-only constraints on expansion, collapsing and simplification | N/A: this layer rewrites nothing | |
+
+## Gaps outside this lane
+
+- No channel tells the harness or the model about a recommended pair, and no reader turns digests back into names.
+- Pairs are not remembered across sessions; the history of one request is all there is.
+
+## Switches, faults and privacy
+
+Kill switch `CHEAPER_LAYER_TOOL_BATCH` = off|shadow|on (default off), `x-cheaper-layers-off`, `CHEAPER_LAYERS_DISABLE`. A wrong
+shape or more than 2,000 tool blocks is a counted skip. Events carry counts and digests, never a name, input, result or text.
+
+## Latency
+
+Not yet measured. To be measured after the lane lands: 50, 500 and 1,000 call pairs.
 
 ## Tests
 
-`cli/assets/gateway/tests/test_tool_layers.py`: the handled case and the left-intact case, shadow/on/off through
-`pre_forward`, body-identity checks. Not run under pytest yet (the owner ordered implementation first); hand-run with a
-stub runner on 2026-12-21.
-
-## What it touches
-
-tool_layer_core.py, tool_batch.py; one row in `layer_catalog.py`. Nothing else: the Features tab, `GET/PUT /api/v1/features` and the generic stage in
-`more_layers.apply_more` pick it up from the catalog row. A pinned test that counts `LAYERS` or `FEATURES` needs its count
-raised in the later test pass.
+`tests/test_tool_batch_spec.py` (new) and the `tool_batch` cases of `tests/test_tool_layers.py` (unchanged). Not yet run: the
+owner's freeze orders commit before any test.
