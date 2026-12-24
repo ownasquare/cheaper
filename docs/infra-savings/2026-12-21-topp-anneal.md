@@ -61,7 +61,7 @@ From the Claude docs (Thinking configuration, "Sampling parameters", read 2026-1
 
 ### Which new tests prove the fix
 
-Without `_guarded`, these should fail: the floor cases 0.3, 0 and -1, the upward step, the written value and the no-env case. The `-inf` case, long versus short, the turn threshold, the raised floor and the `provider` case pass either way. **No test has been run** (push freeze), so red and green are both unproven.
+Run 2026-12-24 at `cefbd2c9` on FMP (heavy-run, `/usr/local/bin/python3`): the six files (`test_topp_anneal`, `test_sampling_plan_layers`, `test_profiles`, `test_attribution_classes`, `test_layer_adoption`, `test_layer_catalog_family_rows`) gave 322 passed. After merging the engine floor fix (`4be8adb0`), at `b9b64de9` the same six plus `test_sampling_plan_floor` gave 329 passed. Negative control, same commit, `_guarded` replaced by a pass-through in the test process: `test_topp_anneal.py` gave 6 failed (floor 0.3, 0 and -1, upward step, written value, no env) and 5 passed (`-inf`, long versus short, turn threshold, raised floor, `provider`).
 
 This reversed "Each is overridable" for the floor and an upward step; the engine now does the same for every planner.
 

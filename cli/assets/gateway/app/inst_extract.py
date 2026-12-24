@@ -45,7 +45,7 @@ def _detect(tree, data, starts) -> list:
             continue
         for fn in cls.body:
             if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and rd.method_kind(fn) == "instance":
-                c = rd._fn_cand(fn, ("m", _key(fn, cls.name, rd._recv(fn))), "%s.%s" % (cls.name, fn.name),
+                c = rd._fn_cand(fn, ("m", _key(fn, "", rd._recv(fn))), "%s.%s" % (cls.name, fn.name),
                                 data, starts)
                 if c is not None:
                     out.append(c)

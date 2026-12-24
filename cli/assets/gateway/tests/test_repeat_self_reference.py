@@ -56,3 +56,10 @@ def test_a_value_reading_only_outside_names_still_collapses(static, attr):
     src = _classes(6, "    %s = build_default_value(MODULE_BASE, 'alpha_value', 'beta')\n" % attr)
     new, edits = _rewrite(src, rd.class_attrs(static))
     assert edits == 3 and "same value as C0.%s above" % attr in new
+
+
+def test_inst_extract_has_its_own_detector_and_obeys_the_same_rule():
+    import inst_extract
+    src = _classes(6, "    def make(self):\n        return C{i}(alpha_value_one, beta_value_two)\n")
+    inst_extract.clear_memo()
+    assert inst_extract.transform_source(src).changed is False
