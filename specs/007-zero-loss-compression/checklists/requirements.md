@@ -15,4 +15,4 @@
 - [ ] The class of each single row was read at the code (T001)
 - [ ] The outside figures were checked at their source (T050)
 - [ ] The spec had its one review at maximum effort
-- [ ] The owner answered the six questions
+- [ ] The owner answered the seven questions

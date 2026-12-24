@@ -2,7 +2,9 @@
 
 **From**: [spec.md](spec.md), [plan.md](plan.md), [inventory.md](inventory.md)
 
-**Goal**: with Cheaper the result is no worse than without it, and nothing unproven acts. **Why, who, scope**: see the spec. **Where**: this repository only.
+**Goal**: with Cheaper the result is no worse than without it, and nothing unproven acts. **Why**: the owner's words at the top of the spec. **Who, scope**: see the spec. **Where**: this repository only.
+
+**Current state**: nothing of this is built. **Accepted when** tests A1 to A13 of the spec pass on one commit of `origin/dev`. **Done when** the spec's "Definition of done" holds, T054 apart, which waits for the owner.
 
 ## Rules for every task
 
@@ -20,7 +22,7 @@
 
 - [ ] **T001** (FR-001) *high* Check the class of all 351 entries and the outside ids at the code. Files: `GW/app/loss_classes.json` (new), `GW/tests/test_loss_classes.py` (new), `docs/quality/zero-loss.md` (new).
   - Start from inventory.md. For each row read the module's edit function. Where the inventory is wrong, correct it in T003, and list the change in the document.
-  - Test: every registry id and outside id has exactly one known class; no class for an unknown id; an unknown class name is refused. Planted: remove one id.
+  - Test: every registry id and outside id has exactly one known class; no class for an unknown id; an unknown class name is refused; `added` and `user_choice` are used only for ids outside the registry. Planted: remove one id.
   - Done when: the test passes and the document says how many rows changed class.
 - [ ] **T002** [P] (FR-008, FR-009, FR-011, FR-012) *high* Corpus, checks and planted faults. Files: `T/corpus.py`, `T/checks.py`, `T/faults.py`, `T/test_checks.py` (all new).
   - Each language, format and text case of FR-008 and "Edge cases"; sizes 0, 1 byte, 60,000 and 60,001 characters, 1 MB, 5 MB; a fixed seed; a digest of the corpus.
@@ -40,6 +42,7 @@
 
 - [ ] **T010** (FR-002 to FR-005, FR-007) *high* The lock. Needs T001. Files: `GW/app/loss_proof.py`, `GW/app/loss_proofs.json` (empty list), `GW/app/layer_kit.py`, `GW/tests/conftest.py`,
   `GW/tests/test_loss_lock.py`. After spec 005's T001 (`conftest.py`).
+  - First list every reader of a switch in `GW/app` (plan section 2) and add the test that fails on a new one.
   - As plan section 2. Do not land it before T020 is ready: land both in one push, so that a `hoist` switched on by hand goes on working.
   - Test, without the exemption, in a separate process: for one feature per class, `on` by default, profile, screen, file, environment and header gives `shadow`; the seven of A3 never give `on`; a
     record with a wrong digest, class, version or a damaged file gives `shadow`; `CHEAPER_LAYERS_DISABLE` gives `off`; `guard` returns the same object when nothing changes; the error path is
@@ -77,6 +80,15 @@
   - Run `equal_program` and `edit_safe` over all 130 and 16. Test: `type_strip` must fail the edit check; `comment_strip` must fail `equal_program` on its comments.
   - Done when: the document has one line per feature: what differs, and whether D is worth asking for. Recommend removal only through spec 002's list.
 - [ ] **T024** (FR-010) Pairs. Needs T020 to T022. Files: `T/test_loss_together.py`, `GW/app/loss_proof.py`. Only combinations named in both records act together; else the first in run order.
+- [ ] **T026** [P] (FR-031, A13) The slow folds. Files: `GW/app/seq_fold.py`, `GW/app/container_fold.py`, `GW/tests/test_fold_time_bound.py` (new), `docs/infra-savings/2026-12-21-seq-fold-engine.md`, `docs/infra-savings/2026-12-21-batch4-containers-built.md`.
+  - Open today (research R7): `set_add_collapse`, `set_clear_collapse`, `dict_clear_collapse`, `dict_update_collapse`, `reverse_collapse`, `pop_collapse`, and the 20 layers on `container_fold`. Already bounded: `append_collapse`,
+    `insert_collapse`, `discard_collapse`, `clear_collapse`; leave their files alone.
+  - Fix it in the two engines: check each fold on its own part and the whole block once at the end, or leave a too costly block whole, as `append_collapse` does. The choice may depend on the block only, **never on the
+    clock**, so that the same block always gives the same output.
+  - Test, for all 30 layers, with blocks of many short runs up to 60,000 characters: added time at most **200 ms** (marked `wallclock` as spec 005 defines), and beside it a test that does not depend on the computer: twice the size
+    parses at most three times the characters. The test must fail on today's code for the 26. Small blocks give the same output as before.
+  - Then run the same two tests over every other `code` layer and name any that fail. Neighbours: `test_seq_fold_layers.py`, `test_append_collapse.py`, `test_insert_collapse_spec.py`, `test_discard_collapse_spec.py`,
+    `test_clear_collapse_spec.py`, `test_b4_containers.py`.
 - [ ] **T025** (FR-013, FR-014, A1, A7) *high* The release check. Needs T003, T010, T013, T020. Files: `scripts/loss_gate.py`, `GW/tests/test_loss_gate.py`, `GW/tests/test_loss_default_wire.py`,
   `.github/workflows/ci.yml` (one named step; after spec 005's T001, T003, T020).
   - Test: a planted case for each reason in FR-013 gives exit 1 and names it; a clean tree gives 0; the default gateway, through `scripts/scorecard/strict_provider.py`, sends the corpus unchanged.
@@ -93,6 +105,7 @@
 - [ ] **T031** (FR-019, FR-021) Install. Needs T030. Files: `cli/src/install.js`, `cli/test/install.test.js`, `README.md`.
   - The `hook` component adds its text at session start only, and an update removes the old entry. The tool-diet component names the servers and asks; without a terminal it does nothing and says so. **This
     changes a decision of the owner's: hold this half until question 3 is answered.** Test: both, and an upgrade from 0.4.2.
+  - The limits that a person sets (FR-023) say in one sentence what gets lost: also `cli/src/compaction.js` and `cli/test/compaction.test.js`.
 
 ## Phase 5: model swaps
 
@@ -108,6 +121,7 @@
   tests `GW/tests/test_loss_seam.py`.
   - `messages`, `chat_completions`, `_provider_call`, both Meta paths, `success_bias`, triage and Grok effort call `route_evidence`; both `json.dumps` calls become `wire_exact.encode`.
   - Test on a copy with the patch: a request for Opus reaches the stand-in provider as Opus, with the client's bytes; Meta gets `thinking` or no request; `x-router-bypass` as before.
+  - Agree the order with spec 006's patches for the same file (its T022, T030 to T032).
   - Neighbours: `test_app.py`, `test_router.py`, `test_layer_seam.py`, `test_providers.py`, `test_app_meta_wiring.py`, `test_success_bias_seam.py`; `node cli/scripts/check-policy-parity.js --check`.
   - Done when: the owner of the router has applied it and the tests pass on `dev`.
 
@@ -143,9 +157,9 @@
 | FR-010 | T024 | FR-023 | T031, T040 |
 | FR-011 | T021, T022 | FR-024 to FR-028 | T052 to T054 |
 | FR-013, FR-014 | T003, T025 | FR-029, FR-030 | T013, T030, T042 |
-| FR-015 | T010, T042 | | |
+| FR-015 | T010, T042 | FR-031 | T026 |
 
 **At the same time**: T002 and T004 beside T001; T003's code too, its final run after them. After T010: T012 and T014. After T002: T021, T022, T023 (each writes its own files; records only through the tool, one after the other).
-T030, T040 and T041 need nothing from phase 2 and can start on the first day.
+T026, T030, T040 and T041 need nothing from phase 2 and can start on the first day.
 
 **Smallest useful release**: T001, T002, T010, T011, T020, T025, T030, T040, T042. With these, nothing unproven acts.

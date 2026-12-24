@@ -71,3 +71,23 @@ pairs = (1.645 + 0.842)² × d / m². With d = 0.10: 1,546 for 2 points, 6,185 f
 - **Digest of code for A to C, digest of output for D.** Shared files change every day. Without this, each such change would throw away paid evidence.
 - **Rejected**: accepting "lossless" from `layer_class.py` (it means something else); accepting an equal syntax tree; a model as the only judge; a stronger rule for
   Quality and a weaker one for Speed (the owner asked for zero loss everywhere).
+
+## R7. Slow folds (carried over from the alignment board)
+
+The board's row for `append_collapse` says that a large block of append runs took seconds, that this was fixed there only, and that the other `seq_fold` layers are still open. **Observed** (one run each on the owner's
+Mac, blocks made of many short runs):
+
+| Layer | 7,300 characters | 14,800 | 29,800 |
+|---|---|---|---|
+| `append_collapse`, `insert_collapse`, `discard_collapse`, `clear_collapse` | left whole at once | left whole | left whole |
+| `set_add_collapse` | 1.0 s | 4.0 s | 16.1 s |
+| `set_clear_collapse` | 0.8 s | 3.1 s | 12.6 s |
+| `dict_clear_collapse` | 0.7 s | 2.9 s | 11.1 s |
+| `reverse_collapse` | 0.6 s | 2.4 s | 9.7 s |
+| `dict_update_collapse` | 0.5 s | 2.0 s | 8.4 s |
+| `pop_collapse` | 0.5 s | 1.8 s | 7.2 s |
+
+So four of the ten are bounded today, not one, and six are open. The engine accepts blocks up to 60,000 characters. **Cause** (read): each fold parses the whole block again to check itself (`seq_fold._verify`).
+
+`container_fold.py` uses the same check, for 20 more layers. Nine of them were timed at about 4,000 and 8,000 characters: 0.14 to 0.27 s, then 0.55 to 1.0 s, again about four times. The other eleven were not timed.
+All of these layers are off by default; in shadow they cost the same time.

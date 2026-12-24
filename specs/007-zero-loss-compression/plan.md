@@ -8,7 +8,12 @@ One data file gives each feature its class. A second holds proof records. One sm
 if not, it only watches. Programs prove what programs can prove. A paired comparison, not run without the owner's word, covers the rest. CI refuses gaps.
 Model swaps pass a table of evidence per task type, which starts empty.
 
-**Who, why, scope and definition of done**: see the spec. **When**: before the release candidate of spec 005 is frozen.
+**Who, scope**: see the spec. **When**: before the release candidate of spec 005 is frozen. **Why**: the owner wants no loss of quality from any feature, and a saving never pays for one.
+
+**Current state** (research R1 to R4, R7): 351 features, none with a proof; a cheaper model, one tool-removing feature and texts that ask for less act today; the switches can be set in six ways; 26 layers are slow on
+large blocks.
+
+**Accepted when** tests A1 to A13 of the spec pass on one commit. **Done when** the spec's six points under "Definition of done" hold; what stays unverified is listed there.
 
 ## Technical context
 
@@ -59,6 +64,8 @@ A record with proof D adds `"paired"`: task types, from and to (model and effort
 - `layer_kit._default_env()` returns `loss_proof.guard(...)`: a feature that is `on` without permission becomes `shadow`, also when `on` comes from a default, and a state its registry row
   does not offer becomes the nearest one it does. When nothing needs changing, `guard` returns the **same object**, because `test_profiles_store.py` checks identity.
 - Its error path (`except: return os.environ`) must be guarded too.
+- T010 begins by listing every place in `app/` that reads a feature's switch. Known besides `layer_mode`: own copies of the rule in `effort_downgrade.py`, `model_switch.py`, `sampling_plan.py`,
+  `max_tokens_adapt.py` and `constrained_decode.py`. A test reads the syntax tree of all modules and fails on a reader that is not on the list.
 - Six settings do not pass there and ask `allows()` themselves: `trim` and `terminate_shadow` (`layers.py`), `constrain` (`constrained_decode.py`), Grok effort, Meta, triage
   (`app.py`, patch).
 - Tests that switch features on directly go on working: `conftest.py` sets `loss_proof.ALLOW_ALL_IN_TESTS = True`, a module attribute with no setting behind it. The tests of the lock switch
@@ -75,7 +82,8 @@ A record with proof D adds `"paired"`: task types, from and to (model and effort
 ### 4. The release check (`scripts/loss_gate.py --check`)
 
 It reads the registry, both files, the profile table, the policy texts and the inventory, needs no network, and prints one line per fault: id, what is missing, how to
-fix it. Exit 1 on any fault. `--export` prints the list of features that passed, for spec 005's T011.
+fix it. Exit 1 on any fault. Spec 005's common run (T010) has two legs after the lock: **as shipped**, where `on` without a record must change no byte, and **acting**, in a separate lab process with the test exemption,
+to see what each feature would change. Its author is told when T010 of this spec lands. `--export` prints the list of features that passed, for spec 005's T011.
 
 ### 5. Exact bytes (`GW/app/wire_exact.py`)
 
@@ -114,7 +122,8 @@ fixed plan file. A dry run is the default; a paid run needs the runner's existin
 | `GW/app/loss_proof.py`, `GW/app/layer_kit.py`, `GW/tests/conftest.py` | T010 only | `conftest.py` is also in spec 005's T001: after it |
 | `GW/app/features.py`, `GW/app/profiles.py` | T011, then T013 | One writer. Spec 005's T012 changes only the default of `tool_diet` |
 | `GW/app/layers.py`, `GW/app/constrained_decode.py` | T014 | |
-| `GW/app/app.py` | T042 | **Patch for the router's owner.** Nobody else edits it |
+| `GW/app/app.py` | T042 | **Patch for the router's owner.** Nobody else edits it. Spec 006 sends patches for the same file (its T022, T030 to T032): made and tested on top of those that have landed, else before them, as the owner says |
+| `GW/app/seq_fold.py`, `container_fold.py` | T026 | |
 | `cli/assets/plugin/**`, `cli/src/install.js` | T030, then T031 | Spec 002's hook tasks touch `thrift.js`: agree the order first |
 | `.github/workflows/ci.yml` | T025 | After spec 005's T001, T003 and T020 |
 | `GW/app/dashboard.html`, `cli/src/attribution*.js` | T051 | |
