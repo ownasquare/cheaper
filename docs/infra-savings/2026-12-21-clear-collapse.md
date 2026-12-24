@@ -19,22 +19,28 @@ xs.clear()
 xs.append(7)
 ```
 
-becomes
+becomes, when `xs = []` is the statement right before,
 
 ```python
-xs.clear()
-xs.append(7)
+xs = [7]
 ```
+
+and otherwise `xs.clear()` followed by `xs.append(7)`: rebinding away from the original binding would leave an alias
+(`ys = xs`) holding the old list.
 
 ## Guardrails, as built
 
-- A sequence shorter than three statements is skipped (`short_run`).
-- A comment anywhere in the sequence's lines leaves it alone; a trailing `# keep` is the explicit mark for a container
-  that needs incremental modification (`keep`). Every statement must sit alone on its lines (`layout`).
-- Folding needs the container bound by a literal or constructor in the statement just before the calls, and pure
-  literal arguments only. The final value is computed by executing the original and compared with the rendered
-  literal (`oracle_mismatch`, `would_raise` leave it alone); the text is used only when it is shorter (`no_gain`).
-- Dead-drop: a run of three or more `.clear()` calls with pure additions on one name keeps only the last `.clear()` and what follows it. The receiver must be PROVEN a list: every binding of the name in the block is an Assign of that kind, one earlier in the same statement list; otherwise `not_provable`.
+- Fewer than three `.clear()` calls are left alone (`short_run`).
+- A `# keep` comment anywhere in the block, including on the binding line or above it, skips the whole block (`keep`).
+  Any other comment inside the sequence's lines also leaves it alone. Every statement must sit alone on its lines.
+- A statement between the calls that reads or changes the list ends the run.
+- One construction needs `name = <list literal or list()>` immediately before, pure literal arguments, a value proven
+  by execution and a shorter text.
+- Dead-drop elsewhere keeps only the last `.clear()` and what follows, and needs the receiver PROVEN a list.
+- Cost cap: the engine re-parses the block once per edit, so `len(block) * max(1, clears // 3) > 150000` is skipped
+  (`too_costly`). Before the cap a 19,560-character block of 400 lists took 5.4 s in an ad hoc probe. Verifying all
+  edits once in `seq_fold.py` (shared, not changed here) would remove the need for it.
+- The original of each rewritten block is kept in a bounded in-memory cache (`original_of`), never on disk.
 - Every edit is applied in isolation, re-parsed and its `ast.dump` compared with the expected tree (`verify_failed`).
 - Text outside a python-tagged fence, tool results and assistant turns are never read; the `x-cheaper-literal` header
   skips a request.
@@ -55,11 +61,9 @@ default-off and shadow-first.
 
 ## Tests
 
-`clear_collapse` in `test_seq_fold_layers.py`: the sequence is collapsed and the executed value equals the original's (an
-oracle); a sequence of two is left intact; `# keep` leaves it alone; a name used between statements leaves it alone;
-shadow changes nothing, `on` applies through a python fence and off returns the caller's body.
-
-Written, not yet run: the owner ordered every layer implemented before any test run.
+`tests/test_clear_collapse_spec.py` guards each spec requirement (single construction, short runs, aliases, `# keep`,
+interposed reads and writes, originals cache, event logging, kill switches, cost cap, p95). The shared ten-layer cases
+stay in `test_seq_fold_layers.py`; its dead-drop case now puts an alias before the run so it still exercises dead-drop.
 
 ## What else it touches
 
