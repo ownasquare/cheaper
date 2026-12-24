@@ -4,6 +4,7 @@ alone, that the count is kept under the layer's own name, and that every switch 
 from __future__ import annotations
 
 import asyncio
+import gc
 
 import pytest
 
@@ -28,7 +29,8 @@ def body(code: str, lang: str = "python", role: str = "user"):
 
 
 def src(expr: str) -> str:
-    return "async def g(x):\n    return await " + expr + "\n"
+    # bracketed: `await -1` and `await not 0` are syntax errors without them; the tree is the same
+    return "async def g(x):\n    return await (" + expr + ")\n"
 
 
 @pytest.mark.parametrize("expr", CONSTANTS)
@@ -100,9 +102,13 @@ def test_an_assistant_turn_is_never_read():
     assert out is b and ctx.result.blocks == 0
 
 
-def test_overhead_p95_stays_under_the_200_ms_limit_on_a_large_body():
+def test_overhead_p95_stays_under_the_200_ms_limit_on_a_large_body(request):
     big = "".join(f"async def f{i}(x):\n    await x\n    await {i}\n" for i in range(600))
     times = []
+    # gc off while timing: the whole suite runs in one process, so a full collection over its heap lands in the samples
+    gc.collect()
+    gc.disable()
+    request.addfinalizer(gc.enable)
     for i in range(40):
         layer.clear_memo()
         sink = lk.MemorySink()
