@@ -17,7 +17,7 @@ import expr_expand as ex
 
 LAYER = "gen_expand"
 MIN_BLOCK_CHARS = 0
-MAX_GENERATORS = 16      # the shared builtin check walks the whole tree once per generator
+MAX_GENERATORS = 8       # the shared builtin check walks the whole tree once per generator
 
 
 def _finder(ctx):
