@@ -46,8 +46,8 @@ switch and the event's token estimate with its basis.
 
 ## Audit against the owner's spec, 2026-12-24
 
-Read at `origin/dev` `7082bf53`. "Observed" means the code line was read. **Nothing was run: a freeze was in force, so
-the new tests, their red state without the change, and every timing are unverified.**
+Verdicts were read from the code; the runs behind the tests and latency rows are under "Measured".
+"Observed" means the code line was read or the run was made.
 
 | Requirement (spec sections 1, 7, 8) | Verdict | Basis |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ the new tests, their red state without the change, and every timing are unverifi
 | Not blended with routing savings (7, 8) | met: its own `layer_events` rows | observed |
 | Kill switch (8) | met: env, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`, `x-cheaper-literal`; default off | observed, `layer_kit.layer_mode`, `CodeLayer.pre_forward` |
 | No routing, fingerprint or effort change (8) | met: imports are `repeat_detect`, `repeat_hoist`, `text_edit` | observed |
-| p95 at most 200 ms (8) | unverified. The plan is memoized on the whole block list, so each new block is a cold pass over all of them, with no total size bound (60,000 characters per block). A sibling lane reported 183 to 194 ms at 648 KB on the same engine with another detector, under load | inferred |
+| p95 at most 200 ms (8) | **not met for large requests**: within it to about 200 KB of python, over it above about 235 KB (interpolated); 576 ms at 681 KB | observed, see Measured |
 | Local only (8) | met: no network or model call | observed |
 
 ## Patch notes for files this lane does not own
@@ -74,8 +74,35 @@ the new tests, their red state without the change, and every timing are unverifi
 - Not checked by `class_local`: a name from an enclosing function or the module (two functions that each define a
   class reading their own `base`), and a name bound by a `def`, import or `except` nested inside an `if`, `try` or loop
   of the class body.
-- `repeat_detect.methods()` and `class_attrs(True)` also mask the class name and do not call `_class_specific`, so
-  `classstatic_extract` and the method layers can call a self-referencing value or body identical (observed in code;
-  whether "identical apart from the class name" is intended there is the engine owner's call).
+- `repeat_hoist` parses the whole request's blocks on every new block, with no total bound. That keeps this layer over
+  200 ms on large requests whatever the detector does. A whole-request size cut is not a fix: it would change earlier
+  rewrites once a session grew past it and break the cached prefix.
+- `repeat_detect.dump()` deep-copies the node even when there is nothing to mask.
+- `repeat_detect._stmt_lists` reads `ast.match_case`, which does not exist before Python 3.10: on 3.9 two
+  `lambda_to_def` tests fail, so that layer is likely silently inert there (cause inferred).
 - "Same value" means the same expression text. A call that returns something new each time (`uuid4()`, `next(c)`) is
   still treated as equal; purity cannot be read from the source.
+
+## Measured, 2026-12-24
+
+At `origin/dev` `453363a5`, on the remote test machine (FMP), through heavy-run.
+
+- pytest 9.0.2, Python 3.11: `test_class_hoist.py`, `test_repeat_hoist_layers.py`, `test_attribution_classes.py`,
+  `test_profiles.py`: **236 passed**.
+- Red control (the module as it was before these fixes, on the current engine): **5 of 10 new cases fail** (the comment,
+  the nested label, and the private-name, `__class__` and self-naming values; the last differs only in the skip
+  reason). The other five pass: three pin older behaviour, and two class-local cases are now also caught by the shared
+  detector (`125d9e72`, landed while this lane was open).
+- Latency, cold memo, `pre_forward`, Python 3.9.6, synthetic text that is all classes, 40 runs a size. "Shared" is the
+  layer as it was before (the engine's detector); "module" is now.
+
+| Python in the request | shared p95 | module p95 |
+| --- | --- | --- |
+| 10 KB | 19.8 ms | 9.3 ms |
+| 50 KB | 93.3 ms | 43.7 ms |
+| 100 KB | 184.3 ms | 85.6 ms |
+| 200 KB | 364.5 ms | 169.3 ms |
+| 681 KB | not measured on this engine | 575.6 ms |
+
+The first version of the 2026-12-24 guards cost about 30 % on top of the engine (212.9 ms p95 at 100 KB); `475725ad`
+removed that. Not measured: Python 3.11 latency, real traffic, CI.
