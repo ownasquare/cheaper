@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+import layer_catalog
 import layer_kit as lk
 import more_layers
 import sampling_plan as sp
@@ -63,6 +64,13 @@ def test_top_a_is_never_sent(provider):
     want = "no_api_field" if provider == "anthropic" else "provider"
     assert sink.events[0].detail["write_blocked"] == want or sink.events[0].action == "skip:" + want
     assert "top_a" not in sp.WRITABLE
+
+
+def test_the_stage_call_keeps_the_provider():
+    sink = lk.MemorySink()
+    layer_catalog.call_layer(topa_adapt, body(), provider="openai", headers=H, sink=sink,
+                             env=env("shadow", BASELINE=0.3), model="m")
+    assert [ev.action for ev in sink.events] == ["skip:provider"]
 
 
 def test_every_decision_is_logged_including_the_skips():
