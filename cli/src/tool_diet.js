@@ -474,7 +474,7 @@ function run(argv, opts) {
   }
   if (sub === 'restore') { const r = restore(o); say(r, r.results.length ? r.results.map((x) => x.key + ' ' + x.action).join('; ') : 'nothing to restore'); return; }
   if (sub === 'opt-out') { const r = setOptOut(o, true); say(r, 'opted out; anything Cheaper switched off is back as it was. `cheaper tools opt-in` undoes this.'); return; }
-  if (sub === 'opt-in') { const r = setOptOut(o, false); say(r, 'opted in; `cheaper tools apply` (or `cheaper install tool-diet`) switches the heavy servers off'); return; }
+  if (sub === 'opt-in') { const r = setOptOut(o, false); say(r, 'opted in; `cheaper tools apply` switches the heavy servers off (`cheaper install tool-diet` asks first)'); return; }
   if (sub === 'on' || sub === 'off') {
     if (!a[1] || a[1].startsWith('--')) { console.log('  usage: cheaper tools ' + sub + ' <server id> [--project <dir>]'); process.exitCode = 1; return; }
     const r = sub === 'on' ? turnOn(a[1], o) : turnOff(a[1], o);

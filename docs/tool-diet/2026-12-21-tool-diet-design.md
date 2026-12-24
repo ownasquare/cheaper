@@ -20,9 +20,12 @@ Two halves share one registry (`cli/assets/gateway/app/tool_diet_registry.json`)
 **Watch-only since 2026-12-24** (owner: monitor first, see what would have happened, never make Cheaper a net
 negative). This replaces the 2026-12-23 "on by default" decision for both halves. It landed off on 2026-12-21.
 
-**What a shadow record is.** Counters in the gateway's memory (`tool_diet.shadow`, `tool_diet.sum.would_drop_*`,
-on `/api/v1/layers`), plus the per-call evidence the attribution writer keeps for any layer. The counters restart
-with the gateway. Shadow never writes a savings ledger row. A server switched off by an earlier install stays off
+**What a shadow record is.** How much would have been removed is in gateway memory only:
+`tool_diet.sum.would_drop_tools`, `would_drop_tokens_est` and `would_drop.<family>` under `counters.more` at
+`GET /api/v1/layers`. It restarts with the gateway. The attribution writer's per-call row (on unless
+`CHEAPER_ATTRIBUTION=off`) keeps that the layer ran in shadow, its outcome and reason, not the sizes (read from
+`attribution_writer.encode_row`; no test here asserts that row). Shadow never writes a savings ledger row.
+A server switched off by an earlier install stays off
 until `cheaper tools restore`: nothing is written without being asked.
 
 **A request with nothing to diet.** A request with no helper-server tool is served as if the layer
