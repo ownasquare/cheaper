@@ -45,3 +45,34 @@ Tests: `test_const_eval.py`, `test_const_branch_layers.py` (written, not yet run
 Estimates are chars / 3.5 (no tokenizer). Every layer is default-off, kill-switched (`CHEAPER_LAYER_<NAME>`,
 `x-cheaper-layers-off`, `CHEAPER_LAYERS_DISABLE`), local only, and registered by one catalog row. No routing,
 fingerprint or `app.py` change.
+
+## Batched edits (match rules)
+
+Added 2026-12-24. The one-edit loop parses the block, makes one edit, proves it with a second parse and two tree dumps,
+and starts again, so 40 edits in a 20,000-character block took 384 ms at p95 (`match_simplify`, spec section 8 allows
+200 ms). A rule that sets `batch_node` (the two match rules only) now makes every edit it can from one parse and proves
+them together.
+
+It gives the same text, edit count and skip counts as the one-edit loop, because:
+
+- a match rule reads only its own statement, so an edit elsewhere cannot change its answer;
+- the one test that reads other code, `dead_region_ok`, runs on the tree as already edited;
+- a pass stops after editing a statement that held another match, and after any edit that follows a `scope_effect`
+  refusal, so the next parse rescans from the top as before;
+- the 40-edit cap is kept;
+- if the combined proof fails, the block is redone one edit at a time.
+
+Every other rule (`if`, `while`, `for`, `try`, `finally`, `with`, ternary) is unchanged and still parses per edit. A
+rule that reads other code, as the `nullcontext` rules do, must not set `batch_node`.
+
+Tests: `tests/test_const_branch_batch.py` counts parses and compares both paths on hand-written and seeded random
+programs. 
+
+Run on `FMP-2022-1`, 2026-12-24:
+
+- The 12 test files that name the engine or a module importing it, at `c102f946`: `3 failed, 700 passed, 1 skipped`.
+  One failure was a wrong parse bound in the new test, fixed in the next commit. The other two are in
+  `test_if_else_simplify_spec.py` (a 200 ms timing test and an undefined `worst_block`); both failed by the same names
+  with the engine files from before this change.
+- After the fix, at `d7dd858a`, the new file, `test_match_simplify_spec.py` and `test_const_branch_layers.py`:
+  `117 passed`.

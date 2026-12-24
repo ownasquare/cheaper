@@ -117,9 +117,8 @@ def test_an_expansion_that_would_be_longer_is_refused():
     assert r.text == src and r.skipped.get("no_gain") == 1
 
 
-@pytest.mark.parametrize("expression", ["sum(i for i in (1, 2, 3))", "sum(i for i in range(3))",
-                                        "'-'.join('x' if c == 'a' else 'y' for c in 'abc')"])
-def test_a_star_import_keeps_the_generator(expression):
+@pytest.mark.parametrize("expression", ["sum(i for i in (1, 2, 3))", "sum(i for i in range(3))"])
+def test_a_star_import_keeps_a_generator_that_needs_a_builtin(expression):
     plain = fn(expression)
     starred = "from os.path import *\n" + plain
     r = gen_expand.transform_source(starred)
@@ -127,6 +126,31 @@ def test_a_star_import_keeps_the_generator(expression):
     assert gen_expand.transform_source(plain).changed, "positive control"
     named = "from os.path import join\n" + plain
     assert gen_expand.transform_source(named).changed, "an import that names what it binds is provable"
+
+
+def test_a_star_import_cannot_rebind_the_join_of_a_str_literal():
+    starred = "from os.path import *\n" + fn("'-'.join('x' if c == 'a' else 'y' for c in 'abc')")
+    r = gen_expand.transform_source(starred)
+    assert r.changed and r.text.endswith(fn("'-'.join(['x', 'y', 'y'])"))
+    assert run(r.text) == run(starred) == "x-y-y"
+
+
+# -- R4: the bounds that keep the cost down ----------------------------------------------------------------------
+
+def test_the_generators_own_parentheses_and_extra_ones_both_give_a_plain_list_argument():
+    assert gen_expand.transform_source(fn("sum(i for i in (1, 2, 3))")).text == fn("sum([1, 2, 3])")
+    assert gen_expand.transform_source(fn("sum((i for i in (1, 2, 3)))")).text == fn("sum([1, 2, 3])")
+
+
+def test_a_block_over_the_generator_cap_is_left_alone_and_counted():
+    def many(n):
+        return "def f():\n" + "    x = sum(i for i in (1, 2, 3))\n" * n + "    return x\n"
+
+    cap = gen_expand.MAX_GENERATORS
+    r = gen_expand.transform_source(many(cap))
+    assert r.edits == cap and run(r.text) == 6
+    r = gen_expand.transform_source(many(cap + 1))
+    assert r.text == many(cap + 1) and r.skipped == {"too_many_generators": 1}
 
 
 # -- R3: kill switches -------------------------------------------------------------------------------------------

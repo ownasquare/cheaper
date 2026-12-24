@@ -1,7 +1,7 @@
 """class_hoist: Repeated class attribute hoisting (spec class-hoist 1, intern/repeat set, section B).
 
-The mechanism is `repeat_hoist.RepeatLayer` with the `class_attrs` detector of `repeat_detect`, which reads the python
-blocks of the whole request in order. This module adds three guards to that detector, because a later copy is replaced by
+The mechanism is `repeat_hoist.RepeatLayer` with its own `class_attrs(False)` detector, which reads the python
+blocks of the whole request in order. It adds three guards to the shared one, because a later copy is replaced by
 "same value as <label> above" and that sentence has to be true and readable:
 
   class_local  the value reads a name its own class body binds, names its own class, `__class__`, a private `__x` or a
@@ -25,27 +25,25 @@ import text_edit as te
 LAYER = "class_hoist"
 MIN_BLOCK_CHARS = 0
 _SCOPES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-_base_detect, _THRESHOLD, _MEASURE_ONLY, _NEEDLES = rd.SPECS[LAYER]
+_BLOCKS = (ast.stmt, ast.excepthandler) + ((ast.match_case,) if hasattr(ast, "match_case") else ())
+_, _THRESHOLD, _MEASURE_ONLY, _NEEDLES = rd.SPECS[LAYER]
 
 
-def _bound(st) -> set:
-    """Every name `st` can bind in the class body that holds it (a nested def or class gives only its own name)."""
-    if isinstance(st, _SCOPES):
-        return {st.name}
-    if isinstance(st, (ast.Import, ast.ImportFrom)):
-        return {a.asname or a.name.split(".")[0] for a in st.names}
-    return {n.id for n in ast.walk(st) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-
-
-def _class_local(value, cls_name: str, others: set) -> bool:
-    for n in ast.walk(value):
-        if isinstance(n, ast.Name) and (n.id in others or n.id in (cls_name, "__class__") or rd._mangled(n.id)):
-            return True
-        if isinstance(n, ast.Attribute) and rd._mangled(n.attr):
-            return True
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "super" and not n.args:
-            return True
-    return False
+def _names(node) -> tuple:
+    """`(ids, stored, odd)` from one walk: every Name id, the ids it binds, and whether anything in it can only be
+    read inside its own class (`__class__`, a private `__x`, a zero-argument `super()`)."""
+    ids, stored, odd = set(), set(), False
+    for n in ast.walk(node):
+        if isinstance(n, ast.Name):
+            ids.add(n.id)
+            if isinstance(n.ctx, ast.Store):
+                stored.add(n.id)
+            odd = odd or n.id == "__class__" or rd._mangled(n.id)
+        elif isinstance(n, ast.Attribute):
+            odd = odd or rd._mangled(n.attr)
+        elif isinstance(n, ast.Call):
+            odd = odd or (isinstance(n.func, ast.Name) and n.func.id == "super" and not n.args)
+    return ids, stored, odd
 
 
 def _has_comment(segment: bytes) -> bool:
@@ -58,49 +56,55 @@ def _has_comment(segment: bytes) -> bool:
         return True                                   # unreadable: keep it whole
 
 
-def _facts(tree, starts) -> dict:
-    """`(start, end)` of an assigned value -> `(label, class_local)` for every class-body assignment."""
-    out: dict = {}
-
-    def go(node, path: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            inner = path + child.name + "." if isinstance(child, _SCOPES) else path
-            if isinstance(child, ast.ClassDef):
-                bound = [_bound(st) for st in child.body]
-                times: dict = {}
-                for names in bound:
-                    for name in names:
-                        times[name] = times.get(name, 0) + 1
-                for st, own in zip(child.body, bound):
-                    if not isinstance(st, (ast.Assign, ast.AnnAssign)) or st.value is None:
-                        continue
-                    t = st.targets[0] if isinstance(st, ast.Assign) else st.target
-                    if isinstance(t, ast.Name):
-                        read = {n.id for n in ast.walk(st.value) if isinstance(n, ast.Name)}
-                        others = {n for n in read if times.get(n, 0) > (1 if n in own else 0)}
-                        out[te.span(starts, st.value)] = (inner + t.id, _class_local(st.value, child.name, others))
-            go(child, inner)
-    go(tree, "")
-    return out
+def _class_cands(cls, label_path: str, data, starts, out: list) -> None:
+    """The `class_attrs(False)` candidates of one class body, with the guards applied."""
+    seen = [None if isinstance(st, _SCOPES) else _names(st) for st in cls.body]
+    times: dict = {}
+    bound = []
+    for st, names in zip(cls.body, seen):
+        if names is None:
+            own = {st.name}
+        elif isinstance(st, (ast.Import, ast.ImportFrom)):
+            own = {a.asname or a.name.split(".")[0] for a in st.names}
+        else:
+            own = names[1]
+        bound.append(own)
+        for name in own:
+            times[name] = times.get(name, 0) + 1
+    for st, names, own in zip(cls.body, seen, bound):
+        if not isinstance(st, (ast.Assign, ast.AnnAssign)) or st.value is None:
+            continue
+        t = st.targets[0] if isinstance(st, ast.Assign) else st.target
+        if not isinstance(t, ast.Name) or rd._is_static_attr(st):
+            continue
+        ids, _, odd = _names(st.value)
+        local = odd or cls.name in ids or any(times.get(n, 0) > (1 if n in own else 0) for n in ids)
+        # masking the class name needs a deep copy: only pay for it when the statement names the class
+        key = rd.dump(st, cls.name) if cls.name in names[0] else ast.dump(st)
+        lo, hi = te.span(starts, st.value)
+        skip = "class_local" if local else ("comment" if _has_comment(data[lo:hi]) else "")
+        out.append(rh.Cand(("a", key), lo, hi, label_path + t.id,
+                           lambda ref: "...  # same value as %s above" % ref, skip=skip))
 
 
 def detect(tree, data, starts):
-    """The `class_attrs` candidates with a full-path label, and `skip` set on any copy the comment cannot honestly name."""
-    cands = _base_detect(tree, data, starts)
-    if not cands:
-        return cands
-    facts = _facts(tree, starts)
-    for c in cands:
-        c.label, local = facts.get((c.start, c.end), (c.label, True))
-        if local:
-            c.skip = "class_local"
-        elif _has_comment(data[c.start:c.end]):
-            c.skip = "comment"
-    return cands
+    """Class attributes, labelled by full class path, with `skip` set on any copy the comment cannot honestly name."""
+    out: list = []
+    todo = [(tree, "")]
+    while todo:
+        node, path = todo.pop()
+        for child in ast.iter_child_nodes(node):
+            if not isinstance(child, _BLOCKS):
+                continue                              # a class is a statement: expressions are never entered
+            inner = path + child.name + "." if isinstance(child, _SCOPES) else path
+            if isinstance(child, ast.ClassDef):
+                _class_cands(child, inner, data, starts, out)
+            todo.append((child, inner))
+    return out
 
 
 _layer = rh.RepeatLayer(LAYER, detect, threshold=_THRESHOLD, measure_only=_MEASURE_ONLY, needles=_NEEDLES,
-                        version="2")
+                        version="3")
 
 transform_source = _layer.transform_source
 process_text = _layer.process_text

@@ -52,3 +52,10 @@ The attribution tab has its own basis catalog (`attribution_chats.BASES`), used 
 Red control, not yet run: without the two table rows, three of the new JavaScript tests should fail (the row exists,
 tagline dollars, dashboard dollars). The no-dollars test and the Python test pass either way; the Python test's red
 control is changing `in_tok` to `cache_read` in `flush_code`.
+
+## First run after landing
+
+At `5ab39dbc` three tests in `cli/test/attribution_dashboard_markup.test.js` failed: its snapshot
+(`fixtures/attribution-flag-off.snapshot.json`) pins the layer panel's markup, including the info popover that gained a
+sentence here. With the sentence removed the file passed 7 of 7, so the sentence was the cause. The snapshot now holds
+that sentence in `ls` and `lsOpen`, and nothing else in it changed.
