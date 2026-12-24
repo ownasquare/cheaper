@@ -13,7 +13,7 @@ owner lands or authorises. Until then every layer here is a pure library with no
 
 THE KILL SWITCH (spec section 0: "an environment variable or config flag that disables
 it per-request without a code change")
-    CHEAPER_LAYER_<NAME>   off | shadow | on        default: off
+    CHEAPER_LAYER_<NAME>   off | shadow | on        default: off (a catalog row may set another)
     CHEAPER_LAYERS_DISABLE 1                        forces every layer off
     x-cheaper-layers-off   all | <name>[,<name>]    per request, wins over the env
 
@@ -154,7 +154,7 @@ def layer_mode(layer: str, headers: Any = None, env: Optional[Mapping[str, str]]
         names = {p.strip().lower() for p in kill.split(",") if p.strip()}
         if names & {"all", "1", "true", "yes", layer}:
             return "off"
-    raw = str(env.get(ENV_PREFIX + layer.upper(), "off")).strip().lower()
+    raw = str(env.get(ENV_PREFIX + layer.upper(), _catalog.DEFAULTS.get(layer, "off"))).strip().lower()
     return raw if raw in MODES else "off"
 
 
