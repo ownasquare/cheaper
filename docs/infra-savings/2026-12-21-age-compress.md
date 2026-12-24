@@ -97,19 +97,37 @@ existing test; run results are under "Runs" below.
 | age tracked across turns (section 7) | met without stored state: derived from the message array | observed: same |
 | blocks older than a threshold get a stronger pass | advice only: marked, never compressed; inclusive (`>=` 6) | observed |
 | advisory to the existing compression layers | **open**: no compression layer reads the advice | observed: `git grep` of `cli` finds only its module, engine docstring, catalog and class rows and tests, and no outside `advise` caller |
-| never on user-required blocks | **gap, closed here** (marker in the middle of a long block) | observed in `_probe`; fix not run |
-| old marked, recent not (unit test) | **gap, closed here**: a recent tool partner was pulled in | observed: `close_pairs`; `test_context_advice_layers.py`; fix not run |
-| all compressions are logged | met as counters (action, marked blocks, estimated tokens); no per-block record and no ledger row, since nothing is compressed | observed: `more_layers._Sink.record`; `sums` added here, not run |
+| never on user-required blocks | **gap, closed here** (marker in the middle of a long block) | observed in `_probe`; fix tested, see Runs |
+| old marked, recent not (unit test) | **gap, closed here**: a recent tool partner was pulled in | observed: `close_pairs`; `test_context_advice_layers.py`; fix tested, see Runs |
+| all compressions are logged | met as counters (action, marked blocks, estimated tokens); no per-block record and no ledger row, since nothing is compressed | observed: `more_layers._Sink.record`; `sums` added here, tested |
 | tokens and dollars distinct, attributed apart from routing | nothing to attribute while it never edits: the estimate stays in the event and books no saving | observed: `record` returns before any row for `advise` and `shadow` |
 | kill switch, env and header | met | observed: `layer_kit.layer_mode`, `x-cheaper-literal` in the engine |
-| p95 at most 200 ms | **unverified** | not measured; the added regex reads each long block whole (no 60,000-character bound), so time a multi-megabyte tool result |
+| p95 at most 200 ms | met at 0.2 and 1 MB (80 and 115 ms); **exceeded at 4 and 8 MB** (255 and 231 ms), the same as the old module on the current engine | measured, see Runs |
 | no routing, fingerprint or effort change | met | observed: the module imports only `context_advice` |
 | thresholds | placeholders (6 turns, 80 tokens, 0.5 kept), all overridable by env | observed |
 
 ### Patch notes for read-only files (not applied)
 
-1. `context_advice._protect` probes only the ends of a long block, so the same hole exists in every advisory layer
-   on the shared keep-set that does not read the block whole itself (`age_density_drop` does). Fix: search
-   `b.text` for the keep-set patterns. Which other layers compensate is unverified.
+1. `context_advice` now finds `[keep]`, `[required]` and position markers anywhere in a block (`3378b715`, another
+   thread). Errors, directives and open items are still read from a long block's two ends only, so advisory layers
+   that do not read the block whole still miss them. Which layers compensate is unverified.
 2. `layer_catalog.py`, `age_compress` summary: "more than 6 turns" should read "6 or more turns".
 3. Wiring the advice into a compression layer needs the stage in `more_layers.py` and an owner for that layer.
+
+### Runs (2026-12-24, FMP, Python 3.11.0, at `cd504ad9`)
+
+- `test_age_compress.py` and `test_context_advice_layers.py`: 46 passed.
+- Control at `4add8472`: `test_age_compress.py` against the module from before this work, 9 failed and 1 passed (the
+  age-boundary test, as expected). The cap test fails against the module without the cap (1 failed).
+- Timing of `advise`, 20 samples each, p95. First run (`4add8472`, no cap): 72, 253, 766 and 1039 ms at 0.2, 1, 4 and
+  8 MB against 24, 62, 153 and 8 ms for the old module, so the cap was added.
+
+| request | old module | with the cap | blocks marked (old, with cap) |
+| --- | --- | --- | --- |
+| 0.2 MB, 20 blocks | 26 ms | 80 ms | 20, 20 |
+| 1 MB, 20 blocks | 136 ms | 115 ms | 20, 5 |
+| 4 MB, 40 blocks | 263 ms | 255 ms | 40, 2 |
+| 8 MB, 1 block | 232 ms | 231 ms | 1, 0 |
+
+The old module's times rose between the two runs because the engine change in patch note 1 scans whole blocks. The
+cap costs coverage on large requests. One host, synthetic log text: not production latency.

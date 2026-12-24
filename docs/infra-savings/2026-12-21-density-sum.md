@@ -50,6 +50,7 @@ clamped to its range; none of them was tuned on real traffic.
 | `CHEAPER_DENSITY_SUM_MIN_AGE` | 1 | 0 to 1000 | PLACEHOLDER |
 | `CHEAPER_DENSITY_SUM_SUMMARY_KEEP` | 0.25 | 0.0 to 1.0 | PLACEHOLDER |
 | `CHEAPER_DENSITY_SUM_RECENT_TURNS` | 3 | 1 to 1000 | PLACEHOLDER |
+| `CHEAPER_DENSITY_SUM_SWEEP_CHARS` | 200000 | 0 to 10000000 | PLACEHOLDER |
 
 ## Honest numbers
 
@@ -81,7 +82,9 @@ Three gaps closed in `density_sum.py`:
 
 1. **A required block could be marked.** The shared engine reads only the first 4000 and last 1000 characters of a
    block over 5000, so a `[keep]` / `[required]` marker (and an error, directive or open item) in the middle was
-   missed. The scorer now searches the whole block and protects its tool partner too.
+   missed. Before marking a block (or its tool partner) over 5000 characters, the scorer now searches all of it,
+   up to `sweep_chars` characters per request. A block that does not fit is kept and counted as `unread`.
+   An unbounded search doubled this layer's time on a 2 MB request (249 ms to 504 ms p95, FMP, `6553501b`).
 2. **The rate was a lifetime average; the spec says recent.** A block with no reference for `recent_turns` turns
    now has rate 0. It is still a proxy: one recent reference brings back the whole lifetime count.
 3. **Logging.** The event now carries `sums` (`flagged`, `flagged_tokens_est`), which the gateway adds to its
