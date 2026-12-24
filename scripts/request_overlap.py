@@ -11,16 +11,22 @@ hold: two calls are CANDIDATES for the same request when they share (session, se
 total prompt size >= 1,000 tokens). Equal size is necessary for equal content and never
 sufficient, so every count here bounds the real number from above.
 
-WHAT ``ts`` IS. The call's transcript timestamp; ``store.fold`` keeps the earliest record of
-a message (``store.py`` merge: ``min(ts)``), so it is about when the first content block
-arrived: the request start plus time to first token. A gap in ``ts`` is therefore the gap in
-start times only to within the difference of two first-token latencies. That edge is
-unmeasured; the windows below are wide enough to show whether it matters.
+WHAT ``ts`` IS. The transcript timestamp of ONE line of the turn. Claude Code writes a turn
+many times while it streams and the usage grows with each line, so the adapter keeps the
+line with the most output tokens (``cli/src/peek/adapters.js``, the ``byId`` note and the
+keep-max rule); that is normally the last line written. ``ts`` is therefore about when the
+response FINISHED, not when the request started. Two requests sent together end seconds
+apart whenever their outputs differ in length, so a gap in ``ts`` is NOT a gap in start
+times. The 0.5 s row (the spec's collapse window) can undercount real concurrent starts and
+is not a ceiling. What bounds "alive at the same moment" is the wide rows (60 s and 300 s):
+if even those are about zero, no overlap exists at any plausible generation time. A wide
+row also counts calls that merely ran one after the other, so it only ever overstates.
 
 A call is counted at window W when an EARLIER candidate sits within W seconds of it. The
 chance control repeats the test with the earlier call's size shifted by a few tokens, which
 a real repeat cannot satisfy; a session's own growth makes the shifted counts an
-overestimate of chance, so the excess is conservative (never larger than the truth).
+overestimate of chance, so the excess is biased toward zero: read the raw candidate rate
+first and the excess second.
 
 Usage:  python3 scripts/request_overlap.py [--events-dir DIR] [--since YYYY-MM-DD]
                                             [--json-out FILE] [--summary]
