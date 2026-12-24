@@ -182,4 +182,5 @@ def test_overhead_stays_under_200ms_p95():
             run(b, env=LOCAL)
         times.append(t.ms)
     assert len(times) == 40
-    assert sorted(times)[math.ceil(0.95 * len(times)) - 1] < 200.0
+    ordered = sorted(times)
+    assert ordered[math.ceil(0.95 * len(times)) - 1] < 200.0, "ms, sorted: %s" % [round(x) for x in ordered]

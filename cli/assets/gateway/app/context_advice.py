@@ -595,7 +595,7 @@ class AdviceLayer:
         if mode == "off":
             return body, None
         adv, detail, reason = Advice(), {}, "none"
-        with lk.timed() as t:
+        with lk.timed() as t, lk.gc_paused():   # no full collections of the process heap while blocks are built
             try:
                 if provider != "anthropic" or not lk.is_anthropic_messages(body):
                     reason = "provider_or_shape"
