@@ -76,7 +76,7 @@ belongs in `seq_fold` (verify all edits of a block in one pass).
 | 4.2 order of the result | holds | value computed by running the original; 300 random cases with negative and past-end indexes |
 | 4.2 "the original sequence remains in the local cache" | **fails as written** | `code_layer.process_text` keeps only the rewritten block, in memory. The gateway has no way to hand the model the original; the client's own history still holds it. Not built: it would store prompt text for no reader |
 | 4.3 fewer than three skipped | holds | `seq_fold.MIN_RUN`; `test_seq_fold_layers` |
-| 4.3 lists needing incremental modification skipped | holds for the documented mark | a comment (`# keep`) on any line of the sequence. A mark on the line ABOVE the list is not read |
+| 4.3 lists needing incremental modification skipped | holds for the documented mark | a comment on any line of the sequence (engine), or `# keep` in the comment lines directly above the list (this module, as `discard_collapse` does) |
 | 4.3 unit test collapsed and left intact | holds | both test files |
 | 4.3 collapses logged with tokens saved | holds for applied, successful calls | `more_layers._Sink.flush_code`; shadow and failed calls are counted, not booked |
 | 7/8 tokens and dollars avoided are separate, never blended into routing | holds | `layer_events.tokens_avoided` / `dollars_avoided`; ledger test shows no `decisions` row. `tagline.js:521-528` and `dashboard.html:4090` read the two fields (read, not rendered here) |

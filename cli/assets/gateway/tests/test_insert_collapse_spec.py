@@ -84,6 +84,14 @@ def test_a_keep_mark_on_any_line_of_the_list_leaves_it_alone(line):
     assert r.changed is False and r.skipped.get("keep") == 1
 
 
+def test_a_keep_mark_on_the_lines_above_the_list_leaves_it_alone():
+    for head in ("# keep\n", "# Keep: built step by step\n# (order matters)\n"):
+        r = ic.transform_source(head + SRC)
+        assert r.changed is False and r.skipped.get("keep") == 1
+    assert ic.transform_source("# keeper of the list\n" + SRC).changed           # not the word `keep`
+    assert ic.transform_source("# keep\ny = 1\n" + SRC).changed                  # not directly above the list
+
+
 @pytest.mark.parametrize("env,headers", [
     ({**ON, "CHEAPER_LAYERS_DISABLE": "1"}, None),
     (ON, {"x-cheaper-layers-off": "all"}),
@@ -131,7 +139,7 @@ def test_the_layer_is_local_and_imports_no_routing_or_network_code():
             names.update(a.name for a in n.names)
         elif isinstance(n, ast.ImportFrom):
             names.add(n.module)
-    assert names == {"__future__", "code_layer", "seq_fold"}
+    assert names == {"__future__", "ast", "re", "code_layer", "seq_fold"}
 
 
 def run_stage(env, usage):
