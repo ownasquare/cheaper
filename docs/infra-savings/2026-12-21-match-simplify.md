@@ -125,18 +125,18 @@ block, memo cleared before each of 200 calls.
 
 **That table is the old engine.** It was over the 200 ms budget with many matches, because the engine re-parsed the
 whole block after every edit. `const_branch` now batches the two match rules' edits (see
-`2026-12-21-const-branch-engine.md`, "Batched edits"). Same machine and method, at `d7dd858a`:
+`2026-12-21-const-branch-engine.md`, "Batched edits"). Same machine and method, at `3a5dca26`:
 
 | Block characters | Constant matches | p95 ms |
 |---|---|---|
-| 5,000 | 1 / 20 | 3.7 / 3.6 |
-| 20,000 | 1 / 40 | 15.8 / 15.5 |
-| 60,000 | 1 / 40 | 45.1 / 48.8 |
+| 5,000 | 1 / 20 / 40 | 3.6 / 3.6 / 3.8 |
+| 20,000 | 1 / 40 | 15.3 / 15.3 |
+| 60,000 | 1 / 40 | 44.7 / 45.4 |
 
-**One shape is still over the budget.** With all 40 matches inside one large function and dropped cases that bind a
-name, p95 was 29.9 ms at 5,000 characters, 184.1 ms at 20,000 and **434.4 ms at 60,000**. By reading, not profiling,
-the cause is `const_scope.dead_region_ok`, which walks the whole enclosing function once per edit. It was not changed.
-All of these are made-up blocks; no real traffic was measured.
+**One shape is still over the budget.** With all 40 matches inside one function and every case binding a name, p95 was
+42.8 ms at 5,000 characters, 185.8 ms at 20,000 and **626.4 ms at 60,000**. By reading, not profiling, the cause is
+`const_scope.dead_region_ok`, which walks the whole enclosing function once per edit. It was not changed. All of these
+are made-up blocks on one machine; no real traffic was measured.
 
 ## Tests
 
@@ -146,6 +146,10 @@ On `FMP-2022-1`, 2026-12-24.
   `test_layers_endpoint.py`: `172 passed, 1 warning`.
 - Red proof: with `MIN_BLOCK_CHARS = 279`, the spec file gave `2 failed, 43 passed`, both floor tests. Restored.
 - After the batching: see `2026-12-21-const-branch-engine.md`, "Batched edits".
+- At `3a5dca26`: `test_const_branch_batch.py`, `test_attribution_classes.py`, `test_features.py` and
+  `test_layers_endpoint.py` gave `79 passed, 1 warning`.
+- Red proof for the parse-count test: in a temporary copy without `rule.batch_node`, the batch file gave
+  `4 failed, 8 passed` (parse counts of 81 and 82 where at most 4 are allowed).
 
 ## What else it touches
 
