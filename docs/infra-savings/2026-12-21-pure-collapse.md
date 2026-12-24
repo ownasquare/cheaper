@@ -29,3 +29,40 @@ row; no routing, fingerprint, `app.py`, `router.py` or tagline edits. Session-le
 (system text, then USER text, in order; never a `tool_result` or an assistant turn). The first copy always stays in full
 and a later copy depends only on earlier text, so earlier bytes never change between turns and the provider's cached
 prefix stays stable.
+
+## Audit against the owner's spec, section 4 (lane 4, 2026-12-24)
+
+"Observed" is read in the code or test named; "inferred" was not run.
+Tests ran after landing, at `d7c6cc9e`, on the FMP (Python 3.11): 159 passed across `test_pure_collapse.py`,
+`test_repeat_text_layers.py`, `test_code_layer.py` and `test_engine_rewrite_holes.py`. Red checks: with the engine
+before `06f9e3ca` the two alias tests fail; with the removed module guard the running-total test fails.
+
+| Requirement | Verdict | Basis |
+|---|---|---|
+| Skipped under three calls | met | observed: `len(items) < 3` and two later copies required (`local_bind._groups`); two-copy test |
+| Only functions marked pure | met as a fixed allowlist | observed: `local_bind._PURE_FUNCS`, `min`/`max`, `math`. No user marker such as `@pure` is read |
+| First call intact, later calls a short binding | met; the first is wrapped `(_pc1 := call)` | observed |
+| Non-pure call left intact | met; a repeated non-pure call had no test, added | observed (code and test) |
+| Unique input left in full | met | observed |
+| Result is constant | gap found and closed (below) | observed: alias and running-total tests |
+| Originals remain in the local cache | not as written: the memo holds the rewritten text only | observed: `code_layer._memo_put` |
+| Kill switch, env and header | met | observed: `layer_kit.layer_mode`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off` |
+| Logged with tokens saved | met, an estimate (chars / 3.5) | observed: `code_layer.pre_forward` |
+| Dollars as a separate category | **not met** | observed: basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` nor `LS_BASES`, so no dollars show |
+| Attributed apart from routing | met: its own layer event | observed |
+| p95 at most 200 ms | unverified | blocks are capped at 60,000 characters; no per-request cap, no measurement |
+| No routing, fingerprint or effort change | met | observed: imports are `ast`, `code_layer`, `local_bind` |
+
+### Gap closed: in-place operator on an alias
+
+`other = items` ... `other += more` between two copies changes `len(items)` while storing to no name the call reads.
+This audit first guarded it in `pure_collapse.py`; `06f9e3ca` then closed it in `local_bind.range_ok` for all four
+layers (see "Holes closed" in `2026-12-21-local-bind-engine.md`). The module guard covered the whole function, added no
+safety beyond the engine's and lost savings (a `total += x` on a total that starts from a literal), so it was removed.
+The alias tests in `tests/test_pure_collapse.py` now prove the engine's check through this layer.
+
+## Patch notes for files this lane does not own
+
+1. Done (2026-12-24): the alias check is in `local_bind`; nothing is left for this lane there.
+2. `cli/src/peek/tagline.js` `LAYER_BASES` and `dashboard.html` `LS_BASES`: add a row for
+   `chars_over_3.5_no_tokenizer` so every code layer's dollars can be shown (spec section 7).

@@ -72,3 +72,15 @@ The four layers that need frequency across requests read it only through `fn(kin
 - Density and similarity are word statistics, not meaning. A "dense" block may be a table the user needs.
 - A request over 400 blocks is skipped whole; each block is read at its two ends past 60,000 characters.
 - Savings are estimates with basis `chars_over_3.5_no_tokenizer_advisory`; none was measured on live traffic.
+
+## Markers are read over the whole block (2026-12-24)
+
+`[keep]` / `[required]` (and `<keep>`, `cheaper:keep`) and `[position]` / `[ordered]` / `[order]` are searched in the
+block's whole text. Before, they went through `_probe` (first 4000 and last 1000 characters of a block over 5000), so a
+marker in the middle of a long block was missed and the block could be marked or moved. This covers every scorer and
+`b4_context`, which read `Block.required` and `Block.position`.
+
+Unchanged: the error, directive and open-item keep-set rules still read the two ends only. Three layers
+(`age_compress`, `age_density_drop`, `density_sum`) read the whole block for those themselves; widening them in the
+engine is open. Tests: `cli/assets/gateway/tests/test_context_advice_markers.py`.
+

@@ -10,7 +10,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 
 ## Guardrails as built
 
-- Defaults, verbatim from the owner: step -0.03, bound 0.05, 20-turn threshold. Each is overridable with `CHEAPER_LENGTH_TEMP_STEP`, `CHEAPER_LENGTH_TEMP_FLOOR`, `CHEAPER_LENGTH_TEMP_TURNS`.
+- Defaults, verbatim from the owner: step -0.03, bound 0.05, 20-turn threshold. Each is overridable with `CHEAPER_LENGTH_TEMP_STEP`, `CHEAPER_LENGTH_TEMP_FLOOR`, `CHEAPER_LENGTH_TEMP_TURNS`. Since 2026-12-24 a `FLOOR` override can only raise the floor and a `STEP` of the opposite sign is ignored (engine doc).
 - Baseline when the caller sent none: 1 (docs: a request that omits temperature samples at 1.0). When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_LENGTH_TEMP_BASELINE`.
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
