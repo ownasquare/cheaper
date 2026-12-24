@@ -27,12 +27,36 @@ os.environ.setdefault("CHEAPER_DB", str(_TMP / "metrics.db"))
 os.environ.setdefault("CHEAPER_TOKEN_FILE", str(_TMP / "dash.token"))
 os.environ.setdefault("CHEAPER_EVENTS_DIR", str(_TMP / "events"))
 os.environ.setdefault("CHEAPER_CATALOG_FILE", str(_TMP / "catalog" / "current.json"))
+os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DIR", str(_TMP / "provider-prices"))
 os.environ.setdefault("CHEAPER_CATALOG_DISABLE_REFRESH", "true")
 # The phase-A learning store is OFF unless ROUTER_LEARNING=record, but if a test ever turns it
 # on without choosing a path it must still never reach the developer's real ~/.cheaper.
 os.environ.setdefault("CHEAPER_LEARNING_DB", str(_TMP / "learning.db"))
+# Every other store that resolves a default under the real ~/.cheaper (readiness gap G23). Each of
+# these modules reads the variable on first use, so a test that reaches the default path would
+# otherwise write the developer's real files (the rewrite memo and the cluster/memory databases) or
+# read the real feature switchboard (`features.json` with a layer forced on makes
+# test_layers_endpoint fail at origin/dev). `tests/test_test_isolation.py` fails when a new store
+# module appears here without a redirect.
+os.environ.setdefault("CHEAPER_CLUSTER_DB", str(_TMP / "clusters.db"))
+os.environ.setdefault("CHEAPER_MEMORY_DB", str(_TMP / "memory.db"))
+os.environ.setdefault("CHEAPER_FEATURES_FILE", str(_TMP / "features.json"))
+os.environ.setdefault("CHEAPER_REWRITE_MEMO", str(_TMP / "rewrite_memo"))
+# Provider price sheets (provider_prices.py): an isolated directory, and no network
+# fetch of the public OpenRouter/HF lists from inside the suite.
+os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DIR", str(_TMP / "provider-prices"))
+os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DISABLE_REFRESH", "true")
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fresh_layer_timing():
+    """The latency tally and the per-layer breaker are process-wide (readiness gaps G15 and G22): without
+    this a layer that three earlier tests happened to run slowly would be switched off for the next one."""
+    import layer_timing
+    layer_timing.TIMING.reset()
+    yield
 
 
 @pytest.fixture()

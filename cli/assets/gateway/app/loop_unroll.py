@@ -300,7 +300,7 @@ def _plan_of(cands: list) -> tuple:
     return plan, [((c[1].lineno, c[1].end_lineno), c[2]) for c in cands]
 
 
-def _unroll(text: str, max_iter: int) -> Result:
+def _unroll(text: str, max_iter: int, kinds: Optional[frozenset] = None) -> Result:
     if len(text) > MAX_TEXT_CHARS or _EXOTIC.intersection(text):
         return Result(text, unsafe_text=True)
     try:
@@ -318,6 +318,8 @@ def _unroll(text: str, max_iter: int) -> Result:
     cands: list = []
     for node in fors:
         kind, n, texts, why = _iterations(node, text, max_iter)
+        if why is None and kinds is not None and kind not in kinds:
+            why = "kind_filtered"        # the caller asked for other kinds of loop only
         if why is None:
             why = ("target_not_name" if not isinstance(node.target, ast.Name)
                    else "has_else" if node.orelse else None)
@@ -370,13 +372,13 @@ def _unroll(text: str, max_iter: int) -> Result:
     return Result(new_text, tuple(recs), applied=len(cands), tokens_avoided=saved)
 
 
-def unroll(text: Any, *, max_iter: int = MAX_ITER) -> Result:
+def unroll(text: Any, *, max_iter: int = MAX_ITER, kinds: Optional[frozenset] = None) -> Result:
     """Unroll the small constant loops of Python source `text`. Pure and total: any fault, a
     syntax error or an unsafe text returns the caller's own text with a flag set."""
     if not isinstance(text, str):
         return Result("", fault=True)
     try:
-        return _unroll(text, max_iter)
+        return _unroll(text, max_iter, kinds)
     except Exception:                      # a layer fault must never reach the request
         return Result(text, fault=True)
 

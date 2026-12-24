@@ -441,9 +441,24 @@ const LAYER_LOOKUP_MAX_IDS = 5000;
 
 // How a layer's figure was reached, keyed by the gateway's stored `basis`. A basis this build does
 // not know is not guessed at: the figure prints as an estimate with no dollars.
+//
+// `unit` is what the avoided tokens are, when they are not plain input tokens: a layer that
+// shortens the answer saves OUTPUT tokens, billed at several times the input rate, so its count must
+// say so rather than sit beside an input-token count as if the two were one currency. The dashboard
+// panel carries the same table (`LS_BASES` in dashboard.html); `test_layer_display_bases.py` fails
+// when the two disagree, or when a layer module on the tree writes a basis neither one names.
 const LAYER_BASES = {
   gross_cache_read: { label: 'provider-reported, gross', estimate: false },
   net_cache_estimate: { label: 'net estimate', estimate: true },
+  // template_select (template_select.py BASIS_HEAD and BASIS_TAIL): characters removed / 4, which is
+  // fewer tokens than the 3.5 chars per token the kit uses for size gates, on purpose. A head is
+  // valued at the cache-read rate, a tail at the fresh input rate.
+  est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },
+  est_chars_div4_fresh: { label: 'characters/4 estimate, fresh input rate', estimate: true },
+  // Neither of the next two layers writes a ledger row yet; the rows are here so their first one
+  // is labelled. structured_output's figure is OUTPUT tokens.
+  population_mean_delta_forced_vs_control: { label: 'forced-versus-control mean, estimate', estimate: true, unit: 'output' },
+  dup_result_chars_div4_less_pointer: { label: 'repeated result characters/4 estimate', estimate: true },
 };
 
 // The chat's provider request ids, newest first so a cut drops the OLDEST calls, de-duplicated.
@@ -517,6 +532,7 @@ function layerSavingsFrom(body) {
       name, avoided, spent, net: avoided - spent, events: nn(L.events),
       basis: known ? known.label : null,
       estimate: known ? known.estimate : true,
+      unit: known && known.unit ? known.unit : '',
       dollars: showDollars ? dollars : null,
     });
   }
@@ -536,8 +552,9 @@ function layerSentence(ls, format, lead) {
   const shown = ls.layers.slice(0, 3).map((l) => {
     const tok = fmtTokens(Math.abs(l.net));
     const about = l.estimate ? 'about ' : '';
-    const head = l.net >= 0 ? `${l.name} ${about}${tok} tokens`
-      : `${l.name} cost ${about}${tok} more tokens than it saved`;
+    const unit = l.unit ? `${l.unit} ` : '';
+    const head = l.net >= 0 ? `${l.name} ${about}${tok} ${unit}tokens`
+      : `${l.name} cost ${about}${tok} more ${unit}tokens than it saved`;
     const dol = l.dollars !== null && l.dollars !== undefined ? `, about ${money(l.dollars)}` : '';
     return `${head} (${l.basis || 'basis not stated'}${dol})`;
   });
@@ -1061,6 +1078,42 @@ function referralSegment(tot) {
   return ` · Share Cheaper, unlock a paid-plan feature — cheaper.app/r/${state.code}`;
 }
 
+// Tool-diet memory, appended after the referral ask on the same line (docs/tool-diet, sec 7.3). It names
+// only what CHEAPER ITSELF switched off in Claude Code's settings (`cheaper tools apply`, opt-in), says the
+// figure is a registry estimate, reads small local files and spawns nothing (no process count: that
+// would fork from a Stop hook). Anything unreadable, opted out or never applied is the empty string, so
+// for a user who never ran `cheaper tools apply` the line is byte-for-byte what it was. No `$` in it.
+function toolDietSegment(opts) {
+  try {
+    const td = require('../tool_diet');
+    const l = td.line(td.status(Object.assign({ countProcesses: () => null }, opts || {})));
+    return l ? ' · ' + l.replace(/^Cheaper\.app tool diet: /, 'Tool diet: ') : '';
+  } catch { return ''; }
+}
+
+// The harness NAME, in the registry's own words, as one short sentence before the "See logs" link
+// (docs/branding/2026-12-21-brand-registry.md, section "The display contract"). It exists so the
+// pasted line, `cheaper logs`, the dashboard and the desktop all call the same tool by the same
+// name. Plain ASCII, no `$`, no newline, no emoji, the same text in plain, markdown and ansi, so
+// both copies of the hooks' acceptTagline() accept it. OFF by default: it is the owner's switch
+// (CONTEXT_DEFAULT below, or CHEAPER_TAGLINE_CONTEXT=on|off), because a person already knows which
+// harness they typed into and the line is pinned by many tests. Anything unreadable gives ''.
+const CONTEXT_DEFAULT = false;
+function contextEnabled(env) {
+  const v = String((env || process.env).CHEAPER_TAGLINE_CONTEXT || '').toLowerCase();
+  if (v === 'on') return true;
+  if (v === 'off') return false;
+  return CONTEXT_DEFAULT;
+}
+function contextClause(o, env) {
+  if (!contextEnabled(env)) return '';
+  try {
+    const brand = require('../brand.js'); // the file, not the src/brand/ folder beside it
+    if (!brand.ready()) return '';
+    return brand.contextSentence(brand.harnessLabel((o && o.only) || 'claude-code'), null);
+  } catch { return ''; }
+}
+
 async function run(opts = {}) {
   const o = Array.isArray(opts) ? { current: true } : (opts || {});
   // Collect ONCE and reuse. The transcript walk is the expensive part of the Stop hook
@@ -1102,6 +1155,9 @@ async function run(opts = {}) {
   const lifetime = lifetimeSentence(tot, o.format,
     (line || layerClause) ? 'Lifetime' : 'Cheaper.app lifetime');
   let out = line ? line + layerClause + lifetime : (layerClause + lifetime).trimStart();
+  // The harness name (off by default), BEFORE the link so the line still ends with it. Only on a
+  // line that already prints: an empty chat stays empty.
+  if (out) out += contextClause(o);
   // A "See logs" link to the local dashboard at the end of every rendered line — but only
   // when the probe found something listening. An unreachable gateway now prints no link
   // rather than one that resolves to ERR_CONNECTION_REFUSED.
@@ -1109,6 +1165,8 @@ async function run(opts = {}) {
   // Referral ask, appended AFTER the See logs link on the same line. It rides only on a
   // real saving (lifetime >= $1), only for a free-tier user, and at most once per 30 days.
   if (out) out += referralSegment(tot);
+  // Tool-diet memory, AFTER the referral ask. Rides only on a line that already prints.
+  if (out) out += toolDietSegment();
   if (o.json) {
     console.log(JSON.stringify({
       // Provenance ships WITH the numbers. A rate stale by months is otherwise
@@ -1137,7 +1195,7 @@ async function run(opts = {}) {
 }
 
 module.exports = { run, computeSavings, realizedFromRecords, fromGateway, buildTagline, money,
-                   gatewayIsCurrent,
+                   gatewayIsCurrent, toolDietSegment, contextClause, contextEnabled, CONTEXT_DEFAULT,
                    // The layer-savings clause, exported so its honesty rules (own basis per layer,
                    // dollars only when trustworthy, never merged into routing) can be asserted
                    // directly rather than only through a rendered line.

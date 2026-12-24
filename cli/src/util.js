@@ -73,9 +73,10 @@ function readJSONForUpdate(file, fallback) {
   }
 }
 
-// Atomic write (temp file + rename) with a one-time .bak of the prior contents,
-// so an interrupted write can't truncate the target and the previous version stays
-// recoverable.
+// Atomic write (temp file + rename) with a .bak of the prior contents, so an interrupted
+// write can't truncate the target and the previous version stays recoverable. The .bak is
+// OVERWRITTEN by every write (it holds the state before the LAST write, not the original),
+// and uninstall.js removes the ones that still name Cheaper once the wiring is gone.
 function writeJSON(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const data = JSON.stringify(obj, null, 2) + '\n';
@@ -85,4 +86,18 @@ function writeJSON(file, obj) {
   fs.renameSync(tmp, file); // atomic replace on POSIX; MoveFileEx-replace on win32
 }
 
-module.exports = { c, copyDir, removePath, nowIso, whichSync, ask, readJSON, readJSONForUpdate, writeJSON };
+// Bytes under a path (a file's own size, or the sum of everything below a directory), never
+// following links and never throwing: it only feeds a sentence or a size check.
+function bytesUnder(p) {
+  let st;
+  try { st = fs.lstatSync(p); } catch { return 0; }
+  if (st.isSymbolicLink()) return 0;
+  if (!st.isDirectory()) return st.size;
+  let n = 0;
+  let names = [];
+  try { names = fs.readdirSync(p); } catch { return 0; }
+  for (const name of names) n += bytesUnder(path.join(p, name));
+  return n;
+}
+
+module.exports = { c, copyDir, removePath, nowIso, whichSync, ask, readJSON, readJSONForUpdate, writeJSON, bytesUnder };

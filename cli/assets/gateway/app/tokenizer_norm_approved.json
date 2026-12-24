@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "approved": {},
+  "note": "Rules the owner approved per tokenizer id after running scripts/tokenizer_norm_measure.py against count_tokens on real prompts. Empty on purpose: until a rule is listed here, mode 'on' does nothing. Example entry: \"anthropic:4.7+\": [\"inline_ws\"]. Only the rules crlf, nbsp, inline_ws, trailing_ws, blank_lines and edge_blank can be approved; 'anthropic:unknown' never can. See docs/infra-savings/2026-12-21-tokenizer-norm.md."
+}

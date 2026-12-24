@@ -1,0 +1,41 @@
+{
+  "_about": "Known answers for the display contract. Derived by hand from the words in design-final section 5 (Harness / Routed to / Ran on / Reasoning / Saved), not by running the code. Every surface that shows these facts must show these words: the core asserts this file here, the vendored core in cheaper-web and the bundled core in cheaper-desktop assert the same file.",
+  "rows": {
+    "downgrade-p1": { "harness_id": "claude-code", "source": "claude-cli", "served_basis": "gateway-sent", "status": 200, "requested": "claude-opus-5-5", "served": "claude-haiku-5-5", "requested_effort": "high", "delta_usd": 0.42, "basis": "measured", "layer_tokens_avoided": 1200, "layer_basis": "provider-reported" },
+    "kept-p1": { "harness_id": "claude-code", "source": "claude-cli", "served_basis": "gateway-sent", "status": 200, "requested": "claude-opus-5-5", "served": "claude-opus-5-5", "requested_effort": "medium", "delta_usd": 0, "basis": "measured" },
+    "subagent-p1": { "harness_id": "claude-code", "sub": true, "source": "claude-cli subagent", "served_basis": "gateway-sent", "status": 200, "requested": "claude-sonnet-5", "served": "claude-haiku-5-5", "requested_effort": "none", "delta_usd": 0.07, "basis": "measured" },
+    "transcript-estimated": { "harness_id": "codex", "served_basis": "transcript-reported", "status": 200, "requested": null, "base": "gpt-5.2", "served": "gpt-5.2-mini", "delta_usd": 0.31, "basis": "estimated" },
+    "not-served-410": { "harness_id": "", "source": "kimi-test", "served_basis": "not-served", "status": 410, "requested": "kimi-k2-0905", "served": "kimi-k2-0905", "requested_effort": null, "delta_usd": null, "unpriced_reason": "non_2xx", "basis": "measured" },
+    "unidentified-source": { "harness_id": "", "source": "curl/8.4.0", "served_basis": "gateway-sent", "status": 200, "requested": "claude-opus-5-5", "served": "claude-sonnet-5", "requested_effort": "medium", "delta_usd": -0.1, "basis": "measured" },
+    "legacy-no-source": { "harness_id": "", "source": "", "served_basis": "gateway-sent", "status": 200, "requested": "claude-opus-5-5", "served": "claude-opus-5-5", "requested_effort": null, "delta_usd": null, "unpriced_reason": "cache_state_indeterminate", "basis": "estimated" },
+    "p2-as-requested": { "harness_id": "claude-code", "source": "claude-cli", "served_basis": "gateway-sent", "status": 200, "requested": "claude-opus-5-5", "served": "claude-haiku-5-5", "effort_req_raw": "xhigh", "effort_req_src": "output_config.effort", "effort_srv_raw": "xhigh", "delta_usd": 0.42, "basis": "measured" },
+    "p2-model-default": { "harness_id": "claude-code", "source": "claude-cli", "served_basis": "gateway-sent", "status": 200, "requested": "claude-opus-5-5", "served": "claude-opus-5-5", "effort_req_raw": null, "effort_req_src": "absent", "effort_srv_raw": null, "delta_usd": 0, "basis": "measured" },
+    "p2-changed": { "harness_id": "cursor", "source": "cursor (openai)", "served_basis": "gateway-sent", "status": 200, "requested": "grok-5", "served": "grok-5-fast", "effort_req_raw": null, "effort_req_src": "absent", "effort_srv_raw": "low", "delta_usd": 0.05, "basis": "measured" }
+  },
+  "expect": {
+    "downgrade-p1": { "harness": "Claude Code", "model": "claude-opus-5-5 \u2192 claude-haiku-5-5", "reasoning": "high or above", "reasoningCompact": "high+", "saved": "$0.42 measured \u00b7 1.2K tokens avoided by layers (provider-reported)", "sentence": "Harness: Claude Code \u00b7 Routed to claude-haiku-5-5 (requested claude-opus-5-5) \u00b7 Reasoning: high or above (requested) \u00b7 Saved: $0.42 measured \u00b7 1.2K tokens avoided by layers (provider-reported)" },
+    "kept-p1": { "harness": "Claude Code", "model": "claude-opus-5-5", "reasoning": "medium", "reasoningCompact": "medium", "saved": "$0.00 measured", "sentence": "Harness: Claude Code \u00b7 Routed to claude-opus-5-5 (as requested) \u00b7 Reasoning: medium (requested) \u00b7 Saved: $0.00 measured" },
+    "subagent-p1": { "harness": "Claude Code (sub-agent)", "model": "claude-sonnet-5 \u2192 claude-haiku-5-5", "reasoning": "none or not captured", "reasoningCompact": "none*", "saved": "$0.07 measured", "sentence": "Harness: Claude Code (sub-agent) \u00b7 Routed to claude-haiku-5-5 (requested claude-sonnet-5) \u00b7 Reasoning: none or not captured \u00b7 Saved: $0.07 measured" },
+    "transcript-estimated": { "harness": "Codex", "model": "gpt-5.2-mini", "reasoning": "not recorded", "reasoningCompact": "\u2014", "saved": "$0.31 estimated", "sentence": "Harness: Codex \u00b7 Ran on gpt-5.2-mini (requested model not recorded; baseline gpt-5.2, session ceiling) \u00b7 Reasoning: not recorded \u00b7 Saved: $0.31 estimated" },
+    "not-served-410": { "harness": "kimi-test (unidentified)", "model": "\u2014 not served (HTTP 410) \u00b7 requested kimi-k2-0905", "reasoning": "not recorded", "reasoningCompact": "\u2014", "saved": "\u2014 (failed call)", "sentence": "Harness: kimi-test (unidentified) \u00b7 \u2014 not served (HTTP 410) \u00b7 requested kimi-k2-0905 \u00b7 Reasoning: not recorded \u00b7 Saved: \u2014 (failed call)" },
+    "unidentified-source": { "harness": "curl/8.4.0 (unidentified)", "model": "claude-opus-5-5 \u2192 claude-sonnet-5", "reasoning": "medium", "reasoningCompact": "medium", "saved": "-$0.10 measured", "sentence": "Harness: curl/8.4.0 (unidentified) \u00b7 Routed to claude-sonnet-5 (requested claude-opus-5-5) \u00b7 Reasoning: medium (requested) \u00b7 Saved: -$0.10 measured" },
+    "legacy-no-source": { "harness": "unknown", "model": "claude-opus-5-5", "reasoning": "not recorded", "reasoningCompact": "\u2014", "saved": "\u2014 (cache state unknown)", "sentence": "Harness: unknown \u00b7 Routed to claude-opus-5-5 (as requested) \u00b7 Reasoning: not recorded \u00b7 Saved: \u2014 (cache state unknown)" },
+    "p2-as-requested": { "harness": "Claude Code", "model": "claude-opus-5-5 \u2192 claude-haiku-5-5", "reasoning": "xhigh", "saved": "$0.42 measured", "sentence": "Harness: Claude Code \u00b7 Routed to claude-haiku-5-5 (requested claude-opus-5-5) \u00b7 Reasoning: xhigh (as requested) \u00b7 Saved: $0.42 measured" },
+    "p2-model-default": { "harness": "Claude Code", "model": "claude-opus-5-5", "reasoning": "model default", "saved": "$0.00 measured", "sentence": "Harness: Claude Code \u00b7 Routed to claude-opus-5-5 (as requested) \u00b7 Reasoning: model default \u00b7 Saved: $0.00 measured" },
+    "p2-changed": { "harness": "Cursor", "model": "grok-5 \u2192 grok-5-fast", "reasoning": "low (changed by Cheaper; requested model default)", "saved": "$0.05 measured", "sentence": "Harness: Cursor \u00b7 Routed to grok-5-fast (requested grok-5) \u00b7 Reasoning: low (changed by Cheaper; requested model default) \u00b7 Saved: $0.05 measured" }
+  },
+  "mixes": {
+    "all-same": { "in": { "levels": { "high": 12 } }, "out": "high or above" },
+    "mostly": { "in": { "levels": { "high": 31, "medium": 7 }, "notRecorded": 2 }, "out": "mostly high or above (31 of 38 calls), 2 not recorded" },
+    "mixed": { "in": { "levels": { "high": 12, "medium": 10, "low": 8, "none": 1 } }, "out": "mixed (high or above 12, medium 10, low 8, +1 more)" },
+    "claude-code-phase-one": { "in": { "levels": {}, "notCaptured": 40 }, "out": "none or not captured" },
+    "none-recorded": { "in": { "levels": {} }, "out": "not recorded" }
+  },
+  "clauses": {
+    "harness-only": { "label": "Codex", "mix": null, "out": " Harness: Codex." },
+    "claude-code-phase-one": { "label": "Claude Code", "mix": { "levels": {}, "notCaptured": 40 }, "out": " Harness: Claude Code." },
+    "claude-code-with-levels": { "label": "Claude Code", "mix": { "levels": { "high": 31, "medium": 7 }, "notRecorded": 2 }, "out": " Harness: Claude Code. Reasoning: mostly high or above (31 of 38 calls), 2 not recorded." },
+    "refuses-a-dollar": { "label": "Pro $5", "mix": null, "out": "" },
+    "refuses-non-ascii": { "label": "Caf\u00e9", "mix": null, "out": "" }
+  }
+}

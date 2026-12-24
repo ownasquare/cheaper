@@ -8,6 +8,7 @@ it's saving. SQLite (stdlib) keeps it durable across restarts with zero extra de
 from __future__ import annotations
 
 import json
+import math
 import os
 import sqlite3
 import threading
@@ -16,6 +17,14 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import periods
+import provider_prices
+
+try:  # additive per-feature evidence (docs/attribution): never a dependency of the ledger writes below
+    import attribution
+    import attribution_logs
+    import attribution_schema
+except Exception:  # pragma: no cover - a missing or broken module must leave the ledger exactly as it was
+    attribution = attribution_schema = attribution_logs = None
 
 # Real-dollar pricing (shared with the `peek` CLI). Guarded so the gateway still
 # runs if pricing.py is absent — it then falls back to the tier-weight estimate.
@@ -588,7 +597,19 @@ class Metrics:
                       "ON layer_events(layer, ts DESC)")
             c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_layer_events_rid "
                       "ON layer_events(request_id, layer) WHERE request_id IS NOT NULL")
+            # The per-feature evidence tables (call_attr, feature_state_log, cfg_dict, coverage_daily) and three
+            # nullable `layer_events` columns. `_attr_layer_cols` is True only when ALL three exist, so
+            # record_layer_event falls back to its original INSERT if an ALTER was refused: the financial write
+            # path never depends on attribution succeeding.
+            self._attr_layer_cols = False
+            self.attr_schema_error = ""
+            if attribution_schema is not None:
+                _res = attribution_schema.ensure(c)
+                self._attr_layer_cols = bool(_res["layer_columns"])
+                self.attr_schema_error = _res["error"] or ""
             c.commit()
+        if attribution is not None:
+            attribution.bind(self)
 
     def _conn(self):
         """One connection, with the durability pragmas this store depends on.
@@ -717,6 +738,14 @@ class Metrics:
                         self.duplicate_suppressed += 1
                     if attempt:
                         self.write_retries += attempt
+                if stored and attribution is not None:
+                    # Per-feature evidence: tell the call's context what was recorded. Fail-open and in memory
+                    # only; it can never raise here and never touches this transaction.
+                    attribution.note_decision(
+                        model=model, original_model=original_model, in_tokens=in_tokens, out_tokens=out_tokens,
+                        cache_read=int(cache_read or 0), cache_create_5m=int(cache_create_5m or 0),
+                        cache_create_1h=int(cache_create_1h or 0), status=status, usage_source=us,
+                        request_id=request_id, effort=normalize_effort(requested_effort))
                 return stored
             except sqlite3.OperationalError:
                 # NOT swallowed, NOT logged-and-continued: retried a bounded number of
@@ -743,7 +772,8 @@ class Metrics:
 
     def record_layer_event(self, layer, *, tokens_avoided=0, tokens_spent=0,
                            calls_avoided=0, model=None, token_class="cache_read",
-                           request_id=None, session="", basis="", detail=None, ts=None):
+                           request_id=None, session="", basis="", detail=None, ts=None,
+                           dollars_avoided=None):
         """Append one infrastructure-layer saving. True = stored, False = a replay suppressed.
 
         Same idempotency discipline as `record`: `INSERT OR IGNORE` against a partial unique
@@ -752,13 +782,21 @@ class Metrics:
         Dollars are valued HERE, on the served model's own rate at the row's own local day
         (the same price-date frame `decisions` uses). `token_class` names the rate the avoided
         tokens are valued at: 'cache_read' for trimming, because the tokens the provider
-        cleared would otherwise have been read from the prompt cache. A model outside the
+        cleared would otherwise have been read from the prompt cache; 'out_tok' for tokens the
+        model would have written (output rate); anything else is the fresh input rate. A model outside the
         catalog stores `dollars_avoided` as NULL -- unknown is stored as unknown, never as 0 --
         and `layer_summary` counts those events separately.
 
         `basis` labels HOW the figure was reached (e.g. 'gross_cache_read'). A gross figure is
         not a net one: clearing invalidates the cached prefix, so the request after a clear can
         pay a cache write. Nothing here nets that out.
+
+        `dollars_avoided`, when given, REPLACES the computed figure. It exists for a layer whose
+        saving is a repricing of the remaining tokens and the output (the long-context cliff), which
+        "avoided tokens at one rate" would misstate; that layer computes its own net and says how in
+        `basis`. A value that is not a finite number of at least 0 is ignored and the computed figure
+        stands, so a bad caller can never write a negative or NaN dollar. The default (None) leaves
+        every existing caller exactly as it was.
 
         Failures are retried, then counted in `layer_write_failures`, then raised, exactly like
         `record`; the caller sits inside a swallow-everything completion callback.
@@ -784,8 +822,24 @@ class Metrics:
         if _PRICING and model and avoided > 0:
             day = _pday(row_ts, row_tzo)
             if day:
-                kw = {"cache_read": avoided} if token_class == "cache_read" else {"in_tok": avoided}
+                # `out_tok`: tokens the model would have WRITTEN (a layer that shortens the answer).
+                # (`output` is accepted as an alias of `out_tok`.) They are billed at the output rate, several times the input rate, so valuing them
+                # at the input rate understates the saving 5x on the current catalog. Any other
+                # class keeps its old meaning: `cache_read`, else the fresh input rate.
+                if token_class == "cache_read":
+                    kw = {"cache_read": avoided}
+                elif token_class in ("out_tok", "output"):
+                    kw = {"out_tok": avoided}
+                else:
+                    kw = {"in_tok": avoided}
                 dollars = cost_of_model(str(model), at=day, **kw)
+        if dollars_avoided is not None and not isinstance(dollars_avoided, bool):
+            try:
+                explicit = float(dollars_avoided)
+            except (TypeError, ValueError):
+                explicit = None
+            if explicit is not None and math.isfinite(explicit) and explicit >= 0:
+                dollars = explicit
         detail_json = None
         if detail is not None:
             try:
@@ -797,18 +851,35 @@ class Metrics:
                   (str(request_id)[:120] or None) if request_id else None,
                   session or "", (str(model)[:120] or None) if model else None,
                   avoided, spent, dollars, calls, str(basis or "")[:40], detail_json, row_tzo)
+        # Three additive columns (mode, valuation class, join key to call_attr), filled only when they exist
+        # and only from in-memory context; the 12-column INSERT below is the unchanged fallback.
+        _a_cols = None
+        if self._attr_layer_cols and attribution is not None:
+            _a_mode, _a_gw = attribution.book_columns(str(layer)[:40], request_id)
+            _tc = token_class if token_class in ("in_tok", "out_tok", "cache_read") else (
+                "out_tok" if token_class == "output" else None)
+            _a_cols = (_a_mode, _tc, _a_gw)
         for attempt in range(WRITE_ATTEMPTS):
             try:
                 with self._lock, closing(self._conn()) as c:
-                    cur = c.execute(
-                        "INSERT OR IGNORE INTO layer_events "
-                        "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
-                        " dollars_avoided, calls_avoided, basis, detail, tzo) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", params)
+                    if _a_cols is not None:
+                        cur = c.execute(
+                            "INSERT OR IGNORE INTO layer_events "
+                            "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
+                            " dollars_avoided, calls_avoided, basis, detail, tzo, mode, token_class, gw_req) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", params + _a_cols)
+                    else:
+                        cur = c.execute(
+                            "INSERT OR IGNORE INTO layer_events "
+                            "(ts, layer, request_id, session, model, tokens_avoided, tokens_spent, "
+                            " dollars_avoided, calls_avoided, basis, detail, tzo) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", params)
                     stored = cur.rowcount != 0
                     c.commit()
                     if not stored:
                         self.layer_duplicate_suppressed += 1
+                if stored and attribution is not None:
+                    attribution.note_booked(str(layer)[:40], avoided, spent, request_id)   # in memory, fail-open
                 return stored
             except sqlite3.OperationalError:
                 if attempt + 1 >= WRITE_ATTEMPTS:
@@ -966,7 +1037,7 @@ class Metrics:
         return out
 
     def logs(self, *, limit: int = 100, offset: int = 0,
-             session: str | None = None, include_effort: bool = False) -> dict:
+             session: str | None = None, include_effort: bool = False, include_attr: bool = False) -> dict:
         """Paginated, most-recent-first feed of routing decisions for the Logs table.
 
         Each row prices BOTH legs at their exact models so the table can show the real
@@ -1093,6 +1164,11 @@ class Metrics:
             if include_effort:
                 # NULL stays None: "not recorded" is not "the caller asked for none".
                 rows[-1]["requested_effort"] = req_effort if req_effort else None
+        if include_attr and attribution_logs is not None:
+            # OPT-IN (default off, so /logs and every export are unchanged): the normalized harness, the effort the client
+            # sent and the one the gateway applied, provider derived from the model id, and the call's timing, joined
+            # on the provider request id. See attribution_logs.py.
+            attribution_logs.attach(self, rows)
         return {"rows": rows, "total": total}
 
     def summary(self, *, ts_bucket: int = 3600, max_rows: int = 5000,
@@ -1207,6 +1283,13 @@ class Metrics:
         dollars = {"saved": 0.0, "spent": 0.0, "billed_top": 0.0, "savings_pct": 0.0,
                    "gross": 0.0, "extra": 0.0}
         by_tool_acc: dict = {}
+        # Spend BY PROVIDER (#123): which aggregator a call went through -- `direct` for
+        # the vendor's own API, else the marker on the served id (openrouter / hf / tgi /
+        # local). `calls` counts every examined row and `priced` only the rows that
+        # reached a dollar figure, so `calls - priced` is how much of a provider's
+        # traffic carries NO figure at all. That gap is the point: a mixed ledger where
+        # one provider is mostly unpriced must not read as "that provider was cheap".
+        by_provider_acc: dict = {}
         ts_acc: dict = {}
         models_changed = 0
         models_upcharged = 0
@@ -1306,6 +1389,11 @@ class Metrics:
         if _PRICING:
             for (ts, tier, om, it, ot, src, rtier, reff, served, cr, c5, c1,
                  status, usrc, tzo) in detail:
+                prov_key = provider_prices.split_marker(served)[0] or "direct"
+                pa = by_provider_acc.setdefault(
+                    prov_key, {"provider": prov_key, "calls": 0, "priced": 0,
+                               "saved": 0.0, "spent": 0.0})
+                pa["calls"] += 1
                 ok, why = row_is_priceable(status, usrc)
                 if not ok:
                     unpriced[why] = unpriced.get(why, 0) + 1
@@ -1404,6 +1492,9 @@ class Metrics:
                 a["calls"] += 1
                 a["saved"] += saved
                 a["spent"] += spent
+                pa["priced"] += 1
+                pa["saved"] += saved
+                pa["spent"] += spent
                 if changed and saved > 0:
                     a["down"] += 1
                     models_changed += 1
@@ -1575,6 +1666,12 @@ class Metrics:
             ) if total else 0.0,
             "dollars": dollars,
             "by_tool": by_tool,
+            "by_provider": sorted(
+                ({"provider": a["provider"], "calls": a["calls"], "priced": a["priced"],
+                  "unpriced": a["calls"] - a["priced"],
+                  "spent": round(a["spent"], 4), "saved": round(a["saved"], 4)}
+                 for a in by_provider_acc.values()),
+                key=lambda x: (-x["spent"], x["provider"])),
             # `now` is THIS PROCESS'S clock -- the same clock every `ts` in `points` was
             # stamped with -- and it is the only field here that is not derived from a
             # row. It exists because `points` is samples-only by design: a bucket is

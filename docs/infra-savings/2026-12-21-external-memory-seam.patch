@@ -1,0 +1,153 @@
+diff --git a/cli/assets/gateway/app/more_layers.py b/cli/assets/gateway/app/more_layers.py
+index 6e4b12d..99ab3de 100644
+--- a/cli/assets/gateway/app/more_layers.py
++++ b/cli/assets/gateway/app/more_layers.py
+@@ -47,6 +47,7 @@ from typing import Any, Callable, Mapping, Optional
+ 
+ import cache_prefix as cp
+ import delta_context
++import external_memory
+ import hoist
+ import layer_kit as lk
+ import layers
+@@ -89,6 +90,20 @@ class _Sink:
+                 COUNTERS.bump(f"budget.out_n.{key}")
+                 COUNTERS.bump(f"budget.out_sum.{key}", out)
+             return
++        if ev.layer == "external_memory" and ev.action == "observe":
++            # Spend only. The layer never claims a saving: the tokens a clear removes are the trim
++            # layer's row, and a second claim would count them twice. A shadow run writes no row.
++            spent = ev.detail.get("tokens_spent_est")
++            if ev.applied and isinstance(spent, int) and not isinstance(spent, bool) and spent > 0:
++                try:
++                    self.record_event(
++                        ev.layer, tokens_avoided=0, tokens_spent=spent, model=self.model, token_class="in_tok",
++                        request_id=self.request_id, session=self.session, basis="chars_over_3.5_estimate",
++                        detail={"observed": ev.observed})
++                    COUNTERS.bump("external_memory.recorded")
++                except Exception:
++                    COUNTERS.bump("more.record_error")
++            return
+         if ev.action == "observe" and ev.layer in self.suppress:
+             COUNTERS.bump(f"{ev.layer}.observe_shared")
+             return
+@@ -113,7 +128,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+         if family != "anthropic" or not isinstance(body, dict):
+             return body, headers, _noop
+         modes = {n: lk.layer_mode(n, req_headers, env)
+-                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset")}
++                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset", "external_memory")}
+         if all(m == "off" for m in modes.values()):
+             return body, headers, _noop
+     except Exception:
+@@ -121,7 +136,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+         return body, headers, _noop
+ 
+     sink = _Sink(record_event, model, session)
+-    cur, ctx_h, ctx_d, ctx_b, ctx_t = body, None, None, None, None
++    cur, ctx_h, ctx_d, ctx_b, ctx_t, ctx_m = body, None, None, None, None, None
+     # Stage order (survey section 2): rewrite (layer 1), tool subset, prune (layer 3), then hoist,
+     # delta, budget. The tool subset only observes: it scores the caller's ORIGINAL `body`, as
+     # prefetch does, and it never changes `cur`.
+@@ -146,6 +161,16 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+         # One response's cache read can be credited once. When both breakpoints were placed
+         # the later one (delta) carries the row; hoist still updates its own self-disable.
+         sink.suppress.add("hoist")
++    if modes["external_memory"] != "off":
++        # Layer 2: external conversation-state memory. After the cache layers (they digest the
++        # client's ORIGINAL turns) and before budget (so a hint stays last). It READS the caller's
++        # own `body` and appends to `cur`; with the layer off, or no session id in `on`, it is a no-op.
++        try:
++            cur, ctx_m = external_memory.pre_forward(
++                body, provider=family, headers=req_headers, session=session, sink=sink, env=env,
++                model=model, apply_to=cur)
++        except Exception:
++            COUNTERS.bump("more.error")
+     if modes["budget"] != "off":
+         try:
+             cur, ctx_b = output_budget.pre_forward(
+@@ -171,6 +196,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+             delta_context.post_usage(ctx_d, norm, sink=sink)
+             output_budget.post_usage(ctx_b, norm, sink=sink)
+             tool_subset.post_usage(ctx_t, norm, sink=sink)
++            external_memory.post_usage(ctx_m, u, sink=sink)
+         except Exception:
+             COUNTERS.bump("more.record_error")
+ 
+diff --git a/cli/assets/gateway/tests/test_more_layers_external_memory.py b/cli/assets/gateway/tests/test_more_layers_external_memory.py
+new file mode 100644
+index 0000000..6b6870b
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_more_layers_external_memory.py
+@@ -0,0 +1,71 @@
++"""more_layers: the external_memory stage. After the cache layers, before budget; spend row only."""
++
++import pytest
++
++import external_memory as em
++import layer_kit as lk
++import more_layers as ml
++from memory_fixtures import EARLY, U, body, compacted, memory_block, register
++
++ON = {"CHEAPER_LAYER_EXTERNAL_MEMORY": "on"}
++SHADOW = {"CHEAPER_LAYER_EXTERNAL_MEMORY": "shadow"}
++USAGE = {"status": 200, "usage_source": "body", "request_id": "r1", "input_tokens": 10, "output_tokens": 5,
++         "cache_read": 0, "cache_create_5m": 0, "cache_create_1h": 0}
++
++
++class Rec:
++    def __init__(self):
++        self.rows = []
++
++    def __call__(self, layer, **kw):
++        self.rows.append((layer, kw))
++        return True
++
++
++@pytest.fixture(autouse=True)
++def _reg(monkeypatch):
++    register(monkeypatch)
++    yield
++    em.reset_default_store()
++
++
++def call(b, rec, env=ON, session="s1"):
++    return ml.apply_more(b, {}, req_headers={}, session=session, model="claude-opus-5-5",
++                         record_event=rec, family="anthropic", env=env)
++
++
++def test_off_returns_the_callers_own_objects_and_the_shared_noop():
++    b = body([*EARLY, U("go")])
++    out, hdr, done = call(b, Rec(), env={})
++    assert out is b and done is ml._noop
++
++
++def test_the_stage_injects_after_a_compaction_and_records_spend_not_a_saving():
++    rec = Rec()
++    call(body([*EARLY, U("go on")]), rec)
++    out, hdr, done = call(compacted("update evict_lru in cache_prefix.py"), rec)
++    assert "I decided to use an LRU" in (memory_block(out) or "")
++    done(dict(USAGE, applied_edits=[]))
++    (layer, kw), = [r for r in rec.rows if r[0] == "external_memory"]
++    assert kw["tokens_avoided"] == 0 and kw["tokens_spent"] > 0 and kw["token_class"] == "in_tok"
++    assert kw["basis"] == "chars_over_3.5_estimate" and kw["request_id"] == "r1"
++    assert ml.COUNTERS.snapshot().get("external_memory.apply", 0) >= 1
++
++
++def test_shadow_changes_nothing_and_writes_no_row():
++    rec = Rec()
++    call(body([*EARLY, U("go on")]), rec, env=SHADOW)
++    b = compacted("update evict_lru in cache_prefix.py")
++    out, hdr, done = call(b, rec, env=SHADOW)
++    done(dict(USAGE))
++    assert out is b and not [r for r in rec.rows if r[0] == "external_memory"]
++
++
++def test_a_failing_row_write_never_reaches_the_request():
++    def boom(*a, **k):
++        raise RuntimeError("db down")
++
++    call(body([*EARLY, U("go on")]), boom)
++    out, hdr, done = call(compacted("update evict_lru in cache_prefix.py"), boom)
++    done(dict(USAGE))
++    assert "I decided to use an LRU" in (memory_block(out) or "")

@@ -759,3 +759,80 @@ def test_a_prune_decided_in_shadow_is_not_replayed_live_when_the_layer_is_switch
     assert ctx.reason == "pruned" and ctx.applied and out is not b
     b, out, ctx, _ = call(layer, msgs, T0 + 7260 + 9060, env=ON)        # and that one IS replayed
     assert ctx.reason == "replayed" and ctx.applied
+
+
+# --------------------------------------------------------------------------- the seam: shadow only, and measuring
+
+
+def counters_of(sink, nth=-1):
+    return sink.by_layer("prune")[nth].detail["counters"]
+
+
+def test_the_seam_layer_reads_on_as_shadow_and_says_so():
+    layer = ip.default()                                           # what more_layers calls
+    msgs = story("Never call the legacy payments API")
+    b, out, ctx, sink = cold_pair(layer, msgs, env=ON)
+    assert out is b and not ctx.applied and ctx.reason == "pruned"
+    ev = last_event(sink)
+    assert ev.mode == "shadow" and ev.action == "shadow" and ev.detail["on_ignored"] is True
+    assert counters_of(sink)["on_ignored"] == 1
+    b2, out2, ctx2, _ = call(layer, msgs, T0 + 7260, env=ON)       # and the replay is shadow too
+    assert out2 is b2 and ctx2.reason == "replayed"
+
+
+def test_a_history_over_the_size_cap_is_left_alone_and_counted():
+    msgs = story("The legacy payments API is off limits, sandbox keys only")
+    cfg = ip.PruneConfig(**{**LOOSE.__dict__, "max_history_tokens": 100})
+    new, plan = ip.prune_messages(msgs, cfg)
+    assert new is msgs and plan.reason == "too_large" and plan.history_tokens_est > 100
+    assert ip.config_from_env({"CHEAPER_PRUNE_MAX_HISTORY_TOKENS": "1"}).max_history_tokens == 600000   # below its floor
+
+
+def test_a_cold_decision_counts_the_history_it_saw_and_what_it_would_remove():
+    layer = ip.PruneLayer()
+    msgs = story("Never call the legacy payments API")
+    b, out, ctx, sink = cold_pair(layer, msgs, env=SHADOW)
+    c = counters_of(sink)
+    assert c["cold_decisions"] == 1 and c["decisions_that_prune"] == 1 and c["requests"] == 1
+    assert c["exchanges_sum"] == 9 and c["pruned_exchanges_sum"] == 4
+    assert (c["kept_first_sum"], c["kept_recent_sum"], c["kept_directive_sum"]) == (1, 2, 1)
+    assert c["history_tokens_est_sum"] > c["would_remove_tokens_est_sum"] > 0
+    assert all(isinstance(v, int) and not isinstance(v, bool) for v in c.values())
+    _, _, _, sink2 = call(layer, msgs, T0 + 7260, env=SHADOW)
+    c2 = counters_of(sink2)
+    assert c2["replays"] == 1 and c2["replay_would_remove_tokens_est_sum"] == c["would_remove_tokens_est_sum"]
+
+
+def test_shadow_measures_what_a_thinking_request_would_have_pruned_and_changes_nothing():
+    layer = ip.PruneLayer()
+    msgs = story("The legacy payments API is off limits, sandbox keys only")
+    call(layer, msgs, T0, env=SHADOW)
+    think = {"thinking": {"type": "enabled", "budget_tokens": 1024}}
+    b, out, ctx, sink = call(layer, msgs, T0 + 7200, env=SHADOW, **think)
+    assert out is b and ctx.reason == "thinking_requested"
+    c = counters_of(sink)
+    assert c["blocked.thinking_requested.cold"] == 1
+    assert c["blocked.thinking_requested.would_remove_tokens_est_sum"] > 0
+    assert c["blocked.thinking_requested.history_tokens_est_sum"] > 0 and c["blocked.thinking_requested.pruned_exchanges_sum"] == 5
+    warm = call(layer, msgs, T0 + 7230, env=SHADOW, **think)[3]                 # a warm blocked request is not measured
+    assert not any(k.startswith("blocked.") for k in counters_of(warm))
+    live = ip.PruneLayer()                                                       # a live layer does not measure either
+    call(live, msgs, T0, env=ON)
+    assert "blocked" not in last_event(call(live, msgs, T0 + 7200, env=ON, **think)[3]).detail
+
+
+def test_the_clock_is_checked_against_what_the_provider_read_on_an_unchanged_request():
+    layer = ip.PruneLayer()
+    msgs = story("Never call the legacy payments API")
+    for usage, verdict in (({"cache_read": 0, "cache_create_5m": 9000}, "cold"), ({"cache_read": 1}, "cold"),
+                           ({"cache_read": 10 ** 7}, "alive")):
+        sink = lk.MemorySink()
+        _, _, ctx, _ = cold_pair(ip.PruneLayer(), msgs, env=SHADOW)
+        ctx.layer.post_usage(ctx, usage, sink=sink)
+        ev = last_event(sink)
+        assert ev.detail["clock_check"] == verdict, (usage, ev.detail)
+        assert ev.detail["counters"].get("clock.history_alive", 0) == (verdict == "alive")
+        assert ev.detail["counters"]["clock.checked"] == 1
+    sink = lk.MemorySink()
+    layer.post_usage(None, {}, sink=sink)
+    assert sink.events == []

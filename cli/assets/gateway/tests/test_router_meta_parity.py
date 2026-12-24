@@ -273,8 +273,11 @@ def test_decide_itself_was_not_touched():
     # `vendor` is the Router v2 dispatch parameter (selects the fingerprint; defaults to
     # anthropic, so every existing call is unchanged). The Meta work still adds NOTHING to
     # decide(): the source check above is what pins that, and this list pins the rest.
-    assert list(inspect.signature(decide).parameters) == [
-        "body", "cfg", "triage_tier", "models", "vendor"]
+    # `bias_tier` is the success_bias seam (2026-12-21, the owner lifted board hard rule 1 for it): keyword-only,
+    # default None, and None is a no-op (tests/test_success_bias_seam.py). It is not Meta's.
+    params = inspect.signature(decide).parameters
+    assert list(params) == ["body", "cfg", "triage_tier", "models", "vendor", "bias_tier"]
+    assert params["bias_tier"].kind is inspect.Parameter.KEYWORD_ONLY and params["bias_tier"].default is None
 
 
 # --- providers --------------------------------------------------------------------

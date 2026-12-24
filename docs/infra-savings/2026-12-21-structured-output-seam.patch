@@ -1,0 +1,341 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 483b13a..e4b6b09 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -1129,6 +1129,7 @@ async def messages(request: Request):
+     resp, usage = await _forward(
+         ANTHROPIC_MSG_URL, new_raw, headers, request, extra_response_headers=extra,
+         stream=bool(body.get("stream")), want_usage=True, on_complete=_record,
++        probe=getattr(_more_done, "probe", None),
+         fallback=_meta_fallback_for(request, body, meta_gateway.API_ANTHROPIC,
+                                     original_model, source, session, effort,
+                                     str(req_tier)))
+@@ -1265,7 +1266,7 @@ class _SseUsageSniffer:
+     """
+ 
+     __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
+-                 "sentinel")
++                 "sentinel", "probe")
+ 
+     def __init__(self):
+         self._buf = b""
+@@ -1279,6 +1280,8 @@ class _SseUsageSniffer:
+         # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
+         # text the stream already carries; it has no way to cancel or alter the stream.
+         self.sentinel = layers.new_sentinel()
++        # The structured-output layer's response probe, or None (the default). Observation only.
++        self.probe = None
+ 
+     def feed(self, chunk: bytes) -> None:
+         try:
+@@ -1312,6 +1315,8 @@ class _SseUsageSniffer:
+         if not isinstance(obj, dict):
+             return
+         typ = obj.get("type")
++        if self.probe is not None:
++            self.probe.feed_event(obj)
+         if typ == "message_start":
+             msg = obj.get("message") or {}
+             if isinstance(msg, dict):
+@@ -1380,7 +1385,7 @@ async def _try_fallback(fallback):
+ 
+ 
+ async def _forward(url, raw, headers, request, extra_response_headers=None,
+-                   stream=False, want_usage=False, on_complete=None, fallback=None):
++                   stream=False, want_usage=False, on_complete=None, fallback=None, probe=None):
+     """Proxy one call upstream.
+ 
+     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
+@@ -1424,6 +1429,7 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+             resp_headers.update(extra_response_headers)
+ 
+         sniffer = _SseUsageSniffer()
++        sniffer.probe = probe
+ 
+         async def body_iter():
+             try:
+@@ -1467,6 +1473,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+         try:
+             parsed = json.loads(upstream.content)
+             u = (parsed.get("usage") or {}) if isinstance(parsed, dict) else {}
++            if probe is not None:
++                probe.feed_body(parsed)
+             if isinstance(parsed, dict) and parsed.get("id"):
+                 usage["message_id"] = _sanitize_model(parsed.get("id"))
+             edits = layers.extract_applied_edits(parsed)
+diff --git a/cli/assets/gateway/app/features.py b/cli/assets/gateway/app/features.py
+index dc7824f..18c53cb 100644
+--- a/cli/assets/gateway/app/features.py
++++ b/cli/assets/gateway/app/features.py
+@@ -150,11 +150,10 @@ FEATURES: tuple = (
+         summary="For a caller that sends x-cheaper-structured, asks for only the JSON, XML or code block "
+                 "and sets one stop marker, so the reply carries no preamble or closing remarks. Needs the "
+                 "header; never touches a request with tools, thinking or its own stop sequences.",
+-        states=MODES, env="CHEAPER_LAYER_STRUCTURED_OUTPUT", live=True, wired=False,
+-        proof="A library with no caller in the gateway yet: switching it does nothing. Provider-reported "
+-              "output tokens would be kept per group (forced vs control); the saving is a population "
+-              "estimate and is not measured. Format conformance feeds a 15 % fallback only once a response "
+-              "probe is wired; whether the consumer succeeded is NOT observable.",
++        states=MODES, env="CHEAPER_LAYER_STRUCTURED_OUTPUT", live=True, wired=True,
++        proof="Provider-reported output tokens are kept per group (forced vs control); the saving is a "
++              "population estimate, not measured on real traffic. Format conformance feeds a 15 % "
++              "fallback; whether the consumer succeeded is NOT observable.",
+         docs="docs/infra-savings/2026-12-21-structured-output.md"),
+     Feature(
+         id="trim", label="Old tool-result clearing (trim)", group="Context size",
+diff --git a/cli/assets/gateway/app/more_layers.py b/cli/assets/gateway/app/more_layers.py
+index 6e4b12d..a5cd9c3 100644
+--- a/cli/assets/gateway/app/more_layers.py
++++ b/cli/assets/gateway/app/more_layers.py
+@@ -52,6 +52,7 @@ import layer_kit as lk
+ import layers
+ import output_budget
+ import prefetch
++import structured_output
+ import tool_subset
+ 
+ COUNTERS = layers.Counters()
+@@ -79,6 +80,15 @@ class _Sink:
+             # A shadow observer: counts and sums only, never a saving row (see tool_subset.py).
+             tool_subset.count(ev, COUNTERS.bump)
+             return
++        if ev.layer == "structured_output" and ev.action == "observe":
++            # Same shape as budget: a count and a sum of provider-reported output tokens per group
++            # (forced | control) and kind, so /api/v1/layers can take the two means. No text kept.
++            out = (ev.observed or {}).get("output_tokens")
++            if isinstance(out, int) and not isinstance(out, bool):
++                key = f"{ev.detail.get('group', 'control')}.{ev.detail.get('kind', 'structured_other')}"
++                COUNTERS.bump(f"structured_output.out_n.{key}")
++                COUNTERS.bump(f"structured_output.out_sum.{key}", out)
++            return
+         if ev.layer == "budget" and ev.action == "observe":
+             # The only outcome the budget layer has: provider-reported output tokens, kept as a count
+             # and a sum per group (`on` = hinted, `shadow` = the unhinted control) and task class, so a
+@@ -113,7 +123,7 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+         if family != "anthropic" or not isinstance(body, dict):
+             return body, headers, _noop
+         modes = {n: lk.layer_mode(n, req_headers, env)
+-                 for n in ("hoist", "delta", "budget", "prefetch", "tool_subset")}
++                 for n in ("hoist", "delta", "budget", "structured_output", "prefetch", "tool_subset")}
+         if all(m == "off" for m in modes.values()):
+             return body, headers, _noop
+     except Exception:
+@@ -152,6 +162,16 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+                 cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
+         except Exception:
+             COUNTERS.bump("more.error")
++    ctx_s = None
++    if modes["structured_output"] != "off":
++        # After budget, so a brevity hint (only on the classes this layer refuses unless forced) is
++        # already on the turn, and after the cache layers, so a breakpoint never lands on the marker.
++        try:
++            cur, ctx_s = structured_output.pre_forward(
++                cur, provider=family, headers=req_headers, session=session, sink=sink, env=env)
++        except Exception:
++            COUNTERS.bump("more.error")
++    probe = structured_output.ResponseProbe() if (ctx_s is not None and ctx_s.applied) else None
+     if modes["prefetch"] != "off":
+         try:
+             prefetch.pre_forward(body, provider=family, headers=req_headers, session=session,
+@@ -171,7 +191,12 @@ def apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, model
+             delta_context.post_usage(ctx_d, norm, sink=sink)
+             output_budget.post_usage(ctx_b, norm, sink=sink)
+             tool_subset.post_usage(ctx_t, norm, sink=sink)
++            outcome = None
++            if probe is not None and ctx_s.plan.form:
++                outcome = probe.outcome(ctx_s.plan.form)      # fed by `_forward`; None-safe
++            structured_output.post_usage(ctx_s, norm, outcome=outcome, sink=sink)
+         except Exception:
+             COUNTERS.bump("more.record_error")
+ 
++    on_complete.probe = probe          # `messages()` hands it to `_forward`, which only observes
+     return cur, headers, on_complete
+diff --git a/cli/assets/gateway/tests/test_features.py b/cli/assets/gateway/tests/test_features.py
+index c48f939..fd6b239 100644
+--- a/cli/assets/gateway/tests/test_features.py
++++ b/cli/assets/gateway/tests/test_features.py
+@@ -21,7 +21,7 @@ import features as F  # noqa: E402
+ import layer_kit  # noqa: E402
+ 
+ REPO = Path(__file__).resolve().parents[4]
+-LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset"}
++LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset", "structured_output"}
+ 
+ 
+ @pytest.fixture(autouse=True)
+diff --git a/cli/assets/gateway/tests/test_features_api.py b/cli/assets/gateway/tests/test_features_api.py
+index a36834a..a8dbd05 100644
+--- a/cli/assets/gateway/tests/test_features_api.py
++++ b/cli/assets/gateway/tests/test_features_api.py
+@@ -88,7 +88,7 @@ def test_the_listing_shape_and_defaults(rig):
+     assert set(rows) == {f.id for f in F.FEATURES}
+     assert all(f["state"] == "off" for f in rows.values())
+     assert {i for i, f in rows.items() if f["editable"]} == {
+-        "hoist", "delta", "budget", "prefetch", "tool_subset"}
++        "hoist", "delta", "budget", "prefetch", "tool_subset", "structured_output"}
+     assert j["kill_switch"] is False and j["store"]["error"] is None
+ 
+ 
+diff --git a/cli/assets/gateway/tests/test_structured_output_seam.py b/cli/assets/gateway/tests/test_structured_output_seam.py
+new file mode 100644
+index 0000000..34cda2f
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_structured_output_seam.py
+@@ -0,0 +1,157 @@
++"""The structured_output stage of `more_layers.apply_more`, driven through the real route, and the
++response probe `_forward` feeds. Pins: bytes sent upstream, that the header is not forwarded, that no
++routing fact moves, what the ledger and the group counters receive, and that observing a response
++never changes it.
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import httpx  # noqa: E402
++import layers  # noqa: E402
++import more_layers as ml  # noqa: E402
++import pytest  # noqa: E402
++import structured_output as so  # noqa: E402
++
++TEXT = "Extract the names of the people from this text: Ann met Bob in Paris."
++BODY = {"model": "claude-opus-4-6", "max_tokens": 4096, "messages": [{"role": "user", "content": TEXT}]}
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json",
++        "x-session-id": "sess-so"}
++JSON_H = {"x-cheaper-structured": "json"}
++USAGE = {"input_tokens": 12, "output_tokens": 9}
++M = so.MARKERS["json"]
++
++
++def answer(text, stop_reason="stop_sequence"):
++    return {"id": "msg_so", "type": "message", "role": "assistant",
++            "content": [{"type": "text", "text": text}], "model": "claude-haiku-4-5",
++            "stop_reason": stop_reason, "stop_sequence": M, "usage": USAGE}
++
++
++def sse(parts, stop_reason="stop_sequence"):
++    ev = [{"type": "message_start", "message": {"id": "msg_so", "usage": {"input_tokens": 12}}},
++          {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}]
++    ev += [{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": t}}
++           for t in parts]
++    ev += [{"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": M},
++            "usage": {"output_tokens": 9}}, {"type": "message_stop"}]
++    return [("event: e\ndata: " + json.dumps(e) + "\n\n").encode() for e in ev]
++
++
++@pytest.fixture()
++def rig(monkeypatch):
++    import app as app_module
++    from fastapi.testclient import TestClient
++
++    class Rig:
++        reply = answer('{"names": ["Ann", "Bob"]}')
++        stream = None
++
++    r = Rig()
++    r.sent, r.routing_rows, r.layer_rows = [], [], []
++
++    def handler(request):
++        if request.url.path != "/v1/messages":
++            return httpx.Response(200, json={"data": []})
++        r.sent.append(request)
++        if r.stream is not None:
++            async def agen():
++                for e in r.stream:
++                    yield e
++            return httpx.Response(200, headers={"content-type": "text/event-stream",
++                                                "anthropic-request-id": "req_so"}, content=agen())
++        return httpx.Response(200, headers={"anthropic-request-id": "req_so"}, json=r.reply)
++
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: r.routing_rows.append(kw))
++    monkeypatch.setattr(app_module.METRICS, "record_layer_event",
++                        lambda *a, **kw: r.layer_rows.append((a, kw)))
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
++    monkeypatch.setattr(so, "LEDGER", so.Ledger())
++    for name in ("HOIST", "DELTA", "BUDGET", "PREFETCH", "CASCADE", "DECOMPOSE", "STRUCTURED_OUTPUT"):
++        monkeypatch.delenv(f"CHEAPER_LAYER_{name}", raising=False)
++    monkeypatch.delenv("CHEAPER_LAYERS_DISABLE", raising=False)
++    ml.COUNTERS.reset()
++    layers.COUNTERS.reset()
++    r.client = TestClient(app_module.app)
++    r.on = lambda mode="on": monkeypatch.setenv("CHEAPER_LAYER_STRUCTURED_OUTPUT", mode)
++    r.post = lambda body=BODY, headers=None: r.client.post(
++        "/v1/messages", headers={**HDRS, **(headers or {})}, content=json.dumps(body))
++    yield r
++    ml.COUNTERS.reset()
++    layers.COUNTERS.reset()
++
++
++def test_off_sends_exactly_the_bytes_it_sent_before_even_with_the_header(rig):
++    r = rig.post(headers=JSON_H)
++    assert rig.sent[-1].content == json.dumps({**BODY, "model": r.headers["x-router-model"]}).encode()
++    assert not any(k.startswith("structured_output") for k in ml.COUNTERS.snapshot())
++
++
++def test_on_with_the_header_adds_the_instruction_and_one_stop_sequence_and_moves_no_routing_fact(rig):
++    off = rig.post(headers=JSON_H)
++    off_row = dict(rig.routing_rows[-1])
++    rig.sent.clear()
++    rig.on()
++    on = rig.post(headers=JSON_H)
++    sent = rig.sent[-1]
++    body = json.loads(sent.content)
++    assert body["stop_sequences"] == [M]
++    assert body["messages"][0]["content"] == TEXT + "\n\n" + so.instruction_text("json")
++    assert body["max_tokens"] == 4096
++    assert "x-cheaper-structured" not in sent.headers, "the opt-in header is ours, not the provider's"
++    for h in ("x-router-tier", "x-router-model", "x-router-original-model", "x-router-reason"):
++        assert on.headers[h] == off.headers[h], h
++    assert dict(rig.routing_rows[-1]) == off_row
++    assert ml.COUNTERS.snapshot()["structured_output.apply"] == 1 and rig.layer_rows == []
++
++
++def test_without_the_header_or_with_tools_nothing_changes_even_when_on(rig):
++    rig.on()
++    r = rig.post()
++    assert rig.sent[-1].content == json.dumps({**BODY, "model": r.headers["x-router-model"]}).encode()
++    tooled = {**BODY, "tools": [{"name": "t", "description": "d", "input_schema": {"type": "object"}}]}
++    r = rig.post(tooled, headers=JSON_H)
++    assert json.loads(rig.sent[-1].content).get("stop_sequences") is None
++    snap = ml.COUNTERS.snapshot()
++    assert snap["structured_output.skip:no_opt_in"] == 1 and snap["structured_output.skip:has_tools"] == 1
++
++
++def test_a_conformant_buffered_answer_feeds_the_ledger_and_the_forced_group_counters(rig):
++    rig.on()
++    rig.post(headers=JSON_H)
++    assert so.LEDGER.stats("anthropic", "extract") == {"n": 1, "fails": 0, "rate": 0.0}
++    snap = ml.COUNTERS.snapshot()
++    assert snap["structured_output.out_n.forced.extract"] == 1
++    assert snap["structured_output.out_sum.forced.extract"] == 9
++
++
++def test_a_streamed_answer_with_a_preamble_is_a_failure_and_the_bytes_are_untouched(rig):
++    chunks = sse(["Sure! ", '{"names": []}'])
++    rig.stream = chunks
++    rig.on()
++    r = rig.post({**BODY, "stream": True}, headers=JSON_H)
++    assert r.content == b"".join(chunks), "observing the stream must not change a byte of it"
++    assert so.LEDGER.stats("anthropic", "extract") == {"n": 1, "fails": 1, "rate": 1.0}
++
++
++def test_a_clean_stream_is_a_success_and_a_max_tokens_cut_is_neutral(rig):
++    rig.stream = sse(['{"names": ', '["Ann"]}'])
++    rig.on()
++    rig.post({**BODY, "stream": True}, headers=JSON_H)
++    assert so.LEDGER.stats("anthropic", "extract") == {"n": 1, "fails": 0, "rate": 0.0}
++    rig.stream = sse(['{"names": ["An'], stop_reason="max_tokens")
++    rig.post({**BODY, "stream": True}, headers=JSON_H)
++    assert so.LEDGER.stats("anthropic", "extract")["n"] == 1, "a cut answer is not the mode's fault"
++
++
++def test_shadow_changes_nothing_and_measures_the_control_group(rig):
++    rig.on("shadow")
++    r = rig.post(headers=JSON_H)
++    assert rig.sent[-1].content == json.dumps({**BODY, "model": r.headers["x-router-model"]}).encode()
++    snap = ml.COUNTERS.snapshot()
++    assert snap["structured_output.shadow"] == 1 and snap["structured_output.out_n.control.extract"] == 1
++    assert so.LEDGER.stats("anthropic", "extract")["n"] == 0

@@ -3,6 +3,9 @@
 const { c } = require('../src/util');
 
 const VERSION = require('../package.json').version;
+// '' unless an account base is in force (src/account/config.js): the HELP below is then byte-identical to a build
+// that never heard of accounts, and login/logout/whoami are not listed.
+const ACCOUNT_HELP = require('../src/account/help').helpText();
 
 const HELP = `
   ${c.amber('Cheaper')} ${c.dim('v' + VERSION)} — adaptive Claude model routing
@@ -11,7 +14,7 @@ const HELP = `
     cheaper <command> [options]
 
   ${c.bold('Commands')}
-    install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]
+    install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]
                         Install components into your Claude environment.
                         The default set is exactly: skill+agents+hook+gateway+cli+stop-trippin.
                         --all selects it; Enter selects it in the interactive picker.
@@ -23,6 +26,8 @@ const HELP = `
                         skill+agents+hook — install it instead of those three.
                         "autostart" is NOT in --all and never will be: a login
                         daemon is opt-in only. Name it, or use "autostart enable".
+                        "tool-diet" is NOT in --all either: it edits your Claude
+                        Code plugin switches. Name it, or use "tools apply".
     uninstall [components] [--purge]
                         Remove installed components (default: all). --purge
                         also deletes ~/.cheaper (including gateway metrics).
@@ -49,6 +54,10 @@ const HELP = `
     autostart disable   Deregister that entry AND delete the file it wrote.
     autostart status    Registered? Switched off by you in Login Items? Do the
                         node/python paths baked in at enable time still exist?
+    desktop | menubar   Install (from a local build) and launch the Cheaper menu bar
+                        app from the cheaper-desktop repo: today's savings next to
+                        the clock, read from the gateway. Nothing is downloaded.
+                        --from PATH  --autostart  --no-autostart  --open  --print
     dashboard           Open the live localhost dashboard in your browser
                         (starts the gateway if needed). launch = Dashboard.
                         --json              the same data, for scripts
@@ -61,9 +70,48 @@ const HELP = `
                         --terminal          render the same view in the terminal
                         --json              the same data, for scripts
                         monitor --json [--watch]  raw /metrics, single-shot or streamed
+    features [explain <id>]
+                        What each token-saving feature did on your traffic: its
+                        verdict, how often it fired, and its value as an ESTIMATED
+                        range of spend, per feature, never summed. Reads the running
+                        gateway's evidence ledger; with no gateway there is nothing
+                        to show and no local fallback.
+                        explain <id>        the reasons, thresholds and numbers
+                                            behind one feature's verdict
+                        open                open the Features tab in your browser
+                        --json              the gateway's payload, unchanged
+                        --window all|30d|7d|today   --harness H   --model M
+                        --effort none|low|medium|high   --effort-raw E
+                        --verdict <code|family>   --sunset
+                        --rank-by value|speed|cost|low_risk   (re-sorts the list;
+                                            never changes a feature)
+    chats [--from D] [--to D]
+                        Chat start, end, duration, first response and call count,
+                        from the gateway's per-call records. Never any chat text.
+                        --from/--to YYYY-MM-DD   --json
+    profile [command]   The savings profile: Speed, Balanced or Quality. With no
+                        command it shows the chosen one, what each would switch
+                        on and what still waits for evidence, in the gateway's own
+                        words. Not a flag of "features": that reports what each
+                        feature did, this chooses a group of them.
+                        speed | balanced | quality   apply that profile
+                        clear               forget the choice (the default again)
+                        show --json         the gateway's profile object, as sent
+                        Needs a running, current gateway.
     savings             Realized savings by period, bucketed on WHEN THE CALLS
                         HAPPENED. Disjoint windows that add up to lifetime.
                         --json for machines.
+    report [options]    Printable terminal report: spend, spend without Cheaper,
+                        savings and in/out/cache tokens, broken down by model,
+                        tier, harness and day, with ASCII bar charts.
+                        -p today|7d|30d|month|all  --from/--to YYYY-MM-DD
+                        --plain (no colour, pipe-safe)  --json  --width N  --tz IANA
+                        Also: costliest calls, harnesses compared (spend per call,
+                        cache hit rate), prefix churn, cost jumps, and tips.
+                        --weekly            the last 7 days (same as -p 7d)
+    estimate --tokens N What a job would cost before it runs, at each tier's
+                        route target. --out N  --model ID  --json
+                        N accepts 400k / 1.2M.
     export [options]    Stream the full audit register to a file.
                         --format csv|tsv|json|ndjson   --out FILE
                         --from/--to YYYY-MM-DD  --tz IANA  --basis measured|estimated
@@ -77,6 +125,14 @@ const HELP = `
                         drop is stated rather than silent.
     compact             Seal finished months: merge, dedupe, verify, gzip. Explicit
                         only — never runs from a hook. --dry-run  --json
+    doctor              Is anything about to hurt you? Build freshness, whether your
+                        base URL points at a gateway that is there, how much Cheaper
+                        keeps on disk, log sizes, who can read it. Sizes and modes
+                        only, never contents. --json  --strict
+    maintenance         Is the automatic housekeeping due, and when did it last run?
+                        The supervised gateway (autostart) seals finished months and
+                        trims oversized logs on its own; CHEAPER_AUTO_COMPACT=0
+                        turns that off. --run does one pass now.  --json
     peek [options]      Scan your existing harness chat logs (.claude, .codex,
                         …) and estimate the tokens + real $ adaptive routing
                         would have saved — 100% local, nothing is sent anywhere.
@@ -91,10 +147,22 @@ const HELP = `
                         --harness <key> targets one; --all-harnesses writes every
                         known target; --remove uninstalls. scan [--json] mines
                         local correction history explicitly; install never scans.
+    tools [command]     Tool diet, opt-in: switch heavy MCP servers (Chrome DevTools)
+                        off in Claude Code's settings so new sessions do not launch
+                        them. Default command: status (--json, --line). Commands:
+                        apply [--dry-run], restore (puts every value back), on <id>
+                        [--project DIR] and off <id> (one project needs a server),
+                        opt-out, opt-in. Desktop Commander is switched in the Claude
+                        desktop app; this prints where. uninstall undoes all of it.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
-                        Options: --all  --harness <key>  --remove  --dry-run
+                        Options: --all  --harness <key>  --remove  --dry-run${ACCOUNT_HELP}
+    compaction [options]
+                        Show each harness's auto-compaction threshold; set one for
+                        all with --at <pct> (Claude Code, Gemini CLI, OpenCode).
+                        Options: --at <1-99>  --harness <key>  --all  --remove
+                        --dry-run  --json
     status              Show what's installed and running.
     help, --help        This help.
     version, --version  Print version.
@@ -196,6 +264,16 @@ async function main() {
       return require('../src/reports').run(rest);
     case 'logs':
       return require('../src/logs').run(rest);
+    // Feature evidence is read from the gateway's ledger and printed; `features open` is the
+    // browser form. Neither falls back to local files (they hold no layer data).
+    case 'features':
+      return require('../src/attribution').run(rest);
+    case 'chats':
+      return require('../src/attribution').runChats(rest);
+    // The savings profile (Speed / Balanced / Quality). A command of its own: `features` reads the evidence
+    // ledger, a different route, and its --profile flag is the old --rank-by message, unchanged.
+    case 'profile':
+      return require('../src/profile').run(rest);
     // `dashboard` is the ONE alias with no in-terminal renderer (see dashboard.js: only
     // `collect()`'s three panels exist, never composed into a terminal view). Routing
     // `--terminal`/`--tty` here too — rather than falling through to the browser-opening
@@ -203,6 +281,9 @@ async function main() {
     // `dashboard --terminal` out of habit from the other three got the browser instead,
     // with no indication their flag was ignored. dashboard.run() now notices the flag
     // and says so explicitly instead of guessing what they meant.
+    case 'desktop':
+    case 'menubar':
+      return require('../src/desktop').run(rest).then((code) => { if (code) process.exitCode = code; });
     case 'dashboard':
       if (rest.includes('--json') || rest.includes('--terminal') || rest.includes('--tty'))
         return require('../src/dashboard').run(rest);
@@ -212,6 +293,10 @@ async function main() {
       return require('../src/launch').run(rest, { tab: 'dashboard' });
     case 'peek':
       return require('../src/peek').run(rest);
+    case 'report':
+      return require('../src/report').run(rest);
+    case 'estimate':
+      return require('../src/estimate').run(rest);
     case 'savings':
       return require('../src/savings').run(rest);
     case 'export':
@@ -222,6 +307,10 @@ async function main() {
       return require('../src/forget').forget(rest);
     case 'compact':
       return require('../src/forget').compact(rest);
+    case 'maintenance':
+      return require('../src/maintenance').run(rest);
+    case 'doctor':
+      return require('../src/doctor').run(rest);
     case 'stop-trippin':
     case 'stop-strippin':
     case 'stop-tripping':
@@ -235,6 +324,14 @@ async function main() {
     }
     case 'taglines':
       return require('../src/tagline_install').run(rest);
+    case 'tools':
+      return require('../src/tool_diet').run(rest);
+    case 'login':
+    case 'logout':
+    case 'whoami':
+      return require('../src/account').run(cmd, rest);
+    case 'compaction':
+      return require('../src/compaction').run(rest);
     case 'status': {
       const s = require('../src/install').status();
       const yn = (b) => (b ? c.green('installed') : c.dim('not installed'));

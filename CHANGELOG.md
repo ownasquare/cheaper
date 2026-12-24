@@ -9,7 +9,63 @@ is `cheaper@0.4.2`.
 
 ## Unreleased
 
+### Changed
+- **`cheaper install` now reports the AI-coding tools that are really on your machine.**
+  - The "Agent" row is gone. Its check matched any program named `agent`, and on at least one
+    machine that program was the Grok CLI, so it reported a tool that was not installed. Cursor's
+    terminal agent is now detected by its own name, `cursor-agent`.
+  - Cline is now detected by its `cline` CLI and its VS Code extension, and Sourcegraph Cody by
+    its VS Code extension. Both were missed before.
+  - Goose and Qwen Code are detected.
+  - Bolt, v0 and Replit show "cloud-only, no local client" instead of a guessed folder.
+  - Tools Cheaper only detects are labelled `detect-only`, not `experimental`.
+  - The new matrix `docs/harnesses/2026-12-15-harness-coverage-matrix.md` says, for every tool,
+    whether its calls can go through the gateway and whether `cheaper peek` can read its usage.
+    Codex (OpenAI Responses API) and Gemini CLI cannot route through the gateway today, and the
+    matrix says so.
+
+- **`cheaper taglines` writes a much shorter block.** Each harness loads that block into every
+  request, so its size is paid on every turn. It went from 1,054 bytes to 423 and asks for the
+  same things: run the exact command, show only its output, and add nothing when it prints
+  nothing. Run `cheaper taglines` again to refresh files written by an older version.
+
 ### Added
+- **`cheaper compaction`** shows each harness's auto-compaction threshold.
+  - `--at <pct>` sets one threshold everywhere Cheaper can safely write it:
+    - Claude Code: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`
+    - Gemini CLI: `model.compressionThreshold`
+    - OpenCode: `compaction.buffer`
+  - Each setting was confirmed in that tool's own docs, and each is written only into a file
+    that is plain JSON.
+  - `--remove` puts back whatever was there before, unless you have changed it since.
+  - Cheaper never picks the number for you. Compacting earlier sends less context on each
+    turn but drops context the agent may need to read again.
+  - Codex, Qwen and Pi are listed with their setting and the reason they are not written.
+  - Nothing runs unless you ask: it is not part of `install --all`.
+
+### Fixed
+- **The dashboard's feature evidence works when the gateway asks for a token.** Feature verdicts, "Feature
+  impact" on Reports and "Chats" on Monitor stayed empty for anyone opening the dashboard with a token,
+  because the gateway refused the page's own requests.
+- **The Features list no longer jumps down when its evidence arrives.**
+- **`cheaper peek` no longer opens files in `~/.pi` outside Pi's sessions folder.** It used to
+  walk all of `~/.pi`, which includes `agent/auth.json`, and read any JSON file there as chat
+  history. It now reads `~/.pi/agent/sessions` only.
+
+### Added
+- **`cheaper desktop` (alias `cheaper menubar`)** installs and launches the Cheaper menu bar
+  app from a local build (`--from <dmg|app|zip|exe>`, or a sibling `cheaper-desktop/dist`).
+  It records the gateway port in `~/.cheaper/desktop.json`. `--autostart` opens the app at login and
+  registers the gateway's login entry. `--print` shows the steps without changing anything.
+  Nothing is downloaded. The app itself lives in the `cheaper-desktop` repo.
+- **A savings-profile control beside the feature switches (Speed, Balanced, Quality; Balanced is selected by
+  default).** On the Features tab of the dashboard (which is also what the desktop app shows) and on the web
+  admin page, one choice applies a set of feature states together, and every individual switch still works and
+  still wins. A profile only turns a feature on when it has been measured on real traffic, and no feature has
+  been yet, so today every profile switches nothing and upgrading changes nothing: the control says so, and says
+  which features each profile is waiting for. A setting you made yourself, a setting in the environment, and the
+  kill switch always beat a profile, and a profile never turns anything off. Details in
+  `docs/feature-toggles/2026-12-22-savings-profiles.md`.
 - **The closing line and the dashboard show what the token-saving layers did, apart from routing
   savings.** After a chat that went through the gateway, the line can add one clause, for example
   "Token-saving layers, each on its own basis and apart from routing (gateway calls only): trim 12.4K
@@ -104,6 +160,74 @@ is `cheaper@0.4.2`.
 - **Composer 2.5 is priced** (`$0.50 / $2.50`; Fast `$3 / $15`) and recognised as an xAI model, so
   a request naming it is vendor-guarded and tier-capped. It is not a routing target: the vendor
   documents it only inside Grok Build, with no HTTP API.
+- **Token-thrift in the Claude Code plugin (plugin 0.5.0; the repo was already at 0.4.1 when this landed).** The routing policy is no longer
+  injected on every prompt: it is injected once at session start (and after compaction), with a
+  210-byte reminder every 25 prompts (`CHEAPER_POLICY_REFRESH`). Each copy used to stay in the
+  transcript: over 50 prompts the policy cost 169,422 bytes, and now costs 4,274. New `token-thrift` skill plus
+  `hooks/thrift.js`:
+  - a `/compact` nudge past ~100k tokens of context (`CHEAPER_COMPACT_AT`), and a fresh-session
+    nudge after an idle gap longer than the prompt-cache lifetime. Both are shown to you as a
+    system message and cost the model no tokens;
+  - an opt-in cap on oversized Bash and MCP output (`CHEAPER_TOOL_OUTPUT_CAP`, for example 12000), which keeps the
+    head and tail and says more is available. Off by default, because it rewrites what the model sees;
+  - compaction instructions that keep decisions and paths and drop stale tool output;
+  - an opt-in tool-call cap per prompt (`CHEAPER_MAX_TOOL_CALLS`, for example 500) and an opt-in session token cap
+    (`CHEAPER_SESSION_TOKEN_CAP`). Both are off by default, because they can stop work;
+  - hook state is kept only in the plugin data directory; with none available the hooks write nothing;
+  - a daily check that flags always-loaded instruction files over ~8k tokens, and MCP servers or
+    plugins that are enabled but unused in recent sessions.
+- **`stop-trippin` now also writes a short "Spend fewer tokens" section** into Codex, Cursor, Copilot,
+  Gemini, Grok, OpenCode and PI.dev, which have no hooks. The Claude Code rules file does not get
+  it, because the plugin already delivers it there. Every new piece of guidance has a token budget
+  test (`cli/test/thrift_budget.test.js`).
+- **`cheaper report`** — a printable terminal report of what is actually happening with spend,
+  savings and tokens. It shows spent, spent without Cheaper (spent + saved), saved in dollars
+  and percent, and input/output/cache-read/cache-write tokens. It breaks these down by model,
+  content tier, harness and day, with a per-model token-share bar, a daily bar chart and a
+  one-line sparkline.
+  - Periods: `-p today|7d|30d|month|all`, or `--from/--to YYYY-MM-DD`.
+  - Output: colour on a terminal; `--plain` (or any pipe, or `NO_COLOR`) is strictly 7-bit
+    ASCII with no escape codes, so it prints or pipes to a file unchanged; `--json` returns
+    the whole model (`schema: cheaper.report/1`).
+  - Fits 60, 80 and 120 columns. An empty store, a period with no calls and an uncovered
+    period each say so plainly instead of printing a page of `$0.00`.
+  - It only renders: every figure comes from the event store (`reportWindow`,
+    `reportBreakdown`, `reportTrend`). Gateway-measured and transcript-estimated totals stay
+    in separate blocks and are never added together. A test pins the report's totals to the
+    `peek --tagline` figures for the same chat.
+  - Insights under the breakdowns: the costliest calls, harnesses compared (spend per call and prompt-cache hit
+    rate), sessions with prefix churn, sessions with a cost jump, and rule-based tips. `--weekly` gives the
+    last 7 days.
+  - **By project is not available.** The event store deliberately records no path or
+    project name, and the report says so.
+- **`cheaper estimate --tokens N [--out N] [--model ID]`** — what a job would cost before it runs, priced at
+  each tier's route target from the catalog.
+- **Any provider, any model: OpenRouter, Hugging Face and TGI.** New gateway mounts are
+  `/openrouter/v1`, `/hf/v1` and `/tgi/v1`. Each forwards your own key **only** to the provider
+  you named, and has its own catch-all, so a `GET /models` from an OpenRouter client can no
+  longer reach api.anthropic.com.
+  - Calls are recorded as `openrouter:…`, `hf:…` or `tgi:…`. Peek and the ledger can show the
+    provider and the model apart.
+  - **Spend is priced from the provider's own price.** That is the reviewed catalog for vendor
+    models on OpenRouter, and otherwise the provider's dated public price list. `:free` is $0
+    because it is published as $0. Every other unknown is **unpriced**, never $0 and never a
+    neighbour's rate. TGI is always unpriced, because it bills per hour.
+  - **No savings are claimed for calls Cheaper passes through**, which is the default on these
+    mounts. OpenRouter routing is opt-in per vendor (`CHEAPER_OPENROUTER_ROUTE_VENDORS`). It
+    only lands on a real OpenRouter slug that the reviewed catalog prices as no more expensive.
+  - **Local models** at `/local/v1` (set `CHEAPER_LOCAL_URL`). They are recorded as $0 billed
+    spend with the price source `local`.
+  - **Opt-in cost features:**
+    - `CHEAPER_OPENROUTER_LOW_STAKES_MODEL` sends requests with no escalation signal to the model
+      you name, often a `:free` one. It does so only when that model is listed and costs no
+      more. The saving is the difference between two published prices.
+    - `CHEAPER_HF_CHEAPEST_PROVIDER` pins an unpinned HF model to its cheapest live provider.
+      Your bill is lower, but no saving is claimed, because there is nothing honest to compare
+      against.
+  - **Spend by provider:** the gateway summary gains `by_provider` (calls, priced, unpriced,
+    spent and saved for each provider).
+  - Setup: `docs/providers/`.
+
 - **`stop-trippin`** — installs a workspace-agnostic rule set into every detected agent harness
   (Claude Code, Cursor, Codex, Grok, Copilot, Gemini, OpenCode, PI) that stops agents repeating
   avoidable mistakes. `npx cheaper install --stop-trippin`, and **included in `--all`**.
@@ -133,6 +257,27 @@ is `cheaper@0.4.2`.
     skill+agents+hook+gateway+cli+stop-trippin (never autostart).
 
 ### Changed
+- **The dashboard opens without a token on your own machine.** The "See logs" link at the end of
+  a chat, a bookmark, or a typed `http://localhost:8787/dashboard` now shows your numbers instead
+  of the "needs its local token" page. Before, only `cheaper dashboard` got in, and only until the
+  browser was restarted.
+  - Only a request that is provably local skips the token: it must come from loopback, address
+    the gateway as `localhost`, `127.0.0.1` or `::1`, and carry no other site's `Origin`. So a
+    page on another `localhost` port, or a DNS-rebinding domain, still cannot read your usage.
+  - Anything else still needs the token: a gateway you expose with `CHEAPER_HOST`, or a request
+    relayed by a proxy.
+  - The trade-off: any account or program on this Mac can now read the record over loopback. On a
+    Mac you share with other user accounts, set `CHEAPER_REQUIRE_TOKEN=1` to restore the old gate.
+  - `cheaper dashboard` now opens the plain URL, so the secret no longer lands in your browser
+    history, and a local visit no longer stores it in a cookie that browsers send to every
+    `localhost` port.
+
+### Added
+- **A clean-install acceptance test** (`tests/e2e/acceptance/`). It packs the CLI, installs it into
+  a throwaway home, routes a mix of calls through a recording stand-in for the Anthropic API (no
+  paid calls), and checks that the gateway, `cheaper peek --tagline` and the dashboard (light and
+  dark, desktop and mobile) all show the spend and savings computed independently from
+  `model_prices.json`.
 - **Mistral routing now targets Mistral 5 Nano, Mistral 5 Flash and Mistral Large 4**
   (cheap / mid / top; `$0.105/$0.30`, `$0.21/$0.60`, `$0.70/$2.10` per million tokens),
   replacing Ministral 3 8B, Mistral Medium 3.5 and Mistral Large 3. Mistral lists Medium 3.5 and
@@ -164,6 +309,12 @@ is `cheaper@0.4.2`.
   the reasoning tokens when the response's own `total_tokens` proves they were left out, so OpenAI
   calls (where reasoning is already inside) are not double-counted. Older rows are not rewritten.
   Details in `docs/model-catalog/2026-12-20-xai-reasoning-usage.md`.
+### Fixed
+- A model id that names a provider namespace (`z-ai/glm-4.6`, `openai/gpt-5.5`, `x/y:free`) sent
+  to `/v1/messages` or `/v1/chat/completions` now passes through unchanged. Before, an id from a
+  vendor the router did not recognise could be swapped for a Claude model. On an
+  OpenRouter-style upstream, an id could also be rewritten to a bare one that the upstream does
+  not serve.
 
 ## 0.4.2 — 2026-08-19
 `npx cheaper install --all` now installs the `cheaper` command it spends the rest of its
