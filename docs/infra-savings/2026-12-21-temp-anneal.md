@@ -11,7 +11,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 ## Guardrails as built
 
 - The step (-0.02) and the floor (0.1) are the owner's. The 6-turn threshold is ours, a placeholder: §3.2 says only "configurable". Each is overridable with `CHEAPER_TEMP_ANNEAL_STEP`, `CHEAPER_TEMP_ANNEAL_FLOOR`, `CHEAPER_TEMP_ANNEAL_TURNS`. Since 2026-12-24 a `FLOOR` override can only raise the floor and a `STEP` of the opposite sign is ignored (engine doc).
-- 0.1 is a hard minimum: a configured floor under it is read as 0.1, a higher one is used as given. `temp_anneal.py` enforces this for `plan` and `pre_forward`, whether or not an environment is passed in. Before this, `CHEAPER_TEMP_ANNEAL_FLOOR=0` planned down to 0 on a long session (from reading the engine: the first turn that went under 0.1 was the 52nd; shorter sessions were never affected).
+- 0.1 is a hard minimum: a configured floor under it is read as 0.1, a higher one is used as given. The shared engine enforces this (`sampling_plan.py`, `4be8adb0`), so `temp_anneal.py` stays a thin module; this lane's own wrapper did the same and was removed as a duplicate. Before this, `CHEAPER_TEMP_ANNEAL_FLOOR=0` planned down to 0 on a long session (from reading the engine: the first turn that went under 0.1 was the 52nd; shorter sessions were never affected).
 - Baseline when the caller sent none: 1 (docs: a request that omits temperature samples at 1.0). When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_TEMP_ANNEAL_BASELINE`.
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
@@ -29,11 +29,23 @@ None measured. Nothing here is a saving claim. The module's `post_usage` can rec
 `cli/assets/gateway/tests/test_temp_anneal_spec.py`: the schedule at 6, 7, 9, 51 and 60 turns, the 0.1 floor, the retry body, the skips, the off switches, booking, wrong-shape bodies and privacy.
 `cli/assets/gateway/tests/test_sampling_plan_layers.py` (shared): the qualifying request gets the adjusted value and the non-qualifying one does not, floor/cap hold, shadow/on/off through `pre_forward`, the explicit client value wins.
 
-**Not yet run.** Both files and the p95 measurement wait for the dev freeze to lift.
+**Run on 2026-12-24** at `50ff8ac3` on `origin/dev`, on an arm64 Mac worker with Python 3.11.0: the two files above and `test_attribution_classes.py`, `224 passed in 0.93s`.
+
+**The spec test can fail.** With the module from before this change put back, `test_temp_anneal_spec.py` gave `8 failed, 35 passed`: the floor tests, including turn 52 and the write, were the red ones.
+
+## Latency
+
+Time added by `pre_forward` in shadow with a zero floor configured, 300 calls per size (the layer keeps no memo). Arm64 Mac worker, macOS 27.2.1, Python 3.9.6.
+
+| User turns | Characters of message text | p50 | p95 |
+|---|---|---|---|
+| 10 | 1,295 | 0.041 ms | 0.042 ms |
+| 100 | 14,074 | 0.101 ms | 0.110 ms |
+| 1,000 | 142,773 | 0.730 ms | 0.755 ms |
 
 ## Spec conformance
 
-Checked by reading the code. Every row is unverified until the tests run. Test names are in `test_temp_anneal_spec.py`.
+Checked by reading the code; the tests named here passed in the run above. Test names are in `test_temp_anneal_spec.py`.
 
 | Owner rule | Verdict | Evidence |
 |---|---|---|
@@ -49,7 +61,7 @@ Checked by reading the code. Every row is unverified until the tests run. Test n
 | §7 no saving blended into routing savings | conforms: no saving is booked at all | `test_a_successful_call_books_no_saving_row` |
 | §8 no routing, fingerprint or effort change | conforms | the files under "What it touches" |
 | §8 kill switch | conforms | `test_every_off_switch_returns_the_callers_body_and_records_nothing` |
-| §8 p95 latency up by no more than 200 ms | not yet measured | none |
+| §8 p95 latency up by no more than 200 ms | conforms: 0.755 ms at 1,000 turns | Latency, above |
 | §8 savings attributed separately | conforms: none booked | `test_a_successful_call_books_no_saving_row` |
 | §8 local-only expansion, collapsing and simplification | N/A: not this layer | none |
 
@@ -65,4 +77,4 @@ Narrower than §3.2 on purpose: a client that sends its own `temperature` is lef
 
 ## What it touches
 
-`cli/assets/gateway/app/temp_anneal.py`, its spec test, and one catalog row in `layer_catalog.py` (unchanged: its summary is still accurate). No routing, fingerprint, effort or `app.py` change.
+`cli/assets/gateway/app/temp_anneal.py` (unchanged), its spec test, and one catalog row in `layer_catalog.py` (unchanged: its summary is still accurate). No routing, fingerprint, effort or `app.py` change.
