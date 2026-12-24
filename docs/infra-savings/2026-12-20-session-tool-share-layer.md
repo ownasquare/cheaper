@@ -36,7 +36,10 @@ For the `tool_result` blocks in the NEWEST user message, against the history the
 - **repeat call:** same tool name and input as an earlier call, and whether it returned different bytes.
 - **context:** a thinking block in history or requested, and where a `cache_control` marker sits.
 - Plain-text results only; errors, images and documents are counted as excluded. Over 4,000 messages or
-  20,000 blocks it stands down (`too_large`) rather than add latency.
+  20,000 blocks or 256 new results it stands down (`too_large`), and past 100 ms of analysis
+  (`too_slow`). Those requests get no row. Only the newest 64 same-length results, and the newest 64
+  earlier calls with the same input, are compared. Bytes are not bounded: a very large tool input is
+  serialised once before the deadline can be checked.
 
 Modes: `off` (default) reads nothing; `shadow` observes; `on` is not a rewrite and is treated as
 `shadow` (counter `session_tool_share.on_unsupported`). `x-cheaper-layers-off`, `CHEAPER_LAYERS_DISABLE`
@@ -59,3 +62,14 @@ depends on how long a duplicate stays in context, which this layer does not meas
 `dup_tokens_est` is characters over four, a deliberately low estimate (`est_basis: chars_div_4`).
 `cc_newest_requests` and `thinking_requests` say how many requests had a cache marker on the newest
 message and a thinking block: the two facts that decide whether a rewrite could be safe.
+
+## Proof, and what is not proven
+
+- Reviewed after landing by two fresh reviewers (code, then tests). No blocker. Fixed: the candidate
+  cap compared the OLDEST 64 results; parallel identical calls read as a "changed" repeat; no bound
+  on new results or time; tool names stored unsanitised; a result with no id could borrow a name;
+  nested cache markers were missed; four tests could not fail or pinned too little.
+- Tests and the mutation check have NOT been run at the fixed commit.
+- Some smaller guards (boundary off-by-one, key ordering, `redacted_thinking`) still have no test.
+- The 200 ms figure covers analysis only. The ledger write runs in the completion callback, once per
+  request with a tool result, and its p95 on a real disk is not measured.

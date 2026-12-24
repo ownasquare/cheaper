@@ -71,13 +71,13 @@
   "upstream_status": {
    "class": "plumbing",
    "emitters": [
-    "session_tool_share.py:276"
+    "session_tool_share.py:312"
    ]
   },
   "no_rewrite_built": {
    "class": "plumbing",
    "emitters": [
-    "session_tool_share.py:262"
+    "session_tool_share.py:298"
    ]
   },
   "write_disabled": {
@@ -116,7 +116,7 @@
    "class": "plumbing",
    "emitters": [
     "prefix_fork.py:325",
-    "session_tool_share.py:264"
+    "session_tool_share.py:297"
    ]
   },
   "disable": {

@@ -72,7 +72,7 @@ OVERRIDES = {
                                    "sink (layer_catalog._VAR_KW_SAFE), so record_event stays None")),
     "midstream_cap": ("row_observation", ("midstream_cap.py:119 tokens_avoided=0",)),
     "quota": ("row_observation", ("quota_scheduler.py:727 tokens_avoided=0",)),
-    "session_tool_share": ("row_observation", ("session_tool_share.py:279 tokens_avoided=0",)),
+    "session_tool_share": ("row_observation", ("session_tool_share.py:315 tokens_avoided=0",)),
     "constrain": ("row_observation", ("constrained_decode.py:441 tokens_avoided=0",)),
     "success_bias": ("row_observation", ("success_bias.py:424,619 tokens_avoided=0",)),
     "terminate_shadow": ("row_observation", ("layers.py:497 tokens_avoided=0 on purpose",)),
