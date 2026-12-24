@@ -113,7 +113,8 @@ def test_a1_by_default_balanced_is_selected_and_nothing_is_applied(rig):
     assert p["default"] == "balanced" and p["selected"] == {"id": "balanced", "source": "default", "applied_at": None}
     assert p["status"]["kind"] == "default" and p["applied"] == {"on": 0, "shadow": 0} and p["identical"] is True
     assert all(o["on"] == [] and o["shadow"] == [] for o in p["options"])
-    assert all(f["state"] == "off" and f["source"] == "default" for f in rig.get().json()["features"])
+    rows = rig.get().json()["features"]                 # tool_diet alone is on by default, and no profile put it there
+    assert all(f["state"] == ("on" if f["id"] == "tool_diet" else "off") and f["source"] == "default" for f in rows)
 
 
 def test_a1_no_key_in_the_profile_object_or_the_put_answer_names_a_plan_a_price_or_a_tier(rig):
@@ -244,7 +245,7 @@ def test_a3_profile_is_not_a_feature_so_the_route_can_never_shadow_one():
 
 def test_a3_a_listing_call_turns_no_layer_on(rig):
     rig.get()
-    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["off"] * len(layer_kit.LAYERS)
+    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["on" if n == "tool_diet" else "off" for n in layer_kit.LAYERS]
 
 
 # --- the payload the clients print ---------------------------------------------------------------------------------

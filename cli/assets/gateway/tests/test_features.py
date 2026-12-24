@@ -76,9 +76,13 @@ def test_the_registry_makes_no_free_or_paid_claim():
     assert all(f.tier is None for f in F.FEATURES)       # the billing contract is web's
 
 
-def test_every_feature_defaults_off():
-    assert all(f.default == "off" for f in F.FEATURES)
-    assert all(f["state"] == "off" and f["source"] == "default" for f in listing().values())
+ON_BY_DEFAULT = {"tool_diet": "on"}          # owner, 2026-12-23
+
+
+def test_every_feature_defaults_off_except_the_named_ones():
+    assert {f.id: f.default for f in F.FEATURES if f.default != "off"} == ON_BY_DEFAULT
+    rows = listing()
+    assert all(f["state"] == ON_BY_DEFAULT.get(i, "off") and f["source"] == "default" for i, f in rows.items())
 
 
 # --- the hook: a switch changes the next request ------------------------------------------
@@ -206,6 +210,48 @@ def test_a_bad_store_means_no_overrides_and_says_so(store, content, needle):
     d = F.describe()
     assert needle in d["store"]["error"]
     assert all(f["state"] == "off" for f in d["features"])
+
+
+@pytest.mark.parametrize("content", [
+    "{not json", json.dumps({"version": 99, "overrides": {}}), json.dumps({"version": 1, "overrides": []}),
+    json.dumps({"version": 1, "overrides": {"tool_diet": "bogus"}})])
+def test_a_store_that_may_hold_an_off_keeps_an_on_by_default_layer_off(store, content, monkeypatch):
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text(content)
+    monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
+    assert layer_kit.layer_mode("tool_diet") == "off"
+    assert {f["id"]: f for f in F.describe()["features"]}["tool_diet"]["state"] == "off"
+    monkeypatch.setenv("CHEAPER_LAYER_TOOL_DIET", "shadow")            # the process environment still wins
+    assert layer_kit.layer_mode("tool_diet") == "shadow"
+
+
+def test_writing_over_a_bad_store_keeps_the_held_layer_off(store, monkeypatch):
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text("{not json")
+    monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
+    assert F.set_state("hoist", "shadow") == (True, None)
+    assert json.loads(store.read_text())["overrides"] == {"tool_diet": "off", "hoist": "shadow"}
+    assert layer_kit.layer_mode("tool_diet") == "off"
+    assert F.set_state("tool_diet", "on") == (True, None) and layer_kit.layer_mode("tool_diet") == "on"
+
+
+def test_a_readable_store_that_does_not_mention_it_leaves_the_default(store, monkeypatch):
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text(json.dumps({"version": 1, "overrides": {"hoist": "shadow"}}))
+    monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
+    assert layer_kit.layer_mode("tool_diet") == "on"
+
+
+def test_a_chosen_quality_profile_holds_an_on_by_default_layer_off(store, monkeypatch):
+    monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
+    assert F.apply_profile("quality")[:2] == (True, None)
+    assert layer_kit.layer_mode("tool_diet") == "off"
+    assert {f["id"]: f for f in F.describe()["features"]}["tool_diet"]["state"] == "off"
+    assert F.set_state("tool_diet", "on") == (True, None)              # an explicit switch still wins
+    assert layer_kit.layer_mode("tool_diet") == "on"
+    assert F.clear_state("tool_diet") == (True, None)
+    assert F.apply_profile("balanced")[:2] == (True, None)
+    assert layer_kit.layer_mode("tool_diet") == "on"
 
 
 def test_entries_that_are_invalid_today_are_dropped_not_obeyed(store):
