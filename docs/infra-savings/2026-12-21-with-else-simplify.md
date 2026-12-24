@@ -52,7 +52,7 @@ set is the text used here. Tests: `cli/assets/gateway/tests/test_with_else_simpl
 | Tokens and dollars avoided are separate from routing savings (sections 7 and 8) | holds in the ledger | `layer_events` is its own table with `tokens_avoided` and `dollars_avoided` columns; `Metrics.summary()` is unchanged after a row (test). |
 | ... and shown in the peek tagline and dashboard | **fails for dollars, open gap** | The tagline (`cli/src/peek/tagline.js`, `layerSavingsFrom`) and dashboard (`dashboard.html`, `LS_BASES`) print dollars only for bases they list; `chars_over_3.5_no_tokenizer` is not listed (my `git grep` for it matched neither file). Tokens show, dollars do not, for every code-family layer. Both files are outside this lane. |
 | Kill switch | holds | `CHEAPER_LAYER_WITH_ELSE_SIMPLIFY`, `CHEAPER_LAYERS_DISABLE=1`, `x-cheaper-layers-off` (`layer_kit.layer_mode`), plus `x-cheaper-literal`; default off. |
-| p95 added latency under 200 ms | see run results below | measured with `layer_kit.timed` over `pre_forward`, memo cleared each time |
+| p95 added latency under 200 ms | **fails on a large adversarial block, open gap** | The test's >15,000-character block is under budget. A 55,401-character block with 40 rewrites plus a long tail measured p95 about 3.1 s (20 cold runs, FMP). A profile put the time in per-rewrite whole-tree work: `const_rules._count_binding`, the rebinding walk this pass added, and `ast.dump` in the shared `const_branch` check. |
 | Local only, no model call | holds | pure `ast` and string edits; the module imports no HTTP or provider client. |
 | No routing, fingerprint or effort code changed | holds | this pass edits `const_rules.py` (one layer rule), one test file, this doc and a board row. |
 | No prompt text stored | holds for events and ledger | event `detail` is counts and reason codes (test). The in-process memo does hold rewritten block text in memory, bounded at 4,000,000 characters, never on disk. |
@@ -64,4 +64,14 @@ likely overstated (inferred, not measured on traffic). A `with` that runs before
 
 ### Run results
 
-Pending at first push: the owner's order is to land first and test at that commit.
+Run on 2026-12-24 on the FMP (`fmp-2022-1`) through heavy-run, at commit `b5063978`:
+
+- `test_with_else_simplify_spec.py`, `test_const_branch_layers.py`, `test_const_eval.py`, `test_code_layer.py`:
+  212 passed.
+- Mutation check: 15 of 15 mutants caught by the named test, green control after restore.
+- Latency: see the p95 row. This is a synthetic block, not real traffic.
+
+Two earlier runs found real gaps, both fixed: one test compared a nested wall-clock field (`timeseries.now`), and
+no test failed when the non-constant guard was removed, which would have rewritten `if flag:` to its `else`
+branch. The guard is now pinned. The rebinding walk is cached per tree; I measured no speed gain from that.
+Not run: the whole gateway suite, CI for these commits, Windows.

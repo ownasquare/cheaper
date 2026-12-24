@@ -102,3 +102,9 @@ Tests: `test_original_of_returns_the_latest_original_for_a_shared_rewrite`, `tes
 **Risk and rollback:** a tighter cap only skips more; switch the layer off or revert. **Acceptance:** R1 to R8 hold and every test named here passes.
 **Done when:** the tests named here pass at the landed commit.
 **Not verified:** p95 on real traffic, and that the new tests are red at `43fc03b3`.
+
+**Test result (2026-12-24, at `acfb604c` on `origin/dev`):** `test_clear_collapse_spec.py`, `test_seq_fold_layers.py`,
+`test_layer_kit.py`, `test_features.py` and `test_layers_endpoint.py`: 1549 passed, run on FMP with
+`/usr/local/bin/python3.11` and a temporary copy of pytest. Mutation check on the spec tests: removing the `# keep`
+skip, the per-block cap, the per-text cap, the single construction, the three-clear minimum or latest-original-wins
+each turned a named test red (6 of 6). The other test files were not mutated.

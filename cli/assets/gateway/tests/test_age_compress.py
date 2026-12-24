@@ -78,7 +78,7 @@ def test_a_marker_in_the_middle_of_a_long_block_keeps_it(role, marker):
     assert index_of(blocks, "pra000") in marked                       # control: the same block, no marker
     blocks, marked = run(old_block(long_text(marker), role))
     i = index_of(blocks, "pra000")
-    assert blocks[i].protected == ""                                  # the engine alone misses it
+    assert blocks[i].protected == ("required" if marker in ("[keep]", "[required]") else "")
     assert i not in marked
 
 
@@ -112,6 +112,15 @@ def test_a_recently_referenced_half_spares_both_halves():
 def test_the_mark_cap_never_splits_a_tool_pair():
     blocks, marked = run(tool_msgs(words("res", 60)), CHEAPER_AGE_COMPRESS_MAX_MARKS="1")
     assert not set(pair_of(blocks)) & marked
+
+
+def test_a_long_block_over_the_read_budget_is_kept():
+    second = words("prc", 640) + " " + words("prd", 400)
+    msgs = [H("start the audit"), A(long_text()), H("go on"), A(second)] + later(3, 9)
+    blocks, marked = run(msgs)
+    assert {index_of(blocks, "pra000"), index_of(blocks, "prc000")} <= marked     # control: default budget
+    blocks, marked = run(msgs, CHEAPER_AGE_COMPRESS_READ_CHARS="8000")
+    assert index_of(blocks, "pra000") in marked and index_of(blocks, "prc000") not in marked
 
 
 def test_the_event_carries_the_counter_sums():
