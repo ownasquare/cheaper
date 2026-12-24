@@ -786,3 +786,16 @@ test('a server switched off with a yes is not offered back', () => {
     fs.rmSync(h.home, { recursive: true, force: true });
   }
 });
+
+test('a tool limit that is on says in one sentence what gets lost (spec 007 FR-023)', () => {
+  const { limitsLost, toolLimits } = require('../src/install');
+  assert.equal(limitsLost(toolLimits({}, {})), '', 'none on by default');
+  assert.match(limitsLost(toolLimits({ CHEAPER_TOOL_OUTPUT_CAP: '12000' }, {})), /does not see the middle/);
+  assert.match(limitsLost(toolLimits({ CHEAPER_MAX_TOOL_CALLS: '5' }, {})), /stops before the work is done/);
+  const h = home042();
+  const r = spawnSync(process.execPath, [BIN, 'install', 'plugin'], { encoding: 'utf8', timeout: 90000,
+    env: Object.assign({}, process.env, { HOME: h.home, USERPROFILE: h.home, PATH: h.home,
+      CLAUDE_CONFIG_DIR: path.join(h.home, '.claude'), CHEAPER_TOOL_OUTPUT_CAP: '12000' }) });
+  assert.match(strip(r.stdout), /does not see the middle of a long tool result/);
+  fs.rmSync(h.home, { recursive: true, force: true });
+});

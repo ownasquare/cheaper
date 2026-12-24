@@ -1,5 +1,5 @@
 {
-  "description": "Adaptive model router — inject the routing policy at session start (then only a short reminder every CHEAPER_POLICY_REFRESH prompts, not the full policy every prompt), hand the model the already-computed Cheaper.app savings line, and apply the token-thrift hooks: compaction and stale-session nudges, compaction instructions,. The opt-in caps on tool calls and oversized Bash/MCP output are in limit-*.json.",
+  "description": "Adaptive model router — inject the routing policy at session start (then only a short reminder every CHEAPER_POLICY_REFRESH prompts, not the full policy every prompt), hand the model the already-computed Cheaper.app savings line, and apply the token-thrift hooks: compaction and stale-session nudges, and compaction instructions only when CHEAPER_COMPACT_GUIDE=1. The opt-in caps on tool calls and oversized Bash/MCP output are in limit-*.json.",
   "hooks": {
     "SessionStart": [
       {

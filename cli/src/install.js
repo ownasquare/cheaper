@@ -122,9 +122,16 @@ function installGateway() {
 // A hook at a tool call starts a process each time, so the plugin registers the two
 // tool-call hooks only while their limit is on (FR-070).
 const LIMIT_HOOKS = [
-  { key: 'calls', env: 'CHEAPER_MAX_TOOL_CALLS', file: './hooks/limit-tool-calls.json' },
-  { key: 'output', env: 'CHEAPER_TOOL_OUTPUT_CAP', file: './hooks/limit-tool-output.json' },
+  { key: 'calls', env: 'CHEAPER_MAX_TOOL_CALLS', file: './hooks/limit-tool-calls.json',
+    lost: 'With the tool-call cap, a long run stops before the work is done.' },
+  { key: 'output', env: 'CHEAPER_TOOL_OUTPUT_CAP', file: './hooks/limit-tool-output.json',
+    lost: 'With the output cap, the model does not see the middle of a long tool result.' },
 ];
+
+// What a person loses by the limits that are on (spec 007 FR-023).
+function limitsLost(limits) {
+  return LIMIT_HOOKS.filter((l) => limits && limits[l.key]).map((l) => l.lost).join(' ');
+}
 
 // Which limits are on: the command's environment, else `env` in Claude's settings
 // file, which is only read. "Above 0" means what it means to hooks/thrift.js.
@@ -276,6 +283,8 @@ function installPlugin() {
   if (registeredVersion() !== version) { refreshRegisteredCopy(version); via = 'registry'; }
 
   let msg = `plugin -> registered ${c.bold(P.PLUGIN_ID)} (v${version}, via ${via}); marketplace source at ${P.MARKETPLACE_DIR}`;
+  const lost = limitsLost(toolLimits());
+  if (lost) msg += ' ' + lost;
   if (cleaned.length) msg += c.dim(`\n           cleaned up: ${cleaned.join(', ')} (superseded by the plugin)`);
   return msg;
 }
@@ -813,5 +822,5 @@ module.exports = {
   run, install, status, COMPONENTS, DEFAULT_KEYS, AGENT_FILES,
   pluginRegistered, dewireStandaloneHook, isCheaperHookEntry, runClaude,
   detectHarnesses, installEverywhereElse, cheaperInvocation,
-  installPlugin, toolLimits, pluginManifestFor, pluginManifestText, offerToolRestore, askToolDiet,
+  installPlugin, toolLimits, limitsLost, pluginManifestFor, pluginManifestText, offerToolRestore, askToolDiet,
 };

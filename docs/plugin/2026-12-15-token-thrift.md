@@ -3,6 +3,10 @@
 Designed 2026-12-15 on `wt/harness-thrift`; landed 2026-12-21 on `origin/dev` by `wt/harness-thrift-land`, which ported
 the uncommitted work onto the current plugin (0.4.1) by hand and made the hooks safe by default (see the next section).
 
+**Changed 2026-12-24 (plugin 0.5.5, spec 007).** The default texts no longer ask a model for less, compaction
+instructions are sent only with `CHEAPER_COMPACT_GUIDE=1`, and "Spend fewer tokens" is written only with
+`stop-trippin --thrift`. What follows describes 0.5.0. Current behaviour: [text-for-the-model](../quality/text-for-the-model.md).
+
 ## What changed
 
 The harness-side items of `docs/strategy/2026-12-15-token-savings-catalog.md` are delivered in three ways:

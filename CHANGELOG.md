@@ -176,7 +176,7 @@ is `cheaper@0.4.2`.
     system message and cost the model no tokens;
   - an opt-in cap on oversized Bash and MCP output (`CHEAPER_TOOL_OUTPUT_CAP`, for example 12000), which keeps the
     head and tail and says more is available. Off by default, because it rewrites what the model sees;
-  - compaction instructions that keep decisions and paths and drop stale tool output;
+  - compaction instructions that keep decisions and paths and drop stale tool output (now only when chosen, see above);
   - an opt-in tool-call cap per prompt (`CHEAPER_MAX_TOOL_CALLS`, for example 500) and an opt-in session token cap
     (`CHEAPER_SESSION_TOKEN_CAP`). Both are off by default, because they can stop work;
   - hook state is kept only in the plugin data directory; with none available the hooks write nothing;
@@ -185,7 +185,7 @@ is `cheaper@0.4.2`.
 - **`stop-trippin` now also writes a short "Spend fewer tokens" section** into Codex, Cursor, Copilot,
   Gemini, Grok, OpenCode and PI.dev, which have no hooks. The Claude Code rules file does not get
   it, because the plugin already delivers it there. Every new piece of guidance has a token budget
-  test (`cli/test/thrift_budget.test.js`).
+  test (`cli/test/thrift_budget.test.js`). Now written only with `--thrift`, see above.
 - **`cheaper report`** — a printable terminal report of what is actually happening with spend,
   savings and tokens. It shows spent, spent without Cheaper (spent + saved), saved in dollars
   and percent, and input/output/cache-read/cache-write tokens. It breaks these down by model,

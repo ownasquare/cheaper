@@ -17,6 +17,7 @@ const LIST = require('./fixtures/asks_for_less.json');
 const PATTERNS = LIST.patterns.map((p) => ({ id: p.id, re: new RegExp(p.match, 'i'), example: p.example }));
 const HOOK = require(path.join(PLUGIN, 'hooks', 'thrift.js'));
 const ST = require('../src/stop_trippin');
+const TAGLINE = require('../src/tagline_install');
 
 const read = (...p) => fs.readFileSync(path.join(PLUGIN, ...p), 'utf8');
 const asks = (text) => PATTERNS.filter((p) => p.re.test(text)).map((p) => p.id);
@@ -51,6 +52,8 @@ function defaultTexts(home) {
   for (const a of fs.readdirSync(path.join(PLUGIN, 'agents'))) out['agent ' + a] = description(read('agents', a));
   ST.apply(['--all-harnesses'], home);
   for (const t of ST.targets(home)) out['rules ' + t.key] = fs.readFileSync(t.file, 'utf8');
+  for (const t of TAGLINE.TARGETS) out['savings line ' + t.key] = TAGLINE.mdBlock(t.key) + TAGLINE.mdcFile(t.key);
+  assert.ok(TAGLINE.TARGETS.length > 0);
   return out;
 }
 
