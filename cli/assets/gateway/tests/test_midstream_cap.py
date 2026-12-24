@@ -165,6 +165,12 @@ def test_a_failing_sink_and_a_failing_classifier_never_reach_the_request(monkeyp
     assert ctx is not None and ctx.plan.reason == "error:ValueError" and not ctx.plan.eligible
 
 
+def test_an_assistant_prefill_after_the_user_turn_is_skipped():
+    b = body(messages=[{"role": "user", "content": "write a function that parses dates"},
+                       {"role": "assistant", "content": "```python"}])
+    assert mc.plan_cap(b).reason == "no_user_turn"      # the prefill would invert the fence count
+
+
 def test_without_a_ledger_callback_nothing_is_recorded_and_nothing_errors():
     ctx = mc.pre_forward(body(), env=SHADOW)
     sink = lk.MemorySink()
@@ -175,7 +181,7 @@ def test_without_a_ledger_callback_nothing_is_recorded_and_nothing_errors():
 def test_the_registry_row_is_live_wired_off_by_default_and_honest_about_the_sentinel():
     import features as F
     f = F.BY_ID["midstream_cap"]
-    assert f.states == F.MODES and f.env == "CHEAPER_LAYER_MIDSTREAM_CAP" and f.default == "off"
+    assert f.states == F.SHADOW_ONLY and f.env == "CHEAPER_LAYER_MIDSTREAM_CAP" and f.default == "off"
     assert f.live is True and f.wired is True and f.tier is None
     assert "TERMINATE_SHADOW" in f.proof and "unverified" in f.proof
     assert f.id in lk.LAYERS

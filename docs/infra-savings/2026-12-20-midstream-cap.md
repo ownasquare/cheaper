@@ -10,7 +10,8 @@ whether the provider stops billing output at a disconnect is unverified. So this
 The sentinel (`terminate_shadow`) records, for any streamed text answer, how much text came after the moment a closing
 code fence and a restating tail were both seen. That population includes answers to requests that carry `tools`, which a cut
 could never touch (a `tool_use` block may follow the fire point). `midstream_cap` records the same result for the **cappable
-subset only**, so the number the owner reads is the number a cut could ever act on.
+subset only**, so its number covers only what a cut could ever act on. Nothing displays it yet: `Metrics.layer_shadow_summary` has no
+caller, so reading it takes a Python shell (`/api/v1/layers` shows counters and row counts).
 
 ## What changed
 
@@ -19,13 +20,20 @@ subset only**, so the number the owner reads is the number a cut could ever act 
 | `cli/assets/gateway/app/midstream_cap.py` | New. `plan_cap` (request-side gates), `pre_forward`, `post_usage`. No detector of its own. |
 | `cli/assets/gateway/app/more_layers.py` | Imports it, adds `midstream_cap` to the modes read per request, calls `pre_forward` on the ORIGINAL body and `post_usage` in `on_complete` before the cache, budget and other post steps. `body` is never rebound and nothing is returned from the layer. |
 | `cli/assets/gateway/app/layer_kit.py` | `LAYERS` gains `midstream_cap` (one line). |
-| `cli/assets/gateway/app/features.py` | One `Feature` row (group Output length, states off, shadow, on, live, wired). |
+| `cli/assets/gateway/app/features.py` | One `Feature` row (group Output length, states off and shadow, live, wired). |
 | `tests/test_midstream_cap.py`, `test_midstream_cap_seam.py`, `test_midstream_cap_route.py` | The proof; the route file drives the real `/v1/messages` handler, sniffer and sentinel. |
 | `test_layer_kit.py`, `test_features.py`, `test_features_api.py`, `test_layers_endpoint.py` | Pins updated when first written. Later sibling changes replaced them with derived checks, so the registry row is pinned in `test_midstream_cap.py`. |
 
 **No `app.py` hunk, so there is no decide-path patch and no cover note.** The hook is in `more_layers.py`. `_forward` fills
 `usage["shadow_terminate"]` before it calls `_record`, and `_record` hands the same dict to `_more_done`
 (`test_midstream_cap_route.py` exercises this through the real route).
+
+## Known limit: the class gate
+
+`code_fix` and `code_gen` are eligible although `task_class.py` calls them critical and other layers stand down on them: this
+layer changes nothing, and code answers are where a fence appears. A real cut would have to revisit that. A prompt such
+as "explain why this test fails" classifies as `code_fix`, so it is eligible. Only eligible requests get a row, so
+skipped classes cannot be re-cut from the rows (they are counted by reason only).
 
 ## Known limit: a recap after the first code block fires the rule
 
@@ -36,7 +44,8 @@ trailing content. `test_known_limit_...` pins this. It is one reason nothing her
 ## Speed
 
 This layer adds no per-chunk work: one environment lookup, a request-side gate and one dict copy per eligible request.
-The tests bound `plan_cap` and `post_usage` at a tenth of the 200 ms budget. The latency bench has **not been run**.
+Each eligible stream also writes one ledger row, synchronously, at stream end (a second insert beside `terminate_shadow`'s);
+that write is **not timed** and can wait on a locked database. The tests bound `plan_cap` and `post_usage` (with a stub ledger) at a tenth of the 200 ms budget. The latency bench has **not been run**.
 
 ## Proof and status
 
@@ -51,7 +60,7 @@ Do not read the tests above as passing until this section says so.
 | `not_streaming` | The sentinel only runs on a stream. |
 | `has_tools` | A `tool_use` block may follow the fire point; cutting would drop it. |
 | `thinking` | `max_tokens` includes thinking; the sentinel does not see thinking text. |
-| `tool_result_turn`, `no_user_turn` | A step in an agent loop, or nothing to classify. |
+| `tool_result_turn`, `no_user_turn` | A step in an agent loop, nothing to classify, or an assistant prefill follows the user turn. |
 | `class_long_form_or_unknown` | `explain`, `review` and `default` are treated as long-form or unknown. Eligible: `summarize`, `code_fix`, `code_gen`. **This marking is my judgement, not a measurement**; the class is on every row. |
 
 ## What it records
@@ -68,7 +77,7 @@ was cut, so no dollar figure and no layer-savings figure can include a row (test
 
 | Variable | Meaning |
 |---|---|
-| `CHEAPER_LAYER_MIDSTREAM_CAP` | `off` (default), `shadow` or `on` (same as shadow). Read per request, so the Features tab changes it live. |
+| `CHEAPER_LAYER_MIDSTREAM_CAP` | `off` (default) or `shadow`; an env value of `on` is read as shadow. Read per request, so the Features tab changes it live. |
 | `CHEAPER_LAYER_TERMINATE_SHADOW` | **Required.** The sentinel is read once at gateway start; without it this layer records nothing and counts `skip:no_sentinel`. |
 | `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off: midstream_cap` (or `all`) | The kill switches, global and per request (tested). |
 
