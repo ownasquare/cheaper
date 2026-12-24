@@ -29,8 +29,8 @@ No tokenizer in the gateway: the saving is `chars / 3.5` with basis `chars_over_
 
 ## Spec conformance
 
-Checked 2026-12-24 by reading the code against the owner spec (`2026-12-21-gen-set-spec.md`, on branch `wt/gen-set-lanes` when
-this was written). "Test" names are in `test_gen_expand_spec.py`. Nothing has been run yet.
+Checked 2026-12-24 by reading the code against the owner spec (`2026-12-21-gen-set-spec.md`).
+"Test" names are in `test_gen_expand_spec.py`. Nothing has been run yet.
 
 | Owner rule | Verdict | Evidence |
 |---|---|---|
