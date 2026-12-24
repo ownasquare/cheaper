@@ -2,6 +2,9 @@
 
 **Date**: 2026-12-24 | **Code read at**: `origin/dev` `cb4bf79c` | **Spec**: [spec.md](./spec.md)
 
+**The brief in short.** *Who*: the implementers and reviewers named in spec.md. *What* and *why*: installed copies learn new, retiring and retired models by themselves. *When*, *where*, *how*: [plan.md](./plan.md).
+*Requirements, acceptance criteria, definition of done*: spec.md, in the sections of those names. *Current state*: sections 1, 2 and 4 below.
+
 Labels: *run* = I executed it and read the output. *read* = I read the code or page. *inferred* = follows from the two.
 Paths are in `cheaper-app` unless another repository is named. `app/` means `cli/assets/gateway/app/`.
 
@@ -31,7 +34,7 @@ Paths are in `cheaper-app` unless another repository is named. `app/` means `cli
   Desktop's latest release is v0.4.1 (2026-08-10).
 - **F2. The channel is stale, so every refresh fails.** *run*: the live URL serves `as_of` 2026-09-09 with 88 models. Installing those bytes with `dev`'s
   code raises "catalog would roll back the active catalog". A gateway built from `dev` and running on a real machine reports `source: bundled`,
-  `refresh_error: ValueError`. `main` is 2,390 commits behind `dev`, and only a release moves it.
+  `refresh_error: ValueError`; that this is the same refusal is *inferred*. `main` is 2,390 commits behind `dev`, and only a release moves it.
 - **F3. Nothing watches the vendors.** *read*: every refresh so far was a person or an agent reading pages by hand. `.github/workflows/` has no scheduled job.
 - **F4. Same-day documents replace each other.** *run*: a copy of the current document without the two Claude 5.6 rows, same `as_of`, was accepted.
   The model count fell from 108 to 106 and `claude-opus-5-6` stopped having a price. Order is by date only.
@@ -47,7 +50,7 @@ Paths are in `cheaper-app` unless another repository is named. `app/` means `cli
   `claude-opus-5-5`, and with light text to `claude-haiku-5-5`. No tier and no price means no ceiling. `claude-sonnet-5-6` behaved this way until its row was added on 2026-12-23.
 - **F11. Real API ids have no price.** *run*: `mistral-large-2512`, `mistral-small-2603`, `ministral-8b-2512` and `deepseek-flash` are the vendors' own ids and do not resolve,
   because the catalog uses marketing names for them.
-- **F12. No signature.** *read*: the reader trusts HTTPS and whoever can write the branch. Neither `main` nor `dev` has branch protection (*run*, GitHub API, 404 "Branch not protected").
+- **F12. No signature.** *read*: the reader trusts HTTPS and whoever can write the branch. Neither `main` nor `dev` has branch protection or ruleset (*run*, GitHub API: "Branch not protected", and an empty ruleset list).
 - **F13. The gateway reads the whole response before it checks the size.** *read*: `_refresh_catalog_once`.
 - **F14. A model's purpose is nowhere.** *read*: no field says what a model is for.
 - **F15. "Priority" is priced at 1.8 times for every model.** *run*: OpenAI's Fast table lists 2.0 times for the GPT-6 line, 2.5 for `gpt-5.5` and 1.75 for `gpt-4.1`.
