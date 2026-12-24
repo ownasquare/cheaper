@@ -85,16 +85,73 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
   - Do: the locally built app with its own home folder and seeded store: menu bar in light and dark with saved, estimated, loss and `$—`; left and right click; each tab in the window; switch a feature.
   - Done when: a person who did not write the code looked at each picture and wrote what they saw. If the app cannot be started, report this task as **open**, not as done.
 
-## Phase 5: close
+## Phase 5: close the part for the computer
 
 - [ ] **T050** Run it all once at one commit: the tests in the spec's table, their importers and nearest neighbours, price, period and policy parity gates. `test-runner`. A failure goes back to an implementer.
 - [ ] **T051** Update [audit.md](audit.md) with an "after" column, the board row, both changelogs (words for 005 T050, including why lifetime savings may drop). List what is not verified.
 - [ ] **T052** Compare the code with the spec (`speckit-converge`) and add what is missing as new tasks.
 
+## Phase 6: the account on the web, synced settings, reports on the web
+
+Contract: [contracts/web-sync.md](contracts/web-sync.md) (S1 to S5). Everything runs against a **local** account service with made-up accounts. **Nobody deploys, creates a database or a secret, turns a service switch or sends mail**: those are
+owner steps (T079). Not needed for 0.5.0.
+
+- [ ] **T060** (FR-094, FR-068, FR-073 to FR-075) **Written by `spec-author-max`, not by an implementer**: the final contract. Needs: 005 T041. Repository: cheaper-web. Files: `docs/account/sync-contract-v1.md`,
+  `docs/account/sync-contract-v1.json`, `docs/account/account-contract-v1.json` and `.md` (history payload taken out), `tests/unit/sync-contract.test.mjs` (new).
+  - Do: routes, exact keys, value lists, limits, errors, consent text with version, examples for every state, the 15 conflict cases as `sync-conflicts.json`.
+  - Done when: a fresh reviewer has passed privacy, conflict rules and plan rule, and it is on cheaper-web `dev`. T061 to T078 wait for it.
+- [ ] **T061** (FR-062, FR-064, FR-066, FR-070) *high* Lane F: local settings. Needs: T060, 007 T010 and T011 (the lock). Files: `GW/app/features.py`, `GW/app/settings_local.py` (new), one line in a patch for `GW/app/app.py`,
+  `GW/tests/test_settings_local.py` (new), `docs/feature-toggles/2026-12-24-settings-sync.md` (new).
+  - Test: a batch is one write; a moved sequence number refuses it; edit times survive an old gateway; `source=sync` is not reported as a user's edit; the kill switch and environment win; files 0600.
+- [ ] **T062** (FR-067, SC-021) *high* Lane F: no way round the proof. Needs: T061. Files: `GW/tests/test_sync_cannot_unlock.py` (new).
+  - Test: for **every** registered feature without a valid record, a forged `on` through sync changes no byte that a stand-in provider receives; a refused wish stays refused after a made-up update. Taking the lock away turns it red.
+- [ ] **T063** (FR-061, FR-063 to FR-066, FR-071, FR-072) *high* Lane F: the agent. Needs: T061. Files: `cli/src/account/sync/index.js`, `settings.js`, `lock.js` (new), `cli/src/account/client.js`, `cli/src/gateway.js`, `cli/bin/cheaper.js`,
+  `cli/assets/gateway/app/stores.json`, `cli/src/uninstall.js`, `cli/test/sync_settings.test.js` (new).
+  - Test: the 15 cases with false clocks; offline and back; gateway stopped; two programs at once; another account; first sign-in and Restore; waiting times after errors; no token in any log, argument or file.
+  - Also find out by a real run whether the background service can read the CLI's stored sign-in on macOS without a prompt. If not, say so and let `cheaper sync` run by hand there.
+- [ ] **T064** (FR-061, FR-063, FR-068, FR-090 to FR-092, FR-095) *high* Lane G: settings on the service. Needs: T060, 005 T042. Files: `workers/account/migrations/0004_sync.sql`, `src/settings.mjs`, `src/router.mjs`, `src/errors.mjs`, `src/sql.mjs`,
+  `src/constants.mjs`, `tests/settings-*.test.mjs`, `tests/contract-drift.test.mjs`, `tests/sync-closed.test.mjs`.
+  - Test: the same 15 cases; the same change twice; two changes at once; a free account; another account's ids; a revoked computer; unproven and unknown features; service switch off.
+- [ ] **T065** [P] (FR-067) Feature list for the page. Needs: T060. Files: `scripts/export-features.js` (new), `cli/test/export_features.test.js` (new); cheaper-web `workers/account/src/feature-list.json` with its digest.
+  - Test: a changed registry without a new export fails; the file holds id, name, one sentence, group, states and "may act", nothing else.
+- [ ] **T066** (FR-060, FR-069, FR-086 to FR-089) *high* Lane G: Account and Features pages. Needs: T064, T065. Files: `workers/account/src/page-account.mjs`, `page-features.mjs` (new), `page-parts.mjs`, `static.mjs`, `live.mjs` (new), `style-*.mjs`, `http.mjs`
+  (page policy), `tests/pages-*.test.mjs`, `tests/e2e/sync-pages.spec.js` (new); `web/admin.html` (one link, later).
+  - Test: free and paid view; applied, waiting, refused; no script; keyboard; 360, 768, 1280; light and dark. Done when: the pictures were looked at.
+- [ ] **T067** (FR-061, FR-071, FR-093, SC-026) *high* Lane H: the desktop runs the agent. Needs: T063, 005 T034 and T043, T041. Files: cheaper-desktop `src/account/index.js`, `src/account/contract.js`, `src/account/sync.js` (old history code taken out),
+  `main.js` (start, wake, network), `scripts/test-account-*.js`, `docs/account/`.
+  - Test: plain Node with the stand-in Electron. The removal and skip tests stay unchanged. **No Electron is started.**
+- [ ] **T068** (FR-063, FR-069) Sync states on the dashboard. Needs: T063, T033. Files: `GW/app/dashboard.html`, `cli/test/sync_dashboard.test.js` (new). "Synced 14:05", "changed on the website" with Use mine, "waiting". Nothing shows without an account.
+- [ ] **T069** (SC-020) Both directions, end to end. Needs: T064, T066, T067. Files: `tests/e2e/web-sync/run.mjs` (new), `docs/feature-toggles/2026-12-24-settings-sync.md`.
+  - Do: local service, two stand-in computers, one browser: 20 changes each way, times written down.
+- [ ] **T070** (FR-073 to FR-076, FR-079, FR-085, SC-022) *high* Agent: reports. Needs: T063, T016, T021. Files: `cli/src/account/sync/reports.js`, `consent.js` (new), `GW/app/savings_api.py` (hourly rows for one local day), `cli/test/sync_reports.test.js` (new),
+  `GW/tests/test_report_days.py` (new).
+  - Test: exact fields; planted words found nowhere; unknown model becomes `other`; off by default; web can only turn off; changed consent text asks again; days sent again after `forget`; size and CPU written down.
+- [ ] **T071** (FR-074, FR-075, FR-079, FR-084, FR-090) *high* Service: receive and store. Needs: T060, T064. Files: `workers/account/src/reports.mjs`, `src/report-crypto.mjs`, `tests/reports-schema.test.mjs`, `reports-access.test.mjs`, `reports-merge.test.mjs`,
+  `reports-crypto.test.mjs` (new).
+  - Test: one extra field refuses the whole request; lower `rev` ignored; two computers with copied chats; a copied computer; a removed computer frees its keys; a changed block does not decrypt; a device token cannot read.
+- [ ] **T072** (FR-082, FR-083, SC-024) Service: keep and delete. Needs: T071. Files: `src/purge.mjs`, `src/reports.mjs`, `src/account.mjs`, `tests/reports-retention.test.mjs`, `tests/reports-delete.test.mjs` (new).
+  - Test: 400 made-up days; folding keeps every sum; delete one, all, account; export holds the same sums.
+- [ ] **T073** (FR-077, FR-078, FR-080, FR-081, FR-086 to FR-088, SC-023, SC-025) *high* Overview and Reports pages. Needs: T066, T071. Files: `src/page-overview.mjs`, `src/page-reports.mjs` (new), `src/static.mjs`, `tests/e2e/sync-pages.spec.js`,
+  cheaper-app `cli/test/reports_web_parity.test.js` (new).
+  - Test: the same store on both sides; each freshness state; one computer and all; loss, estimate, unknown price; free and paid. Load the data-visualisation guidance before drawing. Done when: phone pictures, light and dark, were looked at by
+    someone who did not write the page.
+- [ ] **T074** Measure. Needs: T072, T073. `test-runner`. Files: `docs/account/2026-12-24-sync-cost.md` (cheaper-web, new). A made-up year for 100 accounts on the local database: size, time of each page, bytes per day per computer. Compare with FR-085 and S2.
+- [ ] **T075** (FR-096) Texts. Needs: T070. **Written by `spec-author`.** Files: cheaper-web `web/privacy.html`, `docs/account/2026-12-21-privacy-and-data.md`, `workers/account/tests/privacy-*.test.mjs`, the page texts in `workers/account/src/`; cheaper-app
+  `GW/app/dashboard.html` and `GW/app/app.py` (the two "Nothing is sent anywhere" sentences), `README.md`.
+  - Do: search all three repositories for claims that nothing leaves the computer, list each, and correct those that would be untrue for a user with sync. Prepared on a branch; it goes live only together with the opening.
+- [ ] **T076** (FR-096) Legal review. Needs: T075. Files: cheaper-web `docs/legal/<date>-web-reports-review.md`. The owner names the reviewer; the owner's own review process may prepare it, and the document says plainly whether a lawyer took part. Points:
+  legal basis and consent, times, backups, hosting provider and place, export and deletion, children, company name and contact. **Open findings keep `REPORTS_OPEN` off.**
+- [ ] **T077** (FR-090 to FR-092) *high* Security review by someone who built none of it. Needs: T067, T071 to T073. Files: `docs/account/2026-12-24-sync-security-review.md` (cheaper-web, new). Another account's ids, stolen token, copied computer, forged plan, limits,
+  logs, page policy. Every finding has a test or a reason.
+- [ ] **T078** Close the web part: all tests of the spec's table at three named commits, 005's account tests, documents, audit's "after" column, list of what is not verified.
+- [ ] **T079 Owner** (FR-097) Answer W1 to W5; the account runbook, staging, then production; `SETTINGS_SYNC_OPEN` first, `REPORTS_OPEN` only after T076. An agent reads back each step.
+
 ## Order
 
 T001 and T002 first. Then lane A (T010, T011) beside T012, T020 and T040. T013 to T016 follow T012 and T010. T021 follows T010 and T020. Screens T030 to T034 in a row. T041 and T042 last.
 **Smallest useful result**: T002, T010 to T012, T014, T040, T041: the right figure in the menu bar.
+
+Phase 6: T060 first. Then T061 to T063 (cheaper-app) beside T064 to T066 (cheaper-web). T067 to T069 join them. T070 to T074 are the reports. T075 to T077 before any opening. If time is short, settings sync (T060 to T069) is useful alone.
 
 ## Requirements without a task
 

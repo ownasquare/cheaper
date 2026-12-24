@@ -14,38 +14,47 @@
 > 3. "a full understanding of how each features is pulling its own weight... not based off of what we claim it does, but what we can actually verify"
 > 4. "if someone's model was Opus and... cheaper switched to Sonnet, then the... comparison is between Opus and Sonnet. Right, not from the highest
 >    possible model"
+> 5. "an equivalent web version that basically syncs with desktop for those that want to manage their account over the web. And want to turn on and turn off
+>    features that automatically get updated on the desktop"
+> 6. "if cheaper reports savings or reports usage related reporting, that should be able to be available online as well, so that someone is using their phone
+>    as they're going about... They can still see what cheaper was able to do"
 
-What exists today is in [audit.md](audit.md). Build steps are in [plan.md](plan.md) and [tasks.md](tasks.md).
+What exists today is in [audit.md](audit.md); for the web part it is in [contracts/web-sync.md](contracts/web-sync.md). Build steps are in [plan.md](plan.md) and [tasks.md](tasks.md).
 
 ## The brief
 
 - **Who**: the owner asked and decides the questions at the end. Affected: everyone who opens the desktop app or the dashboard. The router's owner applies
   each change to `app.py` (board rule 1). The owner of the savings line applies changes that alter it (board rule 2). A fresh reviewer checks this spec once.
 - **What**: (1) the saved amount beside Cheaper's icon; (2) screens that show chosen against used; (3) for each feature, what it did, how many tokens it saved
-  and when it last ran.
+  and when it last ran; (4) the account on the web, with settings that follow the user between web and desktop, and, if the user wants it, the reports on the web and on a phone.
 - **When**: the figure is there from the first launch and refreshes while the app runs. Order of work: correct records first, then the calculation, then
   screens, then the menu bar. It must land before spec 005 freezes the desktop candidate (005 FR-017).
-- **Where**: cheaper-app (`cli/assets/gateway/app/`, `cli/src/peek/`, `tests/e2e/`) and cheaper-desktop (`main.js`, `src/`, `scripts/`). On the user's own computer. No hosted service, not the
-  website.
+  Part (4) needs the account service of 005, which is not deployed. It is **not** needed for release 0.5.0 and stays invisible until it opens (FR-095 to FR-097).
+- **Where**: cheaper-app (`cli/assets/gateway/app/`, `cli/src/peek/`, `tests/e2e/`) and cheaper-desktop (`main.js`, `src/`, `scripts/`). On the user's own computer. Part (4) also in
+  cheaper-web (`workers/account/`, `docs/account/`, `web/privacy.html`), hosted by the account service. Every hosted step is the owner's.
 - **How**: the gateway works out every number; the desktop app only shows them. The window keeps showing the gateway's dashboard, so nothing is built twice.
+  For (4) one small agent on the computer talks to the account service; the gateway itself never learns about accounts.
 - **Why**: the owner believed this was done. The audit found the menu bar amount only on an unpushed branch, wrong reasoning levels for Claude, comparisons with a
   model the user did not choose, and no feature with a measured saving.
 
 **In scope**: the menu bar figure and its menu rows; the savings calculation behind every Cheaper figure; the record of chosen and used model and level; the Dashboard, Reports,
-Logs, Monitor and Features tabs; tests and pictures.
+Logs, Monitor and Features tabs; the web version of the account view, synced settings and reports on the web; tests and pictures.
 
 **Out of scope, owned elsewhere**:
 
 | Spec | Owns | Used here |
 |---|---|---|
 | [002](../002-feature-evaluation/spec.md) | Connecting Claude; machine cost beside money (FR-030, FR-033); scorecard, trials and real evidence (FR-036 to FR-047, FR-072); profile switch (FR-057) | Its words *proven*, *billed*, *estimated* (FR-031) and its privacy rule (FR-074) |
-| [005](../005-release-readiness/spec.md) | Icon picture (FR-013), click opens the window (FR-014), signing (FR-018), current Electron (FR-040), accounts, release | The click and the icon as it delivers them |
+| [005](../005-release-readiness/spec.md) | Icon picture (FR-013), click opens the window (FR-014), signing (FR-018), current Electron (FR-040), release. For part (4): the account service, sign-in, the billing contract and the plan answer (FR-020 to FR-026) | The click and the icon as it delivers them |
 | [006](../006-live-model-catalog/spec.md) | Which models exist, their prices and levels | Prices and level names |
 | [007](../007-zero-loss-compression/spec.md) | Whether a feature may act at all | "Watching: not proven yet" (007 FR-006) on a switch |
 
+**Two sentences of spec 002 are older than the owner's request of 2026-12-24 and contradict it**: FR-030 ("The website does not") and FR-074 (figures of a person's use stay on that person's computer). For users who turn on
+reports on the web, FR-073 to FR-085 here apply instead. The owner of 002 corrects its text. FR-074 stays in force for this public repository.
+
 Also out: a second dashboard inside cheaper-desktop, a popover, new saving features, budgets, currencies.
 
-**Must not be touched**: `router.decide` and its results; stored history rows; the verdict policy and its constants; specs 002 to 007; billing fields; the user's real data;
+**Must not be touched**: the separation of gateway and account (`test_no_account_in_gateway.py`); the marketing Worker, apart from the text of the privacy page; `router.decide` and its results; stored history rows; the verdict policy and its constants; specs 002 to 007; billing fields; the user's real data;
 the installed app.
 
 ## Words
@@ -103,6 +112,27 @@ the installed app.
 1. **Given** the Features tab, **When** it opens, **Then** I see features that are on or did something. The rest are in closed groups with counts and a search field.
 2. **Given** a switch, **When** I press it, **Then** it reacts at once; if the gateway refuses, it goes back and says why.
 
+### US7 (P2) I manage Cheaper from any browser
+
+**Independent test**: a local account service, two computers with stand-in gateways and one browser; change things on each side.
+
+1. **Given** I am signed in on my Mac and on the website, **When** I choose Speed on the website, **Then** the Mac uses Speed within 60 seconds and the page says "applied on your Mac, 14:05".
+2. **Given** the same, **When** I choose Quality on the Mac, **Then** the website shows Quality within 60 seconds.
+3. **Given** the Mac was offline on Tuesday when I changed a setting there, and I changed the same one on the web on Wednesday, **When** it comes back, **Then** Wednesday's choice stands and the Mac tells me, with "Use mine".
+4. **Given** I have the free plan, **Then** the web shows only Speed, Balanced and Quality, and the service refuses a change to a single feature.
+5. **Given** a feature without a proof of no quality loss, **Then** I cannot switch it on from the web, and if such a wish reaches the Mac it changes no request.
+6. **Given** I never make an account, **Then** nothing is different from today.
+
+### US8 (P2) I see on my phone what Cheaper did while I am away
+
+**Independent test**: the same set-up with seeded calls; compare web and desktop figures at phone width.
+
+1. **Given** I turned on "Reports on the web" on my Mac, **When** I open the website on my phone, **Then** the first screen shows saved with its basis, spent, tokens used and "MacBook: up to date, 14:05".
+2. **Given** I never turned it on, **Then** no count has left the computer, and the page says how to turn it on there.
+3. **Given** the Mac sleeps, **Then** the page says since when the figures are old. It never shows them as current.
+4. **Given** two computers with the same copied chat files, **Then** each call is counted once.
+5. **Given** I press "Delete my reports", **Then** they are gone from the page and the database at once, and nothing is sent until I turn it on again.
+
 ### Edge cases
 
 - One period has both billed and estimated calls: the menu bar shows billed; the menu lists estimated on its own line.
@@ -117,6 +147,12 @@ the installed app.
 - One request is retried or falls back to another provider: one row, with the model that answered.
 - Subscription users pay no price per token: labels say "worth at list price" (002 FR-031).
 - Text in the menu bar is hidden by the notch: the tooltip, the menu and the window carry the same figure.
+- Web: the account service is down: the computer works as before; pages say so; nothing is lost and nothing piles up beyond one version of each day.
+- Web: signed out, a password change or "sign out everywhere": sync stops, local settings stay.
+- Web: another account signs in on the same computer: nothing of the first account is sent to the second; consent starts again at off.
+- Web: a feature that this computer's version does not have: "not in this computer's version".
+- Web: the paid plan ends: choices per feature are kept by the service, not sent, and come back if the plan does. What the computer does with its own is set by the plan rule.
+- Web: a wrong clock on the computer, a clock change, a day with 23 or 25 hours; `cheaper forget` on old chats: the days concerned are sent again.
 
 ## Requirements
 
@@ -188,6 +224,60 @@ the installed app.
 
 - **FR-040** No figure from the owner's use may be in a commit, picture or test (002 FR-074). Pictures use seeded data and show the words "test data" in the page.
 
+### Account on the web and synced settings
+
+Numbers from FR-060 on are used on purpose, to leave room for the parts above. Details, routes and tables: [contracts/web-sync.md](contracts/web-sync.md) (S1 to S5).
+
+- **FR-060** The website MUST offer the account view of the desktop: email, plan, computers, settings, reports, delete and log out. It lives in the account service, not on the marketing site.
+- **FR-061** Profile, profile on/off and (paid plan) the choice per feature MUST follow the user: a change on one side acts on the other within 60 seconds when both are online (5 minutes for a computer on battery), without any press.
+- **FR-062** On a computer there is **one** place for these settings, the gateway's `features.json`. Dashboard, menu, command line and gateway read it; the sync agent writes to it only through the gateway.
+- **FR-063** Conflicts MUST be decided per setting: the later edit wins, by the service's clock (S1). Changes to different settings both stay. The replaced side is told and can take its own back with one press.
+- **FR-064** A local change MUST act locally at once, with or without network, and MUST NOT be undone by an older one from the web. Repeating a request MUST NOT act twice.
+- **FR-065** First sign-in MUST NOT lose settings: S1, rule 6.
+- **FR-066** The switch that turns everything off on a computer MUST win over anything from the web and is never synced. Nor is anything else on the "never synced" list.
+- **FR-067** Sync MUST NOT make a feature act that 007 has not proven. The gateway's own lock decides, whatever the service or page says. A refused wish does not start by itself later.
+- **FR-068** The plan rule holds on the service, not only on the page: free accounts change profiles only. The plan comes from 005's plan answer (005 FR-020, FR-021), never from the page or the app. Unknown plan means free.
+- **FR-069** The page MUST show per computer whether a change was applied, is waiting (since when offline) or was refused, with the reason.
+- **FR-070** The gateway MUST NOT see an account token, email or plan document. Only the agent holds the token, in the computer's own secret store.
+- **FR-071** Settings sync starts with sign-in; the sign-in page says so. It can be turned off per computer. Nothing but the keys in S1 is sent for it.
+- **FR-072** `cheaper login` alone MUST be enough: without the desktop app the background service of the command line runs the same agent. `cheaper sync status` says what is synced, when, and what waits.
+
+### Reports on the web
+
+- **FR-073** Off by default, per computer. It starts only after the consent of S2, given on that computer. The website can turn it off and never on. New kinds of data need a new consent.
+- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, feature, day and hour, priced value, verdict. **Never** prompts, answers, code, file or folder names, chat names or ids, request ids, or names of
+  the person or computer. Unknown model and tool names are sent as `other`.
+- **FR-075** The service MUST refuse a request with any other field, whole, and store nothing of it.
+- **FR-076** The user can see the exact data before turning it on, and later the last data sent.
+- **FR-077** The web MUST show every report the desktop shows, from the same definitions: savings by period, chosen and used, by tool, by model, trend, feature evidence, machine cost. It shows hours instead of single calls and chats, and says so.
+- **FR-078** For the same computer and calendar day, web and desktop show the same figures once that day has been sent. FR-001 to FR-011 hold on the web. The service adds; it never prices.
+- **FR-079** Several computers are added without counting a call twice (S2, "Counting each call once"), within one basis. The user can look at one computer alone.
+- **FR-080** Every page shows when each computer last sent. Figures older than ten minutes are marked with their age; an offline computer is named.
+- **FR-081** Evidence per feature follows the plan rule: the free plan sees totals and the profile's result, the paid plan sees each feature.
+- **FR-082** Hourly detail is kept 90 days, days 13 months (`proposed`, questions W2 and W3). A clean-up job deletes what is older and is tested.
+- **FR-083** The user can delete the reports of one computer or all, and export them as CSV and JSON, without writing to anyone. Deleting the account deletes everything.
+- **FR-084** Stored encrypted as in S2, sent over TLS only. No text may call it end-to-end encrypted.
+- **FR-085** The agent sends a changed day at most every five minutes, less on battery, none in sleep. It stays under 0.5% of one core and 5 MB a day (`proposed`), and never slows a model request.
+
+### Web pages
+
+- **FR-086** Built for the phone first: from 360 pixels, no sideways scrolling, cards instead of wide tables, touch targets of at least 44 pixels, saved, spent, tokens and freshness without scrolling.
+- **FR-087** The rules of `docs/ui/2026-12-24-ui-clutter-review.md` and FR-020 to FR-023 hold: closed sections, long text behind an information icon, at most two text buttons in a row, one set of design tokens, light and dark.
+- **FR-088** Pages work without script, apart from live refresh. No third-party script, font or tracker.
+- **FR-089** `cheaper.app/admin.html` stays a tool for one's own computer. It gets no account, and the plan rule applies to it too. When the web page is open, its link points there.
+
+### Safety and opening
+
+- **FR-090** Every read and write is bound to the account of the session or token. A device token cannot read or delete reports or change the account.
+- **FR-091** A confirmed email address is required for both kinds of sync. Limits per account and address, as S4.
+- **FR-092** No log of the service, the agent or the gateway may hold a token, email address, body or computer id.
+- **FR-093** Without an account, or with the service down, every function of Cheaper works as before (005 FR-022).
+- **FR-094** cheaper-web writes and owns the sync contract. Desktop, command line and service test against the same file by digest.
+- **FR-095** Both parts have their own switch on the service, off at first. While off, nothing about them is visible anywhere.
+- **FR-096** Before `REPORTS_OPEN` may be turned on: the privacy page describes it (data, purpose, times, backups, hosting provider, deletion, company name and contact), a **legal review** is recorded with reviewer, date and findings, and every
+  text that says nothing leaves the computer has been corrected. At least `web/privacy.html`, two places in the gateway's sign-in page and its test texts say so today.
+- **FR-097** Opening is the owner's step, after a trial with made-up accounts on a staging service. No agent deploys, creates a database or turns a switch.
+
 ## Acceptance criteria (success criteria)
 
 - **SC-001** Twelve calls worked out by hand (cheaper, dearer, same, unknown choice, no price, user switch, helper call, sub-cent, level changed, cached, estimate, fallback) give the same figures in the gateway,
@@ -201,6 +291,13 @@ the installed app.
 - **SC-007** Text contrast is at least 4.5 to 1 in both themes; every control works by keyboard; axe reports no serious fault.
 - **SC-008** Recording adds at most 1 ms at the 95th percentile over 2,000 calls.
 - **SC-009** No Cheaper screen or command contains "all-frontier" or a figure made from the constants of FR-006.
+- **SC-020** With both sides online and on mains power, 20 of 20 changes in each direction arrive within 60 seconds. A table of 15 conflict cases (offline edits, same second, wrong clocks, repeats, two computers, plan ended, old gateway) gives the written result.
+- **SC-021** For each of the 351 features (or the number that day) without a valid proof, a forged "on" from the service changes 0 bytes of a request.
+- **SC-022** A planted word in every text field of a made-up chat (prompt, answer, path, file, chat name, model name) is found in 0 requests to the service, 0 stored bytes and 0 log lines.
+- **SC-023** One seeded store gives the same figures for seven periods on desktop and web. Two computers with half their chats copied give the total of one count per call.
+- **SC-024** With reports off, a network record of one day shows 0 report requests. After "Delete", a search of the database finds 0 rows and blocks of that account's reports.
+- **SC-025** At 360 x 740 the four values of FR-086 are visible at first; no page scrolls sideways; axe finds no serious fault; LCP under 2.5 s on a slow phone profile.
+- **SC-026** The removal and skip tests of the desktop account pass unchanged: without an account there is no request at all.
 
 ## Which test proves what
 
@@ -214,6 +311,15 @@ the installed app.
 | FR-024 | `cheaper-desktop/scripts/test-features.js` (the test exists) |
 | FR-025 to FR-033, SC-004 | `GW/tests/test_feature_evidence_rows.py`, `cli/test/features_layout.test.js`, `tests/e2e/evidence-008.spec.js` |
 | FR-034 to FR-039 | `cheaper-desktop/scripts/test-tray-savings.js` |
+| FR-061 to FR-066, FR-072, SC-020 | `cli/test/sync_settings.test.js` (agent), `GW/tests/test_settings_local.py`, `workers/account/tests/settings-*.test.mjs`, one shared table `sync-conflicts.json` |
+| FR-067, SC-021 | `GW/tests/test_sync_cannot_unlock.py`, over the whole registry |
+| FR-068, FR-081, FR-090 to FR-092 | `workers/account/tests/settings-access.test.mjs`, `reports-access.test.mjs` |
+| FR-070, FR-093, SC-026 | `GW/tests/test_no_account_in_gateway.py` and the desktop's `test-account-skip.js`, `test-account-removal.js` (all exist) |
+| FR-073 to FR-076, SC-022, SC-024 | `cli/test/sync_reports.test.js`, `workers/account/tests/reports-schema.test.mjs`, `reports-delete.test.mjs` |
+| FR-077 to FR-080, SC-023 | `workers/account/tests/reports-merge.test.mjs`, `cli/test/reports_web_parity.test.js` |
+| FR-082 to FR-084 | `workers/account/tests/reports-retention.test.mjs`, `reports-crypto.test.mjs` |
+| FR-060, FR-069, FR-086 to FR-089, SC-025 | `workers/account/tests/e2e/sync-pages.spec.js` |
+| FR-094 to FR-096 | contract drift tests in all three repositories; `workers/account/tests/sync-closed.test.mjs`; `workers/account/tests/privacy-claims.test.mjs` (exists, extended) |
 | FR-040 | a check in `tests/e2e/evidence-008.spec.js` that the words "test data" are on every pictured page |
 
 `GW` = `cli/assets/gateway`.
@@ -224,7 +330,8 @@ the installed app.
 - **Reliability**: every missing figure has its own state; a failed record never fails a request.
 - **Convenience**: the figure is visible without opening anything; the period is remembered; rows lead to their calls.
 - **Consistency**: one function, one set of words, one dashboard for browser and desktop.
-- **Redundancy**: N/A, a local program with one store. When the gateway stops, the title turns to `$—` at once, and the menu rows keep the last amounts with their time.
+- **Web part**: pages are drawn by the server and small; changes act locally first; repeats are harmless; the service adds and never prices; if it is lost, each computer still has everything and sends it again.
+- **Redundancy**: N/A on the computer, a local program with one store. When the gateway stops, the title turns to `$—` at once, and the menu rows keep the last amounts with their time.
 
 ## Definition of done
 
@@ -236,9 +343,20 @@ the installed app.
 
 A desktop picture needs a signed app on a current Electron (005 T029, T030), and T030 needs the owner's Apple certificate. Until then point 2 stays open and is reported as open.
 
+6. For the web part "done" means: everything passes against a **local** account service. Staging, production and opening are separate steps of the owner (FR-097) and are reported as not done until read back.
+
 ## Questions only the owner can decide
 
 1. **Old estimates.** Amounts from chat files so far were compared with the priciest model of each chat. *Default*: they leave the headline and stay in Reports as "older method", so lifetime savings will drop.
    Alternative: work them out again from chat files that still exist.
 2. **What the menu bar shows first.** *Default*: today. It will often be a small amount, or `$—`, until Claude is connected through Cheaper (002). "This month" would look fuller.
 3. **Who chose a helper's model?** When Cheaper's own helper file names a small model, *default*: compare with the model of your main chat, marked as an estimate.
+
+For the web part (work goes on with the defaults):
+
+- **W1. Single calls on the web?** *Default*: no, only hours. A list of single calls would need times to the second and says more about your day.
+- **W2. How long are web reports kept?** *Default*: hours 90 days, days 13 months.
+- **W3. Legal review.** Company name, contact address and the time that backups are kept must be confirmed for the privacy page. *Default*: reports on the web stay closed until then.
+- **W4. Are web reports part of the free plan?** *Default*: yes, with an account; evidence per feature only with the paid plan.
+- **W5. Choice per feature.** Today everyone can switch single features on their own computer, and 005 FR-022 says that the free tier keeps everything it has today. The new plan rule takes that away. *Default*: follow the newer rule, and 005 FR-022 is
+  corrected by its owner.
