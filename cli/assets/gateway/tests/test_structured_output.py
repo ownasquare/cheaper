@@ -485,3 +485,40 @@ def test_the_module_imports_no_routing_code_and_never_writes_max_tokens():
     for banned in ("import router", "import app", "fingerprints", 'body["max_tokens"]',
                    'new["max_tokens"]', "import output_budget"):
         assert banned not in src, banned
+
+
+# ------------------------------------- the generic stage (layer_catalog.ADOPTED_DIRECT) runs the layer
+
+
+def _stage(env, headers, b):
+    """The same call `messages()` makes: `more_layers.apply_more`, then the completion callback."""
+    import more_layers as ml
+    ml.COUNTERS.reset()
+    out, _h, done = ml.apply_more(b, {}, req_headers=headers, session="s", model="claude-sonnet-4-6",
+                                  record_event=lambda *a, **k: None, family="anthropic", env=env)
+    done({"status": 200, "usage_source": "body", "output_tokens": 9, "input_tokens": 3, "request_id": "r"})
+    snap = ml.COUNTERS.snapshot()
+    ml.COUNTERS.reset()
+    return out, snap
+
+
+def test_the_generic_stage_runs_the_layer_with_the_header_and_the_switch():
+    b = body()
+    out, snap = _stage(ON, H, b)
+    assert out is not b and out["stop_sequences"] == [M]
+    assert out["messages"][0]["content"] == TEXT + "\n\n" + so.instruction_text("json")
+    assert snap["structured_output.apply"] == 1 and snap["structured_output.observe"] == 1
+
+
+def test_the_generic_stage_leaves_a_request_without_the_header_alone():
+    b = body()
+    out, snap = _stage(ON, {}, b)
+    assert out is b and snap["structured_output.skip:no_opt_in"] == 1
+
+
+def test_the_generic_stage_in_shadow_changes_nothing_and_off_runs_nothing():
+    b = body()
+    out, snap = _stage(SHADOW, H, b)
+    assert out is b and snap["structured_output.shadow"] == 1
+    out, snap = _stage({}, H, b)
+    assert out is b and not any(k.startswith("structured_output") for k in snap)
