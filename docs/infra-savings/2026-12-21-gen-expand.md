@@ -67,7 +67,7 @@ One limit cannot be closed: a `sum` or `range` rebound outside the fenced block 
 - The basis `chars_over_3.5_no_tokenizer` is missing from `LAYER_BASES` (`tagline.js`) and `LS_BASES` (`dashboard.html`), so
   no dollars are shown for this layer (spec `004`, follow-up D1; not re-checked here).
 - `const_scope._binds_here` skips `import *`, so `expr_util.is_builtin` answers yes after one. This module guards itself;
-  `list_expand`, `dict_expand` and other users of `is_builtin` share the hole.
+  `list_expand` and `dict_expand` read `range` through the same check and share the hole (by reading the code).
 - `expr_expand.source_values` calls `len(range(...))`, which raises for an enormous range. The engine then returns the whole
   block unchanged, so other expansions in that block are lost. Nothing is rewritten wrongly.
 
