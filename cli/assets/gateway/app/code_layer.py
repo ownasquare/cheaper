@@ -249,7 +249,7 @@ class CodeLayer:
         if mode == "off":
             return body, None
         agg, new_body, reason = Result("", False), body, "none"
-        with lk.timed() as t:
+        with lk.timed() as t, lk.gc_paused():
             try:
                 if provider != "anthropic" or not lk.is_anthropic_messages(body):
                     reason = "provider_or_shape"
