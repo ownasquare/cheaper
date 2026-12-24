@@ -17,7 +17,7 @@ Example: `sum(i * 2 for i in range(5))` becomes `sum([0, 2, 4, 6, 8])`.
 - Python-tagged fences only, system and user text only; `x-cheaper-literal` skips a request. Needles keep a non-matching block to one substring test.
 - Every edit is proved: re-parsed and compared with the expected tree (`verify_failed` on any mismatch), the whole block re-parsed, and a result that is not shorter is refused (`no_gain`). The output is a pure function of the text, memoized by content hash.
 - Threshold 5 elements.
-- More than 16 generator expressions in one block: the block is left alone (cost bound, see "Latency").
+- More than 8 generator expressions in one block: the block is left alone (cost bound, see "Latency").
 - After `from x import *` no builtin name is trusted (`expr_util.is_builtin`, `06f9e3ca`), so those consumers and `range` stay. `join` on a str literal over a literal source still expands: an import cannot rebind it.
 
 ## Kill switch and toggles
@@ -79,7 +79,7 @@ One limit cannot be closed: a `sum` or `range` rebound outside the fenced block 
 
 Measured 2026-12-24 at `c4f788ea` (before the two bounds below), Python 3.11.0, arm64 remote Mac, `process_text` with the memo
 cleared, up to 200 calls or 45 s per case. p95 was over 200 ms: 435 ms at 20,000 characters with 10 generators and 25 s with 497.
-Added in response: the replacement keeps the call's parentheses so all edits are proved at once, and a block with more than 16
+Added in response: the replacement keeps the call's parentheses so all edits are proved at once, and a block with more than 8
 generator expressions is left alone (counted as `too_many_generators`). Figures after that change: not yet measured.
 
 ## Tests
