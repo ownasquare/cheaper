@@ -92,8 +92,12 @@ Audit of the built layer against sections 5, 7 and 8 of `2026-12-21-rstrip-set-s
 Test names are in `test_freq_reorder_spec.py`. "Fix" marks a test that fails without the change; "guardrail" marks behaviour
 that already held, so its test fails only if the behaviour is removed.
 
-**Status:** the tests have **not been run**. The owner's rule is to test only after the work is on `origin/dev`, and pushes
-are on hold (2026-12-24). Replace this line with the result.
+**Status (2026-12-24, at `7281af1c`, a commit from before `dev` was rewritten that day):** run on FMP with `/usr/local/bin/python3.11` through heavy-run.
+The eight files (`test_freq_reorder_spec.py`, `test_context_advice_layers.py`, `test_layer_kit.py`, `test_features.py`,
+`test_features_api.py`, `test_layers_endpoint.py`, `test_layer_catalog_family_rows.py`, `test_catalog_runtime.py`):
+1507 passed, 0 failed. Mutation check: breaking each of nine lines of this module, and the engine's sort direction, turned
+named spec tests red (10 of 10); the unchanged control passed 17 of 17. pytest came from a temporary copy of this Mac's.
+The full-suite and CI results were not read.
 
 | Requirement | Current behaviour (file:symbol) | Gap / verdict | Test |
 |---|---|---|---|
@@ -105,7 +109,7 @@ are on hold (2026-12-24). Replace this line with the result.
 | Cost of a reorder is visible (survey section 5) | not recorded before | **Gap.** The detail now carries `est_prefix_tokens_invalidated`: the estimated tokens of every block from the earliest moved slot on. An estimate, see the limits | fix: same test |
 | 5.3 all reorderings are logged | `more_layers.py:_Sink.record` bumps `freq_reorder.advise` (or `.shadow`) and `attribution.py:note_event` keeps the action and overhead, not the order | **Gap, closed in code:** `freq_reorder.py:_LoggingSink` writes both orders in a WARNING line. A test checks that the record is emitted at that level; that it is visible in a running gateway is unverified. Whether one warning per advised request is acceptable is an owner decision. The line is not stored anywhere else | fix (the log line), guardrail (the count): `test_a_reorder_is_logged_through_apply_more_with_no_token_saving` |
 | 8 kill switches: `CHEAPER_LAYER_FREQ_REORDER`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`, `x-cheaper-literal` | `layer_kit.py:layer_mode` gives `off` for the first three (no event); the literal header records `skip:literal` | holds. A request stopped by any of the four does not feed the local history either | guardrail: `test_every_kill_switch_stops_it` |
-| 8 adds no more than 200 ms at p95 | `layer_kit.py:LATENCY_BUDGET_MS`, `timed`; the request is skipped whole over 400 blocks | asserted by a test on synthetic requests. p95 on real traffic is unmeasured | guardrail: `test_overhead_stays_under_200ms_p95` |
+| 8 adds no more than 200 ms at p95 | `layer_kit.py:LATENCY_BUDGET_MS`, `timed`; the request is skipped whole over 400 blocks | **Not met in the worst case** (table below), met on the smaller shapes. p95 on real traffic is unmeasured | guardrail: `test_overhead_stays_under_200ms_p95` (an ordinary request only) |
 | 7 and 8 tokens and dollars are separate categories, never blended into routing savings | `est_tokens_avoided` is None for a reorder and `freq_reorder` is not in `layer_catalog.BOOKED_NAMES`, so no ledger row is written | holds: there is no saving to show in the tagline or dashboard | guardrail: `test_a_reorder_is_logged_through_apply_more_with_no_token_saving` |
 | 8 no routing, fingerprint or effort code | the change edits `freq_reorder.py`, the summary text of its row in `layer_catalog.py`, its new test file and this doc. `task_class` is read, not changed | holds, by reading the diff | none (read the diff) |
 | 7 phase two: needs frequency tracking across turns | catalog row `spec` says phase two; default `off` | holds. The opt-in history is that tracking in its smallest form, not a promotion to an applied layer | none (a sequencing statement) |
@@ -127,7 +131,17 @@ are on hold (2026-12-24). Replace this line with the result.
   (`skip:single_segment`). How often that happens on real traffic is unmeasured.
 - **The scorer is no longer pure.** `score` and `advise` pin marked blocks in the request's own block list and, when the
   local history is opted in, record into it. The engine's description of a scorer as pure does not hold for this one.
-- **Worst-case latency is unmeasured:** the p95 test uses an ordinary request, not 400 blocks sharing many identifiers.
+- **The 200 ms budget is broken by dense large requests.** `pre_forward`, 20 runs each on FMP, 399 blocks, local history on:
+
+  | identifiers shared by every block | request characters | p95 |
+  |---|---|---|
+  | 0 | 131,153 | 33 ms |
+  | 8 | 162,595 | 91 ms |
+  | 64 | 385,475 | 474 to 490 ms |
+
+  `context_advice.split_blocks` alone measured 473 ms on the third shape, so the cost is the shared engine's reference pass
+  (`_references`), and every advisory layer on that engine has it. Proposed patch, for the engine's owner: cap how many later
+  blocks one identifier can link to. The shape is synthetic; how often real requests look like it is unmeasured.
 - **No retry path was built,** and none is needed while the body is untouched.
 - **The order is kept only in the log line,** not in the evidence record or a table.
 - **`est_prefix_tokens_invalidated` is not a measured cache loss.** It assumes the text after the moved slot was cached, includes

@@ -10,7 +10,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 
 ## Guardrails as built
 
-- The step (-0.02) and the floor (0.1) are the owner's. The 6-turn threshold is ours, a placeholder: §3.2 says only "configurable". Each is overridable with `CHEAPER_TEMP_ANNEAL_STEP`, `CHEAPER_TEMP_ANNEAL_FLOOR`, `CHEAPER_TEMP_ANNEAL_TURNS`.
+- The step (-0.02) and the floor (0.1) are the owner's. The 6-turn threshold is ours, a placeholder: §3.2 says only "configurable". Each is overridable with `CHEAPER_TEMP_ANNEAL_STEP`, `CHEAPER_TEMP_ANNEAL_FLOOR`, `CHEAPER_TEMP_ANNEAL_TURNS`. Since 2026-12-24 a `FLOOR` override can only raise the floor and a `STEP` of the opposite sign is ignored (engine doc).
 - 0.1 is a hard minimum: a configured floor under it is read as 0.1, a higher one is used as given. `temp_anneal.py` enforces this for `plan` and `pre_forward`, whether or not an environment is passed in. Before this, `CHEAPER_TEMP_ANNEAL_FLOOR=0` planned down to 0 on a long session (from reading the engine: the first turn that went under 0.1 was the 52nd; shorter sessions were never affected).
 - Baseline when the caller sent none: 1 (docs: a request that omits temperature samples at 1.0). When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_TEMP_ANNEAL_BASELINE`.
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
