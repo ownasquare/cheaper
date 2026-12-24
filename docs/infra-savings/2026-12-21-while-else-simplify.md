@@ -52,12 +52,9 @@ Checked against section 6 (and 7 and 8) of `2026-12-21-join-set-spec.md`. New te
 - Each applied call books `tokens_avoided` under this layer's own name (`more_layers.flush_code`), apart from routing savings.
 - No prompt text is put in the event or the ledger row.
 
-### The 70-token floor
-
-245 characters is 70 tokens at the repo estimate of 3.5 characters per token. On 2,195 line-aligned 245-character windows of the gateway's own Python, a local cl100k table counted a median of 61 tokens (5th percentile 49, 95th 77), and 83% were under 70; o200k gave the same median. So real blocks a little under 70 tokens can pass the floor. These are OpenAI tokenizers used as a proxy; Claude's count is unverified, so the constant is unchanged.
-
 ### Gaps that need another owner
 
+- **The 70-token floor lets smaller blocks through (section 6.3).** 245 characters is 70 tokens at the repo estimate of 3.5 characters per token. On 2,195 line-aligned 245-character windows of the gateway's own Python, a local cl100k table counted a median of 61 tokens (5th percentile 49, 95th 77) and 83% were under 70; o200k gave the same median and 82%. That is about 4.0 characters per token, which would put the floor near 280. These are OpenAI tokenizers used as a proxy and Claude's count is unverified. Every code layer uses the same 3.5 conversion and the catalog text names 245, so the constant is unchanged.
 - **Dollars are not shown (section 7).** The event basis is `chars_over_3.5_no_tokenizer`, which `LAYER_BASES` in `cli/src/peek/tagline.js` does not list, so the tagline prints tokens and no dollars for this layer. Same for every `code_layer` layer.
 - **Original not kept (section 6.2).** The engine memo holds the rewritten text, not the original; the engine doc explains why there is no wire path back.
 - **Missed saving.** `const_rules.while_rule` keeps the `else` of `while True:` when the body has a `break`. That `else` can never run: the condition never turns false and `break` skips it. Changing it needs the engine owner and `test_const_branch_layers.py`, which pins the current behaviour.
