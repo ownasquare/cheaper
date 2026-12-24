@@ -262,7 +262,7 @@ test('cheaper tools --json, apply, restore and the help entry work end to end in
   assert.equal(cli(['tools', 'bogus'], r.home).status, 1);
 });
 
-test('install applies the tool diet only when it is named; CHEAPER_TOOL_DIET=off skips it; uninstall restores it', () => {
+test('install applies the tool diet; CHEAPER_TOOL_DIET=off skips it; uninstall restores it', () => {
   const a = rig({ enabledPlugins: { [CD]: true } });
   assert.match(cli(['install', 'tool-diet'], a.home).out, /switched off chrome-devtools/);
   assert.equal(read(a.file).enabledPlugins[CD], false);
@@ -273,15 +273,33 @@ test('install applies the tool diet only when it is named; CHEAPER_TOOL_DIET=off
   assert.equal(read(b.file).enabledPlugins[CD], true);
 });
 
-test('tool-diet is opt-in: it is not in the default install set nor in --all, and the help says so', () => {
+test('tool-diet is on by default: it is in the default install set and in --all, and the help says so', () => {
   const I = require('../src/install');
-  assert.ok(!I.DEFAULT_KEYS.includes('tool-diet'), 'a bare `cheaper install` would edit the user plugin switches');
-  assert.ok(I.COMPONENTS.some((x) => x.key === 'tool-diet'), 'but it can be named');
+  assert.ok(I.DEFAULT_KEYS.includes('tool-diet'));
   const help = cli(['--help'], fs.mkdtempSync(path.join(os.tmpdir(), 'td-'))).out;
-  assert.match(help, /The default set is exactly: skill\+agents\+hook\+gateway\+cli\+stop-trippin\./);
-  assert.match(help, /"tool-diet" is NOT in --all/);
+  assert.match(help, /The default set is exactly: skill\+agents\+hook\+gateway\+cli\+stop-trippin\+tool-diet\./);
   const U = require('../src/uninstall');
   assert.equal(U.COMPONENTS[0].key, 'tool-diet', 'uninstall undoes the settings edits before anything else');
+});
+
+test('install leaves a server on that the user switched back on; `tools apply` still switches it off', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  cli(['install', 'tool-diet'], r.home);
+  assert.equal(read(r.file).enabledPlugins[CD], false);
+  const s = read(r.file);
+  s.enabledPlugins[CD] = true;
+  fs.writeFileSync(r.file, JSON.stringify(s, null, 2) + '\n');
+  cli(['install', 'tool-diet'], r.home);
+  assert.equal(read(r.file).enabledPlugins[CD], true, 'a reinstall undid the user');
+  cli(['tools', 'apply'], r.home);
+  assert.equal(read(r.file).enabledPlugins[CD], false);
+});
+
+test('an install honours `tools opt-out`', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  cli(['tools', 'opt-out'], r.home);
+  cli(['install', 'tool-diet'], r.home);
+  assert.equal(read(r.file).enabledPlugins[CD], true);
 });
 
 test('a project-local file that already existed as an empty object is kept after off, not deleted', () => {
