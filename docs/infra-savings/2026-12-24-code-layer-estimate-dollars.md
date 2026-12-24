@@ -45,3 +45,10 @@ maintainer's store: 98.2%, `2026-12-21-step-one-traffic-measurement.md`). The la
 Status: written, **not run** (owner rule: tests run after landing, and pushing is frozen for a history rewrite). The
 commit's pre-commit hook runs `cli/test/tagline.test.js`, which does not cover the new assertions. The table's key
 and source-scan patterns now allow a `.`, which this basis contains.
+
+The attribution tab has its own basis catalog (`attribution_chats.BASES`), used there for label text only
+(`attrBasisText`). It has no row for this basis, so it shows the raw name; not changed.
+
+Red control, not yet run: without the two table rows, three of the new JavaScript tests should fail (the row exists,
+tagline dollars, dashboard dollars). The no-dollars test and the Python test pass either way; the Python test's red
+control is changing `in_tok` to `cache_read` in `flush_code`.
