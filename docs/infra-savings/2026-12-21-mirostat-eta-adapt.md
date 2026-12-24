@@ -10,7 +10,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 
 ## Guardrails as built
 
-- Defaults, verbatim from the owner: step -0.1, bound 0.01. Each is overridable with `CHEAPER_MIROSTAT_ETA_ADAPT_STEP` and `CHEAPER_MIROSTAT_ETA_ADAPT_FLOOR`; the floor override can only raise the floor (a value under 0.01 is dropped).
+- Defaults, verbatim from the owner: step -0.1, bound 0.01. Each is overridable with `CHEAPER_MIROSTAT_ETA_ADAPT_STEP` and `CHEAPER_MIROSTAT_ETA_ADAPT_FLOOR`; the floor override can only raise the floor (a value under 0.01 is dropped). Since 2026-12-24 a `FLOOR` override can only raise the floor and a `STEP` of the opposite sign is ignored (engine doc).
 - Baseline when the caller sent none: 0.1 (assumed engine default (llama.cpp); the Messages API documents none). When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_MIROSTAT_ETA_ADAPT_BASELINE`.
 - `from` and `to` are on every event (`to` is null unless the body was changed) and the original body is kept on the context (`retry_body`).
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
