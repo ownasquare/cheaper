@@ -58,10 +58,15 @@ def test_a_chain_of_three_is_collapsed_and_a_chain_of_two_is_left_intact():
     assert short.changed is False and short.text == SHORT
 
 
-def test_the_fold_keeps_per_call_semantics_and_never_merges_the_arguments():
+def test_links_with_different_arguments_are_evaluated_in_order_never_merged():
     out = m.transform_source(TRAP)
     assert out.changed and value(out.text) == value(TRAP) == "xa"
     assert "xabb".rstrip("abq") == "x" != value(out.text)
+
+
+def test_identical_pure_arguments_on_a_name_collapse_to_one_call():
+    out = m.transform_source("y = s.rstrip('z').rstrip('z').rstrip('z')\n")
+    assert out.changed and out.text == "y = s.rstrip('z')\n"
 
 
 @pytest.mark.parametrize("src", [
@@ -69,7 +74,7 @@ def test_the_fold_keeps_per_call_semantics_and_never_merges_the_arguments():
     "y = s.rstrip(f()).rstrip(f()).rstrip(f())\n",           # an argument that runs code is not pure
     "y = s.rstrip(c[0]).rstrip(c[0]).rstrip(c[0])\n",
 ])
-def test_a_chain_on_a_name_that_is_not_provably_redundant_is_left_intact(src):
+def test_an_impure_argument_leaves_the_chain_alone(src):
     out = m.transform_source(src)
     assert out.changed is False and out.text == src and out.skipped.get("not_provable") == 1
 
@@ -81,7 +86,7 @@ def test_a_chain_on_a_name_that_is_not_provably_redundant_is_left_intact(src):
     "def f():\n    # KEEP\n    return 'ba  '.rstrip().rstrip('a').rstrip()\n",
     "x = ('ba  '\n     .rstrip()  # keep\n     .rstrip('a')\n     .rstrip())\n",
 ])
-def test_code_marked_keep_is_left_in_its_original_form(src):
+def test_a_keep_comment_on_or_directly_above_the_chain_leaves_the_block_alone(src):
     out = m.transform_source(src)
     assert out.changed is False and out.text == src and out.skipped.get("keep") == 1
 
@@ -130,7 +135,7 @@ def test_every_kill_switch_leaves_the_body_alone_and_records_nothing(env, header
     assert out is body and ctx is None and sink.events == []
 
 
-def test_a_request_marked_literal_is_not_touched():
+def test_content_marked_as_needing_the_original_form_is_not_touched():
     body, sink = body_of(fence(CHAIN)), lk.MemorySink()
     out, ctx = m.pre_forward(body, env=ON, headers={"x-cheaper-literal": "1"}, sink=sink)
     assert out is body and ctx.applied is False and sink.events[0].reason == "literal"
@@ -204,7 +209,7 @@ def run_stage(tmp_path, env, status=200):
     return body, out, rows, routing
 
 
-def test_an_applied_collapse_is_logged_under_its_own_name_apart_from_routing(tmp_path):
+def test_an_applied_collapse_is_logged_with_tokens_and_dollars_apart_from_routing(tmp_path):
     body, out, rows, routing = run_stage(tmp_path, ON)
     assert out != body and len(rows) == 1 and routing == 0
     layer, tokens, dollars, detail = rows[0]
