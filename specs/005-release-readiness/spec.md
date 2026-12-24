@@ -2,7 +2,7 @@
 
 **Feature directory**: `specs/005-release-readiness` | **Created**: 2026-12-24 | **Branch**: `wt/release-spec`
 
-**Status**: Draft. The one maximum-effort review the owner's rule asks for has **not** been run. Highest status this work can reach without
+**Status**: Draft. The one maximum-effort review the owner's rule asks for has **not** been run, and clarify, checklist and analyze were not run as separate steps. Highest status this work can reach without
 the owner is `CANDIDATE_READY`.
 
 **Code read at**: cheaper-app `origin/dev` `cb4bf79c`, cheaper-desktop `6ce4aea`, cheaper-web `ae09fc9`, all on 2026-12-24. Commit ids may
@@ -15,7 +15,8 @@ change: `dev` was rewritten on 2026-12-24 and a second rewrite is approved but n
 > missed. Let people create an account and subscribe to a paid plan that unlocks more features and more savings. Offer the free Cheaper internal
 > AI, and reduce token spend for people who use other AI services. The desktop app needs its own icon in the menu bar; I have never seen it.
 > Installing should need nothing more than a first window to log in or create an account, as with Claude, ChatGPT or Cursor; the free tier works
-> right after that, with a way to upgrade. Clicking the menu bar icon opens the app.
+> right after that, with a way to upgrade. Clicking the menu bar icon opens the app. Make a fresh build people can use on macOS, Windows and
+> Linux, and publish the next command line version to npm so that people get it at once. Check that the screens are clean and not full of text.
 
 ## The brief
 
@@ -35,10 +36,11 @@ steps; the website's content and candidate; promotion and release checks; the re
 |---|---|---|
 | `specs/002-feature-evaluation` | Connecting Claude to Cheaper safely, machine limits, the scorecard, trials | Tasks up to and including T082, the first real Claude conversation (FR-005) |
 | `specs/006-live-model-catalog` | The current list of models per company, and keeping it current without a release | Its refreshed catalog, in Phase 2, before the npm candidate is frozen (FR-010) |
-| `specs/007-zero-loss-compression` | Proof that compaction, compression and restructuring lose nothing the model reads | A pass for each such feature that is on by default (FR-006) |
+| `specs/007-zero-loss-compression` | Proof that nothing Cheaper does makes the model's result worse, a cheaper model or a lower effort included; the lock that keeps the rest off | Its lock, and a valid proof for everything that acts by default (FR-006) |
 | `specs/008-desktop-savings-and-feature-evidence` | The savings figure in the menu bar, desktop analytics, switches, reports, per-feature evidence | Its desktop work, in Phase 3, before the desktop candidate is frozen (FR-017) |
+| `docs/ui/2026-12-24-ui-clutter-review.md` | Whether the desktop app and website follow the owner's interface rules | Its must-fix findings fixed (FR-037) |
 
-006, 007 and 008 were not on `origin/dev` when this was written, so nothing in them has been read.
+When this was written, `origin/dev` held 007's specification (read, without its plan and tasks) and 006's research file (not read). 008 and the interface review were not there.
 
 **Must not be touched**: the router's decide path (board rule 1); billing fields or prices outside cheaper-web (board rule 3); the frozen
 branch `fix/desktop-paid-tier`; branches cut before the 2026-12-24 rewrite; the user's usage history; the live marketing Worker, except by the
@@ -104,7 +106,12 @@ web are on feature branches, one of them the frozen one.
 
 ### Desktop app
 
-- **Why the owner never saw the icon.** Observed today: Cheaper is not in `/Applications` or `~/Applications`, and no Cheaper process runs. A note
+- **Release blocker: macOS treats the app's engine as malware.** On 2026-12-24 macOS moved a stock copy of Electron 31.7.7 to the Trash on the build Mac, after its
+  security service logged a revoked signature (reported by the coordinator; not repeated here, because it means starting the app). `package-lock.json` on `dev` pins
+  exactly that version. It is from January 2025; the current one is 45.8.2, and Electron supports only its newest three main versions. The packaging tool is also old
+  (electron-builder 24.13.3, now 26.18.0).
+- Until this is fixed (FR-040), **nobody starts or builds an Electron app on this Mac**: not `npm start`, not the smoke scripts.
+- **Why the owner never saw the icon.** Observed today on the build Mac: Cheaper is not in `/Applications` or `~/Applications`, and no Cheaper process runs. A note
   of 2026-12-15 on the branch `wt/tray-savings` records that macOS moved the installed 0.1.0 to the Trash because its signature was revoked. That
   the unsigned build kept Electron's own revoked signature is that note's **inference**.
 - The icon code exists (`main.js`, `new Tray`). The picture is a 22-pixel download arrow, not Cheaper's mark. If the picture is missing, the app
@@ -120,6 +127,24 @@ web are on feature branches, one of them the frozen one.
   back to `--break-system-packages`. On a computer without Python it does not start. The versions are not pinned, and the list includes `pytest`.
 - The first window (Create account, Log in, Skip for now) and browser sign-in are built and tested, but hidden: the account address in the app
   is empty until the service is live.
+
+### Installers: what exists and what each system needs
+
+The desktop repository's `release.yml` already builds for every system on GitHub's own machines. A `v*` tag builds, makes the GitHub Release and uploads to
+`dl.cheaper.app`. Started by hand it only builds, unsigned, and publishes nothing. Its last good run was v0.4.1.
+
+| System | Today, public (0.4.1, 2026-08-10) | Built on | Still needed |
+|---|---|---|---|
+| macOS, Apple silicon and Intel | `.dmg` each, unsigned | `macos-latest` | Current Electron, Developer ID, notarization, and a clean check on a Mac that never saw the app |
+| Windows x64 | `.exe` installer, unsigned | `windows-latest` | Current Electron. Azure Trusted Signing for an install without warnings; it is wired and does nothing until its secrets exist |
+| Linux x86_64 and arm64 | `.deb`, `.rpm`, `.AppImage` each | `ubuntu-latest`, `ubuntu-24.04-arm` | Current Electron. No signing needed. The arm64 self-update file was missing from 0.4.1; the workflow now refuses to release without it |
+| All | - | - | Version 0.5.0, the bundled runtime (FR-015), and a check on a real computer: the repositories record no run of the Windows or Linux app |
+
+- **A trial build would contain the wrong command line tool.** Without a tag, the workflow takes cheaper-app's default branch, `main`, which stopped on 2026-12-20. It
+  needs a way to name the commit.
+- **Tag order matters.** The desktop workflow takes cheaper-app at the *same tag*, so cheaper-app must be tagged first. That tag also starts
+  `publish-cli.yml`, which goes red by design while there is no `NPM_TOKEN`.
+- The Mac build makes only a `.dmg`. Electron's Mac updater needs a `.zip` and a signed app, so self-update on the Mac probably never worked (**inferred**).
 
 ### Accounts and paid plan
 
@@ -143,6 +168,8 @@ owner now says *free*.
 - **The new tools page says things our own matrix denies.** It lists Codex and Cursor as working through the gateway. `cli/src/harnesses.js` says
   Codex speaks a protocol the gateway does not serve, and Cursor's servers cannot reach a local address. Only Claude Code has ever been run through
   the gateway from end to end.
+- Tools the page names and the CLI does not know: Kilo Code, Roo Code, Kiro, Crush, Droid, OpenClaw, OMP, Antigravity, Mistral Vibe, Kimi Code CLI. They have no
+  detection, no route entry and no test.
 - Tools the CLI knows and the page does not mention: Windsurf, Continue, Aider, Zed as a tool, Warp, Amazon Q, Tabnine, Cody, Replit, Bolt, v0.
 
 ## User scenarios
@@ -211,7 +238,7 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-005** Before the release, a real Claude Code conversation MUST have gone through the exact candidate by spec 002's connect command in observe
   mode (002 T082), and the record MUST be read back. "Judged on real use" (002 T100) is not needed to release; until it is reached, no saving may be
   called proven.
-- **FR-006** No feature that compacts, compresses, drops or restructures what the model reads may be on by default unless spec 007 has passed it.
+- **FR-006** No feature that compacts, compresses, removes, reorders, restructures or shows only part of what the model reads, and no change of model or effort, may act by default unless spec 007 has a valid proof for it; 007 holds the definitions and the lock.
   `tool_diet` falls under this: unless 007 passes it, its default for the release is `shadow`.
 - **FR-007** Every feature MUST be in one of three groups in the release: on with evidence, off and labelled "not proven yet", or not connected and
   not offered. The release check MUST count them and fail on any other.
@@ -235,10 +262,17 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-016** The first window MUST offer Create account, Log in and Skip for now. After any of them the free tier MUST work with no other step. No
   password is typed in the app. The window is shown once. Until the account service is live (FR-026) it shows one choice, Start free.
 - **FR-017** The desktop candidate MUST include spec 008's landed work. If 008 changes the left click, FR-014 wins: the click opens the app.
-- **FR-018** A locally built app MUST run on the owner's Mac without being called revoked. A build offered for download MUST be signed and notarized on
-  macOS and signed on Windows. An unsigned one MUST NOT be presented as the normal download.
+- **FR-018** Every Mac app that anyone is asked to start MUST be signed with a Developer ID, notarized and stapled, the owner's own copy included. A Windows installer
+  offered as the normal download SHOULD be signed; without the owner's certificate it may replace today's unsigned 0.4.1 with a plain note beside the button that says the
+  system will warn and what to do. No unsigned or only locally signed Mac app may be published.
 - **FR-019** The app MUST NOT point Claude's traffic at Cheaper by itself. It offers spec 002's connect step with a plain explanation (see 002, open
   question 8).
+
+- **FR-038** One commit of each repository MUST give nine working installers: macOS arm64 and x64 `.dmg`, Windows x64 `.exe`, and Linux x86_64 and arm64 as `.deb`, `.rpm`
+  and `.AppImage`. Each MUST contain the candidate's command line tool, checked inside the installer, and MUST start on its system.
+- **FR-040** *Release blocker.* The app MUST use an Electron version that its makers support on the release day, and a packaging tool that supports it. A check MUST fail
+  the build when the version is no longer supported. The finished Mac app MUST pass Gatekeeper on a fresh Mac, downloaded through a browser. The security service's log on
+  that Mac MUST show no revoked signature.
 
 ### Account and paid plan
 
@@ -256,6 +290,8 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 
 - **FR-027** Tool and model claims MUST come from the CLI's own data (`cli/src/harnesses.js` and the catalog), with three states: routes, reads usage only,
   not supported. A test MUST fail when they differ. "Tested" may be said only of a tool that was run.
+- **FR-039** Every tool the site names MUST have a row in `cli/src/harnesses.js` with a true state, added there and not deleted from the site. "Not checked yet" is a
+  state.
 - **FR-028** Pricing, Log in and Download MUST be reachable from every page's header once each is live, and not before.
 - **FR-029** Every figure and claim MUST have a source. No invented counters.
 - **FR-030** The changelog page MUST describe the version that npm serves.
@@ -271,6 +307,8 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-033** The candidate MUST be frozen as three commits plus the packed file's and installers' digests. Any change makes a new candidate.
 - **FR-034** Promotion MUST use the existing scripts from clean, separate clones, never the shared folders.
 - **FR-035** After each owner step, what is live MUST be read back and compared with the candidate before the next step.
+- **FR-037** The must-fix findings of `docs/ui/2026-12-24-ui-clutter-review.md` MUST be fixed on every screen that ships, in the desktop app, dashboard and website, and shown by
+  pictures in light and dark. A finding left open needs the owner's word.
 - **FR-036** Public files MUST hold no spend figure, account id, email address or secret.
 
 ## Success criteria
@@ -283,6 +321,8 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **SC-006** Every tool and model claim on the site equals the CLI's data; the comparison test passes.
 - **SC-007** In the payment provider's test mode: subscribe, see the plan within 60 seconds, cancel, return to free.
 - **SC-008** After release: npm, website and downloads all report 0.5.0 and match the candidate's digests.
+- **SC-009** Nine of nine installers are built from one candidate and start; the interface review has 0 must-fix findings open.
+- **SC-010** On a fresh Mac the downloaded app opens with no malware or "unidentified developer" message.
 
 ## Acceptance criteria and proof
 
@@ -299,9 +339,11 @@ Each test is written first and seen to fail.
 | FR-011 | new `scripts/release/packed-smoke.mjs` on three systems |
 | FR-013, 014 | new `scripts/test-tray.js` in cheaper-desktop, plus screenshots of a built app |
 | FR-015, 016 | new `scripts/test-first-run.js`, plus one run on a clean macOS user or virtual machine |
-| FR-018 | `codesign --verify`, `spctl` on the built app; for downloads, on a file that carries the quarantine mark |
+| FR-018, 040 | new `scripts/check-electron-support.js`; `codesign --verify`, `spctl` and `stapler validate` on the built app, in CI; then one browser download on a fresh Mac |
+| FR-037 | the review document, each finding closed with a commit and a picture |
+| FR-038 | one trial run of `release.yml` at the candidate, then `scripts/release-smoke.js` on each system |
 | FR-020 to 026 | `workers/account/tests/billing-*.test.mjs`; contract drift tests in each consumer; a run in the provider's test mode |
-| FR-027 to 030 | `tests/unit/claims.test.mjs`, `tests/e2e/nav.spec.js` in cheaper-web |
+| FR-027 to 030, 039 | `tests/unit/claims.test.mjs`, `tests/e2e/nav.spec.js` in cheaper-web |
 | FR-031 | one recorded client run per tool in `docs/harnesses/` |
 | FR-033 to 036 | the candidate record, `scripts/verify-live.js`, a scan of the public diff |
 
@@ -316,17 +358,19 @@ the steps only the owner can do, each with its check and its way back.
 Always reported as not verified until someone does it: signed downloads, a real payment, real mail delivery, Windows and Linux on real computers, and
 savings on real traffic.
 
+**Order of the freeze**: the real conversation (FR-005) runs at the commit that is meant to be frozen. If that commit changes afterwards, it is run again.
+
 ## Only the owner
 
 None of these is done by an agent under this spec.
 
 | Step | Why | Undo |
 |---|---|---|
-| npm publish 0.5.0 | Needs the owner's browser approval; a version number can never be reused | Only a newer version, and a deprecation note on the old one |
+| npm publish 0.5.0: `scripts/cheaper-deploy.sh cli`, in a real terminal. **Confirmed with the owner right before** | Needs the owner's browser approval; a version number can never be reused | Only a newer version, and a deprecation note on the old one |
 | Move `main` and tag | Public; production source | A new commit, never a force |
 | Deploy cheaper.app | Live site; the first deploy also creates the waitlist store | `wrangler rollback` |
-| Upload installers to `dl.cheaper.app` and GitHub Releases | Public downloads and auto-update | Put the previous files back |
-| Apple Developer Program, Developer ID, notarization secrets | Costs money, proves identity | Remove the secrets |
+| Tag cheaper-desktop `v0.5.0`: the workflow then publishes the installers by itself. **Confirmed right before** | Public downloads and self-update, at once and without another question | Put the previous files back |
+| **Blocks the Mac app**: Apple Developer Program, Developer ID, notarization secrets | Costs money, proves identity | Remove the secrets |
 | Windows signing account | Costs money, proves identity | Remove the secrets |
 | Account service: databases, secrets, mail domain, `account.cheaper.app` DNS, staging, production | Shared Cloudflare account; people's data | Per runbook; deleting data cannot be undone |
 | Blanks on the privacy page (legal entity, contact, retention) | Legal statements | New text |
@@ -341,8 +385,9 @@ Work does not wait for these; the default applies.
 2. **What does the paid plan add?** No feature has a proven saving, so "more savings" cannot be sold honestly yet. *Default*: release accounts first,
    keep the waitlist, open payments when at least one paid benefit works.
 3. **Must people have an account?** *Default*: no. Cheaper promises in several places that it works without one, so Skip stays.
-4. **Will you buy the Apple and Windows signing accounts?** *Default*: the new desktop app is installed on your Mac only; public downloads stay as they
-   are.
+4. **Will you join the Apple Developer Program (a yearly fee) now?** No Mac app can be released, or safely started on your own Mac, without it. *Default*: everything else goes on.
+   npm, website, Windows and Linux do not wait for the Mac app, and the site then says the Mac app is coming and points to `npx cheaper`. Windows signing is the same kind
+   of question but does not block.
 5. **`tool_diet` is on by your choice but removes tool descriptions.** *Default*: `shadow` until spec 007 passes it.
 
 ## Assumptions

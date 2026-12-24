@@ -515,13 +515,13 @@ test('P2.4 end-to-end: a real un-sidechained chat prints no credit; a sidechaine
   // is the isSidechain flag on the cheap call — the evidence, not the source.
   const bare = await runTagline({ sidechain: false, gateway: null });
   assert.equal(bare.json.result.routingAttributed, false, 'no sidechain → no attribution');
-  assert.ok(!/Cheaper\.app saved/.test(bare.json.line), 'credit leaked into the real line: ' + bare.json.line);
+  assert.ok(!/Cheaper\.app( \([^)]*\))? saved/.test(bare.json.line), 'credit leaked into the real line: ' + bare.json.line);
   assert.match(bare.json.line, /claims no credit for it\./, bare.json.line);
   assert.match(bare.json.line, /about \$84\.00 and 2\.0M tokens/, 'the figure survives: ' + bare.json.line);
 
   const routed = await runTagline({ sidechain: true, gateway: null });
   assert.equal(routed.json.result.routingAttributed, true);
-  assert.match(routed.json.line, /^Cheaper\.app saved 🟢 about \$84\.00 and 2\.0M tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-4/,
+  assert.match(routed.json.line, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) saved 🟢 about \$84\.00 and 2\.0M tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-4/,
     routed.json.line);
 });
 
@@ -531,7 +531,7 @@ test('P2.4: a gateway-measured un-sidechained chat IS credited — the gateway i
   const r = await runTagline({ sidechain: false, gateway: 'ok' });
   assert.equal(r.json.source, 'gateway');
   assert.equal(r.json.result.routingAttributed, true);
-  assert.match(r.json.line, /^Cheaper\.app saved 🟢 \$2\.00 and 500\.0K tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-5/,
+  assert.match(r.json.line, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) saved 🟢 \$2\.00 and 500\.0K tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-5/,
     r.json.line);
 });
 
@@ -565,7 +565,7 @@ test('POLICY: markdown format emits BOTH links — brand and logs, together', as
     + 'means a renderer grew its own opinion: ' + r.json.full);
 });
 
-test('POLICY: plain format links NEITHER, and says the URL out loud instead', async () => {
+test('POLICY: plain format uses no link syntax, and says both URLs out loud instead', async () => {
   // A terminal that cannot render markdown must not be handed link syntax as literal text —
   // but the destination must still be reachable, so it is printed rather than hidden.
   const r = await runTagline({ sidechain: true, gateway: 'ok', run: { format: 'plain' } });
@@ -573,7 +573,7 @@ test('POLICY: plain format links NEITHER, and says the URL out loud instead', as
     'markdown link syntax leaked into a plain-format line: ' + r.json.full);
   assert.ok(!/\[See logs\]\(/.test(r.json.full),
     'markdown link syntax leaked into a plain-format line: ' + r.json.full);
-  assert.match(r.json.full, /Cheaper\.app saved/, 'the brand token vanished entirely');
+  assert.match(r.json.full, /Cheaper\.app \(https:\/\/cheaper\.app\/love\) saved/, 'the plain brand lost its URL or token');
   assert.match(r.json.full, /See logs: http:\/\/localhost:\d+\/dashboard/,
     'plain format dropped the dashboard URL instead of printing it');
 });
@@ -602,7 +602,7 @@ test('POLICY: the Claude Code injector asks for markdown, or both links vanish',
 // With no per-chat line (an empty transcript), the emitter prints only the lifetime sentence.
 // That sentence must lead with the brand token: the Stop hook recognises a line by
 // /Cheaper\.app/, and a bare "Lifetime savings:" lead is the only other shape it accepts.
-test('lifetime-only branch starts with "Cheaper.app lifetime savings:"', async () => {
+test('lifetime-only branch starts with the brand, URL and "lifetime savings:"', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagline-lifetime-'));
   const empty = path.join(dir, 'empty.jsonl');
   fs.writeFileSync(empty, '');
@@ -625,7 +625,7 @@ test('lifetime-only branch starts with "Cheaper.app lifetime savings:"', async (
     await tag.run({ transcript: empty, json: true });
     const got = JSON.parse(out[out.length - 1]);
     assert.ok(got.line === '', 'expected no per-chat line, got: ' + got.line);
-    assert.match(got.full, /^Cheaper\.app lifetime savings: /, got.full);
+    assert.match(got.full, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) lifetime savings: /, got.full);
   } finally {
     console.log = oLog;
     for (const k of keys) { if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k]; }
@@ -633,3 +633,52 @@ test('lifetime-only branch starts with "Cheaper.app lifetime savings:"', async (
     for (const m of MODS) delete require.cache[require.resolve('../src/peek/' + m)];
   }
 });
+
+// ---- the brand links to /love in EVERY format, on every emission ----------------------------
+// docs/branding/2026-12-24-tagline-brand-link.md. The lifetime-only lead was a literal
+// 'Cheaper.app', so the line printed at the end of a chat with no routing figure had no link.
+const BRAND_BY_FORMAT = {
+  markdown: '[Cheaper.app](https://cheaper.app/love)',
+  ansi: '\u001b]8;;https://cheaper.app/love\u001b\\Cheaper.app\u001b]8;;\u001b\\',
+  plain: 'Cheaper.app (https://cheaper.app/love)',
+};
+
+async function lifetimeOnly(format) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagline-brand-'));
+  const empty = path.join(dir, 'empty.jsonl');
+  fs.writeFileSync(empty, '');
+  fs.writeFileSync(path.join(dir, 'lifetime.json'), JSON.stringify({
+    version: 2, chats: { seed: { usd: 5, tokens: 1e6, exact: true, at: new Date().toISOString() } },
+  }));
+  const keys = ['CHEAPER_PEEK_HOME', 'CHEAPER_LEDGER_FILE', 'CHEAPER_PORT', 'CHEAPER_TOKEN_FILE',
+                'CHEAPER_DASHBOARD_URL', 'CHEAPER_QUIET'];
+  const prev = {}; for (const k of keys) prev[k] = process.env[k];
+  process.env.CHEAPER_PEEK_HOME = dir;
+  process.env.CHEAPER_LEDGER_FILE = path.join(dir, 'lifetime.json');
+  process.env.CHEAPER_PORT = String(await freePort());
+  process.env.CHEAPER_TOKEN_FILE = path.join(dir, 'no-such.token');
+  delete process.env.CHEAPER_DASHBOARD_URL;
+  delete process.env.CHEAPER_QUIET;
+  const out = []; const oLog = console.log;
+  console.log = (s) => out.push(String(s));
+  try {
+    await freshTagline().run({ transcript: empty, json: true, format });
+    return JSON.parse(out[out.length - 1]).full;
+  } finally {
+    console.log = oLog;
+    for (const k of keys) { if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k]; }
+    fs.rmSync(dir, { recursive: true, force: true });
+    for (const m of MODS) delete require.cache[require.resolve('../src/peek/' + m)];
+  }
+}
+
+for (const [format, brand] of Object.entries(BRAND_BY_FORMAT)) {
+  test(`brand link: ${format} links the brand on the routing line`, async () => {
+    const r = await runTagline({ sidechain: true, gateway: 'ok', run: { format } });
+    assert.ok(r.json.full.startsWith(brand + ' saved '), JSON.stringify(r.json.full));
+  });
+  test(`brand link: ${format} links the brand on the lifetime-only line`, async () => {
+    const full = await lifetimeOnly(format);
+    assert.ok(full.startsWith(brand + ' lifetime savings: '), JSON.stringify(full));
+  });
+}

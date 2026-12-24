@@ -109,7 +109,7 @@ test('E2E: a transcript becomes per-call events, and the savings land on the day
   const j1 = JSON.parse(t1.out);
 
   // The line itself must be real and honest.
-  assert.match(j1.full, /Cheaper\.app saved/, j1.full);
+  assert.match(j1.full, /Cheaper\.app \(https:\/\/cheaper\.app\/love\) saved/, j1.full);
   assert.match(j1.full, /claude-haiku-4-5/);
   assert.match(j1.full, /instead of claude-opus-5/);
   assert.match(j1.full, /about \$/, 'a transcript estimate must carry the "about" hedge');
