@@ -17,15 +17,31 @@ subset only**, so the number the owner reads is the number a cut could ever act 
 | File | Change |
 |---|---|
 | `cli/assets/gateway/app/midstream_cap.py` | New. `plan_cap` (request-side gates), `pre_forward`, `post_usage`. No detector of its own. |
-| `cli/assets/gateway/app/more_layers.py` | Imports it, adds `midstream_cap` to the modes read per request, calls `pre_forward` on the ORIGINAL body and `post_usage` first in `on_complete`. `body` is never rebound and nothing is returned from the layer. |
+| `cli/assets/gateway/app/more_layers.py` | Imports it, adds `midstream_cap` to the modes read per request, calls `pre_forward` on the ORIGINAL body and `post_usage` in `on_complete` before the cache, budget and other post steps. `body` is never rebound and nothing is returned from the layer. |
 | `cli/assets/gateway/app/layer_kit.py` | `LAYERS` gains `midstream_cap` (one line). |
 | `cli/assets/gateway/app/features.py` | One `Feature` row (group Output length, states off, shadow, on, live, wired). |
-| `tests/test_midstream_cap.py`, `test_midstream_cap_seam.py` | The proof. |
-| `test_layer_kit.py`, `test_features.py`, `test_features_api.py`, `test_layers_endpoint.py` | Four pins updated: seven layers, and `midstream_cap` among the live ones. |
+| `tests/test_midstream_cap.py`, `test_midstream_cap_seam.py`, `test_midstream_cap_route.py` | The proof; the route file drives the real `/v1/messages` handler, sniffer and sentinel. |
+| `test_layer_kit.py`, `test_features.py`, `test_features_api.py`, `test_layers_endpoint.py` | Pins updated when first written. Later sibling changes replaced them with derived checks, so the registry row is pinned in `test_midstream_cap.py`. |
 
-**No `app.py` hunk, so there is no decide-path patch and no cover note.** The hook is in `more_layers.py`. `_forward` already
-puts `usage["shadow_terminate"]` in the dict it hands `_record`, and `_record` hands the same dict to `_more_done`
-(`app.py` 1103-1107 and 1448-1450; the seam tests exercise this through `apply_more`).
+**No `app.py` hunk, so there is no decide-path patch and no cover note.** The hook is in `more_layers.py`. `_forward` fills
+`usage["shadow_terminate"]` before it calls `_record`, and `_record` hands the same dict to `_more_done`
+(`test_midstream_cap_route.py` exercises this through the real route).
+
+## Known limit: a recap after the first code block fires the rule
+
+The sentinel's two signals are not independent (the tail is judged only after a fence closes). An answer with a code block,
+a recap of what came before, and then new sections fires the rule, so `would_fire` and `tokens_after_est` can count valid
+trailing content. `test_known_limit_...` pins this. It is one reason nothing here cuts.
+
+## Speed
+
+This layer adds no per-chunk work: one environment lookup, a request-side gate and one dict copy per eligible request.
+The tests bound `plan_cap` and `post_usage` at a tenth of the 200 ms budget. The latency bench has **not been run**.
+
+## Proof and status
+
+Not run yet: the derived test files, the mutation check and the latency bench (a repository freeze is holding test runs).
+Do not read the tests above as passing until this section says so.
 
 ## The request-side gates (each is a test, with a positive control)
 
