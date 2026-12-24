@@ -15,6 +15,10 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
 
+## The 0.6 floor (2026-12-24)
+
+The floor is absolute. `CHEAPER_TOPP_ANNEAL_FLOOR` may raise it; a value below 0.6 is read as 0.6. A positive `CHEAPER_TOPP_ANNEAL_STEP` is ignored (with `CHEAPER_TOPP_ANNEAL_BASELINE` below 0.6 it would have written a value under 0.6). Before this, `FLOOR=0.3` planned, and with `allow_write` wrote, 0.3 on a long session. This replaces the "Each is overridable" wording above for those two keys. `TURNS` is the configurable threshold.
+
 ## Kill switch
 
 `CHEAPER_LAYER_TOPP_ANNEAL` = off (default) | shadow | on; header `x-cheaper-layers-off: topp_anneal`; `CHEAPER_LAYERS_DISABLE=1`.
@@ -30,3 +34,33 @@ None measured. Nothing here is a saving claim; `post_usage` records provider-rep
 ## What it touches
 
 `cli/assets/gateway/app/topp_anneal.py`, one catalog row in `layer_catalog.py`. No routing, fingerprint, effort or `app.py` change.
+
+`cli/assets/gateway/tests/test_topp_anneal.py` (this layer): long versus short, configurable threshold, the floor against env overrides (planned, written, and with no env passed), the original kept for retry, and the gateway stage still passing `provider`.
+
+## Audit against the class-hoist spec, 2026-12-24 (lane 3)
+
+"Observed" means read in the source or the Claude docs. "Inferred" means reasoned, not run.
+
+| Requirement | Verdict | Basis |
+|---|---|---|
+| Configurable turn threshold | met: `CHEAPER_TOPP_ANNEAL_TURNS`, default 6 | observed; `TURNS=0` falls back to 6 (engine) |
+| Step 0.01, capped | met | observed |
+| Never below 0.6 | **was not met** for env overrides; fixed in the module | observed |
+| Long session gets a reduced top_p, short does not | met in the planner; the gateway never passes `allow_write`, so no request is changed (shadow-first, as built) | observed |
+| Original top_p kept for retry | met (`retry_body`); no gateway caller, and nothing is written today | observed |
+| All anneal steps logged | partly: each call records action, applied and overhead; `from`, `to` and `would_set` are in the event but not persisted | observed |
+| Unique input left in full | N/A: the layer changes no message content | observed |
+| Kill switch, env and header | met: `CHEAPER_LAYER_TOPP_ANNEAL`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off` | observed |
+| Tokens and dollars as separate categories, attributed separately | N/A: no token counterfactual exists, so no saving row is written | observed |
+| p95 at most 200 ms | unverified: not measured; the planner is one linear pass and the stage has a latency breaker | inferred |
+| No routing, fingerprint or effort change | met | observed |
+
+### Does any current model accept top_p?
+
+From the Claude docs (Thinking configuration, "Sampling parameters", read 2026-12-24). With `anthropic-version: 2023-06-01`, Opus 4.6, Sonnet 4.6, Opus 4.5 and Haiku 4.5 accept 0 to 1 without thinking (0.95 to 1 with thinking). Claude 4.7 and later accept only 0.99 or none. API version 2026-10-21 removes the field. `temperature` and `top_p` together are a 400 on every model. The write gate (`temp_adapt`) allows exactly the four models, without thinking and without `temperature`, so no observed path writes a value the API would refuse. On current models this layer can only ever observe.
+
+### Patch notes (shared files, not edited)
+
+- `sampling_plan.plan_for`: `int(_env_num(...) or spec.turns)` reads `TURNS=0` as unset.
+- `more_layers._Sink` / `attribution.note_event`: keep `from`, `to` and `would_set` for plan layers if the owner wants each step on record.
+- Before anything passes `allow_write=True`, the retry path must call `retry_body`.
