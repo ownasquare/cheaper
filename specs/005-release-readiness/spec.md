@@ -5,6 +5,9 @@
 **Status**: Draft. The one maximum-effort review the owner's rule asks for has **not** been run, and clarify, checklist and analyze were not run as separate steps. Highest status this work can reach without
 the owner is `CANDIDATE_READY`.
 
+**Corrected 2026-12-24**, later the same day, because the owner decided again: FR-022 (what the free plan has), FR-006 and question 5 (`tool_diet` only watches), question 2 (what the
+paid plan adds), user story 2 and the facts about `tool_diet`. The decisions came through the coordinator's brief and are not quoted.
+
 **Code read at**: cheaper-app `origin/dev` `cb4bf79c`, cheaper-desktop `6ce4aea`, cheaper-web `ae09fc9`, all on 2026-12-24. Commit ids may
 change: `dev` was rewritten on 2026-12-24 and a second rewrite is approved but not done.
 
@@ -59,7 +62,7 @@ Counted by loading the feature registry (`features.describe({})`) with an empty 
 | Features that exist | **351** (not 500) |
 | Connected to the gateway | **332**; 19 are not connected to anything |
 | Can be switched to `on` | 344; of those, 325 are connected |
-| On by default | **1**: `tool_diet` (the owner's choice, 2026-12-23). The other 350 are off |
+| On by default | **0** since `4d9df89b` (2026-12-24): `tool_diet` only watches, under every profile and none; the other 350 are off. At the commit read for this table it was 1, `tool_diet` |
 | Switched on by a savings profile | **0** in each of the three profiles |
 | Reached by at least one test file | 351: 328 by name, 23 through the registry in `test_b4_dunders.py`. This says a test touches it, not how well |
 | With a test file of its own (`test_<id>*`) | 124 |
@@ -71,10 +74,11 @@ Plainly: **the features are built and unit-tested, and there is no proof that an
 passed over 15,100 tests on `dev` in CI on 2026-12-24, with the one failure below.
 
 - **Nothing sends Claude's requests to Cheaper.** The tool only prints the address to use (`cli/src/gateway.js:690`, `install.js:661`). The connect
-  command and safe front door of spec 002 are not built: there is no `connect.js` or `front_door.js`. So even `tool_diet` acts only for a user
+  command and safe front door of spec 002 are not built: there is no `connect.js` or `front_door.js`. So any feature acts only for a user
   who set the address by hand.
-- `tool_diet` removes tool descriptions from a request. Its own note says "No measured saving on real traffic yet". That conflicts with
-  constitution principle IV, and with the owner's 2026-12-24 rule that nothing the model reads may be lost, until spec 007 rules on it.
+- `tool_diet`, switched on, removes tool descriptions from a request, without a measured saving on real traffic. Being on by default conflicted with
+  constitution principle IV and with the owner's 2026-12-24 rule that nothing the model reads may be lost. Corrected by `4d9df89b`: by default it counts
+  what it would remove and sends every tool, and install asks before it switches a helper server off.
 - Spec 002's task list shows no task ticked, but commits for T003 to T006, T008, T010, T048, T088 and T090 are on `dev`. The boxes are stale.
 
 ### CI on `dev`
@@ -153,7 +157,8 @@ The desktop repository's `release.yml` already builds for every system on GitHub
 - **No one can subscribe.** There is no billing contract, checkout, payment webhook or plan check on `dev` in any of the three
   repositories. The board's gate 1 (billing
   contract ratified by cheaper-web) still holds. The owner has chosen tier names and prices; they live only in cheaper-web.
-- **There is nothing to unlock.** No feature has a paid tier, and no feature has a proven saving to sell.
+- **There is nothing to unlock** in the code: no feature has a paid tier, and no feature has a proven saving to sell. Later on 2026-12-24 the owner
+  decided what the paid plan unlocks first: the choice of single features (FR-022). It is not built.
 
 ### Internal AI
 
@@ -186,7 +191,8 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 ### US2 (P1) `npx cheaper` gives today's product
 
 1. **Given** a clean computer with Node, **When** the user installs the new version, **Then** install, start, dashboard and uninstall work.
-2. **Given** 0.4.2 is installed with settings and history, **When** the user upgrades, **Then** nothing is lost and no switch changes by itself.
+2. **Given** 0.4.2 is installed with settings and history, **When** the user upgrades, **Then** nothing is lost, nothing is
+   switched on by itself, and a single feature that I had switched off stays off (008 FR-098).
 
 ### US3 (P1) I install the desktop app and see it in my menu bar
 
@@ -239,7 +245,8 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
   mode (002 T082), and the record MUST be read back. "Judged on real use" (002 T100) is not needed to release; until it is reached, no saving may be
   called proven.
 - **FR-006** No feature that compacts, compresses, removes, reorders, restructures or shows only part of what the model reads, and no change of model or effort, may act by default unless spec 007 has a valid proof for it; 007 holds the definitions and the lock.
-  `tool_diet` falls under this: unless 007 passes it, its default for the release is `shadow`.
+  `tool_diet` falls under this: it only watches (`shadow`) by default, the owner's decision of 2026-12-24, landed as `4d9df89b`. Letting it act by default needs a proof from 007
+  **and** a new decision of the owner.
 - **FR-007** Every feature MUST be in one of three groups in the release: on with evidence, off and labelled "not proven yet", or not connected and
   not offered. The release check MUST count them and fail on any other.
 - **FR-008** Each of the 332 connected features MUST pass one common run through the real gateway: off changes no byte; shadow changes no byte; on
@@ -279,7 +286,10 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-020** cheaper-web MUST write and ratify the billing contract: plan states, what a plan allows, where the app reads it, how it fails. Until then
   no other repository may add a billing field or price. The contract extends the account contract without breaking it: no plan means free.
 - **FR-021** A plan MUST be granted only from a verified message of the payment provider, safely repeatable, and never from anything the app sends.
-- **FR-022** The free tier MUST keep everything it has today, without an account.
+- **FR-022** *(changed 2026-12-24)* The free plan MUST work without an account. On it the user chooses Speed, Balanced or Quality, or turns the profile off, and nothing finer:
+  switches for single features are hidden on every screen, refused by the gateway, and belong to the paid plan. The switch that turns everything off stays for everyone. What
+  a computer does with choices it has already stored is spec 008 FR-098. While no paid plan can be bought, the switches are hidden and no screen mentions a plan (FR-026).
+  *Reason*: this said that the free tier keeps everything it has today; the owner's newer decision of 2026-12-24 is that free users choose a profile only.
 - **FR-023** Paid copy MUST name only things that work in the release. It MUST NOT promise extra savings until spec 002 has at least one feature proven.
 - **FR-024** The user MUST be able to see the plan, cancel it and delete the account without writing to anyone.
 - **FR-025** Card data MUST NOT touch Cheaper's servers, app or logs.
@@ -342,7 +352,7 @@ Each test is written first and seen to fail.
 | FR-018, 040 | new `scripts/check-electron-support.js`; `codesign --verify`, `spctl` and `stapler validate` on the built app, in CI; then one browser download on a fresh Mac |
 | FR-037 | the review document, each finding closed with a commit and a picture |
 | FR-038 | one trial run of `release.yml` at the candidate, then `scripts/release-smoke.js` on each system |
-| FR-020 to 026 | `workers/account/tests/billing-*.test.mjs`; contract drift tests in each consumer; a run in the provider's test mode |
+| FR-020 to 026 | `workers/account/tests/billing-*.test.mjs`; contract drift tests in each consumer; a run in the provider's test mode. For FR-022 also 008's `test_plan_rule.py` and `plan_rule_dashboard.test.js` |
 | FR-027 to 030, 039 | `tests/unit/claims.test.mjs`, `tests/e2e/nav.spec.js` in cheaper-web |
 | FR-031 | one recorded client run per tool in `docs/harnesses/` |
 | FR-033 to 036 | the candidate record, `scripts/verify-live.js`, a scan of the public diff |
@@ -382,13 +392,14 @@ Work does not wait for these; the default applies.
 
 1. **What is the "Cheaper internal AI"?** A small model on the user's computer, one we host, or the free tier itself? *Default*: discovery only, not
    advertised.
-2. **What does the paid plan add?** No feature has a proven saving, so "more savings" cannot be sold honestly yet. *Default*: release accounts first,
+2. **What does the paid plan add?** *Partly answered 2026-12-24*: the choice of single features (FR-022). Spec 007's lock still decides whether a feature may act, so today that choice can
+   hold a feature back but switch almost nothing on. No feature has a proven saving, so "more savings" cannot be sold honestly yet. *Default for the rest*: release accounts first,
    keep the waitlist, open payments when at least one paid benefit works.
 3. **Must people have an account?** *Default*: no. Cheaper promises in several places that it works without one, so Skip stays.
 4. **Will you join the Apple Developer Program (a yearly fee) now?** No Mac app can be released, or safely started on your own Mac, without it. *Default*: everything else goes on.
    npm, website, Windows and Linux do not wait for the Mac app, and the site then says the Mac app is coming and points to `npx cheaper`. Windows signing is the same kind
    of question but does not block.
-5. **`tool_diet` is on by your choice but removes tool descriptions.** *Default*: `shadow` until spec 007 passes it.
+5. **`tool_diet`.** *Answered 2026-12-24*: it only watches by default. Done in `4d9df89b`; it replaces the choice of 2026-12-23. No answer is awaited.
 
 ## Assumptions
 

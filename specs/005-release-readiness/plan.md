@@ -52,7 +52,8 @@ candidate's commit id and makes the record false, and if it reaches back past `m
 - The gate reads the registry and `layer_class.py`. It fails when a feature is on by default without `measured_real_traffic` evidence or an entry in
   `docs/release/feature-exceptions.json` (id, reason, owner's words, date), when a feature that changes what the model reads has no pass from 007, or when an
   unconnected feature is offered as a switch.
-- `tool_diet`: change its default to `shadow` only if 007 has not passed it by Phase 6. The owner turned it on, so the change is reported to them, not hidden.
+- `tool_diet`: its default is `shadow` since `4d9df89b` (the owner's decision of 2026-12-24, which replaces "on" of 2026-12-23). Nothing is left to change; the gate checks that it
+  stays so.
 - The real conversation is 002's task, done on this candidate. This plan does not build another way to connect.
 
 ### Phase 2: npm
@@ -148,7 +149,7 @@ After each step: read it back, compare, and only then go on.
 | `cli/src/harnesses.js` | T052, T014 |
 | cheaper-desktop `main.js`, `package.json` | T029, T031, T032, T033, T034, T036; 008's tasks take turns with these through the coordinator |
 | cheaper-web `web/*.html` headers | T061 only |
-| `features.py`, `layer_catalog.py` | T012, only for the default of `tool_diet` |
+| `features.py`, `layer_catalog.py` | No task here since 2026-12-24 (T012 only checks). `features.py` belongs to 007, 002 and 008 in turn |
 
 `cli/assets/gateway/app/app.py` and `router.py` are not edited by any task here.
 
@@ -159,8 +160,8 @@ After each step: read it back, compare, and only then go on.
 | I. Never break the harness | FR-019: nothing connects Claude by itself; the real conversation starts in observe mode |
 | II. The user's machine comes first | The latency limit is not raised; the runtime's size and start time are measured and shown |
 | III. Honest numbers | FR-007, FR-023, FR-027, FR-029; "nothing to do" is not a pass |
-| IV. Evidence before promotion | The gate; `tool_diet` is a known departure on the owner's decision of 2026-12-23, listed as an exception or moved to shadow |
-| V. The user is in control | Skip stays; off switches survive the upgrade (tested); plan can be cancelled without contact |
+| IV. Evidence before promotion | The gate. No feature acts by default: `tool_diet`, the one departure, only watches since 2026-12-24 (`4d9df89b`) |
+| V. The user is in control | Skip stays; stored `off` choices survive the upgrade (tested); plan can be cancelled without contact. **Departure, approved by the owner on 2026-12-24**: the principle gives each feature an off switch, and the free plan has none for single features (FR-022). The profile switch and the switch for everything stay on every plan |
 | VI. Everything started is stopped | Smoke tests count processes and files after uninstall |
 | VII. Content stays on the machine | Billing and account carry no prompt text; the public diff is scanned |
 | VIII. Source ships with test and document | Every task names both |

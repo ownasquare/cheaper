@@ -51,15 +51,14 @@ Paths without a repository name are in cheaper-app. `GW` stands for `cli/assets/
   - Do: plan.md, Phase 1, first point. Use `scripts/scorecard/strict_provider.py` as it is.
   - Test: planted features that change a byte in shadow, that raise, and that damage a request are each caught. The count checked equals the registry's connected count.
   - Done when: the document lists each feature as acted, stood down with the reason, or nothing to do; each failure has its own follow-up line.
-- [ ] **T011** [P] (FR-006, FR-007) Release gate. Files: `GW/tests/test_release_feature_gate.py` (new), `docs/release/feature-exceptions.json` (new, holding `tool_diet` with the
-  owner's decision), `docs/release/feature-gate.md`.
+- [ ] **T011** [P] (FR-006, FR-007) Release gate. Files: `GW/tests/test_release_feature_gate.py` (new), `docs/release/feature-exceptions.json` (new, an empty
+  list: `tool_diet` needs no exception since 2026-12-24), `docs/release/feature-gate.md`.
   - "Has a pass" means a valid proof record as 007 defines it. Until those records exist the list is empty, so every such feature must be off. Take the list of such features from 007 when it lands; before that,
     every connected feature whose record does not say lossless, `tool_diet` included.
-  - Test: a planted feature that is on without evidence fails the gate. Done when: green on `dev`, with `tool_diet` named as the only exception.
-- [ ] **T012** (FR-006) Default of `tool_diet`. Needs: T011 and 007's verdict, or the start of Phase 6. Files: `GW/app/layer_catalog.py` or `GW/app/features.py` (where the default is
-  written), its test, `docs/tool-diet/2026-12-21-tool-diet-design.md`.
-  - If 007's lock has landed, it already does this: check it and close the task. If 007 passed the feature: leave it on and move the exception to evidence. If not: `shadow`, and tell the owner in one sentence.
-  - Test: `test_features.py`, `test_tool_diet*.py`, `test_layer_kit.py`. Done when: the gate passes with no exception left.
+  - Test: a planted feature that is on without evidence fails the gate. Done when: green on `dev` with no exception.
+- [ ] **T012** (FR-006) Check that `tool_diet` only watches by default. Needs: T011. Files: none; the change landed on 2026-12-24 as `4d9df89b`, with its tests and document.
+  - A pass from 007 does not switch it on: that needs a new decision of the owner.
+  - Test: `test_features.py`, `test_tool_diet*.py`, `test_layer_kit.py`, run by `test-runner`. Done when: they pass at the candidate and the gate has no exception.
 - [ ] **T013** (FR-005) First real Claude conversation on the candidate. Needs: 002 T082's own needs; T022. **This is 002's task**, listed here so that it is not
   forgotten. The owner agrees first, as 002 asks. It runs at the commit that T071 is about to freeze; T071 has it run again if that commit moved.
   - Test: SC-003. Done when: `docs/scorecard/<date>-first-real-run.md` names the candidate commit, with yes or no answers and no usage figure.
@@ -149,12 +148,14 @@ Paths without a repository name are in cheaper-app. `GW` stands for `cli/assets/
 - [ ] **T043** [P] (FR-020, FR-022) The apps read the plan. Needs: T041, T034. Files: cheaper-desktop `src/account/contract.js`, `src/account/client.js`, `src/account/index.js`, tests; cheaper-app
   `cli/src/account/client.js`, `GW/app/dashboard.html`, `cli/test/account-dashboard-gate.test.js`, `tests/e2e/account.spec.js`.
   - Test: missing, unknown, expired and forged answers all mean free; offline keeps the last good answer for as long as the contract says; the pinned contract digest.
-  - Done when: a free user sees no difference from today, shown by the existing tests unchanged.
+  - Done when *(changed 2026-12-24, FR-022)*: a free user, with or without an account, sees the profiles and no switch for a single feature, as 008 T035 builds it; everything else is as before.
+    Tests that expect such a switch on the free plan are changed by 008 T035, each named in its commit; the other existing tests pass unchanged.
 
 ## Phase 5: website (cheaper-web)
 
 - [ ] **T050** [P] (FR-030) Release notes. Files: cheaper-app `CHANGELOG.md`, `docs/CHANGELOG.md` if it is the same text; then cheaper-web `web/changelog.html` made by `scripts/render-changelog.js`.
-  - Do: turn `## Unreleased` into the 0.5.0 entry, written for users: what they can use, that most saving features are off and not proven. The date is filled in at release.
+  - Do: turn `## Unreleased` into the 0.5.0 entry, written for users: what they can use, that no saving feature acts by default and none is proven, and that the free plan has the
+    profiles and no switches for single features (FR-022, if 008 T035 is in the release). The date is filled in at release.
   - Test: `node scripts/render-changelog.js --check`. Done when: it passes with the real heading form.
 - [ ] **T051** [P] (FR-027) Support data. Files: cheaper-app `scripts/export-support.js` (new), `cli/test/export_support.test.js` (new), `docs/harnesses/support-data.md`.
   - Out: each tool with state, protocol, source and whether tested; each company and model with state from the catalog (006's fields once they exist).
@@ -234,7 +235,7 @@ headers (T061).
 | FR-007 | T011 | FR-019 | T034, T035 | FR-031 | T014 |
 | FR-008 | T010 | FR-020 | T041, T043 | FR-032 | T070 |
 | FR-009 | T020, T050 | FR-021 | T042 | FR-033 | T071 |
-| FR-010 | T021 | FR-022 | T043 | FR-034 | T072 |
+| FR-010 | T021 | FR-022 | T043; 008 T035 | FR-034 | T072 |
 | FR-011 | T022 | FR-023 | T041, T062 | FR-035 | T094 |
 | FR-012 | T020 | FR-024 | T042 | FR-036 | T071 |
 | FR-037 | T063 | FR-038 | T036 | FR-039 | T052 |
