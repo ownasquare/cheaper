@@ -12,6 +12,12 @@ const P = require('./paths');
 const { c } = require('./util');
 const gateway = require('./gateway');
 const { withToken } = require('./token');
+const persist = require('./peek/persist');
+
+// The tabs a CLI verb may deep-link to. The name goes into a URL fragment, so an unknown one
+// is dropped (the dashboard opens on its default tab) rather than passed through.
+const TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
+function tabFor(tab) { return TABS.includes(tab) ? tab : ''; }
 
 const HEALTH_TIMEOUT_MS = 15000;
 const HEALTH_POLL_MS = 500;
@@ -38,19 +44,34 @@ function isGatewayRunning() {
   } catch { return false; }
 }
 
-function healthCheck(port) {
+// The parsed /healthz body, or null. healthCheck() below is the boolean view of it.
+function healthBody(port) {
   return new Promise((resolve) => {
     const req = http.get(`http://localhost:${port}/healthz`, (res) => {
       let d = '';
       res.on('data', (x) => (d += x));
       res.on('end', () => {
-        try { resolve(JSON.parse(d).ok === true); }
-        catch { resolve(false); }
+        try { resolve(JSON.parse(d)); }
+        catch { resolve(null); }
       });
     });
-    req.on('error', () => resolve(false));
-    req.setTimeout(2000, () => { req.destroy(); resolve(false); });
+    req.on('error', () => resolve(null));
+    req.setTimeout(2000, () => { req.destroy(); resolve(null); });
   });
+}
+
+async function healthCheck(port) {
+  const j = await healthBody(port);
+  return !!j && j.ok === true;
+}
+
+// Which URL to hand the browser. Since 2026-12-15 a LOCAL caller needs no token
+// (gateway auth.local_request), and a URL that carries one only spreads the secret into
+// browser history and screenshots for nothing. So the bare URL is opened whenever the
+// gateway says local access is open. A gateway that predates the field, or one run with
+// CHEAPER_REQUIRE_TOKEN=1, reports no `local_no_token: true` and still gets the token.
+function dashboardOpenUrl(bare, health) {
+  return health && health.local_no_token === true ? bare : withToken(bare);
 }
 
 async function waitForHealthy(timeoutMs, port) {
@@ -89,7 +110,11 @@ function refreshPeek() {
     const { scan } = require('./peek');
     const report = scan({});
     fs.mkdirSync(P.CHEAPER_DIR, { recursive: true });
-    fs.writeFileSync(path.join(P.CHEAPER_DIR, 'peek.json'), JSON.stringify(report));
+    // The live report carries one-line snippets of the user's own prompts. The copy left on disk does
+    // NOT (readiness gap G07): persist.writeReport drops every prompt-bearing key, writes through a
+    // temp file and renames it (a reader never sees half a file), and creates it 0600, which also
+    // replaces an older 0644 copy because a rename brings the new file's mode with it.
+    persist.writeReport(path.join(P.CHEAPER_DIR, 'peek.json'), report);
   } catch (e) {
     console.log(c.dim('  (peek refresh failed — continuing) ') + c.dim(String(e && e.message || e)));
   }
@@ -133,8 +158,9 @@ async function run(argv = [], opts = {}) {
   // The token is read AFTER ensureGatewayUp(): on a clean machine the gateway mints it
   // during start-up, so reading it earlier would hand the browser a token-less URL and
   // 401 the very first dashboard a new user ever opens.
-  const tab = (opts && opts.tab) || '';
-  const dashUrl = withToken(`http://localhost:${port}/dashboard` + (tab ? '#' + tab : ''));
+  const tab = tabFor(opts && opts.tab);
+  const dashUrl = dashboardOpenUrl(`http://localhost:${port}/dashboard` + (tab ? '#' + tab : ''),
+    await healthBody(port));
 
   refreshPeek();
   if (o.open) openDashboard(dashUrl);
@@ -162,4 +188,4 @@ async function run(argv = [], opts = {}) {
 // `ensureGatewayUp` is exported because `cheaper export` streams from the gateway and
 // must use the SAME lifecycle every other consumer does — one health-gated process, not
 // a second way of starting one.
-module.exports = { run, ensureGatewayUp, isGatewayRunning, refreshPeek };
+module.exports = { run, ensureGatewayUp, isGatewayRunning, refreshPeek, TABS, tabFor, dashboardOpenUrl };

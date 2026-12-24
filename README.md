@@ -135,6 +135,40 @@ export ANTHROPIC_BASE_URL=http://localhost:8787
 Every call is inspected, routed to the right tier, forwarded to the real provider
 with your key, and recorded. See [Supported tools](#supported-tools).
 
+### Any provider, any model — OpenRouter, Hugging Face, TGI
+
+Pick whatever provider and model you like. The gateway has a separate mount for each
+aggregator, so your key only ever goes to the provider you named:
+
+| Provider | Point your OpenAI-compatible base URL at | Model ids |
+|---|---|---|
+| OpenRouter | `http://localhost:8787/openrouter/v1` | `vendor/model`, `…:free`, `…:batch` |
+| Hugging Face Inference Providers | `http://localhost:8787/hf/v1` | `org/Model`, `org/Model:provider` |
+| Your own TGI / Inference Endpoint | `http://localhost:8787/tgi/v1` (set `CHEAPER_TGI_URL`) | whatever it serves |
+| A local model (Ollama, LM Studio, llama.cpp, vLLM) | `http://localhost:8787/local/v1` (set `CHEAPER_LOCAL_URL`) | whatever it serves |
+
+What you get, honestly:
+- **Spend is recorded at the provider's own price.** That is the reviewed catalog for a vendor
+  model sent through OpenRouter, and otherwise the provider's dated public price list
+  (`:free` really is $0).
+- **Some calls are left unpriced.** That happens when nobody publishes a per-token price: TGI,
+  or an HF model whose providers disagree and the serving one is unknown. Those calls are
+  counted as unpriced, never booked at $0.
+- **No savings are claimed for a model Cheaper did not change.** Calls on these mounts pass
+  through by default. OpenRouter routing is opt-in per vendor
+  (`CHEAPER_OPENROUTER_ROUTE_VENDORS=anthropic,openai`). Even then it only moves to a real
+  OpenRouter slug that the reviewed catalog prices as no more expensive.
+- **Opt-in cost features.** You can name a low-stakes OpenRouter model, often a `:free` one, for
+  requests with no escalation signal. You can also pin Hugging Face models to their cheapest live
+  provider.
+- **Spend by provider.** The gateway's summary reports `by_provider`: calls, priced calls,
+  unpriced calls, spend and saving for each provider.
+
+Setup per provider: [OpenRouter](docs/providers/openrouter.md) ·
+[Hugging Face](docs/providers/huggingface.md) · [TGI](docs/providers/tgi.md) ·
+[Local models](docs/providers/local.md) ·
+[Claude with your own models](docs/providers/claude-byo-models.md).
+
 ---
 
 ## Watch it work
@@ -149,14 +183,13 @@ cheaper dashboard    # same, in the browser
 Both read the gateway's SQLite decision log, so the numbers are your real traffic —
 not a model.
 
-`/dashboard` is token-gated (since 0.3.0) — `cheaper dashboard` mints the token and
-opens your browser at the tokened URL for you, so use it instead of opening the bare
-URL yourself. (The line it prints to the terminal is the bare, secret-free URL — safe
-to paste into chats or screenshots — because the browser it opened already has the
-tokened copy.) Once a browser has loaded a tokened dashboard, it gets a same-origin
-session cookie and a plain reload (Cmd-R) keeps working without the token in the URL;
-a fresh browser or profile that has never opened the dashboard hits a 401 until it
-goes through `cheaper dashboard` at least once.
+On the same machine you need **no login token**: a request from a loopback peer, addressed to
+`localhost`, `127.0.0.1` or `[::1]`, with no foreign `Origin`, is served directly. Every other
+caller (another host when you bind with `CHEAPER_HOST`, another web origin such as the web admin
+page, a request relayed by a reverse proxy that sends `X-Forwarded-For`) still needs the token in
+`~/.cheaper/dash.token`. The cost: any account or process on this machine can read your usage
+record over loopback. On a shared machine set `CHEAPER_REQUIRE_TOKEN=1` and open the dashboard
+with `cheaper dashboard`.
 
 ---
 
@@ -243,7 +276,8 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | Command | What it does |
 |---|---|
 | `peek [--days N] [--harness <key>] [--limit N] [--json]` | Estimate savings from your existing logs (local, read-only). |
-| `install [skill agents hook gateway plugin cli stop-trippin autostart] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
+| `desktop [--from <path>] [--autostart] [--print]` (alias `menubar`) | Install the menu bar app from a local build and launch it. Nothing is downloaded. See `docs/desktop/2026-12-22-desktop-command.md`. |
+| `install [skill agents hook gateway plugin cli stop-trippin autostart tool-diet] [--all]` | Install components. `--all` = skill+agents+hook+gateway+cli+stop-trippin; `plugin` = the managed bundle. `autostart` is **not** in `--all` and never will be — name it explicitly, or use `cheaper autostart enable`. `tool-diet` is **not** in `--all` either (it edits your Claude Code plugin switches): name it, or use `cheaper tools apply`. `--stop-trippin`, `--stop-strippin`, and the bare component names are accepted. |
 | `uninstall [components] [--purge]` | Remove installed components (default: all, including stop-trippin). `--purge` also drops `~/.cheaper` (including gateway metrics). |
 | `gateway start [--port N]` | Start the routing gateway in the background and return. Installs the Python deps on first run. |
 | `gateway stop` · `gateway status` | Stop it / ask whether it is running. |
@@ -259,13 +293,22 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | `reports [--terminal] [--json]` | Realized savings by period, bucketed on when the calls happened — browser, terminal, or JSON. |
 | `logs [--terminal] [--json]` | The full audit register, every routed call — browser, terminal, or JSON. |
 | `monitor [--terminal] [--json] [--watch]` | Live routing + savings — browser by default, terminal with `--terminal`, raw `/metrics` with `--json` (add `--watch` to stream it). |
+| `features [explain <id>\|open] [--json] [--window all\|30d\|7d\|today] [--harness H] [--model M] [--effort none\|low\|medium\|high] [--effort-raw E] [--verdict <code\|family>] [--sunset] [--rank-by value\|speed\|cost\|low_risk]` | What each token-saving feature did on your traffic: a verdict, how often it fired, and its value as an **estimated** range of API-equivalent spend (a price range; estimator error is not included), per feature and never summed. `--rank-by` only re-sorts the list and never changes a feature. `explain <id>` prints the reasons, the thresholds and the numbers behind one verdict; `open` opens the Features tab. It reads the running gateway's evidence ledger only when the gateway says it keeps one; with no gateway, an older build, or a refused token it prints one line and exits 0, and never falls back to local files (they hold no layer data). See [docs/attribution](docs/attribution/2026-12-21-cli.md). |
+| `chats [--from D] [--to D] [--json]` | Chat start, end, duration, first response, harness (marked inferred when it is) and call count, from the gateway's per-call records. Never any chat text. |
+| `profile [show\|speed\|balanced\|quality\|clear] [--json]` | The savings profile: with no argument it shows the chosen one, what each profile would switch on and what is still waiting for evidence, in the gateway's own words (`show --json` prints its `profile` object unchanged). `speed`, `balanced` or `quality` applies one; `clear` forgets the choice and returns to the default. It computes nothing itself: every sentence and number is what the gateway sent. It needs a running gateway that has savings profiles; an older one is told so and the command exits 1, and exit 2 means the arguments were wrong and nothing was sent. It is not `cheaper features --profile`: that flag is the old name of `--rank-by`, which only re-sorts the list. See [docs/feature-toggles](docs/feature-toggles/2026-12-22-cheaper-profile-cli.md). |
+| `report [-p today\|7d\|30d\|month\|all] [--from/--to YYYY-MM-DD] [--plain\|--json] [--width N] [--tz IANA]` | Printable terminal report from the event store: spend, spend without Cheaper, savings and in/out/cache tokens, by model, tier, harness and day, with ASCII bar charts, plus the costliest calls, harnesses compared (spend per call, cache hit rate), prompt-cache churn, cost jumps and tips. `--weekly` is the last 7 days. `--plain` is 7-bit ASCII with no colour, safe to pipe to a file or printer. See [docs/cli/report.md](docs/cli/report.md). |
+| `estimate --tokens N [--out N] [--model ID] [--json]` | What a job would cost before it runs, priced at each tier's route target from the catalog. `N` accepts `400k` or `1.2M`. A model with no published rate prints as such, never `$0.00`. |
 | `savings [--json]` | Realized savings by period, bucketed on when the calls happened. Disjoint windows that add up to lifetime. |
 | `export [--format csv\|tsv\|json\|ndjson] [--out FILE] [--from/--to YYYY-MM-DD] [--tz IANA] [--basis measured\|estimated] [--guard safe\|raw]` | Stream the full audit register to a file. |
 | `import --since D [--dry-run] [--harness <key>] [--json]` | Backfill per-call events from your existing transcripts, timestamped at their own event time and marked permanently ESTIMATED. |
 | `forget --session I` | Exclude one chat from every total, leaving a tombstone so the drop is stated rather than silent. |
 | `compact [--dry-run] [--json]` | Seal finished months: merge, dedupe, verify, gzip. Explicit only — never runs from a hook. |
+| `doctor [--json] [--strict]` | One read-only report of anything about to hurt you, each with its fix: build freshness (what `status` shows), whether `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` in this shell points at a gateway that is actually there, how much Cheaper keeps in `~/.cheaper`, plain finished-month segments waiting to be sealed, log sizes, and who can read the token, the database and the folder. Sizes, modes and counts only: it never opens a database, log, token or segment, and prints a base URL as host:port. Exit 1 on a failing check (`--strict`: on a warning too). |
+| `maintenance [--run] [--json]` | Is the automatic housekeeping due, and when did it last run? The supervised gateway (`cheaper autostart enable`) seals finished event months with `compact` as a separate low-priority process (at most once a day) and trims logs past 5 MiB in place; `CHEAPER_AUTO_COMPACT=0` turns the sealing off. `--run` does one pass now. Raw events are kept, gzipped. See [docs/reliability](docs/reliability/2026-12-21-reliability-and-storage-hardening.md). |
 | `stop-trippin` / `stop-strippin` / `stop-tripping` / `trippin` `[--harness <key> | --all-harnesses] [--remove]` | Install or remove the anti-assumption rules in detected agent harnesses. `--harness` requires one known harness key and fails closed on a missing or unknown value. `scan [--json]` explicitly mines local correction history; installation never scans. |
+| `tools [status\|apply\|restore\|on <id>\|off <id>\|opt-out\|opt-in] [--json] [--line] [--project <dir>] [--dry-run]` | Tool diet, **opt-in**: `apply` switches heavy MCP servers off in Claude Code's settings so new sessions do not launch them (Chrome DevTools, about 153 MB per session in one measurement on one Mac, 2026-12-21). It writes only `enabledPlugins` keys, records each prior value so `restore` puts it back exactly, never edits the Claude desktop app's own files (for Desktop Commander it prints the app's switch instead), and reaches new sessions only. `on <id>` turns one back on for one project; `opt-out` or `CHEAPER_TOOL_DIET=off` disables it; `cheaper uninstall` undoes every edit. See [docs/tool-diet](docs/tool-diet/2026-12-21-tool-diet-design.md). |
 | `taglines [--all] [--harness <key>] [--remove] [--dry-run]` | Wire the Cheaper.app end-of-chat savings line into every supported harness (Claude Code is handled by the plugin instead). |
+| `compaction [--at <1-99>] [--harness <key>] [--all] [--remove] [--dry-run] [--json]` | Show each harness's auto-compaction threshold. `--at` sets one threshold in Claude Code, Gemini CLI and OpenCode (only settings confirmed in their docs, only in plain-JSON files); `--remove` restores what was there. Cheaper never picks the number. |
 | `status [--verbose]` | Show what's installed, including exact stop-trippin rule state, and whether the gateway is running. |
 | `version` · `help` | Version / help. |
 
@@ -421,6 +464,7 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `CHEAPER_DB` | `~/.cheaper/metrics.db` | Gateway decision log (SQLite). |
 | `CHEAPER_HOST` | `127.0.0.1` | Interface the gateway binds to. Loopback by default: the gateway serves a per-call record of your AI usage, and on `0.0.0.0` every device on your network could read it. Set it only to expose the gateway on purpose, and pair it with `CHEAPER_ALLOWED_HOSTS`. |
 | `CHEAPER_ALLOWED_HOSTS` | `localhost,127.0.0.1,testserver` | Comma-separated `Host` header values the gateway accepts (a DNS-rebinding defence). `*` switches the check off, which only makes sense together with `CHEAPER_HOST`. IPv6 literals such as `::1` are not supported: use `localhost` or `127.0.0.1`. |
+| `CHEAPER_REQUIRE_TOKEN` | unset | `1` makes local requests need the token too (shared machines). |
 | `CHEAPER_TOKEN_FILE` | `~/.cheaper/dash.token` | Where the dashboard and API token is read from. A rotated token takes effect without a restart. |
 | `CHEAPER_CATALOG_DISABLE_REFRESH` | unset | `1` or `true` stops the gateway's background catalog refresh (the same effect as `CHEAPER_CATALOG_REFRESH_INTERVAL=0`). |
 | `CHEAPER_CATALOG_DISABLE_RUNTIME` | unset | `1` or `true` ignores any runtime catalog and prices from the catalog bundled with the gateway only. |

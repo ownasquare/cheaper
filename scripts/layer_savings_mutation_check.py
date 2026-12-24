@@ -10,7 +10,9 @@ is reported and makes the run exit 1.
 With ids (for example `T11 G4`) only those mutants run, after the same control.
 
 Environment: PYTHON (an interpreter with pytest, httpx and fastapi; default
-/Library/Frameworks/Python.framework/Versions/3.11/bin/python3), NODE (default `node`).
+/Library/Frameworks/Python.framework/Versions/3.11/bin/python3), NODE (default `node`),
+MUTATION_NODE_ONLY=1 or the flag `--node-only` (skip the pytest control and the pytest mutants, for a
+host with no pytest; a remote heavy-run host has node and no pytest).
 
 Per mutant it asserts, in the same step as the edit: the anchor text occurs exactly once, and after
 the write the new text is in the file and the old text is not. The control (no mutation) must pass
@@ -22,7 +24,11 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.abspath(
+# `--node-only` (or MUTATION_NODE_ONLY=1) is read first and removed, so the positional arguments below
+# keep their meaning: <repo root> then mutant id prefixes.
+NODE_ONLY = "--node-only" in sys.argv or os.environ.get("MUTATION_NODE_ONLY") == "1"
+ARGS = [a for a in sys.argv[1:] if a != "--node-only"]
+ROOT = os.path.abspath(ARGS[0]) if ARGS else os.path.abspath(
     os.path.join(os.path.dirname(__file__), ".."))
 PYTHON = os.environ.get("PYTHON", "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3")
 NODE = os.environ.get("NODE", "node")
@@ -35,6 +41,10 @@ DASH = "cli/assets/gateway/app/dashboard.html"
 T_TAG = ["cli/test/tagline_layers.test.js"]
 T_PANEL = ["cli/test/layer_savings_panel.test.js"]
 T_GW = ["cli/assets/gateway/tests/test_layer_lookup.py"]
+# The second-wave display change: the basis table, the unit, and the output-rate ledger class.
+T_BASES = ["cli/test/layer_display_bases.test.js"]
+T_OUT = ["cli/assets/gateway/tests/test_layer_events_out_tok.py"]
+TSEL = "cli/assets/gateway/app/template_select.py"
 
 # (id, file, old, new, kind, test files, substring of the test that must fail)
 MUTANTS = [
@@ -114,6 +124,39 @@ MUTANTS = [
      "node", T_PANEL, "AFTER the analytics block"),
     ("D6 a net loss is not marked", DASH, "'<td class=\"num' + (neg ? ' money-neg' : '') + '\"", "'<td class=\"num\"",
      "node", T_PANEL, "a net loss is red"),
+    # ---- the second-wave display change (basis table, unit, output-rate class) ----------------------
+    ("B1 the tagline loses the fresh-rate basis row", TAG,
+     "  est_chars_div4_fresh: { label: 'characters/4 estimate, fresh input rate', estimate: true },\n", "",
+     "node", T_BASES, "the same table"),
+    ("B2 the dashboard loses the cache-read basis row", DASH,
+     "    est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },\n", "",
+     "node", T_BASES, "the same table"),
+    ("B3 an estimate basis is marked as measured", TAG,
+     "est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },",
+     "est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: false },",
+     "node", T_BASES, "template_select prints its tokens as an estimate"),
+    ("B4 the sentence drops the unit on a gain", TAG, "`${l.name} ${about}${tok} ${unit}tokens`",
+     "`${l.name} ${about}${tok} tokens`", "node", T_BASES, "a basis with unit"),
+    ("B5 the sentence drops the unit on a loss", TAG, "more ${unit}tokens than it saved", "more tokens than it saved",
+     "node", T_BASES, "a basis with unit"),
+    ("B6 the tagline normaliser drops the unit", TAG, "      unit: known && known.unit ? known.unit : '',\n", "",
+     "node", T_BASES, "a basis with unit"),
+    ("B7 the dashboard cell drops the unit", DASH, "esc(about + tokenCount(r.net) + (r.unit ? ' ' + r.unit : ''))",
+     "esc(about + tokenCount(r.net))", "node", T_BASES, "a basis with unit"),
+    ("B8 the dashboard hover drops the unit", DASH, "tokenCount(r.avoided) + ' ' + unit + 'tokens avoided, '",
+     "tokenCount(r.avoided) + ' tokens avoided, '", "node", T_BASES, "a basis with unit"),
+    ("B9 the dashboard normaliser drops the unit", DASH, "        unit: (known && known.unit) ? known.unit : '',\n", "",
+     "node", T_BASES, "a basis with unit"),
+    ("B10 a layer writes a basis nobody labelled", TSEL, 'BASIS_TAIL = "est_chars_div4_fresh"',
+     'BASIS_TAIL = "est_chars_div4_other"', "node", T_BASES, "every ledger basis a second-wave layer"),
+    ("B11 a layer writes a basis the ledger would cut", TSEL, 'BASIS_HEAD = "est_chars_div4_cache_read"',
+     'BASIS_HEAD = "est_chars_div4_cache_read_and_then_some_more_text"', "node", T_BASES,
+     "every ledger basis a second-wave layer"),
+    ("O1 an output-token saving is valued at the input rate", MET, 'kw = {"out_tok": avoided}',
+     'kw = {"in_tok": avoided}', "pytest", T_OUT, "valued_at_the_served_models_output_rate"),
+    ("O2 the cache-read class is lost", MET, 'kw = {"cache_read": avoided}\n                elif token_class == "out_tok":',
+     'kw = {"in_tok": avoided}\n                elif token_class == "out_tok":', "pytest", T_OUT,
+     "the_three_classes_give_three_different_prices"),
 ]
 
 
@@ -134,7 +177,9 @@ def run(kind, files, workdir):
 
 def failed_names(kind, out):
     if kind == "node":
-        return [l for l in out.splitlines() if l.startswith("not ok") or l.lstrip().startswith("not ok")]
+        # The TAP reporter writes "not ok"; the spec reporter, which is the default on newer Node, writes a cross.
+        return [l for l in out.splitlines()
+                if l.lstrip().startswith("not ok") or l.lstrip().startswith("\u2716")]
     return [l for l in out.splitlines() if l.startswith("FAILED") or l.startswith("ERROR")]
 
 
@@ -148,16 +193,24 @@ def main():
             with open(os.path.join(work, f), encoding="utf-8") as fh:
                 pristine[f] = fh.read()
         # CONTROL: the unmutated copy must be green for both runners, or nothing below means anything.
-        for kind, files in (("node", T_TAG + T_PANEL), ("pytest", T_GW)):
+        # MUTATION_NODE_ONLY=1 skips every pytest mutant and the pytest control: a remote heavy-run host
+        # has node but no pytest, so the node mutants can run there in seconds.
+        node_only = NODE_ONLY
+        for kind, files in (("node", T_TAG + T_PANEL + T_BASES), ("pytest", T_GW + T_OUT)):
+            if node_only and kind != "node":
+                continue
             rc, out = run(kind, files, work)
             print("control %-6s rc=%d" % (kind, rc))
             if rc != 0:
                 print(out[-3000:])
                 return 2
         survivors = []
-        only = tuple(sys.argv[2:])
+        ran = 0           # mutants actually run: an id filter or --node-only skips the rest
+        only = tuple(ARGS[1:])
         for ident, f, old, new, kind, files, needle in MUTANTS:
             if only and not ident.startswith(only):
+                continue
+            if node_only and kind != "node":
                 continue
             src = pristine[f]
             n = src.count(old)
@@ -176,6 +229,7 @@ def main():
                     print("%-52s EDIT DID NOT LAND" % ident)
                     survivors.append(ident + " (edit)")
                     continue
+                ran += 1
                 rc, out = run(kind, files, work)
                 names = failed_names(kind, out)
                 hit = any(needle.replace(" ", "_").lower() in l.replace(" ", "_").lower()
@@ -189,7 +243,10 @@ def main():
             finally:
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(src)
-        print("\n%d mutants, %d survived" % (len(MUTANTS), len(survivors)))
+        print("\n%d of %d mutants run, %d survived" % (ran, len(MUTANTS), len(survivors)))
+        if ran == 0:       # a filter that matched nothing proves nothing: fail loudly
+            print("  NO MUTANT RAN")
+            return 1
         for s in survivors:
             print("  SURVIVOR:", s)
         return 1 if survivors else 0

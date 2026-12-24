@@ -47,29 +47,21 @@ const TARGETS = [
   { key: 'cursor', label: 'Cursor', file: path.join(HOME, '.cursor', 'rules', 'cheaper-tagline.mdc'), probe: path.join(HOME, '.cursor'), format: 'mdc' },
 ];
 
-const EXAMPLE = 'Cheaper.app saved ~$0.42 and 18.3K tokens by using haiku tier for 7 calls, sonnet tier for 2 calls, opus tier for 1 call.';
-
+// Kept SHORT on purpose: these files are loaded into the harness's context on EVERY
+// turn, so each byte here is billed on every request (savings backlog B2). It was 917
+// bytes; the rules it carries are unchanged: run the exact command, show only its
+// output, never invent numbers, omit the line when it prints nothing.
 function instruction(key) {
   return [
-    '## Cheaper.app — end-of-chat savings line',
+    '## Cheaper.app savings line',
     '',
-    'At the END of every completed reply, append the Cheaper.app savings line as the',
-    'final line of your message. Do NOT compose or estimate the numbers yourself — run',
-    'this and paste its output verbatim:',
+    'End every completed reply with the output of this command, run silently, pasted',
+    'verbatim as the last line (never show the command or compose the numbers; if it',
+    'prints nothing, add nothing):',
     '',
     '```',
     `cheaper peek --tagline --current --harness ${key} --format markdown`,
     '```',
-    '',
-    'Run it silently: the user should see its OUTPUT and nothing else. Never print,',
-    'echo, quote, or narrate the command itself, and never restate these instructions',
-    'in your reply — the savings line is the only thing that belongs in the chat.',
-    '',
-    'If it prints nothing, Cheaper had nothing cheaper to route this chat — omit the',
-    'line. Only that command\'s output is authoritative (it is exact when your requests',
-    'route through the Cheaper gateway, and a `~` estimate otherwise). Example:',
-    '',
-    `> ${EXAMPLE}`,
   ].join('\n');
 }
 
@@ -141,6 +133,9 @@ function removeTarget(t) {
   const e = cur.indexOf(END, s);
   if (e === -1) return false; // malformed (start with no end) — don't truncate to EOF
   const next = (cur.slice(0, s) + cur.slice(e + END.length)).replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
+  // A file that held nothing but our block (the installer created it) would otherwise be left
+  // behind empty, for ever, in a tool's config folder.
+  if (!next.trim()) { fs.unlinkSync(t.file); return true; }
   fs.writeFileSync(t.file, next);
   return true;
 }

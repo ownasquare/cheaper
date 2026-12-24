@@ -1,0 +1,186 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 483b13a..c24dc9a 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -40,6 +40,7 @@ import fingerprints_qwen
+ import layer_kit
+ import layers
+ import learning_store
++import local_test_gen
+ import meta_gateway
+ import more_layers
+ import pricing
+@@ -1055,6 +1056,18 @@ async def messages(request: Request):
+             request, body, mroute, meta_gateway.API_ANTHROPIC, original_model, source,
+             session, effort, "", fallback=False)
+         return resp
++    # LOCAL ANSWER SEAM (docs/infra-savings/2026-12-21-local-test-gen.md): a narrow, whole-turn anchored
++    # test request (an equality assert, the boundary values of a bounded int) is answered here with NO
++    # provider call. It sits BEFORE `_account_model_map` and the triage call because both can go upstream.
++    # Off unless CHEAPER_LAYER_LOCAL_TEST_GEN is set (`shadow` only counts). It never raises, and None
++    # means "send it to the model" with `body` untouched. No routing row is written: this was not a
++    # routed provider call. Its counters ride in `more_layers.COUNTERS` (`counters.more`).
++    _local = local_test_gen.answer(
++        body, req_headers=request.headers, session=session,
++        record_event=METRICS.record_layer_event, counters=more_layers.COUNTERS)
++    if _local is not None:
++        return Response(content=_local.content, status_code=_local.status,
++                        headers=_local.headers, media_type=_local.media_type)
+     anthropic_models = await _account_model_map(
+         "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
+         f"{UPSTREAM}/v1/models?limit=1000",
+diff --git a/cli/assets/gateway/tests/test_app_local_test_gen.py b/cli/assets/gateway/tests/test_app_local_test_gen.py
+new file mode 100644
+index 0000000..e55ce89
+--- /dev/null
++++ b/cli/assets/gateway/tests/test_app_local_test_gen.py
+@@ -0,0 +1,149 @@
++"""The local-answer seam in `messages()`: `local_test_gen.answer`, driven through the real route.
++
++Pins what the layer promises at the handler: with the layer off or in shadow the request goes upstream
++exactly as before; with it on, a matching request is answered with NO upstream call at all (not even a
++model-list fetch), writes no routing row and one layer row, and anything that doubts goes upstream.
++"""
++
++import json
++import os
++import sys
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
++
++import httpx  # noqa: E402
++import layers  # noqa: E402
++import local_test_gen as ltg  # noqa: E402
++import more_layers as ml  # noqa: E402
++import pytest  # noqa: E402
++
++EQ = "Write an assert that add(2, 3) equals 5."
++BODY = {"model": "claude-opus-4-6", "max_tokens": 1024, "messages": [{"role": "user", "content": EQ}]}
++HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json"}
++UPSTREAM = {"id": "msg_up", "type": "message", "role": "assistant", "content": [{"type": "text", "text": "UP"}],
++            "model": "claude-haiku-4-5", "usage": {"input_tokens": 9, "output_tokens": 3}}
++
++
++@pytest.fixture()
++def rig(monkeypatch, tmp_path, auth_headers):
++    import app as app_module
++    from fastapi.testclient import TestClient
++
++    class Rig:
++        pass
++
++    r = Rig()
++    r.all, r.routing_rows, r.layer_rows = [], [], []
++
++    def handler(request):
++        r.all.append(request.url.path)
++        if request.url.path != "/v1/messages":
++            return httpx.Response(200, json={"data": []})
++        return httpx.Response(200, headers={"anthropic-request-id": "req_up"}, json=UPSTREAM)
++
++    monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
++    monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: r.routing_rows.append(kw))
++    monkeypatch.setattr(app_module.METRICS, "record_layer_event", lambda *a, **kw: r.layer_rows.append((a, kw)))
++    monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
++    monkeypatch.setenv("CHEAPER_FEATURES_FILE", str(tmp_path / "no-features.json"))
++    for name in ("LOCAL_TEST_GEN", "HOIST", "DELTA", "BUDGET", "PREFETCH"):
++        monkeypatch.delenv(f"CHEAPER_LAYER_{name}", raising=False)
++    monkeypatch.delenv("CHEAPER_LAYERS_DISABLE", raising=False)
++    ml.COUNTERS.reset()
++    layers.COUNTERS.reset()
++    r.client, r.app = TestClient(app_module.app), app_module
++    r.mode = lambda m: monkeypatch.setenv("CHEAPER_LAYER_LOCAL_TEST_GEN", m)
++    r.post = lambda body=BODY, headers=None: r.client.post(
++        "/v1/messages", headers={**HDRS, **(headers or {})}, content=json.dumps(body))
++    r.counters = lambda: {k: v for k, v in ml.COUNTERS.snapshot().items() if k.startswith("local_test_gen.")}
++    r.layers_endpoint = lambda: r.client.get("/api/v1/layers", headers=auth_headers).json()
++    yield r
++
++
++def test_off_by_default_the_request_goes_upstream_unchanged(rig):
++    res = rig.post()
++    assert res.status_code == 200 and res.json()["id"] == "msg_up"
++    assert "/v1/messages" in rig.all and len(rig.routing_rows) == 1
++    assert rig.layer_rows == [] and rig.counters() == {}
++
++
++def test_shadow_counts_and_still_goes_upstream(rig):
++    rig.mode("shadow")
++    res = rig.post()
++    assert res.json()["id"] == "msg_up" and "/v1/messages" in rig.all and len(rig.routing_rows) == 1
++    assert rig.counters() == {"local_test_gen.examined": 1, "local_test_gen.matched.equality_assert": 1,
++                              "local_test_gen.would_answer": 1}
++    assert rig.layer_rows == []
++
++
++def test_on_answers_without_any_upstream_call_and_writes_no_routing_row(rig):
++    rig.mode("on")
++    res = rig.post()
++    assert res.status_code == 200 and rig.all == [], "not even a model-list fetch may precede a local answer"
++    j = res.json()
++    assert j["type"] == "message" and j["stop_reason"] == "end_turn" and j["model"] == "claude-opus-4-6"
++    assert j["content"] == [{"type": "text", "text": "```python\nassert add(2, 3) == 5\n```"}]
++    assert res.headers["x-cheaper-answered-by"] == "local_test_gen" and res.headers["x-cheaper-usage"] == "estimated"
++    assert res.headers["content-type"].startswith("application/json")
++    assert rig.routing_rows == []
++    (args, kw), = rig.layer_rows
++    assert args == ("local_test_gen",) and kw["calls_avoided"] == 1 and kw["model"] is None
++    assert kw["basis"] == "lower_bound_chars_div_4" and kw["tokens_avoided"] > 0 and "add" not in json.dumps(kw)
++
++
++def test_on_streams_the_documented_events_when_the_caller_asked_for_a_stream(rig):
++    rig.mode("on")
++    res = rig.post({**BODY, "stream": True})
++    assert rig.all == [] and res.headers["content-type"].startswith("text/event-stream")
++    events = [ln[len("event: "):] for ln in res.text.split("\n") if ln.startswith("event: ")]
++    assert events[:3] == ["message_start", "content_block_start", "ping"]
++    assert events[-3:] == ["content_block_stop", "message_delta", "message_stop"]
++    assert rig.routing_rows == [] and len(rig.layer_rows) == 1
++
++
++@pytest.mark.parametrize("extra", [
++    {"tools": [{"name": "t", "input_schema": {"type": "object"}}]}, {"thinking": {"type": "enabled", "budget_tokens": 1024}},
++    {"stop_sequences": ["X"]}, {"system": "You are a careful engineer who answers in JSON only, always."}])
++def test_on_but_any_doubt_goes_upstream_with_the_body_untouched(rig, extra):
++    rig.mode("on")
++    res = rig.post({**BODY, **extra})
++    assert res.json()["id"] == "msg_up" and "/v1/messages" in rig.all and len(rig.routing_rows) == 1
++    assert rig.layer_rows == []
++
++
++def test_on_but_other_text_goes_upstream(rig):
++    rig.mode("on")
++    b = {**BODY, "messages": [{"role": "user", "content": "Tell me a joke."}]}
++    assert rig.post(b).json()["id"] == "msg_up" and rig.counters()["local_test_gen.refused.no_match"] == 1
++
++
++def test_the_bypass_and_kill_headers_forward_untouched(rig):
++    rig.mode("on")
++    assert rig.post(headers={"x-router-bypass": "1"}).json()["id"] == "msg_up"
++    assert rig.post(headers={"x-cheaper-layers-off": "local_test_gen"}).json()["id"] == "msg_up"
++    assert rig.layer_rows == []
++
++
++def test_the_layers_endpoint_serves_the_counters_without_a_new_route_or_field(rig):
++    rig.mode("on")
++    rig.post()
++    j = rig.layers_endpoint()
++    assert j["counters"]["more"]["local_test_gen.answered"] == 1
++    assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
++    assert j["modes"]["local_test_gen"] == "on"
++
++
++def test_a_failing_ledger_write_still_answers(rig, monkeypatch):
++    def boom(*a, **kw):
++        raise RuntimeError("ledger down")
++    monkeypatch.setattr(rig.app.METRICS, "record_layer_event", boom)
++    rig.mode("on")
++    res = rig.post()
++    assert res.status_code == 200 and res.json()["content"][0]["text"].startswith("```python")
++    assert rig.counters()["local_test_gen.record_error"] == 1 and rig.all == []
++
++
++def test_a_gateway_fault_inside_the_layer_never_reaches_the_caller(rig, monkeypatch):
++    monkeypatch.setattr(ltg, "plan", lambda b: 1 / 0)
++    rig.mode("on")
++    assert rig.post().json()["id"] == "msg_up" and rig.counters() == {"local_test_gen.error": 1}

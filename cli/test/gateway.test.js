@@ -724,6 +724,39 @@ test('serve() records the pid + port while it serves, and clears the record when
     'a stopped supervised gateway must not leave a record behind for the next status to report on');
 });
 
+test('serve() starts the housekeeping while uvicorn runs and stops it when uvicorn exits (G01/G24)', async () => {
+  // The supervisor is the one long-lived Node process on a machine on autostart, so it is the
+  // only place the event-store sealing and log trimming can run with no human. If it never
+  // started them, 448 MB of plain event segments would stay plain forever; if it never stopped
+  // them, a timer would outlive the gateway it was started beside.
+  spawnSyncStub = () => ({ status: 0 });
+  let child = null;
+  spawnStub = () => { child = fakeChild(3151); return child; };
+  const seen = [];
+  const startMaintenance = () => { seen.push('start'); return { stop: () => seen.push('stop') }; };
+
+  const p = capture(() => gateway.serve(['--port', '19004'], servesCleanly({ startMaintenance })));
+  await tick();
+  assert.deepStrictEqual(seen, ['start'], 'the housekeeping must be running while uvicorn runs');
+  child.emit('exit', 0, null);
+  await p;
+  assert.deepStrictEqual(seen, ['start', 'stop'], 'the housekeeping must stop with the gateway it serves beside');
+});
+
+test('serve() still serves when the housekeeping cannot start', async () => {
+  spawnSyncStub = () => ({ status: 0 });
+  let child = null;
+  spawnStub = () => { child = fakeChild(3152); return child; };
+  const startMaintenance = () => { throw new Error('maintenance module failed to load'); };
+
+  const p = capture(() => gateway.serve(['--port', '19005'], servesCleanly({ startMaintenance })));
+  await tick();
+  assert.ok(child, 'a broken housekeeping module must never stop the gateway from starting');
+  child.emit('exit', 0, null);
+  const { value } = await p;
+  assert.strictEqual(value, true);
+});
+
 test('serve() REFUSES the port a live gateway already holds — it must not claim that gateway\'s pid record', async () => {
   // THIS TEST'S OLD ASSERTION WAS THE DEFECT. It read
   //     assert.strictEqual(gateway.readPidFile().pid, 3142)   // "serve claims the file

@@ -26,10 +26,16 @@ class _Headers:
         return self._d.items()
 
 
-def test_the_original_six_layers_keep_their_names_and_order_and_every_name_is_unique():
+def test_the_original_six_layers_lead_and_every_name_is_unique_and_registered():
+    # Registry-derived (the old tests pinned the whole tuple, so every new layer broke them): the original six lead,
+    # every name is unique, every catalog layer is registered, and the layers other lanes registered stay registered.
+    import layer_catalog
     assert lk.LAYERS[:6] == ("prefetch", "budget", "delta", "cascade", "hoist", "decompose")
     assert len(set(lk.LAYERS)) == len(lk.LAYERS)
-    assert "tool_subset" in lk.LAYERS
+    assert set(layer_catalog.NAMES) <= set(lk.LAYERS)
+    for name in ("tool_subset", "arg_elide", "topp_adapt", "prefix_fork", "parallelism_throttle", "type_strip",
+                 "ast_diff", "quota", "cluster", "substring_hoist", "resize"):
+        assert name in lk.LAYERS, name
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
@@ -88,6 +94,12 @@ def test_per_request_header_kills_only_the_named_layers():
     got = {x: lk.layer_mode(x, headers=h, env=env) for x in lk.LAYERS}
     assert got["budget"] == "off" and got["hoist"] == "off"
     assert [x for x, m in got.items() if m == "on"] == [x for x in lk.LAYERS if x not in ("budget", "hoist")]
+    assert [x for x, m in got.items() if m == "off"] == ["budget", "hoist"]
+    on = {x for x, m in got.items() if m == "on"}
+    assert on == set(lk.LAYERS) - {"budget", "hoist"}                       # every layer the header did not name
+    assert {"prefetch", "delta", "cascade", "decompose"} <= on
+    on = {x for x, m in got.items() if m == "on"}
+    assert on >= {"prefetch", "delta", "cascade", "decompose"} and not on & {"budget", "hoist"}
 
 
 def test_header_name_is_case_insensitive_with_a_starlette_style_object():

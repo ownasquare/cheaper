@@ -32,6 +32,7 @@
 //   - what adopting Cheaper WOULD save -> both legs priced at TODAY
 
 const { TIERS, rank, modelTier, routeDecision, mapFamily } = require('./classify');
+const { splitProviderModel } = require('./provider_prices');
 const {
   resolveModel, ratesFor, normalizeId, CATALOG, CATALOG_AS_OF, ACTIVE_CATALOG,
 } = require('./models');
@@ -577,7 +578,19 @@ function estimateCall(actualModel, inTok, outTok, contentTierName, opts) {
            priceable: true };
 }
 
+// Where a model's price comes from: 'catalog' (the reviewed sheet), 'openrouter' or 'hf'
+// (that provider's own dated public list, see provider_prices.js), or 'unpriced'. A
+// figure built on a provider sheet is still a measured price -- it is the provider's own
+// published rate on the row's day -- but it is a different source, and a reader
+// comparing two rows must be able to see that. Mirrors provider_prices.price_source().
+function priceSource(modelId, opts) {
+  const ent = resolveModel(modelId, opts);
+  if (!ent) return 'unpriced';
+  return ent.priceSource || 'catalog';
+}
+
 module.exports = {
+  splitProviderModel, priceSource,
   BUCKET, ROUTE_TARGET, ROUTE_TARGET_BY_TIER, ROUTE_CANDIDATES_BY_TIER, REPRESENTATIVE,
   BUNDLED_ROUTE_TARGET, BUNDLED_ROUTE_TARGET_BY_TIER, CATALOG_AS_OF,
   ROUTABLE_FAMILIES, isRoutableFamily, routeTargetsFor,

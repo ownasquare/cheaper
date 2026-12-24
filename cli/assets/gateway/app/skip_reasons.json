@@ -1,0 +1,634 @@
+{
+ "schema": 1,
+ "about": "Every stand-down reason a layer emits as skip:<reason>, classified: plumbing (Cheaper can fix it), workload (the request offered nothing to act on, or the caller opted out), error, or unclassified. A reason NOT listed here is never workload: it can only block a verdict, and is stored as 'other'. Keys are in codec form (lowercase [a-z0-9_], at most 24 characters). 'emitters' are file:line READ in cli/assets/gateway/app when this file was written; an empty list means the reason comes from the design critic's change list and no emitter exists in the repository yet.",
+ "classes": [
+  "plumbing",
+  "workload",
+  "error",
+  "unclassified"
+ ],
+ "reasons": {
+  "no_session": {
+   "class": "plumbing",
+   "emitters": [
+    "prefix_fork.py:339",
+    "substring_hoist.py:611",
+    "prompt_drop.py:664"
+   ]
+  },
+  "provider_or_shape": {
+   "class": "plumbing",
+   "emitters": [
+    "code_layer.py:255",
+    "schema_delta.py:550",
+    "context_advice.py:601"
+   ]
+  },
+  "provider": {
+   "class": "plumbing",
+   "emitters": [
+    "block_merge.py:398",
+    "docstring_compress.py:810"
+   ]
+  },
+  "shape": {
+   "class": "plumbing",
+   "emitters": [
+    "block_merge.py:400",
+    "error_template.py:231"
+   ]
+  },
+  "not_anthropic_messages": {
+   "class": "plumbing",
+   "emitters": [
+    "error_template.py:368"
+   ]
+  },
+  "not_messages": {
+   "class": "plumbing",
+   "emitters": [
+    "prompt_drop.py:660"
+   ]
+  },
+  "model_changed": {
+   "class": "plumbing",
+   "emitters": [
+    "model_switch.py:464"
+   ]
+  },
+  "trim_active": {
+   "class": "plumbing",
+   "emitters": [
+    "substring_hoist.py:620"
+   ]
+  },
+  "no_sentinel": {
+   "class": "plumbing",
+   "emitters": [
+    "midstream_cap.py:108"
+   ]
+  },
+  "upstream_status": {
+   "class": "plumbing",
+   "emitters": [
+    "session_tool_share.py:276"
+   ]
+  },
+  "no_rewrite_built": {
+   "class": "plumbing",
+   "emitters": [
+    "session_tool_share.py:262"
+   ]
+  },
+  "write_disabled": {
+   "class": "plumbing",
+   "emitters": [
+    "temp_adapt.py:191",
+    "topp_adapt.py:154"
+   ]
+  },
+  "proxy_not_validated": {
+   "class": "plumbing",
+   "emitters": [
+    "success_bias.py:555"
+   ]
+  },
+  "self_disabled": {
+   "class": "plumbing",
+   "emitters": [
+    "relevance_decay.py:578"
+   ]
+  },
+  "session_disabled": {
+   "class": "plumbing",
+   "emitters": [
+    "branch_prune.py:682"
+   ]
+  },
+  "usage_unreported": {
+   "class": "plumbing",
+   "emitters": [
+    "partial_eval.py:591",
+    "substring_hoist.py:657"
+   ]
+  },
+  "on_unsupported": {
+   "class": "plumbing",
+   "emitters": [
+    "prefix_fork.py:325",
+    "session_tool_share.py:264"
+   ]
+  },
+  "disable": {
+   "class": "plumbing",
+   "emitters": []
+  },
+  "nothing_to_strip": {
+   "class": "workload",
+   "emitters": [
+    "path_norm.py:307"
+   ]
+  },
+  "nothing_to_template": {
+   "class": "workload",
+   "emitters": [
+    "error_template.py:401"
+   ]
+  },
+  "nothing_to_drop": {
+   "class": "workload",
+   "emitters": [
+    "tool_subset.py:461"
+   ]
+  },
+  "nothing_to_prune": {
+   "class": "workload",
+   "emitters": [
+    "importance_prune.py:617"
+   ]
+  },
+  "nothing_eligible": {
+   "class": "workload",
+   "emitters": [
+    "nonllm_compress.py:392",
+    "result_hash.py:231"
+   ]
+  },
+  "nothing_hidden": {
+   "class": "workload",
+   "emitters": [
+    "external_memory.py:872"
+   ]
+  },
+  "no_candidate": {
+   "class": "workload",
+   "emitters": [
+    "loop_unroll.py:576"
+   ]
+  },
+  "no_duplicates": {
+   "class": "workload",
+   "emitters": [
+    "var_elision.py:347"
+   ]
+  },
+  "no_runs": {
+   "class": "workload",
+   "emitters": [
+    "dup_line.py:456"
+   ]
+  },
+  "no_loop": {
+   "class": "workload",
+   "emitters": [
+    "depth_limit.py:477"
+   ]
+  },
+  "no_head": {
+   "class": "workload",
+   "emitters": [
+    "prefix_fork.py:343"
+   ]
+  },
+  "no_text": {
+   "class": "workload",
+   "emitters": [
+    "tokenizer_norm.py:547"
+   ]
+  },
+  "no_tool_use": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:402"
+   ]
+  },
+  "no_user_turn": {
+   "class": "workload",
+   "emitters": [
+    "external_memory.py:953"
+   ]
+  },
+  "no_messages": {
+   "class": "workload",
+   "emitters": [
+    "branch_prune.py:669"
+   ]
+  },
+  "no_system": {
+   "class": "workload",
+   "emitters": [
+    "prompt_drop.py:667"
+   ]
+  },
+  "below_threshold": {
+   "class": "workload",
+   "emitters": [
+    "error_template.py:287"
+   ]
+  },
+  "below_min_chars": {
+   "class": "workload",
+   "emitters": [
+    "error_template.py:234"
+   ]
+  },
+  "below_min_cacheable": {
+   "class": "workload",
+   "emitters": [
+    "prefix_fork.py:345"
+   ]
+  },
+  "below_min_drop": {
+   "class": "workload",
+   "emitters": [
+    "tool_subset.py:463"
+   ]
+  },
+  "below_floor": {
+   "class": "workload",
+   "emitters": [
+    "array_trunc.py:231"
+   ]
+  },
+  "below_net": {
+   "class": "workload",
+   "emitters": [
+    "error_template.py:293"
+   ]
+  },
+  "too_big": {
+   "class": "workload",
+   "emitters": [
+    "array_trunc.py:233"
+   ]
+  },
+  "too_long": {
+   "class": "workload",
+   "emitters": [
+    "error_template.py:237"
+   ]
+  },
+  "too_large": {
+   "class": "workload",
+   "emitters": [
+    "branch_prune.py:685"
+   ]
+  },
+  "small": {
+   "class": "workload",
+   "emitters": [
+    "marginal_resize.py:301",
+    "tool_result_cache.py:353"
+   ]
+  },
+  "first_message": {
+   "class": "workload",
+   "emitters": [
+    "marginal_resize.py:283"
+   ]
+  },
+  "recent": {
+   "class": "workload",
+   "emitters": [
+    "marginal_resize.py:285",
+    "branch_prune.py:385"
+   ]
+  },
+  "already_elided": {
+   "class": "workload",
+   "emitters": [
+    "marginal_resize.py:299"
+   ]
+  },
+  "kind_filtered": {
+   "class": "workload",
+   "emitters": [
+    "loop_unroll.py:322"
+   ]
+  },
+  "range_shadowed": {
+   "class": "workload",
+   "emitters": [
+    "loop_unroll.py:338"
+   ]
+  },
+  "literal": {
+   "class": "workload",
+   "emitters": [
+    "code_layer.py:257",
+    "dead_code.py:509"
+   ]
+  },
+  "literal_header": {
+   "class": "workload",
+   "emitters": [
+    "partial_eval.py:532"
+   ]
+  },
+  "literal_tool": {
+   "class": "workload",
+   "emitters": [
+    "dup_line.py:381"
+   ]
+  },
+  "caller_marked": {
+   "class": "workload",
+   "emitters": [
+    "marginal_resize.py:291"
+   ]
+  },
+  "no_gain": {
+   "class": "workload",
+   "emitters": [
+    "branch_prune.py:444"
+   ]
+  },
+  "few_except": {
+   "class": "workload",
+   "emitters": [
+    "except_extract.py:350"
+   ]
+  },
+  "not_array": {
+   "class": "workload",
+   "emitters": [
+    "array_trunc.py:236"
+   ]
+  },
+  "not_text": {
+   "class": "workload",
+   "emitters": [
+    "array_trunc.py:228"
+   ]
+  },
+  "not_python": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:408"
+   ]
+  },
+  "not_read": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:406"
+   ]
+  },
+  "not_listing": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:420"
+   ]
+  },
+  "partial_read": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:412"
+   ]
+  },
+  "reread": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:414"
+   ]
+  },
+  "ineligible_file": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:410"
+   ]
+  },
+  "error_result": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:416"
+   ]
+  },
+  "non_text": {
+   "class": "workload",
+   "emitters": [
+    "tool_result_cache.py:351"
+   ]
+  },
+  "unknown_tool": {
+   "class": "workload",
+   "emitters": [
+    "dup_line.py:379"
+   ]
+  },
+  "thinking": {
+   "class": "workload",
+   "emitters": [
+    "branch_prune.py:383",
+    "external_memory.py:951"
+   ]
+  },
+  "thinking_enabled": {
+   "class": "workload",
+   "emitters": [
+    "branch_prune.py:719"
+   ]
+  },
+  "thinking_in_play": {
+   "class": "workload",
+   "emitters": [
+    "error_template.py:401"
+   ]
+  },
+  "budget_ok": {
+   "class": "workload",
+   "emitters": [
+    "sampling_plan.py:394"
+   ]
+  },
+  "no_fence": {
+   "class": "workload",
+   "emitters": [
+    "const_prop.py:470",
+    "structured_output.py:427",
+    "type_strip.py:342"
+   ]
+  },
+  "no_rereads": {
+   "class": "workload",
+   "emitters": [
+    "diff_context.py:546"
+   ]
+  },
+  "no_results": {
+   "class": "workload",
+   "emitters": [
+    "dead_code.py:518"
+   ]
+  },
+  "no_run": {
+   "class": "workload",
+   "emitters": [
+    "block_merge.py:407"
+   ]
+  },
+  "no_sites": {
+   "class": "workload",
+   "emitters": [
+    "type_strip.py:300"
+   ]
+  },
+  "none_eligible": {
+   "class": "workload",
+   "emitters": [
+    "sum_trigger.py:526"
+   ]
+  },
+  "nothing": {
+   "class": "workload",
+   "emitters": [
+    "const_prop.py:466"
+   ]
+  },
+  "nothing_to_hoist": {
+   "class": "workload",
+   "emitters": [
+    "substring_hoist.py:624"
+   ]
+  },
+  "pool_too_small": {
+   "class": "workload",
+   "emitters": [
+    "b4_context.py:127"
+   ]
+  },
+  "short_history": {
+   "class": "workload",
+   "emitters": [
+    "b4_context.py:102"
+   ]
+  },
+  "single_segment": {
+   "class": "workload",
+   "emitters": [
+    "context_advice.py:670"
+   ]
+  },
+  "too_short": {
+   "class": "workload",
+   "emitters": [
+    "query_rewrite.py:382"
+   ]
+  },
+  "not_deterministic": {
+   "class": "workload",
+   "emitters": [
+    "sampling_plan.py:372",
+    "temp_adapt.py:129"
+   ]
+  },
+  "not_low_complexity": {
+   "class": "workload",
+   "emitters": [
+    "sampling_plan.py:398"
+   ]
+  },
+  "not_short_class": {
+   "class": "workload",
+   "emitters": [
+    "sampling_plan.py:325"
+   ]
+  },
+  "has_thinking": {
+   "class": "workload",
+   "emitters": [
+    "max_tokens_adapt.py:184"
+   ]
+  },
+  "has_tools": {
+   "class": "workload",
+   "emitters": [
+    "max_tokens_adapt.py:182",
+    "cascade.py:152"
+   ]
+  },
+  "thinking_requested": {
+   "class": "workload",
+   "emitters": [
+    "incremental_inject.py:783"
+   ]
+  },
+  "no_opt_in": {
+   "class": "workload",
+   "emitters": [
+    "structured_output.py:334",
+    "cascade.py:148"
+   ]
+  },
+  "family_unverified": {
+   "class": "plumbing",
+   "emitters": [
+    "structured_output.py:304"
+   ]
+  },
+  "no_approved_rules": {
+   "class": "plumbing",
+   "emitters": [
+    "tokenizer_norm.py:526"
+   ]
+  },
+  "not_anthropic": {
+   "class": "plumbing",
+   "emitters": [
+    "tool_result_cache.py:489",
+    "layers.py:186"
+   ]
+  },
+  "unknown_model": {
+   "class": "plumbing",
+   "emitters": [
+    "effort_downgrade.py:194",
+    "preflight_budget.py:7"
+   ]
+  },
+  "vendor_not_tested": {
+   "class": "plumbing",
+   "emitters": [
+    "sampling_plan.py:314"
+   ]
+  },
+  "error": {
+   "class": "error",
+   "emitters": [
+    "dead_code.py:526",
+    "context_advice.py:394"
+   ]
+  },
+  "learning": {
+   "class": "unclassified",
+   "emitters": []
+  },
+  "layer_breaker": {
+   "class": "error",
+   "emitters": [
+    "layer_catalog.py:430"
+   ]
+  }
+ },
+ "layer_overrides": {},
+ "not_listed_on_purpose": [
+  "first_call",
+  "first_request",
+  "warmup",
+  "warm_no_memo",
+  "api_version",
+  "class_default",
+  "family",
+  "ineligible_task_class_de",
+  "no_baseline",
+  "no_conv",
+  "no_history",
+  "no_python_fence",
+  "nothing_to_fold",
+  "context_management",
+  "cache_miss",
+  "control_arm",
+  "none",
+  "ok"
+ ],
+ "not_listed_why": "Seen or read but deliberately NOT classified, so they stay 'unclassified' (they can block a verdict, never count as workload). first_call, first_request, warmup, warm_no_memo: session-state reasons; a client whose session id changes on every call would show them on 100% of calls and read as 'the traffic offered nothing', so they stay unlisted until the emitters are proven safe for an empty or unstable session id. api_version: the provider rejects the sampling field on every current model (neither fixable nor the traffic's doing). no_history: plumbing in the sampling planners (no history provider injected) and workload elsewhere; a per-layer reading is needed first. no_baseline, class_default, ineligible_task_class_de (cut to 24 characters), family, no_conv, context_management, cache_miss: ambiguous between a request property and a fixable gap, or not traced to an emitter that explains them. no_python_fence, nothing_to_fold: emitted by a dynamic construction not traced to a line. control_arm: an experiment arm, not a stand-down. none and ok: not stand-downs (skip:none is outcome N, 'ran, nothing to change')."
+}
