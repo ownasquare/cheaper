@@ -126,6 +126,7 @@ def test_the_defaults_and_a_bad_environment_falls_back():
     d = cv.ValidateConfig()
     assert cv.config_from_env({}) == d
     bad = {"CHEAPER_VALIDATE_MIN_TOKENS": "lots", "CHEAPER_VALIDATE_MIN_CONFIDENCE": "9",
+           "CHEAPER_VALIDATE_EXPECTED_REMAINING": "-3",
            "CHEAPER_VALIDATE_STALE_CHARS": "-5", "CHEAPER_VALIDATE_MAX_CHECKS": "0",
            "CHEAPER_VALIDATE_JUDGE_TIMEOUT_S": "never", "CHEAPER_VALIDATE_JUDGE_MODEL": "   "}
     assert cv.config_from_env(bad) == d
@@ -135,3 +136,5 @@ def test_a_good_environment_is_read():
     c = cv.config_from_env({"CHEAPER_VALIDATE_MIN_TOKENS": "300", "CHEAPER_VALIDATE_MIN_CONFIDENCE": "0.9",
                             "CHEAPER_VALIDATE_MAX_CHECKS": "1", "CHEAPER_VALIDATE_JUDGE_MODEL": "m-x"})
     assert (c.min_tokens, c.min_confidence, c.max_checks, c.judge_model) == (300, 0.9, 1, "m-x")
+    assert cv.config_from_env({"CHEAPER_VALIDATE_EXPECTED_REMAINING": "85"}).expected_remaining_tokens == 85
+    assert cv.ValidateConfig().expected_remaining_tokens == 0, "unmeasured unless an operator says"

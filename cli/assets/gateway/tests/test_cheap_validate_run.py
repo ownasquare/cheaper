@@ -198,6 +198,55 @@ def test_a_shadow_run_is_never_asked_to_cancel_and_an_on_run_is():
     assert make_run(mode="on").cancel_requested() is False, "no cut yet, so nothing to ask"
 
 
+# --- the bytes a cancel would send (used only by the handler seam patch) ------------------------
+
+def _data_events(raw):
+    return [json.loads(l[len("data: "):]) for l in raw.decode().split("\n") if l.startswith("data: ")]
+
+
+def test_the_synthetic_ending_is_three_well_formed_events_with_an_estimate():
+    b = cv.synthetic_ending(2, 321)
+    ev = _data_events(b)
+    assert [e["type"] for e in ev] == ["content_block_stop", "message_delta", "message_stop"]
+    assert ev[0]["index"] == 2
+    assert ev[1]["delta"]["stop_reason"] == "end_turn" and ev[1]["usage"]["output_tokens"] == 321
+    assert b.startswith(b"event: content_block_stop\n") and b.endswith(b"\n\n") and b.count(b"event: ") == 3
+    assert _data_events(cv.synthetic_ending(0, -5))[1]["usage"]["output_tokens"] == 0
+
+
+def _until_just_after_the_fire(mode):
+    run = make_run(mode=mode)
+    play(run, stream(FINISHED)[:22])               # message_start, the block start, 20 text deltas (777 chars)
+    return run
+
+
+def test_cancel_bytes_exist_only_in_on_mode_after_a_cut_with_the_text_block_open():
+    on = _until_just_after_the_fire("on")
+    assert on.cut is not None and on.observer.open_text_index() == 0
+    b = on.cancel_bytes()
+    assert b is not None and _data_events(b)[0] == {"type": "content_block_stop", "index": 0}
+    assert _data_events(b)[1]["usage"]["output_tokens"] == on.observer.tokens_est()
+    shadow = _until_just_after_the_fire("shadow")
+    assert shadow.cut is not None and shadow.cancel_bytes() is None, "a shadow run never gets bytes"
+    assert make_run(mode="on").cancel_bytes() is None, "no cut yet"
+
+
+def test_cancel_bytes_are_withheld_when_cutting_would_not_be_safe_now():
+    done = make_run(mode="on")
+    play(done, stream(FINISHED))
+    assert done.cut is not None and done.observer.complete and done.cancel_bytes() is None
+    closed = _until_just_after_the_fire("on")
+    closed.on_event({"type": "content_block_stop", "index": 0})
+    assert closed.cancel_bytes() is None, "the text block is already closed"
+    tool = _until_just_after_the_fire("on")
+    tool.on_event({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use"}})
+    assert tool.cancel_bytes() is None
+    offered = make_run(mode="on", tools=True)
+    offered.cut = cv.CutPoint(10, 2)
+    offered.on_event(stream(FINISHED)[1])
+    assert offered.cancel_bytes() is None, "tools offered, so a tool_use may still be coming"
+
+
 # --- the exact premature-cancel measurement -----------------------------------------------------
 
 def _outcome(text, **kw):
@@ -266,13 +315,33 @@ def test_the_shadow_row_books_no_saving_and_the_judges_real_spend():
     assert out["judge"] == {"calls": 1, "tin": 2700, "tout": 12, "usd": pytest.approx(0.000276)}
 
 
-def test_an_on_row_books_output_tokens_at_the_output_class():
-    run, out = _outcome(FINISHED)
+def test_an_on_run_that_cut_the_stream_books_no_saving_it_cannot_measure():
+    run = _until_just_after_the_fire("on")
+    assert run.cancel_bytes() is not None and run.cancel_sent
+    out = run.outcome()
+    assert out["status"] == "cancelled" and out["cut"] == run.cut.chars and out["avoided_est"] is None
     kw = cv.event_kwargs("on", out, model="claude-opus-5-5")
-    assert kw["tokens_avoided"] == out["tokens_after_est"] > 0
-    assert kw["token_class"] == "output" and kw["basis"] == "est_chars_div4"
-    never = cv.event_kwargs("on", {"status": "no_cancel", "judge": {}}, model="m")
-    assert never["tokens_avoided"] == 0, "an on run that did not cancel avoided nothing"
+    assert kw["token_class"] == "output" and kw["tokens_avoided"] == 0 and kw["basis"] == "unmeasured"
+    assert kw["tokens_spent"] == 2712, "the judge's real spend is booked either way"
+
+
+def test_an_operator_calibrated_remainder_is_the_only_credit_a_cut_stream_gets():
+    run = make_run(mode="on", cfg=cv.ValidateConfig(expected_remaining_tokens=60))
+    play(run, stream(FINISHED)[:22])
+    assert run.cancel_bytes() is not None
+    kw = cv.event_kwargs("on", run.outcome(), model="claude-opus-5-5")
+    assert kw["tokens_avoided"] == 60 and kw["basis"] == "est_calibrated" and kw["token_class"] == "output"
+
+
+def test_an_on_run_whose_cut_never_reached_the_client_books_like_a_shadow_row():
+    run = make_run(mode="on")
+    play(run, stream(FINISHED))                      # the stream ended before anyone asked for the bytes
+    assert run.cut is not None and not run.cancel_sent
+    out = run.outcome()
+    assert out["status"] == "would_cancel"
+    kw = cv.event_kwargs("on", out, model="m")
+    assert kw["tokens_avoided"] == 0 and kw["basis"] == "shadow_estimate" and "token_class" not in kw
+    assert cv.event_kwargs("on", {"status": "no_cancel", "judge": {}}, model="m")["tokens_avoided"] == 0
 
 
 def test_net_dollars_subtract_the_judges_cost_from_the_estimated_saving():

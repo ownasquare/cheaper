@@ -51,13 +51,22 @@ def test_a_shadow_row_books_no_dollars_and_no_avoided_tokens(m):
     assert t["tokens_spent"] == 12, "the judge's real spend is booked, separately"
 
 
-def test_an_on_row_values_the_avoided_tokens_at_the_output_rate(m):
-    detail = {"status": "would_cancel", "tokens_after_est": 400_000, "judge": {"tin": 0, "tout": 0}}
+def test_a_cancelled_row_with_a_calibrated_remainder_is_valued_at_the_output_rate(m):
+    detail = {"status": "cancelled", "avoided_est": 400_000, "judge": {"tin": 0, "tout": 0}}
     kw = cv.event_kwargs("on", detail, model=MODEL, request_id="n1")
-    assert kw["token_class"] == "output" and kw["basis"] == "est_chars_div4"
+    assert kw["token_class"] == "output" and kw["basis"] == "est_calibrated"
     m.record_layer_event(cv.LAYER, ts=TS, **kw)
     t = m.layer_summary()["layers"][cv.LAYER]
     assert t["tokens_avoided"] == 400_000 and t["dollars_avoided"] == pytest.approx(10.0)
+
+
+def test_a_cancelled_row_without_a_calibration_books_no_saving_and_no_dollars(m):
+    detail = {"status": "cancelled", "avoided_est": None, "judge": {"tin": 900, "tout": 12}}
+    kw = cv.event_kwargs("on", detail, model=MODEL, request_id="n2")
+    assert kw["tokens_avoided"] == 0 and kw["basis"] == "unmeasured" and kw["tokens_spent"] == 912
+    m.record_layer_event(cv.LAYER, ts=TS, **kw)
+    t = m.layer_summary()["layers"][cv.LAYER]
+    assert t["tokens_avoided"] == 0 and t["dollars_avoided"] in (None, 0, 0.0) and t["tokens_spent"] == 912
 
 
 def test_a_stream_the_run_watched_lands_in_the_ledger_as_one_shadow_row(m):

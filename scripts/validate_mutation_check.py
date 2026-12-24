@@ -68,6 +68,13 @@ MUTANTS = [
     ("the retry budget is ignored", "if self.checks_started >= self.cfg.max_checks:", "if False:"),
     ("a real verdict is re-asked", "return _latest_verdict(self.verdicts) is None", "return True"),
     ("the break-even forgets the wait", "return tokens_during_judge + (judge_usd / confirm_rate", "return 0 + (judge_usd / confirm_rate"),
+    ("a cut that never reached the client is credited", 'if mode == "on" and outcome.get("status") == "cancelled":',
+     'if mode == "on" and outcome.get("status") in ("cancelled", "would_cancel"):'),
+    ("a cancel is never recorded as sent", "            self.cancel_sent = True\n", "            pass\n"),
+    ("a cut stream is credited with a made-up remainder", '"avoided_est": self.cfg.expected_remaining_tokens or None}',
+     '"avoided_est": self.cfg.expected_remaining_tokens or 123}'),
+    ("the synthetic ending forgets to stop the block", '{"type": "content_block_stop", "index": int(index)},\n        {"type": "message_delta"',
+     '{"type": "message_delta"'),
 ]
 
 
