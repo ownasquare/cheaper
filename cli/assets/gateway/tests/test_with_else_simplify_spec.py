@@ -103,6 +103,14 @@ def test_an_unproven_or_non_constant_construct_is_left_intact(code):
     assert "short_block" not in r.skipped and "parse" not in r.skipped
 
 
+def test_a_non_constant_condition_never_inlines_its_else():
+    code = PAD + ("from contextlib import nullcontext\n"
+                  "def f(flag):\n    if flag:\n        a = 1\n    else:\n"
+                  "        with nullcontext():\n            a = 2\n    return a\n")
+    r = ws.transform_source(code)
+    assert r.changed is False and r.text == code, r.text
+
+
 def test_a_star_import_is_counted_as_an_unproven_name():
     assert ws.transform_source(PAD + src(extra="from mylib import *\n")).skipped.get("unproven_name") == 1
 
@@ -179,8 +187,12 @@ def ledger(metrics):
 
 
 def stable(summary):
-    return json.dumps({k: v for k, v in summary.items() if k not in ("generated_at", "now", "ts", "window")},
-                      sort_keys=True, default=str)
+    """The summary without its wall-clock fields, at any depth (timeseries.now, freshness.age_seconds)."""
+    def scrub(v):
+        if isinstance(v, dict):
+            return {k: scrub(x) for k, x in v.items() if k not in ("generated_at", "now", "ts", "window", "age_seconds")}
+        return [scrub(x) for x in v] if isinstance(v, list) else v
+    return json.dumps(scrub(summary), sort_keys=True, default=str)
 
 
 def test_an_applied_rewrite_books_tokens_and_dollars_apart_from_routing(tmp_path):
