@@ -102,3 +102,7 @@ lives in this process only. Every other layer's kill switch (`CHEAPER_LAYER_ALLO
    dollars would be priced at the wrong rate.
 
 <<MEASURED>>
+
+## Update: the overlap test that kills `script-leaks-running-sessions`
+
+The derived default must use only sessions that had ended before a session started. `test_allocate_session_spend.py` now includes a session that starts at the last call of a running session and expects no default (the mutant that orders by first call gives one). `scripts/mutate_budget_allocator.py`: 33 of 33 caught, control 51 passed (heavy-run `--local`). No source changed.

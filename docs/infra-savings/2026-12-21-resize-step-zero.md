@@ -9,15 +9,16 @@ ledgers. **Inferred** means not checked, and is labelled where it is used.
 
 **The ceiling is small, and zero on what actually happened.**
 
-* **History.** Of 137,755 priced Claude Code calls ($31,568.22), 13 ran on a model with a long-context
+* **History.** Of 137,755 priced Claude Code calls (dollar amounts are left out because this
+  repository is public; `scripts/resize_ceiling.py` prints them), 13 ran on a model with a long-context
   tier (`gpt-6-astra`, tier at 272,000, largest prompt 214,492) and none crossed it. No call ran on
-  `claude-haiku-5-5`, the one Claude model with a tier. Recovered: $0.
+  `claude-haiku-5-5`, the one Claude model with a tier. Recovered: nothing.
 * **If the router had sent every call to `claude-haiku-5-5`** (it is the router's anthropic haiku target,
   `model_prices.json` `route_targets`), 96.24% of calls would be over its 100,000 tier and the cliff
-  would have cost $2,584.25 (8.2% of what was spent). That is not recoverable money: the median call
+  would have cost 8.2% of what was spent. That is not recoverable money: the median call
   would have to shed **62.29%** of its prompt to get back under. Only 9,223 calls need 30% or less;
-  their premium is $131.38 and the most a shed of that size could return, gross of every rewrite, is
-  **$133.94, 0.42% of spend**. Net of the cache rewrite (charged on every call, so a floor) it is $44.50.
+  their premium is 0.42% of spend and the most a shed of that size could return, gross of every rewrite, is
+  **0.42% of spend**. Net of the cache rewrite (charged on every call, so a floor) it is 0.14%.
   And that assumes 30% of each prompt can be dropped without hurting the answer, which this ledger
   cannot show.
 
@@ -113,7 +114,7 @@ excluded because their usage is estimated):
 
 | quantity | value |
 |---|---|
-| priced calls / total spend | 137,755 / $31,568.22 |
+| priced calls (total spend left out, public repository) | 137,755 |
 | calls on a model with a long-context tier | 13 (0.01%), all `gpt-6-astra` (over 272,000, largest 214,492) |
 | calls over the threshold, premium paid | **0**, $0.00 |
 | calls on a haiku id | 43, all `claude-haiku-4-5` (no tier in the catalog); `claude-haiku-5-5`: 0 |
@@ -121,25 +122,25 @@ excluded because their usage is estimated):
 
 Prompt-size exposure (any served model; what could hit a tier at that size):
 
-| prompt over | calls | share of calls | spend | share of spend |
-|---|---|---|---|---|
-| 100,000 (haiku-5-5's tier) | 132,575 | 96.24% | $31,186.25 | 98.79% |
-| 200,000 (Gemini, Grok) | 90,503 | 65.70% | $26,001.58 | 82.37% |
-| 272,000 (GPT) | 64,432 | 46.77% | $21,936.32 | 69.49% |
+| prompt over | calls | share of calls | share of spend |
+|---|---|---|---|
+| 100,000 (haiku-5-5's tier) | 132,575 | 96.24% | 98.79% |
+| 200,000 (Gemini, Grok) | 90,503 | 65.70% | 82.37% |
+| 272,000 (GPT) | 64,432 | 46.77% | 69.49% |
 
 The what-if: the SAME tokens priced as if `claude-haiku-5-5` had served each call (132,575 calls over
-its tier, premium $2,584.25, median share to shed 62.29%), by the share of the prompt that would have to
-go to get back under 100,000:
+its tier, premium 8.19% of spend, median share to shed 62.29%), by the share of the prompt that would have to
+go to get back under 100,000. The three money columns are shares of total observed spend:
 
 | shed at most | calls | cliff premium | gross saving | net of rewrite (a floor) |
 |---|---|---|---|---|
-| 2% | 196 | $1.51 | $1.51 | -$0.66 |
-| 5% | 545 | $4.08 | $4.09 | -$1.98 |
-| 10% | 1,175 | $8.61 | $8.68 | -$4.44 |
-| 20% | 2,563 | $20.53 | $20.85 | -$7.53 |
-| 30% | 9,223 | $131.38 | $133.94 | $44.50 |
-| 50% | 42,072 | $478.26 | $503.97 | $52.70 |
-| 100% | 132,575 | $2,584.25 | $2,914.06 | $1,451.04 |
+| 2% | 196 | 0.005% | 0.005% | -0.002% |
+| 5% | 545 | 0.013% | 0.013% | -0.006% |
+| 10% | 1,175 | 0.027% | 0.027% | -0.014% |
+| 20% | 2,563 | 0.065% | 0.066% | -0.024% |
+| 30% | 9,223 | 0.42% | 0.42% | 0.14% |
+| 50% | 42,072 | 1.52% | 1.60% | 0.17% |
+| 100% | 132,575 | 8.19% | 9.23% | 4.60% |
 
 "Gross" ignores the cache rewrite the drop causes; "net of rewrite" charges it on every call, but it is
 one-time per fire, so the truth is between the two. Small sheds lose money net, which is why the layer
@@ -169,8 +170,8 @@ accounts for it was not read; it is not this layer's to change.
    of the remaining tokens and the output, so that column would misstate it. The stage PR adds an
    optional explicit `dollars_avoided` argument; this PR logs the net estimate in the event detail.
 6. **Reach.** The seam is Anthropic-only; one Anthropic model has a tier; it served no calls; and the
-   median call over that tier would have to shed 62% of its prompt. Ceiling: $0 realised, at most about
-   $134 gross on a routing and removability assumption nobody has verified.
+   median call over that tier would have to shed 62% of its prompt. Ceiling: nothing realised, at most about
+   0.42% of spend gross on a routing and removability assumption nobody has verified.
 
 ## 4. Overlap with work already landed or in flight
 
