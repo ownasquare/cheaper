@@ -18,7 +18,8 @@ def layer(seen, fail=False):
             raise ValueError("boom")
         return src, 0, {}
 
-    return cl.CodeLayer("gc_probe", transform, needles=("x",), min_block_chars=0)
+    return cl.CodeLayer("lstrip_collapse",   # an unknown name is always off
+                         transform, needles=("x",), min_block_chars=0)
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +33,7 @@ def collector_on():
 @pytest.mark.parametrize("fail", [False, True])
 def test_the_transform_runs_with_the_collector_paused_and_it_comes_back(fail):
     seen = []
-    layer(seen, fail).pre_forward(BODY, env={"CHEAPER_LAYER_GC_PROBE": "on"})
+    layer(seen, fail).pre_forward(BODY, env={"CHEAPER_LAYER_LSTRIP_COLLAPSE": "on"})
     assert seen == [False] and gc.isenabled()
 
 
