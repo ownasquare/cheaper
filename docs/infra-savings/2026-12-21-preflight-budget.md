@@ -3,7 +3,8 @@
 Written 2026-12-21. Kind `advise`, group `Context`, spec "dead-branch 5, phase two" (owner layer specs digest, section D).
 Engine, block splitting, reference detector, keep-set, history provider and events:
 `cli/assets/gateway/app/context_advice.py` (see `2026-12-21-context-advice-engine.md`). Module:
-`cli/assets/gateway/app/preflight_budget.py`. Tests: `cli/assets/gateway/tests/test_context_advice_layers.py`.
+`cli/assets/gateway/app/preflight_budget.py`. Tests: `cli/assets/gateway/tests/test_context_advice_layers.py` and
+`test_preflight_calibration.py`.
 
 ## What it does
 
@@ -53,6 +54,28 @@ clamped to its range; none of them was tuned on real traffic.
 (`est_basis` is `chars_over_3.5_no_tokenizer_advisory`). No measured saving exists. The event detail carries `marked`, `by_action`,
 `marked_tokens`, `protected` (counts by keep-set reason), `refused`, `params`, `thresholds: "placeholder"`.
 
+## Calibration: the estimate against the provider's tokens (spec 003 R3, task T4)
+
+**Not live yet.** The request stage (`more_layers._apply_more`) keeps a layer's context for its after-call
+step only when the layer is in `layer_catalog.ADOPTED`. `preflight_budget` is not, so the gateway never calls
+this `post_usage`, and the counters below stay empty even in `shadow`. T4 names neither `more_layers.py` nor
+`layer_catalog.py`, so the wiring is left for the spec owner. The strict xfail
+`test_the_gateway_stage_calls_the_calibration` pins it and will fail once it is wired.
+
+What the module does: `post_usage` compares the estimate with `input_tokens` + `cache_read` +
+`cache_create_5m` + `cache_create_1h` and emits one `observe` event whose `detail["sums"]` holds integers per
+family (`opus`, `sonnet`, `haiku`, `fable`, `other`): `n`, `est`, `actual` and one of `ratio_lt50`, `ratio_50_80`,
+`ratio_80_95`, `ratio_95_105`, `ratio_105_125`, `ratio_ge125` (estimate over actual, in percent). The gateway's
+sink would count them as `preflight_budget.sum.<family>.<name>` (in-process, reset on restart). No ledger row,
+no text. Nothing is recorded for a request with an image or document, a skipped request, a non-200, missing or
+non-integer usage, or `off`. An unknown model keeps its estimate and is calibrated.
+
+Read a saved `GET /api/v1/layers` answer with `python3 scripts/preflight_calibration.py <layers.json>`; it
+reads that file only and prints count, sum(estimate)/sum(actual) and the buckets per family.
+
+**Real traffic: no table yet** (unverified; needs the wiring, then a `shadow` run). Layers that edit the body
+after this one in the stage will skew the ratio.
+
 ## Tests
 
 - `test_preflight_budget_drops_lowest_priority_blocks_to_get_under_the_threshold`
@@ -66,5 +89,6 @@ recording nothing, kill switches, and the keep-set.
 ## What it touches
 
 A catalog row in `layer_catalog.py` (kind `advise`, group `Context`) is its whole registration: the generic
-stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing, fingerprint, effort or
+stage in `more_layers.apply_more` calls its `pre_forward` (the module wraps the engine's), not its
+`post_usage` (see Calibration). It changes no routing, fingerprint, effort or
 `decide` path, and no file outside its module, its row, its test and this doc.

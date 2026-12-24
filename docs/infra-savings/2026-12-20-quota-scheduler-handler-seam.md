@@ -4,6 +4,10 @@ Date: 2026-12-20. Board rule 1 gives the router decide path, and its callers, on
 this thread does not edit `app.py`. This note and `2026-12-20-quota-scheduler-handler-seam.patch` are the
 proposal. Layer doc: `2026-12-20-quota-scheduler.md`. Feasibility and numbers: `2026-12-20-quota-scheduler-feasibility.md`.
 
+**Applied on 2026-12-23** (spec 003, T1) from the stored patch at `3b416206`, unchanged. Observation only and off by default;
+`decide()` and its callers are not touched. 217 tests passed with it (the eight files under Verification).
+`cheap_validate` had not landed. The text below is the record of the proposal.
+
 ## The patch
 
 Ten added lines in `cli/assets/gateway/app/app.py`, and one new test file, `tests/test_quota_seam.py`. It is
