@@ -170,7 +170,7 @@ CHAIN_LINE = "v = s.rstrip().rstrip().rstrip()\n"
 
 
 def big_block(i):
-    return fence(CHAIN_LINE * 300 + "pad = 1\n" * 5000) + str(i)      # 900 calls in about 50,000 characters
+    return fence(CHAIN_LINE * 300 + "pad = 1\n" * 5500) + str(i)      # 900 calls in about 54,000 characters
 
 
 @pytest.mark.parametrize("block", [

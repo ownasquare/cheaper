@@ -167,7 +167,7 @@ def test_two_blocks_with_one_rewrite_never_return_the_wrong_original():
     cp.clear_memo()
     first = many()
     head, sep, tail = first.rpartition("def label(self):\n")
-    second = head + sep + "        # only here\n" + tail     # a comment inside the shortened copy is dropped
+    second = head + sep + tail.replace("\n", "\n        # only here\n", 1)   # between two statements: dropped
     a, b = rewritten(first), rewritten(second)
     assert a == b and first != second and cp.original_of(a) is None
 
@@ -185,15 +185,20 @@ def test_session_means_one_request_and_nothing_carries_to_the_next():
         assert not agg.changed
 
 
+def routing(m):
+    """The routing summary without its chart block, which carries the wall clock."""
+    return {k: v for k, v in m.summary().items() if k != "timeseries"}
+
+
 def test_dollars_are_a_separate_field_and_never_enter_routing_savings(tmp_path):
     m = Metrics(str(tmp_path / "m.db"))
-    before = m.summary()
+    before = routing(m)
     _out, rows = run_apply_more(request(fence(many())), "on")
     layer, kw = rows[0]
     assert m.record_layer_event(layer, **kw) is True
     agg = m.layer_summary()["layers"]["classprop_extract"]
     assert agg["tokens_avoided"] == kw["tokens_avoided"] and agg["dollars_avoided"] > 0
-    assert m.summary() == before
+    assert routing(m) == before
 
 
 def test_the_budget_cuts_in_request_order_and_never_changes_earlier_bytes(monkeypatch):
