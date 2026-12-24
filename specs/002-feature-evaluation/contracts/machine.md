@@ -3,6 +3,8 @@
 Covers FR-012 (the question after observing), FR-019 to FR-035, FR-048 to FR-056, FR-069 (calibration) and FR-070. Entities: `Limit`,
 `ResourceSample`, `Hour`, `SessionDay`, `Store`, `ProcessRecord`, `HookTiming`.
 
+**Corrected 2026-12-24** for newer decisions of the owner: reports on the web exist, as spec 008's; they do not use this contract's routes (spec.md, FR-030).
+
 **What** is named above; **where** is the file named in each part; **how** is this file; the **acceptance criteria** are under "Must be tested".
 **Who**, **when**, **why**, **current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
 

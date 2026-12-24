@@ -3,6 +3,8 @@
 For whoever verifies the work. Nothing here exists until its tasks are done. Placeholders in angle brackets are yours to fill in.
 Tests go through the shared heavy-run tool; add `--local --reason "<why>"` for gateway pytest.
 
+**Corrected 2026-12-24** for newer decisions of the owner: US7 needs a made-up paid plan, because the free plan has no switches for single features (spec.md, FR-059).
+
 **What** and **how**: the numbered steps. **When**: after the last task of a story; all but parts 2 and 3 of the last section in T085 (*built*), those
 two in T097 to T100 (*judged on real use*). **Where**: a sandbox, except the last section. **Acceptance criteria**: the "Expect" in each step. **Who**
 asked for it, **why**, **current state**, **requirements** and **definition of done**: [spec.md](spec.md).

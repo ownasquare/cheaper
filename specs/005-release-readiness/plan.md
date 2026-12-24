@@ -2,6 +2,8 @@
 
 **Spec**: [spec.md](spec.md) | **Tasks**: [tasks.md](tasks.md) | **Date**: 2026-12-24
 
+**Corrected 2026-12-24** for newer decisions of the owner: `tool_diet` only watches by default, and the free plan has no switches for single features (spec.md, FR-006 and FR-022).
+
 ## The brief in short
 
 - **Who**: one Sonnet implementer (medium effort) per task; the coordinator dispatches and freezes the candidate; the owner does Phase 7.
@@ -161,7 +163,7 @@ After each step: read it back, compare, and only then go on.
 | II. The user's machine comes first | The latency limit is not raised; the runtime's size and start time are measured and shown |
 | III. Honest numbers | FR-007, FR-023, FR-027, FR-029; "nothing to do" is not a pass |
 | IV. Evidence before promotion | The gate. No feature acts by default: `tool_diet`, the one departure, only watches since 2026-12-24 (`4d9df89b`) |
-| V. The user is in control | Skip stays; stored `off` choices survive the upgrade (tested); plan can be cancelled without contact. **Departure, approved by the owner on 2026-12-24**: the principle gives each feature an off switch, and the free plan has none for single features (FR-022). The profile switch and the switch for everything stay on every plan |
+| V. The user is in control | Skip stays; stored `off` choices survive the upgrade (tested); plan can be cancelled without contact. **Departure that follows from the owner's decision of 2026-12-24**: the principle gives each feature an off switch, and the free plan has none for single features (FR-022). The profile switch and the switch for everything stay on every plan |
 | VI. Everything started is stopped | Smoke tests count processes and files after uninstall |
 | VII. Content stays on the machine | Billing and account carry no prompt text; the public diff is scanned |
 | VIII. Source ships with test and document | Every task names both |

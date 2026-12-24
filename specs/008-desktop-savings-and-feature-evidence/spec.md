@@ -6,6 +6,8 @@
 
 **Status**: Draft. It has not had the one review at maximum effort that the owner's rule asks for.
 
+**Added 2026-12-24**: FR-098, SC-027 and task T035, the plan rule on the computer. The text used that rule without stating it. The owner's decision came through the coordinator's brief and is not quoted.
+
 **Input**, the owner by voice, 2026-12-24, shortened:
 
 > 1. "adding the actual menu bar on the desktop for cheaper, that actually shows how much someone saved... With a dollar amount"
@@ -281,8 +283,9 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 ### The plan rule on the computer
 
 - **FR-098** *(added 2026-12-24)* **On the free plan the user chooses Speed, Balanced or Quality, or turns the profile off. Switches for single features belong to the paid plan.** No account, signed out, no answer about
-  the plan, and a plan that has ended all count as free. *Reason*: the owner's decision of 2026-12-24; FR-068 states it for the service, and the computer had no rule.
-  - (a) **Hidden**: on the free plan the dashboard, the menu and `admin.html` show no switch for a single feature. What each feature did stays readable (FR-025). `PUT /api/v1/features/<id>` answers `plan_required` and
+  the plan, and a plan that has ended all count as free. *Reason*: the owner's decision of 2026-12-24; FR-068 states it for the service, and the computer had no rule. The decision covers
+  who chooses what, and (a). Points (b), (c), (e) and (g) are this spec's defaults, `proposed`; the owner may change them.
+  - (a) **Hidden**: on the free plan the dashboard, the menu and `admin.html` show no switch for a single feature. On the computer, what each feature did stays readable (FR-025); on the web FR-081 applies. `PUT /api/v1/features/<id>` answers `plan_required` and
     writes nothing.
   - (b) **Choices already stored** are neither deleted nor changed, and can only make Cheaper do **less**: the state is the lower of the stored choice and what the profile, or without one the default, gives
     (`off`, then `shadow`, then `on`). So a feature that the user switched off stays off, and a stored `on` does not act by itself.
@@ -290,7 +293,7 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
   - (d) **Paid plan**: stored choices count again as they are, always behind 007's lock.
   - (e) On every plan: the profile and its switch, and the switch that turns everything off. Environment variables are for developers and tests; they work as before, behind 007's lock, and no page offers them.
   - (f) A change of plan acts on new conversations only (002 FR-014).
-  - (g) The gateway learns only "may single features be chosen, and until when" from the agent, never the plan, email or token (FR-070). Without a valid answer it is "no". `proposed`: T060 fixes the form. This is a
+  - (g) The gateway learns only "may single features be chosen, and until when" from the agent, never the plan, email or token (FR-070). Without a valid answer it is "no". T060 fixes the form. This is a
     product rule and no copy protection: whoever edits their own files can get round it, but not round 007's lock.
   - (h) While no paid plan can be bought, no page mentions one (005 FR-026).
 

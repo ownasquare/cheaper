@@ -186,7 +186,7 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 1. **Given** `dev`, **When** CI runs three times on one commit, **Then** all three are green and none skipped the browser tests.
 2. **Given** the release build and a real Claude Code session, **When** the user connects it and works normally, **Then** every request finishes, and the
    record names which features ran and what each did.
-3. **Given** any feature without real evidence, **When** a new user installs, **Then** it is off, and the screen says it is not proven.
+3. **Given** any feature without real evidence, **When** a new user installs, **Then** it is off or only watches, and the screen says it is not proven.
 
 ### US2 (P1) `npx cheaper` gives today's product
 
@@ -247,8 +247,8 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-006** No feature that compacts, compresses, removes, reorders, restructures or shows only part of what the model reads, and no change of model or effort, may act by default unless spec 007 has a valid proof for it; 007 holds the definitions and the lock.
   `tool_diet` falls under this: it only watches (`shadow`) by default, the owner's decision of 2026-12-24, landed as `4d9df89b`. Letting it act by default needs a proof from 007
   **and** a new decision of the owner.
-- **FR-007** Every feature MUST be in one of three groups in the release: on with evidence, off and labelled "not proven yet", or not connected and
-  not offered. The release check MUST count them and fail on any other.
+- **FR-007** Every feature MUST be in one of three groups in the release: on with evidence, off or only watching and labelled "not proven yet", or not connected and
+  not offered ("only watching" added 2026-12-24, because `tool_diet` does so by default). The release check MUST count them and fail on any other.
 - **FR-008** Each of the 332 connected features MUST pass one common run through the real gateway: off changes no byte; shadow changes no byte; on
   gives a request the strict stand-in provider accepts, or stands down with a reason.
 

@@ -5,6 +5,8 @@ Covers FR-057 to FR-059, FR-063 to FR-067 and the profile side of FR-073. Entity
 **What** is named above; **where** is the file named in each part; **how** is this file; the **acceptance criteria** are under "Must be tested".
 **Who**, **when**, **why**, **current state**, the wording of the **requirements** and the **definition of done**: [spec.md](../spec.md).
 
+**Corrected 2026-12-24** for newer decisions of the owner: switches for single features are for the paid plan only (spec.md, FR-059).
+
 ## Profile switch (lanes G and D, desktop, website)
 
 **Store**: `features.json` gains two top-level keys, `profile_off` (bool) and `last_profile` (id). Older builds keep unknown keys unchanged, so
@@ -23,7 +25,7 @@ going back loses nothing.
 on). Existing fields keep their meaning.
 
 Changes apply to new conversations (`contracts/request-scope.md`). On the paid plan single switches set by hand still win over a profile, as today. They stay
-on when the profile is off. On the free plan they can only hold a feature back (008 FR-098; the owner, 2026-12-24), so `by_hand` is empty there. The screen then names them, and names the one action that stops every feature at once: `cheaper resources --level 3`. It
+on when the profile is off. On the free plan they can only hold a feature back (008 FR-098), so `by_hand` is empty there. The screen then names them, and names the one action that stops every feature at once: `cheaper resources --level 3`. It
 says what that costs (`machine.md`, "Back-off").
 
 **What a profile switches on**: features whose facts row says `measured_real_traffic`, at most 12. The row changes only through an accepted "keep"

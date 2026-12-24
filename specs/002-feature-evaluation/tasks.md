@@ -3,6 +3,8 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/),
 [quickstart.md](quickstart.md)
 
+**Corrected 2026-12-24** for newer decisions of the owner: T064, T074, T083 and the rule before T082. Reasons: spec.md, FR-030, FR-059, FR-072 and FR-074.
+
 **Format**: `- [ ] T001 [P] [US1] description with file path`. **[P]** means it can run beside the other tasks of its phase once its *Needs* are
 done, because no other open task edits its files. **Lane** letters are the shared files in plan.md, "Who edits which shared file". T086 to T100
 were added later, so their numbers are out of order. Go by the phases and *Needs*, not by the numbers. T064 was dropped; its number is not used again.
@@ -757,7 +759,7 @@ FR-074 allows into the repository: decisions, rules, steps, lab figures and yes 
     what follows for logins of that kind.
 - [ ] T083 Decisions from real use: `docs/scorecard/<date>-scorecard.md`
   - Needs: T054, T098 and the verdict policy's sample sizes. Do: run `build.py` again. The paired run that shows whether one feature lowers the whole
-    bill costs money, so it is not a task: it needs its own go-ahead and stays inside the $5 for all runs together (open question 4, answered 2026-12-24). Until then `ScorecardRow.bill` says `not_known_yet`, never "no effect".
+    bill costs money, so it is not a task: it needs its own go-ahead and stays inside the $5 for all runs together (open question 4, limit of 2026-12-24). Until then `ScorecardRow.bill` says `not_known_yet`, never "no effect".
   - Test: `scripts/scorecard/tests/test_build.py` over the written files.
   - Done when: each "hold" has moved or has a new reason and date, or says that its time does not run and why; every feature that was tried rests on
     step 2 or 3 or is a removal candidate; and the owner has the list of features that may be kept.

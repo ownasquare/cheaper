@@ -2,6 +2,8 @@
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md). Goal, why, where and definition of done: spec.md, "The brief" and "Definition of done".
 
+**Corrected 2026-12-24** for newer decisions of the owner: T011, T012, T043 and T050. Reasons: spec.md, FR-006 and FR-022.
+
 **Format**: `T001 [P] (requirement) title`. **[P]**: can run beside the other tasks of its phase once its *Needs* are done, because no other open
 task edits its files. No task has been started.
 

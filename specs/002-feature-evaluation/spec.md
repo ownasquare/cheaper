@@ -791,8 +791,8 @@ There are two finish lines. Work that has passed only the first is called "built
    passed the lab act in a share of new conversations (FR-072)? Saving also accepts this: if the engine fails while a conversation
    is being edited, one request is refused once and Claude Code repeats it without the older reasoning (Edge Cases). A change of model in
    mid-conversation loses older reasoning too (FR-018).
-4. **May a small amount be spent on API keys that have a spending limit?** *Answered 2026-12-24*: yes, at most **$5 in total** for all paid comparison
-   runs, not for each. The limit is not an order to start: a run still needs its written plan, its estimate, the confirmation flag and the word that 007
+4. **May a small amount be spent on API keys that have a spending limit?** *Decided 2026-12-24*: a limit of at most **$5 in total** for all paid
+   comparison runs, not for each. The limit is not permission to start: a run still needs its written plan, its estimate, the confirmation flag and the word that 007
    FR-028 asks for. The runner's `--cap-usd` limits one run only, so before each run the cost of earlier ones is added up, outside this repository
    (FR-074), and only the rest is passed as the cap. *The question was*: a paired run with a real model is the only way to show whether a single
    feature lowers the whole bill (FR-072), to count removed tokens exactly, and to clear features that drop content (row 3). The repository's own

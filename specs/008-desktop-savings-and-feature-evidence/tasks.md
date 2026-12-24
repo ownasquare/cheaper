@@ -2,6 +2,8 @@
 
 Spec: [spec.md](spec.md). Contracts C1 to C7 and lanes A to E: [plan.md](plan.md). `GW` = `cli/assets/gateway`. No source has been changed yet.
 
+**Added 2026-12-24**: T035, and its mention in T061 and under Order. Reason: spec.md, FR-098.
+
 **Who**: `spec-implementer`, medium effort, *high* where marked; `test-runner` only runs what is written. **Why**: the spec's brief.
 **Rules for every task**: write the failing test first and keep its red output; commit source, test and document together and push at once; read the commit back on `origin/dev`; run the selected tests at that commit
 through heavy-run. Seeded data only. **Do not start, install, download or build an Electron app** until the coordinator allows it. `[P]` = may run beside others of its phase.
