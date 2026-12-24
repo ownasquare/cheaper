@@ -30,7 +30,27 @@ No tokenizer in the gateway: the saving is `chars / 3.5` with basis `chars_over_
 
 ## Tests
 
-On `origin/dev`, not yet run: two heavy-run attempts on 2026-12-24 ended exit 75 (memory pressure). `test_const_branch_layers.py`: a qualifying construct is simplified and the original and rewrite are EXECUTED with the same outcomes; a non-qualifying construct is byte-identical (with a check that the transform really ran); the token floor; shadow/on/off and the literal header through `pre_forward`.
+Run on FMP through heavy-run at `c2058d58` (2026-12-24), three times: `test_if_else_simplify_spec.py`,
+`test_const_branch_layers.py`, `test_const_eval.py` and `test_text_norm_layers.py`, 283 passed, 0 failed each time. The
+interpreter there is `/usr/local/bin/python3` (the default `python3` has no pytest).
+
+Red results fixed on the way: a 48,000-character block with 80 constant `if`s took 774 ms and a 900,000-character request
+827 ms against the 200 ms limit, and one test had lost its helper (`NameError`).
+
+Mutation check (at `f4829344`): removing the token floor, the constant-condition test, the originals store, the
+collision guard, the block budget or the request budget each turned at least one named test red.
+
+## Work budgets (the latency guardrail)
+
+- One block: length times (constant `if`s + 1) over `WORK_MAX` (200,000) is left whole, `work_bound`.
+- One request: text blocks with a literal-looking `if` spend length times (candidates + 1) from `REQUEST_WORK_MAX`
+  (220,000) in request order, `request_budget`. Later turns never change what earlier blocks got, so in a long
+  conversation with much constant-`if` code the later blocks are not rewritten.
+- A text with no literal-looking `if` is not parsed. A constant written some other way is left unchanged.
+
+So this layer works only on small amounts of code per request. That is the price of the 200 ms limit while the transform
+re-parses after every edit (`const_branch.py`, shared with the other constant-branch layers, which have no such budget;
+their latency was not measured here).
 
 ## What else it touches
 
@@ -39,7 +59,7 @@ On `origin/dev`, not yet run: two heavy-run attempts on 2026-12-24 ended exit 75
 ## Spec conformance (2026-12-24)
 
 Audited against `2026-12-21-rstrip-set-spec.md` section 6, with sections 7 and 8. That is the owner's text for this layer; the
-header's "if-else set, section 1" is only the catalog's label. The note 2 collision fix and the tests once marked *to write* landed in the commit after `b7e9de48`. Line numbers are at commit `b7e9de48`, under
+header's "if-else set, section 1" is only the catalog's label. The note 2 collision fix and the tests once marked *to write* landed in the commit after `b7e9de48`. Line numbers and the text of note 4 are as audited before the run, at commit `b7e9de48`, under
 `cli/assets/gateway/app/`. This audit read code and ran nothing, so **every "met" below means met by reading; no test in this
 table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simplify_spec.py`; all of them now exist.
 
@@ -52,7 +72,7 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 | 6.3 Tokens saved logged under this layer | Met. Event at `code_layer.py:266-272`; ledger row at `more_layers.py:164-177`, only for an applied call that succeeded. | The basis and the event fields are not asserted | `test_tokens_saved_are_logged_under_this_layer_apart_from_routing`, `test_shadow_changes_nothing_and_books_nothing`; `test_the_event_and_the_row_carry_the_estimate_and_its_basis` |
 | 7 Tokens and dollars avoided shown apart from routing savings | Met in the ledger (`layer_events`). | **Shared:** the basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` (`cli/src/peek/tagline.js:450`) nor `LS_BASES` (`dashboard.html:4065`), so the dashboard gives this layer no dollar value, and the tagline uses the same lookup. | N/A here: both files belong to another owner |
 | 8 Kill switch | Met. `layer_kit.py:148-158`: unset or `off`, `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off` with `all` or this name. | None found | `test_every_kill_switch_leaves_the_request_alone` |
-| 8 Adds at most 200 ms at p95 | **Unverified, expected to fail** (note 4) | No work bound per block, none per request | `test_the_worst_block_adds_no_more_than_200_ms`; `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_of_refused_and_accepted_ifs_stays_under_200_ms` |
+| 8 Adds at most 200 ms at p95 | Met by the budgets above; measured on FMP only | None found on the cases tested | `test_the_worst_block_adds_no_more_than_200_ms`; `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_of_refused_and_accepted_ifs_stays_under_200_ms` |
 | Never rewrites the same text as `dead_branch` | Met when both are `on` (note 3) | In shadow both estimate the same saving | `test_with_dead_branch_on_too_one_construct_is_rewritten_once`; `test_two_shadow_layers_estimate_the_same_construct_and_book_nothing` |
 | 8 Local only; no routing, fingerprint or effort code | Met. The module imports the standard library and three local modules. | None found | N/A: checked by reading the imports |
 
@@ -113,10 +133,10 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 ### Definition of done
 
 - [x] Every test in the table exists. The collision test fails at `b7e9de48` and passes after the fix.
-- [ ] Source, tests and this doc are on `origin/dev` before the test run (owner rule), and the commit is read back.
-- [ ] `test_if_else_simplify_spec.py`, `test_const_branch_layers.py`, `test_const_eval.py` and `test_text_norm_layers.py` pass at that commit.
+- [x] Source, tests and this doc are on `origin/dev` before the test run (owner rule), and the commit is read back.
+- [x] `test_if_else_simplify_spec.py`, `test_const_branch_layers.py`, `test_const_eval.py` and `test_text_norm_layers.py` pass at that commit.
 - [ ] Measured times for the three latency cases are written in note 4. Any over 200 ms is bounded in `if_else_simplify.py` and measured again.
-- [ ] "Written, not yet run" under Tests is replaced by the real result: commit, command, counts and any failures.
+- [x] "Written, not yet run" under Tests is replaced by the real result: commit, command, counts and any failures.
 - [ ] The three shared gaps (dollar display, shadow overlap, fresh-rate dollars) are reported to their owners; they do not block this layer.
 - [ ] Anything still unmeasured, including how often real traffic has constant conditions, is reported as unverified.
 
