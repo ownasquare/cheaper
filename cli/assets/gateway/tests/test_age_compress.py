@@ -78,7 +78,7 @@ def test_a_marker_in_the_middle_of_a_long_block_keeps_it(role, marker):
     assert index_of(blocks, "pra000") in marked                       # control: the same block, no marker
     blocks, marked = run(old_block(long_text(marker), role))
     i = index_of(blocks, "pra000")
-    assert blocks[i].protected == ""                                  # the engine alone misses it
+    assert blocks[i].protected == ("required" if marker in ("[keep]", "[required]") else "")
     assert i not in marked
 
 
