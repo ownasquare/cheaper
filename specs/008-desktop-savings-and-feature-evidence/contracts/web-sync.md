@@ -102,12 +102,26 @@ A wish that was refused does not start acting by itself after an update. It is s
 | `features` | hour, feature, state | `acted`, `could_act`, `tokens_saved`, `tokens_added`, `worth_lo_u`, `worth_hi_u`, `verdict` |
 | `keys` | call | a short keyed mark, only to avoid counting twice (below) |
 
-`_u` is millionths of a dollar as a whole number; `saved_u` may be negative; null means "price unknown". Hour is 0 to 23 on the computer's clock.
+`_u` is an amount of money: millionths of a US dollar as a whole number; `saved_u` may be negative; null means "price unknown". Hour is 0 to 23 on the computer's clock.
 
-**Never sent**: machine figures (waiting, CPU, memory, disk, processes; taken out on 2026-12-24, because the owner asked for savings, usage and reports only), prompts, answers, code, file or folder names, tool output, chat titles, chat ids, request ids, computer or user name, network address, keys, single calls with their time to the second, routing reasons. Model ids not in Cheaper's
+**Never sent**: machine figures (waiting, CPU, memory, disk, processes; taken out on 2026-12-24, because the owner asked for savings, usage and reports only), prompts, answers, code, file or folder names, tool output, chat titles, chat ids, request ids, computer or user name, network address, API keys, single calls with their time to the second, routing reasons. Model ids not in Cheaper's
 list and tools not in its registry are sent as `other`, because a private name can say who somebody works for.
 
 The server checks exact keys and value lists and **refuses the whole request** if anything else is in it. It never strips and stores. This replaces the older history payload, which was never used: one switch, one consent, one store.
+
+### What each text must say
+
+Added 2026-12-24 after the privacy review (cheaper-web `docs/legal/2026-12-24-warrior-review.md`, actions 7 to 9): the privacy page said that sync sends no money amounts and counts per day, and the consent text left out the computer id, the
+marks and the recovery history. The consent text and the privacy page name every row; the test of T060 fails when a field of S2 belongs to no row, or a row is missing from a text.
+
+| Data | Fields |
+|---|---|
+| Counts of calls and tokens, by the hour | `calls` to `cache_write`, `no_claim`, `failed`, `day`, `hour`, `acted`, `could_act`, `tokens_saved`, `tokens_added` |
+| **Amounts of money** | `spent_u`, `chosen_u`, `saved_u`, `worth_lo_u`, `worth_hi_u` |
+| Which tool, model, reasoning level and feature, and Cheaper's verdict on the feature | the columns that name a row, `basis`, `state`, `verdict` |
+| **Random computer id** | `computer_id` |
+| **Keyed marks of calls**, only from the second computer on. They are made from the call's id and cannot be read back as that id | `keys` |
+| Versions | `schema`, `rev`, `client`, `catalog` |
 
 ### Counting each call once
 
@@ -133,7 +147,10 @@ most every 5 minutes, and at once when the page asks for **Refresh** (it sees th
 | Days and keys | 13 months, then deleted (`proposed`) |
 | Limits | 256 KB per request, 7 days per request, 10 computers per account |
 | Delete | One computer, or everything, at once and without contact. Deleting the account deletes all of it |
-| Backups of the hosting provider | The time is not known. The privacy page must state it before opening |
+| Deletion records | A restore of the database would bring deleted reports back. So **before** each deletion a record is written outside the database, with the service's `DELETIONS` records: `reports:<account id>` for all computers, `reports:<account id>:<computer id>` for **one**. It holds these random ids and the time, nothing else, for 31 days |
+| After a restore | The hourly run applies the records again: it removes the `report_days` and `report_keys` of that account, or of that one computer, that the service received up to the time of the record. Later reports and other computers' reports stay. The operator turns `REPORTS_OPEN` off before a restore and on again only after that run, so deleted reports are never shown |
+| Record cannot be written | The deletion fails with `unavailable`, nothing is deleted, and the page says so. If the deletion itself fails afterwards, the next run finishes it |
+| Recovery history of the hosting provider | Up to 30 days (Cloudflare D1 Time Travel, as the privacy review read it on 2026-12-24). Both texts say so |
 | Logs | No body, no email, no token, no `computer_id` |
 
 ### Consent
@@ -141,15 +158,17 @@ most every 5 minutes, and at once when the page asks for **Refresh** (it sees th
 Shown by the app or CLI on that computer, after sign-in and only when the user opens "Reports on the web". Never preselected, never repeated by itself.
 
 > **See your reports on the web and on your phone?**
-> Cheaper will send counts to your Cheaper account: calls, tokens, prices, which tool, model, reasoning level and feature, by the hour. It will not send prompts, answers, code, file names or chat names.
-> Cheaper can read these counts. They are kept for 13 months, and you can delete them at any time.
+> Cheaper will send to your Cheaper account, by the hour: how many calls and tokens, amounts of money (what they cost and what you saved), and which tool, model, reasoning level and feature, with our verdict on the feature. It will not send
+> prompts, answers, code, file names or chat names.
+> It also sends a random id for this computer and the versions of the app and price list. If you use two or more computers, it sends a scrambled mark for each call, so that no call is counted twice.
+> Cheaper can read all of this. It is kept for 13 months, and you can delete it at any time. Deleted reports can stay in our host's recovery history for up to 30 days. If we ever restore it, your deletion is applied again.
 > [See exactly what is sent] · **Not now** · **Turn on**
 
 - "See exactly what is sent" shows the real first payload.
 - Then: start from today (preselected) or include the last 90 days.
 - The website can turn a computer's reports **off**, but never **on**.
 - Turning off asks: delete what is stored (preselected) or keep it until it expires.
-- The version of the consent text is stored with the choice. New kinds of data need a new consent.
+- The version of the consent text and the date are stored with the choice, on the computer and in the account. The Account page shows both per computer, with a link to that version of the text. Old versions are kept. New kinds of data need a new consent.
 
 ## S3. Pages (all in the account service)
 
@@ -183,5 +202,5 @@ Two service switches, both off at first: `SETTINGS_SYNC_OPEN` and `REPORTS_OPEN`
 
 ## Not verified
 
-Cost of the database at real size; whether the CLI's token store can be read without a prompt from a background process on macOS; behaviour of the hosting provider's backups; whether every call has the same stable id on two computers (calls without a provider id use a
+Cost of the database at real size; whether the CLI's token store can be read without a prompt from a background process on macOS; behaviour of the hosting provider's recovery history in a real restore; whether every call has the same stable id on two computers (calls without a provider id use a
 weaker one).

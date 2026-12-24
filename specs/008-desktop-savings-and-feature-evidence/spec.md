@@ -133,7 +133,7 @@ the installed app.
 2. **Given** I never turned it on, **Then** no count has left the computer, and the page says how to turn it on there.
 3. **Given** the Mac sleeps, **Then** the page says since when the figures are old. It never shows them as current.
 4. **Given** two computers with the same copied chat files, **Then** each call is counted once.
-5. **Given** I press "Delete my reports", **Then** they are gone from the page and the database at once, and nothing is sent until I turn it on again.
+5. **Given** I press "Delete my reports", **Then** they are gone from the page and the database at once, a later restore of the database does not bring them back, and nothing is sent until I turn it on again.
 
 ### Edge cases
 
@@ -246,8 +246,11 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 
 ### Reports on the web
 
-- **FR-073** Off by default, per computer. It starts only after the consent of S2, given on that computer. The website can turn it off and never on. New kinds of data need a new consent.
-- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, feature, day and hour, priced value, verdict. **Never** machine figures (waiting, CPU, memory, disk, processes), prompts, answers, code, file or folder names, chat names or ids, request ids, or names of
+- **FR-073** Off by default, per computer. It starts only after the consent of S2, given on that computer. The website can turn it off and never on. New kinds of data need a new consent. The consent text and the privacy page MUST name every kind of data in S2's table "What each text must
+  say", amounts of money, computer id and call marks included; a test compares them with the fields of the contract. *(Changed 2026-12-24 after the privacy review in cheaper-web, `docs/legal/2026-12-24-warrior-review.md`, actions 7 to 9; also
+  FR-074, FR-083, FR-096.)*
+- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, feature, day and hour, **amounts of money in US dollars** (spent, price of the chosen model, saved, a feature's estimated worth), verdict; and to sort and count them the random computer id, a keyed mark per call when
+  the account has two or more computers, and the versions of the app and the price list. **Never** machine figures (waiting, CPU, memory, disk, processes), prompts, answers, code, file or folder names, chat names or ids, request ids, or names of
   the person or computer. Unknown model and tool names are sent as `other`.
 - **FR-075** The service MUST refuse a request with any other field, whole, and store nothing of it.
 - **FR-076** The user can see the exact data before turning it on, and later the last data sent.
@@ -257,7 +260,8 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **FR-080** Every page shows when each computer last sent. Figures older than ten minutes are marked with their age; an offline computer is named.
 - **FR-081** Evidence per feature follows the plan rule: the free plan sees totals and the profile's result, the paid plan sees each feature.
 - **FR-082** Hourly detail is kept 90 days, days 13 months (`proposed`, questions W2 and W3). A clean-up job deletes what is older and is tested.
-- **FR-083** The user can delete the reports of one computer or all, and export them as CSV and JSON, without writing to anyone. Deleting the account deletes everything.
+- **FR-083** The user can delete the reports of one computer or all, and export them as CSV and JSON, without writing to anyone. Deleting the account deletes everything. Each deletion, that of **one computer** included, MUST leave a deletion record outside the database, so that a restore
+  cannot undo it (S2, "Storage").
 - **FR-084** Stored encrypted as in S2, sent over TLS only. No text may call it end-to-end encrypted.
 - **FR-085** The agent sends a changed day at most every five minutes, less on battery, none in sleep. It stays under 0.5% of one core and 5 MB a day (`proposed`), and never slows a model request.
 
@@ -276,7 +280,7 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **FR-093** Without an account, or with the service down, every function of the free plan works (005 FR-022, FR-098).
 - **FR-094** cheaper-web writes and owns the sync contract. Desktop, command line and service test against the same file by digest.
 - **FR-095** Both parts have their own switch on the service, off at first. While off, nothing about them is visible anywhere.
-- **FR-096** Before `REPORTS_OPEN` may be turned on: the privacy page describes it (data, purpose, times, backups, hosting provider, deletion, company name and contact), a **legal review** is recorded with reviewer, date and findings, and every
+- **FR-096** Before `REPORTS_OPEN` may be turned on: the privacy page describes it (every row of S2's table "What each text must say", hours and amounts of money included; purpose, times, recovery history, hosting provider, deletion and its records, company name and contact), a **legal review** is recorded with reviewer, date and findings, and every
   text that says nothing leaves the computer has been corrected. At least `web/privacy.html`, two places in the gateway's sign-in page and its test texts say so today.
 - **FR-097** Opening is the owner's step, after a trial with made-up accounts on a staging service. No agent deploys, creates a database or turns a switch.
 
@@ -314,7 +318,7 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **SC-021** For each of the 351 features (or the number that day) without a valid proof, a forged "on" from the service changes 0 bytes of a request.
 - **SC-022** A planted word in every text field of a made-up chat (prompt, answer, path, file, chat name, model name) is found in 0 requests to the service, 0 stored bytes and 0 log lines.
 - **SC-023** One seeded store gives the same figures for seven periods on desktop and web. Two computers with half their chats copied give the total of one count per call.
-- **SC-024** With reports off, a network record of one day shows 0 report requests. After "Delete", a search of the database finds 0 rows and blocks of that account's reports.
+- **SC-024** With reports off, a network record of one day shows 0 report requests. After "Delete", a search of the database finds 0 rows and blocks of that account's reports. Two computers, one deleted, then the database put back to before that: after one hourly run 0 rows of the deleted computer remain, and all rows of the other.
 - **SC-025** At 360 x 740 the four values of FR-086 are visible at first; no page scrolls sideways; axe finds no serious fault; LCP under 2.5 s on a slow phone profile.
 - **SC-026** The removal and skip tests of the desktop account pass unchanged: without an account there is no request at all.
 - **SC-027** Every stored choice (none, `off`, `shadow`, `on`) with every state from the profile or default (`off`, `shadow`, `on`) and every plan answer (paid, free, missing, ended): 48 of 48 cases give the state of
@@ -336,9 +340,9 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 | FR-067, SC-021 | `GW/tests/test_sync_cannot_unlock.py`, over the whole registry |
 | FR-068, FR-081, FR-090 to FR-092 | `workers/account/tests/settings-access.test.mjs`, `reports-access.test.mjs` |
 | FR-070, FR-093, SC-026 | `GW/tests/test_no_account_in_gateway.py` and the desktop's `test-account-skip.js`, `test-account-removal.js` (all exist) |
-| FR-073 to FR-076, SC-022, SC-024 | `cli/test/sync_reports.test.js`, `workers/account/tests/reports-schema.test.mjs`, `reports-delete.test.mjs` |
+| FR-073 to FR-076, SC-022, SC-024 | `cli/test/sync_reports.test.js`, `workers/account/tests/reports-schema.test.mjs`, `reports-delete.test.mjs`; for the texts `tests/unit/sync-contract.test.mjs` |
 | FR-077 to FR-080, SC-023 | `workers/account/tests/reports-merge.test.mjs`, `cli/test/reports_web_parity.test.js` |
-| FR-082 to FR-084 | `workers/account/tests/reports-retention.test.mjs`, `reports-crypto.test.mjs` |
+| FR-082 to FR-084 | `workers/account/tests/reports-retention.test.mjs`, `reports-crypto.test.mjs`, and for FR-083 `reports-delete.test.mjs`, `deletions.test.mjs` (exists, extended) |
 | FR-060, FR-069, FR-086 to FR-089, SC-025 | `workers/account/tests/e2e/sync-pages.spec.js` |
 | FR-094 to FR-096 | contract drift tests in all three repositories; `workers/account/tests/sync-closed.test.mjs`; `workers/account/tests/privacy-claims.test.mjs` (exists, extended) |
 | FR-098, SC-027 | `GW/tests/test_plan_rule.py` (the 48 cases, the refused `PUT`, the "Follow my profile" press), `cli/test/plan_rule_dashboard.test.js` (no switch on the free plan, no word about a plan while none can be bought) |
