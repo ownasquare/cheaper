@@ -208,6 +208,10 @@ def test_old_evidence_ages_out_of_the_horizon():
     # 400 perfect cheap outcomes then 200 failures: with horizon 200 only the failures remain.
     rows = stream(400, (1, 1), (1, 1)) + stream(200, (0, 1), (1, 1), base=400)
     assert verdicts(rows, FAST)[-1] == "diverged"
+    # The verdict alone stays "diverged" without trimming (400 of 600 is still far behind), so read the window.
+    obs = sb.dedupe(sb.to_obs(r, 0.8) for r in rows)
+    last = sb.fold_cell(obs, KEY, FAST)[2][-1]
+    assert (last.n_cheap, last.p_cheap) == (FAST.horizon, 0.0)
 
 
 def test_effective_bias_is_zero_once_no_look_has_passed_for_stale_days():
