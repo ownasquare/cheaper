@@ -135,6 +135,24 @@ def test_a_star_import_cannot_rebind_the_join_of_a_str_literal():
     assert run(r.text) == run(starred) == "x-y-y"
 
 
+# -- R4: the bounds that keep the cost down ----------------------------------------------------------------------
+
+def test_the_generators_own_parentheses_and_extra_ones_both_give_a_plain_list_argument():
+    assert gen_expand.transform_source(fn("sum(i for i in (1, 2, 3))")).text == fn("sum([1, 2, 3])")
+    assert gen_expand.transform_source(fn("sum((i for i in (1, 2, 3)))")).text == fn("sum([1, 2, 3])")
+
+
+def test_a_block_over_the_generator_cap_is_left_alone_and_counted():
+    def many(n):
+        return "def f():\n" + "    x = sum(i for i in (1, 2, 3))\n" * n + "    return x\n"
+
+    cap = gen_expand.MAX_GENERATORS
+    r = gen_expand.transform_source(many(cap))
+    assert r.edits == cap and run(r.text) == 6
+    r = gen_expand.transform_source(many(cap + 1))
+    assert r.text == many(cap + 1) and r.skipped == {"too_many_generators": 1}
+
+
 # -- R3: kill switches -------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("env,headers", [
