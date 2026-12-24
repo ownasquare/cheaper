@@ -48,8 +48,14 @@ class _TopaLayer(sp.PlanLayer):
     def plan(self, request: Any, env: Optional[Mapping[str, str]] = None, **kw: Any) -> sp.Plan:
         return super().plan(request, _safe_env(env), **kw)
 
-    def pre_forward(self, body: Any, *, env: Optional[Mapping[str, str]] = None, **kw: Any) -> tuple:
-        return super().pre_forward(body, env=_safe_env(env), **kw)
+    # Every keyword is named: `layer_catalog.call_layer` drops `provider` and `model` from a bare `**kw`.
+    def pre_forward(self, body: Any, *, provider: str = "anthropic", headers: Any = None, session: str = "",
+                    sink: Any = None, env: Optional[Mapping[str, str]] = None, model: Optional[str] = None,
+                    mode: Optional[str] = None, allow_write: bool = False, allow_critical: bool = False,
+                    history_provider: Any = None) -> tuple:
+        return super().pre_forward(body, provider=provider, headers=headers, session=session, sink=sink,
+                                   env=_safe_env(env), model=model, mode=mode, allow_write=allow_write,
+                                   allow_critical=allow_critical, history_provider=history_provider)
 
 
 _L = _TopaLayer(SPEC)
