@@ -4,7 +4,7 @@ Docs: docs/infra-savings/2026-12-21-mirostat-eta-adapt.md. Engine, write gate an
 Shadow-first: it records what it WOULD do; see the doc for what, if anything, it can write.
 
 The 0.01 floor is the owner's: `CHEAPER_MIROSTAT_ETA_ADAPT_FLOOR` may raise it, never lower it. The shared
-engine takes any finite override, so this module drops one under MIN_ETA before the engine reads it.
+engine also clamps it (since 4be8adb0); this module's own drop of an override under MIN_ETA is a second guard.
 """
 
 from __future__ import annotations
