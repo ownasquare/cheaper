@@ -28,10 +28,21 @@ import seq_fold as sf
 
 LAYER = "clear_collapse"
 MIN_BLOCK_CHARS = 0
-COST_LIMIT = 150_000          # characters x possible edits; keeps one block under the 200 ms budget
+COST_LIMIT = 50_000           # work units per text (see _cost); keeps the added time under the 200 ms budget
+_OP_CALLS = (".append(", ".insert(", ".extend(")
 _KEEP = re.compile(r"#\s*keep\b", re.I)
 _engine = sf.make_transform("clear", "list", dead=True)
 _OPS = frozenset(sf.DEAD["list"])
+
+
+def _cost(src: str) -> int:
+    """Work units for one block: the engine re-parses it once per edit, and rescans a run of additions from
+    every statement of it, so both terms grow faster than the block. 0 when the block is never transformed."""
+    clears = src.count(".clear(")
+    if clears < sf.MIN_RUN:
+        return 0
+    ops = sum(src.count(op) for op in _OP_CALLS)
+    return len(src) * max(1, clears // sf.MIN_RUN) + ops * ops // 3
 
 
 def _plan_construction(c, lst: list, i: int) -> Optional[tuple]:
@@ -95,7 +106,7 @@ def transform(src: str) -> tuple:
         return src, 0, {"short_run": 1} if clears else {}
     if _KEEP.search(src):
         return src, 0, {"keep": 1}
-    if len(src) * max(1, clears // sf.MIN_RUN) > COST_LIMIT:
+    if _cost(src) > COST_LIMIT:
         return src, 0, {"too_costly": 1}
     built, edits = _construct(src)
     text, more, skipped = _engine(built)
@@ -115,14 +126,23 @@ class _Layer(cl.CodeLayer):
     def _key(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
 
+    def process_text(self, text):
+        """The cap covers every python fence of one text together, so it stays a pure function of the text."""
+        if isinstance(text, str) and ".clear(" in text:
+            total = sum(_cost(m.group("code")) for m in cl._FENCE.finditer(text)
+                        if m.group("lang").lower() in cl.PY_LANGS)
+            if total > COST_LIMIT:
+                return cl.Result(text, False, skipped={"too_costly": 1})
+        return super().process_text(text)
+
     def transform_source(self, src):
         res = super().transform_source(src)
         if res.changed:
             key = self._key(res.text)
             with self._originals_lock:
-                if key not in self._originals:
-                    self._originals[key] = src
-                    self._originals_chars += len(src)
+                # two blocks can share one rewrite: the latest original wins
+                self._originals_chars += len(src) - len(self._originals.pop(key, ""))
+                self._originals[key] = src
                 while self._originals and (len(self._originals) > cl.MEMO_MAX
                                            or self._originals_chars > cl.MEMO_CHARS):
                     self._originals_chars -= len(self._originals.popitem(last=False)[1])
