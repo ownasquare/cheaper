@@ -55,7 +55,7 @@ default-off and shadow-first.
 oracle); a sequence of two is left intact; `# keep` leaves it alone; a name used between statements leaves it alone;
 shadow changes nothing, `on` applies through a python fence and off returns the caller's body.
 
-Written, not yet run: the owner ordered every layer implemented before any test run.
+Run 2026-12-24 at `origin/dev` `3b416206` through heavy-run `--local`, explicit paths and no directory: `test_seq_fold_layers.py` plus the files that import `dict_update_collapse`, `seq_fold` or `code_layer`, or pin the catalog, `LAYERS` and the Features list (15 files): 1682 passed, 0 failed. The layer's own cases (`-k dict_update_collapse`) are 5 tests. Mutants on a temp copy against those 5: a wrong needle, the wrong container kind, a wrong layer name, `MIN_RUN` 2 and a disabled `# keep` check are each caught. Disabling the `oracle_mismatch` guard in `seq_fold.py` is not caught, because no test reaches that guard (six probe sequences did not either). Not run: CI at the landed commits, real traffic.
 
 ## What else it touches
 

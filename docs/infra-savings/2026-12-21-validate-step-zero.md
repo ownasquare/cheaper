@@ -104,8 +104,11 @@ One call, answer so far `A` tokens, `C_J = (200 + 500 + A) x $0.10/M + 12 x $0.5
 | 6,000 | 6,700 | $0.000676 |
 
 **Checking repeatedly is the expensive design.** A judge that re-reads the growing answer every 250 tokens
-costs 0.8x a single check on a 500-token answer, 2.0x at 1,000, 5.5x at 2,000 and 16.7x at 4,000. So the
-judge runs only after the sentinel (free) has fired, once, and at most twice per stream.
+costs 1.8x one check on a 500-token answer, 3.1x at 1,000, 5.5x at 2,000 and 9.7x at 4,000 (each against
+a single check on an answer of the same length; the first version of this paragraph compared them with a
+fixed 2,000-token check and printed 0.8x to 16.7x, which was wrong, and `scripts/validate_cost_model.py`
+and its test now pin the corrected multiples). So the judge runs only after the sentinel (free) has fired,
+once per stream, plus one retry only when the first call returned no verdict.
 
 ### 4.3 Break-even and the premature-cancel penalty
 
@@ -222,7 +225,7 @@ All of these are observed in `app.py` or the docs, and go into the cover note:
 | `midstream_cap` (`wt/midstream-cap`, nothing on `origin/dev` yet) | reads the same sentinel result for a "cap-eligible population" (no tools, no thinking, allowed class) | **not reused** (unmerged). My eligibility is computed from the request and stream itself; if theirs lands, a follow-up can share it |
 | `early_exit` (batch C) | decides between requests, not within a stream | disjoint |
 | `race` (net-new set) | `git log origin/dev..` shows no commits on its branch | disjoint |
-| `LAYERS` / `features.py` pins | `test_layer_kit.py`, `test_features.py` and `test_layers_endpoint.py` pin the exact six | the registration commit relaxes them to subset checks |
+| `LAYERS` / `features.py` pins | **superseded, see section 10:** `LAYERS` and `FEATURES` are now built from `layer_catalog.py`, so no hand edit and no pinned test is touched | the layer is a held catalog row today and moves to `SEAM_ROWS` in the seam patch |
 
 ## 9. Not verified, and the gates
 
@@ -237,3 +240,44 @@ All of these are observed in `app.py` or the docs, and go into the cover note:
   stops generation and billing.
 - **Synthetic-stream results are not real-traffic results.** Every test of the decision core and the
   shadow outcome uses constructed streams and says so.
+
+## 10. Update, 2026-12-23: how it landed, and what the real event store says
+
+**How the code reached `dev`.** My worktree was removed when this session restarted, and its pushed
+commits (this doc `81ec914`, the module `0dad94e`) are in `origin/dev` through the harvest merges of
+2026-12-21 (`466ec6e3`, `f6e8df1e`). Since then the all-layers catalog (`layer_catalog.py`) builds
+`layer_kit.LAYERS` and `features.FEATURES`, and it lists this layer as a **held** row, id `cheap_validate`
+("it watches the response stream, which the request stage cannot see"), unwired and switchable by no one.
+So section 8's last row is superseded: nothing here edits `LAYERS`, `features.py` or a pinned test. With the
+seam patch the row moves from `HELD_ROWS` to `SEAM_ROWS` as id `validate`, module `cheap_validate`, the way
+`constrain` / `constrained_decode` already does. The `token_class="output"` valuation I planned to add to
+`Metrics.record_layer_event` is already on `dev` (`out_tok`, with `output` as an alias), so section 6's
+third bullet is done by someone else and `test_cheap_validate_metrics.py` pins that this layer's rows use it.
+
+**Real traffic, measured read-only on 2026-12-23** with `scripts/traffic_analysis.py`'s own readers
+through `heavy-run --local` (counts, ratios and rounded dollars only; the store holds no text): 651,743
+raw lines folded to 186,332 rows, of which **143,184 Claude Code calls with provider-reported usage**, all
+priced from the catalog.
+
+| What | Value |
+|---|---|
+| Output dollars / total dollars | [amount omitted] of [amount omitted] = **10.57 % of spend** (the 8 to 10 % in section 4 was an estimate; this is a count) |
+| Output tokens per call | p10 88, p25 234, **median 506**, p75 1,014, p90 1,901, p99 6,873, mean 935 |
+| Calls with under 100 output tokens | 10.4 % of calls, 0.15 % of output tokens: they can never reach the break-even |
+| 100 to 300 / 300 to 1,000 | 21.5 % of calls (4.7 % of output tokens) / 42.7 % (26.6 %) |
+| 1,000 to 3,000 / 3,000 and over | 20.6 % of calls (35.4 % of output tokens) / 4.8 % (33.2 %) |
+| Served on opus | 120,953 calls, 116.5 M output tokens, [amount omitted] = 95.4 % of the output dollars, at a mean of $27.85 per million (above the $20 list price: fast mode and long-context repricing, not decomposed here) |
+| Served on sonnet / haiku / other | 21,002 calls [amount omitted] / 437 calls [amount omitted] / 792 calls [amount omitted] |
+
+What this does **not** show. The store has no tools field, no stop reason and no text, so it cannot say
+what share of calls offered tools (inferred: nearly all, from Claude Code), how many answers ended in a
+closed code fence, or how many tokens followed one. Only the shadow sentinel's rows can, and the local
+ledger had none when read on 2026-12-20: `~/.cheaper/metrics.db` held only `decisions` (94 rows) and no
+`layer_events` table at all. So `e` and `f` in section 4.4 are still unmeasured, and the 10.57 % is the
+only number here that is a measurement of the ceiling's first factor.
+
+**What changes in the verdict: nothing.** The ceiling's first factor is a little higher than estimated and
+the other factors are unmeasured, so a cancel stays no-go and the library plus shadow measurement stays
+the deliverable. One premise was corrected while testing: a judge verdict and the sentinel's window go
+stale at the same offset (`stale_chars` after the fire point), so a real verdict is never re-asked; only a
+call that returned no verdict is retried (`ValidateConfig.max_checks`, default 2).
