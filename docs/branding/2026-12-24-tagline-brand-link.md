@@ -19,7 +19,8 @@ The owner asked that the brand be a link, as "See logs" is.
 
 ## What depends on it
 Both hooks (`stop-tagline.js`, `inject-tagline-cmd.js`) recognise the line by the literal `Cheaper.app`, which
-stays in all three forms, so neither changed. The example in the router skill now shows the markdown form.
+stays in all three forms, so neither changed.
+The example line in the router skill (`SKILL.md`) is unchanged: it is versioned plugin content.
 An installed CLI shows the change only after the next release.
 
 ## Tests
