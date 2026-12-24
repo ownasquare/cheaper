@@ -2,11 +2,14 @@
 `test_repeat_hoist_layers.py` does not. Doc: docs/infra-savings/2026-12-21-classprop-extract.md, "Spec conformance"."""
 from __future__ import annotations
 
+import inspect
 import json
 
 import classprop_extract as cp
+import inst_extract as ie
 import layer_kit as lk
 import more_layers
+from metrics import Metrics
 
 KEY = "CHEAPER_LAYER_CLASSPROP_EXTRACT"
 SENTINEL = "zz_private_sentinel_ident"
@@ -135,7 +138,7 @@ def test_p95_added_latency_is_under_the_spec_200_ms():
         "class K%dC%d:\n    @property\n    def m(self):\n        total = self.a * %d\n        for i in range(total):\n"
         "            total += i * self.b\n        return total\n" % (b, i, i % 7) for i in range(40)))
         for b in range(40)))
-    assert len(body["messages"][0]["content"]) > cp.MAX_REQUEST_CHARS
+    assert len(body["messages"][0]["content"]) > ie.MAX_REQUEST_CHARS
     times = []
     for _ in range(10):
         cp.clear_memo()                                   # a memo hit would time a dict lookup
@@ -154,3 +157,62 @@ def test_the_detector_never_deep_copies(monkeypatch):
 
     monkeypatch.setattr(copy, "deepcopy", boom)
     assert shortened(many()).edits == 2
+
+
+def rewritten(src):
+    return cp.process_body(request(fence(src)))[0]["messages"][0]["content"][len("```python\n"):-len("```\n")]
+
+
+def test_two_blocks_with_one_rewrite_never_return_the_wrong_original():
+    cp.clear_memo()
+    first = many()
+    head, sep, tail = first.rpartition("def label(self):\n")
+    second = head + sep + "        # only here\n" + tail     # a comment inside the shortened copy is dropped
+    a, b = rewritten(first), rewritten(second)
+    assert a == b and first != second and cp.original_of(a) is None
+
+
+def test_the_original_cache_is_bounded_by_characters(monkeypatch):
+    cp.clear_memo()
+    monkeypatch.setattr(cp.cl, "MEMO_CHARS", 10)
+    assert cp.original_of(rewritten(many())) is None
+
+
+def test_session_means_one_request_and_nothing_carries_to_the_next():
+    cp.clear_memo()
+    for n in range(8):
+        _out, agg = cp.process_body(request(fence(klass("A%d" % n))))
+        assert not agg.changed
+
+
+def test_dollars_are_a_separate_field_and_never_enter_routing_savings(tmp_path):
+    m = Metrics(str(tmp_path / "m.db"))
+    before = m.summary()
+    _out, rows = run_apply_more(request(fence(many())), "on")
+    layer, kw = rows[0]
+    assert m.record_layer_event(layer, **kw) is True
+    agg = m.layer_summary()["layers"]["classprop_extract"]
+    assert agg["tokens_avoided"] == kw["tokens_avoided"] and agg["dollars_avoided"] > 0
+    assert m.summary() == before
+
+
+def test_the_budget_cuts_in_request_order_and_never_changes_earlier_bytes(monkeypatch):
+    first, late = fence(many()), fence(klass("Z"))
+    monkeypatch.setattr(ie, "MAX_REQUEST_CHARS", len(first))
+    cp.clear_memo()
+    one = cp.process_body(request(first))[0]["messages"][0]["content"]
+    cp.clear_memo()
+    out, agg = cp.process_body(request(first, late))
+    cp.clear_memo()
+    assert agg.edits == 2 and agg.skipped.get("budget") == 1
+    assert out["messages"][0]["content"] == one and out["messages"][1]["content"] == late
+
+
+def test_only_message_text_changes_and_no_routing_module_is_imported():
+    body = dict(request(fence(many())), tools=[{"name": "t", "input_schema": {"type": "object"}}])
+    out, _rows = run_apply_more(body, "on")
+    assert out["messages"][0]["content"] != body["messages"][0]["content"]
+    for k in ("model", "max_tokens", "tools"):
+        assert out[k] is body[k], k
+    text = inspect.getsource(cp)
+    assert "import router" not in text and "fingerprints" not in text and "import effort" not in text
