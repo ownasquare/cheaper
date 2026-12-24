@@ -63,7 +63,7 @@ const path = require('path');
 // another — so pricing them against any one host would invent a number. They resolve
 // to null (unpriceable) unless the user configures a host; see resolveModel().
 
-const BUNDLED_CATALOG_AS_OF = '2026-12-15';
+const BUNDLED_CATALOG_AS_OF = '2026-12-24';
 
 // Anthropic bills prompt-cache traffic as a multiple of the model's input rate:
 // reads at 0.1x, 5-minute writes at 1.25x, 1-hour writes at 2x. Expressed as
@@ -132,24 +132,24 @@ const BUNDLED_CATALOG = [
   anthropic('claude-opus-4-7', 'opus', 5, 25),
   anthropic('claude-opus-4-6', 'opus', 5, 25),
   anthropic('claude-opus-4-5', 'opus', 5, 25),
-  anthropic('claude-opus-4-1', 'opus', 15, 75),
-  anthropic('claude-opus-4', 'opus', 15, 75),
-  anthropic('claude-3-opus', 'opus', 15, 75),
+  anthropic('claude-opus-4-1', 'opus', 15, 75, { routingEligible: false }),
+  anthropic('claude-opus-4', 'opus', 15, 75, { routingEligible: false }),
+  anthropic('claude-3-opus', 'opus', 15, 75, { routingEligible: false }),
   anthropic('claude-sonnet-5-5', 'sonnet', 2, 10, { cacheRead: 0.1 }),
   // Anthropic made the $2/$10 Sonnet 5 launch rate permanent.
   anthropic('claude-sonnet-5', 'sonnet', 2, 10),
   anthropic('claude-sonnet-4-6', 'sonnet', 3, 15),
-  anthropic('claude-sonnet-4-5', 'sonnet', 3, 15),
-  anthropic('claude-sonnet-4', 'sonnet', 3, 15),
-  anthropic('claude-3-7-sonnet', 'sonnet', 3, 15),
-  anthropic('claude-3-5-sonnet', 'sonnet', 3, 15),
+  anthropic('claude-sonnet-4-5', 'sonnet', 3, 15, { routingEligible: false }),
+  anthropic('claude-sonnet-4', 'sonnet', 3, 15, { routingEligible: false }),
+  anthropic('claude-3-7-sonnet', 'sonnet', 3, 15, { routingEligible: false }),
+  anthropic('claude-3-5-sonnet', 'sonnet', 3, 15, { routingEligible: false }),
   // Haiku 5.5 is the one tiered Claude model: prompts over 100,000 tokens (counting
   // cache reads and writes, which inputTotal()/total_in already do) bill at 5x.
   anthropic('claude-haiku-5-5', 'haiku', 0.1, 0.5,
     { longContext: { over: 100000, in: 0.5, out: 2.5, cacheRead: 0.05 } }),
   anthropic('claude-haiku-4-5', 'haiku', 1, 5),
-  anthropic('claude-3-5-haiku', 'haiku', 0.8, 4),
-  anthropic('claude-3-haiku', 'haiku', 0.25, 1.25),
+  anthropic('claude-3-5-haiku', 'haiku', 0.8, 4, { routingEligible: false }),
+  anthropic('claude-3-haiku', 'haiku', 0.25, 1.25, { routingEligible: false }),
 
   // ---- OpenAI ---------------------------------------------------------------
   // Cached input is an explicit published rate per model (not a uniform multiplier).
@@ -171,10 +171,7 @@ const BUNDLED_CATALOG = [
   // OpenAI's published long-context cache-write rates EXACTLY — $12.50 / $5.00 / $0.50
   // for sol / terra / luna. Restating them here would be a second copy that can drift.
   //
-  // gpt-5.5-pro is deliberately ABSENT from this list. Third-party trackers claim it
-  // takes the same 2x/1.5x uplift, but OpenAI's own page shows it as <272k only, and
-  // this file does not encode a rate the vendor has not published. A model with no long
-  // tier prices at list for any size, which is what the vendor sheet says.
+  // gpt-5.5-pro's long tier was added 2026-12-24, when OpenAI's pricing page showed one.
   // GPT-6 is catalogued for honest accounting and exact operator pins, but not yet an
   // automatic target. This prevents a newly marketed tier from silently lowering
   // real-world task quality before its behavior is reviewed.
@@ -214,7 +211,8 @@ const BUNDLED_CATALOG = [
     longContext: { over: 272000, in: 4, out: 18, cacheRead: 0.4 } },
   { id: 'gpt-5.6-luna', family: 'openai', tier: 'haiku', in: 0.2, out: 1.2, cacheRead: 0.02, cacheWrite: 0.25,
     longContext: { over: 272000, in: 0.4, out: 1.8, cacheRead: 0.04 } },
-  { id: 'gpt-5.5-pro', family: 'openai', tier: 'opus', in: 30, out: 180 },
+  { id: 'gpt-5.5-pro', family: 'openai', tier: 'opus', in: 30, out: 180,
+    longContext: { over: 272000, in: 60, out: 270 } },
   { id: 'gpt-5.5', family: 'openai', tier: 'opus', in: 5, out: 30, cacheRead: 0.5,
     longContext: { over: 272000, in: 10, out: 45, cacheRead: 1 } },
   { id: 'gpt-5.4-mini', family: 'openai', tier: 'haiku', in: 0.75, out: 4.5, cacheRead: 0.075 },
@@ -228,21 +226,72 @@ const BUNDLED_CATALOG = [
   { id: 'gpt-5.2-pro', family: 'openai', tier: 'opus', in: 21, out: 168 },
   { id: 'gpt-5.2', family: 'openai', tier: 'sonnet', in: 1.75, out: 14, cacheRead: 0.175 },
   { id: 'gpt-5.1', family: 'openai', tier: 'sonnet', in: 1.25, out: 10, cacheRead: 0.125 },
-  { id: 'gpt-5-mini', family: 'openai', tier: 'haiku', in: 0.25, out: 2, cacheRead: 0.025 },
-  { id: 'gpt-5-nano', family: 'openai', tier: 'haiku', in: 0.05, out: 0.4, cacheRead: 0.005 },
-  { id: 'gpt-5-pro', family: 'openai', tier: 'opus', in: 15, out: 120 },
-  { id: 'gpt-5', family: 'openai', tier: 'sonnet', in: 1.25, out: 10, cacheRead: 0.125 },
+  { id: 'gpt-5-mini', routingEligible: false, family: 'openai', tier: 'haiku', in: 0.25, out: 2, cacheRead: 0.025 },
+  { id: 'gpt-5-nano', routingEligible: false, family: 'openai', tier: 'haiku', in: 0.05, out: 0.4, cacheRead: 0.005 },
+  { id: 'gpt-5-pro', routingEligible: false, family: 'openai', tier: 'opus', in: 15, out: 120 },
+  { id: 'gpt-5', routingEligible: false, family: 'openai', tier: 'sonnet', in: 1.25, out: 10, cacheRead: 0.125 },
   { id: 'gpt-4.1-mini', family: 'openai', tier: 'haiku', in: 0.4, out: 1.6, cacheRead: 0.1 },
-  { id: 'gpt-4.1-nano', family: 'openai', tier: 'haiku', in: 0.1, out: 0.4, cacheRead: 0.025 },
+  { id: 'gpt-4.1-nano', routingEligible: false, family: 'openai', tier: 'haiku', in: 0.1, out: 0.4, cacheRead: 0.025 },
   { id: 'gpt-4.1', family: 'openai', tier: 'sonnet', in: 2, out: 8, cacheRead: 0.5 },
   { id: 'gpt-4o-mini', family: 'openai', tier: 'haiku', in: 0.15, out: 0.6, cacheRead: 0.075 },
   { id: 'gpt-4o', family: 'openai', tier: 'sonnet', in: 2.5, out: 10, cacheRead: 1.25 },
-  { id: 'o1-pro', family: 'openai', tier: 'opus', in: 150, out: 600 },
-  { id: 'o1', family: 'openai', tier: 'opus', in: 15, out: 60, cacheRead: 7.5 },
-  { id: 'o3-pro', family: 'openai', tier: 'opus', in: 20, out: 80 },
-  { id: 'o3-mini', family: 'openai', tier: 'haiku', in: 1.1, out: 4.4, cacheRead: 0.55 },
-  { id: 'o3', family: 'openai', tier: 'sonnet', in: 2, out: 8, cacheRead: 0.5 },
-  { id: 'o4-mini', family: 'openai', tier: 'haiku', in: 1.1, out: 4.4, cacheRead: 0.275 },
+  { id: 'o1-pro', routingEligible: false, family: 'openai', tier: 'opus', in: 150, out: 600 },
+  { id: 'o1', routingEligible: false, family: 'openai', tier: 'opus', in: 15, out: 60, cacheRead: 7.5 },
+  { id: 'o3-pro', routingEligible: false, family: 'openai', tier: 'opus', in: 20, out: 80 },
+  { id: 'o3-mini', routingEligible: false, family: 'openai', tier: 'haiku', in: 1.1, out: 4.4, cacheRead: 0.55 },
+  { id: 'o3', routingEligible: false, family: 'openai', tier: 'sonnet', in: 2, out: 8, cacheRead: 0.5 },
+  { id: 'o4-mini', routingEligible: false, family: 'openai', tier: 'haiku', in: 1.1, out: 4.4, cacheRead: 0.275 },
+  // Added 2026-12-24 from OpenAI's pricing page (Specialized models and Codex tables). All
+  // need approval or are special configurations, so none is an automatic target.
+  { id: 'gpt-6.2-cyber', family: 'openai', tier: 'opus', in: 40, out: 200,
+    cacheRead: 2, cacheWrite: 50, routingEligible: false,
+    longContext: { over: 272000, in: 80, out: 300, cacheRead: 4 } },
+  { id: 'gpt-6-cyber', family: 'openai', tier: 'opus', in: 20, out: 100,
+    cacheRead: 2, cacheWrite: 25, routingEligible: false,
+    longContext: { over: 272000, in: 40, out: 150, cacheRead: 4 } },
+  { id: 'gpt-5.6-cyber', family: 'openai', tier: 'opus', in: 12.5, out: 75,
+    cacheRead: 1.25, cacheWrite: 15.625, routingEligible: false },
+  { id: 'gpt-5.5-cyber-preview', family: 'openai', tier: 'opus', in: 12.5, out: 75,
+    cacheRead: 1.25, routingEligible: false },
+  { id: 'gpt-6-rosalind', family: 'openai', tier: 'opus', in: 10, out: 50,
+    cacheRead: 1, cacheWrite: 12.5, routingEligible: false,
+    longContext: { over: 272000, in: 20, out: 75, cacheRead: 2 } },
+  { id: 'gpt-rosalind-research', family: 'openai', tier: 'opus', in: 5, out: 25,
+    cacheRead: 0.5, routingEligible: false },
+  { id: 'gpt-rosalind-discovery', family: 'openai', tier: 'opus', in: 5, out: 25,
+    cacheRead: 0.5, routingEligible: false },
+  { id: 'gpt-6.3-astra-law', family: 'openai', tier: 'opus', in: 8, out: 40,
+    cacheRead: 0.4, cacheWrite: 10, routingEligible: false,
+    longContext: { over: 272000, in: 16, out: 60, cacheRead: 0.8 } },
+  { id: 'gpt-6.2-astra-law', family: 'openai', tier: 'opus', in: 8, out: 40,
+    cacheRead: 0.4, cacheWrite: 10, routingEligible: false,
+    longContext: { over: 272000, in: 16, out: 60, cacheRead: 0.8 } },
+  { id: 'gpt-6-astra-law', family: 'openai', tier: 'opus', in: 10, out: 50,
+    cacheRead: 1, routingEligible: false,
+    longContext: { over: 272000, in: 20, out: 75, cacheRead: 2 } },
+  { id: 'gpt-6.3-astra-healthcare', family: 'openai', tier: 'opus', in: 8, out: 40,
+    cacheRead: 0.4, cacheWrite: 10, routingEligible: false,
+    longContext: { over: 272000, in: 16, out: 60, cacheRead: 0.8 } },
+  { id: 'gpt-6.2-astra-healthcare', family: 'openai', tier: 'opus', in: 8, out: 40,
+    cacheRead: 0.4, cacheWrite: 10, routingEligible: false,
+    longContext: { over: 272000, in: 16, out: 60, cacheRead: 0.8 } },
+  { id: 'gpt-6.2-sol-healthcare', family: 'openai', tier: 'opus', in: 2, out: 10,
+    cacheRead: 0.1, cacheWrite: 2.5, routingEligible: false,
+    longContext: { over: 272000, in: 4, out: 15, cacheRead: 0.2 } },
+  { id: 'gpt-6-astra-healthcare', family: 'openai', tier: 'opus', in: 10, out: 50,
+    cacheRead: 1, routingEligible: false,
+    longContext: { over: 272000, in: 20, out: 75, cacheRead: 2 } },
+  { id: 'gpt-6.1-sol-healthcare', family: 'openai', tier: 'opus', in: 2, out: 10,
+    cacheRead: 0.1, routingEligible: false,
+    longContext: { over: 272000, in: 4, out: 15, cacheRead: 0.2 } },
+  { id: 'gpt-6.1-terra-healthcare', family: 'openai', tier: 'sonnet', in: 1, out: 5,
+    cacheRead: 0.05, cacheWrite: 1.25, routingEligible: false,
+    longContext: { over: 272000, in: 2, out: 7.5, cacheRead: 0.1 } },
+  { id: 'gpt-6-luna-healthcare', family: 'openai', tier: 'haiku', in: 0.1, out: 0.5,
+    cacheRead: 0.01, cacheWrite: 0.125, routingEligible: false,
+    longContext: { over: 272000, in: 0.2, out: 0.75, cacheRead: 0.02 } },
+  { id: 'gpt-5.3-codex', family: 'openai', tier: 'sonnet', in: 1.75, out: 14,
+    cacheRead: 0.175, routingEligible: false },
 
   // ---- Google ---------------------------------------------------------------
   // Gemini Pro tiers price by prompt size; cached-content storage is billed per
@@ -259,7 +308,11 @@ const BUNDLED_CATALOG = [
     window: { from: '2026-09-01', until: '2026-12-31', in: 0.75, out: 3.75, cacheRead: 0.075 } },
   { id: 'gemini-3.7-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5,
     cacheRead: 0.15, routingEligible: false },
-  { id: 'gemini-3.6-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, cacheRead: 0.15 },
+  { id: 'gemini-3.6-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 7.5, cacheRead: 0.15,
+    window: { from: '2026-12-15', until: '2026-12-31', in: 0.75, out: 3.75, cacheRead: 0.075 } },
+  // Added 2026-12-24 from Google's pricing page (text/image/video rates; audio costs more).
+  { id: 'gemini-3-flash', family: 'google', tier: 'sonnet', in: 0.5, out: 3, cacheRead: 0.05,
+    routingEligible: false, aliases: ['gemini-3-flash-preview'] },
   { id: 'gemini-3.5-flash-lite', family: 'google', tier: 'haiku', in: 0.3, out: 2.5, cacheRead: 0.03 },
   { id: 'gemini-3.5-flash', family: 'google', tier: 'sonnet', in: 1.5, out: 9, cacheRead: 0.15 },
   { id: 'gemini-3.1-flash-lite', family: 'google', tier: 'haiku', in: 0.25, out: 1.5, cacheRead: 0.025 },
@@ -301,7 +354,7 @@ const BUNDLED_CATALOG = [
     longContext: { over: 200000, in: 4, out: 12, cacheRead: 0.6 } },
   { id: 'grok-4.3', family: 'xai', tier: 'sonnet', in: 1.25, out: 2.5, cacheRead: 0.2,
     longContext: { over: 200000, in: 2.5, out: 5, cacheRead: 0.4 } },
-  { id: 'grok-4.20', family: 'xai', tier: 'sonnet', in: 1.25, out: 2.5, cacheRead: 0.2,
+  { id: 'grok-4.20', aliases: ['grok-4.20-multi-agent-0309', 'grok-4.20-0309-reasoning', 'grok-4.20-0309-non-reasoning'], family: 'xai', tier: 'sonnet', in: 1.25, out: 2.5, cacheRead: 0.2,
     longContext: { over: 200000, in: 2.5, out: 5, cacheRead: 0.4 } },
   { id: 'grok-build-0.1', family: 'xai', tier: 'haiku', in: 1, out: 2, cacheRead: 0.2,
     longContext: { over: 200000, in: 2, out: 4, cacheRead: 0.4 } },
@@ -339,7 +392,7 @@ const BUNDLED_CATALOG = [
 
   // ---- Mistral (hosted la Plateforme rates) ---------------------------------
   { id: 'mistral-medium-3.5', family: 'mistral', tier: 'sonnet', in: 1.5, out: 7.5 },
-  { id: 'mistral-small-4', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.6 },
+  { id: 'mistral-small-4', aliases: ['mistral-small-2603'], family: 'mistral', tier: 'haiku', in: 0.15, out: 0.6 },
   // Large 4 is GA and is Mistral's named replacement for the deprecated Large 3 and
   // Medium 3.5. The floating `mistral-large` API alias is deliberately not mapped: it
   // will move. ROUTING-APPROVED 2026-12-20 by the owner (it had been quarantined pending
@@ -358,18 +411,18 @@ const BUNDLED_CATALOG = [
     cacheRead: 0.0125, aliases: ['mistral-5-0-nano'] },
   { id: 'mistral-5-flash', family: 'mistral', tier: 'sonnet', in: 0.21, out: 0.6,
     cacheRead: 0.025, aliases: ['mistral-5-0-flash'] },
-  { id: 'mistral-large-3', family: 'mistral', tier: 'opus', in: 0.5, out: 1.5 },
-  { id: 'magistral-medium', family: 'mistral', tier: 'sonnet', in: 2, out: 5 },
-  { id: 'magistral-small', family: 'mistral', tier: 'haiku', in: 0.5, out: 1.5 },
-  { id: 'devstral-small-2', family: 'mistral', tier: 'haiku', in: 0.1, out: 0.3 },
-  { id: 'devstral-2', family: 'mistral', tier: 'sonnet', in: 0.4, out: 2 },
-  { id: 'codestral', family: 'mistral', tier: 'sonnet', in: 0.3, out: 0.9 },
-  { id: 'ministral-3-14b', family: 'mistral', tier: 'haiku', in: 0.2, out: 0.2 },
-  { id: 'ministral-3-8b', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.15 },
-  { id: 'ministral-3-3b', family: 'mistral', tier: 'haiku', in: 0.1, out: 0.1 },
-  { id: 'mistral-nemo', family: 'mistral', tier: 'haiku', in: 0.15, out: 0.15 },
-  { id: 'mixtral-8x22b', family: 'mistral', tier: 'sonnet', in: 2, out: 6 },
-  { id: 'mixtral-8x7b', family: 'mistral', tier: 'haiku', in: 0.7, out: 0.7 },
+  { id: 'mistral-large-3', aliases: ['mistral-large-2512'], family: 'mistral', tier: 'opus', in: 0.5, out: 1.5 },
+  { id: 'magistral-medium', aliases: ['magistral-medium-2509'], routingEligible: false, family: 'mistral', tier: 'sonnet', in: 2, out: 5 },
+  { id: 'magistral-small', aliases: ['magistral-small-2509'], routingEligible: false, family: 'mistral', tier: 'haiku', in: 0.5, out: 1.5 },
+  { id: 'devstral-small-2', aliases: ['labs-devstral-small-2512'], routingEligible: false, family: 'mistral', tier: 'haiku', in: 0.1, out: 0.3 },
+  { id: 'devstral-2', aliases: ['devstral-2512'], routingEligible: false, family: 'mistral', tier: 'sonnet', in: 0.4, out: 2 },
+  { id: 'codestral', aliases: ['codestral-2508'], family: 'mistral', tier: 'sonnet', in: 0.3, out: 0.9 },
+  { id: 'ministral-3-14b', aliases: ['ministral-14b-2512'], family: 'mistral', tier: 'haiku', in: 0.2, out: 0.2 },
+  { id: 'ministral-3-8b', aliases: ['ministral-8b-2512'], family: 'mistral', tier: 'haiku', in: 0.15, out: 0.15 },
+  { id: 'ministral-3-3b', aliases: ['ministral-3b-2512'], family: 'mistral', tier: 'haiku', in: 0.1, out: 0.1 },
+  { id: 'mistral-nemo', aliases: ['open-mistral-nemo-2407', 'open-mistral-nemo'], routingEligible: false, family: 'mistral', tier: 'haiku', in: 0.15, out: 0.15 },
+  { id: 'mixtral-8x22b', aliases: ['open-mixtral-8x22b'], routingEligible: false, family: 'mistral', tier: 'sonnet', in: 2, out: 6 },
+  { id: 'mixtral-8x7b', aliases: ['open-mixtral-8x7b'], routingEligible: false, family: 'mistral', tier: 'haiku', in: 0.7, out: 0.7 },
 
   // ---- Moonshot / Kimi K3 series (api.moonshot.ai list rates) ---------------
   // Added 2026-12-20. List rates: $2 / $10 (cached $0.20) for K3.1 Pro and $3 / $15 (cached

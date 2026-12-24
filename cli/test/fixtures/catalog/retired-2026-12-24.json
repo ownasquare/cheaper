@@ -1,0 +1,59 @@
+{
+ "_comment": "Written by hand from the vendors' lifecycle pages, read 2026-12-24. Not generated from the price list.",
+ "pages": {
+  "anthropic": "https://platform.claude.com/docs/en/about-claude/model-deprecations.md",
+  "openai": "https://developers.openai.com/api/docs/deprecations.md",
+  "mistral": "https://docs.mistral.ai/models.md"
+ },
+ "retired": {
+  "anthropic": {
+   "claude-opus-4-1": "2026-08-05",
+   "claude-opus-4": "2026-06-15",
+   "claude-sonnet-4-5": "2026-11-30",
+   "claude-sonnet-4": "2026-06-15",
+   "claude-3-7-sonnet": "2026-02-19",
+   "claude-3-5-sonnet": "2025-10-28",
+   "claude-3-5-haiku": "2026-02-19",
+   "claude-3-haiku": "2026-04-20",
+   "claude-3-opus": "2026-01-05"
+  },
+  "openai": {
+   "gpt-5": "2026-12-11",
+   "gpt-5-mini": "2026-12-11",
+   "gpt-5-nano": "2026-12-11",
+   "gpt-5-pro": "2026-12-11",
+   "o3": "2026-12-11",
+   "o3-pro": "2026-12-11",
+   "o1": "2026-10-23",
+   "o1-pro": "2026-10-23",
+   "o3-mini": "2026-10-23",
+   "o4-mini": "2026-10-23",
+   "gpt-4.1-nano": "2026-10-23"
+  },
+  "mistral": {
+   "magistral-medium": "2026-07-31",
+   "magistral-small": "2026-07-31",
+   "devstral-2": "2026-07-31",
+   "mistral-nemo": "2026-07-31",
+   "devstral-small-2": "2026-03-31",
+   "mixtral-8x7b": "2025-03-30",
+   "mixtral-8x22b": "2025-03-30"
+  }
+ },
+ "apiIds": {
+  "mistral-large-2512": "mistral-large-3",
+  "mistral-small-2603": "mistral-small-4",
+  "codestral-2508": "codestral",
+  "ministral-14b-2512": "ministral-3-14b",
+  "ministral-8b-2512": "ministral-3-8b",
+  "ministral-3b-2512": "ministral-3-3b",
+  "magistral-medium-2509": "magistral-medium",
+  "magistral-small-2509": "magistral-small",
+  "devstral-2512": "devstral-2",
+  "labs-devstral-small-2512": "devstral-small-2",
+  "open-mistral-nemo-2407": "mistral-nemo",
+  "open-mistral-nemo": "mistral-nemo",
+  "open-mixtral-8x7b": "mixtral-8x7b",
+  "open-mixtral-8x22b": "mixtral-8x22b"
+ }
+}

@@ -82,13 +82,13 @@ test('install is atomic, keeps last-good, and refuses a rollback', () => {
   assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, bundled.as_of);
 
   const newer = clone(bundled);
-  newer.as_of = '2026-12-16';
+  newer.as_of = '2026-12-25';
   catalog.installDocument(JSON.stringify(newer), env);
   const backup = path.join(path.dirname(first.path), 'last-good.json');
   assert.strictEqual(JSON.parse(fs.readFileSync(backup)).as_of, bundled.as_of);
 
   assert.throws(() => catalog.installDocument(JSON.stringify(bundled), env), /older than installed/);
-  assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, '2026-12-16');
+  assert.strictEqual(JSON.parse(fs.readFileSync(first.path)).as_of, '2026-12-25');
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -114,7 +114,7 @@ test('runtime loader activates a validated newer file and reports malformed file
   const file = env.CHEAPER_CATALOG_FILE;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const newer = clone(bundled);
-  newer.as_of = '2026-12-16';
+  newer.as_of = '2026-12-25';
   newer.models.unshift({
     id: 'future-test-model', family: 'openai', tier: 'sonnet', in: 1, out: 2,
     routingEligible: true,
@@ -124,7 +124,7 @@ test('runtime loader activates a validated newer file and reports malformed file
   const { loadRuntimeCatalog } = require('../src/peek/models');
   const active = loadRuntimeCatalog(env);
   assert.strictEqual(active.source, 'operator-file');
-  assert.strictEqual(active.as_of, '2026-12-16');
+  assert.strictEqual(active.as_of, '2026-12-25');
   assert.strictEqual(active.models[0].id, 'future-test-model');
 
   fs.writeFileSync(file, '{bad json');
@@ -313,4 +313,46 @@ test('a model in no table gives tokens and no dollar figure, not zero', () => {
   assert.strictEqual(normalizeTokens(usage).outTok, 1e6, 'the tokens are still counted');
   assert.strictEqual(costOfModel(id, usage), null, 'unknown price is null, never 0');
   assert.ok(costOfModel('claude-sonnet-5-6', usage) > 0, 'control: a catalogued id is priced');
+});
+
+// ---- 2026-12-24 refresh (spec 006 T001) --------------------------------------
+// Hand-written from the vendors' lifecycle pages, never derived from the price list.
+const retiredFacts = require('./fixtures/catalog/retired-2026-12-24.json');
+
+test('no retired model is approved for automatic routing, and every retired one stays priced', () => {
+  const byId = new Map(bundled.models.map((m) => [m.id, m]));
+  const rows = Object.values(retiredFacts.retired).flatMap((v) => Object.entries(v));
+  assert.strictEqual(rows.length, 27);
+  const candidates = Object.values(bundled.route_candidates)
+    .flatMap((t) => Object.values(t).flat());
+  assert.ok(candidates.length > 0);
+  const bad = rows.filter(([id, day]) => {
+    const row = byId.get(id);
+    assert.ok(row && row.in > 0 && row.out > 0, id + ' keeps its price for history');
+    assert.ok(day <= bundled.as_of, id);
+    return row.routingEligible !== false || candidates.includes(id);
+  }).map(([id]) => id);
+  assert.deepStrictEqual(bad, []);
+});
+
+test('the vendors\' API ids resolve to the price of their row', () => {
+  const { resolveModel } = require('../src/peek/models');
+  const entries = Object.entries(retiredFacts.apiIds);
+  assert.ok(entries.length >= 10);
+  for (const [apiId, rowId] of entries) {
+    const found = resolveModel(apiId, { at: '2026-12-24' });
+    assert.ok(found, apiId + ' is unpriced');
+    assert.strictEqual(found.id, rowId, apiId);
+  }
+});
+
+test('the 2026-12-24 price changes: gpt-5.5-pro long prompt and the dated Gemini 3.6 Flash price', () => {
+  const { resolveModel, ratesFor } = require('../src/peek/models');
+  const pro = ratesFor(resolveModel('gpt-5.5-pro', { at: '2026-12-24' }), { inputTokens: 300000 });
+  assert.deepStrictEqual([pro.in, pro.out], [60, 270]);
+  const at = (day) => { const e = resolveModel('gemini-3.6-flash', { at: day }); return [e.in, e.out, e.cacheRead]; };
+  assert.deepStrictEqual(at('2026-12-14'), [1.5, 7.5, 0.15]);
+  assert.deepStrictEqual(at('2026-12-15'), [0.75, 3.75, 0.075]);
+  assert.deepStrictEqual(at('2026-12-31'), [0.75, 3.75, 0.075]);
+  assert.deepStrictEqual(at('2027-01-01'), [1.5, 7.5, 0.15]);
 });

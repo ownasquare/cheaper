@@ -57,7 +57,7 @@ def test_runtime_reload_keeps_last_good_on_malformed_update(monkeypatch, tmp_pat
     monkeypatch.setenv("CHEAPER_CATALOG_FILE", str(target))
     monkeypatch.delenv("CHEAPER_CATALOG_DISABLE_RUNTIME", raising=False)
     newer = _clone_bundled()
-    newer["as_of"] = "2026-12-16"  # must be newer than the bundled 2026-12-15 floor
+    newer["as_of"] = "2026-12-25"  # must be newer than the bundled 2026-12-24 floor
     newer["models"].insert(0, {
         "id": "future-test-model", "family": "openai", "tier": "sonnet", "in": 1, "out": 2,
         "routingEligible": True,
@@ -165,3 +165,32 @@ def test_claude_5_5_rates_and_bedrock_global_prefix():
     assert [sol["in"], sol["out"], sol["cacheRead"], sol["cacheWrite"]] == [5, 30, 0.5, 6.25]
     assert pricing.representative_for("anthropic", "opus") == "claude-opus-5-5"
     assert pricing.representative_for("anthropic", "haiku") == "claude-haiku-5-5"
+
+
+# ---- 2026-12-24 refresh (spec 006 T001) --------------------------------------
+# The same hand-written table as cli/test/catalog.test.js, so the two runtimes cannot drift.
+_FACTS = json.loads((Path(__file__).resolve().parents[3] / "test" / "fixtures" / "catalog"
+                     / "retired-2026-12-24.json").read_text(encoding="utf-8"))
+
+
+def test_no_retired_model_is_approved_for_automatic_routing():
+    doc = pricing._BUNDLED_DOC
+    by_id = {row["id"]: row for row in doc["models"]}
+    rows = [(i, d) for vendor in _FACTS["retired"].values() for i, d in vendor.items()]
+    assert len(rows) == 27
+    candidates = [i for tiers in doc["route_candidates"].values() for ids in tiers.values() for i in ids]
+    assert candidates
+    for model_id, day in rows:
+        assert day <= doc["as_of"], model_id
+        row = by_id[model_id]
+        assert row["in"] > 0 and row["out"] > 0, model_id + " keeps its price for history"
+    assert [i for i, _ in rows
+            if by_id[i]["routingEligible"] is not False or i in candidates] == []
+
+
+def test_vendor_api_ids_resolve_to_the_price_of_their_row():
+    assert len(_FACTS["apiIds"]) >= 10
+    for api_id, row_id in _FACTS["apiIds"].items():
+        found = pricing.resolve_model(api_id, "2026-12-24")
+        assert found, api_id + " is unpriced"
+        assert found["id"] == row_id, api_id
