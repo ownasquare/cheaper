@@ -14,7 +14,7 @@ A chain of three or more `.rstrip(...)` calls on one string is folded to one lit
 - Only a str-literal receiver with plain literal arguments is evaluated; the folded text is used only when it is shorter than the chain it replaces.
 - A non-literal receiver is collapsed only when the links are provably redundant (identical pure arguments); otherwise `not_provable`.
 - A fold that would drop a comment or edit an f-string, and any block whose `.rstrip` code is marked `# keep`, is refused whole; a comment or backslash inside a cut region leaves that chain alone; every edit is re-parsed and compared with the expected tree (`verify_failed` otherwise).
-- One request scans at most 100,000 characters of text holding `.rstrip` (`request_budget`).
+- One request scans at most 100,000 characters and 1,200 `.rstrip` uses (`request_budget`).
 - Text outside a python-tagged fence, tool results and assistant turns are never read; the `x-cheaper-literal` header skips a request.
 
 ## Kill switch and toggles
@@ -59,7 +59,7 @@ disagree, this section is right: the shared fold did not protect a comment insid
 | 1.2 the original chain remains in the local cache | the memo (`code_layer._memo_put`) holds the rewritten text, not the original; the client still holds its own original | **not met as written, not changed**: a store of originals would hold prompt text that nothing reads | none |
 | 1.3, 8 collapses are logged with tokens saved, attributed separately | an applied rewrite on a call that succeeds books one row under `rstrip_collapse` (`more_layers.flush_code`), with tokens and dollars in separate fields. Shadow runs and failed calls book nothing | holds; the token count is an estimate (characters / 3.5) | `test_an_applied_collapse_is_logged_with_tokens_and_dollars_apart_from_routing`, `test_a_shadow_run_and_a_failed_call_log_no_saving` |
 | 8 kill switch | `CHEAPER_LAYER_RSTRIP_COLLAPSE`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`; unknown values read as off | holds | `test_every_kill_switch_leaves_the_body_alone_and_records_nothing` |
-| 8 under 200 ms added at p95 | one request scans at most 100,000 characters of text holding `.rstrip`, counted in request order (`request_budget`), so an appended turn does not change what happened to earlier text | **failed, fixed**: a cold request of 16 blocks of 1,700 chains (about 900 kB) took 865 to 1,071 ms at load average 14 to 23. The time after the fix is `unverified` until the test runs | `test_a_cold_request_of_900k_characters_adds_less_than_200_ms_at_p95`, `test_one_request_scans_a_bounded_amount_and_an_appended_turn_keeps_the_earlier_bytes` |
+| 8 under 200 ms added at p95 | one request scans at most 100,000 characters of text holding `.rstrip` and at most 1,200 `.rstrip` uses in it, counted in request order (`request_budget`); the f-string check runs only when a block has an f-string, so an appended turn does not change what happened to earlier text | **failed, fixed**: a cold request of 16 blocks of 1,700 chains (about 900 kB) took 865 to 1,071 ms at load average 14 to 23. A character limit alone was not enough: CI measured 327 ms at p95 on commit `0fd6380d`, so the call limit and the precheck were added | `test_a_cold_request_of_900k_characters_adds_less_than_200_ms_at_p95`, `test_one_request_scans_a_bounded_amount_and_an_appended_turn_keeps_the_earlier_bytes`, `test_each_request_budget_stops_the_second_block` |
 | 8 local only; no routing, fingerprint or effort code | the module imports the standard library, `chain_fold` and `code_layer` only | holds | `test_the_layer_imports_nothing_from_routing_and_nothing_that_leaves_the_machine` |
 | 7 shown in the peek tagline and dashboard | not checked for this layer | `unverified` | none |
 
@@ -69,7 +69,7 @@ disagree, this section is right: the shared fold did not protect a comment insid
 - A receiver that is not a `str` or `bytes` is assumed to have an idempotent `rstrip`.
 - The guards refuse the whole block, so other chains in it are left alone too. `# keep` matches any comment starting with
   that word, and on a compound statement whose header calls `.rstrip` it covers the whole body.
-- One text over 100,000 characters that holds `.rstrip` is never rewritten in a request.
+- One text over 100,000 characters, or with more than 1,200 `.rstrip` uses, is never rewritten in a request.
 - The comment and f-string faults are in the shared `chain_fold.py`, which this lane does not edit. `lstrip_collapse` has its
   own guards; `ljust_collapse`, `rjust_collapse` and `center_collapse` very likely share the faults (inferred, not run).
 
