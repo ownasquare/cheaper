@@ -299,12 +299,15 @@ NEW_ROWS: tuple = (
                 'carries that nothing in the conversation asks for. Shadow only counts. On leaves them out of a request '
                 'that asks for no thinking, has none in its history and would keep at least one tool.',
      'spec': 'tool-diet design', 'doc': 'docs/tool-diet/2026-12-21-tool-diet-design.md',
+     'default': 'on',
      'proof': 'Dropping tools edits the head of the cached prefix, which the provider says invalidates the whole cache, '
-              'so On is opt-in and stands down on thinking. Shadow measures how often it could fire. No measured saving on '
-              'real traffic yet; sizes are estimates at 4 characters a token. Default off.'},
+              'so it stands down on thinking. Shadow measures how often it could fire. No measured saving on '
+              'real traffic yet; sizes are estimates at 4 characters a token. On by default (owner, 2026-12-23).'},
 )
 NEW_NAMES: tuple = tuple(r["id"] for r in NEW_ROWS)
 NEW_BY_ID: dict = {r["id"]: r for r in NEW_ROWS}
+# Layers whose mode is not "off" when no switch is set. `layer_kit`, `features` and the stage all read this one map.
+DEFAULTS: dict = {r["id"]: r["default"] for r in NEW_ROWS if r.get("default")}
 
 # Ids whose own module exposes `pre_forward(body, *, ...)` (module level, or a documented default instance).
 ADOPTED_DIRECT: tuple = (
@@ -352,7 +355,8 @@ def feature_kwargs(row: dict, modes: tuple) -> dict:
     kind = row.get("kind", "code")
     return dict(id=row["id"], label=row["label"], group=row.get("group", "Code text"), summary=row["summary"],
                 states=modes, env=env_name(row["id"]), live=True, wired=True,
-                proof=row.get("proof") or PROOF.get(kind, PROOF["code"]), docs=row["doc"])
+                proof=row.get("proof") or PROOF.get(kind, PROOF["code"]), docs=row["doc"],
+                default=row.get("default", "off"))
 
 
 def load(name: str) -> Optional[Any]:

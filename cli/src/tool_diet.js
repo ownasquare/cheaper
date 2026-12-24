@@ -6,8 +6,8 @@
 // about 153 MB and the Desktop Commander plugin about 137 MB per session that runs them (the registry
 // carries those figures). This command switches such servers OFF in a harness's own configuration,
 // records what it changed so `restore` puts every value back exactly, and gives a per-project way to
-// turn one back on for a task. It is OPT-IN: nothing happens until the user runs `cheaper tools apply`
-// or `cheaper install tool-diet` (it is NOT in the default install set). `cheaper uninstall` undoes it.
+// turn one back on for a task. It is ON BY DEFAULT: applied by `cheaper tools apply`
+// or `cheaper install` (it is in the default install set). `cheaper uninstall` undoes it.
 // Opt-outs: `cheaper tools opt-out` (restores, then refuses `apply`) and CHEAPER_TOOL_DIET=off.
 //
 // WHAT IT WRITES, AND WHAT IT NEVER DOES
@@ -240,6 +240,9 @@ function apply(opts) {
     const cc = s.claudeCode;
     if (!cc || cc.kind !== 'enabledPlugins' || !cc.key) continue;
     if (s.mbPerSession !== null && s.mbPerSession < reg.thresholdMb) continue;
+    // An install must not undo the user: a key Cheaper switched off before and that reads true again was
+    // turned back on by them. `cheaper tools apply`, asked for by name, still switches it off.
+    if (o.keepUserChoice && st.applied.some((a) => a.key === cc.key && a.file === p.settings)) continue;
     if (ep[cc.key] === true) changes.push({ id: s.id, key: cc.key, prior: true });
   }
   if (!changes.length || o.dryRun) return { ok: true, dryRun: !!o.dryRun, changes };
@@ -412,7 +415,7 @@ function render(s) {
   const lines = [];
   lines.push('');
   lines.push('  ' + c.bold('Tool diet') + '  ' + (s.enabled ? c.green('on') : c.amber('off (' + s.disabledBy + ')')) +
-    c.dim('   opt-in: `cheaper tools apply` switches heavy MCP servers off; sessions that start afterwards do not launch them'));
+    c.dim('   `cheaper tools apply` switches heavy MCP servers off; sessions that start afterwards do not launch them'));
   lines.push('  ' + c.dim('Claude Code  ' + s.claudeCode.settings + (s.claudeCode.settingsFound ? '' : '  (not found)')));
   if (s.claudeCode.settingsError) lines.push('  ' + c.red('! settings file is ' + s.claudeCode.settingsError + '; Cheaper leaves it alone'));
   for (const v of s.servers) {
