@@ -169,7 +169,7 @@ A dry run is the default. A paid run needs the plan file, the runner's confirmat
 | 2 | Is there anything to gain? | `skip` if the saving is under `min_saving` or below zero | `no_saving` | `min_saving` |
 | 3 | Would it break a warm cache in a running conversation? | `skip` | `breaks_cache` | no |
 | 4 | High risk | uses the values of the next stricter profile | `high_risk` with the reason of another | which kinds are high |
-| 5 | Two misses among the latest 50 | `watch`; what was seen before no longer counts | `recent_misses` | the 50, not the two |
+| 5 | More misses among the latest 50 than the limit explains, 19 times in 20: 10, 6 or 4 at the starting limits | `watch`; what was seen before no longer counts | `recent_misses` | the 50; the number follows from the limit |
 | 6 | Highest likely share of misses over the limit, or too few days | `watch` | `needs_evidence` | the limit, the days |
 | 7 | Highest likely share × share not asked for, over 2 points | `watch` | `silent_misses` | **no** |
 | 8 | Saving not larger than factor × share × cost of a miss | `watch` | `does_not_pay` | the factor, never under 1 |

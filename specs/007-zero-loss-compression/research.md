@@ -59,7 +59,7 @@ work. It supports no swap without our own comparison. These pages were read thro
 | Need | Exists | Missing |
 |---|---|---|
 | Classes and evidence per feature | `layer_class.py`, made by `scripts/gen_layer_class.py`, 229 rows | A loss class; 122 features without a row |
-| One switch point | `layer_kit.layer_mode` and its live environment `_default_env` | Six settings are read elsewhere: trim, the stop watcher, `constrain`, Grok effort, Meta, triage |
+| One switch point | `layer_kit.layer_mode` and its live environment `_default_env` | Six settings are read elsewhere: trim, the stop watcher, `constrain`, Grok effort, Meta, triage. 18 modules read a switch or setting themselves (*review*; list in plan 2) |
 | A provider that shows what arrived | `scripts/scorecard/strict_provider.py` | - |
 | Paired runs with a spending limit | `scripts/baseline/` (a dry run unless told otherwise) | A pass rule per task type; tasks that need what a feature removes |
 | Task types | `task_class.py`: summarize, explain, review, code_fix, code_gen, default | Its accuracy was never measured; no type for office work |
@@ -158,6 +158,11 @@ independent of each other (the project's own policy says the same).
 
 For the chat of 5 requests the saving asks for a little more: 33 conversations with factor 1, 67 with factor 2. With factor 4 it asks for 135, so there the 2% of Quality decides (149).
 
+**When misses rise.** The table above is slow after a long clean time: 500 good conversations hide ten bad ones. So the latest 50 are also looked at alone. They count as a change when so many misses would come up less than 1 time in 20 at the
+profile's limit: **10 of 50** at 10%, **6** at 5%, **4** at 2%. A fixed "two of 50", tried first, would have gone off 72 times in 100 under Speed
+at half its limit. **Simulated**, 400 histories of 300 conversations at half the limit: this look goes off in 0, 4 and 2 of 100 histories (Speed, Balanced, Quality). The test of FR-036 itself sends the feature back to watching 1.4, 1.1 and 0.2 times
+on average, mostly while few conversations have been seen. It acted at some time in 97, 81 and 39 of 100 histories: under Quality a feature with one miss in 100 conversations often never gets to act, as intended.
+
 **Silent misses.** A model that was never shown a tool cannot ask for it, and nobody sees that. This can only happen in a conversation that would have used the tool. Watching with everything sent shows how often that is. So: silent misses are at most the
 highest likely share of such conversations, times the highest likely share in which the model does not ask. The three pairs of values give 10% × 20% = 5% × 40% = 2% × 100% = 2 points. Both figures are 95% limits, so together they hold with at least
 90% certainty.
@@ -184,8 +189,8 @@ All paid runs of specs 002 and 007 together. Estimates at list price, with guess
 
 1. With the stand-in provider, free: the whole run from start to verdict, the harmful version included.
 2. Pilot, up to $0.30: about 20 pairs for each of three kinds, to measure sizes and *d*. Pilot pairs do not count for the verdict.
-3. **One verdict: sorting into given categories, Haiku 5.5 for Opus 5.5, without thinking.** 773 pairs if *d* is 5% (about $2.06), 1,237 if it is 8% (about $3.30). Critical tasks and the harmful version are inside that. If the pilot shows more than 8%, the round stops and
-   reports *d*.
+3. **One verdict: sorting into given categories, Haiku 5.5 for Opus 5.5, without thinking.** The tasks are what Cheaper *takes* for sorting, so its wrong guesses are among them, in the share that T041 measured (at most 5%; estimated at 1,000 tokens in and
+   200 out). 773 pairs if *d* is 5% (about $2.28), 928 if it is 6% (about $2.73): both fit beside step 4. 1,237 pairs at 8% (about $3.64) fit only if spec 002's runs wait. Above that the round stops and reports *d*.
 4. Spec 002's own small runs, by its estimate about $0.60.
 5. Once a way back for tools exists (T019): 50 cases in which the model must ask for a left-out tool, about $0.80 on Opus or $0.40 on Sonnet.
 
@@ -194,6 +199,7 @@ All paid runs of specs 002 and 007 together. Estimates at list price, with guess
 - Anything about coding agents, long chats, office work, summaries, other languages, other efforts, or requests with thinking. Most requests of Claude Code are of these kinds, so **the saving that this verdict allows is small**. Its use is that the whole
   way from proof to swap has then been walked once, with a measured *d*.
 - That there is no loss at all. It shows "not worse by more than 2 points", at 95%.
+- That Cheaper's choice of task type beats chance. That needs tasks of the other kinds too. The verdict permits a swap only for what Cheaper takes for sorting, with the swap always on, and only if T041 found at least 95% of those guesses right.
 - Anything about a feature that rewrites or shortens text.
 
 **What a real answer would cost**: office writing or small functions, Sonnet for Opus, 2 points: 773 to 1,546 pairs, about **four to ten times** the $5. A coding agent: hundreds of times. The provider's half-price batch route might double the pairs; whether its

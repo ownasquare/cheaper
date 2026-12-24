@@ -115,8 +115,8 @@ A feature that shows code or file text must also pass the edit check (FR-009), w
 
 **Proof F** has four parts. (1) By program: the request names each thing left out, and each comes back whole when asked for. (2) By watching with nothing left out: how often
 conversations of this kind use such a thing. (3) With a real model, on made-up tasks that need the thing and do not name it: how often the model asks for it. (4) While the
-feature acts, some conversations, chosen by chance, keep everything, so that misses stay visible. Parts 1 and 3 are shipped in the proof record and open the lock. Parts 2 and 4 are
-seen on the user's own computer and belong to "Act, watch or skip".
+feature acts, some conversations, chosen by chance, keep everything, so that misses stay visible. Part 1 opens the lock. Part 3 is in
+the shipped record too; without it the model counts as one that never asks, and only the strict 2% of Quality remains. Parts 2 and 4 are seen on the user's own computer and belong to "Act, watch or skip".
 
 ### What the paired comparison (proof D) can and cannot prove
 
@@ -276,7 +276,7 @@ A saving that has to be paid back by a second try is not a saving, and I can see
 
 1. **Given** an allowed feature that leaves something out and too few watched conversations, **then** it watches, and the screen says "watching first: 22 of 59 conversations".
 2. **Given** enough evidence and a saving larger than the cost of misses, **then** it acts in new conversations, and the reason is kept.
-3. **Given** two misses among the latest 50 conversations, **then** it goes back to watching, and both misses are in the figure that I see, also when that is below zero.
+3. **Given** misses rise above what my profile allows, **then** it goes back to watching, and every miss is in the figure that I see, also when that is below zero.
 4. **Given** a feature whose misses cannot be seen by watching, **then** Cheaper does not wait for evidence that cannot come; it says "needs a comparison".
 
 ### Edge cases
@@ -298,7 +298,7 @@ A saving that has to be paid back by a second try is not a saving, and I can see
 - **The provider compresses its answer, or sends a header twice**: the client can still read it, and gets both.
 - **No conversation id, two agents in one session, or watch records switched off**: conversations that cannot be told apart are not counted, so nothing that can miss acts.
 - **A miss after the first words have reached the user**: they cannot be taken back, so Cheaper never sends a request again behind the user's back. The way back is a normal next request.
-- **The provider or the harness changes how it uses tools**: old evidence may mislead; two misses among the latest 50 conversations end it (FR-041).
+- **The provider or the harness changes how it uses tools**: old evidence may mislead; when the latest 50 conversations show too many misses, it no longer counts (FR-041).
 
 ## Requirements
 
@@ -370,6 +370,8 @@ A saving that has to be paid back by a second try is not a saving, and I can see
   - The last message that a person wrote decides the type. Type and model then stay until the next such message, so that a tool result never changes the model.
   - The other model can do what the request uses: its size, output length, effort, tools and beta functions.
 
+  A stronger model of the same maker, which the operator allowed (`ROUTER_ALLOW_UPGRADE`), is left alone.
+
   This rule comes before spec 006's FR-015 to FR-017: those decide which model may stand in for a *target* of a permitted swap. A stand-in needs its own record. If the provider refuses the
   model that the user named, the user gets the provider's answer, not one that Cheaper wrote.
 - **FR-019** Text that Cheaper adds for the model to read (the policy, the reminder, the summary guide, skills, agent files, hints, and the rules it writes into the instruction files of **any**
@@ -379,9 +381,9 @@ A saving that has to be paid back by a second try is not a saving, and I can see
 - **FR-021** Tools MUST NOT be withheld from a request by default; that would need a proof **and** a new decision of the owner (spec 005, FR-006). Where a person or a profile allows it, all of this
   MUST hold: the request still names each tool that was left out and says what it is for; the model can get it back whole in the same conversation; proof F has passed; and the step of FR-033 says
   `act`. Until the way back exists, `tool_diet` is `lossy` and only watches.
-- **FR-022** The comparison for a model swap MUST run through Cheaper's own choice of task type, wrong guesses included, and be compared with two
-  controls: always the cheaper model, and the same share of swaps by chance. Both are worked out from the same answers and need no further calls. If the choice does no better than chance,
-  only task types that pass with the swap always on may use it.
+- **FR-022** The comparison for a model swap MUST run on what Cheaper's own choice of task type takes for that type, **wrong guesses included** in the share that T041 measured. A round that covers several types is also
+  compared with two controls, worked out from the same answers: always the cheaper model, and the same share of swaps by chance. If the choice does no better than chance, or was not compared with it, only a
+  task type that passes with the swap always on may use it.
 - **FR-023** What a user asks for themselves is their request, not a loss: a cheaper model, a shorter answer, and the limits outside the gateway that are off until a person sets a
   number (output cap, call cap, session cap, `cheaper compaction --at`, `cheaper tools`). These are named `user_choice` in the classes file, are exempt from FR-004, and MUST say in plain words
   what gets lost when they are set. Hints that suggest `/compact` or `/clear` MUST say it too. Nothing else may use the exemption: features of the gateway, those that need a request header
@@ -428,8 +430,9 @@ A saving that has to be paid back by a second try is not a saving, and I can see
   against real misses may take a permission away, never give one.
 - **FR-040** It MUST watch only while more watching can change the answer. If the conversations still needed will not come within 30 days (`proposed`) at the present pace, the answer is `skip`; it is
   asked again when a fact changes.
-- **FR-041** While a feature acts, a share of new conversations, chosen by chance, keeps everything, and the test of FR-036 runs again after each finished conversation. If it fails, or if two of the
-  latest 50 conversations had a miss, the feature goes back to watching in new conversations; in the second case only what is seen from then on counts. In the conversation that had the miss it stops.
+- **FR-041** While a feature acts, a share of new conversations, chosen by chance, keeps everything, and the test of FR-036 runs again after each finished conversation. If it fails, the feature goes back to watching in
+  new conversations. The latest 50 conversations are also looked at alone: if their misses can hardly be chance under the profile's limit (10 under Speed, 6 under Balanced, 4 under Quality; research R8), something has
+  changed, the feature goes back to watching, and only what is seen from then on counts. In the conversation that had the miss it stops in any case.
 - **FR-042** Misses, second tries and lost cache MUST be booked as tokens spent by the feature that caused them. Every figure for that feature, and the total, comes after these costs and may be below
   zero.
 - **FR-043** Every answer MUST be kept with its reason, the numbers it rests on and the version of the rules, without any text of the user, and be shown with the feature.

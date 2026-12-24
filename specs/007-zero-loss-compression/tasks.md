@@ -78,7 +78,7 @@ None of these tasks switches anything on. They come before the first record of a
 
 - [ ] **T015** [P] (FR-033 to FR-040, FR-043, FR-044, SC-007, SC-010, A14) *high* The step itself. Files: `GW/app/act_gate.py`, `GW/app/act_rules.json`, `GW/tests/test_act_gate.py`, `docs/quality/act-watch-skip.md` (all new).
   - As plan section 10: facts in, answer out. No clock, network or disk inside; the rules file is read once at start. Not connected yet.
-  - Test: the known answers of research R8 (29, 59 and 149 conversations without a miss; 46, 93 and 236 with one); no conversations never gives `act`, for each profile and 10,000 random rules files; `same` acts at once; a
+  - Test: the known answers of research R8 (29, 59 and 149 conversations without a miss; 46, 93 and 236 with one; 10, 6 and 4 misses among the latest 50); over 1,000 made-up histories of 300 conversations at half the limit, the look at the latest 50 goes off in fewer than 1 in 20, and the feature goes back to watching fewer than 2 times on average; no conversations never gives `act`, for each profile and 10,000 random rules files; `same` acts at once; a
     feature with proof D uses the figure of its record; a missing fact counts as the worst; a feature with neither a sign nor a comparison never gets `act`; more than 30 days away gives `skip`; high risk uses the stricter
     profile; a new condition is added inside the test without touching another file; one that tries to loosen the answer is ignored; a damaged rules file gives the values of the package.
   - Done when: each condition, taken out one at a time, turns its named test red, and every answer has a reason.
@@ -98,15 +98,15 @@ None of these tasks switches anything on. They come before the first record of a
 - [ ] **T017** (FR-033, FR-041, A16) *high* Connect it. Needs T010, T011, T015, T016. Files: `GW/app/more_layers.py`, `GW/app/features.py` (the state "watching first"), `GW/tests/test_act_gate_wired.py` (new).
   - One writer at a time for `more_layers.py`: agree the turn with spec 002 (its T019, T041, T095). When its conversation plan exists, the plan asks the step once and keeps the answer; until then the answer is kept per
     conversation id.
-  - Test with a made-up feature and record under Balanced: 58 conversations without a miss: watching; 59: the next one acts; about 1 in 10 keeps everything; two misses among 50: new conversations watch, the one with the miss
-    stops, the others go on; a restart changes nothing; the switch that turns everything off works.
+  - Test with a made-up feature and record under Balanced: 58 conversations without a miss: watching; 59: the next one acts; about 1 in 10 keeps everything; one miss: it stops in that conversation, the others go on, and new ones follow the test of FR-036; six among the latest 50: new
+    conversations watch and the count starts again; a restart changes nothing; the switch that turns everything off works.
   - Done when: with today's records (`hoist`, `delta`, both `same`) the corpus run gives the same bytes as before this task.
 - [ ] **T018** (FR-037, FR-042, A16) Misses in the figures. Needs T016. Files: `GW/app/act_cost.py` (new), `GW/app/tool_diet.py`, `GW/tests/test_act_cost.py` (new).
   - The cost of a miss as in FR-037, booked as `tokens_spent` by the feature that caused it. `tool_diet.net_estimate` already charges the rewritten cache; the wasted answer and the lost saving are missing.
   - Test: the figures of research R8 by hand; a conversation with one miss ends below zero and is shown so; no path gives the saving without the cost. Send the row format to spec 008 (its FR-026), whose screens show it.
 - [ ] **T019** (FR-021, proof F part 1) *high* A way back for tools that were left out. Needs T010, T015. **Not for 0.5.0.** Files: `GW/app/tool_diet.py`, `GW/app/tool_return.py` (new), `GW/tests/test_tool_return.py` (new),
   `docs/tool-diet/2026-12-21-tool-diet-design.md`.
-  - First choose, and write down why: (a) the provider's own way to hold tools back and let the model search them (`defer_loading`; `unverified` here, read its documentation on the day), or (b) one short tool of Cheaper's
+  - The choice below is written by `spec-author` first, like T053, because both ways are `unverified`; then it is built. (a) The provider's own way to hold tools back and let the model search them (`defer_loading`; `unverified` here, read its documentation on the day). (b) One short tool of Cheaper's
     that lists what was left out, after which the **next** request carries the full set. *Recommended*: (a) where the model supports it. With (b) the harness must not run into a tool that it does not know.
   - Never a second sending behind the user's back (spec 002, FR-006).
   - Test: the request names every tool that was left out and says what it is for; after the model asks, the next request has the client's full list, byte for byte; it works with streaming; nothing is sent twice; without a
@@ -151,7 +151,7 @@ None of these tasks switches anything on. They come before the first record of a
     limit of the feature. Needed before the first record of such a feature, not for 0.5.0.
 - [ ] **T028** [P] (FR-025; review, finding 1) *high* A laboratory gateway that may act. Needs T010. Files: `scripts/baseline/lab_gateway.py` (new), `scripts/baseline/baseline_sandbox.py`, `GW/tests/test_lab_gateway.py` (new).
   - Why: with the lock, a feature without a proof only watches, also in the comparison that is meant to prove it. Both sides would be the same.
-  - A start file outside the package gives the exemption of plan section 2 to the features named on its command line, and only when the provider's address is this computer. T055 adds the one other case, a paid run that fits its limit. Spec 005's T010 uses it for its
+  - A start file outside the package gives the exemption of plan section 2 to the features named on its command line, and only when the provider's address is this computer. T054 adds the one other case, a paid run that T055 let through. Spec 005's T010 uses it for its
     "acting" run.
   - Test: the named feature acts, every other stays locked; the installed package holds no such file and no way to switch the exemption on; without the start file the same environment only watches.
   - Neighbours: `test_baseline_runner.py`.
@@ -190,6 +190,8 @@ None of these tasks switches anything on. They come before the first record of a
   `GW/tests/test_task_type_accuracy.py`.
   - Adds `office` and `sort` (sorting into given categories, yes or no). Reports hits and misses per type, against always guessing the most common type. A type under 95% right (`proposed`) may not be used for a swap. The measured
     share, not the count of patterns, is the confidence that a record demands. "Summarize why the lock-free queue deadlocks" must not pass as harmless: risk words win over the type.
+  - For a type that is to be used for a swap, 95% must be the *lowest likely* share: of the requests that Cheaper takes for it, none wrong of 59, one of 93, or two of 124. So at least 130 labelled `sort` requests, and 300 of other kinds that
+    could be taken for it. Keep the wrong guesses: T053 needs them. No paid call.
   - The labels are written by someone who does not see the patterns. Neighbours: `test_task_class.py`, `test_output_budget.py`.
 - [ ] **T042** (FR-015, FR-017, FR-018) *high* Connect both. Needs T004, T010, T040. **A patch for the router's owner**, not a commit. Files: `docs/quality/2026-12-24-app-seam.patch` and its note; target `GW/app/app.py`;
   tests `GW/tests/test_loss_seam.py`.
@@ -213,6 +215,7 @@ None of these tasks switches anything on. They come before the first record of a
 - [ ] **T051** [P] (FR-006, FR-026) Screens. Needs T011. Files: `GW/app/dashboard.html`, `cli/src/attribution_render.js`, `cli/test/loss_screen.test.js` (new). "Watching: not proven yet" and "watching first: 22 of 59 conversations" (T017), with the class, the missing proof and the last reason behind an
   info button. Reuse the present styles. Spec 008 also changes `dashboard.html` (its T030 sets the order): whoever comes second builds on the landed work. Proof: Playwright pictures, light and dark, wide and narrow, looked at.
 - [ ] **T052** [P] (FR-022, FR-024 to FR-027, A12) *high* The comparison tool. Needs T028. Files: `scripts/baseline/loss_paired.py`, `scripts/baseline/loss_tasks/` (made-up tasks), `GW/tests/test_loss_paired.py`.
+  - Only this tool writes a loss record. `baseline_analyze.quality_view` stays as it is, for the cost reports, and opens nothing.
   - The pass rule is the score interval of research R5, with its table of known answers as a test. The present runner has one model for all sides; here each side has its own model, effort and thinking.
   - Test with the stand-in provider only: a planted harm of 5 points fails; no harm with enough pairs passes; too few pairs is "not shown", never "passed", also when no pair differs; a feature that did not act gives "void"; a harmful
     version that is not refused gives "void"; a critical task lost once is repeated, and fails the result only as FR-025 says; a changed plan file is refused; a second look at the result is refused; without the confirmation
@@ -222,14 +225,16 @@ None of these tasks switches anything on. They come before the first record of a
     call; give back only what the provider reports as unused.
   - The present runner is not enough: its limit is per run (`--cap-usd`), is checked after a call at 80%, and does not count a call that was cut off (read).
   - Test, without a network: 1,000 random rounds with lost answers, timeouts, a stop in mid-call, a restart, two runs at once and an unknown model (dearest price): spent plus put aside never passes $5; a flag, a variable or a
-    deleted bundle does not raise the limit; a missing or damaged record with earlier runs in the register refuses to start; nothing about spending is written inside the repository.
+    deleted bundle does not raise the limit; a missing or damaged record with earlier runs in the register refuses to start; nothing about spending is written inside the repository, and the field `spend_usd` of the committed
+    register stays empty.
   - Neighbours: `test_baseline_runner.py`, `test_baseline_analyze.py`.
 - [ ] **T053** (FR-024, FR-047) Plan of the first round. Needs T041, T052, T055. Files: `docs/quality/2026-12-24-first-comparison.md`. Written by `spec-author`.
-  - As research R9, in its order: a small pilot that measures the size of the answers and how often two answers differ; the verdict for `sort`, Haiku 5.5 for Opus 5.5, without thinking; then what still fits. For each: tasks, scores, margin,
+  - As research R9, in its order: a small pilot that measures the size of the answers and how often two answers differ; the verdict for `sort`, Haiku 5.5 for Opus 5.5, without thinking, with the wrong guesses of T041 mixed in; then what still fits. For each: tasks, scores, margin,
     critical tasks, harmful version, number of pairs, the estimate, and **what the result will not show**.
   - Done when: a dry run with the stand-in provider goes through from start to verdict and its estimate fits into the limit. Send the plan to the owner; the build does not wait for an answer.
 - [ ] **T054** (FR-025, FR-028, FR-046) Paid runs, **at most $5 for all of them together** (the owner, 2026-12-24). Open, no longer blocked. Needs T028, T041, T052, T053, T055, and **from the owner**: a key, or one per side, with limits that add
   up to $5. Agents never make, type or print a key.
+  - `lab_gateway.py` (T028) learns the paid case here: only for a plan that T055 let through.
   - One pilot, one look at the result. The margin is that of question 2, unless the owner names another one before the run. Then records with `paired`, by the tool only.
   - Done when: the result says pass, fail or "not shown", with its pairs and its limits, on `dev`; no amount spent is in the repository; the keys are switched off.
 

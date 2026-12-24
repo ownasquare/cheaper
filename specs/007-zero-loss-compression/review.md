@@ -107,7 +107,10 @@ All of 2026-12-24, by voice, paraphrased by the coordinator.
 
 **One thing the owner should know.** The rule "saving larger than misses times the cost of a second try" only counts misses that somebody notices. A model that was never shown a tool cannot
 ask for it, and nobody sees that miss. Such silent misses are a loss of quality, so no profile may trade them for tokens: their limit is the same 2 points under Speed, Balanced and Quality
-(FR-038). What differs by profile is how much watching comes first.
+(FR-038). What differs by profile is how much watching comes first. **This limit is the reviewer's ruling, not the owner's word**; it follows from "quality first".
+
+**One choice of the owner's was not taken.** The owner named two ways to repair a miss: a way for the model to get a tool back, or sending the request again with the full set by itself. The second is left out: once the first words have reached the user
+they cannot be taken back, a second sending costs the whole prompt again, and spec 002 (FR-006) forbids it. The way back does the same job in the next request (T019).
 
 ## Conflicts with other specs
 
@@ -122,7 +125,7 @@ Not edited. Each needs a yes from the owner of that spec.
 | 002 | T019, T041, T095 | Same files as T010, T017, T024 (`layer_kit.py`, `more_layers.py`) | One writer at a time: T010 first, then 002 T019 |
 | 002 | T033 (pass everything on) | Same lines as T043 | One patch. Add to T033: the `gzip` label, repeated headers, streaming with `x-router-bypass` |
 | 002 | FR-016: two agents are two conversations | The stored chat key has no agent id (`attribution._begin`), the key for features has one (`session_key`) | A salted column for the agent; a conversation is the pair (T016). `chat` stays, because the Logs tab groups by it |
-| 002 | Open question 4 and FR-072: $5 for all runs together, "not permission to start", and it asks for the word of 007 FR-028 | None left, if both say the same | FR-028 now carries that word, up to the limit. A run still needs its written plan, its estimate, the flag, and a key that only the owner can make. One record of spending serves both specs (T055) |
+| 002 | Open question 4 and FR-072: $5 for all runs together | **Open.** It says that the limit "is not permission to start" and waits for a word that 007 FR-028 asks for. The coordinator told this review that runs inside the limit are unblocked, and FR-028 says so | The coordinator settles it. Both agree that nothing starts before the owner has made the key. One record of spending serves both specs (T055) |
 | 002, 003 | `CHEAPER_CLAUDE_SESSION_KEY` is off by default | Without it no feature can tell Claude Code's conversations apart (finding 31) | Switch it on by default once the lock is in |
 | 005 | `tool_diet` in its spec, plan, T011, T012 | Was a conflict; its author corrected it the same day (`9a766993`) | Nothing left |
 | 005 | T010, "acting" run | Needs a gateway that may act | Use T028 |
