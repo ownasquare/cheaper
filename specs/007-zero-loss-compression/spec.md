@@ -399,8 +399,8 @@ A saving that has to be paid back by a second try is not a saving, and I can see
     if the feature fails at least two times more often.
 - **FR-026** A result MUST be shown with its margin, number of pairs, task types, models and date. The words "zero loss" may be used without them only for class `same`.
 - **FR-027** A record that rests on a real model ends when the model version changes, when an answer names another model than the record does, and at the latest after 90 days (`proposed`).
-- **FR-028** All paid comparison runs together, those of spec 002 (its FR-072) included, MUST NOT cost more than **$5 in total**. This is the owner's decision of 2026-12-24, and also the owner's word to
-  run inside it. No flag, file or setting raises it. Everything else in this spec works without paid runs; features that need a real model for their proof stay off until they have it.
+- **FR-028** All paid comparison runs together, those of spec 002 (its FR-072) included, MUST NOT cost more than **$5 in total**. This is the owner's decision of 2026-12-24, reported by
+  the coordinator. A run that fits needs no second yes, but its written plan, its estimate, the confirmation flag, and a key that only the owner can make. No flag, file or setting raises the limit. Everything else in this spec works without paid runs; features that need a real model for their proof stay off until they have it.
 - **FR-046** The limit MUST hold by the way the tool is built. Before a run its cost is estimated from measured sizes, and the run is refused if that does not fit into what is left. Before each call the
   most that the call can cost is put aside; if that does not fit, the run stops. A call whose use is not reported keeps its whole amount. There is **one** record of spending for every paid run, pilots and
   stopped runs included, on one computer and outside the repository, and paid runs happen only there. The provider's limits on all keys used add up to at most $5 as well.
@@ -416,7 +416,7 @@ A saving that has to be paid back by a second try is not a saving, and I can see
   in the latest conversations; and the state of the provider's cache.
 - **FR-035** A feature of class `same` with a valid proof MUST NOT wait for watching. Only its own cost can hold it back, such as writing a cache that nobody reads.
 - **FR-036** **No evidence, no action.** Any other feature acts only if two things hold: the highest likely share of misses is within the profile's limit, and the expected saving is larger than the
-  factor times that share times the cost of a miss. For a feature with proof F the highest likely share is worked out exactly, at 95%, from conversations really seen; with none, it is 100%. For a feature
+  factor times that share times the cost of a miss. For a feature with proof F the highest likely share is worked out exactly, at 95%, from conversations really seen in which it would have acted; with none, it is 100%. For a feature
   with proof D it is the upper end of the loss in its comparison; without one, it is 100%. Fixed in the code, whatever a setting says: this rule, the 95%, a factor of at least 1, and FR-038. A request
   of high risk needs the values of the next stricter profile (Quality keeps its own).
 - **FR-037** The cost of a miss MUST include the wasted answer, sending everything again, writing the provider's cache again, and the saving lost for the rest of the conversation.
