@@ -56,9 +56,12 @@ at 397 ms; on FMP the same request takes about 91 to 97 ms. No limit or behaviou
 - **Single slow runs.** `lk.p95` of fewer than 20 samples is the slowest one, so one stall on a shared runner failed
   the test. The loops with 5 to 12 samples in the classprop, inst_extract, if_else, lstrip, rstrip, path_norm,
   branch_prune, decompose_split and context_pack tests now take 40.
-- **A slow layer.** About 40% of the profiled if_else time was `ast.dump`, used to prove an edit. `const_branch.same_tree`
-  compares the two trees directly (test: `test_const_branch_same_tree.py`), and the batched rewrite reuses the
-  proof's parse instead of parsing the same text again. Every layer built on `const_branch.make_transform` gets this.
+- **The layer itself.** `const_branch.same_tree` compares the two trees instead of building two `ast.dump`
+  strings to prove an edit (test: `test_const_branch_same_tree.py`), and the batched rewrite reuses the proof's
+  parse. Every layer built on `const_branch.make_transform` gets this. The gain is small: the same request measured
+  91 to 97 ms before and 84 to 87 ms after on FMP. A profiler run had overstated the cost of `ast.dump`. What
+  remains is mostly the parses (about 44 ms), which are the engine's safety checks. The layer was not far too slow;
+  the 397 ms was most likely one stalled sample (inferred, the run printed only the p95).
 
 What this does not cover: a runner several times slower than usual can still push a 100 ms layer over 200 ms.
 
