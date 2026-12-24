@@ -152,39 +152,39 @@ Run through `heavy-run --local`, Python 3.11, explicit paths, 2026-12-23, on `or
 - **Mutation check:** caught 40 survived 0 of 40. Single-line breaks in a scratch copy, the control green first. Survivors: none.
 - **Not run:** the rest of the gateway suite, CI, any real provider call, any real traffic through the layer.
 
-**The real store** (`scripts/memory_economics.py`, `~/.cheaper/events`, run 2026-12-21): 137749 calls in 264 sessions, list-price spend 31280.22, trigger 100,000 tokens, T = 40,000. C, M and T are scenario inputs: the store holds tokens, never content. Every call is priced as a cache hit, which flatters the clear.
+**The real store** (`scripts/memory_economics.py`, `~/.cheaper/events`, run 2026-12-21): 137749 calls in 264 sessions, list-price spend [amount omitted], trigger 100,000 tokens, T = 40,000. C, M and T are scenario inputs: the store holds tokens, never content. Every call is priced as a cache hit, which flatters the clear.
 
 | C cleared | M block | sessions net-positive | net $ | net, share of spend | memory $ | rewrite $ |
 |---|---|---|---|---|---|---|
-| 10000 | 0 | 178 of 263 | 544.66 | 1.74% | 0.00 | [amount omitted] |
+| 10000 | 0 | 178 of 263 | [amount omitted] | 1.74% | 0.00 | [amount omitted] |
 | 10000 | 500 | 162 of 263 | [amount omitted] | 0.70% | [amount omitted] | [amount omitted] |
-| 10000 | 1000 | 0 of 263 | -109.02 | -0.35% | 653.68 | [amount omitted] |
-| 10000 | 2000 | 0 of 263 | -762.70 | -2.44% | 1307.36 | [amount omitted] |
-| 20000 | 0 | 187 of 263 | 1168.70 | 3.74% | 0.00 | [amount omitted] |
+| 10000 | 1000 | 0 of 263 | [amount omitted] | -0.35% | [amount omitted] | [amount omitted] |
+| 10000 | 2000 | 0 of 263 | [amount omitted] | -2.44% | [amount omitted] | [amount omitted] |
+| 20000 | 0 | 187 of 263 | [amount omitted] | 3.74% | 0.00 | [amount omitted] |
 | 20000 | 500 | 176 of 263 | [amount omitted] | 2.69% | [amount omitted] | [amount omitted] |
-| 20000 | 1000 | 173 of 263 | 515.02 | 1.65% | 653.68 | [amount omitted] |
-| 20000 | 2000 | 0 of 263 | -138.66 | -0.44% | 1307.36 | [amount omitted] |
-| 50000 | 0 | 205 of 263 | 3014.88 | 9.64% | 0.00 | [amount omitted] |
+| 20000 | 1000 | 173 of 263 | [amount omitted] | 1.65% | [amount omitted] | [amount omitted] |
+| 20000 | 2000 | 0 of 263 | [amount omitted] | -0.44% | [amount omitted] | [amount omitted] |
+| 50000 | 0 | 205 of 263 | [amount omitted] | 9.64% | 0.00 | [amount omitted] |
 | 50000 | 500 | 198 of 263 | [amount omitted] | 8.59% | [amount omitted] | [amount omitted] |
-| 50000 | 1000 | 186 of 263 | 2361.20 | 7.55% | 653.68 | [amount omitted] |
-| 50000 | 2000 | 181 of 263 | 1707.52 | 5.46% | 1307.36 | [amount omitted] |
+| 50000 | 1000 | 186 of 263 | [amount omitted] | 7.55% | [amount omitted] | [amount omitted] |
+| 50000 | 2000 | 181 of 263 | [amount omitted] | 5.46% | [amount omitted] | [amount omitted] |
 
-A Haiku extractor on every call would cost 321.70, 1.03% of spend.
+A Haiku extractor on every call would cost [amount omitted], 1.03% of spend.
 
 **What the table says (read, not a forecast).**
 
 - **A clear alone pays on this traffic**, under the scenario's assumptions. With C = 20,000 and no block, 187 of 263
   sessions come out ahead and the total is [amount omitted], 3.74% of list-price spend. The rewrite the clear forces costs
-  [amount omitted] in all (about 0.30 a session): sessions are long (the median is 203 calls), so one rewrite is small beside
+  [amount omitted] in all ([amount omitted] a session): sessions are long (the median is 203 calls), so one rewrite is small beside
   hundreds of cheaper reads.
 - **A memory block takes back a large share of that.** 500 tokens a call cost [amount omitted] across the sessions: 26% of the
   20,000-token clear's gross ([amount omitted]), 52% of the 10,000-token one's ([amount omitted]). At 1,000 tokens the block costs
-  more than the whole 10,000-token clear; at 2,000 it costs more than the 20,000-token one (net -138.66, no session
+  more than the whole 10,000-token clear; at 2,000 it costs more than the 20,000-token one (net [amount omitted], no session
   ahead).
 - **The break-even sits where section 4 puts it.** On Opus and Sonnet the per-call margin is zero at
   M = 0.05 x C: no session is ahead at C = 10,000 with M = 1,000, nor at C = 20,000 with M = 2,000. The table and the
   arithmetic agree; that is a consistency check, not independent proof.
-- **A Haiku extractor on every call costs 321.70, 1.03% of spend**: about a quarter of a 20,000-token clear's gross,
+- **A Haiku extractor on every call costs [amount omitted], 1.03% of spend**: about a quarter of a 20,000-token clear's gross,
   half of a 10,000-token one's, a tenth of a 50,000-token one's, and it is paid whether or not a clear happens.
 
 **What it cannot say.** The real size of a clear, of the tail, and of a useful block (the store holds no content);
