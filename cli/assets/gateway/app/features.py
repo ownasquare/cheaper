@@ -698,6 +698,14 @@ def _effective_members(stored: Optional[dict]) -> dict:
     return {i: s for i, s in stored["members"].items() if now.get(i) == s and _member_ok(i, s)}
 
 
+def _held(doc: dict) -> tuple:
+    """On-by-default features to treat as off unless the environment or an override says otherwise: the ones whose
+    stored choice cannot be read, and all of them under a chosen Quality profile, which promises not to change what
+    the model sees."""
+    profile = doc.get("profile")
+    return _on_by_default() if profile and profile.get("id") == "quality" else doc["held"]
+
+
 def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> dict:
     """The cached store state: overrides, error, stored profile, effective members and the env overlay they make.
     Reloaded after CACHE_TTL_S so the request path pays no disk read."""
@@ -710,7 +718,7 @@ def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = Fals
             members = _effective_members(doc["profile"])
             c.update(path=path, at=now, overrides=doc["overrides"], error=doc["error"], profile=doc["profile"],
                      members=members, overlay={BY_ID[i].env: s for i, s in members.items()},
-                     hold={BY_ID[i].env: "off" for i in doc["held"]})
+                     hold={BY_ID[i].env: "off" for i in _held(doc)})
         return {"overrides": dict(c["overrides"]), "error": c["error"], "profile": c.get("profile"),
                 "members": c.get("members") or {}, "overlay": c.get("overlay") or {}, "hold": c.get("hold") or {}}
 

@@ -242,6 +242,18 @@ def test_a_readable_store_that_does_not_mention_it_leaves_the_default(store, mon
     assert layer_kit.layer_mode("tool_diet") == "on"
 
 
+def test_a_chosen_quality_profile_holds_an_on_by_default_layer_off(store, monkeypatch):
+    monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
+    assert F.apply_profile("quality")[:2] == (True, None)
+    assert layer_kit.layer_mode("tool_diet") == "off"
+    assert {f["id"]: f for f in F.describe()["features"]}["tool_diet"]["state"] == "off"
+    assert F.set_state("tool_diet", "on") == (True, None)              # an explicit switch still wins
+    assert layer_kit.layer_mode("tool_diet") == "on"
+    assert F.clear_state("tool_diet") == (True, None)
+    assert F.apply_profile("balanced")[:2] == (True, None)
+    assert layer_kit.layer_mode("tool_diet") == "on"
+
+
 def test_entries_that_are_invalid_today_are_dropped_not_obeyed(store):
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_text(json.dumps({"version": 1, "overrides": {
