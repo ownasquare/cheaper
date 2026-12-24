@@ -18,7 +18,7 @@ import pytest  # noqa: E402
 import layers  # noqa: E402
 import more_layers  # noqa: E402
 from test_layer_seam import BODY, rig  # noqa: E402,F401  (rig is a fixture, imported by name)
-from test_layer_shadow_route import STABLE_ANSWER, pieces, shadow, stream  # noqa: E402,F401
+from test_layer_shadow_route import STABLE_ANSWER, ev, pieces, shadow, stream  # noqa: E402,F401
 
 SUMMARIZE = {"model": "claude-opus-4-6", "max_tokens": 8, "stream": True,
              "messages": [{"role": "user", "content": "Please summarize this report."}]}
@@ -43,6 +43,35 @@ def post(rig, body=SUMMARIZE, headers=None):
     rig.off()
     rig.stream = stream(pieces(STABLE_ANSWER), out_tokens=400)
     return rig.post(body, headers=headers)
+
+
+@pytest.mark.parametrize("kind,status", [("unfinished", "incomplete"), ("tool_use", "skipped")])
+def test_streams_the_sentinel_cannot_judge_are_recorded_with_their_own_status_and_no_saving(
+        rig, shadow, monkeypatch, kind, status):
+    monkeypatch.setenv("CHEAPER_LAYER_MIDSTREAM_CAP", "shadow")
+    rig.off()
+    if kind == "unfinished":
+        rig.stream = stream(pieces(STABLE_ANSWER), stop=False)
+    else:
+        rig.stream = stream(pieces(STABLE_ANSWER),
+                            blocks=[{"type": "tool_use", "id": "toolu_1", "name": "Read", "input": {}}])
+    rig.post(SUMMARIZE)
+    (kw,) = cap_rows(rig)
+    assert kw["detail"]["status"] == status and kw["detail"]["fire_char"] is None
+    assert kw["tokens_avoided"] == 0
+
+
+def test_known_limit_a_stream_that_stops_before_message_delta_keeps_the_message_start_output_count():
+    """Pins the behaviour premise P11 of the feasibility doc rests on: a cut or an abort leaves
+    `output_tokens: 1` marked as body usage. If `_forward` or the sniffer is fixed, update P11."""
+    import app as app_module
+    sniffer = app_module._SseUsageSniffer()
+    sniffer.feed(ev("message_start", {"type": "message_start", "message": {"id": "msg_x", "usage": {
+        "input_tokens": 25, "cache_read_input_tokens": 4000, "output_tokens": 1}}}))
+    sniffer.feed(ev("content_block_start", {"type": "content_block_start", "index": 0,
+                                            "content_block": {"type": "text", "text": ""}}))
+    assert sniffer.usage == {"input_tokens": 25, "output_tokens": 1, "cache_read": 4000}
+    assert sniffer.saw_body is True
 
 
 @pytest.mark.parametrize("mode", ["shadow", "on"])
