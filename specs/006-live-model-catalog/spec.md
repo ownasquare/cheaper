@@ -130,7 +130,7 @@ The CLI, gateway, desktop app and website show the same revision's facts, or say
 
 - **FR-020** The live address MUST change without moving `main` or `dev`.
 - **FR-021** A job MUST read every tracked vendor at least twice a day with fixed parsers. It MUST NOT use a language model to read ids, prices or dates.
-- **FR-022** These changes are **safe** and publish without a person: a new unapproved row; a retirement, deprecation, redirect or later date; removing approval; a price change of at most two times
+- **FR-022** These changes are **safe** and publish without a person: a new unapproved row; a retirement, deprecation or redirect, or a changed date for one; removing approval; a price change of at most two times
   either way, seen the same in two runs at least 6 hours apart; a capability or a new API id for an existing row.
 - **FR-023** Every other change MUST wait for a review by someone other than its author: approving a model, a tier, a target, a larger price change, undoing a retirement, a new vendor, more than 10
   rows of one vendor in one run, a target left with no replacement.

@@ -11,7 +11,7 @@ Ids and prices in the examples come from the pages in [research.md](./research.m
 | `schema_version` | integer | `2`. Any other value is refused |
 | `revision` | integer | `YYYYMMDDNN`, always rising. The only thing that decides which document is newer |
 | `as_of` | day | The oldest `vendors.*.checked_at` among tracked vendors. Stays a calendar day because the desktop account contract requires one |
-| `published_at` | UTC timestamp | When this revision was signed. Drives the "out of date" notice |
+| `published_at` | UTC timestamp | When this revision was built. Drives the "out of date" notice |
 | `withdraws` | list of integers | Earlier revisions found to be bad. Shown to the user, not needed for safety |
 | `vendors` | object, by family | Section 2 |
 | `models` | list, 1 to 2000 | Section 3 |
