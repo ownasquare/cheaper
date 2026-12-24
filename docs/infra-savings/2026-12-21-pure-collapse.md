@@ -32,17 +32,19 @@ prefix stays stable.
 
 ## Audit against the owner's spec, section 4 (lane 4, 2026-12-24)
 
-"Observed" is read in the code or test named; "inferred" was not run. No test, probe or mutation was run for this audit:
-the owner's rule is to test only after landing, and pushes were frozen.
+"Observed" is read in the code or test named; "inferred" was not run.
+Tests ran after landing, at `d7c6cc9e`, on the FMP (Python 3.11): 159 passed across `test_pure_collapse.py`,
+`test_repeat_text_layers.py`, `test_code_layer.py` and `test_engine_rewrite_holes.py`. Red checks: with the engine
+before `06f9e3ca` the two alias tests fail; with the removed module guard the running-total test fails.
 
 | Requirement | Verdict | Basis |
 |---|---|---|
 | Skipped under three calls | met | observed: `len(items) < 3` and two later copies required (`local_bind._groups`); two-copy test |
 | Only functions marked pure | met as a fixed allowlist | observed: `local_bind._PURE_FUNCS`, `min`/`max`, `math`. No user marker such as `@pure` is read |
 | First call intact, later calls a short binding | met; the first is wrapped `(_pc1 := call)` | observed |
-| Non-pure call left intact | met; a repeated non-pure call had no test, added | observed (code); new test unrun |
+| Non-pure call left intact | met; a repeated non-pure call had no test, added | observed (code and test) |
 | Unique input left in full | met | observed |
-| Result is constant | gap found and closed (below) | inferred from the code; new tests unrun |
+| Result is constant | gap found and closed (below) | observed: alias and running-total tests |
 | Originals remain in the local cache | not as written: the memo holds the rewritten text only | observed: `code_layer._memo_put` |
 | Kill switch, env and header | met | observed: `layer_kit.layer_mode`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off` |
 | Logged with tokens saved | met, an estimate (chars / 3.5) | observed: `code_layer.pre_forward` |
