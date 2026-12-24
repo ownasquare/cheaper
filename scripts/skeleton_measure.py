@@ -15,7 +15,7 @@ figure is a bound, and `LABEL` says so.
 Reads ``~/.cheaper/events`` (or --events-dir) through the step-one analyzer's own streaming
 reader and ``store.fold``. Writes nothing. Prints counts and ratios only: never a session id, a
 path, a prompt or a response. A missing events directory exits 2 instead of printing an empty
-answer. ``--since`` drops rows before a day (the store's January segment is seed data).
+answer, as does a ``--since`` that is not YYYY-MM-DD. ``--since`` drops rows before a day (the store's January segment is seed data).
 
 Usage:  python3 scripts/skeleton_measure.py [--events-dir DIR] [--min-tokens N] [--since YYYY-MM-DD]
                                             [--json-out FILE]
@@ -27,6 +27,7 @@ import argparse
 import collections
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -113,6 +114,10 @@ def main(argv=None):
     ap.add_argument("--since", default=None, help="only calls on or after YYYY-MM-DD")
     ap.add_argument("--json-out", default=None)
     a = ap.parse_args(argv)
+    if a.since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.since):
+        # a string compare: "2026-8-1" would silently drop every August row
+        print("skeleton_measure: --since must be YYYY-MM-DD", file=sys.stderr)
+        return 2
     directory = a.events_dir or store.events_dir()
     if not os.path.isdir(directory):
         print("skeleton_measure: events directory not found", file=sys.stderr)
