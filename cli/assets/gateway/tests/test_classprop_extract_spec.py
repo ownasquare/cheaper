@@ -47,11 +47,12 @@ def run_apply_more(body, mode):
     return out, rows
 
 
-def test_two_copies_are_untouched_and_only_copies_past_the_threshold_are_shortened():
+def test_three_copies_are_untouched_and_the_fourth_is_shortened():
+    assert cp.THRESHOLD == 3
     assert shortened(many(2)).edits == 0
-    assert shortened(many(cp.THRESHOLD)).edits == 0
-    r = shortened(many())
-    assert r.edits == 2 and r.text.startswith(many(cp.THRESHOLD))
+    assert shortened(many(3)).edits == 0
+    r = shortened(many(4))
+    assert r.edits == 1 and r.text.startswith(many(3)) and "identical to A0.label above" in r.text
 
 
 def test_a_unique_property_is_sent_in_full():
