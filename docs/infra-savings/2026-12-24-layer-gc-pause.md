@@ -38,3 +38,9 @@ which grows as test files are added, not the layer. That the slower CI runner st
 200 ms is inferred, not observed. The 200 ms limit and the p95 index are unchanged; the failure message now
 prints the sorted samples. Test: `test_gc_pause.py`.
 
+`relevance_decay.plan_decay` pauses the collector too. CI run 51657443303 failed
+`test_relevance_decay.py::test_recent_reference_is_kept_and_unreferenced_is_flagged` with `KeyError: '2.0'` on a
+30-round body: the plan came back with no items. Inferred: the 150 ms `budget_ms` abort fired during a full
+collection (the same run failed the freq_reorder overhead test at 221 ms). The behaviour tests' `plan` helper now
+passes a large `budget_ms`, so they no longer depend on the wall clock; the abort and the default-budget latency
+keep their own tests.

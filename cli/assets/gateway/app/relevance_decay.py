@@ -440,7 +440,8 @@ def plan_decay(body: Any, cfg: Optional[DecayConfig] = None, *, as_of_step: Opti
     """Score every block of a Messages body as of round `as_of_step` (default: now). Pure and
     deterministic; reads only the body; never raises (a fault is an empty plan with `aborted` set)."""
     try:
-        return _plan(body, cfg or DecayConfig(), as_of_step, bool(literal), time.perf_counter())
+        with lk.gc_paused():   # a full collection of the process heap alone can use up budget_ms
+            return _plan(body, cfg or DecayConfig(), as_of_step, bool(literal), time.perf_counter())
     except Exception as exc:
         return DecayPlan(aborted="error:" + type(exc).__name__)
 

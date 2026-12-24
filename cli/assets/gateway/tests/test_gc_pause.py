@@ -8,6 +8,7 @@ import pytest
 import code_layer as cl
 import context_advice as ca
 import layer_kit as lk
+import relevance_decay as rd
 
 BODY = {"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "```python\nx = 1\n```"}]}
 
@@ -66,4 +67,11 @@ def test_an_advisory_layer_scores_with_the_collector_paused_and_it_comes_back(fa
         return ca.Advice()
 
     ca.AdviceLayer("freq_reorder", score).pre_forward(BODY, env={"CHEAPER_LAYER_FREQ_REORDER": "on"})
+    assert seen == [False] and gc.isenabled()
+
+
+def test_the_decay_plan_is_scored_with_the_collector_paused_and_it_comes_back(monkeypatch):
+    seen = []
+    monkeypatch.setattr(rd, "_plan", lambda *a: seen.append(gc.isenabled()) or rd.DecayPlan())
+    rd.plan_decay(BODY)
     assert seen == [False] and gc.isenabled()

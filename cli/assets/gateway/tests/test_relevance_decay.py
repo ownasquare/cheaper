@@ -54,7 +54,9 @@ def conv(rounds: int, mention=None, first="Task: fix the app"):
 
 
 def plan(body, **kw):
-    return rd.plan_decay(body, rd.DecayConfig(**kw.pop("cfg", {})), **kw)
+    # Behaviour tests must not depend on the wall clock: a slow runner would abort the plan to an empty one.
+    # The budget abort and the default-budget latency have their own tests.
+    return rd.plan_decay(body, rd.DecayConfig(**{"budget_ms": 60_000.0, **kw.pop("cfg", {})}), **kw)
 
 
 def by_key(p):
