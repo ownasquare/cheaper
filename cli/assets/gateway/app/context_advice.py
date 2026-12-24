@@ -350,8 +350,8 @@ def split_blocks(body: Any, *, allow_system: bool = False, rare_df: int = 3, ref
         b.tool_id = str(raw.get("id") or raw.get("tool_use_id") or "") if kind != "text" else ""
         b.cache_control = bool(raw.get("cache_control"))
         b.tool_error = raw.get("is_error") is True
-        b.required = bool(raw.get("keep") or raw.get("required") or _REQUIRED.search(_probe(text)))
-        b.position = (kind != "text" or bool(_ORDINAL.search(text[:200])) or bool(_POSITION.search(_probe(text)))
+        b.required = bool(raw.get("keep") or raw.get("required") or _REQUIRED.search(text))     # a marker counts wherever it is
+        b.position = (kind != "text" or bool(_ORDINAL.search(text[:200])) or bool(_POSITION.search(text))
                       or (k == 0 and role != "system"))
         b.idents = identifiers(text)
         blocks.append(b)

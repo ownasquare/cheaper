@@ -1,7 +1,10 @@
 """repeat_detect: the detectors and the layer table of the fourteen repeated-definition layers (see repeat_hoist).
 
 Each detector is `detect(tree, data, starts) -> [Cand]`. A pattern key is `ast.dump` of the whole definition or
-statement with the enclosing CLASS NAME and the RECEIVER NAME masked, so the same method on different classes matches.
+statement with the RECEIVER NAME masked, so the same method on different classes matches. The enclosing class name is
+NOT masked in `methods` and `class_attrs`: `return C0()` inside C0 and `return C1()` inside C1 are different text, and
+the comment naming the first copy would be false. A class value that reads a name its own class body binds is left in
+full for the same reason (`b = a + 1` means something else where `a` differs).
 Every rewrite keeps the signature, decorators and statement head, and replaces only the body, the call arguments or the
 assigned value by `...` plus a comment naming the first occurrence (which stays in full above it).
 
@@ -109,7 +112,7 @@ def methods(want: str):
             for fn in cls.body:
                 if isinstance(fn, _FN) and method_kind(fn) == want:
                     recv = "" if want == "staticmethod" else _recv(fn)
-                    c = _fn_cand(fn, ("m", dump(fn, cls.name, recv)), "%s.%s" % (cls.name, fn.name), data, starts)
+                    c = _fn_cand(fn, ("m", dump(fn, "", recv)), "%s.%s" % (cls.name, fn.name), data, starts)
                     if c is not None:
                         out.append(c)
         return out
@@ -138,12 +141,25 @@ def _is_static_attr(st) -> bool:
     return False
 
 
+def _bound(st) -> set:
+    """Every name `st` can bind in the class body that holds it (a nested def or class gives only its own name)."""
+    if isinstance(st, _FN + (ast.ClassDef,)):
+        return {st.name}
+    if isinstance(st, (ast.Import, ast.ImportFrom)):
+        return {a.asname or a.name.split(".")[0] for a in st.names}
+    return {n.id for n in ast.walk(st) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+
+
 def class_attrs(static: bool):
     def detect(tree, data, starts):
         out = []
         for cls in ast.walk(tree):
             if not isinstance(cls, ast.ClassDef):
                 continue
+            times: dict = {}
+            for st in cls.body:
+                for name in _bound(st):
+                    times[name] = times.get(name, 0) + 1
             for st in cls.body:
                 if not (isinstance(st, ast.Assign) or (isinstance(st, ast.AnnAssign) and st.value is not None)):
                     continue
@@ -151,8 +167,13 @@ def class_attrs(static: bool):
                 if not isinstance(t, ast.Name) or _is_static_attr(st) != static:
                     continue
                 lo, hi = te.span(starts, st.value)
-                out.append(rh.Cand(("a", dump(st, cls.name)), lo, hi, "%s.%s" % (cls.name, t.id),
-                                   lambda ref: "...  # same value as %s above" % ref))
+                c = rh.Cand(("a", dump(st)), lo, hi, "%s.%s" % (cls.name, t.id),
+                            lambda ref: "...  # same value as %s above" % ref)
+                own = _bound(st)
+                if any(isinstance(n, ast.Name) and times.get(n.id, 0) > (1 if n.id in own else 0)
+                       for n in ast.walk(st.value)):
+                    c.skip = "class_local"
+                out.append(c)
         return out
     return detect
 
