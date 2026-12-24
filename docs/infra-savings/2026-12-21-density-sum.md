@@ -75,20 +75,30 @@ stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing
 ## Conformance to the owner's spec (2026-12-24)
 
 Checked against section 5 of `2026-12-21-join-set-spec.md` and the lane rules `2026-12-21-join-set-lane-rules.md`.
-Tests: `cli/assets/gateway/tests/test_density_sum_spec.py`. **They have not been run** (written during the `dev`
-push freeze), so every behaviour below is read from the code, not observed.
+Tests: `cli/assets/gateway/tests/test_density_sum_spec.py`.
 
 Three gaps closed in `density_sum.py`:
 
-1. **A required block could be marked.** The shared engine reads only the first 4000 and last 1000 characters of a
-   block over 5000, so a `[keep]` / `[required]` marker (and an error, directive or open item) in the middle was
-   missed. Before marking a block (or its tool partner) over 5000 characters, the scorer now searches all of it,
-   up to `sweep_chars` characters per request. A block that does not fit is kept and counted as `unread`.
-   An unbounded search doubled this layer's time on a 2 MB request (249 ms to 504 ms p95, FMP, `6553501b`).
+1. **A long block could be marked without being read.** The shared engine read only the first 4000 and last 1000
+   characters of a block over 5000, so a marker in the middle was missed. The engine has since been fixed for
+   `[keep]` / `[required]` (`3378b715`). Before marking a block (or its tool partner) over 5000 characters, this
+   layer still searches all of it for an error, directive or open item, up to `sweep_chars` characters per
+   request; a block that does not fit is kept and counted as `unread`. Its own required check is now a second one.
 2. **The rate was a lifetime average; the spec says recent.** A block with no reference for `recent_turns` turns
    now has rate 0. It is still a proxy: one recent reference brings back the whole lifetime count.
 3. **Logging.** The event now carries `sums` (`flagged`, `flagged_tokens_est`), which the gateway adds to its
    counters. They are counted before the `max_marks` cap and tool pairing.
+
+Measured at `1eada262`:
+
+- pytest (this Mac, the layer's 12 related files): `1 failed, 273 passed in 6.59s`. The failure is
+  `test_with_else_simplify_spec.py::test_an_applied_rewrite_books_tokens_and_dollars_apart_from_routing`: its own
+  control, two back-to-back `summary()` calls, differed in one time-like number. That file does not name this layer.
+- Plain-Python runner (FMP): 10 of 10 spec tests passed; with the long-block search emptied, 1 failed; with the
+  search and budget removed, 2 failed.
+- p95 on a 2,042,603-character request (FMP, 20 calls): 279.6 ms, against 278.4 ms for `age_density_drop` on the
+  same body. **Both are over the spec's 200 ms**; the cost is the shared engine's. An unbounded search had taken
+  this layer to 503.5 ms.
 
 Open, each needing a file outside this lane:
 
@@ -96,6 +106,5 @@ Open, each needing a file outside this lane:
   not yet inform any summarization logic.
 - **Spec section 7.** The layer is in neither the row writer nor the booked set, so it has no tokens-avoided or
   dollars-avoided category in the tagline or dashboard. An advisory layer avoids nothing by itself.
-- **Engine.** The long-block probe affects the other advice layers that do not add their own sweep, and the
-  `max_marks` cap can split a tool pair.
-- **p95 under 200 ms:** not measured.
+- **Engine.** Latency over 200 ms on a 2 MB request; errors, directives and open items in the middle of a long
+  block are still unread by the engine; the `max_marks` cap can split a tool pair.
