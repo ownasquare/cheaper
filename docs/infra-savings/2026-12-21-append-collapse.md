@@ -59,6 +59,11 @@ registered in the real `LAYERS`; code it must not change (non-literal, self-refe
 `list`, attribute receivers, appends in a loop); each kill switch; booking under `append_collapse` only after a
 successful call; the cost bound.
 
+Run at `39ea5e5e` (2026-12-24), under a stdlib stand-in for pytest on a remote machine, which is not the proof of
+record: `test_append_collapse.py` 17 passed, `test_seq_fold_layers.py` 99 passed; with the bound removed the bound test
+fails, and with the switches ignored four kill-switch cases fail. Pytest itself has not run: this Mac refused the run
+(memory pressure).
+
 ## Latency (spec section 8: at most 200 ms added)
 
 The shared engine re-parses the whole block and compares two `ast.dump`s for every fold (`seq_fold._verify`), so time
