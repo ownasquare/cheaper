@@ -179,8 +179,12 @@ def ledger(metrics):
 
 
 def stable(summary):
-    return json.dumps({k: v for k, v in summary.items() if k not in ("generated_at", "now", "ts", "window")},
-                      sort_keys=True, default=str)
+    """The summary without its wall-clock fields, at any depth (timeseries.now, freshness.age_seconds)."""
+    def scrub(v):
+        if isinstance(v, dict):
+            return {k: scrub(x) for k, x in v.items() if k not in ("generated_at", "now", "ts", "window", "age_seconds")}
+        return [scrub(x) for x in v] if isinstance(v, list) else v
+    return json.dumps(scrub(summary), sort_keys=True, default=str)
 
 
 def test_an_applied_rewrite_books_tokens_and_dollars_apart_from_routing(tmp_path):

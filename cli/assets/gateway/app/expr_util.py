@@ -59,5 +59,8 @@ def bound_count(tree: ast.AST, name: str) -> int:
 
 
 def is_builtin(tree: ast.AST, name: str) -> bool:
-    """A use of `name` means the builtin only when nothing in the block binds that name."""
+    """A use of `name` means the builtin only when nothing in the block binds that name. `from x import *` can bind
+    any name, so after one nothing is provably the builtin."""
+    if any(isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names) for n in ast.walk(tree)):
+        return False
     return bound_count(tree, name) == 0
