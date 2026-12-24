@@ -69,7 +69,9 @@ message and a thinking block: the two facts that decide whether a rewrite could 
   cap compared the OLDEST 64 results; parallel identical calls read as a "changed" repeat; no bound
   on new results or time; tool names stored unsanitised; a result with no id could borrow a name;
   nested cache markers were missed; four tests could not fail or pinned too little.
-- Tests and the mutation check have NOT been run at the fixed commit.
+- Run at `24855512` through heavy-run: 19 derived test files, 1622 passed. Mutation check: 31 mutants,
+  30 failed the named test. The other (`?mode=ro` to `rwc`) fails the newer missing-database test, not
+  the one the script names; a direct call confirmed that mutant creates the file.
 - Some smaller guards (boundary off-by-one, key ordering, `redacted_thinking`) still have no test.
 - The 200 ms figure covers analysis only. The ledger write runs in the completion callback, once per
   request with a tool result, and its p95 on a real disk is not measured.
