@@ -123,11 +123,9 @@ block, memo cleared before each of 200 calls.
 | 20,000 | 40 | 371.7 | **384.1** |
 | 60,000 | 40 | 1174.3 | **1204.8** |
 
-**Over the 200 ms budget with many matches in one block.** The shared engine (`const_branch.make_transform`) re-parses
-and rescans the whole block after every edit, up to 40 edits, so cost grows with block size times matches. The fix is in
-that shared engine, or a per-block limit that someone must choose; neither was made here. A repeated block is served from
-the memo, and `layer_timing` skips a layer that keeps breaking the budget. Both are read from the code, not measured.
-Forty constant matches in one block is a made-up worst case; no real traffic was measured.
+**Over the 200 ms budget with many matches in one block** at that commit, because the engine re-parsed the whole block
+after every edit. `const_branch` now batches the two match rules' edits (see `2026-12-21-const-branch-engine.md`,
+"Batched edits"). The table above is the old code; the new code is not yet measured.
 
 ## Tests
 

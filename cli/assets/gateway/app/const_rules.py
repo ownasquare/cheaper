@@ -189,6 +189,7 @@ def make_match_rule(allow_or: bool):
                     continue
             return s.plan("inline", taken=c.body, dead=[x for x in n.cases if x is not c])
         return s.plan("delete", dead=[n])                  # every case was a literal and none matched
+    rule.batch_node = _MATCH                               # reads only this statement: const_branch may batch edits
     return rule
 
 
