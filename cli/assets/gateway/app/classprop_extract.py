@@ -22,11 +22,10 @@ import repeat_detect as rd
 LAYER = "classprop_extract"
 MIN_BLOCK_CHARS = 0
 THRESHOLD = 3
-MAX_REQUEST_CHARS = ie.MAX_REQUEST_CHARS
 ORIGINALS_MAX = 256                       # rewritten blocks whose original is held
 _ACCESSORS = ("setter", "getter", "deleter")
 
-_originals: "OrderedDict[str, str]" = OrderedDict()
+_originals: "OrderedDict[str, Optional[str]]" = OrderedDict()
 _held = 0
 _lock = threading.Lock()
 
@@ -51,17 +50,19 @@ def _remember(new: str, old: str) -> None:
     global _held
     with _lock:
         if new in _originals:
-            _originals.move_to_end(new)
-            return
+            prev = _originals.pop(new)
+            _held -= len(new) + len(prev or "")
+            if prev != old:
+                old = None                 # two blocks share this rewrite: answer neither
         _originals[new] = old
-        _held += len(new) + len(old)
+        _held += len(new) + len(old or "")
         while _originals and (len(_originals) > ORIGINALS_MAX or _held > cl.MEMO_CHARS):
             k, v = _originals.popitem(last=False)
-            _held -= len(k) + len(v)
+            _held -= len(k) + len(v or "")
 
 
 def original_of(rewritten_block: str) -> Optional[str]:
-    """The block as the caller sent it, or None when it was not rewritten here or has been evicted."""
+    """The block as the caller sent it, or None when unknown, evicted, or two blocks share that rewrite."""
     with _lock:
         return _originals.get(rewritten_block)
 
