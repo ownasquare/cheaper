@@ -437,7 +437,7 @@
   "budget_ok": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:394"
+    "sampling_plan.py:397"
    ]
   },
   "no_fence": {
@@ -517,20 +517,20 @@
   "not_deterministic": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:372",
+    "sampling_plan.py:375",
     "temp_adapt.py:129"
    ]
   },
   "not_low_complexity": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:398"
+    "sampling_plan.py:401"
    ]
   },
   "not_short_class": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:325"
+    "sampling_plan.py:328"
    ]
   },
   "has_thinking": {
@@ -588,7 +588,7 @@
   "vendor_not_tested": {
    "class": "plumbing",
    "emitters": [
-    "sampling_plan.py:314"
+    "sampling_plan.py:317"
    ]
   },
   "error": {
