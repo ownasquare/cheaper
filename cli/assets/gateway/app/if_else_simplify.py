@@ -30,8 +30,8 @@ import const_rules as cr
 
 LAYER = "if_else_simplify"
 MIN_BLOCK_CHARS = 210
-WORK_MAX = 300_000                        # block characters x (constant `if`s + 1)
-REQUEST_WORK_MAX = 320_000                # the same product, summed over one request's text blocks
+WORK_MAX = 200_000                        # block characters x (constant `if`s + 1)
+REQUEST_WORK_MAX = 220_000                # the same product, summed over one request's text blocks
 # A line starting `if` with a literal-looking condition. A constant it misses is only left unchanged.
 _CANDIDATE = re.compile(r"""^[ \t]*if(?:[ \t]*[\d"'(\[{+~-]|[ \t]+(?:True|False|None|not[ \t]+(?:True|False|None|[\d"'(]))\b)""",
                         re.M)

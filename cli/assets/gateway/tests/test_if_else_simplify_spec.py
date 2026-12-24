@@ -192,8 +192,8 @@ def statements(n=80):
 
 
 def test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95():
-    body = many([statements() + constant(mark=f"# n{i}") for i in range(30)])
-    assert len(body["messages"][0]["content"]) == 30 and ie.process_body(body)[1].edits == 30
+    body = many([statements() + constant(mark=f"# n{i}") for i in range(25)])
+    assert len(body["messages"][0]["content"]) == 25 and ie.process_body(body)[1].edits == 25
     assert timed_cold_body(body) < lk.LATENCY_BUDGET_MS
 
 
@@ -220,10 +220,10 @@ def padded(chars, ifs, body="    if 1:\n        x = {i}\n"):
     return "def f(x):\n" + line * ((chars - len(tail)) // len(line)) + tail
 
 
-@pytest.mark.parametrize("chars,ifs", [(7_200, 40), (59_000, 4)])
+@pytest.mark.parametrize("chars,ifs", [(4_800, 40), (59_000, 2)])
 def test_the_most_work_that_is_still_rewritten_stays_under_200_ms(chars, ifs):
     src = padded(chars, ifs)
-    assert 0.9 * ie.WORK_MAX < len(src) * (ifs + 1) <= ie.WORK_MAX
+    assert 0.85 * ie.WORK_MAX < len(src) * (ifs + 1) <= ie.WORK_MAX
     assert ie.transform_source(src).edits == ifs, "the edit path must have run"
     assert ie.process_body(body_of(fence(src)))[1].edits == ifs, "the request budget admits one such block"
     assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
