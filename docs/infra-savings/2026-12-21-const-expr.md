@@ -66,6 +66,17 @@ times in one file, **0** characters removed. Real traffic is unmeasured. Expect 
 - Bindings in blocks that do not parse, or in non-python text, are not seen. A model that copies a `...` line into a file would break
   that file: the usual risk of this family, unmeasured.
 
+## Proof so far (2026-12-24)
+
+At `43fc03b3`, Python 3.11.9 on a remote host, with a stand-in for `pytest.mark.parametrize` because that host has no pytest:
+`test_repeat_text_layers.py` 98 passed; `test_const_expr.py` 25 passed, 1 failed (the test expected the wrong estimator; corrected
+in the next commit and not yet re-run). Removing the rebound-name guard turned both rebinding tests red; removing the work budget
+turned the budget test red. **Not obtained:** a real pytest run (the local run waited 30 minutes on memory pressure and never
+started) and the other `features` / `more_layers` importer tests.
+
+The gateway's minimum Python is not documented. This module, like `text_edit.py` and `const_scope.py`, names `ast.MatchAs`, which
+needs 3.10.
+
 ## Touches
 
 `const_expr.py`, `tests/test_const_expr.py`, this doc. Other tests of this module: `tests/test_repeat_text_layers.py`.
