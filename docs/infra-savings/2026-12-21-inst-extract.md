@@ -74,3 +74,9 @@ Tests: `tests/test_inst_extract_spec.py`, mutants in `scripts/inst_extract_mutat
 
 The key no longer masks the enclosing class name (`return C3()` had become "identical to C0.make above"). `inst_extract`
 has its own detector and was fixed too. See `2026-12-21-repeat-hoist-engine.md`; test `test_repeat_self_reference.py`.
+
+## Test evidence (2026-12-24)
+
+At `bc8fd374` on fmp-2022-1 through heavy-run, nine gateway test files (this layer's two, the repeated-definition and catalog
+tests): 1573 passed, and `scripts/inst_extract_mutations.py` caught 9 of 9 mutants. Not run: the whole gateway suite, CI,
+any live traffic. The latency figures above are probe timings on the owner's Mac; the test asserts p95 under 200 ms.
