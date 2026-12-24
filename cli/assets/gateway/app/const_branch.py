@@ -311,8 +311,9 @@ def _batched(rule: Callable, node_type: type, one_at_a_time: Callable) -> Callab
     held another candidate (it must be handled before later siblings), or when an earlier candidate was refused for
     `scope_effect` (removing code can unblock it). If the combined proof fails, the whole block is redone one edit at
     a time."""
-    def transform(src: str) -> tuple:
-        cur, edits, skipped, proven = src, 0, {}, None
+    def transform(src: str, tree: Optional[ast.Module] = None) -> tuple:
+        """`tree`, when the caller already parsed `src`, is used (and edited) instead of parsing it again."""
+        cur, edits, skipped, proven = src, 0, {}, tree
         for _ in range(MAX_EDITS + 1):
             tree, lines = proven or ast.parse(cur), split_lines(cur)     # the proof already parsed this text
             skipped, pieces, blocked = {}, [], False

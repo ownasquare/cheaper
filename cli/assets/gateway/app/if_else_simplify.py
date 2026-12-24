@@ -44,10 +44,11 @@ _rewrite = cb.make_transform(cr.if_rule)
 
 
 def _bounded(src: str) -> tuple:
-    n = sum(1 for x in ast.walk(ast.parse(src)) if isinstance(x, ast.If) and ce.truthiness(x.test) is not None)
+    tree = ast.parse(src)
+    n = sum(1 for x in ast.walk(tree) if isinstance(x, ast.If) and ce.truthiness(x.test) is not None)
     if n and len(src) * (n + 1) > WORK_MAX:
         return src, 0, {"work_bound": 1}
-    return _rewrite(src)
+    return _rewrite(src, tree)                 # the transform takes the parse just made
 
 
 def _cost(text: str) -> tuple:
