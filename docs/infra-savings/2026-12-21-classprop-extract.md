@@ -38,9 +38,9 @@ module, `repeat_hoist.py`, `repeat_detect.py` and one catalog row; no routing, f
 
 Audit against sections 2, 7 and 8 of `2026-12-21-rstrip-set-spec.md` and the dispatcher's acceptance criteria. "Before" is
 the module at `b35cc532`; "now" is the module at `e3d5a7a9`. **Probed** means a small read-only script was run on both,
-Python 3.11.0. The rest was read from source. No pytest run was made for this section. Line numbers of this
+Python 3.11.0. The rest was read from source. Test results are at the end of this section. Line numbers of this
 audit predate the originals fix. Where it disagrees with the text above (wire form, the local cache), this section is right. Files are in `cli/assets/gateway/`; tests are in
-`tests/test_classprop_extract_spec.py`; **to add** marks a test that did not exist when this was written.
+`tests/test_classprop_extract_spec.py`; every test named there exists now.
 
 | Requirement | Current behavior (file and symbol) | Gap | Failing test |
 |---|---|---|---|
@@ -55,7 +55,7 @@ audit predate the originals fix. Where it disagrees with the text above (wire fo
 | 7, 8 tokens and dollars are separate and never in routing savings | separate `layer_events` columns (`app/metrics.py` `record_layer_event`, `layer_summary`) | holds. Every turn is valued at the fresh input rate, though re-sent history may be a cache read, so the value may be too high | `test_dollars_are_a_separate_field_and_never_enter_routing_savings` |
 | 7 both shown in the peek tagline and dashboard | tokens can show; dollars cannot. The basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` (`cli/src/peek/tagline.js`) nor `LS_BASES` (`app/dashboard.html`), so both print "basis not stated" and withhold the dollar value | **not met, report only**: not this lane's files, and every layer with this basis has it. Read from code, not seen on screen | none here (`cli/test/layer_display_bases.test.js` owns the tables) |
 | 8 kill switch | `CHEAPER_LAYER_CLASSPROP_EXTRACT` (default off), `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off`; `x-cheaper-literal` also skips the request | holds | `test_shadow_books_no_row_and_every_kill_switch_leaves_the_body` |
-| 8 p95 adds no more than 200 ms | the key masks names in place (`inst_extract._key`), and python is read in request order up to 200,000 characters (`inst_extract._BudgetedLayer`); later blocks are sent in full (`skipped.budget`) | **failed, fixed**: `process_text`, cold memo, median of 5 runs at load 21 to 23, went from 270 to 120 ms at 264k characters and from 680 to 125 ms at 660k. These are medians; the p95 is `unverified` until the test runs | `test_p95_added_latency_is_under_the_spec_200_ms`, `test_the_detector_never_deep_copies`; `test_the_budget_cuts_in_request_order_and_never_changes_earlier_bytes` (probed: holds) |
+| 8 p95 adds no more than 200 ms | the key masks names in place (`inst_extract._key`), and python is read in request order up to 200,000 characters (`inst_extract._BudgetedLayer`); later blocks are sent in full (`skipped.budget`) | **failed, fixed**: `process_text`, cold memo, median of 5 runs at load 21 to 23, went from 270 to 120 ms at 264k characters and from 680 to 125 ms at 660k. These are medians; the p95 test (10 cold runs) passed under 200 ms on FMP | `test_p95_added_latency_is_under_the_spec_200_ms`, `test_the_detector_never_deep_copies`; `test_the_budget_cuts_in_request_order_and_never_changes_earlier_bytes` (probed: holds) |
 | 8 no routing, fingerprint or effort code; local only | the module imports the standard library, `code_layer`, `inst_extract` and `repeat_detect` | holds | `test_only_message_text_changes_and_no_routing_module_is_imported` |
 
 ### Threshold: two readings, an open choice for the owner
@@ -112,3 +112,10 @@ Always reported as not met or not verified: dollars in the tagline and dashboard
 `spec-author` checked the first change; no independent code review of the later fix. qa-runner: the tests above. auditor:
 the table. uat-releaser, production-monitor, rollback-handler: N/A, the layer ships off and nothing was deployed.
 sprint-reporter: the board row. Spec Kit: N/A, a small follow-up to a built module.
+
+**Test results (2026-12-24, at `8b4adeeb` on `origin/dev`).** Six gateway test files on FMP with `/usr/local/bin/python3.11`
+through heavy-run: 357 passed, 2 xfailed, 1 failed. The failure is `test_inst_extract_spec.py::test_dollars_are_a_separate_field_and_never_enter_routing_savings`,
+in another lane's file: it compares two routing summaries that carry the wall clock (`timeseries.now`), so it fails when the
+two calls land in different milliseconds. This layer's twin of that test drops the block. Mutation check on the spec test,
+each guard undone alone in a copy: class-specific skip, threshold 2, shared-rewrite answer, accessor label and originals
+store each turned their named tests red; the unchanged control passed 18 of 18.
