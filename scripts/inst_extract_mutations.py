@@ -16,7 +16,7 @@ TEST = "tests/test_inst_extract_spec.py"
 MUTANTS = (  # (app file, text to find once, replacement, test that must go red)
     ("inst_extract.py", '"__RECV__" if recv and old == recv', '"__OTHER__" if recv and old == recv',
      "test_the_pattern_key_equals_the_shared_dump_and_leaves_the_tree_unchanged"),
-    ("inst_extract.py", '_key(fn, cls.name, rd._recv(fn))), "%s.%s"', 'rd.dump(fn, cls.name, rd._recv(fn))), "%s.%s"',
+    ("inst_extract.py", '_key(fn, "", rd._recv(fn))), "%s.%s"', 'rd.dump(fn, "", rd._recv(fn))), "%s.%s"',
      "test_the_detector_never_deep_copies"),
     ("inst_extract.py", "    undo = []\n", "    __import__('time').sleep(0.002)\n    undo = []\n",
      "test_p95_added_latency_is_under_the_spec_200_ms"),

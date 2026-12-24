@@ -6,8 +6,8 @@ Engine: `2026-12-21-repeat-hoist-engine.md`. Module: `cli/assets/gateway/app/ins
 ## What it does
 
 An instance method (a class-body function that is not a classmethod, staticmethod, property accessor, dunder or `cls`-receiver
-method; other decorators are allowed and are part of the pattern) whose whole definition, with the class name and receiver
-masked, repeats across classes.
+method; other decorators are allowed and are part of the pattern) whose whole definition, with the receiver name masked
+(the class name is not), repeats across classes.
 
 Wire form of a later copy: `def area(self): ...  # identical to Square.area above`
 
@@ -17,8 +17,8 @@ Wire form of a later copy: `def area(self): ...  # identical to Square.area abov
   `tool_result`, an assistant turn or a thinking block. The first 3 occurrences stay byte-identical; only from the fourth identical copy on.
 - A later copy is replaced only by a form the model can resolve from text it still sees in the same request (the
   spec's local cache has no wire path). The result must parse, be shorter, and the line must end in nothing but a comment.
-- The pattern key is `ast.dump` with the class name and the receiver masked, so equal definitions on different classes
-  match; any difference (a name, a default, a decorator, one statement) is a different pattern and is sent in full.
+- The pattern key is `ast.dump` with the receiver name masked, so equal definitions on different classes match, and a
+  body that names its own class does not; any difference (a name, a default, a decorator, one statement) is a different pattern and is sent in full.
 - Stub bodies (`pass`, `...`, a lone docstring) are never counted. A rewrite that saves less than the comment costs is
   skipped (`skipped.no_gain`). Blocks over 60,000 characters or that do not parse are left alone.
 - Pure and prefix-stable: a later copy depends only on earlier text, so earlier messages never change between turns.
@@ -60,10 +60,9 @@ Python 3.11.0; line numbers are in `cli/assets/gateway/`.
 1. **A redefined anchor makes the reference ambiguous.** If `A.area` is defined again with another body between the first
    copy and a later one, `identical to A.area above` still names it. Probed. The label and counting live in the shared
    `repeat_hoist.py`, so every repeated-definition layer has this.
-2. **Class-specific bodies are shortened.** A body naming its own class (`A.scale`), zero-argument `super()` or `self.__x` is
-   matched across classes; with the class name masked, "identical" is then not literally true for the class-name case. Probed.
-   The named dunder layers skip these (`repeat_detect._class_specific`); this layer keeps the built behaviour, which
-   `test_repeat_hoist_layers.py` pins.
+2. **Some class-specific bodies are still shortened.** Zero-argument `super()` or `self.__x` resolve per class but read
+   the same, so they match across classes. The named dunder layers skip these (`repeat_detect._class_specific`); this
+   layer does not. A body naming its own class (`A.scale`) no longer matches (see below).
 3. **The original-in-cache promise** (above) needs an owner decision on whether prompt text may be kept at all.
 4. **Spec 2.1 premise** (real duplication between classes) is unmeasured for this layer by this pass.
 
