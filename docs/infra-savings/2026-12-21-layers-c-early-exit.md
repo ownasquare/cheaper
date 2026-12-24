@@ -112,7 +112,7 @@ was worthless.
 **Source (observed).** `python3 scripts/early_exit_analysis.py --since 2026-08-01` over `~/.cheaper/events`, run through
 `heavy-run --local` on 2026-12-21: 645,014 log lines folded to 180,903 rows; population **137,749 Claude Code calls**
 with provider-reported usage and a 2xx status, all priced (43,148 Codex rows excluded: estimated usage). Dollars are
-the catalog's **list price**, $31,280 over the population, not what was billed. The output holds counts and dollars
+the catalog's **list price**, (amount omitted, the repo is public) over the population, not what was billed. The output holds counts and dollars
 only; no session id, path or text (tested).
 
 **What the store can and cannot say.** It holds tokens and times, no content. A "step" is a call. `growth` is a call's
