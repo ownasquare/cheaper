@@ -163,10 +163,15 @@ def test_the_events_carry_no_prompt_text():
 
 def test_dollars_are_a_separate_field_and_never_enter_routing_savings(tmp_path):
     m = Metrics(str(tmp_path / "m.db"))
-    before = m.summary()
+    def routing():
+        s = m.summary()
+        s["timeseries"].pop("now")      # the clock at the read, not a routing figure
+        return s
+
+    before = routing()
     _out, rows = run_apply_more(request(five()), "on")
     layer, kw = rows[0]
     assert m.record_layer_event(layer, **kw) is True
     agg = m.layer_summary()["layers"]["inst_extract"]
     assert agg["tokens_avoided"] == kw["tokens_avoided"] and agg["dollars_avoided"] > 0
-    assert m.summary() == before, "a layer row must not move the routing summary"
+    assert routing() == before, "a layer row must not move the routing summary"
