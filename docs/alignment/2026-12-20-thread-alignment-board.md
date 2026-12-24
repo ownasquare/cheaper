@@ -29,6 +29,12 @@ Evidence in this file comes from the session list, `git status`, `git worktree l
    requested from the user.
 5. **Commit each finished file immediately** on `dev`, with explicit paths, then push to
    `origin/dev` and read it back.
+6. **Sub-threads: land first, then test, then PR** (owner, 2026-12-23, no exceptions). The minute
+   source, tests and docs are written, commit them, merge into `origin/dev` and push. Run tests
+   only after all of the work has landed there, at that commit; fixes are new commits pushed at
+   once. Raise no PR before source, tests and docs are committed and pushed to `origin/dev`. If a
+   release hook refuses the push, stop and report `BLOCKED`. After the 2026-12-24 history
+   rewrite, never merge or push a branch cut from the old `dev`; cherry-pick onto the new one.
 
 ## Thread rows
 
