@@ -108,10 +108,11 @@ say waits for Phase 1: redirects, off-peak prices, models without a price, per-v
 ### Official prices (FR-036 to FR-039)
 
 1. **The rule sits in the build, not in a promise.** `cli/catalog/official-hosts.json` lists each vendor's own hosts. `build.js` ships a price block only with an evidence entry whose address is on that list. No entry: the block is left out, the
-   build prints the row, and readers show "price unknown".
+   build prints the row, and readers show "price unknown". **For the real sources this starts with the last commit of T015, not earlier**: after the move (T013) no row has evidence yet, so the rule would take every price away, those of the
+   route targets included, and the list would fail its own check. `publish.js` applies it always, so nothing unproven can go out in between.
 2. **Moving the rows proves nothing about them.** The script of T013 carries the numbers over and writes **no** evidence. Only a person or agent who opened the page adds it (T015). A script that stamps "read on 2026-12-15" on every row would turn
    guesses into facts: Kimi's prices came from other sites, and the comment above the Gemini 4 rows says that nobody read them on Google's page.
-3. **Open rows are data.** `cli/catalog/due.json` holds the lines of "Rows due now" in tasks.md. An open line keeps its price out of the build (one exception, D12, is explained in T015), and
+3. **Open rows are data.** `cli/catalog/due.json` holds the lines of "Rows due now" in tasks.md. Once the rule is on, an open line keeps its price out of the build (one exception, D12, is explained in T015), and
    `publish.js` publishes nothing before the lines are closed.
 4. **Factors go.** Readers stop multiplying by 0.5 and 1.8 and stop working out cache prices by ratio. `build.js` writes the vendor's numbers for each kind of call. *Why*: on 2026-12-24 the factor 1.8 was right for Gemini's priority price and wrong
    for `gpt-5.5` (2.5) and `gpt-4.1` (1.75); 0.5 was wrong for cached input of Gemini 3.1 Pro in a batch, which costs the same as outside one.
@@ -126,7 +127,7 @@ say waits for Phase 1: redirects, off-peak prices, models without a price, per-v
    the text for duplicate keys, because `JSON.parse` keeps the last one and offers no hook.
 3. Move the rows to `cli/catalog/sources/<vendor>.json` by a script, then compare: for every id and 5 dates, the price before and after the move is equal. Delete the script afterwards.
 4. Keep the meaning of `resolveModel` and `resolve_model`: a row comes back only when it has a price. Then the callers that ask `!= null` stay right, and only those that want facts change to `catalogRow`.
-5. Switch the evidence rule on, then apply the rest of the refresh.
+5. Build the evidence rule and try it on planted rows (T016). Then read the pages, vendor by vendor, one commit each (T015). The last of these commits switches the rule on for the real sources. So the list on `dev` loads after every commit.
 
 ### Phase 2
 
@@ -190,7 +191,7 @@ turn that spec 008's T030 sets. The website's `trackers.js` figures are generate
 | `app/pricing.py`, `cli/src/peek/pricing.js` | T013, T014, T022, T030 |
 | `app/model_discovery.py` | T002, T030, T031 |
 | `cli/catalog/sources/` | T013, T015, T033, then the collector |
-| `cli/scripts/catalog/build.js` | T013, T016, T025 |
+| `cli/scripts/catalog/build.js` | T013, T016, T015 (one constant), T025 |
 | `app/metrics.py`, `app/store.py`, `app/reporting.py`, `cli/src/peek/derive.js`, `emit.js`, `adapters.js` | T017, before spec 008's T012, T014 and T015 |
 | `app/dashboard.html` | T051, in the turn that spec 008's T030 sets |
 | `playwright.config.js` | T022 |

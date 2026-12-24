@@ -29,7 +29,7 @@ Paths without a repository name are in cheaper-app. `GW` is `cli/assets/gateway`
 ## Rows due now (FR-036g)
 
 Every wrong or missing row of research.md, section 4. T016 writes these lines into `cli/catalog/due.json`; the named task closes a line by adding the value **with** its evidence. "Closed" can also mean "no official price exists": then the row stays
-without one. While a line is open, `build.js` leaves the price in question out of the list (D12 apart, see T015). `publish.js` publishes nothing before every line from D01 to D18 is closed, the first publication included.
+without one. From T015's last commit on, `build.js` leaves the price of an open line out of the list (D12 apart, see T015). `publish.js` publishes nothing before every line from D01 to D18 is closed, the first publication included.
 
 | # | Rows | What is due | Task |
 |---|---|---|---|
@@ -90,7 +90,9 @@ without one. While a line is open, `build.js` leaves the price in question out o
   `GW/app/pricing.py`, `GW/app/model_prices.json`, `cli/test/catalog_build.test.js` (new).
   - Do: plan.md, Phase 1, step 3. `models.js` and `pricing.py` keep every exported name. `build.js` checks, sorts, gives a higher `revision` when content changed, and leaves out `note`. `sync-prices.js --check` keeps its exit codes 0, 1 and 2. Search
     `cli`, `scripts`, `tests`, `cheaper-desktop` and `cheaper-web` for users of `BUNDLED_CATALOG`, `CATALOG`, `window`, `schema_version` and of the **file** `model_prices.json` itself, and list them in the document. Known: `context_advice.py`, `tests/e2e/seed.js`, `scripts/baseline/`.
-    **The script writes no evidence.** It carries the old comment of each row into `note`, word for word, because several say that the number has no official source.
+    **The script writes no evidence.** It carries the old comment of each row into `note`, word for word, because several say that the number has no official source. The list still loads, because readers do not ask for evidence (data-model.md, section 5).
+  - Three things that the new schema needs and the old rows lack: `tierBasis` is `reviewed` for rows that are approved today and `name_rule` for the others; a dated window takes over from its row the blocks it lacked, because from now on it replaces all of them;
+    each vendor gets its `checked_at` from the T001 document.
   - Test: cost of every id on 5 days and 3 token shapes, before and after the move, is equal; building twice gives the same bytes. Red proof: change one source price, and `--check` exits 1.
   - Done when: `models.js` holds no price, both runtimes load schema 2, and the packed npm file contains the JSON (`npm pack --dry-run`).
 
@@ -105,12 +107,15 @@ without one. While a line is open, `build.js` leaves the price in question out o
 - [ ] **T016** (FR-002, FR-036, FR-038; SC-007, SC-010; A20, A23) *high* Evidence rule and history rule in the build. Needs: T013, T014. Files: `cli/scripts/catalog/build.js`, `cli/scripts/catalog/history.js` (new), `cli/catalog/official-hosts.json` (new), `cli/catalog/due.json`
   (new, from "Rows due now"), `cli/test/catalog_evidence.test.js` (new), `docs/model-catalog/official-prices.md` (new).
   - Do: plan.md, "Official prices", points 1, 3 and 5. Hosts: the addresses of research.md, section 3, and the hosts they redirect to. An archived copy counts when the address inside it is on the list.
+    The rules are functions over a source and return the list and the findings. **For the real sources they stay off here**, by one constant in `build.js` (`EVIDENCE_REQUIRED = false`): no row has evidence yet, and with the rule on every price, the route targets' included, would go.
+    The build prints what the rule would take away. `publish.js` never reads the constant and always applies both rules.
   - Test: planted rows, each refused or stripped with its reason: no evidence; evidence on `openrouter.ai`; on a look-alike host (`docs.x.ai.example`); a price block without its own entry; an open line that has a price; a price change without a dated window; the same change named in
     `corrects`. The check says how many blocks it read; 0 is a failure.
-  - Done when: the tests pass, the build prints every row and kind of call that has no price, and the document explains in plain words why a total may drop.
+  - Done when: the tests pass, the real list on `dev` is unchanged and loads in both runtimes, the build prints every row and kind of call that has no price or no evidence, and the document explains in plain words why a total may drop.
 
-- [ ] **T015** (FR-002, FR-036; US4, A7) *high* The rest of the refresh. Needs: T016. Files: `cli/catalog/sources/*.json`, `cli/catalog/due.json`, the T001 document, `cli/test/catalog_refresh_facts.test.js` (new).
-  - Do: open every page again and write each price block with its evidence. Then close the lines of "Rows due now" that name this task: redirects (Google, DeepSeek), off-peak prices, lifecycle dates, `apiIds` with the dated versions that the pages list, upcoming and restricted
+- [ ] **T015** (FR-002, FR-036; US4, A7) *high* The rest of the refresh. Needs: T016. Files: `cli/catalog/sources/*.json`, `cli/catalog/due.json`, `cli/scripts/catalog/build.js` (one constant), the T001 document, `cli/test/catalog_refresh_facts.test.js` (new).
+  - Do: open every page again and write each price block with its evidence, one commit per vendor. **The last commit sets `EVIDENCE_REQUIRED` to true**, and a test keeps it there. Never add an entry for a page that was not opened to get past a red check: a price
+    without its page goes, that is the rule working. Along the way close the lines of "Rows due now" that name this task: redirects (Google, DeepSeek), off-peak prices, lifecycle dates, `apiIds` with the dated versions that the pages list, upcoming and restricted
     models, Meta's Muse rows (compare with `fingerprints_meta.py`; keep Llama unpriced), prices for each kind of call, and a purpose for every model that is not retired. DeepSeek's two `deepseek-v4-flash` slots move to `deepseek-flash`, because the vendor already serves that;
     the decide-path owner reviews this one move. A dated version whose price or retirement day differs from its family's gets its own row, never an alias (`gpt-4o-2024-05-13` went on 2026-10-23, `gpt-4o` goes on
     2027-01-14).
@@ -292,7 +297,7 @@ Start at once, side by side: T001, T002, T010, T020. For 0.5.0: T001 to T026, T0
 | FR-017 | T032, T035 | FR-035 | every task; T060 |
 | FR-018 | T033, T034 | FR-036 | T014, T015, T016, T035, "Rows due now" |
 | FR-037 | T017 | FR-038 | T016, T025, T040 |
-| FR-039 | T015, T030; spec 008's T014 | FR-040 | T020, T021, T022 |
+| FR-039 | T015, T030; spec 008's T017 | FR-040 | T020, T021, T022 |
 | FR-041, 042 | T010 to T012, T022, T026 | SC-003 | T014, T030, T035 |
 | SC-007, SC-010 | T015, T016 | SC-009 | T010, T014, T017 |
 

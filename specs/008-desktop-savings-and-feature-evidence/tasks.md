@@ -50,7 +50,7 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
   - Done when: the audit's request mix gives the expected groups.
 
 - [ ] **T017** (FR-041, SC-010) *high* Lane B: official prices and flat fees (added 2026-12-24). Needs: T014; 006 T014 (a price or none) and T017 (what kind of call it was). Files: `GW/app/savings_api.py`, `GW/app/reporting.py`, `cli/src/report.js`,
-  `cli/src/reports.js`, `GW/tests/test_flat_fee.py`, `cli/test/flat_fee.test.js` (new), `docs/savings/how-savings-are-counted.md`; T013's patch for `cli/src/peek/tagline.js` gains the same rule.
+  `cli/src/reports.js`, `GW/tests/test_flat_fee.py`, `cli/test/flat_fee.test.js` (new), `docs/savings/how-savings-are-counted.md`, and contracts C3, C4 and C6 in [plan.md](plan.md), which this task changes; T013's patch for `cli/src/peek/tagline.js` gains the same rule.
   - Do: C3 gains one block, `flat`: `{"calls": 0, "tokens": 0, "tokens_on_cheaper_model": 0, "value_at_list_prices": null, "limit_left": null, "unknown_login": 0}`. `billed` and `estimated` hold only calls that are known to be paid per token. If a period has nothing else,
     `headline.saved` is null and `headline.status` is `flat_fee`. C4 gains `pays` per group (`metered`, `flat`, `unknown`), and `saved` is null unless it is `metered`.
   - How a call was paid: 002's `login_kind()`, kept with the call; until that has landed, one function with the same rule. The user's own word wins: `pays` (`metered` or `flat`) in `~/.cheaper/config.json`, the file that the savings line reads already.
@@ -79,7 +79,7 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
 - [ ] **T032** (FR-017 to FR-019) *high* Reports, Logs, Monitor. Needs: T016, T031. Files: as T031, plus `docs/dashboard/2026-12-24-chosen-and-used.md` (new).
   - Test: a level change is marked; "not recorded" is never "none"; a row opens Logs with its filter; all Logs columns are visible at 1280.
 - [ ] **T033** (FR-025 to FR-033) *high* Features tab. Needs: T021, T032. Files: `GW/app/dashboard.html`, `cli/test/features_layout.test.js` (new), `cli/test/attribution_dashboard_*.test.js`, `docs/attribution/2026-12-21-dashboard.md`.
-  - Test: closed groups draw no rows; search opens the right group; a refused switch goes back with its reason; a feature that only watches shows no saving; deep links still open the right row.
+  - Test: on arrival exactly one group is open, "On or active"; closed groups draw no rows; search opens the right group; a refused switch goes back with its reason; a feature that only watches shows no saving; deep links still open the right row.
 - [ ] **T034** (SC-005 to SC-007, FR-023, FR-040) Browser proof. Needs: T001, T033. Files: `tests/e2e/evidence-008.spec.js` (new), `tests/e2e/visual.spec.js` and its pictures.
   - Do: real gateway, seeded store, no made-up answers. Light, dark, 1280, 768, 375. Heights, overflow, contrast, axe, keyboard, LCP, click time, layout shift.
   - Done when: it passes, each picture was opened and looked at, and what was seen is written in `docs/dashboard/2026-12-24-chosen-and-used.md`.
@@ -119,7 +119,7 @@ owner steps (T079). Not needed for 0.5.0.
 
 - [ ] **T060** (FR-094, FR-068, FR-073 to FR-075) **Written by `spec-author-max`, not by an implementer**: the final contract. Needs: 005 T041. Repository: cheaper-web. Files: `docs/account/sync-contract-v1.md`,
   `docs/account/sync-contract-v1.json`, `docs/account/account-contract-v1.json` and `.md` (history payload taken out), `tests/unit/sync-contract.test.mjs` (new).
-  - Do: routes, exact keys, value lists, limits, errors, how each row of `calls` was paid (`metered`, `flat`, `unknown`; FR-041 d) with its line in the consent text and the privacy page, consent text with version, the table "What each text must say" as data (a field that is in no row, or a row that a text does not name, turns the test red), examples for every state, the 15 conflict cases as `sync-conflicts.json`.
+  - Do: routes, exact keys, value lists, limits, errors, how each row of `calls` was paid (`metered`, `flat`, `unknown`; FR-041 d, FR-074; the draft of S2 does not have this column yet) with its line in the consent text and the privacy page, consent text with version, the table "What each text must say" as data (a field that is in no row, or a row that a text does not name, turns the test red), examples for every state, the 15 conflict cases as `sync-conflicts.json`.
   - Done when: a fresh reviewer has passed privacy, conflict rules and plan rule, and it is on cheaper-web `dev`. T061 to T078 wait for it.
 - [ ] **T061** (FR-062, FR-064, FR-066, FR-070, FR-098 g) *high* Lane F: local settings, and the yes or no about single features with its end time. Needs: T060, T035, 007 T010 and T011 (the lock). Files: `GW/app/features.py`, `GW/app/settings_local.py` (new), one line in a patch for `GW/app/app.py`,
   `GW/tests/test_settings_local.py` (new), `docs/feature-toggles/2026-12-24-settings-sync.md` (new).

@@ -128,11 +128,12 @@ Both validators apply all of these, and give the same verdict on every file in t
 4. A route target, where a tier has one, exists, has a price, is approved, is of the same family, matches its tier (today's "gap falls down, never up" exception stays), and is not `withdrawn` or
    `upcoming`. A target that is `retired` or `redirected` on `as_of` is a **warning** (`target_unusable`), not a refusal: otherwise one passed date would block every later revision for all vendors. Readers replace such a target
    by themselves (FR-015).
-5. An approved row has a reviewed tier and a price. Every price block has its evidence.
+5. An approved row has a reviewed tier and a price.
 6. Compared with the document in use: `revision` is higher and not more than 2 days ahead of the clock, and **no id, alias or API id has disappeared**. A mistake is marked `withdrawn`, not removed. An id may move to another row.
 7. The same `revision` with different bytes is refused and reported: it means a publishing error or tampering.
 
-Only the publisher checks these, because an installed copy cannot: the price of every earlier day is unchanged unless `corrects` names it; evidence is on the vendor's host list; no word is unknown.
+Only the build (once tasks.md, T015, has switched the rule on) and the publisher (always) check these. An installed copy cannot judge them, and must not refuse a whole list over them: every price block has its evidence, on the vendor's host list;
+the price of every earlier day is unchanged unless `corrects` names it; no word is unknown.
 
 **Where the two JSON readers differ today, or both let something wrong through** (each line was run on 2026-12-24, Node 20 and Python 3.11). Each is a shared case:
 

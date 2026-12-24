@@ -267,7 +267,7 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 - **FR-073** Off by default, per computer. It starts only after the consent of S2, given on that computer. The website can turn it off and never on. New kinds of data need a new consent. The consent text and the privacy page MUST name every kind of data in S2's table "What each text must
   say", amounts of money, computer id and call marks included; a test compares them with the fields of the contract. *(Changed 2026-12-24 after the privacy review in cheaper-web, `docs/legal/2026-12-24-warrior-review.md`, actions 7 to 9; also
   FR-074, FR-083, FR-096.)*
-- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, feature, day and hour, **amounts of money in US dollars** (spent, price of the chosen model, saved, a feature's estimated worth), verdict; and to sort and count them the random computer id, a keyed mark per call when
+- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, how the call was paid (per token, flat fee or unknown; FR-041 d), feature, day and hour, **amounts of money in US dollars** (spent, price of the chosen model, saved, a feature's estimated worth), verdict; and to sort and count them the random computer id, a keyed mark per call when
   the account has two or more computers, and the versions of the app and the price list. **Never** machine figures (waiting, CPU, memory, disk, processes), prompts, answers, code, file or folder names, chat names or ids, request ids, or names of
   the person or computer. Unknown model and tool names are sent as `other`.
 - **FR-075** The service MUST refuse a request with any other field, whole, and store nothing of it.

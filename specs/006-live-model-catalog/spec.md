@@ -206,8 +206,8 @@ The CLI, gateway, desktop app and website show the same revision's facts, or say
   - **d.** Calls that the vendor prices differently (fast, priority, batch, flex, long prompt, cache write, US-only, cheap hours) use the vendor's price for that kind, or have none.
   - **e.** A call through a reseller has the reseller's own price of that day, or none. A call through a partner cloud (Bedrock, Google Cloud) has none until that seller's prices are in the list.
   - **f.** A figure covers tokens only, and says so where the call also used something billed in another way, such as web searches.
-  - **g.** The rows of research.md, section 4, are listed one by one in tasks.md, "Rows due now". A row that is still open is built without its price, and nothing is
-    published before all are closed.
+  - **g.** The rows of research.md, section 4, are listed one by one in tasks.md, "Rows due now". Once the rule is switched on (T015), a row that is still open is
+    built without its price; and nothing is published before all are closed.
 - **FR-037** The gateway and the chat readers MUST record for each call what its price depends on: speed, service tier, region and time. A call recorded before that is priced as standard, and the report
   says from which version on the kind is known.
 - **FR-038** A new revision MUST NOT change what a call on an earlier day cost, except for a reviewed change marked as a correction, with its reason. A price change gets a dated window from the first day it was
