@@ -7,6 +7,7 @@ from array import array
 import pytest
 
 import cache_prefix as cp
+import layer_kit as lk
 from layer_fixtures import blk, system_blocks, tool, turns
 
 
@@ -196,6 +197,27 @@ def test_record_usage_estimate_is_net_of_the_write_premium():
     assert obs == {"cache_read": 10000, "cache_create_5m": 400, "cache_create_1h": 100,
                    "input_tokens": 50}
     assert est == round(9000 - 100 - 100)
+
+
+@pytest.mark.parametrize("model,saved", [("claude-opus-5-6", 9500), ("claude-fable-5-2", 9750),
+                                         ("claude-sonnet-4-6", 9000), ("mystery-model", 9000), (None, 9000)])
+def test_the_estimate_uses_the_catalog_read_ratio_of_the_served_model(model, saved):
+    assert cp.record_usage(_t(), "delta", "s", True, {"cache_read": 10000}, model=model)[1] == saved
+
+
+def test_the_model_travels_from_the_request_to_the_usage_estimate():
+    class Always(cp.CacheLayer):
+        LAYER = "delta"
+
+        def decide(self, an, cb, prev, session, now):
+            return {"reason": "ok", "boundary": 0}
+
+    layer, sink = Always(), lk.MemorySink()
+    for _ in range(2):
+        _, ctx = layer.pre_forward({**turns(2), "model": "claude-opus-5-6"}, session="s",
+                                   env={"CHEAPER_LAYER_DELTA": "on"})
+    layer.post_usage(ctx, {"cache_read": 10000}, sink=sink)
+    assert [e.est_tokens_avoided for e in sink.events] == [9500]
 
 
 def test_record_usage_makes_no_estimate_for_an_unmarked_call_or_unknown_reads():
