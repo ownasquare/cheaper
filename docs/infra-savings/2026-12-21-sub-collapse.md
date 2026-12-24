@@ -16,17 +16,9 @@ Wire form: `a = (_sc1 := data["customer_account_identifier"]) + 1`, later `b = _
 - No `global`/`nonlocal` in the function, no `# mutable` marker in the block, allowlisted builtin names not rebound, the new name unused anywhere in the block, net gain of 8+ characters (the walrus costs `len(name) + 6`).
 - Per block and per function, so it is a pure function of the block: earlier blocks never change. The first copy stays in full inside `(name := ...)` and evaluates exactly where it did, so order, short-circuiting and exceptions are unchanged. A store to any subscript or attribute between the copies (`data["k"] = 0`) makes the group measure-only.
 
-Added by `sub_collapse.py` on top of the shared engine (2026-12-24). The whole block is left as it is, counted in
-`skipped.unsafe_between`, when between a first copy and the last use of its name:
-
-- a plain name is augmented (`+=`, `|=`, ...) and could be another reference to the container. A name counts as private
-  only when every binding of it in the function is a literal (number, string, `None`, tuple of those) or an augmented
-  assignment, so a running total from `total = 0` still collapses. Found by reading: `alias = data` then
-  `alias |= {...}` made a later copy read the old value;
-- `.get(...)` is called on anything but the container itself (`client.get(url)` is pure only by its name);
-- a call passes `inplace=`;
-- or the first copy sits in an `assert` (removed by `python -O`) or in an annotation (not evaluated for a local), which
-  would leave the short name unbound.
+The guards for in-place changes through another name, `.get` on another object, `inplace=`, and a first copy in an
+`assert` or an annotation were added here first and now live in the engine (2026-12-24), where a group that trips one is
+counted in `skipped.measured_repeat`. See "Holes closed" in `2026-12-21-local-bind-engine.md`.
 
 ## Stated deviation: the first access
 
@@ -64,8 +56,8 @@ Not measured yet (no run is allowed during the freeze).
 
 ## Gaps outside this lane
 
-- `pure_collapse`, `attr_collapse` and `method_collapse` use the same `local_bind.range_ok`, so by reading they have the
-  alias, `.get`, `assert` and annotation holes too. Not run.
+- The `pure_collapse`, `attr_collapse` and `method_collapse` alias, `.get`, `assert` and annotation holes are closed
+  in the engine (2026-12-24).
 - Still assumed pure, here and in the engine: the other allow-listed methods on any object (`find`, `count`, `join`,
   `format`, ...), property getters, and custom `__getitem__` or operator methods.
 

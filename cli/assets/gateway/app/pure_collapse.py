@@ -3,8 +3,8 @@
 A thin layer over `local_bind.transform("pure")` (engine doc: 2026-12-21-local-bind-engine.md). Threshold: three repeats in one
 straight-line run of one function; first copy wrapped in a walrus, later copies the short name; guarded otherwise measure-only.
 Kill switch: CHEAPER_LAYER_PURE_COLLAPSE off | shadow | on (default off), the x-cheaper-layers-off header and CHEAPER_LAYERS_DISABLE.
-Extra guard here: a rewritten function that also has `name +=`/`|=`/`*=`... is left in full, because an
-in-place operator on an alias can change what the call returns and the engine only watches the names it reads.
+Extra guard here: a rewritten function that also has `name +=`/`|=`/`*=`... is left in full. The engine checks the same
+between the copies; this one is wider (the whole function).
 Doc: docs/infra-savings/2026-12-21-pure-collapse.md.
 """
 from __future__ import annotations
