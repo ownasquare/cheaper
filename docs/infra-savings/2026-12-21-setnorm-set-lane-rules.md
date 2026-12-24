@@ -34,15 +34,11 @@ Do not message the other lanes or other threads; coordinate only through the boa
    (`CHEAPER_LAYER_<NAME>`, `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off`), p95 added under 200 ms measured
    with `layer_kit.timed`, counts, hashes and sizes only, no prompt text stored.
    (c) A mutation check: break the line each assertion reads and see the named test go red.
-   (d) The `layer_kit.LAYERS` name and a `features.py` row (`wired=False`) in a tiny last commit rebased on `origin/dev`.
+   (d) The `layer_kit.LAYERS` name and a `features.py` row (`wired=False`) in a tiny last commit merged with `origin/dev`.
    The `more_layers.py` stage is its own small PR. Any `app.py` handler change is a `git apply` patch plus a cover
    note under `docs/infra-savings/` and nothing more (board hard rule 1).
    Never edit `router.py`, `decide`, `fingerprints_*`, effort code, `tagline.js` or `dashboard.html`.
-6. **Commits and PR.** Commit each finished file at once with explicit paths and the trailer
-   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Open a PR to `dev` (body ends with
-   `🤖 Generated with [Claude Code](https://claude.com/claude-code)`) and never merge it yourself. Add your own row to
-   the board (change only your row, commit that file alone, push to `origin/dev`, read it back) and a
-   Process-deviation row for any lock-step phase you skip. A push can lose a race: `git fetch`, rebase, push again.
+6. **Land first, then test, then PR (owner rule, 2026-12-23, no exceptions).** The minute source, tests and docs are written, commit them at once with explicit paths and the trailer `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Then `git fetch origin`, merge `origin/dev` into your branch by name (never rebase after a push), push with `git push origin <branch>:dev` as its own call, and read the commit back from `origin/dev`. Run tests only after all of your work is on `origin/dev`, at that exact commit; a fix is a new commit pushed straight away. Open no PR until source, tests and docs are all pushed to `origin/dev` (the body ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`), and never merge it yourself. If a release hook refuses the push to `origin/dev`, stop and report BLOCKED with the refusal text; do not fall back to a PR. Add your own row to the board (change only your row, commit that file alone, push to `origin/dev`, read it back) and a Process-deviation row for any lock-step phase you skip. A push can lose a race: `git fetch`, merge `origin/dev`, push again.
 7. **Report.** Observed and inferred separately, with the numbers you measured, on what, and what you did not measure.
-   End your last message with `LANE DONE` only when the PR is open, CI is read back, the doc is on the branch, your row
+   End your last message with `LANE DONE` only when the work is on `origin/dev`, the PR is open, CI is read back, the doc is on `origin/dev`, your row
    is updated and nothing is unreported; otherwise `LANE OPEN: <what is left>`.
