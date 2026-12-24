@@ -66,4 +66,13 @@ Every other rule (`if`, `while`, `for`, `try`, `finally`, `with`, ternary) is un
 rule that reads other code, as the `nullcontext` rules do, must not set `batch_node`.
 
 Tests: `tests/test_const_branch_batch.py` counts parses and compares both paths on hand-written and seeded random
-programs. **Not yet run.**
+programs. 
+
+Run on `FMP-2022-1`, 2026-12-24:
+
+- The 12 test files that name the engine or a module importing it, at `c102f946`: `3 failed, 700 passed, 1 skipped`.
+  One failure was a wrong parse bound in the new test, fixed in the next commit. The other two are in
+  `test_if_else_simplify_spec.py` (a 200 ms timing test and an undefined `worst_block`); both failed by the same names
+  with the engine files from before this change.
+- After the fix, at `d7dd858a`, the new file, `test_match_simplify_spec.py` and `test_const_branch_layers.py`:
+  `117 passed`.
