@@ -47,7 +47,34 @@ os.environ.setdefault("CHEAPER_REWRITE_MEMO", str(_TMP / "rewrite_memo"))
 os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DIR", str(_TMP / "provider-prices"))
 os.environ.setdefault("CHEAPER_PROVIDER_PRICES_DISABLE_REFRESH", "true")
 
+import gc  # noqa: E402
+import inspect  # noqa: E402
+import re  # noqa: E402
+
 import pytest  # noqa: E402
+
+_TIMES_SOMETHING = re.compile(r"LATENCY_BUDGET|latency_budget|p95|perf_counter|timed\(|timed_cold|overhead_ms|\.ms\b")
+
+
+@pytest.fixture(autouse=True)
+def _latency_tests_do_not_time_the_suites_heap(request):
+    """A full garbage collection scans every object the earlier tests left alive, 50 ms to over 200 ms late in
+    the suite, and lands inside whichever sample triggers it. For a test that times something, those objects are
+    set aside (`gc.freeze`, constant time) so a collection only scans what the test itself allocates. Collections
+    stay on and every limit is unchanged. Doc: docs/infra-savings/2026-12-24-layer-gc-pause.md."""
+    fn = getattr(request.node, "function", None)
+    try:
+        timing = bool(fn and _TIMES_SOMETHING.search(inspect.getsource(fn)))
+    except (OSError, TypeError):
+        timing = False
+    if not timing:
+        yield
+        return
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
 
 
 @pytest.fixture(autouse=True)

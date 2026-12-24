@@ -140,7 +140,8 @@ def test_p95_added_latency_is_under_the_spec_200_ms():
         for b in range(40)))
     assert len(body["messages"][0]["content"]) > ie.MAX_REQUEST_CHARS
     times = []
-    for _ in range(10):
+    # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
+    for _ in range(40):
         cp.clear_memo()                                   # a memo hit would time a dict lookup
         sink = lk.MemorySink()
         cp.pre_forward(body, sink=sink, env={KEY: "on"})

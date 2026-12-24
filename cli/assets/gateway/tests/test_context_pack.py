@@ -625,6 +625,6 @@ def test_the_plan_is_deterministic():
 def test_p95_overhead_on_a_400_exchange_array_is_far_inside_the_200_ms_budget():
     body = scenario(400, tail="check mod_17.py again")
     body["messages"][-1]["content"][0]["cache_control"] = {"type": "ephemeral"}
-    runs = [plan_of(body, rates=RATES, gap_seconds=20) for _ in range(12)]
+    runs = [plan_of(body, rates=RATES, gap_seconds=20) for _ in range(40)]   # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
     assert all(p.exchanges == 400 and p.blocked is None for p in runs)           # it analysed something
     assert lk.p95(p.overhead_ms for p in runs) < lk.LATENCY_BUDGET_MS

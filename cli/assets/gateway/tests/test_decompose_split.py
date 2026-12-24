@@ -143,9 +143,10 @@ def test_planning_a_megabyte_task_is_inside_the_latency_budget():
     big = task(paragraphs(2400, 100))
     assert len(big["messages"][0]["content"]) > 1_200_000
     times = []
-    for _ in range(7):
+    # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
+    for _ in range(40):
         with lk.timed() as t:
             p = plan(big, windows={"cheap": 10_000, "mid": 1_000_000})
         times.append(t.ms)
         assert p.action == "split" and len(p.subtasks) > 20
-    assert len(times) == 7 and lk.p95(times) < lk.LATENCY_BUDGET_MS
+    assert len(times) == 40 and lk.p95(times) < lk.LATENCY_BUDGET_MS

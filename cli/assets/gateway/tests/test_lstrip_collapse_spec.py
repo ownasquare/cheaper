@@ -148,7 +148,8 @@ def test_a_direct_process_text_call_has_no_request_budget():
 def test_a_cold_request_of_900k_characters_adds_less_than_200_ms_at_p95():
     body = body_of(*[big_block(i) for i in range(16)])
     times = []
-    for _ in range(10):
+    # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
+    for _ in range(40):
         m.clear_memo()
         with lk.timed() as t:
             m.pre_forward(body, env=ON)

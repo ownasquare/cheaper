@@ -176,7 +176,7 @@ def test_two_shadow_layers_estimate_the_same_construct_and_book_nothing(tmp_path
     assert out == body and rows == []
 
 
-def timed_cold(text, runs=10):
+def timed_cold(text, runs=40):
     """p95 of cold `pre_forward` calls, measured the way the kit and the sibling layers measure it."""
     times = []
     for _ in range(runs):
@@ -203,7 +203,7 @@ def many(blocks):
     return {**body_of(""), "messages": [{"role": "user", "content": content}]}
 
 
-def timed_cold_body(body, runs=10):
+def timed_cold_body(body, runs=40):   # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
     times = []
     for _ in range(runs):
         ie.clear_memo()

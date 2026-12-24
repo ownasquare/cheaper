@@ -463,7 +463,8 @@ def test_events_and_counters_hold_counts_never_prompt_text():
 def test_the_pass_over_a_large_history_stays_inside_the_latency_budget():
     msgs = [user("Fix the build")] + sum((rnd(i) for i in range(60)), []) + tail()
     times = []
-    for k in range(5):
+    # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
+    for k in range(40):
         (_, _, _), (b, out, oc) = calls(msgs, T0, T0 + GAP, cfg=bp.Config(budget_ms=5000.0))
         assert oc.applied and bp._valid(out["messages"])
         times.append(oc.overhead_ms)

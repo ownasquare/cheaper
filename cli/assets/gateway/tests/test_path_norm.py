@@ -332,7 +332,8 @@ def _big(blocks=12, lines=3500):
 
 def test_cold_p95_is_far_under_the_200_ms_budget_on_a_huge_history():
     body, times = _big(), []
-    for _ in range(10):
+    # 40 samples, so p95 is a percentile: under 20 it is the single slowest run
+    for _ in range(40):
         with lk.timed() as t:
             new, st = pn.transform(body, "on", memo=pn.Memo())     # a cold memo each time
         times.append(t.ms)

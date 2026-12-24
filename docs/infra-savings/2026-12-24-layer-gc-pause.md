@@ -44,3 +44,21 @@ prints the sorted samples. Test: `test_gc_pause.py`.
 collection (the same run failed the freq_reorder overhead test at 221 ms). The behaviour tests' `plan` helper now
 passes a large `budget_ms`, so they no longer depend on the wall clock; the abort and the default-budget latency
 keep their own tests.
+
+## Every timing test, and the constant-condition proof
+
+CI run 51671552467 failed `test_if_else_simplify_spec.py::test_a_cold_request_of_900k_characters_stays_under_200_ms_at_p95`
+at 397 ms; on FMP the same request takes about 91 to 97 ms. No limit or behaviour assertion changed.
+
+- **Heap, for all timing tests.** `tests/conftest.py` freezes the objects earlier tests left alive while a test that
+  times something runs (matched on the test's source), so a full collection scans only the test's own objects.
+  Test: `test_latency_isolation.py`.
+- **Single slow runs.** `lk.p95` of fewer than 20 samples is the slowest one, so one stall on a shared runner failed
+  the test. The loops with 5 to 12 samples in the classprop, inst_extract, if_else, lstrip, rstrip, path_norm,
+  branch_prune, decompose_split and context_pack tests now take 40.
+- **A slow layer.** About 40% of the profiled if_else time was `ast.dump`, used to prove an edit. `const_branch.same_tree`
+  compares the two trees directly (test: `test_const_branch_same_tree.py`), and the batched rewrite reuses the
+  proof's parse instead of parsing the same text again. Every layer built on `const_branch.make_transform` gets this.
+
+What this does not cover: a runner several times slower than usual can still push a 100 ms layer over 200 ms.
+

@@ -12,7 +12,7 @@ returns a `Plan`. This module turns a Plan into an edit of the ORIGINAL TEXT and
   * `span`     replace an expression's exact source span (ternary flattening).
 
 PROOF OBLIGATIONS, in order. (1) The dropped nodes pass const_scope.dead_region_ok. (2) The edit is built from the
-original lines, never from `ast.unparse`. (3) The edited text is re-parsed, and its `ast.dump` must equal the dump of
+original lines, never from `ast.unparse`. (3) The edited text is re-parsed, and its tree must equal (`same_tree`, what `ast.dump` compares)
 the original tree with the SAME change made to the tree (the expected tree); any difference, any SyntaxError, any
 fault leaves the statement alone and is counted as a skip. (4) The loop re-parses the whole block after every edit,
 so nested constructs are handled one level at a time and the result is always Python. Anything unprovable stays.
@@ -221,22 +221,46 @@ def _mutate(plan: Plan) -> Callable:
     return undo
 
 
+def same_tree(a: Any, b: Any) -> bool:
+    """`ast.dump(a) == ast.dump(b)` without building either string, which was most of the cost of the proof.
+    Positions are ignored; a constant's type counts (1, 1.0 and True differ, as do 0.0 and -0.0)."""
+    stack = [(a, b)]
+    while stack:
+        x, y = stack.pop()
+        kind = type(x)
+        if kind is not type(y):
+            return False
+        if isinstance(x, ast.AST):
+            for name in x._fields:
+                stack.append((getattr(x, name, None), getattr(y, name, None)))
+        elif kind is list or kind is tuple:
+            if len(x) != len(y):
+                return False
+            stack.extend(zip(x, y))
+        elif kind is str or kind is int:
+            if x != y:
+                return False
+        elif repr(x) != repr(y):
+            return False
+    return True
+
+
 def attempt(plan: Plan, lines: list, tree: ast.Module) -> str:
     """The edited text for one plan, proved, or a Skip with the reason."""
     why = cs.dead_region_ok(plan.dead, plan.scopes)
     if why:
         raise Skip(why)
     new = "".join(_BUILD[plan.kind](plan, lines))
-    undo = _mutate(plan)
     try:
-        want = ast.dump(tree)
-    finally:
-        undo()
-    try:
-        got = ast.dump(ast.parse(new))
+        got = ast.parse(new)
     except (SyntaxError, ValueError):
         raise Skip("verify_failed")
-    if got != want:
+    undo = _mutate(plan)
+    try:
+        same = same_tree(got, tree)
+    finally:
+        undo()
+    if not same:
         raise Skip("verify_failed")
     return new
 
@@ -288,9 +312,9 @@ def _batched(rule: Callable, node_type: type, one_at_a_time: Callable) -> Callab
     `scope_effect` (removing code can unblock it). If the combined proof fails, the whole block is redone one edit at
     a time."""
     def transform(src: str) -> tuple:
-        cur, edits, skipped = src, 0, {}
+        cur, edits, skipped, proven = src, 0, {}, None
         for _ in range(MAX_EDITS + 1):
-            tree, lines = ast.parse(cur), split_lines(cur)
+            tree, lines = proven or ast.parse(cur), split_lines(cur)     # the proof already parsed this text
             skipped, pieces, blocked = {}, [], False
             room = MAX_EDITS - edits
             for site in list(iter_sites(tree, lines)):
@@ -332,10 +356,10 @@ def _batched(rule: Callable, node_type: type, one_at_a_time: Callable) -> Callab
                 lines[a:b] = repl
             new = "".join(lines)
             try:
-                proved = ast.dump(ast.parse(new)) == ast.dump(tree)
+                proven = ast.parse(new)
             except (SyntaxError, ValueError):
-                proved = False
-            if not proved:
+                proven = None
+            if proven is None or not same_tree(proven, tree):
                 return one_at_a_time(src)
             cur, edits = new, edits + len(pieces)
         return cur, edits, skipped
