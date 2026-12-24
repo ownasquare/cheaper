@@ -242,12 +242,12 @@ from `gh pr view`, and CI from `gh run view`. The numbers are the lanes' own (re
 |---|---|---|---|
 | `paren_reduce` | boundary doc, no code | doc `92ac1d5`, row `304f308` | grouping pairs are 0.014 % to 0.020 % of characters; 22.8 % of 60-line windows parse |
 | `stop_extend` | boundary doc, no code | doc `c52bced`, rows `1645d30` | the mechanism is `stop_opt`'s; the key and gate are `max_tokens_adapt.plan` |
-| `comment_promote` | boundary doc, ceiling script, 7 tests | PR #65, **open** | 0 tokens saved in every measured window |
+| `comment_promote` | boundary doc, ceiling script, 7 tests | PR #65, merged 2026-12-21 12:34Z by `ownasquare` (`5e11c07`) | 0 tokens saved in every measured window |
 | `sig_cache` | boundary doc, ceiling script, 11 tests | PR #62, merged 10:48Z by `ownasquare` | at most 0.94 % of a request's tokens on the friendliest fixture, 0 with file reads, grep, bash and edit results denied; 9 of 9 mutants killed |
 | `sum_trigger` | feasibility doc, shadow scorer, 169 tests | doc `542d4c0`; PR #76 merged `b9b6a0b` at 10:49Z; last doc line `79d023c` | 43 mutants killed over two runs of a 45-mutant driver, the 2 equivalent ones survive; p95 48.1 ms cold and 2.7 ms warm on 601 messages; nothing calls it |
 | `array_trunc` | JSON-array reducer, off by default, `wired=False`, nothing calls it | PR #77 merged `f23a659` at 11:03Z; proof doc `6c3ae87` | 54 tests, 22 of 22 mutants, control run identical to a clean `dev` by test name; the gate is 4,000 saved characters, not the spec's 12 elements; it denies every tool until `CHEAPER_ARRAY_TRUNC_TOOLS` names one; it proposes `x-cheaper-literal` as the shared marker |
 
-Five of six lanes are on `origin/dev`; only #65, a docs and ceiling-script PR, is open.
+All six lanes are on `origin/dev`; #65, the last open PR, merged at 12:34Z on 2026-12-21 (`5e11c07`).
 
 Cross-cutting findings:
 
@@ -257,7 +257,9 @@ Cross-cutting findings:
   merged, ended `17 failed, 4341 passed, 2 xfailed`, and all 17 are in `test_max_tokens_adapt.py` (16 of
   `test_layer_mode_agrees_with_layer_kit_for_every_switch_combination`, 1 of
   `test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_afterwards`). That is the same 17 the
-  lanes report as failing on a clean `dev`. I did not find who fixed the launcher test or why the 17 fail.
+  lanes report as failing on a clean `dev`. I did not find who fixed the launcher test or why the 17 fail. **Later read (2026-12-24, 08:51Z):** the newest
+  completed Linux `dev` run (51549461978 at `ef6425b`) ended `1 failed, 14154 passed` at the gateway pytest step, so the 17
+  no longer fail; I did not read which test fails now. Windows is `success`.
 - **A per-request kill switch conflicts with a layer that rewrites history.** The `sig_cache` doc, section 2.2, says
   flipping the mode or sending `x-cheaper-layers-off` on one request changes bytes the provider already saw, which
   invalidates the thinking after them. It is inferred and was not tested with a model. The `array_trunc` lane adds that

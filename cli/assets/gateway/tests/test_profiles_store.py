@@ -99,7 +99,7 @@ def test_s1_an_empty_store_and_a_profile_with_no_members_are_also_the_identity(s
     assert F.apply_profile("balanced")[:2] == (True, None)         # the shipped table has no members
     assert doc(store)["profile"]["members"] == {}
     assert F.effective_env(os.environ) is os.environ
-    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["off"] * len(layer_kit.LAYERS)
+    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["on" if n == "tool_diet" else "off" for n in layer_kit.LAYERS]
 
 
 def test_s1_an_override_still_makes_a_chain_that_holds_it():
