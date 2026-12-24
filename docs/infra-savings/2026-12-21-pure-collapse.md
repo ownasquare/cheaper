@@ -29,3 +29,39 @@ row; no routing, fingerprint, `app.py`, `router.py` or tagline edits. Session-le
 (system text, then USER text, in order; never a `tool_result` or an assistant turn). The first copy always stays in full
 and a later copy depends only on earlier text, so earlier bytes never change between turns and the provider's cached
 prefix stays stable.
+
+## Audit against the owner's spec, section 4 (lane 4, 2026-12-24)
+
+"Observed" is read in the code or test named; "inferred" was not run. No test, probe or mutation was run for this audit:
+the owner's rule is to test only after landing, and pushes were frozen.
+
+| Requirement | Verdict | Basis |
+|---|---|---|
+| Skipped under three calls | met | observed: `len(items) < 3` and two later copies required (`local_bind._groups`); two-copy test |
+| Only functions marked pure | met as a fixed allowlist | observed: `local_bind._PURE_FUNCS`, `min`/`max`, `math`. No user marker such as `@pure` is read |
+| First call intact, later calls a short binding | met; the first is wrapped `(_pc1 := call)` | observed |
+| Non-pure call left intact | met; a repeated non-pure call had no test, added | observed (code); new test unrun |
+| Unique input left in full | met | observed |
+| Result is constant | gap found and closed (below) | inferred from the code; new tests unrun |
+| Originals remain in the local cache | not as written: the memo holds the rewritten text only | observed: `code_layer._memo_put` |
+| Kill switch, env and header | met | observed: `layer_kit.layer_mode`, `CHEAPER_LAYERS_DISABLE`, `x-cheaper-layers-off` |
+| Logged with tokens saved | met, an estimate (chars / 3.5) | observed: `code_layer.pre_forward` |
+| Dollars as a separate category | **not met** | observed: basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` nor `LS_BASES`, so no dollars show |
+| Attributed apart from routing | met: its own layer event | observed |
+| p95 at most 200 ms | unverified | blocks are capped at 60,000 characters; no per-request cap, no measurement |
+| No routing, fingerprint or effort change | met | observed: imports are `ast`, `code_layer`, `local_bind` |
+
+### Gap closed: in-place operator on an alias
+
+`local_bind.range_ok` rejects stores to the names a call reads. `other = items` ... `other += more` stores to neither,
+yet changes `len(items)`, so later copies would have read a stale value. `pure_collapse` now leaves a block in full when
+a rewritten function also has an augmented assignment to a bare name, except `+=` / `-=` of a numeric literal. This is
+conservative (the whole block, wherever the operator sits). Limit: array types mutate under `+= 1` too.
+
+## Patch notes for files this lane does not own
+
+1. `local_bind.range_ok`: the same alias gap applies to `attr_collapse`, `sub_collapse` and `method_collapse` (inferred,
+   not run). Fix there: reject `ast.AugAssign` with a `Name` target in the range, with the same numeric exception; the
+   guard in `pure_collapse.py` can then go.
+2. `cli/src/peek/tagline.js` `LAYER_BASES` and `dashboard.html` `LS_BASES`: add a row for
+   `chars_over_3.5_no_tokenizer` so every code layer's dollars can be shown (spec section 7).
