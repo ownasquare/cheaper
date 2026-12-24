@@ -8,9 +8,14 @@ CHEAPER_LAYERS_DISABLE. Doc: docs/infra-savings/2026-12-21-if-else-simplify.md.
 The block floor is 210 characters, 60 tokens at code_layer's chars/3.5 estimate, applied to each fenced block. The
 original of every rewritten block is kept in a bounded in-memory store (never disk, never logged), read with
 `original(rewritten)`; the client's own history still holds it too.
+
+The transform re-parses the block after every edit, so its cost grows with length times the number of constant `if`s.
+A block over WORK_MAX (that product) is left whole, counted `work_bound`: a fixed rule, no clock, so the same block
+always gets the same answer.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import threading
 from collections import OrderedDict
@@ -18,12 +23,24 @@ from typing import Any, Optional
 
 import code_layer as cl
 import const_branch as cb
+import const_eval as ce
 import const_rules as cr
 
 LAYER = "if_else_simplify"
 MIN_BLOCK_CHARS = 210
+WORK_MAX = 300_000                        # block characters x (constant `if`s + 1)
 ORIGINALS_MAX = 128                       # entries
 ORIGINALS_CHARS = 2_000_000               # characters of originals held across all entries
+
+
+_rewrite = cb.make_transform(cr.if_rule)
+
+
+def _bounded(src: str) -> tuple:
+    n = sum(1 for x in ast.walk(ast.parse(src)) if isinstance(x, ast.If) and ce.truthiness(x.test) is not None)
+    if n and len(src) * (n + 1) > WORK_MAX:
+        return src, 0, {"work_bound": 1}
+    return _rewrite(src)
 
 
 def _key(text: str) -> str:
@@ -72,7 +89,7 @@ class _KeepsOriginals(cl.CodeLayer):
             self._originals_chars = 0
 
 
-_layer = _KeepsOriginals(LAYER, cb.make_transform(cr.if_rule), needles=("if ",), min_block_chars=MIN_BLOCK_CHARS)
+_layer = _KeepsOriginals(LAYER, _bounded, needles=("if ",), min_block_chars=MIN_BLOCK_CHARS)
 
 transform_source = _layer.transform_source
 process_text = _layer.process_text
