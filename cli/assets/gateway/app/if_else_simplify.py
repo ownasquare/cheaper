@@ -35,7 +35,7 @@ class _KeepsOriginals(cl.CodeLayer):
 
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, **kw)
-        self._originals: "OrderedDict[str, str]" = OrderedDict()
+        self._originals: "OrderedDict[str, Optional[str]]" = OrderedDict()
         self._originals_chars = 0
         self._originals_lock = threading.Lock()
 
@@ -48,17 +48,20 @@ class _KeepsOriginals(cl.CodeLayer):
     def _keep(self, rewritten: str, src: str) -> None:
         key = _key(rewritten)
         with self._originals_lock:
-            old = self._originals.pop(key, None)
-            if old is not None:
-                self._originals_chars -= len(old)
+            if key in self._originals:
+                old = self._originals.pop(key)
+                self._originals_chars -= len(old or "")
+                if old != src:
+                    src = None            # two blocks share this rewrite: answer neither
             self._originals[key] = src
-            self._originals_chars += len(src)
+            self._originals_chars += len(src or "")
             while self._originals and (len(self._originals) > ORIGINALS_MAX
                                        or self._originals_chars > ORIGINALS_CHARS):
                 _, gone = self._originals.popitem(last=False)
-                self._originals_chars -= len(gone)
+                self._originals_chars -= len(gone or "")
 
     def original(self, rewritten: str) -> Optional[str]:
+        """The block that was rewritten to this text, or None when unknown or when two blocks share it."""
         with self._originals_lock:
             return self._originals.get(_key(rewritten))
 
