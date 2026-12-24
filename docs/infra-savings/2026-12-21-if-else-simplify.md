@@ -30,15 +30,20 @@ No tokenizer in the gateway: the saving is `chars / 3.5` with basis `chars_over_
 
 ## Tests
 
-Run on FMP through heavy-run at `c2058d58` (2026-12-24), three times: `test_if_else_simplify_spec.py`,
-`test_const_branch_layers.py`, `test_const_eval.py` and `test_text_norm_layers.py`, 283 passed, 0 failed each time. The
-interpreter there is `/usr/local/bin/python3` (the default `python3` has no pytest).
+Run on FMP through heavy-run at `a92f2f00` (2026-12-24): the four files above plus the other tests that name this layer or
+loop over the catalog, 489 passed, 0 failed. The interpreter there is `/usr/local/bin/python3` (the default has no pytest).
+Mutation check at the same commit: removing the token floor, the constant-condition test, the originals store, the
+collision guard, the block budget or the request budget each turned tests red.
 
-Red results fixed on the way: a 48,000-character block with 80 constant `if`s took 774 ms and a 900,000-character request
-827 ms against the 200 ms limit, and one test had lost its helper (`NameError`).
+## Latency results
 
-Mutation check (at `f4829344`): removing the token floor, the constant-condition test, the originals store, the
-collision guard, the block budget or the request budget each turned at least one named test red.
+p95 in ms at `a92f2f00` on FMP, three rounds: 900,000-character request 109 to 114; 25 blocks 84 to 89; largest
+rewritten block 55 to 73; over-budget block 9 to 12.
+
+**On the GitHub Linux runner the limit is not met.** Run 51570470051 (commit `c2058d58`, same budgets): the 900,000-character
+request took 616 ms, many blocks 357 ms, and both largest-rewritten-block cases exceeded 200 ms. Those four tests are red on
+`dev`. Other layers' timing tests fail in the same step. Open decision: smaller budgets (the layer would rewrite very
+little), a speed-calibrated limit, or a faster shared transform in `const_branch.py`. No assertion was loosened.
 
 ## Work budgets (the latency guardrail)
 
@@ -72,7 +77,7 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 | 6.3 Tokens saved logged under this layer | Met. Event at `code_layer.py:266-272`; ledger row at `more_layers.py:164-177`, only for an applied call that succeeded. | The basis and the event fields are not asserted | `test_tokens_saved_are_logged_under_this_layer_apart_from_routing`, `test_shadow_changes_nothing_and_books_nothing`; `test_the_event_and_the_row_carry_the_estimate_and_its_basis` |
 | 7 Tokens and dollars avoided shown apart from routing savings | Met in the ledger (`layer_events`). | **Shared:** the basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` (`cli/src/peek/tagline.js:450`) nor `LS_BASES` (`dashboard.html:4065`), so the dashboard gives this layer no dollar value, and the tagline uses the same lookup. | N/A here: both files belong to another owner |
 | 8 Kill switch | Met. `layer_kit.py:148-158`: unset or `off`, `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off` with `all` or this name. | None found | `test_every_kill_switch_leaves_the_request_alone` |
-| 8 Adds at most 200 ms at p95 | Met by the budgets above; measured on FMP only | None found on the cases tested | `test_the_worst_block_adds_no_more_than_200_ms`; `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_of_refused_and_accepted_ifs_stays_under_200_ms` |
+| 8 Adds at most 200 ms at p95 | Met on FMP; **not met on the GitHub Linux runner** (see Latency results) | Slower machines | `test_the_most_work_that_is_still_rewritten_stays_under_200_ms`, `test_a_cold_request_of_900k_characters_stays_under_200_ms_at_p95`, `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_over_the_work_bound_is_left_whole_and_quickly` |
 | Never rewrites the same text as `dead_branch` | Met when both are `on` (note 3) | In shadow both estimate the same saving | `test_with_dead_branch_on_too_one_construct_is_rewritten_once`; `test_two_shadow_layers_estimate_the_same_construct_and_book_nothing` |
 | 8 Local only; no routing, fingerprint or effort code | Met. The module imports the standard library and three local modules. | None found | N/A: checked by reading the imports |
 
@@ -103,17 +108,8 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
          if effect and effect["est_would_tokens"]:
              out.append("Would-save estimates overlap between features; do not add them up.")
 
-4. **Latency.** After every edit the transform starts again: two parses and two dumps of the whole block, plus a site scan from the top
-   (`const_branch.py:229-239`, `:252-273`). About 40 edits on a block of about 49,000 characters should be far over 200 ms (inferred from the code, not
-   measured). Two cases the present test misses:
-   - **Whole request:** the needle `"if "` matches most Python, and nothing limits a cold request with many blocks. `lstrip_collapse`
-     had this fault: 311 ms at p95 on 231 kB before its request budget (its doc).
-   - **Refused constants:** a constant `if` that is refused, such as a one-line body, still pays the scope check on every pass.
-
-   If a measurement is over, the fix goes in `if_else_simplify.py`, with no clock: (a) a per-request character budget counted in request
-   order, as in `lstrip_collapse.py`; (b) skip a whole block, counted as `work_bound`, when its number of constant `if`s times its
-   length passes a constant chosen from the measurement. The breaker in `layer_timing.py` is not a substitute: it acts after three slow
-   calls, and switching the layer off changes text already in the provider's cached prefix.
+4. **Latency.** After every edit the transform re-parses and dumps the whole block (`const_branch.py`), so cost grows with length
+   times edits. Bounded by the work budgets below; measured results are under Latency results.
 5. **One-line bodies.** Only a kept branch is refused (`inline_body`). A false one-line `if 0: x()` with no `else` is deleted, because
    `_build_delete` has no such check (`const_branch.py:180-187`). Same behaviour, so this corrects the wording above, not the code.
 6. **Dollars are probably overstated.** Rows use the fresh input rate (`more_layers.py:172`), while repeated turns are mostly cache
