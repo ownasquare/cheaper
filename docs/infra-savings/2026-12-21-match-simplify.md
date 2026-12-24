@@ -33,6 +33,8 @@ patterns being inspected, because Python never evaluates them.
   (`verify_failed`).
 - A dropped case that bound a name used elsewhere, or held `yield`, `await`, `global` or `nonlocal`, is refused
   (`scope_effect`).
+- Capture, sequence, mapping, class, dotted-name and `|` patterns are `unsupported_pattern` for this layer; a
+  non-constant guard on the matching case is `guard`.
 - A case body written on the `case` line is left alone (`inline_body`). Comments in dropped cases are lost.
 
 ## Spec conformance
@@ -42,23 +44,22 @@ patterns being inspected, because Python never evaluates them.
 | Spec rule | Status | Evidence |
 |---|---|---|
 | 6.2 A `match_simplify.py` module identifies match statements with constant patterns | narrower: the SUBJECT must be a pure constant too, because constant patterns over a variable decide nothing | T: `test_a_non_constant_match_is_left_intact` |
+| 6.2 Every match statement in Python code is found | narrower: `match(x):` written without a space is not looked at in a request. The needle is `"match "`; adding `match(` would send every `re.match(` block through a parse | T: `test_match_written_without_a_space_is_not_looked_at_in_a_request` |
 | 6.2 The matching case is kept; match syntax and other cases are removed | conforms; with no match the statement is removed | T: `test_a_constant_match_keeps_only_the_matching_case`, `test_no_matching_literal_case_removes_the_statement` |
 | 6.2 The original statement remains in the local cache | narrower: only the rewritten result is memoized (`CodeLayer._memo_put`), and the wire has no route for the model to ask a proxy for the original | `code_layer.py` module docstring |
 | 6.3 Skipped for non-constant patterns | conforms for patterns up to and including the selected case; narrower than "all patterns constant" for later cases, which are dead code | T: `test_a_non_constant_match_is_left_intact`, `test_constant_guards_are_decided_and_cases_after_the_hit_may_be_non_constant` |
 | 6.3 Skipped for blocks under 80 tokens | conforms: "block" is the fenced code block, at 280 characters (chars / 3.5). A small match in a long block is still simplified | T: `test_the_floor_is_280_characters_which_is_80_tokens_at_chars_over_3_5`, `test_the_floor_is_applied_to_the_code_block_not_the_match_or_the_message` |
 | 6.3 A unit test for constant and non-constant | conforms | the two tests in the 6.2 rows |
 | 6.3 All simplifications logged with tokens saved | conforms: event and ledger row carry an estimate and its basis; a shadow call, or one without provider-reported usage, books no row | T: `test_the_event_and_the_row_carry_the_tokens_saved_apart_from_routing`, `test_a_call_without_provider_reported_usage_books_nothing` |
-| 7 Match simplification ships first, local and measurable | conforms | built and wired; off by default |
-| 7 Tokens and dollars avoided as distinct categories in the tagline and dashboard | gap outside this lane (below) | |
+| 7 Match simplification ships first, local and measurable | conforms: built and wired; off by default | T: `test_the_layer_is_registered_and_off_by_default` |
+| 7 What it says about the other five layers | N/A: not this lane | |
+| 7 Tokens and dollars avoided as distinct categories in the tagline and dashboard | gap outside this lane (below) | `LAYER_BASES` in `cli/src/peek/tagline.js` |
 | 7 Never blended into routing savings | conforms | T: `test_the_event_and_the_row_carry_the_tokens_saved_apart_from_routing` |
 | 8 No routing, fingerprint or effort code is modified | conforms | the module imports only `code_layer`, `const_branch`, `const_rules` |
 | 8 Every layer has a kill switch | conforms | T: `test_every_kill_switch_returns_the_callers_body_with_no_event` |
 | 8 No more than 200 ms added p95 | not yet measured (see Latency) | |
 | 8 Savings are attributed separately | conforms: rows are under `match_simplify` | T: `test_with_both_on_one_match_is_edited_once_and_booked_once` |
 | 8 Local only | conforms: a pure text transform in the gateway, no call out | `code_layer.py` |
-
-Two further limits, each with a test: `match(x):` written without a space is not looked at in a request (needle
-`"match "`), and before Python 3.10 a match cannot be parsed, so it comes back unchanged.
 
 ## With match_const_simplify also on: edited or booked twice?
 
