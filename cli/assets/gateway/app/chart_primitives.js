@@ -13,7 +13,7 @@
 //
 // What this file fixes is the OTHER failure mode. Four panels had each hand-rolled their own
 // geometry, and the honesty rule was a convention re-applied by hand in every one of them —
-// which is exactly how renderSpark came to plot $80.52 in confident green while the banner
+// which is exactly how renderSpark came to plot $12.34 in confident green while the banner
 // directly above it explained the figure was not measured. A convention that must be
 // remembered at each call site will eventually not be. So the rule lives HERE, at one
 // chokepoint, and the shapes are built from primitives that cannot draw without consulting it.

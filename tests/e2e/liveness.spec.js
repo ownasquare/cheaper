@@ -27,9 +27,9 @@ function metrics(over) {
     catalog: { as_of: '2026-08-06', priced: true, age_days: 2 },
     total: 94,
     downgrade_rate: 67.0,
-    dollars: { saved: 80.52, spent: 12.7, savings_pct: 86.4,
-               billed_top: 93.22, gross: 80.52, extra: 0 },
-    baselines: { requested_default: 80.52, highest_tier: 93.22 },
+    dollars: { saved: 12.34, spent: 12.7, savings_pct: 86.4,
+               billed_top: 93.22, gross: 12.34, extra: 0 },
+    baselines: { requested_default: 12.34, highest_tier: 93.22 },
     counts: { intercepted: 94, models_changed: 63, reasoning_opportunities: 0 },
     tokens: { saved_reasoning_potential: 0 },
     time: { saved_model_s: 0, saved_reasoning_potential_s: 0 },
@@ -160,7 +160,7 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
         // …and the figure still SURVIVES. The fix is a qualifier, not a redaction:
         // suppressing it would hide real spend.
         await expect(page.locator('#statCards .card', { hasText: 'Saved' }).first()
-          .locator('.value')).toHaveText('about $80.52');
+          .locator('.value')).toHaveText('about $12.34');
 
         // The banner, always present and not dismissable.
         const basis = page.locator('#basisLine');
@@ -180,7 +180,7 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
         + 'provider-reported usage (usage_source is not \'body\').';
       await pushOnConnect(page, metrics({
         measurement: Object.assign({}, UNMEASURED[0][1],
-          { headline: { saved: null, unsubstantiated_saved: 80.52,
+          { headline: { saved: null, unsubstantiated_saved: 12.34,
                         withheld_reason: 'unmeasured_usage', acknowledgement: ACK } }),
         freshness: { newest_ts: seconds(104400), age_seconds: 104400, live: false },
       }));
@@ -209,7 +209,7 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
       }));
       await dash.open('dashboard');
       await expect(page.locator('#statCards .card', { hasText: 'Saved' }).first()
-        .locator('.value')).toHaveText('$80.52');
+        .locator('.value')).toHaveText('$12.34');
       await expect(page.locator('#basisLine')).toHaveText(/^Measured\./);
       await expect(page.locator('.approx')).toHaveCount(0);
     });

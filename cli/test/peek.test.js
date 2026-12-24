@@ -1251,7 +1251,7 @@ test('a MEASURED anti-saving is reported as one — the transcript estimate must
   }));
   assert.equal(j.source, 'gateway', 'the gateway answered, so it is the source: ' + j.source);
   assert.equal(j.result.dollarsSaved, -2);
-  assert.match(j.line, /^Cheaper\.app claims no saving on this chat — routed work cost \$2\.00 more than claude-opus-5 would have\./,
+  assert.match(j.line, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) claims no saving on this chat — routed work cost \$2\.00 more than claude-opus-5 would have\./,
     'the loss must be stated and named: ' + j.line);
   assert.ok(!/saved/.test(j.line.split('—')[0]), 'no saving may be claimed: ' + j.line);
   assert.equal(j.result.exact, true, 'an exact figure is never hedged with "about "');
@@ -1272,7 +1272,7 @@ test('a MEASURED $0.00 with rows present claims nothing — no estimate is manuf
   const j = await taglineWithGateway(gwSummary({}));
   assert.equal(j.source, 'gateway', 'source=' + j.source);
   assert.equal(j.result.dollarsSaved, 0);
-  assert.match(j.line, /^Cheaper\.app ran this chat on claude-opus-5 — no routing saving to claim\./, j.line);
+  assert.match(j.line, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) ran this chat on claude-opus-5 — no routing saving to claim\./, j.line);
   assert.ok(!/saved/.test(j.line), 'a measured zero must not print a saving: ' + j.line);
   assert.equal(j.result.exact, true, 'this is a measurement, not an estimate');
   // See the note above: `full` ends in a URL whose port digits are not ours to assert on.
@@ -1287,7 +1287,7 @@ test('no gateway → the transcript estimate is still used, and still hedged', a
   const j = await taglineWithGateway(null);
   assert.equal(j.source, 'estimate', 'source=' + j.source);
   assert.ok(Math.abs(j.result.dollarsSaved - 84) < 1e-6, 'dollarsSaved=' + j.result.dollarsSaved);
-  assert.match(j.line, /^Cheaper\.app saved 🟢 about \$84\.00 and 2\.0M tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-4/, j.line);
+  assert.match(j.line, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) saved 🟢 about \$84\.00 and 2\.0M tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-4/, j.line);
   assert.ok(Math.abs(j.lifetime.usd - 84) < 1e-6, 'lifetime=' + j.lifetime.usd);
 });
 
