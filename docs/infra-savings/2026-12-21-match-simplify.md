@@ -39,7 +39,7 @@ patterns being inspected, because Python never evaluates them.
 
 ## Spec conformance
 
-`T:` names a test in `cli/assets/gateway/tests/test_match_simplify_spec.py`. No test has run yet (see Tests).
+`T:` names a test in `cli/assets/gateway/tests/test_match_simplify_spec.py`. All of them passed on 2026-12-24 (see Tests).
 
 | Spec rule | Status | Evidence |
 |---|---|---|
@@ -57,14 +57,14 @@ patterns being inspected, because Python never evaluates them.
 | 7 Never blended into routing savings | conforms | T: `test_the_event_and_the_row_carry_the_tokens_saved_apart_from_routing` |
 | 8 No routing, fingerprint or effort code is modified | conforms | the module imports only `code_layer`, `const_branch`, `const_rules` |
 | 8 Every layer has a kill switch | conforms | T: `test_every_kill_switch_returns_the_callers_body_with_no_event` |
-| 8 No more than 200 ms added p95 | not yet measured (see Latency) | |
+| 8 No more than 200 ms added p95 | fixed for separate matches (under 50 ms at 60,000 characters); **gap** for 40 name-binding matches in one 60,000-character function | Latency tables; T: `test_independent_matches_are_edited_without_a_parse_per_edit` in `test_const_branch_batch.py` |
 | 8 Savings are attributed separately | conforms: rows are under `match_simplify` | T: `test_with_both_on_one_match_is_edited_once_and_booked_once` |
 | 8 Local only | conforms: a pure text transform in the gateway, no call out | `code_layer.py` |
 
 ## With match_const_simplify also on: edited or booked twice?
 
 The two layers share one rule (`const_rules.make_match_rule`) and `match_const_simplify` also accepts `|` patterns.
-What follows is from reading the code; the tests have not run.
+The tests named here passed on 2026-12-24.
 
 - **Both on: no.** `match_simplify` runs first (row order in `layer_catalog.py`, `for _name in code_modes` in
   `more_layers.py`), and the second layer reads the rewritten body. One match gives one edit and one row, under
@@ -111,16 +111,45 @@ yet; real code rarely has constant conditions, which is why the layer is default
 
 ## Latency
 
-Not measured. The run on 2026-12-24 (200 calls per size) never started: heavy-run exited 75 while waiting for this
-Mac's memory pressure to clear. Other hosts were not used because they lack pytest and the lane runs local.
+Measured 2026-12-24 on `FMP-2022-1` (arm64, Python 3.11.0) at `cd504ad9`: `pre_forward` with the layer `on`, one fenced
+block, memo cleared before each of 200 calls.
+
+| Block characters | Constant matches | p50 ms | p95 ms |
+|---|---|---|---|
+| 5,000 | 1 | 3.4 | 5.0 |
+| 20,000 | 1 | 13.6 | 16.9 |
+| 60,000 | 1 | 44.3 | 48.0 |
+| 5,000 | 20 | 45.6 | 46.8 |
+| 20,000 | 40 | 371.7 | **384.1** |
+| 60,000 | 40 | 1174.3 | **1204.8** |
+
+**That table is the old engine.** It was over the 200 ms budget with many matches, because the engine re-parsed the
+whole block after every edit. `const_branch` now batches the two match rules' edits (see
+`2026-12-21-const-branch-engine.md`, "Batched edits"). Same machine and method, at `3a5dca26`:
+
+| Block characters | Constant matches | p95 ms |
+|---|---|---|
+| 5,000 | 1 / 20 / 40 | 3.6 / 3.6 / 3.8 |
+| 20,000 | 1 / 40 | 15.3 / 15.3 |
+| 60,000 | 1 / 40 | 44.7 / 45.4 |
+
+**One shape is still over the budget.** With all 40 matches inside one function and every case binding a name, p95 was
+42.8 ms at 5,000 characters, 185.8 ms at 20,000 and **626.4 ms at 60,000**. By reading, not profiling, the cause is
+`const_scope.dead_region_ok`, which walks the whole enclosing function once per edit. It was not changed. All of these
+are made-up blocks on one machine; no real traffic was measured.
 
 ## Tests
 
-`test_match_simplify_spec.py` (the spec rules above) and the family file `test_const_branch_layers.py` (original and
-rewrite executed with the same outcomes, non-qualifying constructs byte-identical, the floor, shadow/on/off):
-**not run**. On 2026-12-24, at `bcef5bee` on `origin/dev`, the run over these two files, `test_attribution_classes.py`,
-`test_features.py` and `test_layers_endpoint.py` never started (heavy-run exit 75, no room). There is no pytest summary
-line and no red proof.
+On `FMP-2022-1`, 2026-12-24.
+
+- At `cd504ad9` (before the batching), the two layer files plus `test_attribution_classes.py`, `test_features.py` and
+  `test_layers_endpoint.py`: `172 passed, 1 warning`.
+- Red proof: with `MIN_BLOCK_CHARS = 279`, the spec file gave `2 failed, 43 passed`, both floor tests. Restored.
+- After the batching: see `2026-12-21-const-branch-engine.md`, "Batched edits".
+- At `3a5dca26`: `test_const_branch_batch.py`, `test_attribution_classes.py`, `test_features.py` and
+  `test_layers_endpoint.py` gave `79 passed, 1 warning`.
+- Red proof for the parse-count test: in a temporary copy without `rule.batch_node`, the batch file gave
+  `4 failed, 8 passed` (parse counts of 81 and 82 where at most 4 are allowed).
 
 ## What else it touches
 
