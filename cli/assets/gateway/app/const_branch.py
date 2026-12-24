@@ -245,8 +245,8 @@ def same_tree(a: Any, b: Any) -> bool:
     return True
 
 
-def attempt(plan: Plan, lines: list, tree: ast.Module) -> str:
-    """The edited text for one plan, proved, or a Skip with the reason."""
+def attempt(plan: Plan, lines: list, tree: ast.Module, proof: Optional[list] = None) -> str:
+    """The edited text for one plan, proved, or a Skip with the reason. `proof` receives the edited text's tree."""
     why = cs.dead_region_ok(plan.dead, plan.scopes)
     if why:
         raise Skip(why)
@@ -262,6 +262,8 @@ def attempt(plan: Plan, lines: list, tree: ast.Module) -> str:
         undo()
     if not same:
         raise Skip("verify_failed")
+    if proof is not None:
+        proof.append(got)
     return new
 
 
@@ -274,11 +276,12 @@ def make_transform(rule: Callable) -> Callable:
 
     A rule with a `batch_node` attribute (the statement type it rewrites) takes the batched path below; it gives the
     same result as this one-edit-per-parse loop."""
-    def transform(src: str) -> tuple:
+    def transform(src: str, tree: Optional[ast.Module] = None) -> tuple:
+        """`tree`, when the caller already parsed `src`, is used (and edited) instead of parsing it again."""
         cur, edits, skipped = src, 0, {}
         for _ in range(MAX_EDITS + 1):
-            tree, lines = ast.parse(cur), split_lines(cur)
-            skipped, hit = {}, None
+            tree, lines = tree or ast.parse(cur), split_lines(cur)
+            skipped, hit, proof = {}, None, []
             for site in iter_sites(tree, lines):
                 try:
                     plan = rule(site)
@@ -287,7 +290,7 @@ def make_transform(rule: Callable) -> Callable:
                     if isinstance(plan, str):
                         _count(skipped, plan)
                         continue
-                    hit = attempt(plan, lines, tree)
+                    hit = attempt(plan, lines, tree, proof)
                     break
                 except Skip as e:
                     _count(skipped, str(e))
@@ -297,7 +300,7 @@ def make_transform(rule: Callable) -> Callable:
                     _count(skipped, "error")
             if hit is None or edits >= MAX_EDITS:
                 break
-            cur, edits = hit, edits + 1
+            cur, edits, tree = hit, edits + 1, proof[0]      # the proof already parsed this text
         return cur, edits, skipped
     node_type = getattr(rule, "batch_node", None)
     return transform if node_type is None else _batched(rule, node_type, transform)

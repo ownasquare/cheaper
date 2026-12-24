@@ -65,6 +65,10 @@ at 397 ms; on FMP the same request takes about 91 to 97 ms. No limit or behaviou
 
 What this does not cover: a runner several times slower than usual can still push a 100 ms layer over 200 ms.
 
+The proof's parse is now also reused by the next pass, and `if_else_simplify` hands the transform the parse it
+already made (test: `test_const_branch_tree_reuse.py`). With that the same request measured 62 ms p95 on FMP, and
+`inst_extract` and `classprop_extract` below went from about 91 and 98 ms to 62 and 71 ms.
+
 ## inst_extract and classprop_extract
 
 With 40 samples, CI run 51673988314 showed classprop_extract genuinely at the limit on the runner: samples of 192 to
