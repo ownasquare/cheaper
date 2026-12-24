@@ -638,12 +638,14 @@ function joinAnd(parts) {
 // buddy) rather than the site root, so every rendered "Cheaper.app" doubles as a
 // soft, honest call to support the project.
 const SITE = 'https://cheaper.app/love';
-// How the "Cheaper.app" brand token renders. `markdown` for chat harnesses that
-// render it (the model pastes a real link to cheaper.app); `plain` everywhere else.
+// How the "Cheaper.app" brand token renders, in EVERY emission (the routing line, and the layer-only
+// and lifetime-only leads in run()). `markdown` for chat harnesses that render it, `ansi` an OSC-8
+// terminal hyperlink, `plain` the URL said out loud after the token, as "See logs: <url>" does. The
+// literal token stays first in all three: both hooks' acceptTagline() recognise the line by it.
 function brandFor(format) {
   if (format === 'markdown' || format === 'md') return `[Cheaper.app](${SITE})`;
   if (format === 'ansi') return `]8;;${SITE}\\Cheaper.app]8;;\\`;
-  return 'Cheaper.app';
+  return `Cheaper.app (${SITE})`;
 }
 
 // Green/red visual cue on a money figure: an emoji dot (renders in every chat UI,
@@ -1133,7 +1135,7 @@ async function run(opts = {}) {
   // What the infrastructure layers did in this chat: its own clause, on its own bases, never added
   // to `result` and never written to the ledger below. Null when the gateway cannot answer it.
   const layerSavings = await layerSavingsFor(records, probe);
-  const layerClause = layerSentence(layerSavings, o.format, line ? '' : 'Cheaper.app');
+  const layerClause = layerSentence(layerSavings, o.format, line ? '' : brandFor(o.format));
   // Record THIS chat's realized saving in the lifetime ledger, keyed by session id so
   // repeated runs for the same chat overwrite (never double-count), then read back the
   // running total. Fully best-effort: a ledger failure must never drop the base line.
@@ -1156,7 +1158,7 @@ async function run(opts = {}) {
       (result && result.tokensCredited) || 0, !!(result && result.exact), span);
   } catch { tot = null; }
   const lifetime = lifetimeSentence(tot, o.format,
-    (line || layerClause) ? 'Lifetime' : 'Cheaper.app lifetime');
+    (line || layerClause) ? 'Lifetime' : `${brandFor(o.format)} lifetime`);
   let out = line ? line + layerClause + lifetime : (layerClause + lifetime).trimStart();
   // The harness name (off by default), BEFORE the link so the line still ends with it. Only on a
   // line that already prints: an empty chat stays empty.

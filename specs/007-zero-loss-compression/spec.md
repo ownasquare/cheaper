@@ -54,7 +54,7 @@ The gateway rows apply only to requests that go through the gateway. Nothing in 
 
 | # | On today | Who gets it | What can go wrong | Verdict |
 |---|---|---|---|---|
-| 1 | **A cheaper model replaces the one the user asked for** | Everyone behind the gateway | A request without a listed risk word goes to the cheapest model. Observed: "Fix the failing test in the payment refund calculation", sent for Opus, goes to Haiku. The project's own replay found the choice no better than chance (0.517, where 0.5 is chance) | **Not proven, and contradicted for agent work** (research R3) |
+| 1 | **A cheaper model replaces the one the user asked for** | Everyone behind the gateway | A request without a listed risk word goes to the cheapest model. Observed: "Fix the failing test in the payment refund calculation", sent for Opus 5.5, goes to Haiku 5.5. With the built-in model list, a request for Opus 5.6 is answered by Opus 5.5. The project's own replay found the choice no better than chance (0.517, where 0.5 is chance) | **Not proven, and contradicted for agent work** (research R3) |
 | 2 | **The policy text**: fewest words, line ranges and not whole files, less effort, subtasks to smaller models | Every default install. The `hook` component sends it in full at every prompt | The model reads less, thinks less and explains less because Cheaper told it to | Not proven |
 | 3 | **The guide for summarising a long chat**: drop tool output, file contents, logs and stack traces | Users of the plugin | What is dropped is gone from the conversation | Lossy |
 | 4 | **Fixed smaller subagents**, one with `effort: medium` | Every default install, used when row 2 says so | As row 1, for subtasks | Not proven |
@@ -218,7 +218,8 @@ For each feature I see its class, whether it is proven, on what, and when that w
 - **FR-002** Every feature that is to act MUST have a proof record that names: its id and class, the proofs passed, the digest of the code they ran on, the
   corpus version, the limits (request types, sizes, languages, models, efforts), the other features it was tested with, the date and the result file.
 - **FR-003** A record is valid only when its class's proofs all passed, the digest equals that of the running code, and the request lies within its
-  limits. Any doubt means not valid.
+  limits. Any doubt means not valid. After a code change, proofs A to C run again. Proof D may be carried over only when the feature's output over the
+  whole corpus is byte for byte the same as before.
 - **FR-004** Without a valid record a feature MUST NOT act, however it was switched on: by its default, a profile, the screen, a request header, a file or an
   environment variable. It may watch. This lock sits in one place that every feature's switch passes.
 - **FR-005** A feature MUST NOT act in a state that its registry row does not offer (today seven can, through the environment).
@@ -246,7 +247,8 @@ For each feature I see its class, whether it is proven, on what, and when that w
   record's digest is out of date for something that is on by default; the inventory differs from the registry; a request changes under default settings
   and no valid record explains it; or model-facing text (FR-019) changes without its own record.
 - **FR-014** The check MUST compare what a stand-in provider **receives** with what the client sent, for every registry entry: off changes no byte,
-  watching changes no byte, acting changes only what its record allows. Spec 005 (FR-008) uses this same run.
+  watching changes no byte, acting changes only what its record allows. This is the common run of spec 005 (FR-008, its task T010); it is built once,
+  there, and this spec adds the records.
 
 ### While it runs
 
@@ -258,7 +260,7 @@ For each feature I see its class, whether it is proven, on what, and when that w
 
 ### What changes how the model answers
 
-- **FR-018** A model or effort below what the user asked for MUST be used only when a valid record exists for that task type, from that model and effort to the other,
+- **FR-018** Another model than the user asked for (an older version of the same family included), or a lower effort, MUST be used only when a valid record exists for that task type, from that model and effort to the other,
   and the task type was recognised with the confidence that the record demands. Otherwise the user's own choice is used, and what would have happened is
   noted. "No risk word found" is not a task type.
 - **FR-019** Text that Cheaper adds for the model to read (the policy, the reminder, the summary guide, skills, agent files, hints) MUST NOT ask for shorter
@@ -293,7 +295,7 @@ For each feature I see its class, whether it is proven, on what, and when that w
 - **SC-002** 0 of 351 registry entries and 0 of the outside ids can act without a valid record, tried through each of the six ways in FR-004.
 - **SC-003** All planted faults (FR-012, FR-013) are caught.
 - **SC-004** 0 failed exact-match edits over the corpus for every feature that is allowed to act.
-- **SC-005** With no evidence records, 0 requests are answered by a model or effort below the one asked for.
+- **SC-005** With no evidence records, 0 requests are answered by another model, or a lower effort, than the one asked for.
 - **SC-006** The lock and the checks add at most 5 ms at the 95th percentile for a 1 MB request (`proposed`), inside spec 002's limit.
 
 ## Acceptance criteria and the tests that prove them

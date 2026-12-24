@@ -273,6 +273,9 @@ test('amount-free and lifetime-only emissions survive the grammar check', () => 
     'Cheaper.app ran this chat on claude-opus-4-6 — no routing saving to claim. '
       + 'See logs: http://localhost:8787/dashboard',
     'Lifetime savings: 🟢 $12.30 and 1.2M tokens. See logs: http://localhost:8787/dashboard',
+    '[Cheaper.app](https://cheaper.app/love) lifetime savings: 🟢 $12.30 and 1.2M tokens. '
+      + '[See logs](http://localhost:8787/dashboard)',
+    'Cheaper.app (https://cheaper.app/love) lifetime savings: 🟢 $12.30 and 1.2M tokens.',
     'Cheaper.app saved 🟢 $1,234 and 4.5M tokens by running 9 calls on claude-haiku-4-5 '
       + 'instead of claude-opus-4-6, at list API rates.',
   ]) {
