@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const P = require('./paths');
-const { c, removePath, readJSONForUpdate, writeJSON, whichSync } = require('./util');
+const { c, removePath, readJSONForUpdate, writeJSON, whichSync, bytesUnder } = require('./util');
 const { AGENT_FILES, pluginRegistered, dewireStandaloneHook, runClaude } = require('./install');
 const { uninstallCliLauncher } = require('./clilink');
 
@@ -72,6 +72,64 @@ function deregisterPluginDirect() {
   if (errs.length) throw new Error(errs.join('; '));
 }
 
+// --- residue other tools would still carry (readiness gap G05) ---------------
+
+// util.writeJSON() copies a file to `<file>.bak` just before it rewrites it, so install and
+// uninstall both leave a `.bak` beside the user's Claude settings and plugin registries, and the
+// one left by the LAST write still holds the Cheaper wiring this uninstall just took out. It is
+// not a restore point worth keeping: restoring it would re-register a plugin whose files are gone.
+// It is removed ONLY when the live file no longer mentions Cheaper (so the removal succeeded) and
+// the copy still does (so it is Cheaper's residue), never a `.bak` that is the user's own.
+const CHEAPER_MARK = /cheaper/i;
+function dropStaleBackup(file) {
+  const bak = `${file}.bak`;
+  let old;
+  try { old = fs.readFileSync(bak, 'utf8'); } catch { return false; }
+  let live = '';
+  try { live = fs.readFileSync(file, 'utf8'); } catch { live = ''; }
+  if (!CHEAPER_MARK.test(old) || CHEAPER_MARK.test(live)) return false;
+  removePath(bak);
+  return !fs.existsSync(bak);
+}
+
+function dropStaleBackups(files) {
+  return files.filter((f) => dropStaleBackup(f)).length;
+}
+
+// The savings-line block `cheaper taglines` wrote into the other harnesses' instruction files
+// (Codex, Grok, Pi, Copilot, Gemini, OpenCode, Cursor). Without this every chat in those tools
+// keeps being told to run `cheaper peek --tagline` after the CLI is gone, and the command that
+// removes the block (`cheaper taglines --remove`) is gone with it.
+function uninstallTaglines() {
+  const ti = require('./tagline_install');
+  const removed = [];
+  const failed = [];
+  for (const t of ti.TARGETS) {
+    try { if (ti.removeTarget(t)) removed.push(t.key); } catch (e) { failed.push(`${t.key}: ${e.message}`); }
+  }
+  if (failed.length) throw new Error(`taglines -> could not remove from ${failed.join('; ')}`);
+  return removed.length ? `taglines -> removed from ${removed.join(', ')}` : 'taglines -> (not present)';
+}
+
+function fmtBytes(n) {
+  if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  if (n >= 1024 * 1024) return `${Math.round(n / 1024 / 1024)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+// What a non-purge uninstall leaves behind, named with sizes. It used to say only "Kept your
+// gateway metrics at metrics.db", while the event store beside it was 97% of the folder.
+function keptSummary() {
+  const total = bytesUnder(P.CHEAPER_DIR);
+  if (!total) return null;
+  const ev = bytesUnder(path.join(P.CHEAPER_DIR, 'events'));
+  const db = bytesUnder(path.join(P.CHEAPER_DIR, 'metrics.db'));
+  const parts = [];
+  if (ev) parts.push(`events ${fmtBytes(ev)}`);
+  if (db) parts.push(`metrics.db ${fmtBytes(db)}`);
+  return `${P.CHEAPER_DIR} (${fmtBytes(total)}${parts.length ? ': ' + parts.join(', ') : ''})`;
+}
+
 // --- individual component uninstallers -------------------------------------
 
 function uninstallSkill() {
@@ -92,14 +150,24 @@ function uninstallHook() {
   const hadPolicy = fs.existsSync(P.HOOK_POLICY);
   if (hadPolicy) removePath(P.HOOK_POLICY);
   if (!dewired && !hadPolicy) return 'hook   -> (not present)';
-  return `hook   -> ${dewired ? 'de-wired settings.json' : ''}${dewired && hadPolicy ? ' + ' : ''}${hadPolicy ? 'removed router-policy.md' : ''}`;
+  const dropped = dewired ? dropStaleBackup(P.SETTINGS) : false;
+  return `hook   -> ${dewired ? 'de-wired settings.json' : ''}${dewired && hadPolicy ? ' + ' : ''}${hadPolicy ? 'removed router-policy.md' : ''}`
+    + (dropped ? ' + removed the stale settings.json.bak that still named it' : '');
 }
 
 function uninstallGateway() {
   const existed = fs.existsSync(P.GATEWAY_DIR);
   stopGatewayIfRunning();
   removePath(P.GATEWAY_DIR);
-  return existed ? `gateway -> stopped + removed ${P.GATEWAY_DIR}` : 'gateway -> (not present)';
+  // The peek report is derived from the user's prompts (builds before the G07 fix even kept 90-character
+  // snippets of them in it) and the gateway is its only reader. It is regenerable, so it is not "data
+  // kept" the way metrics.db and the event store are: it goes with the gateway, in a plain uninstall as
+  // well as --purge (which removes the whole folder anyway).
+  const peekFile = path.join(P.CHEAPER_DIR, 'peek.json');
+  const hadPeek = fs.existsSync(peekFile);
+  removePath(peekFile);
+  return (existed ? `gateway -> stopped + removed ${P.GATEWAY_DIR}` : 'gateway -> (not present)')
+    + (hadPeek ? ' + removed peek.json (a report derived from your prompts)' : '');
 }
 
 function uninstallStopTrippin() {
@@ -155,11 +223,32 @@ function uninstallPlugin() {
   // Belt-and-suspenders: scrub any registry residue the CLI didn't remove (or when
   // the CLI isn't present). Throws only if a registry file is malformed.
   deregisterPluginDirect();
-  return `plugin -> unregistered ${P.PLUGIN_ID} (via ${via})`;
+  const dropped = dropStaleBackups([P.INSTALLED_PLUGINS, P.KNOWN_MARKETPLACES, P.SETTINGS]);
+  return `plugin -> unregistered ${P.PLUGIN_ID} (via ${via})`
+    + (dropped ? `, removed ${dropped} stale .bak copy(ies) that still named it` : '');
+}
+
+// The tool diet (cli/src/tool_diet.js) edits Claude Code's own settings: `enabledPlugins` keys in the
+// user file, and per-project `on` keys in `<project>/.claude/settings.local.json`. Uninstall undoes ALL of
+// it from the record in ~/.cheaper/tool-diet.json: a key is put back only while it still holds the value
+// Cheaper wrote, and a file is deleted only when Cheaper created it and left it empty. A record whose file
+// cannot be parsed is KEPT (and reported red), never dropped, so the edit can still be undone later.
+function uninstallToolDiet() {
+  const r = require('./tool_diet').undoAll({});
+  const done = r.results.map((x) => x.key + ' ' + x.action).join('; ');
+  if (r.pending) {
+    throw new Error('tool-diet -> ' + r.pending + ' edit(s) could NOT be undone (a settings file is not '
+      + 'valid JSON); the record is kept in ~/.cheaper/tool-diet.json. Fix the file, then run '
+      + '`cheaper tools restore`.' + (done ? ' Done: ' + done : ''));
+  }
+  return done ? 'tool-diet -> ' + done : 'tool-diet -> (nothing switched by Cheaper)';
 }
 
 const COMPONENTS = [
+  { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
+  // BEFORE the cli row: the block this removes tells other tools to run `cheaper`.
+  { key: 'taglines', label: 'Savings lines in other tools', fn: uninstallTaglines },
   { key: 'plugin', label: 'Plugin', fn: uninstallPlugin },
   { key: 'skill', label: 'Skill', fn: uninstallSkill },
   { key: 'agents', label: 'Agents', fn: uninstallAgents },
@@ -283,6 +372,35 @@ function uninstall({ components, purge } = {}) {
       // being able to be true.
       results.push({ key: 'autostart', ok: true, msg: `${removed.msg}   (deregistered before --purge)` });
     }
+    // --purge deletes ~/.cheaper/tool-diet.json, the ONLY record of what the tool diet switched off in
+    // Claude Code's settings. Undo it first (a scoped `uninstall gateway --purge` never ran the tool-diet
+    // row), and refuse the purge while any edit is still on record: deleting it would make the edit permanent.
+    let tdLeft = 0;
+    try {
+      const td = require('./tool_diet');
+      if (td.recordCount({})) {
+        const r = td.undoAll({});
+        tdLeft = r.pending;
+        if (!keys.includes('tool-diet')) {
+          results.push({ key: 'tool-diet', ok: !r.pending,
+            msg: 'tool-diet -> ' + (r.results.map((x) => x.key + ' ' + x.action).join('; ') || 'nothing to undo')
+              + '   (undone before --purge)' });
+        }
+      }
+    } catch (e) { tdLeft = -1; }
+    if (tdLeft) {
+      results.push({
+        key: 'purge', ok: false,
+        msg: `refusing to delete ${P.CHEAPER_DIR}: it holds the only record of the tool-diet edits to your `
+          + `Claude Code settings, and they could not all be undone (a settings file is not valid JSON). `
+          + `Fix that file, run \`cheaper tools restore\`, then re-run --purge.`,
+      });
+      return results;
+    }
+    // The optional account's sign-in lives in the OS credential store, which removing ~/.cheaper does not reach. Delete it
+    // here too: local only, no network, and a no-op (no process spawned) unless an account base is in force. The
+    // best-effort server-side revoke happens in run() below, before this point, because it needs the network.
+    try { require('./account').clearCredentialSync(); } catch (e) { /* best effort: purge never depends on the account */ }
     removePath(P.CHEAPER_DIR);
     // removePath() is best-effort BY CONTRACT — util.js:25-28 swallows every error — so the
     // literal `ok: true` that used to sit here could never be falsified. A purge blocked by
@@ -326,7 +444,16 @@ async function run(argv) {
   const components = preset.size ? [...preset] : null;
 
   console.log(c.amber('\n  Cheaper uninstaller') + c.dim('  — remove adaptive model routing\n'));
+  // The optional Cheaper account (src/account): when a sign-in is stored and an account base is in force, give this
+  // computer's access back to the server (3 s, best effort) and delete the local credential BEFORE the files go.
+  // Silent, offline and instant otherwise: no base or no credential means no network and no output. A scoped
+  // uninstall of other components leaves a sign-in alone.
+  let acct = null;
+  if (purge || !components || components.includes('cli')) {
+    try { acct = await require('./account').uninstallSignOut(); } catch (e) { acct = null; }
+  }
   const results = uninstall({ components, purge });
+  if (acct) results.unshift({ key: 'account', ok: acct.ok, msg: acct.msg });
   for (const r of results) {
     console.log('  ' + (r.ok ? c.green('✓') : c.red('✗')) + ' ' + r.msg);
   }
@@ -334,10 +461,14 @@ async function run(argv) {
   // likely to be red now is "refused to purge while a login entry is still registered".
   // Exiting 0 there would tell a provisioning script the machine was cleaned.
   if (results.some((r) => !r.ok)) process.exitCode = 1;
-  if (!purge)
-    console.log(c.dim('\n  Kept your gateway metrics at ') + P.CHEAPER_DIR + '/metrics.db' +
-      c.dim('  (use ') + 'cheaper uninstall --purge' + c.dim(' to remove everything).'));
+  if (!purge) {
+    const kept = keptSummary();
+    if (kept) {
+      console.log(c.dim('\n  Kept your usage data in ') + kept +
+        c.dim('  (use ') + 'cheaper uninstall --purge' + c.dim(' to remove everything).'));
+    }
+  }
   console.log(c.dim('   • Restart open Claude sessions for the removal to take effect.\n'));
 }
 
-module.exports = { run, uninstall, COMPONENTS };
+module.exports = { run, uninstall, COMPONENTS, keptSummary, dropStaleBackup, dropStaleBackups };

@@ -29,6 +29,8 @@ STAND-DOWNS (each is the event's `reason`, counted)
                         billed and sent on Opus 5.5, Sonnet 5.5, Haiku 5.5. A memo lost to a
                         restart would do exactly that, so any thinking is a hard stand-down
   unsafe_block          a `compaction` block is in the history
+  too_large             the history is over `max_history_tokens` (600,000 estimated): the cold decision is linear
+                        in its size and measured 196 ms at 501,000, so a bigger one would pass the 200 ms budget
   invalid_input         not a valid, tool-paired, alternating transcript
   first_sight           first request seen for this conversation: its cache state is unknown
   cache_warm            the gap since the previous call is inside the cache lifetime
@@ -140,6 +142,7 @@ class PruneConfig:
     keep_first: bool = True
     keep_paths: str = "human"          # human | any | off
     min_history_tokens: int = 30000    # estimated; below this there is nothing worth the risk
+    max_history_tokens: int = 600000   # estimated; above this the cold decision would pass the 200 ms budget
     min_saving_tokens: int = 8000      # net of the digest, estimated; below this prune nothing
     min_run_tokens: int = 1500         # a run saving less than this stays (a digest is not free)
     min_query_words: int = 3
@@ -162,6 +165,7 @@ def config_from_env(env: Optional[Mapping[str, str]] = None) -> PruneConfig:
         keep_first=str(env.get("CHEAPER_PRUNE_KEEP_FIRST", "1")).strip().lower() in ("1", "true", "yes", "on"),
         keep_paths=paths if paths in ("human", "any", "off") else "human",
         min_history_tokens=_env_int(env, "CHEAPER_PRUNE_MIN_HISTORY_TOKENS", 30000, 0, 10 ** 9),
+        max_history_tokens=_env_int(env, "CHEAPER_PRUNE_MAX_HISTORY_TOKENS", 600000, 1000, 10 ** 9),
         min_saving_tokens=_env_int(env, "CHEAPER_PRUNE_MIN_SAVING_TOKENS", 8000, 0, 10 ** 9),
         min_run_tokens=_env_int(env, "CHEAPER_PRUNE_MIN_RUN_TOKENS", 1500, 0, 10 ** 9),
         min_query_words=_env_int(env, "CHEAPER_PRUNE_MIN_QUERY_WORDS", 3, 1, 1000),
@@ -523,6 +527,7 @@ class Plan:
     removed_tokens_est: int = 0
     digest_tokens_est: int = 0
     n_docs: int = 0
+    history_tokens_est: int = 0     # the whole request's messages, the denominator of a removable share
 
 
 def _histogram(scores: Sequence[float]) -> tuple:
@@ -539,15 +544,19 @@ def plan_prune(messages: Sequence[dict], cfg: PruneConfig) -> Plan:
     bounds = segment(messages)
     if bounds is None:
         return Plan("invalid_input")
+    total_tokens = est_tokens_from_chars(sum(msg_chars(m) for m in messages))
+    seen = {"exchanges": len(bounds)}
     if len(bounds) < 2:
-        return Plan("nothing_to_prune", counts={"exchanges": len(bounds)})
+        return Plan("nothing_to_prune", counts=seen, history_tokens_est=total_tokens)
+    if total_tokens < cfg.min_history_tokens:
+        return Plan("too_small", counts=seen, history_tokens_est=total_tokens)
+    if total_tokens > cfg.max_history_tokens:
+        return Plan("too_large", counts=seen, history_tokens_est=total_tokens)
     infos = [_build_info(messages, s, e) for s, e in bounds]
-    if est_tokens_from_chars(sum(i.chars for i in infos)) < cfg.min_history_tokens:
-        return Plan("too_small", counts={"exchanges": len(infos)})
     hist = infos[:-1]
     query = _query_words(messages, bounds, cfg)
     if len(query) < cfg.min_query_words:
-        return Plan("query_too_short", counts={"exchanges": len(infos)})
+        return Plan("query_too_short", counts=seen, history_tokens_est=total_tokens)
     df: dict = {}
     for ex in hist:
         for t in ex.words:
@@ -603,7 +612,7 @@ def plan_prune(messages: Sequence[dict], cfg: PruneConfig) -> Plan:
     removed_tok = sum(est_tokens_from_chars(r.removed_chars) for r in runs)
     digest_tok = sum(est_tokens_from_chars(len(r.digest)) for r in runs)
     counts["pruned"] = sum(r.n_exchanges for r in runs)
-    plan = Plan("ok", tuple(runs), counts, _histogram(scores), removed_tok, digest_tok, n)
+    plan = Plan("ok", tuple(runs), counts, _histogram(scores), removed_tok, digest_tok, n, total_tokens)
     if not runs or removed_tok - digest_tok < cfg.min_saving_tokens:
         plan.reason = "nothing_to_prune"
         plan.runs = ()
@@ -779,6 +788,8 @@ class PruneCtx:
     phase: str = ""                 # "decide" (a fresh cold decision) or "replay"
     removed_tokens_est: int = 0
     digest_tokens_est: int = 0
+    history_tokens_est: int = 0
+    head_tokens_est: int = 0        # system and tools, estimated: what a cold call may still read from another session
 
 
 def _resurrection(runs: Sequence[Run], query: set, n_docs: int) -> float:
@@ -799,9 +810,11 @@ class PruneLayer:
     LAYER = LAYER
 
     def __init__(self, tracker: Optional[PruneTracker] = None,
-                 cfg_fn: Callable[[Optional[Mapping[str, str]]], PruneConfig] = config_from_env) -> None:
+                 cfg_fn: Callable[[Optional[Mapping[str, str]]], PruneConfig] = config_from_env,
+                 allow_on: bool = True) -> None:
         self.tracker = tracker or PruneTracker()
         self._cfg_fn = cfg_fn
+        self.allow_on = allow_on        # False: an `on` setting is read as `shadow` (what the seam uses)
 
     def pre_forward(self, body: Any, *, provider: str = "anthropic", headers: Any = None,
                     session: str = "", sink: Any = None, env: Optional[Mapping[str, str]] = None,
@@ -809,6 +822,9 @@ class PruneLayer:
         mode = lk.layer_mode(self.LAYER, headers, env)
         if mode == "off":
             return body, None
+        on_ignored = mode == "on" and not self.allow_on
+        if on_ignored:
+            mode = "shadow"             # through the seam v1 observes only: the live path has open prerequisites
         now = time.time() if now is None else now
         new_body, info = body, {"reason": "ineligible"}
         scorer = SCORER_ID
@@ -832,10 +848,14 @@ class PruneLayer:
             action = "skip:" + info["reason"]
         detail = {k: v for k, v in info.items() if k not in ("reason", "phase")}
         detail["scorer"] = scorer
+        detail["counters"] = _counters(info, on_ignored)
+        if on_ignored:
+            detail["on_ignored"] = True
         lk.emit(sink, lk.LayerEvent(self.LAYER, mode, action, applied, session=session,
                                     reason=info["reason"], overhead_ms=t.ms, detail=detail))
         ctx = PruneCtx(self, mode, applied, session, info["reason"], info.get("phase", ""),
-                       int(info.get("removed_tokens_est") or 0), int(info.get("digest_tokens_est") or 0))
+                       int(info.get("removed_tokens_est") or 0), int(info.get("digest_tokens_est") or 0),
+                       int(info.get("history_tokens_est") or 0), int(info.get("head_tokens_est") or 0))
         return new_body, ctx
 
     # -- the decision ------------------------------------------------------------------------
@@ -878,14 +898,21 @@ class PruneLayer:
         """-> (new_body, info, runs_to_remember, n_docs). The cheap stand-downs first, the
         structural ones next, the cache decision last."""
         none: tuple = ()
+        blocker = None
         if isinstance(body.get("context_management"), dict):
-            return body, {"reason": "context_management"}, none, 0
-        if lk.has_thinking(body):
-            return body, {"reason": "thinking_requested"}, none, 0
-        if has_thinking_in_history(msgs):
-            return body, {"reason": "thinking_blocks"}, none, 0
-        if has_unsafe_block(msgs):
-            return body, {"reason": "unsafe_block"}, none, 0
+            blocker = "context_management"
+        elif lk.has_thinking(body):
+            blocker = "thinking_requested"
+        elif has_thinking_in_history(msgs):
+            blocker = "thinking_blocks"
+        elif has_unsafe_block(msgs):
+            blocker = "unsafe_block"
+        if blocker:
+            info = {"reason": blocker}
+            if mode != "on" and cold:
+                # Shadow measures what the stand-down costs: the decision it would have taken, never applied.
+                info.update(_would_have(msgs, cfg), blocked=True)
+            return body, info, none, 0
         if st is None:
             return body, {"reason": "first_sight"}, none, 0
         if st.runs and not cold:
@@ -901,7 +928,10 @@ class PruneLayer:
         info: dict = {"reason": "pruned", "phase": "decide", "counts": plan.counts,
                       "histogram": plan.histogram, "threshold": cfg.threshold,
                       "removed_tokens_est": plan.removed_tokens_est,
-                      "digest_tokens_est": plan.digest_tokens_est, "runs": len(plan.runs)}
+                      "digest_tokens_est": plan.digest_tokens_est, "runs": len(plan.runs),
+                      "history_tokens_est": plan.history_tokens_est,
+                      "head_tokens_est": est_tokens_from_chars(
+                          _json_len(body.get("system")) + _json_len(body.get("tools")))}
         if plan.reason != "ok":
             info.update(reason=plan.reason, removed_tokens_est=0, digest_tokens_est=0, runs=0)
             return body, info, none, 0
@@ -921,13 +951,13 @@ class PruneLayer:
         back = _resurrection(runs, _query_words(msgs, bounds, cfg), st.n_docs)
         if back >= cfg.restore_overlap:
             return body, {"reason": "restored", "resurrection": round(back, 3)}, (), 0
-        new_msgs = apply_runs(msgs, runs)
-        if validate_messages(new_msgs) is not None or new_msgs[-1] is not msgs[-1]:
-            return body, {"reason": "invariant_violation"}, (), 0
         info = {"reason": "replayed", "phase": "replay", "runs": len(runs),
                 "removed_tokens_est": sum(est_tokens_from_chars(r.removed_chars) for r in runs),
                 "digest_tokens_est": sum(est_tokens_from_chars(len(r.digest)) for r in runs)}
         if mode == "on":
+            new_msgs = apply_runs(msgs, runs)
+            if validate_messages(new_msgs) is not None or new_msgs[-1] is not msgs[-1]:
+                return body, {"reason": "invariant_violation"}, (), 0
             nb = dict(body)
             nb["messages"] = new_msgs
             return nb, info, runs, st.n_docs
@@ -941,12 +971,23 @@ class PruneLayer:
         if ctx is None or ctx.reason not in ("pruned", "replayed") or not isinstance(usage, Mapping):
             return
         observed, est = net_estimate(ctx, usage)
+        detail: dict = {"phase": ctx.phase, "pruned": ctx.applied,
+                        "would_remove_tokens_est": ctx.removed_tokens_est}
+        counters: dict = {"observed": 1}
+        rd = observed.get("cache_read")
+        if ctx.phase == "decide" and not ctx.applied and rd is not None:
+            # The live check on the clock. The request went out UNCHANGED, so a cache read well past the
+            # head (system and tools) means the provider still held the history on a call judged cold.
+            alive = rd > ctx.head_tokens_est + 0.5 * ctx.history_tokens_est
+            detail["clock_check"] = "alive" if alive else "cold"
+            counters["clock.checked"] = 1
+            if alive:
+                counters["clock.history_alive"] = 1
+        detail["counters"] = counters
         lk.emit(sink, lk.LayerEvent(
             self.LAYER, ctx.mode, "observe", ctx.applied, session=ctx.session, reason="usage",
             observed=observed, est_tokens_avoided=est if ctx.applied else None,
-            est_basis=EST_BASIS if (ctx.applied and est is not None) else None,
-            detail={"phase": ctx.phase, "pruned": ctx.applied,
-                    "would_remove_tokens_est": ctx.removed_tokens_est}))
+            est_basis=EST_BASIS if (ctx.applied and est is not None) else None, detail=detail))
 
 
 EST_BASIS = ("removed tokens estimated as characters / 4 (low), less the digest, weighted by how this "
@@ -974,13 +1015,68 @@ def net_estimate(ctx: PruneCtx, usage: Mapping) -> tuple:
     return observed, int(round(net * weight))
 
 
+def _would_have(msgs: list, cfg: PruneConfig) -> dict:
+    """What the decision WOULD have been on a request a stand-down blocked. Shadow only; never applied."""
+    _, plan = prune_messages(msgs, cfg)
+    out: dict = {"history_tokens_est": plan.history_tokens_est, "measured": plan.reason}
+    if plan.reason == "ok":
+        out.update(counts=plan.counts, removed_tokens_est=plan.removed_tokens_est,
+                   digest_tokens_est=plan.digest_tokens_est)
+    return out
+
+
+def _counters(info: dict, on_ignored: bool) -> dict:
+    """The integer counts one request adds to the gateway's counters (`more_layers.COUNTERS`): how many
+    decisions, how much history they saw, how much they would have removed, and what blocked the rest.
+    Counts and sums of estimated tokens only; never text."""
+    c: dict = {"requests": 1}
+    if on_ignored:
+        c["on_ignored"] = 1
+    reason = info.get("reason")
+    counts = info.get("counts") or {}
+    hist = int(info.get("history_tokens_est") or 0)
+    if info.get("blocked"):
+        k = "blocked." + str(reason)
+        c[k + ".cold"] = 1
+        c[k + ".history_tokens_est_sum"] = hist
+        c[k + ".would_remove_tokens_est_sum"] = int(info.get("removed_tokens_est") or 0)
+        c[k + ".exchanges_sum"] = int(counts.get("exchanges") or 0)
+        c[k + ".pruned_exchanges_sum"] = int(counts.get("pruned") or 0)
+    elif info.get("phase") == "decide" or "history_tokens_est" in info:
+        c["cold_decisions"] = 1
+        c["history_tokens_est_sum"] = hist
+        c["exchanges_sum"] = int(counts.get("exchanges") or 0)
+        c["pruned_exchanges_sum"] = int(counts.get("pruned") or 0)
+        c["would_remove_tokens_est_sum"] = int(info.get("removed_tokens_est") or 0)
+        c["digest_tokens_est_sum"] = int(info.get("digest_tokens_est") or 0)
+        for why in ("first", "recent", "directive", "decision", "path", "score"):
+            c["kept_%s_sum" % why] = int(counts.get("kept_" + why) or 0)
+        if reason == "pruned":
+            c["decisions_that_prune"] = 1
+    elif reason == "replayed":
+        c["replays"] = 1
+        c["replay_would_remove_tokens_est_sum"] = int(info.get("removed_tokens_est") or 0)
+    return {k: v for k, v in c.items() if v}
+
+
+def count(ev: "lk.LayerEvent", bump: Callable) -> None:
+    """Fold an event's `detail['counters']` into a counter set (`more_layers.COUNTERS.bump`)."""
+    try:
+        for name, n in (ev.detail.get("counters") or {}).items():
+            if isinstance(n, int) and not isinstance(n, bool) and n:
+                bump(f"{ev.layer}.{name}", n)
+    except Exception:
+        pass
+
+
 _DEFAULT: Optional[PruneLayer] = None
 
 
 def default() -> PruneLayer:
+    """The layer the gateway seam calls: `on` is read as `shadow` (see `PruneLayer.allow_on`)."""
     global _DEFAULT
     if _DEFAULT is None:
-        _DEFAULT = PruneLayer()
+        _DEFAULT = PruneLayer(allow_on=False)
     return _DEFAULT
 
 

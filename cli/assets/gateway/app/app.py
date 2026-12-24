@@ -28,7 +28,9 @@ from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import admin_cors
 import auth
+import brand
 import export_fmt
 import features
 import fingerprints_deepseek
@@ -37,19 +39,25 @@ import fingerprints_grok
 import fingerprints_kimi
 import fingerprints_meta
 import fingerprints_qwen
+import constrained_decode
 import layer_kit
 import layers
 import learning_store
 import meta_gateway
 import more_layers
+import quota_scheduler
 import pricing
+import provider_prices
 import reporting
 import store
+import success_bias
 import analytics
+import attribution
+import attribution_api
 from auth import require_token
 from model_discovery import extract_available_ids, select_model_map
-from router import (RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
-                    routable_text)
+from router import (Decision, RouterConfig, decide, decide_meta, decide_qwen, meta_fallback_route,
+                    requested_tier, routable_text)
 from metrics import Metrics, normalize_effort
 
 
@@ -79,7 +87,7 @@ def _harden_perms() -> None:
     try:
         if base.is_dir():
             os.chmod(base, 0o700)
-        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token"):
+        for name in ("metrics.db", "lifetime.json", "peek.json", "dash.token", "attr.salt"):
             p = base / name
             if p.exists():
                 os.chmod(p, 0o600)
@@ -195,6 +203,38 @@ def _chart_lib() -> str:
         return _CHART_LIB_PATH.read_text(encoding="utf-8")
     except Exception:
         return ""
+
+
+# Every HTML page the gateway serves carries this. A policy naming ONLY img-src restricts nothing
+# else (inline script, inline style and the websocket are untouched), and it is defence in depth for
+# the brand marks: they are drawn from inlined data, so no page ever needs a remote image, and a
+# sanitiser bug could not make one fetch a remote file into the desktop window.
+# frame-ancestors: a local request needs no token, and a framed navigation sends no Origin, so without this any web
+# page could embed a working dashboard and have the user click its switches.
+_PAGE_HEADERS = {"Content-Security-Policy": "img-src 'self' data:; frame-ancestors 'none'",
+                 "X-Frame-Options": "DENY"}
+
+
+def _render_page(html: str, report_data: str | None = None) -> str:
+    """Fill every placeholder an HTML page can carry, in ONE place.
+
+    __CHART_LIB__ (the shared chart primitives), __BRAND_LIB__ (the brand runtime) and
+    __BRAND_DATA__ (the registry, escaped so it cannot close its <script>) are filled first and
+    the report payload LAST, so a payload string that happens to contain a placeholder name is
+    never expanded. The standalone /api/v1/report.html used to fill only __REPORT_DATA__ and so
+    shipped a literal __CHART_LIB__; all three page routes go through here now.
+    """
+    out = (html.replace("__CHART_LIB__", _chart_lib())
+               .replace("__BRAND_LIB__", brand.core_js())
+               .replace("__BRAND_DATA__", brand.data_json()))
+    if report_data is not None:
+        out = out.replace("__REPORT_DATA__", report_data)
+    return out
+
+
+def _wants_brand(qp) -> bool:
+    """`include=brand` (a comma list; unknown tokens are ignored on purpose)."""
+    return "brand" in [t.strip().lower() for t in str(qp.get("include") or "").split(",")]
 
 # OpenAI-compatible front-end (OpenAI, xAI, Mistral, or DeepSeek). Defaults come from
 # the active runtime catalog and are intersected with the provider's account model list
@@ -393,6 +433,7 @@ async def _lifespan(application: FastAPI):
     try:
         yield
     finally:
+        attribution.shutdown()          # flush the per-feature evidence buffer; never raises
         if task:
             task.cancel()
             try:
@@ -421,6 +462,16 @@ app = FastAPI(title="cheaper-gateway", lifespan=_lifespan)
 # fails on any entry this middleware's host parsing can never match.
 _ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
     "CHEAPER_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()]
+# Opt-in cross-origin access for the two /api/v1/features routes ONLY, for the web admin page (cheaper-web). Default
+# off: with CHEAPER_ADMIN_ORIGINS unset nothing is added. See admin_cors.py for the rules. Installed BEFORE the Host
+# guard on purpose: the last-added middleware is the outermost, so TrustedHostMiddleware runs first and an untrusted
+# Host never gets a CORS answer (tests/test_admin_cors_security.py pins the order).
+# Per-feature evidence (docs/attribution): a pure-ASGI funnel for POST /v1/messages and /v1/chat/completions that
+# reads no body and edits no handler. Added FIRST, so it is the INNERMOST middleware: a request rejected by the Host
+# guard below creates nothing, and the CORS layer still answers a preflight before it. Fail-open; off with
+# CHEAPER_ATTRIBUTION=off. tests/test_admin_cors_security.py pins the order of the other two.
+app.add_middleware(attribution.AttributionMiddleware)
+admin_cors.install(app)
 if "*" not in _ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
 # auth.origin_is_self() derives one accepted origin from the request's own Host header;
@@ -647,6 +698,7 @@ def _code_sha() -> str:
 
 
 CODE_SHA = _code_sha()
+attribution.set_code_sha(CODE_SHA)
 
 
 @app.get("/healthz")
@@ -664,6 +716,17 @@ async def healthz():
             "openai_models": compatible_models,
             "openai_compat_family": OPENAI_COMPAT_FAMILY,
             "routable_families": list(dict.fromkeys(["anthropic", OPENAI_COMPAT_FAMILY])),
+            # Provider mounts: where each forwards, and which OpenRouter vendors the
+            # operator opted into routing. No key material -- the gateway holds none.
+            "providers": {
+                p: {"mount": f"/{p}/v1", "upstream": PROVIDER_UPSTREAMS.get(p) or None,
+                    "routing_vendors": sorted(OPENROUTER_ROUTE_VENDORS)
+                    if p == "openrouter" else [],
+                    "low_stakes_model": (OPENROUTER_LOW_STAKES_MODEL or None)
+                    if p == "openrouter" else None,
+                    "cheapest_provider": HF_CHEAPEST_PROVIDER if p == "hf" else False,
+                    "price_sheet_days": provider_prices._snapshot_days(p)[-3:]}
+                for p in provider_prices.PROVIDERS},
             "catalog": catalog,
             "meta": META_GW.describe(),
             # The build actually running, so `cheaper status` can prove freshness
@@ -675,11 +738,19 @@ async def healthz():
             # the gateway is open while it is in fact shut, and send a user hunting the
             # wrong problem.
             "auth_required": auth.enforcing(),
+            # Whether a LOCAL caller (loopback peer + loopback Host + own Origin) may
+            # skip the token. auth_required above still describes every other caller.
+            "local_no_token": not auth.require_token_everywhere(),
             "token_private": auth.token_is_private(),
             # Capability flag for GET /analytics/v1. The dashboard asks for that route ONLY
             # when this is true, so an older gateway is never probed (a 404 in every user's
             # console) and a newer page degrades to "hidden", not to an error.
-            "analytics": True}
+            "analytics": True,
+            # Capability flag for /api/v1/attribution/*: clients ask for it only when this is true.
+            "attribution": attribution.enabled(),
+            # Which brand registry this build runs (hashes only, no brand data), so
+            # `cheaper status` can tell a gateway running an older registry from the page.
+            "brand": brand.healthz_block()}
 
 
 @app.get("/metrics", dependencies=[Depends(require_token)])
@@ -718,8 +789,20 @@ async def logs(request: Request):
     except (TypeError, ValueError):
         offset = 0
     session = qp.get("session")  # None when the param is absent -> whole ledger
-    return JSONResponse(await asyncio.to_thread(
-        METRICS.logs, limit=limit, offset=offset, session=session))
+    if not _wants_brand(qp):
+        return JSONResponse(await asyncio.to_thread(
+            METRICS.logs, limit=limit, offset=offset, session=session))
+    # include=brand: the SAME rows plus exactly one new key, `brand` (derived at read time,
+    # nothing stored). The effort the caller asked for is folded into it, so the standalone
+    # `requested_effort` key this path asks Metrics for is dropped again.
+    out = await asyncio.to_thread(
+        METRICS.logs, limit=limit, offset=offset, session=session, include_effort=True)
+    for r in out["rows"]:
+        eff = r.pop("requested_effort", None)
+        r["brand"] = brand.row_brand(
+            source=r.get("source"), status=r.get("status"), requested=r.get("original_model"),
+            served=r.get("routed_model"), requested_effort=eff)
+    return JSONResponse(out)
 
 
 @app.get("/analytics/v1", dependencies=[Depends(require_token)])
@@ -776,6 +859,40 @@ async def api_layers(request: Request):
     })
 
 
+@app.get("/api/v1/layers/net", dependencies=[Depends(require_token)])
+async def api_layers_net(request: Request):
+    """Which layers look NET-NEGATIVE (readiness gap G02). READ-ONLY, token-gated, local ledger only.
+
+    Compares the calls each layer fired on with the calls no layer touched, on the same model, by
+    cost per input token (cache reads, writes and fresh input at the model's own rates), and sets
+    the excess against the dollars the layer booked as saved. OBSERVATIONAL: a `net_negative_suspect`
+    verdict is a reason to switch that layer to shadow and look, not proof (see `net_report`).
+    `?since=` is epoch seconds. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    since = None
+    raw = request.query_params.get("since")
+    if raw not in (None, ""):
+        try:
+            since = float(raw)
+        except ValueError:
+            return JSONResponse({"error": "since must be epoch seconds"}, status_code=400)
+    import net_report
+    report = await asyncio.to_thread(lambda: net_report.net_report(METRICS.db_path, since_ts=since))
+    return JSONResponse(report)
+
+
+@app.get("/api/v1/layers/timing", dependencies=[Depends(require_token)])
+async def api_layers_timing():
+    """What the layers cost per request, measured (readiness gaps G15 and G22). READ-ONLY, token-gated.
+
+    Per layer: calls, mean, p95 of the last 256, max, how many went over the budget, how often the layer was
+    switched off for breaking it, and for how much longer. `(apply_more)` is the whole stage on every request,
+    layers on or off. In-process, since start. Declared BEFORE the `/{path:path}` catch-all.
+    """
+    import layer_timing
+    return JSONResponse(layer_timing.TIMING.snapshot())
+
+
 @app.post("/api/v1/layers/lookup", dependencies=[Depends(require_token)])
 async def api_layers_lookup(request: Request):
     """One chat's layer savings, read by the provider request ids its transcript carries.
@@ -799,16 +916,24 @@ async def api_layers_lookup(request: Request):
     return JSONResponse(out)
 
 
+# Per-feature evidence read routes (docs/attribution): token-gated, declared HERE, before the `/{path:path}` proxy
+# catch-all, so an unknown subpath is a gateway 404 and is never proxied upstream. Not on the admin CORS list.
+app.include_router(attribution_api.router)
+
+
 # ---------------------------------------------------------------------------
 # /api/v1/features: the admin switchboard behind the dashboard's Features tab.
 # ---------------------------------------------------------------------------
 # Token-gated like every /api/v1 route. The PUT changes state, so it additionally requires the
 # custom header `x-cheaper-admin: 1`: a custom header cannot be sent cross-origin without a CORS
 # preflight this gateway never grants, so a page on another origin cannot flip a switch with the
-# dashboard's session cookie (CSRF). Free-vs-paid gating is NOT decided here (billing contract is
+# dashboard's session cookie (CSRF). Exception: an origin the operator lists in CHEAPER_ADMIN_ORIGINS
+# (admin_cors.py) IS granted that preflight, so for it the barrier is the token alone: the cookie is
+# refused from any origin but the gateway's own (auth.origin_is_self) and is never sent cross-site
+# (SameSite=Strict, no Allow-Credentials). Free-vs-paid gating is NOT decided here (billing contract is
 # cheaper-web's, board rule 3). See features.py for what is live, what needs a restart and why.
 _FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
-                   "needs_restart": 409, "store_unwritable": 500}
+                   "needs_restart": 409, "store_unwritable": 500, "bad_profile": 400}
 
 
 @app.get("/api/v1/features", dependencies=[Depends(require_token)])
@@ -826,10 +951,25 @@ async def api_feature_set(feature_id: str, request: Request):
         payload = await request.json()
     except Exception:
         return JSONResponse({"error": "bad_json"}, status_code=400)
+    if feature_id == "profile":
+        # The savings profile (features.apply_profile). `profile` can never be a feature id (a registry test pins
+        # it), so this branch shadows nothing. It sits BEFORE the `state` check on purpose: a body for a real
+        # feature that lacks `state` is still a 400 bad_json, and an older gateway without this branch answers a
+        # profile request with that same 400 and writes nothing.
+        if not isinstance(payload, dict) or "profile" not in payload:
+            return JSONResponse({"error": "bad_json", "message": 'send {"profile": "speed|balanced|quality"} '
+                                 'or {"profile": null}'}, status_code=400)
+        ok, err, info = await asyncio.to_thread(features.apply_profile, payload["profile"])
+        if not ok:
+            return JSONResponse({"error": err, "feature": "profile"}, status_code=_FEATURE_ERRORS.get(err, 400))
+        logging.getLogger("cheaper.features").info("profile set to %s", payload["profile"])
+        return JSONResponse(info)
     if not isinstance(payload, dict) or "state" not in payload:
         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
                              'or {"state": null} to return to the environment'}, status_code=400)
     state = payload["state"]
+    # The per-feature evidence logs every switch change from a listener in features.py; this only says which client asked.
+    attribution.set_client(request.headers.get("x-cheaper-client"))
     if state is None:
         ok, err = await asyncio.to_thread(features.clear_state, feature_id)
     else:
@@ -866,8 +1006,7 @@ async def report():
     # user-influenced, which makes this an injection boundary, not just tidiness.
     payload = (json.dumps(summary, default=str)
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return HTMLResponse(
-        html.replace("__REPORT_DATA__", payload).replace("__CHART_LIB__", _chart_lib()))
+    return HTMLResponse(_render_page(html, payload), headers=_PAGE_HEADERS)
 
 
 # The page a browser gets when it reaches /dashboard without the local token.
@@ -921,17 +1060,25 @@ async def dashboard(request: Request):
     # hand an attacker the markup, and (worse) any future inlined bootstrap payload.
     if not auth.check(request):
         return HTMLResponse(_AUTH_WALL_HTML, status_code=401,
-                            headers={"WWW-Authenticate": 'Bearer realm="cheaper"'})
+                            headers={"WWW-Authenticate": 'Bearer realm="cheaper"', **_PAGE_HEADERS})
     try:
-        resp = HTMLResponse(
-            _DASH_PATH.read_text(encoding="utf-8").replace("__CHART_LIB__", _chart_lib()))
+        resp = HTMLResponse(_render_page(_DASH_PATH.read_text(encoding="utf-8")),
+                            headers=_PAGE_HEADERS)
     except Exception:
-        resp = HTMLResponse(_DASHBOARD_HTML)  # inline fallback
+        resp = HTMLResponse(_DASHBOARD_HTML, headers=_PAGE_HEADERS)  # inline fallback
     # Issue the session cookie to a caller that ALREADY held the token. The page then
     # scrubs the secret out of its own URL, and a plain browser reload still
     # authenticates — without a cookie, Cmd-R on the dashboard landed on the auth wall,
     # because the server cannot see the sessionStorage copy the page keeps.
-    auth.set_session_cookie(resp)
+    #
+    # NOT on a local request. A local request needs no credential (auth.local_request),
+    # and a cookie holding the token is the one copy of the secret a browser hands to
+    # OTHER servers: cookies ignore the port, so every http://localhost:<any> server the
+    # user visits would receive it. Clear a leftover one instead.
+    if auth.local_request(request):
+        resp.delete_cookie(auth.COOKIE_NAME, path="/")
+    else:
+        auth.set_session_cookie(resp)
     return resp
 
 
@@ -1018,9 +1165,12 @@ async def _forward_meta(request, body, route, api, original_model, source, sessi
         _notify_metrics()
 
     try:
+        # fail_open=False: this caller READS the transport error (it marks the provider failed and
+        # re-raises so the quota fallback can decline and the caller keeps the original answer), so
+        # `_forward` must not turn it into a typed 502 here.
         return await _forward(url, raw, headers, request, extra_response_headers=extra,
                               stream=bool(body.get("stream")), want_usage=True,
-                              on_complete=_record)
+                              on_complete=_record, fail_open=False)
     except httpx.HTTPError:
         META_GW.mark_failed(provider)
         raise
@@ -1042,6 +1192,26 @@ def _meta_fallback_for(request, body, api, original_model, source, session, effo
         return await _forward_meta(request, body, route, api, original_model, source,
                                    session, effort, requested_tier, fallback=True)
     return _fb
+
+
+def _namespaced(model) -> bool:
+    """True for an id that names a provider namespace: ``vendor/model`` (OpenRouter, HF).
+
+    The routing maps on ``/v1/messages`` and ``/v1/chat/completions`` hold BARE
+    first-party ids. Rewriting ``z-ai/glm-4.6`` or ``scaledown/toolcall:free`` to
+    ``claude-haiku-4-5`` would be a cross-namespace substitution the caller never chose
+    (``decide()`` deliberately routes ids it does not recognise), and rewriting
+    ``openai/gpt-5.5`` to bare ``gpt-5.4-mini`` sends an id the upstream that understood
+    the namespace does not serve. Such calls pass through; the provider mounts
+    (``/openrouter/v1``, ``/hf/v1``, ``/tgi/v1``) are where namespaced ids are handled.
+    """
+    return "/" in str(model or "")
+
+
+def _namespace_passthrough(model) -> Decision:
+    return Decision(tier=None, model=str(model or ""),
+                    reason="model id names a provider namespace; this endpoint holds no "
+                           "same-namespace route map -- passthrough")
 
 
 @app.post("/v1/messages")
@@ -1078,14 +1248,33 @@ async def messages(request: Request):
             request, body, mroute, meta_gateway.API_ANTHROPIC, original_model, source,
             session, effort, "", fallback=False)
         return resp
-    anthropic_models = await _account_model_map(
-        "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
-        f"{UPSTREAM}/v1/models?limit=1000",
-    )
-    from router import requested_tier as _req_tier
-    req_tier = _req_tier(body, CFG)
-    triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
-    decision = decide(body, CFG, triage_tier=triage_tier, models=anthropic_models)
+    if _namespaced(body.get("model")):
+        # A namespaced id is served as written: see _namespaced().
+        from router import requested_tier as _req_tier
+        req_tier, triage_tier = _req_tier(body, CFG), None
+        anthropic_models, _sb_plan = CFG.models, None
+        decision = _namespace_passthrough(body.get("model"))
+    else:
+        anthropic_models = await _account_model_map(
+            "anthropic", CFG.models, ANTHROPIC_PINNED, headers,
+            f"{UPSTREAM}/v1/models?limit=1000",
+        )
+        from router import requested_tier as _req_tier
+        req_tier = _req_tier(body, CFG)
+        triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
+        # The success-bias seam (layer `success_bias`, docs/infra-savings/2026-12-20-success-bias.md).
+        # `decide` is still the decision maker: `seam` computes the UNBIASED decision with exactly the
+        # call that stood here before, and that is what is served whenever the layer is off (the
+        # default), in shadow, ineligible, in the control arm, unarmed (no CHEAPER_SUCCESS_BIAS_TAU or
+        # no learning store) or faulty. Only in `on`, armed, eligible and in the bias arm is the result
+        # `decide(..., bias_tier=<one step down>)`, which applies before every ceiling and floor and
+        # never to an auto-escalate or triage classification. It reads `body` before the model id is
+        # rewritten below (the requested-model ceiling needs the caller's own id).
+        decision, _sb_plan = success_bias.seam(
+            body, decide_fn=lambda **kw: decide(body, CFG, triage_tier=triage_tier,
+                                                models=anthropic_models, **kw),
+            headers=request.headers, family="anthropic", session=session, models=anthropic_models,
+            record_event=METRICS.record_layer_event)
     body["model"] = decision.model
     # THE SEAM for the infrastructure layers: one call AFTER `decide`, never inside it. Flag
     # gated and fail-open: with CHEAPER_LAYER_TRIM unset it returns the very same body and
@@ -1107,6 +1296,16 @@ async def messages(request: Request):
     up_body, headers, _more_done = more_layers.apply_more(
         up_body, headers, req_headers=request.headers, family="anthropic", session=session,
         model=decision.model, record_event=METRICS.record_layer_event)
+    # The grammar-completion detector (layer `constrain`): SHADOW ONLY, off unless CHEAPER_LAYER_CONSTRAIN is
+    # shadow, and then it watches only a streamed request that declares a grammar (the `x-cheaper-grammar`
+    # header or `output_config.format`). It reads the caller's own `body` and the ORIGINAL headers, changes
+    # nothing, and returns an observer for `_forward` plus a completion hook. Never raises.
+    try:
+        _cd_obs, _cd_done = constrained_decode.plan(
+            body, request.headers, stream=bool(body.get("stream")), session=session,
+            model=decision.model, record_event=METRICS.record_layer_event)
+    except Exception:
+        _cd_obs, _cd_done = None, (lambda _u: None)
     new_raw = json.dumps(up_body).encode()
     # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
     # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
@@ -1114,7 +1313,7 @@ async def messages(request: Request):
     # test_the_store_reads_the_conversation_not_the_layer_edited_body.
     _learn_done = learning_store.observe_request(
         body, family="anthropic", session=session, model=decision.model,
-        tier=decision.tier, effort=effort)
+        tier=decision.tier, effort=effort, arm=getattr(_sb_plan, "arm", None))
 
     extra = {
         "x-router-tier": decision.tier or "passthrough",
@@ -1128,7 +1327,16 @@ async def messages(request: Request):
         # row, and a failing layer write must never reach the routing write.
         _layers_done(u)
         _more_done(u)
+        try:
+            _cd_done(u)
+        except Exception:
+            pass
         _learn_done(u)
+        try:
+            success_bias.post_usage(_sb_plan, u, record_event=METRICS.record_layer_event,
+                                    session=session)
+        except Exception:
+            pass
         METRICS.record(
             tier=decision.tier or "passthrough", model=decision.model,
             original_model=str(original_model),
@@ -1154,7 +1362,8 @@ async def messages(request: Request):
         stream=bool(body.get("stream")), want_usage=True, on_complete=_record,
         fallback=_meta_fallback_for(request, body, meta_gateway.API_ANTHROPIC,
                                     original_model, source, session, effort,
-                                    str(req_tier)))
+                                    str(req_tier)),
+        observer=_cd_obs)
     return resp
 
 
@@ -1210,6 +1419,19 @@ def _reasoning_outside_completion(u: dict) -> int:
     if reasoning > 0 and total == prompt + comp + reasoning:
         return reasoning
     return 0
+
+
+_PROVIDER_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def _inference_provider(upstream) -> str | None:
+    """Which inference provider served the call, when the upstream says (HF router).
+
+    Only ever used to pick that provider's row in a public price sheet, so it is
+    clamped to a slug charset and dropped otherwise -- it reaches stored model ids.
+    """
+    v = str(upstream.headers.get("x-inference-provider") or "").strip().lower()
+    return v if _PROVIDER_SLUG_RE.match(v) else None
 
 
 def _usage_from_body(u: dict) -> dict:
@@ -1288,9 +1510,9 @@ class _SseUsageSniffer:
     """
 
     __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
-                 "sentinel")
+                 "sentinel", "constrain", "quota")
 
-    def __init__(self):
+    def __init__(self, constrain=None, request_headers=None):
         self._buf = b""
         self.usage: dict = {}
         self.message_id = None
@@ -1302,6 +1524,19 @@ class _SseUsageSniffer:
         # Layer 3's shadow sentinel, or None while it is off (the default). It only READS the
         # text the stream already carries; it has no way to cancel or alter the stream.
         self.sentinel = layers.new_sentinel()
+        # The `constrain` layer's shadow grammar observer for THIS request, or None (off, or no grammar
+        # declared). Same contract as the sentinel: it only reads text the stream already carries.
+        self.constrain = constrain
+        # The quota layer's stream watcher, or None while it is off for this request. Observation only.
+        self.quota = quota_scheduler.new_waste_watch(request_headers)
+
+    def _watch(self, method: str, *args) -> None:
+        """Call one method of the `constrain` observer. A fault is dropped here, so it can never reach the
+        usage parsing or the relayed stream (`feed` below resets its buffer on any exception)."""
+        try:
+            getattr(self.constrain, method)(*args)
+        except Exception:
+            pass
 
     def feed(self, chunk: bytes) -> None:
         try:
@@ -1335,6 +1570,7 @@ class _SseUsageSniffer:
         if not isinstance(obj, dict):
             return
         typ = obj.get("type")
+        quota_scheduler.watch_event(self.quota, obj)
         if typ == "message_start":
             msg = obj.get("message") or {}
             if isinstance(msg, dict):
@@ -1359,15 +1595,25 @@ class _SseUsageSniffer:
                 if not (isinstance(cb, dict)
                         and cb.get("type") in ("text", "thinking", "redacted_thinking")):
                     self.sentinel.note_unsafe_block()
+            if self.constrain is not None:
+                cb = obj.get("content_block")
+                if not (isinstance(cb, dict)
+                        and cb.get("type") in ("text", "thinking", "redacted_thinking")):
+                    self._watch("note_unsafe_block")
         elif typ == "content_block_delta":
-            if self.sentinel is not None:
+            if self.sentinel is not None or self.constrain is not None:
                 d = obj.get("delta")
                 if isinstance(d, dict) and d.get("type") == "text_delta" \
                         and isinstance(d.get("text"), str):
-                    self.sentinel.feed(d["text"])
+                    if self.sentinel is not None:
+                        self.sentinel.feed(d["text"])
+                    if self.constrain is not None:
+                        self._watch("feed", d["text"])
         elif typ == "message_stop":
             if self.sentinel is not None:
                 self.sentinel.mark_complete()
+            if self.constrain is not None:
+                self._watch("mark_complete")
         else:
             # OpenAI terminal chunk: {..., "usage": {...}} with no Anthropic `type`.
             u = obj.get("usage")
@@ -1402,8 +1648,43 @@ async def _try_fallback(fallback):
         return None
 
 
+def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
+    """The provider never answered: connection refused, DNS, TLS, a timeout, or a connection
+    dropped before the first response byte (readiness gap G04).
+
+    Without this the exception left `_forward` with nobody to catch it, so the harness saw a bare
+    500 from the gateway (no JSON, nothing a client retries on sensibly) and the failed call left
+    no ledger row. Now the caller gets a provider-shaped error it already knows how to handle:
+    502 for "could not connect", 504 for a timeout, both 5xx so the SDKs retry them, with an
+    `x-cheaper-upstream-error` header saying which. The same shape serves the Anthropic and the
+    OpenAI-compatible routes (`error.type`/`error.message` are read by both).
+
+    The failure is written to the ledger as a non-2xx row, which is COUNTED, NEVER PRICED
+    (`row_is_priceable`). The message names only the kind of failure: the exception text can carry
+    a URL or a host, and nothing from the caller's request is echoed back."""
+    timeout = isinstance(exc, httpx.TimeoutException)
+    status = 504 if timeout else 502
+    kind = "timeout" if timeout else "connect"
+    logging.getLogger("cheaper.upstream").warning("upstream %s failure (%s)", kind, type(exc).__name__)
+    usage["status"] = status
+    usage["usage_source"] = "estimate"
+    fire()
+    out_headers = dict(extra_response_headers or {})
+    out_headers["x-cheaper-upstream-error"] = kind
+    resp = JSONResponse(
+        {"type": "error",
+         "error": {"type": "api_error",
+                   "message": ("Cheaper's gateway is running, but the upstream provider did not answer "
+                               + ("in time" if timeout else "(the connection failed)")
+                               + ". Nothing was lost on your side: retry, or unset ANTHROPIC_BASE_URL / "
+                               "your OpenAI base URL to bypass the gateway.")}},
+        status_code=status, headers=out_headers)
+    return (resp, usage) if want_usage else resp
+
+
 async def _forward(url, raw, headers, request, extra_response_headers=None,
-                   stream=False, want_usage=False, on_complete=None, fallback=None):
+                   stream=False, want_usage=False, on_complete=None, fallback=None,
+                   observer=None, fail_open=True):
     """Proxy one call upstream.
 
     `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
@@ -1431,7 +1712,12 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
 
     if stream:
         req = _client.build_request("POST", url, headers=headers, content=raw)
-        upstream = await _client.send(req, stream=True)
+        try:
+            upstream = await _client.send(req, stream=True)
+        except httpx.HTTPError as exc:
+            if not fail_open:
+                raise
+            return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
         if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                             upstream.headers):
             alt = await _try_fallback(fallback)
@@ -1440,13 +1726,15 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                 return alt
         usage["status"] = upstream.status_code
         usage["request_id"] = _request_id(upstream)
+        quota_scheduler.note_response(usage, upstream.headers, request.headers)
+        usage["inference_provider"] = _inference_provider(upstream)
         usage["usage_source"] = "estimate"
         resp_headers = {k: v for k, v in upstream.headers.items()
                         if k.lower() not in _HOP_BY_HOP}
         if extra_response_headers:
             resp_headers.update(extra_response_headers)
 
-        sniffer = _SseUsageSniffer()
+        sniffer = _SseUsageSniffer(constrain=observer, request_headers=request.headers)
 
         async def body_iter():
             try:
@@ -1470,6 +1758,12 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                     usage["applied_edits"] = sniffer.applied_edits
                 if sniffer.sentinel is not None:
                     usage["shadow_terminate"] = sniffer.sentinel.result(usage.get("output_tokens"))
+                if sniffer.constrain is not None:
+                    try:
+                        usage["constrain_shadow"] = sniffer.constrain.result(usage.get("output_tokens"))
+                    except Exception:
+                        pass
+                quota_scheduler.finish_waste_watch(usage, sniffer.quota)
                 _fire()
 
         resp = StreamingResponse(body_iter(), status_code=upstream.status_code,
@@ -1477,7 +1771,12 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                                  media_type=upstream.headers.get("content-type"))
         return (resp, usage) if want_usage else resp
 
-    upstream = await _client.post(url, headers=headers, content=raw)
+    try:
+        upstream = await _client.post(url, headers=headers, content=raw)
+    except httpx.HTTPError as exc:
+        if not fail_open:
+            raise
+        return _upstream_unavailable(exc, usage, _fire, extra_response_headers, want_usage)
     if fallback is not None and META_GW.is_quota_signal(upstream.status_code,
                                                         upstream.headers):
         alt = await _try_fallback(fallback)
@@ -1485,6 +1784,8 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
             return alt
     usage["status"] = upstream.status_code
     usage["request_id"] = _request_id(upstream)
+    quota_scheduler.note_response(usage, upstream.headers, request.headers)
+    usage["inference_provider"] = _inference_provider(upstream)
     usage["usage_source"] = "estimate"
     if want_usage:
         try:
@@ -1612,9 +1913,10 @@ async def chat_completions(request: Request):
         # vendor; xai / mistral keep the Claude vocabulary they were always routed on. (DeepSeek's
         # patterns are copies of Claude's, so its tier choice is unchanged; the rung and effort
         # labels are what it adds.)
-        decision = decide(body, CFG, models=openai_models,
-                          vendor=(OPENAI_COMPAT_FAMILY
-                                  if OPENAI_COMPAT_FAMILY in ("openai", "deepseek") else None))
+        decision = (_namespace_passthrough(body.get("model")) if _namespaced(body.get("model"))
+                    else decide(body, CFG, models=openai_models,
+                                vendor=(OPENAI_COMPAT_FAMILY
+                                        if OPENAI_COMPAT_FAMILY in ("openai", "deepseek") else None)))
     body["model"] = decision.model
     # MEASURED BEFORE ANY INJECTION. `requested_effort` is what the CALLER asked for; if the
     # gateway's own advice were folded in first, the ledger would report Cheaper's choice as
@@ -1664,6 +1966,329 @@ async def chat_completions(request: Request):
                                     original_model, source.rsplit(" (", 1)[0], session,
                                     effort, ""))
     return resp
+
+
+# ===========================================================================
+# Provider mounts -- OpenRouter, Hugging Face (Inference Providers router), TGI
+# ===========================================================================
+#
+# One mount per provider, each with its OWN catch-all, so a credential only ever goes
+# to the upstream its client named. The global `/{path}` catch-all always targets the
+# Anthropic upstream; an OpenRouter or HF client pointed at it would have sent its key
+# to api.anthropic.com on its first `GET /v1/models`.
+#
+# Point an OpenAI-compatible client at:
+#     http://localhost:8787/openrouter/v1     (OpenRouter, `vendor/model` ids)
+#     http://localhost:8787/hf/v1             (router.huggingface.co, `org/model[:provider]`)
+#     http://localhost:8787/tgi/v1            (CHEAPER_TGI_URL, e.g. http://host:8080/v1)
+#
+# KEYS: the client's own `Authorization` header is forwarded, exactly as on the other
+# routes. The gateway does NOT inject a key from its own environment: `/v1/*`-style
+# routes are unauthenticated on loopback, so a web page could POST here, and a
+# server-side key would let it spend the user's money.
+#
+# ROUTING: passthrough by default -- a call Cheaper did not route claims no savings.
+# OpenRouter routing is opt-in per vendor (CHEAPER_OPENROUTER_ROUTE_VENDORS, e.g.
+# `anthropic,openai`), and even then only lands on a target that is (a) a real slug in
+# OpenRouter's own list, (b) priced from the same reviewed catalog as the requested
+# model, and (c) no more expensive than it. HF and TGI are never routed.
+#
+# ROWS: stored as `openrouter:<id>` / `hf:<id>` / `tgi:<id>`, so provider and model stay
+# separable in every reader, and pricing goes through provider_prices.py.
+
+PROVIDER_UPSTREAMS = {
+    "openrouter": os.environ.get("CHEAPER_OPENROUTER_URL",
+                                 "https://openrouter.ai/api/v1").rstrip("/"),
+    "hf": os.environ.get("CHEAPER_HF_URL", "https://router.huggingface.co/v1").rstrip("/"),
+    "tgi": os.environ.get("CHEAPER_TGI_URL", "").rstrip("/"),
+    # Your own machine (Ollama http://localhost:11434/v1, LM Studio, llama.cpp, vLLM).
+    # Unset -> the mount answers 503; it never guesses a port.
+    "local": os.environ.get("CHEAPER_LOCAL_URL", "").rstrip("/"),
+}
+PROVIDER_LIST_URLS = {
+    "openrouter": os.environ.get("CHEAPER_OPENROUTER_MODELS_URL",
+                                 provider_prices.DEFAULT_LIST_URLS["openrouter"]),
+    "hf": os.environ.get("CHEAPER_HF_MODELS_URL", provider_prices.DEFAULT_LIST_URLS["hf"]),
+}
+OPENROUTER_ROUTE_VENDORS = frozenset(
+    v.strip().lower() for v in os.environ.get("CHEAPER_OPENROUTER_ROUTE_VENDORS", "").split(",")
+    if v.strip())
+# #5/#6: an OPERATOR-CHOSEN OpenRouter model (often a `:free` SKU) for requests the
+# classifier finds no escalation or moderate signal in. Cross-vendor by design, which is
+# why it is a separate, explicit opt-in and never on by default -- the vendor guard's
+# position ("a request naming vendor X is never answered by vendor Y") still holds for
+# everyone who has not named a low-stakes model themselves.
+OPENROUTER_LOW_STAKES_MODEL = os.environ.get("CHEAPER_OPENROUTER_LOW_STAKES_MODEL", "").strip()
+# #15: pin an unpinned HF model to the cheapest live provider in today's price sheet.
+HF_CHEAPEST_PROVIDER = os.environ.get("CHEAPER_HF_CHEAPEST_PROVIDER", "").lower() in (
+    "1", "true", "yes")
+_PRICE_REFRESH_RETRY_S = 900.0
+_price_refresh_state: dict[str, float] = {}
+
+
+def _provider_refresh_disabled() -> bool:
+    return os.environ.get("CHEAPER_PROVIDER_PRICES_DISABLE_REFRESH", "").lower() in (
+        "1", "true", "yes")
+
+
+def _ensure_provider_sheet(provider: str) -> None:
+    """Snapshot today's public price list in the background, at most once per window.
+
+    Never awaited on the request path: a call that arrives before the snapshot exists
+    is recorded now and priced at read time from the snapshot for its own day, or
+    stays unpriced if no snapshot that old ever lands. Never a guess.
+    """
+    if provider not in provider_prices.PRICED_PROVIDERS or _provider_refresh_disabled():
+        return
+    day = pricing.today_utc()
+    if day in provider_prices._snapshot_days(provider):
+        return
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    if now - _price_refresh_state.get(provider, -1e18) < _PRICE_REFRESH_RETRY_S:
+        return
+    _price_refresh_state[provider] = now
+
+    async def run():
+        try:
+            await provider_prices.refresh_snapshot(
+                _client, provider, PROVIDER_LIST_URLS[provider], day)
+        except Exception:
+            pass  # stays unpriced; retried after _PRICE_REFRESH_RETRY_S
+
+    loop.create_task(run())
+
+
+def _openrouter_slug(vendor: str, target: str) -> str | None:
+    """The EXACT OpenRouter id for a bare catalog target, from OpenRouter's own list.
+
+    OpenRouter spells Anthropic versions with dots (`anthropic/claude-haiku-4.5`) where
+    the catalog uses dashes, so the id is looked up, never constructed. Variant SKUs
+    (`:batch`, `:free`) are never a routing target.
+    """
+    want = pricing.canonical(target)
+    _, models = provider_prices.load_sheet("openrouter", pricing.today_utc())
+    for oid in sorted(models):
+        v, slash, rest = oid.partition("/")
+        if not slash or v != vendor or ":" in rest:
+            continue
+        if pricing.canonical(rest) == want:
+            return oid
+    return None
+
+
+def _provider_decision(provider: str, body: dict) -> Decision:
+    model = str(body.get("model") or "")
+
+    def through(why: str) -> Decision:
+        return Decision(tier=None, model=model, reason=f"{provider}: {why} -- passthrough")
+
+    if provider == "hf" and HF_CHEAPEST_PROVIDER:
+        head, slash_, last = model.rpartition("/")
+        name, colon, suffix = last.partition(":")
+        if not colon or suffix.lower() == "cheapest":
+            prov = provider_prices.cheapest_hf_provider(f"{head}{slash_}{name}",
+                                                        pricing.today_utc())
+            if prov:
+                # The model is unchanged; only WHO serves it is pinned. The unpinned
+                # request has no single price (providers differ), so there is no
+                # counterfactual to subtract: recorded as a passthrough, no saving
+                # claimed, even though the bill is genuinely the lowest listed.
+                return Decision(tier=None, model=f"{head}{slash_}{name}:{prov}",
+                                reason=f"hf: pinned to the cheapest live provider "
+                                       f"'{prov}' in today's price sheet -- no saving claimed")
+    if provider != "openrouter":
+        return through("Cheaper does not route on this provider")
+    low = _low_stakes_decision(body)
+    if low is not None:
+        return low
+    vendor, slash, rest = model.lower().partition("/")
+    if not slash or vendor not in OPENROUTER_ROUTE_VENDORS:
+        return through(f"routing not enabled for vendor '{vendor or '?'}' "
+                       "(CHEAPER_OPENROUTER_ROUTE_VENDORS)")
+    if ":" in rest:
+        return through("variant SKU is never substituted")
+    if vendor not in pricing.ROUTE_TARGETS:
+        return through(f"no reviewed route map for vendor '{vendor}'")
+    req_entry = pricing.resolve_model(model)
+    if req_entry is None or req_entry.get("priceSource"):
+        return through("requested model is not in the reviewed catalog")
+    models = _current_model_defaults(vendor, dict(pricing.ROUTE_TARGETS[vendor]), set())
+    d = decide(body, CFG, models=models)
+    if d.tier is None:
+        return Decision(tier=None, model=model, reason=f"openrouter: {d.reason}")
+    if pricing.same_model(d.model, model):
+        return Decision(tier=d.tier, model=model, reason=d.reason)
+    slug = _openrouter_slug(vendor, d.model)
+    if not slug:
+        return through(f"target '{d.model}' has no OpenRouter slug in today's price sheet")
+    req_cost = pricing.cost_of_model(model, in_tok=1_000_000, out_tok=1_000_000)
+    tgt_entry = pricing.resolve_model(f"openrouter:{slug}")
+    tgt_cost = pricing.cost_of_model(f"openrouter:{slug}", in_tok=1_000_000,
+                                     out_tok=1_000_000)
+    if (tgt_entry is None or tgt_entry.get("priceSource") or req_cost is None
+            or tgt_cost is None or tgt_cost > req_cost):
+        return through(f"target '{slug}' is not provably cheaper on the reviewed catalog")
+    return Decision(tier=d.tier, model=slug, reason=f"{d.reason}; openrouter slug {slug}")
+
+
+def _low_stakes_decision(body: dict) -> Decision | None:
+    """Send an evidently simple OpenRouter request to the operator's low-stakes model.
+
+    Every condition must hold, or this returns None and ordinary handling continues:
+      * CHEAPER_OPENROUTER_LOW_STAKES_MODEL is set and is listed in today's sheet;
+      * the classifier found NO hard signal and too few moderate ones (haiku band);
+      * the requested model has a published price (catalog or sheet) -- otherwise there
+        is no counterfactual and no saving could be claimed honestly;
+      * the target is no more expensive than the requested model on a fixed basket.
+    """
+    target = OPENROUTER_LOW_STAKES_MODEL
+    model = str(body.get("model") or "")
+    if not target or not model or model.lower() == target.lower():
+        return None
+    from router import _content_tier  # the same classifier decide() uses
+    tier, _reason, hard = _content_tier(routable_text(body), CFG)
+    if hard or tier != "haiku":
+        return None
+    _, sheet = provider_prices.load_sheet("openrouter", pricing.today_utc())
+    if target.lower() not in sheet:
+        return None
+    basket = dict(in_tok=1_000_000, out_tok=1_000_000)
+    req_cost = pricing.cost_of_model(f"openrouter:{model}", **basket)
+    tgt_cost = pricing.cost_of_model(f"openrouter:{target}", **basket)
+    if req_cost is None or tgt_cost is None or tgt_cost > req_cost:
+        return None
+    return Decision(tier="haiku", model=target,
+                    reason=f"low-stakes request (no escalation or moderate signal); "
+                           f"operator-chosen low-stakes model {target}")
+
+
+def _served_marked(provider: str, model: str, usage: dict) -> str:
+    """The stored id: provider-qualified, and for HF the serving provider when known."""
+    m = str(model or "")
+    served_by = usage.get("inference_provider")
+    if provider == "hf" and served_by:
+        head, slash, last = m.rpartition("/")
+        name, colon, suffix = last.partition(":")
+        # Unpinned, or pinned only to a selection POLICY: HF chose the provider, and
+        # its header names which one -- the only thing that decides the price.
+        if not colon or suffix.lower() in ("fastest", "cheapest", "preferred"):
+            m = f"{head}{slash}{name}:{served_by}"
+    return provider_prices.mark(provider, _sanitize_model(m))
+
+
+async def _provider_call(provider: str, request: Request, kind: str):
+    base = PROVIDER_UPSTREAMS.get(provider) or ""
+    if not base:
+        return JSONResponse(
+            {"error": {"type": "provider_not_configured",
+                       "message": f"set CHEAPER_{provider.upper()}_URL to use /{provider}/v1"}},
+            status_code=503)
+    url = f"{base}/{kind}"
+    raw = await request.body()
+    headers = _fwd_headers(request)
+    source = _sanitize_source((request.headers.get("x-cheaper-source")
+                               or request.headers.get("user-agent", "")[:48])) + f" ({provider})"
+    session = request.headers.get("x-session-id") or ""
+    _ensure_provider_sheet(provider)
+
+    if request.headers.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
+        return await _forward(url, raw, headers, request)
+    try:
+        body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise ValueError
+    except Exception:
+        return await _forward(url, raw, headers, request)
+
+    original_model = _sanitize_model(body.get("model"))
+    req_tier = requested_tier(body, CFG)
+    decision = _provider_decision(provider, body)
+    if decision.model != body.get("model"):
+        body["model"] = decision.model
+        new_raw = json.dumps(body).encode()
+    else:
+        new_raw = raw  # untouched bytes: a passthrough must not reserialise the body
+    extra = {
+        "x-router-tier": decision.tier or "passthrough",
+        "x-router-model": decision.model,
+        "x-router-original-model": str(original_model),
+        "x-router-reason": decision.reason[:300],
+        "x-router-provider": provider,
+    }
+    effort = _extract_effort(body)
+
+    def _record(u: dict) -> None:
+        served = _served_marked(provider, decision.model, u)
+        # A passthrough records the SAME id on both sides: Cheaper changed nothing, so
+        # there is no counterfactual and no saving to claim -- even when HF picked the
+        # serving provider.
+        original = served if decision.tier is None or decision.model == original_model \
+            else provider_prices.mark(provider, original_model)
+        METRICS.record(
+            tier=decision.tier or "passthrough", model=served,
+            original_model=original, requested_tier=str(req_tier),
+            reason=decision.reason, source=source,
+            in_tokens=u.get("input_tokens"),
+            cache_read=u.get("cache_read") or 0,
+            cache_create_5m=u.get("cache_create_5m") or 0,
+            cache_create_1h=u.get("cache_create_1h") or 0,
+            out_tokens=u.get("output_tokens"), status=u.get("status", 0),
+            requested_effort=effort, session=session,
+            request_id=u.get("request_id"), message_id=u.get("message_id"),
+            usage_source=u.get("usage_source"))
+        _notify_metrics()
+
+    resp, _usage = await _forward(url, new_raw, headers, request,
+                                  extra_response_headers=extra,
+                                  stream=bool(body.get("stream")), want_usage=True,
+                                  on_complete=_record)
+    return resp
+
+
+async def _provider_passthrough(provider: str, path: str, request: Request):
+    base = PROVIDER_UPSTREAMS.get(provider) or ""
+    if not base:
+        return JSONResponse(
+            {"error": {"type": "provider_not_configured",
+                       "message": f"set CHEAPER_{provider.upper()}_URL to use /{provider}/v1"}},
+            status_code=503)
+    raw = await request.body()
+    headers = _fwd_headers(request)
+    params = {k: v for k, v in request.query_params.items() if k != "token"}
+    upstream = await _client.request(request.method, f"{base}/{path}", headers=headers,
+                                     content=raw, params=params)
+    resp_headers = {k: v for k, v in upstream.headers.items()
+                    if k.lower() not in _HOP_BY_HOP}
+    return Response(content=upstream.content, status_code=upstream.status_code,
+                    headers=resp_headers, media_type=upstream.headers.get("content-type"))
+
+
+def _register_provider_routes(provider: str) -> None:
+    async def chat(request: Request):
+        return await _provider_call(provider, request, "chat/completions")
+
+    app.add_api_route(f"/{provider}/v1/chat/completions", chat, methods=["POST"],
+                      name=f"{provider}_chat_completions")
+    if provider == "openrouter":
+        # OpenRouter's Anthropic-compatible Messages endpoint, for Claude Code in
+        # bring-your-own-model mode. Not verified against the live API in this change.
+        async def msgs(request: Request):
+            return await _provider_call(provider, request, "messages")
+
+        app.add_api_route("/openrouter/v1/messages", msgs, methods=["POST"],
+                          name="openrouter_messages")
+
+    async def rest(path: str, request: Request):
+        return await _provider_passthrough(provider, path, request)
+
+    app.add_api_route(f"/{provider}/v1/{{path:path}}", rest,
+                      methods=["GET", "POST", "DELETE", "PUT", "PATCH"],
+                      name=f"{provider}_passthrough")
+
+
+for _prov in provider_prices.PROVIDERS:
+    _register_provider_routes(_prov)
 
 
 # ===========================================================================
@@ -1725,8 +2350,17 @@ async def api_logs(request: Request):
         u = reporting.unified_rows(METRICS)
         views = reporting.matching_views(u["rows"], f)
         page = reporting.keyset_page(views, f["cursor"], f["limit"], f["sort"])
+        rows = page["rows"]
+        if _wants_brand(qp):
+            # include=brand: the same rows plus exactly one new key, derived at read time.
+            side = u.get("gateway_side") or {}
+            rows = [dict(v, brand=brand.row_brand(
+                harness_field=v.get("harness"), source=v.get("source"), status=v.get("status"),
+                requested=v.get("requested") or v.get("base"), served=v.get("served"),
+                requested_effort=(side.get(v.get("id")) or {}).get("effort"),
+                gateway=(v.get("prov") == "gateway"))) for v in rows]
         out = {
-            "rows": page["rows"],
+            "rows": rows,
             "next_cursor": page["next_cursor"],
             "has_more": page["has_more"],
             "count": reporting.honest_count(len(views)),
@@ -1947,7 +2581,52 @@ async def api_report_html(request: Request):
     # reach this payload, so this is an INJECTION BOUNDARY, not tidiness.
     body = (json.dumps(payload, default=str)
             .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return HTMLResponse(html.replace("__REPORT_DATA__", body))
+    return HTMLResponse(_render_page(html, body), headers=_PAGE_HEADERS)
+
+
+@app.get("/api/v1/brand", dependencies=[Depends(require_token)])
+async def api_brand(request: Request):
+    """The brand registry (harness and provider names, hues, monograms, logo marks as data, the
+    display words). The registry holds no secret; the token gate is for consistency with the other
+    /api/v1 routes. `ETag` is the registry's own etag, so a client revalidates with If-None-Match.
+    Declared BEFORE the catch-all proxy below, which would otherwise swallow it."""
+    reg = brand.registry()
+    if reg is None:
+        return JSONResponse({"schema": 0, "available": False})
+    etag = '"%s"' % reg.get("etag")
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return JSONResponse({"schema": 1, "etag": reg.get("etag"), "registrySha256": brand.registry_sha256(),
+                         "registry": reg},
+                        headers={"ETag": etag, "Cache-Control": "private, max-age=300"})
+
+
+@app.get("/api/v1/brand/sources", dependencies=[Depends(require_token)])
+async def api_brand_sources():
+    """What the gateway's own stored client strings and model ids resolve to: sanitised strings and
+    counts only, never a prompt. It is the capture tool for user-agent tokens (a token is marked
+    verified only after a real string is seen here) and the measure of how many models fall to the
+    neutral tile. READ-ONLY; walks at most the 5,000 most recent rows."""
+    def work():
+        src, mod, seen, total, offset = {}, {}, 0, 0, 0
+        while seen < 5000:
+            page = METRICS.logs(limit=1000, offset=offset)
+            rows = page.get("rows") or []
+            total = page.get("total") or 0
+            if not rows:
+                break
+            for r in rows:
+                s = r.get("source") or ""
+                src[s] = src.get(s, 0) + 1
+                m = r.get("routed_model") or ""
+                if m:
+                    mod[m] = mod.get(m, 0) + 1
+            seen += len(rows)
+            offset += len(rows)
+            if offset >= total:
+                break
+        return brand.audit_sources(src, mod, seen)
+    return JSONResponse(await asyncio.to_thread(work))
 
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"])

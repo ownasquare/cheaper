@@ -281,10 +281,20 @@ def test_the_cap_is_fixed_when_the_request_is_planned_and_the_turn_is_learned_af
     est = warm(tc.SUMMARIZE, 100)
     _, ctx, _ = run(body(), est)
     assert ctx.plan.cap == 120
+    mta.post_usage(ctx, {"output_tokens": 4000})       # over the cap, under the client's own max_tokens (4096)
+    s = mta.COUNTERS.snapshot()
+    assert s["would_cap.summarize"] == 1 and s["cut_sum.summarize"] == 4000 - 120
+    assert ctx.plan.cap == 120 and est.samples(tc.SUMMARIZE) == 31   # learned after the judgement
+
+
+def test_a_turn_that_hit_the_clients_own_cap_is_judged_but_not_learned():
+    # c3f43cc: a length cut by the client's max_tokens is only a lower bound, so it never enters the estimate.
+    est = warm(tc.SUMMARIZE, 100)
+    _, ctx, _ = run(body(), est)
     mta.post_usage(ctx, {"output_tokens": 100000})
     s = mta.COUNTERS.snapshot()
-    assert s["would_cap.summarize"] == 1 and s["cut_sum.summarize"] == 100000 - 120
-    assert ctx.plan.cap == 120 and est.samples(tc.SUMMARIZE) == 31   # learned after the judgement
+    assert s["would_cap.summarize"] == 1 and s["censored_not_learned.summarize"] == 1
+    assert est.samples(tc.SUMMARIZE) == 30 and "learned.summarize" not in s
 
 
 def test_warmup_and_client_cap_lower_learn_without_judging():
@@ -394,7 +404,10 @@ def test_layer_mode_agrees_with_layer_kit_for_every_switch_combination(envv, dis
     if disable is not None:
         env_a[lk.ENV_DISABLE_ALL] = env_b[lk.ENV_DISABLE_ALL] = disable
     ha = None if kill is None else H({lk.KILL_HEADER: kill})
-    hb = None if kill is None else H({lk.KILL_HEADER: kill.replace("max_tokens_adapt", "budget")})
+    # Swap the two names, so a header naming the OTHER layer ("budget" for this one) is also the other layer's name
+    # in the reference call: it must kill neither, instead of killing only the reference.
+    hb = None if kill is None else H({lk.KILL_HEADER: kill.replace("max_tokens_adapt", "@@")
+                                      .replace("budget", "max_tokens_adapt").replace("@@", "budget")})
     assert mta.layer_mode(ha, env_a) == lk.layer_mode("budget", hb, env_b)
 
 

@@ -1,0 +1,4411 @@
+{
+ "layers": {
+  "age_compress": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "age_density_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "alias_control": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "append_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "assert_extract": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "assert_false_remove": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "attr_collapse": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "await_simplify": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "boilerplate_extract": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "bool_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "bool_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "budget": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "reduces",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "on"
+   },
+   "saving_kind": "output_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "call_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "cascade": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_call",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "high",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "model_routing",
+   "serial_steps_added": 1,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "center_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "cf_flatten": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "class_hoist": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "classmethod_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "classprop_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "classstatic_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "clear_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "cluster": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "comment_promote": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "comment_strip": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "high",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "concat_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_bytearray_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_bytes_simp": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_complex_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_datetime_simp": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_decimal_simp": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_dict_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_expr": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_fold": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_fraction_simp": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_frozenset_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_list_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_namedtuple_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_pathlib_simp": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_range_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_slice_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_table": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_tuple_pack": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "const_uuid_simp": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "constrain": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow"
+   ]
+  },
+  "copy_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "high",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "cost_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "count_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "dead_branch": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "decompose": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_call",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "high",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "model_routing",
+   "serial_steps_added": 3,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "decorator_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "default_elide": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "delattr_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "delta": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": false,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "on",
+    "quality": "on",
+    "speed": "on"
+   },
+   "saving_kind": "cache_pricing",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "density_sum": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "density_value_trunc": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "dependency_reorder": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "depth_limit": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "dict_clear_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "dict_expand": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "dict_norm": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "dict_update_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "discard_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "docstring_compress": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": true,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow"
+   ]
+  },
+  "early_exit": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "effort_downgrade": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "neutral",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "enter_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "entity_coref": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "eq_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "eta_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "eviction_predict": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "extend_iter_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "finally_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "fmt_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "fmt_spec": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "for_else_const_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "for_else_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "for_range_simplify": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "for_seq_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "format_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "fragment_cache": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "freq_anneal": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "freq_compress": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "freq_compress2": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "freq_reorder": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "freq_reorder2": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "fstring_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "gen_expand": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "getattribute_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "getitem_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "grok_effort": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "neutral",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "output_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "on"
+   ]
+  },
+  "hash_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "hoist": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": false,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "on",
+    "quality": "on",
+    "speed": "on"
+   },
+   "saving_kind": "cache_pricing",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "if_const_simplify": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "if_elif_simplify": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "if_else_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "import_prune": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "incr_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "incremental_tools": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "index_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "insert_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "inst_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "iter_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "join_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "lambda_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "lambda_to_def": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "last_access_compress": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "last_access_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "last_access_evict": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "last_access_sum": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "len_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "length_freq": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "length_temp": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "length_topp": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "list_expand": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "list_extend_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "list_pop_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "ljust_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "local_test_gen": {
+   "can_save_steps": true,
+   "evidence": "none",
+   "latency": "reduces",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "steps_or_agents",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "log_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "loop_unroll": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "lowdensity_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "lowfreq_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "lstrip_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "magic_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "match_const_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "match_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "max_tokens_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "neutral",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow"
+   ]
+  },
+  "meta_fallback": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_call",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "other",
+   "serial_steps_added": 1,
+   "states_allowed": [
+    "off",
+    "on"
+   ]
+  },
+  "method_collapse": {
+   "quality_risk": "high",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "method_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "midstream_cap": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "neutral",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "mirostat_eta_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "model_race": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "model_switch": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "neutral",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "msg_reorder": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "multi_probe": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_call",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "other",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "multiline_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "num_compress": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "parallelism_throttle": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "paren_reduce": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "path_norm": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "pattern": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "pop_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "pre_inject": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "prefetch": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "prefix_fork": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "preflight_budget": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "presence_anneal": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "pure_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "quota": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "output_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "range_unroll": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "recency_freq_reorder": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "recency_reorder": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "recency_reorder2": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_ctx_frequency": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_ctx_presence": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_ctx_repetition": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_ctx_topk": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_ctx_topp": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_frequency": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_minp": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_mirostat": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_presence": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_topa": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_topk": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_topp": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "remaining_out_typicalp": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "rep_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "repetition_freq": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "repr_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "request_collapse": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "result_fingerprint": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "result_hash": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "reverse_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "rjust_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "rstrip_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "session_tool_share": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow"
+   ]
+  },
+  "set_add_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "set_clear_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "set_union_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "set_update_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "setattr_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "setitem_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "sig_cache": {
+   "quality_risk": "high",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "sim_merge": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "size_sum": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "skeleton_reuse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "slice_simplify": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "sort_collapse": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "split_collapse": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "static_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "staticmethod_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "string_intern": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "structured_output": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "reduces",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "on"
+   },
+   "saving_kind": "output_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "sub_collapse": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "success_bias": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "model_routing",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "synonym_compress": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "sys_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "sys_reorder": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "temp_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "neutral",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "temp_anneal": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "template_specialize": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "terminate_shadow": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "on"
+   ]
+  },
+  "ternary_flat": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "ternary_to_if": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "tokenizer_norm": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "neutral",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "tool_batch": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "tool_compress": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "topa_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "topk_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "topk_anneal": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "topp_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "neutral",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "topp_anneal": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "try_else_simplify": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "try_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "tuple_expand": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "tuple_unpack_elide": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "type_cache": {
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "typicalp_adapt": {
+   "can_save_steps": false,
+   "evidence": "none",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "url_short": {
+   "can_save_steps": false,
+   "evidence": "measured_synthetic",
+   "latency": "neutral",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "shadow"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "valid_extract": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "while_const_simplify": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "while_else_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "while_true_simplify": {
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   }
+  },
+  "window_slide": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "with_else_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "medium",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "with_simplify": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "shadow",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "ws_norm": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": false,
+   "observe_only": false,
+   "quality_risk": "low",
+   "recommended": {
+    "balanced": "off",
+    "quality": "off",
+    "speed": "off"
+   },
+   "saving_kind": "input_tokens",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  },
+  "zero_ref_drop": {
+   "can_save_steps": false,
+   "evidence": "estimate_only",
+   "latency": "adds_ms",
+   "lossless": true,
+   "observe_only": true,
+   "quality_risk": "none",
+   "recommended": {
+    "balanced": "off",
+    "quality": "shadow",
+    "speed": "off"
+   },
+   "saving_kind": "observe_only",
+   "serial_steps_added": 0,
+   "states_allowed": [
+    "off",
+    "shadow",
+    "on"
+   ]
+  }
+ },
+ "provenance": "own merge of 17 chunk files via profiles/safety_first/merge_chunks.py: 229 of 351 live ids (215 complete, 14 incomplete). classification.json did NOT exist at 23:12:49 (ls), nor at 22:44. Regenerate from the final file when it lands; absent ids are unclassified:no_record.",
+ "registry": "origin/dev e2f4fc8f44 features.FEATURES, 351 rows (350 in features_all.json plus tool_diet)"
+}

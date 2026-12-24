@@ -6,14 +6,20 @@
     "cheaper": "bin/cheaper.js"
   },
   "scripts": {
-    "test": "node scripts/sync-prices.js --check && node scripts/check-period-parity.js --check && node --test test/ && node bin/cheaper.js --help && node scripts/check-policy-parity.js --check",
+    "test": "node scripts/sync-prices.js --check && node scripts/sync-brand.js --check && node scripts/check-period-parity.js --check && node --test test/ && node bin/cheaper.js --help && node scripts/check-policy-parity.js --check",
     "sync:prices": "node scripts/sync-prices.js",
+    "sync:brand": "node scripts/sync-brand.js",
     "check:periods": "node scripts/check-period-parity.js --check",
     "check:policy": "node scripts/check-policy-parity.js --check"
   },
   "files": [
     "bin",
     "src",
+    "!src/brand/marks/*.svg",
+    "!src/brand/marks/PROVENANCE.json",
+    "!src/brand/registry.json",
+    "!src/brand/sanitize.js",
+    "!src/brand/validate.js",
     "assets/plugin",
     "assets/gateway/app/*.py",
     "assets/gateway/app/*.json",

@@ -1,0 +1,73 @@
+# age_density_drop: old, dense, unreferenced blocks are marked for dropping or summarization
+
+Written 2026-12-21. Kind `advise`, group `Context`, spec "lstrip 5, phase two" (owner layer specs digest, section D).
+Engine, block splitting, reference detector, keep-set, history provider and events:
+`cli/assets/gateway/app/context_advice.py` (see `2026-12-21-context-advice-engine.md`). Module:
+`cli/assets/gateway/app/age_density_drop.py`. Tests: `cli/assets/gateway/tests/test_context_advice_layers.py`.
+
+## What it does
+
+Looks for blocks that are both OLD (turns since last referenced) and DENSE (estimated tokens per distinct word) and that nothing later in the request refers to, and records them as drop or summarize candidates.
+
+It is ADVISORY. `pre_forward` always returns the caller's own body object and records counts, sizes and
+estimated tokens in the event (never text). The existing pruning layers stay the deciders.
+
+## How it decides
+
+A block is marked when it is unprotected, has at least `min_tokens` estimated tokens, `ref_count == 0`, `age >= min_age` and `density >= min_density`. At twice the density threshold the action is `drop`, between one and two times it is `summarize`. The saving is all of the block for a drop and `1 - summary_keep` of it for a summary.
+
+## Guardrails as built
+
+- Never edits the request, in `shadow` or in `on`.
+- Never marks a keep-set block: the current turn (the last human message and everything after it), a user
+  directive, an error, an open item, a block with `cache_control`, a block marked `[keep]` or `[required]`
+  (or carrying a `keep` / `required` flag), the unresolved half of a tool exchange and the partner of a
+  protected tool block, and system blocks (the two system-reorder layers read them). The engine re-checks
+  every mark a scorer returns, so a scorer fault cannot mark one.
+- A tool_use and its tool_result are marked together or not at all.
+- A block that any later message refers to (shared identifier, or two shared rare words) is never marked, however old.
+
+## Kill switch and modes
+
+`CHEAPER_LAYER_AGE_DENSITY_DROP` = `off` (default) | `shadow` | `on`. Also the `x-cheaper-layers-off` header
+(this name or `all`), `CHEAPER_LAYERS_DISABLE`, and `x-cheaper-literal` (the request is skipped, counted as
+`skip:literal`). `on` records the action `advise`, `shadow` the action `shadow`; neither changes the body.
+A request over 400 blocks, a non-Anthropic provider or a body of another shape records a `skip:` reason.
+
+## Parameters
+
+Every threshold the owner did not give is a PLACEHOLDER. It is read from the variable named below and
+clamped to its range; none of them was tuned on real traffic.
+
+| variable | default | range | status |
+| --- | --- | --- | --- |
+| `CHEAPER_AGE_DENSITY_DROP_MIN_TOKENS` | 40 | 1 to 100000 | PLACEHOLDER |
+| `CHEAPER_AGE_DENSITY_DROP_RARE_DF` | 3 | 1 to 50 | PLACEHOLDER |
+| `CHEAPER_AGE_DENSITY_DROP_REF_OVERLAP` | 2 | 1 to 20 | PLACEHOLDER |
+| `CHEAPER_AGE_DENSITY_DROP_MAX_MARKS` | 50 | 1 to 400 | PLACEHOLDER |
+| `CHEAPER_AGE_DENSITY_DROP_MIN_AGE` | 4 | 1 to 1000 | PLACEHOLDER |
+| `CHEAPER_AGE_DENSITY_DROP_MIN_DENSITY` | 3.0 | 1.0 to 1000.0 | PLACEHOLDER |
+| `CHEAPER_AGE_DENSITY_DROP_SUMMARY_KEEP` | 0.25 | 0.0 to 1.0 | PLACEHOLDER |
+
+## Honest numbers
+
+Density is chars / 3.5 over distinct words of 3+ characters: varied prose sits near 2, a repeated log or table well above 10. The saving is an estimate with basis `chars_over_3.5_no_tokenizer_advisory`; nothing was measured on live traffic. Tokens are chars / 3.5, there is no tokenizer in the gateway, and the event says so
+(`est_basis` is `chars_over_3.5_no_tokenizer_advisory`). No measured saving exists. The event detail carries `marked`, `by_action`,
+`marked_tokens`, `protected` (counts by keep-set reason), `refused`, `params`, `thresholds: "placeholder"`.
+
+## Tests
+
+- `test_add_marks_old_dense_unreferenced_block_only`
+- `test_add_leaves_referenced_block_alone`
+- `test_add_summarizes_moderate_density`
+- `test_keep_set_reasons`
+- `test_tool_pair_is_protected_together_and_marked_together`
+
+Also covered for every layer in the same file: the body returned untouched in `shadow` and `on`, `off`
+recording nothing, kill switches, and the keep-set.
+
+## What it touches
+
+A catalog row in `layer_catalog.py` (kind `advise`, group `Context`) is its whole registration: the generic
+stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing, fingerprint, effort or
+`decide` path, and no file outside its module, its row, its test and this doc.

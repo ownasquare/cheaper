@@ -26,7 +26,8 @@ in admin settings, on the desktop app and the web app. Labels: **observed** (a c
 | Feature | Switchable here | Why |
 | --- | --- | --- |
 | hoist, delta, budget, prefetch (off / shadow / on) | **yes, takes effect on the next request** | `layer_kit.layer_mode` reads its environment per request and the gateway calls it |
-| cascade, decompose | no: "Not wired" | libraries with no caller in the gateway; a switch would do nothing |
+| cascade, decompose, pre_inject | no: "Not wired" | libraries with no caller in the gateway; a switch would do nothing |
+| cascade, decompose, model_switch, multi_probe | no: "Not wired" | libraries with no caller in the gateway; a switch would do nothing |
 | trim, terminate sentinel, Grok effort routing, Meta fallback (off / on) | no: "Needs restart" | read once at gateway start (`LAYER_TRIM_CFG`, `GROK_EFFORT_ROUTING`, the Meta gateway). Making one live means rebuilding its configuration per request in `app.py`, the decide-path owner's ground (board rule 1); not done here |
 | any layer while `CHEAPER_LAYERS_DISABLE` is set | no: "Locked" | the environment kill switch always wins; an override cannot defeat it |
 
@@ -41,7 +42,11 @@ in admin settings, on the desktop app and the web app. Labels: **observed** (a c
 - **Who may change a switch.** Today any holder of the dashboard token plus the admin header. A separate
   admin token is an owner decision.
 - **Defaults.** Every feature defaults off; whether a fresh install should start some in shadow is an
-  owner decision.
+  owner decision. **Update 2026-12-22:** the Features tab now also carries a savings-profile radio group
+  (Speed, Balanced, Quality) with Balanced selected by default. Selecting it is behaviour-neutral: the shipped
+  evidence floor admits no layer, so every profile switches 0 features and every feature still defaults off. A
+  profile sits below the environment and below every explicit choice made in this tab. See
+  `2026-12-22-savings-profiles.md`.
 
 ## Evidence
 

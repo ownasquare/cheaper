@@ -49,11 +49,48 @@ LAYERS = (
     "decompose",
     "model_switch",
     "tool_subset",
+    "prune",
     "array_trunc",
     "loop_unroll",
     "branch_prune",
     "error_template",
+    "structured_output",
+    "arg_elide",
+    "block_merge",
+    "topp_adapt",
+    "nonllm_compress",
+    "ast_diff",
+    "depth_limit",
+    "early_exit",
+    "prefix_fork",
+    "path_norm",
+    "effort_downgrade",
+    "var_elision",
+    "dup_line",
+    "local_test_gen",
+    "docstring_compress",
+    "relevance_decay",
+    "partial_eval",
+    "cluster",
+    "resize",
+    "substring_hoist",
+    "parallelism_throttle",
+    "pre_inject",
+    "type_strip",
+    "const_prop",
+    "tokenizer_norm",
+    "pattern",
+    "multi_probe",
+    "quota",
+    "dead_code",
+    "midstream_cap",
+    "session_tool_share",
+    "max_tokens_adapt",      # adopted: its Feature row existed, its name was never registered (adoption table)
 )
+
+import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
+
+LAYERS = LAYERS + _catalog.NAMES + _catalog.NEW_NAMES + _catalog.SEAM_NAMES   # one row per catalog layer, plus the adopted ids with no hand row
 MODES = ("off", "shadow", "on")
 ENV_PREFIX = "CHEAPER_LAYER_"
 ENV_DISABLE_ALL = "CHEAPER_LAYERS_DISABLE"

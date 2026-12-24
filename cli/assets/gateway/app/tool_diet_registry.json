@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "comment": "The ONE list of heavy helper servers, read by the gateway layer (tool_diet.py) and by the host command (cli/src/tool_diet.js, `cheaper tools`). A server is on it when a session that starts it pays more than threshold_mb of memory for it. Numbers come from scripts/tool_diet_measure.py (live libproc footprints per session, 2026-12-21; the earlier 185 and 164 MB in docs/session-budget/ were read on 20 sessions): they are measurements of ONE Mac, kept as an estimate that `cheaper tools` labels as such. tool_prefixes and mentions are starting data, not a proven map.",
+  "threshold_mb": 50,
+  "servers": [
+    {
+      "id": "chrome-devtools",
+      "label": "Chrome DevTools MCP",
+      "mb_per_session": 153,
+      "mb_source": "scripts/tool_diet_measure.py, 2026-12-21: median footprint of the 3 processes per session over the sessions that hold it (37 sessions); the session-budget doc's earlier reading was 185 MB over 20 sessions",
+      "process_patterns": ["chrome-devtools-mcp"],
+      "tool_prefixes": [
+        "mcp__chrome-devtools__",
+        "mcp__chrome-devtools-mcp__",
+        "mcp__plugin_chrome-devtools-mcp_"
+      ],
+      "mentions": ["chrome devtools", "chrome-devtools", "devtools", "dev tools", "lighthouse", "performance trace"],
+      "claude_code": {
+        "kind": "enabledPlugins",
+        "key": "chrome-devtools-mcp@claude-plugins-official"
+      }
+    },
+    {
+      "id": "desktop-commander-plugin",
+      "label": "Desktop Commander (account-synced plugin)",
+      "mb_per_session": 137,
+      "mb_source": "scripts/tool_diet_measure.py, 2026-12-21: median footprint of the 2 processes per session matching desktop-commander, over 75 sessions; the session-budget doc's earlier reading was 164 MB over 20 sessions",
+      "process_patterns": ["desktop-commander"],
+      "tool_prefixes": ["mcp__plugin_desktop-commander_desktop-commander__"],
+      "mentions": ["desktop commander", "desktop-commander", "desktop_commander"],
+      "claude_code": {
+        "kind": "app-managed",
+        "key": "desktop-commander@knowledge-work-plugins",
+        "switch": "In the Claude desktop app, turn the Desktop Commander plugin off in the plugins list (it is delivered by your account, so Cheaper does not edit the app's plugin files)."
+      }
+    },
+    {
+      "id": "desktop-commander-extension",
+      "label": "Desktop Commander (desktop app extension)",
+      "mb_per_session": null,
+      "mb_source": "not measured: no process pattern can see a desktop extension. On 2026-12-21 the install-path pattern matched 0 processes for this extension and also for the three ENABLED ones (figma, chrome-control, osascript), so how the app hosts extensions is unobserved",
+      "process_patterns": [],
+      "tool_prefixes": ["mcp__Desktop_Commander__"],
+      "mentions": ["desktop commander", "desktop-commander", "desktop_commander"],
+      "claude_code": {
+        "kind": "app-managed",
+        "key": "ant.dir.gh.wonderwhy-er.desktopcommandermcp",
+        "switch": "In the Claude desktop app: Settings, Extensions, Desktop Commander, off. The extension's own settings file is the app's, so Cheaper does not edit it."
+      }
+    }
+  ]
+}

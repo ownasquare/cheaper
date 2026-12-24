@@ -331,6 +331,10 @@
      same handler. This page and the dashboard had drifted into two independent chart
      implementations of the same figures; one source is the point. -->
 <script>__CHART_LIB__</script>
+<!-- The brand registry and its runtime, substituted by the same handler (see dashboard.html). The
+     data is escaped so it cannot close its tag; if either substitution fails the page keeps its text. -->
+<script type="application/json" id="brand-data">__BRAND_DATA__</script>
+<script>__BRAND_LIB__</script>
 <script>
 (function(){
   // The payload is EMBEDDED, never fetched: `webContents.printToPDF` and the browser's
@@ -366,6 +370,33 @@
     });
   }
   function el(id){ return document.getElementById(id); }
+
+  // ---------- brand: the harness names and logos, from the shared registry ----------
+  // The report is the PDF source, so the tile is decoration beside the visible key and prints as a
+  // plain outline (the runtime's print rule). No registry, or an unrecognised value, and the cell
+  // is exactly the text it always was (an unrecognised value gets a neutral tile, never a brand).
+  var BR = null;
+  (function(){
+    try {
+      var d = el('brand-data');
+      var reg = d ? JSON.parse(d.textContent) : null;
+      if (reg && window.CheaperBrand && window.CheaperBrand.init(reg)){
+        BR = window.CheaperBrand;
+        var st = document.createElement('style');
+        st.id = 'brand-css';
+        st.textContent = BR.css('report');
+        document.head.appendChild(st);
+        var sp = BR.sprite(document, 'report');
+        if (sp) document.body.insertBefore(sp, document.body.firstChild);
+      }
+    } catch (e) { BR = null; }
+  })();
+  function harnessChipFor(value){
+    if (!BR) return '';
+    var h = BR.harnessOfRow({ harness: value, source: '' });
+    return h.entity && h.entity.known ? BR.chip(h.entity, { surface: 'report' })
+      : BR.chip(BR.unknown('harness', String(value || '')), { surface: 'report' });
+  }
   function set(id, html){ var n = el(id); if (n) n.innerHTML = html; }
   function show(id, on){ var n = el(id); if (n) n.hidden = !on; }
 
@@ -1171,7 +1202,7 @@
     return '<td class="num">' + count0(ev[side]).toLocaleString('en-US') + '</td>';
   }
 
-  function groupTable(caption, keyHead, rows){
+  function groupTable(caption, keyHead, rows, dim){
     if (!rows || !rows.length){
       return '<div class="empty">' + esc('No rows for ' + caption + '.') + '</div>';
     }
@@ -1179,7 +1210,7 @@
       var up = count0(g.unpriced_calls);
       var whys = Object.keys(g.unpriced || {});
       return '<tr>' +
-        '<td class="mono">' + esc(g.key) + '</td>' +
+        '<td class="mono">' + (dim === 'harness' ? harnessChipFor(g.key) : '') + esc(g.key) + '</td>' +
         groupCell(g, 'measured', 'saved') + groupCell(g, 'estimated', 'saved') +
         groupCell(g, 'measured', 'spent') + groupCell(g, 'estimated', 'spent') +
         eventsCell(g, 'measured') + eventsCell(g, 'estimated') +
@@ -1321,7 +1352,7 @@
       var rows = (bd && bd[k]) || [];
       out += '<h2 style="font-size:12.5px;border-bottom:none;margin:18px 0 6px">' +
         esc(DIM_LABEL[k] || k) + '</h2>' +
-        groupTable(DIM_LABEL[k] || k, k === 'decision' ? 'Decision' : 'Key', rows);
+        groupTable(DIM_LABEL[k] || k, k === 'decision' ? 'Decision' : 'Key', rows, k);
     });
     set('breakdown', out);
   }

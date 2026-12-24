@@ -1,0 +1,123 @@
+---
+description: Handoff for the Cheaper all-layers thread (2026-12-21): 186 layers built on origin/dev, tested, toggles in gateway/desktop/web; what is held, what needs the owner, what was not verified
+alwaysApply: false
+---
+
+# Handoff: Cheaper all-layers (2026-12-21, Claude, orchestrator thread `local_9c76cf09`)
+
+Repos: `ownasquare/cheaper` (local `/Users/fortunevieyra/Documents/Github/ownasquare.com/cheaper-app`), `cheaper-desktop`, `cheaper-web` (siblings, same parent folder).
+State at hand-off: `origin/dev` of cheaper-app at `b5b6e1f` or later; cheaper-web `66c1508`; cheaper-desktop `11155a2`. Nothing of this thread is uncommitted. Read the alignment board first (`docs/alignment/2026-12-20-thread-alignment-board.md`); a PreToolUse gate refuses every tool except Read until it is read at the current origin/dev commit (put the Read first in the message, with a never-used offset/limit inside lines 1-36 only).
+
+## INVENTORY NEXT ITEMS (Step 1)
+
+Scanned: board, ledger, `git worktree list`, `git branch -a`, `gh pr list` (0 open), the registry (`features.FEATURES`, `layer_catalog`), test results of this thread, the old account's worktrees by byte-level proof. Not scanned: transcripts of the old account's ~150 sessions (invisible to this app).
+
+| # | Item | Who / where | Priority |
+|---|---|---|---|
+| 1 | DONE 2026-12-21 after the owner's yes: 17 dirty worktrees force-removed (fresh byte proof first), 106 merged remote branches deleted | resolved | done |
+| 2 | Four branches held on hard rules: `tool-diet` (tagline.js, rule 2), `success-bias-patch` (router.py, app.py, rule 1), `layer-incremental-tools` wiring (app.py), `constrain-seam` (app.py) | owner of the decide path / tagline | P1 |
+| 3 | `admin_cors.py` needs an independent security review before `CHEAPER_ADMIN_ORIGINS` is used anywhere real | security reviewer; `cli/assets/gateway/app/admin_cors.py`, `docs/feature-toggles/2026-12-21-admin-cors.md` | P1 |
+| 4 | `harness-thrift` (uncommitted plugin 0.4.0 token-thrift: `thrift.js`, hooks.json, router-policy, tests, doc) | owner decision; worktree `/Volumes/General-Cache/worktrees/ownasquare/cheaper-app/harness-thrift` | P2 |
+| 5 | Desktop Features panel never viewed in a running Electron window | cheaper-desktop; `renderer/features.js`, `main.js` IPC | P2 |
+| 6 | 19 spec layers (21 unwired rows) are listed and disabled, with no effect | gateway; `layer_catalog.HELD_ROWS` and hand rows | P2 |
+| 7 | Verification gaps: mutation runs for most new tests; `BOOKED_NAMES` booking; placeholder thresholds; no quality measurement for rewrite layers | gateway | P3 |
+| 8 | Leftovers outside the layer scope: 19 local branches with commits not on origin/dev (`backup-pop-prerebase-rewritten, ci/sigterm-diagnostic, claude/layer-stop-extend-92e33f` (board rows only), `fix/e2e-debt-k2-k4, wt/analytics-basis-header-proposal, wt/analytics-v1, wt/dashboard-proof, wt/desktop-app, wt/fix-store-test, wt/fix-sync-prices-utf8, wt/gateway-optimizer, wt/gw-safeguards, wt/harness-coverage, wt/plugin-followups, wt/provider-coverage, wt/report-insights, wt/router-v2-qwen, wt/savings-audit, wt/terminal-report`); 4 patch-equivalent branches `git branch -d` refuses (`claude/layer-ast-diff-4c8903, sc-rebased, wt/layer-savings-ui, wt/layers-c-depth-limit`); `claude/layer-patterns-589e99` (an ancestor, `-d` warns about its upstream); the `cheaper-desktop` worktree `tray-savings` (not this thread's) | owner triage | P3 |
+| 9 | Not run: 86 non-importer gateway test files, new `scripts/` measurement tools, Playwright e2e for the web admin | gateway, cheaper-web | P3 |
+| 10 | Browser limits: Safari blocks https-to-http-loopback, so the web admin works in Chrome/Firefox only; not stated on the web admin page | cheaper-web `web/admin.html` | P4 |
+| 11 | UI corrections (done): theme flip, contrast in both themes, hover and focus states in web, desktop and the gateway dashboard. Open: forced-colors and real Safari/Firefox passes; the desktop page's "Last 30 days" select is a white native control on the dark page (seen, not touched) | cheaper-web, cheaper-desktop, cheaper-app dashboard | P3 |
+
+### 1. Forced removal of 17 dirty worktrees + merged remote branches (DONE)
+- **Resolved after the owner's explicit confirmation:** the proof was re-run immediately before (the 12 + 5 sets matched exactly), the 17 worktrees were removed with `--force`, a patch of the 5 superseded ones was kept in the session scratchpad, 16 of their 17 local branches deleted with `-d` (`claude/nostalgic-allen-d94ba9` stays: not fully merged and `-D` was not authorised), and 106 merged remote branches were deleted. Spared by name: `backup-2026-08-10`, `prod`, `staging`, `release-v0.4.1`. Remote branches left: 11 (those four, `ci/sigterm-diagnostic`, `claude/tool-diet-c7d619`, `fix/e2e-debt-k2-k4`, `wt/layer-savings-ui`, `wt/mem-budget`, `pr/30`, `pr/42`). Worktrees left: the main checkout and the 5 held ones. The text below is the original inventory entry.
+- What: 12 worktrees are dirty but every file's bytes (`git hash-object`) occur in that path's `origin/dev` history: `affectionate-nash-8ce5e9, determined-almeida-60790e, ip-stop-opt-a09315, layer-comment-strip-39989e, layer-external-memory-f31b49, layer-race-a0d8bf, layer-schema-delta-377979, layer-tool-result-reuse-6d8d19, modest-wescoff-7c5cde, optimistic-dijkstra-62c7af, request-collapse, sad-elion-5dcf8b` (under `<cheaper-app>/.claude/worktrees/` except `request-collapse`, under `/Volumes/General-Cache/worktrees/ownasquare/cheaper-app/`). 5 are dirty with superseded content (every added line is in some origin/dev version, or an old registry pin the registry-derived tests replaced): `cp-dup-line-dd0f74, nostalgic-allen-d94ba9, layer-prune-97cba8, success-bias, intern-row`. 112 of 117 remote branches are ancestors of `origin/dev` and 0 PRs are open.
+- How discovered: `reap_proof.py` (byte preservation + `git cherry` + a process-cwd check), then `reap_lines.py` (line preservation) in the session scratchpad (gone; the method is in the memory note `cheaper-all-layers-catalog-architecture.md`).
+- When it appears: any time; nothing depends on it.
+- Why it exists: non-forced `git worktree remove` refuses a dirty tree, and the global worktree rule forbids `--force`, `-D` and `discard_changes` without the owner's per-instance confirmation naming what is lost. The 100 clean worktrees and 126 local branches were removed without force.
+- Acceptance: the owner names the list; each worktree is removed; `git worktree list` no longer shows them; remote deletions are read back with `git ls-remote --heads origin`.
+- Definition of done: 17 worktrees gone, their local branches deleted with `-d` (or the owner's explicit OK for `-D` where `-d` refuses), the merged remote branches deleted, the board row updated.
+- Prevent regressions: re-run the proof immediately before the removal (a worktree may have been touched since); never use a bare force.
+- Test assurance / audit: the proof scripts are the audit; re-derive them from the method above.
+- Other: 5 worktrees stay by design (item 2 and 4).
+
+### 2. Held branches (hard rules)
+- `tool-diet-c7d619`: 9 commits not on origin/dev (patch-id), touches `cli/src/peek/tagline.js` (rule 2: tagline edits land or revert first). `success-bias-patch`: seam in `router.py`/`app.py` (rule 1: one owner of the decide path); its library `success_bias.py` is on dev, unwired, and its doc now exists (`2026-12-20-success-bias.md`). `layer-incremental-tools-add073`: 1 commit + app.py wiring (the layer `incremental_tools` is a shadow library on dev). `constrain-seam`: app.py wiring for `constrained_decode`.
+- Acceptance: the decide-path owner applies each patch, the tagline row is `landed` or `reverted`, then each layer's `wired` flag flips via the catalog/adoption table (not by editing LAYERS/FEATURES).
+- Test assurance: re-run batch two of this thread's selection (below) after any app.py/router.py change.
+
+### 3. `admin_cors`
+- Opt-in CORS for `/api/v1/features` only: exact origins from `CHEAPER_ADMIN_ORIGINS`, no credentials, default off, methods GET/PUT/OPTIONS, headers `x-cheaper-token, x-cheaper-admin, content-type`. Observed in a real run: allowed origin gets the headers, a foreign origin gets a bare 405 without allow headers. Not reviewed by anyone else.
+- Acceptance: a written review; a test for each refusal (wildcard origin, credentials, other paths).
+
+### 4. `harness-thrift`
+- Uncommitted: `CHANGELOG.md`, `cli/assets/plugin/.claude-plugin/{content-manifest,plugin}.json`, `README.md`, `hooks/context/router-policy.md`, `hooks/hooks.json`, `cli/src/stop_trippin.js`, new `hooks/thrift.js`, `skills/token-thrift/SKILL.md`, `cli/test/thrift_budget.test.js`, `cli/test/thrift_hooks.test.js`, `docs/plugin/2026-12-15-token-thrift.md`. Not merged because plugin hooks run in every Claude Code session and nobody reviewed it here. Priority P2: owner decides land, rework or drop.
+
+### 5. Desktop panel
+- Covered: 13 plain-node tests (`scripts/test-features.js`), the main.js tests, and a wiring test that reads the files. Not covered: the rendered window. Acceptance: launch the app against a gateway, open the Features section, flip a switch, read it back.
+
+### 6. Held layers (no effect, honest rows)
+- Unwired rows now: `arg_elide budget_allocator cascade cheap_validate constrained_decode context_pack decompose elision env_collapse external_memory field_prune local_test_gen multi_probe packing prefetch_elide presence_adapt prompt_drop regex_simplify relevance_decay success_bias template_select`. Reasons per layer: `docs/infra-savings/2026-12-21-adoption-table.md`. A layer leaves `HELD_ROWS` when it has a `pre_forward`: add a catalog row, remove the held row, adopt via `layer_catalog.ADOPTED` or an adapter.
+
+### 7. Verification gaps
+- `scripts/success_bias_mutants.py` is named in `test_success_bias.py` and does not exist. Sampling and advisory docs contain placeholder thresholds (each doc says so). `BOOKED_NAMES` rows were not each proven to book a ledger row. `schema_delta` and the other rewrite layers have no model-quality test; they default to off.
+
+### 8-10. See table. Item 8: `git for-each-ref refs/heads` minus `dev`/`main`; the unmerged ones were checked with `git cherry origin/dev <branch>`.
+
+## 1. Project Identity and Strategic Context
+- Project: Cheaper (token-saving gateway, desktop app, web). Task: the owner listed 31 pasted layer specs (186 unique layers) and wanted every one implemented with source, tests and docs, each behind a toggle in the gateway Features tab, the desktop app and the web admin; then tests, fixes, a final sweep; then old threads archived and their worktrees and branches removed.
+- Constraints: no regressions; router `decide` path has one owner; tagline.js edits land first; commit each finished file to origin/dev at once; Chrome devtools MCP stays off (it is: `enabledPlugins` false in `~/.claude/settings.json`); one orchestrating thread, sub-threads one at a time.
+- Stack: Python gateway (FastAPI, `cli/assets/gateway/app`), Electron desktop (plain node tests), static site + Cloudflare worker (web).
+
+## 2. Current System State and Architecture Map
+- Implemented and tested: all 186 layers have a module, tests and docs on origin/dev (ledger BUILT 186). 167 toggles are wired and 19 are held and disabled with a reason (21 unwired rows overall).
+- Architecture: `layer_catalog.py` holds one row per layer (`id` = module name; kind code/plan/advise); `layer_kit.LAYERS` and `features.FEATURES` are built from it; `more_layers.apply_more` runs every non-off layer in one generic stage; code layers book a `tokens_avoided` row only after a successful call. Engines: `code_layer`, `chain_fold`, `seq_fold`, `const_eval/const_branch`, expr-fold, `text_edit/text_norm`, `repeat_hoist`, `repeat_text`, `sampling_plan`, `context_advice`, `tool_layer_core`, `adopt_adapters`. 36 older libraries were adopted. A layer = module + catalog row + doc + test; never hand-edit LAYERS/FEATURES/apply_more.
+- Kill switches: `CHEAPER_LAYER_<NAME>` off|shadow|on (default off), `CHEAPER_LAYERS_DISABLE`, header `x-cheaper-layers-off`, caller header `x-cheaper-literal`.
+- Toggles: gateway `GET/PUT /api/v1/features` (header `x-cheaper-token`; PUT needs `x-cheaper-admin: 1`); desktop `src/features.js` + `renderer/features.js`; web `web/admin.html` + `web/js/admin-features.js`.
+- Held: see items 2, 4, 6.
+
+## 3. Critical Decisions and Reasoning History
+- Layer families on in-process subagents, one at a time, instead of one sub-thread per layer: 186 sessions was not feasible, and the old account's sessions are invisible to this app (0 cheaper sessions listed), so "archive" became "board row closed + worktree/branch removal after proof". This deviates from the owner's "each of the 6 on a different sub-thread" and must be stated to them.
+- One catalog row per layer and one generic stage, instead of editing four registries per layer: it ended the merge conflicts the old threads kept having.
+- Honesty rule in every brief: no sound rewrite means ship measure-only/shadow and document it.
+- Repaired pinned tests by deriving from the registry, not by changing source.
+- Worktree removal needed byte-level proof, not just "head is an ancestor", because dirty worktrees held uncommitted work.
+
+## 4. Recent Work and Iteration Log
+- Harvested 41 open PRs and 14 old worktrees onto origin/dev (row-level registry merge). Built engines and families (see section 2). Adoption pass. Added 15 disabled rows (`HELD_ROWS`) so every layer has a toggle row. Test phase: batch one 1774 passed after fixing 8 pins; importer batches 35 failures, all read: 17 were pre-existing `test_max_tokens_adapt` (identical names at control `a9e40af`) and are now fixed; 18 were stale pins or never-run tests, fixed in tests only. `schema_delta` found truncated and finished by a subagent. Final sweep at `725ea0b`: 8037 passed, 0 failed over 139 of 224 files. Web 49/49, desktop 4 scripts. Real-browser check of the web admin (connect, switch change read back, held row disabled, mobile, dark mode). Cleanup: 100 worktrees and 126 local branches removed without force; 69 `refs/harvest/*` refs deleted.
+- Key commits on origin/dev: `3bfa1bb` (test repairs), `6d54d7c` (max_tokens_adapt), `430fa08`/`725ea0b` (schema_delta), `0e10500` (test-phase doc), `b5b6e1f` (ledger + board row), `d10d5f2`/`9ff5e37` (held rows).
+
+## 5. Testing, Validation and Quality Framework
+- Run through heavy-run `--local` on a clean sparse checkout of the exact tip, `CHEAPER_FEATURES_FILE=/nonexistent/...` so the real `~/.cheaper/features.json` is never read (it made 3 tests fail once). Selection: batch one = the 21 new/registry-pinning files; batch two = 118 files that import `layer_kit|features|more_layers|layer_catalog|code_layer|adopt_adapters|admin_cors|app|schema_delta` (grep-derived, three parts of 42). 86 other files unrun by design.
+- Results and causes: `docs/infra-savings/2026-12-21-all-layers-test-phase.md`. Not verified: desktop window, mutation runs for most new tests, model quality of rewrite layers, Safari.
+
+## 6. Debugging History and Failure Modes
+- **The owner's screenshot was a real defect I had dismissed as a mid-transition capture.** After a theme flip only `html, body` carried a `.2s` transition, so cards and pills flipped at once while the page background and inherited text lagged (dark text on a dark card). In a frame-starved browser the four transitions sat at progress 0 and never advanced (`document.getAnimations()` showed them running at `currentTime 0`; `requestAnimationFrame` ran 0 times in 600 ms). First fix, removing a `theme-switching` class on a timer, started the same transitions; the correct fix flushes style (`void root.offsetWidth`) while transitions are off and only then removes the class. A frame-starved pane is a good reproduction environment: do not wait it out.
+- **Contrast was failing in BOTH themes, found only by computing it:** selected switch and Connect button 3.77:1 light and 1.92:1 dark, error text 3.38:1 dark, locked rows 2.99 to 3.41:1 (web); locked rows 2:1 to 3.3:1 (desktop, row opacity stacked on `button:disabled{opacity:.5}`); the gateway dashboard's selected switch 2.71:1 on light only (a fixed dark-green label on a theme that darkens the green). Fixed in cheaper-web `ddf4333`, cheaper-desktop `11190db`, cheaper-app `e56d684`, each with a test that computes the pairs from the files and fails on the unfixed ones (web 7 of 10, dashboard 4 of 5, desktop 1). The desktop app has only a dark theme by design.
+- **Audits that found them:** a JS pass over every text node (computed colour, effective background through ancestors, opacity chain, WCAG ratio) in both themes against the real page, served with a stub gateway or a sandbox gateway. A static token check alone would have missed the opacity stacking.
+- Counts hid identities: compare failure names (the 17 identical at control). A first run of a never-run test file is a first run: 12 files had never been executed.
+- zsh does not split an unquoted `$VAR` (an array of test names became one word; the importer batch silently ran nothing different). Use arrays.
+- The name-matching ledger said PARTIAL/MISSING for built layers and BUILT for a truncated module. Use the registry plus the module's public API.
+- `think-ahead.py` is not executable: call it with `python3`. The first launch with `| tail` swallowed the permission error.
+- A mid-transition dark-mode screenshot looked broken; retaking after two seconds showed it fine.
+- Sparse worktree missing `src/` made `worker.test.mjs` fail to import: check the failing import before believing a failure.
+
+## 7. Established Processes and Effective Patterns
+- Land board/ledger edits by plumbing commit (scratch `GIT_INDEX_FILE`, `commit-tree`, push `tmp:dev`), because board rows always conflict in a normal merge. Land everything else: `git fetch`, `git merge --no-edit origin/dev`, then `git push origin <branch>:dev` as its own call (never rebase after a push). Commit messages must not contain the bare word "set" (secret guard).
+- Tests: explicit paths, heavy-run `--local`, read the summary line, compare names against a control worktree (`git worktree add --detach --no-checkout` + sparse cone `cli docs scripts`).
+- UI check without a heavy-run slot: sandbox gateway (own HOME, db, token, features file, `PYTHONPATH` to the user site-packages) plus `python3 -m http.server`; delete the sandbox and token afterwards.
+
+## 8. Risks, Technical Debt and Strict Preservation Rules
+- Do not touch: `app.py` decide path, `router.py`, `fingerprints_*`, `cli/src/peek/tagline.js`; the five held worktrees; never `--force`, `-D`, `discard_changes`, or `git add -A`; never print a token.
+- Likely mistakes: editing LAYERS/FEATURES directly; calling a layer built because a doc or file name exists; widening a test run to the whole suite; deleting a dirty worktree without the byte proof.
+- Debt: items 3-7 above.
+
+## 9. Key Artifacts and References
+- `docs/infra-savings/2026-12-21-all-layers-ledger.md`, `-all-layers-test-phase.md`, `-adoption-table.md`, `-layer-build-playbook.md`, `-owner-layer-specs-digest.md`, `-dead-branch-set-schema-delta.md`, `2026-12-20-success-bias.md`; `docs/feature-toggles/2026-12-21-admin-cors.md`; cheaper-desktop `docs/features/2026-12-21-desktop-features-panel.md`; cheaper-web `docs/admin/2026-12-21-web-admin-features.md`.
+- Memory: `cheaper-all-layers-catalog-architecture.md` in the cheaper-app memory folder.
+
+## 10. Next Steps and Prioritized Backlog
+1. Ask the owner for the decisions in items 2-4 (item 1 is done). 2. Look at the desktop panel in Electron (item 5). 3. Independent review of `admin_cors` (item 3). 4. Adopt held layers as seams become available (item 6). 5. Write the mutation runs and the missing `success_bias_mutants.py`. 6. Add a Safari note and a Playwright spec for the web admin. 7. Triage the 19 unrelated unmerged branches. Re-run the same selected batches after each of these.
+
+## 11. Continuation and Working Style Instructions
+- Verify before claiming: read the registry, run the control, say what was not run. Keep local, hosted-dev and production proof separate; nothing here touched hosted-dev or production. Auto-advance in-scope follow-ups; ask only for what the rules reserve (forced removal, held decide-path/tagline work, production).
+
+## 12. Confidence and Freshness Assessment
+- Section 1: High, verified this session. Section 2: High (registry read at `725ea0b`). Section 3: High. Section 4: High. Section 5: High for results, Medium for coverage (139 of 224 files). Section 6: High. Section 7: High. Section 8: Medium (the 19 unrelated unmerged branches were only checked by `git cherry`). Sections 9-10: High. Anything older than this session about the old account's threads: Low, re-validate against git.

@@ -10,15 +10,19 @@ from something observed; **unverified** means I did not check it.
 **No-go as specified. No code is written, nothing is wired, and the per-vendor table is not started.** Four
 independent reasons, each sourced below:
 
-1. **The ceiling is small.** Output is 9.82% of spend on the real event store (observed, step-one report,
-   section 3.2). A stop sequence can only save tokens after its match, so the layer's ceiling is that 9.82% times
-   the share of output that follows a match, times the share of calls where a stop is safe at all (section 2).
+1. **The ceiling is bounded, not measured.** Output is 9.82% of spend on the real event store (relayed from the
+   step-one report, section 3.2; I did not re-run it). A stop sequence can only save tokens after its match, so the
+   layer's ceiling is that 9.82% times the share of output that follows a match, times the share of calls where a
+   stop is safe at all. Those two shares are unmeasured (section 2). **This is not a measured near-zero ceiling.** The
+   verdict rests on the other three reasons: no instrument, an evidence source that cannot be fed, and a harm the
+   gateway cannot undo.
 2. **The spec's premise is unproven and cannot be measured with what is stored.** No `stop_reason` or
    `finish_reason` is stored anywhere (event store, gateway ledger) and `app.py` never reads one (section 2.1).
 3. **The spec's evidence source for the table does not exist.** "Updated only from logged successful early stops"
    needs the gateway to tell a fired stop from a natural end. Of the four vendors whose finish value I read
    verbatim (Anthropic, OpenAI, DeepSeek, Gemini), three return the same value for both (section 3), and the matched
-   text is removed from the output, so the output cannot show it either.
+   text is removed from the output (verbatim on the OpenAI and Gemini pages, a fetch summary for Kimi, not stated
+   for the others), so the output cannot show it either.
 4. **A wrong stop is not recoverable by the gateway, and the provider pages do not say where a match counts.** None
    of the pages I read says whether a match inside a tool call's arguments or inside thinking text fires (section 4).
 
@@ -37,11 +41,19 @@ neither (positive control: `message_delta` matched 7 times in `app.py`). The sur
 | layers-c `short_answer` | request-side limits per task class, "stop sequences or prefill, whichever the provider docs allow" (layers-c survey section 5, item 5) | **the same mechanism.** If `short_answer` is ever built, a stop table is one input to it, not a second layer |
 | `structured_output` (third wave) | forced output shape; shares the stop-sequence field | disjoint by class, same field: two layers must never both write `stop_sequences` |
 | `midstream_cap` (fourth wave) | would cut a stream after a measured tail; found the cut mechanism false | `stop_opt` has the same economics (tokens after a point) and the same missing instrument |
-| `stop_extend` (array-trunc set, spec section 4; `local_a4e4fb24` per the board) | the same mechanism written later: a per-task-class list of ending patterns merged into the stop list | **a duplicate of this layer, and the earlier spec owns it.** Its survey (item `stop_extend`, a to d) already expects a doc like this one. It should read sections 3 and 4 here, and claim no dollars: what it avoids are output tokens, and `Metrics.record_layer_event` prices every class except `cache_read` at the fresh-input rate (`metrics.py:787`, observed), which is a fifth of the output rate on the current models (Claude docs, read) |
+| `stop_extend` (array-trunc set, spec section 3; `local_a4e4fb24` per the board) | the same mechanism written later: a per-task-class list of ending patterns merged into the stop list | **a duplicate of this layer, and the earlier spec owns it.** Its survey (item `stop_extend`, a to d) already expects a doc like this one. It should read sections 3 and 4 here, and claim no dollars: what it avoids are output tokens, and `Metrics.record_layer_event` prices every class except `cache_read` at the fresh-input rate (`metrics.py:787`, observed), which is a fifth of the output rate on the current models (Claude docs, read) |
 | shipped `ShadowSentinel` (`layers.py`, `terminate_shadow`) | observes how many tokens follow a stable closing fence | **the instrument that would measure this layer's ceiling**, off by default (section 5) |
 
 Per the survey's rule, the earlier spec owns the mechanism: `short_answer` and the sentinel own the two halves
 (what to ask for, what to measure). No slice is left that justifies a module.
+
+**Sibling check repeated on `origin/dev` `66d95c3` (2026-12-20 22:50 PT), observed.** `git grep` over `cli` for
+`stop_sequences|stop_extend|short_answer|stop_opt` is empty (positive control: `stop_reason` matched in three gateway
+files). Branches `layer-stop-extend-92e33f`, `layers-c-short-answer-a0b9b8` and `wt/layers-c-short-answer` are 0
+commits ahead of `origin/dev`; `layer-structured-output-0b0ebf` is 1 commit ahead and only registers the layer name in
+`layer_kit.LAYERS` and the tests that pin it; `wt/midstream-cap` is 3 commits ahead (an observer layer and tests). None
+of the five adds a line that writes `stop_sequences` or a `"stop"` key. The shared notes folder for this group of
+sessions was empty when I listed it. Section 1 stands.
 
 ## 2. Step zero (1): the measurement
 
@@ -50,8 +62,8 @@ Per the survey's rule, the earlier spec owns the mechanism: `short_answer` and t
 - The event store keeps `out` (output tokens) per call and **no stop field**: the loader's `KEEP` list in
   `scripts/traffic_analysis.py` and the privacy allowlist in `cli/src/peek/emit.js` hold none.
 - The gateway ledger (`~/.cheaper/metrics.db` on this Mac) has a `decisions` table of 94 rows with `out_tokens`
-  and **no stop column**; it has **no `layer_events` table at all** (the installed gateway predates it), so
-  there are 0 layer rows and the budget layer's `observed.stop_reason` has never been written here.
+  and **no stop column**; it has **no `layer_events` table at all** (observed; that the installed gateway predates
+  the table is inferred), so there are 0 layer rows and the budget layer's `observed.stop_reason` has never been written here.
 - `app.py` contains 0 matches of `stop_reason` or `finish_reason` (positive control: 7 of `message_delta`). Its
   stream parser reads `message_delta.usage` only (`app.py:1323-1328`), and `more_layers.py:157` calls
   `output_budget.post_usage(ctx_b, norm, sink=sink)` without the `stop_reason` argument that function accepts.
@@ -60,7 +72,10 @@ Per the survey's rule, the earlier spec owns the mechanism: `short_answer` and t
   a model that ended with `end_turn` emitted zero tokens after completion by definition. The quantity that matters
   is the text the model wrote after the point a stop sequence would have matched, and only a stream reader sees it.
 
-### 2.2 The bound I can compute (observed numbers, inferred reading)
+### 2.2 The bound I can compute (relayed numbers, inferred reading)
+
+The three figures below are **relayed**: I read them in the step-one report and did not re-run its analyzer. My own
+measurement produced no number (see the last paragraph of this section).
 
 | Quantity | Value | Source |
 |---|---|---|
@@ -87,16 +102,17 @@ What the sensitivity looks like, as arithmetic and not as a measurement (saving 
 
 Even at an `f` of 10% with every call eligible the saving is about 1% of spend (the six-layer feasibility doc,
 section 4.3, reaches the same figure for early termination). `a` is the weak point in the spec's favour only if
-most output sits in calls with no tools; **I could not measure `a`**: the end-of-turn proxy I wrote (a call with
-no later request in its session within 30 to 300 seconds, a stand-in for "ended its turn", inferred and not a stop
-value) was queued through heavy-run on this Mac and was still waiting for room (swap 15 GB, load 55 to 66 on
-2026-12-20 22:37) when this section was committed. Nothing in this verdict depends on it. If it runs, its numbers
-go in a later commit to this file and are labelled as a proxy.
+most output sits in calls with no tools; **I could not measure `a`**: I wrote a read-only end-of-turn proxy (a call
+with no later request in its session within 30 to 300 seconds, a stand-in for "ended its turn", inferred and not a
+stop value) and queued it through heavy-run on this Mac. It never got room (swap 15 to 18 GB, load 55 to 66 between
+22:26 and 22:41 on 2026-12-20, six sibling lanes running) and I stopped it by task id. It was a scratch script and
+is not in the repo. Nothing in this verdict depends on it, and `a` and `f` stay unmeasured.
 
 ## 3. Step zero (2): what the provider pages say (read, not recalled)
 
-Anthropic through the Claude Platform docs tools (verbatim). The other vendors by three fetch sub-agents whose
-reports I read; **each row says what was read verbatim and what is a fetch summary**. A fetch summary is weaker
+Anthropic through the Claude Platform docs tools (verbatim, read by me). The other vendors by three fetch
+sub-agents whose reports I read and did not re-fetch, so "verbatim" below means verbatim as the sub-agent reported
+it; **each row says what the sub-agent read verbatim and what is a fetch summary**. A fetch summary is weaker
 evidence than a verbatim read. Seven of the sub-agents' fetches (four xAI and OpenAI pages, two DeepSeek and Kimi
 caching guides, one Meta schema page) were blocked by the alignment-board gate, not by a site, and are listed as
 unread below where they matter.

@@ -21,7 +21,8 @@ import features as F  # noqa: E402
 import layer_kit  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
-LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset"}
+LIVE = {"hoist", "delta", "budget", "prefetch", "tool_subset", "nonllm_compress", "constrain",
+        "success_bias"}   # constrain, success_bias: seam rows
 
 
 @pytest.fixture(autouse=True)
@@ -53,11 +54,17 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
     assert {f.id for f in F.FEATURES if "shadow" in f.states} == set(layer_kit.LAYERS)
 
 
-def test_the_called_layers_are_live_and_the_two_libraries_are_not_wired():
-    assert {f.id for f in F.FEATURES if f.live and f.wired} == LIVE
-    assert {"cascade", "decompose", "model_switch", "branch_prune"} <= {f.id for f in F.FEATURES if not f.wired}   # later libraries may join
-    assert {f.id for f in F.FEATURES if f.wired and not f.live} == {
-        "trim", "terminate_shadow", "grok_effort", "meta_fallback"}
+def test_the_called_layers_are_live_and_the_libraries_without_a_caller_are_not_wired():
+    # Registry-derived (the old tests pinned the exact unwired set, so every new layer broke them): the layers
+    # apply_more calls are live and wired, every catalog layer is run by its generic stage, and a library with no
+    # caller keeps its row but is refused (not_wired).
+    import layer_catalog
+    live_wired = {f.id for f in F.FEATURES if f.live and f.wired}
+    assert LIVE | set(layer_catalog.NAMES) | set(layer_catalog.ADOPTED) <= live_wired
+    unwired = {f.id for f in F.FEATURES if not f.wired}
+    assert {"cascade", "decompose"} <= unwired
+    assert not (unwired & (set(layer_catalog.NAMES) | set(layer_catalog.ADOPTED)))
+    assert F.BY_ID["parallelism_throttle"].live is True and F.BY_ID["parallelism_throttle"].wired is True   # adopted
 
 
 def test_every_doc_path_in_the_registry_exists():
@@ -134,10 +141,23 @@ def test_the_overlay_never_mutates_the_process_environment():
     ("grok_effort", "on", "needs_restart"),
     ("cascade", "on", "not_wired"),
     ("decompose", "shadow", "not_wired"),
-    ("error_template", "on", "not_wired"),
+    ("multi_probe", "on", "not_wired"),
 ])
 def test_refusals_carry_a_reason_and_write_nothing(store, fid, state, err):
     assert F.set_state(fid, state) == (False, err)
+    assert not store.exists()
+
+
+def test_every_unwired_feature_refuses_a_switch_with_a_reason_and_writes_nothing(store):
+    # Derived from the registry (the old parameter list named individual libraries, which stop being unwired when
+    # they are adopted): a feature nothing calls refuses every non-off state it lists, whatever else is true of it.
+    unwired = [f for f in F.FEATURES if not f.wired]
+    assert len(unwired) >= 10
+    for f in unwired:
+        states = [s for s in f.states if s != "off"]
+        assert states, f.id
+        ok, err = F.set_state(f.id, states[0])
+        assert (ok, err in ("not_wired", "needs_restart")) == (False, True), (f.id, ok, err)
     assert not store.exists()
 
 
@@ -224,7 +244,8 @@ def test_the_listing_is_one_entry_per_feature_with_the_fields_the_ui_reads():
     need = {"id", "label", "group", "summary", "states", "default", "state", "source", "env",
             "live", "wired", "editable", "locked_by", "proof", "docs", "tier"}
     assert all(need <= set(r) for r in rows)
-    assert {r["id"] for r in rows if r["editable"]} == LIVE
+    import layer_catalog
+    assert LIVE | set(layer_catalog.NAMES) <= {r["id"] for r in rows if r["editable"]}
 
 
 def test_a_restart_only_feature_shows_the_state_it_started_with_and_is_not_editable(monkeypatch):

@@ -427,8 +427,10 @@ def test_a_killed_layer_does_nothing_to_the_request():
     assert mode == "off" and out is body and s["seen"] == 0
 
 
-def test_the_feature_row_is_a_default_off_library_that_is_not_wired():
+def test_the_feature_row_is_a_default_off_layer_the_generic_stage_runs():
     import features as F
     row = next(f for f in F.FEATURES if f.id == "array_trunc")
-    assert row.env == "CHEAPER_LAYER_ARRAY_TRUNC" and row.wired is False and row.default == "off"
+    assert row.env == "CHEAPER_LAYER_ARRAY_TRUNC" and row.wired is True and row.default == "off"
     assert row.states == F.MODES and row.live is True      # the doc path is checked by test_features
+    import layer_catalog as lc
+    assert "array_trunc" in lc.ADOPTED        # wired by the adoption pass, not by a caller of its own

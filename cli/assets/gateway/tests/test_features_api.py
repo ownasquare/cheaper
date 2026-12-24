@@ -83,12 +83,15 @@ def test_the_query_token_alone_cannot_change_state_from_a_page(rig, gw_token):
 
 def test_the_listing_shape_and_defaults(rig):
     j = rig.get().json()
-    assert set(j) == {"features", "store", "kill_switch"}
+    # `profile` is the savings-profile object (docs/feature-toggles/2026-12-22-savings-profiles.md); its own keys are
+    # pinned in test_profiles_api.py. This is the one deliberate change to this pin.
+    assert set(j) == {"features", "store", "kill_switch", "profile"}
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
     assert all(f["state"] == "off" for f in rows.values())
-    assert {i for i, f in rows.items() if f["editable"]} == {
-        "hoist", "delta", "budget", "prefetch", "tool_subset"}
+    # Derived (the old assertion named six layers): editable means live and wired, and the original six are among them.
+    assert {i for i, f in rows.items() if f["editable"]} == {f.id for f in F.FEATURES if f.live and f.wired}
+    assert {"hoist", "delta", "budget", "prefetch", "tool_subset", "nonllm_compress"} <= {i for i, f in rows.items() if f["editable"]}
     assert j["kill_switch"] is False and j["store"]["error"] is None
 
 
@@ -116,6 +119,8 @@ def test_null_returns_to_the_environment(rig, monkeypatch):
     ("trim", {"state": "on"}, 409, "needs_restart"),
     ("grok_effort", {"state": "on"}, 409, "needs_restart"),
     ("cascade", {"state": "on"}, 409, "not_wired"),
+    ("cheap_validate", {"state": "on"}, 409, "not_wired"),
+    ("multi_probe", {"state": "shadow"}, 409, "not_wired"),
 ])
 def test_refusals_have_a_status_and_a_code_and_write_nothing(rig, fid, body, code, err):
     r = rig.put(fid, body)

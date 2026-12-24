@@ -157,13 +157,18 @@ data. Checked: SQLite uses the unique `(request_id, layer)` index for the `IN` l
   files plus `html.test.js`, `tagline.test.js`, `tagline_referral.test.js`, `inject_tagline.test.js`,
   `render_changelog.test.js`), gateway pytest 442 passed over the 14 files that call `Metrics.summary()`,
   `layer_summary` or the layer routes.
-- CI on PR #68 (Linux, the CLI test step): 889 tests, 888 passed. The one failure is
-  `parity_gate_launcher.test.js` "no script spawns a LITERAL interpreter name", which flags
-  `cli/scripts/thread-watchdog.js` (a literal `python3` at lines 475 and 483). That file is not in this
-  change and is byte-identical on `origin/dev` (same git blob); the test reads source text, so it fails
-  the same on `dev`. Observed: the failing assertion and the identical blob. Inferred: that `dev`'s own CI
-  fails on it too (its runs were still queued when this was written). The CLI step failing makes CI skip
-  its gateway pytest and Playwright steps, so those two ran only locally.
+- CI on PR #68, two runs. **Head `2018da3`:** the Linux CLI step passed 888 of 889 tests; the one failure
+  was `parity_gate_launcher.test.js` "no script spawns a LITERAL interpreter name", flagging
+  `cli/scripts/thread-watchdog.js` (a literal `python3`), a file that was not in this change and was
+  byte-identical on `origin/dev`; the Windows job failed on the same test. The watchdog thread then fixed
+  it on `dev` (`pyExe()` from `src/gateway.js`). **Head `8e4581c` (this branch with `origin/dev` merged, one
+  CHANGELOG conflict resolved keeping both entries):** Windows green; the Linux CLI step green, which runs
+  all of this change's node tests; the gateway pytest step failed with `17 failed, 4887 passed, 1 skipped,
+  2 xfailed`, and all 17 failing ids are in `cli/assets/gateway/tests/test_max_tokens_adapt.py` (observed:
+  17 distinct ids, 0 outside that file, 0 in this change's files, and this change touches no
+  `max_tokens` file). That is the count and file `dev`'s own baseline note records for the same red
+  (inferred to be the same ids: I compared the file and the count, not each id against a stored list).
+  A red pytest step makes CI skip the Playwright step, so the Playwright spec has still not run anywhere.
 
 ## Checked by hand against the real gateway (2026-12-21)
 
@@ -205,9 +210,9 @@ It does not prove that Claude Code's `requestId` equals the provider's response 
 - **`tests/e2e/layer-savings.spec.js` has not run.** The installed Chromium is revision 1223 and the
   pinned Playwright (1.62.1) wants 1234; a browsers folder with revision folders linked to 1223 was
   prepared, but the run sat in heavy-run's line (about twenty jobs, several needing a whole lane) and
-  the one earlier attempt was stopped by the memory guard (exit 70). PR #68's CI cannot run it either
-  while `dev`'s launcher-contract test fails (above), because the CLI step failing skips the later steps.
-  The by-hand check above covers the same assertions once, in one theme at a time.
+  the one earlier attempt was stopped by the memory guard (exit 70). PR #68's CI skips it while the
+  gateway pytest step fails on `dev`'s 17 `test_max_tokens_adapt.py` failures (above). The by-hand check
+  above covers the same assertions once, in one theme at a time.
 - **The two corrected mutants** (`T11`, `G4`) were not re-run: the 29 that were caught were caught on the
   first run, with a green control.
 - Windows: the new test files use `os.tmpdir()` and 127.0.0.1 only, but were run on macOS only, and the
