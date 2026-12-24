@@ -39,7 +39,12 @@ Gap closed: a later copy whose `raise(...)` arguments held a comment was rewritt
 (observed on `21a9829d`: comments of copies 4 and 5 gone). Comments are invisible to the `ast.dump` pattern key, so such a
 copy was not "identical". It is now counted and sent in full (`skipped.measured_repeat`); a `#` inside a string does not
 count. New tests: `cli/assets/gateway/tests/test_valid_extract.py` (also books the estimate through `apply_more`).
-**Not run**: the owner's rule is tests after landing on `origin/dev`, and landing is held by a dev-history freeze.
+Landed on `origin/dev` as `a832f173`.
+
+Proof at `a832f173`. **The pytest suite did not run**: heavy-run gave up on this Mac after 30 minutes at memory pressure 2,
+and the one remote attempt (`FMP-2022-1`) has no pytest. Instead a stub runner called the functions directly: the 6 tests in
+`test_valid_extract.py` and the 6 engine tests parametrized for this layer passed (12 of 12). Control with the module from
+before the fix: the two comment tests failed, the other four passed.
 
 | Requirement | Verdict | Basis |
 |---|---|---|
@@ -65,3 +70,10 @@ block pays the cold cost again.
    (label "characters/3.5 estimate", `estimate: true`). Without it every code layer's dollars are withheld.
 2. `repeat_hoist.RepeatLayer._plan`: memoize per block, keyed on the block plus the incoming counts, or cap the total
    characters read per request. Affects all fourteen repeat layers.
+
+### Pytest, later on 2026-12-24
+
+Real pytest ran on `fmp-2022-1` (`/usr/local/bin/python3`, 3.11) through heavy-run `--remote-only --at c2202424`: 12 test
+files that reach this layer, **513 passed, 3 failed, 2 xfailed**. All of `test_valid_extract.py` and the engine tests passed.
+The 3 failures are in `test_classprop_extract_spec.py` (2) and `test_inst_extract_spec.py` (1) and fail by the same names at
+`6f58d84e`, before this lane's fix. The earlier "pytest did not run" note is superseded.

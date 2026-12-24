@@ -40,7 +40,7 @@ Written, not yet run (the owner ordered implementation first). `test_const_branc
 
 ## Audit against the owner's spec (class-hoist set, sections 6 to 8), 2026-12-24
 
-"Observed" means read in the source. Nothing was run for this audit (owner freeze on push; tests run only after landing).
+"Observed" means read in the source. The audit was written before anything ran; the run after landing is recorded below.
 
 | Requirement | Verdict | Basis |
 |---|---|---|
@@ -48,7 +48,7 @@ Written, not yet run (the owner ordered implementation first). `test_const_branc
 | 6.2 original statement remains in the local cache | not met as written: the gateway memo holds only the rewrite; the original stays in the client's own history and there is no retrieval path | observed (`code_layer.py` header) |
 | 6.3 non-constant manager skipped | gap found and closed: `_binds_here` does not count `import *` or an attribute store, and `with_rule` did not call `_may_be_rebound`, so a replaced `nullcontext` could be rewritten | observed |
 | 6.3 blocks under 50 tokens skipped | met: the python fence must be at least 175 characters (the whole block, not the statement alone) | observed |
-| 6.3 test: constant simplified, non-constant intact | met in `test_const_branch_layers.py` | observed, not run today |
+| 6.3 test: constant simplified, non-constant intact | met in `test_const_branch_layers.py` | observed; passed at `c2202424` |
 | 6.3 logged with tokens saved | met: `LayerEvent.est_tokens_avoided`, basis `chars_over_3.5_no_tokenizer` | observed |
 | 7 dollars avoided as its own category in tagline and dashboard | GAP, not in this lane: neither `LAYER_BASES` (tagline.js) nor `LS_BASES` (dashboard.html) names this basis | observed; effect (dash instead of dollars) inferred |
 | 8 savings attributed separately from routing | events carry the layer name | inferred |
@@ -56,10 +56,26 @@ Written, not yet run (the owner ordered implementation first). `test_const_branc
 | 8 p95 at most 200 ms | unverified: needle check, memo and a 60,000 character per-block bound; up to 40 re-parses per block and no whole-request budget; not measured | inferred |
 | 8 no routing, fingerprint or effort change | met: only this module, its tests and docs | observed |
 
-Patch note (tagline and dashboard are off limits to this lane): add `chars_over_3.5_no_tokenizer: { label: 'characters/3.5 estimate', estimate: true }`
+**Closed later the same day** by the code-layer estimate dollars work (`2026-12-24-code-layer-estimate-dollars.md`): both
+tables now name this basis. The note as first written (tagline and dashboard are off limits to this lane): add `chars_over_3.5_no_tokenizer: { label: 'characters/3.5 estimate', estimate: true }`
 to both tables. It affects every code-text layer. Lane 2 reported the same gap.
 
 Smaller limits, left as they are: a comment on the `with` line is dropped with the header; the import check does not check
 that the import comes before the statement; `async with` is not handled.
 
-`tests/test_with_simplify.py` covers the rebinding cases (they should fail without the change), the two kill switches and the logged figures.
+`tests/test_with_simplify.py` covers the rebinding cases (they fail without the change), the two kill switches and the logged figures.
+
+### Run after landing, at `1efcaea8` (2026-12-24)
+
+- The first pytest try on this Mac did not run (memory pressure 2 for the 30 minute wait).
+- Later, at `c2202424` on the FMP (`/usr/local/bin/python3`, 3.11): `test_with_simplify.py`, `test_const_branch_layers.py`,
+  `test_with_else_simplify_spec.py` and `test_attribution_classes.py`, **120 passed**. With the module from before this change,
+  `test_with_simplify.py` gave 4 failed (the four rebinding cases) and 7 passed.
+- A throwaway standard-library check on a remote host (Python 3.10 or newer): the module before this change rewrote all four
+  rebinding cases; the module after it leaves all four intact (`unproven_name`) and still rewrites the three proven forms.
+
+### Patch note: Python 3.9 (shared engine, not this lane)
+
+On Python 3.9.6 `const_scope._binds_here` raises `AttributeError: module 'ast' has no attribute 'MatchAs'`, so this layer changes
+nothing there (it fails closed, counted as `skip: error`). Guard the `MatchAs`, `MatchStar` and `MatchMapping` checks with
+`getattr(ast, ...)`. Other layers that use `const_scope` are likely affected (not checked). Whether 3.9 is supported was not checked.
