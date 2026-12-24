@@ -106,16 +106,17 @@ These concern what the router proposes. With spec 007's rule in the release (its
 |---|---|---|---|---|
 | R42 | S2 | Flat fee: 008 and 002 call a list-price difference "worth at list price", next to a savings figure. For a subscriber nothing was saved. The savings line's own comment gives the same reason for a neighbouring sentence | coordinator's message; *read*, 002 FR-031, 008 "Edge cases", `tagline.js` | 008 FR-041, US1 scenario 7, SC-010, T017, and a line each in T060, T070 and T073 for the web. 002 keeps its text; 008 says which words replace it |
 | R43 | S2 | Free users choose a profile, paid users each feature. **Landed in 008 by its author while this review ran** (FR-098, T035), and 005 FR-022 was corrected. The refusal was described for the route only | coordinator's message; *read*, both specs at `04823a49`; `features.set_state` is the only writer today | 008 FR-098 (a) and T035: the refusal sits in the writer, no greyed-out switch, savings and Reports named as visible; one line in its tasks points to 005 T041 to T043 for who has a paid plan. No second set of rules |
-| R50 | S2 | A proof record of 007 holds a digest of the values a feature reads from the live list. A list that changes one sends that feature back to watching on every computer until a release. If the digest covers the whole list, **every new row** does | *read*, 007 FR-003 and its plan 1; `hoist.py` and `delta_context.py`, the first two to be proven, read `cache_prefix.py`, which T033 moves to the list | FR-018, FR-023, T025 (runs 007's gate on the new list), T033; a point for 007 below |
+| R50 | S2 | A proof record of 007 holds a digest of the values a feature reads from the live list. A list that changes one sends that feature back to watching on every computer until a release. If the digest covers the whole list, **every new row** does | *read*, 007 FR-003 and its plan 1; `hoist.py` and `delta_context.py`, the first two to be proven, read `cache_prefix.py`, which T033 moves to the list | FR-018, FR-023, T025 (runs 007's gate on the new list), T033; 007 changed its digest the same day |
 | R51 | S3 | 007 allows a swap only to a model that can do what the request uses and counts unknown as cannot. Nobody had to fill those facts, and trial functions (`betas`) had no field | *read*, 007 FR-018 and its plan 6 | data-model 7, T033 |
 
 **For the coordinator to settle; I did not edit these specs:**
 
 1. **005** still asks only for a refreshed list (FR-010, T021), and its risk table freezes without 006 if 006 is late, against D5 here. Its owner's table lacks O1 and O3, which come **before** the freeze (its T071).
 2. **005 FR-001**: a commit made by the watch job has no CI run, so it cannot be the candidate.
-3. **007**: `live_digest` has to cover only the models that a record names, and the first swap record must not ship before T030 here.
-4. **008 and 006 change the same files**: 006 T017 before 008 T012, T014 and T015; 008 T017 after 006 T014 and T017; 006 T051 in the turn that 008 T030 sets. 008's plan.md still says that 006 T051 names `renderer/index.html`; it no longer does.
-5. **The decide-path owner** gets one more patch (T030), after 007's T043 and T042.
+3. **008 and 006 change the same files**: 006 T017 before 008 T012, T014 and T015; 008 T017 after 006 T014 and T017; 006 T051 in the turn that 008 T030 sets. 008's plan.md still says that 006 T051 names `renderer/index.html`; it no longer does.
+4. **The decide-path owner** gets one more patch (T030), after 007's T043 and T042.
+
+**Settled the same day by the authors of those specs**: 007's digest covers only the models that a record names, and its first swap record waits for T030 (`88c79379`); 005 FR-022 follows the rule for single switches (`9a766993`).
 
 ## What was asked, and where it stands
 
@@ -131,7 +132,7 @@ These concern what the router proposes. With spec 007's rule in the release (its
 | Publication with no human look | R11, R12, R14, R16, R17, R48 |
 | Privacy | R45. The request itself carries nothing personal |
 | Migration from 0.4.2 | R47: nothing to migrate; tried in T026 and 005 T022 |
-| Conflicts with 005, 007, 008 | R42, R43, R50, R51 and the five points above |
+| Conflicts with 005, 007, 008 | R42, R43, R50, R51 and the four points above |
 
 ## Checked and right
 

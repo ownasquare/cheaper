@@ -92,11 +92,11 @@ and it ships no swap record. T030 then goes into the release that brings the fir
 3. A commit by the watch job has no CI run of its own. The candidate must be a commit that has one (its FR-001).
 4. Its FR-034 promotes with the existing scripts, so O4 must not ask for pull requests on `main`.
 
-**And with spec 007**:
+**And with spec 007** (both settled by its author the same day, `88c79379`; whoever builds either side keeps them):
 
-5. Its proof record holds one digest of "the values it reads from the live price and model list" (`live_digest`). It has to cover only the values of the models that the record names. If it covers the whole list, each new row that the watch job
-   adds switches every such feature back to watching on every computer until the next release.
-6. Its first swap record (its T054) must not ship before T030 here.
+5. Its proof record holds a digest of the values a feature reads from the live price and model list (`live_digest`), and it covers only the models that the record names. Over the whole list, each new row that the watch job adds would switch every
+   such feature back to watching on every computer until the next release.
+6. Its first swap record (its T054) ships only after T030 here.
 
 ## Approach by phase
 
