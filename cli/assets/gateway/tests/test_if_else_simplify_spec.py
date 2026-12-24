@@ -192,10 +192,25 @@ def statements(n=80):
 
 
 def test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95():
-    blocks = [statements() + constant(mark=f"# n{i}") for i in range(45)]
-    text = "".join(map(fence, blocks))
-    assert len(text) > 150_000 and ie.process_body(body_of(text))[1].edits == 45
-    assert timed_cold(text) < lk.LATENCY_BUDGET_MS
+    body = many([statements() + constant(mark=f"# n{i}") for i in range(30)])
+    assert len(body["messages"][0]["content"]) == 30 and ie.process_body(body)[1].edits == 30
+    assert timed_cold_body(body) < lk.LATENCY_BUDGET_MS
+
+
+def many(blocks):
+    """One user message with a text block per source."""
+    content = [{"type": "text", "text": fence(b)} for b in blocks]
+    return {**body_of(""), "messages": [{"role": "user", "content": content}]}
+
+
+def timed_cold_body(body, runs=10):
+    times = []
+    for _ in range(runs):
+        ie.clear_memo()
+        with lk.timed() as t:
+            ie.pre_forward(body, env=ON)
+        times.append(t.ms)
+    return lk.p95(times)
 
 
 def padded(chars, ifs, body="    if 1:\n        x = {i}\n"):
@@ -210,6 +225,7 @@ def test_the_most_work_that_is_still_rewritten_stays_under_200_ms(chars, ifs):
     src = padded(chars, ifs)
     assert 0.9 * ie.WORK_MAX < len(src) * (ifs + 1) <= ie.WORK_MAX
     assert ie.transform_source(src).edits == ifs, "the edit path must have run"
+    assert ie.process_body(body_of(fence(src)))[1].edits == ifs, "the request budget admits one such block"
     assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
 
 
@@ -222,6 +238,17 @@ def test_a_block_over_the_work_bound_is_left_whole_and_quickly(body):
 
 
 def test_a_cold_request_of_900k_characters_stays_under_200_ms_at_p95():
-    text = "".join(fence(statements(1100) + constant(mark=f"# n{i}")) for i in range(16))
-    assert len(text) > 750_000
-    assert timed_cold(text) < lk.LATENCY_BUDGET_MS
+    body = many([statements(1100) + constant(mark=f"# n{i}") for i in range(16)])
+    agg = ie.process_body(body)[1]
+    assert sum(len(b["text"]) for b in body["messages"][0]["content"]) > 750_000
+    assert agg.edits >= 1 and agg.skipped["request_budget"] >= 10, agg.skipped
+    assert timed_cold_body(body) < lk.LATENCY_BUDGET_MS
+
+
+def test_appending_a_block_never_changes_what_earlier_blocks_got():
+    blocks = [statements(1100) + constant(mark=f"# n{i}") for i in range(6)]
+    short, _ = ie.process_body(many(blocks[:4]))
+    ie.clear_memo()
+    ie.process_body(many(blocks[4:]))          # seen first on another request: must not be cached as refused
+    long, _ = ie.process_body(many(blocks))
+    assert long["messages"][0]["content"][:4] == short["messages"][0]["content"]

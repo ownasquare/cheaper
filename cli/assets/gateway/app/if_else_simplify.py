@@ -11,12 +11,14 @@ original of every rewritten block is kept in a bounded in-memory store (never di
 
 The transform re-parses the block after every edit, so its cost grows with length times the number of constant `if`s.
 A block over WORK_MAX (that product) is left whole, counted `work_bound`: a fixed rule, no clock, so the same block
-always gets the same answer.
+always gets the same answer. A whole request has REQUEST_WORK_MAX of the same product, spent in request order, so a
+later turn never changes what earlier blocks got. A text with no `if` that looks constant is not parsed at all.
 """
 from __future__ import annotations
 
 import ast
 import hashlib
+import re
 import threading
 from collections import OrderedDict
 from typing import Any, Optional
@@ -29,6 +31,10 @@ import const_rules as cr
 LAYER = "if_else_simplify"
 MIN_BLOCK_CHARS = 210
 WORK_MAX = 300_000                        # block characters x (constant `if`s + 1)
+REQUEST_WORK_MAX = 320_000                # the same product, summed over one request's text blocks
+# A line starting `if` with a literal-looking condition. A constant it misses is only left unchanged.
+_CANDIDATE = re.compile(r"""^[ \t]*if(?:[ \t]*[\d"'(\[{+~-]|[ \t]+(?:True|False|None|not[ \t]+(?:True|False|None|[\d"'(]))\b)""",
+                        re.M)
 ORIGINALS_MAX = 128                       # entries
 ORIGINALS_CHARS = 2_000_000               # characters of originals held across all entries
 
@@ -49,6 +55,29 @@ def _key(text: str) -> str:
 
 class _KeepsOriginals(cl.CodeLayer):
     """CodeLayer that also remembers the block it rewrote, keyed by the hash of the rewrite."""
+
+    _request = threading.local()
+
+    def process_body(self, body: Any) -> tuple:
+        self._request.used = 0
+        try:
+            return super().process_body(body)
+        finally:
+            self._request.used = None
+
+    def process_text(self, text: Any) -> cl.Result:
+        """Refused before the memo, so a budget refusal is never cached under the block's text."""
+        if isinstance(text, str):
+            found = len(_CANDIDATE.findall(text))
+            if not found:
+                return cl.Result(text, False)
+            used = getattr(self._request, "used", None)
+            if used is not None:
+                cost = len(text) * (1 + min(found, cb.MAX_EDITS))
+                if used + cost > REQUEST_WORK_MAX:
+                    return cl.Result(text, False, skipped={"request_budget": 1})
+                self._request.used = used + cost
+        return super().process_text(text)
 
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, **kw)
