@@ -1,6 +1,6 @@
 """with_simplify: `with nullcontext():` becomes its body.
 
-A thin layer: the mechanism is `cb.make_transform(cr.with_rule)`, run by the shared engine `code_layer.CodeLayer`.
+A thin layer: the mechanism is `cr.with_rule` wrapped by `_rule` below, run by the shared engine `code_layer.CodeLayer`.
 Python has no constant context manager: only a provably contextlib `nullcontext()` with no `as` is rewritten.
 A block that could replace the name behind the proof's back (a `from x import *` other than contextlib's, or
 an assignment or del of some `.nullcontext` attribute) is left alone, counted as `unproven_name`.
