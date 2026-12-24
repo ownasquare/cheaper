@@ -73,3 +73,9 @@ Not met, or a reading to confirm, all outside this lane's files:
   become one literal. Separate statements that join the same list are not collapsed.
 - **Shadow events** are counted, not booked as rows: only applied collapses reach `layer_events`, after a successful call.
 - A chain as the first statement of a module or function becomes a docstring when folded. Not guarded.
+
+**Test result (2026-12-24).** CI run 51560482935 ran the whole gateway suite at `cfbb6a65`: 14,854 passed, 18 failed,
+2 skipped, 6 xfailed. No failure is in `test_join_collapse_spec.py` or `test_chain_fold_layers.py` (both present at that
+commit, in the collected directory; `-q` does not name passing tests), and `join_collapse.py` is unchanged since. No
+pytest run of this lane's own finished, and the pytest control against the old module did not run, so these tests have
+not been shown under pytest to fail without the fix.

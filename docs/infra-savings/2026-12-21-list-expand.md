@@ -17,7 +17,8 @@ Example: `[i * i + 1 for i in range(4)]` becomes `[1, 2, 5, 10]`.
 - Python-tagged fences only, system and user text only; `x-cheaper-literal` skips a request. Needles keep a non-matching block to one substring test.
 - Every edit is proved: re-parsed and compared with the expected tree (`verify_failed` on any mismatch), the whole block re-parsed, and a result that is not shorter is refused (`no_gain`). The output is a pure function of the text, memoized by content hash.
 - Threshold 6 elements.
-- `range` must be the builtin.
+- `range` must be the builtin. After `from x import *` it is not known to be, so nothing that relies on it is expanded
+  (`expr_util.is_builtin`, 2026-12-24; tests in `test_engine_rewrite_holes.py`; also covers `dict_expand`).
 
 ## Kill switch and toggles
 
