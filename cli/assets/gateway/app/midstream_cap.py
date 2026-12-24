@@ -66,7 +66,7 @@ def plan_cap(body: Any) -> CapPlan:
         return CapPlan(False, "has_tools")
     if lk.has_thinking(body):
         return CapPlan(False, "thinking")
-    if lk.last_user_index(body) is None:
+    if lk.last_user_index(body) != len(body["messages"]) - 1:  # none, or an assistant prefill follows it
         return CapPlan(False, "no_user_turn")
     if lk.last_user_has_tool_result(body):
         return CapPlan(False, "tool_result_turn")
