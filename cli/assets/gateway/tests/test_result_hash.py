@@ -89,7 +89,7 @@ def test_the_store_keeps_no_result_text():
     st = rh.State()
     run(conv(DUP, DUP), state=st)
     kept = repr((st._ledger, st._stats, st._missed))
-    assert len(st._ledger) == 2 and "duplicated tool output" not in kept
+    assert len(st._ledger) == 1 and "duplicated tool output" not in kept     # only the last message's block is decided
 
 
 def booked(env, usage):
