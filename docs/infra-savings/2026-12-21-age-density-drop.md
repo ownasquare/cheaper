@@ -89,7 +89,7 @@ Audited against `2026-12-21-lstrip-set-spec.md` sections 5 and 8. Tests: `tests/
 | test: old high-density marked, recent low-density not | holds | `test_old_dense_is_marked_and_recent_low_density_is_not` |
 | all drops are logged | failed for counts, **fixed** | nothing is dropped; the event had a token estimate only. `detail.sums` now counts flagged, drop and summarize blocks, also past the mark cap (`GET /api/v1/layers`, `counters.more`) |
 | kill switch | holds | env, `CHEAPER_LAYERS_DISABLE`, header; tested through `apply_more` |
-| under 200 ms p95 added | **holds to about 400,000 characters, fails above: open gap** | 142 ms p95 at 384,973 characters (FMP, Python 3.9.6). The shared engine alone took about 240 ms at 810,000 characters. `layer_timing` switches a layer off for 300 s after three calls over 200 ms in 60 s |
+| under 200 ms p95 added | **holds to about 400,000 characters, fails above: open gap** | on the FMP (Python 3.9.6): p95 107 ms at 384,973 characters (`c8e1596e`); slowest of 12 calls 262 ms at 809,410 and 279 ms at 2,042,603 characters (`8067a633`). Most of that is the shared engine. `layer_timing` switches a layer off for 300 s after three calls over 200 ms in 60 s |
 | tokens and dollars avoided separate, never blended into routing savings | holds | the event carries a would-save token estimate only; `more_layers._Sink` books no `layer_events` row for it, so no dollars exist; the per-call record files an `advise` event as observed (`attribution_codec.classify`), which `attribution_fold` adds to the would-save total and never to the applied one |
 | no routing, fingerprint or effort code touched | holds | the module imports `context_advice` only |
 | no prompt text stored | holds | counts, sizes, parameters; in memory or in the content-free call record |
@@ -116,4 +116,7 @@ It differs from `sum_trigger`, which ranks `tokens / (1 + references)`; this lay
 **How it was run.** No remote machine had pytest and this Mac was held at memory-pressure level 2, so the fixture-free
 tests ran on the FMP through a temporary stdlib runner (not committed). Not run, because they import pytest:
 `test_features`, `test_layer_catalog_family_rows`, `test_attribution_classes`, `test_layer_kit`.
+
+At `c8e1596e`: 102 passed, 0 failed over `test_age_density_drop_spec` (15), `test_context_advice_layers` (35),
+`test_b4_context` (35), `test_layer_adoption` (13) and `test_layer_held_rows` (4); 6 of 6 mutants caught.
 
