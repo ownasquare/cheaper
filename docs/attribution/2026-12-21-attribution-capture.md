@@ -131,3 +131,32 @@ heavy-run on a host with the gateway's Python dependencies (the remote host's `/
   whether it sends `x-claude-code-session-id` is UNVERIFIED until the wire check (baseline tier T-wire) runs.
 * `fallback` is inferred (the served model differs from the model the stage ran with); it is not a direct signal.
 * The attribution-off switch (`CHEAPER_ATTRIBUTION`) defaults to ON: owner decision D1 of the design.
+
+## The layer session key for Claude Code (spec 003 R2, 2026-12-23)
+
+**Why.** Claude Code sends `x-claude-code-session-id`, not `x-session-id`, so session-keyed layers stood down
+with `no_session` on its traffic.
+
+**Flag.** `CHEAPER_CLAUDE_SESSION_KEY=1` (also `true`, `yes`, `on`). **Default off**: without it no served request
+changes.
+
+**Key.** `attribution.session_key(headers)`: a non-empty `x-session-id` unchanged, whatever the flag says; else,
+with the flag on, `cc:` plus `chat_hash(<session id> NUL <agent id, or empty>)`; else empty. Whether a sub-agent
+reuses its parent's session id is **unverified**, which is why the agent id is part of the key. It never raises, and
+is empty when no salt is available.
+
+**Who gets it.** In `/v1/messages`: the success-bias seam and its post-usage hook, `layers.apply_request`,
+`more_layers.apply_more`, `constrained_decode.plan` and the learning store. In `/v1/chat/completions`: the learning
+store only. `METRICS.record`, the Meta forward and fallback, and the provider routes keep the raw `x-session-id`.
+
+**What is not stored.** Neither the raw Claude Code ids nor the `cc:` key reaches the metrics database: layers are
+handed a `record_event` wrapper that writes the row under the ledger's own `session`, so the tagline's
+`/metrics?session=` answer does not change. The learning store hashes the session into its conversation id. A layer
+with a store of its own now sees the `cc:` value as its session; those stores were not audited.
+
+**Before turning it on.** Switched-on session layers start acting on Claude Code traffic. `success_bias.seam`, which
+calls `decide`, receives the new value, so this needs the decide-path owner's review (board rule 1). `decide()` itself
+is unchanged.
+
+**Tests.** `tests/test_session_key.py`: the truth table, the real route with the flag off and on, two agent ids, one
+value for every layer and learning call, and a byte scan of the database with a positive control.
