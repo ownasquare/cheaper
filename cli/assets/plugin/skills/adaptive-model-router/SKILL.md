@@ -393,7 +393,7 @@ hook measures this exact chat every turn and injects the finished line into your
 context; append that text verbatim as the final line of your reply. It already
 names the models that did the work plus the real tokens and dollars saved, e.g.:
 
-> Cheaper.app saved 🟢 about $0.42 and 18.3K tokens by running 7 calls on claude-haiku-5-5 and 2 calls on claude-sonnet-5-5 instead of claude-opus-5-5, at list API rates. See logs: http://localhost:8787/dashboard
+> [Cheaper.app](https://cheaper.app/love) saved 🟢 about $0.42 and 18.3K tokens by running 7 calls on claude-haiku-5-5 and 2 calls on claude-sonnet-5-5 instead of claude-opus-5-5, at list API rates. [See logs](http://localhost:8787/dashboard)
 
 The shape of that example is not decorative and is not yours to adjust. It names
 concrete MODELS rather than tiers (a tier is not checkable by the reader, and after

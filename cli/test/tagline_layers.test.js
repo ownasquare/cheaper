@@ -218,12 +218,12 @@ function fakeGateway(opts) {
 }
 
 // A chat whose two assistant calls carry provider request ids (what the gateway stores as request_id).
-function chatLines(n) {
+function chatLines(n, model) {
   const out = [{ type: 'user', message: { role: 'user', content: 'rename foo' }, timestamp: '2026-01-01T00:00:00Z' }];
   const count = n || 2;
   for (let i = 0; i < count; i++) {
     out.push({ type: 'assistant', isSidechain: i % 2 === 1, requestId: n === 0 ? undefined : 'req_' + i,
-      message: { id: 'm' + i, role: 'assistant', model: i % 2 ? 'claude-haiku-4-5' : 'claude-opus-4',
+      message: { id: 'm' + i, role: 'assistant', model: model || (i % 2 ? 'claude-haiku-4-5' : 'claude-opus-4'),
         content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1e6, output_tokens: 1e6 } },
       timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, 1 + i)).toISOString() });
   }
@@ -235,7 +235,7 @@ async function runChat(opts) {
   const proj = path.join(dir, '.claude', 'projects', 'demo');
   fs.mkdirSync(proj, { recursive: true });
   const file = path.join(proj, 'sesL.jsonl');
-  fs.writeFileSync(file, chatLines(opts.calls).map((l) => JSON.stringify(l)).join('\n') + '\n');
+  fs.writeFileSync(file, chatLines(opts.calls, opts.model).map((l) => JSON.stringify(l)).join('\n') + '\n');
   const gw = opts.gateway === false ? null : await fakeGateway(opts.gateway || {});
   const dead = gw ? null : await freePort();
   const keys = ['CHEAPER_PEEK_HOME', 'CHEAPER_LEDGER_FILE', 'CHEAPER_PORT', 'CHEAPER_TOKEN_FILE',
@@ -272,7 +272,7 @@ test('e2e: the clause follows the routing line and the routing figure is untouch
   const r = await runChat({ gateway: { capable: true, lookup: TRIM_BODY } });
   assert.strictEqual(lookups(r).length, 1);
   assert.deepStrictEqual(JSON.parse(lookups(r)[0].body), { request_ids: ['req_1', 'req_0'] }, 'newest first');
-  assert.match(r.json.full, /^Cheaper\.app saved .*\$2\.00 and 500\.0K tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-5/);
+  assert.match(r.json.full, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) saved .*\$2\.00 and 500\.0K tokens by running 1 call on claude-haiku-4-5 instead of claude-opus-5/);
   assert.match(r.json.full, / Token-saving layers, each on its own basis and apart from routing \(gateway calls only\): trim 12\.4K tokens \(provider-reported, gross, about \$0\.09\)\./);
   // The same chat without any layer rows prints the same routing line, byte for byte, and the
   // routing result and the lifetime ledger are identical: nothing leaked across.
@@ -282,6 +282,13 @@ test('e2e: the clause follows the routing line and the routing figure is untouch
   assert.strictEqual(base.json.layerSavings, null);
   assert.strictEqual(r.json.layerSavings.layers[0].name, 'trim');
   assert.ok(r.json.full.indexOf('Token-saving layers') > r.json.full.indexOf('claude-opus-5'));
+});
+
+test('e2e: the layer-only line (no routing figure) links the brand in markdown', async () => {
+  const r = await runChat({ model: 'unpriceable-model-x', run: { format: 'markdown' },
+    gateway: { capable: true, lookup: TRIM_BODY } });
+  assert.strictEqual(r.json.line, '', 'fixture must have no routing line: ' + r.json.line);
+  assert.ok(r.json.full.startsWith('[Cheaper.app](https://cheaper.app/love) token-saving layers'), r.json.full);
 });
 
 test('e2e: an OLDER gateway (no capability in its metrics answer) is never sent the ids', async () => {

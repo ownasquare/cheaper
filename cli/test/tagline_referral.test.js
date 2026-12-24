@@ -69,7 +69,7 @@ const SEG = /· Share Cheaper, unlock a paid-plan feature — cheaper\.app\/r\/(
 test('free tier, lifetime >= $1: the referral line prints with a six-character code', async () => {
   const r = await emit({ tier: 'free', lifetimeUsd: 5 });
   assert.match(r.full, SEG, r.full);
-  assert.match(r.full, /^Cheaper\.app lifetime savings: /);
+  assert.match(r.full, /^Cheaper\.app \(https:\/\/cheaper\.app\/love\) lifetime savings: /);
 });
 
 test('the savings sentence is byte-identical with and without the referral segment', async () => {
