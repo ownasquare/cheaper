@@ -102,6 +102,8 @@ PY = [
     ("P31", "a net loss is a spent row, never a negative avoided one", TD,
      "tokens_avoided=max(net, 0), tokens_spent=max(-net, 0)", "tokens_avoided=net, tokens_spent=0",
      "widening_request_through_the_seam"),
+    ("P32", "a request with no helper tool is served as if the layer were off", ML,
+     "if callable(_applies) and not _applies(body):", "if False:", "costs_one_look"),
 ]
 
 TJ = "src/tool_diet.js"
@@ -134,9 +136,11 @@ JS = [
      "return e && e.status === 1 ? 0 : null;", "return 0;", "process_counter"),
     ("N13", "uninstall undoes what apply switched off", UN,
      "const r = require('./tool_diet').undoAll({});", "const r = { results: [], pending: 0 };", "uninstall_restores"),
-    ("N14", "tool-diet is NOT in the default install set", IN,
-     "const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin'];",
-     "const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin', 'tool-diet'];", "is_opt_in"),
+    ("N14", "tool-diet is in the default install set", IN,
+     "const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin', 'tool-diet'];",
+     "const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin'];", "on_by_default"),
+    ("N23", "an install does not switch off what the user switched back on", TJ,
+     "if (o.keepUserChoice && st.applied.some(", "if (false && st.applied.some(", "switched_back_on"),
     ("N16", "a symlinked settings file stays a symlink", TJ,
      "try { target = fs.realpathSync(file); } catch", "try { target = file; } catch", "stays_a_symlink"),
     ("N17", "the tagline segment follows the referral ask", "src/peek/tagline.js",

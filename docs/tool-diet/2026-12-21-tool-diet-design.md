@@ -14,14 +14,18 @@ Two halves share one registry (`cli/assets/gateway/app/tool_diet_registry.json`)
 
 | Half | What it does | Default | Why |
 |---|---|---|---|
-| **Host** `cheaper tools` (`cli/src/tool_diet.js`) | Switches heavy MCP plugins off in Claude Code's `enabledPlugins`, records each prior value, undoes it exactly, turns one back on for one project. | **Off (opt-in).** Nothing happens until `cheaper tools apply` or `cheaper install tool-diet`; it is not in `cheaper install`'s default set or `--all`. `cheaper uninstall` undoes every edit. Opt out for good: `cheaper tools opt-out`, `CHEAPER_TOOL_DIET=off`. | A server that is not started costs no memory and no tool listing, and the change is made before a session's first request, the only moment the provider's prompt cache is not hurt by it. It edits the user's own Claude Code plugin switches, so it waits to be asked. |
-| **Request** `tool_diet` (`cli/assets/gateway/app/tool_diet.py`, an adopted catalog layer run by the generic stage of `more_layers.apply_more`) | Says which helper-server tools nothing in the request asks for; in `on` leaves them out. | **`off`**, like every layer. `shadow` counts what it would drop and changes nothing; `on` edits. | The provider says editing tool definitions invalidates the whole cache, and can turn a request into a 400 on models that keep thinking. `on` is an explicit opt-in that stands down when thinking is involved. |
+| **Host** `cheaper tools` (`cli/src/tool_diet.js`) | Switches heavy MCP plugins off in Claude Code's `enabledPlugins`, records each prior value, undoes it exactly, turns one back on for one project. | **On by default** (2026-12-23): in `cheaper install`'s default set and `--all`; a server the user switched back on is left on by a reinstall. `cheaper uninstall` undoes every edit. Opt out for good: `cheaper tools opt-out`, `CHEAPER_TOOL_DIET=off`. | A server that is not started costs no memory and no tool listing, and the change is made before a session's first request, the only moment the provider's prompt cache is not hurt by it. It edits the user's own Claude Code plugin switches; the owner decided on 2026-12-23 that install does so. |
+| **Request** `tool_diet` (`cli/assets/gateway/app/tool_diet.py`, an adopted catalog layer run by the generic stage of `more_layers.apply_more`) | Says which helper-server tools nothing in the request asks for; in `on` leaves them out. | **`on`** (2026-12-23), the one layer that is not off by default. `shadow` counts and changes nothing; `off` disables. | The provider says editing tool definitions invalidates the whole cache, and can turn a request into a 400 on models that keep thinking. `on` stands down when thinking is involved. |
 
-**Both halves are off by default as landed on `dev` (2026-12-21).** The branch this came from
-(`claude/tool-diet-c7d619`) made the host half part of the default install and the request half `shadow` by
-default, citing an owner instruction; the landing pass kept both off because both change behaviour (one edits
-the user's settings file, the other adds a stage to every request) and the default-on decision is the owner's
-to make explicitly (section 9, decision 1).
+**Both halves are on by default since 2026-12-23** (owner: "Turn it on"). They landed off on 2026-12-21. The host
+half is in the default install set; a server the user switched back on by hand is left on by a reinstall. The
+request half is `on`: it removes unasked-for helper-server tools from a request that asks for no thinking. No
+saving has been measured on real traffic, and the model cannot call a tool it was not sent. Switch it back with
+`CHEAPER_LAYER_TOOL_DIET=shadow` (count only) or `off`; the host half with `cheaper tools opt-out`.
+
+**Why it is safe to leave on for everyone else.** A request with no helper-server tool is served as if the layer
+were off: the caller's own body and headers, the shared no-op, no counter and no evidence row (section 3). A feature
+store that cannot be read holds the layer off (section 3).
 
 **Measured today (section 7):** in the 76 live sessions on this Mac, Chrome DevTools' processes held a
 median **153 MB per session** (the 37 sessions that have it) and the Desktop Commander **plugin's** processes
@@ -84,8 +88,20 @@ stage of `more_layers.apply_more` runs it. Nothing in `layer_kit.py`, `features.
 - **Order.** The generic stage runs after resize and before hoist and delta. `tool_diet` edits `tools`, the head of
   the cached prefix, so the cache layers analyse the bytes that will be sent; if the cache stage fails, the body
   falls back to what the generic stage produced, so the diet's edit survives (a test).
-- **Default `off`.** There is no per-layer default table on `dev`; every layer is `off` until its switch is set. A
-  typo is `off`. With the layer off, `apply_more` is the shared no-op even for a body full of family tools (a test).
+- **Default `on`.** The catalog row carries `default: "on"`; `layer_catalog.DEFAULTS` is the one map that
+  `layer_kit.layer_mode`, the Feature row, the stage and `incremental_inject._mode_for` read. Every other layer is
+  `off`. A typo is `off`. `CHEAPER_LAYER_TOOL_DIET=off`, `CHEAPER_LAYERS_DISABLE=1` and the
+  `x-cheaper-layers-off` header each leave the request untouched.
+- **Nothing to diet, nothing done.** Before running a default-on layer the stage asks its `applies(body)`
+  (`tool_diet.applies`: does the request carry a tool of a registry family). If not, the layer is dropped for that
+  request, so with no other layer on `apply_more` returns the caller's own objects and the shared no-op. Measured
+  on this Mac, one request, best of 5: about 0.02 ms with 10 tools and 0.045 ms with 60, against 0.013 ms with the
+  layer switched off.
+- **An unreadable feature store holds it off.** `~/.cheaper/features.json` may hold the operator's `off`. If the
+  file is unreadable, not JSON, of an unknown version, has no overrides object, or its `tool_diet` entry is
+  invalid, `features.effective_env` treats the layer as `off` (an environment variable still wins, and a missing
+  file is no choice, so the default applies). A later switch write rewrites such a file with `tool_diet: off`.
+  A damaged `profile` object alone holds nothing: the overrides beside it were read.
 - **Counters.** Events carry `detail["sums"]`, which the stage's sink keeps as `tool_diet.sum.<name>` beside the
   automatic `tool_diet.<action>` count.
 - **Ledger row.** The sink books observe rows only for its own cache layers, so `tool_diet.post_usage` books its own
@@ -111,7 +127,9 @@ inside the 200 ms budget by a test.
 | The caller's body is never mutated; shadow and off return the caller's own object | `..._never_mutates_the_input`, `..._shadow_and_off_...` | P16, P17 |
 | A fault in the decision, the sink or a later stage never reaches the request and never loses the diet's edit | `..._fault_in_the_decision...`, `..._sink_that_raises...`, `..._cache_stage_keeps...` | P19, P24 |
 | An unreported cache split is unknown, never a guess; shadow writes no ledger row | `..._unreported_cache_split...`, `..._shadow_writes_none` | P20, P25 |
-| Default `off`; a typo is `off`; registered through the catalog adoption path | `..._default_mode_is_off...`, `..._registered_as_an_adopted...`, `..._shared_noop_even_for...` | P21 |
+| Default `on`; a typo is `off`; each switch leaves the request alone; registered through the catalog adoption path | `..._default_mode_is_on...`, `..._each_switch_leaves...`, `..._registered_as_an_adopted...` | P21 |
+| A request with no helper-server tool is served as if the layer were off | `..._costs_one_look...`, `..._applies_is_true_only...` | P32 |
+| A store that may hold an off keeps the layer off | `test_features.py`: `..._may_hold_an_off...`, `..._writing_over_a_bad_store...` | by hand, below |
 | `on` books exactly one net row of its own; a net loss is `tokens_spent`; a ledger writer that raises never reaches the request; a failed or unreported call books nothing | `..._hand_computed_net...`, `..._widening_request_through_the_seam...`, `..._ledger_writer_that_raises...`, `..._failed_or_unreported_call...` | P23, P30, P31 |
 | The registry reads the same through Python and Node | `..._registry_file_reads_the_same_through_python_and_through_the_cli` | |
 
@@ -121,13 +139,14 @@ can only shrink as evidence arrives; the request on which it shrinks is a cache 
 (`widened`). The "previous request" is rebuilt from the history up to the second-to-last user turn.
 
 What this cannot do: tell that the model needed a tool it was never sent. There is no sound signal for that
-(the model can only call what it received), which is why `on` is opt-in and the mention list is starting data.
+(the model can only call what it received). The owner turned `on` on by default anyway (2026-12-23); the mention list
+is starting data, and `off` or `shadow` is the way back.
 
 ## 5. Host side: what it writes, where, and what it never touches
 
 Commands: `cheaper tools` (status, `--json`, `--line`), `apply [--dry-run]`, `restore`, `on <id> [--project DIR]`,
-`off <id>`, `opt-out`, `opt-in`. `cheaper install tool-diet` runs `apply`; the component is **not** in the default
-set or `--all` (like `autostart`, it is reachable by name only). `cheaper uninstall` runs `undoAll`: `restore` plus
+`off <id>`, `opt-out`, `opt-in`. `cheaper install` runs `apply` (the component is in the default set and `--all`), skipping a
+key Cheaper switched off before that now reads on again. `cheaper uninstall` runs `undoAll`: `restore` plus
 an `off` for every per-project `on` on record.
 
 | Safety rule | Test (`tool_diet.test.js`) | Mutant |
@@ -264,8 +283,7 @@ the day it runs: counters `tool_diet.sum.tools_tokens_est_with_usage` and
 `tool_diet.sum.blocked_tokens_est` and `tool_diet.sum.kept.<id>`, at `GET /api/v1/layers` (token-gated, `counters.more`). Sizes are
 estimates at 4 characters a token, a deliberately low count.
 
-**Read the zeros correctly.** The layer is `off` by default, so nothing is counted until `CHEAPER_LAYER_TOOL_DIET`
-is `shadow` or `on`. Even then it returns with no event for any request with no registry-family tool, so a counter
+**Read the zeros correctly.** The layer is `on` by default, but it returns with no event for any request with no registry-family tool, so a counter
 of zero means "no family tool reached the gateway in full", **not** "no tools were loaded". A
 client that withholds MCP schemas (as this one appears to) reads zero here while its tool names still cost a
 listing.
@@ -283,8 +301,8 @@ cannot appear in it; memory is not tokens in any case. What is wired:
   claims only what Cheaper switched off, and it is the empty string when opted out, unreadable or nothing was
   switched. It rides on a line that already prints, so a chat with no routing saving still prints nothing. It has
   no `$`, so the plugin Stop hook's well-formedness check (`stop-tagline.js`, every `$` must begin a complete
-  amount) accepts the line. **Because the host half is opt-in, for every harness user who has not run
-  `cheaper tools apply` the segment is empty and the line is byte-for-byte what it was.** Tested by
+  amount) accepts the line. **For every harness user for whom
+  Cheaper has switched nothing off, the segment is empty and the line is byte-for-byte what it was.** Tested by
   `tool_diet.test.js` and two mutants (position, no fork).
 - `cheaper tools --line` prints the same sentence on its own.
 - In `on`, the gateway writes one ledger row per changed request as a net estimate in fresh-input-token
@@ -320,6 +338,13 @@ were for a different wiring and are not repeated here.
   failed at the base commit pass after the merge, which changed `sampling_plan.py` and `test_b4_context.py`
   (inferred to be the fix, not bisected); this change touched neither. The merge changed no file under `cli/` outside the gateway, so the Node run
   above was not repeated.
+**Default-on pass (2026-12-23).** The affected gateway files (every test importing `more_layers`, `layer_catalog`,
+`features` or `profiles`, plus `test_tool_diet_measure.py`) first showed 22 failures with only the default flipped.
+Two were real: the stage no longer returned the shared no-op for a request with nothing to diet (it recorded evidence
+and, on a failed call, a counter), and an unreadable feature store turned the diet on over a possible `off`. Both
+are fixed in source. The rest asserted "every layer is off" and now name `tool_diet` as the one exception. Final
+counts are in the landing commit message.
+
 ## 9. Not verified, and decisions for the owner
 
 Not verified:
@@ -335,25 +360,23 @@ Not verified:
 - **A known uncounted cache break.** If a conversation had the diet applied and a later turn requests thinking,
   `on` stands down and the full tool list returns; that return is a cache break and no counter records it (the
   layer keeps no memory of earlier requests). Only the `widened` break, which the body itself reveals, is
-  counted. It matters only for `on`, which is opt-in.
+  counted. It matters only for `on`, the default.
 - **Cursor, Codex and the other harnesses' tool loading** (the per-harness survey `local_3ad84e8c` owns it).
 
 Decisions for the owner:
 
-1. **Defaults.** Both halves land `off`: the host half is not in `cheaper install`'s default set, and the request
-   layer is `off` like every layer. The branch this came from had the host half in the default set and the
-   request half `shadow` by default, citing an owner instruction the landing pass could not verify. Turning either
-   on by default is one line each (add `'tool-diet'` to `DEFAULT_KEYS` in `cli/src/install.js`, with the README and
-   HELP default-set strings and `cli_help.test.js`; or a per-layer default mode in `layer_kit`, which `dev` does not
-   have today and whose pinned "every layer defaults off" tests would need the same change). The owner decides.
+1. **Defaults. Decided 2026-12-23: both on** (section 0). Before that both halves were `off`: the host half was not in `cheaper install`'s default set, and the
+   request layer was `off` like every layer. The branch this came from had the host half in the default set and the
+   request half `shadow` by default, citing an owner instruction the landing pass could not verify.
+
 2. **When to measure.** The numbers that would justify `on` (blocked share, widened share, family schema share)
-   come only from running `shadow` on real traffic: `CHEAPER_LAYER_TOOL_DIET=shadow`.
+   are still unmeasured and come only from real traffic; `shadow` measures without editing: `CHEAPER_LAYER_TOOL_DIET=shadow`.
 3. **Desktop Commander.** Cheaper cannot switch either variant. The owner switches them in the desktop app (the
    plugin list, and Settings, Extensions), or decides that account-synced plugins may be turned off by the
    documented `syncClaudeAiPlugins: false` (which turns off all of them).
 4. **Re-apply and a manual re-enable.** `cheaper tools apply` flips a key the user turned back on by hand after
-   an earlier switch-off (a test pins it), while `restore` leaves a changed key alone. Should `apply` skip a key
-   the user re-enabled? It is recorded as it behaves today.
+   an earlier switch-off (a test pins it), while `restore` leaves a changed key alone. `cheaper install` skips such a key (2026-12-23);
+   `apply`, asked for by name, still switches it off.
 5. **The tagline segment** is wired (section 7.3) on the tagline owner's file under board rule 2; the owner of that
    line may want it worded or placed differently. `cheaper tools --line` prints the same sentence alone.
 6. **Playwright and the pdf viewer are not in the registry.** The per-harness survey measured 116 to 151 MB per
