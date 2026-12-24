@@ -36,11 +36,11 @@ steps; the website's content and candidate; promotion and release checks; the re
 |---|---|---|
 | `specs/002-feature-evaluation` | Connecting Claude to Cheaper safely, machine limits, the scorecard, trials | Tasks up to and including T082, the first real Claude conversation (FR-005) |
 | `specs/006-live-model-catalog` | The current list of models per company, and keeping it current without a release | Its refreshed catalog, in Phase 2, before the npm candidate is frozen (FR-010) |
-| `specs/007-zero-loss-compression` | Proof that compaction, compression and restructuring lose nothing the model reads | A pass for each such feature that is on by default (FR-006) |
+| `specs/007-zero-loss-compression` | Proof that nothing Cheaper does makes the model's result worse, a cheaper model or a lower effort included; the lock that keeps the rest off | Its lock, and a valid proof for everything that acts by default (FR-006) |
 | `specs/008-desktop-savings-and-feature-evidence` | The savings figure in the menu bar, desktop analytics, switches, reports, per-feature evidence | Its desktop work, in Phase 3, before the desktop candidate is frozen (FR-017) |
 | `docs/ui/2026-12-24-ui-clutter-review.md` | Whether the desktop app and website follow the owner's interface rules | Its must-fix findings fixed (FR-037) |
 
-When this was written, `origin/dev` held only 006's research file and none of the other three, so their content has not been read.
+When this was written, `origin/dev` held 007's specification (read, without its plan and tasks) and 006's research file (not read). 008 and the interface review were not there.
 
 **Must not be touched**: the router's decide path (board rule 1); billing fields or prices outside cheaper-web (board rule 3); the frozen
 branch `fix/desktop-paid-tier`; branches cut before the 2026-12-24 rewrite; the user's usage history; the live marketing Worker, except by the
@@ -238,7 +238,7 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-005** Before the release, a real Claude Code conversation MUST have gone through the exact candidate by spec 002's connect command in observe
   mode (002 T082), and the record MUST be read back. "Judged on real use" (002 T100) is not needed to release; until it is reached, no saving may be
   called proven.
-- **FR-006** No feature that compacts, compresses, removes, reorders, restructures or shows only part of what the model reads may be on by default unless spec 007 has passed it.
+- **FR-006** No feature that compacts, compresses, removes, reorders, restructures or shows only part of what the model reads, and no change of model or effort, may act by default unless spec 007 has a valid proof for it; 007 holds the definitions and the lock.
   `tool_diet` falls under this: unless 007 passes it, its default for the release is `shadow`.
 - **FR-007** Every feature MUST be in one of three groups in the release: on with evidence, off and labelled "not proven yet", or not connected and
   not offered. The release check MUST count them and fail on any other.

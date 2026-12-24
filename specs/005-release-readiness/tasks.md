@@ -53,12 +53,12 @@ Paths without a repository name are in cheaper-app. `GW` stands for `cli/assets/
   - Done when: the document lists each feature as acted, stood down with the reason, or nothing to do; each failure has its own follow-up line.
 - [ ] **T011** [P] (FR-006, FR-007) Release gate. Files: `GW/tests/test_release_feature_gate.py` (new), `docs/release/feature-exceptions.json` (new, holding `tool_diet` with the
   owner's decision), `docs/release/feature-gate.md`.
-  - Until 007 exists, "has a pass" reads an empty list, so every compressing feature must be off. Take the list of such features from 007 when it lands; before that,
+  - "Has a pass" means a valid proof record as 007 defines it. Until those records exist the list is empty, so every such feature must be off. Take the list of such features from 007 when it lands; before that,
     every connected feature whose record does not say lossless, `tool_diet` included.
   - Test: a planted feature that is on without evidence fails the gate. Done when: green on `dev`, with `tool_diet` named as the only exception.
 - [ ] **T012** (FR-006) Default of `tool_diet`. Needs: T011 and 007's verdict, or the start of Phase 6. Files: `GW/app/layer_catalog.py` or `GW/app/features.py` (where the default is
   written), its test, `docs/tool-diet/2026-12-21-tool-diet-design.md`.
-  - If 007 passed it: leave it on and move the exception to evidence. If not: `shadow`, and tell the owner in one sentence.
+  - If 007's lock has landed, it already does this: check it and close the task. If 007 passed the feature: leave it on and move the exception to evidence. If not: `shadow`, and tell the owner in one sentence.
   - Test: `test_features.py`, `test_tool_diet*.py`, `test_layer_kit.py`. Done when: the gate passes with no exception left.
 - [ ] **T013** (FR-005) First real Claude conversation on the candidate. Needs: 002 T082's own needs; T022. **This is 002's task**, listed here so that it is not
   forgotten. The owner agrees first, as 002 asks. It runs at the commit that T071 is about to freeze; T071 has it run again if that commit moved.
