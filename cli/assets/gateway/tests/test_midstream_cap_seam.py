@@ -52,6 +52,11 @@ def call(b, env=SHADOW, headers=None):
     return out, h, done, rows
 
 
+def mine():
+    """This layer's counters only: other layers share `more_layers.COUNTERS`."""
+    return {k: v for k, v in ml.COUNTERS.snapshot().items() if k.startswith("midstream_cap.")}
+
+
 def test_shadow_returns_the_callers_own_body_and_headers_and_writes_one_zero_saving_row():
     b = body()
     out, h, done, rows = call(b)
@@ -59,17 +64,26 @@ def test_shadow_returns_the_callers_own_body_and_headers_and_writes_one_zero_sav
     done(dict(USAGE))
     (layer, kw), = rows.rows
     assert layer == "midstream_cap" and kw["tokens_avoided"] == 0 and kw["basis"] == "shadow_estimate"
-    assert ml.COUNTERS.snapshot() == {"midstream_cap.watch": 1, "midstream_cap.observe:would_fire": 1,
-                                      "midstream_cap.recorded": 1}
+    assert mine() == {"midstream_cap.watch": 1, "midstream_cap.observe:would_fire": 1, "midstream_cap.recorded": 1}
 
 
 def test_off_stays_the_shared_no_op_and_an_ineligible_request_writes_no_row():
     b = body()
     out, h, done, rows = call(b, env={})
-    assert done is ml._noop and ml.COUNTERS.snapshot() == {}
+    assert done is ml._noop and mine() == {}
     out, h, done, rows = call(body(tools=[{"name": "t", "input_schema": {"type": "object"}}]))
     done(dict(USAGE))
-    assert rows.rows == [] and ml.COUNTERS.snapshot() == {"midstream_cap.skip:has_tools": 1}
+    assert rows.rows == [] and mine() == {"midstream_cap.skip:has_tools": 1}
+
+
+def test_a_fault_in_the_pre_hook_is_counted_and_never_reaches_the_request(monkeypatch):
+    monkeypatch.setattr(mc, "pre_forward", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    b = body()
+    out, h, done, rows = call(b)
+    assert out is b and h is HDRS
+    assert ml.COUNTERS.snapshot().get("more.error") == 1
+    done(dict(USAGE))                                  # no context: nothing recorded, nothing raised
+    assert rows.rows == []
 
 
 @pytest.mark.parametrize("change", [{"usage_source": "estimate"}, {"status": 529}])
@@ -123,6 +137,17 @@ def test_a_long_valid_answer_with_new_content_after_every_code_block_is_not_flag
     assert rows.rows[0][1]["detail"]["status"] == "no_fire"      # recorded as a non-event, never a cut
 
 
+def test_a_valid_answer_whose_tail_half_repeats_earlier_words_but_adds_new_facts_is_not_flagged():
+    fence = "```"
+    head = distinct(0, 300) + f"\n{fence}py\nx = 1\n{fence}\n"
+    tail = " ".join(f"tok{i}z" for i in range(40, 50)) + " " + distinct(1000, 15) + " " + distinct(2000, 200)
+    text = head + tail
+    cand = text.rindex(fence) + 3                       # the same 200-character window the sentinel judges
+    assert 0.25 < layers._novelty(text[cand:cand + 200], text[:cand]) < 0.9
+    r = stream(text)
+    assert r["status"] == "no_fire" and r["fire_char"] is None
+
+
 def test_known_limit_a_recap_after_the_first_code_block_fires_the_rule_so_nothing_here_may_cut():
     fence, recap = "```", "the function add takes two numbers and returns their sum. " * 6
     text = recap + f"\n{fence}py\ndef add(a, b): return a + b\n{fence}\n" + recap + distinct(0, 200)
@@ -151,3 +176,10 @@ def test_the_added_work_is_a_small_fraction_of_the_latency_budget():
     sink = lk.MemorySink()
     mc.pre_forward(b, sink=sink, env=SHADOW)
     assert sink.events[0].overhead_ms is not None and sink.events[0].overhead_ms < lk.LATENCY_BUDGET_MS
+    ctx = mc.pre_forward(b, env=SHADOW)
+    times = []
+    for _ in range(300):
+        with lk.timed() as t:
+            mc.post_usage(ctx, {"shadow_terminate": FIRE}, record_event=Rows(), model="m", request_id="r")
+        times.append(t.ms)
+    assert lk.p95(times) < lk.LATENCY_BUDGET_MS / 10
