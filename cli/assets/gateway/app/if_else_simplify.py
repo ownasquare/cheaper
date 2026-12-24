@@ -4,8 +4,17 @@ A thin layer: the mechanism is `cb.make_transform(cr.if_rule)`, run by the share
 The condition must be a pure constant (const_eval); a one-line body is left alone.
 Kill switch: CHEAPER_LAYER_IF_ELSE_SIMPLIFY off | shadow | on (default off), the x-cheaper-layers-off header and
 CHEAPER_LAYERS_DISABLE. Doc: docs/infra-savings/2026-12-21-if-else-simplify.md.
+
+The block floor is 210 characters, 60 tokens at code_layer's chars/3.5 estimate, applied to each fenced block. The
+original of every rewritten block is kept in a bounded in-memory store (never disk, never logged), read with
+`original(rewritten)`; the client's own history still holds it too.
 """
 from __future__ import annotations
+
+import hashlib
+import threading
+from collections import OrderedDict
+from typing import Any, Optional
 
 import code_layer as cl
 import const_branch as cb
@@ -13,7 +22,57 @@ import const_rules as cr
 
 LAYER = "if_else_simplify"
 MIN_BLOCK_CHARS = 210
-_layer = cl.CodeLayer(LAYER, cb.make_transform(cr.if_rule), needles=("if ",), min_block_chars=MIN_BLOCK_CHARS)
+ORIGINALS_MAX = 128                       # entries
+ORIGINALS_CHARS = 2_000_000               # characters of originals held across all entries
+
+
+def _key(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
+
+
+class _KeepsOriginals(cl.CodeLayer):
+    """CodeLayer that also remembers the block it rewrote, keyed by the hash of the rewrite."""
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self._originals: "OrderedDict[str, Optional[str]]" = OrderedDict()
+        self._originals_chars = 0
+        self._originals_lock = threading.Lock()
+
+    def transform_source(self, src: Any) -> cl.Result:
+        res = super().transform_source(src)
+        if res.changed:
+            self._keep(res.text, src)
+        return res
+
+    def _keep(self, rewritten: str, src: str) -> None:
+        key = _key(rewritten)
+        with self._originals_lock:
+            if key in self._originals:
+                old = self._originals.pop(key)
+                self._originals_chars -= len(old or "")
+                if old != src:
+                    src = None            # two blocks share this rewrite: answer neither
+            self._originals[key] = src
+            self._originals_chars += len(src or "")
+            while self._originals and (len(self._originals) > ORIGINALS_MAX
+                                       or self._originals_chars > ORIGINALS_CHARS):
+                _, gone = self._originals.popitem(last=False)
+                self._originals_chars -= len(gone or "")
+
+    def original(self, rewritten: str) -> Optional[str]:
+        """The block that was rewritten to this text, or None when unknown or when two blocks share it."""
+        with self._originals_lock:
+            return self._originals.get(_key(rewritten))
+
+    def clear_memo(self) -> None:
+        super().clear_memo()
+        with self._originals_lock:
+            self._originals.clear()
+            self._originals_chars = 0
+
+
+_layer = _KeepsOriginals(LAYER, cb.make_transform(cr.if_rule), needles=("if ",), min_block_chars=MIN_BLOCK_CHARS)
 
 transform_source = _layer.transform_source
 process_text = _layer.process_text
@@ -21,3 +80,4 @@ process_body = _layer.process_body
 pre_forward = _layer.pre_forward
 post_usage = _layer.post_usage
 clear_memo = _layer.clear_memo
+original = _layer.original
