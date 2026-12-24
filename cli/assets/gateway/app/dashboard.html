@@ -4068,7 +4068,8 @@
     est_chars_div4_cache_read: { label: 'characters/4 estimate, cache-read rate', estimate: true },
     est_chars_div4_fresh: { label: 'characters/4 estimate, fresh input rate', estimate: true },
     population_mean_delta_forced_vs_control: { label: 'forced-versus-control mean, estimate', estimate: true, unit: 'output' },
-    dup_result_chars_div4_less_pointer: { label: 'repeated result characters/4 estimate', estimate: true }
+    dup_result_chars_div4_less_pointer: { label: 'repeated result characters/4 estimate', estimate: true },
+    'chars_over_3.5_no_tokenizer': { label: 'characters/3.5 estimate, fresh input rate', estimate: true }
   };
   var LS_MIN_USD = 0.01;
   var lsLast = null;        // last GOOD normalized payload
@@ -4135,7 +4136,9 @@
       + 'so the two are never added. Layers are not added to each other either: <b>provider-reported, gross</b> is '
       + 'the provider\u2019s own count before any cache re-write, and <b>net estimate</b> is this gateway\u2019s estimate '
       + 'after the cache write premium. A <b>characters/4 estimate</b> is a size in characters divided by four, '
-      + 'not a count from the provider. A dollar value shows only when the layer spent no tokens and every event '
+      + 'not a count from the provider. A <b>characters/3.5 estimate</b> is the same with 3.5 characters a token, '
+      + 'valued at the fresh input rate; text the provider would have read from its cache costs less, so read it '
+      + 'as a high figure. A dollar value shows only when the layer spent no tokens and every event '
       + 'was priced; a dash says why on hover.</div>'
       + '<div class="table-wrap" tabindex="0" role="region" aria-label="Token-saving layers (scrollable)"><table>'
       + '<thead><tr><th>Layer</th><th class="num">Tokens, net</th><th class="num">Value</th><th>Basis</th></tr></thead>'
