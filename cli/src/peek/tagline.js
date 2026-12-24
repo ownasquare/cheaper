@@ -459,6 +459,9 @@ const LAYER_BASES = {
   // is labelled. structured_output's figure is OUTPUT tokens.
   population_mean_delta_forced_vs_control: { label: 'forced-versus-control mean, estimate', estimate: true, unit: 'output' },
   dup_result_chars_div4_less_pointer: { label: 'repeated result characters/4 estimate', estimate: true },
+  // Code-text layers (code_layer.py BASIS, also booked by the adopted text layers): characters removed
+  // / 3.5, no tokenizer. more_layers.py flush_code values these rows at the fresh input rate.
+  'chars_over_3.5_no_tokenizer': { label: 'characters/3.5 estimate, fresh input rate', estimate: true },
 };
 
 // The chat's provider request ids, newest first so a cut drops the OLDEST calls, de-duplicated.
