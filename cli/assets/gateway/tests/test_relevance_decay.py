@@ -50,7 +50,7 @@ def conv(rounds: int, mention=None, first="Task: fix the app"):
         said = "Reading src/m%d.py." % r + "".join(" Back to src/%s.py." % n for n in (mention or {}).get(r, ()))
         msgs.append(asst(text(said), use(r, path="src/m%d.py" % r)))
         msgs.append(user(res(r, big("m%d" % r))))
-    return {"model": "claude-sonnet-5-5", "messages": msgs}
+    return {"model": "claude-sonnet-4-6", "messages": msgs}      # catalog read ratio 0.1
 
 
 def plan(body, **kw):
@@ -224,6 +224,21 @@ def test_a_cold_call_commits_and_later_calls_replay_it():
     nxt = decide(conv(31), memo, 5060.0)
     assert nxt.reason == "replay" and nxt.levels == cold.levels and nxt.commit_step == 30
     assert nxt.equiv == pytest.approx(0.1 * cold.delta_tokens)         # a replay is read at the cache rate
+
+
+@pytest.mark.parametrize("model,read", [("claude-opus-5-6", 0.05), ("claude-fable-5-2", 0.025),
+                                        ("mystery-model", 0.1)])
+def test_a_replay_is_priced_at_the_served_models_catalog_read_ratio(model, read):
+    memo = rd.DecayMemo()
+
+    def at(rounds, now):
+        return decide({**conv(rounds), "model": model}, memo, now)
+
+    at(25, 0.0)
+    cold, nxt = at(30, 5000.0), at(31, 5060.0)
+    assert nxt.reason == "replay" and cold.delta_tokens > 0
+    assert cold.equiv == pytest.approx(1.25 * cold.delta_tokens)
+    assert nxt.equiv == pytest.approx(read * cold.delta_tokens)
 
 
 def test_history_that_shrinks_resets_the_checkpoint():

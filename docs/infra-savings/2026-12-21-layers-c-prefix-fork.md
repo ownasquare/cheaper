@@ -15,9 +15,7 @@ the current seam for the client this gateway mostly serves. So this lane ships a
 measures the residue on live traffic, and wires nothing.
 
 **Measured on the real store (section 6.2):** the provider already shares the head for 79% of first calls that
-have a live peer. What is left, as a ceiling over about three months of one developer's traffic ([amount omitted] list
-price): **[amount omitted] (0.26% of spend) across sessions** and **[amount omitted] (0.59%) across sibling sub-agents**, or [amount omitted] (0.05%)
-and [amount omitted] (0.22%) if only the head is recoverable. The sub-agent part needs followers held for seconds, which the
+have a live peer. What is left, as a ceiling over about three months of one developer's traffic (list price; dollar amounts omitted, the repo is public): **0.26% of spend across sessions** and **0.59% across sibling sub-agents**, or 0.05% and 0.22% if only the head is recoverable. The sub-agent part needs followers held for seconds, which the
 200 ms rule forbids. **Recommendation: leave it off and unwired.** It is "already captured" for sessions and
 "not worth the latency" for fan-out; the observer exists so live traffic can overturn that.
 
@@ -120,8 +118,7 @@ across sessions for two thirds of session starts with no help from us. That leav
 `scripts/prefix_share_analysis.py`, run through heavy-run (`--local`, run exit 0, peak 372.5 MB) on
 2026-12-21 over `~/.cheaper/events` (645,014 lines folded to 180,903 calls; Claude Code, provider-reported
 usage, 2xx, from 2026-08-01). It reproduces step one exactly: **137,749 calls, 264 sessions, 177 of 264 first
-calls warm (67.05%)**, so the instrument reads the same population. Dollars are catalog list-price
-equivalents, total **[amount omitted]**; a premium is write price minus read price on the call's own mix of 5-minute
+calls warm (67.05%)**, so the instrument reads the same population. Dollars (omitted here; the script prints them) are catalog list-price equivalents; a premium is write price minus read price on the call's own mix of 5-minute
 and 1-hour writes. Every dollar figure is a **ceiling**: the store has no prefix hash, so a live peer is
 necessary, never sufficient.
 
@@ -134,17 +131,17 @@ necessary, never sufficient.
 
 | Case | Calls | Written tokens | Premium ceiling | Share of spend | Head-only (40,721) | Share |
 |---|---|---|---|---|---|---|
-| **A** cold first calls, any | 87 | 18,702,883 | [amount omitted] | 0.67% | [amount omitted] | 0.13% |
-| A with a peer session inside 5 min | **38** | 7,618,557 | **[amount omitted]** | **0.26%** | [amount omitted] | 0.05% |
-| A with a peer session inside 1 h | 78 | 16,550,677 | [amount omitted] | 0.61% | [amount omitted] | 0.12% |
-| **B** cold sub-agent calls, any | 730 of 68,957 | 90,580,104 | [amount omitted] | 1.44% | [amount omitted] | 0.46% |
-| B with a sibling sub-agent call inside 5 min | **334** | 34,524,067 | **[amount omitted]** | **0.59%** | [amount omitted] | 0.22% |
+| **A** cold first calls, any | 87 | 18,702,883 | (omitted) | 0.67% | (omitted) | 0.13% |
+| A with a peer session inside 5 min | **38** | 7,618,557 | (omitted) | **0.26%** | (omitted) | 0.05% |
+| A with a peer session inside 1 h | 78 | 16,550,677 | (omitted) | 0.61% | (omitted) | 0.12% |
+| **B** cold sub-agent calls, any | 730 of 68,957 | 90,580,104 | (omitted) | 1.44% | (omitted) | 0.46% |
+| B with a sibling sub-agent call inside 5 min | **334** | 34,524,067 | (omitted) | **0.59%** | (omitted) | 0.22% |
 
 - **Case A** is smaller than the step-one bound predicted (section 6.1) and agrees with it: 87 cold first
-  calls (264 - 177, matching), and at most **[amount omitted] (0.26% of spend)** with a live peer, **[amount omitted] (0.05%)** if only the
+  calls (264 - 177, matching), and at most **0.26% of spend** with a live peer, **0.05%** if only the
   head is recoverable. Provider sharing already works: a first call with a peer inside the TTL is warm four
   times in five, and with the peer past it only one time in five.
-- **Case B** is the larger of the two and still small: **[amount omitted] (0.59%)** whole-write ceiling, **[amount omitted] (0.22%)**
+- **Case B** is the larger of the two and still small: **0.59%** whole-write ceiling, **0.22%**
   head-only, over about three months on one developer's traffic. The gap to the nearest sibling (response-logged
   time): 183 of 334 within 2 s, 89 within 10 s, 27 within 60 s, 35 within 300 s, so about four in five are
   within 10 s, which is what fan-out looks like. It is **consistent with** parallel spawns, not proof of them.
