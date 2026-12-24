@@ -25,6 +25,8 @@ The planned value is `would_set`. The caller's own value always wins (`skip:clie
 
 No saving is measured or claimed. `post_usage` can record provider-reported output tokens for a later two-group comparison, but the live stage does not call it for this layer (`more_layers.py:322` keeps the context only for `ADOPTED` layers, and this is not one).
 
+The module's `pre_forward` names every keyword, so the live stage's `call_layer` still passes `provider` and `model` (`test_the_stage_call_keeps_the_provider`).
+
 ## Tests
 
 - `cli/assets/gateway/tests/test_sampling_plan_layers.py` (shared): the qualifying request gets the adjusted value and the non-qualifying one does not, floor/cap hold, shadow/on/off through `pre_forward`, the explicit client value wins.
