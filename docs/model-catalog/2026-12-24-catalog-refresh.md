@@ -58,5 +58,8 @@ and others).
 `peek.test.js` and `policy_parity.test.js` pins were reworked (gpt-5.5-pro long tier, 13 new same-tier pairs); the
 anti-saving and same-tier tests now read list price, so they do not flip when the dated Flash prices lapse.
 
+Gateway: `test_app.py` discovery tests now offer live models (retired ones are never chosen), the fingerprint gap list
+no longer holds `gpt-5.3-codex`, and the anti-saving parity test reads list price.
+
 **Affects**: every reader of `model_prices.json` (router, `peek`, reports, the tagline). `cheaper-desktop` and
 `cheaper-web` copy figures and were not touched.

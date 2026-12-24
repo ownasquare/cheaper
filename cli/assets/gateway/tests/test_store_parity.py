@@ -1206,7 +1206,7 @@ def test_estimate_call_is_byte_identical_across_runtimes(estimates):
             f"  python: {_canonical(py[i])}\n  node:   {_canonical(js[i])}")
 
 
-def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(estimates):
+def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(monkeypatch):
     """`max(0, ...)` in the arithmetic is a suppression performed where it can never be
     undone: the route that would have cost the user MORE reads as a neutral $0.00 and
     leaves every total. The delta is signed and split into gross/extra at the edge.
@@ -1215,8 +1215,11 @@ def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(es
     Pro is still on its base rates (it is not OVER its 200k long-context threshold), so the
     sonnet target gemini-3.6-flash costs more on this mix while costing less on the basket.
     (Instance changed from devstral-small-2 on 2026-12-20; see the case-list comment.)"""
-    py, js = estimates
-    heavy = py[_ESTIMATE_CASES.index(["gemini-2.5-pro", 200000, 1000, "sonnet", None])]
+    # gemini-3.6-flash has a dated half price until 2026-12-31. This test is about the sign of
+    # the arithmetic, so it reads list price; the cross-runtime case above still runs both sides.
+    target = next(e for e in pricing.CATALOG if e["id"] == "gemini-3.6-flash")
+    monkeypatch.delitem(target, "window", raising=False)
+    heavy = pricing.estimate_call("gemini-2.5-pro", 200000, 1000, "sonnet", None)
     assert heavy["priceable"] is True and heavy["downgraded"] is True
     assert float(heavy["saved"]) < 0, heavy
     assert float(heavy["saved"]) == pytest.approx(0.26 - 0.3075, abs=1e-9)
@@ -1225,8 +1228,7 @@ def test_a_costlier_ROUTE_is_reported_as_an_anti_saving_never_clamped_to_zero(es
 
     # The SAME pair on a blended mix saves money. Both are true; a report that keeps only
     # the second is the one telling the story wrong.
-    blended = py[_ESTIMATE_CASES.index(
-        ["gemini-2.5-pro", 1000000, 1000000, "sonnet", None])]
+    blended = pricing.estimate_call("gemini-2.5-pro", 1000000, 1000000, "sonnet", None)
     assert float(blended["saved"]) == pytest.approx(8.5, abs=1e-9), blended
 
 

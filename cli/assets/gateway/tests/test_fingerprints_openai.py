@@ -232,7 +232,8 @@ def test_every_fingerprint_id_is_openai_family():
 def test_catalog_gaps_are_exactly_the_codex_ids():
     gaps = C.catalog_gaps()
     assert gaps, "catalog_gaps() returned nothing"
-    assert sorted(gaps) == sorted(i for i in C.FINGERPRINTS if "codex" in i)
+    # gpt-5.3-codex joined the price list on 2026-12-24 (OpenAI publishes its price again).
+    assert sorted(gaps) == sorted(i for i in C.FINGERPRINTS if "codex" in i and i != "gpt-5.3-codex")
 
 
 def test_uncovered_reports_the_catalogue_ids_that_were_not_read():

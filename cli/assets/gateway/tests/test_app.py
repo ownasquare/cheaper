@@ -163,6 +163,7 @@ def test_the_openai_route_classifies_with_the_openai_fingerprint_and_the_claude_
     assert r2.headers["x-router-tier"] == "haiku"
 
 
+# The candidates here must be live models: retired ones are never chosen (spec 006 FR-004).
 def test_account_discovery_uses_the_first_reviewed_model_the_credential_can_access(monkeypatch):
     import app as app_module
 
@@ -170,7 +171,7 @@ def test_account_discovery_uses_the_first_reviewed_model_the_credential_can_acce
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "GET" and request.url.path == "/v1/models":
-            return httpx.Response(200, json={"data": [{"id": "claude-3-5-haiku"}]})
+            return httpx.Response(200, json={"data": [{"id": "claude-haiku-4-5"}]})
         body = json.loads(request.content.decode())
         forwarded.append(body)
         return httpx.Response(200, json={"id": "m", "content": [], "model": body["model"]})
@@ -181,7 +182,7 @@ def test_account_discovery_uses_the_first_reviewed_model_the_credential_can_acce
     from fastapi.testclient import TestClient
     response = _post(TestClient(app_module.app), "what is 2+2")
     assert response.status_code == 200
-    assert forwarded[-1]["model"] == "claude-3-5-haiku"
+    assert forwarded[-1]["model"] == "claude-haiku-4-5"
 
 
 def test_account_discovery_does_not_promote_a_quarantined_newest_model(monkeypatch):
@@ -246,7 +247,7 @@ def test_model_discovery_cache_is_partitioned_by_provider_credential(monkeypatch
         credential = request.headers.get("x-api-key")
         if request.method == "GET":
             model_gets.append(credential)
-            available = "claude-3-haiku" if credential == "account-a" else "claude-haiku-4-5"
+            available = "claude-haiku-4-5" if credential == "account-a" else "claude-haiku-5-5"
             return httpx.Response(200, json={"data": [{"id": available}]})
         body = json.loads(request.content.decode())
         forwarded.append((credential, body["model"]))
@@ -266,8 +267,8 @@ def test_model_discovery_cache_is_partitioned_by_provider_credential(monkeypatch
 
     assert model_gets == ["account-a", "account-b"]
     assert forwarded == [
-        ("account-a", "claude-3-haiku"),
-        ("account-b", "claude-haiku-4-5"),
+        ("account-a", "claude-haiku-4-5"),
+        ("account-b", "claude-haiku-5-5"),
     ]
 
 
