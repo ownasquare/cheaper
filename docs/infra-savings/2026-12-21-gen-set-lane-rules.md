@@ -4,7 +4,11 @@ For the six lanes of `specs/004-gen-set-conformance` (spec, plan, tasks). Read t
 
 > **FREEZE (2026-12-24, until the dispatcher sends UNFREEZE).** Do step 1 only. Commit locally with plain `git commit`. Do not
 > push, merge or rebase, and run no tests. Do not run `files-changed.sh done`: its hook pushes to `origin/dev` by itself. Keep
-> your worktree and branch, and report `LANE OPEN: waiting for UNFREEZE` with the local commit hash.
+> your worktree and branch, and report `LANE OPEN: waiting for UNFREEZE` with your base commit and local commit hashes.
+>
+> **After UNFREEZE, do not run step 2 yet.** The history of `dev` is being rewritten. Merging the new `origin/dev` into a branch
+> cut from the old history would push the old commits back. Wait for the dispatcher to send how to move your branch onto the new
+> tip, then land.
 
 ## The owner's landing rule, in four steps
 1. **Commit at once.** The minute source, tests and docs are written, commit them together with explicit paths. Run no test first.
