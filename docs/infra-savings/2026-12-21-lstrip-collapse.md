@@ -71,3 +71,5 @@ is assumed to have an idempotent `lstrip`. The comment and f-string faults are i
 `rstrip_collapse`, `ljust_collapse`, `rjust_collapse` and `center_collapse` very likely share them (inferred, not run).
 
 Mutation check: `cli/assets/gateway/scripts/lstrip_collapse_mutations.py` (works on a temporary copy).
+
+Test status (2026-12-24): the spec tests and the mutation check have **not run**. heavy-run gave up twice with exit 75 (no room on this Mac). The verdicts above come from plain-Python probes.
