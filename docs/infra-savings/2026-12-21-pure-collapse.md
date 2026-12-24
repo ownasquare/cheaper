@@ -53,14 +53,14 @@ the owner's rule is to test only after landing, and pushes were frozen.
 
 ### Gap closed: in-place operator on an alias
 
-`local_bind.range_ok` rejects stores to the names a call reads. `other = items` ... `other += more` stores to neither,
-yet changes `len(items)`, so later copies would have read a stale value. `pure_collapse` now leaves a block in full when
-a rewritten function also has an augmented assignment to a bare name, except `+=` / `-=` of a numeric literal. This is
-conservative (the whole block, wherever the operator sits). Limit: array types mutate under `+= 1` too.
+`other = items` ... `other += more` between two copies changes `len(items)` while storing to no name the call reads.
+This audit first guarded it in `pure_collapse.py`; `06f9e3ca` then closed it in `local_bind.range_ok` for all four
+layers (see "Holes closed" in `2026-12-21-local-bind-engine.md`). The module guard covered the whole function, added no
+safety beyond the engine's and lost savings (a `total += x` on a total that starts from a literal), so it was removed.
+The alias tests in `tests/test_pure_collapse.py` now prove the engine's check through this layer.
 
 ## Patch notes for files this lane does not own
 
-1. Done (2026-12-24): `local_bind` now makes the same check for all four layers. The wider whole-function guard in
-   `pure_collapse.py` stays. See "Holes closed" in `2026-12-21-local-bind-engine.md`.
+1. Done (2026-12-24): the alias check is in `local_bind`; nothing is left for this lane there.
 2. `cli/src/peek/tagline.js` `LAYER_BASES` and `dashboard.html` `LS_BASES`: add a row for
    `chars_over_3.5_no_tokenizer` so every code layer's dollars can be shown (spec section 7).
