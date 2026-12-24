@@ -639,25 +639,33 @@ def _clean_profile(raw: Any) -> tuple:
             "members": {k: v for k, v in members.items() if _member_ok(k, v)}}, None
 
 
+def _on_by_default() -> tuple:
+    return tuple(f.id for f in FEATURES if f.default != "off")
+
+
 def _read_doc(path: str) -> dict:
-    """{overrides, profile, extras, error}. Never raises. A missing file is no data and no error."""
-    empty = {"overrides": {}, "profile": None, "extras": {}, "error": None}
+    """{overrides, profile, extras, error, held}. Never raises. A missing file is no data and no error.
+
+    `held` are the on-by-default features that must be treated as switched off, because the file may carry the
+    operator's "off" for them and it cannot be read: the whole file is unreadable, or their own entry is invalid."""
+    empty = {"overrides": {}, "profile": None, "extras": {}, "error": None, "held": ()}
+    broken = dict(empty, held=_on_by_default())
     try:
         with open(path, "r", encoding="utf-8") as fh:
             raw = fh.read()
     except FileNotFoundError:
         return empty
     except OSError as e:
-        return dict(empty, error=f"store unreadable: {e.__class__.__name__}")
+        return dict(broken, error=f"store unreadable: {e.__class__.__name__}")
     try:
         doc = json.loads(raw)
     except ValueError:
-        return dict(empty, error="store is not valid JSON: ignored")
+        return dict(broken, error="store is not valid JSON: ignored")
     if not isinstance(doc, dict) or doc.get("version") != STORE_VERSION:
-        return dict(empty, error="store has an unknown version: ignored")
+        return dict(broken, error="store has an unknown version: ignored")
     ov = doc.get("overrides")
     if not isinstance(ov, dict):
-        return dict(empty, error="store has no overrides object: ignored")
+        return dict(broken, error="store has no overrides object: ignored")
     profile, problem = _clean_profile(doc.get("profile"))
     return {
         # Keep only entries that are valid TODAY, so an old file cannot switch on something that
@@ -666,6 +674,7 @@ def _read_doc(path: str) -> dict:
         "profile": profile,
         "extras": {k: v for k, v in doc.items() if k not in _OWN_KEYS},
         "error": f"store profile ignored: {problem}" if problem else None,
+        "held": tuple(k for k in _on_by_default() if k in ov and not _valid(k, ov[k])),
     }
 
 
@@ -689,6 +698,14 @@ def _effective_members(stored: Optional[dict]) -> dict:
     return {i: s for i, s in stored["members"].items() if now.get(i) == s and _member_ok(i, s)}
 
 
+def _held(doc: dict) -> tuple:
+    """On-by-default features to treat as off unless the environment or an override says otherwise: the ones whose
+    stored choice cannot be read, and all of them under a chosen Quality profile, which promises not to change what
+    the model sees."""
+    profile = doc.get("profile")
+    return _on_by_default() if profile and profile.get("id") == "quality" else doc["held"]
+
+
 def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> dict:
     """The cached store state: overrides, error, stored profile, effective members and the env overlay they make.
     Reloaded after CACHE_TTL_S so the request path pays no disk read."""
@@ -700,9 +717,10 @@ def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = Fals
             doc = _read_doc(path)
             members = _effective_members(doc["profile"])
             c.update(path=path, at=now, overrides=doc["overrides"], error=doc["error"], profile=doc["profile"],
-                     members=members, overlay={BY_ID[i].env: s for i, s in members.items()})
+                     members=members, overlay={BY_ID[i].env: s for i, s in members.items()},
+                     hold={BY_ID[i].env: "off" for i in _held(doc)})
         return {"overrides": dict(c["overrides"]), "error": c["error"], "profile": c.get("profile"),
-                "members": c.get("members") or {}, "overlay": c.get("overlay") or {}}
+                "members": c.get("members") or {}, "overlay": c.get("overlay") or {}, "hold": c.get("hold") or {}}
 
 
 def load_overrides(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> tuple:
@@ -722,19 +740,20 @@ def effective_env(environ: Optional[Mapping[str, str]] = None) -> Mapping[str, s
 
     Precedence, strongest first: the kill switch (read from the base environment, never in any overlay) > the
     per-request header (applied in layer_kit.layer_mode) > an explicit per-feature override > the process
-    environment (any value, even garbage or an empty string, which reads as off) > a profile member > off.
+    environment (any value, even garbage or an empty string, which reads as off) > a hold (an on-by-default feature
+    whose stored choice cannot be read is off) > a profile member > the feature's default.
     The profile layer is a ChainMap tail, so it supplies only what nothing above it said. With nothing stored the
     base mapping itself is returned (identity), so the request path is unchanged byte for byte."""
     base = os.environ if environ is None else environ
     try:
         snap = _snapshot(base)
     except Exception:
-        return base
-    overrides, profile_overlay = snap["overrides"], snap["overlay"]
-    if not overrides and not profile_overlay:
+        return ChainMap({}, base, {BY_ID[i].env: "off" for i in _on_by_default()})  # type: ignore[arg-type]
+    overrides, hold, profile_overlay = snap["overrides"], snap["hold"], snap["overlay"]
+    if not overrides and not hold and not profile_overlay:
         return base
     explicit = {BY_ID[k].env: v for k, v in overrides.items() if k in BY_ID}
-    return ChainMap(explicit, base, profile_overlay)  # type: ignore[arg-type]
+    return ChainMap(explicit, base, hold, profile_overlay)  # type: ignore[arg-type]
 
 
 def _write(path: str, overrides: dict, profile: Optional[dict] = None, extras: Optional[dict] = None) -> bool:
@@ -772,6 +791,8 @@ def _update(environ: Optional[Mapping[str, str]], mutate) -> tuple:
     path = store_path(environ)
     with _LOCK:
         doc = _read_doc(path)
+        for held in doc["held"]:            # this write replaces what could not be read: keep it off on disk
+            doc["overrides"].setdefault(held, "off")
         result = mutate(doc)
         if result is _SKIP:
             return True, None

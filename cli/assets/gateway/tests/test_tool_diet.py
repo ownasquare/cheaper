@@ -192,15 +192,18 @@ def test_shadow_and_off_return_the_callers_own_object_and_shadow_says_what_it_wo
     assert out2 is b and ctx2 is None and sink2.events == []
 
 
-def test_the_default_mode_is_off_a_typo_is_off_and_the_kill_switches_win():
-    assert lk.layer_mode("tool_diet", env={}) == "off"
+def test_the_default_mode_is_on_a_typo_is_off_and_the_kill_switches_win():
+    assert lk.layer_mode("tool_diet", env={}) == "on"
+    assert lk.layer_mode("tool_diet", env={"CHEAPER_LAYER_TOOL_DIET": "off"}) == "off"
+    assert lk.layer_mode("tool_diet", env={"CHEAPER_LAYERS_DISABLE": "1"}) == "off"
+    assert lk.layer_mode("tool_diet", {"x-cheaper-layers-off": "tool_diet"}, {}) == "off"
     assert lk.layer_mode("tool_diet", env={"CHEAPER_LAYER_TOOL_DIET": "shadow"}) == "shadow"
     assert lk.layer_mode("tool_diet", env={"CHEAPER_LAYER_TOOL_DIET": "shado"}) == "off"
     assert lk.layer_mode("tool_diet", env={**ON, "CHEAPER_LAYERS_DISABLE": "1"}) == "off"
     assert lk.layer_mode("tool_diet", {"x-cheaper-layers-off": "tool_diet"}, ON) == "off"
     assert lk.layer_mode("tool_diet", {"x-cheaper-layers-off": "all"}, ON) == "off"
-    out, ctx = td.pre_forward(conv("fix the bug"), sink=lk.MemorySink(), env={})
-    assert ctx is None, "with no switch set the layer does nothing at all"
+    out, ctx = td.pre_forward(conv("fix the bug"), sink=lk.MemorySink(), env={"CHEAPER_LAYER_TOOL_DIET": "off"})
+    assert ctx is None, "switched off, the layer does nothing at all"
 
 
 def test_it_is_registered_as_an_adopted_catalog_layer_and_a_wired_feature():
@@ -210,7 +213,7 @@ def test_it_is_registered_as_an_adopted_catalog_layer_and_a_wired_feature():
     assert "tool_diet" in lc.ADOPTED_DIRECT and "tool_diet" in lc.NEW_NAMES and "tool_diet" in lk.LAYERS
     assert lc.load("tool_diet") is td and "tool_diet" not in lc.BOOKED_NAMES, "it books its own row"
     f = F.BY_ID["tool_diet"]
-    assert f.wired and f.live and f.env == "CHEAPER_LAYER_TOOL_DIET" and f.default == "off"
+    assert f.wired and f.live and f.env == "CHEAPER_LAYER_TOOL_DIET" and f.default == "on"
     assert os.path.exists(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", f.docs))
 
 
@@ -380,10 +383,43 @@ def test_a_widening_request_through_the_seam_is_a_spent_row_not_a_negative_avoid
     assert ml.COUNTERS.snapshot()["tool_diet.sum.widened"] == 1
 
 
-def test_by_default_the_seam_is_the_shared_noop_even_for_a_request_full_of_family_tools():
+def test_with_no_switch_set_the_seam_applies_the_diet():
+    out, h, done = ml.apply_more(conv("fix the bug"), {}, req_headers={}, session="s", model="m", record_event=Rows(), env={})
+    assert names(out) == ["Bash", "Read"] and ml.COUNTERS.snapshot()["tool_diet.apply"] == 1
+
+
+def test_switched_off_the_seam_is_the_shared_noop_even_for_a_request_full_of_family_tools():
     b = conv("fix the bug")
-    out, h, done = ml.apply_more(b, {}, req_headers={}, session="s", model="m", record_event=Rows(), env={})
+    out, h, done = ml.apply_more(b, {}, req_headers={}, session="s", model="m", record_event=Rows(),
+                                 env={"CHEAPER_LAYER_TOOL_DIET": "off"})
     assert out is b and done is ml._noop and ml.COUNTERS.snapshot() == {}
+
+
+@pytest.mark.parametrize("headers,env", [
+    ({}, {"CHEAPER_LAYER_TOOL_DIET": "off"}), ({}, {"CHEAPER_LAYERS_DISABLE": "1"}),
+    ({"x-cheaper-layers-off": "tool_diet"}, {}), ({"x-cheaper-layers-off": "all"}, {})])
+def test_each_switch_leaves_a_request_full_of_family_tools_untouched(headers, env):
+    b = conv("fix the bug")
+    out, h, done = ml.apply_more(b, {}, req_headers=headers, session="s", model="m", record_event=Rows(), env=env)
+    assert out is b and done is ml._noop and ml.COUNTERS.snapshot() == {}
+
+
+@pytest.mark.parametrize("tools", [None, [], [tool("Bash")], ["junk"], "junk"])
+@pytest.mark.parametrize("env", [{}, {"CHEAPER_LAYER_TOOL_DIET": "on"}])
+def test_with_no_helper_tool_the_default_costs_one_look_and_changes_nothing(tools, env, monkeypatch):
+    monkeypatch.setattr(td, "pre_forward", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the layer ran")))
+    b = conv("fix the bug", tools=[tool("Bash")])
+    b["tools"] = tools
+    rows = Rows()
+    out, h, done = ml.apply_more(b, {}, req_headers={}, session="s", model="m", record_event=rows, env=env)
+    done(USAGE)
+    assert out is b and done is ml._noop and ml.COUNTERS.snapshot() == {} and rows.rows == []
+
+
+def test_applies_is_true_only_for_a_registry_family_tool():
+    assert td.applies(conv("x")) is True
+    assert td.applies(conv("x", tools=[tool("Bash")])) is False
+    assert td.applies(None) is False and td.applies({"tools": None}) is False
 
 
 def test_in_shadow_a_request_with_tools_but_no_family_tool_counts_nothing_and_books_nothing():
