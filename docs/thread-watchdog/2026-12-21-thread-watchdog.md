@@ -278,3 +278,15 @@ ignore the idle threshold, ignore `never`, ignore a limit, ignore the daily cap,
 the tail read, give a "nothing left" thread the idle cap). A dry run against the real session list of 20 produced 7 WORKING, 10 RECENT, 1
 POLICY_NEVER and 1 inspect, and after reading that thread's last turn, 1 resume (report mode: nothing sent).
 Not run: a live scheduled task, `resume` mode, and any message to another session.
+
+## History rewrite check in the resume messages (2026-12-24)
+
+`cheaper-app` `dev` was rewritten on 2026-12-24 to remove spend figures from public history. Both resume messages told a stopped
+thread to merge `origin/dev`, which on a branch cut from the old `dev` would carry that history back (board hard rule added the same
+day: never merge or push such a branch; cherry-pick onto the new one). `REWRITE_STEP` now runs before the merge: the thread checks
+`git merge-base --is-ancestor 1efa17b4 HEAD` (the first tip of the rewritten `dev`), and if it fails, moves the branch and
+cherry-picks only its own commits, never force-pushing. A thread on `dev` in the shared checkout replies `BLOCKED`.
+Proof: `cli/test/thread_watchdog.test.js`, `both resume messages check for pre-rewrite history ...`.
+
+Limits: the check does not catch a new branch that later merged old history. The other two repositories were not rewritten; the
+message scopes the move to `cheaper-app`. Installed prompts change only after `thread-watchdog.js install --repo all`.

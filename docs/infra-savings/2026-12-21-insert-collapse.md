@@ -90,6 +90,19 @@ Reported, not changed (shared files): the ledger values the avoided tokens at th
 (`token_class="in_tok"` in `flush_code`), while resent history is usually billed as cache reads, so
 `dollars_avoided` is likely high. Tokens are `chars / 3.5`. No saving is measured on real traffic.
 
+## Verification (2026-12-24, at `37965714` on `origin/dev`, FMP-2022-1 through heavy-run)
+
+- Real pytest (the FMP framework Python 3.11) over the spec tests, the sequence-fold tests and the nine other
+  catalog-stage files (catalog runtime, adoption, family rows, profiles, profiles store, attribution classes, tool
+  layers, schema delta, layer timing): 422 passed.
+- Mutation check on scratch copies: 12 of 12 mutants turned their named test red; the comment-only control stayed
+  green.
+- Added latency, p95 over 40 cold runs with `layer_kit.timed`: 26.2 ms for one sequence in an 18,047-char block,
+  15.2 ms for 17 sequences in a 980-char block (limit 200 ms).
+- **Not run:** the whole gateway suite. GitHub CI on this commit (run 51565322953) failed three CLI tests about the
+  dashboard's layer panel and so skipped the gateway step. These commits change no JavaScript or HTML; the three
+  failures were not compared against a run without them.
+
 ## What else it touches
 
 `layer_catalog.py` (one row), `features.py` and `layer_kit.LAYERS` (generated from the catalog), and one generic stage
