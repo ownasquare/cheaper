@@ -233,7 +233,7 @@ As a user I get features that work, and Cheaper never claims a saving it cannot 
 - **FR-014** A left click on the icon MUST open or bring forward the Cheaper window. A right click MUST show the menu. The menu keeps "Open Cheaper".
 - **FR-015** The app MUST NOT need Python, Node, a terminal or a download at first start. It carries its own runtime with pinned packages.
 - **FR-016** The first window MUST offer Create account, Log in and Skip for now. After any of them the free tier MUST work with no other step. No
-  password is typed in the app. The window is shown once.
+  password is typed in the app. The window is shown once. Until the account service is live (FR-026) it shows one choice, Start free.
 - **FR-017** The desktop candidate MUST include spec 008's landed work. If 008 changes the left click, FR-014 wins: the click opens the app.
 - **FR-018** A locally built app MUST run on the owner's Mac without being called revoked. A build offered for download MUST be signed and notarized on
   macOS and signed on Windows. An unsigned one MUST NOT be presented as the normal download.
