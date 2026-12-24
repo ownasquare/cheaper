@@ -39,7 +39,12 @@ Gap closed: a later copy whose `raise(...)` arguments held a comment was rewritt
 (observed on `21a9829d`: comments of copies 4 and 5 gone). Comments are invisible to the `ast.dump` pattern key, so such a
 copy was not "identical". It is now counted and sent in full (`skipped.measured_repeat`); a `#` inside a string does not
 count. New tests: `cli/assets/gateway/tests/test_valid_extract.py` (also books the estimate through `apply_more`).
-**Not run**: the owner's rule is tests after landing on `origin/dev`, and landing is held by a dev-history freeze.
+Landed on `origin/dev` as `a832f173`.
+
+Proof at `a832f173`. **The pytest suite did not run**: heavy-run gave up on this Mac after 30 minutes at memory pressure 2,
+and the one remote attempt (`FMP-2022-1`) has no pytest. Instead a stub runner called the functions directly: the 6 tests in
+`test_valid_extract.py` and the 6 engine tests parametrized for this layer passed (12 of 12). Control with the module from
+before the fix: the two comment tests failed, the other four passed.
 
 | Requirement | Verdict | Basis |
 |---|---|---|
