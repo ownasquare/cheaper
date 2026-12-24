@@ -172,3 +172,8 @@ written.
   quality effect is measured. The per-request dollar figure is a gross estimate (same usage priced at the base model).
 - With a validated `tau` and the store on, 5 % of eligible conversations are served haiku before any evidence exists.
   That is the experiment's cost and it is why `on` requires all three settings.
+
+## Verification (2026-12-24, at `83946430`)
+
+2,756 tests passed over the lane files; 14 of 14 seam mutants and 22 of 23 library mutants were caught. The survivor,
+"old evidence never ages out", was a weak test (the verdict is the same without trimming); it now reads the window.
