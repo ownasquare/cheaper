@@ -165,7 +165,7 @@ Measured 2026-12-23 at `origin/dev` `bddcae4e`: `python3 scripts/packing_replay.
 
 ## 8. Tests and mutation check
 
-Measured 2026-12-24 at `origin/dev` `fda03392` (the tests are `4bc409b7`), explicit paths, Python 3.11.0, pytest 9.0.2. The figures below come from a run on a second machine (`fmp-2022-1`, through heavy-run; it has no pytest, so this Mac's pytest was put on `PYTHONPATH` inside a throwaway copy of the commit and nothing was installed there). The `heavy-run --local` run on this Mac: **pending** (queued behind other runs).
+Measured 2026-12-24 at `origin/dev` `fda03392` (the tests are `4bc409b7`), explicit paths, Python 3.11.0, pytest 9.0.2. The figures below come from a run on a second machine (`fmp-2022-1`, through heavy-run; this Mac's pytest was put on `PYTHONPATH` inside a throwaway copy of the commit and nothing was installed there). The `heavy-run --local` run on this Mac: **pending** (queued behind other runs).
 
 - `tests/test_packing.py` and `tests/test_packing_replay.py`: **98 passed**, nothing deselected (85 and 13). The two latency tests ran; a separate p95 figure was not taken (`unverified`).
 - Mutation check (`scripts/packing_mutants.py`; control 96 passed with the 2 latency tests deselected): **22 of 22 mutants caught.** Each names the test that goes red.
