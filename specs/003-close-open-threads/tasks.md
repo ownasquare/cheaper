@@ -12,7 +12,8 @@ it back. Run pytest from `cli/assets/gateway` with explicit paths:
 App paths are under `cli/assets/gateway/app/`, tests under `cli/assets/gateway/tests/`.
 
 ## Lane 1: `app.py`, one writer, in order
-Blocked until the `validate-seam` work in `app.py` has landed or been dropped (check `origin/dev` and that worktree's status).
+Starts now. The `cheap_validate` seam (worktree `validate-seam`, another session) edits the same lines: fetch before starting and
+before pushing, and if it landed first, rebase onto it.
 
 - [ ] **T1 quota feed (R1, AC1).** Files: `app.py`, new `test_quota_seam.py` (it is in the patch),
   `docs/infra-savings/2026-12-20-quota-scheduler-handler-seam.md`.
@@ -35,7 +36,7 @@ Blocked until the `validate-seam` work in `app.py` has landed or been dropped (c
     `test_session_tool_share_route`, `test_incremental_inject_route`, `test_attribution_capture`, `test_attribution_store`,
     `test_quota_seam`.
   - `decide` path: **yes, a caller's argument.** `decide()` is unchanged, but `success_bias.seam` gets a new `session` value with
-    the flag on, so get the rule 1 review before merging. Done: tests pass, default off, review recorded on the board.
+    the flag on, so it needs a rule 1 review before merging; the parent session assigns the reviewer. Done: tests pass, default off, review recorded on the board.
 
 ## Lane 2 [P]: `dead_code`
 - [ ] **T3 keep generators (R4, AC6).** Files: `dead_code.py` (`_plan_list`), `test_dead_code.py`,
@@ -63,7 +64,8 @@ Blocked until the `validate-seam` work in `app.py` has landed or been dropped (c
 - [ ] **T5 catalog ratios (R5, AC7).** Files: `cache_prefix.py` (`record_usage`, `CacheCtx`, `EST_BASIS`), `relevance_decay.py`
   (`_price`), `test_cache_prefix.py`, `test_relevance_decay.py`, `docs/infra-savings/2026-12-21-relevance-decay.md`.
   - Carry the request's `model` in the context. Read `pricing.rates_for(pricing.resolve_model(model))`, imported lazily; divide by
-    `in`. No model or no row: today's constants.
+    `in`. No model or no row: today's constants. `EST_BASIS` text is read nowhere else in `cli` or `scripts` (searched at
+    `cddf7bc1`), so it may change.
   - Tests: AC7's two figures; the existing `test_cache_prefix.py:198` value stays; a `relevance_decay` replay on `claude-opus-5-6`
     prices at 0.05.
   - Fails before: the 9,500 figure (today 9,000).
