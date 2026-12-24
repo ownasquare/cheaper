@@ -248,14 +248,14 @@ def with_rule(s):
 
 
 def _may_be_rebound(tree: ast.AST) -> bool:
-    """True when `nullcontext` could be replaced without a name binding the proof counts: a `from x import *`
-    (other than contextlib's own) or a store/delete of some `.nullcontext` attribute."""
-    for x in ast.walk(tree):
-        if _is(x, ast.ImportFrom) and x.module != "contextlib" and any(a.name == "*" for a in x.names):
-            return True
-        if _is(x, ast.Attribute) and x.attr == "nullcontext" and _is(x.ctx, ast.Store, ast.Del):
-            return True
-    return False
+    """A star import (other than contextlib's) or an assignment to `.nullcontext`. Walked once per tree."""
+    hit = getattr(tree, "_may_be_rebound", None)
+    if hit is None:
+        hit = tree._may_be_rebound = any(
+            (_is(x, ast.ImportFrom) and x.module != "contextlib" and any(a.name == "*" for a in x.names))
+            or (_is(x, ast.Attribute) and x.attr == "nullcontext" and _is(x.ctx, ast.Store, ast.Del))
+            for x in ast.walk(tree))
+    return hit
 
 
 def with_else_rule(s):
