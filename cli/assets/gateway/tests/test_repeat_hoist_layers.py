@@ -24,9 +24,9 @@ LONG = "the computed value must match the expected value for the tenant and the 
 
 # id -> (same pattern, unique pattern); `@@` is the copy number. In SAME only the class name varies.
 T = {
-    "inst_extract": ("class A@@:\n    def area(self):\n        side = self.side * self.scale\n        return side * side * 2 + A@@.offset\n",
-                     "class A@@:\n    def area(self):\n        side = self.side * self.scale + @@\n        return side * side * 2 + A@@.offset\n"),
-    "magic_extract": ("class P@@:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + P@@.suffix\n",
+    "inst_extract": ("class A@@:\n    def area(self):\n        side = self.side * self.scale\n        return side * side * 2 + Base.offset\n",
+                     "class A@@:\n    def area(self):\n        side = self.side * self.scale + @@\n        return side * side * 2 + Base.offset\n"),
+    "magic_extract": ("class P@@:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + Base.suffix\n",
                       "class P@@:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + repr(@@)\n"),
     "static_extract": ('def slugify(text, sep="-"):\n    words = [w for w in text.lower().split() if w.isalnum()]\n    return sep.join(words)\n',
                        'def slugify(text, sep="-"):\n    words = [w for w in text.lower().split() if w.isalnum()]\n    return sep.join(words) + "@@"\n'),
