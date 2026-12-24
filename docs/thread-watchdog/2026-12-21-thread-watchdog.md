@@ -290,3 +290,12 @@ Proof: `cli/test/thread_watchdog.test.js`, `both resume messages check for pre-r
 
 Limits: the check does not catch a new branch that later merged old history. The other two repositories were not rewritten; the
 message scopes the move to `cheaper-app`. Installed prompts change only after `thread-watchdog.js install --repo all`.
+
+### Second rewrite (2026-12-24)
+
+`dev` was rewritten again the same day, again to remove spend figures; no source file changed. The id in the first check moved
+with it (`1efa17b4` became `8b01d7a8`; kept as it was, it would have flagged every branch as old). A second check,
+`git log origin/dev..HEAD` for the subject of the first removed commit, also catches a branch that merged old history into new.
+It names a subject rather than an old id so that this public repository does not point at the removed commits.
+Affects only the two resume messages. Proof: `cli/test/thread_watchdog.test.js`, `the second history check ...`.
+Installed prompts still carry the old id until `thread-watchdog.js install --repo all` is run.

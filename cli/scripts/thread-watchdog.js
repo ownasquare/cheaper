@@ -549,10 +549,14 @@ function appendLog(logPath, lines) {
 // ----------------------------------------------------------------------------------------
 
 // Added 2026-12-24, after cheaper-app dev was rewritten: merging or pushing a branch cut from the old dev would bring the removed
-// history back. 1efa17b4 is the first tip of the rewritten dev. No double quotes, as above.
+// history back. dev was rewritten a second time the same day, so the first check names 8b01d7a8, the new id of the first tip of
+// the first rewrite. The second check finds a branch that merged old history into new: it names a commit subject, not an id, so this
+// public file does not point at the removed commits. No double quotes, as above.
 const REWRITE_STEP =
-  'History rewrite check, before any merge or push: run git merge-base --is-ancestor 1efa17b4 HEAD. Exit 0: carry on. ' +
-  'Anything else (in cheaper-app): your branch was cut from the old dev, so never merge or push it as it is. If you are on dev in the shared checkout, ' +
+  'History rewrite check, before any merge or push: run git merge-base --is-ancestor 8b01d7a8 HEAD. ' +
+  'Then run git log origin/dev..HEAD --format=%h -F --grep=\'the lane document, the adoption note, and a dedupe test\'. ' +
+  'If the first exits 0 and the second prints nothing: carry on. ' +
+  'Anything else (in cheaper-app): your branch holds the old dev, so never merge or push it as it is. If you are on dev in the shared checkout, ' +
   'change nothing and reply BLOCKED old history. Otherwise commit your work, note the ids of the commits you made yourself for this task, ' +
   'run git checkout -B <your-branch> origin/dev, then cherry-pick only those ids. Never force-push: if a push needs force, reply BLOCKED. ';
 

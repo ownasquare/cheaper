@@ -1003,9 +1003,34 @@ test('the resume message carries the land protocol, one reply line, and no doubl
 
 test('both resume messages check for pre-rewrite history before they merge origin/dev, and never force-push', () => {
   for (const m of [W.RESUME_MESSAGE, W.PR_RESUME_MESSAGE]) {
-    const check = m.indexOf('git merge-base --is-ancestor 1efa17b4 HEAD');
-    assert.ok(check > 0 && check < m.indexOf('merge origin/dev into your'), 'the check comes before the merge');
+    const check = m.indexOf('git merge-base --is-ancestor 8b01d7a8 HEAD');
+    const second = m.indexOf('git log origin/dev..HEAD');
+    assert.ok(check > 0 && second > check && second < m.indexOf('merge origin/dev into your'), 'both checks come before the merge');
+    assert.ok(!m.includes('1efa17b4'), 'the first rewrite id is no longer on dev, so it would flag every branch');
     for (const part of ['never merge or push it as it is', 'git checkout -B <your-branch> origin/dev', 'cherry-pick only those ids', 'Never force-push']) assert.ok(m.includes(part), part);
+  }
+});
+
+test('the second history check prints a commit only for a branch that holds the removed one', () => {
+  const [, pattern] = W.RESUME_MESSAGE.match(/git log origin\/dev\.\.HEAD --format=%h -F --grep='([^']+)'/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-rewrite-'));
+  const git = (...args) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (message) => git('commit', '-q', '--allow-empty', '-m', message);
+  const found = () => git('log', 'origin/dev..HEAD', '--format=%h', '-F', `--grep=${pattern}`);
+  try {
+    git('init', '-q');
+    commit('base');
+    git('update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    commit('my own work');
+    assert.equal(found(), '', 'a clean branch carries on');
+    commit(`docs(external_memory): ${pattern}`);
+    assert.notEqual(found(), '', 'the old commit is found');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

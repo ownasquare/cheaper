@@ -35,6 +35,9 @@ Evidence in this file comes from the session list, `git status`, `git worktree l
    once. Raise no PR before source, tests and docs are committed and pushed to `origin/dev`. If a
    release hook refuses the push, stop and report `BLOCKED`. After the 2026-12-24 history
    rewrite, never merge or push a branch cut from the old `dev`; cherry-pick onto the new one.
+   **2026-12-24, second rewrite:** `dev` and four `wt/` branches were rewritten again (old `dev` tip `c9eef74b`). The same
+   rule applies to any branch holding commits from that tip or before it that are not on the new `dev`: never merge or push
+   it; cherry-pick your own commits onto `origin/dev`.
 
 ## Thread rows
 
