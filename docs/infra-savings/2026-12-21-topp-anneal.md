@@ -57,10 +57,17 @@ None measured. Nothing here is a saving claim; `post_usage` records provider-rep
 
 ### Does any current model accept top_p?
 
-From the Claude docs (Thinking configuration, "Sampling parameters", read 2026-12-24). With `anthropic-version: 2023-06-01`, Opus 4.6, Sonnet 4.6, Opus 4.5 and Haiku 4.5 accept 0 to 1 without thinking (0.95 to 1 with thinking). Claude 4.7 and later accept only 0.99 or none. API version 2026-10-21 removes the field. `temperature` and `top_p` together are a 400 on every model. The write gate (`temp_adapt`) allows exactly the four models, without thinking and without `temperature`, so no observed path writes a value the API would refuse. On current models this layer can only ever observe.
+From the Claude docs (Thinking configuration, "Sampling parameters", read 2026-12-24). With `anthropic-version: 2023-06-01`, Opus 4.6, Sonnet 4.6, Opus 4.5 and Haiku 4.5 accept 0 to 1 without thinking (0.95 to 1 with thinking). Claude 4.7 and later accept only 0.99 or none. API version 2026-10-21 removes the field. `temperature` and `top_p` together are a 400 on every model. The write gate (`temp_adapt`) allows exactly the four models, without thinking and without `temperature`, so no observed path writes a value the API would refuse. That the four models are still served is inferred: model status was not checked. On the newer models this layer can only observe.
+
+### Which new tests prove the fix
+
+Without `_guarded`, these should fail: the floor cases 0.3, 0 and -1, the upward step, the written value and the no-env case. The `-inf` case, long versus short, the turn threshold, the raised floor and the `provider` case pass either way. **No test has been run** (push freeze), so red and green are both unproven.
+
+This reverses "Each is overridable" above for the floor and an upward step, so this layer now differs from the other planners.
 
 ### Patch notes (shared files, not edited)
 
+- `sampling_plan._numeric` lets `CHEAPER_<LAYER>_FLOOR` or `CAP` move any planner's owner bound. `Spec.ceiling` limits a cap; nothing limits a floor.
 - `sampling_plan.plan_for`: `int(_env_num(...) or spec.turns)` reads `TURNS=0` as unset.
 - `more_layers._Sink` / `attribution.note_event`: keep `from`, `to` and `would_set` for plan layers if the owner wants each step on record.
 - Before anything passes `allow_write=True`, the retry path must call `retry_body`.
