@@ -509,7 +509,10 @@ test('a hook entry that no longer references router-policy is not "wired"', () =
   // The realistic corruption: the entry survives, the command it runs does not.
   s.hooks.SessionStart = [hookEntry('echo "some other tool took this slot"')];
   writeJson(P.SETTINGS, s);
-  assert.notStrictEqual(row(freshness.claudeSurfaces(), 'hook').state, 'ok');
+  fs.rmSync(P.INSTALLED_PLUGINS); // with the plugin registered, the plugin provides the hook
+  const i = row(freshness.claudeSurfaces(), 'hook');
+  assert.strictEqual(i.state, 'missing', i.hint);
+  assert.match(i.hint, /cheaper install hook/, i.hint);
 });
 
 test('a leftover per-prompt policy hook from before 0.5.5 is STALE', () => {

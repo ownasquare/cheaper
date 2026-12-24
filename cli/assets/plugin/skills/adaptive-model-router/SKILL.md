@@ -3,7 +3,7 @@ name: adaptive-model-router
 description: >-
   Model routing by difficulty, only when the user asks for it: "pick the model
   automatically", "route by complexity", "size the agents by task", or asking
-  for a cheaper model to do some of the work. A smaller model can give a worse
+  for a smaller model to do some of the work. A smaller model can give a worse
   answer, so never start this unasked.
 ---
 
