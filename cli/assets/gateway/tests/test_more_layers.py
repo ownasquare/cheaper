@@ -106,7 +106,7 @@ def test_two_cache_layers_mark_the_second_call_and_one_row_is_written_to_the_lat
     done(USAGE)
     (layer, kw), = rows.rows
     assert layer == "delta"                                   # one cache read, credited once
-    assert kw["tokens_avoided"] == 2600 and kw["tokens_spent"] == 0
+    assert kw["tokens_avoided"] == 2750 and kw["tokens_spent"] == 0   # claude-sonnet-5-5: catalog read ratio 0.05
     assert kw["token_class"] == "in_tok" and kw["basis"] == "net_cache_estimate"
     assert kw["request_id"] == "req_1" and kw["session"] == "s" and kw["model"] == "m"
     assert kw["detail"]["observed"]["cache_read"] == 3000 and kw["detail"]["marked"] is True

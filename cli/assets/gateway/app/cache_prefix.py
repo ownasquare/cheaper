@@ -316,13 +316,30 @@ class PrefixTracker:
         return len(self._s)
 
 
+STANDARD_RATIOS = (0.1, 1.25, 2.0)     # read, 5-minute write, 1-hour write, over the base input price
+
+
+def cache_ratios(model: Any) -> tuple[float, float, float]:
+    """(read, 5-minute write, 1-hour write) price of `model` over its base input price, from the
+    price catalog. No model, no catalog row or any fault: the standard multipliers."""
+    if not isinstance(model, str) or not model:
+        return STANDARD_RATIOS
+    try:
+        import pricing                 # lazy: it loads the catalog, and this engine stays import-light
+        r = pricing.rates_for(pricing.resolve_model(model))
+        ratios = (r["cacheRead"] / r["in"], r["cacheWrite"] / r["in"], r["cacheWrite1h"] / r["in"])
+        return ratios if ratios[0] > 0 else STANDARD_RATIOS
+    except Exception:
+        return STANDARD_RATIOS
+
+
 def record_usage(tracker: PrefixTracker, layer: str, session: str, applied: bool,
-                 usage: Any) -> tuple[Optional[dict], Optional[int]]:
+                 usage: Any, *, model: Any = None) -> tuple[Optional[dict], Optional[int]]:
     """Fold one response's provider-reported cache usage into the session counters.
 
     Returns (observed, est_net_tokens_avoided). The estimate is net of the write premium,
-    in fresh-input-token equivalents, at the standard multipliers (read 0.1x, 5-minute
-    write 1.25x, 1-hour write 2x), and is only produced for a call this layer marked.
+    in fresh-input-token equivalents, at the served model's catalog ratios (an unknown
+    model: read 0.1x, 5-minute write 1.25x, 1-hour write 2x), and is only produced for a call this layer marked.
     A layer that marks two calls in a row and reads nothing is losing money (it pays the
     write premium for no reads), so after two such calls it turns itself off for the session.
     """
@@ -345,14 +362,16 @@ def record_usage(tracker: PrefixTracker, layer: str, session: str, applied: bool
             if c.zero_streak >= 2:
                 c.disabled = True
         if rd is not None:
-            est = int(round(0.9 * rd
-                            - 0.25 * (observed["cache_create_5m"] or 0)
-                            - 1.0 * (observed["cache_create_1h"] or 0)))
+            read, write_5m, write_1h = cache_ratios(model)
+            est = int(round((1 - read) * rd
+                            - (write_5m - 1) * (observed["cache_create_5m"] or 0)
+                            - (write_1h - 1) * (observed["cache_create_1h"] or 0)))
     return observed, est
 
 
-EST_BASIS = ("net of write premium: 0.9*cache_read - 0.25*cache_create_5m - 1.0*cache_create_1h, "
-             "fresh-input-token equivalents at the standard 0.1x/1.25x/2x multipliers; "
+EST_BASIS = ("net of write premium: (1-read)*cache_read - (write_5m-1)*cache_create_5m - "
+             "(write_1h-1)*cache_create_1h, fresh-input-token equivalents at the served model's price-catalog "
+             "ratios (unknown model: 0.1x/1.25x/2x); "
              "attributable because the client set no breakpoint of its own")
 
 
@@ -363,6 +382,7 @@ class CacheCtx:
     applied: bool
     session: str
     reason: str
+    model: Optional[str] = None        # the served model, for its cache price ratios
 
 
 class CacheLayer:
@@ -417,14 +437,16 @@ class CacheLayer:
         detail = {k: v for k, v in info.items() if k not in ("reason", "boundary")}
         lk.emit(sink, lk.LayerEvent(self.LAYER, mode, action, applied, session=session,
                                     reason=info["reason"], overhead_ms=t.ms, detail=detail))
-        return new_body, CacheCtx(self, mode, applied, session, info["reason"])
+        return new_body, CacheCtx(self, mode, applied, session, info["reason"],
+                                  body.get("model") if isinstance(body, dict) else None)
 
     def post_usage(self, ctx: Optional[CacheCtx], usage: Any, *, sink: Any = None) -> None:
         """Record provider-reported cache usage for a call this layer marked, or would have
         marked in shadow mode (the shadow group is the control)."""
         if ctx is None or ctx.reason != "ok":
             return
-        observed, est = record_usage(self.tracker, self.LAYER, ctx.session, ctx.applied, usage)
+        observed, est = record_usage(self.tracker, self.LAYER, ctx.session, ctx.applied, usage,
+                                     model=ctx.model)
         if observed is None:
             return
         lk.emit(sink, lk.LayerEvent(
