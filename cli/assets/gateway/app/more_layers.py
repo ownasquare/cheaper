@@ -416,7 +416,10 @@ def _apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, mode
         try:
             u = usage if isinstance(usage, Mapping) else {}
             # Before the usage check below: this layer needs no provider usage, only the status.
-            session_tool_share.post_usage(ctx_s, u, record_event=record_event, model=model, sink=sink)
+            try:          # its own guard: a fault here must not skip the stages below
+                session_tool_share.post_usage(ctx_s, u, record_event=record_event, model=model, sink=sink)
+            except Exception:
+                COUNTERS.bump("more.record_error")
             for _n, _m, _c in adopted_ctx:
                 if _n in layer_catalog.POST_ALWAYS:       # releases a slot: must run for a failed call too
                     layer_catalog.call_post(_m, _c, {k: u.get(k) for k in _USAGE_KEYS}, count=COUNTERS.bump)
