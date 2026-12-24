@@ -1,5 +1,7 @@
 # Structured-output forcing behind the seam: a patch for the decide-path owner
 
+**Status 2026-12-24: the patch is stale.** After this layer landed, the generic stage of `more_layers.apply_more` adopted it (`layer_catalog.ADOPTED_DIRECT`), so the `more_layers.py` stage hunk is no longer needed and the patch no longer applies to `origin/dev` (`git apply --check` fails at `39ea5e5e` in five files). What is still missing is the response-probe plumbing: the `probe` keyword on the `_forward` call in `messages()`, `_forward` and `_SseUsageSniffer` (the `app.py` hunks below), a one-line `on_complete.probe` exposure in `_apply_more`, and in the module a `probe` on the ctx that `post_usage` reads. It will be regenerated against the current tip; until then read the tables below as the design, not as an applicable diff.
+
 Date: 2026-12-21. Board rule 1 gives `messages()`, `_forward` and the decide path one owner, `local_10d3b300`;
 every other thread submits a patch. This is the cover note for
 `docs/infra-savings/2026-12-21-structured-output-seam.patch`. **It is not applied**: the library
@@ -51,7 +53,7 @@ First scratch run (patch applied to a copy of the tree, 18 test files by blast r
 
 ## Conflicts and rollback
 
-`git apply --check` on a pristine `origin/dev` at the time of landing: clean against `origin/dev` plus the registration commit at the time the patch was made; re-check it at the moment of applying. Any other thread editing
+`git apply --check` on a pristine `origin/dev` at the time of landing: clean at the time the patch was made; **it no longer applies at `39ea5e5e`** (see the status line at the top). Any other thread editing
 `more_layers.apply_more` (the other layers in this wave add stages there too) will conflict at the stage and
 counter hunks; keep both, in the order `hoist`, `delta`, `budget`, `structured_output`, then the observers.
 Rollback: revert the patch, or leave `CHEAPER_LAYER_STRUCTURED_OUTPUT` unset (the default).
