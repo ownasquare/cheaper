@@ -93,19 +93,18 @@ A wish that was refused does not start acting by itself after an update. It is s
 
 ```json
 {"schema": 1, "computer_id": "cmp_…", "client": {"kind": "desktop", "version": "0.6.0"}, "catalog": {"digest": "…", "as_of": "2026-12-15"},
- "days": [{"day": "2026-12-24", "rev": 41, "calls": [], "features": [], "machine": null, "keys": []}]}
+ "days": [{"day": "2026-12-24", "rev": 41, "calls": [], "features": [], "keys": []}]}
 ```
 
 | Part | One row per | Fields |
 |---|---|---|
 | `calls` | hour, tool, chosen model and level, used model, sent level, basis | `calls`, `tokens_in`, `tokens_out`, `cache_read`, `cache_write`, `spent_u`, `chosen_u`, `saved_u`, `no_claim`, `failed` |
 | `features` | hour, feature, state | `acted`, `could_act`, `tokens_saved`, `tokens_added`, `worth_lo_u`, `worth_hi_u`, `verdict` |
-| `machine` | day | waiting, CPU seconds, highest memory, disk, as 002 records them; null until 002 has them |
 | `keys` | call | a short keyed mark, only to avoid counting twice (below) |
 
 `_u` is millionths of a dollar as a whole number; `saved_u` may be negative; null means "price unknown". Hour is 0 to 23 on the computer's clock.
 
-**Never sent**: prompts, answers, code, file or folder names, tool output, chat titles, chat ids, request ids, computer or user name, network address, keys, single calls with their time to the second, routing reasons. Model ids not in Cheaper's
+**Never sent**: machine figures (waiting, CPU, memory, disk, processes; taken out on 2026-12-24, because the owner asked for savings, usage and reports only), prompts, answers, code, file or folder names, tool output, chat titles, chat ids, request ids, computer or user name, network address, keys, single calls with their time to the second, routing reasons. Model ids not in Cheaper's
 list and tools not in its registry are sent as `other`, because a private name can say who somebody works for.
 
 The server checks exact keys and value lists and **refuses the whole request** if anything else is in it. It never strips and stores. This replaces the older history payload, which was never used: one switch, one consent, one store.
@@ -157,13 +156,13 @@ Shown by the app or CLI on that computer, after sign-in and only when the user o
 | Page | Phone, first screen | Below, or one tap away |
 |---|---|---|
 | **Overview** | period, saved with basis, spent, tokens used, freshness line | saved per day; used models; computers |
-| **Reports** | Chosen and used, as cards | savings by period, by tool, trend, by hour, machine; export |
+| **Reports** | Chosen and used, as cards | savings by period, by tool, trend, by hour; export |
 | **Features** | profile choice and on/off | paid plan: features that are on or did something, search, closed groups. Free plan: only the profiles (plan rule) |
 | **Account** | email, plan, computers with state | reports switch per computer, consent text, delete, log out |
 
 Same words, colours of gain and loss, `$—`, `<$0.01` and `~` rules as the dashboard (FR-008 to FR-011).
 
-**What the web shows less than the desktop, and says so**: single calls (it shows hours), single chats, routing reasons.
+**What the web shows less than the desktop, and says so**: single calls (it shows hours), single chats, routing reasons, machine figures.
 
 ## S4. Sign-in and safety
 

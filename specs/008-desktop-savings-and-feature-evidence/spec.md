@@ -247,11 +247,11 @@ Numbers from FR-060 on are used on purpose, to leave room for the parts above. D
 ### Reports on the web
 
 - **FR-073** Off by default, per computer. It starts only after the consent of S2, given on that computer. The website can turn it off and never on. New kinds of data need a new consent.
-- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, feature, day and hour, priced value, verdict. **Never** prompts, answers, code, file or folder names, chat names or ids, request ids, or names of
+- **FR-074** Only the fields of S2 are sent: counts, tokens, tool, model and level chosen and used, feature, day and hour, priced value, verdict. **Never** machine figures (waiting, CPU, memory, disk, processes), prompts, answers, code, file or folder names, chat names or ids, request ids, or names of
   the person or computer. Unknown model and tool names are sent as `other`.
 - **FR-075** The service MUST refuse a request with any other field, whole, and store nothing of it.
 - **FR-076** The user can see the exact data before turning it on, and later the last data sent.
-- **FR-077** The web MUST show every report the desktop shows, from the same definitions: savings by period, chosen and used, by tool, by model, trend, feature evidence, machine cost. It shows hours instead of single calls and chats, and says so.
+- **FR-077** The web MUST show every report the desktop shows, from the same definitions: savings by period, chosen and used, by tool, by model, trend, feature evidence. It shows hours instead of single calls and chats, and leaves out machine figures; it says both. *(Changed 2026-12-24: machine figures removed. The owner asked for savings, usage and reports only, and nothing more than that is collected.)*
 - **FR-078** For the same computer and calendar day, web and desktop show the same figures once that day has been sent. FR-001 to FR-011 hold on the web. The service adds; it never prices.
 - **FR-079** Several computers are added without counting a call twice (S2, "Counting each call once"), within one basis. The user can look at one computer alone.
 - **FR-080** Every page shows when each computer last sent. Figures older than ten minutes are marked with their age; an offline computer is named.

@@ -135,7 +135,7 @@ owner steps (T079). Not needed for 0.5.0.
   - Do: local service, two stand-in computers, one browser: 20 changes each way, times written down.
 - [ ] **T070** (FR-073 to FR-076, FR-079, FR-085, SC-022) *high* Agent: reports. Needs: T063, T016, T021. Files: `cli/src/account/sync/reports.js`, `consent.js` (new), `GW/app/savings_api.py` (hourly rows for one local day), `cli/test/sync_reports.test.js` (new),
   `GW/tests/test_report_days.py` (new).
-  - Test: exact fields; planted words found nowhere; unknown model becomes `other`; off by default; web can only turn off; changed consent text asks again; days sent again after `forget`; size and CPU written down.
+  - Test: exact fields; no machine figure in any request, also when the gateway has them; planted words found nowhere; unknown model becomes `other`; off by default; web can only turn off; changed consent text asks again; days sent again after `forget`; size and CPU written down.
 - [ ] **T071** (FR-074, FR-075, FR-079, FR-084, FR-090) *high* Service: receive and store. Needs: T060, T064. Files: `workers/account/src/reports.mjs`, `src/report-crypto.mjs`, `tests/reports-schema.test.mjs`, `reports-access.test.mjs`, `reports-merge.test.mjs`,
   `reports-crypto.test.mjs` (new).
   - Test: one extra field refuses the whole request; lower `rev` ignored; two computers with copied chats; a copied computer; a removed computer frees its keys; a changed block does not decrypt; a device token cannot read.

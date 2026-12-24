@@ -514,7 +514,7 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
   saved, for the same period: now, today, 7 days, 30 days. The desktop app shows the same screen. *(Changed 2026-12-24)* The
   website shows figures only to a user who turned on "Reports on the web" on that computer, which is off by default: counts, tokens, prices, tool, model, level and feature,
   as spec 008 FR-073 to FR-085 say. The website still never reads a person's computer; a program on that computer sends the counts. The machine figures of this view (waiting,
-  memory, CPU, disk, processes) stay on the computer: the owner's decision does not name them. 008 FR-077 expects them on the web too; that waits for the owner's word.
+  memory, CPU, disk, processes) stay on the computer: the owner asked for savings, usage and reports only (008 FR-074, FR-077).
   *Reason*: this said that the website shows nothing, because nobody had asked for it. On 2026-12-24 the owner asked for reports that can be read online and on a phone.
 - **FR-031**: Each amount MUST carry its basis, and the three are never added. *Proven*: measured with a control, a held-back group or a paired run.
   *Billed*: worked out from the usage the provider billed: the price of the model the user asked for against that of the one that answered, and the
