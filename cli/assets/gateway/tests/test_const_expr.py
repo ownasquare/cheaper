@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pytest
 
+import code_layer as cl
 import const_expr as ce
 import layer_kit as lk
 
@@ -95,7 +96,7 @@ def test_the_saving_is_booked_under_its_own_name_net_of_the_reference_text():
     removed = len(copies(4)) - len(out)
     assert removed == len(EXPR) - len("...  # same value as SECONDS_0 above")
     assert (ev.layer, ev.action, ev.detail["chars_removed"]) == ("const_expr", "apply", removed)
-    assert ev.est_tokens_avoided == lk.est_tokens(removed)
+    assert ev.est_tokens_avoided == cl.est_tokens_saved(removed)
 
 
 def test_only_the_leading_blocks_that_fit_the_work_budget_are_read():
