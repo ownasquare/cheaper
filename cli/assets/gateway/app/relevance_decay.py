@@ -34,7 +34,6 @@ LAYER = "relevance_decay"
 BASIS = "decay_net_estimate"
 KEEP, COMPRESS, DIGEST = 0, 1, 2
 LEVEL_NAME = ("keep", "compress", "digest")
-READ_EQ, WRITE_EQ = 0.1, 1.25        # cache read / 5-minute write, in fresh-input-token equivalents
 LITERAL_HEADER = "x-cheaper-literal"
 _TRUE = ("1", "true", "yes", "on")
 
@@ -542,6 +541,9 @@ def _tokens_from(body: dict, first: int) -> int:
 def _price(d: DecayDecision, body: dict, cfg: DecayConfig, st: _State, c: int) -> None:
     """Fill the net arithmetic of step zero, section 5, and move the checkpoint when it pays."""
     plan, big_d = d.plan, d.plan.delta_tokens
+    import cache_prefix as cp                       # lazy: only a priced decision needs the catalog
+    # cache read / 5-minute write of the served model, in fresh-input-token equivalents
+    READ_EQ, WRITE_EQ = cp.cache_ratios(body.get("model"))[:2]
     if d.reason == "cold_checkpoint":
         d.equiv, d.levels, st.commit_step = WRITE_EQ * big_d, plan.levels, c
     elif d.reason == "replay":
