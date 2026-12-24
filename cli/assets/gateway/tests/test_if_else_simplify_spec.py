@@ -86,6 +86,21 @@ def test_the_original_store_is_bounded(monkeypatch):
     assert ie.original(made[2].text) == constant(mark="# n2")
 
 
+def test_two_blocks_with_one_rewrite_never_return_the_wrong_original():
+    a, b = constant(), constant().replace("x = 2", "x = 3")
+    ra, rb = ie.transform_source(a), ie.transform_source(b)
+    assert ra.changed and ra.text == rb.text
+    assert ie.original(ra.text) is None
+    ie.transform_source(a)
+    assert ie.original(ra.text) is None
+
+
+def test_the_original_store_is_bounded_by_characters(monkeypatch):
+    monkeypatch.setattr(ie, "ORIGINALS_CHARS", len(constant(mark="# n0")) + 1)
+    first, second = ie.transform_source(constant(mark="# n0")), ie.transform_source(constant(mark="# n1"))
+    assert ie.original(first.text) is None and ie.original(second.text) == constant(mark="# n1")
+
+
 def test_no_source_text_reaches_an_event():
     sink = lk.MemorySink()
     ie.pre_forward(body_of(fence(constant())), sink=sink, env=ON)
@@ -137,6 +152,56 @@ def test_with_dead_branch_on_too_one_construct_is_rewritten_once(tmp_path):
     body, out, rows, _ = run_stage(tmp_path, text, both)
     assert out != body and len(rows) == 1
     assert "if False" not in out["messages"][0]["content"][0]["text"]
+
+
+def test_the_event_and_the_row_carry_the_estimate_and_its_basis(tmp_path):
+    sink = lk.MemorySink()
+    ie.pre_forward(body_of(fence(constant())), sink=sink, env=ON)
+    ev = sink.events[-1]
+    assert (ev.layer, ev.action, ev.est_basis) == (ie.LAYER, "apply", "chars_over_3.5_no_tokenizer")
+    assert ev.est_tokens_avoided == ie.cl.est_tokens_saved(ie.transform_source(constant()).chars_removed) > 0
+    run_stage(tmp_path, fence(constant()), ON)
+    with sqlite3.connect(tmp_path / "ledger.db") as c:
+        assert c.execute("SELECT basis, tokens_avoided FROM layer_events").fetchall() == [
+            (ev.est_basis, ev.est_tokens_avoided)]
+
+
+def test_two_shadow_layers_estimate_the_same_construct_and_book_nothing(tmp_path):
+    text = fence("# " + "padding " * 80 + "\ndef f(x):\n    if False:\n        raise ValueError\n    return x\n")
+    for mod, key in ((ie, KEY), (dead_branch, "CHEAPER_LAYER_DEAD_BRANCH")):
+        sink = lk.MemorySink()
+        mod.pre_forward(body_of(text), sink=sink, env={key: "shadow"})
+        assert sink.events[-1].est_tokens_avoided > 0
+    ie.clear_memo(), dead_branch.clear_memo()
+    body, out, rows, _ = run_stage(tmp_path, text, {KEY: "shadow", "CHEAPER_LAYER_DEAD_BRANCH": "shadow"})
+    assert out == body and rows == []
+
+
+def p95(samples):
+    return sorted(samples)[max(0, -(-95 * len(samples) // 100) - 1)]
+
+
+def timed_cold(text, runs=20):
+    times = []
+    for _ in range(runs):
+        ie.clear_memo()
+        t = time.perf_counter()
+        ie.process_body(body_of(text))
+        times.append((time.perf_counter() - t) * 1000)
+    return times
+
+
+def test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95():
+    text = "".join(fence(constant(pad=600, mark=f"# n{i}")) for i in range(45))
+    assert len(text) > 200_000
+    assert p95(timed_cold(text)) <= 200
+
+
+def test_a_block_of_refused_constant_ifs_stays_under_200_ms():
+    src = "def f(x):\n" + "    x = x + 1  # filler filler filler filler filler\n" * 900
+    src += "    if 1: x = 1\n" * 40 + "    return x\n"
+    assert ie.transform_source(src).skipped.get("inline_body"), "the refused path must have run"
+    assert p95(timed_cold(fence(src), runs=5)) <= 200
 
 
 def worst_block():
