@@ -60,8 +60,7 @@ conservative (the whole block, wherever the operator sits). Limit: array types m
 
 ## Patch notes for files this lane does not own
 
-1. `local_bind.range_ok`: the same alias gap applies to `attr_collapse`, `sub_collapse` and `method_collapse` (inferred,
-   not run). Fix there: reject `ast.AugAssign` with a `Name` target in the range, with the same numeric exception; the
-   guard in `pure_collapse.py` can then go.
+1. Done (2026-12-24): `local_bind` now makes the same check for all four layers. The wider whole-function guard in
+   `pure_collapse.py` stays. See "Holes closed" in `2026-12-21-local-bind-engine.md`.
 2. `cli/src/peek/tagline.js` `LAYER_BASES` and `dashboard.html` `LS_BASES`: add a row for
    `chars_over_3.5_no_tokenizer` so every code layer's dollars can be shown (spec section 7).

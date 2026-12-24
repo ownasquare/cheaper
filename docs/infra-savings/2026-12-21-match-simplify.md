@@ -111,13 +111,16 @@ yet; real code rarely has constant conditions, which is why the layer is default
 
 ## Latency
 
-Not yet measured: the lane was under the dev freeze when this was written.
+Not measured. The run on 2026-12-24 (200 calls per size) never started: heavy-run exited 75 while waiting for this
+Mac's memory pressure to clear. Other hosts were not used because they lack pytest and the lane runs local.
 
 ## Tests
 
 `test_match_simplify_spec.py` (the spec rules above) and the family file `test_const_branch_layers.py` (original and
 rewrite executed with the same outcomes, non-qualifying constructs byte-identical, the floor, shadow/on/off):
-**not yet run** (dev freeze; they run after the commit is on `origin/dev`).
+**not run**. On 2026-12-24, at `bcef5bee` on `origin/dev`, the run over these two files, `test_attribution_classes.py`,
+`test_features.py` and `test_layers_endpoint.py` never started (heavy-run exit 75, no room). There is no pytest summary
+line and no red proof.
 
 ## What else it touches
 

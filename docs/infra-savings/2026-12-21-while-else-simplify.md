@@ -38,7 +38,7 @@ Written, not yet run (the owner ordered implementation first). `test_const_branc
 
 ## Conformance to the owner's spec (2026-12-24)
 
-Checked against section 6 (and 7 and 8) of `2026-12-21-join-set-spec.md`. New tests: `cli/assets/gateway/tests/test_while_else_simplify_spec.py`. **Written, not run** (push and test freeze).
+Checked against section 6 (and 7 and 8) of `2026-12-21-join-set-spec.md`. New tests: `cli/assets/gateway/tests/test_while_else_simplify_spec.py`. Run at `cfbb6a65` by Linux CI (run 51560482935), which runs the whole gateway directory: 14,854 passed and 18 failed, none of the 18 in this layer's test files. Not run on this Mac (heavy-run refused at memory pressure 2) or on a remote (no pytest there). The timings below come from this Mac; CI's runners were slower on other layers' latency tests, so the 200 ms budget is unverified there.
 
 ### Closed here (`while_else_simplify.py`)
 

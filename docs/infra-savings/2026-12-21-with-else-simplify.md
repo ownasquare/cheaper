@@ -52,7 +52,7 @@ set is the text used here. Tests: `cli/assets/gateway/tests/test_with_else_simpl
 | Tokens and dollars avoided are separate from routing savings (sections 7 and 8) | holds in the ledger | `layer_events` is its own table with `tokens_avoided` and `dollars_avoided` columns; `Metrics.summary()` is unchanged after a row (test). |
 | ... and shown in the peek tagline and dashboard | **fails for dollars, open gap** | The tagline (`cli/src/peek/tagline.js`, `layerSavingsFrom`) and dashboard (`dashboard.html`, `LS_BASES`) print dollars only for bases they list; `chars_over_3.5_no_tokenizer` is not listed (my `git grep` for it matched neither file). Tokens show, dollars do not, for every code-family layer. Both files are outside this lane. |
 | Kill switch | holds | `CHEAPER_LAYER_WITH_ELSE_SIMPLIFY`, `CHEAPER_LAYERS_DISABLE=1`, `x-cheaper-layers-off` (`layer_kit.layer_mode`), plus `x-cheaper-literal`; default off. |
-| p95 added latency under 200 ms | see run results below | measured with `layer_kit.timed` over `pre_forward`, memo cleared each time |
+| p95 added latency under 200 ms | **unverified** | the test that measures it (`layer_kit.timed`, memo cleared) has not run |
 | Local only, no model call | holds | pure `ast` and string edits; the module imports no HTTP or provider client. |
 | No routing, fingerprint or effort code changed | holds | this pass edits `const_rules.py` (one layer rule), one test file, this doc and a board row. |
 | No prompt text stored | holds for events and ledger | event `detail` is counts and reason codes (test). The in-process memo does hold rewritten block text in memory, bounded at 4,000,000 characters, never on disk. |
@@ -64,4 +64,8 @@ likely overstated (inferred, not measured on traffic). A `with` that runs before
 
 ### Run results
 
-Pending at first push: the owner's order is to land first and test at that commit.
+**Not run (2026-12-24).** Two local attempts were refused before starting by the command launcher (argument form), and
+the third waited 30 minutes in heavy-run and ended `NOT RUN` (exit 75, this Mac at memory pressure 2). The latest
+completed dev CI run that I read (51564756708) failed and its log never names these tests, so it is not evidence
+either. No pytest, mutation check or latency figure exists for this pass. The only check run is
+`python3 -m py_compile`.
