@@ -45,12 +45,15 @@ trailing content. `test_known_limit_...` pins this. It is one reason nothing her
 
 This layer adds no per-chunk work: one environment lookup, a request-side gate and one dict copy per eligible request.
 Each eligible stream also writes one ledger row, synchronously, at stream end (a second insert beside `terminate_shadow`'s);
-that write is **not timed** and can wait on a locked database. The tests bound `plan_cap` and `post_usage` (with a stub ledger) at a tenth of the 200 ms budget. The latency bench has **not been run**.
+that write is **not timed** and can wait on a locked database. The tests bound `plan_cap` and `post_usage` (with a stub ledger) at a tenth of the 200 ms budget. A latency bench on the FMP host at `6f58d84e` measured `plan_cap` at p95 0.15 ms on a 1 KB prompt and 0.87 ms on 6 KB and 100 KB prompts, and the reused sentinel at about 1 µs per 40-character delta. It did not time the ledger write.
 
 ## Proof and status
 
-Not run yet: the derived test files, the mutation check and the latency bench (a repository freeze is holding test runs).
-Do not read the tests above as passing until this section says so.
+Run on 2026-12-24 on the FMP host at `6f58d84e` (Python 3.11):
+
+- 51 importer-derived test files: 2838 passed, 1 xfailed, 2 failed. Both failures are in `test_session_tool_share.py` and fail identically at `34938ab9`, the commit before this layer's last three, so they are not from this layer.
+- Mutation check: 20 of 20 mutants turn their named test red (control: 1490 passed).
+- Not verified: the layer has no real shadow traffic yet, and nothing has been run against a live provider.
 
 ## The request-side gates (each is a test, with a positive control)
 
