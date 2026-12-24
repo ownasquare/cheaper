@@ -195,7 +195,7 @@ No new store: `call_attr` in the gateway's database already has one row per requ
 | What would have been saved | in memory (`tool_diet.sum.would_drop_tokens_est`) | the entry's present slot for an estimate |
 | Would it have been wrong? | in memory (`widened`) | new column, by `attribution_schema`'s own way |
 | Kind of request; answer and reason of the step | nowhere | new column; reasons as `skip_reasons.json` has them |
-| Which conversation | key without the agent's id; two agents look like one | with the agent's id, as `session_key` has it |
+| Which conversation | key without the agent's id; two agents look like one | new column with the agent's id, salted the same way. `chat` stays, because the Logs tab groups by it; a conversation is the pair |
 | Counts when a request comes | every row is read from the database | `watch_history` keeps the last 30 days in memory and renews them in the background |
 
 A conversation counts once it has been quiet for an hour (`proposed`), and only if the feature would have acted in it. Rows with a key that was guessed from time gaps (`key_kind=inferred`) do not count. This record says "may it act now". The

@@ -87,7 +87,8 @@ None of these tasks switches anything on. They come before the first record of a
   - Today (read at `472ecf2a`): the row per request in `call_attr` keeps that `tool_diet` watched, and its outcome and reason. How much it would have removed (`would_drop_tokens_est`) and the sign of a miss (`widened`: a tool
     that would have been left out before is needed now) are in memory only and gone after a restart.
   - Do: (1) the size goes into the slot that the row already has for an estimate; (2) a miss, the task type and the step's answer with its reason (empty until T017) go into the same row, by the schema's own way of adding a column;
-    (3) one key per conversation, with the agent's id in it, the same for the row and for the features (`session_key` has it, `_begin` does not); requests without such an id are not counted as conversations;
+    (3) the agent's id goes into a column of its own, salted like the conversation's. `chat` stays as it is, because the Logs tab groups by it. A conversation is the pair, as features already see it (`session_key`). `app.py` keeps the
+    features' own key off the disk on purpose; leave that. Requests without a conversation id are not counted as conversations;
     (4) `watch_history` reads the last 30 days into memory in the background and gives counts per feature, settings, task type, model and tool. A request never waits for it.
   - **Only conversations in which the feature would really have acted count.** `tool_diet` stands down with thinking, for example; such a conversation says nothing and must not look like one without a miss.
   - Test: watch, stop the gateway, start it: the counts are the same; a conversation in which the feature stood down is not counted; two agents of one session count as two; a planted miss is found; a locked or missing database means "nothing seen"; the file holds no tool name and no text;

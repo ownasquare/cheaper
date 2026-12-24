@@ -9,7 +9,7 @@ The one review at maximum effort that the owner's rule asks for. It is done once
 **What**: look for what the spec misses, for proofs that can pass while quality drops, for ways round the lock, for holes where a fault hurts the user, for unsafe
 task order, and for conflicts with specs 002, 005, 006 and 008. Fix the documents in this folder. Build nothing.
 
-**When**: 2026-12-24. Started at `75548f41`, code read again at `472ecf2a`.
+**When**: 2026-12-24. Started at `75548f41`, code read again at `472ecf2a`. Conflicts read again after the changes to specs 002, 005 and 008 of the same day (`303ab6df`).
 
 **Where**: this folder only. Conflicts with other specs are listed below and were not edited.
 
@@ -27,7 +27,7 @@ evidence, and an edit or a reason for none, and the edits are on `origin/dev`.
 
 ## In short
 
-The aim, the classes and the lock are right. Thirty findings, 19 of them high. The three that matter most:
+The aim, the classes and the lock are right. Thirty-one findings, 19 of them high. The three that matter most:
 
 1. **Answers were never checked**, only requests. Today a compressed answer without streaming cannot be read by an ordinary client (finding 15), and a fault in Cheaper's own
    routing code stops the request (finding 18). Both may be hitting people now.
@@ -90,6 +90,7 @@ The aim, the classes and the lock are right. Thirty findings, 19 of them high. T
 | 28 | Medium | Two writers for one file: `loss_proof.py` (T010 "only", T024) and `docs/quality/zero-loss.md` (four tasks, one marked [P]) | Read | Plan "Files", T012, T024, T030 |
 | 29 | High | **`tool_diet` had no way to be proven as the owner described**: it was `lossy`, so only the paid comparison counted, and that does not fit $5 | Read | New class `on_request` and proof F, FR-021, T019 |
 | 30 | High | **Watching leaves no usable record.** How much `tool_diet` would have removed, and how often that would have been wrong, is kept in memory and is gone after a restart | Read in `tool_diet.py` and `attribution_writer.py`; the coordinator reported the same | FR-045, T016 |
+| 31 | Medium | **The evidence that Quality and Balanced wait for cannot arrive from Claude Code.** `hoist` and `delta` need a conversation key. Claude Code gets one only with `CHEAPER_CLAUDE_SESSION_KEY`, which is off by default, so both stand down there even when switched on | Read in `attribution.session_key` and `app.py` 1228; not run | Research R11, T016 (the agent in a column of its own); the default is a question for spec 002 |
 
 Low, and fixed in passing: stale lines about `tool_diet` (below); A12 and A13 were in the wrong order. FR-031 stands out of order; left there, because other files name it by number.
 
@@ -102,7 +103,7 @@ All of 2026-12-24, by voice, paraphrased by the coordinator.
 | Quality first; Cheaper must be a net gain. `tool_diet` watches by default. Trimming only with evidence that the request does not need the tools, and with a way back | Question 3 closed; row 5; FR-021; FR-033 to FR-045; T016 to T019 |
 | A second try costs tokens too. Watch before saving: Speed the least, Balanced more, Quality the most. Misses count against the saving. Fall back to watching when misses rise | "Act, watch or skip"; FR-036, FR-037, FR-041, FR-042; research R8 |
 | Watching is not a fixed rule. Decide at run time from the facts, watch longer only where it changes the decision, not at all where a program has proven no loss. Conditions can be adjusted and added. Every decision has a reason | FR-033 to FR-035, FR-040, FR-043, FR-044; plan 10; T015 |
-| The paid comparison: $5 in total | Question 5 closed; FR-028, FR-046, FR-047; research R9; T055; T054 open within the limit |
+| All paid comparison runs together: $5, those of spec 002 included | Question 5 closed; FR-028, FR-046, FR-047; research R9; T055; T054 open within the limit |
 
 **One thing the owner should know.** The rule "saving larger than misses times the cost of a second try" only counts misses that somebody notices. A model that was never shown a tool cannot
 ask for it, and nobody sees that miss. Such silent misses are a loss of quality, so no profile may trade them for tokens: their limit is the same 2 points under Speed, Balanced and Quality
@@ -120,15 +121,18 @@ Not edited. Each needs a yes from the owner of that spec.
 | 002 | FR-014: edits fixed at the first request | Falling back to watching | Applies to new conversations. In the one with the miss the feature stops, because its text has to be sent anew anyway; 002 must list that as an exception |
 | 002 | T019, T041, T095 | Same files as T010, T017, T024 (`layer_kit.py`, `more_layers.py`) | One writer at a time: T010 first, then 002 T019 |
 | 002 | T033 (pass everything on) | Same lines as T043 | One patch. Add to T033: the `gzip` label, repeated headers, streaming with `x-router-bypass` |
-| 002 | FR-016: two agents are two conversations | The stored chat key has no agent id (`attribution._begin`), the key for features has one (`session_key`) | One key for both, in T016 |
-| 005 | Spec (current state, question 5), plan ("Gate", constitution row IV), T011, T012 | Still say that `tool_diet` is on by default and an exception | Already changed on `dev` (`4d9df89b`). T012 can be closed after its own check; the exception list starts empty |
+| 002 | FR-016: two agents are two conversations | The stored chat key has no agent id (`attribution._begin`), the key for features has one (`session_key`) | A salted column for the agent; a conversation is the pair (T016). `chat` stays, because the Logs tab groups by it |
+| 002 | Open question 4 and FR-072: $5 for all runs together, "not permission to start", and it asks for the word of 007 FR-028 | None left, if both say the same | FR-028 now carries that word, up to the limit. A run still needs its written plan, its estimate, the flag, and a key that only the owner can make. One record of spending serves both specs (T055) |
+| 002, 003 | `CHEAPER_CLAUDE_SESSION_KEY` is off by default | Without it no feature can tell Claude Code's conversations apart (finding 31) | Switch it on by default once the lock is in |
+| 005 | `tool_diet` in its spec, plan, T011, T012 | Was a conflict; its author corrected it the same day (`9a766993`) | Nothing left |
 | 005 | T010, "acting" run | Needs a gateway that may act | Use T028 |
 | 006 | FR-018, T033 | Moves values used by `hoist`, `delta` and others into a live list. A change there could alter a proven feature with no code change | The record holds a digest of the values read; other values mean watching (FR-003) |
 | 006 | `servedAs`, FR-015 | The same model name can be answered by another model, and a replacement can stand in | The record compares the model named in the answer (FR-018, FR-027). A replacement needs its own record |
-| 008 | FR-067: a refused wish does not start by itself later | A switch may now say "watching first" | Two different states. *Not proven*: refused, nothing stored. *Watching first*: accepted, starts when the evidence is there. The sync contract (S1) needs that second answer |
+| 008 | FR-067: a refused wish does not start by itself later | A switch may now say "watching first" | Two different states. *Not proven*: refused, nothing stored. *Watching first*: accepted, starts when the evidence is there. The sync contract (S1) has `not_proven`; it needs a word for the second |
+| 008 | FR-098, T035, T061: single switches only on the paid plan | On the free plan a feature that can miss acts only if its profile holds it, and today no profile holds any | None in substance: its states are lowered, never raised, and the lock stays. `features.py` in turn: 007 T010 and T011 first |
 | 008 | FR-026: saved tokens net of added ones | Second tries and lost cache are costs too | Add them (FR-042) |
 | 008 | T011 and T042, T043 here | Same lines of `app.py` | 007 first, then 008, as its own plan says |
-| 008 | `audit.md`, "On by default: 1" | Out of date since `4d9df89b` | Now 0 act by default |
+| 008 | `audit.md` line 86, "On by default: 1 (`tool_diet`)" | Out of date since `4d9df89b` | Now 0 act by default; one watches |
 
 ## What this review did not verify
 
