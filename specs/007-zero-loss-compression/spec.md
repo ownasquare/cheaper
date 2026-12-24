@@ -46,7 +46,7 @@ three profiles, new saving features.
 **Must not be touched**: the three profiles' names and meaning; the switch that turns everything off; `specs/005` and `specs/006`; session
 transcripts, which nobody may open.
 
-## What is on today and not proven
+## Current state: what is on today and not proven
 
 This is the short answer to "what are we doing to people now". Each row was read in the code; "observed" means that it was also run.
 
@@ -54,14 +54,14 @@ The gateway rows apply only to requests that go through the gateway. Nothing in 
 
 | # | On today | Who gets it | What can go wrong | Verdict |
 |---|---|---|---|---|
-| 1 | **A cheaper model replaces the one the user asked for** | Everyone behind the gateway | A request without a listed risk word goes to the cheapest model. Observed: "Fix the failing test in the payment refund calculation", sent for Opus 5.5, goes to Haiku 5.5. With the built-in model list, a request for Opus 5.6 is answered by Opus 5.5. The project's own replay found the choice no better than chance (0.517, where 0.5 is chance) | **Not proven, and contradicted for agent work** (research R3) |
+| 1 | **A cheaper model replaces the one the user asked for** | Everyone behind the gateway | A request without a listed risk word goes to the cheapest model. Observed: "Fix the failing test in the payment refund calculation", sent for Opus 5.5, goes to Haiku 5.5. With the built-in model list, even a risky request for Opus 5.6 is answered by Opus 5.5 (a stale target; spec 006 owns the list). The project's own replay found the choice no better than chance (0.517, where 0.5 is chance) | **Not proven, and contradicted for agent work** (research R3) |
 | 2 | **The policy text**: fewest words, line ranges and not whole files, less effort, subtasks to smaller models | Every default install. The `hook` component sends it in full at every prompt | The model reads less, thinks less and explains less because Cheaper told it to | Not proven |
 | 3 | **The guide for summarising a long chat**: drop tool output, file contents, logs and stack traces | Users of the plugin | What is dropped is gone from the conversation | Lossy |
 | 4 | **Fixed smaller subagents**, one with `effort: medium` | Every default install, used when row 2 says so | As row 1, for subtasks | Not proven |
 | 5 | **Helper tools removed from a request** (`tool_diet`), the only gateway feature that is on by default | Everyone behind the gateway, except under the Quality profile | The model cannot call or ask for a tool it was never shown. Observed: 24 tools became 4 | Lossy |
 | 6 | **Helper servers switched off at install** | Every default install with such a server | The tools do not exist in the session | Lossy (tools) |
 | 7 | **The request is rebuilt as new JSON** | Everyone behind the gateway | Observed: a repeated key loses a value, `1e400` becomes invalid JSON, `1.10` becomes `1.1`. Ordinary requests keep their values | Lossy for rare inputs |
-| 8 | The savings line, and the "verify first" rules in each tool's instruction file | Plugin users; every default install | Extra text. Effect on answers unknown | Unknown |
+| 8 | The savings line, and the "verify first" rules in each tool's instruction file | Plugin users; every default install | Extra text. Effect on answers unknown | Not proven (class `added`; owner question 7) |
 
 On the maintainer's computer `hoist` is also on and `delta` watches. Both only add cache marks. They are expected to pass (class `same`), but they have no proof
 record yet either.
@@ -90,6 +90,7 @@ behaviour without a proof. The full list is in [inventory.md](inventory.md).
 | `rewritten` | Different text with the same program result or meaning | **C.** The equality it claims (syntax tree, literal values, comments and names kept) is checked for each change. **And D** |
 | `lossy` | Content or tools are gone | **D**, on tasks that need what was removed |
 | `behaviour` | Another model, effort, length, sampling or answerer, or a request to answer differently | **D**, per task type |
+| `added` | The user's content is whole. Cheaper adds a text that asks for nothing less (the savings line, "verify first", "risky work goes to a stronger model") | **E.** Proof A for everything else, a check that the text asks for no less, and a person's reading of it. That it does no harm is **not** shown until D has run, and the record says so |
 | `observer` | Changes nothing | **A**, with no marks allowed |
 | `unknown` | Nobody has decided | Treated as `lossy` |
 
@@ -254,6 +255,8 @@ For each feature I see its class, whether it is proven, on what, and when that w
 
 - **FR-015** If a feature raises an error, returns something odd, passes its time limit or goes beyond its proven limits, the original request MUST go out in full, and the
   event MUST be counted.
+- **FR-031** No feature may add more than 200 ms to a request of any size it accepts, and its time MUST NOT grow faster than the size. Measured now: six layers on `seq_fold` and those on
+  `container_fold` take four times as long for twice the text, up to 16 seconds for 30,000 characters (research R7). The latency breaker acts only after three slow requests.
 - **FR-016** A `recoverable` feature MUST rebuild and compare on every request before sending. If they differ, the original goes out.
 - **FR-017** The gateway MUST send the client's original bytes when nothing had to change. When only the model changed, every other value MUST stay
   equal. If the request cannot be rebuilt exactly (repeated keys, numbers that change), the original goes out, with the user's own model.
@@ -262,7 +265,8 @@ For each feature I see its class, whether it is proven, on what, and when that w
 
 - **FR-018** Another model than the user asked for (an older version of the same family included), or a lower effort, MUST be used only when a valid record exists for that task type, from that model and effort to the other,
   and the task type was recognised with the confidence that the record demands. Otherwise the user's own choice is used, and what would have happened is
-  noted. "No risk word found" is not a task type.
+  noted. "No risk word found" is not a task type. This rule comes before spec 006's FR-015 to FR-017: those decide which model may stand in for a *target* of a permitted swap. A
+  stand-in needs its own record. If the provider refuses the model that the user named, the user gets that answer.
 - **FR-019** Text that Cheaper adds for the model to read (the policy, the reminder, the summary guide, skills, agent files, hints) MUST NOT ask for shorter
   answers, less reading, less effort, a smaller model or dropped content, unless that text has its own proof D. Until then the default text leaves
   those parts out.
@@ -271,7 +275,9 @@ For each feature I see its class, whether it is proven, on what, and when that w
 - **FR-022** The comparison for a model swap MUST run through Cheaper's own choice of task type, wrong guesses included, and be compared with two
   controls: always the cheaper model, and the same share of swaps by chance. If the choice does no better than chance, only task types that pass
   with the swap always on may use it.
-- **FR-023** A user MAY choose a cheaper model or a shorter answer for themselves. That is their request, not a loss.
+- **FR-023** What a user asks for themselves is their request, not a loss: a cheaper model, a shorter answer, and the limits outside the gateway that are off until a person sets a
+  number (output cap, call cap, session cap, `cheaper compaction --at`, `cheaper tools`). These are named `user_choice` in the classes file, are exempt from FR-004, and MUST say in plain words
+  what gets lost when they are set. Nothing else may use the exemption: features of the gateway, those that need a request header included, stay behind the lock.
 
 ### The paired comparison
 
@@ -292,7 +298,7 @@ For each feature I see its class, whether it is proven, on what, and when that w
 ## Success criteria
 
 - **SC-001** With default settings, 100% of the corpus reaches the stand-in provider unchanged, apart from features with a valid record.
-- **SC-002** 0 of 351 registry entries and 0 of the outside ids can act without a valid record, tried through each of the six ways in FR-004.
+- **SC-002** 0 of 351 registry entries and 0 of the outside ids, `user_choice` apart, can act without a valid record, tried through each of the six ways in FR-004.
 - **SC-003** All planted faults (FR-012, FR-013) are caught.
 - **SC-004** 0 failed exact-match edits over the corpus for every feature that is allowed to act.
 - **SC-005** With no evidence records, 0 requests are answered by another model, or a lower effort, than the one asked for.
@@ -315,11 +321,12 @@ Each test is written first and seen to fail on `ee5c65a5`. Task numbers are in [
 | A9 | No swap without a record | `test_route_evidence.py` | Every downgrade is allowed |
 | A10 | Default model-facing text asks for no less | `cli/test/loss_policy_text.test.js` | It asks for the fewest words |
 | A11 | No profile holds an unproven feature | `test_profiles_loss.py` | The rule has no such gate |
+| A13 | No feature is slow on a large block | `test_fold_time_bound.py` | 26 layers grow with the square of the size |
 | A12 | The comparison refuses a harmful feature and too few pairs | `test_loss_paired.py` | It does not exist |
 
 ## Definition of done
 
-1. A1 to A12 pass on one commit of `origin/dev`, each with the run in which it failed first.
+1. A1 to A13 pass on one commit of `origin/dev`, each with the run in which it failed first.
 2. Every row of "What is on today and not proven" is proven, off, or named as an owner decision with its date.
 3. The generated inventory equals the registry in CI.
 4. Documents: `docs/quality/zero-loss.md` (the rule, the classes, how to prove a feature) and the changelog, in plain words, saying which savings stop until
@@ -344,6 +351,7 @@ Each has a recommended default. The build goes ahead on it, and each can be undo
 5. **Paid comparisons.** They need your word and a limit. *Recommended*: a first round for two features, `tool_diet` and Sonnet for Opus on office work. The plan
    and its size come to you before any run.
 6. **May a user force an unproven feature on?** *Recommended*: no in the released product; developers can in tests only.
+7. **May the savings line and the "verify first" rules stay on before a comparison?** They add text and take nothing away. *Recommended*: yes, shown as "effect not measured".
 
 ## Assumptions
 

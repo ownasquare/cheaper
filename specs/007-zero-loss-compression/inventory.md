@@ -22,7 +22,9 @@
 | `rewritten` | Code or text is replaced by a different text with the same program result or the same meaning. The original wording is gone. | 130 |
 | `lossy` | Content, comments, tool results or tools are removed. | 16 |
 | `behaviour` | The content stays, but another model, effort, length or answerer is used, or the model is asked to answer differently. | 10 |
-| `unknown` | Adds text whose effect nobody has measured. | 1 |
+| `unknown` | Not decided: it would add stored facts from earlier in the chat. | 1 |
+| `added` | Cheaper adds a text that asks for nothing less. Used only outside the registry. | 0 |
+| `user_choice` | Off until a person sets it for themselves, outside the gateway. | 0 |
 | `observer` | Measures or advises. By its code it returns the request unchanged; the probe saw no change from any of the 121 it could run. | 133 |
 
 None of the 351 has a loss proof as the spec defines it.
@@ -43,14 +45,14 @@ None of the 351 has a loss proof as the spec defines it.
 | `policy.full` | Tells the model to answer in the fewest words, read line ranges and not whole files, lower effort for mechanical work, and give subtasks to Haiku or Sonnet | behaviour | **On**. The `hook` component prints the full text at session start and at **every** prompt (`cat`); the plugin prints it once per session | `router-policy.md`; `install.js` `cheaperHookCmd`, `DEFAULT_KEYS` |
 | `policy.reminder` | "cheapest sufficient tier, short complete answers, diffs not rewrites" every 25 prompts | behaviour | **On** with the plugin | `thrift.js` `REMINDER` |
 | `compact.guide` | Tells the summariser to drop raw tool output, file contents, logs and stack traces, and to write pointers | lossy | **On** with the plugin, unless the user typed their own instructions | `thrift.js` `COMPACT_GUIDE`. Claude Code's documentation says this text becomes the instructions for the summary |
-| `compact.threshold` | Makes Claude Code, Gemini CLI or OpenCode compact earlier | lossy | Opt-in (`cheaper compaction --at`) | `compaction.js` |
-| `hook.output_cap` | Cuts the middle out of long Bash and MCP results | lossy | Opt-in (`CHEAPER_TOOL_OUTPUT_CAP`) | `thrift.js` `truncateText` |
-| `hook.call_cap`, `hook.session_cap` | Refuses tool calls, or a prompt, above a number the user set | behaviour | Opt-in | `thrift.js` |
+| `compact.threshold` | Makes Claude Code, Gemini CLI or OpenCode compact earlier | user_choice (lossy) | Opt-in (`cheaper compaction --at`) | `compaction.js` |
+| `hook.output_cap` | Cuts the middle out of long Bash and MCP results | user_choice (lossy) | Opt-in (`CHEAPER_TOOL_OUTPUT_CAP`) | `thrift.js` `truncateText` |
+| `hook.call_cap`, `hook.session_cap` | Refuses tool calls, or a prompt, above a number the user set | user_choice | Opt-in | `thrift.js` |
 | `agents.bundled` | Subagents fixed to Haiku, Sonnet and Opus; the Sonnet one has `effort: medium` | behaviour | **Installed by default**, used when `policy.full` tells the model to | `cli/assets/plugin/agents/` |
 | `skill.router`, `skill.thrift` | The same advice in longer form, loaded on demand | behaviour | **Installed by default** | `cli/assets/plugin/skills/` |
 | `tools.host` | Switches heavy helper servers off in Claude Code, so their tools do not exist in the session | lossy (tools) | **On**: in the default install set | `install.js` `DEFAULT_KEYS`, `cli/src/tool_diet.js` |
-| `tagline` | Asks the model to end with the savings line; other tools are told to run a command first | unknown | **On** with the plugin; other tools by `cheaper taglines` | `inject-tagline-cmd.js`, `tagline_install.js` |
-| `rules.stop_trippin` | Adds a rule text to every tool's instruction file | unknown | **On**: in the default install set | `stop_trippin.js` |
+| `tagline` | Asks the model to end with the savings line; other tools are told to run a command first | added | **On** with the plugin; other tools by `cheaper taglines` | `inject-tagline-cmd.js`, `tagline_install.js` |
+| `rules.stop_trippin` | Adds a rule text to every tool's instruction file | added | **On**: in the default install set | `stop_trippin.js` |
 
 **Not found**: a stored answer given instead of asking the model. No response cache is connected. `local_test_gen` would answer locally and is not
 connected. An answer is never cut in mid-stream: `terminate_shadow`, `midstream_cap` and `constrain` only watch.
@@ -62,7 +64,7 @@ connected. An answer is never cut in mid-stream: `terminate_shadow`, `midstream_
 
 1. **The environment can switch on what the screen forbids.** Seven features offer only `off` and `shadow` (`max_tokens_adapt`, `midstream_cap`,
    `session_tool_share`, `tool_subset`, `prune`, `docstring_compress`, `constrain`). With their environment variable at `on`, `layer_mode` answers `on` for
-   all seven (observed). Six ignore it or only watch; `docstring_compress` then edits the request (read in its code at the `mode == "on"` branch; the probe
+   all seven (observed). Six only watch all the same (read in each module); `docstring_compress` then edits the request (read in its code at the `mode == "on"` branch; the probe
    did not make it act).
 2. **"Lossless" in the profile facts means something else.** `layer_class.py` marks a layer lossless when it changes nothing or only the cache. Of its 229
    rows, 14 lack fields. 122 connected or listed features have no row at all, and `tool_diet`, the one that is on, is one of them.
