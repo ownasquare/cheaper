@@ -55,5 +55,8 @@ and others).
 `cli/test/fixtures/catalog/retired-2026-12-24.json`. On the previous source the three new JavaScript tests failed
 (27 rows approved, `mistral-large-2512` unpriced, no long price).
 
+`peek.test.js` and `policy_parity.test.js` pins were reworked (gpt-5.5-pro long tier, 13 new same-tier pairs); the
+anti-saving and same-tier tests now read list price, so they do not flip when the dated Flash prices lapse.
+
 **Affects**: every reader of `model_prices.json` (router, `peek`, reports, the tagline). `cheaper-desktop` and
 `cheaper-web` copy figures and were not touched.

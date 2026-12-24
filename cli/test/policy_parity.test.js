@@ -321,6 +321,16 @@ test('estimateCall follows the DOLLAR ceiling, so a refused route books nothing'
   }
 });
 
+// Some promotional prices are dated (Gemini 3.6 Flash and 3.8 Flash until 2026-12-31) and estimateCall
+// prices prospective legs at TODAY. These tests are about the arithmetic, so they read list price.
+function atListPrice(ids, fn) {
+  const rows = require('../src/peek/models').CATALOG.filter((e) => ids.includes(e.id));
+  const windows = rows.map((e) => e.window);
+  assert.strictEqual(rows.length, ids.length);
+  rows.forEach((e) => { delete e.window; });
+  try { return fn(); } finally { rows.forEach((e, i) => { if (windows[i]) e.window = windows[i]; }); }
+}
+
 test('a real anti-saving still survives — the ceiling is not a clamp', () => {
   // Gemini 2.5 Pro answered by Gemini 3.6 Flash: the target is cheaper on the router's
   // fixed 1M/1M basket, so it PASSES the dollar ceiling and the route is really taken — and
@@ -334,7 +344,7 @@ test('a real anti-saving still survives — the ceiling is not a clamp', () => {
   // catalogued Mistral model is anti-saved any more: each either has both rates above its
   // slot's target or fails the ceiling (compared by rate, and swept over 8 token mixes on
   // 2026-12-20 -- a sweep, not a proof for every possible mix).
-  const e = estimateCall('gemini-2.5-pro', 2e5, 1e3, 'sonnet');
+  const e = atListPrice(['gemini-3.6-flash'], () => estimateCall('gemini-2.5-pro', 2e5, 1e3, 'sonnet'));
   assert.equal(e.passthrough, false);
   assert.equal(e.routedTier, 'sonnet');
   assert.equal(e.routedModel, 'gemini-3.6-flash');
@@ -415,7 +425,7 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   let n = 0;
   let moved = 0;
   let total = 0;
-  for (const entry of CATALOG) {
+  atListPrice(['gemini-3.6-flash', 'gemini-3.8-flash'], () => { for (const entry of CATALOG) {
     for (const content of TIERS) {
       const est = estimateCall(entry.id, 1e6, 1e6, content);
       if (!est.priceable || est.passthrough || est.routedTier !== est.actualTier) continue;
@@ -427,7 +437,7 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
       n++;
       if (Math.abs(est.saved) > 1e-12) { moved++; total += Math.abs(est.saved); }
     }
-  }
+  } });
   // TWO numbers, because they are two different facts and conflating them is how "53"
   // would quietly become whatever the catalog happens to hold next.
   //   63  same-tier routes that substitute a model at all
@@ -550,9 +560,15 @@ test('a same-tier route is priced as the SUBSTITUTION it is, not as no route', (
   // ids were catalogued as callers. Three pairs enter, each at $0.00 because the 5.5 target has
   // the same 1M/1M basket: claude-opus-5-6/opus -> claude-opus-5-5 ($24 - $24), and
   // claude-sonnet-5-6 /sonnet and /opus (capped to sonnet) -> claude-sonnet-5-5 ($12 - $12).
-  assert.equal(n, 97, 'same-tier substitutions in the shipped catalog');
-  assert.equal(moved, 81, 'of which this many really move a dollar at 1M/1M');
-  assert.ok(Math.abs(total - 2117.055) < 1e-6,
+  // 2026-12-24 REFRESH: 97 / 81 / $2117.055 -> 110 / 92 / $2966.055, measured at list price (the two
+  // dated Gemini Flash prices lapse after 2026-12-31). Eleven new OpenAI cyber, Rosalind, law and
+  // healthcare callers route from opus to gpt-5.6-sol ($55 at 1M in): 325 + 135 + 32.5 + 32.5 + 40 +
+  // 21 + 21 + 40 + 21 + 21 + 40 = $729. gpt-5.5-pro gained a long tier, so its own basket is $330 and
+  // its saving 155 -> 275 (+120). gemini-3.8-flash equals 3.6 Flash at list price (2 pairs, $0.00).
+  //   n: 97 + 11 + 2 = 110. moved: 81 + 11 = 92. total: 2117.055 + 729 + 120 = 2966.055.
+  assert.equal(n, 110, 'same-tier substitutions in the shipped catalog');
+  assert.equal(moved, 92, 'of which this many really move a dollar at 1M/1M');
+  assert.ok(Math.abs(total - 2966.055) < 1e-6,
     'the measured total the old line reported as $0.00: $' + total.toFixed(2));
 });
 
@@ -1374,9 +1390,9 @@ test('scan: an unroutable vendor is kept OUT of the headline and reported IN FUL
   //
   // MOVED, NOT ZEROED — the assertions below check BOTH halves, because a fix that simply
   // dropped the row would be a suppression wearing a split's clothes.
-  const { rep, h } = scanFixture([
+  const { rep, h } = atListPrice(['gemini-3.6-flash'], () => scanFixture([
     ['please refactor the pagination endpoint', 'gemini-2.5-pro', 2e5, 1e3],
-  ]);
+  ]));
   assert.equal(h.calls, 1);
   assert.equal(h.unpriced, 0, 'the row is perfectly priceable — it is UNROUTABLE');
   // Headline: nothing claimed, in either direction.

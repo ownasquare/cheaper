@@ -514,16 +514,30 @@ test('OpenAI long-context tiers match the published 272k sheet', () => {
     'gpt-5.5':       { over: 272000, in: 10, out: 45, cacheRead: 1 },
     'gpt-5.4':       { over: 272000, in: 5, out: 22.5, cacheRead: 0.5 },
     'gpt-5.4-pro':   { over: 272000, in: 60, out: 270 },
+    // Added 2026-12-24, when OpenAI's page showed a long sheet for it.
+    'gpt-5.5-pro':   { over: 272000, in: 60, out: 270 },
+    // Added 2026-12-24 (specialized models).
+    'gpt-6.2-cyber': { over: 272000, in: 80, out: 300, cacheRead: 4 },
+    'gpt-6-cyber':   { over: 272000, in: 40, out: 150, cacheRead: 4 },
+    'gpt-6-rosalind': { over: 272000, in: 20, out: 75, cacheRead: 2 },
+    'gpt-6.3-astra-law': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-astra-law': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6-astra-law': { over: 272000, in: 20, out: 75, cacheRead: 2 },
+    'gpt-6.3-astra-healthcare': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-astra-healthcare': { over: 272000, in: 16, out: 60, cacheRead: 0.8 },
+    'gpt-6.2-sol-healthcare': { over: 272000, in: 4, out: 15, cacheRead: 0.2 },
+    'gpt-6-astra-healthcare': { over: 272000, in: 20, out: 75, cacheRead: 2 },
+    'gpt-6.1-sol-healthcare': { over: 272000, in: 4, out: 15, cacheRead: 0.2 },
+    'gpt-6.1-terra-healthcare': { over: 272000, in: 2, out: 7.5, cacheRead: 0.1 },
+    'gpt-6-luna-healthcare': { over: 272000, in: 0.2, out: 0.75, cacheRead: 0.02 },
   };
   for (const [id, want] of Object.entries(EXPECTED)) {
     const e = CATALOG.find((x) => x.id === id);
     assert.ok(e, id + ' is missing from the catalog');
     assert.deepEqual(e.longContext, want, id + ': long-context tier drifted from the sheet');
   }
-  // Every OTHER OpenAI model must have NO long tier. gpt-5.5-pro is the one to watch:
-  // third-party trackers assert it takes the same 2x/1.5x uplift, but OpenAI's own page
-  // shows it as <272k only, and this catalog does not encode a rate the vendor has not
-  // published. If that is ever corrected it must be corrected from the vendor sheet.
+  // Every OTHER OpenAI model must have NO long tier: this catalog does not encode a rate the
+  // vendor has not published.
   for (const e of CATALOG.filter((x) => x.family === 'openai')) {
     if (EXPECTED[e.id]) continue;
     assert.equal(e.longContext, undefined,
@@ -1553,6 +1567,16 @@ test('tagline run: the lifetime ledger receives the WITHHELD-adjusted figure', a
 
 // ---- peek scan: unpriceable calls are COUNTED, and history prices at its own date ----
 
+// Some promotional prices are dated (Gemini 3.6 Flash and 3.8 Flash until 2026-12-31) and estimateCall
+// prices prospective legs at TODAY. These tests are about the arithmetic, so they read list price.
+function atListPrice(ids, fn) {
+  const rows = require('../src/peek/models').CATALOG.filter((e) => ids.includes(e.id));
+  const windows = rows.map((e) => e.window);
+  assert.strictEqual(rows.length, ids.length);
+  rows.forEach((e) => { delete e.window; });
+  try { return fn(); } finally { rows.forEach((e, i) => { if (windows[i]) e.window = windows[i]; }); }
+}
+
 test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clamped to zero', () => {
   const { estimateCall: ec } = require('../src/peek/pricing');
   // A route target can be cheaper on the router's fixed basket but costlier on the
@@ -1565,7 +1589,7 @@ test('estimateCall returns a SIGNED delta — a costlier "downgrade" is not clam
   // THE INSTANCE CHANGED ON 2026-12-20, THE PROPERTY DID NOT. It was Devstral Small 2 against
   // Ministral 3 8B; Mistral's cheap slot is now Nano, which that route cannot pass the dollar
   // ceiling to reach (test/policy_parity.test.js: 'a Mistral route that would cost MORE ...').
-  const e = ec('gemini-2.5-pro', 2e5, 1e3, 'sonnet');
+  const e = atListPrice(['gemini-3.6-flash'], () => ec('gemini-2.5-pro', 2e5, 1e3, 'sonnet'));
   assert.equal(e.priceable, true);
   assert.equal(e.downgraded, true);
   assert.equal(e.passthrough, false);
@@ -1678,7 +1702,7 @@ test('peek scan: an anti-saving survives into the totals instead of being clampe
   try {
     for (const m of ['fsutil', 'adapters', 'scan']) delete require.cache[require.resolve('../src/peek/' + m)];
     const { scan } = require('../src/peek/scan');
-    const rep = scan({ only: 'claude-code' });
+    const rep = atListPrice(['gemini-3.6-flash'], () => scan({ only: 'claude-code' }));
     const h = rep.harnesses.find((x) => x.key === 'claude-code');
 
     // THE FIXTURE IS A GOOGLE MODEL, AND THAT NOW DECIDES WHICH BUCKET IT LANDS IN.
