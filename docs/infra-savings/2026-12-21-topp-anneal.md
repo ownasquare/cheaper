@@ -10,7 +10,7 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 
 ## Guardrails as built
 
-- Defaults, verbatim from the owner: step -0.01, bound 0.6, 6-turn threshold. Each is overridable with `CHEAPER_TOPP_ANNEAL_STEP`, `CHEAPER_TOPP_ANNEAL_FLOOR`, `CHEAPER_TOPP_ANNEAL_TURNS`.
+- Defaults, verbatim from the owner: step -0.01, bound 0.6, 6-turn threshold. Each is overridable with `CHEAPER_TOPP_ANNEAL_STEP`, `CHEAPER_TOPP_ANNEAL_FLOOR`, `CHEAPER_TOPP_ANNEAL_TURNS`. Since 2026-12-24 a `FLOOR` override can only raise the floor and a `STEP` of the opposite sign is ignored (engine doc).
 - Baseline when the caller sent none: 1 (assumed engine default (Hugging Face / OpenAI-style 1.0 or 0.0); the Messages API documents none). When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_TOPP_ANNEAL_BASELINE`.
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
@@ -63,11 +63,11 @@ From the Claude docs (Thinking configuration, "Sampling parameters", read 2026-1
 
 Run 2026-12-24 at `cefbd2c9` on FMP (heavy-run, `/usr/local/bin/python3`): the six files (`test_topp_anneal`, `test_sampling_plan_layers`, `test_profiles`, `test_attribution_classes`, `test_layer_adoption`, `test_layer_catalog_family_rows`) gave 322 passed. Negative control, same commit, `_guarded` replaced by a pass-through in the test process: `test_topp_anneal.py` gave 6 failed (floor 0.3, 0 and -1, upward step, written value, no env) and 5 passed (`-inf`, long versus short, turn threshold, raised floor, `provider`).
 
-This reverses "Each is overridable" above for the floor and an upward step, so this layer now differs from the other planners.
+This reversed "Each is overridable" for the floor and an upward step; the engine now does the same for every planner.
 
 ### Patch notes (shared files, not edited)
 
-- `sampling_plan._numeric` lets `CHEAPER_<LAYER>_FLOOR` or `CAP` move any planner's owner bound. `Spec.ceiling` limits a cap; nothing limits a floor.
+- Closed 2026-12-24 in the engine: `sampling_plan._numeric` no longer lets `FLOOR` go under a planner's owner floor (engine doc). `_guarded` is now a second guard.
 - `sampling_plan.plan_for`: `int(_env_num(...) or spec.turns)` reads `TURNS=0` as unset.
 - `more_layers._Sink` / `attribution.note_event`: keep `from`, `to` and `would_set` for plan layers if the owner wants each step on record.
 - Before anything passes `allow_write=True`, the retry path must call `retry_body`.
