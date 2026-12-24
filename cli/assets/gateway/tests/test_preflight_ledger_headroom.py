@@ -4,7 +4,7 @@ The script steers one decision (whether a context-window pre-flight gate is wort
 its threshold may come from), so every expected value below is derived BY HAND from the fixture, not
 read back from the script. Fixture, prompt size = in + cr (tin):
 
-    claude-opus-5  (1M window)    100000  760000  910000  960000  1000000  1300000
+    claude-opus-5  (1M window)    100000  760000  850000  910000  960000  1000000  1300000
     claude-opus-4-5-20251101 (200K, a dated id)   190000
     claude-opus-5-6 (no documented window)         50000
     claude-haiku-5-5 (1M, soft limit 100000)       60000   100000  130000
@@ -35,6 +35,7 @@ def row(rid, model, tin, *, status=200, harness="claude-code", usrc="body"):
 
 ROWS = [row("o1", "claude-opus-5", 100_000), row("o2", "claude-opus-5", 760_000),
         row("o3", "claude-opus-5", 910_000), row("o4", "claude-opus-5", 960_000),
+        row("o7", "claude-opus-5", 850_000),     # between 80% and 90% of the window: only a wrong gate sees it
         row("o5", "claude-opus-5", 1_000_000), row("o6", "claude-opus-5", 1_300_000),
         row("d1", "claude-opus-4-5-20251101", 190_000), row("u1", "claude-opus-5-6", 50_000),
         row("h1", "claude-haiku-5-5", 60_000), row("h2", "claude-haiku-5-5", 100_000),
@@ -57,7 +58,7 @@ def test_the_catalog_still_gives_the_soft_limits_this_fixture_assumes():
 
 
 def test_the_population_drops_codex_and_a_500_and_leaks_no_session_id(result):
-    assert result["population"]["calls"] == 11
+    assert result["population"]["calls"] == 12
     assert result["population"]["excluded"] == {"other_harness": 1, "non_2xx": 1}
     assert result["population"]["non_2xx_rows_seen"] == 1
     assert SESS not in json.dumps(result)
@@ -65,12 +66,13 @@ def test_the_population_drops_codex_and_a_500_and_leaks_no_session_id(result):
 
 def test_the_window_fractions_and_overs_are_the_hand_computed_ones(result):
     o = result["by_family"]["opus"]
-    assert o["calls"] == 8 and o["window_known"] == 7        # opus-5-6 has no documented window
-    # >= 75%: 760k 910k 960k 1.0M 1.3M and 190k of 200k; >= 90%: all but 760k; >= 95%: 960k 1.0M 1.3M 190k
-    assert o["at_or_over_window_fraction"] == {"0.75": 6, "0.9": 5, "0.95": 4}
+    assert o["calls"] == 9 and o["window_known"] == 8        # opus-5-6 has no documented window
+    # >= 75%: 760k 850k 910k 960k 1.0M 1.3M and 190k of 200k; >= 90%: 910k 960k 1.0M 1.3M 190k;
+    # >= 95%: 960k 1.0M 1.3M 190k
+    assert o["at_or_over_window_fraction"] == {"0.75": 7, "0.9": 5, "0.95": 4}
     assert o["over_documented_window"] == 1                  # 1.3M only: exactly 1.0M is not over
-    # sorted: 50k 100k 190k 760k 910k 960k 1.0M 1.3M; index = ceil(p/100 * 8) - 1 gives 3, 7, 7
-    assert o["input_tokens"] == {"p50": 760_000, "p90": 1_300_000, "p99": 1_300_000, "max": 1_300_000}
+    # sorted: 50k 100k 190k 760k 850k 910k 960k 1.0M 1.3M; index = ceil(p/100 * 9) - 1 gives 4, 8, 8
+    assert o["input_tokens"] == {"p50": 850_000, "p90": 1_300_000, "p99": 1_300_000, "max": 1_300_000}
 
 
 def test_the_soft_limit_shares_and_the_estimate_sensitivity_are_hand_computed(result):
