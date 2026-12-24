@@ -1,8 +1,11 @@
 # `validate` seam: a patch and a cover note for the decide-path owner
 
 Date: 2026-12-23. Patch: `docs/infra-savings/2026-12-23-validate-seam.patch` (607 lines, 24 hunks, 7 files).
-Written against `origin/dev` `43b1fba`; `git apply --check` passes on that commit and on the tip when this was
-written (`3b416206`; no commit between them touches `app.py` or `layer_catalog.py`). **It is not applied.** Board hard rule 1 gives the callers of `decide` one owner (`local_10d3b300`), and this patch edits two
+Built on `origin/dev` `24bfc5aa`; `git apply --check` passes there. **It is not applied.** The first version was
+written on `43b1fba` and stopped applying when the quota seam (`bddcae4e`, spec 003 task T1) landed in the same
+`_SseUsageSniffer` and `_forward` lines; this one keeps both (the sniffer takes `request_headers` and `validate`,
+`_line` calls the quota watcher then the validate run). If another seam lands first, use
+`git apply --3way` and keep both sides; `specs/003-close-open-threads/tasks.md` already expects that. Board hard rule 1 gives the callers of `decide` one owner (`local_10d3b300`), and this patch edits two
 of them: `messages()` and `_forward` in `cli/assets/gateway/app/app.py`. The library, its tests and its doc
 (`2026-12-21-validate.md`) are on `dev` already and need no seam to be correct.
 
@@ -60,10 +63,11 @@ cancel on. `on` is an environment value.
 
 ## Evidence
 
-Run through `heavy-run --local` on 2026-12-23, the same explicit test files on two trees, with
+Run through `heavy-run --local` on 2026-12-23 on the merged tip `24bfc5aa`, the same explicit test files on two
+trees, with
 `CHEAPER_FEATURES_FILE` pointed at no file (the real `~/.cheaper/features.json` makes `test_layers_endpoint` fail
-on this machine). **58 files**, derived by `grep`, not recalled: the 38 that import `app`
-(`grep -lE '^import app$|^from app import|import app as|import app\b' tests/test_*.py`) plus
+on this machine). **59 files**, derived by `grep`, not recalled: the importers of `app`
+(`grep -lE '^import app$|^from app import|import app as|import app\b' tests/test_*.py`; 44 on the merged tip, 43 without the new seam test) plus
 `test_layer_held_rows`, `test_layer_adoption`, `test_layer_catalog_family_rows`, `test_features`,
 `test_features_api`, `test_layer_kit`, `test_layers_endpoint`, `test_stores_listed`, `test_profiles`,
 `test_profiles_api`, `test_profiles_store`, `test_profile_transitions`, `test_no_account_in_gateway`,
@@ -71,15 +75,16 @@ on this machine). **58 files**, derived by `grep`, not recalled: the 38 that imp
 
 | Tree | Result |
 |---|---|
-| control: `origin/dev` plus this branch's library, tests and scripts (no seam patch) | 1 failed, 4,085 passed |
-| patched: the control plus this patch | 1 failed, 4,102 passed (the 13 seam tests and 4 parametrized rows the new catalog row adds) |
+| control: `origin/dev` plus this branch's library, tests and scripts (no seam patch) | 1 failed, 4,089 passed |
+| patched: the control plus this patch | 1 failed, 4,106 passed (the 13 seam tests and 4 parametrized rows the new catalog row adds) |
 
 Failing ids compared **by name**: the one failure is the same in both,
 `tests/test_attribution_capture.py::test_a_switch_change_through_the_put_route_is_logged_with_its_client`. It fails
 in the control tree too, so it is not this patch's; its cause was not investigated. Introduced by the patch: none.
-Fixed by the patch: none. The first run of the patch on the same files had **9 failures the control did not**
-(`test_layer_seam` x6, `test_more_layers_seam`, `test_attribution_classes`, `test_profiles_api`); those are the
-three defects named above, fixed here, and they are why this comparison exists.
+Fixed by the patch: none. The first run of the patch on the same files (on the earlier base, before the quota seam) had **9 failures the
+control did not** (`test_layer_seam` x6, `test_more_layers_seam`, `test_attribution_classes`,
+`test_profiles_api`); those are the three defects named above, fixed here, and they are why this comparison
+exists. The comparison was then repeated after the patch was rebuilt on the merged tip, with the result above.
 
 The 13 seam tests (`test_validate_seam.py`, run alone and verbose: 13 passed) pin: off is byte-for-byte a no-op;
 shadow changes neither the relayed bytes nor the upstream request and writes one row with `tokens_avoided = 0`;

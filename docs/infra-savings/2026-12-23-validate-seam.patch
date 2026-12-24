@@ -1,5 +1,5 @@
 diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
-index 9e3057f7..337c6f7e 100644
+index f472fce8..310b1054 100644
 --- a/cli/assets/gateway/app/app.py
 +++ b/cli/assets/gateway/app/app.py
 @@ -39,6 +39,7 @@ import fingerprints_grok
@@ -10,7 +10,7 @@ index 9e3057f7..337c6f7e 100644
  import constrained_decode
  import layer_kit
  import layers
-@@ -1305,6 +1306,18 @@ async def messages(request: Request):
+@@ -1306,6 +1307,18 @@ async def messages(request: Request):
              model=decision.model, record_event=METRICS.record_layer_event)
      except Exception:
          _cd_obs, _cd_done = None, (lambda _u: None)
@@ -29,7 +29,7 @@ index 9e3057f7..337c6f7e 100644
      new_raw = json.dumps(up_body).encode()
      # Phase A learning loop (docs/learning-loop): RECORD ONLY, off unless ROUTER_LEARNING=record,
      # never raises, never changes the body, headers or decision. Reads `body` (the conversation),
-@@ -1330,6 +1343,10 @@ async def messages(request: Request):
+@@ -1331,6 +1344,10 @@ async def messages(request: Request):
              _cd_done(u)
          except Exception:
              pass
@@ -40,7 +40,7 @@ index 9e3057f7..337c6f7e 100644
          _learn_done(u)
          try:
              success_bias.post_usage(_sb_plan, u, record_event=METRICS.record_layer_event,
-@@ -1362,7 +1379,7 @@ async def messages(request: Request):
+@@ -1363,7 +1380,7 @@ async def messages(request: Request):
          fallback=_meta_fallback_for(request, body, meta_gateway.API_ANTHROPIC,
                                      original_model, source, session, effort,
                                      str(req_tier)),
@@ -49,7 +49,7 @@ index 9e3057f7..337c6f7e 100644
      return resp
  
  
-@@ -1489,6 +1506,41 @@ def _usage_from_body(u: dict) -> dict:
+@@ -1490,6 +1507,41 @@ def _usage_from_body(u: dict) -> dict:
  _SSE_MAX_LINE = 1 << 20   # 1 MB: no legitimate SSE data line approaches this
  
  
@@ -91,22 +91,22 @@ index 9e3057f7..337c6f7e 100644
  class _SseUsageSniffer:
      """Reads provider usage out of a Server-Sent-Events stream WITHOUT altering it.
  
-@@ -1509,9 +1561,9 @@ class _SseUsageSniffer:
+@@ -1510,9 +1562,9 @@ class _SseUsageSniffer:
      """
  
      __slots__ = ("_buf", "usage", "message_id", "saw_body", "overflowed", "applied_edits",
--                 "sentinel", "constrain")
-+                 "sentinel", "constrain", "validate", "boundary")
+-                 "sentinel", "constrain", "quota")
++                 "sentinel", "constrain", "quota", "validate", "boundary")
  
--    def __init__(self, constrain=None):
-+    def __init__(self, constrain=None, validate=None):
+-    def __init__(self, constrain=None, request_headers=None):
++    def __init__(self, constrain=None, request_headers=None, validate=None):
          self._buf = b""
          self.usage: dict = {}
          self.message_id = None
-@@ -1526,6 +1578,11 @@ class _SseUsageSniffer:
-         # The `constrain` layer's shadow grammar observer for THIS request, or None (off, or no grammar
-         # declared). Same contract as the sentinel: it only reads text the stream already carries.
+@@ -1529,6 +1581,11 @@ class _SseUsageSniffer:
          self.constrain = constrain
+         # The quota layer's stream watcher, or None while it is off for this request. Observation only.
+         self.quota = quota_scheduler.new_waste_watch(request_headers)
 +        # The `validate` layer's per-stream run, or None. It is handed every parsed event and only reads.
 +        self.validate = validate
 +        # True when the last chunk fed ended on a blank line with no partial line left over: an SSE event
@@ -115,7 +115,7 @@ index 9e3057f7..337c6f7e 100644
  
      def _watch(self, method: str, *args) -> None:
          """Call one method of the `constrain` observer. A fault is dropped here, so it can never reach the
-@@ -1541,6 +1598,8 @@ class _SseUsageSniffer:
+@@ -1544,6 +1601,8 @@ class _SseUsageSniffer:
              while True:
                  nl = self._buf.find(b"\n")
                  if nl < 0:
@@ -124,7 +124,7 @@ index 9e3057f7..337c6f7e 100644
                      # Guard against a pathological single line growing without bound.
                      if len(self._buf) > _SSE_MAX_LINE:
                          self._buf = b""
-@@ -1548,6 +1607,7 @@ class _SseUsageSniffer:
+@@ -1551,6 +1610,7 @@ class _SseUsageSniffer:
                      return
                  line = self._buf[:nl]
                  self._buf = self._buf[nl + 1:]
@@ -132,10 +132,10 @@ index 9e3057f7..337c6f7e 100644
                  self._line(line)
          except Exception:
              # Observation must never be able to break the proxied response.
-@@ -1567,6 +1627,11 @@ class _SseUsageSniffer:
-         if not isinstance(obj, dict):
+@@ -1571,6 +1631,11 @@ class _SseUsageSniffer:
              return
          typ = obj.get("type")
+         quota_scheduler.watch_event(self.quota, obj)
 +        if self.validate is not None:
 +            try:
 +                self.validate.on_event(obj)
@@ -144,7 +144,7 @@ index 9e3057f7..337c6f7e 100644
          if typ == "message_start":
              msg = obj.get("message") or {}
              if isinstance(msg, dict):
-@@ -1680,7 +1745,7 @@ def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
+@@ -1684,7 +1749,7 @@ def _upstream_unavailable(exc, usage, fire, extra_response_headers, want_usage):
  
  async def _forward(url, raw, headers, request, extra_response_headers=None,
                     stream=False, want_usage=False, on_complete=None, fallback=None,
@@ -153,12 +153,12 @@ index 9e3057f7..337c6f7e 100644
      """Proxy one call upstream.
  
      `on_complete(usage)` is invoked EXACTLY ONCE with the final usage dict. For a
-@@ -1729,13 +1794,26 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+@@ -1734,13 +1799,26 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
          if extra_response_headers:
              resp_headers.update(extra_response_headers)
  
--        sniffer = _SseUsageSniffer(constrain=observer)
-+        sniffer = _SseUsageSniffer(constrain=observer, validate=validate)
+-        sniffer = _SseUsageSniffer(constrain=observer, request_headers=request.headers)
++        sniffer = _SseUsageSniffer(constrain=observer, request_headers=request.headers, validate=validate)
 +        cancelled = False
  
          async def body_iter():
@@ -181,7 +181,7 @@ index 9e3057f7..337c6f7e 100644
              finally:
                  # Runs on normal completion AND on client disconnect (GeneratorExit),
                  # so a cancelled request still books whatever the provider had already
-@@ -1744,9 +1822,20 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
+@@ -1749,9 +1827,20 @@ async def _forward(url, raw, headers, request, extra_response_headers=None,
                      await upstream.aclose()
                  except Exception:
                      pass
