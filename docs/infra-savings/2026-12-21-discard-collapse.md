@@ -55,9 +55,44 @@ default-off and shadow-first.
 oracle); a sequence of two is left intact; `# keep` leaves it alone; a name used between statements leaves it alone;
 shadow changes nothing, `on` applies through a python fence and off returns the caller's body.
 
-Written, not yet run: the owner ordered every layer implemented before any test run.
-
 ## What else it touches
 
 `layer_catalog.py` (one row), `features.py` and `layer_kit.LAYERS` (generated from the catalog), and one generic stage
 in `more_layers.apply_more`. Nothing in routing, fingerprints or effort selection (board hard rule 1).
+
+## Conformance to the owner's spec (2026-12-24)
+
+Checked against `2026-12-21-join-set-spec.md` section 4 (and sections 7 and 8) by the `discard_collapse` lane. The
+module and the discard catalog text cite the earlier "discard set, section 1"; both specs ask for the same behaviour.
+
+| Spec | Before | Now |
+|---|---|---|
+| Three or more discards become one set construction when values are pure | conforms | unchanged |
+| Under three discards untouched | conforms (`short_run`) | unchanged |
+| Sets marked for incremental change skipped | gap: `# keep` on the line above the set was ignored | a `keep` comment block directly above the binding skips the block (`keep`); a blank line ends that block |
+| Meaning unchanged when earlier contents are unknown | conforms: only a literal or constructor binding in the statement just before the calls is folded | tested case by case |
+| Meaning unchanged in general | gap: an emptied set was written `set()` even where the block rebinds `set` | such a block is left alone (`shadowed_set`) |
+| No added p95 over 200 ms (section 8) | gap: 80 sequences in 5 KB took 311 ms, growing quadratically | a block with `len * (8 + discard calls) > 300,000` is left alone (`too_costly`) |
+| Kill switch, logged with tokens saved | conforms | tested |
+
+The `keep` and `shadowed_set` refusals cover the whole block, not one sequence. They live in `discard_collapse.py`
+because the engine (`seq_fold.py`) is shared by ten layers.
+
+Timing, measured 2026-12-24 on the owner's Mac with other sessions running (20 cold runs per size, not a benchmark
+host): at a bound of 400,000 the median was 99 to 131 ms and the 18th of 20 runs reached 231 ms, so the bound was
+set to 300,000. The bound is per block: a request with several large blocks adds their times on its first turn.
+Later turns reuse the memo.
+
+Not covered, and outside this lane's files:
+
+- `seq_fold._verify` re-parses the whole block once per sequence. Fixing it there would remove the size bound for all
+  ten sequence layers, which share the cost.
+- "The original sequence remains in the local cache": nothing stores the original. The memo holds the rewritten
+  text; the only original is the caller's own.
+- Section 7: the savings are booked under the layer's own name, apart from routing. `cli/src/peek/tagline.js` has no
+  entry for the basis `chars_over_3.5_no_tokenizer`, so its line would say "basis not stated" with no dollar figure.
+  The dashboard display was not checked.
+- A `set` rebound outside the block (an earlier fence, turn or file) cannot be seen.
+- A rebuilt set literal may iterate in a different order from the mutated original. Python guarantees no order.
+
+Tests: `cli/assets/gateway/tests/test_discard_collapse_spec.py`.
