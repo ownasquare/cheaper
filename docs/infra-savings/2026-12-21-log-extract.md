@@ -75,5 +75,6 @@ THREE times". §2.2 alone could mean the third copy; the code takes the stricter
 ## Tests and what it touches
 
 `cli/assets/gateway/tests/test_log_extract_spec.py` (this check) and `test_repeat_hoist_layers.py` (the family). **Not
-yet run**: written under the 2026-12-24 freeze. p95: **not yet measured**. Touches only this module, its spec test and
+run**: landed at `5ca54e67`, then heavy-run gave up on 2026-12-24 after 30 minutes waiting for room (exit 75, this Mac at
+memory pressure level 2). No red proof. p95: **not measured**. Touches only this module, its spec test and
 this doc; the shared `repeat_hoist.py` and `repeat_detect.py`, routing, fingerprints and the app are unedited.
