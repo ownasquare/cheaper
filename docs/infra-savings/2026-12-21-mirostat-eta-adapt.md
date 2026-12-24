@@ -33,7 +33,7 @@ None measured. Nothing here is a saving claim; The module has a `post_usage` tha
 
 ## Spec conformance (2026-12-24)
 
-Spec: sections 3 and 8 of `2026-12-21-lstrip-set-spec.md`. Read at `origin/dev` `937318ed`. **Verdicts are by reading and by the provider pages named; the test run and red checks are recorded after landing.** Tests: `tests/test_mirostat_eta_adapt_spec.py` and `tests/test_sampling_plan_layers.py`.
+Spec: sections 3 and 8 of `2026-12-21-lstrip-set-spec.md`. Read at `origin/dev` `482efbc7` (ids are those after the 2026-12-24 history rewrite). **Verdicts are by reading and by the provider pages named; the test run and red checks are recorded after landing.** Tests: `tests/test_mirostat_eta_adapt_spec.py` and `tests/test_sampling_plan_layers.py`.
 
 | Promise | Verdict | Evidence |
 |---|---|---|
@@ -45,7 +45,7 @@ Spec: sections 3 and 8 of `2026-12-21-lstrip-set-spec.md`. Read at `origin/dev` 
 | 3.3 test: deterministic reduced, open-ended not | holds | shared tests (planned value) plus the live-stage tests |
 | 3.3 all adjustments are logged | **partly** (G2) | live path: a counter `mirostat_eta_adapt.<action>` and the per-call attribution outcome; the values are not kept |
 | 7 tokens and dollars avoided distinct from routing | holds (nothing to attribute) | `est_tokens_avoided` is None and no `layer_events` row is written, so no dollars either |
-| 8 no routing, fingerprint or effort code | holds | the module imports `layer_kit` and `sampling_plan` only; `git show --stat 56ed28b1` names no router, fingerprint, effort or `app.py` path |
+| 8 no routing, fingerprint or effort code | holds | the module imports `layer_kit` and `sampling_plan` only; `git show --stat 92d2da28` names no router, fingerprint, effort or `app.py` path |
 | 8 kill switch | holds | off by default; `CHEAPER_LAYERS_DISABLE`; header by name or `all`; tested through `apply_more` |
 | 8 p95 added under 200 ms | holds | 40 calls on an about 1 MB body through `layer_kit.timed` |
 | no prompt text stored | holds | tested with a sentinel in the system prompt and every turn. The shared test's `SECRET` assertion was vacuous for this: no body there contains it |
