@@ -56,6 +56,14 @@ def test_error_and_open_item_in_the_middle_of_a_long_block_are_never_marked():
         assert flagged(later([A(LONG + " " + middle + " " + LONG)])) == {}, middle
 
 
+def test_a_long_block_over_the_read_budget_is_kept_not_marked():
+    b = later([A(LONG + " " + LONG)])
+    i = at(b, "queue stalled")
+    assert i in flagged(b)                                        # control: inside the default budget
+    _, ctx, sink = run(m_ds, b, env={"CHEAPER_DENSITY_SUM_SWEEP_CHARS": "1000"})
+    assert i not in marks(ctx) and sink.events[0].detail["protected"]["unread"] == 1
+
+
 def test_a_required_tool_result_takes_its_tool_use_with_it():
     def turn(result):
         use = {"role": "assistant", "content": [{"type": "tool_use", "id": "u1", "name": "Write",

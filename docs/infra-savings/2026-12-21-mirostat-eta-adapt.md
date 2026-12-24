@@ -41,7 +41,7 @@ Spec: sections 3 and 8 of `2026-12-21-lstrip-set-spec.md`. Read at `origin/dev` 
 | 3.2 lowers mirostat_eta for a deterministic request | **fails as written** (G1) | the value is planned (`would_set`) and never put on a request |
 | 3.2 default reduction 0.1 | holds, with a note | `step=-0.1` from an assumed baseline 0.1 lands on the floor, so the effective move is 0.1 to 0.01 |
 | 3.2 open-ended requests keep the original value | holds | `skip:not_deterministic`; the body is never changed |
-| 3.3 never below 0.01 | failed, **fixed 2026-12-24** | `CHEAPER_MIROSTAT_ETA_ADAPT_FLOOR=0` planned 0.0: the engine's `_numeric` takes any finite override. `mirostat_eta_adapt._floored` drops one under 0.01. Defaults unchanged |
+| 3.3 never below 0.01 | failed, **fixed 2026-12-24** | `CHEAPER_MIROSTAT_ETA_ADAPT_FLOOR=0` planned 0.0: the engine's `_numeric` takes any finite override. `mirostat_eta_adapt._floored` drops one under 0.01. Defaults unchanged. The shared engine has clamped it too since `4be8adb0`, so the module guard is now a second one |
 | 3.3 test: deterministic reduced, open-ended not | holds | shared tests (planned value) plus the live-stage tests |
 | 3.3 all adjustments are logged | **partly** (G2) | live path: a counter `mirostat_eta_adapt.<action>` and the per-call attribution outcome; the values are not kept |
 | 7 tokens and dollars avoided distinct from routing | holds (nothing to attribute) | `est_tokens_avoided` is None and no `layer_events` row is written, so no dollars either |
@@ -77,8 +77,9 @@ llama.cpp documents `--mirostat` as **0 (disabled) by default**, eta as the lear
 
 ### Test run (2026-12-24, after landing)
 
-On `origin/dev` `e41749a1`, FMP, `/usr/local/bin/python3.11` (3.11.0, pytest 9.0.2), through heavy-run `--remote-only`.
+On `origin/dev` `57385194`, FMP, `/usr/local/bin/python3.11` (3.11.0, pytest 9.0.2), through heavy-run `--remote-only`.
 
-- Twelve files naming this layer, the planner engine or the catalog: **1,949 passed, 1 failed**. The failure is `test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it` (`no_tool_use`, `dead_code.py:402`). It fails the same way with this module at its parent version and the new test file removed (1 failed, 17 passed), so it is not from this change.
-- `test_mirostat_eta_adapt_spec.py`: 19 passed. Break-it check on a scratch copy: **12 of 12 mutants caught**, each by its named test; 19 passed again after restore.
+- Twelve files naming this layer, the planner engine or the catalog: **1950 passed**.
+- `test_mirostat_eta_adapt_spec.py`: 19 passed. Break-it check on a scratch copy: 11 of 12 mutants caught. The one that survived disables only this module's floor guard; the engine clamp added in `4be8adb0` covers it, so that guard is now redundant. The double mutant (both guards off) is run at the next commit.
+- An earlier run on `e41749a1` had one failure, `test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it`, present without this change too; it was observed passing at `57385194`.
 - Not run: the whole gateway suite, CI for this commit, any live provider or llama.cpp server.
