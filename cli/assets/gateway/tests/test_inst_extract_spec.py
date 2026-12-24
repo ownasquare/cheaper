@@ -58,14 +58,21 @@ def run_apply_more(body, mode, status=200, source="body"):
     return out, rows
 
 
-def test_the_pattern_key_equals_the_shared_dump_and_leaves_the_tree_unchanged():
-    src = ("class Box:\n    def a(me, other):\n        def inner():\n            return Box.k + me.x + other\n"
-           "        return inner() + Box.k\n    def b(self):\n        return self.y\n")
+def test_the_pattern_key_groups_functions_exactly_as_the_shared_dump_does_and_leaves_the_tree_unchanged():
+    bodies = ["return 1", "return 1.0", "return True", "return 0.0", "return -0.0", "return 'a'", "return b'a'",
+              "return u'a'", "return None", "return ...", "return me.x", "return me.y", "return me", "return other",
+              "return Box.k + me.x", "return Crate.k + me.x", "global g", "global h", "return {**me.x}",
+              "return {1: me.x}", "return f'{me.x!r}'", "return [1, 2]", "return (1, 2)", "pass"]
+    src = "".join("class %s:\n    def a(%s, other):\n        %s\n" % (c, r, b.replace("me", r).replace("Box", c))
+                  for c, r in (("Box", "me"), ("Crate", "self")) for b in bodies)
     tree = ast.parse(src)
     before = ast.dump(tree)
-    for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
-        for fn in cls.body:
-            assert ie._key(fn, cls.name, rd._recv(fn)) == rd.dump(fn, cls.name, rd._recv(fn))
+    keys, dumps = [], []
+    for cls, fn in rd._class_fns(tree):
+        keys.append(ie._key(fn, cls.name, rd._recv(fn)))
+        dumps.append(rd.dump(fn, cls.name, rd._recv(fn)))
+    assert len(keys) == 2 * len(bodies) and 1 < len(set(dumps)) < len(dumps)
+    assert [[a == b for b in keys] for a in keys] == [[a == b for b in dumps] for a in dumps]
     assert ast.dump(tree) == before
 
 

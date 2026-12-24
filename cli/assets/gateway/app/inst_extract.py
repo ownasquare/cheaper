@@ -19,23 +19,39 @@ MIN_BLOCK_CHARS = 0
 MAX_REQUEST_CHARS = 200_000   # python read per request; blocks past it are sent in full (spec section 8, 200 ms)
 
 
-def _key(fn, cls_name: str, recv: str) -> str:
-    """`rd.dump(fn, cls_name, recv)` without the deep copy: mask the names in place, dump, put them back."""
-    undo = []
-    try:
-        for n in rd.walk(fn):
-            attr = "id" if isinstance(n, ast.Name) else "arg" if isinstance(n, ast.arg) else ""
-            if not attr:
-                continue
-            old = getattr(n, attr)
-            new = "__CLS__" if attr == "id" and old == cls_name else "__RECV__" if recv and old == recv else None
-            if new:
-                undo.append((n, attr, old))
-                setattr(n, attr, new)
-        return ast.dump(fn)
-    finally:
-        for n, attr, old in undo:
-            setattr(n, attr, old)
+def _key(fn, cls_name: str, recv: str) -> tuple:
+    """Equal for two functions exactly when `rd.dump(fn, cls_name, recv)` is equal, without building the string
+    (`ast.dump` was most of this layer's time) or touching the tree: the node types and field values in order,
+    with the class's own name and the receiver masked."""
+    out: list = []
+    add = out.append
+
+    def read(n: ast.AST) -> None:
+        kind = type(n)
+        add(kind)
+        masked = "id" if kind is ast.Name else "arg" if kind is ast.arg else ""
+        for name in kind._fields:
+            v = getattr(n, name, None)
+            if type(v) is str:
+                if name == masked:
+                    v = "__CLS__" if name == "id" and v == cls_name else "__RECV__" if recv and v == recv else v
+                add(v)
+            elif isinstance(v, ast.AST):
+                read(v)
+            elif type(v) is list:
+                add(len(v))
+                for x in v:
+                    if isinstance(x, ast.AST):
+                        read(x)
+                    else:
+                        add(x)
+            elif v is None:
+                add(v)
+            else:
+                add((type(v), repr(v)))        # 1, 1.0 and True differ, as do 0.0 and -0.0
+
+    read(fn)
+    return tuple(out)
 
 
 def _detect(tree, data, starts) -> list:

@@ -65,3 +65,11 @@ at 397 ms; on FMP the same request takes about 91 to 97 ms. No limit or behaviou
 
 What this does not cover: a runner several times slower than usual can still push a 100 ms layer over 200 ms.
 
+## inst_extract and classprop_extract
+
+With 40 samples, CI run 51673988314 showed classprop_extract genuinely at the limit on the runner: samples of 192 to
+205 ms, p95 200.6 ms (about 100 ms on FMP). This layer was really slow, so the layer changed: `inst_extract._key`,
+which both use, built an `ast.dump` string for every method (1280 per request there). It now builds a tuple of node
+types and field values that is equal for two functions exactly when the dumps are equal. The test that compared the
+key with the dump string now compares the grouping over pairs of functions.
+
