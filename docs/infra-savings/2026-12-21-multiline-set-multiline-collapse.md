@@ -1,5 +1,7 @@
 # `multiline_collapse`: step zero, boundary and measured ceiling (layer 1 of the multi-line set)
 
+> **Update 2026-12-23.** The verdict below, "no `multiline_collapse.py`", was true when this doc was written (2026-12-21, against `origin/dev` `07d14d4`). It no longer holds: `cli/assets/gateway/app/multiline_collapse.py` reached `dev` afterwards from another batch (commit `7e22b0d9`, merged by `71670aa6`). The measurements below are of this repository's own literals and were not re-run. I did not read that module or its doc, so whether it makes the boundary reading obsolete is unverified.
+
 Spec: `2026-12-21-multiline-set-spec.md` section 1. Survey: `2026-12-21-multiline-set-survey.md` sections 1 to 6. Written
 2026-12-21 against `origin/dev` `07d14d4`. **observed** means I read it or ran it this session; **relayed** means a
 sibling doc says it and I did not re-read the code; **inferred** means not checked; **unverified** means it cannot be
