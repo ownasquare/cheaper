@@ -428,8 +428,9 @@ def _apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, mode
                 return
             sink.request_id = u.get("request_id")
             sink.flush_code()
-            # First: it needs the whole `usage` dict (the sentinel's result is not a usage field), it
-            # never raises, and a fault in a later layer must not skip it.
+            # It needs the whole `usage` dict (the sentinel's result is not a usage field) and never raises.
+            # It runs before the steps below, so a fault in one of those cannot skip it. A fault in the
+            # session_tool_share or adopted-layer steps above would skip it.
             midstream_cap.post_usage(ctx_m, u, sink=sink, record_event=record_event, model=model,
                                      request_id=sink.request_id)
             norm = {k: u.get(k) for k in _USAGE_KEYS}
