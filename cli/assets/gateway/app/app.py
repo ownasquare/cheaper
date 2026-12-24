@@ -566,8 +566,9 @@ def _fwd_headers(request: Request) -> dict:
 def _as_sent(headers: dict, request: Request) -> list[tuple[str, str]]:
     """`headers` as pairs, with a header the client sent twice leaving twice."""
     pairs: list[tuple[str, str]] = []
+    getlist = getattr(getattr(request, "headers", None), "getlist", None)
     for k, v in headers.items():
-        seen = request.headers.getlist(k)
+        seen = getlist(k) if getlist else []
         if len(seen) > 1 and v == ", ".join(seen):
             pairs += [(k, one) for one in seen]
         else:
@@ -578,7 +579,8 @@ def _as_sent(headers: dict, request: Request) -> list[tuple[str, str]]:
 def _with_query(url: str, request: Request) -> str:
     """`url` with the client's query as written, less `token`: that is this machine's own
     dashboard credential (auth.presented reads it) and must not reach a provider."""
-    kept = [part for part in request.url.query.split("&")
+    query = getattr(getattr(request, "url", None), "query", "")
+    kept = [part for part in query.split("&")
             if part and unquote_plus(part.split("=", 1)[0]) != "token"]
     return f"{url}?{'&'.join(kept)}" if kept else url
 
