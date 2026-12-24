@@ -103,6 +103,14 @@ def test_an_unproven_or_non_constant_construct_is_left_intact(code):
     assert "short_block" not in r.skipped and "parse" not in r.skipped
 
 
+def test_a_non_constant_condition_never_inlines_its_else():
+    code = PAD + ("from contextlib import nullcontext\n"
+                  "def f(flag):\n    if flag:\n        a = 1\n    else:\n"
+                  "        with nullcontext():\n            a = 2\n    return a\n")
+    r = ws.transform_source(code)
+    assert r.changed is False and r.text == code, r.text
+
+
 def test_a_star_import_is_counted_as_an_unproven_name():
     assert ws.transform_source(PAD + src(extra="from mylib import *\n")).skipped.get("unproven_name") == 1
 
