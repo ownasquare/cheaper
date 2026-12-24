@@ -1596,12 +1596,12 @@ def test_the_durability_block_says_what_it_is_scoped_to():
 #
 # WHAT THESE TESTS ARE ABOUT, stated once so no assertion below has to carry it:
 #
-# The product published SAVED $80.52 / SAVINGS 86.4% under a headline that reads as
+# The product published SAVED $12.34 / SAVINGS 86.4% under a headline that reads as
 # MEASURED, from a store in which `usage_source` is NULL on every one of 94 rows. NULL
 # does not mean the arithmetic is wrong; it means nobody ever confirmed those token
 # counts against a provider response. Four rows carried the entire figure and the other
 # 90 were probes that produced no output at all -- which is also why the Logs tab showed
-# $0.00 on every visible row while Reports showed $80.52, a contradiction in which both
+# $0.00 on every visible row while Reports showed $12.34, a contradiction in which both
 # surfaces were arithmetically right and neither could say why.
 #
 # None of these tests changes a cent of that arithmetic. They pin the LABELS that say
@@ -1630,7 +1630,7 @@ def seed_owner_shaped(path, *, ts=OWNER_TS, probe_usage=None, money_usage=None,
         zero-TOKEN rows, which is why the contract's ``zero_token_calls`` is 0 on that
         store while ``zero_output_calls`` is 90. Getting this wrong is the easiest way
         to write a green test that describes a population which does not exist.
-      * 4 rows carry the entire $80.52; the heaviest is 1,200,000 in / 900,000 out.
+      * 4 rows carry the entire $12.34; the heaviest is 1,200,000 in / 900,000 out.
       * 63 of 94 rows sit at a tier other than the priciest, which is the whole of what
         ``downgrade_rate`` (67.0%) measures.
 
@@ -1844,7 +1844,7 @@ def test_zero_token_calls_counts_rows_with_no_tokens_at_all_not_the_probes():
 
 
 def test_the_logs_and_reports_contradiction_is_explained_by_a_published_count():
-    """WHY ONE SCREEN SHOWS $0.00 ON EVERY ROW WHILE ANOTHER SHOWS $80.52.
+    """WHY ONE SCREEN SHOWS $0.00 ON EVERY ROW WHILE ANOTHER SHOWS $12.34.
 
     Both are arithmetically right. 90 of 94 rows produced no output tokens, so each
     costs a few input tokens and renders as $0.00; the 4 that did produce output carry
