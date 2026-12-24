@@ -25,7 +25,7 @@ import seq_fold as sf
 
 LAYER = "insert_collapse"
 MIN_BLOCK_CHARS = 0
-MAX_PLAN_CHARS = 20_000                   # one sequence in a 20k block; about 30 ms on an idle machine
+MAX_PLAN_CHARS = 20_000                   # one sequence in a 20k block; p95 about 45 ms (FMP)
 _fold = sf.make_transform("insert", "list")
 
 
