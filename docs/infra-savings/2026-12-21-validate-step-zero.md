@@ -266,7 +266,7 @@ priced from the catalog.
 | Calls with under 100 output tokens | 10.4 % of calls, 0.15 % of output tokens: they can never reach the break-even |
 | 100 to 300 / 300 to 1,000 | 21.5 % of calls (4.7 % of output tokens) / 42.7 % (26.6 %) |
 | 1,000 to 3,000 / 3,000 and over | 20.6 % of calls (35.4 % of output tokens) / 4.8 % (33.2 %) |
-| Served on opus | 120,953 calls, 116.5 M output tokens = 95.4 % of the output dollars, at a mean of $27.85 per million (above the $20 list price: fast mode and long-context repricing, not decomposed here) |
+| Served on opus | 120,953 calls, 116.5 M output tokens = 95.4 % of the output dollars, at a mean rate above the $20 per million list price (fast mode and long-context repricing, not decomposed here; the mean is left out) |
 | Served on sonnet / haiku / other | 21,002 calls / 437 calls / 792 calls (dollar amounts left out) |
 
 What this does **not** show. The store has no tools field, no stop reason and no text, so it cannot say
