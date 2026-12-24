@@ -121,7 +121,7 @@ class _LoggingSink:
 
 def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, session: str = "",
                 sink: Any = None, env: Any = None, model: Optional[str] = None,
-                history_provider: Any = None) -> tuple:
+                history_provider: Any = None, prices: Any = None) -> tuple:
     """`(body, ctx)`: the caller's own body, always. Same contract as `context_advice.AdviceLayer.pre_forward`."""
     return _L.pre_forward(body, provider=provider, headers=headers, session=session, sink=_LoggingSink(sink),
-                          env=env, model=model, history_provider=history_provider)
+                          env=env, model=model, history_provider=history_provider, prices=prices)
