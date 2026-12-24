@@ -7,7 +7,10 @@ proposal. Layer doc: `2026-12-20-quota-scheduler.md`. Feasibility and numbers: `
 ## The patch
 
 Ten added lines in `cli/assets/gateway/app/app.py`, and one new test file, `tests/test_quota_seam.py`. It is
-built against `origin/dev` (the diff is the same on `8d1c151`) and needs `quota_scheduler.py` from the layer PR.
+built against `origin/dev` `09151ef3ab` (2026-12-23) and needs `quota_scheduler.py`, which is on `origin/dev`. It was
+rebuilt once: the version made on 2026-12-20 stopped applying (`patch failed: app.py:42`) when the sniffer gained
+the `constrain` observer, so a patch like this goes stale within hours and is rebuilt against the tip you apply it to
+(`git apply --check` first).
 
 | Where | Added | Why |
 |---|---|---|
@@ -53,4 +56,21 @@ numbers in the feasibility doc say how to think about them.
   `message_delta` and `message_stop`) and do not retry; that changes what the client sees. It is not in the patch
   and not built. Whether the provider stops billing at a client disconnect is unverified.
 
-@@VERIFY@@
+## Verification (observed; heavy-run `--local`, 2026-12-23, tested commit `09151ef3ab` = `origin/dev`)
+
+* **The patch applies and the tests around it pass.** `git apply --check` passed. With the patch applied to a copy of
+  that commit's gateway, `test_quota_seam.py` (4 tests, counted in the file: `-q` prints no names), `test_forward_usage.py`, `test_app.py`, `test_more_layers_seam.py`,
+  `test_layer_shadow.py`, `test_layer_shadow_route.py`, `test_quota_scheduler.py` and `test_quota_stage.py`:
+  **217 passed**. No failure, so there is no by-name baseline to compare.
+* **The layer as landed.** 15 selected test files: those that name the layer or pin `LAYERS` or the features
+  listing, plus 8 of the roughly 23 test files that import `more_layers`; the other importers were not run
+  (own two, `layer_kit`, `features`, `features_api`, `layers_endpoint`, `output_budget`, `more_layers` x3,
+  `attribution_classes`, `profiles`, `layer_adoption`, `layer_timing`, `prefetch`): **1,782 passed**. The mutation
+  check (`scripts/mutation_check_quota_scheduler.py`, 19 mutants): **19 of 19 caught by their named test**, control 73
+  passed.
+* **What went wrong once, and why it is not the patch.** The first run of the patch's own test file failed 3 of 4 with
+  `httpx.StreamConsumed`: a response built from bytes is read at construction, so `aiter_raw` cannot stream it. The test
+  now returns an async generator in 700-byte chunks, which also puts chunk boundaries inside SSE lines.
+* **Not verified:** any real upstream call (the header values in the tests are the documented names, not captured
+  traffic); the soft-stop hint's effect on answer quality; whether the provider stops billing at a disconnect; the CI
+  run of any of this.
