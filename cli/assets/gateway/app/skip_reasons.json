@@ -96,7 +96,7 @@
   "self_disabled": {
    "class": "plumbing",
    "emitters": [
-    "relevance_decay.py:578"
+    "relevance_decay.py:580"
    ]
   },
   "session_disabled": {
