@@ -102,7 +102,7 @@ def test_active_names_equal_the_old_per_name_loop():
     for env, hdrs in CASES:
         assert ml._code_modes(hdrs, env) == _old_loop(hdrs, env), (env, hdrs)
         assert list(ml._code_modes(hdrs, env)) == list(_old_loop(hdrs, env))        # same run order
-    assert ml._code_modes(None, {**ENV("type_strip"), **ENV("rewrite")}) == {"rewrite": "shadow", "type_strip": "shadow", "tool_diet": "on"} \
+    assert ml._code_modes(None, {**ENV("type_strip"), **ENV("rewrite")}) == {"rewrite": "shadow", "type_strip": "shadow", "tool_diet": "shadow"} \
         or list(ml._code_modes(None, {**ENV("type_strip"), **ENV("rewrite")})) == ["type_strip", "rewrite", "tool_diet"]
 
 

@@ -699,10 +699,12 @@ def _effective_members(stored: Optional[dict]) -> dict:
 
 def _held(doc: dict) -> tuple:
     """On-by-default features to treat as off unless the environment or an override says otherwise: the ones whose
-    stored choice cannot be read, and all of them under a chosen Quality profile, which promises not to change what
-    the model sees."""
+    stored choice cannot be read, and, under a chosen Quality profile (which promises not to change what the model
+    sees), every one whose default ACTS (`on`). A watch-only (`shadow`) default keeps recording under Quality."""
     profile = doc.get("profile")
-    return _on_by_default() if profile and profile.get("id") == "quality" else doc["held"]
+    if profile and profile.get("id") == "quality":
+        return tuple(dict.fromkeys(doc["held"] + tuple(f.id for f in FEATURES if f.default == "on")))
+    return doc["held"]
 
 
 def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> dict:

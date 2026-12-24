@@ -192,8 +192,8 @@ def test_shadow_and_off_return_the_callers_own_object_and_shadow_says_what_it_wo
     assert out2 is b and ctx2 is None and sink2.events == []
 
 
-def test_the_default_mode_is_on_a_typo_is_off_and_the_kill_switches_win():
-    assert lk.layer_mode("tool_diet", env={}) == "on"
+def test_the_default_mode_is_shadow_a_typo_is_off_and_the_kill_switches_win():
+    assert lk.layer_mode("tool_diet", env={}) == "shadow"
     assert lk.layer_mode("tool_diet", env={"CHEAPER_LAYER_TOOL_DIET": "off"}) == "off"
     assert lk.layer_mode("tool_diet", env={"CHEAPER_LAYERS_DISABLE": "1"}) == "off"
     assert lk.layer_mode("tool_diet", {"x-cheaper-layers-off": "tool_diet"}, {}) == "off"
@@ -383,9 +383,40 @@ def test_a_widening_request_through_the_seam_is_a_spent_row_not_a_negative_avoid
     assert ml.COUNTERS.snapshot()["tool_diet.sum.widened"] == 1
 
 
-def test_with_no_switch_set_the_seam_applies_the_diet():
-    out, h, done = ml.apply_more(conv("fix the bug"), {}, req_headers={}, session="s", model="m", record_event=Rows(), env={})
-    assert names(out) == ["Bash", "Read"] and ml.COUNTERS.snapshot()["tool_diet.apply"] == 1
+def test_with_no_switch_set_the_seam_only_watches():
+    b, rows = conv("fix the bug"), Rows()
+    out, h, done = ml.apply_more(b, {}, req_headers={}, session="s", model="m", record_event=rows, env={})
+    done(USAGE)
+    assert out is b and names(out) == names(conv("fix the bug")) and rows.rows == []
+    snap = ml.COUNTERS.snapshot()
+    assert snap["tool_diet.shadow"] == 1 and snap["tool_diet.sum.would_drop_tools"] == 3
+    assert "tool_diet.apply" not in snap
+
+
+@pytest.mark.parametrize("profile", [None, "speed", "balanced", "quality"])
+def test_the_default_and_every_profile_send_every_tool_and_record_what_it_would_drop(profile, tmp_path, monkeypatch):
+    """The real effective environment (stored choice and profile), not a hand-made one. The last two lines are the
+    control: the same body IS trimmed once a person opts in, so the untouched result above is not vacuous."""
+    import features as F
+    monkeypatch.setenv(F.STORE_ENV, str(tmp_path / "features.json"))
+    for k in list(os.environ):
+        if k.startswith("CHEAPER_LAYER") or k == "CHEAPER_LAYERS_DISABLE":
+            monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(F, "CACHE_TTL_S", 0.0)
+    F._CACHE.update(path=None, at=0.0, overrides={}, error=None, profile=None, members={}, overlay={})
+    if profile:
+        assert F.apply_profile(profile)[:2] == (True, None)
+    b, rows = conv("fix the bug"), Rows()
+    sent = json.dumps(b["tools"], sort_keys=True)
+    out, h, done = ml.apply_more(b, {}, req_headers={}, session="s", model="m", record_event=rows, env=None)
+    done(USAGE)
+    assert json.dumps(out["tools"], sort_keys=True) == sent and rows.rows == []
+    snap = ml.COUNTERS.snapshot()
+    assert snap["tool_diet.shadow"] == 1 and snap["tool_diet.sum.would_drop_tools"] == 3
+    assert snap["tool_diet.sum.would_drop_tokens_est"] >= 3000
+    assert F.set_state("tool_diet", "on") == (True, None)
+    out2, h, done = ml.apply_more(conv("fix the bug"), {}, req_headers={}, session="s", model="m", record_event=rows, env=None)
+    assert names(out2) == ["Bash", "Read"]
 
 
 def test_switched_off_the_seam_is_the_shared_noop_even_for_a_request_full_of_family_tools():

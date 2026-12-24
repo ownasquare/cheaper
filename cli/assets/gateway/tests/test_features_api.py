@@ -88,7 +88,7 @@ def test_the_listing_shape_and_defaults(rig):
     assert set(j) == {"features", "store", "kill_switch", "profile"}
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
-    assert {i: f["state"] for i, f in rows.items() if f["state"] != "off"} == {"tool_diet": "on"}   # owner, 2026-12-23
+    assert {i: f["state"] for i, f in rows.items() if f["state"] != "off"} == {"tool_diet": "shadow"}   # owner, 2026-12-24
     # Derived (the old assertion named six layers): editable means live and wired, and the original six are among them.
     assert {i for i, f in rows.items() if f["editable"]} == {f.id for f in F.FEATURES if f.live and f.wired}
     assert {"hoist", "delta", "budget", "prefetch", "tool_subset", "nonllm_compress"} <= {i for i, f in rows.items() if f["editable"]}
@@ -146,4 +146,4 @@ def test_the_kill_switch_beats_a_put_and_the_listing_says_so(rig, monkeypatch):
 
 def test_no_layer_acts_on_a_request_because_of_a_listing_call(rig):
     rig.get()
-    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["on" if n == "tool_diet" else "off" for n in layer_kit.LAYERS]
+    assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["shadow" if n == "tool_diet" else "off" for n in layer_kit.LAYERS]

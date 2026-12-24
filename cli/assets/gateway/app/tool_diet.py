@@ -30,13 +30,13 @@ model can only call what it was sent), so `mentions` is starting data.
 WIRING. The layer is an adopted catalog layer (`layer_catalog.NEW_ROWS` + `ADOPTED_DIRECT`): the
 generic stage in `more_layers.apply_more` runs it after resize and BEFORE hoist and delta (it edits
 `tools`, the head of the cached prefix, so the cache layers must see the bytes that will be sent), and
-calls `post_usage` after a 200 whose usage the provider reported. Default `off`, like every layer.
+calls `post_usage` after a 200 whose usage the provider reported. Default `shadow` (watch only).
 
 Counters and sizes only; no prompt text and no tool name is stored. Event counters ride in
 `detail["sums"]`, which the stage's sink folds into `tool_diet.sum.<name>`. A ledger row is written
 only for a request this layer really changed, as a NET estimate (`net_cache_estimate`), by this
 module's own `post_usage` through `record_event`. It never raises.
-Kill switch: CHEAPER_LAYER_TOOL_DIET=off|shadow|on (default off), CHEAPER_LAYERS_DISABLE=1,
+Kill switch: CHEAPER_LAYER_TOOL_DIET=off|shadow|on (default shadow), CHEAPER_LAYERS_DISABLE=1,
 x-cheaper-layers-off: tool_diet|all. Per request: x-cheaper-always-tools: <name>|<registry id>[,...].
 """
 
@@ -300,7 +300,7 @@ class Decision:
 
 def applies(body: Any) -> bool:
     """Could this layer touch the request at all: does it carry a tool of a registry family. The stage asks this
-    before running a layer that is on by default, so a request with nothing to diet costs one look."""
+    before running a layer that is not off by default, so a request with nothing to diet costs one look."""
     tools = body.get("tools") if isinstance(body, dict) else None
     if not isinstance(tools, list) or not tools:
         return False

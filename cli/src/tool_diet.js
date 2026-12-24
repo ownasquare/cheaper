@@ -6,8 +6,8 @@
 // about 153 MB and the Desktop Commander plugin about 137 MB per session that runs them (the registry
 // carries those figures). This command switches such servers OFF in a harness's own configuration,
 // records what it changed so `restore` puts every value back exactly, and gives a per-project way to
-// turn one back on for a task. It is ON BY DEFAULT: applied by `cheaper tools apply`
-// or `cheaper install` (it is in the default install set). `cheaper uninstall` undoes it.
+// turn one back on for a task. IT NEVER ACTS WITHOUT AN EXPLICIT YES (owner, 2026-12-24): `cheaper tools apply`,
+// or answering yes when `cheaper install` names the servers and asks. `cheaper uninstall` undoes it.
 // Opt-outs: `cheaper tools opt-out` (restores, then refuses `apply`) and CHEAPER_TOOL_DIET=off.
 //
 // WHAT IT WRITES, AND WHAT IT NEVER DOES

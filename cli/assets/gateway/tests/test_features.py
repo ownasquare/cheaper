@@ -6,6 +6,7 @@ no overrides, never an error; only live, wired features can be written; the file
 private; and the registry cannot drift from the code it describes (env names, wiring, docs).
 """
 
+import dataclasses
 import json
 import os
 import stat
@@ -76,7 +77,7 @@ def test_the_registry_makes_no_free_or_paid_claim():
     assert all(f.tier is None for f in F.FEATURES)       # the billing contract is web's
 
 
-ON_BY_DEFAULT = {"tool_diet": "on"}          # owner, 2026-12-23
+ON_BY_DEFAULT = {"tool_diet": "shadow"}      # owner, 2026-12-24: watch only
 
 
 def test_every_feature_defaults_off_except_the_named_ones():
@@ -239,19 +240,26 @@ def test_a_readable_store_that_does_not_mention_it_leaves_the_default(store, mon
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_text(json.dumps({"version": 1, "overrides": {"hoist": "shadow"}}))
     monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
-    assert layer_kit.layer_mode("tool_diet") == "on"
+    assert layer_kit.layer_mode("tool_diet") == "shadow"
 
 
-def test_a_chosen_quality_profile_holds_an_on_by_default_layer_off(store, monkeypatch):
+@pytest.mark.parametrize("profile", ["speed", "balanced", "quality"])
+def test_a_chosen_profile_keeps_the_tool_diet_watching(store, monkeypatch, profile):
     monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
-    assert F.apply_profile("quality")[:2] == (True, None)
-    assert layer_kit.layer_mode("tool_diet") == "off"
-    assert {f["id"]: f for f in F.describe()["features"]}["tool_diet"]["state"] == "off"
-    assert F.set_state("tool_diet", "on") == (True, None)              # an explicit switch still wins
+    assert F.apply_profile(profile)[:2] == (True, None)
+    assert layer_kit.layer_mode("tool_diet") == "shadow"
+    assert {f["id"]: f for f in F.describe()["features"]}["tool_diet"]["state"] == "shadow"
+    assert F.set_state("tool_diet", "on") == (True, None)              # an explicit opt-in still wins
     assert layer_kit.layer_mode("tool_diet") == "on"
     assert F.clear_state("tool_diet") == (True, None)
-    assert F.apply_profile("balanced")[:2] == (True, None)
-    assert layer_kit.layer_mode("tool_diet") == "on"
+    assert layer_kit.layer_mode("tool_diet") == "shadow"
+
+
+def test_a_chosen_quality_profile_still_holds_a_default_that_acts(monkeypatch):
+    acting = dataclasses.replace(F.BY_ID["tool_diet"], default="on")
+    monkeypatch.setattr(F, "FEATURES", (acting,))
+    assert F._held({"profile": {"id": "quality"}, "held": ()}) == ("tool_diet",)
+    assert F._held({"profile": {"id": "balanced"}, "held": ()}) == ()
 
 
 def test_entries_that_are_invalid_today_are_dropped_not_obeyed(store):

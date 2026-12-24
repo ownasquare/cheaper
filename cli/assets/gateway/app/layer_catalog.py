@@ -297,12 +297,12 @@ NEW_ROWS: tuple = (
     {'id': 'tool_diet', 'label': 'Heavy-tool diet (tool_diet)', 'group': 'Tools', 'kind': 'code',
      'summary': 'Counts the helper-server tools (Chrome DevTools, Desktop Commander, from tool_diet_registry.json) a request '
                 'carries that nothing in the conversation asks for. Shadow only counts. On leaves them out of a request '
-                'that asks for no thinking, has none in its history and would keep at least one tool.',
+                'that asks for no thinking, has none in its history and would keep at least one tool; it is opt-in.',
      'spec': 'tool-diet design', 'doc': 'docs/tool-diet/2026-12-21-tool-diet-design.md',
-     'default': 'on',
+     'default': 'shadow',
      'proof': 'Dropping tools edits the head of the cached prefix, which the provider says invalidates the whole cache, '
               'so it stands down on thinking. Shadow measures how often it could fire. No measured saving on '
-              'real traffic yet; sizes are estimates at 4 characters a token. On by default (owner, 2026-12-23).'},
+              'real traffic yet; sizes are estimates at 4 characters a token. Watch-only by default (owner, 2026-12-24).'},
 )
 NEW_NAMES: tuple = tuple(r["id"] for r in NEW_ROWS)
 NEW_BY_ID: dict = {r["id"]: r for r in NEW_ROWS}

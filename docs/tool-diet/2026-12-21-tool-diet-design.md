@@ -14,16 +14,18 @@ Two halves share one registry (`cli/assets/gateway/app/tool_diet_registry.json`)
 
 | Half | What it does | Default | Why |
 |---|---|---|---|
-| **Host** `cheaper tools` (`cli/src/tool_diet.js`) | Switches heavy MCP plugins off in Claude Code's `enabledPlugins`, records each prior value, undoes it exactly, turns one back on for one project. | **On by default** (2026-12-23): in `cheaper install`'s default set and `--all`; a server the user switched back on is left on by a reinstall. `cheaper uninstall` undoes every edit. Opt out for good: `cheaper tools opt-out`, `CHEAPER_TOOL_DIET=off`. | A server that is not started costs no memory and no tool listing, and the change is made before a session's first request, the only moment the provider's prompt cache is not hurt by it. It edits the user's own Claude Code plugin switches; the owner decided on 2026-12-23 that install does so. |
-| **Request** `tool_diet` (`cli/assets/gateway/app/tool_diet.py`, an adopted catalog layer run by the generic stage of `more_layers.apply_more`) | Says which helper-server tools nothing in the request asks for; in `on` leaves them out. | **`on`** (2026-12-23), the one layer that is not off by default. `shadow` counts and changes nothing; `off` disables. | The provider says editing tool definitions invalidates the whole cache, and can turn a request into a 400 on models that keep thinking. `on` stands down when thinking is involved. |
+| **Host** `cheaper tools` (`cli/src/tool_diet.js`) | Switches heavy MCP plugins off in Claude Code's `enabledPlugins`, records each prior value, undoes it exactly, turns one back on for one project. | **Nothing without a yes** (2026-12-24). `cheaper install` names the servers and asks (Enter is no); with no terminal, or through the programmatic `install()`, it changes nothing and says so. `cheaper tools apply` is the scripted yes. A server the user switched back on is not asked about again. Stop being asked: `cheaper tools opt-out`, `CHEAPER_TOOL_DIET=off`. | A session with a server switched off has none of its tools, so the user decides. |
+| **Request** `tool_diet` (`cli/assets/gateway/app/tool_diet.py`, an adopted catalog layer run by the generic stage of `more_layers.apply_more`) | Says which helper-server tools nothing in the request asks for; in `on` leaves them out. | **`shadow`** (2026-12-24): records what it would have removed and sends every tool. `on` is an explicit opt-in (Features tab or `CHEAPER_LAYER_TOOL_DIET=on`); `off` disables. Speed, Balanced, Quality and no profile all leave it watching. | The model cannot call a tool it was not sent, so cutting tools can lower quality. Watch first. |
 
-**Both halves are on by default since 2026-12-23** (owner: "Turn it on"). They landed off on 2026-12-21. The host
-half is in the default install set; a server the user switched back on by hand is left on by a reinstall. The
-request half is `on`: it removes unasked-for helper-server tools from a request that asks for no thinking. No
-saving has been measured on real traffic, and the model cannot call a tool it was not sent. Switch it back with
-`CHEAPER_LAYER_TOOL_DIET=shadow` (count only) or `off`; the host half with `cheaper tools opt-out`.
+**Watch-only since 2026-12-24** (owner: monitor first, see what would have happened, never make Cheaper a net
+negative). This replaces the 2026-12-23 "on by default" decision for both halves. It landed off on 2026-12-21.
 
-**Why it is safe to leave on for everyone else.** A request with no helper-server tool is served as if the layer
+**What a shadow record is.** Counters in the gateway's memory (`tool_diet.shadow`, `tool_diet.sum.would_drop_*`,
+on `/api/v1/layers`), plus the per-call evidence the attribution writer keeps for any layer. The counters restart
+with the gateway. Shadow never writes a savings ledger row. A server switched off by an earlier install stays off
+until `cheaper tools restore`: nothing is written without being asked.
+
+**A request with nothing to diet.** A request with no helper-server tool is served as if the layer
 were off: the caller's own body and headers, the shared no-op, no counter and no evidence row (section 3). A feature
 store that cannot be read holds the layer off (section 3).
 
@@ -88,11 +90,11 @@ stage of `more_layers.apply_more` runs it. Nothing in `layer_kit.py`, `features.
 - **Order.** The generic stage runs after resize and before hoist and delta. `tool_diet` edits `tools`, the head of
   the cached prefix, so the cache layers analyse the bytes that will be sent; if the cache stage fails, the body
   falls back to what the generic stage produced, so the diet's edit survives (a test).
-- **Default `on`.** The catalog row carries `default: "on"`; `layer_catalog.DEFAULTS` is the one map that
+- **Default `shadow`.** The catalog row carries `default: "shadow"`; `layer_catalog.DEFAULTS` is the one map that
   `layer_kit.layer_mode`, the Feature row, the stage and `incremental_inject._mode_for` read. Every other layer is
   `off`. A typo is `off`. `CHEAPER_LAYER_TOOL_DIET=off`, `CHEAPER_LAYERS_DISABLE=1` and the
-  `x-cheaper-layers-off` header each leave the request untouched.
-- **Nothing to diet, nothing done.** Before running a default-on layer the stage asks its `applies(body)`
+  `x-cheaper-layers-off` header each leave the request untouched and record nothing.
+- **Nothing to diet, nothing done.** Before running a layer that is not off by default the stage asks its `applies(body)`
   (`tool_diet.applies`: does the request carry a tool of a registry family). If not, the layer is dropped for that
   request, so with no other layer on `apply_more` returns the caller's own objects and the shared no-op. Measured
   on this Mac, one request, best of 5: about 0.02 ms with 10 tools and 0.045 ms with 60, against 0.013 ms with the
@@ -103,8 +105,8 @@ stage of `more_layers.apply_more` runs it. Nothing in `layer_kit.py`, `features.
   file is no choice, so the default applies). A later switch write rewrites such a file with `tool_diet: off`.
   A damaged `profile` object alone holds nothing: the overrides beside it were read. The next switch write persists
   the `off`; until then the listing shows it off, source "default", beside the store error.
-- **A chosen Quality profile holds it off.** Quality promises not to change what the model sees, and this layer
-  does. An environment variable or an explicit switch still wins. Speed, Balanced and no choice leave it on.
+- **A chosen Quality profile keeps it watching.** Quality holds off only a default that acts (`on`). A
+  watch-only default changes nothing the model sees, so it keeps recording. An explicit `on` still wins.
 - **Counters.** Events carry `detail["sums"]`, which the stage's sink keeps as `tool_diet.sum.<name>` beside the
   automatic `tool_diet.<action>` count.
 - **Ledger row.** The sink books observe rows only for its own cache layers, so `tool_diet.post_usage` books its own
@@ -130,7 +132,7 @@ inside the 200 ms budget by a test.
 | The caller's body is never mutated; shadow and off return the caller's own object | `..._never_mutates_the_input`, `..._shadow_and_off_...` | P16, P17 |
 | A fault in the decision, the sink or a later stage never reaches the request and never loses the diet's edit | `..._fault_in_the_decision...`, `..._sink_that_raises...`, `..._cache_stage_keeps...` | P19, P24 |
 | An unreported cache split is unknown, never a guess; shadow writes no ledger row | `..._unreported_cache_split...`, `..._shadow_writes_none` | P20, P25 |
-| Default `on`; a typo is `off`; each switch leaves the request alone; registered through the catalog adoption path | `..._default_mode_is_on...`, `..._each_switch_leaves...`, `..._registered_as_an_adopted...` | P21 |
+| Default `shadow` (no profile and every profile send every tool); a typo is `off`; each switch leaves the request alone; registered through the catalog adoption path | `..._every_profile_send_every_tool...`, `..._default_mode_is_shadow...`, `..._each_switch_leaves...`, `..._registered_as_an_adopted...` | P21 |
 | A request with no helper-server tool is served as if the layer were off | `..._costs_one_look...`, `..._applies_is_true_only...` | P32 |
 | A store that may hold an off keeps the layer off | `test_features.py`: `..._may_hold_an_off...`, `..._writing_over_a_bad_store...` | by hand, below |
 | `on` books exactly one net row of its own; a net loss is `tokens_spent`; a ledger writer that raises never reaches the request; a failed or unreported call books nothing | `..._hand_computed_net...`, `..._widening_request_through_the_seam...`, `..._ledger_writer_that_raises...`, `..._failed_or_unreported_call...` | P23, P30, P31 |
@@ -142,13 +144,14 @@ can only shrink as evidence arrives; the request on which it shrinks is a cache 
 (`widened`). The "previous request" is rebuilt from the history up to the second-to-last user turn.
 
 What this cannot do: tell that the model needed a tool it was never sent. There is no sound signal for that
-(the model can only call what it received). The owner turned `on` on by default anyway (2026-12-23); the mention list
+(the model can only call what it received). `on` was the default from 2026-12-23 to 2026-12-24 and is now an opt-in; the mention list
 is starting data, and `off` or `shadow` is the way back.
 
 ## 5. Host side: what it writes, where, and what it never touches
 
 Commands: `cheaper tools` (status, `--json`, `--line`), `apply [--dry-run]`, `restore`, `on <id> [--project DIR]`,
-`off <id>`, `opt-out`, `opt-in`. `cheaper install` runs `apply` (the component is in the default set and `--all`), skipping a
+`off <id>`, `opt-out`, `opt-in`. `cheaper install` (the component is in the default set and `--all`) names what `apply`
+would switch off and runs it only after a typed yes at a terminal, skipping a
 key Cheaper switched off before that now reads on again. `cheaper uninstall` runs `undoAll`: `restore` plus
 an `off` for every per-project `on` on record.
 
@@ -163,7 +166,7 @@ an `off` for every per-project `on` on record.
 | A settings file that is not valid JSON is reported and left as it was; a missing one is never created | `..._not_valid_json...` | N8 |
 | A server already off is not claimed as a saving | `..._already_off_before_cheaper...` | N10 |
 | `on` writes one key into the **project's untracked** `.claude/settings.local.json`, never the user file; `off` removes only a file Cheaper made | `on_writes_one_key...`, `..._already_existed_as_an_empty...` | N9 |
-| Installing names it explicitly; it is not in the default set or `--all`; uninstall undoes it | `install_applies_the_tool_diet_only_when_it_is_named...`, `tool_diet_is_opt_in...` | N13, N14 |
+| Install names the servers and switches nothing off without a yes; Enter is no; with no terminal and through `install()` nothing changes | `install with no terminal...`, `install at a terminal asks first...`, `the programmatic install...` | N14, N24, N25 |
 | `restore` keeps the record of an edit it could not undo (a file that is not valid JSON), so a later restore still can; with nothing on record it writes no file | `restore_keeps_the_record...`, `..._writes_nothing_at_all` | N19, N21 |
 | `undoAll` (uninstall) reverts the user switch-off and every per-project `on`, deleting only a file Cheaper created and left empty | `undoAll_reverts...` | N22 |
 | `uninstall <subset> --purge` undoes the diet before deleting `~/.cheaper` (its only record) and refuses the purge while an edit cannot be undone | `..._purge_undoes_the_tool_diet_before...` | N20 |
@@ -286,7 +289,7 @@ the day it runs: counters `tool_diet.sum.tools_tokens_est_with_usage` and
 `tool_diet.sum.blocked_tokens_est` and `tool_diet.sum.kept.<id>`, at `GET /api/v1/layers` (token-gated, `counters.more`). Sizes are
 estimates at 4 characters a token, a deliberately low count.
 
-**Read the zeros correctly.** The layer is `on` by default, but it returns with no event for any request with no registry-family tool, so a counter
+**Read the zeros correctly.** The layer watches (`shadow`) by default, but it returns with no event for any request with no registry-family tool, so a counter
 of zero means "no family tool reached the gateway in full", **not** "no tools were loaded". A
 client that withholds MCP schemas (as this one appears to) reads zero here while its tool names still cost a
 listing.
@@ -341,7 +344,7 @@ were for a different wiring and are not repeated here.
   failed at the base commit pass after the merge, which changed `sampling_plan.py` and `test_b4_context.py`
   (inferred to be the fix, not bisected); this change touched neither. The merge changed no file under `cli/` outside the gateway, so the Node run
   above was not repeated.
-**Default-on pass (2026-12-23).** The affected gateway files (every test importing `more_layers`, `layer_catalog`,
+**Default-on pass (2026-12-23, since reversed: see section 0).** The affected gateway files (every test importing `more_layers`, `layer_catalog`,
 `features` or `profiles`, plus `test_tool_diet_measure.py`) first showed 22 failures with only the default flipped.
 Two were real: the stage no longer returned the shared no-op for a request with nothing to diet (it recorded evidence
 and, on a failed call, a counter), and an unreadable feature store turned the diet on over a possible `off`. Both
@@ -373,12 +376,12 @@ Not verified:
 - **A known uncounted cache break.** If a conversation had the diet applied and a later turn requests thinking,
   `on` stands down and the full tool list returns; that return is a cache break and no counter records it (the
   layer keeps no memory of earlier requests). Only the `widened` break, which the body itself reveals, is
-  counted. It matters only for `on`, the default.
+  counted. It matters only for `on`, the opt-in.
 - **Cursor, Codex and the other harnesses' tool loading** (the per-harness survey `local_3ad84e8c` owns it).
 
 Decisions for the owner:
 
-1. **Defaults. Decided 2026-12-23: both on** (section 0). Before that both halves were `off`: the host half was not in `cheaper install`'s default set, and the
+1. **Defaults. Decided 2026-12-24: the request half watches, the host half asks** (section 0; 2026-12-23 had both on). Before that both halves were `off`: the host half was not in `cheaper install`'s default set, and the
    request layer was `off` like every layer. The branch this came from had the host half in the default set and the
    request half `shadow` by default, citing an owner instruction the landing pass could not verify.
 

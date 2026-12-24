@@ -59,7 +59,7 @@ def test_the_body_shape_and_defaults(rig):
     j = rig.get().json()
     assert set(j) == {"modes", "trim_enabled", "counters", "counters_scope", "events", "estimated_layers"}
     # Registry-derived (the old assertions pinned the length and a handful of names, so every new layer broke them).
-    assert j["modes"] == {n: "on" if n == "tool_diet" else "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 7
+    assert j["modes"] == {n: "shadow" if n == "tool_diet" else "off" for n in layer_kit.LAYERS} and len(j["modes"]) == len(layer_kit.LAYERS) >= 7
     for name in ("tool_subset", "arg_elide", "topp_adapt", "prefix_fork", "lstrip_collapse"):
         assert name in j["modes"], name
     assert isinstance(j["trim_enabled"], bool)

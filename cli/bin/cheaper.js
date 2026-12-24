@@ -26,8 +26,9 @@ const HELP = `
                         skill+agents+hook — install it instead of those three.
                         "autostart" is NOT in --all and never will be: a login
                         daemon is opt-in only. Name it, or use "autostart enable".
-                        "tool-diet" is in the default set: it switches heavy MCP
-                        servers off in Claude Code. Skip it: "tools opt-out".
+                        "tool-diet" is in the default set: it names heavy MCP
+                        servers and asks before switching them off; no terminal,
+                        no change. Never ask: "tools opt-out".
     uninstall [components] [--purge]
                         Remove installed components (default: all). --purge
                         also deletes ~/.cheaper (including gateway metrics).
@@ -147,9 +148,9 @@ const HELP = `
                         --harness <key> targets one; --all-harnesses writes every
                         known target; --remove uninstalls. scan [--json] mines
                         local correction history explicitly; install never scans.
-    tools [command]     Tool diet, on by default: heavy MCP servers (Chrome DevTools)
-                        off in Claude Code's settings so new sessions do not launch
-                        them. Default command: status (--json, --line). Commands:
+    tools [command]     Tool diet, only on your yes: switches heavy MCP servers (Chrome
+                        DevTools) off in Claude Code's settings so new sessions do
+                        not launch them, or have their tools. Default command: status (--json, --line). Commands:
                         apply [--dry-run], restore (puts every value back), on <id>
                         [--project DIR] and off <id> (one project needs a server),
                         opt-out, opt-in. Desktop Commander is switched in the Claude

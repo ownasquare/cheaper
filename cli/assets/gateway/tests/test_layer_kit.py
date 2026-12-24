@@ -40,7 +40,7 @@ def test_the_original_six_layers_lead_and_every_name_is_unique_and_registered():
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
 def test_default_is_off_for_every_layer_but_tool_diet(layer):
-    assert lk.layer_mode(layer, env={}) == ("on" if layer == "tool_diet" else "off")
+    assert lk.layer_mode(layer, env={}) == ("shadow" if layer == "tool_diet" else "off")
 
 
 @pytest.mark.parametrize("layer", lk.LAYERS)
@@ -68,7 +68,7 @@ def test_one_layer_on_does_not_enable_another():
     env = {"CHEAPER_LAYER_BUDGET": "on"}
     assert lk.layer_mode("budget", env=env) == "on"
     assert {x: lk.layer_mode(x, env=env) for x in lk.LAYERS if lk.layer_mode(x, env=env) != "off"} == \
-        {"budget": "on", "tool_diet": "on"}              # tool_diet is on by default, not because budget is
+        {"budget": "on", "tool_diet": "shadow"}          # tool_diet watches by default, not because budget is on
 
 
 @pytest.mark.parametrize("flag", ["1", "true", "YES", "on"])

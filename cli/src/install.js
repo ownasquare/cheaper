@@ -342,15 +342,39 @@ function cheaperInvocation() {
 // plugin is an opt-in managed packaging of skill+agents+hook (mutually exclusive).
 // The host side of the tool diet (docs/tool-diet/2026-12-21-tool-diet-design.md): switches heavy MCP
 // servers off in Claude Code's own settings (`enabledPlugins` keys only), records every prior value, and
-// is undone by `cheaper tools restore` or `cheaper uninstall`. ON BY DEFAULT: it is in DEFAULT_KEYS. A server
-// the user switched back on by hand stays on (`keepUserChoice`). It reaches new sessions only.
-function installToolDiet() {
-  const r = require('./tool_diet').apply({ keepUserChoice: true });
+// is undone by `cheaper tools restore` or `cheaper uninstall`. IT NEVER ACTS WITHOUT AN EXPLICIT YES (owner,
+// 2026-12-24): a session with a server switched off has none of its tools. `install` is in DEFAULT_KEYS only so
+// that it names the servers and asks; `cheaper tools apply` is the scripted yes. A server the user switched back
+// on by hand stays on (`keepUserChoice`). It reaches new sessions only.
+function toolDietLabels(changes) {
+  const byId = new Map(require('./tool_diet').loadRegistry().servers.map((s) => [s.id, s.label]));
+  return changes.map((x) => byId.get(x.id) || x.id).join(', ');
+}
+
+// Names what would be switched off and asks. True only for a typed "y" or "yes": Enter is no, and with no
+// terminal nothing is asked and the answer is no.
+async function askToolDiet(opts) {
+  const o = opts || {};
+  if (!o.isTTY) return false;
+  const r = require('./tool_diet').apply({ keepUserChoice: true, dryRun: true });
+  if (!r.ok || r.skipped || !r.changes.length) return false;
+  const log = o.log || console.log;
+  log('\n  Tool diet can switch these off in Claude Code for new sessions: ' + toolDietLabels(r.changes) + '.');
+  log(c.dim('  Their tools then do not exist in those sessions. Undo: cheaper tools restore'));
+  return /^y(es)?$/i.test(String(await (o.ask || ask)('  Switch them off? [y/N] ')).trim());
+}
+
+function installToolDiet(opts) {
+  const yes = !!(opts && opts.toolDietYes === true);
+  const r = require('./tool_diet').apply({ keepUserChoice: true, dryRun: !yes });
   if (r.skipped) return 'tool-diet -> not applied (' + r.skipped + ')';
   if (!r.ok) throw new Error(r.error);
-  return r.changes.length
-    ? 'tool-diet -> switched off ' + r.changes.map((x) => x.id).join(', ') + ' for new sessions (undo: cheaper tools restore)'
-    : 'tool-diet -> nothing to switch off';
+  if (!r.changes.length) return 'tool-diet -> nothing to switch off';
+  if (!yes) {
+    return 'tool-diet -> nothing changed (it needs your yes). It would switch off ' + toolDietLabels(r.changes)
+      + ', whose tools would then not exist in new sessions. To do it: cheaper tools apply';
+  }
+  return 'tool-diet -> switched off ' + r.changes.map((x) => x.id).join(', ') + ' for new sessions (undo: cheaper tools restore)';
 }
 
 function installStopTrippin() {
@@ -381,9 +405,9 @@ const COMPONENTS = [
   // CLI copy it supervises must already be on disk before a login entry is pointed at
   // them (autostart.js refuses outright if ~/.cheaper/cli is missing).
   { key: 'autostart', label: 'Autostart (opt-in login entry that keeps the gateway running)', fn: installAutostart },
-  // In DEFAULT_KEYS. It edits the user's Claude Code plugin switches.
+  // In DEFAULT_KEYS so it can ask. It edits the user's Claude Code plugin switches only after a yes.
   // Appended after autostart (it depends on nothing above) so the picker's existing numbers stay put.
-  { key: 'tool-diet', label: 'Tool diet (switch heavy MCP servers off in Claude Code; reversible)', fn: installToolDiet },
+  { key: 'tool-diet', label: 'Tool diet (asks before switching heavy MCP servers off in Claude Code; reversible)', fn: installToolDiet },
 ];
 // NOTE: 'autostart' is deliberately absent, and `all` below is built from this list, so
 // NEITHER a bare `cheaper install` NOR `cheaper install --all` can ever register a login
@@ -423,8 +447,8 @@ const COMPONENTS = [
 // an agent that assumes instead of checking does the work twice, and the second
 // pass is billed. Note it INSTALLS rules only; scanning local history for new
 // patterns is `cheaper stop-trippin scan`, always explicit, never in `--all`.
-// 'tool-diet' is in it (owner, 2026-12-23: on by default). It starts no process and opens no port; it flips
-// `enabledPlugins` keys it records and can put back. Opt out: `cheaper tools opt-out` or CHEAPER_TOOL_DIET=off.
+// 'tool-diet' is in it, but it changes nothing without an explicit yes (owner, 2026-12-24): it names the heavy
+// servers and asks. Opt out of being asked: `cheaper tools opt-out` or CHEAPER_TOOL_DIET=off.
 const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin', 'tool-diet'];
 
 // Accept plurals + synonyms so `install hooks`, `install agent`, `install rules`
@@ -467,12 +491,12 @@ function normalizeKeys(tokens) {
 
 // Programmatic entry point (used by the CLI's run() and by the desktop app).
 // Applies the plugin-supersedes-standalone rule and returns per-component results.
-function install({ components } = {}) {
+function install({ components, toolDietYes } = {}) {
   let chosen = components && components.length ? components.slice() : DEFAULT_KEYS.slice();
   if (chosen.includes('plugin')) chosen = chosen.filter((k) => !['skill', 'agents', 'hook'].includes(k));
   const results = [];
   for (const comp of COMPONENTS.filter((x) => chosen.includes(x.key))) {
-    try { results.push({ key: comp.key, ok: true, msg: comp.fn() }); }
+    try { results.push({ key: comp.key, ok: true, msg: comp.fn(comp.key === 'tool-diet' ? { toolDietYes } : undefined) }); }
     catch (e) { results.push({ key: comp.key, ok: false, msg: e.message }); }
   }
   return results;
@@ -635,8 +659,10 @@ async function run(argv) {
   if (chosen.includes('plugin') && chosen.some((k) => ['skill', 'agents', 'hook'].includes(k)))
     console.log(c.dim(`  (plugin selected — it bundles skill+agents+hook, so those are installed via the plugin)`));
 
+  const toolDietYes = chosen.includes('tool-diet')
+    && await askToolDiet({ isTTY: !!(process.stdin.isTTY && process.stdout.isTTY) });
   console.log('');
-  const results = install({ components: chosen });
+  const results = install({ components: chosen, toolDietYes });
   for (const r of results)
     console.log('  ' + (r.ok ? c.green('✓') : c.red('✗')) + ' ' + (r.ok ? r.msg : `${r.key}: ${r.msg}`));
   // A component that threw is printed with a red ✗ — but a script sees only the exit
@@ -763,5 +789,5 @@ module.exports = {
   run, install, status, COMPONENTS, DEFAULT_KEYS, AGENT_FILES,
   pluginRegistered, dewireStandaloneHook, isCheaperHookEntry, runClaude,
   detectHarnesses, installEverywhereElse, cheaperInvocation,
-  installPlugin, toolLimits, pluginManifestFor, pluginManifestText,
+  installPlugin, toolLimits, pluginManifestFor, pluginManifestText, askToolDiet,
 };

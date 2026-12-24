@@ -262,34 +262,86 @@ test('cheaper tools --json, apply, restore and the help entry work end to end in
   assert.equal(cli(['tools', 'bogus'], r.home).status, 1);
 });
 
-test('install applies the tool diet; CHEAPER_TOOL_DIET=off skips it; uninstall restores it', () => {
-  const a = rig({ enabledPlugins: { [CD]: true } });
-  assert.match(cli(['install', 'tool-diet'], a.home).out, /switched off chrome-devtools/);
-  assert.equal(read(a.file).enabledPlugins[CD], false);
-  assert.match(cli(['uninstall', 'tool-diet'], a.home).out, /restored/);
-  assert.equal(read(a.file).enabledPlugins[CD], true);
-  const b = rig({ enabledPlugins: { [CD]: true } });
-  cli(['install', 'tool-diet'], b.home, { CHEAPER_TOOL_DIET: 'off' });
-  assert.equal(read(b.file).enabledPlugins[CD], true);
+// `cheaper install` in a child process that believes it has a terminal, with `answer` typed at every question.
+function installAtATerminal(home, answer, extraEnv) {
+  const src = (m) => JSON.stringify(path.join(__dirname, '..', 'src', m));
+  const code = 'process.stdin.isTTY = true; process.stdout.isTTY = true;'
+    + 'require(' + src('util') + ').ask = async (q) => { console.log(q); return ' + JSON.stringify(answer) + '; };'
+    + 'require(' + src('install') + ').run(["tool-diet"]);';
+  const r = spawnSync(process.execPath, ['-e', code], {
+    encoding: 'utf8', timeout: 30000, cwd: home,
+    env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') }, extraEnv || {}),
+  });
+  return String(r.stdout || '').replace(/\x1b\[[0-9;]*m/g, '') + String(r.stderr || '');
+}
+
+test('install with no terminal changes nothing, says so and names the server; `tools apply` is the scripted yes', () => {
+  const r = rig({ enabledPlugins: { [CD]: true } });
+  const before = fs.readFileSync(r.file, 'utf8');
+  for (const args of [['install', 'tool-diet'], ['install', '--all']]) {
+    const res = cli(args, r.home);
+    assert.match(res.out, /tool-diet -> nothing changed \(it needs your yes\)\. It would switch off [^\n]*Chrome DevTools/i);
+    assert.equal(JSON.parse(fs.readFileSync(r.file, 'utf8')).enabledPlugins[CD], true, args.join(' ') + ' switched a server off unasked');
+    assert.ok(!fs.existsSync(path.join(r.home, '.cheaper', 'tool-diet.json')), 'nothing was recorded either');
+    if (args[1] === 'tool-diet') assert.equal(fs.readFileSync(r.file, 'utf8'), before);
+  }
+  cli(['tools', 'apply'], r.home);
+  assert.equal(read(r.file).enabledPlugins[CD], false);
 });
 
-test('tool-diet is on by default: it is in the default install set and in --all, and the help says so', () => {
+test('install at a terminal asks first: only y or yes switches off, Enter and no change nothing', () => {
+  for (const [answer, want] of [['', true], ['n', true], ['sure', true], ['y', false], ['YES', false]]) {
+    const r = rig({ enabledPlugins: { [CD]: true } });
+    const out = installAtATerminal(r.home, answer);
+    assert.match(out, /can switch these off in Claude Code[^\n]*Chrome DevTools/i, 'it names what would go');
+    assert.match(out, /Switch them off\? \[y\/N\]/);
+    assert.equal(read(r.file).enabledPlugins[CD], want, 'answer ' + JSON.stringify(answer));
+  }
+});
+
+test('the programmatic install (the desktop app) never switches a server off without a yes', () => {
+  const src = JSON.stringify(path.join(__dirname, '..', 'src', 'install'));
+  const run = (arg) => {
+    const r = rig({ enabledPlugins: { [CD]: true } });
+    spawnSync(process.execPath, ['-e', 'require(' + src + ').install(' + arg + ')'], {
+      timeout: 30000, cwd: r.home,
+      env: Object.assign({}, process.env, { HOME: r.home, USERPROFILE: r.home, CLAUDE_CONFIG_DIR: path.join(r.home, '.claude') }),
+    });
+    return read(r.file).enabledPlugins[CD];
+  };
+  assert.equal(run('{ components: ["tool-diet"] }'), true);
+  assert.equal(run('{ components: ["tool-diet"], toolDietYes: "no" }'), true);
+  assert.equal(run('{ components: ["tool-diet"], toolDietYes: true }'), false);
+});
+
+test('CHEAPER_TOOL_DIET=off is not even asked; uninstall restores what a yes switched off', () => {
+  const b = rig({ enabledPlugins: { [CD]: true } });
+  assert.doesNotMatch(installAtATerminal(b.home, 'y', { CHEAPER_TOOL_DIET: 'off' }), /Switch them off/);
+  assert.equal(read(b.file).enabledPlugins[CD], true);
+  const a = rig({ enabledPlugins: { [CD]: true } });
+  assert.match(installAtATerminal(a.home, 'y'), /switched off chrome-devtools/);
+  assert.match(cli(['uninstall', 'tool-diet'], a.home).out, /restored/);
+  assert.equal(read(a.file).enabledPlugins[CD], true);
+});
+
+test('tool-diet is in the default install set and in --all so that install asks, and the help says so', () => {
   const I = require('../src/install');
   assert.ok(I.DEFAULT_KEYS.includes('tool-diet'));
   const help = cli(['--help'], fs.mkdtempSync(path.join(os.tmpdir(), 'td-'))).out;
   assert.match(help, /The default set is exactly: skill\+agents\+hook\+gateway\+cli\+stop-trippin\+tool-diet\./);
+  assert.match(help, /asks before switching them off/);
   const U = require('../src/uninstall');
   assert.equal(U.COMPONENTS[0].key, 'tool-diet', 'uninstall undoes the settings edits before anything else');
 });
 
-test('install leaves a server on that the user switched back on; `tools apply` still switches it off', () => {
+test('install leaves a server on that the user switched back on, without asking; `tools apply` still switches it off', () => {
   const r = rig({ enabledPlugins: { [CD]: true } });
-  cli(['install', 'tool-diet'], r.home);
+  installAtATerminal(r.home, 'y');
   assert.equal(read(r.file).enabledPlugins[CD], false);
   const s = read(r.file);
   s.enabledPlugins[CD] = true;
   fs.writeFileSync(r.file, JSON.stringify(s, null, 2) + '\n');
-  cli(['install', 'tool-diet'], r.home);
+  assert.doesNotMatch(installAtATerminal(r.home, 'y'), /Switch them off/);
   assert.equal(read(r.file).enabledPlugins[CD], true, 'a reinstall undid the user');
   cli(['tools', 'apply'], r.home);
   assert.equal(read(r.file).enabledPlugins[CD], false);
@@ -298,7 +350,7 @@ test('install leaves a server on that the user switched back on; `tools apply` s
 test('an install honours `tools opt-out`', () => {
   const r = rig({ enabledPlugins: { [CD]: true } });
   cli(['tools', 'opt-out'], r.home);
-  cli(['install', 'tool-diet'], r.home);
+  assert.doesNotMatch(installAtATerminal(r.home, 'y'), /Switch them off/);
   assert.equal(read(r.file).enabledPlugins[CD], true);
 });
 

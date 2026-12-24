@@ -238,7 +238,7 @@ def _code_modes(req_headers: Any, env: Optional[Mapping[str, str]]) -> dict:
     try:
         cands = [ENV_TO_ID[k] for k in eff if k.startswith(lk.ENV_PREFIX) and k in ENV_TO_ID
                  and str(eff.get(k, "")).strip().lower() in ("shadow", "on")]
-        # A layer that is on by default has no key to find; `layer_mode` below still honours an explicit off.
+        # A layer that is not off by default has no key to find; `layer_mode` below still honours an explicit off.
         cands = set(cands).union(n for n in layer_catalog.DEFAULTS if n in lk.LAYERS)
     except Exception:                    # an environment that cannot be iterated: the full per-name loop
         cands = list(layer_catalog.RUN_NAMES)
@@ -277,7 +277,7 @@ def _apply_more(body: Any, headers: Any, *, req_headers: Any, session: str, mode
                  for n in ("hoist", "delta", "nonllm_compress", "budget", "prefetch", "tool_subset",
                            "resize", "midstream_cap", "quota", "session_tool_share", "prune")}
         code_modes = _code_modes(req_headers, env)
-        # A layer that is on by default is dropped when it cannot touch this request, so a request with nothing for
+        # A layer that is not off by default is dropped when it cannot touch this request, so a request with nothing for
         # it is served as if it were off: the caller's own objects, the shared no-op, no counter, no evidence.
         for _n in [n for n in code_modes if n in layer_catalog.DEFAULTS]:
             _applies = getattr(layer_catalog.load(_n), "applies", None)
