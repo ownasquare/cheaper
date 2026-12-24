@@ -14,7 +14,7 @@ estimated tokens in the event (never text). The existing pruning layers stay the
 
 ## How it decides
 
-ratio = density / max(rate, `rate_floor`), where rate = references per turn since the block was written (the shared reference detector). A block is marked `summarize` when the ratio is at least `min_ratio` and its age is at least `min_age`. A dense block that is referenced every turn scores low; a dense block nobody refers to scores high.
+ratio = density / max(rate, `rate_floor`), where rate = references per turn since the block was written (the shared reference detector), and 0 once nothing has referred to the block for `recent_turns` turns. A block is marked `summarize` when the ratio is at least `min_ratio` and its age is at least `min_age`. A dense block that is referenced every turn scores low; a dense block nobody refers to scores high.
 
 ## Guardrails as built
 
@@ -49,6 +49,7 @@ clamped to its range; none of them was tuned on real traffic.
 | `CHEAPER_DENSITY_SUM_RATE_FLOOR` | 0.25 | 0.01 to 10.0 | PLACEHOLDER |
 | `CHEAPER_DENSITY_SUM_MIN_AGE` | 1 | 0 to 1000 | PLACEHOLDER |
 | `CHEAPER_DENSITY_SUM_SUMMARY_KEEP` | 0.25 | 0.0 to 1.0 | PLACEHOLDER |
+| `CHEAPER_DENSITY_SUM_RECENT_TURNS` | 3 | 1 to 1000 | PLACEHOLDER |
 
 ## Honest numbers
 
@@ -69,3 +70,29 @@ recording nothing, kill switches, and the keep-set.
 A catalog row in `layer_catalog.py` (kind `advise`, group `Context`) is its whole registration: the generic
 stage in `more_layers.apply_more` calls its `pre_forward`. It changes no routing, fingerprint, effort or
 `decide` path, and no file outside its module, its row, its test and this doc.
+
+## Conformance to the owner's spec (2026-12-24)
+
+Checked against section 5 of `2026-12-21-join-set-spec.md` and the lane rules `2026-12-21-join-set-lane-rules.md`.
+Tests: `cli/assets/gateway/tests/test_density_sum_spec.py`. **They have not been run** (written during the `dev`
+push freeze), so every behaviour below is read from the code, not observed.
+
+Three gaps closed in `density_sum.py`:
+
+1. **A required block could be marked.** The shared engine reads only the first 4000 and last 1000 characters of a
+   block over 5000, so a `[keep]` / `[required]` marker (and an error, directive or open item) in the middle was
+   missed. The scorer now searches the whole block and protects its tool partner too.
+2. **The rate was a lifetime average; the spec says recent.** A block with no reference for `recent_turns` turns
+   now has rate 0. It is still a proxy: one recent reference brings back the whole lifetime count.
+3. **Logging.** The event now carries `sums` (`flagged`, `flagged_tokens_est`), which the gateway adds to its
+   counters. They are counted before the `max_marks` cap and tool pairing.
+
+Open, each needing a file outside this lane:
+
+- **Nothing reads the advice.** No module under `app/` other than the engine reads `density_sum` marks, so it does
+  not yet inform any summarization logic.
+- **Spec section 7.** The layer is in neither the row writer nor the booked set, so it has no tokens-avoided or
+  dollars-avoided category in the tagline or dashboard. An advisory layer avoids nothing by itself.
+- **Engine.** The long-block probe affects the other advice layers that do not add their own sweep, and the
+  `max_marks` cap can split a tool pair.
+- **p95 under 200 ms:** not measured.
