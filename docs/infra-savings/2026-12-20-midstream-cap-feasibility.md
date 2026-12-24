@@ -22,7 +22,7 @@ stream, it claims no saving, and the three things a cut would need are listed in
 | P9 | "All capping events are logged with tokens saved" | **UNVERIFIABLE as a saving** | After a cut the tail never exists, so "saved" is a population estimate at best. The sentinel's estimate is characters after the fire point over four (`layers.py` 443-444), with the ratio unverified for code. |
 | P10 | Closing the upstream connection stops output billing | **UNVERIFIED** | See section 2. |
 | P11 | A stream cut leaves the ledger intact | **FALSE** | Observed today: a sniffer fed `message_start` (`output_tokens: 1`), one text block and one delta, and then nothing, holds `{'input_tokens': 25, 'output_tokens': 1, 'cache_read': 4000}` with `saw_body: True`. `_forward` then sets `usage_source = "body"` (`app.py` 1441-1443) and `_record` stores `out_tokens=1` as a measurement (`app.py` 1118-1126). The same happens today on any client abort. Test: `test_midstream_cap_route.py::test_known_limit_a_stream_that_stops_before_message_delta_keeps_the_message_start_output_count`. |
-| P12 | Adds under 200 ms at p95 | **VERIFIED for what I build** | The observe-only layer adds no per-chunk work of its own (see the layer doc, "Speed"). |
+| P12 | Adds under 200 ms at p95 | **UNVERIFIED** (not timed) | The observe-only layer adds no per-chunk work of its own (see the layer doc, "Speed"). |
 
 ## 2. The one claim a saving depends on (P10)
 
@@ -62,7 +62,7 @@ population only. It writes `tokens_avoided = 0`, so no dollar figure includes it
 
 - **Long-form marking (P6).** Eligible classes are `summarize`, `code_fix` and `code_gen`. `explain`, `review` and `default`
   are treated as long-form or unknown and skipped, so an unknown class fails toward skip. This is my choice, recorded on each
-  row with the class, so the owner can re-cut it from the rows.
+  row with the class. Only eligible requests get a row.
 - **Relation to `terminate_shadow`.** It reuses the sentinel's result and has no detector of its own. The difference is the
   population: `terminate_shadow` counts any text-only answer, including answers to requests that carry `tools`, which a cut
   could never touch, so its share overstates what is cappable. This layer's rows are the cappable subset.
