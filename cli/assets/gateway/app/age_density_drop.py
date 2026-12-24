@@ -17,6 +17,7 @@ PARAMS = {                                   # every default is a PLACEHOLDER (t
 
 
 _ENGINE_READS_WHOLE = 5000     # context_advice._probe reads a block up to this length in full
+_CHECK_BUDGET = 300_000        # characters read whole per request
 
 
 def _mentioned_later(b: ca.Block) -> bool:
@@ -25,36 +26,44 @@ def _mentioned_later(b: ca.Block) -> bool:
     return b.last_ref_turn > b.turn if b.kind == "tool_use" else b.ref_count > 0
 
 
-def _keep_more(blocks: list) -> None:
-    """Keep-set rules the shared engine cannot give this layer. It probes only the first 4000 and last 1000
-    characters of a block, so a marker, error, directive or open item in the middle of a long block was
-    missed; and pairing could mark a half that is required or still referred to."""
-    for b in blocks:
-        if b.protected or len(b.text) <= _ENGINE_READS_WHOLE:
-            continue
-        if ca._REQUIRED.search(b.text):
-            b.protected = "required"
-        elif ca._ERROR.search(b.text):
-            b.protected = "error"
-        elif b.role == "user" and b.kind == "text" and ca._DIRECTIVE.search(b.text):
-            b.protected = "directive"
-        elif ca._OPEN.search(b.text):
-            b.protected = "open_item"
-    for b in blocks:
-        if not b.protected and b.pair >= 0:
-            partner = blocks[b.pair]
-            if partner.protected or _mentioned_later(partner):
-                b.protected = "tool_pair"
+def _reason(text: str, role: str, kind: str) -> str:
+    """The keep-set reason found anywhere in the whole text, or ""."""
+    if ca._ERROR.search(text):
+        return "error"
+    if role == "user" and kind == "text" and ca._DIRECTIVE.search(text):
+        return "directive"
+    return "open_item" if ca._OPEN.search(text) else ""
+
+
+def _cleared(b: ca.Block, blocks: list, state: dict) -> bool:
+    """May this block, with its pair, be marked? For errors, directives and open items the shared engine reads only the
+    first 4000 and last 1000 characters of a block, so a long one is read whole here, only when it is about to be marked, and within
+    `_CHECK_BUDGET` characters per request: what cannot be checked is kept. Pairing must not mark a half that
+    is kept or still referred to."""
+    for x in [b] + ([blocks[b.pair]] if b.pair >= 0 else []):
+        if not x.protected and len(x.text) > _ENGINE_READS_WHOLE and x.index not in state["read"]:
+            if len(x.text) > state["budget"]:
+                x.protected = "unchecked"
+            else:
+                state["budget"] -= len(x.text)
+                state["read"].add(x.index)
+                x.protected = _reason(x.text, x.role, x.kind)
+        if x.protected or (x is not b and _mentioned_later(x)):
+            b.protected = b.protected or "tool_pair"
+            return False
+    return True
 
 
 def score(blocks: list, cfg: ca.Config) -> ca.Advice:
-    _keep_more(blocks)
     out, saved = [], 0
     dens, age, cap = cfg.get("min_density"), cfg.get("min_age"), cfg.get("max_marks")
     taken: set = set()                       # flagged blocks and their partners: what the engine will mark
+    state = {"budget": _CHECK_BUDGET, "read": set()}
     sums = {"flagged": 0, "flagged_drop": 0, "flagged_summarize": 0, "flagged_tokens_est": 0}
     for b in ca.candidates(blocks, cfg):
-        if b.ref_count == 0 and b.age >= age and b.density >= dens:
+        if b.ref_count == 0 and b.age >= age and b.density >= dens and not b.protected:
+            if not _cleared(b, blocks, state):
+                continue
             act = "drop" if b.density >= 2 * dens else "summarize"
             sums["flagged"] += 1
             sums["flagged_" + act] += 1
