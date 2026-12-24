@@ -52,7 +52,7 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 | 6.3 Tokens saved logged under this layer | Met. Event at `code_layer.py:266-272`; ledger row at `more_layers.py:164-177`, only for an applied call that succeeded. | The basis and the event fields are not asserted | `test_tokens_saved_are_logged_under_this_layer_apart_from_routing`, `test_shadow_changes_nothing_and_books_nothing`; `test_the_event_and_the_row_carry_the_estimate_and_its_basis` |
 | 7 Tokens and dollars avoided shown apart from routing savings | Met in the ledger (`layer_events`). | **Shared:** the basis `chars_over_3.5_no_tokenizer` is in neither `LAYER_BASES` (`cli/src/peek/tagline.js:450`) nor `LS_BASES` (`dashboard.html:4065`), so the dashboard gives this layer no dollar value, and the tagline uses the same lookup. | N/A here: both files belong to another owner |
 | 8 Kill switch | Met. `layer_kit.py:148-158`: unset or `off`, `CHEAPER_LAYERS_DISABLE=1`, header `x-cheaper-layers-off` with `all` or this name. | None found | `test_every_kill_switch_leaves_the_request_alone` |
-| 8 Adds at most 200 ms at p95 | **Unverified, expected to fail** (note 4) | No work bound per block, none per request | `test_the_worst_block_adds_no_more_than_200_ms`; `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_of_refused_constant_ifs_stays_under_200_ms` |
+| 8 Adds at most 200 ms at p95 | **Unverified, expected to fail** (note 4) | No work bound per block, none per request | `test_the_worst_block_adds_no_more_than_200_ms`; `test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95`, `test_a_block_of_refused_and_accepted_ifs_stays_under_200_ms` |
 | Never rewrites the same text as `dead_branch` | Met when both are `on` (note 3) | In shadow both estimate the same saving | `test_with_dead_branch_on_too_one_construct_is_rewritten_once`; `test_two_shadow_layers_estimate_the_same_construct_and_book_nothing` |
 | 8 Local only; no routing, fingerprint or effort code | Met. The module imports the standard library and three local modules. | None found | N/A: checked by reading the imports |
 
@@ -102,7 +102,7 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 ### Brief for the implementer
 
 - **Who:** the `if_else_simplify` lane implements; the dispatching thread reviews; gateway users who turn the layer on are affected.
-- **What:** the "to write" tests, the collision fix (note 2) and, if measured over, the bounds (note 4). Out of scope: `code_layer.py`,
+- **What:** the tests added after the audit, the collision fix (note 2) and, if measured over, the bounds (note 4). Out of scope: `code_layer.py`,
   `const_*.py`, `more_layers.py`, `dead_branch.py`, attribution, the tagline, the dashboard and routing.
 - **When:** in the product, per request before forwarding, only in `shadow` or `on`. In order: collision fix, tests, land, run, bounds.
 - **Where:** `if_else_simplify.py`, its spec test file and this doc.
@@ -112,7 +112,7 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 
 ### Definition of done
 
-- [ ] Every "to write" test exists. The collision test fails at `b7e9de48` and passes after the fix.
+- [x] Every test in the table exists. The collision test fails at `b7e9de48` and passes after the fix.
 - [ ] Source, tests and this doc are on `origin/dev` before the test run (owner rule), and the commit is read back.
 - [ ] `test_if_else_simplify_spec.py`, `test_const_branch_layers.py`, `test_const_eval.py` and `test_text_norm_layers.py` pass at that commit.
 - [ ] Measured times for the three latency cases are written in note 4. Any over 200 ms is bounded in `if_else_simplify.py` and measured again.
