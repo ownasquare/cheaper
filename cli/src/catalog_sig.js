@@ -11,6 +11,7 @@ const ALG = 'RS256'; // fixed here, never taken from the file
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SIGNATURES = 4;
 const SIG_BYTES = 384; // RSA-3072
+const MAX_DEPTH = 20; // data-model.md section 5; Python's parser gives up far sooner than Node's
 // Position is rank: a key can be ended only by a later one, never by itself or an earlier one.
 const KEY_ORDER = ['cheaper-catalog-1', 'cheaper-catalog-2'];
 // The public halves, as JWK `n` values. Empty until the owner makes the keys (spec 006 O1, T028), so
@@ -23,8 +24,24 @@ function strictBase64(text) {
   return Buffer.from(text, 'base64');
 }
 
+function tooDeep(text) {
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '[' || c === '{') { if (++depth > MAX_DEPTH) return true; }
+    else if (c === ']' || c === '}') depth--;
+  }
+  return false;
+}
+
 function readEnvelope(bytes) {
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (tooDeep(text)) throw new Error('depth');
   const doc = JSON.parse(text);
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.envelope !== 1) throw new Error('shape');
   const list = doc.signatures;
@@ -45,10 +62,14 @@ function publicKey(n) {
 }
 
 function signatureIsValid(payload, sig, n) {
-  const { modulus, key } = publicKey(n);
-  // A number that is not below the modulus is no signature, even if it verifies after reduction.
-  if (sig.length !== SIG_BYTES || Buffer.compare(sig, modulus) >= 0) return false;
-  return crypto.verify('sha256', payload, { key, padding: crypto.constants.RSA_PKCS1_PADDING }, sig);
+  try {
+    const { modulus, key } = publicKey(n);
+    // A number that is not below the modulus is no signature, even if it verifies after reduction.
+    if (sig.length !== SIG_BYTES || Buffer.compare(sig, modulus) >= 0) return false;
+    return crypto.verify('sha256', payload, { key, padding: crypto.constants.RSA_PKCS1_PADDING }, sig);
+  } catch {
+    return false; // a malformed held key verifies nothing
+  }
 }
 
 // Returns {ok:true, payload, signers} or {ok:false, code}. `revoked` lists the keys ended earlier.

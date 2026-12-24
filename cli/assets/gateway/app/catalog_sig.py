@@ -17,6 +17,7 @@ ALG = "RS256"  # fixed here, never taken from the file
 MAX_BYTES = 2 * 1024 * 1024
 MAX_SIGNATURES = 4
 SIG_BYTES = 384  # RSA-3072
+MAX_DEPTH = 20  # data-model.md section 5; the same cap in both runtimes
 EXPONENT = 65537
 # Position is rank: a key can be ended only by a later one, never by itself or an earlier one.
 KEY_ORDER = ("cheaper-catalog-1", "cheaper-catalog-2")
@@ -37,8 +38,34 @@ def _refuse_constant(name: str) -> None:
     raise ValueError(name)
 
 
+def _too_deep(text: str) -> bool:
+    depth = 0
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            depth += 1
+            if depth > MAX_DEPTH:
+                return True
+        elif char in "]}":
+            depth -= 1
+    return False
+
+
 def _read_envelope(data: bytes) -> tuple[bytes, list[tuple[str, bytes]]]:
-    doc = json.loads(data.decode("utf-8"), parse_constant=_refuse_constant)
+    text = data.decode("utf-8")
+    if _too_deep(text):
+        raise ValueError("depth")
+    # parse_int=float: Python refuses integers over 4,300 digits, Node reads them.
+    doc = json.loads(text, parse_constant=_refuse_constant, parse_int=float)
     if not isinstance(doc, dict) or type(doc.get("envelope")) not in (int, float) or doc["envelope"] != 1:
         raise ValueError("shape")
     entries = doc.get("signatures")
@@ -61,7 +88,10 @@ def _modulus(n: str) -> int:
 
 
 def _signature_is_valid(payload: bytes, signature: bytes, n: str) -> bool:
-    modulus = _modulus(n)
+    try:
+        modulus = _modulus(n)
+    except Exception:  # a malformed held key verifies nothing
+        return False
     if len(signature) != SIG_BYTES:
         return False
     number = int.from_bytes(signature, "big")
@@ -77,7 +107,7 @@ def _signature_is_valid(payload: bytes, signature: bytes, n: str) -> bool:
 def verify_envelope(data: bytes, keys: dict[str, str] | None = None, revoked=()) -> dict:
     """``{"ok": True, "payload", "signers"}`` or ``{"ok": False, "code"}``."""
     keys = PUBLIC_KEYS if keys is None else keys
-    revoked = set(revoked)
+    revoked = list(revoked or ())
     if len(data) > MAX_BYTES:
         return {"ok": False, "code": "too_large"}
     try:

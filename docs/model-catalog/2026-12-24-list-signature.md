@@ -16,11 +16,15 @@ by a later key in `KEY_ORDER`; a key can never end itself or a later one.
 halves were made in memory by `make_cases.js` and never stored (tasks.md says "test keys"; storing no private half in
 a public repository is the difference).
 
-**Proof** (`catalog_sig.test.js`, `test_catalog_sig.py`, 28 shared cases plus nesting and size):
+**Proof** (`catalog_sig.test.js`, `test_catalog_sig.py`, 33 shared cases plus nesting and size):
 - Comparing only the last 32 bytes turns "extra bytes before the hash" red. tasks.md names "extra bytes" after the
   hash, which that mistake does **not** accept, so the case "before the hash" was added.
 - Removing the modulus comparison turns "signature plus the modulus" red in Python.
 
 Python time per check: about 0.5 ms (1,000 checks, Python 3 on an M-series Mac).
 
-**Review by someone other than the author**: not yet signed off.
+**Review by someone other than the author** (a second agent, 2026-12-24): no way found to get a file accepted without a
+valid signature by a held key, or for key 1 to end key 2. It found two cases where Python refused an envelope that Node
+read (an integer over 4,300 digits, nesting of 1,000) and two ways to raise. All are fixed: both readers cap nesting at
+20, Python reads integers as floats, and a malformed held key verifies nothing. The fixes themselves were not reviewed
+again.
