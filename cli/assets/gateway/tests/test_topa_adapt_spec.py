@@ -77,13 +77,14 @@ def test_every_decision_is_logged_including_the_skips():
 
 
 def test_the_live_stage_logs_it_and_leaves_the_request_alone():
-    rows = []
+    """The live stage keeps a count per action, not a `layer_events` row (doc, decision 4)."""
     b = body()
+    before = more_layers.COUNTERS.snapshot().get("topa_adapt.shadow", 0)
     out, headers, done = more_layers.apply_more(
-        b, H, req_headers={}, session="s", model=b["model"], record_event=lambda *a, **k: rows.append((a, k)),
+        b, H, req_headers={}, session="s", model=b["model"], record_event=lambda *a, **k: None,
         env=env("shadow", BASELINE=0.3))
     assert "top_a" not in out and out == b
-    assert "topa_adapt" in repr(rows), rows
+    assert more_layers.COUNTERS.snapshot().get("topa_adapt.shadow", 0) == before + 1
 
 
 @pytest.mark.parametrize("headers,extra", [({"x-cheaper-layers-off": "topa_adapt"}, {}),
