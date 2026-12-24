@@ -39,7 +39,7 @@ backstop so it lands even if the model forgets.
 | Component | Location | Purpose |
 |-----------|----------|---------|
 | Skill | `skills/adaptive-model-router/` | The routing procedure + complexity rubric. Runs in your session like any skill; it keeps the main loop thin and delegates the actual work to the tiered agents. |
-| Agents | `agents/` | Three ready-made tiered solvers to dispatch to by name: `router-triage` (haiku), `router-solver-sonnet` (sonnet), `router-solver-opus` (opus). |
+| Agents | `agents/` | Three ready-made tiered solvers to dispatch to by name: `router-triage` (haiku), `router-solver-sonnet` (sonnet), `router-solver-opus` (opus). Since 0.5.6 the Opus solver offers itself only when the session runs a model known to be weaker than Opus; asking for it by name always works. |
 | Thrift skill | `skills/token-thrift/` | Short guidance on spending fewer tokens; size is pinned by `cli/test/thrift_budget.test.js`. |
 | Tool-call hooks | `hooks/limit-tool-calls.json`, `hooks/limit-tool-output.json` | PreToolUse and PostToolUse. Named in `plugin.json` by the installer only while their limit is on; with none on, a tool call starts no process. |
 | Hook | `hooks/hooks.json` → `hooks/thrift.js` | Injects `hooks/context/router-policy.md` at SessionStart and a short reminder every `CHEAPER_POLICY_REFRESH` prompts; runs the thrift hooks on UserPromptSubmit and PreCompact. |

@@ -15,10 +15,22 @@ a default install now asks for none of them. They remain available as a choice.
 | Session-start policy (`hooks/context/router-policy.md`) | Risky work goes to a stronger model, parallel calls, no polling, correctness before cost, the savings line. Sent once per session |
 | Reminder every 25 prompts (`thrift.js`) | Risky work, correctness, savings line |
 | Compaction instructions | Not sent |
-| Skill and subagent descriptions | They start only when the person asks. The top-tier solver is unchanged |
+| Skill and subagent descriptions | They start only when the person asks. The Opus solver offers itself only to a session known to run a weaker model (0.5.6, below) |
 | Rule files of other tools (`stop_trippin.js`) | "Verify first" only, word for word as before |
 
 Skill and subagent bodies are unchanged: a model reads them only when one is started.
+
+## The Opus solver (plugin 0.5.6)
+
+`router-solver-opus` used to say "Use whenever" a task is risky, whatever model the session ran. On a session running a
+model stronger than Opus that hands work to a weaker model, against the owner's rule of no quality loss. Its description
+now offers it unasked only when the session's model is known to be weaker than Opus (Haiku or Sonnet). Opus, a stronger
+model or an unknown one keeps the work. Asking for it by name still works; the name, model and body are unchanged.
+
+`cheaper install` copies the new file over the old one, `cheaper status` calls an old copy `stale`, and the plugin copy
+moves with the version. Proof: `cli/test/opus_offer.test.js` checks the description, rejects the old one and checks the
+installed bytes. It checks wording; whether a model obeys it is not measured. The session-start policy and the plugin
+description already send risky work only to a "stronger-model" subagent and are unchanged.
 
 ## How to choose saving
 

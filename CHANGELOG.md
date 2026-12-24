@@ -10,6 +10,8 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Changed
+- **The Opus solver no longer offers itself on a session running a stronger or unknown model** (plugin 0.5.6). It does so
+  only when the session's model is known to be weaker than Opus. Asking for it by name works as before.
 - **Cheaper no longer asks a model to read, write or think less unless you choose it** (plugin 0.5.5). The policy,
   the reminder, the skill and subagent descriptions and the rules for other tools lose those requests. To choose them:
   `cheaper stop-trippin --thrift`, `CHEAPER_COMPACT_GUIDE=1`, or ask for the `token-thrift` or routing skill. The policy

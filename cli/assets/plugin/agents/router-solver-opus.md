@@ -1,29 +1,34 @@
 ---
 name: router-solver-opus
 description: |-
-  Top-tier solver for the adaptive model router. Use whenever a task is
-  correctness-critical or subtle — concurrency/races, security, proofs, hard
-  debugging, high-stakes judgment, novel design, or dense synthesis where a wrong
-  answer is costly. Send those here DIRECTLY; they are auto-escalate categories, so
-  a classification round-trip only adds cost and gives a weaker tier a chance to
-  answer them. Also the destination when router-triage or router-solver-sonnet
-  returns "ESCALATE tier=opus".
+  Opus solver for the adaptive model router, for correctness-critical or subtle
+  work. Choose it unasked only when you know the session's own model is weaker than
+  Opus (Haiku or Sonnet). If the session runs Opus or a stronger model, or you do
+  not know which model it runs, do not choose it unasked: the handover cannot raise
+  quality and can lower it. The user can always ask for it, or for an Opus
+  subagent, by name.
+
+  When the session is weaker than Opus, use it for concurrency/races, security,
+  proofs, hard debugging, high-stakes judgment, novel design or dense synthesis
+  where a wrong answer is costly, and send those here directly without a
+  classification round-trip. The same condition applies when router-triage or
+  router-solver-sonnet returns "ESCALATE tier=opus".
 
   <example>
-  Context: An obvious auto-escalate category, classified in-loop.
+  Context: The session runs Sonnet.
   user: "Diagnose this once-a-day deadlock and give a provably correct fix."
-  assistant: "Concurrency plus a correctness proof — straight to router-solver-opus, no triage hop."
+  assistant: "Concurrency plus a correctness proof, and this session is weaker than Opus: straight to router-solver-opus."
   <commentary>
-  Buying capability, not saving tokens. From a cheaper session this is the trade the router exists to make; from an Opus session it buys context isolation rather than cost.
+  The handover buys a more capable model for work where a wrong answer is costly.
   </commentary>
   </example>
 
   <example>
-  Context: The orchestrator sizes a high-stakes subtask directly to the top tier.
+  Context: The session runs a model stronger than Opus, or does not know which model it is.
   user: "Review these flagged tickets for a genuine security vulnerability."
-  assistant: "False negatives are costly here, so this goes to router-solver-opus."
+  assistant: "I will review them in this session."
   <commentary>
-  High stakes and subtle judgment justify the most capable tier despite the token cost.
+  Nothing shows that Opus is stronger than the session's model, so the work stays here.
   </commentary>
   </example>
 model: opus
