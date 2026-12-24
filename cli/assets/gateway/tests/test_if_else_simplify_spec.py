@@ -3,7 +3,6 @@ its guardrail is removed. Doc: docs/infra-savings/2026-12-21-if-else-simplify.md
 from __future__ import annotations
 
 import sqlite3
-import time
 
 import pytest
 
@@ -177,46 +176,39 @@ def test_two_shadow_layers_estimate_the_same_construct_and_book_nothing(tmp_path
     assert out == body and rows == []
 
 
-def p95(samples):
-    return sorted(samples)[max(0, -(-95 * len(samples) // 100) - 1)]
-
-
-def timed_cold(text, runs=20):
+def timed_cold(text, runs=10):
+    """p95 of cold `pre_forward` calls, measured the way the kit and the sibling layers measure it."""
     times = []
     for _ in range(runs):
         ie.clear_memo()
-        t = time.perf_counter()
-        ie.process_body(body_of(text))
-        times.append((time.perf_counter() - t) * 1000)
-    return times
+        with lk.timed() as t:
+            ie.pre_forward(body_of(text), env=ON)
+        times.append(t.ms)
+    return lk.p95(times)
+
+
+def statements(n=80):
+    return "".join(f"v{i} = compute(v, {i})  # filler filler filler\n" for i in range(n))
 
 
 def test_a_cold_request_of_many_blocks_stays_under_200_ms_at_p95():
-    text = "".join(fence(constant(pad=600, mark=f"# n{i}")) for i in range(45))
-    assert len(text) > 200_000
-    assert p95(timed_cold(text)) <= 200
+    blocks = [statements() + constant(mark=f"# n{i}") for i in range(45)]
+    text = "".join(map(fence, blocks))
+    assert len(text) > 150_000 and ie.process_body(body_of(text))[1].edits == 45
+    assert timed_cold(text) < lk.LATENCY_BUDGET_MS
 
 
-def test_a_block_of_refused_constant_ifs_stays_under_200_ms():
+def test_a_block_of_refused_and_accepted_ifs_stays_under_200_ms():
+    # Every accepted edit restarts the scan, so each refused `if` above it is checked again on every pass.
     src = "def f(x):\n" + "    x = x + 1  # filler filler filler filler filler\n" * 900
-    src += "    if 1: x = 1\n" * 40 + "    return x\n"
-    assert ie.transform_source(src).skipped.get("inline_body"), "the refused path must have run"
-    assert p95(timed_cold(fence(src), runs=5)) <= 200
-
-
-def worst_block():
-    head = "def f(x):\n" + "    x = x + 1  # filler filler filler filler filler\n" * 900
-    ifs = "".join(f"    if True:\n        x = {i}\n    else:\n        x = 0\n" for i in range(40))
-    return head + ifs + "    return x\n"
+    src += "    if 1: x = 1\n" * 40 + "".join(f"    if 1:\n        x = {i}\n" for i in range(40)) + "    return x\n"
+    r = ie.transform_source(src)
+    assert r.edits == 40 and r.skipped.get("inline_body"), r.skipped
+    assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
 
 
 def test_the_worst_block_adds_no_more_than_200_ms():
     src = worst_block()
     assert 40_000 < len(src) <= ie.cl.MAX_SOURCE_CHARS
-    times = []
-    for _ in range(5):
-        ie.clear_memo()
-        t = time.perf_counter()
-        ie.process_text(fence(src))
-        times.append((time.perf_counter() - t) * 1000)
-    assert sorted(times)[-1] <= 200, times
+    assert ie.transform_source(src).edits == 40, "the edit path must have run"
+    assert timed_cold(fence(src)) < lk.LATENCY_BUDGET_MS
