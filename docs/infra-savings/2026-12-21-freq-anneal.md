@@ -49,3 +49,12 @@ Proofs are in `test_freq_anneal.py` unless named.
 ## What it touches
 
 `cli/assets/gateway/app/freq_anneal.py`, one catalog row in `layer_catalog.py`, and `sampling_plan.py`: an optional `Spec.ceiling` (default None, so the other planners are unchanged; only this layer passes it). Tests: `test_freq_anneal.py` and `test_sampling_plan_layers.py`. No routing, fingerprint, effort or `app.py` change. `presence_anneal` has the same "cap 1.0" wording and no ceiling; it is its owner's to change.
+
+## Verification record (2026-12-24)
+
+- Proof of record is CI at `21a9829d` (run 51550838420): the gateway step ran 14201 passed, 4 failed. None of the failures is in `test_freq_anneal.py` or `test_sampling_plan_layers.py`.
+- The `ceiling` change added three lines to `sampling_plan.py` and made its five line references in `skip_reasons.json` stale. They are shifted in the follow-up commit (`test_attribution_classes.py` covers them; checked by reading each cited line, the test was not re-run).
+- `test_every_listed_reason_names_the_line_that_emits_it` stays red for ten stale `dead_code.py` references, which the run on the previous commit `56abbe2e` also failed on. Not this layer's.
+- The other three failures are in `test_await_simplify.py` (another layer); one is a timing limit (200.8 ms against 200).
+- The local run did not start (`heavy-run` exit 75, memory pressure), so the mutation checks were **not run**. The one red control observed is the ceiling: before the fix, `CAP=2` planned 1.62.
+- The Windows CI run at the same commit passed.
