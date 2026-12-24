@@ -153,7 +153,7 @@ def verdicts(rows, params):
 
 
 def test_at_the_owners_fifty_the_shipped_rule_cannot_say_anything_useful():
-    # 95 % vs 95 % at n=50 PER ARM: the 99 % one-sided bound is about -0.12, nowhere near -0.03.
+    # 95 % vs 95 % at n=50 PER ARM: the 99.5 % one-sided bound is about -0.17, nowhere near -0.03.
     # A look fires on the 50th cheaper-arm row, so the control's 50 rows have to be in first.
     p = sb.Params(tau=0.8)
     ctrl = [_row(i, CTRL, (i % 20) < 19) for i in range(50)]
@@ -166,8 +166,8 @@ def test_at_the_owners_fifty_the_shipped_rule_cannot_say_anything_useful():
 def test_shipped_defaults_need_about_a_thousand_per_arm_at_equal_rates():
     p = sb.Params(tau=0.8)
     v = verdicts(stream(1000, (19, 20), (19, 20)), p)            # 95 % each, a look per 50
-    assert v[9] == "inconclusive"        # n=500: bound is about -0.032, still outside -0.03
-    assert v[-1] == "pass"               # n=1000: about -0.023
+    assert v[9] == "inconclusive"        # n=500: bound is about -0.037, still outside -0.03
+    assert v[-1] == "pass"               # n=1000: about -0.026
     assert "pass" not in v[:10]
 
 
@@ -493,6 +493,7 @@ def test_an_applied_request_writes_one_row_with_no_token_saving_and_a_labelled_d
     assert layer == "success_bias" and kw["tokens_avoided"] == 0 and kw["tokens_spent"] == 0
     assert kw["basis"] == "gross_price_delta" and kw["request_id"] == "req_1" and kw["session"] == "s1"
     assert d["est_dollars_avoided"] == 10500.0 and d["counterfactual_model"] == "S"
+    assert d["in_routing_savings"] is True      # a subset of the routing figure, never an addition
     assert d["est_basis"] == sb.EST_BASIS_TEXT and d["applied"] is True and d["kind"] == "bias"
 
 
@@ -509,6 +510,7 @@ def test_control_and_shadow_rows_claim_no_saving(flat_prices):
     sb.post_usage(_plan(mode="shadow", applied=False, reason="shadow", arm=None, served_model="S"), USAGE, record_event=rec)
     assert [kw["basis"] for kw in got] == ["control", "shadow"]
     assert all("est_dollars_avoided" not in kw["detail"] for kw in got)
+    assert all("in_routing_savings" not in kw["detail"] for kw in got)
     assert got[1]["detail"]["hypothetical"] is True
 
 

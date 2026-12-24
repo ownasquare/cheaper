@@ -342,11 +342,10 @@ function cheaperInvocation() {
 // plugin is an opt-in managed packaging of skill+agents+hook (mutually exclusive).
 // The host side of the tool diet (docs/tool-diet/2026-12-21-tool-diet-design.md): switches heavy MCP
 // servers off in Claude Code's own settings (`enabledPlugins` keys only), records every prior value, and
-// is undone by `cheaper tools restore` or `cheaper uninstall`. OPT-IN: it is NOT in DEFAULT_KEYS, so
-// neither a bare `cheaper install` nor `--all` touches a user's plugin switches; name it
-// (`cheaper install tool-diet`) or run `cheaper tools apply`. It reaches new sessions only.
+// is undone by `cheaper tools restore` or `cheaper uninstall`. ON BY DEFAULT: it is in DEFAULT_KEYS. A server
+// the user switched back on by hand stays on (`keepUserChoice`). It reaches new sessions only.
 function installToolDiet() {
-  const r = require('./tool_diet').apply({});
+  const r = require('./tool_diet').apply({ keepUserChoice: true });
   if (r.skipped) return 'tool-diet -> not applied (' + r.skipped + ')';
   if (!r.ok) throw new Error(r.error);
   return r.changes.length
@@ -382,9 +381,9 @@ const COMPONENTS = [
   // CLI copy it supervises must already be on disk before a login entry is pointed at
   // them (autostart.js refuses outright if ~/.cheaper/cli is missing).
   { key: 'autostart', label: 'Autostart (opt-in login entry that keeps the gateway running)', fn: installAutostart },
-  // Opt-in, like autostart, and NOT in DEFAULT_KEYS: it edits the user's Claude Code plugin switches.
+  // In DEFAULT_KEYS. It edits the user's Claude Code plugin switches.
   // Appended after autostart (it depends on nothing above) so the picker's existing numbers stay put.
-  { key: 'tool-diet', label: 'Tool diet (opt-in: switch heavy MCP servers off in Claude Code; reversible)', fn: installToolDiet },
+  { key: 'tool-diet', label: 'Tool diet (switch heavy MCP servers off in Claude Code; reversible)', fn: installToolDiet },
 ];
 // NOTE: 'autostart' is deliberately absent, and `all` below is built from this list, so
 // NEITHER a bare `cheaper install` NOR `cheaper install --all` can ever register a login
@@ -424,7 +423,9 @@ const COMPONENTS = [
 // an agent that assumes instead of checking does the work twice, and the second
 // pass is billed. Note it INSTALLS rules only; scanning local history for new
 // patterns is `cheaper stop-trippin scan`, always explicit, never in `--all`.
-const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin'];
+// 'tool-diet' is in it (owner, 2026-12-23: on by default). It starts no process and opens no port; it flips
+// `enabledPlugins` keys it records and can put back. Opt out: `cheaper tools opt-out` or CHEAPER_TOOL_DIET=off.
+const DEFAULT_KEYS = ['skill', 'agents', 'hook', 'gateway', 'cli', 'stop-trippin', 'tool-diet'];
 
 // Accept plurals + synonyms so `install hooks`, `install agent`, `install rules`
 // don't silently abort with "Nothing selected". A token may expand to several
@@ -443,7 +444,7 @@ const ALIASES = {
   // instead of falling through to "Nothing selected" — but NONE of them is reachable
   // from `all`, which is DEFAULT_KEYS and does not contain autostart.
   autostart: ['autostart'], login: ['autostart'], daemon: ['autostart'],
-  // Opt-in like autostart: reachable by name only, never from `all`.
+  // Also part of `all`.
   'tool-diet': ['tool-diet'], tooldiet: ['tool-diet'],
   rules: ['skill', 'agents', 'hook'], rule: ['skill', 'agents', 'hook'],
   policy: ['skill', 'agents', 'hook'], router: ['skill', 'agents', 'hook'],
