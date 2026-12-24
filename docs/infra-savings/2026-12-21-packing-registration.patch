@@ -1,11 +1,11 @@
 diff --git a/cli/assets/gateway/app/features.py b/cli/assets/gateway/app/features.py
-index 388dd7b..1f4fb06 100644
+index a66421a..1900114 100644
 --- a/cli/assets/gateway/app/features.py
 +++ b/cli/assets/gateway/app/features.py
-@@ -145,6 +145,16 @@ FEATURES: tuple = (
-         proof="A library with no caller in the gateway yet: switching it does nothing. Measured ceiling is "
-               "zero over 7,651 loops (the text grows); how much Python reaches the gateway is unmeasured.",
-         docs="docs/infra-savings/2026-12-21-fragment-set-loop-unroll.md"),
+@@ -523,6 +523,16 @@ FEATURES: tuple = (
+               "lower-bound estimate from file history, not measured on real traffic, and not netted "
+               "against cache effects. A model asked which imports are unused can be misled once.",
+         docs="docs/infra-savings/2026-12-21-dead-code.md"),
 +    Feature(
 +        id="packing", label="Cache-lifetime packing (1h or as sent)", group="Prompt caching",
 +        summary="Per vendor family, chooses between the client's own cache lifetime and 1 hour for the "
@@ -16,18 +16,43 @@ index 388dd7b..1f4fb06 100644
 +              "records which layout produced it, so the selector has no history to read; the saving is a "
 +              "simulation, not a measurement.",
 +        docs="docs/infra-savings/2026-12-21-layer-packing.md"),
-     Feature(
-         id="trim", label="Old tool-result clearing (trim)", group="Context size",
-         summary="Asks the provider to clear old tool results itself (a context_management edit); "
+     # success_bias: a seam row now (layer_catalog.SEAM_ROWS), wired by success_bias.seam in app.py.
+ )
+ 
+diff --git a/cli/assets/gateway/app/layer_catalog.py b/cli/assets/gateway/app/layer_catalog.py
+index 26c759a..61eee15 100644
+--- a/cli/assets/gateway/app/layer_catalog.py
++++ b/cli/assets/gateway/app/layer_catalog.py
+@@ -172,7 +172,6 @@ HELD_ROWS: tuple = (
+     {"id": "elision", "label": "Predictive tool-call elision (elision)", "why": "an observer; the client harness runs the tools"},
+     {"id": "external_memory", "label": "External conversation memory (external_memory)", "why": "a per-session store with its own ingest and no mode switch"},
+     {"id": "field_prune", "label": "Tool-result field pruning (field_prune)", "why": "a library nothing calls"},
+-    {"id": "packing", "label": "Provider-specific prompt packing (packing)", "why": "it edits cache_control lifetimes, whose order against hoist and delta those layers own"},
+     {"id": "prefetch_elide", "label": "Prefetch elision (prefetch_elide)", "why": "a pure library with no entry"},
+     {"id": "presence_adapt", "label": "Presence-penalty planner (presence_adapt)", "why": "it needs the family, served model and tier that only the decide path knows"},
+     {"id": "prompt_drop", "label": "System-prompt segment dropping (prompt_drop)", "why": "a phase-two library with no pre_forward"},
 diff --git a/cli/assets/gateway/app/layer_kit.py b/cli/assets/gateway/app/layer_kit.py
-index d0fdc45..520e34d 100644
+index b0b57cc..a90a2a6 100644
 --- a/cli/assets/gateway/app/layer_kit.py
 +++ b/cli/assets/gateway/app/layer_kit.py
-@@ -51,6 +51,7 @@ LAYERS = (
-     "tool_subset",
-     "array_trunc",
-     "loop_unroll",
+@@ -86,6 +86,7 @@ LAYERS = (
+     "midstream_cap",
+     "session_tool_share",
+     "max_tokens_adapt",      # adopted: its Feature row existed, its name was never registered (adoption table)
 +    "packing",
  )
- MODES = ("off", "shadow", "on")
- ENV_PREFIX = "CHEAPER_LAYER_"
+ 
+ import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
+diff --git a/cli/assets/gateway/tests/test_layer_held_rows.py b/cli/assets/gateway/tests/test_layer_held_rows.py
+index 8669bc6..e6f15c4 100644
+--- a/cli/assets/gateway/tests/test_layer_held_rows.py
++++ b/cli/assets/gateway/tests/test_layer_held_rows.py
+@@ -14,7 +14,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
+ 
+ def test_every_held_library_has_exactly_one_unwired_row_that_says_why():
+     ids = [r["id"] for r in C.HELD_ROWS]
+-    assert len(ids) == len(set(ids)) >= 13
++    assert len(ids) == len(set(ids)) >= 12
+     for i in ids:
+         f = F.BY_ID[i]
+         assert f.wired is False and f.live is False and f.states == ("off", "on")
