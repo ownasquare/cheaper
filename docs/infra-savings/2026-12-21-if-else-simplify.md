@@ -119,3 +119,13 @@ table has been run**. Tests are in `cli/assets/gateway/tests/test_if_else_simpli
 - [ ] "Written, not yet run" under Tests is replaced by the real result: commit, command, counts and any failures.
 - [ ] The three shared gaps (dollar display, shadow overlap, fresh-rate dollars) are reported to their owners; they do not block this layer.
 - [ ] Anything still unmeasured, including how often real traffic has constant conditions, is reported as unverified.
+
+### Proposed patch for the dollar-display gap (not applied)
+
+Owner: the thread that holds `tagline.js` and `dashboard.html`. The basis `chars_over_3.5_no_tokenizer` was not found in
+`cli/src/peek/tagline.js` at `origin/dev` (2026-12-24); it is every code layer's basis, not only this one. Add the same entry
+to `LAYER_BASES` in `tagline.js` and to `LS_BASES` in `cli/assets/gateway/app/dashboard.html`:
+
+    'chars_over_3.5_no_tokenizer': { label: 'characters/3.5 estimate, fresh input rate', estimate: true },
+
+Unverified: the effect on the tagline and dashboard tests.
