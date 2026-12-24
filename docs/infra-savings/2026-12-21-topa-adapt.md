@@ -10,7 +10,8 @@ The planned value is `would_set`; the caller's own value always wins (`skip:clie
 
 ## Guardrails as built
 
-- Defaults, verbatim from the owner: step -0.1, bound 0. Each is overridable with `CHEAPER_TOPA_ADAPT_STEP`, `CHEAPER_TOPA_ADAPT_FLOOR`.
+- Defaults, verbatim from the owner: step -0.1, bound 0. Overridable with `CHEAPER_TOPA_ADAPT_STEP` and `CHEAPER_TOPA_ADAPT_FLOOR`, inside the guardrail: the module reads a negative floor as 0 and ignores a step that would not lower (the shared engine alone allowed both; `length_topa` and `remaining_out_topa` still do). Own acceptance tests: `cli/assets/gateway/tests/test_topa_adapt_spec.py`.
+- Nothing can be sent today: the layer runs only on Anthropic Messages traffic, which has no `top_a` field.
 - Baseline when the caller sent none: none, never assumed. When it is "never assume" the layer records `skip:no_baseline` until the operator gives `CHEAPER_TOPA_ADAPT_BASELINE`.
 - `from` and `to` are recorded on every event and the original body is kept on the context (`retry_body`) so a retry can resend it unchanged.
 - Counts and values only in events; no prompt text. `est_tokens_avoided` is None: a sampling change has no measurable token counterfactual.
