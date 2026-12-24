@@ -311,7 +311,7 @@ A saving that has to be paid back by a second try is not a saving, and I can see
   date and the result file.
 - **FR-003** A record is valid only when its class's proofs all passed, the digest equals that of the running code, every setting has a tested value, and the request
   lies within its limits. Any doubt means not valid. The digest covers the feature, what it imports, what calls it, the order of the features, its data files, and the values
-  it reads from the live price and model list. After a change, proofs A to C run again. A proof with a real model may be carried over only when the feature changed at least 50 cases
+  it reads from the live price and model list for the models that the record names (not the whole list: a new row for another model must not end a proof). After a change, proofs A to C run again. A proof with a real model may be carried over only when the feature changed at least 50 cases
   of the corpus, those of its own paired tasks included, and every output is byte for byte the same as before.
 - **FR-004** Without a valid record a feature MUST NOT act, however it was switched on: by its default, a profile, the screen, a request header, a file, an
   environment variable, a setting synced from the website (spec 008), or a conversation plan or trial (spec 002). It may watch. **The lock has the last word**: it works on the

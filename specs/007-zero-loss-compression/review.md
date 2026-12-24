@@ -9,7 +9,7 @@ The one review at maximum effort that the owner's rule asks for. It is done once
 **What**: look for what the spec misses, for proofs that can pass while quality drops, for ways round the lock, for holes where a fault hurts the user, for unsafe
 task order, and for conflicts with specs 002, 005, 006 and 008. Fix the documents in this folder. Build nothing.
 
-**When**: 2026-12-24. Started at `75548f41`, code read again at `472ecf2a`. Conflicts read again after the changes to specs 002, 005 and 008 of the same day (`303ab6df`).
+**When**: 2026-12-24. Started at `75548f41`, code read again at `472ecf2a`. Conflicts read again after the changes to specs 002, 005, 006 and 008 of the same day (`96c299ae`).
 
 **Where**: this folder only. Conflicts with other specs are listed below and were not edited.
 
@@ -129,8 +129,8 @@ Not edited. Each needs a yes from the owner of that spec.
 | 002, 003 | `CHEAPER_CLAUDE_SESSION_KEY` is off by default | Without it no feature can tell Claude Code's conversations apart (finding 31) | Switch it on by default once the lock is in |
 | 005 | `tool_diet` in its spec, plan, T011, T012 | Was a conflict; its author corrected it the same day (`9a766993`) | Nothing left |
 | 005 | T010, "acting" run | Needs a gateway that may act | Use T028 |
-| 006 | FR-018, T033 | Moves values used by `hoist`, `delta` and others into a live list. A change there could alter a proven feature with no code change | The record holds a digest of the values read; other values mean watching (FR-003) |
-| 006 | `servedAs`, FR-015 | The same model name can be answered by another model, and a replacement can stand in | The record compares the model named in the answer (FR-018, FR-027). A replacement needs its own record |
+| 006 | FR-018, T033 | Moves values used by `hoist`, `delta` and others into a live list. A change there could alter a proven feature with no code change | **Agreed**: 006's review of the same day took it up. The digest covers only the models that a record names, as it asked (FR-003, plan 1, T010) |
+| 006 | `servedAs`, FR-015 | The same model name can be answered by another model, and a replacement can stand in | **Agreed** by 006's review. The record compares the model named in the answer (FR-027); a replacement needs its own record; the first swap record ships only after 006's T030 (T054) |
 | 008 | FR-067: a refused wish does not start by itself later | A switch may now say "watching first" | Two different states. *Not proven*: refused, nothing stored. *Watching first*: accepted, starts when the evidence is there. The sync contract (S1) has `not_proven`; it needs a word for the second |
 | 008 | FR-098, T035, T061: single switches only on the paid plan | On the free plan a feature that can miss acts only if its profile holds it, and today no profile holds any | None in substance: its states are lowered, never raised, and the lock stays. `features.py` in turn: 007 T010 and T011 first |
 | 008 | FR-026: saved tokens net of added ones | Second tries and lost cache are costs too | Add them (FR-042) |

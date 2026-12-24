@@ -53,7 +53,7 @@ tests A1 to A19 of the spec pass on one commit of `origin/dev`. **Done when** th
   - **The lock works on the answer of `layer_mode`, not on the environment**, so that a caller with its own `env=` and the plan step of spec 002 cannot go round it (review, findings 11 and 12).
   - As plan section 2. Do not land it before T020 is ready: land both in one push, so that a `hoist` switched on by hand goes on working.
   - Test, without the exemption, in a separate process: for one feature per class, `on` by default, profile, screen, file, environment, header, synced setting, `env=` and a stand-in for the plan of spec 002 gives
-    `shadow`; the seven of A3 never give `on`; a record with a wrong digest, class, version or a damaged file gives `shadow`; so does a changed data file, and a second setting at a value that the record does not name; `CHEAPER_LAYERS_DISABLE` gives `off`; `guard` returns the same object when nothing changes; the error path is
+    `shadow`; the seven of A3 never give `on`; a record with a wrong digest, class, version or a damaged file gives `shadow`; so does a changed data file, a changed live value of a model that the record names (a new row for another model does not), and a second setting at a value that the record does not name; `CHEAPER_LAYERS_DISABLE` gives `off`; `guard` returns the same object when nothing changes; the error path is
     guarded; the package holds no line that sets the exemption.
   - Neighbours: `test_layer_kit.py`, `test_features.py`, `test_features_api.py`, `test_profiles_store.py`, `test_more_layers.py`, `test_layers_endpoint.py`, `test_tool_diet.py`.
   - Done when: a gateway with every environment variable at `on` sends the corpus unchanged, apart from features with a record and, until T042 and T043 land, the model, the query and repeated headers.
@@ -235,7 +235,8 @@ None of these tasks switches anything on. They come before the first record of a
 - [ ] **T054** (FR-025, FR-028, FR-046) Paid runs, **at most $5 for all of them together** (the owner, 2026-12-24). Open, no longer blocked. Needs T028, T041, T052, T053, T055, and **from the owner**: a key, or one per side, with limits that add
   up to $5. Agents never make, type or print a key.
   - `lab_gateway.py` (T028) learns the paid case here: only for a plan that T055 let through.
-  - One pilot, one look at the result. The margin is that of question 2, unless the owner names another one before the run. Then records with `paired`, by the tool only.
+  - One pilot, one look at the result. The margin is that of question 2, unless the owner names another one before the run. Then records with `paired`, by the tool only. **The first record for a swap ships only
+    after spec 006's T030**, so that a retired or dearer stand-in can never take its place.
   - Done when: the result says pass, fail or "not shown", with its pairs and its limits, on `dev`; no amount spent is in the repository; the keys are switched off.
 
 ## Phase 7: finish

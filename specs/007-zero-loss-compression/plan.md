@@ -48,7 +48,7 @@ The first version comes from inventory.md; T001 then checks each row at the code
 {"version": 1, "corpus": "<sha256>", "withdrawn": [], "proofs": {"hoist": {
   "class": "same", "passed": ["A"],
   "code_digest": "<sha256 of the module, what it imports in app/, the stage files and its data files>",
-  "live_digest": "<sha256 of the values it reads from the live price and model list, or null>",
+  "live_digest": "<sha256 of the values it reads from the live price and model list, only for the models this record names, or null>",
   "settings": {"<NAME OF EVERY SETTING IT READS>": ["<tested value>"]},
   "output_digest": "<sha256 of its output over the corpus>",
   "changed_cases": 212,
