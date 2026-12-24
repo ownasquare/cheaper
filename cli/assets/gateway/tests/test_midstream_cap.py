@@ -94,7 +94,7 @@ def test_a_tool_result_turn_a_missing_user_turn_and_a_bad_shape_are_skipped():
     assert mc.plan_cap({"model": "m", "messages": "no"}).reason == "shape"
 
 
-def test_another_provider_is_skipped_without_reading_the_body():
+def test_another_provider_is_skipped():
     ctx, sink, rows = run(body(), provider="openai")
     assert [e.action for e in sink.events] == ["skip:provider"] and rows.rows == []
 
@@ -163,3 +163,19 @@ def test_a_failing_sink_and_a_failing_classifier_never_reach_the_request(monkeyp
     monkeypatch.setattr(mc.tc, "classify", lambda b: (_ for _ in ()).throw(ValueError("x")))
     ctx = mc.pre_forward(body(), sink=lk.MemorySink(), env=SHADOW)
     assert ctx is not None and ctx.plan.reason == "error:ValueError" and not ctx.plan.eligible
+
+
+def test_without_a_ledger_callback_nothing_is_recorded_and_nothing_errors():
+    ctx = mc.pre_forward(body(), env=SHADOW)
+    sink = lk.MemorySink()
+    mc.post_usage(ctx, {"shadow_terminate": FIRE}, sink=sink, record_event=None)
+    assert [e.action for e in sink.events] == ["observe:would_fire"]       # no record_error: None was never called
+
+
+def test_the_registry_row_is_live_wired_off_by_default_and_honest_about_the_sentinel():
+    import features as F
+    f = F.BY_ID["midstream_cap"]
+    assert f.states == F.MODES and f.env == "CHEAPER_LAYER_MIDSTREAM_CAP" and f.default == "off"
+    assert f.live is True and f.wired is True and f.tier is None
+    assert "TERMINATE_SHADOW" in f.proof and "unverified" in f.proof
+    assert f.id in lk.LAYERS
