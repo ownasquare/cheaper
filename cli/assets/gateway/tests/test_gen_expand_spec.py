@@ -117,9 +117,8 @@ def test_an_expansion_that_would_be_longer_is_refused():
     assert r.text == src and r.skipped.get("no_gain") == 1
 
 
-@pytest.mark.parametrize("expression", ["sum(i for i in (1, 2, 3))", "sum(i for i in range(3))",
-                                        "'-'.join('x' if c == 'a' else 'y' for c in 'abc')"])
-def test_a_star_import_keeps_the_generator(expression):
+@pytest.mark.parametrize("expression", ["sum(i for i in (1, 2, 3))", "sum(i for i in range(3))"])
+def test_a_star_import_keeps_a_generator_that_needs_a_builtin(expression):
     plain = fn(expression)
     starred = "from os.path import *\n" + plain
     r = gen_expand.transform_source(starred)
@@ -127,6 +126,13 @@ def test_a_star_import_keeps_the_generator(expression):
     assert gen_expand.transform_source(plain).changed, "positive control"
     named = "from os.path import join\n" + plain
     assert gen_expand.transform_source(named).changed, "an import that names what it binds is provable"
+
+
+def test_a_star_import_cannot_rebind_the_join_of_a_str_literal():
+    starred = "from os.path import *\n" + fn("'-'.join('x' if c == 'a' else 'y' for c in 'abc')")
+    r = gen_expand.transform_source(starred)
+    assert r.changed and r.text.endswith(fn("'-'.join(['x', 'y', 'y'])"))
+    assert run(r.text) == run(starred) == "x-y-y"
 
 
 # -- R3: kill switches -------------------------------------------------------------------------------------------

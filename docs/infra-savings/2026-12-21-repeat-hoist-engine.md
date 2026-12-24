@@ -37,6 +37,20 @@ returned unchanged; a block over 60,000 characters or that does not parse is ski
 Any exception returns the caller's text. A layer with no sound wire form (assert_extract) is measure-only: repeats beyond the
 threshold are counted in `skipped.measured_repeat` and nothing changes.
 
+## A reference must be true from where it stands (2026-12-24)
+
+`methods` and `class_attrs` no longer mask the enclosing class name in the pattern key. Before, `return C3(...)` in
+`C3` matched `return C0(...)` in `C0` and was replaced by "identical to C0.make above", which tells the model that
+`C3.make` returns a `C0`. The same happened to `default = K4.build()` ("same value as K0.default above"), in
+`inst_extract`, `magic_extract`, `staticmethod_extract`, `classmethod_extract`, `method_extract`, `classprop_extract`,
+`classstatic_extract` and the engine detector under `class_hoist` (which already guarded itself). `class_attrs` also
+leaves a value in full when it reads a name its own class body binds (skip `class_local`, the rule `class_hoist` uses).
+Bodies that name one same class everywhere still collapse. The receiver name stays masked. Tests:
+`cli/assets/gateway/tests/test_repeat_self_reference.py`.
+
+Still open: a label is `Class.name` only, so two nested `Meta` classes give an ambiguous "Meta.x above"
+(`class_hoist` uses the full path), and a rewritten span drops the comments inside it.
+
 ## Honest limits
 
 Replacing a body by `...` is lossy as program text (the comment is the contract), and comments inside later copies are
