@@ -114,6 +114,15 @@ def test_the_mark_cap_never_splits_a_tool_pair():
     assert not set(pair_of(blocks)) & marked
 
 
+def test_a_long_block_over_the_read_budget_is_kept():
+    second = words("prc", 640) + " " + words("prd", 400)
+    msgs = [H("start the audit"), A(long_text()), H("go on"), A(second)] + later(3, 9)
+    blocks, marked = run(msgs)
+    assert {index_of(blocks, "pra000"), index_of(blocks, "prc000")} <= marked     # control: default budget
+    blocks, marked = run(msgs, CHEAPER_AGE_COMPRESS_READ_CHARS="8000")
+    assert index_of(blocks, "pra000") in marked and index_of(blocks, "prc000") not in marked
+
+
 def test_the_event_carries_the_counter_sums():
     sink = lk.MemorySink()
     body = {"model": "claude-sonnet-5-5", "max_tokens": 64, "messages": old_block(long_text())}
