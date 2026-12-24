@@ -198,3 +198,14 @@ Issue-reporter, backlog-groomer and sprint-planner ran as this survey. Dev-imple
 uat-releaser and auditor are **N/A for the dispatcher** (docs and dispatch only) and **required of each sub-thread**.
 Sprint-reporter is the board row. Not verified by this thread: any sibling worktree's contents, any provider document, any
 measurement beyond the census in section 2.
+
+## 9. Addendum, 2026-12-23: superseded, do not dispatch these six
+
+Observed on `origin/dev` `85b650fb`: all six layers are built by the all-layers orchestrator (`local_9c76cf09`). Each has a
+module under `cli/assets/gateway/app/`, a `layer_catalog.py` row, a doc `docs/infra-savings/2026-12-21-<layer>.md` and a
+test file that names it, and `2026-12-21-all-layers-ledger.md` lists each as BUILT with a wired toggle. **Section 1's claim
+that none of this set's names exists was true at `32ce004` and is no longer true.** No sub-session was started from this
+survey. Sections 2 to 5 are observations from that day: they still explain why the shipped forms are narrow (a `with ...
+else` is not Python, so `with_else_simplify` builds the nullcontext neighbour; `mirostat_eta_adapt` is a planner that writes
+nothing for Anthropic). Read the per-layer docs and the ledger for what was built, not this survey. Not verified by this
+thread: that the six layers' tests pass, and what any of them saves on real traffic.
