@@ -37,8 +37,8 @@ app**. That the desktop window loads the same page was read in `main.js`; it was
 
 **The desktop app could not be run.** Electron 31.7.7, the version cheaper-desktop pins, was started once from the local package cache. macOS killed it (exit
 137) and removed it. The owner saw the malware message; this audit caused it. cheaper-desktop's own `scripts/fix-electron-signature.js` says Apple revokes the signature of
-older Electron releases and that macOS then treats them as malware. That this was the cause today is **inferred**: the system log had no matching line.
-Building an app that is not blocked belongs to spec 005 (FR-018).
+older Electron releases and that macOS then treats them as malware. This audit found no matching line in the system log; spec 005 records that the coordinator found one, a revoked signature.
+A supported Electron and a signed app belong to spec 005 (FR-018, FR-040).
 
 ## Reasoning level (observed)
 

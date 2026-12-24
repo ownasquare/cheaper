@@ -24,7 +24,7 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
   - Test: every body shape and level; `unset`, `other` and NULL differ; a hook that raises changes no byte; a database without the columns still records; a planted text in every client field is found in no table; time over
     2,000 calls.
   - Done when: all pass, and each named check was seen to fail on a planted fault.
-- [ ] **T011** (FR-012, FR-013, FR-015, SC-002) *high* Lane A: patch for `GW/app/app.py`. Needs: T010. Files: the patch, `GW/tests/test_effort_capture.py`, `docs/attribution/2026-12-24-level-capture-seam.md` (new).
+- [ ] **T011** (FR-012, FR-013, FR-015, SC-002) *high* Lane A: patch for `GW/app/app.py`. Needs: T010; check 007's patches to the same lines first. Files: the patch, `GW/tests/test_effort_capture.py`, `docs/attribution/2026-12-24-level-capture-seam.md` (new).
   - Test through the real routes with a stand-in provider: Claude `output_config.effort=xhigh`, Codex `reasoning_effort=xhigh`, Grok with and without a level, bypass, fallback. `decide` gives the same answer for the policy parity
     set before and after.
   - Done when: **the router's owner** applied it, and 40 of 40 levelled Claude requests of the audit's run are stored right.
@@ -59,7 +59,7 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
 
 ## Phase 3: screens (one writer for `dashboard.html`)
 
-- [ ] **T030** Turn-taking. Files: `docs/alignment/2026-12-20-thread-alignment-board.md` (own row only). Agree on the order for `GW/app/dashboard.html` with 002 (T058, T062, T074) and 005 (T043). Done when: the row names the order.
+- [ ] **T030** Turn-taking. Files: `docs/alignment/2026-12-20-thread-alignment-board.md` (own row only). Agree on the order for `GW/app/dashboard.html` with 002 (T058, T062, T074), 005 (T043), 006 (T051: it names `renderer/index.html`, which no window loads, so its line belongs in this dashboard) and 007 (T051). Done when: the row names the order.
 - [ ] **T031** (FR-006, FR-007, FR-008, FR-011, FR-020 to FR-022) *high* Dashboard tab and shared parts. Needs: T014, T030. Files: `GW/app/dashboard.html`, `cli/test/chosen_used_dashboard.test.js` (new), `cli/test/html.test.js`,
   `cli/test/no_ceiling_claims.test.js`.
   - Test: money format table of C6; each state of FR-022; tiles read C3; removed parts are gone. Done when: also looked at in light and dark at three widths.
@@ -77,11 +77,11 @@ through heavy-run. Seeded data only. **Do not start, install, download or build 
   `package.json` (`test`).
   - Test: every line of the C6 table; port taken by another program; bad token; old gateway; slow answer; one request at a time; no request in sleep; battery interval; a new day.
   - Done when: plain Node passes. No Electron needed.
-- [ ] **T041** (FR-034, FR-036, FR-038, FR-039) Wire it. Needs: T014, T040, and 005 T031, T033, T034. Files: `main.js` (tray and menu lines), `scripts/test-tray-savings.js`, `scripts/test-tray.js`, `docs/desktop/tray.md`.
+- [ ] **T041** (FR-034, FR-036, FR-038, FR-039) Wire it. Needs: T014, T040, and 005 T029, T031, T033, T034. If 005 T030 waits for the owner's certificate, agree on the board to go before it. Files: `main.js` (tray and menu lines), `scripts/test-tray-savings.js`, `scripts/test-tray.js`, `docs/desktop/tray.md`.
   - Test with the stand-in Electron of `scripts/lib/main-harness.js`: title set on macOS, tooltip on Windows; left click opens the window and shows no menu; period and hidden state survive a restart; menu rows for three periods; no
     `loadFile(`.
   - Done when: `npm test` passes there, apart from tests that need Electron itself, which are named.
-- [ ] **T042** (SC-005, definition of done 2) Real proof on a Mac. Needs: T034, T041, 005 T030 and T035, **and the coordinator's word that Electron may be started**. Files: `docs/desktop/<date>-savings-in-menu-bar.md`, small pictures.
+- [ ] **T042** (SC-005, definition of done 2) Real proof on a Mac. Needs: T034, T041, 005 T029 and T030 (which needs the owner's Apple certificate), **and the coordinator's word that Electron may be started**. Files: `docs/desktop/<date>-savings-in-menu-bar.md`, small pictures.
   - Do: the locally built app with its own home folder and seeded store: menu bar in light and dark with saved, estimated, loss and `$—`; left and right click; each tab in the window; switch a feature.
   - Done when: a person who did not write the code looked at each picture and wrote what they saw. If the app cannot be started, report this task as **open**, not as done.
 

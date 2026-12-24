@@ -39,8 +39,8 @@ Logs, Monitor and Features tabs; tests and pictures.
 | Spec | Owns | Used here |
 |---|---|---|
 | [002](../002-feature-evaluation/spec.md) | Connecting Claude; machine cost beside money (FR-030, FR-033); scorecard, trials and real evidence (FR-036 to FR-047, FR-072); profile switch (FR-057) | Its words *proven*, *billed*, *estimated* (FR-031) and its privacy rule (FR-074) |
-| [005](../005-release-readiness/spec.md) | Icon picture (FR-013), click opens the window (FR-014), signing (FR-018), accounts, release | The click and the icon as it delivers them |
-| [006](../006-live-model-catalog/research.md) | Which models exist, their prices and levels (only research is on `dev`) | Prices and level names |
+| [005](../005-release-readiness/spec.md) | Icon picture (FR-013), click opens the window (FR-014), signing (FR-018), current Electron (FR-040), accounts, release | The click and the icon as it delivers them |
+| [006](../006-live-model-catalog/spec.md) | Which models exist, their prices and levels | Prices and level names |
 | [007](../007-zero-loss-compression/spec.md) | Whether a feature may act at all | "Watching: not proven yet" (007 FR-006) on a switch |
 
 Also out: a second dashboard inside cheaper-desktop, a popover, new saving features, budgets, currencies.
@@ -234,7 +234,7 @@ the installed app.
 4. Commits are read back on `origin/dev` in both repositories.
 5. What was not verified is written down: at least Windows, Linux, a real provider and the owner's own data, unless done.
 
-A desktop picture needs an app that macOS does not block (005 T030). Until then point 2 stays open and is reported as open.
+A desktop picture needs a signed app on a current Electron (005 T029, T030), and T030 needs the owner's Apple certificate. Until then point 2 stays open and is reported as open.
 
 ## Questions only the owner can decide
 

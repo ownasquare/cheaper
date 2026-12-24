@@ -127,10 +127,11 @@ One writer at a time per file. Lanes may run together only where their files dif
 | A. Records | `attribution*.py`, patch for `app.py` | first |
 | B. Calculation | `counterfactual.js`, `emit.js`, patch for `tagline.js`, `reporting.py`, `analytics.py`, `monitor.js`, `reports.js` | with A; `reporting.py` waits for A's columns |
 | C. Feature rows | `attribution_features.py`, `attribution_fold.py`, `attribution_report.py`, `attribution_classes.py` | after A |
-| D. Screens | `dashboard.html`, its tests, `tests/e2e/` | after A to C. The same file is edited by 002 (T058, T062, T074) and 005 (T043): agree on turns on the board; do not work at the same time |
-| E. Desktop | cheaper-desktop `src/tray-savings.js`, then `main.js` | the module any time; `main.js` after 005 T031, T033 and T034 |
+| D. Screens | `dashboard.html`, its tests, `tests/e2e/` | after A to C. The same file is edited by 002 (T058, T062, T074), 005 (T043), 006 (T051: it names `renderer/index.html`, which no window loads, so its line belongs in this dashboard) and 007 (T051): agree on turns on the board; do not work at the same time |
+| E. Desktop | cheaper-desktop `src/tray-savings.js`, then `main.js` | the module any time; `main.js` in the turn that 005's tasks name for 008, at the earliest after 005 T029, T031, T033 and T034 |
 
-Before starting, check whether spec 007's work changes `more_layers.py` or the switch route; C5 and D follow it.
+Spec 007 also changes `app.py` (its `route_evidence` and `wire_exact` calls sit where C1's `note_sent` goes: record after them, on the body that leaves), `more_layers.py` and the switch route.
+Whichever lands second adapts; C5 and D follow 007's refusal states.
 
 ## Risks and way back
 
@@ -140,7 +141,7 @@ Before starting, check whether spec 007's work changes `more_layers.py` or the s
 | The amount stays `$—` or small because Claude is not connected | Honest; the tooltip says "Claude is not connected yet" once 002 can tell |
 | A patch to `app.py` waits for its owner | Lanes B, C (except the new columns), E go on. Screens say "not recorded" |
 | A new column on a large database | `ALTER TABLE ADD COLUMN` is guarded as today; if refused, the old insert is used |
-| The desktop app cannot be started because macOS blocks Electron | Module and stand-in tests go on; real pictures wait for 005 T030. **Nobody launches Electron before the coordinator says so** |
+| The desktop app cannot be started because macOS blocks Electron | Module and stand-in tests go on; real pictures wait for 005 T029 and T030. **Nobody launches Electron before the coordinator says so** |
 
 Way back: each lane is its own set of commits and can be reverted alone. New columns and routes are additions. Nothing deletes or rewrites history.
 
