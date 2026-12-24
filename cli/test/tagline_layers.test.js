@@ -199,7 +199,7 @@ function fakeGateway(opts) {
         const url = req.url.split('?')[0];
         state.reqs.push({ method: req.method, url, body });
         const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
-        if (url === '/metrics') return send(200, liveSummary(opts.capable));
+        if (url === '/metrics') return send(200, opts.summary || liveSummary(opts.capable));
         if (req.method === 'POST' && url === '/api/v1/layers/lookup') {
           if (opts.hang) return;                                  // never answers: the client's timeout
           if (opts.malformed) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{not json'); }
@@ -286,7 +286,9 @@ test('e2e: the clause follows the routing line and the routing figure is untouch
 
 test('e2e: the layer-only line (no routing figure) links the brand in markdown', async () => {
   const r = await runChat({ model: 'unpriceable-model-x', run: { format: 'markdown' },
-    gateway: { capable: true, lookup: TRIM_BODY } });
+    // A metrics answer with no dollar block, plus a model nothing can price: no routing line.
+    gateway: { capable: true, lookup: TRIM_BODY, summary: { catalog: liveSummary(true).catalog,
+      capabilities: { layer_lookup: true } } } });
   assert.strictEqual(r.json.line, '', 'fixture must have no routing line: ' + r.json.line);
   assert.ok(r.json.full.startsWith('[Cheaper.app](https://cheaper.app/love) token-saving layers'), r.json.full);
 });
