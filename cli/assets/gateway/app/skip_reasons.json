@@ -71,13 +71,13 @@
   "upstream_status": {
    "class": "plumbing",
    "emitters": [
-    "session_tool_share.py:276"
+    "session_tool_share.py:312"
    ]
   },
   "no_rewrite_built": {
    "class": "plumbing",
    "emitters": [
-    "session_tool_share.py:262"
+    "session_tool_share.py:298"
    ]
   },
   "write_disabled": {
@@ -116,7 +116,7 @@
    "class": "plumbing",
    "emitters": [
     "prefix_fork.py:325",
-    "session_tool_share.py:264"
+    "session_tool_share.py:297"
    ]
   },
   "disable": {
@@ -199,7 +199,7 @@
   "no_tool_use": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:402"
+    "dead_code.py:407"
    ]
   },
   "no_user_turn": {
@@ -316,7 +316,7 @@
    "class": "workload",
    "emitters": [
     "code_layer.py:257",
-    "dead_code.py:509"
+    "dead_code.py:514"
    ]
   },
   "literal_header": {
@@ -364,43 +364,43 @@
   "not_python": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:408"
+    "dead_code.py:413"
    ]
   },
   "not_read": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:406"
+    "dead_code.py:411"
    ]
   },
   "not_listing": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:420"
+    "dead_code.py:425"
    ]
   },
   "partial_read": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:412"
+    "dead_code.py:417"
    ]
   },
   "reread": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:414"
+    "dead_code.py:419"
    ]
   },
   "ineligible_file": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:410"
+    "dead_code.py:415"
    ]
   },
   "error_result": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:416"
+    "dead_code.py:421"
    ]
   },
   "non_text": {
@@ -437,7 +437,7 @@
   "budget_ok": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:394"
+    "sampling_plan.py:397"
    ]
   },
   "no_fence": {
@@ -457,7 +457,7 @@
   "no_results": {
    "class": "workload",
    "emitters": [
-    "dead_code.py:518"
+    "dead_code.py:523"
    ]
   },
   "no_run": {
@@ -517,20 +517,20 @@
   "not_deterministic": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:372",
+    "sampling_plan.py:375",
     "temp_adapt.py:129"
    ]
   },
   "not_low_complexity": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:398"
+    "sampling_plan.py:401"
    ]
   },
   "not_short_class": {
    "class": "workload",
    "emitters": [
-    "sampling_plan.py:325"
+    "sampling_plan.py:328"
    ]
   },
   "has_thinking": {
@@ -588,13 +588,13 @@
   "vendor_not_tested": {
    "class": "plumbing",
    "emitters": [
-    "sampling_plan.py:314"
+    "sampling_plan.py:317"
    ]
   },
   "error": {
    "class": "error",
    "emitters": [
-    "dead_code.py:526",
+    "dead_code.py:531",
     "context_advice.py:394"
    ]
   },

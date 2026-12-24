@@ -70,8 +70,8 @@ Verdicts, one per spec premise. The evidence column is the next chunk of this fi
    `claude/layer-tool-result-reuse-6d8d19` (checked out under `.claude/worktrees/`) is at `671fc74`, 0
    commits ahead of and 0 behind `origin/dev`: it holds no code. The nearest prior art is the unmerged
    `wt/gateway-optimizer`, `optimize.py` `t_dedupe` (section 6).
-8. **Latency.** The observer compares lengths first and hashes only results whose length equals
-   another's. It is timed with `lk.timed()` and tested on a 2 MB body.
+8. **Latency.** The observer compares lengths first and compares text only between results of
+   equal length (no hashing). It stands down after 100 ms. It is timed with `lk.timed()` and tested on a 2 MB body.
 9. **"Tool dedup".** The earlier feasibility doc dropped tool-DEFINITION dedup
    (`six-layer-feasibility.md:119`, section 4.2), which is about the `tools` schemas. It says nothing
    about tool RESULTS, so that drop is not evidence against this layer.
@@ -118,12 +118,12 @@ default; `shadow` observes; `on` is refused and counted (`on_unsupported`) becau
 It reads the caller's own `body` and never rebinds it, keeps no state between requests, and writes one
 `layer_events` row per request whose newest user message carries a tool result.
 
-Not built: the rewrite; a report script (the layer doc gives the SQL instead); any change to `app.py`,
+Not built: the rewrite; any change to `app.py`,
 `router.py` or `fingerprints_*`.
 
 ## 6. Prior art and why it stopped
 
-`wt/gateway-optimizer` (tip `ec99d4c`, 83 commits behind `dev`, local only, "reused as source" per the
+`wt/gateway-optimizer` (tip `ec99d4c`, 336 commits behind `0b1894e`, local only, "reused as source" per the
 board decision log) has `t_dedupe`: stateless, causal, stubs only the LATER byte-identical copy,
 minimum 1,024 characters, and refuses to touch anything at or before the client's last cache
 breakpoint. It ships off, with the note that the backlog "requires proof the ANSWER cannot change
@@ -138,6 +138,6 @@ learn whether the prize is big enough to ask for it.
   sanitizer. The step-one report left a sanitized re-read pass as an owner decision (its section 7,
   decision 2) and the board calls it moot. It was not authorised, so it was not run.
 - **How the number arrives:** set `CHEAPER_LAYER_SESSION_TOOL_SHARE=shadow` (or use the Features tab)
-  and read the rows with the SQL in the layer doc. The gateway ledger held 94 rows with no
+  and read the rows with the report command in the layer doc. The gateway ledger held 94 rows with no
   provider-reported usage when last read, so expect it to need real routed traffic before it says
   anything.

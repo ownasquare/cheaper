@@ -12,15 +12,15 @@ measurement.
 
 ## 0. Status and evidence
 
-Status as of 2026-12-23, read from `origin/dev` `bddcae4e`. **Provenance:** the authoring session was archived mid-draft and its work reached `origin/dev` as a harvest snapshot of "wip" commits (`a46c2b02`), with this document still holding six placeholders. The orchestrator session `local_aab056c2` filled them from its own run on 2026-12-23 (this section, sections 5, 7, 8 and 9, and the lock-step table). The author's own measurements were not recovered, so every figure marked *measured* is from that run. Dollar amounts are left out because the repository is public; the replay prints them when run.
+Status as of 2026-12-24. The two open items of 2026-12-23 are closed: sections 5, 8 and 9 and the table below were re-measured at `origin/dev` `d0fe8b74` (tests commit `394f5cfc`); section 7's replay is still the 2026-12-23 run at `bddcae4e`. **Provenance:** the authoring session was archived mid-draft and its work reached `origin/dev` as a harvest snapshot of "wip" commits (`a46c2b02`), with this document still holding six placeholders. The orchestrator session `local_aab056c2` filled them from its own run on 2026-12-23 (this section, sections 5, 7, 8 and 9, and the lock-step table). The author's own measurements were not recovered, so every figure marked *measured* is from that run. Dollar amounts are left out because the repository is public; the replay prints them when run.
 
 | Piece | State |
 |---|---|
 | `packing.py` (templates, selector, simulator, ledger) | built, on `origin/dev`, no caller |
 | `scripts/packing_replay.py` | built; read-only; its output is summarised in section 7 |
-| `scripts/packing_mutants.py` | built; 19 of 21 mutants caught, **2 survive** (section 8) |
-| `test_packing.py`, `test_packing_replay.py` | 80 and 13 tests, all pass (measured, section 8) |
-| Registration patch | **does not apply** to the current `layer_kit.py` and `features.py`; it must be regenerated (section 9) |
+| `scripts/packing_mutants.py` | built; **22 of 22 mutants caught** (section 8) |
+| `test_packing.py`, `test_packing_replay.py` | 85 and 13 tests, all pass (measured, section 8) |
+| Registration patch | regenerated 2026-12-24 as a held-to-shadow promotion; `git apply --check` passes at `d0fe8b74`; **not applied** (section 9) |
 | Seam, wiring, per-session outcome collection | none (sections 9 and 10) |
 
 ## 1. Bottom line
@@ -108,7 +108,7 @@ inside user data (`tool_use.input`) must survive untouched.
   `post_usage` in the shape hoist and delta use.
 - `scripts/packing_replay.py`: read-only replay over the real store (census, TTL and gap census, calibration,
   estimate, week-by-week selector).
-- `scripts/packing_mutants.py`: 21 single-line mutants run in a scratch copy.
+- `scripts/packing_mutants.py`: 22 single-line mutants run in a scratch copy.
 - Tests: `test_packing.py`, `test_packing_replay.py`.
 
 ## 5. The selector, and the bounded policy for exploring a worse layout
@@ -123,7 +123,8 @@ Exploring a worse layout costs real money, so the policy is bounded in four plac
 - **When a challenger may win.** Both arms need `min_sessions` 20 and `min_calls` 300 inside a 14-day window, and
   the lower bound of a 95 percent interval on the difference must beat control by a margin of 0.01 of a fresh
   price. A challenger whose interval lies wholly the other way is `worse` and is not explored again until its rows
-  age out of the window (stateless: no timer to forget to reset).
+  age out of the window (stateless: no timer to forget to reset). Both sides are pinned by a test (section 8): a
+  difference over the margin whose interval still reaches past it decides nothing, for `better` and for `worse`.
 - **Observed and estimated never mix.** `select()` reads observed rows only: an `Outcome` for a template that was
   actually sent. `recommend()` reads estimated rows only (the simulator's) and its answer is a report. A test
   fills the window with estimates that strongly favour a challenger and shows the request is unchanged; a mutant
@@ -135,7 +136,7 @@ Exploring a worse layout costs real money, so the policy is bounded in four plac
   session (intent to treat), so a gate that stayed closed does not move a session into the control arm.
 
 **Money at risk if the owner turns exploration on.** The worst case for the 1h template is that every 5-minute
-write is repriced at the 1-hour rate and nothing more is ever read: On the maintainer's store (section 7) that bound is 0.01539 of total spend on the main thread and 0.05686 across all streams; it is a ceiling, not a forecast. The expected extra spend is that
+write is repriced at the 1-hour rate and nothing more is ever read. On the maintainer's store (section 7) that bound is 0.01539 of total spend on the main thread and 0.05686 across all streams; it is a ceiling, not a forecast. The expected extra spend is that
 figure times the explored fraction, and the window stops it when the explored arm shows `worse`.
 
 ## 6. The decision log (shape)
@@ -164,14 +165,16 @@ Measured 2026-12-23 at `origin/dev` `bddcae4e`: `python3 scripts/packing_replay.
 
 ## 8. Tests and mutation check
 
-Measured 2026-12-23 at `origin/dev` `bddcae4e`, through heavy-run `--local`, Python 3.11, explicit paths.
+Measured 2026-12-24 at `origin/dev` `d0fe8b74` (the tests are `394f5cfc`), explicit paths, Python 3.11.0, pytest 9.0.2. The figures below come from a run on a second machine (`fmp-2022-1`, through heavy-run; this Mac's pytest was put on `PYTHONPATH` inside a throwaway copy of the commit and nothing was installed there). The `heavy-run --local` run on this Mac **did not run**: it waited in line under memory pressure level 2 and ended with exit 75, so these figures have no local confirmation.
 
-- `tests/test_packing.py`: **80 passed** (0.55 s). `tests/test_packing_replay.py`: **13 passed** (0.09 s). Nothing was deselected, so the two latency tests ran inside the 80; a separate p95 figure was not taken (`unverified`).
-- Mutation check (`scripts/packing_mutants.py`; control 91 passed with the two latency tests deselected): **19 of 21 mutants caught, 2 SURVIVED.**
-  - `reorders_tools`: control and mutant both give 91 passed, so no test fails when the output's `tools` list is reversed. Section 3 says order is not a free dimension, so this is a gap in the tests, not evidence that reordering is harmless.
-  - `overconfident_comparison`: also 91 passed.
-  - Whether either is an equivalent mutant (its change cannot alter behaviour) was not examined: `unverified`. Follow-up: one test per survivor, or a written proof of equivalence.
-- Instrument check: both files collected and ran (93 tests in two named files); the mutation control passed before any mutant ran; 19 mutants turned a named test red.
+- `tests/test_packing.py` and `tests/test_packing_replay.py`: **98 passed**, nothing deselected (85 and 13). The two latency tests ran; a separate p95 figure was not taken (`unverified`).
+- Mutation check (`scripts/packing_mutants.py`; control 96 passed with the 2 latency tests deselected): **22 of 22 mutants caught.** Each names the test that goes red.
+- **The two former survivors were fixture gaps, not equivalent mutants:**
+  - `reorders_tools`: no body in the corpus carried more than one tool, so reversing the list changed nothing a test could see. Now a corpus body with three named tools (the last one marked), covered by the neutrality test for both templates, plus a direct assertion on the order.
+  - `overconfident_comparison`: the fixtures had almost no spread between sessions, so the lower bound cleared the margin whenever the point estimate did. Now a `compare()` test with hand-built arms: the difference (0.02) is over the 0.01 margin but the lower bound is under it, and `no_difference` is required; the precondition is asserted inside the test so the fixture cannot drift into the easy region. Tight-interval arms are still decided.
+  - `overconfident_worse_verdict` (added with that test): the mirror rule, `worse` rests on the upper bound.
+- **Control on the old tests (red).** The same three mutants against `test_packing.py` as of `394f5cfc^` (before the new tests), same `packing.py`: all three **SURVIVED** (91 passed each). With the new tests they are caught (green control first, then red on the mutant), so the new tests are what turn them red.
+- Instrument check: the mutation control is green before any mutant runs; both files collected and ran; 22 mutants turned a named test red.
 
 ## 9. Wiring: why no seam patch, and what the registration patch is
 
@@ -189,9 +192,15 @@ Measured 2026-12-23 at `origin/dev` `bddcae4e`, through heavy-run `--local`, Pyt
 When the owner decides to collect, the order is: persist per-session aggregates (the `layer_events` detail or a
 small table), then the `apply_more` stage, then shadow on, then read the replay again.
 
-**Registration patch** (`docs/infra-savings/2026-12-21-packing-registration.patch`, not applied): one name in
-`layer_kit.LAYERS` and one `Feature` row (`wired=False`, `live=True`) in `features.py`, which together are what
-`test_features.py:53` requires. **Checked 2026-12-23: it no longer applies.** `git apply --check` against `origin/dev` `bddcae4e` fails on `features.py` at line 145 and on `layer_kit.py` at line 51, because other lanes have edited both since (`structured_output` was registered in `3a865537`); regenerate it before anyone uses it. It touches `features.py`, so it waits for the owner's word.
+**Registration patch** (`docs/infra-savings/2026-12-21-packing-registration.patch`, **not applied**). Regenerated 2026-12-24 against `origin/dev` `d0fe8b74`, where `git apply --check` passes. The old patch failed there as it had on `bddcae4e` (`features.py:145`, `layer_kit.py:51`). It touches `features.py`, so it waits for the owner's word; dev moves fast, so run `git apply --check` again first.
+
+**It is a promotion, not a first registration.** `packing` already has a Features row: `layer_catalog.HELD_ROWS` lists it `off`/`on`, not live and not wired, because "it edits cache_control lifetimes, whose order against hoist and delta those layers own". That is the shape `external_memory` has. (`structured_output` is no longer a like-for-like precedent: it is now wired through `ADOPTED_DIRECT`.) The patch makes the layer shadow-capable and keeps it unwired:
+- `layer_kit.LAYERS` gains `"packing"` and `features.py` gains a `Feature` row (`off/shadow/on`, `live=True`, `wired=False`), which `test_features.py` requires as a pair;
+- the held row is removed, because `test_layer_held_rows.py` requires every held id to be `off`/`on` and not live, and that test's floor of 13 rows becomes 12.
+
+**It changes no behaviour.** `mode()` already honours the kill switch without it and no seam calls the layer, so switching it does nothing (the row's proof text says so). `layer_class.py` (orchestrator-owned) is not touched: an unclassified layer is allowed. When it is applied, the held lists in `2026-12-21-adoption-table.md` (lines 126 and 152) need `packing` taken out.
+
+**Proof of the patch**, applied only to a throwaway copy, never to the checkout: 21 explicit test files covering `LAYERS`, the Features registry, held rows, attribution classes, profiles and packing, run unpatched and patched on `fmp-2022-1`. Control 1 failed and 2,340 passed; patched 1 failed and 2,344 passed; **no failure id appears only with the patch**. The one failure (`test_attribution_classes.py::test_every_listed_reason_names_the_line_that_emits_it`) is in both, and also before this lane's commits: the skip-reason list names `dead_code.py:402`, which no longer holds that line. Unrelated to packing. Not run: the JS tests and CI.
 
 ## 10. Decisions for the owner, and what still needs metric collection
 
@@ -230,7 +239,7 @@ Application code, so the full lock-step applies.
 | sprint-planner | done | the stage order and the seam constraint in section 9 |
 | dev-implementer | done | the files in section 4 |
 | reviewer | **not run** | the author plus one advisor read of the transcript; not an independent review |
-| qa-runner | partial: 93 tests pass, 2 of 21 mutants survive, no independent QA | section 8 |
+| qa-runner | partial: 98 tests pass, 22 of 22 mutants caught, no independent QA | section 8 |
 | reviewer-qa | **not run** | no independent review of the test selection or the mutants |
 | uat-releaser | N/A | nothing is wired, deployed or user-visible; the layer is off by default |
 | auditor | partial | section 11 lists what was not verified; no separate audit pass |
@@ -238,3 +247,10 @@ Application code, so the full lock-step applies.
 
 Not run: the account team's manifesto and the two AI plan sub-agents (requirements, teams). That is a skipped
 phase, not a completed one.
+
+**Follow-up lane, 2026-12-24** (the two open items; side session of `local_aab056c2`). issue-reporter: the items
+named in sections 8 and 9. backlog-groomer: the board row. sprint-planner: tests, then patch, then doc.
+dev-implementer: two tests, one mutant, the regenerated patch. reviewer: **not run** (one advisor read of the
+transcript, not an independent review). qa-runner: section 8 and section 9. reviewer-qa: **not run**.
+uat-releaser: N/A, nothing wired, deployed or user-visible. auditor: section 11 and the not-run list in section 9.
+sprint-reporter: this paragraph. The AI plan sub-agents and team manifestos were not run.
