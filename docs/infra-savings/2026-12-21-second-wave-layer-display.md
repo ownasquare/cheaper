@@ -110,10 +110,11 @@ field (`timeseries.now`, observed with no write between the two reads), so it fa
 not for the code, and it had no routed call to leak into. It now strips the clock fields as
 `test_layer_events.py` does and asserts the control first.
 
-**Waiting in heavy-run, result not in this document yet:** the two pytest mutants, O1 (output tokens valued
-at the input rate) and O2 (the cache-read class lost), with a pytest control. Until they report, the claim
-that the new tests can fail rests on the node mutants above and on the three-line change itself, not on a
-red run of these six tests.
+**The two pytest mutants reported afterwards (2026-12-21, heavy-run `--local`):** the control was green for
+both runners, O1 (output tokens valued at the input rate) was caught by
+`test_out_tok_is_valued_at_the_served_models_output_rate`, and O2 (the cache-read class lost) was caught by
+`test_the_three_classes_give_three_different_prices_for_the_same_tokens`; 2 of 44 defined mutants ran (the
+id filter) and none survived. So the six `out_tok` tests can fail, on the two faults the change could make.
 
 ## Handover: what each of the five other layers needs when it lands
 
@@ -160,3 +161,28 @@ ledger row yet, so no stored row used the old name. `structured_output` must sti
 `token_class="out_tok"` when it starts writing, so its output tokens are priced at the output rate.
 Affected: the peek tagline, the dashboard layer panel. Proof: `cli/test/layer_display_bases.test.js`,
 `cli/test/layer_savings_panel.test.js`, `tests/test_tool_result_cache.py`.
+
+## Update, 2026-12-24: what happened after landing
+
+PR #100 merged into `dev` as `a9e40af` on 2026-12-21 (12:00 UTC); its head `4e63b5e` is its second parent. The
+lane branch and its worktree were removed afterwards.
+
+- **At `dev` `0141de266`** (descendant of the landed commit), through heavy-run on FMP-2022-1: node 46 of 46 over
+  `layer_display_bases.test.js`, `tagline_layers.test.js` and `layer_savings_panel.test.js`, run record
+  `20261224T010156-2173`. Gateway pytest at `dev` `fda03392` (a detached worktree, heavy-run `--local`) was queued when this was written; its result is on this thread's board row, not in this document.
+- **The guard did its job.** All six second-wave modules are now on `dev`. `structured_output` (with
+  `unit: 'output'`) and `tool_result_cache` have their rows in both tables, added by their own threads, and the
+  `tool_result_cache` basis that was 42 characters in the draft is `dup_result_chars_div4_less_pointer`, which
+  fits the 40 the ledger keeps. Read at `dev` `a195781dd`.
+- **`record_layer_event` moved on.** Another thread extended the branch this change added: `out_tok` is still
+  valued at the output rate, `output` is accepted as an alias, and the stored row now carries its token class
+  (`metrics.py`, read at `a195781dd`). The tests here still stand beside it.
+- **Not seen.** `incremental_tools`, `external_memory` and `packing` show no `basis=` argument, no
+  `record_layer_event` and no `record_event` call in a grep of their three modules at `a195781dd` (my grep did
+  not match; that is not proof they write no ledger row, and the guard is a lower bound: it sees a basis only as
+  a module constant named `*BASIS*` or a `basis="..."` argument). The handover table above is the draft read on
+  2026-12-21 and is superseded by this list.
+- **The independent review did not run.** A read-only reviewer was started on PR #100 and stopped on an API usage
+  limit before it reported; nothing in it was read. `reviewer` and `reviewer-qa` are therefore not run for this
+  change; the defects found were the ones my own hand run and the mutation runs found (one test that failed for
+  the instrument, fixed before landing).
