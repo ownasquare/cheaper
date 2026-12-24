@@ -51,8 +51,8 @@ _ENV_LAYER = "CHEAPER_LAYER_"
 # Layers that write their own ledger rows or are written by their own seam. Each entry: id -> (class, evidence). Evidence is
 # the emitter that was READ (file:line at the commit this table was written); `scripts` and tests re-check the files.
 OVERRIDES = {
-    "hoist": ("row_on_apply", ("more_layers.py:88 _ROW_LAYERS", "cache_prefix.py:339 est only when applied")),
-    "delta": ("row_on_apply", ("more_layers.py:88 _ROW_LAYERS", "cache_prefix.py:339 est only when applied")),
+    "hoist": ("row_on_apply", ("more_layers.py:88 _ROW_LAYERS", "cache_prefix.py:356 est only when applied")),
+    "delta": ("row_on_apply", ("more_layers.py:88 _ROW_LAYERS", "cache_prefix.py:356 est only when applied")),
     "nonllm_compress": ("row_on_apply", ("more_layers.py:88 _ROW_LAYERS", "nonllm_compress.py:420")),
     "resize": ("row_on_apply", ("more_layers.py:117 _record_resize",)),
     "trim": ("row_on_apply", ("layers.py:463 record_event(LAYER_TRIM, token_class=cache_read)",)),
