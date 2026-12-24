@@ -298,6 +298,16 @@ class Decision:
     blocked: tuple = ()               # why `on` would not act although drop is non-empty
 
 
+def applies(body: Any) -> bool:
+    """Could this layer touch the request at all: does it carry a tool of a registry family. The stage asks this
+    before running a layer that is on by default, so a request with nothing to diet costs one look."""
+    tools = body.get("tools") if isinstance(body, dict) else None
+    if not isinstance(tools, list) or not tools:
+        return False
+    servers = load_servers()
+    return any(server_of(_name(t), servers) for t in tools)
+
+
 def decide(body: Any, headers: Any, env: Mapping, servers: tuple) -> Decision:
     if not lk.is_anthropic_messages(body):
         return Decision("shape")

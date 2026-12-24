@@ -184,7 +184,7 @@ def _mode_for(layer: str, headers: Any, env: Mapping[str, str]) -> str:
         names = {p.strip().lower() for p in kill.split(",") if p.strip()}
         if names & {"all", "1", "true", "yes", layer}:
             return "off"
-    raw = str(env.get(lk.ENV_PREFIX + layer.upper(), "off")).strip().lower()
+    raw = str(env.get(lk.ENV_PREFIX + layer.upper(), lk._catalog.DEFAULTS.get(layer, "off"))).strip().lower()
     return raw if raw in lk.MODES else "off"
 
 
