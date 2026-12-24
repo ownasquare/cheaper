@@ -69,3 +69,5 @@ Audit of the shipped layer against sections 1 and 8 of `2026-12-21-lstrip-set-sp
 Limits not fixed: a dotted-name argument that is a property runs code on each link; a receiver that is not a `str` or `bytes`
 is assumed to have an idempotent `lstrip`. The comment and f-string faults are in the shared `chain_fold.py`, so
 `rstrip_collapse`, `ljust_collapse`, `rjust_collapse` and `center_collapse` very likely share them (inferred, not run).
+
+Mutation check: `cli/assets/gateway/scripts/lstrip_collapse_mutations.py` (works on a temporary copy).
