@@ -102,6 +102,10 @@ class ValidateConfig:
     question_chars: int = 2000       # the judge reads the question, truncated to this
     answer_chars: int = 12000        # and the last this-many characters of the answer
     premature_novelty: float = 0.5   # share of new word trigrams after a cut that makes it premature
+    # What a cut stream is credited with. A cut stream is never read to its end, so what it would have
+    # said is UNKNOWN; 0 means unmeasured and books no saving. An operator who has read the shadow rows
+    # (`tokens_after_est`) may enter the measured mean here.
+    expected_remaining_tokens: int = 0
 
 
 def config_from_env(env: Optional[Mapping[str, str]] = None) -> ValidateConfig:
@@ -120,6 +124,8 @@ def config_from_env(env: Optional[Mapping[str, str]] = None) -> ValidateConfig:
         question_chars=_num_env(env, p + "QUESTION_CHARS", d.question_chars, 100, 20000, int),
         answer_chars=_num_env(env, p + "ANSWER_CHARS", d.answer_chars, 500, 60000, int),
         premature_novelty=_num_env(env, p + "PREMATURE_NOVELTY", d.premature_novelty, 0.0, 1.0, float),
+        expected_remaining_tokens=_num_env(env, p + "EXPECTED_REMAINING", d.expected_remaining_tokens,
+                                           0, 1000000, int),
     )
 
 
@@ -319,6 +325,13 @@ class StreamObserver:
         if len(self._open) > 1:
             return "multiple"
         return next(iter(self._open.values()))
+
+    def open_text_index(self) -> Optional[int]:
+        """The index of the ONE open text block, or None (nothing open, several open, or not text)."""
+        if len(self._open) != 1:
+            return None
+        (idx, kind), = self._open.items()
+        return idx if kind == "text" and isinstance(idx, int) and not isinstance(idx, bool) else None
 
     def tokens_est(self) -> int:
         """The provider's count when it sent one this far, else characters over four."""
@@ -538,6 +551,7 @@ class ValidateRun:
         self.checks_started = 0
         self.pending: Any = None
         self.cut: Optional[CutPoint] = None
+        self.cancel_sent = False        # `cancel_bytes` was handed to the handler: the stream really ended here
         self.last_decision: Optional[Decision] = None
         self._overhead_ms = 0.0
         self._max_event_ms = 0.0
@@ -560,6 +574,23 @@ class ValidateRun:
         """True only in `on` mode, after the decision core said cancel. A shadow run is never asked."""
         return self.mode == "on" and self.cut is not None
 
+    def cancel_bytes(self) -> Optional[bytes]:
+        """In `on` mode after a cut, the bytes that end the stream cleanly; None whenever that is not
+        safe RIGHT NOW (shadow, no cut, the text block already closed, a tool block seen, tools offered
+        or unknown, the stream already complete). The handler sends them only at an SSE event boundary."""
+        try:
+            if not self.cancel_requested():
+                return None
+            ob = self.observer
+            idx = ob.open_text_index()
+            if idx is None or ob.complete or ob.saw_non_text or self.tools_offered is not False:
+                return None
+            _bump("cancel_bytes")
+            self.cancel_sent = True
+            return synthetic_ending(idx, ob.tokens_est())
+        except Exception:
+            return None
+
     # off the forwarding path -----------------------------------------------------------
     def evaluate(self) -> Decision:
         d = decide(self.observer.partial_text, self.task, self.observer.tokens_est(),
@@ -577,6 +608,8 @@ class ValidateRun:
             if self.checks_started >= self.cfg.max_checks:
                 return False
             sig = self.observer.signal()
+            if not sig.fired:
+                return False        # the common case on every chunk: a cheap exit before any text is joined
             text = self.observer.partial_text
             if _blocking_reason(text, self.task, self.observer.tokens_est(), sig, self.cfg):
                 return False
@@ -640,10 +673,17 @@ class ValidateRun:
 
     def outcome(self) -> dict:
         """The shadow row's `detail`: counts, offsets and rates only, never text."""
-        o = shadow_outcome(
-            full_text=self.observer.partial_text, cut=self.cut,
-            non_text_chars=self.observer.non_text_chars, stop_reason=self.observer.stop_reason,
-            complete=self.observer.complete, cfg=self.cfg, out_rate_per_mtok=self.out_rate)
+        if self.cancel_sent and self.cut is not None:
+            # The stream really ended at the cut, so its remainder was never read: there is no full
+            # answer to judge a premature cut against, and no honest count of what was avoided. The
+            # credit is the operator's calibrated figure, or 0 (unmeasured).
+            o = {"status": "cancelled", "cut": self.cut.chars, "cut_tok": self.cut.tokens_est,
+                 "avoided_est": self.cfg.expected_remaining_tokens or None}
+        else:
+            o = shadow_outcome(
+                full_text=self.observer.partial_text, cut=self.cut,
+                non_text_chars=self.observer.non_text_chars, stop_reason=self.observer.stop_reason,
+                complete=self.observer.complete, cfg=self.cfg, out_rate_per_mtok=self.out_rate)
         o["stage"] = self.stage()
         o["class"] = self.task_name
         o["tools"] = bool(self.tools_offered)
@@ -685,11 +725,13 @@ def new_run(body, headers, *, family: str, model: str, cfg: Optional[ValidateCon
     Off unless `CHEAPER_LAYER_VALIDATE` is `shadow` or `on` (and `validate` is registered in
     `layer_kit.LAYERS`). Anthropic streaming only. Never raises."""
     try:
-        if family != "anthropic" or not isinstance(body, dict) or not body.get("stream"):
-            _bump("not_applicable")
-            return None
+        # Off is checked FIRST and touches nothing, not even a counter: with the layer off the handler must
+        # behave exactly as it did before the seam existed (test_layer_seam pins the counters).
         mode = layer_kit.layer_mode(LAYER, headers, env)
         if mode == "off":
+            return None
+        if family != "anthropic" or not isinstance(body, dict) or not body.get("stream"):
+            _bump("not_applicable")
             return None
         cfg = cfg or config_from_env(env)
         judge = judge if judge is not None else NoVerdictJudge()
@@ -758,17 +800,35 @@ def event_kwargs(mode: str, outcome: dict, *, model: str, request_id=None, sessi
     """Arguments for `Metrics.record_layer_event`.
 
     A SHADOW row books `tokens_avoided = 0`: nothing was avoided, the stream ran to its end, so
-    no saving figure can include it. The judge's real spend is `tokens_spent`. In `on` mode the
-    avoided tokens are OUTPUT tokens (an estimate, said in `basis`), valued by the ledger at the
-    output rate (`token_class="output"`)."""
+    no saving figure can include it. The judge's real spend is `tokens_spent`. Only a stream that
+    REALLY ended early (`status == "cancelled"`, in `on` mode) books avoided OUTPUT tokens, valued by
+    the ledger at the output rate (`token_class="output"`): the operator's calibrated
+    `expected_remaining_tokens`, or 0 with `basis="unmeasured"` because the rest of a cut answer is
+    never read. An `on` run whose cut never reached the client (the stream had already ended) books
+    like a shadow row."""
     j = outcome.get("judge") or {}
     spent = int(j.get("tin") or 0) + int(j.get("tout") or 0)
-    if mode == "on" and outcome.get("status") == "would_cancel":
-        return dict(tokens_avoided=int(outcome.get("tokens_after_est") or 0), tokens_spent=spent,
-                    model=model, token_class="output", request_id=request_id, session=session,
-                    basis="est_chars_div4", detail=outcome)
+    if mode == "on" and outcome.get("status") == "cancelled":
+        avoided = int(outcome.get("avoided_est") or 0)
+        return dict(tokens_avoided=avoided, tokens_spent=spent, model=model, token_class="output",
+                    request_id=request_id, session=session,
+                    basis="est_calibrated" if avoided else "unmeasured", detail=outcome)
     return dict(tokens_avoided=0, tokens_spent=spent, model=model, request_id=request_id,
                 session=session, basis="shadow_estimate", detail=outcome)
+
+
+def synthetic_ending(index: int, output_tokens: int) -> bytes:
+    """The SSE bytes that end a stream cleanly after a cut: stop the open text block, say `end_turn`
+    with an ESTIMATED output count, stop the message. The provider never sent these and the count is
+    not a measurement, so a row for a stream that used them must be `estimate`, never `body`."""
+    events = (
+        {"type": "content_block_stop", "index": int(index)},
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+         "usage": {"output_tokens": max(0, int(output_tokens))}},
+        {"type": "message_stop"},
+    )
+    return b"".join(("event: %s\ndata: %s\n\n" % (e["type"], json.dumps(e, separators=(",", ":")))).encode()
+                    for e in events)
 
 
 def make_on_complete(run: Optional[ValidateRun], model: str, session: str, record_event):
