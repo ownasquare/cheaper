@@ -49,6 +49,20 @@ class _Mask(ast.NodeTransformer):
         return self.generic_visit(n)
 
 
+def walk(node: ast.AST) -> list:
+    """`ast.walk` as a list, in the same order, without its generators: the detectors walk the same trees several
+    times per request and this is about twice as fast."""
+    out = [node]
+    for n in out:                               # the list grows as it is read: breadth first
+        for name in n._fields:
+            v = getattr(n, name, None)
+            if isinstance(v, ast.AST):
+                out.append(v)
+            elif type(v) is list:
+                out += [x for x in v if isinstance(x, ast.AST)]
+    return out
+
+
 def dump(node: ast.AST, cls: str = "", recv: str = "") -> str:
     n = copy.deepcopy(node)
     if cls or recv:
@@ -106,7 +120,7 @@ def _fn_cand(fn, key, label, data, starts):
 def methods(want: str):
     def detect(tree, data, starts):
         out = []
-        for cls in ast.walk(tree):
+        for cls in walk(tree):
             if not isinstance(cls, ast.ClassDef):
                 continue
             for fn in cls.body:
@@ -134,7 +148,7 @@ def _is_static_attr(st) -> bool:
     if any(isinstance(t, ast.Name) and t.id in _STATIC_NAMES for t in tg):
         return True
     if isinstance(st, ast.AnnAssign):
-        for n in ast.walk(st.annotation):
+        for n in walk(st.annotation):
             if (isinstance(n, ast.Name) and n.id == "ClassVar") or (isinstance(n, ast.Attribute) and n.attr == "ClassVar") \
                     or (isinstance(n, ast.Constant) and isinstance(n.value, str) and "ClassVar" in n.value):
                 return True
@@ -147,13 +161,13 @@ def _bound(st) -> set:
         return {st.name}
     if isinstance(st, (ast.Import, ast.ImportFrom)):
         return {a.asname or a.name.split(".")[0] for a in st.names}
-    return {n.id for n in ast.walk(st) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    return {n.id for n in walk(st) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
 
 
 def class_attrs(static: bool):
     def detect(tree, data, starts):
         out = []
-        for cls in ast.walk(tree):
+        for cls in walk(tree):
             if not isinstance(cls, ast.ClassDef):
                 continue
             times: dict = {}
@@ -171,7 +185,7 @@ def class_attrs(static: bool):
                             lambda ref: "...  # same value as %s above" % ref)
                 own = _bound(st)
                 if any(isinstance(n, ast.Name) and times.get(n.id, 0) > (1 if n.id in own else 0)
-                       for n in ast.walk(st.value)):
+                       for n in walk(st.value)):
                     c.skip = "class_local"
                 out.append(c)
         return out
@@ -199,7 +213,7 @@ def _args_cand(key, call, label, data, starts, comment):
 
 def decorators(tree, data, starts):
     out = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, _FN + (ast.ClassDef,)):
             for d in node.decorator_list:
                 if isinstance(d, ast.Call):
@@ -227,7 +241,7 @@ def guards(tree, data, starts):
 def asserts(tree, data, starts):
     """MEASURE-ONLY: an assert carries its meaning where it stands, so no wire form is sound; repeats are counted."""
     out = []
-    for node in ast.walk(tree):
+    for node in walk(tree):
         if isinstance(node, ast.Assert):
             lo, hi = te.span(starts, node)
             out.append(rh.Cand(("s", ast.dump(node)), lo, hi, "assert", None))
@@ -278,7 +292,7 @@ def lambdas(tree, data, starts):
     the same function object semantics: same scope, constant defaults, the anchor name bound exactly once and assigned
     earlier in the same straight-line list. Lambdas used as arguments are not shortened (no name to point at)."""
     out = []
-    for scope in [tree] + [n for n in ast.walk(tree) if isinstance(n, _FN)]:
+    for scope in [tree] + [n for n in walk(tree) if isinstance(n, _FN)]:
         bound = None
         for lst in _stmt_lists(scope):
             seen: dict = {}
@@ -306,7 +320,7 @@ def _class_specific(fn, cls_name: str) -> bool:
     """True when the body cannot be read from another class unchanged: it names its own class, `__class__`, a
     zero-argument `super()` or a name-mangled private (`self.__x`). The named dunder layers leave such a method intact."""
     for st in fn.body:
-        for n in ast.walk(st):
+        for n in walk(st):
             if isinstance(n, ast.Name) and (n.id == cls_name or n.id == "__class__" or _mangled(n.id)):
                 return True
             if isinstance(n, ast.Attribute) and _mangled(n.attr):
@@ -324,7 +338,7 @@ def _named_cand(cls, fn, data, starts):
 
 
 def _class_fns(tree):
-    for cls in ast.walk(tree):
+    for cls in walk(tree):
         if isinstance(cls, ast.ClassDef):
             for fn in cls.body:
                 if isinstance(fn, _FN):
