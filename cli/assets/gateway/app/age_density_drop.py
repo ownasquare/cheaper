@@ -28,8 +28,6 @@ def _mentioned_later(b: ca.Block) -> bool:
 
 def _reason(text: str, role: str, kind: str) -> str:
     """The keep-set reason found anywhere in the whole text, or ""."""
-    if ca._REQUIRED.search(text):
-        return "required"
     if ca._ERROR.search(text):
         return "error"
     if role == "user" and kind == "text" and ca._DIRECTIVE.search(text):
@@ -38,8 +36,8 @@ def _reason(text: str, role: str, kind: str) -> str:
 
 
 def _cleared(b: ca.Block, blocks: list, state: dict) -> bool:
-    """May this block, with its pair, be marked? The shared engine reads only the first 4000 and last 1000
-    characters of a block, so a long one is read whole here, only when it is about to be marked, and within
+    """May this block, with its pair, be marked? For errors, directives and open items the shared engine reads only the
+    first 4000 and last 1000 characters of a block, so a long one is read whole here, only when it is about to be marked, and within
     `_CHECK_BUDGET` characters per request: what cannot be checked is kept. Pairing must not mark a half that
     is kept or still referred to."""
     for x in [b] + ([blocks[b.pair]] if b.pair >= 0 else []):
