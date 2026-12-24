@@ -129,7 +129,7 @@
 
 - [ ] **T050** [P] (FR-022) Check the sources of research R3 page by page: figure, effort, model version, date. Files: `specs/007-zero-loss-compression/research.md`. Written by `spec-author`. Done when: each figure is confirmed or struck out.
 - [ ] **T051** [P] (FR-006, FR-026) Screens. Needs T011. Files: `GW/app/dashboard.html`, `cli/src/attribution_render.js`, `cli/test/loss_screen.test.js` (new). "Watching: not proven yet", with the class and the missing proof behind an
-  info button. Reuse the present styles. Proof: Playwright pictures, light and dark, wide and narrow, looked at.
+  info button. Reuse the present styles. Spec 008 also changes `dashboard.html` (its T030 sets the order): whoever comes second builds on the landed work. Proof: Playwright pictures, light and dark, wide and narrow, looked at.
 - [ ] **T052** [P] (FR-024, FR-025, FR-027, A12) *high* The comparison tool. Files: `scripts/baseline/loss_paired.py`, `scripts/baseline/loss_tasks/` (made-up tasks), `GW/tests/test_loss_paired.py`.
   - Test with the stand-in provider only: a planted harm of 5 points fails; no harm with enough pairs passes; too few pairs is "not shown", never "passed"; one lost critical task fails; a changed plan file is refused; without the
     confirmation flag nothing is sent.
