@@ -1001,6 +1001,14 @@ test('the resume message carries the land protocol, one reply line, and no doubl
   assert.ok(!m.includes('"') && !W.NEVER_STARTED_NOTE.includes('"') && !m.includes('\n'), 'the prompt wraps it in double quotes');
 });
 
+test('both resume messages check for pre-rewrite history before they merge origin/dev, and never force-push', () => {
+  for (const m of [W.RESUME_MESSAGE, W.PR_RESUME_MESSAGE]) {
+    const check = m.indexOf('git merge-base --is-ancestor 1efa17b4 HEAD');
+    assert.ok(check > 0 && check < m.indexOf('merge origin/dev into your'), 'the check comes before the merge');
+    for (const part of ['never merge or push it as it is', 'git checkout -B <your-branch> origin/dev', 'cherry-pick only those ids', 'Never force-push']) assert.ok(m.includes(part), part);
+  }
+});
+
 test('the prompt archives first, then resumes, names the LANDED archive and the owner\'s authorization, and sends the never-started note', () => {
   const p = W.buildPrompt({ ...W.loadRegistry(), mode: 'resume' }, 'cheaper-app');
   assert.ok(p.indexOf('5. ARCHIVE FIRST') > 0 && p.indexOf('5. ARCHIVE FIRST') < p.indexOf('6. For each session whose action is "resume"'));
