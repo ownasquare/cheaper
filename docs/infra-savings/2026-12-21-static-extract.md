@@ -32,3 +32,31 @@ over 3.5, no tokenizer, no measured saving on real traffic yet; a separate categ
 `cli/assets/gateway/tests/test_repeat_hoist_layers.py` (shortened after the threshold, unique pattern in full, first
 copies identical, pure and prefix-stable, shadow/on/off, session-level counting across messages). Touches only its own
 module, `repeat_hoist.py`, `repeat_detect.py` and one catalog row; no routing, fingerprint or app edits.
+
+## Conformance to the owner's spec (2026-12-24)
+
+Spec: `2026-12-21-join-set-spec.md` section 2. It asks for a **static method** repeated across classes to be shortened
+after three copies, a unique one sent in full, extractions logged with tokens saved, and a kill switch. Tests:
+`cli/assets/gateway/tests/test_static_extract_spec.py`.
+
+| Spec clause | State |
+| --- | --- |
+| Static methods across classes | **Delivered by another layer.** `static_extract` reads module-level functions only; `staticmethod_extract` (rjust 2 set, same wording) shortens `@staticmethod`. To get the spec behaviour set `CHEAPER_LAYER_STATICMETHOD_EXTRACT`, not this layer's variable. Not duplicated here, so one definition is claimed once. |
+| After at least three | Conforms: copies 1 to 3 byte-identical, the fourth is shortened. |
+| Unique sent in full | Conforms. |
+| Original kept in a local cache | No wire path (the model cannot ask a proxy). The first copies stay in the request instead. |
+| Logged with tokens saved | Conforms when `on` and the call succeeds: one `static_extract` row, `tokens_avoided` estimated as characters over 3.5. `shadow` counts and books nothing. No prompt text in the row. |
+| Kill switch | Conforms: env `off` (default), `x-cheaper-layers-off`, `CHEAPER_LAYERS_DISABLE`. |
+| No prompt text on disk | The layer writes none; its memo is in memory. |
+| At most 200 ms added p95 (section 8) | **Not met on large requests.** Cold CPU time, one probe per size under load average 28: 10 KB of python 13 ms, 41 KB 53 ms, 103 KB 130 ms; a 1.1 MB body took 1.7 s p95 wall. Most of the per-function cost is an unneeded `deepcopy` in `repeat_detect.dump` (engine file, not edited). |
+| Distinct tagline and dashboard category (section 7) | Partly. The row is separate from routing savings and shown under the layer's name, but the basis `chars_over_3.5_no_tokenizer` is not in `tagline.js` `LAYER_BASES`, so by its code the tagline prints "basis not stated" and no dollars (read, not run). Tagline not edited. |
+
+### Open gaps (both strict `xfail` tests)
+
+1. The spec names this module for static methods (owner: keep the two layers, or rename).
+2. **The pointer can be wrong.** With copies v1, v1, v1, then a same-named v2, then v1, the last copy becomes
+   "identical to slugify above" while the nearest `slugify` above is v2. The label comes from `repeat_hoist` (engine
+   file). Keep the layer `off` or `shadow` until the engine stops rewriting a name that has two bodies.
+
+What else it touches: nothing outside this module's docstring, the new test file and this section. No routing,
+fingerprint, effort, engine, tagline or dashboard code.
