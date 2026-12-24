@@ -39,7 +39,7 @@ patterns being inspected, because Python never evaluates them.
 
 ## Spec conformance
 
-`T:` names a test in `cli/assets/gateway/tests/test_match_simplify_spec.py`. No test has run yet (see Tests).
+`T:` names a test in `cli/assets/gateway/tests/test_match_simplify_spec.py`. All of them passed on 2026-12-24 (see Tests).
 
 | Spec rule | Status | Evidence |
 |---|---|---|
@@ -57,14 +57,14 @@ patterns being inspected, because Python never evaluates them.
 | 7 Never blended into routing savings | conforms | T: `test_the_event_and_the_row_carry_the_tokens_saved_apart_from_routing` |
 | 8 No routing, fingerprint or effort code is modified | conforms | the module imports only `code_layer`, `const_branch`, `const_rules` |
 | 8 Every layer has a kill switch | conforms | T: `test_every_kill_switch_returns_the_callers_body_with_no_event` |
-| 8 No more than 200 ms added p95 | not yet measured (see Latency) | |
+| 8 No more than 200 ms added p95 | **gap outside this lane** for many matches in one block; met with one match up to 60,000 characters | Latency table; `const_branch.make_transform` |
 | 8 Savings are attributed separately | conforms: rows are under `match_simplify` | T: `test_with_both_on_one_match_is_edited_once_and_booked_once` |
 | 8 Local only | conforms: a pure text transform in the gateway, no call out | `code_layer.py` |
 
 ## With match_const_simplify also on: edited or booked twice?
 
 The two layers share one rule (`const_rules.make_match_rule`) and `match_const_simplify` also accepts `|` patterns.
-What follows is from reading the code; the tests have not run.
+The tests named here passed on 2026-12-24.
 
 - **Both on: no.** `match_simplify` runs first (row order in `layer_catalog.py`, `for _name in code_modes` in
   `more_layers.py`), and the second layer reads the rewritten body. One match gives one edit and one row, under
@@ -111,16 +111,33 @@ yet; real code rarely has constant conditions, which is why the layer is default
 
 ## Latency
 
-Not measured. The run on 2026-12-24 (200 calls per size) never started: heavy-run exited 75 while waiting for this
-Mac's memory pressure to clear. Other hosts were not used because they lack pytest and the lane runs local.
+Measured 2026-12-24 on `FMP-2022-1` (arm64, Python 3.11.0) at `cd504ad9`: `pre_forward` with the layer `on`, one fenced
+block, memo cleared before each of 200 calls.
+
+| Block characters | Constant matches | p50 ms | p95 ms |
+|---|---|---|---|
+| 5,000 | 1 | 3.4 | 5.0 |
+| 20,000 | 1 | 13.6 | 16.9 |
+| 60,000 | 1 | 44.3 | 48.0 |
+| 5,000 | 20 | 45.6 | 46.8 |
+| 20,000 | 40 | 371.7 | **384.1** |
+| 60,000 | 40 | 1174.3 | **1204.8** |
+
+**Over the 200 ms budget with many matches in one block.** The shared engine (`const_branch.make_transform`) re-parses
+and rescans the whole block after every edit, up to 40 edits, so cost grows with block size times matches. The fix is in
+that shared engine, or a per-block limit that someone must choose; neither was made here. A repeated block is served from
+the memo, and `layer_timing` skips a layer that keeps breaking the budget. Both are read from the code, not measured.
+Forty constant matches in one block is a made-up worst case; no real traffic was measured.
 
 ## Tests
 
-`test_match_simplify_spec.py` (the spec rules above) and the family file `test_const_branch_layers.py` (original and
-rewrite executed with the same outcomes, non-qualifying constructs byte-identical, the floor, shadow/on/off):
-**not run**. On 2026-12-24, at `bcef5bee` on `origin/dev`, the run over these two files, `test_attribution_classes.py`,
-`test_features.py` and `test_layers_endpoint.py` never started (heavy-run exit 75, no room). There is no pytest summary
-line and no red proof.
+Run on 2026-12-24 on `FMP-2022-1` at `cd504ad9` on `origin/dev`, over `test_match_simplify_spec.py`,
+`test_const_branch_layers.py`, `test_attribution_classes.py`, `test_features.py` and `test_layers_endpoint.py`:
+`172 passed, 1 warning in 1.62s`.
+
+Red proof: with `MIN_BLOCK_CHARS = 279`, the spec file gave `2 failed, 43 passed`; both failures were the floor tests
+(`test_the_floor_is_280_characters_which_is_80_tokens_at_chars_over_3_5`,
+`test_the_floor_is_applied_to_the_code_block_not_the_match_or_the_message`). The line was then restored.
 
 ## What else it touches
 

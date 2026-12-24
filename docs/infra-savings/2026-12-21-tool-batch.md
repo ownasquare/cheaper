@@ -50,7 +50,7 @@ Tests are in `tests/test_tool_batch_spec.py` unless named.
 | §7 tokens and dollars avoided as distinct categories in tagline and dashboard | N/A: books nothing, there is no honest token estimate (the saved replay depends on the provider cache) | `test_the_layer_books_no_tokens` |
 | §8 no routing, fingerprint or effort code | conforms | only the four lane files changed |
 | §8 kill switch | conforms | `test_every_off_switch_returns_the_callers_body_and_records_nothing` |
-| §8 p95 up by no more than 200 ms | not yet measured | see Latency |
+| §8 p95 up by no more than 200 ms | conforms: highest p95 measured 77.8 ms | see Latency |
 | §8 savings attributed separately | N/A: books nothing | `test_the_layer_books_no_tokens` |
 | §8 local-only constraints on expansion, collapsing and simplification | N/A: this layer rewrites nothing | |
 
@@ -66,9 +66,19 @@ shape or more than 2,000 tool blocks is a counted skip. Events carry counts and 
 
 ## Latency
 
-Not yet measured. To be measured after the lane lands: 50, 500 and 1,000 call pairs.
+Measured 2026-12-24 at `6af4affd` on an arm64 Mac (macOS 27.2.1, Python 3.11.0) that was running other jobs at the time:
+`pre_forward` in shadow, 200 calls per size. The layer keeps no memo, so every call is cold. p95 in milliseconds:
+
+| calls (with results) | 200-character results | 2,000-character results |
+|---|---|---|
+| 50 | 0.9 | 3.6 |
+| 500 | 9.2 | 38.3 |
+| 1,000 | 19.0 | 76.3 |
+
+With eight calls issued per turn the p95 was 0.7 to 77.8 ms over the same sizes.
 
 ## Tests
 
-`tests/test_tool_batch_spec.py` (new) and the `tool_batch` cases of `tests/test_tool_layers.py` (unchanged). Not yet run: the
-owner's freeze orders commit before any test.
+`tests/test_tool_batch_spec.py` and the `tool_batch` cases of `tests/test_tool_layers.py` (unchanged). Run at `6af4affd`
+(on `origin/dev`) with `test_attribution_classes.py`, `test_features.py` and `test_layers_endpoint.py`: `115 passed, 1 warning
+in 1.53s`. Red proof: with the module from before this change, the new file gave `14 failed, 4 passed`.

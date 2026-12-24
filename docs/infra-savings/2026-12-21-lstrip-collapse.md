@@ -72,4 +72,4 @@ is assumed to have an idempotent `lstrip`. The comment and f-string faults are i
 
 Mutation check: `cli/assets/gateway/scripts/lstrip_collapse_mutations.py` (works on a temporary copy).
 
-Test status (2026-12-24): the spec tests and the mutation check have **not run**. heavy-run gave up twice with exit 75 (no room on this Mac). The verdicts above come from plain-Python probes.
+Test status (2026-12-24): the spec tests and the mutation check have **not run**. heavy-run gave up twice with exit 75 (no room on this Mac). A run on fmp-2022-1 at `453363a5` stopped at `No module named pytest`. The verdicts above come from plain-Python probes.
