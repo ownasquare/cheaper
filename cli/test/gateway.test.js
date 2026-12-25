@@ -2165,6 +2165,7 @@ test('a service-manager failure is said out loud, is not success, and nothing is
   const got = await startWithDoor(() => gateway.start([], through(mod, null)));
   assert.strictEqual(got.value, false, got.out);
   assert.strictEqual(got.code, 1);
+  assert.strictEqual(mod.started, 1, 'a refused first command is not waited on or repeated');
   assert.match(got.out, /launchd could not start the gateway: launchctl kickstart exited 113: Could not find service/);
   assert.ok(!got.out.includes('gateway started'), got.out);
   assert.deepStrictEqual(got.spawned, []);
@@ -2180,11 +2181,19 @@ test('a start the manager accepts and nothing answers is asked again, then repor
   assert.ok(!got.out.includes('gateway started'), got.out);
 });
 
-test('a refusal on a later ask is reported too', async () => {
-  const mod = fakeService(LOADED, [{ ok: true }, { ok: false, detail: 'launchctl kickstart exited 5' }]);
-  const got = await startWithDoor(() => gateway.start([], through(mod, null)));
-  assert.strictEqual(got.value, false, got.out);
-  assert.match(got.out, /could not start the gateway: launchctl kickstart exited 5/);
+test('a refused repeat is named when nothing comes up, and does not fail a start that does', async () => {
+  const results = [{ ok: true }, { ok: false, detail: 'launchctl kickstart exited 5' }];
+  const none = await startWithDoor(() => gateway.start([], through(fakeService(LOADED, results), null)));
+  assert.strictEqual(none.value, false, none.out);
+  assert.strictEqual(none.code, 1);
+  assert.match(none.out, /a repeated start command failed: launchctl kickstart exited 5/);
+
+  // Nothing answers for long enough to ask again, then the gateway is there.
+  const mod = fakeService(LOADED, results);
+  const probe = async () => (mod.started > 1 ? DOOR('up') : null);
+  const up = await startWithDoor(() => gateway.start([], Object.assign(through(mod), { probeHealth: probe })));
+  assert.strictEqual(up.value, true, up.out);
+  assert.match(up.out, /gateway started by launchd/);
 });
 
 test('no entry, or one that is switched off or not loaded: today\'s detached serve, and no start command', async () => {

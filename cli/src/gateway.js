@@ -645,25 +645,27 @@ const portWith = (entry, resolved) => (entry && entry.state === 'loaded' && entr
 async function startThroughService(entry, port, probe, budgetMs, opts) {
   const fail = (text) => { console.log(text); process.exitCode = 1; return false; };
   const seeLog = entry.log ? c.dim(`  — see ${entry.log}`) : '';
-  let refused = null;
-  const ask = () => { const r = entry.start(); if (!r.ok) refused = r; return r.ok; };
-  const couldNot = () => fail(c.red(`  ✗ ${entry.manager} could not start the gateway: `) + refused.detail + seeLog +
-    c.dim('\n  Nothing was started by hand. Check: cheaper autostart status   (`cheaper autostart disable` turns the entry off)'));
-
   console.log(c.dim(`  Starting through the login entry (${entry.manager})...`));
-  if (!ask()) return couldNot();
+  const first = entry.start();
+  if (!first.ok) {
+    return fail(c.red(`  ✗ ${entry.manager} could not start the gateway: `) + first.detail + seeLog +
+      c.dim('\n  Nothing was started by hand. Check: cheaper autostart status   (`cheaper autostart disable` turns the entry off)'));
+  }
   // A gateway still ending takes the request without acting on it, so ask again while nothing answers.
+  // A refused repeat does not end the wait: the first request was taken, and only the answer on the port decides.
   const againMs = opts.askAgainMs || 2000;
   let next = Date.now() + againMs;
+  let refused = '';
   const { health } = await waitForEngine(port, budgetMs, probe, () => {
     if (Date.now() < next) return true;
     next = Date.now() + againMs;
-    return ask();
+    const r = entry.start();
+    if (!r.ok) refused = ` (a repeated start command failed: ${r.detail})`;
+    return true;
   });
-  if (refused) return couldNot();
   if (!health) {
     return fail('  ' + c.amber('!') + ` asked ${entry.manager} to start the gateway, but nothing answered on port ${port} within ` +
-      `${Math.round(budgetMs / 1000)}s — could not confirm it is serving` + seeLog);
+      `${Math.round(budgetMs / 1000)}s — could not confirm it is serving${refused}` + seeLog);
   }
   const door = health.front_door;
   if (!door) return fail(c.red(`  ✗ port ${port} is answered by a gateway without a front door`) + seeLog);
