@@ -48,6 +48,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping, Optional, Sequence
 
 import layer_kit as lk
+import output_budget
 import task_class as tc
 
 LAYER = "cascade"
@@ -150,6 +151,10 @@ def plan_cascade(body: Any, *, provider: str, headers: Any, ladder: Sequence[str
         return CascadePlan(False, "stream")
     if lk.has_tools(body):
         return CascadePlan(False, "has_tools")
+    for model in ladder[:2]:                # the two that can answer, with a sentence the client never resends
+        why = output_budget.thinking_skip({**body, "model": model})
+        if why:
+            return CascadePlan(False, why)
     if lk.last_user_has_tool_result(body) or lk.last_user_index(body) is None:
         return CascadePlan(False, "no_plain_user_turn")
     cls = tc.classify(body).name

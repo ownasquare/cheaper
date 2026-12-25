@@ -23,7 +23,8 @@ handler code, so they ship as a patch plus a cover note under docs/infra-savings
 from `router.py`; `downgrade` is an action and a reason, never a model id.
 
 The one body edit it knows how to make is the soft-stop hint (`plan_soft_stop`, `apply_soft_stop`),
-appended to the last user turn exactly as `output_budget` does, with the same skips. It is applied only
+appended to the last user turn exactly as `output_budget` does, with the same skips (thinking
+included: `output_budget.thinking_skip`). It is applied only
 in `on` mode and only when something calls `pre_forward`.
 
 HONEST NUMBERS
@@ -544,6 +545,7 @@ def detect_waste(text: str, **kw: Any) -> WasteResult:
 
 SOFT_STOP_STEM = "Quota is running low, so please wrap up soon"
 SOFT_STOP_HINT = SOFT_STOP_STEM + ": give the answer and stop."
+_THINKING_SKIPS = ("thinking", "thinking_checked_model")    # output_budget.thinking_skip's answers
 
 
 @dataclass(frozen=True)
@@ -554,13 +556,18 @@ class SoftStopPlan:
 
 def plan_soft_stop(body: Any, *, provider: str = "anthropic") -> SoftStopPlan:
     """Whether the hint may be appended to this request. Same skips as `output_budget`, because it
-    uses the same slot: no tools (every agent step), no tool_result turn, and never a second hint."""
+    uses the same slot: no tools (every agent step), no thinking (the client resends the turn without the
+    hint, and a thinking block signed over the hinted turn is then refused), no tool_result turn, and
+    never a second hint."""
     if provider != "anthropic":
         return SoftStopPlan(False, "provider")
     if not lk.is_anthropic_messages(body):
         return SoftStopPlan(False, "shape")
     if lk.has_tools(body):
         return SoftStopPlan(False, "has_tools")
+    why = output_budget.thinking_skip(body)
+    if why:
+        return SoftStopPlan(False, why)
     if lk.last_user_has_tool_result(body):
         return SoftStopPlan(False, "tool_result_turn")
     if lk.last_user_index(body) is None:
@@ -688,6 +695,8 @@ def pre_forward(body: Any, *, provider: str = "anthropic", headers: Any = None, 
     applied = new_body is not body
     if applied:
         action = "apply"
+    elif plan is not None and plan.reason in _THINKING_SKIPS:
+        action = "skip:" + plan.reason      # counted under its own name, as `budget` counts it
     elif dec.action == "none":
         action = "skip:" + dec.reason
     else:

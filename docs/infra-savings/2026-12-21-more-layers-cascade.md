@@ -24,6 +24,14 @@ returns a draft it doubted.
 - It does not choose the rung. The caller passes the ladder and the router's chosen model as the baseline; a
   request the router already sent to the cheapest rung is skipped (`already_cheapest`).
 
+## Thinking stand-down (2026-12-24)
+
+Both sentences cascade adds (the confidence instruction and the escalation preamble) go on the newest turn, and the
+client resends that turn without them, so a thinking block signed over it is refused. Reproduced with `run_cascade`
+against the strict stand-in (400 on the following turn). `plan_cascade` now asks `output_budget.thinking_skip` for
+both models that can answer, and skips with `thinking` or `thinking_checked_model`.
+Proof: `tests/test_cascade.py`, `test_a_thinking_conversation_is_still_accepted_on_the_turn_after_a_cascade`.
+
 ## Rules it implements
 
 - Cost guard (spec 4.3): per class, a window of 20 calls compares cascade cost with the counterfactual single

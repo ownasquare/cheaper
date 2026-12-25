@@ -35,7 +35,8 @@ with the hint on request 1, without it on requests 2 and 3). Nothing is refused.
 client's own block, before the appended hint block, is unaffected (`test_our_own_hint_never_breaks_the_next_calls_stable_prefix`
 shows the gateway's own prefix stays a pure append). One on or after the hint (string content, where the hint is
 joined into the text, or a breakpoint placed on the last block) would not be read back (inferred, not measured).
-Replaying the hint would need per-conversation state. `quota_scheduler.plan_soft_stop` appends to the same slot with no thinking stand-down; not changed here.
+Replaying the hint would need per-conversation state. `quota_scheduler` and `cascade` append to the same slot; since 2026-12-24 both stand down through
+`output_budget.thinking_skip` (`2026-12-20-quota-scheduler.md`, "Thinking stand-down").
 
 ## Rules it implements
 

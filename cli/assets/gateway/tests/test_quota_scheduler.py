@@ -31,7 +31,8 @@ from layer_fixtures import tool, turns  # noqa: E402
 from metrics import Metrics  # noqa: E402
 
 NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc).timestamp()
-MODEL = "claude-sonnet-5-5"
+# does not run the provider's thinking prefix check, so the soft-stop hint may act on it
+MODEL = "claude-haiku-4-5"
 
 
 def iso(offset_s):
@@ -430,7 +431,7 @@ def test_a_checkpoint_stays_far_inside_the_latency_budget():
 
 
 def test_soft_stop_appends_to_the_last_user_turn_and_leaves_the_prefix_objects_alone():
-    body = turns(3, chunk=300, system=[{"type": "text", "text": "sys"}])
+    body = turns(3, chunk=300, system=[{"type": "text", "text": "sys"}], model=MODEL)
     plan = qs.plan_soft_stop(body)
     assert plan.apply and plan.reason == "ok"
     out = qs.apply_soft_stop(body, plan)

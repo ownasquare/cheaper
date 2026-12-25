@@ -103,7 +103,7 @@ def test_a_request_with_tools_is_never_hinted_even_at_critical_headroom():
 
 def test_the_hint_is_the_last_block_of_the_last_user_turn_and_the_earlier_turns_are_untouched():
     qs.TRACKER.observe(LOW, status=200, key=MODEL)
-    body = turns(2, chunk=200)
+    body = turns(2, chunk=200, model="claude-haiku-4-5")     # a model the hint may act on (output_budget.thinking_skip)
     out, _, _ = run(body, env={"CHEAPER_LAYER_QUOTA": "on"})
     assert out["messages"][-1]["content"][-1] == {"type": "text", "text": qs.SOFT_STOP_HINT}
     assert all(a is b for a, b in zip(out["messages"][:-1], body["messages"][:-1]))

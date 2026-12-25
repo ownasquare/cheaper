@@ -2,7 +2,10 @@
 
 import asyncio
 import json
+import sys
+from pathlib import Path
 
+import httpx
 import pytest
 
 import cascade as cs
@@ -15,7 +18,9 @@ LADDER = ["cheap", "mid", "top"]
 
 
 def body(text="Please summarize this report.", **kw):
-    b = {"model": "top", "max_tokens": 1024, "messages": [{"role": "user", "content": text}]}
+    # thinking off: cascade stands down wherever a model may think over the sentence it adds (output_budget.thinking_skip)
+    b = {"model": "top", "max_tokens": 1024, "thinking": {"type": "disabled"},
+         "messages": [{"role": "user", "content": text}]}
     b.update(kw)
     return b
 
@@ -240,3 +245,36 @@ def test_planning_overhead_on_a_large_prompt_is_inside_the_budget():
         res, sink = run(big, Fake(resp("a", 0.9)))
         times.append(sink.events[0].overhead_ms)
     assert len(times) == 9 and lk.p95(times) < lk.LATENCY_BUDGET_MS
+
+
+# ---- a sentence the client never resends must not sit in front of a signed thinking block ----
+
+def test_a_thinking_conversation_is_still_accepted_on_the_turn_after_a_cascade():
+    """Against the strict stand-in: the client resends its own turn, without the sentence cascade added to it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts" / "scorecard"))
+    import strict_provider as SP
+
+    def answer(ctx):
+        return {"content": [{"type": "text", "text": "Yes.\n<confidence>0.95</confidence>"}], "stop_reason": "end_turn"}
+    provider = SP.StrictProvider(responder=answer).start()
+    try:
+        def send(b):
+            return httpx.post(provider.url + "/v1/messages", json=b, timeout=30.0, headers={
+                "x-api-key": "lab-not-a-key", "anthropic-version": "2023-06-01"})
+
+        async def call(b):
+            return send(b).json()
+
+        first = body(model="claude-haiku-4-5", thinking={"type": "enabled", "budget_tokens": 1024})
+        res = asyncio.run(cs.run_cascade(first, call=call, ladder=["claude-haiku-4-5", "claude-sonnet-4-5"],
+                                         baseline_model="claude-sonnet-4-5", headers=OPT, env=ON,
+                                         state=cs.CascadeState()))
+        reply = res.response or send(first).json()         # a stand-down means the caller sends its own request
+        assert reply["content"][0]["type"] == "thinking"   # or there would be nothing for the provider to check
+        second = {**first, "messages": first["messages"] + [
+            {"role": "assistant", "content": reply["content"]}, {"role": "user", "content": "And 11?"}]}
+        got = send(second)
+        assert (got.status_code, provider.refusals) == (200, [])
+        assert res.action == "skip:thinking"
+    finally:
+        provider.stop()

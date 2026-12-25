@@ -420,14 +420,16 @@
    "emitters": [
     "branch_prune.py:383",
     "external_memory.py:951",
-    "output_budget.py:165"
+    "output_budget.py:157",
+    "quota_scheduler.py:548"
    ]
   },
   "thinking_checked_model": {
    "class": "workload",
    "emitters": [
     "nonllm_compress.py:108",
-    "output_budget.py:168"
+    "output_budget.py:160",
+    "quota_scheduler.py:548"
    ]
   },
   "thinking_enabled": {
@@ -551,7 +553,7 @@
    "class": "workload",
    "emitters": [
     "max_tokens_adapt.py:182",
-    "cascade.py:152"
+    "cascade.py:153"
    ]
   },
   "thinking_requested": {
@@ -564,7 +566,7 @@
    "class": "workload",
    "emitters": [
     "structured_output.py:334",
-    "cascade.py:148"
+    "cascade.py:149"
    ]
   },
   "family_unverified": {

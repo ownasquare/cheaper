@@ -62,7 +62,38 @@ No prompt or response text is stored, ever.
   follow-up edit to source.)
 * It does not delay, switch a model, or abort a stream. Those are handler code (board rule 1).
 * In `on` mode the only body change is the soft-stop hint, appended to the last user turn exactly where the budget
-  layer's hint goes, with the same skips (a request with `tools`, a `tool_result` turn) and never stacked with it.
+  layer's hint goes, with the same skips (a request with `tools`, a `tool_result` turn, thinking) and never
+  stacked with it.
+
+## Thinking stand-down (2026-12-24)
+
+The hint is added to one request only, so the client resends that turn without it, and a thinking block signed
+over the hinted turn is refused. Reproduced through the real gateway against the strict stand-in: a tool-free
+conversation with thinking, `quota` on and low headroom answered `[200, 400]` (part `messages`). The soft stop now
+uses `output_budget.thinking_skip`, the same test as `budget`: it stands down when thinking is asked for or a
+thinking block is in the history (`thinking`), and on a model that can think unasked unless thinking is disabled
+(`thinking_checked_model`). The event's action is `skip:<that reason>`, so it is counted under its own name; the
+ledger row still records the `soft_stop` decision with `applied` false. The second reason is parity with `budget`:
+the stand-in only signs thinking when it is requested, so the unasked case was not reproduced.
+Proof: `tests/test_quota_thinking.py`, which also shows the same conversation without thinking is still hinted.
+The conformance run cannot show this defect by itself, because the stand-in sends no rate-limit headers.
+
+### Other modules that add a sentence to the newest turn
+
+* `cascade` (library, no caller in the gateway): same defect, reproduced with `run_cascade` against the stand-in
+  (the turn after it got a 400). Fixed the same way, checked against both models that can answer
+  (`tests/test_cascade.py`).
+* `structured_output` (connected, needs the `x-cheaper-structured` header): stands down when thinking is
+  requested, but not on a model that can think unasked. Observed: it appends to a `claude-sonnet-5-5` request with
+  no `thinking` field. That the next request would then be refused rests on the provider's 5.5 behaviour, which the
+  stand-in does not model, so it is **not reproduced and not changed**.
+* `external_memory` (library, no caller): stands down on requested thinking and on thinking in the history, with
+  the same unasked-thinking gap. Read from the code; not reproduced and not changed.
+* `template_select` (no caller found) rewrites the wording of the `budget` and `cascade` sentences; it adds none of
+  its own to a request that has neither.
+
+This list comes from a search of `app/*.py` for `append_to_last_user`, `last_user_index` and list or string
+concatenation into a turn. Modules that rewrite text already in the newest turn were not audited here.
 
 ## Not measured, not verified
 

@@ -149,6 +149,18 @@ def _override(headers: Any) -> tuple[Optional[str], Optional[int]]:
     return ("n", n) if MIN_TARGET <= n <= MAX_TARGET else (None, None)
 
 
+def thinking_skip(body: dict) -> Optional[str]:
+    """Why a sentence may not be added to the newest turn of this request, or None. The client resends that
+    turn without it, so a thinking block signed over the hinted turn would be refused. `quota_scheduler`
+    appends to the same slot and asks here too."""
+    if lk.has_thinking(body) or nc.has_thinking_blocks(body):
+        return "thinking"
+    th = body.get("thinking")
+    if nc.prefix_check_applies(body.get("model")) and not (isinstance(th, dict) and th.get("type") == "disabled"):
+        return "thinking_checked_model"
+    return None
+
+
 def plan_budget(body: Any, *, provider: str = "anthropic", headers: Any = None,
                 budgets: Optional[Mapping[str, int]] = None,
                 hint_classes: Optional[tuple] = None) -> BudgetPlan:
@@ -161,11 +173,9 @@ def plan_budget(body: Any, *, provider: str = "anthropic", headers: Any = None,
         return BudgetPlan(False, "override_off")
     if lk.has_tools(body):
         return BudgetPlan(False, "has_tools")
-    if lk.has_thinking(body) or nc.has_thinking_blocks(body):
-        return BudgetPlan(False, "thinking")
-    th = body.get("thinking")
-    if nc.prefix_check_applies(body.get("model")) and not (isinstance(th, dict) and th.get("type") == "disabled"):
-        return BudgetPlan(False, "thinking_checked_model")
+    why = thinking_skip(body)
+    if why:
+        return BudgetPlan(False, why)
     if lk.last_user_has_tool_result(body):
         return BudgetPlan(False, "tool_result_turn")
     if lk.last_user_index(body) is None:
