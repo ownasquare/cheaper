@@ -78,6 +78,16 @@ Where "unchanged" has a limit:
 - An answer the provider compressed is handed on unpacked (see above).
 - The opt-in quota fallback to another provider may answer in place of a quota error.
 
+**Not met yet, one cell:** a stream cut off by the provider, with the bypass header on `/v1/messages`
+or `/v1/chat/completions`. `attribution.AttributionMiddleware` runs the app inside its own `try` on the
+bypass, so a fault there is swallowed and the app is run a second time; that second run waits for a body
+already read, and the client waits for ever instead of seeing the stream break (seen for the stream on
+`/v1/messages`; the chat route and a fault before the first byte are read from the code). The file
+belongs to the attribution lane (plan.md, lane I), so the fix is handed over as
+`pass-through-attribution.patch`, which also removes the expected-failure mark from the test. Tried on a
+copy: `test_transparency.py`, `test_attribution_capture.py`, `test_admin_cors_security.py` and
+`test_loss_answer.py`, 154 passed.
+
 Not covered, found here and left for the front door's owner: the engine's catch-all sends **every**
 other path to Anthropic, so an OpenAI client that asks this gateway for `/v1/models` or
 `/v1/responses` sends its OpenAI key to Anthropic. The front-door contract chooses a provider for
