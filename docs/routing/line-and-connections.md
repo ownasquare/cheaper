@@ -48,14 +48,37 @@ counted and the request goes on without a turn or a place.
 
 ## Not done here, and known limits
 
-- **Patch A8 (T092) is not applied.** The shared client still has the library's 100 connections and a wait of 600
-  seconds, so beyond 100 open answers a claimed request still waits inside it. It must land before a front door does.
+- Patch A8 (T092) is applied (below), so a claimed request no longer waits inside the client.
 - `/healthz` does not report `places` yet, nor a lowered number of places (patch A6, `app.py`).
 - The front door also drops copies when 128 MB of them are held at once. The engine cannot know that, so a request
   refused in that state would get the 503 itself.
 - At `time_left()` zero, a request that has its turn still goes through the engine. Skipping its features is the stage
   deadline's work (lane B, `more_layers`), not this module's.
 - No real provider, front door or Claude Code session. The added time per request is not measured.
+
+## Patch A8 (T092): the client's connections
+
+`app-seams-a8.patch`, **applied to `app.py` 2026-12-24** on the owner's yes (board, decision log). It changes the
+statement that makes the shared client:
+
+| Setting | Before | With A8 |
+|---|---|---|
+| Connections, and kept alive | 100 (the library's) | `room.places()["total"] + 20`, 420 when the system allows the files |
+| Wait for a free connection | 600 s | `room.POOL_WAIT_S`, 1 s |
+
+`room` has no start function. `client_limits()`, called where the client is made, is its start: it raises the number of
+files the engine may open (2,048 when allowed) and fits the places. It now runs when `app` is imported.
+
+**What changes without a front door** (today's gateway, where no place is taken): requests in flight can reach 420
+instead of 100, and one beyond that fails after 1 second instead of waiting. The client gets the gateway's 504,
+`x-cheaper-upstream-error: timeout` (`_upstream_unavailable`). A `GET` with its own `timeout=` (catalog, price lists,
+and discovery without patch A3) waits that long for a connection instead of 1 second.
+
+**Tests** (`test_app_seams.py`; they skip on a tree without the patch): a gateway started with 256 open files, the
+number a macOS login service gets, holds 150 answers and sends one more at once; the module's own client holds every
+place and 20 more and then raises `PoolTimeout`; with every place taken, nothing is claimed and the answer is a 503 in
+under 1.1 seconds (this one passes without A8 too: it is `room.py`'s own behaviour). The list of every use of the
+client runs on every tree.
 
 ## Affects
 

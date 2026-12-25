@@ -363,6 +363,32 @@ other 70 pass.
 which models a credential can see and was not attempted. The latency itself (an added 2 s per request) was read from the
 code and not measured against a real provider.
 
+## Patch A3 (spec 002 T018): model discovery off the request path (NOT applied)
+
+`docs/routing/app-seams-a3.patch`, **handed over, not applied** (`app.py` waits for the owner's yes). It starts from the
+G35 patch above and replaces it: do not apply both.
+
+| Case | Behaviour |
+|---|---|
+| Login is a subscription or unknown | No discovery. The installed defaults are used (FR-071) |
+| First ask for a key | The discovery starts in the background; the request waits at most 40 ms, then uses the defaults |
+| Another request while it runs | Waits for nothing |
+| Success | Kept for `CHEAPER_MODEL_DISCOVERY_TTL` (300 s). When old, it is still used while it is asked for again |
+| Failure or empty list | Remembered for `CHEAPER_MODEL_DISCOVERY_FAIL_TTL` (30 s; 0 switches it off). A list already known is kept |
+| Table | At most 256 keys |
+
+The background task runs in an empty context, so its `GET` ends no request's turn (`room.py`).
+
+**What a user can notice.** A real provider seldom answers in 40 ms, so the first request for a key usually uses the
+defaults: an account without the default model can get one provider error there. A login counts as a key only in the
+forms `request_scope` knows (`sk-ant-api...`, or `sk-...` that is not `sk-ant-`), so providers whose keys look otherwise
+are no longer asked. With `CHEAPER_MODEL_DISCOVERY_TTL=0` nothing is kept, so discovery seldom has an effect.
+
+**Tests** (`test_model_discovery.py`, skipped while the patch is not applied): a provider that never answers costs the
+first request under the 50 ms limit and the second nothing; a failure is asked once and again only after it expires,
+without waiting; an old list outlives a failed refresh; the table is bounded; through the app, only a key leads to a
+discovery and it runs outside the request's scope.
+
 ## G02 - a layer that costs more than it saves can now be flagged
 
 **What changed.** New `cli/assets/gateway/app/net_report.py` and a token-gated, read-only

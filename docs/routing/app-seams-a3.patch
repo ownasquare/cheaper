@@ -1,0 +1,130 @@
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -670,7 +670,17 @@
+ except ValueError:
+     _MODEL_DISCOVERY_TTL = 300
+ _MODEL_DISCOVERY_LIMIT = 2 * 1024 * 1024
+-_MODEL_AVAILABILITY: dict[tuple[str, str, bytes], tuple[float, set[str]]] = {}
++# A failed discovery (or an empty list, which is not an answer) is remembered for this long. 0 switches that off.
++try:
++    _MODEL_DISCOVERY_FAIL_TTL = max(0, int(os.environ.get("CHEAPER_MODEL_DISCOVERY_FAIL_TTL", "30")))
++except ValueError:
++    _MODEL_DISCOVERY_FAIL_TTL = 30
++# The most a request waits for a discovery it started. Every other request waits for none (patch A3).
++_MODEL_DISCOVERY_WAIT_S = 0.04
++_MODEL_AVAILABILITY_MAX = 256
++# (good until, the ids of the last successful discovery or None when there is none)
++_MODEL_AVAILABILITY: dict[tuple[str, str, bytes], tuple[float, set[str] | None]] = {}
++_MODEL_DISCOVERIES: dict[tuple[str, str, bytes], asyncio.Task] = {}
+ 
+ 
+ def _credential_fingerprint(headers: dict[str, str]) -> bytes:
+@@ -697,6 +707,63 @@
+     return current
+ 
+ 
++async def _discover_models(
++    cache_key: tuple[str, str, bytes], family: str, headers: dict[str, str], models_url: str
++) -> set[str] | None:
++    """Ask the provider once and remember the answer. Runs off the request path; never raises."""
++    discovery_headers = {
++        key: value for key, value in headers.items()
++        if str(key).lower() in (
++            "authorization", "x-api-key", "api-key", "anthropic-version",
++            "openai-organization", "openai-project",
++        )
++    }
++    if family == "anthropic" and not any(
++            str(key).lower() == "anthropic-version" for key in discovery_headers):
++        discovery_headers["anthropic-version"] = "2023-06-01"
++    try:
++        response = await _client.get(models_url, headers=discovery_headers, timeout=2.0)
++        response.raise_for_status()
++        if len(response.content) > _MODEL_DISCOVERY_LIMIT:
++            raise ValueError("provider model list exceeds the download limit")
++        available = extract_available_ids(response.json()) or None
++    except Exception:
++        available = None
++    now = asyncio.get_running_loop().time()
++    ttl = _MODEL_DISCOVERY_TTL
++    if available is None:
++        ttl = _MODEL_DISCOVERY_FAIL_TTL
++        available = _MODEL_AVAILABILITY.get(cache_key, (0.0, None))[1]     # keep the last good list
++    if ttl > 0:
++        if cache_key not in _MODEL_AVAILABILITY and len(_MODEL_AVAILABILITY) >= _MODEL_AVAILABILITY_MAX:
++            for stale in [k for k, v in _MODEL_AVAILABILITY.items() if v[0] <= now]:
++                del _MODEL_AVAILABILITY[stale]
++        if cache_key in _MODEL_AVAILABILITY or len(_MODEL_AVAILABILITY) < _MODEL_AVAILABILITY_MAX:
++            _MODEL_AVAILABILITY[cache_key] = (now + ttl, available)
++    return available
++
++
++def _model_discovery(
++    cache_key: tuple[str, str, bytes], family: str, headers: dict[str, str], models_url: str
++) -> tuple[asyncio.Task, bool]:
++    """The discovery under way for this key, or a new one, and whether this call started it."""
++    loop = asyncio.get_running_loop()
++    task = _MODEL_DISCOVERIES.get(cache_key)
++    if task is not None and not task.done() and task.get_loop() is loop:
++        return task, False
++    # An empty context: it belongs to no request, so it ends no turn and reads no request's scope.
++    task = contextvars.Context().run(
++        loop.create_task, _discover_models(cache_key, family, headers, models_url))
++    _MODEL_DISCOVERIES[cache_key] = task
++
++    def forget(done: asyncio.Task) -> None:
++        if _MODEL_DISCOVERIES.get(cache_key) is done:
++            del _MODEL_DISCOVERIES[cache_key]
++
++    task.add_done_callback(forget)
++    return task, True
++
++
+ async def _account_model_map(
+     family: str,
+     installed: dict[str, str],
+@@ -708,31 +775,19 @@
+     lowered = {str(key).lower(): value for key, value in headers.items()}
+     if not any(lowered.get(name) for name in ("authorization", "x-api-key", "api-key")):
+         return defaults
+-    cache_key = (family, models_url, _credential_fingerprint(headers))
+-    now = asyncio.get_running_loop().time()
+-    cached = _MODEL_AVAILABILITY.get(cache_key)
+-    available = cached[1] if cached and cached[0] > now else None
+-    if available is None:
+-        discovery_headers = {
+-            key: value for key, value in headers.items()
+-            if str(key).lower() in (
+-                "authorization", "x-api-key", "api-key", "anthropic-version",
+-                "openai-organization", "openai-project",
+-            )
+-        }
+-        if family == "anthropic" and not any(
+-                str(key).lower() == "anthropic-version" for key in discovery_headers):
+-            discovery_headers["anthropic-version"] = "2023-06-01"
+-        try:
+-            response = await _client.get(models_url, headers=discovery_headers, timeout=2.0)
+-            response.raise_for_status()
+-            if len(response.content) > _MODEL_DISCOVERY_LIMIT:
+-                raise ValueError("provider model list exceeds the download limit")
+-            available = extract_available_ids(response.json())
+-            if available and _MODEL_DISCOVERY_TTL > 0:
+-                _MODEL_AVAILABILITY[cache_key] = (now + _MODEL_DISCOVERY_TTL, available)
+-        except Exception:
+-            available = None
++    available = None
++    # Discovery is a request of Cheaper's own, so it uses the caller's login only when that is an API key (FR-071).
++    if request_scope.login_kind() == "key":
++        cache_key = (family, models_url, _credential_fingerprint(headers))
++        cached = _MODEL_AVAILABILITY.get(cache_key)
++        if cached:
++            available = cached[1]       # an old list is used while it is asked for again
++        if not cached or cached[0] <= asyncio.get_running_loop().time():
++            task, started = _model_discovery(cache_key, family, headers, models_url)
++            if started and not cached:
++                await asyncio.wait((task,), timeout=min(_MODEL_DISCOVERY_WAIT_S, request_scope.time_left() / 1000))
++                if task.done() and not task.cancelled():
++                    available = task.result()
+     candidates = {
+         tier: pricing.route_candidates_for(family, tier)
+         for tier in ("haiku", "sonnet", "opus")

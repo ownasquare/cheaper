@@ -1,6 +1,6 @@
 """The seams `app.py` gets from patches A1 and A2 (spec 002 T017, contracts/request-scope.md "Patches for lane A").
 
-Both are in `app.py`. A2 follows spec 003 R2: the features get a Claude Code session only with
+A8 (T092, the shared client's connections) has its tests at the end. A1 and A2 are in `app.py`. A2 follows spec 003 R2: the features get a Claude Code session only with
 CHEAPER_CLAUDE_SESSION_KEY on (default off), and it is `attribution.session_key`'s value. A tree without a patch skips
 its tests, and `CHEAPER_REQUIRE_SEAMS=1` turns the skips off, which is how they are seen to fail there.
 docs/routing/app-seams.md says more.
@@ -8,11 +8,15 @@ docs/routing/app-seams.md says more.
 
 from __future__ import annotations
 
+import ast
+import asyncio
 import inspect
 import json
 import os
+import socket
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -28,6 +32,7 @@ import conversation_plan  # noqa: E402
 import layers  # noqa: E402
 import learning_store  # noqa: E402
 import request_scope  # noqa: E402
+import room  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from metrics import Metrics  # noqa: E402
 
@@ -38,6 +43,8 @@ A1 = "request_scope" in _SOURCE or "conversation_plan" in _SOURCE
 A2 = "feature_session" in _SOURCE
 a1 = pytest.mark.skipif(not (A1 or _REQUIRE), reason="patch A1 (docs/routing/app-seams-a1.patch) is not applied")
 a2 = pytest.mark.skipif(not (A2 or _REQUIRE), reason="patch A2 (docs/routing/app-seams-a2.patch) is not applied")
+A8 = "client_limits" in _SOURCE or "POOL_WAIT_S" in _SOURCE
+a8 = pytest.mark.skipif(not (A8 or _REQUIRE), reason="patch A8 (docs/routing/app-seams-a8.patch) is not applied")
 
 CC, AGENT = "x-claude-code-session-id", "x-claude-code-agent-id"
 # Made up, in the forms request_scope tells apart.
@@ -353,3 +360,202 @@ def test_the_derived_session_is_written_to_no_table(rig, monkeypatch):
     assert rig.events and all(kw.get("session", "") == "" for _, kw in rig.events)
     out = stored_bytes(rig)
     assert derived.encode() not in out and derived[3:].encode() not in out
+
+
+# ---- A8: the connections of the shared client (T092) ----
+
+def test_every_use_of_the_shared_client_is_of_a_known_kind():
+    """request-scope.md rule 6: the caller's own request, a side call, or a request without a login. A new use fails
+    here until it is put in this table. Read from the syntax tree, so a client handed to another module counts."""
+    uses = set()
+    for function in ast.parse(_SOURCE).body:
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        parents = {child: node for node in ast.walk(function) for child in ast.iter_child_nodes(node)}
+        for node in ast.walk(function):
+            if isinstance(node, ast.Name) and node.id == "_client":
+                parent = parents[node]
+                if isinstance(parent, ast.Attribute):
+                    uses.add((function.name, parent.attr))
+                else:
+                    assert isinstance(parent, ast.Call), (function.name, ast.dump(parent))
+                    uses.add((function.name, "handed to " + ast.unparse(parent.func)))
+    # Until patch A3, model discovery sends a request of Cheaper's own with any login: it is none of the three kinds.
+    discovery = "_discover_models" if "_discover_models" in _SOURCE else "_account_model_map"
+    known = {
+        ("_refresh_catalog_once", "get"): "no login",
+        ("_relay", "build_request"): "the caller's own", ("_relay", "send"): "the caller's own",
+        ("_forward", "build_request"): "the caller's own", ("_forward", "send"): "the caller's own",
+        ("_triage_tier", "post"): "a side call (asserted below)",
+        (discovery, "get"): "discovery: with an API key only, once patch A3 is in",
+        ("_ensure_provider_sheet", "handed to provider_prices.refresh_snapshot"): "no login",
+    }
+    assert uses == set(known)
+
+    def calls(tree, name):
+        return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == name]
+
+    tree = ast.parse(_SOURCE)
+    inside = [c for outer in ast.walk(tree)
+              if isinstance(outer, ast.Call) and ast.unparse(outer.func) == "request_scope.side_call"
+              for c in calls(outer, "_triage_tier")]
+    assert len(inside) == len(calls(tree, "_triage_tier")) == 1
+    # No other client that could reach a provider: the only other one asks the front door for a claim.
+    makers = {path.name for path in APP_DIR.glob("*.py")
+              for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+              if isinstance(n, ast.Call) and ast.unparse(n.func) in ("httpx.AsyncClient", "httpx.Client")}
+    assert makers == {"app.py", "request_scope.py"}
+
+
+@a8
+def test_with_all_places_taken_nothing_is_claimed_and_nothing_waits_over_1_1_seconds(rig, monkeypatch):
+    claims = []
+    monkeypatch.setenv("CHEAPER_FRONT_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(request_scope, "claim_transport",
+                        httpx.MockTransport(lambda r: claims.append(r) or httpx.Response(200)))
+    rig.post()                                   # warm: the first request imports the features
+    del rig.provider[:]
+    room.client_limits()                         # fits the places first, so filling them holds
+    monkeypatch.setattr(room._places, "used", room._places.size)
+    started = time.monotonic()
+    r = rig.post(headers={"x-cheaper-rid": uuid.uuid4().hex})
+    assert time.monotonic() - started < 1.1
+    assert r.status_code == 503 and r.content == b""
+    assert claims == [] and rig.provider == []
+
+
+_POOL = r'''
+import asyncio, sys, time
+sys.path.insert(0, sys.argv[1])
+import httpx
+import app, room
+
+async def main():
+    async def serve(reader, writer):
+        while (await reader.readline()).strip():
+            pass
+        writer.write(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n")    # the body never comes
+        await writer.drain()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0, backlog=1024)
+    url = "http://127.0.0.1:%d/" % server.sockets[0].getsockname()[1]
+    most = room.places()["total"] + room.SPARE
+    ask = lambda: app._client.send(app._client.build_request("GET", url), stream=True)
+    held = [await asyncio.wait_for(ask(), 10) for _ in range(most)]
+    started = time.monotonic()
+    try:
+        await asyncio.wait_for(ask(), 10)
+        print("RESULT sent")
+    except httpx.PoolTimeout:
+        print("RESULT", len(held), most, app._client.timeout.pool, time.monotonic() - started)
+
+asyncio.run(main())
+'''
+
+
+def _gateway_env(tmp_path, upstream):
+    return {**os.environ, "ANTHROPIC_UPSTREAM_URL": upstream, "CHEAPER_FRONT_URL": "",
+            "CHEAPER_FEATURES_FILE": str(tmp_path / "features.json"), "NO_PROXY": "*", "ROUTER_MODE": "heuristic"}
+
+
+@a8
+def test_the_client_holds_every_place_and_20_more_and_then_waits_one_second(tmp_path):
+    done = subprocess.run([sys.executable, "-c", _POOL, str(APP_DIR)],
+                          env=_gateway_env(tmp_path, "http://127.0.0.1:9"), capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
+    word, held, most, pool, waited = [ln for ln in done.stdout.splitlines() if ln.startswith("RESULT")][0].split()
+    assert int(held) == int(most) >= 151 and float(pool) == room.POOL_WAIT_S == 1.0
+    assert float(waited) < 1.5            # the second itself, and room for a busy machine
+
+
+# The gateway as a login service starts it: 256 open files until something raises the limit.
+_SERVE = r'''
+import resource, socket, sys
+resource.setrlimit(resource.RLIMIT_NOFILE, (256, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
+sys.path.insert(0, sys.argv[1])
+import app, uvicorn
+listening = socket.socket()
+listening.bind(("127.0.0.1", 0))
+listening.listen(1024)
+print("PORT", listening.getsockname()[1], resource.getrlimit(resource.RLIMIT_NOFILE)[0], flush=True)
+uvicorn.Server(uvicorn.Config(app.app, log_level="warning")).run(sockets=[listening])
+'''
+
+
+@a8
+@pytest.mark.skipif(os.name == "nt", reason="no limit of open files to lower on Windows")
+def test_150_answers_held_open_and_one_more_request_leaves_at_once(tmp_path):
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    want = 1024 if hard == resource.RLIM_INFINITY else min(1024, hard)
+    if soft != resource.RLIM_INFINITY and soft < want:      # this process holds both far ends
+        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+
+    async def go():
+        arrived, release = [], asyncio.Event()
+        event = b'event: ping\ndata: {"type": "ping"}\n\n'
+
+        async def provider(reader, writer):
+            line = await reader.readline()
+            length = 0
+            while (header := await reader.readline()).strip():
+                name, _, value = header.partition(b":")
+                if name.lower() == b"content-length":
+                    length = int(value)
+            await reader.readexactly(length)
+            if line.startswith(b"GET"):                     # model discovery
+                writer.write(b'HTTP/1.1 200 OK\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{"data":[]}')
+            else:
+                arrived.append(line)
+                writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n")
+                writer.write(event)
+                await writer.drain()
+                await release.wait()
+            await writer.drain()
+            writer.close()
+
+        server = await asyncio.start_server(provider, "127.0.0.1", 0, backlog=1024)
+        upstream = "http://127.0.0.1:%d" % server.sockets[0].getsockname()[1]
+        gateway = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", _SERVE, str(APP_DIR), env=_gateway_env(tmp_path, upstream),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        writers = []
+        try:
+            port = 0
+            while not port:
+                words = (await asyncio.wait_for(gateway.stdout.readline(), 90)).split()
+                assert words, "the gateway ended before it listened"
+                if words[0] == b"PORT":
+                    port = int(words[1])
+            payload = json.dumps(body(stream=True)).encode()
+            request = (b"POST /v1/messages HTTP/1.1\r\nhost: localhost\r\nx-api-key: " + API_KEY.encode()
+                       + b"\r\nanthropic-version: 2023-06-01\r\ncontent-type: application/json\r\n"
+                       + b"content-length: %d\r\n\r\n" % len(payload) + payload)
+
+            joining = asyncio.Semaphore(32)     # macOS queues 128 connections nobody has accepted yet
+
+            async def ask():
+                async with joining:
+                    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+                    writers.append(writer)
+                    writer.write(request)
+                    assert b" 200 " in await reader.readline()
+                    await reader.readuntil(b"event: ping")
+
+            await asyncio.wait_for(asyncio.gather(*(ask() for _ in range(150))), 90)
+            assert len(arrived) == 150 and not release.is_set()
+            await asyncio.wait_for(ask(), 10)               # while all 150 are still held
+            assert len(arrived) == 151
+        finally:
+            release.set()
+            for writer in writers:
+                writer.close()
+            gateway.kill()
+            await gateway.wait()
+            server.close()
+
+    try:
+        asyncio.run(go())
+    finally:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
