@@ -22,10 +22,10 @@ Apply, from the repository root, after `git apply --check` on each:
 
 ```
 git apply docs/routing/app-seams-a1.patch
-git apply docs/routing/app-seams-a2.patch
 ```
 
-The second line only after the question below is answered. Both applied cleanly to `origin/dev` at `e95b2e25`.
+A2 (`app-seams-a2.patch`) goes on top of A1 with the same command, and only after the question below is answered.
+Both applied cleanly to `origin/dev` at `e95b2e25`.
 
 ## What A1 does
 
@@ -90,10 +90,14 @@ Base `e95b2e25`.
 | A1 | 4 failed, 1 error, 4220 passed, 3 skipped (2 of them the A2 tests) |
 | A1 and A2 | 8 failed, 1 error, 4218 passed: the four above and the four in `test_session_key.py` |
 
-The failures that are not A2's happen without the patches too: `test_net_report.py` ("unable to open database file";
-which of its tests fail differs from run to run), `test_providers.py::test_node_and_python_price_provider_ids_to_the_cent`
-and `test_stores_listed.py::test_the_gateway_writes_no_unlisted_file` (the `node` step exits 1 there). Their causes
-were not looked into.
+Two of the failures in those three runs came from the sparse checkout they ran in, not from the code:
+`test_providers.py::test_node_and_python_price_provider_ids_to_the_cent` and
+`test_stores_listed.py::test_the_gateway_writes_no_unlisted_file` run `node` on files under `cli/src`, which was not
+checked out. With it checked out, both files pass unpatched (45 passed) and with A1 (both files and
+`test_app_seams.py`: 59 passed, 2 skipped), so A1 writes no file that `stores.json` does not list.
+
+`test_net_report.py` is flaky on that machine ("unable to open database file"; which of its tests fail differs from
+run to run, unpatched too). Its cause is not known.
 
 With `CHEAPER_REQUIRE_SEAMS=1` on the unpatched tree 14 of the 16 failed; the two that passed describe today's
 behaviour. Removing the `begin` call from `/v1/messages` in an A1 copy turned three tests red.
