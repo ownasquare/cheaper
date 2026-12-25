@@ -263,7 +263,6 @@ def control(shapes: dict) -> None:
 
 def registry() -> list:
     """Every wired feature: id, the state it is measured in, its switch, its module and that module's hash."""
-    facts = {row["id"]: row for row in static_facts.facts()["features"]}
     import features
     import layer_catalog
     driven = set(HAND_STAGES) | set(TRIM_SEAM) | set(layer_catalog.RUN_NAMES)
@@ -271,9 +270,11 @@ def registry() -> list:
     for f in features.FEATURES:
         if not f.wired:
             continue
-        module = facts[f.id]["module"]
-        sha = hashlib.sha256((GATEWAY_APP / (module + ".py")).read_bytes()).hexdigest()[:8] if module else None
-        rows.append({"id": f.id, "state": "on" if "on" in f.states else "shadow", "env": f.env, "module": module,
+        module = static_facts.module_of(f.id, layer_catalog)      # the name conversation_plan.py digests too
+        path = GATEWAY_APP / (module + ".py")
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()[:8] if path.is_file() else None
+        rows.append({"id": f.id, "state": "on" if "on" in f.states else "shadow", "env": f.env,
+                     "module": module if sha else None,
                      "module_sha": sha, "driven": f.id in driven})
     return rows
 
@@ -360,9 +361,9 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
         "## Reading the file", "",
         "- A feature with no row is byte-changing (data-model.md, EditZone). So is one whose `module_sha` no longer",
         "  matches: the first 8 hex of the SHA-256 of `cli/assets/gateway/app/<module>.py`, the module being the one",
-        "  `static_facts.facts()` names for the id. Only that file is hashed, not what it imports.",
+        "  `static_facts.module_of` names for the id, as `conversation_plan.py` does. Only that file is hashed.",
         "- `run` starts with the UTC time, so a later run sorts after an earlier one.",
-        "- No row means not proven harmless, never proven harmless. A feature is not given an empty row.", "",
+        "- No row means not proven harmless. A feature is never given an empty row.", "",
         "## Counts", "",
         "Wired features: %d. With a row: %d. Never edited anything in the lab: %d. Not run by this instrument: %d."
         " Not measured: %d." % (len(rows), len(b["rows"]), len(b["never"]), len(b["not_run"]), len(b["not_measured"])),
@@ -395,7 +396,7 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
               "through the same process, comparison and fresh-process check as a real one; a feature that does nothing is",
               "listed, not given a row. A request with a fenced block shows that a real rewriter is seen to edit.", "",
               "## What else it touches", "",
-              "Nothing reads `edit_zones.json` yet; T016 will. It uses `workloads.py`, `strict_provider.py`,",
+              "`cli/assets/gateway/app/conversation_plan.py` (T016) reads `edit_zones.json`. The script uses `workloads.py`, `strict_provider.py`,",
               "`static_facts.py` and `scripts/baseline/baseline_sandbox.py` as they are."]
     return "\n".join(lines) + "\n"
 

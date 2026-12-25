@@ -118,6 +118,15 @@ def test_a_real_rewriter_is_seen_and_its_row_has_the_fields():
     assert table["const_fold"]["zones"] == ["newest"] and table["const_fold"]["stateful"] is False
 
 
+def test_the_digests_are_the_ones_the_conversation_plan_takes():
+    """Another file or another hash would make every row read as changed."""
+    import conversation_plan
+
+    rows = [r for r in edit_zones.registry() if r["driven"] and r["id"] != "terminate_shadow" and r["module_sha"]]
+    assert len(rows) > 200
+    assert {r["id"]: r["module_sha"] for r in rows} == {r["id"]: conversation_plan._module_sha(r["id"]) for r in rows}
+
+
 def test_diff_zones_appended_and_dropped_messages():
     base = {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]}
     more = {"messages": base["messages"] + [{"role": "user", "content": "c"}]}
