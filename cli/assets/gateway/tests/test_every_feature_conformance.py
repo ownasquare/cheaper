@@ -11,6 +11,10 @@ off, in shadow and on (only the states the feature has):
 A gateway layer that raises is caught and the request goes on unchanged, which looks exactly like "nothing to do",
 so the gateway's own fault counters are read for every run and any fault is a failure.
 
+A feature that did nothing for the common conversation has proved nothing, so `fixtures/conformance_variants.json`
+holds more made-up conversations, each laid over the common one and run only for the features it names, with the same
+checks against its own run without layers. A feature acted if any conversation made it act.
+
 The whole run happens once, in its own process, so the state hundreds of features leave behind (memos, counters,
 learned tables) cannot reach the other tests.
 
@@ -44,6 +48,8 @@ import layer_kit  # noqa: E402
 import strict_provider as SP  # noqa: E402
 
 CONVERSATION = json.loads((HERE / "fixtures" / "conformance_conversation.json").read_text(encoding="utf-8"))
+EXTRA = json.loads((HERE / "fixtures" / "conformance_variants.json").read_text(encoding="utf-8"))
+VARIANT_LIST = EXTRA["variants"]
 CONNECTED = [f.id for f in features.FEATURES if f.wired]
 VARIANTS = ("thinking", "plain")          # as Claude Code sends it; and streamed without thinking
 ROUTE_ONLY = ("grok_effort", "meta_fallback")          # they act on one route, so they get their own run
@@ -57,7 +63,20 @@ _NOTHING = re.compile(r"^(skip:none(: none)?|none)$")     # the layer read the r
 
 # Failures found by this run that are real and not yet fixed: {feature id: what goes wrong}. Each is a strict
 # xfail, so a fix turns the test red until the line is removed. See docs/release/feature-conformance.md.
-KNOWN_FAILURES: dict = {}
+KNOWN_FAILURES: dict = {
+    "budget": "the length hint is added to the last user turn only, so the next request resends that turn without it "
+              "and a thinking conversation without tools is refused",
+}
+
+
+def conversation(variant: dict | None) -> dict:
+    """The common conversation with a variant laid over it; `first_extra` adds text blocks to the opening turn."""
+    if variant is None:
+        return CONVERSATION
+    over = {k: v for k, v in variant.items() if k not in ("name", "for", "first_extra")}
+    out = {**CONVERSATION, **over}
+    out["first"] = out["first"] + [{"type": "text", "text": t} for t in variant.get("first_extra", ())]
+    return out
 
 
 class Lab:
@@ -73,6 +92,7 @@ class Lab:
         from fastapi.testclient import TestClient
 
         self.mp, self.app, self.layers, self.more = mp, app, layers, more_layers
+        self.conv, self._baselines = CONVERSATION, {}
         for name in [k for k in os.environ if k.startswith("CHEAPER_LAYER")]:
             mp.delenv(name)
         mp.setenv("CHEAPER_FEATURES_FILE", str(tmp / "no-features.json"))
@@ -138,7 +158,7 @@ class Lab:
         return httpx.Response(got.status_code, headers=keep, stream=httpx.ByteStream(got.content))
 
     def _respond(self, ctx):
-        scripts = CONVERSATION["assistant"]
+        scripts = self.conv["assistant"]
         return scripts[min(ctx.turn, len(scripts) - 1)]
 
     def _counters(self) -> dict:
@@ -153,7 +173,8 @@ class Lab:
 
     # ---- the three conversations -----------------------------------------------------------------
     def _anthropic(self, variant: str, hdrs: dict, statuses: list, quota_first: bool = False):
-        c = CONVERSATION
+        c = self.conv
+        hdrs = {**hdrs, **c.get("headers", {})}
         messages = [{"role": "user", "content": c["first"]}]
         for turn in range(len(c["assistant"])):
             body = {"model": c["model"], "max_tokens": 4096, "system": c["system"], "tools": c["tools"],
@@ -162,6 +183,8 @@ class Lab:
                 body["thinking"] = {"type": "enabled", "budget_tokens": 1024}
             else:
                 body["stream"] = True
+                if c.get("thinking_off"):
+                    body["thinking"] = {"type": "disabled"}
             self.provider.expect(body, hdrs)
             if quota_first:
                 self.provider.fail_next(429)
@@ -184,10 +207,18 @@ class Lab:
                 return
             messages = messages + [{"role": "assistant", "content": "OK"}]
 
-    def run(self, scenario: str, fid: str | None, mode: str) -> dict:
+    def baseline(self, scenario: str, variant: dict | None = None) -> dict:
+        """The run with every layer killed, once per conversation and scenario."""
+        key = (scenario, variant["name"] if variant else "")
+        if key not in self._baselines:
+            self._baselines[key] = self.run(scenario, None, "off", variant)
+        return self._baselines[key]
+
+    def run(self, scenario: str, fid: str | None, mode: str, variant: dict | None = None) -> dict:
         """One conversation with `fid` in `mode` (fid None: every layer killed)."""
         import layer_timing
         app, mp = self.app, self.mp
+        self.conv = conversation(variant)
         with mp.context() as m:
             layer_timing.TIMING.reset()
             self._n += 1
@@ -251,66 +282,97 @@ def _added_betas_only(a: list, b: list) -> bool:
     return len(a) == len(b) and all(x <= y for x, y in zip(betas(a), betas(b)))
 
 
-def judge(lab: Lab, baselines: dict, fid: str) -> dict:
-    """{"status": "acted" | "stood down" | "nothing to do", "reason": str, "failures": [str]}"""
+def _check(lab: Lab, fid: str, scenario: str, variant: dict | None, failures: list, reasons: set) -> bool:
+    """`fid` off, in shadow and on over one conversation, against the same conversation without layers.
+    True when `on` changed what left the gateway."""
     f = features.BY_ID[fid]
-    scenarios = {"grok_effort": ("grok",), "meta_fallback": ("meta",)}.get(fid, VARIANTS)
-    failures, reasons, changed = [], set(), []
-    for scenario in scenarios:
-        base = baselines[scenario]
-        for mode in f.states:
-            r = lab.run(scenario, fid, mode)
-            tag = "%s/%s" % (scenario, mode)
-            if not r["landed"]:
-                failures.append(tag + ": the switch did not land")
-            for key, n in sorted(r["delta"].items()):
-                if key in FAULT_KEYS or (key.startswith(fid + ".") and _ERROR.search(key[len(fid) + 1:])):
-                    failures.append("%s: gateway fault counter %s +%d" % (tag, key, n))
-            same = r["sent"] == base["sent"]
-            if mode in ("off", "shadow"):
-                if not same:
-                    failures.append(tag + ": changed what left the gateway")
-                if r["statuses"] != base["statuses"]:
-                    failures.append(tag + ": status differs from the run without layers")
-            else:
-                if any(s != 200 for s in r["statuses"]) or not r["statuses"]:
-                    failures.append("%s: not accepted (statuses %s)" % (tag, r["statuses"]))
-                if r["refusals"]:
-                    failures.append("%s: provider refused, %s changed" % (tag, "/".join(sorted(set(r["refusals"])))))
-                bad = set(r["differences"])
-                if "anthropic_beta" in bad and _added_betas_only(base["sent"], r["sent"]):
-                    bad.discard("anthropic_beta")
-                if bad:
-                    failures.append("%s: did not arrive as sent: %s" % (tag, ", ".join(sorted(bad))))
-                if r["dropped"] and fid != "meta_fallback":
-                    failures.append("%s: provider dropped %d thinking blocks" % (tag, r["dropped"]))
-                if not same:
-                    changed.append(scenario)
+    base = lab.baseline(scenario, variant)
+    where = scenario if variant is None else variant["name"] + "/" + scenario
+    changed = False
+    if variant is not None and (base["statuses"] != [200] * len(base["statuses"]) or not base["statuses"]
+                                or base["refusals"] or base["differences"] or base["dropped"]):
+        failures.append(where + ": the conversation is not accepted without any layer")
+    for mode in f.states:
+        r = lab.run(scenario, fid, mode, variant)
+        tag = "%s/%s" % (where, mode)
+        if not r["landed"]:
+            failures.append(tag + ": the switch did not land")
+        for key, n in sorted(r["delta"].items()):
+            if key in FAULT_KEYS or (key.startswith(fid + ".") and _ERROR.search(key[len(fid) + 1:])):
+                failures.append("%s: gateway fault counter %s +%d" % (tag, key, n))
+        same = r["sent"] == base["sent"]
+        if mode in ("off", "shadow"):
+            if not same:
+                failures.append(tag + ": changed what left the gateway")
+            if r["statuses"] != base["statuses"]:
+                failures.append(tag + ": status differs from the run without layers")
+        else:
+            if any(s != 200 for s in r["statuses"]) or not r["statuses"]:
+                failures.append("%s: not accepted (statuses %s)" % (tag, r["statuses"]))
+            if r["refusals"]:
+                failures.append("%s: provider refused, %s changed" % (tag, "/".join(sorted(set(r["refusals"])))))
+            bad = set(r["differences"])
+            if "anthropic_beta" in bad and _added_betas_only(base["sent"], r["sent"]):
+                bad.discard("anthropic_beta")
+            if bad:
+                failures.append("%s: did not arrive as sent: %s" % (tag, ", ".join(sorted(bad))))
+            if r["dropped"] and fid != "meta_fallback":
+                failures.append("%s: provider dropped %d thinking blocks" % (tag, r["dropped"]))
+            changed = changed or not same
+        for layer, action, why, skipped in r["events"]:
+            if layer == fid and (_ERROR.search(action) or _ERROR.search(why) or "error" in skipped):
+                failures.append(tag + ": the layer's own rewrite failed")
+        if mode == f.states[-1]:
+            found = set()
             for layer, action, why, skipped in r["events"]:
-                if layer == fid and (_ERROR.search(action) or _ERROR.search(why) or "error" in skipped):
-                    failures.append(tag + ": the layer's own rewrite failed")
-            if mode == f.states[-1]:
-                for layer, action, why, skipped in r["events"]:
-                    if layer == fid:
-                        reasons.add(action + (": " + why if why and why not in action else ""))
-                        reasons.update("left alone: " + k for k in skipped)
-                reasons.update(k[len(fid) + 1:] for k in r["delta"] if k.startswith(fid + "."))
-                reasons = {x for x in reasons if not _NOTHING.match(x)}
+                if layer == fid:
+                    found.add(action + (": " + why if why and why not in action else ""))
+                    found.update("left alone: " + k for k in skipped)
+            found.update(k[len(fid) + 1:] for k in r["delta"] if k.startswith(fid + "."))
+            reasons.update(x for x in found if not _NOTHING.match(x))
+    return changed
+
+
+def _by_design(fid: str) -> str:
+    """Why a feature can never change a request, or "" when it can."""
+    kind = {r["id"]: r for r in layer_catalog.ROWS + layer_catalog.NEW_ROWS}.get(fid, {}).get("kind")
+    if "on" not in features.BY_ID[fid].states:
+        return "watch-only, it has no `on`"
+    if kind == "advise":
+        return "advisory, it never edits a request"
+    if kind == "plan":
+        return "planner, it writes nothing without the write gate"
+    return ""
+
+
+def judge(lab: Lab, fid: str, variants: list | None = None) -> dict:
+    """{"status", "base_status": "acted" | "stood down" | "nothing to do", "reason": str, "failures": [str]}
+
+    `status` counts the common conversation and every variant that names `fid`; `base_status` the common one only."""
+    if variants is None:
+        variants = [v for v in VARIANT_LIST if fid in v["for"]]
+    special = {"grok_effort": ("grok",), "meta_fallback": ("meta",)}.get(fid)
+    failures, reasons = [], set()
+    changed = [s for s in special or VARIANTS if _check(lab, fid, s, None, failures, reasons)]
+    base_status = "acted" if changed else "stood down" if reasons else "nothing to do"
+    if not changed and not reasons and fid in MUST_SHOW:
+        failures.append("not exercised: the run shows no sign that it was reached")
+    for v in () if special else variants:
+        hits = [s for s in VARIANTS if _check(lab, fid, s, v, failures, reasons)]
+        changed += ["%s in variant %s" % (s, v["name"]) for s in hits]
     if changed:
-        status, reason = "acted", "changed the request (%s)" % ", ".join(changed)
-    elif reasons:
-        status, reason = "stood down", "; ".join(sorted(reasons)[:4])
-        if "on" not in f.states:
-            reason = "watch-only, it has no `on`: " + reason
+        status, reason = "acted", "changed the request (%s)" % ", ".join(changed[:3])
     else:
-        status, reason = "nothing to do", ""
-        if fid in MUST_SHOW:
-            failures.append("not exercised: the run shows no sign that it was reached")
-    return {"status": status, "reason": reason, "failures": list(dict.fromkeys(failures))}
+        status = "stood down" if reasons else "nothing to do"
+        note = EXTRA["why_not"].get(fid, "")
+        parts = list(dict.fromkeys([_by_design(fid), note])) + sorted(reasons)[:4]
+        reason = "; ".join(p for p in parts if p)
+    return {"status": status, "base_status": base_status, "reason": reason,
+            "failures": list(dict.fromkeys(failures))}
 
 
 def baselines_for(lab: Lab) -> dict:
-    return {s: lab.run(s, None, "off") for s in VARIANTS + ("grok", "meta")}
+    return {s: lab.baseline(s) for s in VARIANTS + ("grok", "meta")}
 
 
 def _summary(base: dict) -> dict:
@@ -329,7 +391,7 @@ def run_matrix(ids=CONNECTED) -> tuple:
         lab = Lab(mp, Path(tmp))
         try:
             base = baselines_for(lab)
-            return base, {fid: judge(lab, base, fid) for fid in ids}
+            return base, {fid: judge(lab, fid) for fid in ids}
         finally:
             lab.close()
 
@@ -393,9 +455,8 @@ def _plant(monkeypatch, pre_forward):
 
 
 def _judged_plant(lab, monkeypatch, pre_forward) -> str:
-    base = baselines_for(lab)
     _plant(monkeypatch, pre_forward)
-    failures = judge(lab, base, PLANT_AT)["failures"]
+    failures = judge(lab, PLANT_AT, [])["failures"]
     return "\n".join(failures)
 
 
@@ -406,7 +467,7 @@ def _edited(body: dict, text: str) -> dict:
 
 
 def test_an_unplanted_layer_passes(lab):
-    assert judge(lab, baselines_for(lab), PLANT_AT)["failures"] == []
+    assert judge(lab, PLANT_AT, [])["failures"] == []
 
 
 def test_a_planted_byte_change_in_shadow_is_caught(lab, monkeypatch):
@@ -449,10 +510,59 @@ def test_a_planted_rewrite_that_raises_inside_the_shared_engine_is_caught(lab, m
     assert "thinking/on: the layer's own rewrite failed" in found
 
 
+MARK = "# planted-only-here"
+PLANT_VARIANT = {"name": "planted", "for": [PLANT_AT],
+                 "first_extra": ["```python\n%s\nplanted = 1\n```" % MARK]}
+
+
+def test_a_planted_feature_that_acts_only_on_a_variant_is_reported_as_acted(lab, monkeypatch):
+    import code_layer
+
+    def strip(src):
+        return src.replace(MARK + "\n", ""), int(MARK in src), {}
+    _plant(monkeypatch, code_layer.CodeLayer(PLANT_AT, strip).pre_forward)
+    assert judge(lab, PLANT_AT, [])["status"] != "acted"          # the control: the common conversation alone
+    got = judge(lab, PLANT_AT, [PLANT_VARIANT])
+    assert got["failures"] == []
+    assert got["base_status"] != "acted" and got["status"] == "acted"
+    assert "in variant planted" in got["reason"]
+
+
+def test_a_planted_damage_that_only_a_variant_shows_is_caught(lab, monkeypatch):
+    def cut(body, **kw):
+        if MARK not in json.dumps(body):
+            return body, None
+        return {**body, "messages": body["messages"][-1:]}, None
+    _plant(monkeypatch, cut)
+    failures = judge(lab, PLANT_AT, [PLANT_VARIANT])["failures"]
+    assert "planted/thinking/on: did not arrive as sent: tool_use_ids" in failures
+    assert all(f.startswith("planted/") for f in failures)
+
+
+def test_every_variant_has_earlier_turns_and_tool_calls_to_lose(lab):
+    """Without them "earlier turns and tool calls kept" would pass over nothing."""
+    assert VARIANT_LIST
+    names = [v["name"] for v in VARIANT_LIST]
+    assert len(names) == len(set(names))
+    for v in VARIANT_LIST:
+        assert v["for"] and set(v["for"]) <= set(CONNECTED), v["name"]
+        run = lab.baseline("thinking", v)
+        assert not (run["refusals"] or run["differences"] or run["dropped"]), v["name"]
+        sent = conversation(v)
+        requests = min(len(sent["assistant"]), len(sent["followups"]) + 1)
+        assert requests >= 3 and run["statuses"] == [200] * requests, v["name"]
+        messages = json.loads(run["sent"][-1][1])["messages"]
+        kinds = {b["type"] for m in messages if isinstance(m["content"], list) for b in m["content"]}
+        assert len(messages) == 2 * requests - 1 and "thinking" in kinds, v["name"]
+        if sent["assistant"][0]["stop_reason"] == "tool_use":
+            assert {"tool_use", "tool_result"} <= kinds, v["name"]
+
+
 # ---- the report ----------------------------------------------------------------------------------
 def report(results: dict) -> str:
-    counts = {s: sum(1 for r in results.values() if r["status"] == s and not r["failures"])
-              for s in ("acted", "stood down", "nothing to do")}
+    outcomes = ("acted", "stood down", "nothing to do")
+    counts = {s: sum(1 for r in results.values() if r["status"] == s and not r["failures"]) for s in outcomes}
+    before = {s: sum(1 for r in results.values() if r["base_status"] == s) for s in outcomes}
     failed = sorted(i for i, r in results.items() if r["failures"])
     lines = [
         "# Feature conformance through the whole gateway", "",
@@ -462,21 +572,26 @@ def report(results: dict) -> str:
         "checks each on every gateway run, so a feature added later is covered without an edit; regenerate this page",
         "with `--write` when one is. It reads the gateway and changes nothing in it.", "",
         "## What was run", "",
-        "Each connected feature got one made-up three-turn conversation (Python code, repeated tool results, a system",
+        "Each connected feature got one common made-up three-turn conversation (Python code, repeated tool results, a system",
         "prompt, tools) through the real gateway into the strict stand-in provider, off, in shadow and on, twice: with",
         "thinking as Claude Code sends it, and streamed without thinking. `grok_effort` and `meta_fallback` act on one",
         "route only and got a run on that route. `array_trunc` admits no tool by default, so it was run with `Bash`",
         "named. No real provider was called.", "",
-        "\"Nothing to do\" means the feature recorded nothing for this conversation. It is not a pass of its behaviour.",
+        "A feature that did nothing for that conversation then got the made-up variants in",
+        "`tests/fixtures/conformance_variants.json` that name it: a code or prose sample holding what its module looks for,",
+        "or a conversation of another shape (repeated and re-read tool results, no tools, another model). The same checks",
+        "ran on each variant, against that variant without layers.", "",
+        "\"Nothing to do\" means the feature recorded nothing for any conversation it got. It is not a pass of its",
+        "behaviour.",
         "\"Acted\" means it changed the request and the stand-in accepted it. Whether the answer is as good was not",
         "measured, and the stand-in does not check the whole request schema of a real provider.", "",
         "## Counts", "",
-        "| Outcome | Features |", "|---|---|",
-        "| Connected and checked | %d |" % len(results),
-        "| Acted | %d |" % counts["acted"],
-        "| Stood down | %d |" % counts["stood down"],
-        "| Nothing to do | %d |" % counts["nothing to do"],
-        "| Failed | %d |" % len(failed), "",
+        "| Outcome | Common conversation only | With the variants |", "|---|---|---|",
+        "| Connected and checked | %d | %d |" % (len(results), len(results)),
+        "| Acted | %d | %d |" % (before["acted"], counts["acted"]),
+        "| Stood down | %d | %d |" % (before["stood down"], counts["stood down"]),
+        "| Nothing to do | %d | %d |" % (before["nothing to do"], counts["nothing to do"]),
+        "| Failed (any conversation) | | %d |" % len(failed), "",
         "## Follow-ups: one line per failure", ""]
     if failed:
         lines += ["- [ ] `%s`: %s" % (i, "; ".join(results[i]["failures"])) for i in failed]

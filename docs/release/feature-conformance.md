@@ -9,363 +9,369 @@ with `--write` when one is. It reads the gateway and changes nothing in it.
 
 ## What was run
 
-Each connected feature got one made-up three-turn conversation (Python code, repeated tool results, a system
+Each connected feature got one common made-up three-turn conversation (Python code, repeated tool results, a system
 prompt, tools) through the real gateway into the strict stand-in provider, off, in shadow and on, twice: with
 thinking as Claude Code sends it, and streamed without thinking. `grok_effort` and `meta_fallback` act on one
 route only and got a run on that route. `array_trunc` admits no tool by default, so it was run with `Bash`
 named. No real provider was called.
 
-"Nothing to do" means the feature recorded nothing for this conversation. It is not a pass of its behaviour.
+A feature that did nothing for that conversation then got the made-up variants in
+`tests/fixtures/conformance_variants.json` that name it: a code or prose sample holding what its module looks for,
+or a conversation of another shape (repeated and re-read tool results, no tools, another model). The same checks
+ran on each variant, against that variant without layers.
+
+"Nothing to do" means the feature recorded nothing for any conversation it got. It is not a pass of its
+behaviour.
 "Acted" means it changed the request and the stand-in accepted it. Whether the answer is as good was not
 measured, and the stand-in does not check the whole request schema of a real provider.
 
 ## Counts
 
-| Outcome | Features |
-|---|---|
-| Connected and checked | 332 |
-| Acted | 23 |
-| Stood down | 138 |
-| Nothing to do | 171 |
-| Failed | 0 |
+| Outcome | Common conversation only | With the variants |
+|---|---|---|
+| Connected and checked | 332 | 332 |
+| Acted | 23 | 200 |
+| Stood down | 138 | 107 |
+| Nothing to do | 171 | 24 |
+| Failed (any conversation) | | 1 |
 
 ## Follow-ups: one line per failure
 
-None.
+- [ ] `budget`: short_questions/thinking/on: not accepted (statuses [200, 400]); short_questions/thinking/on: provider refused, messages changed
 
 ## Every connected feature
 
 | Feature | Outcome | Reason |
 |---|---|---|
-| `add_extract` | nothing to do |  |
-| `age_compress` | nothing to do |  |
-| `age_density_drop` | nothing to do |  |
-| `alias_control` | nothing to do |  |
-| `append_collapse` | nothing to do |  |
-| `array_byteswap_collapse` | nothing to do |  |
+| `add_extract` | acted | changed the request (thinking in variant code/add_extract, plain in variant code/add_extract) |
+| `age_compress` | nothing to do | advisory, it never edits a request |
+| `age_density_drop` | nothing to do | advisory, it never edits a request |
+| `alias_control` | acted | changed the request (thinking in variant code/alias_control, plain in variant code/alias_control) |
+| `append_collapse` | acted | changed the request (thinking in variant code/append_collapse, plain in variant code/append_collapse) |
+| `array_byteswap_collapse` | acted | changed the request (thinking in variant code/array_byteswap_collapse, plain in variant code/array_byteswap_collapse) |
 | `array_trunc` | acted | changed the request (thinking, plain) |
-| `assert_extract` | nothing to do |  |
-| `assert_false_remove` | nothing to do |  |
+| `assert_extract` | nothing to do | measure-only: it counts repeated asserts and rewrites nothing |
+| `assert_false_remove` | nothing to do | measure-only: a constant assert is not dead code, so nothing is rewritten |
 | `ast_diff` | acted | changed the request (thinking, plain) |
-| `attr_collapse` | nothing to do |  |
-| `await_simplify` | nothing to do |  |
-| `block_merge` | stood down | skip:no_run; skip:thinking_in_history; skip:thinking_requested |
-| `boilerplate_extract` | nothing to do |  |
-| `bool_extract` | nothing to do |  |
-| `bool_simplify` | nothing to do |  |
-| `branch_prune` | stood down | skip:first_call; skip:thinking_enabled; skip:warm_no_memo |
-| `budget` | stood down | skip:has_tools |
-| `bytes_decode_collapse` | nothing to do |  |
-| `bytes_split_collapse` | nothing to do |  |
-| `call_extract` | nothing to do |  |
-| `capitalize_collapse` | nothing to do |  |
-| `casefold_collapse` | nothing to do |  |
-| `center_collapse` | nothing to do |  |
+| `attr_collapse` | acted | changed the request (thinking in variant code/attr_collapse, plain in variant code/attr_collapse) |
+| `await_simplify` | nothing to do | measure-only: `await <constant>` raises, so nothing is rewritten |
+| `block_merge` | stood down | measurement only: `on` is clamped to shadow; shadow; shadow: ok; skip:no_run; skip:thinking_in_history |
+| `boilerplate_extract` | acted | changed the request (thinking in variant code/boilerplate_extract, plain in variant code/boilerplate_extract) |
+| `bool_extract` | acted | changed the request (thinking in variant code/bool_extract, plain in variant code/bool_extract) |
+| `bool_simplify` | acted | changed the request (thinking in variant code/bool_simplify, plain in variant code/bool_simplify) |
+| `branch_prune` | stood down | decides only at a cold call (a long gap since the last one), which this run does not wait for; skip:first_call; skip:thinking_enabled; skip:warm_no_memo |
+| `budget` | FAILED | see follow-ups |
+| `bytes_decode_collapse` | acted | changed the request (thinking in variant code/bytes_decode_collapse, plain in variant code/bytes_decode_collapse) |
+| `bytes_split_collapse` | acted | changed the request (thinking in variant code/bytes_split_collapse, plain in variant code/bytes_split_collapse) |
+| `call_extract` | acted | changed the request (thinking in variant code/call_extract, plain in variant code/call_extract) |
+| `capitalize_collapse` | acted | changed the request (thinking in variant code/capitalize_collapse, plain in variant code/capitalize_collapse) |
+| `casefold_collapse` | acted | changed the request (thinking in variant code/casefold_collapse, plain in variant code/casefold_collapse) |
+| `center_collapse` | acted | changed the request (thinking in variant code/center_collapse, plain in variant code/center_collapse) |
 | `cf_flatten` | acted | changed the request (thinking, plain) |
-| `class_hoist` | nothing to do |  |
-| `classmethod_extract` | nothing to do |  |
-| `classprop_extract` | stood down | left alone: no_gain |
-| `classstatic_extract` | nothing to do |  |
-| `clear_collapse` | nothing to do |  |
-| `cluster` | stood down | observe; observe: on_is_shadow; skip; skip: tool_hop |
-| `comment_promote` | nothing to do |  |
+| `class_hoist` | acted | changed the request (thinking in variant code/class_hoist, plain in variant code/class_hoist) |
+| `classmethod_extract` | acted | changed the request (thinking in variant code/classmethod_extract, plain in variant code/classmethod_extract) |
+| `classprop_extract` | acted | changed the request (thinking in variant code/classprop_extract, plain in variant code/classprop_extract) |
+| `classstatic_extract` | acted | changed the request (thinking in variant code/classstatic_extract, plain in variant code/classstatic_extract) |
+| `clear_collapse` | acted | changed the request (thinking in variant code/clear_collapse, plain in variant code/clear_collapse) |
+| `cluster` | stood down | observer only: `on` is read as shadow; observe; observe: on_is_shadow; skip; skip: tool_hop |
+| `comment_promote` | acted | changed the request (thinking in variant code/comment_promote, plain in variant code/comment_promote) |
 | `comment_strip` | acted | changed the request (thinking, plain) |
-| `complexity_temp` | stood down | skip:not_low_complexity |
-| `concat_collapse` | nothing to do |  |
-| `const_bytearray_pack` | nothing to do |  |
-| `const_bytes_simp` | nothing to do |  |
-| `const_complex_pack` | nothing to do |  |
-| `const_datetime_simp` | nothing to do |  |
-| `const_decimal_simp` | nothing to do |  |
+| `complexity_temp` | stood down | planner, it writes nothing without the write gate; skip:not_low_complexity |
+| `concat_collapse` | acted | changed the request (thinking in variant code/concat_collapse, plain in variant code/concat_collapse) |
+| `const_bytearray_pack` | acted | changed the request (thinking in variant code/const_bytearray_pack, plain in variant code/const_bytearray_pack) |
+| `const_bytes_simp` | acted | changed the request (thinking in variant code/const_bytes_simp, plain in variant code/const_bytes_simp) |
+| `const_complex_pack` | acted | changed the request (thinking in variant code/const_complex_pack, plain in variant code/const_complex_pack) |
+| `const_datetime_simp` | acted | changed the request (thinking in variant code/const_datetime_simp, plain in variant code/const_datetime_simp) |
+| `const_decimal_simp` | acted | changed the request (thinking in variant code/const_decimal_simp, plain in variant code/const_decimal_simp) |
 | `const_dict_simplify` | acted | changed the request (thinking, plain) |
-| `const_expr` | stood down | left alone: no_gain |
+| `const_expr` | acted | changed the request (thinking in variant code/const_expr, plain in variant code/const_expr) |
 | `const_fold` | acted | changed the request (thinking, plain) |
-| `const_fraction_simp` | nothing to do |  |
-| `const_frozenset_pack` | nothing to do |  |
+| `const_fraction_simp` | acted | changed the request (thinking in variant code/const_fraction_simp, plain in variant code/const_fraction_simp) |
+| `const_frozenset_pack` | acted | changed the request (thinking in variant code/const_frozenset_pack, plain in variant code/const_frozenset_pack) |
 | `const_list_simplify` | acted | changed the request (thinking, plain) |
-| `const_namedtuple_pack` | nothing to do |  |
-| `const_pathlib_simp` | nothing to do |  |
-| `const_prop` | stood down | skip:nothing |
+| `const_namedtuple_pack` | acted | changed the request (thinking in variant code/const_namedtuple_pack, plain in variant code/const_namedtuple_pack) |
+| `const_pathlib_simp` | acted | changed the request (thinking in variant code/const_pathlib_simp, plain in variant code/const_pathlib_simp) |
+| `const_prop` | acted | changed the request (thinking in variant constants, plain in variant constants, thinking in variant one_constant) |
 | `const_range_pack` | acted | changed the request (thinking, plain) |
-| `const_slice_pack` | nothing to do |  |
-| `const_table` | stood down | left alone: no_gain |
-| `const_tuple_pack` | nothing to do |  |
-| `const_uuid_simp` | nothing to do |  |
-| `constrain` | stood down | watch-only, it has no `on`: no_grammar; not_streaming; seen |
-| `copy_collapse` | nothing to do |  |
-| `cost_drop` | nothing to do |  |
-| `count_collapse` | nothing to do |  |
-| `counter_update_collapse` | nothing to do |  |
+| `const_slice_pack` | acted | changed the request (thinking in variant code/const_slice_pack, plain in variant code/const_slice_pack) |
+| `const_table` | acted | changed the request (thinking in variant code/const_table, plain in variant code/const_table) |
+| `const_tuple_pack` | acted | changed the request (thinking in variant code/const_tuple_pack, plain in variant code/const_tuple_pack) |
+| `const_uuid_simp` | acted | changed the request (thinking in variant code/const_uuid_simp, plain in variant code/const_uuid_simp) |
+| `constrain` | stood down | watch-only, it has no `on`; no_grammar; not_streaming; seen |
+| `copy_collapse` | acted | changed the request (thinking in variant code/copy_collapse, plain in variant code/copy_collapse) |
+| `cost_drop` | nothing to do | advisory, it never edits a request |
+| `count_collapse` | acted | changed the request (thinking in variant code/count_collapse, plain in variant code/count_collapse) |
+| `counter_update_collapse` | acted | changed the request (thinking in variant code/counter_update_collapse, plain in variant code/counter_update_collapse) |
 | `dead_branch` | acted | changed the request (thinking, plain) |
-| `dead_code` | stood down | skip:no_results; skip:not_read |
-| `decorator_extract` | nothing to do |  |
-| `default_elide` | stood down | skip:nothing_eligible; skip:nothing_eligible: ok |
-| `del_extract` | nothing to do |  |
-| `delattr_extract` | nothing to do |  |
-| `deleter_extract` | nothing to do |  |
+| `dead_code` | acted | changed the request (thinking in variant tool_shapes, plain in variant tool_shapes) |
+| `decorator_extract` | acted | changed the request (thinking in variant code/decorator_extract, plain in variant code/decorator_extract) |
+| `default_elide` | stood down | advisory, it never edits a request; skip:nothing_eligible; skip:nothing_eligible: ok |
+| `del_extract` | acted | changed the request (thinking in variant code/del_extract, plain in variant code/del_extract) |
+| `delattr_extract` | acted | changed the request (thinking in variant code/delattr_extract, plain in variant code/delattr_extract) |
+| `deleter_extract` | acted | changed the request (thinking in variant code/deleter_extract, plain in variant code/deleter_extract) |
 | `delta` | acted | changed the request (thinking, plain) |
-| `density_recency_age_drop` | nothing to do |  |
-| `density_recency_reorder` | stood down | skip:pool_too_small |
-| `density_reorder` | stood down | skip:pool_too_small |
-| `density_sum` | stood down | advise; advise: ok; sum.flagged; sum.flagged_tokens_est |
-| `density_value_trunc` | nothing to do |  |
-| `dependency_reorder` | stood down | skip:pool_too_small |
-| `depth_limit` | stood down | advise; advise: blocked; advise: too_shallow; allowed |
-| `deque_append_collapse` | nothing to do |  |
-| `deque_appendleft_collapse` | nothing to do |  |
-| `deque_clear_collapse` | nothing to do |  |
-| `deque_popleft_collapse` | nothing to do |  |
-| `deque_rotate_collapse` | nothing to do |  |
-| `dict_clear_collapse` | nothing to do |  |
-| `dict_expand` | nothing to do |  |
-| `dict_get_collapse` | nothing to do |  |
-| `dict_norm` | nothing to do |  |
-| `dict_update_collapse` | nothing to do |  |
-| `diff_context` | stood down | skip:identical; skip:no_rereads; skip:thinking |
-| `discard_collapse` | nothing to do |  |
-| `docstring_compress` | stood down | watch-only, it has no `on`: skip:doc_intent |
-| `dunder_extract` | nothing to do |  |
-| `dup_line` | stood down | left alone: file_command; left alone: file_tool; skip:no_runs |
-| `early_exit` | stood down | continue; continue: below_two_low_steps |
-| `effort_downgrade` | stood down | mid_tool_loop; no_evidence |
-| `endswith_collapse` | nothing to do |  |
-| `enter_extract` | nothing to do |  |
-| `entity_coref` | nothing to do |  |
-| `eq_extract` | stood down | left alone: no_gain |
-| `error_template` | stood down | skip:nothing_to_template; skip:thinking_in_play |
-| `eta_adapt` | stood down | skip:no_baseline; skip:not_deterministic |
-| `eviction_predict` | stood down | skip:no_history |
-| `except_extract` | stood down | skip:no_repeat |
-| `expandtabs_collapse` | nothing to do |  |
-| `extend_iter_collapse` | nothing to do |  |
-| `fieldentropy_truncate` | nothing to do |  |
+| `density_recency_age_drop` | nothing to do | advisory, it never edits a request |
+| `density_recency_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `density_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `density_sum` | stood down | advisory, it never edits a request; advise; advise: ok; sum.flagged; sum.flagged_tokens_est |
+| `density_value_trunc` | nothing to do | advisory, it never edits a request |
+| `dependency_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `depth_limit` | stood down | advisory library: the client runs the tools; advise; advise: blocked; advise: too_shallow; allowed |
+| `deque_append_collapse` | acted | changed the request (thinking in variant code/deque_append_collapse, plain in variant code/deque_append_collapse) |
+| `deque_appendleft_collapse` | acted | changed the request (thinking in variant code/deque_appendleft_collapse, plain in variant code/deque_appendleft_collapse) |
+| `deque_clear_collapse` | acted | changed the request (thinking in variant code/deque_clear_collapse, plain in variant code/deque_clear_collapse) |
+| `deque_popleft_collapse` | acted | changed the request (thinking in variant code/deque_popleft_collapse, plain in variant code/deque_popleft_collapse) |
+| `deque_rotate_collapse` | acted | changed the request (thinking in variant code/deque_rotate_collapse, plain in variant code/deque_rotate_collapse) |
+| `dict_clear_collapse` | acted | changed the request (thinking in variant code/dict_clear_collapse, plain in variant code/dict_clear_collapse) |
+| `dict_expand` | acted | changed the request (thinking in variant code/dict_expand, plain in variant code/dict_expand) |
+| `dict_get_collapse` | acted | changed the request (thinking in variant code/dict_get_collapse, plain in variant code/dict_get_collapse) |
+| `dict_norm` | acted | changed the request (thinking in variant code/dict_norm, plain in variant code/dict_norm) |
+| `dict_update_collapse` | acted | changed the request (thinking in variant code/dict_update_collapse, plain in variant code/dict_update_collapse) |
+| `diff_context` | acted | changed the request (plain in variant tool_shapes) |
+| `discard_collapse` | acted | changed the request (thinking in variant code/discard_collapse, plain in variant code/discard_collapse) |
+| `docstring_compress` | stood down | watch-only, it has no `on`; skip:doc_intent; skip:no_candidate; skip:no_py_hint |
+| `dunder_extract` | acted | changed the request (thinking in variant code/dunder_extract, plain in variant code/dunder_extract) |
+| `dup_line` | acted | changed the request (thinking in variant tool_shapes, plain in variant tool_shapes) |
+| `early_exit` | stood down | shadow-only advice: the client owns the loop; continue; continue: below_two_low_steps |
+| `effort_downgrade` | stood down | advisory library; mid_tool_loop; no_evidence |
+| `endswith_collapse` | acted | changed the request (thinking in variant code/endswith_collapse, plain in variant code/endswith_collapse) |
+| `enter_extract` | acted | changed the request (thinking in variant code/enter_extract, plain in variant code/enter_extract) |
+| `entity_coref` | acted | changed the request (thinking in variant code/entity_coref, plain in variant code/entity_coref) |
+| `eq_extract` | acted | changed the request (thinking in variant code/eq_extract, plain in variant code/eq_extract) |
+| `error_template` | acted | changed the request (plain in variant tool_shapes) |
+| `eta_adapt` | stood down | planner, it writes nothing without the write gate; skip:no_baseline; skip:not_deterministic |
+| `eviction_predict` | stood down | advisory, it never edits a request; skip:no_history |
+| `except_extract` | stood down | advisory, it never edits a request; skip:no_repeat |
+| `expandtabs_collapse` | acted | changed the request (thinking in variant code/expandtabs_collapse, plain in variant code/expandtabs_collapse) |
+| `extend_iter_collapse` | acted | changed the request (thinking in variant code/extend_iter_collapse, plain in variant code/extend_iter_collapse) |
+| `fieldentropy_truncate` | nothing to do | advisory, it never edits a request |
 | `finally_simplify` | acted | changed the request (thinking, plain) |
-| `fmt_simplify` | nothing to do |  |
-| `fmt_spec` | nothing to do |  |
-| `for_else_const_simplify` | nothing to do |  |
-| `for_else_simplify` | nothing to do |  |
-| `for_range_simplify` | stood down | left alone: body_call; left alone: not_literal |
-| `for_seq_simplify` | stood down | left alone: not_literal |
-| `format_collapse` | nothing to do |  |
-| `format_extract` | nothing to do |  |
-| `fragment_cache` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
-| `freq_adapt` | stood down | skip:no_history |
-| `freq_age_drop` | stood down | skip:short_history |
-| `freq_anneal` | stood down | skip:below_threshold |
-| `freq_compress` | stood down | skip:no_history |
-| `freq_compress2` | stood down | skip:short_history |
-| `freq_density_drop` | stood down | skip:short_history |
-| `freq_recency_reorder` | stood down | skip:pool_too_small |
-| `freq_reorder` | stood down | skip:single_segment |
-| `freq_reorder2` | stood down | skip:pool_too_small |
-| `freq_tokencount_drop` | stood down | skip:short_history |
-| `freq_tokencount_reorder` | stood down | skip:pool_too_small |
-| `freq_tokencount_truncate` | stood down | skip:short_history |
-| `fstring_simplify` | nothing to do |  |
-| `ge_extract` | nothing to do |  |
-| `gen_expand` | nothing to do |  |
-| `getattribute_extract` | nothing to do |  |
-| `getitem_extract` | nothing to do |  |
-| `getter_extract` | nothing to do |  |
+| `fmt_simplify` | acted | changed the request (thinking in variant code/fmt_simplify, plain in variant code/fmt_simplify) |
+| `fmt_spec` | nothing to do | measure-only: a format spec inside an f-string has no reference form |
+| `for_else_const_simplify` | acted | changed the request (thinking in variant code/for_else_const_simplify, plain in variant code/for_else_const_simplify) |
+| `for_else_simplify` | acted | changed the request (thinking in variant code/for_else_simplify, plain in variant code/for_else_simplify) |
+| `for_range_simplify` | acted | changed the request (thinking in variant code/for_range_simplify, plain in variant code/for_range_simplify) |
+| `for_seq_simplify` | acted | changed the request (thinking in variant code/for_seq_simplify, plain in variant code/for_seq_simplify) |
+| `format_collapse` | acted | changed the request (thinking in variant code/format_collapse, plain in variant code/format_collapse) |
+| `format_extract` | acted | changed the request (thinking in variant code/format_extract, plain in variant code/format_extract) |
+| `fragment_cache` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
+| `freq_adapt` | stood down | planner, it writes nothing without the write gate; skip:no_history |
+| `freq_age_drop` | stood down | advisory, it never edits a request; skip:short_history |
+| `freq_anneal` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `freq_compress` | stood down | advisory, it never edits a request; skip:no_history |
+| `freq_compress2` | stood down | advisory, it never edits a request; skip:short_history |
+| `freq_density_drop` | stood down | advisory, it never edits a request; skip:short_history |
+| `freq_recency_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `freq_reorder` | stood down | advisory, it never edits a request; skip:single_segment |
+| `freq_reorder2` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `freq_tokencount_drop` | stood down | advisory, it never edits a request; skip:short_history |
+| `freq_tokencount_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `freq_tokencount_truncate` | stood down | advisory, it never edits a request; skip:short_history |
+| `fstring_simplify` | acted | changed the request (thinking in variant code/fstring_simplify, plain in variant code/fstring_simplify) |
+| `ge_extract` | acted | changed the request (thinking in variant code/ge_extract, plain in variant code/ge_extract) |
+| `gen_expand` | acted | changed the request (thinking in variant code/gen_expand, plain in variant code/gen_expand) |
+| `getattribute_extract` | acted | changed the request (thinking in variant code/getattribute_extract, plain in variant code/getattribute_extract) |
+| `getitem_extract` | acted | changed the request (thinking in variant code/getitem_extract, plain in variant code/getitem_extract) |
+| `getter_extract` | acted | changed the request (thinking in variant code/getter_extract, plain in variant code/getter_extract) |
 | `grok_effort` | acted | changed the request (grok) |
-| `gt_extract` | nothing to do |  |
-| `hash_extract` | nothing to do |  |
+| `gt_extract` | acted | changed the request (thinking in variant code/gt_extract, plain in variant code/gt_extract) |
+| `hash_extract` | acted | changed the request (thinking in variant code/hash_extract, plain in variant code/hash_extract) |
 | `hoist` | acted | changed the request (thinking, plain) |
 | `if_const_simplify` | acted | changed the request (thinking, plain) |
 | `if_elif_simplify` | acted | changed the request (thinking, plain) |
 | `if_else_simplify` | acted | changed the request (thinking, plain) |
 | `import_prune` | acted | changed the request (thinking, plain) |
-| `incr_collapse` | nothing to do |  |
-| `incremental_inject` | stood down | left alone: error_result; left alone: no_route; left alone: under_threshold; skip:nothing_eligible |
-| `incremental_tools` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
-| `index_collapse` | nothing to do |  |
-| `init_extract` | stood down | left alone: no_gain |
-| `insert_collapse` | nothing to do |  |
+| `incr_collapse` | acted | changed the request (thinking in variant code/incr_collapse, plain in variant code/incr_collapse) |
+| `incremental_inject` | acted | changed the request (plain in variant tool_shapes) |
+| `incremental_tools` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
+| `index_collapse` | acted | changed the request (thinking in variant code/index_collapse, plain in variant code/index_collapse) |
+| `init_extract` | acted | changed the request (thinking in variant code/init_extract, plain in variant code/init_extract) |
+| `insert_collapse` | acted | changed the request (thinking in variant code/insert_collapse, plain in variant code/insert_collapse) |
 | `inst_extract` | acted | changed the request (thinking, plain) |
-| `iter_extract` | nothing to do |  |
-| `join_collapse` | nothing to do |  |
-| `lambda_simplify` | nothing to do |  |
-| `lambda_to_def` | nothing to do |  |
-| `last_access_compress` | nothing to do |  |
-| `last_access_drop` | nothing to do |  |
-| `last_access_evict` | nothing to do |  |
-| `last_access_sum` | nothing to do |  |
-| `le_extract` | nothing to do |  |
-| `len_extract` | nothing to do |  |
-| `length_eta` | stood down | skip:below_threshold |
-| `length_freq` | stood down | skip:below_threshold |
-| `length_minp` | stood down | skip:below_threshold |
-| `length_mirostat` | stood down | skip:below_threshold |
-| `length_mirostat_eta` | stood down | skip:below_threshold |
-| `length_presence` | stood down | skip:below_threshold |
-| `length_prior` | stood down | skip:no_history |
-| `length_temp` | stood down | skip:below_threshold |
-| `length_topa` | stood down | skip:below_threshold |
-| `length_topk` | stood down | skip:below_threshold |
-| `length_topp` | stood down | skip:below_threshold |
-| `length_typicalp` | stood down | skip:below_threshold |
+| `iter_extract` | acted | changed the request (thinking in variant code/iter_extract, plain in variant code/iter_extract) |
+| `join_collapse` | acted | changed the request (thinking in variant code/join_collapse, plain in variant code/join_collapse) |
+| `lambda_simplify` | acted | changed the request (thinking in variant code/lambda_simplify, plain in variant code/lambda_simplify) |
+| `lambda_to_def` | acted | changed the request (thinking in variant code/lambda_to_def, plain in variant code/lambda_to_def) |
+| `last_access_compress` | nothing to do | advisory, it never edits a request |
+| `last_access_drop` | nothing to do | advisory, it never edits a request |
+| `last_access_evict` | nothing to do | advisory, it never edits a request |
+| `last_access_sum` | nothing to do | advisory, it never edits a request |
+| `le_extract` | acted | changed the request (thinking in variant code/le_extract, plain in variant code/le_extract) |
+| `len_extract` | acted | changed the request (thinking in variant code/len_extract, plain in variant code/len_extract) |
+| `length_eta` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_freq` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_minp` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_mirostat` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_mirostat_eta` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_presence` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_prior` | stood down | planner, it writes nothing without the write gate; skip:no_history |
+| `length_temp` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_topa` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_topk` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_topp` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `length_typicalp` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
 | `list_expand` | acted | changed the request (thinking, plain) |
-| `list_extend_collapse` | nothing to do |  |
-| `list_pop_collapse` | nothing to do |  |
-| `ljust_collapse` | nothing to do |  |
-| `log_extract` | nothing to do |  |
-| `loop_unroll` | stood down | observe; observe: usage; skip:no_candidate |
-| `lowdensity_drop` | nothing to do |  |
-| `lower_collapse` | stood down | left alone: short_chain |
-| `lowfreq_drop` | stood down | skip:short_history |
-| `lowtoolref_drop` | nothing to do |  |
-| `lstrip_collapse` | nothing to do |  |
-| `lt_extract` | nothing to do |  |
-| `magic_extract` | stood down | left alone: no_gain |
-| `maketrans_collapse` | nothing to do |  |
-| `match_const_simplify` | nothing to do |  |
-| `match_simplify` | nothing to do |  |
-| `max_tokens_adapt` | stood down | watch-only, it has no `on`: skip:has_tools |
-| `memoryview_release_collapse` | nothing to do |  |
+| `list_extend_collapse` | acted | changed the request (thinking in variant code/list_extend_collapse, plain in variant code/list_extend_collapse) |
+| `list_pop_collapse` | acted | changed the request (thinking in variant code/list_pop_collapse, plain in variant code/list_pop_collapse) |
+| `ljust_collapse` | acted | changed the request (thinking in variant code/ljust_collapse, plain in variant code/ljust_collapse) |
+| `log_extract` | acted | changed the request (thinking in variant code/log_extract, plain in variant code/log_extract) |
+| `loop_unroll` | stood down | measurement first: it did not rewrite any conversation here; observe; observe: usage; skip:no_candidate |
+| `lowdensity_drop` | nothing to do | advisory, it never edits a request |
+| `lower_collapse` | acted | changed the request (thinking in variant code/lower_collapse, plain in variant code/lower_collapse) |
+| `lowfreq_drop` | stood down | advisory, it never edits a request; skip:short_history |
+| `lowtoolref_drop` | nothing to do | advisory, it never edits a request |
+| `lstrip_collapse` | acted | changed the request (thinking in variant code/lstrip_collapse, plain in variant code/lstrip_collapse) |
+| `lt_extract` | acted | changed the request (thinking in variant code/lt_extract, plain in variant code/lt_extract) |
+| `magic_extract` | acted | changed the request (thinking in variant code/magic_extract, plain in variant code/magic_extract) |
+| `maketrans_collapse` | acted | changed the request (thinking in variant code/maketrans_collapse, plain in variant code/maketrans_collapse) |
+| `match_const_simplify` | acted | changed the request (thinking in variant code/match_const_simplify, plain in variant code/match_const_simplify) |
+| `match_simplify` | acted | changed the request (thinking in variant code/match_simplify, plain in variant code/match_simplify) |
+| `max_tokens_adapt` | stood down | watch-only, it has no `on`; observe; observe: usage; skip:class_default; skip:has_thinking |
+| `memoryview_release_collapse` | acted | changed the request (thinking in variant code/memoryview_release_collapse, plain in variant code/memoryview_release_collapse) |
 | `meta_fallback` | acted | changed the request (meta) |
-| `method_collapse` | nothing to do |  |
-| `method_extract` | nothing to do |  |
-| `midstream_cap` | stood down | watch-only, it has no `on`: skip:has_tools; skip:not_streaming |
-| `mirostat_eta_adapt` | stood down | shadow; shadow: write_disabled; skip:critical_class; skip:not_deterministic |
-| `model_race` | stood down | skip:ineligible:not_light_code_fix; skip:ineligible:task_class:default; skip:ineligible:task_class:summarize |
-| `model_switch` | stood down | skip:mid_tool_loop |
-| `msg_reorder` | stood down | skip:single_segment |
-| `multiline_collapse` | nothing to do |  |
-| `ne_extract` | nothing to do |  |
-| `nonllm_compress` | stood down | skip:thinking_checked_model |
-| `num_compress` | stood down | left alone: no_gain |
-| `parallelism_throttle` | stood down | observe; observe: budget_unknown |
+| `method_collapse` | acted | changed the request (thinking in variant code/method_collapse, plain in variant code/method_collapse) |
+| `method_extract` | acted | changed the request (thinking in variant code/method_extract, plain in variant code/method_extract) |
+| `midstream_cap` | stood down | watch-only, it has no `on`; skip:class_long_form_or_unknown; skip:has_tools; skip:no_sentinel; skip:not_streaming |
+| `mirostat_eta_adapt` | stood down | planner, it writes nothing without the write gate; shadow; shadow: write_disabled; skip:critical_class; skip:not_deterministic |
+| `model_race` | stood down | advisory, it never edits a request; skip:ineligible:not_light_code_fix; skip:ineligible:task_class:default; skip:ineligible:task_class:summarize |
+| `model_switch` | stood down | advisory library; skip:mid_tool_loop |
+| `msg_reorder` | stood down | advisory, it never edits a request; skip:single_segment |
+| `multiline_collapse` | acted | changed the request (thinking in variant code/multiline_collapse, plain in variant code/multiline_collapse) |
+| `ne_extract` | acted | changed the request (thinking in variant code/ne_extract, plain in variant code/ne_extract) |
+| `nonllm_compress` | acted | changed the request (plain in variant tool_shapes) |
+| `num_compress` | acted | changed the request (thinking in variant code/num_compress, plain in variant code/num_compress) |
+| `parallelism_throttle` | stood down | advice only: nothing in the gateway takes it; observe; observe: budget_unknown |
 | `paren_reduce` | acted | changed the request (thinking, plain) |
-| `partial_eval` | stood down | skip:nothing_to_fold |
-| `partition_collapse` | nothing to do |  |
-| `path_norm` | stood down | left alone: is_error; left alone: producer; skip:nothing_to_strip |
-| `pattern` | stood down | class.code_fix; class.summarize; core_repeat; core_repeat_cross_conv |
-| `pop_collapse` | nothing to do |  |
-| `popitem_collapse` | nothing to do |  |
-| `pre_inject` | stood down | noop; noop: no_candidate; noop: no_tool_history; noop: thinking |
-| `prefetch` | stood down | noop; noop: class_default; noop: no_prediction |
-| `prefix_fork` | stood down | observe; observe: usage; skip:own_repeat; skip:parallel_peer |
-| `preflight_budget` | stood down | skip:under_threshold |
-| `presence_anneal` | stood down | skip:below_threshold |
-| `prompt_compress` | stood down | shadow; shadow: ok; skip:tool_result_turn |
-| `prune` | stood down | watch-only, it has no `on`: requests; skip:cache_warm; skip:first_sight; skip:thinking_requested |
-| `pure_collapse` | nothing to do |  |
-| `quota` | stood down | skip:headroom_ok |
-| `range_unroll` | stood down | left alone: body_call; left alone: not_literal |
-| `recency_freq_reorder` | stood down | skip:pool_too_small |
-| `recency_reorder` | stood down | skip:pool_too_small |
-| `recency_reorder2` | stood down | skip:pool_too_small |
-| `remaining_ctx_frequency` | stood down | skip:budget_ok |
-| `remaining_ctx_presence` | stood down | skip:budget_ok |
-| `remaining_ctx_repetition` | stood down | skip:budget_ok |
-| `remaining_ctx_topk` | stood down | skip:budget_ok |
-| `remaining_ctx_topp` | stood down | skip:budget_ok |
-| `remaining_out_frequency` | stood down | skip:budget_ok |
-| `remaining_out_minp` | stood down | skip:budget_ok |
-| `remaining_out_mirostat` | stood down | skip:budget_ok |
-| `remaining_out_presence` | stood down | skip:budget_ok |
-| `remaining_out_topa` | stood down | skip:budget_ok |
-| `remaining_out_topk` | stood down | skip:budget_ok |
-| `remaining_out_topp` | stood down | skip:budget_ok |
-| `remaining_out_typicalp` | stood down | skip:budget_ok |
-| `rep_adapt` | stood down | skip:no_history |
-| `repetition_freq` | stood down | skip:no_history |
-| `repr_extract` | nothing to do |  |
-| `request_collapse` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
-| `resize` | stood down | skip:no_anchor; skip:thinking; skip:under_threshold |
-| `result_fingerprint` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
-| `result_hash` | stood down | skip:thinking_checked_model |
-| `reverse_collapse` | nothing to do |  |
-| `rewrite` | stood down | skip:negligible; skip:no_tail_text |
-| `rfind_collapse` | nothing to do |  |
-| `rindex_collapse` | nothing to do |  |
-| `rjust_collapse` | nothing to do |  |
-| `rpartition_collapse` | nothing to do |  |
-| `rsplit_collapse` | nothing to do |  |
-| `rstrip_collapse` | nothing to do |  |
-| `schema_delta` | nothing to do |  |
-| `session_tool_share` | stood down | watch-only, it has no `on`: ledger row; recorded; shadow; shadow: ok |
-| `set_add_collapse` | nothing to do |  |
-| `set_clear_collapse` | nothing to do |  |
-| `set_difference_collapse` | nothing to do |  |
-| `set_intersection_collapse` | nothing to do |  |
-| `set_norm` | nothing to do |  |
-| `set_symdiff_collapse` | nothing to do |  |
-| `set_union_collapse` | nothing to do |  |
-| `set_update_collapse` | nothing to do |  |
-| `setattr_extract` | nothing to do |  |
-| `setitem_extract` | nothing to do |  |
-| `setter_extract` | nothing to do |  |
-| `short_answer` | stood down | skip:not_short_class |
-| `sig_cache` | stood down | left alone: no_gain |
-| `sim_merge` | nothing to do |  |
-| `size_sum` | stood down | skip:short_history |
-| `skeleton_reuse` | stood down | shadow; shadow: ok; skip:first_request; sum.blocks_would_reference |
-| `slice_simplify` | nothing to do |  |
-| `sort_collapse` | nothing to do |  |
-| `split_collapse` | nothing to do |  |
-| `splitlines_collapse` | nothing to do |  |
-| `startswith_collapse` | nothing to do |  |
+| `partial_eval` | acted | changed the request (thinking in variant constants, plain in variant constants) |
+| `partition_collapse` | acted | changed the request (thinking in variant code/partition_collapse, plain in variant code/partition_collapse) |
+| `path_norm` | acted | changed the request (thinking in variant tool_shapes, plain in variant tool_shapes) |
+| `pattern` | stood down | shadow-only counter, it changes nothing; class.code_fix; class.summarize; core_repeat; core_repeat_cross_conv |
+| `pop_collapse` | acted | changed the request (thinking in variant code/pop_collapse, plain in variant code/pop_collapse) |
+| `popitem_collapse` | acted | changed the request (thinking in variant code/popitem_collapse, plain in variant code/popitem_collapse) |
+| `pre_inject` | stood down | shadow-only predictor, it never edits a request; noop; noop: no_candidate; noop: no_tool_history; noop: thinking |
+| `prefetch` | stood down | by design every plan is a no-op: no managed key and no semantic cache; noop; noop: class_default; noop: no_prediction |
+| `prefix_fork` | stood down | shadow-only observer; observe; observe: usage; skip:own_repeat; skip:parallel_peer |
+| `preflight_budget` | stood down | advisory, it never edits a request; skip:under_threshold |
+| `presence_anneal` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `prompt_compress` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:tool_result_turn |
+| `prune` | stood down | watch-only, it has no `on`; requests; skip:cache_warm; skip:first_sight; skip:thinking_requested |
+| `pure_collapse` | acted | changed the request (thinking in variant code/pure_collapse, plain in variant code/pure_collapse) |
+| `quota` | stood down | needs low rate-limit headroom in the provider's response headers, which the stand-in does not send; skip:headroom_ok |
+| `range_unroll` | acted | changed the request (thinking in variant code/range_unroll, plain in variant code/range_unroll) |
+| `recency_freq_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `recency_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `recency_reorder2` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `remaining_ctx_frequency` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_ctx_presence` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_ctx_repetition` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_ctx_topk` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_ctx_topp` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_frequency` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_minp` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_mirostat` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_presence` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_topa` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_topk` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_topp` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `remaining_out_typicalp` | stood down | planner, it writes nothing without the write gate; skip:budget_ok |
+| `rep_adapt` | stood down | planner, it writes nothing without the write gate; skip:no_history |
+| `repetition_freq` | stood down | planner, it writes nothing without the write gate; skip:no_history |
+| `repr_extract` | acted | changed the request (thinking in variant code/repr_extract, plain in variant code/repr_extract) |
+| `request_collapse` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
+| `resize` | stood down | acts only to get a prompt back under a long-context price tier; no conversation here is that long; skip:no_anchor; skip:thinking; skip:under_threshold |
+| `result_fingerprint` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
+| `result_hash` | acted | changed the request (plain in variant tool_shapes) |
+| `reverse_collapse` | acted | changed the request (thinking in variant code/reverse_collapse, plain in variant code/reverse_collapse) |
+| `rewrite` | acted | changed the request (thinking in variant verbose_prose, plain in variant verbose_prose) |
+| `rfind_collapse` | acted | changed the request (thinking in variant code/rfind_collapse, plain in variant code/rfind_collapse) |
+| `rindex_collapse` | acted | changed the request (thinking in variant code/rindex_collapse, plain in variant code/rindex_collapse) |
+| `rjust_collapse` | acted | changed the request (thinking in variant code/rjust_collapse, plain in variant code/rjust_collapse) |
+| `rpartition_collapse` | acted | changed the request (thinking in variant code/rpartition_collapse, plain in variant code/rpartition_collapse) |
+| `rsplit_collapse` | acted | changed the request (thinking in variant code/rsplit_collapse, plain in variant code/rsplit_collapse) |
+| `rstrip_collapse` | acted | changed the request (thinking in variant code/rstrip_collapse, plain in variant code/rstrip_collapse) |
+| `schema_delta` | acted | changed the request (thinking in variant json_rows, plain in variant json_rows) |
+| `session_tool_share` | stood down | watch-only, it has no `on`; ledger row; recorded; shadow; shadow: ok |
+| `set_add_collapse` | acted | changed the request (thinking in variant code/set_add_collapse, plain in variant code/set_add_collapse) |
+| `set_clear_collapse` | acted | changed the request (thinking in variant code/set_clear_collapse, plain in variant code/set_clear_collapse) |
+| `set_difference_collapse` | acted | changed the request (thinking in variant code/set_difference_collapse, plain in variant code/set_difference_collapse) |
+| `set_intersection_collapse` | acted | changed the request (thinking in variant code/set_intersection_collapse, plain in variant code/set_intersection_collapse) |
+| `set_norm` | acted | changed the request (thinking in variant set_literals, plain in variant set_literals) |
+| `set_symdiff_collapse` | acted | changed the request (thinking in variant code/set_symdiff_collapse, plain in variant code/set_symdiff_collapse) |
+| `set_union_collapse` | acted | changed the request (thinking in variant code/set_union_collapse, plain in variant code/set_union_collapse) |
+| `set_update_collapse` | acted | changed the request (thinking in variant code/set_update_collapse, plain in variant code/set_update_collapse) |
+| `setattr_extract` | acted | changed the request (thinking in variant code/setattr_extract, plain in variant code/setattr_extract) |
+| `setitem_extract` | acted | changed the request (thinking in variant code/setitem_extract, plain in variant code/setitem_extract) |
+| `setter_extract` | acted | changed the request (thinking in variant code/setter_extract, plain in variant code/setter_extract) |
+| `short_answer` | stood down | planner, it writes nothing without the write gate; skip:no_history; skip:not_short_class |
+| `sig_cache` | acted | changed the request (thinking in variant code/sig_cache, plain in variant code/sig_cache) |
+| `sim_merge` | nothing to do | advisory, it never edits a request |
+| `size_sum` | stood down | advisory, it never edits a request; skip:short_history |
+| `skeleton_reuse` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:first_request; sum.blocks_would_reference |
+| `slice_simplify` | acted | changed the request (thinking in variant code/slice_simplify, plain in variant code/slice_simplify) |
+| `sort_collapse` | acted | changed the request (thinking in variant code/sort_collapse, plain in variant code/sort_collapse) |
+| `split_collapse` | acted | changed the request (thinking in variant code/split_collapse, plain in variant code/split_collapse) |
+| `splitlines_collapse` | acted | changed the request (thinking in variant code/splitlines_collapse, plain in variant code/splitlines_collapse) |
+| `startswith_collapse` | acted | changed the request (thinking in variant code/startswith_collapse, plain in variant code/startswith_collapse) |
 | `static_extract` | acted | changed the request (thinking, plain) |
-| `staticmethod_extract` | nothing to do |  |
-| `stop_extend` | stood down | skip:no_history |
-| `stop_opt` | stood down | skip:vendor_not_tested |
-| `string_count_collapse` | nothing to do |  |
-| `string_index_collapse` | nothing to do |  |
-| `string_intern` | nothing to do |  |
-| `structured_output` | stood down | skip:has_tools |
-| `sub_collapse` | nothing to do |  |
-| `sub_extract` | nothing to do |  |
-| `substring_hoist` | stood down | skip:nothing_to_hoist |
-| `success_bias` | stood down | requests; skip:no_step_down |
-| `sum_trigger` | stood down | skip:none_eligible; skip:none_eligible: ok |
-| `swapcase_collapse` | nothing to do |  |
-| `synonym_compress` | nothing to do |  |
-| `sys_drop` | stood down | skip:short_history |
-| `sys_reorder` | stood down | skip:short_history |
-| `temp_adapt` | stood down | skip:model_unsupported |
-| `temp_anneal` | stood down | skip:below_threshold |
-| `template_specialize` | nothing to do |  |
-| `terminate_shadow` | stood down | ledger row; no_fire; not_applicable; skipped |
-| `ternary_flat` | nothing to do |  |
-| `ternary_to_if` | nothing to do |  |
-| `title_collapse` | nothing to do |  |
-| `tokenizer_norm` | stood down | skip:no_approved_rules; skip:thinking |
-| `tool_batch` | stood down | skip:nothing_eligible; skip:nothing_eligible: ok; sum.dependent_left_alone |
-| `tool_compress` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
-| `tool_density_age_drop` | nothing to do |  |
-| `tool_diet` | stood down | observe; observe: usage; skip:below_min_drop; sum.candidates |
-| `tool_result_reuse` | stood down | left alone: side_effects; left alone: small; skip:no_duplicates |
-| `tool_subset` | stood down | watch-only, it has no `on`: candidates_sum; digest_new; digest_repeat; input_tokens_with_usage_sum |
-| `toolerror_cache` | nothing to do |  |
-| `toolref_compress` | nothing to do |  |
-| `toolref_reorder` | stood down | skip:pool_too_small |
-| `toolref_trunc` | nothing to do |  |
-| `topa_adapt` | stood down | skip:no_baseline; skip:not_deterministic |
-| `topk_adapt` | stood down | shadow; shadow: write_disabled; skip:critical_class; skip:not_deterministic |
-| `topk_anneal` | stood down | skip:below_threshold |
-| `topp_adapt` | stood down | skip:model_unsupported |
-| `topp_anneal` | stood down | skip:below_threshold |
-| `translate_collapse` | nothing to do |  |
+| `staticmethod_extract` | acted | changed the request (thinking in variant code/staticmethod_extract, plain in variant code/staticmethod_extract) |
+| `stop_extend` | stood down | planner, it writes nothing without the write gate; skip:no_history |
+| `stop_opt` | stood down | planner, it writes nothing without the write gate; skip:vendor_not_tested |
+| `string_count_collapse` | acted | changed the request (thinking in variant code/string_count_collapse, plain in variant code/string_count_collapse) |
+| `string_index_collapse` | acted | changed the request (thinking in variant code/string_index_collapse, plain in variant code/string_index_collapse) |
+| `string_intern` | acted | changed the request (thinking in variant code/string_intern, plain in variant code/string_intern) |
+| `structured_output` | acted | changed the request (plain in variant structured_answer) |
+| `sub_collapse` | acted | changed the request (thinking in variant code/sub_collapse, plain in variant code/sub_collapse) |
+| `sub_extract` | acted | changed the request (thinking in variant code/sub_extract, plain in variant code/sub_extract) |
+| `substring_hoist` | acted | changed the request (thinking in variant many_turns, plain in variant many_turns) |
+| `success_bias` | stood down | changes the model, and only with an operator threshold and a learning store; requests; skip:no_step_down |
+| `sum_trigger` | stood down | advisory, it never edits a request; skip:none_eligible; skip:none_eligible: ok |
+| `swapcase_collapse` | acted | changed the request (thinking in variant code/swapcase_collapse, plain in variant code/swapcase_collapse) |
+| `synonym_compress` | acted | changed the request (thinking in variant code/synonym_compress, plain in variant code/synonym_compress) |
+| `sys_drop` | stood down | advisory, it never edits a request; skip:short_history |
+| `sys_reorder` | stood down | advisory, it never edits a request; skip:short_history |
+| `temp_adapt` | stood down | planner, it writes nothing without the write gate; the model in these conversations refuses sampling fields; skip:model_unsupported |
+| `temp_anneal` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `template_specialize` | acted | changed the request (thinking in variant code/template_specialize, plain in variant code/template_specialize) |
+| `terminate_shadow` | stood down | shadow sentinel, it never changes a request; ledger row; no_fire; not_applicable; skipped |
+| `ternary_flat` | acted | changed the request (thinking in variant code/ternary_flat, plain in variant code/ternary_flat) |
+| `ternary_to_if` | nothing to do | the if/else form is practically never shorter, so it only counts candidates |
+| `title_collapse` | acted | changed the request (thinking in variant code/title_collapse, plain in variant code/title_collapse) |
+| `tokenizer_norm` | stood down | applies only rules the owner has approved, and none is approved; skip:no_approved_rules; skip:thinking |
+| `tool_batch` | stood down | advisory, it never edits a request; skip:nothing_eligible; skip:nothing_eligible: ok; sum.dependent_left_alone |
+| `tool_compress` | stood down | advisory, it never edits a request; shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
+| `tool_density_age_drop` | nothing to do | advisory, it never edits a request |
+| `tool_diet` | acted | changed the request (plain in variant helper_tools) |
+| `tool_result_reuse` | acted | changed the request (thinking in variant tool_shapes, plain in variant tool_shapes) |
+| `tool_subset` | stood down | watch-only, it has no `on`; candidates_sum; digest_new; digest_repeat; input_tokens_with_usage_sum |
+| `toolerror_cache` | nothing to do | advisory, it never edits a request |
+| `toolref_compress` | nothing to do | advisory, it never edits a request |
+| `toolref_reorder` | stood down | advisory, it never edits a request; skip:pool_too_small |
+| `toolref_trunc` | nothing to do | advisory, it never edits a request |
+| `topa_adapt` | stood down | planner, it writes nothing without the write gate; skip:no_baseline; skip:not_deterministic |
+| `topk_adapt` | stood down | planner, it writes nothing without the write gate; shadow; shadow: write_disabled; skip:critical_class; skip:not_deterministic |
+| `topk_anneal` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `topp_adapt` | stood down | the model in these conversations refuses sampling fields; skip:model_unsupported |
+| `topp_anneal` | stood down | planner, it writes nothing without the write gate; skip:below_threshold |
+| `translate_collapse` | acted | changed the request (thinking in variant code/translate_collapse, plain in variant code/translate_collapse) |
 | `trim` | acted | changed the request (thinking, plain) |
-| `try_else_simplify` | nothing to do |  |
-| `try_simplify` | stood down | left alone: has_else_finally |
-| `tuple_expand` | nothing to do |  |
-| `tuple_unpack_elide` | nothing to do |  |
-| `type_cache` | nothing to do |  |
-| `type_strip` | stood down | skip:no_sites |
-| `typicalp_adapt` | stood down | shadow; shadow: write_disabled; skip:critical_class; skip:not_deterministic |
-| `unusedfield_drop` | nothing to do |  |
-| `upper_collapse` | nothing to do |  |
-| `url_short` | nothing to do |  |
-| `valid_extract` | nothing to do |  |
-| `var_elision` | stood down | skip:no_duplicates |
-| `while_const_simplify` | nothing to do |  |
-| `while_else_simplify` | nothing to do |  |
-| `while_true_simplify` | nothing to do |  |
-| `window_slide` | stood down | skip:under_capacity |
-| `with_else_simplify` | nothing to do |  |
-| `with_simplify` | nothing to do |  |
-| `ws_norm` | nothing to do |  |
-| `zero_ref_drop` | nothing to do |  |
-| `zfill_collapse` | nothing to do |  |
+| `try_else_simplify` | acted | changed the request (thinking in variant code/try_else_simplify, plain in variant code/try_else_simplify) |
+| `try_simplify` | acted | changed the request (thinking in variant code/try_simplify, plain in variant code/try_simplify) |
+| `tuple_expand` | acted | changed the request (thinking in variant code/tuple_expand, plain in variant code/tuple_expand) |
+| `tuple_unpack_elide` | acted | changed the request (thinking in variant code/tuple_unpack_elide, plain in variant code/tuple_unpack_elide) |
+| `type_cache` | acted | changed the request (thinking in variant code/type_cache, plain in variant code/type_cache) |
+| `type_strip` | acted | changed the request (thinking in variant typed, plain in variant typed, thinking in variant tool_shapes) |
+| `typicalp_adapt` | stood down | planner, it writes nothing without the write gate; shadow; shadow: write_disabled; skip:critical_class; skip:not_deterministic |
+| `unusedfield_drop` | nothing to do | advisory, it never edits a request |
+| `upper_collapse` | acted | changed the request (thinking in variant code/upper_collapse, plain in variant code/upper_collapse) |
+| `url_short` | acted | changed the request (thinking in variant code/url_short, plain in variant code/url_short) |
+| `valid_extract` | acted | changed the request (thinking in variant code/valid_extract, plain in variant code/valid_extract) |
+| `var_elision` | acted | changed the request (plain in variant tool_shapes) |
+| `while_const_simplify` | acted | changed the request (thinking in variant code/while_const_simplify, plain in variant code/while_const_simplify) |
+| `while_else_simplify` | acted | changed the request (thinking in variant code/while_else_simplify, plain in variant code/while_else_simplify) |
+| `while_true_simplify` | acted | changed the request (thinking in variant code/while_true_simplify, plain in variant code/while_true_simplify) |
+| `window_slide` | stood down | advisory, it never edits a request; skip:under_capacity |
+| `with_else_simplify` | acted | changed the request (thinking in variant code/with_else_simplify, plain in variant code/with_else_simplify) |
+| `with_simplify` | acted | changed the request (thinking in variant code/with_simplify, plain in variant code/with_simplify) |
+| `ws_norm` | acted | changed the request (thinking in variant code/ws_norm, plain in variant code/ws_norm) |
+| `zero_ref_drop` | nothing to do | advisory, it never edits a request |
+| `zfill_collapse` | acted | changed the request (thinking in variant code/zfill_collapse, plain in variant code/zfill_collapse) |

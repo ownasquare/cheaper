@@ -1,0 +1,2165 @@
+{
+ "note": "Made up for tests/test_every_feature_conformance.py. No real user, file or provider. Each variant is laid over conformance_conversation.json and runs only for the features it names.",
+ "why_not": {
+  "assert_extract": "measure-only: it counts repeated asserts and rewrites nothing",
+  "assert_false_remove": "measure-only: a constant assert is not dead code, so nothing is rewritten",
+  "await_simplify": "measure-only: `await <constant>` raises, so nothing is rewritten",
+  "fmt_spec": "measure-only: a format spec inside an f-string has no reference form",
+  "ternary_to_if": "the if/else form is practically never shorter, so it only counts candidates",
+  "block_merge": "measurement only: `on` is clamped to shadow",
+  "branch_prune": "decides only at a cold call (a long gap since the last one), which this run does not wait for",
+  "cluster": "observer only: `on` is read as shadow",
+  "depth_limit": "advisory library: the client runs the tools",
+  "early_exit": "shadow-only advice: the client owns the loop",
+  "effort_downgrade": "advisory library",
+  "loop_unroll": "measurement first: it did not rewrite any conversation here",
+  "model_switch": "advisory library",
+  "parallelism_throttle": "advice only: nothing in the gateway takes it",
+  "pattern": "shadow-only counter, it changes nothing",
+  "pre_inject": "shadow-only predictor, it never edits a request",
+  "prefetch": "by design every plan is a no-op: no managed key and no semantic cache",
+  "prefix_fork": "shadow-only observer",
+  "quota": "needs low rate-limit headroom in the provider's response headers, which the stand-in does not send",
+  "resize": "acts only to get a prompt back under a long-context price tier; no conversation here is that long",
+  "success_bias": "changes the model, and only with an operator threshold and a learning store",
+  "terminate_shadow": "shadow sentinel, it never changes a request",
+  "tokenizer_norm": "applies only rules the owner has approved, and none is approved",
+  "topp_adapt": "the model in these conversations refuses sampling fields",
+  "temp_adapt": "the model in these conversations refuses sampling fields"
+ },
+ "variants": [
+  {
+   "name": "constants",
+   "for": [
+    "const_prop",
+    "partial_eval"
+   ],
+   "thinking_off": true,
+   "model": "claude-haiku-4-5",
+   "first_extra": [
+    "Please explain this code.\n\n```python\nLIMIT_00 = 30\n\ndef check_00(value):\n    return value < LIMIT_00 * 2 and value > 10 * 60\n\nLIMIT_01 = 30\n\ndef check_01(value):\n    return value < LIMIT_01 * 2 and value > 10 * 60\n\nLIMIT_02 = 30\n\ndef check_02(value):\n    return value < LIMIT_02 * 2 and value > 10 * 60\n\nLIMIT_03 = 30\n\ndef check_03(value):\n    return value < LIMIT_03 * 2 and value > 10 * 60\n\nLIMIT_04 = 30\n\ndef check_04(value):\n    return value < LIMIT_04 * 2 and value > 10 * 60\n\nLIMIT_05 = 30\n\ndef check_05(value):\n    return value < LIMIT_05 * 2 and value > 10 * 60\n\nLIMIT_06 = 30\n\ndef check_06(value):\n    return value < LIMIT_06 * 2 and value > 10 * 60\n\nLIMIT_07 = 30\n\ndef check_07(value):\n    return value < LIMIT_07 * 2 and value > 10 * 60\n\nLIMIT_08 = 30\n\ndef check_08(value):\n    return value < LIMIT_08 * 2 and value > 10 * 60\n\nLIMIT_09 = 30\n\ndef check_09(value):\n    return value < LIMIT_09 * 2 and value > 10 * 60\n\nLIMIT_10 = 30\n\ndef check_10(value):\n    return value < LIMIT_10 * 2 and value > 10 * 60\n\nLIMIT_11 = 30\n\ndef check_11(value):\n    return value < LIMIT_11 * 2 and value > 10 * 60\n\nLIMIT_12 = 30\n\ndef check_12(value):\n    return value < LIMIT_12 * 2 and value > 10 * 60\n\nLIMIT_13 = 30\n\ndef check_13(value):\n    return value < LIMIT_13 * 2 and value > 10 * 60\n\nLIMIT_14 = 30\n\ndef check_14(value):\n    return value < LIMIT_14 * 2 and value > 10 * 60\n\nLIMIT_15 = 30\n\ndef check_15(value):\n    return value < LIMIT_15 * 2 and value > 10 * 60\n\nLIMIT_16 = 30\n\ndef check_16(value):\n    return value < LIMIT_16 * 2 and value > 10 * 60\n\nLIMIT_17 = 30\n\ndef check_17(value):\n    return value < LIMIT_17 * 2 and value > 10 * 60\n\nLIMIT_18 = 30\n\ndef check_18(value):\n    return value < LIMIT_18 * 2 and value > 10 * 60\n\nLIMIT_19 = 30\n\ndef check_19(value):\n    return value < LIMIT_19 * 2 and value > 10 * 60\n\nLIMIT_20 = 30\n\ndef check_20(value):\n    return value < LIMIT_20 * 2 and value > 10 * 60\n\nLIMIT_21 = 30\n\ndef check_21(value):\n    return value < LIMIT_21 * 2 and value > 10 * 60\n\nLIMIT_22 = 30\n\ndef check_22(value):\n    return value < LIMIT_22 * 2 and value > 10 * 60\n\nLIMIT_23 = 30\n\ndef check_23(value):\n    return value < LIMIT_23 * 2 and value > 10 * 60\n\nLIMIT_24 = 30\n\ndef check_24(value):\n    return value < LIMIT_24 * 2 and value > 10 * 60\n\nLIMIT_25 = 30\n\ndef check_25(value):\n    return value < LIMIT_25 * 2 and value > 10 * 60\n\nLIMIT_26 = 30\n\ndef check_26(value):\n    return value < LIMIT_26 * 2 and value > 10 * 60\n\nLIMIT_27 = 30\n\ndef check_27(value):\n    return value < LIMIT_27 * 2 and value > 10 * 60\n\nLIMIT_28 = 30\n\ndef check_28(value):\n    return value < LIMIT_28 * 2 and value > 10 * 60\n\nLIMIT_29 = 30\n\ndef check_29(value):\n    return value < LIMIT_29 * 2 and value > 10 * 60\n\n```"
+   ]
+  },
+  {
+   "name": "one_constant",
+   "for": [
+    "const_prop"
+   ],
+   "first": [
+    {
+     "type": "text",
+     "text": "Fix the bug in this module."
+    }
+   ],
+   "first_extra": [
+    "Please explain this code.\n\n```python\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\nWRITE_ATTEMPTS = 3\ndef f():\n    return WRITE_ATTEMPTS + WRITE_ATTEMPTS\nprint(WRITE_ATTEMPTS)\n```"
+   ]
+  },
+  {
+   "name": "typed",
+   "for": [
+    "type_strip"
+   ],
+   "first_extra": [
+    "```python\ndef make_00():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_01():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_02():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_03():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_04():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_05():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_06():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_07():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_08():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_09():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_10():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_11():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_12():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_13():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_14():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\ndef make_15():\n    label: str = \"item\"\n    size: int = 3\n    return label * size\n\n```"
+   ]
+  },
+  {
+   "name": "set_literals",
+   "for": [
+    "set_norm"
+   ],
+   "first_extra": [
+    "```python\nALLOWED = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\", \"epsilon\", \"zeta\", \"gamma\"}\nALLOWED = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\", \"epsilon\", \"zeta\", \"gamma\"}\nALLOWED = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\", \"epsilon\", \"zeta\", \"gamma\"}\nALLOWED = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\", \"epsilon\", \"zeta\", \"gamma\"}\n```"
+   ]
+  },
+  {
+   "name": "json_rows",
+   "for": [
+    "schema_delta"
+   ],
+   "first_extra": [
+    "[\n  {\n    \"order_identifier\": 0,\n    \"customer_reference\": \"c-0\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 1,\n    \"customer_reference\": \"c-1\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 2,\n    \"customer_reference\": \"c-2\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 3,\n    \"customer_reference\": \"c-3\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 4,\n    \"customer_reference\": \"c-4\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 5,\n    \"customer_reference\": \"c-5\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 6,\n    \"customer_reference\": \"c-6\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 7,\n    \"customer_reference\": \"c-7\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 8,\n    \"customer_reference\": \"c-8\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 9,\n    \"customer_reference\": \"c-9\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 10,\n    \"customer_reference\": \"c-10\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 11,\n    \"customer_reference\": \"c-11\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 12,\n    \"customer_reference\": \"c-12\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 13,\n    \"customer_reference\": \"c-13\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 14,\n    \"customer_reference\": \"c-14\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 15,\n    \"customer_reference\": \"c-15\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 16,\n    \"customer_reference\": \"c-16\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 17,\n    \"customer_reference\": \"c-17\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 18,\n    \"customer_reference\": \"c-18\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 19,\n    \"customer_reference\": \"c-19\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 20,\n    \"customer_reference\": \"c-20\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 21,\n    \"customer_reference\": \"c-21\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 22,\n    \"customer_reference\": \"c-22\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 23,\n    \"customer_reference\": \"c-23\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 24,\n    \"customer_reference\": \"c-24\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 25,\n    \"customer_reference\": \"c-25\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 26,\n    \"customer_reference\": \"c-26\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 27,\n    \"customer_reference\": \"c-27\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 28,\n    \"customer_reference\": \"c-28\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 29,\n    \"customer_reference\": \"c-29\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  }\n]"
+   ]
+  },
+  {
+   "name": "many_turns",
+   "model": "claude-haiku-4-5",
+   "thinking_off": true,
+   "first": [
+    {
+     "type": "text",
+     "text": "The settlement job reads every invoice, adds up the totals by customer and writes one line per customer to the ledger. It must never write the same invoice twice and it must stop when a total is negative.\n\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:12 fails\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:40 fails"
+    }
+   ],
+   "assistant": [
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Noted."
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Noted."
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Noted."
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Noted."
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ],
+     "stop_reason": "end_turn"
+    }
+   ],
+   "followups": [
+    "The settlement job reads every invoice, adds up the totals by customer and writes one line per customer to the ledger. It must never write the same invoice twice and it must stop when a total is negative.\n\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:12 fails\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:40 fails",
+    "The settlement job reads every invoice, adds up the totals by customer and writes one line per customer to the ledger. It must never write the same invoice twice and it must stop when a total is negative.\n\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:12 fails\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:40 fails",
+    "The settlement job reads every invoice, adds up the totals by customer and writes one line per customer to the ledger. It must never write the same invoice twice and it must stop when a total is negative.\n\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:12 fails\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:40 fails\nOne more.",
+    "The settlement job reads every invoice, adds up the totals by customer and writes one line per customer to the ledger. It must never write the same invoice twice and it must stop when a total is negative.\n\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:12 fails\n/srv/application/services/billing/invoices/handlers/settlement/reconcile_totals.py:40 fails\nLast one."
+   ],
+   "for": [
+    "substring_hoist"
+   ]
+  },
+  {
+   "name": "tool_shapes",
+   "model": "claude-haiku-4-5",
+   "first": [
+    {
+     "type": "text",
+     "text": "Read /srv/app/order_settings.py and check the listing."
+    }
+   ],
+   "assistant": [
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Reading."
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_read1",
+       "name": "Read",
+       "input": {
+        "file_path": "/srv/app/order_settings.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_find",
+       "name": "Bash",
+       "input": {
+        "command": "find . -name '*.py'"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_log",
+       "name": "Bash",
+       "input": {
+        "command": "python check.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_json",
+       "name": "Bash",
+       "input": {
+        "command": "python list_orders.py --json"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_err1",
+       "name": "Bash",
+       "input": {
+        "command": "python jobs/runner_1.py"
+       }
+      }
+     ],
+     "stop_reason": "tool_use"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Reading again."
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_read2",
+       "name": "Read",
+       "input": {
+        "file_path": "/srv/app/order_settings.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_read3",
+       "name": "Read",
+       "input": {
+        "file_path": "/srv/app/order_settings.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_json2",
+       "name": "Bash",
+       "input": {
+        "command": "python list_orders.py --json"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_find2",
+       "name": "Bash",
+       "input": {
+        "command": "find . -name '*.py'"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_err2",
+       "name": "Bash",
+       "input": {
+        "command": "python jobs/runner_2.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_err3",
+       "name": "Bash",
+       "input": {
+        "command": "python jobs/runner_3.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_err4",
+       "name": "Bash",
+       "input": {
+        "command": "python jobs/runner_4.py"
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "toolu_v_long",
+       "name": "Bash",
+       "input": {
+        "command": "cat /srv/app/requests.log"
+       }
+      }
+     ],
+     "stop_reason": "tool_use"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ],
+     "stop_reason": "end_turn"
+    }
+   ],
+   "followups": [
+    [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_read1",
+      "content": "     1\timport os\n     2\timport sys\n     3\timport json\n     4\timport collections\n     5\timport itertools\n     6\timport functools\n     7\timport dataclasses\n     8\timport contextlib\n     9\t\n    10\t\n    11\tdef load(path):\n    12\t    handle = open(path)\n    13\t    return json.load(handle)\n    14\t    print(\"never reached\")\n    15\t    print(\"unreachable step 0 of the old loader, kept by mistake\")\n    16\t    print(\"unreachable step 1 of the old loader, kept by mistake\")\n    17\t    print(\"unreachable step 2 of the old loader, kept by mistake\")\n    18\t    print(\"unreachable step 3 of the old loader, kept by mistake\")\n    19\t    print(\"unreachable step 4 of the old loader, kept by mistake\")\n    20\t    print(\"unreachable step 5 of the old loader, kept by mistake\")\n    21\t    print(\"unreachable step 6 of the old loader, kept by mistake\")\n    22\t    print(\"unreachable step 7 of the old loader, kept by mistake\")\n    23\t    print(\"unreachable step 8 of the old loader, kept by mistake\")\n    24\t    print(\"unreachable step 9 of the old loader, kept by mistake\")\n    25\t    print(\"unreachable step 10 of the old loader, kept by mistake\")\n    26\t    print(\"unreachable step 11 of the old loader, kept by mistake\")\n    27\t    print(\"unreachable step 12 of the old loader, kept by mistake\")\n    28\t    print(\"unreachable step 13 of the old loader, kept by mistake\")\n    29\t\n    30\t\n    31\tTIMEOUT_SECONDS = 30\n    32\tRETRY_WINDOW = TIMEOUT_SECONDS * 2\n    33\tFLAGS = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\"}\n    34\t\n    35\t\n    36\tdef describe(path):\n    37\t    name: str = \"settings\"\n    38\t    return name + str(len(load(path))) + str(RETRY_WINDOW)\n    39\t\n    40\t\n    41\tdef helper_0(value):\n    42\t    label: str = \"helper\"\n    43\t    return label + str(value)\n    44\t\n    45\t\n    46\tdef helper_1(value):\n    47\t    label: str = \"helper\"\n    48\t    return label + str(value)\n    49\t\n    50\t\n    51\tdef helper_2(value):\n    52\t    label: str = \"helper\"\n    53\t    return label + str(value)\n    54\t\n    55\t\n    56\tdef helper_3(value):\n    57\t    label: str = \"helper\"\n    58\t    return label + str(value)\n    59\t\n    60\t\n    61\tdef helper_4(value):\n    62\t    label: str = \"helper\"\n    63\t    return label + str(value)\n    64\t\n    65\t\n    66\tdef helper_5(value):\n    67\t    label: str = \"helper\"\n    68\t    return label + str(value)\n    69\t\n    70\t\n    71\tdef helper_6(value):\n    72\t    label: str = \"helper\"\n    73\t    return label + str(value)\n    74\t\n    75\t\n    76\tdef helper_7(value):\n    77\t    label: str = \"helper\"\n    78\t    return label + str(value)\n    79\t\n    80\t\n    81\tdef helper_8(value):\n    82\t    label: str = \"helper\"\n    83\t    return label + str(value)\n    84\t\n    85\t\n    86\tdef helper_9(value):\n    87\t    label: str = \"helper\"\n    88\t    return label + str(value)\n    89\t\n    90\t\n    91\tdef helper_10(value):\n    92\t    label: str = \"helper\"\n    93\t    return label + str(value)\n    94\t\n    95\t\n    96\tdef helper_11(value):\n    97\t    label: str = \"helper\"\n    98\t    return label + str(value)\n    99\t\n   100\t\n   101\tdef helper_12(value):\n   102\t    label: str = \"helper\"\n   103\t    return label + str(value)\n   104\t\n   105\t\n   106\tdef helper_13(value):\n   107\t    label: str = \"helper\"\n   108\t    return label + str(value)\n   109\t\n   110\t\n   111\tdef helper_14(value):\n   112\t    label: str = \"helper\"\n   113\t    return label + str(value)\n   114\t\n   115\t\n   116\tdef helper_15(value):\n   117\t    label: str = \"helper\"\n   118\t    return label + str(value)\n   119\t\n   120\t\n   121\tdef helper_16(value):\n   122\t    label: str = \"helper\"\n   123\t    return label + str(value)\n   124\t\n   125\t\n   126\tdef helper_17(value):\n   127\t    label: str = \"helper\"\n   128\t    return label + str(value)\n   129\t\n   130\t\n   131\tdef helper_18(value):\n   132\t    label: str = \"helper\"\n   133\t    return label + str(value)\n   134\t\n   135\t\n   136\tdef helper_19(value):\n   137\t    label: str = \"helper\"\n   138\t    return label + str(value)\n   139\t\n   140\t\n   141\tdef helper_20(value):\n   142\t    label: str = \"helper\"\n   143\t    return label + str(value)\n   144\t\n   145\t\n   146\tdef helper_21(value):\n   147\t    label: str = \"helper\"\n   148\t    return label + str(value)\n   149\t\n   150\t\n   151\tdef helper_22(value):\n   152\t    label: str = \"helper\"\n   153\t    return label + str(value)\n   154\t\n   155\t\n   156\tdef helper_23(value):\n   157\t    label: str = \"helper\"\n   158\t    return label + str(value)\n   159\t\n   160\t\n   161\tdef helper_24(value):\n   162\t    label: str = \"helper\"\n   163\t    return label + str(value)\n   164\t\n   165\t\n   166\tdef helper_25(value):\n   167\t    label: str = \"helper\"\n   168\t    return label + str(value)\n   169\t\n   170\t\n   171\tdef helper_26(value):\n   172\t    label: str = \"helper\"\n   173\t    return label + str(value)\n   174\t\n   175\t\n   176\tdef helper_27(value):\n   177\t    label: str = \"helper\"\n   178\t    return label + str(value)\n   179\t\n   180\t\n   181\tdef helper_28(value):\n   182\t    label: str = \"helper\"\n   183\t    return label + str(value)\n   184\t\n   185\t\n   186\tdef helper_29(value):\n   187\t    label: str = \"helper\"\n   188\t    return label + str(value)\n   189\t\n   190\t\n   191\tdef helper_30(value):\n   192\t    label: str = \"helper\"\n   193\t    return label + str(value)\n   194\t\n   195\t\n   196\tdef helper_31(value):\n   197\t    label: str = \"helper\"\n   198\t    return label + str(value)\n   199\t\n   200\t\n   201\tdef helper_32(value):\n   202\t    label: str = \"helper\"\n   203\t    return label + str(value)\n   204\t\n   205\t\n   206\tdef helper_33(value):\n   207\t    label: str = \"helper\"\n   208\t    return label + str(value)\n   209\t\n   210\t\n   211\tdef helper_34(value):\n   212\t    label: str = \"helper\"\n   213\t    return label + str(value)\n   214\t\n   215\t\n   216\tdef helper_35(value):\n   217\t    label: str = \"helper\"\n   218\t    return label + str(value)\n   219\t\n   220\t\n   221\tdef helper_36(value):\n   222\t    label: str = \"helper\"\n   223\t    return label + str(value)\n   224\t\n   225\t\n   226\tdef helper_37(value):\n   227\t    label: str = \"helper\"\n   228\t    return label + str(value)\n   229\t\n   230\t\n   231\tdef helper_38(value):\n   232\t    label: str = \"helper\"\n   233\t    return label + str(value)\n   234\t\n   235\t\n   236\tdef helper_39(value):\n   237\t    label: str = \"helper\"\n   238\t    return label + str(value)\n   239\t\n   240\t\n   241\tdef helper_40(value):\n   242\t    label: str = \"helper\"\n   243\t    return label + str(value)\n   244\t\n   245\t\n   246\tdef helper_41(value):\n   247\t    label: str = \"helper\"\n   248\t    return label + str(value)\n   249\t\n   250\t\n   251\tdef helper_42(value):\n   252\t    label: str = \"helper\"\n   253\t    return label + str(value)\n   254\t\n   255\t\n   256\tdef helper_43(value):\n   257\t    label: str = \"helper\"\n   258\t    return label + str(value)\n   259\t\n   260\t\n   261\tdef helper_44(value):\n   262\t    label: str = \"helper\"\n   263\t    return label + str(value)\n   264\t\n   265\t\n   266\tdef helper_45(value):\n   267\t    label: str = \"helper\"\n   268\t    return label + str(value)\n   269\t\n   270\t\n   271\tdef helper_46(value):\n   272\t    label: str = \"helper\"\n   273\t    return label + str(value)\n   274\t\n   275\t\n   276\tdef helper_47(value):\n   277\t    label: str = \"helper\"\n   278\t    return label + str(value)\n   279\t\n   280\t\n   281\tdef helper_48(value):\n   282\t    label: str = \"helper\"\n   283\t    return label + str(value)\n   284\t\n   285\t\n   286\tdef helper_49(value):\n   287\t    label: str = \"helper\"\n   288\t    return label + str(value)\n   289\t\n   290\t\n   291\tdef helper_50(value):\n   292\t    label: str = \"helper\"\n   293\t    return label + str(value)\n   294\t\n   295\t\n   296\tdef helper_51(value):\n   297\t    label: str = \"helper\"\n   298\t    return label + str(value)\n   299\t\n   300\t\n   301\tdef helper_52(value):\n   302\t    label: str = \"helper\"\n   303\t    return label + str(value)\n   304\t\n   305\t\n   306\tdef helper_53(value):\n   307\t    label: str = \"helper\"\n   308\t    return label + str(value)\n   309\t\n   310\t\n   311\tdef helper_54(value):\n   312\t    label: str = \"helper\"\n   313\t    return label + str(value)\n   314\t\n   315\t\n   316\tdef helper_55(value):\n   317\t    label: str = \"helper\"\n   318\t    return label + str(value)\n   319\t\n   320\t\n   321\tdef helper_56(value):\n   322\t    label: str = \"helper\"\n   323\t    return label + str(value)\n   324\t\n   325\t\n   326\tdef helper_57(value):\n   327\t    label: str = \"helper\"\n   328\t    return label + str(value)\n   329\t\n   330\t\n   331\tdef helper_58(value):\n   332\t    label: str = \"helper\"\n   333\t    return label + str(value)\n   334\t\n   335\t\n   336\tdef helper_59(value):\n   337\t    label: str = \"helper\"\n   338\t    return label + str(value)\n   339\t\n   340\t\n   341\tdef helper_60(value):\n   342\t    label: str = \"helper\"\n   343\t    return label + str(value)\n   344\t\n   345\t\n   346\tdef helper_61(value):\n   347\t    label: str = \"helper\"\n   348\t    return label + str(value)\n   349\t\n   350\t\n   351\tdef helper_62(value):\n   352\t    label: str = \"helper\"\n   353\t    return label + str(value)\n   354\t\n   355\t\n   356\tdef helper_63(value):\n   357\t    label: str = \"helper\"\n   358\t    return label + str(value)\n   359\t\n   360\t\n   361\tdef helper_64(value):\n   362\t    label: str = \"helper\"\n   363\t    return label + str(value)\n   364\t\n   365\t\n   366\tdef helper_65(value):\n   367\t    label: str = \"helper\"\n   368\t    return label + str(value)\n   369\t\n   370\t\n   371\tdef helper_66(value):\n   372\t    label: str = \"helper\"\n   373\t    return label + str(value)\n   374\t\n   375\t\n   376\tdef helper_67(value):\n   377\t    label: str = \"helper\"\n   378\t    return label + str(value)\n   379\t\n   380\t\n   381\tdef helper_68(value):\n   382\t    label: str = \"helper\"\n   383\t    return label + str(value)\n   384\t\n   385\t\n   386\tdef helper_69(value):\n   387\t    label: str = \"helper\"\n   388\t    return label + str(value)\n   389\t\n   390\t\n   391\tdef helper_70(value):\n   392\t    label: str = \"helper\"\n   393\t    return label + str(value)\n   394\t\n   395\t\n   396\tdef helper_71(value):\n   397\t    label: str = \"helper\"\n   398\t    return label + str(value)\n   399\t\n   400\t\n   401\tdef helper_72(value):\n   402\t    label: str = \"helper\"\n   403\t    return label + str(value)\n   404\t\n   405\t\n   406\tdef helper_73(value):\n   407\t    label: str = \"helper\"\n   408\t    return label + str(value)\n   409\t\n   410\t\n   411\tdef helper_74(value):\n   412\t    label: str = \"helper\"\n   413\t    return label + str(value)\n   414\t\n   415\t\n   416\tdef helper_75(value):\n   417\t    label: str = \"helper\"\n   418\t    return label + str(value)\n   419\t\n   420\t\n   421\tdef helper_76(value):\n   422\t    label: str = \"helper\"\n   423\t    return label + str(value)\n   424\t\n   425\t\n   426\tdef helper_77(value):\n   427\t    label: str = \"helper\"\n   428\t    return label + str(value)\n   429\t\n   430\t\n   431\tdef helper_78(value):\n   432\t    label: str = \"helper\"\n   433\t    return label + str(value)\n   434\t\n   435\t\n   436\tdef helper_79(value):\n   437\t    label: str = \"helper\"\n   438\t    return label + str(value)\n   439\t\n   440\t\n   441\tdef helper_80(value):\n   442\t    label: str = \"helper\"\n   443\t    return label + str(value)\n   444\t\n   445\t\n   446\tdef helper_81(value):\n   447\t    label: str = \"helper\"\n   448\t    return label + str(value)\n   449\t\n   450\t\n   451\tdef helper_82(value):\n   452\t    label: str = \"helper\"\n   453\t    return label + str(value)\n   454\t\n   455\t\n   456\tdef helper_83(value):\n   457\t    label: str = \"helper\"\n   458\t    return label + str(value)\n   459\t\n   460\t\n   461\tdef helper_84(value):\n   462\t    label: str = \"helper\"\n   463\t    return label + str(value)\n   464\t\n   465\t\n   466\tdef helper_85(value):\n   467\t    label: str = \"helper\"\n   468\t    return label + str(value)\n   469\t\n   470\t\n   471\tdef helper_86(value):\n   472\t    label: str = \"helper\"\n   473\t    return label + str(value)\n   474\t\n   475\t\n   476\tdef helper_87(value):\n   477\t    label: str = \"helper\"\n   478\t    return label + str(value)\n   479\t\n   480\t\n   481\tdef helper_88(value):\n   482\t    label: str = \"helper\"\n   483\t    return label + str(value)\n   484\t\n   485\t\n   486\tdef helper_89(value):\n   487\t    label: str = \"helper\"\n   488\t    return label + str(value)\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_find",
+      "content": "./services/billing/handlers/invoice_handler_000.py\n./services/billing/handlers/invoice_handler_001.py\n./services/billing/handlers/invoice_handler_002.py\n./services/billing/handlers/invoice_handler_003.py\n./services/billing/handlers/invoice_handler_004.py\n./services/billing/handlers/invoice_handler_005.py\n./services/billing/handlers/invoice_handler_006.py\n./services/billing/handlers/invoice_handler_007.py\n./services/billing/handlers/invoice_handler_008.py\n./services/billing/handlers/invoice_handler_009.py\n./services/billing/handlers/invoice_handler_010.py\n./services/billing/handlers/invoice_handler_011.py\n./services/billing/handlers/invoice_handler_012.py\n./services/billing/handlers/invoice_handler_013.py\n./services/billing/handlers/invoice_handler_014.py\n./services/billing/handlers/invoice_handler_015.py\n./services/billing/handlers/invoice_handler_016.py\n./services/billing/handlers/invoice_handler_017.py\n./services/billing/handlers/invoice_handler_018.py\n./services/billing/handlers/invoice_handler_019.py\n./services/billing/handlers/invoice_handler_020.py\n./services/billing/handlers/invoice_handler_021.py\n./services/billing/handlers/invoice_handler_022.py\n./services/billing/handlers/invoice_handler_023.py\n./services/billing/handlers/invoice_handler_024.py\n./services/billing/handlers/invoice_handler_025.py\n./services/billing/handlers/invoice_handler_026.py\n./services/billing/handlers/invoice_handler_027.py\n./services/billing/handlers/invoice_handler_028.py\n./services/billing/handlers/invoice_handler_029.py\n./services/billing/handlers/invoice_handler_030.py\n./services/billing/handlers/invoice_handler_031.py\n./services/billing/handlers/invoice_handler_032.py\n./services/billing/handlers/invoice_handler_033.py\n./services/billing/handlers/invoice_handler_034.py\n./services/billing/handlers/invoice_handler_035.py\n./services/billing/handlers/invoice_handler_036.py\n./services/billing/handlers/invoice_handler_037.py\n./services/billing/handlers/invoice_handler_038.py\n./services/billing/handlers/invoice_handler_039.py\n./services/billing/handlers/invoice_handler_040.py\n./services/billing/handlers/invoice_handler_041.py\n./services/billing/handlers/invoice_handler_042.py\n./services/billing/handlers/invoice_handler_043.py\n./services/billing/handlers/invoice_handler_044.py\n./services/billing/handlers/invoice_handler_045.py\n./services/billing/handlers/invoice_handler_046.py\n./services/billing/handlers/invoice_handler_047.py\n./services/billing/handlers/invoice_handler_048.py\n./services/billing/handlers/invoice_handler_049.py\n./services/billing/handlers/invoice_handler_050.py\n./services/billing/handlers/invoice_handler_051.py\n./services/billing/handlers/invoice_handler_052.py\n./services/billing/handlers/invoice_handler_053.py\n./services/billing/handlers/invoice_handler_054.py\n./services/billing/handlers/invoice_handler_055.py\n./services/billing/handlers/invoice_handler_056.py\n./services/billing/handlers/invoice_handler_057.py\n./services/billing/handlers/invoice_handler_058.py\n./services/billing/handlers/invoice_handler_059.py\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_log",
+      "content": "worker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\nworker.py:88: warning: queue is slow, retrying the request now\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_json",
+      "content": "[\n  {\n    \"order_identifier\": 0,\n    \"customer_reference\": \"c-0\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 1,\n    \"customer_reference\": \"c-1\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 2,\n    \"customer_reference\": \"c-2\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 3,\n    \"customer_reference\": \"c-3\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 4,\n    \"customer_reference\": \"c-4\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 5,\n    \"customer_reference\": \"c-5\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 6,\n    \"customer_reference\": \"c-6\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 7,\n    \"customer_reference\": \"c-7\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 8,\n    \"customer_reference\": \"c-8\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 9,\n    \"customer_reference\": \"c-9\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 10,\n    \"customer_reference\": \"c-10\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 11,\n    \"customer_reference\": \"c-11\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 12,\n    \"customer_reference\": \"c-12\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 13,\n    \"customer_reference\": \"c-13\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 14,\n    \"customer_reference\": \"c-14\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 15,\n    \"customer_reference\": \"c-15\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 16,\n    \"customer_reference\": \"c-16\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 17,\n    \"customer_reference\": \"c-17\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 18,\n    \"customer_reference\": \"c-18\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 19,\n    \"customer_reference\": \"c-19\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 20,\n    \"customer_reference\": \"c-20\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 21,\n    \"customer_reference\": \"c-21\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 22,\n    \"customer_reference\": \"c-22\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 23,\n    \"customer_reference\": \"c-23\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 24,\n    \"customer_reference\": \"c-24\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 25,\n    \"customer_reference\": \"c-25\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 26,\n    \"customer_reference\": \"c-26\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 27,\n    \"customer_reference\": \"c-27\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 28,\n    \"customer_reference\": \"c-28\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 29,\n    \"customer_reference\": \"c-29\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  }\n]"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_err1",
+      "content": "Traceback (most recent call last):\n  File \"/usr/lib/python3/site-packages/client/step_0.py\", line 40, in handler_0\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_1.py\", line 41, in handler_1\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_2.py\", line 42, in handler_2\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_3.py\", line 43, in handler_3\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_4.py\", line 44, in handler_4\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_5.py\", line 45, in handler_5\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_6.py\", line 46, in handler_6\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_7.py\", line 47, in handler_7\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_8.py\", line 48, in handler_8\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_9.py\", line 49, in handler_9\n    return call(arg)\nclient.errors.UpstreamError: request req-2001 to host \"node-1.example.com\" failed at 2026-01-01T00:00:01Z: connection reset\n"
+     }
+    ],
+    [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_read2",
+      "content": "     1\timport os\n     2\timport sys\n     3\timport json\n     4\timport collections\n     5\timport itertools\n     6\timport functools\n     7\timport dataclasses\n     8\timport contextlib\n     9\t\n    10\t\n    11\tdef load(path):\n    12\t    handle = open(path)\n    13\t    return json.load(handle)\n    14\t    print(\"never reached\")\n    15\t    print(\"unreachable step 0 of the old loader, kept by mistake\")\n    16\t    print(\"unreachable step 1 of the old loader, kept by mistake\")\n    17\t    print(\"unreachable step 2 of the old loader, kept by mistake\")\n    18\t    print(\"unreachable step 3 of the old loader, kept by mistake\")\n    19\t    print(\"unreachable step 4 of the old loader, kept by mistake\")\n    20\t    print(\"unreachable step 5 of the old loader, kept by mistake\")\n    21\t    print(\"unreachable step 6 of the old loader, kept by mistake\")\n    22\t    print(\"unreachable step 7 of the old loader, kept by mistake\")\n    23\t    print(\"unreachable step 8 of the old loader, kept by mistake\")\n    24\t    print(\"unreachable step 9 of the old loader, kept by mistake\")\n    25\t    print(\"unreachable step 10 of the old loader, kept by mistake\")\n    26\t    print(\"unreachable step 11 of the old loader, kept by mistake\")\n    27\t    print(\"unreachable step 12 of the old loader, kept by mistake\")\n    28\t    print(\"unreachable step 13 of the old loader, kept by mistake\")\n    29\t\n    30\t\n    31\tTIMEOUT_SECONDS = 30\n    32\tRETRY_WINDOW = TIMEOUT_SECONDS * 2\n    33\tFLAGS = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\"}\n    34\t\n    35\t\n    36\tdef describe(path):\n    37\t    name: str = \"settings\"\n    38\t    return name + str(len(load(path))) + str(RETRY_WINDOW)\n    39\t\n    40\t\n    41\tdef helper_0(value):\n    42\t    label: str = \"helper\"\n    43\t    return label + str(value)\n    44\t\n    45\t\n    46\tdef helper_1(value):\n    47\t    label: str = \"helper\"\n    48\t    return label + str(value)\n    49\t\n    50\t\n    51\tdef helper_2(value):\n    52\t    label: str = \"helper\"\n    53\t    return label + str(value)\n    54\t\n    55\t\n    56\tdef helper_3(value):\n    57\t    label: str = \"helper\"\n    58\t    return label + str(value)\n    59\t\n    60\t\n    61\tdef helper_4(value):\n    62\t    label: str = \"helper\"\n    63\t    return label + str(value)\n    64\t\n    65\t\n    66\tdef helper_5(value):\n    67\t    label: str = \"helper\"\n    68\t    return label + str(value)\n    69\t\n    70\t\n    71\tdef helper_6(value):\n    72\t    label: str = \"helper\"\n    73\t    return label + str(value)\n    74\t\n    75\t\n    76\tdef helper_7(value):\n    77\t    label: str = \"helper\"\n    78\t    return label + str(value)\n    79\t\n    80\t\n    81\tdef helper_8(value):\n    82\t    label: str = \"helper\"\n    83\t    return label + str(value)\n    84\t\n    85\t\n    86\tdef helper_9(value):\n    87\t    label: str = \"helper\"\n    88\t    return label + str(value)\n    89\t\n    90\t\n    91\tdef helper_10(value):\n    92\t    label: str = \"helper\"\n    93\t    return label + str(value)\n    94\t\n    95\t\n    96\tdef helper_11(value):\n    97\t    label: str = \"helper\"\n    98\t    return label + str(value)\n    99\t\n   100\t\n   101\tdef helper_12(value):\n   102\t    label: str = \"helper\"\n   103\t    return label + str(value)\n   104\t\n   105\t\n   106\tdef helper_13(value):\n   107\t    label: str = \"helper\"\n   108\t    return label + str(value)\n   109\t\n   110\t\n   111\tdef helper_14(value):\n   112\t    label: str = \"helper\"\n   113\t    return label + str(value)\n   114\t\n   115\t\n   116\tdef helper_15(value):\n   117\t    label: str = \"helper\"\n   118\t    return label + str(value)\n   119\t\n   120\t\n   121\tdef helper_16(value):\n   122\t    label: str = \"helper\"\n   123\t    return label + str(value)\n   124\t\n   125\t\n   126\tdef helper_17(value):\n   127\t    label: str = \"helper\"\n   128\t    return label + str(value)\n   129\t\n   130\t\n   131\tdef helper_18(value):\n   132\t    label: str = \"helper\"\n   133\t    return label + str(value)\n   134\t\n   135\t\n   136\tdef helper_19(value):\n   137\t    label: str = \"helper\"\n   138\t    return label + str(value)\n   139\t\n   140\t\n   141\tdef helper_20(value):\n   142\t    label: str = \"helper\"\n   143\t    return label + str(value)\n   144\t\n   145\t\n   146\tdef helper_21(value):\n   147\t    label: str = \"helper\"\n   148\t    return label + str(value)\n   149\t\n   150\t\n   151\tdef helper_22(value):\n   152\t    label: str = \"helper\"\n   153\t    return label + str(value)\n   154\t\n   155\t\n   156\tdef helper_23(value):\n   157\t    label: str = \"helper\"\n   158\t    return label + str(value)\n   159\t\n   160\t\n   161\tdef helper_24(value):\n   162\t    label: str = \"helper\"\n   163\t    return label + str(value)\n   164\t\n   165\t\n   166\tdef helper_25(value):\n   167\t    label: str = \"helper\"\n   168\t    return label + str(value)\n   169\t\n   170\t\n   171\tdef helper_26(value):\n   172\t    label: str = \"helper\"\n   173\t    return label + str(value)\n   174\t\n   175\t\n   176\tdef helper_27(value):\n   177\t    label: str = \"helper\"\n   178\t    return label + str(value)\n   179\t\n   180\t\n   181\tdef helper_28(value):\n   182\t    label: str = \"helper\"\n   183\t    return label + str(value)\n   184\t\n   185\t\n   186\tdef helper_29(value):\n   187\t    label: str = \"helper\"\n   188\t    return label + str(value)\n   189\t\n   190\t\n   191\tdef helper_30(value):\n   192\t    label: str = \"helper\"\n   193\t    return label + str(value)\n   194\t\n   195\t\n   196\tdef helper_31(value):\n   197\t    label: str = \"helper\"\n   198\t    return label + str(value)\n   199\t\n   200\t\n   201\tdef helper_32(value):\n   202\t    label: str = \"helper\"\n   203\t    return label + str(value)\n   204\t\n   205\t\n   206\tdef helper_33(value):\n   207\t    label: str = \"helper\"\n   208\t    return label + str(value)\n   209\t\n   210\t\n   211\tdef helper_34(value):\n   212\t    label: str = \"helper\"\n   213\t    return label + str(value)\n   214\t\n   215\t\n   216\tdef helper_35(value):\n   217\t    label: str = \"helper\"\n   218\t    return label + str(value)\n   219\t\n   220\t\n   221\tdef helper_36(value):\n   222\t    label: str = \"helper\"\n   223\t    return label + str(value)\n   224\t\n   225\t\n   226\tdef helper_37(value):\n   227\t    label: str = \"helper\"\n   228\t    return label + str(value)\n   229\t\n   230\t\n   231\tdef helper_38(value):\n   232\t    label: str = \"helper\"\n   233\t    return label + str(value)\n   234\t\n   235\t\n   236\tdef helper_39(value):\n   237\t    label: str = \"helper\"\n   238\t    return label + str(value)\n   239\t\n   240\t\n   241\tdef helper_40(value):\n   242\t    label: str = \"helper\"\n   243\t    return label + str(value)\n   244\t\n   245\t\n   246\tdef helper_41(value):\n   247\t    label: str = \"helper\"\n   248\t    return label + str(value)\n   249\t\n   250\t\n   251\tdef helper_42(value):\n   252\t    label: str = \"helper\"\n   253\t    return label + str(value)\n   254\t\n   255\t\n   256\tdef helper_43(value):\n   257\t    label: str = \"helper\"\n   258\t    return label + str(value)\n   259\t\n   260\t\n   261\tdef helper_44(value):\n   262\t    label: str = \"helper\"\n   263\t    return label + str(value)\n   264\t\n   265\t\n   266\tdef helper_45(value):\n   267\t    label: str = \"helper\"\n   268\t    return label + str(value)\n   269\t\n   270\t\n   271\tdef helper_46(value):\n   272\t    label: str = \"helper\"\n   273\t    return label + str(value)\n   274\t\n   275\t\n   276\tdef helper_47(value):\n   277\t    label: str = \"helper\"\n   278\t    return label + str(value)\n   279\t\n   280\t\n   281\tdef helper_48(value):\n   282\t    label: str = \"helper\"\n   283\t    return label + str(value)\n   284\t\n   285\t\n   286\tdef helper_49(value):\n   287\t    label: str = \"helper\"\n   288\t    return label + str(value)\n   289\t\n   290\t\n   291\tdef helper_50(value):\n   292\t    label: str = \"helper\"\n   293\t    return label + str(value)\n   294\t\n   295\t\n   296\tdef helper_51(value):\n   297\t    label: str = \"helper\"\n   298\t    return label + str(value)\n   299\t\n   300\t\n   301\tdef helper_52(value):\n   302\t    label: str = \"helper\"\n   303\t    return label + str(value)\n   304\t\n   305\t\n   306\tdef helper_53(value):\n   307\t    label: str = \"helper\"\n   308\t    return label + str(value)\n   309\t\n   310\t\n   311\tdef helper_54(value):\n   312\t    label: str = \"helper\"\n   313\t    return label + str(value)\n   314\t\n   315\t\n   316\tdef helper_55(value):\n   317\t    label: str = \"helper\"\n   318\t    return label + str(value)\n   319\t\n   320\t\n   321\tdef helper_56(value):\n   322\t    label: str = \"helper\"\n   323\t    return label + str(value)\n   324\t\n   325\t\n   326\tdef helper_57(value):\n   327\t    label: str = \"helper\"\n   328\t    return label + str(value)\n   329\t\n   330\t\n   331\tdef helper_58(value):\n   332\t    label: str = \"helper\"\n   333\t    return label + str(value)\n   334\t\n   335\t\n   336\tdef helper_59(value):\n   337\t    label: str = \"helper\"\n   338\t    return label + str(value)\n   339\t\n   340\t\n   341\tdef helper_60(value):\n   342\t    label: str = \"helper\"\n   343\t    return label + str(value)\n   344\t\n   345\t\n   346\tdef helper_61(value):\n   347\t    label: str = \"helper\"\n   348\t    return label + str(value)\n   349\t\n   350\t\n   351\tdef helper_62(value):\n   352\t    label: str = \"helper\"\n   353\t    return label + str(value)\n   354\t\n   355\t\n   356\tdef helper_63(value):\n   357\t    label: str = \"helper\"\n   358\t    return label + str(value)\n   359\t\n   360\t\n   361\tdef helper_64(value):\n   362\t    label: str = \"helper\"\n   363\t    return label + str(value)\n   364\t\n   365\t\n   366\tdef helper_65(value):\n   367\t    label: str = \"helper\"\n   368\t    return label + str(value)\n   369\t\n   370\t\n   371\tdef helper_66(value):\n   372\t    label: str = \"helper\"\n   373\t    return label + str(value)\n   374\t\n   375\t\n   376\tdef helper_67(value):\n   377\t    label: str = \"helper\"\n   378\t    return label + str(value)\n   379\t\n   380\t\n   381\tdef helper_68(value):\n   382\t    label: str = \"helper\"\n   383\t    return label + str(value)\n   384\t\n   385\t\n   386\tdef helper_69(value):\n   387\t    label: str = \"helper\"\n   388\t    return label + str(value)\n   389\t\n   390\t\n   391\tdef helper_70(value):\n   392\t    label: str = \"helper\"\n   393\t    return label + str(value)\n   394\t\n   395\t\n   396\tdef helper_71(value):\n   397\t    label: str = \"helper\"\n   398\t    return label + str(value)\n   399\t\n   400\t\n   401\tdef helper_72(value):\n   402\t    label: str = \"helper\"\n   403\t    return label + str(value)\n   404\t\n   405\t\n   406\tdef helper_73(value):\n   407\t    label: str = \"helper\"\n   408\t    return label + str(value)\n   409\t\n   410\t\n   411\tdef helper_74(value):\n   412\t    label: str = \"helper\"\n   413\t    return label + str(value)\n   414\t\n   415\t\n   416\tdef helper_75(value):\n   417\t    label: str = \"helper\"\n   418\t    return label + str(value)\n   419\t\n   420\t\n   421\tdef helper_76(value):\n   422\t    label: str = \"helper\"\n   423\t    return label + str(value)\n   424\t\n   425\t\n   426\tdef helper_77(value):\n   427\t    label: str = \"helper\"\n   428\t    return label + str(value)\n   429\t\n   430\t\n   431\tdef helper_78(value):\n   432\t    label: str = \"helper\"\n   433\t    return label + str(value)\n   434\t\n   435\t\n   436\tdef helper_79(value):\n   437\t    label: str = \"helper\"\n   438\t    return label + str(value)\n   439\t\n   440\t\n   441\tdef helper_80(value):\n   442\t    label: str = \"helper\"\n   443\t    return label + str(value)\n   444\t\n   445\t\n   446\tdef helper_81(value):\n   447\t    label: str = \"helper\"\n   448\t    return label + str(value)\n   449\t\n   450\t\n   451\tdef helper_82(value):\n   452\t    label: str = \"helper\"\n   453\t    return label + str(value)\n   454\t\n   455\t\n   456\tdef helper_83(value):\n   457\t    label: str = \"helper\"\n   458\t    return label + str(value)\n   459\t\n   460\t\n   461\tdef helper_84(value):\n   462\t    label: str = \"helper\"\n   463\t    return label + str(value)\n   464\t\n   465\t\n   466\tdef helper_85(value):\n   467\t    label: str = \"helper\"\n   468\t    return label + str(value)\n   469\t\n   470\t\n   471\tdef helper_86(value):\n   472\t    label: str = \"helper\"\n   473\t    return label + str(value)\n   474\t\n   475\t\n   476\tdef helper_87(value):\n   477\t    label: str = \"helper\"\n   478\t    return label + str(value)\n   479\t\n   480\t\n   481\tdef helper_88(value):\n   482\t    label: str = \"helper\"\n   483\t    return label + str(value)\n   484\t\n   485\t\n   486\tdef helper_89(value):\n   487\t    label: str = \"helper\"\n   488\t    return label + str(value)\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_find2",
+      "content": "./services/billing/handlers/invoice_handler_000.py\n./services/billing/handlers/invoice_handler_001.py\n./services/billing/handlers/invoice_handler_002.py\n./services/billing/handlers/invoice_handler_003.py\n./services/billing/handlers/invoice_handler_004.py\n./services/billing/handlers/invoice_handler_005.py\n./services/billing/handlers/invoice_handler_006.py\n./services/billing/handlers/invoice_handler_007.py\n./services/billing/handlers/invoice_handler_008.py\n./services/billing/handlers/invoice_handler_009.py\n./services/billing/handlers/invoice_handler_010.py\n./services/billing/handlers/invoice_handler_011.py\n./services/billing/handlers/invoice_handler_012.py\n./services/billing/handlers/invoice_handler_013.py\n./services/billing/handlers/invoice_handler_014.py\n./services/billing/handlers/invoice_handler_015.py\n./services/billing/handlers/invoice_handler_016.py\n./services/billing/handlers/invoice_handler_017.py\n./services/billing/handlers/invoice_handler_018.py\n./services/billing/handlers/invoice_handler_019.py\n./services/billing/handlers/invoice_handler_020.py\n./services/billing/handlers/invoice_handler_021.py\n./services/billing/handlers/invoice_handler_022.py\n./services/billing/handlers/invoice_handler_023.py\n./services/billing/handlers/invoice_handler_024.py\n./services/billing/handlers/invoice_handler_025.py\n./services/billing/handlers/invoice_handler_026.py\n./services/billing/handlers/invoice_handler_027.py\n./services/billing/handlers/invoice_handler_028.py\n./services/billing/handlers/invoice_handler_029.py\n./services/billing/handlers/invoice_handler_030.py\n./services/billing/handlers/invoice_handler_031.py\n./services/billing/handlers/invoice_handler_032.py\n./services/billing/handlers/invoice_handler_033.py\n./services/billing/handlers/invoice_handler_034.py\n./services/billing/handlers/invoice_handler_035.py\n./services/billing/handlers/invoice_handler_036.py\n./services/billing/handlers/invoice_handler_037.py\n./services/billing/handlers/invoice_handler_038.py\n./services/billing/handlers/invoice_handler_039.py\n./services/billing/handlers/invoice_handler_040.py\n./services/billing/handlers/invoice_handler_041.py\n./services/billing/handlers/invoice_handler_042.py\n./services/billing/handlers/invoice_handler_043.py\n./services/billing/handlers/invoice_handler_044.py\n./services/billing/handlers/invoice_handler_045.py\n./services/billing/handlers/invoice_handler_046.py\n./services/billing/handlers/invoice_handler_047.py\n./services/billing/handlers/invoice_handler_048.py\n./services/billing/handlers/invoice_handler_049.py\n./services/billing/handlers/invoice_handler_050.py\n./services/billing/handlers/invoice_handler_051.py\n./services/billing/handlers/invoice_handler_052.py\n./services/billing/handlers/invoice_handler_053.py\n./services/billing/handlers/invoice_handler_054.py\n./services/billing/handlers/invoice_handler_055.py\n./services/billing/handlers/invoice_handler_056.py\n./services/billing/handlers/invoice_handler_057.py\n./services/billing/handlers/invoice_handler_058.py\n./services/billing/handlers/invoice_handler_059.py\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_err2",
+      "content": "Traceback (most recent call last):\n  File \"/usr/lib/python3/site-packages/client/step_0.py\", line 40, in handler_0\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_1.py\", line 41, in handler_1\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_2.py\", line 42, in handler_2\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_3.py\", line 43, in handler_3\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_4.py\", line 44, in handler_4\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_5.py\", line 45, in handler_5\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_6.py\", line 46, in handler_6\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_7.py\", line 47, in handler_7\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_8.py\", line 48, in handler_8\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_9.py\", line 49, in handler_9\n    return call(arg)\nclient.errors.UpstreamError: request req-2002 to host \"node-2.example.com\" failed at 2026-01-01T00:00:02Z: connection reset\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_err3",
+      "content": "Traceback (most recent call last):\n  File \"/usr/lib/python3/site-packages/client/step_0.py\", line 40, in handler_0\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_1.py\", line 41, in handler_1\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_2.py\", line 42, in handler_2\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_3.py\", line 43, in handler_3\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_4.py\", line 44, in handler_4\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_5.py\", line 45, in handler_5\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_6.py\", line 46, in handler_6\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_7.py\", line 47, in handler_7\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_8.py\", line 48, in handler_8\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_9.py\", line 49, in handler_9\n    return call(arg)\nclient.errors.UpstreamError: request req-2003 to host \"node-3.example.com\" failed at 2026-01-01T00:00:03Z: connection reset\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_err4",
+      "content": "Traceback (most recent call last):\n  File \"/usr/lib/python3/site-packages/client/step_0.py\", line 40, in handler_0\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_1.py\", line 41, in handler_1\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_2.py\", line 42, in handler_2\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_3.py\", line 43, in handler_3\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_4.py\", line 44, in handler_4\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_5.py\", line 45, in handler_5\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_6.py\", line 46, in handler_6\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_7.py\", line 47, in handler_7\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_8.py\", line 48, in handler_8\n    return call(arg)\n  File \"/usr/lib/python3/site-packages/client/step_9.py\", line 49, in handler_9\n    return call(arg)\nclient.errors.UpstreamError: request req-2004 to host \"node-4.example.com\" failed at 2026-01-01T00:00:04Z: connection reset\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_long",
+      "content": "2026-01-01T00:00:00 INFO request 0 handled in 0 ms by node-0\n2026-01-01T00:00:01 INFO request 1 handled in 1 ms by node-1\n2026-01-01T00:00:02 INFO request 2 handled in 2 ms by node-2\n2026-01-01T00:00:03 INFO request 3 handled in 3 ms by node-3\n2026-01-01T00:00:04 INFO request 4 handled in 4 ms by node-4\n2026-01-01T00:00:05 INFO request 5 handled in 5 ms by node-0\n2026-01-01T00:00:06 INFO request 6 handled in 6 ms by node-1\n2026-01-01T00:00:07 INFO request 7 handled in 7 ms by node-2\n2026-01-01T00:00:08 INFO request 8 handled in 8 ms by node-3\n2026-01-01T00:00:09 INFO request 9 handled in 9 ms by node-4\n2026-01-01T00:00:10 INFO request 10 handled in 10 ms by node-0\n2026-01-01T00:00:11 INFO request 11 handled in 11 ms by node-1\n2026-01-01T00:00:12 INFO request 12 handled in 12 ms by node-2\n2026-01-01T00:00:13 INFO request 13 handled in 13 ms by node-3\n2026-01-01T00:00:14 INFO request 14 handled in 14 ms by node-4\n2026-01-01T00:00:15 INFO request 15 handled in 15 ms by node-0\n2026-01-01T00:00:16 INFO request 16 handled in 16 ms by node-1\n2026-01-01T00:00:17 INFO request 17 handled in 17 ms by node-2\n2026-01-01T00:00:18 INFO request 18 handled in 18 ms by node-3\n2026-01-01T00:00:19 INFO request 19 handled in 19 ms by node-4\n2026-01-01T00:00:20 INFO request 20 handled in 20 ms by node-0\n2026-01-01T00:00:21 INFO request 21 handled in 21 ms by node-1\n2026-01-01T00:00:22 INFO request 22 handled in 22 ms by node-2\n2026-01-01T00:00:23 INFO request 23 handled in 23 ms by node-3\n2026-01-01T00:00:24 INFO request 24 handled in 24 ms by node-4\n2026-01-01T00:00:25 INFO request 25 handled in 25 ms by node-0\n2026-01-01T00:00:26 INFO request 26 handled in 26 ms by node-1\n2026-01-01T00:00:27 INFO request 27 handled in 27 ms by node-2\n2026-01-01T00:00:28 INFO request 28 handled in 28 ms by node-3\n2026-01-01T00:00:29 INFO request 29 handled in 29 ms by node-4\n2026-01-01T00:00:30 INFO request 30 handled in 30 ms by node-0\n2026-01-01T00:00:31 INFO request 31 handled in 31 ms by node-1\n2026-01-01T00:00:32 INFO request 32 handled in 32 ms by node-2\n2026-01-01T00:00:33 INFO request 33 handled in 33 ms by node-3\n2026-01-01T00:00:34 INFO request 34 handled in 34 ms by node-4\n2026-01-01T00:00:35 INFO request 35 handled in 35 ms by node-0\n2026-01-01T00:00:36 INFO request 36 handled in 36 ms by node-1\n2026-01-01T00:00:37 INFO request 37 handled in 37 ms by node-2\n2026-01-01T00:00:38 INFO request 38 handled in 38 ms by node-3\n2026-01-01T00:00:39 INFO request 39 handled in 39 ms by node-4\n2026-01-01T00:00:40 INFO request 40 handled in 40 ms by node-0\n2026-01-01T00:00:41 INFO request 41 handled in 41 ms by node-1\n2026-01-01T00:00:42 INFO request 42 handled in 42 ms by node-2\n2026-01-01T00:00:43 INFO request 43 handled in 43 ms by node-3\n2026-01-01T00:00:44 INFO request 44 handled in 44 ms by node-4\n2026-01-01T00:00:45 INFO request 45 handled in 45 ms by node-0\n2026-01-01T00:00:46 INFO request 46 handled in 46 ms by node-1\n2026-01-01T00:00:47 INFO request 47 handled in 47 ms by node-2\n2026-01-01T00:00:48 INFO request 48 handled in 48 ms by node-3\n2026-01-01T00:00:49 INFO request 49 handled in 49 ms by node-4\n2026-01-01T00:00:50 INFO request 50 handled in 50 ms by node-0\n2026-01-01T00:00:51 INFO request 51 handled in 51 ms by node-1\n2026-01-01T00:00:52 INFO request 52 handled in 52 ms by node-2\n2026-01-01T00:00:53 INFO request 53 handled in 53 ms by node-3\n2026-01-01T00:00:54 INFO request 54 handled in 54 ms by node-4\n2026-01-01T00:00:55 INFO request 55 handled in 55 ms by node-0\n2026-01-01T00:00:56 INFO request 56 handled in 56 ms by node-1\n2026-01-01T00:00:57 INFO request 57 handled in 57 ms by node-2\n2026-01-01T00:00:58 INFO request 58 handled in 58 ms by node-3\n2026-01-01T00:00:59 INFO request 59 handled in 59 ms by node-4\n2026-01-01T00:01:00 INFO request 60 handled in 60 ms by node-0\n2026-01-01T00:01:01 INFO request 61 handled in 61 ms by node-1\n2026-01-01T00:01:02 INFO request 62 handled in 62 ms by node-2\n2026-01-01T00:01:03 INFO request 63 handled in 63 ms by node-3\n2026-01-01T00:01:04 INFO request 64 handled in 64 ms by node-4\n2026-01-01T00:01:05 INFO request 65 handled in 65 ms by node-0\n2026-01-01T00:01:06 INFO request 66 handled in 66 ms by node-1\n2026-01-01T00:01:07 INFO request 67 handled in 67 ms by node-2\n2026-01-01T00:01:08 INFO request 68 handled in 68 ms by node-3\n2026-01-01T00:01:09 INFO request 69 handled in 69 ms by node-4\n2026-01-01T00:01:10 INFO request 70 handled in 70 ms by node-0\n2026-01-01T00:01:11 INFO request 71 handled in 71 ms by node-1\n2026-01-01T00:01:12 INFO request 72 handled in 72 ms by node-2\n2026-01-01T00:01:13 INFO request 73 handled in 73 ms by node-3\n2026-01-01T00:01:14 INFO request 74 handled in 74 ms by node-4\n2026-01-01T00:01:15 INFO request 75 handled in 75 ms by node-0\n2026-01-01T00:01:16 INFO request 76 handled in 76 ms by node-1\n2026-01-01T00:01:17 INFO request 77 handled in 77 ms by node-2\n2026-01-01T00:01:18 INFO request 78 handled in 78 ms by node-3\n2026-01-01T00:01:19 INFO request 79 handled in 79 ms by node-4\n2026-01-01T00:01:20 INFO request 80 handled in 80 ms by node-0\n2026-01-01T00:01:21 INFO request 81 handled in 81 ms by node-1\n2026-01-01T00:01:22 INFO request 82 handled in 82 ms by node-2\n2026-01-01T00:01:23 INFO request 83 handled in 83 ms by node-3\n2026-01-01T00:01:24 INFO request 84 handled in 84 ms by node-4\n2026-01-01T00:01:25 INFO request 85 handled in 85 ms by node-0\n2026-01-01T00:01:26 INFO request 86 handled in 86 ms by node-1\n2026-01-01T00:01:27 INFO request 87 handled in 87 ms by node-2\n2026-01-01T00:01:28 INFO request 88 handled in 88 ms by node-3\n2026-01-01T00:01:29 INFO request 89 handled in 89 ms by node-4\n2026-01-01T00:01:30 INFO request 90 handled in 90 ms by node-0\n2026-01-01T00:01:31 INFO request 91 handled in 91 ms by node-1\n2026-01-01T00:01:32 INFO request 92 handled in 92 ms by node-2\n2026-01-01T00:01:33 INFO request 93 handled in 93 ms by node-3\n2026-01-01T00:01:34 INFO request 94 handled in 94 ms by node-4\n2026-01-01T00:01:35 INFO request 95 handled in 95 ms by node-0\n2026-01-01T00:01:36 INFO request 96 handled in 96 ms by node-1\n2026-01-01T00:01:37 INFO request 97 handled in 0 ms by node-2\n2026-01-01T00:01:38 INFO request 98 handled in 1 ms by node-3\n2026-01-01T00:01:39 INFO request 99 handled in 2 ms by node-4\n2026-01-01T00:01:40 INFO request 100 handled in 3 ms by node-0\n2026-01-01T00:01:41 INFO request 101 handled in 4 ms by node-1\n2026-01-01T00:01:42 INFO request 102 handled in 5 ms by node-2\n2026-01-01T00:01:43 INFO request 103 handled in 6 ms by node-3\n2026-01-01T00:01:44 INFO request 104 handled in 7 ms by node-4\n2026-01-01T00:01:45 INFO request 105 handled in 8 ms by node-0\n2026-01-01T00:01:46 INFO request 106 handled in 9 ms by node-1\n2026-01-01T00:01:47 INFO request 107 handled in 10 ms by node-2\n2026-01-01T00:01:48 INFO request 108 handled in 11 ms by node-3\n2026-01-01T00:01:49 INFO request 109 handled in 12 ms by node-4\n2026-01-01T00:01:50 INFO request 110 handled in 13 ms by node-0\n2026-01-01T00:01:51 INFO request 111 handled in 14 ms by node-1\n2026-01-01T00:01:52 INFO request 112 handled in 15 ms by node-2\n2026-01-01T00:01:53 INFO request 113 handled in 16 ms by node-3\n2026-01-01T00:01:54 INFO request 114 handled in 17 ms by node-4\n2026-01-01T00:01:55 INFO request 115 handled in 18 ms by node-0\n2026-01-01T00:01:56 INFO request 116 handled in 19 ms by node-1\n2026-01-01T00:01:57 INFO request 117 handled in 20 ms by node-2\n2026-01-01T00:01:58 INFO request 118 handled in 21 ms by node-3\n2026-01-01T00:01:59 INFO request 119 handled in 22 ms by node-4\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_read3",
+      "content": "     1\timport os\n     2\timport sys\n     3\timport json\n     4\timport collections\n     5\timport itertools\n     6\timport functools\n     7\timport dataclasses\n     8\timport contextlib\n     9\t\n    10\t\n    11\tdef load(path):\n    12\t    handle = open(path)\n    13\t    return json.load(handle)\n    14\t    print(\"never reached\")\n    15\t    print(\"unreachable step 0 of the old loader, kept by mistake\")\n    16\t    print(\"unreachable step 1 of the old loader, kept by mistake\")\n    17\t    print(\"unreachable step 2 of the old loader, kept by mistake\")\n    18\t    print(\"unreachable step 3 of the old loader, kept by mistake\")\n    19\t    print(\"unreachable step 4 of the old loader, kept by mistake\")\n    20\t    print(\"unreachable step 5 of the old loader, kept by mistake\")\n    21\t    print(\"unreachable step 6 of the old loader, kept by mistake\")\n    22\t    print(\"unreachable step 7 of the old loader, kept by mistake\")\n    23\t    print(\"unreachable step 8 of the old loader, kept by mistake\")\n    24\t    print(\"unreachable step 9 of the old loader, kept by mistake\")\n    25\t    print(\"unreachable step 10 of the old loader, kept by mistake\")\n    26\t    print(\"unreachable step 11 of the old loader, kept by mistake\")\n    27\t    print(\"unreachable step 12 of the old loader, kept by mistake\")\n    28\t    print(\"unreachable step 13 of the old loader, kept by mistake\")\n    29\t\n    30\t\n    31\tTIMEOUT_SECONDS = 30\n    32\tRETRY_WINDOW = TIMEOUT_SECONDS * 2\n    33\tFLAGS = {\"alpha\", \"beta\", \"alpha\", \"gamma\", \"beta\", \"delta\", \"alpha\"}\n    34\t\n    35\t\n    36\tdef describe(path):\n    37\t    name: str = \"options\"\n    38\t    return name + str(len(load(path))) + str(RETRY_WINDOW)\n    39\t\n    40\t\n    41\tdef helper_0(value):\n    42\t    label: str = \"helper\"\n    43\t    return label + str(value)\n    44\t\n    45\t\n    46\tdef helper_1(value):\n    47\t    label: str = \"helper\"\n    48\t    return label + str(value)\n    49\t\n    50\t\n    51\tdef helper_2(value):\n    52\t    label: str = \"helper\"\n    53\t    return label + str(value)\n    54\t\n    55\t\n    56\tdef helper_3(value):\n    57\t    label: str = \"helper\"\n    58\t    return label + str(value)\n    59\t\n    60\t\n    61\tdef helper_4(value):\n    62\t    label: str = \"helper\"\n    63\t    return label + str(value)\n    64\t\n    65\t\n    66\tdef helper_5(value):\n    67\t    label: str = \"helper\"\n    68\t    return label + str(value)\n    69\t\n    70\t\n    71\tdef helper_6(value):\n    72\t    label: str = \"helper\"\n    73\t    return label + str(value)\n    74\t\n    75\t\n    76\tdef helper_7(value):\n    77\t    label: str = \"helper\"\n    78\t    return label + str(value)\n    79\t\n    80\t\n    81\tdef helper_8(value):\n    82\t    label: str = \"helper\"\n    83\t    return label + str(value)\n    84\t\n    85\t\n    86\tdef helper_9(value):\n    87\t    label: str = \"helper\"\n    88\t    return label + str(value)\n    89\t\n    90\t\n    91\tdef helper_10(value):\n    92\t    label: str = \"helper\"\n    93\t    return label + str(value)\n    94\t\n    95\t\n    96\tdef helper_11(value):\n    97\t    label: str = \"helper\"\n    98\t    return label + str(value)\n    99\t\n   100\t\n   101\tdef helper_12(value):\n   102\t    label: str = \"helper\"\n   103\t    return label + str(value)\n   104\t\n   105\t\n   106\tdef helper_13(value):\n   107\t    label: str = \"helper\"\n   108\t    return label + str(value)\n   109\t\n   110\t\n   111\tdef helper_14(value):\n   112\t    label: str = \"helper\"\n   113\t    return label + str(value)\n   114\t\n   115\t\n   116\tdef helper_15(value):\n   117\t    label: str = \"helper\"\n   118\t    return label + str(value)\n   119\t\n   120\t\n   121\tdef helper_16(value):\n   122\t    label: str = \"helper\"\n   123\t    return label + str(value)\n   124\t\n   125\t\n   126\tdef helper_17(value):\n   127\t    label: str = \"helper\"\n   128\t    return label + str(value)\n   129\t\n   130\t\n   131\tdef helper_18(value):\n   132\t    label: str = \"helper\"\n   133\t    return label + str(value)\n   134\t\n   135\t\n   136\tdef helper_19(value):\n   137\t    label: str = \"helper\"\n   138\t    return label + str(value)\n   139\t\n   140\t\n   141\tdef helper_20(value):\n   142\t    label: str = \"helper\"\n   143\t    return label + str(value)\n   144\t\n   145\t\n   146\tdef helper_21(value):\n   147\t    label: str = \"helper\"\n   148\t    return label + str(value)\n   149\t\n   150\t\n   151\tdef helper_22(value):\n   152\t    label: str = \"helper\"\n   153\t    return label + str(value)\n   154\t\n   155\t\n   156\tdef helper_23(value):\n   157\t    label: str = \"helper\"\n   158\t    return label + str(value)\n   159\t\n   160\t\n   161\tdef helper_24(value):\n   162\t    label: str = \"helper\"\n   163\t    return label + str(value)\n   164\t\n   165\t\n   166\tdef helper_25(value):\n   167\t    label: str = \"helper\"\n   168\t    return label + str(value)\n   169\t\n   170\t\n   171\tdef helper_26(value):\n   172\t    label: str = \"helper\"\n   173\t    return label + str(value)\n   174\t\n   175\t\n   176\tdef helper_27(value):\n   177\t    label: str = \"helper\"\n   178\t    return label + str(value)\n   179\t\n   180\t\n   181\tdef helper_28(value):\n   182\t    label: str = \"helper\"\n   183\t    return label + str(value)\n   184\t\n   185\t\n   186\tdef helper_29(value):\n   187\t    label: str = \"helper\"\n   188\t    return label + str(value)\n   189\t\n   190\t\n   191\tdef helper_30(value):\n   192\t    label: str = \"helper\"\n   193\t    return label + str(value)\n   194\t\n   195\t\n   196\tdef helper_31(value):\n   197\t    label: str = \"helper\"\n   198\t    return label + str(value)\n   199\t\n   200\t\n   201\tdef helper_32(value):\n   202\t    label: str = \"helper\"\n   203\t    return label + str(value)\n   204\t\n   205\t\n   206\tdef helper_33(value):\n   207\t    label: str = \"helper\"\n   208\t    return label + str(value)\n   209\t\n   210\t\n   211\tdef helper_34(value):\n   212\t    label: str = \"helper\"\n   213\t    return label + str(value)\n   214\t\n   215\t\n   216\tdef helper_35(value):\n   217\t    label: str = \"helper\"\n   218\t    return label + str(value)\n   219\t\n   220\t\n   221\tdef helper_36(value):\n   222\t    label: str = \"helper\"\n   223\t    return label + str(value)\n   224\t\n   225\t\n   226\tdef helper_37(value):\n   227\t    label: str = \"helper\"\n   228\t    return label + str(value)\n   229\t\n   230\t\n   231\tdef helper_38(value):\n   232\t    label: str = \"helper\"\n   233\t    return label + str(value)\n   234\t\n   235\t\n   236\tdef helper_39(value):\n   237\t    label: str = \"helper\"\n   238\t    return label + str(value)\n   239\t\n   240\t\n   241\tdef helper_40(value):\n   242\t    label: str = \"helper\"\n   243\t    return label + str(value)\n   244\t\n   245\t\n   246\tdef helper_41(value):\n   247\t    label: str = \"helper\"\n   248\t    return label + str(value)\n   249\t\n   250\t\n   251\tdef helper_42(value):\n   252\t    label: str = \"helper\"\n   253\t    return label + str(value)\n   254\t\n   255\t\n   256\tdef helper_43(value):\n   257\t    label: str = \"helper\"\n   258\t    return label + str(value)\n   259\t\n   260\t\n   261\tdef helper_44(value):\n   262\t    label: str = \"helper\"\n   263\t    return label + str(value)\n   264\t\n   265\t\n   266\tdef helper_45(value):\n   267\t    label: str = \"helper\"\n   268\t    return label + str(value)\n   269\t\n   270\t\n   271\tdef helper_46(value):\n   272\t    label: str = \"helper\"\n   273\t    return label + str(value)\n   274\t\n   275\t\n   276\tdef helper_47(value):\n   277\t    label: str = \"helper\"\n   278\t    return label + str(value)\n   279\t\n   280\t\n   281\tdef helper_48(value):\n   282\t    label: str = \"helper\"\n   283\t    return label + str(value)\n   284\t\n   285\t\n   286\tdef helper_49(value):\n   287\t    label: str = \"helper\"\n   288\t    return label + str(value)\n   289\t\n   290\t\n   291\tdef helper_50(value):\n   292\t    label: str = \"helper\"\n   293\t    return label + str(value)\n   294\t\n   295\t\n   296\tdef helper_51(value):\n   297\t    label: str = \"helper\"\n   298\t    return label + str(value)\n   299\t\n   300\t\n   301\tdef helper_52(value):\n   302\t    label: str = \"helper\"\n   303\t    return label + str(value)\n   304\t\n   305\t\n   306\tdef helper_53(value):\n   307\t    label: str = \"helper\"\n   308\t    return label + str(value)\n   309\t\n   310\t\n   311\tdef helper_54(value):\n   312\t    label: str = \"helper\"\n   313\t    return label + str(value)\n   314\t\n   315\t\n   316\tdef helper_55(value):\n   317\t    label: str = \"helper\"\n   318\t    return label + str(value)\n   319\t\n   320\t\n   321\tdef helper_56(value):\n   322\t    label: str = \"helper\"\n   323\t    return label + str(value)\n   324\t\n   325\t\n   326\tdef helper_57(value):\n   327\t    label: str = \"helper\"\n   328\t    return label + str(value)\n   329\t\n   330\t\n   331\tdef helper_58(value):\n   332\t    label: str = \"helper\"\n   333\t    return label + str(value)\n   334\t\n   335\t\n   336\tdef helper_59(value):\n   337\t    label: str = \"helper\"\n   338\t    return label + str(value)\n   339\t\n   340\t\n   341\tdef helper_60(value):\n   342\t    label: str = \"helper\"\n   343\t    return label + str(value)\n   344\t\n   345\t\n   346\tdef helper_61(value):\n   347\t    label: str = \"helper\"\n   348\t    return label + str(value)\n   349\t\n   350\t\n   351\tdef helper_62(value):\n   352\t    label: str = \"helper\"\n   353\t    return label + str(value)\n   354\t\n   355\t\n   356\tdef helper_63(value):\n   357\t    label: str = \"helper\"\n   358\t    return label + str(value)\n   359\t\n   360\t\n   361\tdef helper_64(value):\n   362\t    label: str = \"helper\"\n   363\t    return label + str(value)\n   364\t\n   365\t\n   366\tdef helper_65(value):\n   367\t    label: str = \"helper\"\n   368\t    return label + str(value)\n   369\t\n   370\t\n   371\tdef helper_66(value):\n   372\t    label: str = \"helper\"\n   373\t    return label + str(value)\n   374\t\n   375\t\n   376\tdef helper_67(value):\n   377\t    label: str = \"helper\"\n   378\t    return label + str(value)\n   379\t\n   380\t\n   381\tdef helper_68(value):\n   382\t    label: str = \"helper\"\n   383\t    return label + str(value)\n   384\t\n   385\t\n   386\tdef helper_69(value):\n   387\t    label: str = \"helper\"\n   388\t    return label + str(value)\n   389\t\n   390\t\n   391\tdef helper_70(value):\n   392\t    label: str = \"helper\"\n   393\t    return label + str(value)\n   394\t\n   395\t\n   396\tdef helper_71(value):\n   397\t    label: str = \"helper\"\n   398\t    return label + str(value)\n   399\t\n   400\t\n   401\tdef helper_72(value):\n   402\t    label: str = \"helper\"\n   403\t    return label + str(value)\n   404\t\n   405\t\n   406\tdef helper_73(value):\n   407\t    label: str = \"helper\"\n   408\t    return label + str(value)\n   409\t\n   410\t\n   411\tdef helper_74(value):\n   412\t    label: str = \"helper\"\n   413\t    return label + str(value)\n   414\t\n   415\t\n   416\tdef helper_75(value):\n   417\t    label: str = \"helper\"\n   418\t    return label + str(value)\n   419\t\n   420\t\n   421\tdef helper_76(value):\n   422\t    label: str = \"helper\"\n   423\t    return label + str(value)\n   424\t\n   425\t\n   426\tdef helper_77(value):\n   427\t    label: str = \"helper\"\n   428\t    return label + str(value)\n   429\t\n   430\t\n   431\tdef helper_78(value):\n   432\t    label: str = \"helper\"\n   433\t    return label + str(value)\n   434\t\n   435\t\n   436\tdef helper_79(value):\n   437\t    label: str = \"helper\"\n   438\t    return label + str(value)\n   439\t\n   440\t\n   441\tdef helper_80(value):\n   442\t    label: str = \"helper\"\n   443\t    return label + str(value)\n   444\t\n   445\t\n   446\tdef helper_81(value):\n   447\t    label: str = \"helper\"\n   448\t    return label + str(value)\n   449\t\n   450\t\n   451\tdef helper_82(value):\n   452\t    label: str = \"helper\"\n   453\t    return label + str(value)\n   454\t\n   455\t\n   456\tdef helper_83(value):\n   457\t    label: str = \"helper\"\n   458\t    return label + str(value)\n   459\t\n   460\t\n   461\tdef helper_84(value):\n   462\t    label: str = \"helper\"\n   463\t    return label + str(value)\n   464\t\n   465\t\n   466\tdef helper_85(value):\n   467\t    label: str = \"helper\"\n   468\t    return label + str(value)\n   469\t\n   470\t\n   471\tdef helper_86(value):\n   472\t    label: str = \"helper\"\n   473\t    return label + str(value)\n   474\t\n   475\t\n   476\tdef helper_87(value):\n   477\t    label: str = \"helper\"\n   478\t    return label + str(value)\n   479\t\n   480\t\n   481\tdef helper_88(value):\n   482\t    label: str = \"helper\"\n   483\t    return label + str(value)\n   484\t\n   485\t\n   486\tdef helper_89(value):\n   487\t    label: str = \"helper\"\n   488\t    return label + str(value)\n"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_v_json2",
+      "content": "[\n  {\n    \"order_identifier\": 0,\n    \"customer_reference\": \"c-0\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 1,\n    \"customer_reference\": \"c-1\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 2,\n    \"customer_reference\": \"c-2\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 3,\n    \"customer_reference\": \"c-3\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 4,\n    \"customer_reference\": \"c-4\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 5,\n    \"customer_reference\": \"c-5\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 6,\n    \"customer_reference\": \"c-6\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 7,\n    \"customer_reference\": \"c-7\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 8,\n    \"customer_reference\": \"c-8\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 9,\n    \"customer_reference\": \"c-9\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 10,\n    \"customer_reference\": \"c-10\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 11,\n    \"customer_reference\": \"c-11\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 12,\n    \"customer_reference\": \"c-12\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 13,\n    \"customer_reference\": \"c-13\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 14,\n    \"customer_reference\": \"c-14\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 15,\n    \"customer_reference\": \"c-15\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 16,\n    \"customer_reference\": \"c-16\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 17,\n    \"customer_reference\": \"c-17\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 18,\n    \"customer_reference\": \"c-18\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 19,\n    \"customer_reference\": \"c-19\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 20,\n    \"customer_reference\": \"c-20\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 21,\n    \"customer_reference\": \"c-21\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 22,\n    \"customer_reference\": \"c-22\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 23,\n    \"customer_reference\": \"c-23\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 24,\n    \"customer_reference\": \"c-24\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 25,\n    \"customer_reference\": \"c-25\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 26,\n    \"customer_reference\": \"c-26\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 27,\n    \"customer_reference\": \"c-27\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 28,\n    \"customer_reference\": \"c-28\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  },\n  {\n    \"order_identifier\": 29,\n    \"customer_reference\": \"c-29\",\n    \"status_description\": \"shipped\",\n    \"warehouse_location\": \"north\"\n  }\n]"
+     }
+    ]
+   ],
+   "thinking_off": true,
+   "for": [
+    "result_hash",
+    "nonllm_compress",
+    "error_template",
+    "path_norm",
+    "dup_line",
+    "var_elision",
+    "substring_hoist",
+    "partial_eval",
+    "const_prop",
+    "dead_code",
+    "diff_context",
+    "tool_result_reuse",
+    "incremental_inject",
+    "set_norm",
+    "schema_delta",
+    "type_strip",
+    "tokenizer_norm",
+    "resize",
+    "branch_prune",
+    "docstring_compress"
+   ]
+  },
+  {
+   "name": "verbose_prose",
+   "first": [
+    {
+     "type": "text",
+     "text": "Hello! I hope you are doing really well today. Could you please, if it is not too much trouble, kindly go ahead and just basically explain to me, in other words, what this thing actually does? Thank you so very much in advance, I really truly appreciate all of your help with this. Hello! I hope you are doing really well today. Could you please, if it is not too much trouble, kindly go ahead and just basically explain to me, in other words, what this thing actually does? Thank you so very much in advance, I really truly appreciate all of your help with this. Hello! I hope you are doing really well today. Could you please, if it is not too much trouble, kindly go ahead and just basically explain to me, in other words, what this thing actually does? Thank you so very much in advance, I really truly appreciate all of your help with this. Hello! I hope you are doing really well today. Could you please, if it is not too much trouble, kindly go ahead and just basically explain to me, in other words, what this thing actually does? Thank you so very much in advance, I really truly appreciate all of your help with this. "
+    }
+   ],
+   "for": [
+    "rewrite",
+    "tokenizer_norm",
+    "prompt_compress"
+   ]
+  },
+  {
+   "name": "shared_openings",
+   "first": [
+    {
+     "type": "text",
+     "text": "Rule 0 of this review: name the file, the line and the fix.\nRule 1 of this review: name the file, the line and the fix.\nRule 2 of this review: name the file, the line and the fix.\nRule 3 of this review: name the file, the line and the fix.\nRule 4 of this review: name the file, the line and the fix.\nRule 5 of this review: name the file, the line and the fix.\nRule 6 of this review: name the file, the line and the fix.\nRule 7 of this review: name the file, the line and the fix.\nRule 8 of this review: name the file, the line and the fix.\nRule 9 of this review: name the file, the line and the fix.\nRule 10 of this review: name the file, the line and the fix.\nRule 11 of this review: name the file, the line and the fix.\nNow the first file."
+    },
+    {
+     "type": "text",
+     "text": "Rule 0 of this review: name the file, the line and the fix.\nRule 1 of this review: name the file, the line and the fix.\nRule 2 of this review: name the file, the line and the fix.\nRule 3 of this review: name the file, the line and the fix.\nRule 4 of this review: name the file, the line and the fix.\nRule 5 of this review: name the file, the line and the fix.\nRule 6 of this review: name the file, the line and the fix.\nRule 7 of this review: name the file, the line and the fix.\nRule 8 of this review: name the file, the line and the fix.\nRule 9 of this review: name the file, the line and the fix.\nRule 10 of this review: name the file, the line and the fix.\nRule 11 of this review: name the file, the line and the fix.\nNow the second file."
+    },
+    {
+     "type": "text",
+     "text": "Rule 0 of this review: name the file, the line and the fix.\nRule 1 of this review: name the file, the line and the fix.\nRule 2 of this review: name the file, the line and the fix.\nRule 3 of this review: name the file, the line and the fix.\nRule 4 of this review: name the file, the line and the fix.\nRule 5 of this review: name the file, the line and the fix.\nRule 6 of this review: name the file, the line and the fix.\nRule 7 of this review: name the file, the line and the fix.\nRule 8 of this review: name the file, the line and the fix.\nRule 9 of this review: name the file, the line and the fix.\nRule 10 of this review: name the file, the line and the fix.\nRule 11 of this review: name the file, the line and the fix.\nNow the third file."
+    }
+   ],
+   "for": [
+    "block_merge"
+   ]
+  },
+  {
+   "name": "structured_answer",
+   "tools": [],
+   "headers": {
+    "x-cheaper-structured": "json"
+   },
+   "first": [
+    {
+     "type": "text",
+     "text": "List three made-up fruit names as JSON."
+    }
+   ],
+   "assistant": [
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "[\"apple\"]"
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "[\"pear\"]"
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "[\"plum\"]"
+      }
+     ],
+     "stop_reason": "end_turn"
+    }
+   ],
+   "followups": [
+    "Three more as JSON.",
+    "And three more as JSON."
+   ],
+   "for": [
+    "structured_output",
+    "budget"
+   ]
+  },
+  {
+   "name": "short_questions",
+   "tools": [],
+   "first": [
+    {
+     "type": "text",
+     "text": "Summarize in two sentences what a prime number is."
+    }
+   ],
+   "assistant": [
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Yes."
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "No."
+      }
+     ],
+     "stop_reason": "end_turn"
+    },
+    {
+     "content": [
+      {
+       "type": "text",
+       "text": "Yes."
+      }
+     ],
+     "stop_reason": "end_turn"
+    }
+   ],
+   "followups": [
+    "Is 9 a prime number?",
+    "Is 11 a prime number?"
+   ],
+   "for": [
+    "budget",
+    "short_answer",
+    "max_tokens_adapt",
+    "midstream_cap",
+    "prefetch"
+   ]
+  },
+  {
+   "name": "helper_tools",
+   "model": "claude-haiku-4-5",
+   "thinking_off": true,
+   "tools": [
+    {
+     "name": "Read",
+     "description": "Reads a file from the local filesystem. The file_path must be an absolute path. By default it returns up to 2000 lines starting at the beginning of the file, numbered like cat -n.",
+     "input_schema": {
+      "type": "object",
+      "properties": {
+       "file_path": {
+        "type": "string",
+        "description": "The absolute path to the file to read"
+       },
+       "offset": {
+        "type": "integer",
+        "description": "The line number to start reading from"
+       },
+       "limit": {
+        "type": "integer",
+        "description": "The number of lines to read"
+       }
+      },
+      "required": [
+       "file_path"
+      ]
+     }
+    },
+    {
+     "name": "Bash",
+     "description": "Executes a bash command and returns its output. Quote paths that contain spaces. Prefer the dedicated tools for reading and editing files.",
+     "input_schema": {
+      "type": "object",
+      "properties": {
+       "command": {
+        "type": "string",
+        "description": "The command to execute"
+       },
+       "timeout": {
+        "type": "integer",
+        "description": "Optional timeout in milliseconds"
+       }
+      },
+      "required": [
+       "command"
+      ]
+     }
+    },
+    {
+     "name": "Grep",
+     "description": "Searches file contents with a regular expression and returns matching lines.",
+     "input_schema": {
+      "type": "object",
+      "properties": {
+       "pattern": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "pattern"
+      ]
+     }
+    },
+    {
+     "name": "Edit",
+     "description": "Performs an exact string replacement in a file. The old string must be unique.",
+     "input_schema": {
+      "type": "object",
+      "properties": {
+       "file_path": {
+        "type": "string"
+       },
+       "old_string": {
+        "type": "string"
+       },
+       "new_string": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "file_path",
+       "old_string",
+       "new_string"
+      ]
+     }
+    },
+    {
+     "name": "mcp__chrome-devtools__take_screenshot",
+     "description": "Takes a screenshot of the current page in the browser. Takes a screenshot of the current page in the browser. Takes a screenshot of the current page in the browser. Takes a screenshot of the current page in the browser. ",
+     "input_schema": {
+      "type": "object",
+      "properties": {
+       "format": {
+        "type": "string",
+        "description": "png or jpeg"
+       }
+      }
+     }
+    },
+    {
+     "name": "mcp__chrome-devtools__click",
+     "description": "A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. ",
+     "input_schema": {
+      "type": "object",
+      "properties": {}
+     }
+    },
+    {
+     "name": "mcp__chrome-devtools__snapshot",
+     "description": "A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. ",
+     "input_schema": {
+      "type": "object",
+      "properties": {}
+     }
+    },
+    {
+     "name": "mcp__chrome-devtools__navigate",
+     "description": "A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. A made-up browser helper tool. It does one step in a made-up browser. ",
+     "input_schema": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   ],
+   "for": [
+    "tool_diet",
+    "tool_subset"
+   ]
+  },
+  {
+   "name": "code/add_extract",
+   "for": [
+    "add_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __add__(self, other):\n        return self.x + other.x + self.y * 0 + sum(self.items) + sum(other.items)\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __add__(self, other):\n        return self.x + other.x + self.y * 0 + sum(self.items) + sum(other.items)\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __add__(self, other):\n        return self.x + other.x + self.y * 0 + sum(self.items) + sum(other.items)\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __add__(self, other):\n        return self.x + other.x + self.y * 0 + sum(self.items) + sum(other.items)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/alias_control",
+   "for": [
+    "alias_control"
+   ],
+   "first_extra": [
+    "run\n```python\nimport numpy as np\n# uses numpy.linalg and numpy.random here, see numpy.org\nx = np.zeros(3)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/append_collapse",
+   "for": [
+    "append_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = []\nx.append(1)\nx.append(2)\nx.append(3)\n```"
+   ]
+  },
+  {
+   "name": "code/array_byteswap_collapse",
+   "for": [
+    "array_byteswap_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nimport array\na = array.array('H', [1, 2, 3])\na.byteswap()\na.byteswap()\na.byteswap()\nx = a.tolist()\n```\n"
+   ]
+  },
+  {
+   "name": "code/attr_collapse",
+   "for": [
+    "attr_collapse"
+   ],
+   "first_extra": [
+    "run\n```python\ndef f(self, x):\n    a = self.config.settings.timeout_seconds + 1\n    b = self.config.settings.timeout_seconds * 2\n    c = self.config.settings.timeout_seconds - x\n    return a, b, c\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/boilerplate_extract",
+   "for": [
+    "boilerplate_extract"
+   ],
+   "first_extra": [
+    "x\n\nAlways answer in the tone of a careful senior engineer. Explain the reasoning step by step before giving the final answer, mention every assumption you make, and finish with a short checklist of follow-up actions for the reader to verify.\n\nAlways answer in the tone of a careful senior engineer. Explain the reasoning step by step before giving the final answer, mention every assumption you make, and finish with a short checklist of follow-up actions for the reader to verify.\n\nAlways answer in the tone of a careful senior engineer. Explain the reasoning step by step before giving the final answer, mention every assumption you make, and finish with a short checklist of follow-up actions for the reader to verify.\n\nAlways answer in the tone of a careful senior engineer. Explain the reasoning step by step before giving the final answer, mention every assumption you make, and finish with a short checklist of follow-up actions for the reader to verify.\n\nAlways answer in the tone of a careful senior engineer. Explain the reasoning step by step before giving the final answer, mention every assumption you make, and finish with a short checklist of follow-up actions for the reader to verify.\n\n"
+   ]
+  },
+  {
+   "name": "code/bool_extract",
+   "for": [
+    "bool_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __bool__(self):\n        return bool(self.items) and self.x > 0 and self.y > 0 and len(self.items) > 1\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __bool__(self):\n        return bool(self.items) and self.x > 0 and self.y > 0 and len(self.items) > 1\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __bool__(self):\n        return bool(self.items) and self.x > 0 and self.y > 0 and len(self.items) > 1\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __bool__(self):\n        return bool(self.items) and self.x > 0 and self.y > 0 and len(self.items) > 1\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/bool_simplify",
+   "for": [
+    "bool_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    y = (x if 0 else 5) * 2\n    return y + (x or 1 if 1 else 9)\ndef f(x):\n    y = (x if 0 else 5) * 2\n    return y + (x or 1 if 1 else 9)\ndef f(x):\n    y = (x if 0 else 5) * 2\n    return y + (x or 1 if 1 else 9)\ndef f(x):\n    y = (x if 0 else 5) * 2\n    return y + (x or 1 if 1 else 9)\n```"
+   ]
+  },
+  {
+   "name": "code/bytes_decode_collapse",
+   "for": [
+    "bytes_decode_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = [b'alpha beta'.decode('utf-8'), b'alpha beta'.decode('utf-8'), b'alpha beta'.decode('utf-8')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/bytes_split_collapse",
+   "for": [
+    "bytes_split_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = [b'alpha,beta,gamma'.split(b','), b'alpha,beta,gamma'.split(b','), b'alpha,beta,gamma'.split(b',')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/call_extract",
+   "for": [
+    "call_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __call__(self, k):\n        return (self.x + self.y) * k + len(self.items) + sum(self.items) * 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __call__(self, k):\n        return (self.x + self.y) * k + len(self.items) + sum(self.items) * 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __call__(self, k):\n        return (self.x + self.y) * k + len(self.items) + sum(self.items) * 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __call__(self, k):\n        return (self.x + self.y) * k + len(self.items) + sum(self.items) * 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/capitalize_collapse",
+   "for": [
+    "capitalize_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'hELLO wORLD'.capitalize().capitalize().capitalize()\n```\n"
+   ]
+  },
+  {
+   "name": "code/casefold_collapse",
+   "for": [
+    "casefold_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'HeLLo \u00df'.casefold().casefold().casefold()\n```\n"
+   ]
+  },
+  {
+   "name": "code/center_collapse",
+   "for": [
+    "center_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ny = (a + b).center(10).center(10).center(10)\n```"
+   ]
+  },
+  {
+   "name": "code/class_hoist",
+   "for": [
+    "class_hoist"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nclass H0:\n    COLOURS = {\"accent\": \"#e5008e\", \"text\": \"#ffffff\", \"muted\": \"#888888\"}\nclass H1:\n    COLOURS = {\"accent\": \"#e5008e\", \"text\": \"#ffffff\", \"muted\": \"#888888\"}\nclass H2:\n    COLOURS = {\"accent\": \"#e5008e\", \"text\": \"#ffffff\", \"muted\": \"#888888\"}\nclass H3:\n    COLOURS = {\"accent\": \"#e5008e\", \"text\": \"#ffffff\", \"muted\": \"#888888\"}\nclass H4:\n    COLOURS = {\"accent\": \"#e5008e\", \"text\": \"#ffffff\", \"muted\": \"#888888\"}\nclass H5:\n    COLOURS = {\"accent\": \"#e5008e\", \"text\": \"#ffffff\", \"muted\": \"#888888\"}\n```"
+   ]
+  },
+  {
+   "name": "code/classmethod_extract",
+   "for": [
+    "classmethod_extract"
+   ],
+   "first_extra": [
+    "```python\nclass K0:\n    @classmethod\n    def create(cls, **kw):\n        obj = cls()\n        obj.__dict__.update(kw)\n        return obj\n```\n\n```python\nclass K1:\n    @classmethod\n    def create(cls, **kw):\n        obj = cls()\n        obj.__dict__.update(kw)\n        return obj\n```\n\n```python\nclass K2:\n    @classmethod\n    def create(cls, **kw):\n        obj = cls()\n        obj.__dict__.update(kw)\n        return obj\n```\n\n```python\nclass K3:\n    @classmethod\n    def create(cls, **kw):\n        obj = cls()\n        obj.__dict__.update(kw)\n        return obj\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/classprop_extract",
+   "for": [
+    "classprop_extract"
+   ],
+   "first_extra": [
+    "```python\nclass R0:\n    @property\n    def label(self):\n        text = str(self._label).strip()\n        return text.title() if text else \"unnamed\"\n```\n\n```python\nclass R1:\n    @property\n    def label(self):\n        text = str(self._label).strip()\n        return text.title() if text else \"unnamed\"\n```\n\n```python\nclass R2:\n    @property\n    def label(self):\n        text = str(self._label).strip()\n        return text.title() if text else \"unnamed\"\n```\n\n```python\nclass R3:\n    @property\n    def label(self):\n        text = str(self._label).strip()\n        return text.title() if text else \"unnamed\"\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/classstatic_extract",
+   "for": [
+    "classstatic_extract"
+   ],
+   "first_extra": [
+    "```python\nfrom typing import ClassVar\n\n\nclass V0:\n    CODES: ClassVar[dict] = {\"alpha\": 1, \"beta\": 2, \"gamma\": 3, \"delta\": 4, \"epsilon\": 5}\n```\n\n```python\nfrom typing import ClassVar\n\n\nclass V1:\n    CODES: ClassVar[dict] = {\"alpha\": 1, \"beta\": 2, \"gamma\": 3, \"delta\": 4, \"epsilon\": 5}\n```\n\n```python\nfrom typing import ClassVar\n\n\nclass V2:\n    CODES: ClassVar[dict] = {\"alpha\": 1, \"beta\": 2, \"gamma\": 3, \"delta\": 4, \"epsilon\": 5}\n```\n\n```python\nfrom typing import ClassVar\n\n\nclass V3:\n    CODES: ClassVar[dict] = {\"alpha\": 1, \"beta\": 2, \"gamma\": 3, \"delta\": 4, \"epsilon\": 5}\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/clear_collapse",
+   "for": [
+    "clear_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = [1]\nx.clear()\nx.clear()\nx.clear()\n```"
+   ]
+  },
+  {
+   "name": "code/comment_promote",
+   "for": [
+    "comment_promote"
+   ],
+   "first_extra": [
+    "notes\n```python\n# IMPORTANT: an important comment that says the delete endpoint must not be called without a backup first\nx0 = 1\n```\n\n```python\n# IMPORTANT: an important comment that says the delete endpoint must not be called without a backup first\nx1 = 1\n```\n\n",
+    "run\n```python\n# IMPORTANT: an important comment that says the delete endpoint must not be called without a backup first\nx2 = 1\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/concat_collapse",
+   "for": [
+    "concat_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ny = 'a' + 'b' + 'c'\n```"
+   ]
+  },
+  {
+   "name": "code/const_bytearray_pack",
+   "for": [
+    "const_bytearray_pack"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    return bytearray(b\"\")\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_bytes_simp",
+   "for": [
+    "const_bytes_simp"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    return bytes([104, 105])\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_complex_pack",
+   "for": [
+    "const_complex_pack"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    return complex(1, 2)\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_datetime_simp",
+   "for": [
+    "const_datetime_simp"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom datetime import datetime\n\n\ndef f(x):\n    return datetime(2020, 1, 2, 0, 0, 0)\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_decimal_simp",
+   "for": [
+    "const_decimal_simp"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom decimal import Decimal\n\n\ndef f(x):\n    return Decimal(\" +1.50 \")\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_expr",
+   "for": [
+    "const_expr"
+   ],
+   "first_extra": [
+    "```python\nZ0 = 1 / 0 * 1000 * 1000 * 1000 * 1000 * 1000 * 1000\n```\n```python\nZ1 = 1 / 0 * 1000 * 1000 * 1000 * 1000 * 1000 * 1000\n```\n```python\nZ2 = 1 / 0 * 1000 * 1000 * 1000 * 1000 * 1000 * 1000\n```\n```python\nZ3 = 1 / 0 * 1000 * 1000 * 1000 * 1000 * 1000 * 1000\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_fraction_simp",
+   "for": [
+    "const_fraction_simp"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom fractions import Fraction\n\n\ndef f(x):\n    return Fraction(6, 4)\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_frozenset_pack",
+   "for": [
+    "const_frozenset_pack"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    return frozenset([])\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_namedtuple_pack",
+   "for": [
+    "const_namedtuple_pack"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom collections import namedtuple\n\n\ndef f(x):\n    P = namedtuple(\"P\", [\"x\", \"y\"])\n    return P(1, 2)\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_pathlib_simp",
+   "for": [
+    "const_pathlib_simp"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom pathlib import Path\n\n\ndef f(x):\n    return Path(\"a\") / \"b\" / \"c\"\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_slice_pack",
+   "for": [
+    "const_slice_pack"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    return \"abcdefgh\"[slice(None, 5, None)]\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_table",
+   "for": [
+    "const_table"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nC = {\"a\": 1, \"a\": 2, \"b\": 3, \"c\": 4}\nC = {\"a\": 1, \"a\": 2, \"b\": 3, \"c\": 4}\nC = {\"a\": 1, \"a\": 2, \"b\": 3, \"c\": 4}\nC = {\"a\": 1, \"a\": 2, \"b\": 3, \"c\": 4}\n```"
+   ]
+  },
+  {
+   "name": "code/const_tuple_pack",
+   "for": [
+    "const_tuple_pack"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    return tuple([1, 2, 3])\n```\n"
+   ]
+  },
+  {
+   "name": "code/const_uuid_simp",
+   "for": [
+    "const_uuid_simp"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom uuid import UUID\n\n\ndef f(x):\n    return UUID(\"urn:uuid:12345678-1234-5678-1234-567812345678\")\n```\n"
+   ]
+  },
+  {
+   "name": "code/copy_collapse",
+   "for": [
+    "copy_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\na = [1, [2]]\nb = a.copy()\nc = b.copy()\nd = c.copy()\n```\n"
+   ]
+  },
+  {
+   "name": "code/count_collapse",
+   "for": [
+    "count_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nxs = [1, 2, 2, 3]\na = xs.count(2)\nb = xs.count(2)\nc = xs.count(2)\n```\n"
+   ]
+  },
+  {
+   "name": "code/counter_update_collapse",
+   "for": [
+    "counter_update_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nfrom collections import Counter\nx = Counter()\nx.update('aab')\nx.update(['b', 'c'])\nx.update({'a': 2})\n```\n"
+   ]
+  },
+  {
+   "name": "code/decorator_extract",
+   "for": [
+    "decorator_extract"
+   ],
+   "first_extra": [
+    "```python\n@retry(times=3, delay=2.5, backoff=\"exponential\", jitter=0.25, exceptions=(IOError, TimeoutError))\ndef fetch0():\n    return 1\n```\n\n```python\n@retry(times=3, delay=2.5, backoff=\"exponential\", jitter=0.25, exceptions=(IOError, TimeoutError))\ndef fetch1():\n    return 1\n```\n\n```python\n@retry(times=3, delay=2.5, backoff=\"exponential\", jitter=0.25, exceptions=(IOError, TimeoutError))\ndef fetch2():\n    return 1\n```\n\n```python\n@retry(times=3, delay=2.5, backoff=\"exponential\", jitter=0.25, exceptions=(IOError, TimeoutError))\ndef fetch3():\n    return 1\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/del_extract",
+   "for": [
+    "del_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __del__(self):\n        self.closed = self.x + self.y\n        self.cleared = list(self.items)\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __del__(self):\n        self.closed = self.x + self.y\n        self.cleared = list(self.items)\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __del__(self):\n        self.closed = self.x + self.y\n        self.cleared = list(self.items)\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __del__(self):\n        self.closed = self.x + self.y\n        self.cleared = list(self.items)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/delattr_extract",
+   "for": [
+    "delattr_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __delattr__(self, k):\n        object.__delattr__(self, k)\n        object.__setattr__(self, 'deleted', k + str(self.x))\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __delattr__(self, k):\n        object.__delattr__(self, k)\n        object.__setattr__(self, 'deleted', k + str(self.x))\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __delattr__(self, k):\n        object.__delattr__(self, k)\n        object.__setattr__(self, 'deleted', k + str(self.x))\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __delattr__(self, k):\n        object.__delattr__(self, k)\n        object.__setattr__(self, 'deleted', k + str(self.x))\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/deleter_extract",
+   "for": [
+    "deleter_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.deleter\n    def val(self):\n        self.log = list(self.items)\n        self._val = self.x + self.y\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.deleter\n    def val(self):\n        self.log = list(self.items)\n        self._val = self.x + self.y\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.deleter\n    def val(self):\n        self.log = list(self.items)\n        self._val = self.x + self.y\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.deleter\n    def val(self):\n        self.log = list(self.items)\n        self._val = self.x + self.y\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/deque_append_collapse",
+   "for": [
+    "deque_append_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nfrom collections import deque\nx = deque()\nx.append(1)\nx.append(2)\nx.append(3)\n```\n"
+   ]
+  },
+  {
+   "name": "code/deque_appendleft_collapse",
+   "for": [
+    "deque_appendleft_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nfrom collections import deque\nx = deque([9])\nx.appendleft(1)\nx.appendleft(2)\nx.appendleft(3)\n```\n"
+   ]
+  },
+  {
+   "name": "code/deque_clear_collapse",
+   "for": [
+    "deque_clear_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nfrom collections import deque\nx = deque([1, 2])\nx.clear()\nx.clear()\nx.clear()\n```\n"
+   ]
+  },
+  {
+   "name": "code/deque_popleft_collapse",
+   "for": [
+    "deque_popleft_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nfrom collections import deque\nx = deque([1, 2, 3, 4, 5])\nx.popleft()\nx.popleft()\nx.popleft()\n```\n"
+   ]
+  },
+  {
+   "name": "code/deque_rotate_collapse",
+   "for": [
+    "deque_rotate_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nfrom collections import deque\nx = deque([1, 2, 3, 4, 5])\nx.rotate(1)\nx.rotate(1)\nx.rotate(2)\n```\n"
+   ]
+  },
+  {
+   "name": "code/dict_clear_collapse",
+   "for": [
+    "dict_clear_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = {'a': 1}\nx.clear()\nx.clear()\nx.clear()\n```"
+   ]
+  },
+  {
+   "name": "code/dict_expand",
+   "for": [
+    "dict_expand"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = {k: 0 for k in range(3)}\n```"
+   ]
+  },
+  {
+   "name": "code/dict_get_collapse",
+   "for": [
+    "dict_get_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nd = {'a': 1, 'b': 'x'}\np = d.get('a')\nq = d.get('a')\nr = d.get('a')\n```\n"
+   ]
+  },
+  {
+   "name": "code/dict_norm",
+   "for": [
+    "dict_norm"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\n{\"a\": 1, \"b\": 2, \"c\": 3, \"d\": 4, \"e\": 5, \"f\": 6, \"a\": 90}\n```"
+   ]
+  },
+  {
+   "name": "code/dict_update_collapse",
+   "for": [
+    "dict_update_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = {}\nx.update({'a': 1})\nx.update(b=2)\nx.update({'a': 3})\n```"
+   ]
+  },
+  {
+   "name": "code/discard_collapse",
+   "for": [
+    "discard_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = {1, 2, 3, 4}\nx.discard(1)\nx.discard(2)\nx.discard(9)\n```"
+   ]
+  },
+  {
+   "name": "code/dunder_extract",
+   "for": [
+    "dunder_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __contains__(self, v):\n        return v in self.items or v == self.x or v == self.y or v is None\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __contains__(self, v):\n        return v in self.items or v == self.x or v == self.y or v is None\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __contains__(self, v):\n        return v in self.items or v == self.x or v == self.y or v is None\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __contains__(self, v):\n        return v in self.items or v == self.x or v == self.y or v is None\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/endswith_collapse",
+   "for": [
+    "endswith_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['hello world'.endswith(('ld', 'xx')), 'hello world'.endswith(('ld', 'xx')), 'hello world'.endswith(('ld', 'xx'))]\n```\n"
+   ]
+  },
+  {
+   "name": "code/enter_extract",
+   "for": [
+    "enter_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __enter__(self):\n        self.entered = self.x + self.y + len(self.items)\n        return self\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __enter__(self):\n        self.entered = self.x + self.y + len(self.items)\n        return self\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __enter__(self):\n        self.entered = self.x + self.y + len(self.items)\n        return self\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __enter__(self):\n        self.entered = self.x + self.y + len(self.items)\n        return self\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/entity_coref",
+   "for": [
+    "entity_coref"
+   ],
+   "first_extra": [
+    "Edit src/components/auth/LoginForm.tsx and then src/components/auth/LoginForm.tsx.\n"
+   ]
+  },
+  {
+   "name": "code/eq_extract",
+   "for": [
+    "eq_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __eq__(self, other):\n        return self.x == other.x and self.y == other.y and self.items == other.items\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __eq__(self, other):\n        return self.x == other.x and self.y == other.y and self.items == other.items\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __eq__(self, other):\n        return self.x == other.x and self.y == other.y and self.items == other.items\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __eq__(self, other):\n        return self.x == other.x and self.y == other.y and self.items == other.items\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/expandtabs_collapse",
+   "for": [
+    "expandtabs_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'a\\tb\\tc'.expandtabs(4).expandtabs(8).expandtabs()\n```\n"
+   ]
+  },
+  {
+   "name": "code/extend_iter_collapse",
+   "for": [
+    "extend_iter_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = []\nx.extend([0, 1])\nx.extend([0, 1])\nx.extend([0, 1])\n```\n"
+   ]
+  },
+  {
+   "name": "code/fmt_simplify",
+   "for": [
+    "fmt_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    return '{}'.format(1).format(2)\n```"
+   ]
+  },
+  {
+   "name": "code/for_else_const_simplify",
+   "for": [
+    "for_else_const_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\n```"
+   ]
+  },
+  {
+   "name": "code/for_else_simplify",
+   "for": [
+    "for_else_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\ndef f(x):\n    for c in '':\n        x = c\n    else:\n        x += 1\n    return x\n```"
+   ]
+  },
+  {
+   "name": "code/for_range_simplify",
+   "for": [
+    "for_range_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f():\n    for i in range(2):\n        z=i\ndef f():\n    for i in range(2):\n        z=i\ndef f():\n    for i in range(2):\n        z=i\ndef f():\n    for i in range(2):\n        z=i\n```"
+   ]
+  },
+  {
+   "name": "code/for_seq_simplify",
+   "for": [
+    "for_seq_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    t = x\n    for item_value in (1, 2, 3):\n        t += item_value\n    return t\ndef f(x):\n    t = x\n    for item_value in (1, 2, 3):\n        t += item_value\n    return t\ndef f(x):\n    t = x\n    for item_value in (1, 2, 3):\n        t += item_value\n    return t\ndef f(x):\n    t = x\n    for item_value in (1, 2, 3):\n        t += item_value\n    return t\n```"
+   ]
+  },
+  {
+   "name": "code/format_collapse",
+   "for": [
+    "format_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    return ('%s' % '%d') % 5 % () + str(x)\n```"
+   ]
+  },
+  {
+   "name": "code/format_extract",
+   "for": [
+    "format_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __format__(self, spec):\n        if spec == \"x\":\n            return str(self.x)\n        return format(self.y, spec) + \"|\" + str(self.x)\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __format__(self, spec):\n        if spec == \"x\":\n            return str(self.x)\n        return format(self.y, spec) + \"|\" + str(self.x)\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __format__(self, spec):\n        if spec == \"x\":\n            return str(self.x)\n        return format(self.y, spec) + \"|\" + str(self.x)\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __format__(self, spec):\n        if spec == \"x\":\n            return str(self.x)\n        return format(self.y, spec) + \"|\" + str(self.x)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/fstring_simplify",
+   "for": [
+    "fstring_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    return f'hello' + str(x)\ndef f(x):\n    return f'hello' + str(x)\ndef f(x):\n    return f'hello' + str(x)\ndef f(x):\n    return f'hello' + str(x)\n```"
+   ]
+  },
+  {
+   "name": "code/ge_extract",
+   "for": [
+    "ge_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ge__(self, other):\n        return (self.x, self.y, self.items) >= (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ge__(self, other):\n        return (self.x, self.y, self.items) >= (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ge__(self, other):\n        return (self.x, self.y, self.items) >= (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ge__(self, other):\n        return (self.x, self.y, self.items) >= (other.x, other.y, other.items) or self.x < 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/gen_expand",
+   "for": [
+    "gen_expand"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = sum(i for i in (1, 2, 3))\n```"
+   ]
+  },
+  {
+   "name": "code/getattribute_extract",
+   "for": [
+    "getattribute_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getattribute__(self, k):\n        value = object.__getattribute__(self, k)\n        return value if k != \"hidden_marker_attr\" else None\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getattribute__(self, k):\n        value = object.__getattribute__(self, k)\n        return value if k != \"hidden_marker_attr\" else None\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getattribute__(self, k):\n        value = object.__getattribute__(self, k)\n        return value if k != \"hidden_marker_attr\" else None\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getattribute__(self, k):\n        value = object.__getattribute__(self, k)\n        return value if k != \"hidden_marker_attr\" else None\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/getitem_extract",
+   "for": [
+    "getitem_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getitem__(self, i):\n        return self.items[i] + self.x * 0 + self.y * 0 + len(self.items) * 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getitem__(self, i):\n        return self.items[i] + self.x * 0 + self.y * 0 + len(self.items) * 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getitem__(self, i):\n        return self.items[i] + self.x * 0 + self.y * 0 + len(self.items) * 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __getitem__(self, i):\n        return self.items[i] + self.x * 0 + self.y * 0 + len(self.items) * 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/getter_extract",
+   "for": [
+    "getter_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    _val = 5\n    val = property(lambda self: self._val)\n    @val.getter\n    def val(self):\n        total = self._val + len(self.items)\n        return total * 2\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    _val = 5\n    val = property(lambda self: self._val)\n    @val.getter\n    def val(self):\n        total = self._val + len(self.items)\n        return total * 2\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    _val = 5\n    val = property(lambda self: self._val)\n    @val.getter\n    def val(self):\n        total = self._val + len(self.items)\n        return total * 2\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    _val = 5\n    val = property(lambda self: self._val)\n    @val.getter\n    def val(self):\n        total = self._val + len(self.items)\n        return total * 2\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/gt_extract",
+   "for": [
+    "gt_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __gt__(self, other):\n        return (self.x, self.y, self.items) > (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __gt__(self, other):\n        return (self.x, self.y, self.items) > (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __gt__(self, other):\n        return (self.x, self.y, self.items) > (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __gt__(self, other):\n        return (self.x, self.y, self.items) > (other.x, other.y, other.items) or self.x < 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/hash_extract",
+   "for": [
+    "hash_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __hash__(self):\n        return hash((self.x, self.y, self.items)) + len(self.items) * 0 + 1\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __hash__(self):\n        return hash((self.x, self.y, self.items)) + len(self.items) * 0 + 1\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __hash__(self):\n        return hash((self.x, self.y, self.items)) + len(self.items) * 0 + 1\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __hash__(self):\n        return hash((self.x, self.y, self.items)) + len(self.items) * 0 + 1\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/incr_collapse",
+   "for": [
+    "incr_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = 0\nx += 1; x += 1; x -= 5\n```"
+   ]
+  },
+  {
+   "name": "code/index_collapse",
+   "for": [
+    "index_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nxs = ['a', 'b', 'c']\np = xs.index('c')\nq = xs.index('c')\nr = xs.index('c')\n```\n"
+   ]
+  },
+  {
+   "name": "code/init_extract",
+   "for": [
+    "init_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n        self.total = x * 10 + y\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n        self.total = x * 10 + y\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n        self.total = x * 10 + y\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n        self.total = x * 10 + y\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/insert_collapse",
+   "for": [
+    "insert_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = [1]\nx.insert(0, 0)\nx.insert(2, 5)\nx.insert(1, 9)\n```"
+   ]
+  },
+  {
+   "name": "code/iter_extract",
+   "for": [
+    "iter_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __iter__(self):\n        return iter(sorted(self.items, reverse=True)) if self.x > 0 else iter(())\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __iter__(self):\n        return iter(sorted(self.items, reverse=True)) if self.x > 0 else iter(())\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __iter__(self):\n        return iter(sorted(self.items, reverse=True)) if self.x > 0 else iter(())\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __iter__(self):\n        return iter(sorted(self.items, reverse=True)) if self.x > 0 else iter(())\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/join_collapse",
+   "for": [
+    "join_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = ''.join(''.join(''.join([])))\n```"
+   ]
+  },
+  {
+   "name": "code/lambda_simplify",
+   "for": [
+    "lambda_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    return (lambda: 5)() + x\ndef f(x):\n    return (lambda: 5)() + x\ndef f(x):\n    return (lambda: 5)() + x\ndef f(x):\n    return (lambda: 5)() + x\n```"
+   ]
+  },
+  {
+   "name": "code/lambda_to_def",
+   "for": [
+    "lambda_to_def"
+   ],
+   "first_extra": [
+    "system note",
+    "run these\n```python\ndef f(v):\n    h0 = lambda value, scale=2: (value * scale + 1) / (scale + 2.5)\n    h1 = lambda value, scale=2: (value * scale + 1) / (scale + 2.5)\n    h2 = lambda value, scale=2: (value * scale + 1) / (scale + 2.5)\n    h3 = lambda value, scale=2: (value * scale + 1) / (scale + 2.5)\n    h4 = lambda value, scale=2: (value * scale + 1) / (scale + 2.5)\n    return v\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/le_extract",
+   "for": [
+    "le_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __le__(self, other):\n        return (self.x, self.y, self.items) <= (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __le__(self, other):\n        return (self.x, self.y, self.items) <= (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __le__(self, other):\n        return (self.x, self.y, self.items) <= (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __le__(self, other):\n        return (self.x, self.y, self.items) <= (other.x, other.y, other.items) or self.x < 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/len_extract",
+   "for": [
+    "len_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __len__(self):\n        return len(self.items) + self.x * 0 + self.y * 0 + len(str(self.x)) * 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __len__(self):\n        return len(self.items) + self.x * 0 + self.y * 0 + len(str(self.x)) * 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __len__(self):\n        return len(self.items) + self.x * 0 + self.y * 0 + len(str(self.x)) * 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __len__(self):\n        return len(self.items) + self.x * 0 + self.y * 0 + len(str(self.x)) * 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/list_extend_collapse",
+   "for": [
+    "list_extend_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = []\nx.extend([1, 2])\nx.extend((3,))\nx.extend([4])\n```\n"
+   ]
+  },
+  {
+   "name": "code/list_pop_collapse",
+   "for": [
+    "list_pop_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = [1, 2, 3, 4, 5]\nx.pop()\nx.pop()\nx.pop(0)\n```\n"
+   ]
+  },
+  {
+   "name": "code/ljust_collapse",
+   "for": [
+    "ljust_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ny = s.ljust(5).ljust(9).ljust(7)\n```"
+   ]
+  },
+  {
+   "name": "code/log_extract",
+   "for": [
+    "log_extract"
+   ],
+   "first_extra": [
+    "```python\ndef work0(job):\n    logger.info(\"starting the nightly reconciliation job for the tenant %s with retries\", job)\n    return job\n```\n\n```python\ndef work1(job):\n    logger.info(\"starting the nightly reconciliation job for the tenant %s with retries\", job)\n    return job\n```\n\n```python\ndef work2(job):\n    logger.info(\"starting the nightly reconciliation job for the tenant %s with retries\", job)\n    return job\n```\n\n```python\ndef work3(job):\n    logger.info(\"starting the nightly reconciliation job for the tenant %s with retries\", job)\n    return job\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/lower_collapse",
+   "for": [
+    "lower_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'STRASSE \u0130'.lower().lower().lower()\n```\n"
+   ]
+  },
+  {
+   "name": "code/lstrip_collapse",
+   "for": [
+    "lstrip_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ny = s.lstrip().lstrip().lstrip()\n```"
+   ]
+  },
+  {
+   "name": "code/lt_extract",
+   "for": [
+    "lt_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __lt__(self, other):\n        return (self.x, self.y, self.items) < (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __lt__(self, other):\n        return (self.x, self.y, self.items) < (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __lt__(self, other):\n        return (self.x, self.y, self.items) < (other.x, other.y, other.items) or self.x < 0\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __lt__(self, other):\n        return (self.x, self.y, self.items) < (other.x, other.y, other.items) or self.x < 0\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/magic_extract",
+   "for": [
+    "magic_extract"
+   ],
+   "first_extra": [
+    "```python\nclass P0:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + Base.suffix\n```\n\n```python\nclass P1:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + Base.suffix\n```\n\n```python\nclass P2:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + Base.suffix\n```\n\n```python\nclass P3:\n    def __repr__(self):\n        return type(self).__name__ + repr(self.x) + repr(self.y) + Base.suffix\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/maketrans_collapse",
+   "for": [
+    "maketrans_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'hello world'.translate(str.maketrans('h', 'j')).translate(str.maketrans('e', 'a')).translate(str.maketrans('', '', 'o'))\n```\n"
+   ]
+  },
+  {
+   "name": "code/match_const_simplify",
+   "for": [
+    "match_const_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\n```"
+   ]
+  },
+  {
+   "name": "code/match_simplify",
+   "for": [
+    "match_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\nmatch 9:\n    case 1:\n        a = 1\nmatch 8:\n    case 1:\n        b = 1\n```"
+   ]
+  },
+  {
+   "name": "code/memoryview_release_collapse",
+   "for": [
+    "memoryview_release_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nm = memoryview(b'abc')\nm.release()\nm.release()\nm.release()\nx = 1\n```\n"
+   ]
+  },
+  {
+   "name": "code/method_collapse",
+   "for": [
+    "method_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nimport os\n\ndef f():\n    a = os.environ.get(\n        'K')\n    b = os.environ.get('K')\n    c = os.environ.get('K')\n```"
+   ]
+  },
+  {
+   "name": "code/method_extract",
+   "for": [
+    "method_extract"
+   ],
+   "first_extra": [
+    "```python\nclass M0(type):\n    def build(cls, *args):\n        inst = cls.__new__(cls)\n        inst.args = tuple(args)\n        return inst\n```\n\n```python\nclass M1(type):\n    def build(cls, *args):\n        inst = cls.__new__(cls)\n        inst.args = tuple(args)\n        return inst\n```\n\n```python\nclass M2(type):\n    def build(cls, *args):\n        inst = cls.__new__(cls)\n        inst.args = tuple(args)\n        return inst\n```\n\n```python\nclass M3(type):\n    def build(cls, *args):\n        inst = cls.__new__(cls)\n        inst.args = tuple(args)\n        return inst\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/multiline_collapse",
+   "for": [
+    "multiline_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nW = \"\"\"\n   \n\"\"\"\n```"
+   ]
+  },
+  {
+   "name": "code/ne_extract",
+   "for": [
+    "ne_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ne__(self, other):\n        return self.x != other.x or self.y != other.y or self.items != other.items\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ne__(self, other):\n        return self.x != other.x or self.y != other.y or self.items != other.items\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ne__(self, other):\n        return self.x != other.x or self.y != other.y or self.items != other.items\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __ne__(self, other):\n        return self.x != other.x or self.y != other.y or self.items != other.items\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/num_compress",
+   "for": [
+    "num_compress"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nrate=0.01\n```"
+   ]
+  },
+  {
+   "name": "code/partition_collapse",
+   "for": [
+    "partition_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['alpha=beta'.partition('='), 'alpha=beta'.partition('='), 'alpha=beta'.partition('=')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/pop_collapse",
+   "for": [
+    "pop_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = {'a': 1, 'b': 2, 'c': 3}\nx.pop('a')\nx.pop('b')\nx.pop('z', None)\n```"
+   ]
+  },
+  {
+   "name": "code/popitem_collapse",
+   "for": [
+    "popitem_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = {'a': 1, 'b': 2, 'c': 3, 'd': 4}\nx.popitem()\nx.popitem()\nx.popitem()\n```\n"
+   ]
+  },
+  {
+   "name": "code/pure_collapse",
+   "for": [
+    "pure_collapse"
+   ],
+   "first_extra": [
+    "run\n```python\ndef f(self, x):\n    a = round(self.config.scale * self.config.offset, 2) + 1\n    b = round(self.config.scale * self.config.offset, 2) * 2\n    c = round(self.config.scale * self.config.offset, 2) - x\n    return a, b, c\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/range_unroll",
+   "for": [
+    "range_unroll"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nfor i in range(2):\n    pass\nfor i in range(2):\n    pass\nfor i in range(2):\n    pass\nfor i in range(2):\n    pass\n```"
+   ]
+  },
+  {
+   "name": "code/repr_extract",
+   "for": [
+    "repr_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __repr__(self):\n        return \"obj(x=%r, y=%r)\" % (self.x, self.y) + str(self.items) + \"!\"\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __repr__(self):\n        return \"obj(x=%r, y=%r)\" % (self.x, self.y) + str(self.items) + \"!\"\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __repr__(self):\n        return \"obj(x=%r, y=%r)\" % (self.x, self.y) + str(self.items) + \"!\"\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __repr__(self):\n        return \"obj(x=%r, y=%r)\" % (self.x, self.y) + str(self.items) + \"!\"\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/reverse_collapse",
+   "for": [
+    "reverse_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = [1, 2, 3]\nx.reverse()\nx.reverse()\nx.reverse()\n```"
+   ]
+  },
+  {
+   "name": "code/rfind_collapse",
+   "for": [
+    "rfind_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['banana split'.rfind('z'), 'banana split'.rfind('z'), 'banana split'.rfind('z')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/rindex_collapse",
+   "for": [
+    "rindex_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['banana split'.rindex('a'), 'banana split'.rindex('a'), 'banana split'.rindex('a')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/rjust_collapse",
+   "for": [
+    "rjust_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ny = s.rjust(5).rjust(9).rjust(7)\n```"
+   ]
+  },
+  {
+   "name": "code/rpartition_collapse",
+   "for": [
+    "rpartition_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['alpha=beta=gamma'.rpartition('='), 'alpha=beta=gamma'.rpartition('='), 'alpha=beta=gamma'.rpartition('=')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/rsplit_collapse",
+   "for": [
+    "rsplit_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['alpha,beta,gamma'.rsplit(','), 'alpha,beta,gamma'.rsplit(','), 'alpha,beta,gamma'.rsplit(',')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/rstrip_collapse",
+   "for": [
+    "rstrip_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nv = s.rstrip().rstrip().rstrip()\n```"
+   ]
+  },
+  {
+   "name": "code/set_add_collapse",
+   "for": [
+    "set_add_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = set()\nx.add(1)\nx.add(2)\nx.add(3)\n```"
+   ]
+  },
+  {
+   "name": "code/set_clear_collapse",
+   "for": [
+    "set_clear_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = {1, 2}\nx.clear()\nx.clear()\nx.clear()\n```"
+   ]
+  },
+  {
+   "name": "code/set_difference_collapse",
+   "for": [
+    "set_difference_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = {1, 2, 3, 4, 5}\nx -= {1}\nx -= {2}\nx -= {3}\n```\n"
+   ]
+  },
+  {
+   "name": "code/set_intersection_collapse",
+   "for": [
+    "set_intersection_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = {1, 2, 3, 4}\nx &= {2, 3, 4}\nx &= {3, 4}\nx &= {4, 5}\n```\n"
+   ]
+  },
+  {
+   "name": "code/set_symdiff_collapse",
+   "for": [
+    "set_symdiff_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = {1, 2}\nx ^= {2, 3}\nx ^= {3, 4}\nx ^= {4, 5}\n```\n"
+   ]
+  },
+  {
+   "name": "code/set_union_collapse",
+   "for": [
+    "set_union_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = {1}\nx |= {2}\nx |= {3}\nx |= {4}\n```\n"
+   ]
+  },
+  {
+   "name": "code/set_update_collapse",
+   "for": [
+    "set_update_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = {1}\nx.update([2, 3])\nx.update({4})\nx.update((5,))\n```\n"
+   ]
+  },
+  {
+   "name": "code/setattr_extract",
+   "for": [
+    "setattr_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setattr__(self, k, v):\n        v = v * 2 if isinstance(v, int) else v\n        object.__setattr__(self, k, v)\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setattr__(self, k, v):\n        v = v * 2 if isinstance(v, int) else v\n        object.__setattr__(self, k, v)\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setattr__(self, k, v):\n        v = v * 2 if isinstance(v, int) else v\n        object.__setattr__(self, k, v)\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setattr__(self, k, v):\n        v = v * 2 if isinstance(v, int) else v\n        object.__setattr__(self, k, v)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/setitem_extract",
+   "for": [
+    "setitem_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setitem__(self, i, v):\n        items = list(self.items)\n        items[i] = v\n        self.items = tuple(items)\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setitem__(self, i, v):\n        items = list(self.items)\n        items[i] = v\n        self.items = tuple(items)\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setitem__(self, i, v):\n        items = list(self.items)\n        items[i] = v\n        self.items = tuple(items)\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __setitem__(self, i, v):\n        items = list(self.items)\n        items[i] = v\n        self.items = tuple(items)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/setter_extract",
+   "for": [
+    "setter_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.setter\n    def val(self, v):\n        lo = v * 2 + len(self.items)\n        self._val = lo if lo > 0 else -lo\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.setter\n    def val(self, v):\n        lo = v * 2 + len(self.items)\n        self._val = lo if lo > 0 else -lo\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.setter\n    def val(self, v):\n        lo = v * 2 + len(self.items)\n        self._val = lo if lo > 0 else -lo\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    @property\n    def val(self):\n        return self._val\n    @val.setter\n    def val(self, v):\n        lo = v * 2 + len(self.items)\n        self._val = lo if lo > 0 else -lo\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/sig_cache",
+   "for": [
+    "sig_cache"
+   ],
+   "first_extra": [
+    "notes\n```python\nclass S0:\n    def run(self, items: List[Dict[str, int]], limit: int = 10) -> Optional[List[str]]:\n        return None\n```\n\n",
+    "run\n```python\nclass S1:\n    def run(self, items: List[Dict[str, int]], limit: int = 10) -> Optional[List[str]]:\n        return None\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/slice_simplify",
+   "for": [
+    "slice_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ny = x[0:n]\nz = w[None:m:1]\ny = x[0:n]\nz = w[None:m:1]\ny = x[0:n]\nz = w[None:m:1]\ny = x[0:n]\nz = w[None:m:1]\n```"
+   ]
+  },
+  {
+   "name": "code/sort_collapse",
+   "for": [
+    "sort_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = [3, 1, 2]\nx.sort()\nx.sort()\nx.sort()\n```\n"
+   ]
+  },
+  {
+   "name": "code/split_collapse",
+   "for": [
+    "split_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = \"a-b=c,d\".split(\"-\")[1].split(\"=\")[1].split(\",\")[0]\n```"
+   ]
+  },
+  {
+   "name": "code/splitlines_collapse",
+   "for": [
+    "splitlines_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['alpha\\nbeta\\r\\ngamma\\x0bdelta'.splitlines(True), 'alpha\\nbeta\\r\\ngamma\\x0bdelta'.splitlines(True), 'alpha\\nbeta\\r\\ngamma\\x0bdelta'.splitlines(True)]\n```\n"
+   ]
+  },
+  {
+   "name": "code/startswith_collapse",
+   "for": [
+    "startswith_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['hello world'.startswith('he'), 'hello world'.startswith('he'), 'hello world'.startswith('he')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/staticmethod_extract",
+   "for": [
+    "staticmethod_extract"
+   ],
+   "first_extra": [
+    "```python\nclass S0:\n    @staticmethod\n    def parse(raw):\n        parts = raw.strip().split(\",\")\n        return [p.strip() for p in parts if p.strip()]\n```\n\n```python\nclass S1:\n    @staticmethod\n    def parse(raw):\n        parts = raw.strip().split(\",\")\n        return [p.strip() for p in parts if p.strip()]\n```\n\n```python\nclass S2:\n    @staticmethod\n    def parse(raw):\n        parts = raw.strip().split(\",\")\n        return [p.strip() for p in parts if p.strip()]\n```\n\n```python\nclass S3:\n    @staticmethod\n    def parse(raw):\n        parts = raw.strip().split(\",\")\n        return [p.strip() for p in parts if p.strip()]\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/string_count_collapse",
+   "for": [
+    "string_count_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['banana split'.count('a'), 'banana split'.count('a'), 'banana split'.count('a')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/string_index_collapse",
+   "for": [
+    "string_index_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = ['banana split'.index('n'), 'banana split'.index('n'), 'banana split'.index('n')]\n```\n"
+   ]
+  },
+  {
+   "name": "code/string_intern",
+   "for": [
+    "string_intern"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nx = 'x-cheaper-literal'\nx = 'x-cheaper-literal'\nx = 'x-cheaper-literal'\nx = 'x-cheaper-literal'\n```"
+   ]
+  },
+  {
+   "name": "code/sub_collapse",
+   "for": [
+    "sub_collapse"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\nimport os\n\ndef f(x):\n    t = os.environ['K']\n    t = x\n    a = os.environ['K']\n    b = os.environ['K']\n```"
+   ]
+  },
+  {
+   "name": "code/sub_extract",
+   "for": [
+    "sub_extract"
+   ],
+   "first_extra": [
+    "system\n```python\nclass K0:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __sub__(self, other):\n        return self.x - other.x + self.y * 0 + sum(self.items) - sum(other.items)\n```\n\n",
+    "a\n```python\nclass K1:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __sub__(self, other):\n        return self.x - other.x + self.y * 0 + sum(self.items) - sum(other.items)\n```\n\n",
+    "b\n```python\nclass K2:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __sub__(self, other):\n        return self.x - other.x + self.y * 0 + sum(self.items) - sum(other.items)\n```\n\n",
+    "c\n```python\nclass K3:\n    x = 3\n    y = 4\n    items = (1, 2, 3)\n    def __sub__(self, other):\n        return self.x - other.x + self.y * 0 + sum(self.items) - sum(other.items)\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/swapcase_collapse",
+   "for": [
+    "swapcase_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'Hello \u00df'.swapcase().swapcase().swapcase()\n```\n"
+   ]
+  },
+  {
+   "name": "code/synonym_compress",
+   "for": [
+    "synonym_compress"
+   ],
+   "first_extra": [
+    "The majority of the users, in order to stay, will be able to go.\n"
+   ]
+  },
+  {
+   "name": "code/template_specialize",
+   "for": [
+    "template_specialize"
+   ],
+   "first_extra": [
+    "A\nReview the diff for file src/app/main.py and report at most 5 findings with severity labels.\nReview the diff for file src/app/main.py and report at most 5 findings with severity labels.\nReview the diff for file src/app/main.py and report at most 5 findings with severity labels.\n"
+   ]
+  },
+  {
+   "name": "code/ternary_flat",
+   "for": [
+    "ternary_flat"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    return (x + 1) if 2 > 1 else (x - 1)\ndef f(x):\n    return (x + 1) if 2 > 1 else (x - 1)\ndef f(x):\n    return (x + 1) if 2 > 1 else (x - 1)\ndef f(x):\n    return (x + 1) if 2 > 1 else (x - 1)\n```"
+   ]
+  },
+  {
+   "name": "code/title_collapse",
+   "for": [
+    "title_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'hello wORLD'.title().title().title()\n```\n"
+   ]
+  },
+  {
+   "name": "code/translate_collapse",
+   "for": [
+    "translate_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'hello world'.translate({104: 'j'}).translate({101: 'a'}).translate({111: None})\n```\n"
+   ]
+  },
+  {
+   "name": "code/try_else_simplify",
+   "for": [
+    "try_else_simplify"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    try:\n        y = 1\n    except ValueError:\n        y = 2\n    else:\n        y = x + 1\n    return y\n```\n"
+   ]
+  },
+  {
+   "name": "code/try_simplify",
+   "for": [
+    "try_simplify"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \ndef f(x):\n    try:\n        a = 1\n        b = 'q'\n    except ValueError:\n        a = 2\n    return a + x\n```\n"
+   ]
+  },
+  {
+   "name": "code/tuple_expand",
+   "for": [
+    "tuple_expand"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\na, b, c = 1, 2, 3\n```"
+   ]
+  },
+  {
+   "name": "code/tuple_unpack_elide",
+   "for": [
+    "tuple_unpack_elide"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    a, b, c = 1, 1, 1\n    return a\ndef f(x):\n    a, b, c = 1, 1, 1\n    return a\ndef f(x):\n    a, b, c = 1, 1, 1\n    return a\ndef f(x):\n    a, b, c = 1, 1, 1\n    return a\n```"
+   ]
+  },
+  {
+   "name": "code/type_cache",
+   "for": [
+    "type_cache"
+   ],
+   "first_extra": [
+    "notes\n```python\nclass T0:\n    registry: Mapping[str, Sequence[Tuple[int, str, Optional[float]]]]\n```\n\n",
+    "run\n```python\nclass T1:\n    registry: Mapping[str, Sequence[Tuple[int, str, Optional[float]]]]\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/upper_collapse",
+   "for": [
+    "upper_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = 'Stra\u00dfe'.upper().upper().upper()\n```\n"
+   ]
+  },
+  {
+   "name": "code/url_short",
+   "for": [
+    "url_short"
+   ],
+   "first_extra": [
+    "See https://docs.example.com/guides/getting-started/installation/linux/ubuntu?ref=abc123.\n",
+    "Again https://docs.example.com/guides/getting-started/installation/linux/ubuntu?ref=abc123\n"
+   ]
+  },
+  {
+   "name": "code/valid_extract",
+   "for": [
+    "valid_extract"
+   ],
+   "first_extra": [
+    "```python\ndef check0(x):\n    if not isinstance(x, int):\n        raise TypeError(\"the computed value must match the expected value for the tenant and the run\")\n    return x\n```\n\n```python\ndef check1(x):\n    if not isinstance(x, int):\n        raise TypeError(\"the computed value must match the expected value for the tenant and the run\")\n    return x\n```\n\n```python\ndef check2(x):\n    if not isinstance(x, int):\n        raise TypeError(\"the computed value must match the expected value for the tenant and the run\")\n    return x\n```\n\n```python\ndef check3(x):\n    if not isinstance(x, int):\n        raise TypeError(\"the computed value must match the expected value for the tenant and the run\")\n    return x\n```\n\n"
+   ]
+  },
+  {
+   "name": "code/while_const_simplify",
+   "for": [
+    "while_const_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    n = x\n    while 0:\n        n += 1\n    return n\ndef f(x):\n    n = x\n    while 0:\n        n += 1\n    return n\ndef f(x):\n    n = x\n    while 0:\n        n += 1\n    return n\ndef f(x):\n    n = x\n    while 0:\n        n += 1\n    return n\n```"
+   ]
+  },
+  {
+   "name": "code/while_else_simplify",
+   "for": [
+    "while_else_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    while 0:\n        x += 1\n    else:\n        x = x * 2\n    return x\ndef f(x):\n    while 0:\n        x += 1\n    else:\n        x = x * 2\n    return x\ndef f(x):\n    while 0:\n        x += 1\n    else:\n        x = x * 2\n    return x\ndef f(x):\n    while 0:\n        x += 1\n    else:\n        x = x * 2\n    return x\n```"
+   ]
+  },
+  {
+   "name": "code/while_true_simplify",
+   "for": [
+    "while_true_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\ndef f(x):\n    while True:\n        x += 1\n        break\n    return x\ndef f(x):\n    while True:\n        x += 1\n        break\n    return x\ndef f(x):\n    while True:\n        x += 1\n        break\n    return x\ndef f(x):\n    while True:\n        x += 1\n        break\n    return x\n```"
+   ]
+  },
+  {
+   "name": "code/with_else_simplify",
+   "for": [
+    "with_else_simplify"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\n#pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\nfrom contextlib import nullcontext\ndef f(x):\n    if 1:\n        with nullcontext():\n            y = x + 1\n    else:\n        y = 0\n    return y\n```"
+   ]
+  },
+  {
+   "name": "code/with_simplify",
+   "for": [
+    "with_simplify"
+   ],
+   "first_extra": [
+    "run this\n```python\n# padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding \nfrom contextlib import nullcontext\ndef f(x):\n    with nullcontext():\n        y = x + 1\n    return y\n```\n"
+   ]
+  },
+  {
+   "name": "code/ws_norm",
+   "for": [
+    "ws_norm"
+   ],
+   "first_extra": [
+    "Please look at this too:\n\n```python\n\n\nasync def h(x):\n    await (2 + 3)\n    await x\n\n\nasync def h(x):\n    await (2 + 3)\n    await x\n\n\nasync def h(x):\n    await (2 + 3)\n    await x\n\n\nasync def h(x):\n    await (2 + 3)\n    await x\n```"
+   ]
+  },
+  {
+   "name": "code/zfill_collapse",
+   "for": [
+    "zfill_collapse"
+   ],
+   "first_extra": [
+    "run this\n```python\nx = '-7'.zfill(4).zfill(6).zfill(4)\n```\n"
+   ]
+  }
+ ]
+}
