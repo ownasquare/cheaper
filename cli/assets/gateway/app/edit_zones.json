@@ -1,0 +1,44 @@
+{
+ "delta": {
+  "zones": [
+   "cache_marks"
+  ],
+  "stateful": true,
+  "module_sha": "c199f54c",
+  "run": "2026-12-25T0301Z-fc93bedd"
+ },
+ "dup_line": {
+  "zones": [
+   "history",
+   "newest"
+  ],
+  "stateful": false,
+  "module_sha": "846ff12f",
+  "run": "2026-12-25T0301Z-fc93bedd"
+ },
+ "hoist": {
+  "zones": [
+   "cache_marks"
+  ],
+  "stateful": true,
+  "module_sha": "b8ab83f1",
+  "run": "2026-12-25T0301Z-fc93bedd"
+ },
+ "rewrite": {
+  "zones": [
+   "history",
+   "newest"
+  ],
+  "stateful": true,
+  "module_sha": "6c3290cd",
+  "run": "2026-12-25T0301Z-fc93bedd"
+ },
+ "trim": {
+  "zones": [
+   "params"
+  ],
+  "stateful": false,
+  "module_sha": "d9b62c27",
+  "run": "2026-12-25T0301Z-fc93bedd"
+ }
+}
