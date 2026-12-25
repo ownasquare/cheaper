@@ -12,7 +12,8 @@ with `--write` when one is. It reads the gateway and changes nothing in it.
 Each connected feature got one made-up three-turn conversation (Python code, repeated tool results, a system
 prompt, tools) through the real gateway into the strict stand-in provider, off, in shadow and on, twice: with
 thinking as Claude Code sends it, and streamed without thinking. `grok_effort` and `meta_fallback` act on one
-route only and got a run on that route. No real provider was called.
+route only and got a run on that route. `array_trunc` admits no tool by default, so it was run with `Bash`
+named. No real provider was called.
 
 "Nothing to do" means the feature recorded nothing for this conversation. It is not a pass of its behaviour.
 "Acted" means it changed the request and the stand-in accepted it. Whether the answer is as good was not
@@ -23,9 +24,9 @@ measured, and the stand-in does not check the whole request schema of a real pro
 | Outcome | Features |
 |---|---|
 | Connected and checked | 332 |
-| Acted | 22 |
-| Stood down | 121 |
-| Nothing to do | 189 |
+| Acted | 23 |
+| Stood down | 138 |
+| Nothing to do | 171 |
 | Failed | 0 |
 
 ## Follow-ups: one line per failure
@@ -42,7 +43,7 @@ None.
 | `alias_control` | nothing to do |  |
 | `append_collapse` | nothing to do |  |
 | `array_byteswap_collapse` | nothing to do |  |
-| `array_trunc` | nothing to do |  |
+| `array_trunc` | acted | changed the request (thinking, plain) |
 | `assert_extract` | nothing to do |  |
 | `assert_false_remove` | nothing to do |  |
 | `ast_diff` | acted | changed the request (thinking, plain) |
@@ -63,7 +64,7 @@ None.
 | `cf_flatten` | acted | changed the request (thinking, plain) |
 | `class_hoist` | nothing to do |  |
 | `classmethod_extract` | nothing to do |  |
-| `classprop_extract` | nothing to do |  |
+| `classprop_extract` | stood down | left alone: no_gain |
 | `classstatic_extract` | nothing to do |  |
 | `clear_collapse` | nothing to do |  |
 | `cluster` | stood down | observe; observe: on_is_shadow; skip; skip: tool_hop |
@@ -77,7 +78,7 @@ None.
 | `const_datetime_simp` | nothing to do |  |
 | `const_decimal_simp` | nothing to do |  |
 | `const_dict_simplify` | acted | changed the request (thinking, plain) |
-| `const_expr` | nothing to do |  |
+| `const_expr` | stood down | left alone: no_gain |
 | `const_fold` | acted | changed the request (thinking, plain) |
 | `const_fraction_simp` | nothing to do |  |
 | `const_frozenset_pack` | nothing to do |  |
@@ -87,7 +88,7 @@ None.
 | `const_prop` | stood down | skip:nothing |
 | `const_range_pack` | acted | changed the request (thinking, plain) |
 | `const_slice_pack` | nothing to do |  |
-| `const_table` | nothing to do |  |
+| `const_table` | stood down | left alone: no_gain |
 | `const_tuple_pack` | nothing to do |  |
 | `const_uuid_simp` | nothing to do |  |
 | `constrain` | stood down | watch-only, it has no `on`: no_grammar; not_streaming; seen |
@@ -124,13 +125,13 @@ None.
 | `discard_collapse` | nothing to do |  |
 | `docstring_compress` | stood down | watch-only, it has no `on`: skip:doc_intent |
 | `dunder_extract` | nothing to do |  |
-| `dup_line` | stood down | skip:no_runs |
+| `dup_line` | stood down | left alone: file_command; left alone: file_tool; skip:no_runs |
 | `early_exit` | stood down | continue; continue: below_two_low_steps |
 | `effort_downgrade` | stood down | mid_tool_loop; no_evidence |
 | `endswith_collapse` | nothing to do |  |
 | `enter_extract` | nothing to do |  |
 | `entity_coref` | nothing to do |  |
-| `eq_extract` | nothing to do |  |
+| `eq_extract` | stood down | left alone: no_gain |
 | `error_template` | stood down | skip:nothing_to_template; skip:thinking_in_play |
 | `eta_adapt` | stood down | skip:no_baseline; skip:not_deterministic |
 | `eviction_predict` | stood down | skip:no_history |
@@ -143,8 +144,8 @@ None.
 | `fmt_spec` | nothing to do |  |
 | `for_else_const_simplify` | nothing to do |  |
 | `for_else_simplify` | nothing to do |  |
-| `for_range_simplify` | nothing to do |  |
-| `for_seq_simplify` | nothing to do |  |
+| `for_range_simplify` | stood down | left alone: body_call; left alone: not_literal |
+| `for_seq_simplify` | stood down | left alone: not_literal |
 | `format_collapse` | nothing to do |  |
 | `format_extract` | nothing to do |  |
 | `fragment_cache` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
@@ -175,10 +176,10 @@ None.
 | `if_else_simplify` | acted | changed the request (thinking, plain) |
 | `import_prune` | acted | changed the request (thinking, plain) |
 | `incr_collapse` | nothing to do |  |
-| `incremental_inject` | stood down | skip:nothing_eligible; skip:thinking_requested |
+| `incremental_inject` | stood down | left alone: error_result; left alone: no_route; left alone: under_threshold; skip:nothing_eligible |
 | `incremental_tools` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
 | `index_collapse` | nothing to do |  |
-| `init_extract` | nothing to do |  |
+| `init_extract` | stood down | left alone: no_gain |
 | `insert_collapse` | nothing to do |  |
 | `inst_extract` | acted | changed the request (thinking, plain) |
 | `iter_extract` | nothing to do |  |
@@ -210,12 +211,12 @@ None.
 | `log_extract` | nothing to do |  |
 | `loop_unroll` | stood down | observe; observe: usage; skip:no_candidate |
 | `lowdensity_drop` | nothing to do |  |
-| `lower_collapse` | nothing to do |  |
+| `lower_collapse` | stood down | left alone: short_chain |
 | `lowfreq_drop` | stood down | skip:short_history |
 | `lowtoolref_drop` | nothing to do |  |
 | `lstrip_collapse` | nothing to do |  |
 | `lt_extract` | nothing to do |  |
-| `magic_extract` | nothing to do |  |
+| `magic_extract` | stood down | left alone: no_gain |
 | `maketrans_collapse` | nothing to do |  |
 | `match_const_simplify` | nothing to do |  |
 | `match_simplify` | nothing to do |  |
@@ -232,13 +233,13 @@ None.
 | `multiline_collapse` | nothing to do |  |
 | `ne_extract` | nothing to do |  |
 | `nonllm_compress` | stood down | skip:thinking_checked_model |
-| `num_compress` | nothing to do |  |
+| `num_compress` | stood down | left alone: no_gain |
 | `parallelism_throttle` | stood down | observe; observe: budget_unknown |
 | `paren_reduce` | acted | changed the request (thinking, plain) |
 | `partial_eval` | stood down | skip:nothing_to_fold |
 | `partition_collapse` | nothing to do |  |
-| `path_norm` | stood down | skip:nothing_to_strip |
-| `pattern` | nothing to do |  |
+| `path_norm` | stood down | left alone: is_error; left alone: producer; skip:nothing_to_strip |
+| `pattern` | stood down | class.code_fix; class.summarize; core_repeat; core_repeat_cross_conv |
 | `pop_collapse` | nothing to do |  |
 | `popitem_collapse` | nothing to do |  |
 | `pre_inject` | stood down | noop; noop: no_candidate; noop: no_tool_history; noop: thinking |
@@ -250,7 +251,7 @@ None.
 | `prune` | stood down | watch-only, it has no `on`: requests; skip:cache_warm; skip:first_sight; skip:thinking_requested |
 | `pure_collapse` | nothing to do |  |
 | `quota` | stood down | skip:headroom_ok |
-| `range_unroll` | nothing to do |  |
+| `range_unroll` | stood down | left alone: body_call; left alone: not_literal |
 | `recency_freq_reorder` | stood down | skip:pool_too_small |
 | `recency_reorder` | stood down | skip:pool_too_small |
 | `recency_reorder2` | stood down | skip:pool_too_small |
@@ -283,7 +284,7 @@ None.
 | `rsplit_collapse` | nothing to do |  |
 | `rstrip_collapse` | nothing to do |  |
 | `schema_delta` | nothing to do |  |
-| `session_tool_share` | stood down | watch-only, it has no `on`: recorded; shadow; shadow: ok; skip:no_tool_result_turn |
+| `session_tool_share` | stood down | watch-only, it has no `on`: ledger row; recorded; shadow; shadow: ok |
 | `set_add_collapse` | nothing to do |  |
 | `set_clear_collapse` | nothing to do |  |
 | `set_difference_collapse` | nothing to do |  |
@@ -296,7 +297,7 @@ None.
 | `setitem_extract` | nothing to do |  |
 | `setter_extract` | nothing to do |  |
 | `short_answer` | stood down | skip:not_short_class |
-| `sig_cache` | nothing to do |  |
+| `sig_cache` | stood down | left alone: no_gain |
 | `sim_merge` | nothing to do |  |
 | `size_sum` | stood down | skip:short_history |
 | `skeleton_reuse` | stood down | shadow; shadow: ok; skip:first_request; sum.blocks_would_reference |
@@ -316,7 +317,7 @@ None.
 | `sub_collapse` | nothing to do |  |
 | `sub_extract` | nothing to do |  |
 | `substring_hoist` | stood down | skip:nothing_to_hoist |
-| `success_bias` | nothing to do |  |
+| `success_bias` | stood down | requests; skip:no_step_down |
 | `sum_trigger` | stood down | skip:none_eligible; skip:none_eligible: ok |
 | `swapcase_collapse` | nothing to do |  |
 | `synonym_compress` | nothing to do |  |
@@ -325,7 +326,7 @@ None.
 | `temp_adapt` | stood down | skip:model_unsupported |
 | `temp_anneal` | stood down | skip:below_threshold |
 | `template_specialize` | nothing to do |  |
-| `terminate_shadow` | nothing to do |  |
+| `terminate_shadow` | stood down | ledger row; no_fire; not_applicable; skipped |
 | `ternary_flat` | nothing to do |  |
 | `ternary_to_if` | nothing to do |  |
 | `title_collapse` | nothing to do |  |
@@ -333,8 +334,8 @@ None.
 | `tool_batch` | stood down | skip:nothing_eligible; skip:nothing_eligible: ok; sum.dependent_left_alone |
 | `tool_compress` | stood down | shadow; shadow: ok; skip:nothing_eligible; skip:nothing_eligible: ok |
 | `tool_density_age_drop` | nothing to do |  |
-| `tool_diet` | nothing to do |  |
-| `tool_result_reuse` | stood down | skip:no_duplicates |
+| `tool_diet` | stood down | observe; observe: usage; skip:below_min_drop; sum.candidates |
+| `tool_result_reuse` | stood down | left alone: side_effects; left alone: small; skip:no_duplicates |
 | `tool_subset` | stood down | watch-only, it has no `on`: candidates_sum; digest_new; digest_repeat; input_tokens_with_usage_sum |
 | `toolerror_cache` | nothing to do |  |
 | `toolref_compress` | nothing to do |  |
@@ -348,7 +349,7 @@ None.
 | `translate_collapse` | nothing to do |  |
 | `trim` | acted | changed the request (thinking, plain) |
 | `try_else_simplify` | nothing to do |  |
-| `try_simplify` | nothing to do |  |
+| `try_simplify` | stood down | left alone: has_else_finally |
 | `tuple_expand` | nothing to do |  |
 | `tuple_unpack_elide` | nothing to do |  |
 | `type_cache` | nothing to do |  |

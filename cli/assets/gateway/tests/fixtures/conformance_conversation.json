@@ -96,6 +96,19 @@
      "new_string"
     ]
    }
+  },
+  {
+   "name": "mcp__chrome-devtools__take_screenshot",
+   "description": "Takes a screenshot of the current page in the browser. Takes a screenshot of the current page in the browser. Takes a screenshot of the current page in the browser. Takes a screenshot of the current page in the browser. ",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "format": {
+      "type": "string",
+      "description": "png or jpeg"
+     }
+    }
+   }
   }
  ],
  "first": [

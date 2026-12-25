@@ -49,6 +49,9 @@ VARIANTS = ("thinking", "plain")          # as Claude Code sends it; and streame
 ROUTE_ONLY = ("grok_effort", "meta_fallback")          # they act on one route, so they get their own run
 FAULT_KEYS = ("more.error", "more.layer_import_error", "more.layer_shape_error", "more.layer_budget_skip",
               "more.record_error", "own_fault", "trim.error", "shadow.error")
+# These report outside the generic stage's sink, so "no sign of it" means the run did not reach them.
+MUST_SHOW = ("array_trunc", "pattern", "success_bias", "terminate_shadow", "tool_diet")
+_ERROR = re.compile(r"(^|[:_ ])error($|[:_ ])")          # not `error_template`'s own name
 _SIGNATURE = re.compile(rb"sig_[0-9a-f]{64}")
 _NOTHING = re.compile(r"^(skip:none(: none)?|none)$")     # the layer read the request and found nothing to rewrite
 
@@ -90,15 +93,22 @@ class Lab:
         record = more_layers._Sink.record
 
         def _record(sink, ev):
-            self.events.append((ev.layer, ev.action, ev.reason))
+            skipped = ev.detail.get("skipped")
+            self.events.append((ev.layer, ev.action, ev.reason, tuple(sorted(skipped)) if isinstance(skipped, dict) else ()))
             return record(sink, ev)
         mp.setattr(more_layers._Sink, "record", _record)
         note_skip = attribution.note_skip
 
         def _note_skip(names, reason, ctx=None):
-            self.events.extend((n, "skip", str(reason)) for n in names)
+            self.events.extend((n, "skip", str(reason), ()) for n in names)
             return note_skip(names, reason, ctx)
         mp.setattr(attribution, "note_skip", _note_skip)
+        ledger = app.METRICS.record_layer_event
+
+        def _ledger(layer, *a, **kw):
+            self.events.append((layer, "ledger row", "", ()))
+            return ledger(layer, *a, **kw)
+        mp.setattr(app.METRICS, "record_layer_event", _ledger)
 
         self.meta_gateway = meta_gateway
         upstream = {"url": url, "api": meta_gateway.API_ANTHROPIC, "key_env": "CONFORMANCE_META_KEY",
@@ -132,8 +142,13 @@ class Lab:
         return scripts[min(ctx.turn, len(scripts) - 1)]
 
     def _counters(self) -> dict:
+        import pattern_cache
+        import success_bias
         out = dict(self.layers.COUNTERS.snapshot())
         out.update(self.more.COUNTERS.snapshot())
+        out.update({"success_bias." + k: v for k, v in success_bias.COUNTERS.items()})
+        out.update({"pattern." + k: v for k, v in pattern_cache._TABLE.counters.snapshot().items()})
+        out.update({"terminate_shadow." + k[len("shadow."):]: v for k, v in list(out.items()) if k.startswith("shadow.")})
         return out
 
     # ---- the three conversations -----------------------------------------------------------------
@@ -183,6 +198,8 @@ class Lab:
                 m.setenv("CHEAPER_LAYERS_DISABLE", "1")
             else:
                 m.setenv(f.env, mode)
+            if fid == "array_trunc":                      # it admits no tool until the operator names one
+                m.setenv("CHEAPER_ARRAY_TRUNC_TOOLS", "Bash")
             trim = {"CHEAPER_LAYER_TRIM": "1"} if (fid, mode) == ("trim", "on") else {}
             m.setattr(app, "LAYER_TRIM_CFG", self.layers.trim_config_from_env(trim))
             sentinel = {"CHEAPER_LAYER_TERMINATE_SHADOW": "1"} if (fid, mode) == ("terminate_shadow", "on") else {}
@@ -247,7 +264,7 @@ def judge(lab: Lab, baselines: dict, fid: str) -> dict:
             if not r["landed"]:
                 failures.append(tag + ": the switch did not land")
             for key, n in sorted(r["delta"].items()):
-                if key in FAULT_KEYS:
+                if key in FAULT_KEYS or (key.startswith(fid + ".") and _ERROR.search(key[len(fid) + 1:])):
                     failures.append("%s: gateway fault counter %s +%d" % (tag, key, n))
             same = r["sent"] == base["sent"]
             if mode in ("off", "shadow"):
@@ -269,10 +286,14 @@ def judge(lab: Lab, baselines: dict, fid: str) -> dict:
                     failures.append("%s: provider dropped %d thinking blocks" % (tag, r["dropped"]))
                 if not same:
                     changed.append(scenario)
+            for layer, action, why, skipped in r["events"]:
+                if layer == fid and (_ERROR.search(action) or _ERROR.search(why) or "error" in skipped):
+                    failures.append(tag + ": the layer's own rewrite failed")
             if mode == f.states[-1]:
-                for layer, action, why in r["events"]:
+                for layer, action, why, skipped in r["events"]:
                     if layer == fid:
                         reasons.add(action + (": " + why if why and why not in action else ""))
+                        reasons.update("left alone: " + k for k in skipped)
                 reasons.update(k[len(fid) + 1:] for k in r["delta"] if k.startswith(fid + "."))
                 reasons = {x for x in reasons if not _NOTHING.match(x)}
     if changed:
@@ -283,7 +304,9 @@ def judge(lab: Lab, baselines: dict, fid: str) -> dict:
             reason = "watch-only, it has no `on`: " + reason
     else:
         status, reason = "nothing to do", ""
-    return {"status": status, "reason": reason, "failures": failures}
+        if fid in MUST_SHOW:
+            failures.append("not exercised: the run shows no sign that it was reached")
+    return {"status": status, "reason": reason, "failures": list(dict.fromkeys(failures))}
 
 
 def baselines_for(lab: Lab) -> dict:
@@ -315,8 +338,10 @@ def run_matrix(ids=CONNECTED) -> tuple:
 @pytest.fixture(scope="module")
 def matrix(tmp_path_factory):
     out = tmp_path_factory.mktemp("conformance") / "results.json"
+    # Without this session's store paths, so the run's own conftest makes fresh ones and nothing it writes is read here.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CHEAPER_", "ROUTER_"))}
     done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--json", str(out)],
-                          capture_output=True, text=True, timeout=1200)
+                          capture_output=True, text=True, timeout=1200, env=env)
     assert done.returncode == 0, done.stderr[-4000:]
     data = json.loads(out.read_text(encoding="utf-8"))
     return data["without_layers"], data["features"]
@@ -414,6 +439,16 @@ def test_a_planted_loss_of_a_tool_call_is_caught(lab, monkeypatch):
     assert "did not arrive as sent: tool_use_ids" in found
 
 
+def test_a_planted_rewrite_that_raises_inside_the_shared_engine_is_caught(lab, monkeypatch):
+    """`CodeLayer` catches a raising transform itself, counts no gateway fault and reports `skip:none`."""
+    import code_layer
+
+    def broken(src):
+        raise RuntimeError("planted")
+    found = _judged_plant(lab, monkeypatch, code_layer.CodeLayer(PLANT_AT, broken).pre_forward)
+    assert "thinking/on: the layer's own rewrite failed" in found
+
+
 # ---- the report ----------------------------------------------------------------------------------
 def report(results: dict) -> str:
     counts = {s: sum(1 for r in results.values() if r["status"] == s and not r["failures"])
@@ -430,7 +465,8 @@ def report(results: dict) -> str:
         "Each connected feature got one made-up three-turn conversation (Python code, repeated tool results, a system",
         "prompt, tools) through the real gateway into the strict stand-in provider, off, in shadow and on, twice: with",
         "thinking as Claude Code sends it, and streamed without thinking. `grok_effort` and `meta_fallback` act on one",
-        "route only and got a run on that route. No real provider was called.", "",
+        "route only and got a run on that route. `array_trunc` admits no tool by default, so it was run with `Bash`",
+        "named. No real provider was called.", "",
         "\"Nothing to do\" means the feature recorded nothing for this conversation. It is not a pass of its behaviour.",
         "\"Acted\" means it changed the request and the stand-in accepted it. Whether the answer is as good was not",
         "measured, and the stand-in does not check the whole request schema of a real provider.", "",
