@@ -339,7 +339,7 @@ timed under its module name, a layer that keeps breaking the budget is skipped (
 returns after the window, a layer that raises is still timed and still fails open, a fault in the timing never
 reaches the request; `apply_more` records the whole stage with every layer off; the route is token-gated.
 
-## G35 - a failed model discovery is remembered (a patch for the decide-path owner, NOT applied)
+## G35 - a failed model discovery is remembered (superseded by patch A3 below; never applied)
 
 **What it is.** `_account_model_map` in `app.py` asks the provider which models the caller's own credential can use, with
 a 2 s timeout, and caches only a success. Observed in the source: the `except` leaves `available = None` and stores
@@ -363,10 +363,10 @@ other 70 pass.
 which models a credential can see and was not attempted. The latency itself (an added 2 s per request) was read from the
 code and not measured against a real provider.
 
-## Patch A3 (spec 002 T018): model discovery off the request path (NOT applied)
+## Patch A3 (spec 002 T018): model discovery off the request path
 
-`docs/routing/app-seams-a3.patch`, **handed over, not applied** (`app.py` waits for the owner's yes). It starts from the
-G35 patch above and replaces it: do not apply both.
+`docs/routing/app-seams-a3.patch`, **applied to `app.py` 2026-12-24** on the owner's yes (board, decision log). It
+starts from the G35 patch above and replaces it: that one must not be applied.
 
 | Case | Behaviour |
 |---|---|
@@ -384,7 +384,8 @@ defaults: an account without the default model can get one provider error there.
 forms `request_scope` knows (`sk-ant-api...`, or `sk-...` that is not `sk-ant-`), so providers whose keys look otherwise
 are no longer asked. With `CHEAPER_MODEL_DISCOVERY_TTL=0` nothing is kept, so discovery seldom has an effect.
 
-**Tests** (`test_model_discovery.py`, skipped while the patch is not applied): a provider that never answers costs the
+**Tests** (`test_model_discovery.py`; they skip on a tree without the patch. Three tests in `test_app.py` now log in
+with a made-up API key): a provider that never answers costs the
 first request under the 50 ms limit and the second nothing; a failure is asked once and again only after it expires,
 without waiting; an old list outlives a failed refresh; the table is bounded; through the app, only a key leads to a
 discovery and it runs outside the request's scope.
