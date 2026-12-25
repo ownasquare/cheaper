@@ -106,20 +106,20 @@ def test_nothing_differs_with_every_feature_off(shapes):
 
 
 def test_a_real_feature_runs_and_its_row_has_the_fields(shapes):
-    rows = [r for r in edit_zones.registry() if r["id"] == "budget"]
+    rows = [r for r in edit_zones.registry() if r["id"] == "dup_line"]
     measured = edit_zones.run_all(rows, shapes, jobs=1)
     table = edit_zones.zone_file(rows, measured, "r1")
-    assert measured["budget"]["not_measured"] == ""
-    assert sorted(table["budget"]) == ["module_sha", "run", "stateful", "zones"]
-    assert set(table["budget"]["zones"]) <= set(edit_zones.ZONES) and table["budget"]["zones"]
+    assert measured["dup_line"]["not_measured"] == ""
+    assert sorted(table["dup_line"]) == ["module_sha", "run", "stateful", "zones"]
+    assert set(table["dup_line"]["zones"]) <= set(edit_zones.ZONES) and table["dup_line"]["zones"]
 
 
 def test_a_code_rewriter_is_seen_when_the_request_holds_a_fence():
     """The lab's shapes hold no fenced code, so this is the control that the instrument is not blind to rewriters."""
-    code = "```python\n# add the two numbers\ndef add(a, b):\n    # the sum\n    return a + b\n```\n"
+    code = "```python\n# c\nvalue = 2 * 3 * 4  # note\n```\n"
     request = {"path": "/v1/messages", "headers": {"x-session-id": "s"},
-               "body": {"model": "m", "max_tokens": 10, "messages": [{"role": "user", "content": code * 3}]}}
-    row = next(r for r in edit_zones.registry() if r["id"] == "comment_strip")
+               "body": {"model": "m", "max_tokens": 10, "messages": [{"role": "user", "content": "x\n" + code * 20}]}}
+    row = next(r for r in edit_zones.registry() if r["id"] == "const_fold")
     got = edit_zones.measure(row["id"], row["state"], row["env"], {"fenced": [request]})
     assert got["not_measured"] == ""
     assert got["zones"] == ["newest"]
