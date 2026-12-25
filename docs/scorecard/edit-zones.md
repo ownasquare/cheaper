@@ -1,7 +1,7 @@
 # Where each feature edits a request (spec 002, T015)
 
 Made by `scripts/scorecard/edit_zones.py`, which also writes `cli/assets/gateway/app/edit_zones.json`. Do not
-edit the tables by hand: run it again. Run `2026-12-25T0340Z-t015var`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
+edit the tables by hand: run it again. Run `2026-12-25T0346Z-578099fc`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
 transcript. Lab figures, not figures from anyone's use.
 
 ## Why
@@ -57,7 +57,7 @@ Wired features: 332. With a row: 200. Never edited anything in the lab: 127. Not
 | `boilerplate_extract` | history, newest | no | 6 of 109 |
 | `bool_extract` | history, newest | no | 6 of 109 |
 | `bool_simplify` | history, newest | no | 6 of 109 |
-| `budget` | newest | no | 2 of 115 |
+| `budget` | newest | no | 1 of 115 |
 | `bytes_decode_collapse` | history, newest | no | 6 of 109 |
 | `bytes_split_collapse` | history, newest | no | 6 of 109 |
 | `call_extract` | history, newest | no | 6 of 109 |
