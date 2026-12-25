@@ -6,7 +6,7 @@
   ],
   "stateful": false,
   "module_sha": "65fbd1e0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "alias_control": {
   "zones": [
@@ -15,7 +15,7 @@
   ],
   "stateful": false,
   "module_sha": "cc780fd1",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "append_collapse": {
   "zones": [
@@ -24,7 +24,7 @@
   ],
   "stateful": false,
   "module_sha": "313ed072",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "array_byteswap_collapse": {
   "zones": [
@@ -33,7 +33,7 @@
   ],
   "stateful": false,
   "module_sha": "b5b94172",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "array_trunc": {
   "zones": [
@@ -42,7 +42,7 @@
   ],
   "stateful": false,
   "module_sha": "d894bf35",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "ast_diff": {
   "zones": [
@@ -50,7 +50,7 @@
   ],
   "stateful": false,
   "module_sha": "12957696",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "attr_collapse": {
   "zones": [
@@ -59,7 +59,7 @@
   ],
   "stateful": false,
   "module_sha": "a924dbb7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "boilerplate_extract": {
   "zones": [
@@ -68,7 +68,7 @@
   ],
   "stateful": false,
   "module_sha": "a472a8cf",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "bool_extract": {
   "zones": [
@@ -77,7 +77,7 @@
   ],
   "stateful": false,
   "module_sha": "b86f4ec0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "bool_simplify": {
   "zones": [
@@ -86,15 +86,15 @@
   ],
   "stateful": false,
   "module_sha": "12a0527d",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "budget": {
   "zones": [
    "newest"
   ],
   "stateful": false,
-  "module_sha": "126804cc",
-  "run": "2026-12-25T0346Z-578099fc"
+  "module_sha": "2b3a3525",
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "bytes_decode_collapse": {
   "zones": [
@@ -103,7 +103,7 @@
   ],
   "stateful": false,
   "module_sha": "5d51cd25",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "bytes_split_collapse": {
   "zones": [
@@ -112,7 +112,7 @@
   ],
   "stateful": false,
   "module_sha": "16ba5db1",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "call_extract": {
   "zones": [
@@ -121,7 +121,7 @@
   ],
   "stateful": false,
   "module_sha": "7b7ca490",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "capitalize_collapse": {
   "zones": [
@@ -130,7 +130,7 @@
   ],
   "stateful": false,
   "module_sha": "1d0637a0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "casefold_collapse": {
   "zones": [
@@ -139,7 +139,7 @@
   ],
   "stateful": false,
   "module_sha": "869b2ec6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "center_collapse": {
   "zones": [
@@ -148,7 +148,7 @@
   ],
   "stateful": false,
   "module_sha": "10688381",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "cf_flatten": {
   "zones": [
@@ -158,7 +158,7 @@
   ],
   "stateful": false,
   "module_sha": "e71d6446",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "class_hoist": {
   "zones": [
@@ -167,7 +167,7 @@
   ],
   "stateful": false,
   "module_sha": "ec141e4f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "classmethod_extract": {
   "zones": [
@@ -176,7 +176,7 @@
   ],
   "stateful": false,
   "module_sha": "16ef82c3",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "classprop_extract": {
   "zones": [
@@ -185,7 +185,7 @@
   ],
   "stateful": false,
   "module_sha": "f55622fa",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "classstatic_extract": {
   "zones": [
@@ -194,7 +194,7 @@
   ],
   "stateful": false,
   "module_sha": "29e440f4",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "clear_collapse": {
   "zones": [
@@ -203,7 +203,7 @@
   ],
   "stateful": false,
   "module_sha": "fb7cfc45",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "comment_promote": {
   "zones": [
@@ -212,7 +212,7 @@
   ],
   "stateful": false,
   "module_sha": "9eee6954",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "comment_strip": {
   "zones": [
@@ -222,7 +222,7 @@
   ],
   "stateful": false,
   "module_sha": "9f5b1f0b",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "concat_collapse": {
   "zones": [
@@ -231,7 +231,7 @@
   ],
   "stateful": false,
   "module_sha": "e8d40ba7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_bytearray_pack": {
   "zones": [
@@ -240,7 +240,7 @@
   ],
   "stateful": false,
   "module_sha": "6eb8d128",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_bytes_simp": {
   "zones": [
@@ -249,7 +249,7 @@
   ],
   "stateful": false,
   "module_sha": "74334588",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_complex_pack": {
   "zones": [
@@ -258,7 +258,7 @@
   ],
   "stateful": false,
   "module_sha": "082a5d55",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_datetime_simp": {
   "zones": [
@@ -267,7 +267,7 @@
   ],
   "stateful": false,
   "module_sha": "69ade81e",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_decimal_simp": {
   "zones": [
@@ -276,7 +276,7 @@
   ],
   "stateful": false,
   "module_sha": "bba275de",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_dict_simplify": {
   "zones": [
@@ -286,7 +286,7 @@
   ],
   "stateful": false,
   "module_sha": "8b6aa7ac",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_expr": {
   "zones": [
@@ -295,7 +295,7 @@
   ],
   "stateful": false,
   "module_sha": "8a2fe0b6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_fold": {
   "zones": [
@@ -305,7 +305,7 @@
   ],
   "stateful": false,
   "module_sha": "d329aaec",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_fraction_simp": {
   "zones": [
@@ -314,7 +314,7 @@
   ],
   "stateful": false,
   "module_sha": "de4d2fa7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_frozenset_pack": {
   "zones": [
@@ -323,7 +323,7 @@
   ],
   "stateful": false,
   "module_sha": "7354c92f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_list_simplify": {
   "zones": [
@@ -333,7 +333,7 @@
   ],
   "stateful": false,
   "module_sha": "4e837c5c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_namedtuple_pack": {
   "zones": [
@@ -342,7 +342,7 @@
   ],
   "stateful": false,
   "module_sha": "33cd1472",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_pathlib_simp": {
   "zones": [
@@ -351,7 +351,7 @@
   ],
   "stateful": false,
   "module_sha": "3f6085a0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_prop": {
   "zones": [
@@ -360,7 +360,7 @@
   ],
   "stateful": false,
   "module_sha": "4319fcbf",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_range_pack": {
   "zones": [
@@ -370,7 +370,7 @@
   ],
   "stateful": false,
   "module_sha": "3bcdf0d4",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_slice_pack": {
   "zones": [
@@ -379,7 +379,7 @@
   ],
   "stateful": false,
   "module_sha": "c399221f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_table": {
   "zones": [
@@ -388,7 +388,7 @@
   ],
   "stateful": false,
   "module_sha": "42d683e0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_tuple_pack": {
   "zones": [
@@ -397,7 +397,7 @@
   ],
   "stateful": false,
   "module_sha": "e21339c2",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "const_uuid_simp": {
   "zones": [
@@ -406,7 +406,7 @@
   ],
   "stateful": false,
   "module_sha": "97f0adca",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "copy_collapse": {
   "zones": [
@@ -415,7 +415,7 @@
   ],
   "stateful": false,
   "module_sha": "23f254b8",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "count_collapse": {
   "zones": [
@@ -424,7 +424,7 @@
   ],
   "stateful": false,
   "module_sha": "a3fb84a6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "counter_update_collapse": {
   "zones": [
@@ -433,7 +433,7 @@
   ],
   "stateful": false,
   "module_sha": "d14a5938",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dead_branch": {
   "zones": [
@@ -443,7 +443,7 @@
   ],
   "stateful": false,
   "module_sha": "259990ed",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dead_code": {
   "zones": [
@@ -452,7 +452,7 @@
   ],
   "stateful": false,
   "module_sha": "93285132",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "decorator_extract": {
   "zones": [
@@ -461,7 +461,7 @@
   ],
   "stateful": false,
   "module_sha": "87e41103",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "del_extract": {
   "zones": [
@@ -470,7 +470,7 @@
   ],
   "stateful": false,
   "module_sha": "087ea5bc",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "delattr_extract": {
   "zones": [
@@ -479,7 +479,7 @@
   ],
   "stateful": false,
   "module_sha": "165610bc",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "deleter_extract": {
   "zones": [
@@ -488,7 +488,7 @@
   ],
   "stateful": false,
   "module_sha": "1c0cb939",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "delta": {
   "zones": [
@@ -496,7 +496,7 @@
   ],
   "stateful": true,
   "module_sha": "a76c9185",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "deque_append_collapse": {
   "zones": [
@@ -505,7 +505,7 @@
   ],
   "stateful": false,
   "module_sha": "637eec1d",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "deque_appendleft_collapse": {
   "zones": [
@@ -514,7 +514,7 @@
   ],
   "stateful": false,
   "module_sha": "2fe32c9a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "deque_clear_collapse": {
   "zones": [
@@ -523,7 +523,7 @@
   ],
   "stateful": false,
   "module_sha": "195aa17a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "deque_popleft_collapse": {
   "zones": [
@@ -532,7 +532,7 @@
   ],
   "stateful": false,
   "module_sha": "ef55be6a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "deque_rotate_collapse": {
   "zones": [
@@ -541,7 +541,7 @@
   ],
   "stateful": false,
   "module_sha": "5b21b427",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dict_clear_collapse": {
   "zones": [
@@ -550,7 +550,7 @@
   ],
   "stateful": false,
   "module_sha": "726fbf75",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dict_expand": {
   "zones": [
@@ -559,7 +559,7 @@
   ],
   "stateful": false,
   "module_sha": "6563d868",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dict_get_collapse": {
   "zones": [
@@ -568,7 +568,7 @@
   ],
   "stateful": false,
   "module_sha": "f8f06eb7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dict_norm": {
   "zones": [
@@ -577,7 +577,7 @@
   ],
   "stateful": false,
   "module_sha": "2a718037",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dict_update_collapse": {
   "zones": [
@@ -586,7 +586,7 @@
   ],
   "stateful": false,
   "module_sha": "62ffe0bb",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "diff_context": {
   "zones": [
@@ -594,7 +594,7 @@
   ],
   "stateful": false,
   "module_sha": "41654032",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "discard_collapse": {
   "zones": [
@@ -603,7 +603,7 @@
   ],
   "stateful": false,
   "module_sha": "6d30a717",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dunder_extract": {
   "zones": [
@@ -612,7 +612,7 @@
   ],
   "stateful": false,
   "module_sha": "db222ce3",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "dup_line": {
   "zones": [
@@ -621,7 +621,7 @@
   ],
   "stateful": false,
   "module_sha": "770cad75",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "endswith_collapse": {
   "zones": [
@@ -630,7 +630,7 @@
   ],
   "stateful": false,
   "module_sha": "d7443934",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "enter_extract": {
   "zones": [
@@ -639,7 +639,7 @@
   ],
   "stateful": false,
   "module_sha": "91bee665",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "entity_coref": {
   "zones": [
@@ -648,7 +648,7 @@
   ],
   "stateful": false,
   "module_sha": "ce97e957",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "eq_extract": {
   "zones": [
@@ -657,7 +657,7 @@
   ],
   "stateful": false,
   "module_sha": "29678e0b",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "error_template": {
   "zones": [
@@ -665,7 +665,7 @@
   ],
   "stateful": false,
   "module_sha": "d894bf35",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "expandtabs_collapse": {
   "zones": [
@@ -674,7 +674,7 @@
   ],
   "stateful": false,
   "module_sha": "2f36f920",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "extend_iter_collapse": {
   "zones": [
@@ -683,7 +683,7 @@
   ],
   "stateful": false,
   "module_sha": "d1ad1b7f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "finally_simplify": {
   "zones": [
@@ -693,7 +693,7 @@
   ],
   "stateful": false,
   "module_sha": "792af5e6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "fmt_simplify": {
   "zones": [
@@ -702,7 +702,7 @@
   ],
   "stateful": false,
   "module_sha": "bc025608",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "for_else_const_simplify": {
   "zones": [
@@ -711,7 +711,7 @@
   ],
   "stateful": false,
   "module_sha": "4d4dff75",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "for_else_simplify": {
   "zones": [
@@ -720,7 +720,7 @@
   ],
   "stateful": false,
   "module_sha": "259094e5",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "for_range_simplify": {
   "zones": [
@@ -729,7 +729,7 @@
   ],
   "stateful": false,
   "module_sha": "78279c9a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "for_seq_simplify": {
   "zones": [
@@ -738,7 +738,7 @@
   ],
   "stateful": false,
   "module_sha": "eac84e5f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "format_collapse": {
   "zones": [
@@ -747,7 +747,7 @@
   ],
   "stateful": false,
   "module_sha": "0540a648",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "format_extract": {
   "zones": [
@@ -756,7 +756,7 @@
   ],
   "stateful": false,
   "module_sha": "5b759ed3",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "fstring_simplify": {
   "zones": [
@@ -765,7 +765,7 @@
   ],
   "stateful": false,
   "module_sha": "6969a0d7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "ge_extract": {
   "zones": [
@@ -774,7 +774,7 @@
   ],
   "stateful": false,
   "module_sha": "fb673bc8",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "gen_expand": {
   "zones": [
@@ -783,7 +783,7 @@
   ],
   "stateful": false,
   "module_sha": "f9d630f6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "getattribute_extract": {
   "zones": [
@@ -792,7 +792,7 @@
   ],
   "stateful": false,
   "module_sha": "a18dd014",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "getitem_extract": {
   "zones": [
@@ -801,7 +801,7 @@
   ],
   "stateful": false,
   "module_sha": "b50be486",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "getter_extract": {
   "zones": [
@@ -810,7 +810,7 @@
   ],
   "stateful": false,
   "module_sha": "785ea9c9",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "gt_extract": {
   "zones": [
@@ -819,7 +819,7 @@
   ],
   "stateful": false,
   "module_sha": "f4373e95",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "hash_extract": {
   "zones": [
@@ -828,7 +828,7 @@
   ],
   "stateful": false,
   "module_sha": "3f892137",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "hoist": {
   "zones": [
@@ -836,7 +836,7 @@
   ],
   "stateful": true,
   "module_sha": "55e3126b",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "if_const_simplify": {
   "zones": [
@@ -846,7 +846,7 @@
   ],
   "stateful": false,
   "module_sha": "417e0a13",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "if_elif_simplify": {
   "zones": [
@@ -856,7 +856,7 @@
   ],
   "stateful": false,
   "module_sha": "533a37c9",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "if_else_simplify": {
   "zones": [
@@ -866,7 +866,7 @@
   ],
   "stateful": false,
   "module_sha": "f569b2af",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "import_prune": {
   "zones": [
@@ -876,7 +876,7 @@
   ],
   "stateful": false,
   "module_sha": "2decdee0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "incr_collapse": {
   "zones": [
@@ -885,7 +885,7 @@
   ],
   "stateful": false,
   "module_sha": "f4099d16",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "incremental_inject": {
   "zones": [
@@ -894,7 +894,7 @@
   ],
   "stateful": true,
   "module_sha": "8ddd644a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "index_collapse": {
   "zones": [
@@ -903,7 +903,7 @@
   ],
   "stateful": false,
   "module_sha": "94035812",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "init_extract": {
   "zones": [
@@ -912,7 +912,7 @@
   ],
   "stateful": false,
   "module_sha": "1c85e38b",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "insert_collapse": {
   "zones": [
@@ -921,7 +921,7 @@
   ],
   "stateful": false,
   "module_sha": "2f10d86c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "inst_extract": {
   "zones": [
@@ -929,7 +929,7 @@
   ],
   "stateful": false,
   "module_sha": "a1ff1467",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "iter_extract": {
   "zones": [
@@ -938,7 +938,7 @@
   ],
   "stateful": false,
   "module_sha": "3aa0670f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "join_collapse": {
   "zones": [
@@ -947,7 +947,7 @@
   ],
   "stateful": false,
   "module_sha": "4413df4a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "lambda_simplify": {
   "zones": [
@@ -956,7 +956,7 @@
   ],
   "stateful": false,
   "module_sha": "b16d4932",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "lambda_to_def": {
   "zones": [
@@ -965,7 +965,7 @@
   ],
   "stateful": false,
   "module_sha": "f1be59b6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "le_extract": {
   "zones": [
@@ -974,7 +974,7 @@
   ],
   "stateful": false,
   "module_sha": "bde18ea1",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "len_extract": {
   "zones": [
@@ -983,7 +983,7 @@
   ],
   "stateful": false,
   "module_sha": "02164e4c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "list_expand": {
   "zones": [
@@ -993,7 +993,7 @@
   ],
   "stateful": false,
   "module_sha": "cf0bd0cd",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "list_extend_collapse": {
   "zones": [
@@ -1002,7 +1002,7 @@
   ],
   "stateful": false,
   "module_sha": "de042867",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "list_pop_collapse": {
   "zones": [
@@ -1011,7 +1011,7 @@
   ],
   "stateful": false,
   "module_sha": "3435d203",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "ljust_collapse": {
   "zones": [
@@ -1020,7 +1020,7 @@
   ],
   "stateful": false,
   "module_sha": "512f2e8a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "log_extract": {
   "zones": [
@@ -1029,7 +1029,7 @@
   ],
   "stateful": false,
   "module_sha": "2f685446",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "loop_unroll": {
   "zones": [
@@ -1038,7 +1038,7 @@
   ],
   "stateful": false,
   "module_sha": "3a2fa139",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "lower_collapse": {
   "zones": [
@@ -1047,7 +1047,7 @@
   ],
   "stateful": false,
   "module_sha": "4aac4ed9",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "lstrip_collapse": {
   "zones": [
@@ -1056,7 +1056,7 @@
   ],
   "stateful": false,
   "module_sha": "612bb56f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "lt_extract": {
   "zones": [
@@ -1065,7 +1065,7 @@
   ],
   "stateful": false,
   "module_sha": "0a6d59b3",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "magic_extract": {
   "zones": [
@@ -1074,7 +1074,7 @@
   ],
   "stateful": false,
   "module_sha": "18fce9cd",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "maketrans_collapse": {
   "zones": [
@@ -1083,7 +1083,7 @@
   ],
   "stateful": false,
   "module_sha": "735c8754",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "match_const_simplify": {
   "zones": [
@@ -1092,7 +1092,7 @@
   ],
   "stateful": false,
   "module_sha": "eef42e82",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "match_simplify": {
   "zones": [
@@ -1101,7 +1101,7 @@
   ],
   "stateful": false,
   "module_sha": "1b90f866",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "memoryview_release_collapse": {
   "zones": [
@@ -1110,7 +1110,7 @@
   ],
   "stateful": false,
   "module_sha": "f1344810",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "method_collapse": {
   "zones": [
@@ -1119,7 +1119,7 @@
   ],
   "stateful": false,
   "module_sha": "c75b394a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "method_extract": {
   "zones": [
@@ -1128,7 +1128,7 @@
   ],
   "stateful": false,
   "module_sha": "8dc2dde7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "multiline_collapse": {
   "zones": [
@@ -1137,7 +1137,7 @@
   ],
   "stateful": false,
   "module_sha": "3370d7b2",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "ne_extract": {
   "zones": [
@@ -1146,7 +1146,7 @@
   ],
   "stateful": false,
   "module_sha": "08850215",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "nonllm_compress": {
   "zones": [
@@ -1155,7 +1155,7 @@
   ],
   "stateful": true,
   "module_sha": "94f91d19",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "num_compress": {
   "zones": [
@@ -1164,7 +1164,7 @@
   ],
   "stateful": false,
   "module_sha": "d647749a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "paren_reduce": {
   "zones": [
@@ -1174,7 +1174,7 @@
   ],
   "stateful": false,
   "module_sha": "92c53f0c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "partial_eval": {
   "zones": [
@@ -1183,7 +1183,7 @@
   ],
   "stateful": false,
   "module_sha": "f34de5af",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "partition_collapse": {
   "zones": [
@@ -1192,7 +1192,7 @@
   ],
   "stateful": false,
   "module_sha": "6aa1c6e7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "path_norm": {
   "zones": [
@@ -1201,7 +1201,7 @@
   ],
   "stateful": false,
   "module_sha": "d894bf35",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "pop_collapse": {
   "zones": [
@@ -1210,7 +1210,7 @@
   ],
   "stateful": false,
   "module_sha": "4e3a4422",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "popitem_collapse": {
   "zones": [
@@ -1219,7 +1219,7 @@
   ],
   "stateful": false,
   "module_sha": "3a6d0cf6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "pure_collapse": {
   "zones": [
@@ -1228,7 +1228,7 @@
   ],
   "stateful": false,
   "module_sha": "3b131b91",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "range_unroll": {
   "zones": [
@@ -1237,7 +1237,7 @@
   ],
   "stateful": false,
   "module_sha": "9e26ddb6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "repr_extract": {
   "zones": [
@@ -1246,7 +1246,7 @@
   ],
   "stateful": false,
   "module_sha": "dd1c9d7a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "result_hash": {
   "zones": [
@@ -1254,7 +1254,7 @@
   ],
   "stateful": false,
   "module_sha": "dae3795c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "reverse_collapse": {
   "zones": [
@@ -1263,7 +1263,7 @@
   ],
   "stateful": false,
   "module_sha": "aeab500f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rewrite": {
   "zones": [
@@ -1272,7 +1272,7 @@
   ],
   "stateful": true,
   "module_sha": "ed70474d",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rfind_collapse": {
   "zones": [
@@ -1281,7 +1281,7 @@
   ],
   "stateful": false,
   "module_sha": "f9d99d6e",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rindex_collapse": {
   "zones": [
@@ -1290,7 +1290,7 @@
   ],
   "stateful": false,
   "module_sha": "0f2ab7d0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rjust_collapse": {
   "zones": [
@@ -1299,7 +1299,7 @@
   ],
   "stateful": false,
   "module_sha": "cc800c79",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rpartition_collapse": {
   "zones": [
@@ -1308,7 +1308,7 @@
   ],
   "stateful": false,
   "module_sha": "98535f34",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rsplit_collapse": {
   "zones": [
@@ -1317,7 +1317,7 @@
   ],
   "stateful": false,
   "module_sha": "57eaac5b",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "rstrip_collapse": {
   "zones": [
@@ -1326,7 +1326,7 @@
   ],
   "stateful": false,
   "module_sha": "a4beff4c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "schema_delta": {
   "zones": [
@@ -1335,7 +1335,7 @@
   ],
   "stateful": false,
   "module_sha": "3939c066",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_add_collapse": {
   "zones": [
@@ -1344,7 +1344,7 @@
   ],
   "stateful": false,
   "module_sha": "7f963e60",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_clear_collapse": {
   "zones": [
@@ -1353,7 +1353,7 @@
   ],
   "stateful": false,
   "module_sha": "98cd9aaf",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_difference_collapse": {
   "zones": [
@@ -1362,7 +1362,7 @@
   ],
   "stateful": false,
   "module_sha": "b0d7f637",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_intersection_collapse": {
   "zones": [
@@ -1371,7 +1371,7 @@
   ],
   "stateful": false,
   "module_sha": "900d4eab",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_norm": {
   "zones": [
@@ -1380,7 +1380,7 @@
   ],
   "stateful": false,
   "module_sha": "cd0e67dd",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_symdiff_collapse": {
   "zones": [
@@ -1389,7 +1389,7 @@
   ],
   "stateful": false,
   "module_sha": "ef77877c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_union_collapse": {
   "zones": [
@@ -1398,7 +1398,7 @@
   ],
   "stateful": false,
   "module_sha": "e7197a03",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "set_update_collapse": {
   "zones": [
@@ -1407,7 +1407,7 @@
   ],
   "stateful": false,
   "module_sha": "6a39782a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "setattr_extract": {
   "zones": [
@@ -1416,7 +1416,7 @@
   ],
   "stateful": false,
   "module_sha": "8704720e",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "setitem_extract": {
   "zones": [
@@ -1425,7 +1425,7 @@
   ],
   "stateful": false,
   "module_sha": "c6e0338e",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "setter_extract": {
   "zones": [
@@ -1434,7 +1434,7 @@
   ],
   "stateful": false,
   "module_sha": "6d4a82f1",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "sig_cache": {
   "zones": [
@@ -1443,7 +1443,7 @@
   ],
   "stateful": false,
   "module_sha": "2a732dd0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "slice_simplify": {
   "zones": [
@@ -1452,7 +1452,7 @@
   ],
   "stateful": false,
   "module_sha": "2ef2ad19",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "sort_collapse": {
   "zones": [
@@ -1461,7 +1461,7 @@
   ],
   "stateful": false,
   "module_sha": "4cb50657",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "split_collapse": {
   "zones": [
@@ -1470,7 +1470,7 @@
   ],
   "stateful": false,
   "module_sha": "7b404b29",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "splitlines_collapse": {
   "zones": [
@@ -1479,7 +1479,7 @@
   ],
   "stateful": false,
   "module_sha": "4fbaebf2",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "startswith_collapse": {
   "zones": [
@@ -1488,7 +1488,7 @@
   ],
   "stateful": false,
   "module_sha": "21123a17",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "static_extract": {
   "zones": [
@@ -1496,7 +1496,7 @@
   ],
   "stateful": false,
   "module_sha": "2b466aaf",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "staticmethod_extract": {
   "zones": [
@@ -1505,7 +1505,7 @@
   ],
   "stateful": false,
   "module_sha": "e5c44118",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "string_count_collapse": {
   "zones": [
@@ -1514,7 +1514,7 @@
   ],
   "stateful": false,
   "module_sha": "792fcc3a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "string_index_collapse": {
   "zones": [
@@ -1523,7 +1523,7 @@
   ],
   "stateful": false,
   "module_sha": "13a4b048",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "string_intern": {
   "zones": [
@@ -1532,7 +1532,7 @@
   ],
   "stateful": false,
   "module_sha": "bc870219",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "structured_output": {
   "zones": [
@@ -1541,7 +1541,7 @@
   ],
   "stateful": false,
   "module_sha": "174e63c1",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "sub_collapse": {
   "zones": [
@@ -1550,7 +1550,7 @@
   ],
   "stateful": false,
   "module_sha": "ff4b1f76",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "sub_extract": {
   "zones": [
@@ -1559,7 +1559,7 @@
   ],
   "stateful": false,
   "module_sha": "c68fb590",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "substring_hoist": {
   "zones": [
@@ -1568,7 +1568,7 @@
   ],
   "stateful": true,
   "module_sha": "a1a68aa5",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "swapcase_collapse": {
   "zones": [
@@ -1577,7 +1577,7 @@
   ],
   "stateful": false,
   "module_sha": "c0ee2df7",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "synonym_compress": {
   "zones": [
@@ -1586,7 +1586,7 @@
   ],
   "stateful": false,
   "module_sha": "d3935df0",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "template_specialize": {
   "zones": [
@@ -1595,7 +1595,7 @@
   ],
   "stateful": false,
   "module_sha": "90a1c9c6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "ternary_flat": {
   "zones": [
@@ -1604,7 +1604,7 @@
   ],
   "stateful": false,
   "module_sha": "c1ab2627",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "title_collapse": {
   "zones": [
@@ -1613,7 +1613,7 @@
   ],
   "stateful": false,
   "module_sha": "b29f3035",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "tool_diet": {
   "zones": [
@@ -1621,7 +1621,7 @@
   ],
   "stateful": false,
   "module_sha": "f3e7a29a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "tool_result_reuse": {
   "zones": [
@@ -1629,7 +1629,7 @@
   ],
   "stateful": false,
   "module_sha": "2b131f3c",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "translate_collapse": {
   "zones": [
@@ -1638,7 +1638,7 @@
   ],
   "stateful": false,
   "module_sha": "64ff582a",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "trim": {
   "zones": [
@@ -1646,7 +1646,7 @@
   ],
   "stateful": false,
   "module_sha": "d9b62c27",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "try_else_simplify": {
   "zones": [
@@ -1655,7 +1655,7 @@
   ],
   "stateful": false,
   "module_sha": "54a1cd10",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "try_simplify": {
   "zones": [
@@ -1664,7 +1664,7 @@
   ],
   "stateful": false,
   "module_sha": "7b6986b4",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "tuple_expand": {
   "zones": [
@@ -1673,7 +1673,7 @@
   ],
   "stateful": false,
   "module_sha": "ea1fe310",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "tuple_unpack_elide": {
   "zones": [
@@ -1682,7 +1682,7 @@
   ],
   "stateful": false,
   "module_sha": "629c276d",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "type_cache": {
   "zones": [
@@ -1691,7 +1691,7 @@
   ],
   "stateful": false,
   "module_sha": "45a72579",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "type_strip": {
   "zones": [
@@ -1700,7 +1700,7 @@
   ],
   "stateful": false,
   "module_sha": "c6d84201",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "upper_collapse": {
   "zones": [
@@ -1709,7 +1709,7 @@
   ],
   "stateful": false,
   "module_sha": "dd90a7b5",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "url_short": {
   "zones": [
@@ -1718,7 +1718,7 @@
   ],
   "stateful": false,
   "module_sha": "ea243f6d",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "valid_extract": {
   "zones": [
@@ -1727,7 +1727,7 @@
   ],
   "stateful": false,
   "module_sha": "b04f1011",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "var_elision": {
   "zones": [
@@ -1735,7 +1735,7 @@
   ],
   "stateful": false,
   "module_sha": "4f089fd9",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "while_const_simplify": {
   "zones": [
@@ -1744,7 +1744,7 @@
   ],
   "stateful": false,
   "module_sha": "f83933ae",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "while_else_simplify": {
   "zones": [
@@ -1753,7 +1753,7 @@
   ],
   "stateful": false,
   "module_sha": "36646d66",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "while_true_simplify": {
   "zones": [
@@ -1762,7 +1762,7 @@
   ],
   "stateful": false,
   "module_sha": "f0ed8508",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "with_else_simplify": {
   "zones": [
@@ -1771,7 +1771,7 @@
   ],
   "stateful": false,
   "module_sha": "82367379",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "with_simplify": {
   "zones": [
@@ -1780,7 +1780,7 @@
   ],
   "stateful": false,
   "module_sha": "7e1fbccf",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "ws_norm": {
   "zones": [
@@ -1789,7 +1789,7 @@
   ],
   "stateful": false,
   "module_sha": "4209d1f6",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  },
  "zfill_collapse": {
   "zones": [
@@ -1798,6 +1798,6 @@
   ],
   "stateful": false,
   "module_sha": "1f3e503f",
-  "run": "2026-12-25T0346Z-578099fc"
+  "run": "2026-12-25T0353Z-7ee9d548"
  }
 }

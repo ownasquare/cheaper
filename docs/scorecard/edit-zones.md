@@ -1,7 +1,7 @@
 # Where each feature edits a request (spec 002, T015)
 
 Made by `scripts/scorecard/edit_zones.py`, which also writes `cli/assets/gateway/app/edit_zones.json`. Do not
-edit the tables by hand: run it again. Run `2026-12-25T0346Z-578099fc`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
+edit the tables by hand: run it again. Run `2026-12-25T0353Z-7ee9d548`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
 transcript. Lab figures, not figures from anyone's use.
 
 ## Why
