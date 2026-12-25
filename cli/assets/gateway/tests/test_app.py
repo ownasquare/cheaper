@@ -474,7 +474,7 @@ def test_the_proxy_never_forwards_the_dashboard_token_query_param(client_and_cap
     # string verbatim — straight into a third party's access log.
     client, captured = client_and_capture
     r = client.get("/v1/models", params={"token": SECRET, "limit": "3"},
-                   headers={"x-api-key": "k"})
+                   headers={"x-api-key": "k", "anthropic-version": "2023-06-01"})
     assert r.status_code == 200
     assert SECRET not in captured["url"], captured["url"]
     assert "limit=3" in captured["url"]        # real params still pass through
