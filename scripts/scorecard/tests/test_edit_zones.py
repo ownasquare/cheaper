@@ -118,6 +118,19 @@ def test_a_real_rewriter_is_seen_and_its_row_has_the_fields():
     assert table["const_fold"]["zones"] == ["newest"] and table["const_fold"]["stateful"] is False
 
 
+def test_a_rewriter_quiet_on_the_lab_shapes_gets_a_row_from_its_variant(shapes):
+    """`const_prop` looks for constants in fenced code, which only the conformance variant `constants` holds."""
+    rows = [r for r in edit_zones.registry() if r["id"] == "const_prop"]
+    assert edit_zones.zone_file(rows, edit_zones.run_all(rows, shapes, jobs=1), "r") == {}
+    variants = edit_zones.variant_traffic({"const_prop"})
+    assert {"common/thinking", "common/plain", "constants/thinking", "constants/plain"} <= set(variants)
+    assert not any(ids is not None and "const_prop" not in ids for ids, _ in variants.values())
+    measured = edit_zones.run_all(rows, shapes, variants=variants, jobs=1)
+    table = edit_zones.zone_file(rows, measured, "r")
+    assert "newest" in table["const_prop"]["zones"]
+    assert measured["const_prop"]["requests"] == 3 + sum(len(requests) for _, requests in variants.values())
+
+
 def test_a_cache_feature_is_told_what_the_cache_did():
     """Reporting an empty cache makes `hoist` switch itself off after three marks, and the count of edits is then
     the instrument's own doing."""
