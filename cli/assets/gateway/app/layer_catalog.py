@@ -416,8 +416,7 @@ def _evidence(fn: str, *args: Any) -> None:
 def call_layer(mod: Any, body: Any, *, count: Any = None, feature: Optional[str] = None, **kw: Any) -> tuple:
     """`(body, ctx)` from `mod.pre_forward`, passing only the keywords it accepts. Never raises: a fault or a
     return that is not `(dict_body, ctx)` leaves the caller's body and is counted (`more.error`,
-    `more.layer_shape_error`) through `count`, a `Counters.bump`-like callable. `feature` is the layer id, under
-    which a conversation's plan may keep a tripped layer on."""
+    `more.layer_shape_error`) through `count`, a `Counters.bump`-like callable. `feature`: the id a plan pins."""
     def bump(key: str) -> None:
         try:
             if count is not None:
@@ -430,7 +429,7 @@ def call_layer(mod: Any, body: Any, *, count: Any = None, feature: Optional[str]
     name = str(getattr(mod, "__name__", "layer")).rsplit(".", 1)[-1]
     lname = _LAYER_OF.get(name, name)                          # the layer id, for the evidence record
     try:
-        if not layer_timing.TIMING.allow(name, feature or lname):
+        if not layer_timing.TIMING.allow(name) and not layer_timing.pinned(feature or lname):
             bump("more.layer_budget_skip")
             _evidence("note_skip", (lname,), "layer_breaker")     # skip:layer_breaker, so the layer is not read as silent
             return body, None

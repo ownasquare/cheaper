@@ -377,6 +377,9 @@ def gw(monkeypatch, tmp_path):
             "usage": {"input_tokens": 5, "output_tokens": 2}})
 
     monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    # This file posts one conversation again and again with the switches changed in between, to test the layer's own
+    # seam. Which conversation may be edited is test_stage_deadline.py's and test_conversation_plan.py's subject.
+    monkeypatch.setattr(app_module.conversation_plan, "begin", lambda *a: None)
     monkeypatch.setenv(F.STORE_ENV, str(tmp_path / "features.json"))
     F._CACHE.update(path=None, at=0.0, overrides={}, error=None)
     monkeypatch.setenv(L.ENV_DB, str(tmp_path / "learning.db"))

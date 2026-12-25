@@ -79,11 +79,12 @@ class _Stat:
         self.tripped_until = 0.0
 
 
-def _pinned(feature: str) -> bool:
-    """`conversation_plan.pinned`, never imported from here (see `layer_kit._for_conversation`)."""
-    pinned = getattr(sys.modules.get("conversation_plan"), "pinned", None)
+def pinned(feature: str) -> bool:
+    """True when the running conversation has `feature` in its plan, so that stopping it would change earlier text.
+    `conversation_plan.pinned`, never imported from here (see `layer_kit._for_conversation`)."""
+    ask = getattr(sys.modules.get("conversation_plan"), "pinned", None)
     try:
-        return bool(pinned and pinned(feature))
+        return bool(ask and ask(feature))
     except Exception:
         return False
 
@@ -94,12 +95,9 @@ class LayerTiming:
         self._lock = threading.Lock()
         self._s: Dict[str, _Stat] = {}
 
-    def allow(self, name: str, feature: Optional[str] = None) -> bool:
-        """False while `name` is switched off for having broken the budget, unless the running conversation has the
-        feature (`feature`, or `name`) in its plan: stopping it would change earlier text."""
-        return self._in_time(name) or _pinned(feature or name)
-
-    def _in_time(self, name: str) -> bool:
+    def allow(self, name: str) -> bool:
+        """False while `name` is switched off for having broken the budget. `call_layer` still runs it in a
+        conversation that is `pinned` to it."""
         with self._lock:
             st = self._s.get(name)
             if st is None or st.tripped_until <= 0.0:

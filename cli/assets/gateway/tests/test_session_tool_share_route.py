@@ -62,6 +62,9 @@ def rig(monkeypatch):
         return httpx.Response(r.status, headers=h, json=ANSWER)
 
     monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    # This file posts one conversation again and again with the switches changed in between, to test the layer's own
+    # seam. Which conversation may be edited is test_stage_deadline.py's and test_conversation_plan.py's subject.
+    monkeypatch.setattr(app_module.conversation_plan, "begin", lambda *a: None)
     monkeypatch.setattr(app_module.METRICS, "record", lambda **kw: r.routing_rows.append(kw))
     monkeypatch.setattr(app_module.METRICS, "record_layer_event", lambda *a, **kw: r.layer_rows.append((a, kw)))
     monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))

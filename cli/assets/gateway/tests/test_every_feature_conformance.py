@@ -42,9 +42,11 @@ import conftest  # noqa: E402,F401  (redirects every store away from ~/.cheaper 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 
+import conversation_plan  # noqa: E402
 import features  # noqa: E402
 import layer_catalog  # noqa: E402
 import layer_kit  # noqa: E402
+import request_scope  # noqa: E402
 import strict_provider as SP  # noqa: E402
 
 CONVERSATION = json.loads((HERE / "fixtures" / "conformance_conversation.json").read_text(encoding="utf-8"))
@@ -89,6 +91,7 @@ class Lab:
         from fastapi.testclient import TestClient
 
         self.mp, self.app, self.layers, self.more = mp, app, layers, more_layers
+        conversation_plan.reset()             # an earlier lab's plans are keyed by the same session ids
         self.conv, self._baselines = CONVERSATION, {}
         for name in [k for k in os.environ if k.startswith("CHEAPER_LAYER")]:
             mp.delenv(name)
@@ -99,7 +102,11 @@ class Lab:
         self.sent: list = []
         self.events: list = []
         self._bridge = httpx.Client(timeout=30.0)
-        mp.setattr(app, "_client", httpx.AsyncClient(transport=httpx.MockTransport(self._forward)))
+        # With the hook the product's client has: without it no request ever "leaves", so every second turn reads as
+        # having gone round Cheaper and the conversation's plan stops every edit (conversation_plan.py).
+        mp.setattr(app, "_client", httpx.AsyncClient(
+            transport=httpx.MockTransport(self._forward),
+            event_hooks={"request": [request_scope.on_provider_request]}))
         url = self.provider.url
         mp.setattr(app, "UPSTREAM", url)
         mp.setattr(app, "ANTHROPIC_MSG_URL", url + "/v1/messages")
@@ -138,6 +145,7 @@ class Lab:
         self._n = 0
 
     def close(self):
+        conversation_plan.reset()
         self.provider.stop()
         self._bridge.close()
 

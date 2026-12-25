@@ -12,6 +12,7 @@ developer's real usage database and could overwrite their live dashboard token.
 
 from __future__ import annotations
 
+import itertools
 import os
 import sys
 import tempfile
@@ -83,6 +84,21 @@ def _fresh_layer_timing():
     this a layer that three earlier tests happened to run slowly would be switched off for the next one."""
     import layer_timing
     layer_timing.TIMING.reset()
+    yield
+
+
+_PLAN_DIR = tempfile.mkdtemp(prefix="cheaper-test-plans-")
+_PLAN_FILES = itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_conversation_plans(monkeypatch):
+    """A conversation's plan outlives a request, in memory and on disk, and test requests look alike: without this a
+    test gets the edits (or none) of an earlier test's conversation (spec 002 T019)."""
+    plans = sys.modules.get("conversation_plan")          # not imported for tests that have no use for it
+    if plans is not None:
+        plans.reset()
+        monkeypatch.setattr(plans, "PATH", os.path.join(_PLAN_DIR, "%d.db" % next(_PLAN_FILES)))
     yield
 
 

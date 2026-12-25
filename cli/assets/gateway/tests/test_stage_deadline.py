@@ -150,24 +150,23 @@ def test_a_tripped_feature_stays_on_in_a_conversation_that_has_it(scope, stand_i
     stand_in(EDIT)
     for _ in range(layer_timing.STRIKES):
         layer_timing.TIMING.record(EDIT, 10_000.0)
-    assert not layer_timing.TIMING.allow(EDIT)
     planned(scope)
     body, out, _ = run(on(EDIT))
     assert out is body
     planned(scope, EDIT)
     _, out, _ = run(on(EDIT))
     assert out["marks"] == [EDIT]
-    planned(scope)
     assert not layer_timing.TIMING.allow(EDIT), "the trip itself stands"
 
 
-def test_a_stage_layer_keeps_the_pin_under_its_feature_id(scope):
+def test_a_tripped_layer_is_pinned_under_its_feature_id(scope):
     """`cluster` is timed under its module's name, `cluster_reuse`."""
     for _ in range(layer_timing.STRIKES):
         layer_timing.TIMING.record("cluster_reuse", 10_000.0)
+    module = SimpleNamespace(pre_forward=lambda body, **kw: ({**body, "ran": 1}, None), __name__="cluster_reuse")
     planned(scope, "cluster")
-    assert layer_timing.TIMING.allow("cluster_reuse", "cluster")
-    assert not layer_timing.TIMING.allow("cluster_reuse", "rewrite")
+    assert layer_catalog.call_layer(module, {}, feature="cluster")[0] == {"ran": 1}
+    assert layer_catalog.call_layer(module, {}, feature="rewrite")[0] == {}
 
 
 # ---- the deadline --------------------------------------------------------------------------------------
@@ -245,6 +244,43 @@ def test_without_a_scope_there_is_no_deadline(stand_in):
     stand_in(OTHER)
     _, out, _ = run(on(EDIT, OTHER))
     assert sorted(out["marks"]) == sorted((EDIT, OTHER))
+
+
+# ---- through the gateway ---------------------------------------------------------------------------------
+def test_a_conversation_keeps_its_edits_across_turns_and_a_late_one_gets_none(monkeypatch, tmp_path, stand_in):
+    import httpx
+    from fastapi.testclient import TestClient
+
+    import app
+    cp.reset()
+    monkeypatch.setattr(cp, "PATH", str(tmp_path / "plans.db"))
+    sent: list = []
+
+    def answer(request):
+        if request.url.path == "/v1/messages":
+            sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": MODEL,
+                                         "content": [{"type": "text", "text": "ok"}],
+                                         "usage": {"input_tokens": 3, "output_tokens": 1}})
+
+    monkeypatch.setattr(app, "_client", httpx.AsyncClient(
+        transport=httpx.MockTransport(answer), event_hooks={"request": [request_scope.on_provider_request]}))
+    stand_in(EDIT)
+    monkeypatch.setenv("CHEAPER_LAYER_WS_NORM", "on")
+    first = [{"role": "user", "content": "first"}]
+    later = first + [{"role": "assistant", "content": "ok"}, {"role": "user", "content": "second"}]
+    with TestClient(app.app) as client:
+        def post(session, messages):
+            r = client.post("/v1/messages", headers={"x-api-key": "lab-not-a-key", "x-session-id": session},
+                            json={"model": MODEL, "max_tokens": 64, "messages": messages})
+            assert r.status_code == 200
+        post("kept", first)
+        monkeypatch.setenv("CHEAPER_LAYER_WS_NORM", "off")
+        post("kept", later)
+        monkeypatch.setenv("CHEAPER_LAYER_WS_NORM", "on")
+        post("late", later)
+    cp.reset()
+    assert [b.get("marks") for b in sent] == [[EDIT], [EDIT], None]
 
 
 # ---- loading -------------------------------------------------------------------------------------------
