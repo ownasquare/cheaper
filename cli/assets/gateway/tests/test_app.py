@@ -42,10 +42,14 @@ def client_and_capture(monkeypatch):
     return TestClient(app_module.app), captured
 
 
-def _post(client, text, model="claude-opus-4-6"):
+# Made up, in the form of an API key: the only login model discovery is made with.
+_API_KEY = "sk-ant-" + "api03-" + "test"
+
+
+def _post(client, text, model="claude-opus-4-6", key="test"):
     return client.post(
         "/v1/messages",
-        headers={"x-api-key": "test", "anthropic-version": "2023-06-01"},
+        headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
         json={"model": model, "max_tokens": 16,
               "messages": [{"role": "user", "content": text}]},
     )
@@ -180,7 +184,7 @@ def test_account_discovery_uses_the_first_reviewed_model_the_credential_can_acce
     monkeypatch.setattr(app_module, "_client",
                         httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     from fastapi.testclient import TestClient
-    response = _post(TestClient(app_module.app), "what is 2+2")
+    response = _post(TestClient(app_module.app), "what is 2+2", key=_API_KEY)
     assert response.status_code == 200
     assert forwarded[-1]["model"] == "claude-haiku-4-5"
 
@@ -208,6 +212,7 @@ def test_account_discovery_does_not_promote_a_quarantined_newest_model(monkeypat
         TestClient(app_module.app),
         "Prove this security migration is race-free and rollback-safe.",
         model="claude-opus-4-1",
+        key=_API_KEY,
     )
     assert response.status_code == 200
     assert response.headers["x-router-tier"] == "opus"
@@ -244,7 +249,7 @@ def test_model_discovery_cache_is_partitioned_by_provider_credential(monkeypatch
     forwarded = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        credential = request.headers.get("x-api-key")
+        credential = request.headers.get("x-api-key").removeprefix(_API_KEY)
         if request.method == "GET":
             model_gets.append(credential)
             available = "claude-haiku-4-5" if credential == "account-a" else "claude-haiku-5-5"
@@ -261,7 +266,7 @@ def test_model_discovery_cache_is_partitioned_by_provider_credential(monkeypatch
     body = {"model": "claude-opus-5", "max_tokens": 8,
             "messages": [{"role": "user", "content": "what is 2+2"}]}
     for credential in ("account-a", "account-b"):
-        response = client.post("/v1/messages", headers={"x-api-key": credential,
+        response = client.post("/v1/messages", headers={"x-api-key": _API_KEY + credential,
                                "anthropic-version": "2023-06-01"}, json=body)
         assert response.status_code == 200
 
