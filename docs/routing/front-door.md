@@ -130,7 +130,8 @@ service starts with is for T029.
 ### Not here
 
 - `connect --repair` when the engine is first up: `connect` does not exist yet (T031).
-- `start` through the service manager when its entry is loaded: T029. `start` detaches `serve` itself.
+- `start` through the service manager when its entry is loaded: not built. T029 changed only `autostart.js`, so
+  `start` still detaches `serve` itself; it needs `gateway.js`.
 - The hourly plugin check reads the settings of the gateway's own environment (`CLAUDE_CONFIG_DIR` included).
 
 ### Tests and proof
@@ -149,3 +150,53 @@ messages claimed and each sent once, against a stand-in provider.
 
 Not verified: a real provider, login or Claude Code session; launchd, systemd or Task Scheduler; anything on
 Windows beyond the launcher test; the added time per request.
+
+## The start-up entry (T029)
+
+`cli/src/autostart.js`, `cheaper autostart enable` (opt-in, never part of `cheaper install`).
+
+### Why
+
+The entry ran plain `serve`, which leaves a hand-started gateway on the port and exits 0, so the service manager
+did not end up running anything. On Linux only the unit's `enabled` state was checked, and on Windows the task was
+only created, so "enabled" could mean "from the next login". Loading over an entry that was already loaded kept the
+old definition.
+
+### What enabling does now
+
+The entry runs `gateway serve --service` (above). Enabling registers it and loads it at once.
+
+| System | Load | Entry already held | "Loaded" means |
+|---|---|---|---|
+| macOS | `launchctl bootstrap`, else `load -w`; `RunAtLoad` starts it | `bootout`, wait up to 25 s until launchd drops the job, then load | `launchctl print` knows the job and the load command succeeded |
+| Linux | `systemctl --user enable --now` | `restart`, because `--now` leaves a running unit alone | `is-active` says `active` |
+| Windows | `schtasks /Create`, then `/Run` | `/End` before `/Run` | the task Status is `Running` (asked for up to 3 s) |
+
+Otherwise `enable` answers not ok, exits 1 and prints why, with the service manager's own line. An entry the user
+switched off (Login Items, `systemctl --user disable`, a disabled task) is refused before anything is written or
+loaded, as before.
+
+The wait before a restart is 5 s on macOS (`ThrottleInterval`, was 30) and 2 s on Linux (`RestartSec`, was 30).
+
+### Affects
+
+`install.js` (the `autostart` component) and `desktop.js` call `enable`; both read `ok`. Enabling now takes the port
+over from a gateway started by hand at once. `gateway stop` still ends a supervised gateway for good, because it
+exits 0. On Windows nothing restarts it after a crash.
+
+### Tests
+
+`cli/test/autostart.test.js`, with a made-up `launchctl`, `systemctl`, `schtasks` and `loginctl`. No test touches
+the machine's login items.
+
+### Not verified
+
+- A real launchd, systemd or Task Scheduler, their exit codes and words included.
+- `Background` against `Standard` in the macOS entry: not measured, because measuring needs a real launchd job. The
+  entry keeps `Background`.
+- Answering again within 15 s after a kill.
+- The open-files limit a login service starts with. Node raises its soft limit to the hard one, and `serve` says
+  when it is under 1,024; no limit is set in the entry.
+- Linux: systemd's default start limit (5 starts in 10 s) was not reached with the 30 s wait. With 2 s, a unit that
+  fails at once may reach it and stay failed. The entry does not change the limit.
+- `enable` still refuses without Python, although `serve --service` would run without it.
