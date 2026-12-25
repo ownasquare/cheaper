@@ -21,7 +21,8 @@ def conv(k, chunk=2500):
         msgs.append({"role": "user", "content": [blk(f"Please summarize part {i}. " + "x" * chunk)]})
         msgs.append({"role": "assistant", "content": [blk(f"a{i} " + "y" * chunk)]})
     msgs.append({"role": "user", "content": [blk(f"Please summarize part {k}. " + "x" * chunk)]})
-    return {"model": "claude-sonnet-5-5", "max_tokens": 4096, "system": system_blocks(3000),
+    # Thinking off: `budget` stands down on a model that can think unasked (output_budget.py).
+    return {"model": "claude-sonnet-5-5", "max_tokens": 4096, "system": system_blocks(3000), "thinking": {"type": "disabled"},
             "messages": msgs}
 
 

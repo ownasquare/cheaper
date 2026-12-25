@@ -63,10 +63,7 @@ _NOTHING = re.compile(r"^(skip:none(: none)?|none)$")     # the layer read the r
 
 # Failures found by this run that are real and not yet fixed: {feature id: what goes wrong}. Each is a strict
 # xfail, so a fix turns the test red until the line is removed. See docs/release/feature-conformance.md.
-KNOWN_FAILURES: dict = {
-    "budget": "the length hint is added to the last user turn only, so the next request resends that turn without it "
-              "and a thinking conversation without tools is refused",
-}
+KNOWN_FAILURES: dict = {}
 
 
 def conversation(variant: dict | None) -> dict:

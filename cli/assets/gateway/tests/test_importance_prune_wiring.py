@@ -144,7 +144,7 @@ def test_the_clock_check_reads_the_providers_cache_on_the_unchanged_request():
 
 
 def test_the_other_stages_see_the_callers_own_body_whatever_the_prune_stage_does():
-    b = {"model": "claude-sonnet-5-5", "max_tokens": 4096,
+    b = {"model": "claude-sonnet-4-5", "max_tokens": 4096,     # `budget` stands down on a thinking-checked model
          "messages": [{"role": "user", "content": "Please summarize this."}]}
     env = {**SHADOW, "CHEAPER_LAYER_BUDGET": "on"}
     out, done, rows = call(b, env)

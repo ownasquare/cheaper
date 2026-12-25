@@ -19,7 +19,9 @@ import prefetch  # noqa: E402
 import pytest  # noqa: E402
 
 NOTE = "Please summarize this note: the quarterly numbers were flat and the team shipped two features."
-BODY = {"model": "claude-opus-4-6", "max_tokens": 4096, "messages": [{"role": "user", "content": NOTE}]}
+# The gateway routes this to a current model, which can think unasked, so `budget` needs thinking disabled.
+BODY = {"model": "claude-opus-4-6", "max_tokens": 4096, "thinking": {"type": "disabled"},
+        "messages": [{"role": "user", "content": NOTE}]}
 HDRS = {"x-api-key": "t", "anthropic-version": "2023-06-01", "content-type": "application/json",
         "x-session-id": "sess-1"}
 USAGE = {"input_tokens": 12, "output_tokens": 3, "cache_read_input_tokens": 3000,

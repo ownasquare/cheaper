@@ -23,10 +23,25 @@ WHAT IT WILL NOT TOUCH (every one is a skip reason on the event)
 -----------------------------------------------------------------
   provider other than Anthropic Messages; a request with `tools` (every agent call: the
   turn is a step in a loop and a shortened answer can truncate a tool call's reasoning);
+  any request that asks for thinking or whose history holds a thinking block, and any model
+  that runs the provider's thinking prefix check unless `thinking` is explicitly disabled
+  (see below);
   a user turn that carries a `tool_result`; the correctness-critical classes code_fix and
   code_gen (the map keeps their numbers for tuning, the layer never hints them); the
   `default` class (nothing matched, so nothing is known); a request already carrying the
   hint; a client `max_tokens` already at or below the target.
+
+WHY THINKING STANDS DOWN
+------------------------
+The hint is added to this request only: the client never saw it, so the next request resends
+the same turn WITHOUT it. A thinking block is signed over the earlier messages exactly as
+they went out, so that resend is refused and the conversation breaks. Replaying the hint
+would need per-conversation state, so the layer stands down instead. Models that run the
+check can think without being asked (the 5.5 family), so for them only an explicit
+`thinking: {"type": "disabled"}` counts.
+
+Without thinking the resend is accepted, but it still differs from what was sent, so a
+prompt-cache entry written at or after the hinted turn is not read on the next request.
 
 HOW THE SAVING IS MEASURED
 --------------------------
@@ -52,6 +67,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 import layer_kit as lk
+import nonllm_compress as nc
 import task_class as tc
 
 LAYER = "budget"
@@ -143,6 +159,11 @@ def plan_budget(body: Any, *, provider: str = "anthropic", headers: Any = None,
         return BudgetPlan(False, "override_off")
     if lk.has_tools(body):
         return BudgetPlan(False, "has_tools")
+    if lk.has_thinking(body) or nc.has_thinking_blocks(body):
+        return BudgetPlan(False, "thinking")
+    th = body.get("thinking")
+    if nc.prefix_check_applies(body.get("model")) and not (isinstance(th, dict) and th.get("type") == "disabled"):
+        return BudgetPlan(False, "thinking_checked_model")
     if lk.last_user_has_tool_result(body):
         return BudgetPlan(False, "tool_result_turn")
     if lk.last_user_index(body) is None:
@@ -171,8 +192,9 @@ def plan_budget(body: Any, *, provider: str = "anthropic", headers: Any = None,
 
 def apply_budget(body: dict, plan: BudgetPlan) -> dict:
     """A new body with the hint appended to the last user turn. Earlier messages, `system`,
-    `tools` and `max_tokens` are the same objects as before, so the cached prefix and the
-    preserved-thinking prefix are untouched."""
+    `tools` and `max_tokens` are the same objects as before. That is true of THIS request
+    only: the next one resends this turn without the hint, which is why `plan_budget` stands
+    down wherever a signed thinking block could be made over it."""
     if not plan.apply or plan.target is None:
         return body
     i = lk.last_user_index(body)

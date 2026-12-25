@@ -20,7 +20,8 @@ SHADOW = {"CHEAPER_LAYER_BUDGET": "shadow"}
 
 
 def body(text="Please summarize this report.", **kw):
-    b = {"model": "claude-x", "max_tokens": 4096, "system": "be helpful",
+    # claude-haiku-4-5 does not run the provider's thinking prefix check, so the hint may act on it.
+    b = {"model": "claude-haiku-4-5", "max_tokens": 4096, "system": "be helpful",
          "messages": [{"role": "user", "content": text}]}
     b.update(kw)
     return b
@@ -138,10 +139,49 @@ def test_it_is_idempotent_a_hinted_request_is_not_hinted_again():
     assert out2["messages"][0]["content"].count(ob._HINT_STEM) == 1
 
 
-def test_thinking_requests_are_still_safe_because_max_tokens_is_not_touched():
+# ---- a hint the client never resends must not land in front of a signed thinking block ----------
+
+SIGNED = {"type": "thinking", "thinking": "t", "signature": "sig"}
+
+
+def _second_turn(first: dict) -> dict:
+    """What a client sends next: its own turn 0, not the hinted one, then the reply and a new turn."""
+    return {**first, "messages": first["messages"] + [
+        {"role": "assistant", "content": [dict(SIGNED), {"type": "text", "text": "Yes."}]},
+        {"role": "user", "content": "Explain closures."}]}
+
+
+@pytest.mark.parametrize("thinking", [{"type": "enabled", "budget_tokens": 1024}, {"type": "adaptive"}])
+@pytest.mark.parametrize("model", ["claude-haiku-4-5", "claude-haiku-5-5"])
+def test_a_thinking_conversation_sends_every_earlier_turn_as_the_client_wrote_it(thinking, model):
+    first = body("Explain recursion.", thinking=thinking, model=model)
+    out1, _, sink1 = run(first)
+    out2, _, sink2 = run(_second_turn(first))
+    assert out1 is first and sink1.events[0].action == "skip:thinking"
+    assert out2["messages"][0] == out1["messages"][0]
+    assert sink2.events[0].action == "skip:thinking"
+
+
+def test_thinking_blocks_in_history_stand_down_even_when_thinking_is_now_off():
+    b = _second_turn(body("Explain recursion.", thinking={"type": "disabled"}))
+    out, _, sink = run(b)
+    assert out is b and sink.events[0].action == "skip:thinking"
+
+
+@pytest.mark.parametrize("model", ["claude-haiku-5-5", "claude-opus-5-5", "claude-x"])
+def test_a_model_that_can_think_unasked_stands_down_unless_thinking_is_disabled(model):
+    b = body(model=model)
+    out, _, sink = run(b)
+    assert out is b and sink.events[0].action == "skip:thinking_checked_model"
+    _, ctx, _ = run(body(model=model, thinking={"type": "disabled"}))
+    assert ctx.applied
+
+
+@pytest.mark.parametrize("env", [ON, SHADOW])
+def test_thinking_stands_down_in_shadow_too_and_the_header_override_cannot_lift_it(env):
     b = body(thinking={"type": "adaptive"})
-    out, ctx, _ = run(b)
-    assert ctx.applied and out["max_tokens"] == 4096 and out["thinking"] == {"type": "adaptive"}
+    out, ctx, sink = run(b, env=env, headers={"x-cheaper-output-budget": "300"})
+    assert out is b and ctx.plan.apply is False and sink.events[0].action == "skip:thinking"
 
 
 # ---- kill switch ---------------------------------------------------------------------

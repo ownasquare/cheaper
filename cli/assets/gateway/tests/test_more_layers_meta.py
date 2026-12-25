@@ -36,6 +36,7 @@ def _overflow(env, monkeypatch, on):
     up.plan["api.anthropic.com"] = [quota(402)]
     body = msgs("claude-opus-5", HARD + " Please summarize your answer.")
     body["max_tokens"] = 4096
+    body["thinking"] = {"type": "disabled"}        # or `budget` stands down on a model that can think unasked
     r = client.post("/v1/messages", json=body, headers=MSG_HEADERS)
     anthropic = [c for c in up.calls if c["host"] == "api.anthropic.com"][-1]
     return r, anthropic, up.calls[-1]
