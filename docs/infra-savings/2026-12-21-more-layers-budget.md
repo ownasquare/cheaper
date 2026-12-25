@@ -19,6 +19,22 @@ The spec set `max_tokens` from the map and injected a "wrap up" message at 80 % 
 tokens. An 80 % message cannot be injected into a generation already running. So the layer asks for brevity
 before the call and never writes `max_tokens`, `system`, `tools` or any earlier message.
 
+## Thinking stand-down (2026-12-24)
+
+The conformance run (spec 005) showed `short_questions/thinking/on` refused on its second request, `[200, 400]`,
+part `messages`, message 0. The two sent bodies differed in one place: turn 0 carried the hint on request 1 and
+not on request 2, because the client resends its own turn, not the hinted one. The thinking block in the reply
+was signed over the hinted turn. The layer now stands down (`skip:thinking`, `skip:thinking_checked_model`) in
+`plan_budget`, so shadow skips the same calls as on and the header override cannot lift it. The 5.5 family
+thinks without being asked (`2026-12-21-layers-c-short-answer.md`, from the provider's Thinking configuration
+page, not re-read), so on it the layer acts only with `thinking` disabled, which Opus 5.5 and Sonnet 5.5 refuse.
+In practice it therefore acts on older models and on Haiku 5.5 with thinking off.
+
+**Still open, without thinking.** The resent turn still differs from the one sent (seen in the same run: turn 0
+with the hint on request 1, without it on requests 2 and 3). Nothing is refused, but a provider prompt cache
+written at or after that turn cannot be read by the next request. Replaying the hint would need per-conversation
+state. `quota_scheduler.plan_soft_stop` appends to the same slot with no thinking stand-down; not changed here.
+
 ## Rules it implements
 
 - Kill switch: `CHEAPER_LAYER_BUDGET=off|shadow|on` (default off), `CHEAPER_LAYERS_DISABLE=1`,
@@ -26,7 +42,8 @@ before the call and never writes `max_tokens`, `system`, `tools` or any earlier 
 - Per-request override (the spec's "CLI flag"; the CLI makes no requests, so it is a header):
   `x-cheaper-output-budget: off` or an integer 50..8000. An invalid value is ignored.
 - Stands down, with the reason on the event: non-Anthropic provider, bad shape, any `tools`, a `tool_result`
-  turn, no user turn, critical class, class not in `hint_classes`, already hinted, client `max_tokens` at or
+  turn, `thinking` requested or a thinking block in history, a model that runs the thinking prefix check without
+  `thinking` explicitly disabled, no user turn, critical class, class not in `hint_classes`, already hinted, client `max_tokens` at or
   below the target. A critical class in `hint_classes` is stripped at load.
 - Measurement: no per-request saving is claimed. `compare_groups` reports mean output tokens per class for
   hinted (`on`) against unhinted (`shadow`) calls and returns no difference until each group has 30 calls.
@@ -36,7 +53,7 @@ before the call and never writes `max_tokens`, `system`, `tools` or any earlier 
 - New files only: `app/output_budget.py`, `app/output_budgets.json`, `tests/test_output_budget.py`.
   The JSON sits flat in `app/` because `cli/package.json` `files` ships `assets/gateway/app/*.json` one level
   deep (the spec's `config/` subfolder would not ship); a test pins the glob.
-- Depends on `layer_kit.py` and `task_class.py`. Imports nothing from `router.py`, `fingerprints_*`, `store.py`
+- Depends on `layer_kit.py`, `task_class.py` and `nonllm_compress.py` (its two thinking predicates). Imports nothing from `router.py`, `fingerprints_*`, `store.py`
   or `metrics.py`. No column on `decisions`.
 
 ## Proof

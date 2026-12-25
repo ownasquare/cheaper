@@ -73,7 +73,7 @@ def test_the_upstream_headers_are_always_the_callers_own_object():
 
 
 def test_budget_hints_a_tool_free_summarize_turn_and_writes_no_ledger_row():
-    b = {"model": "m", "max_tokens": 4096, "messages": [{"role": "user", "content": "Please summarize this."}]}
+    b = {"model": "claude-haiku-4-5", "max_tokens": 4096, "messages": [{"role": "user", "content": "Please summarize this."}]}
     out, h, done, rows = call(b, {"CHEAPER_LAYER_BUDGET": "on"})
     assert out["messages"][0]["content"].startswith("Please summarize this.\n\nKeep your answer concise")
     assert out["max_tokens"] == 4096 and b["messages"][0]["content"] == "Please summarize this."
@@ -84,7 +84,7 @@ def test_budget_hints_a_tool_free_summarize_turn_and_writes_no_ledger_row():
 
 
 def test_budget_keeps_a_count_and_a_sum_of_reported_output_per_group_and_class():
-    b = {"model": "m", "max_tokens": 4096, "messages": [{"role": "user", "content": "Please summarize this."}]}
+    b = {"model": "claude-haiku-4-5", "max_tokens": 4096, "messages": [{"role": "user", "content": "Please summarize this."}]}
     for env, group in (({"CHEAPER_LAYER_BUDGET": "on"}, "on"), ({"CHEAPER_LAYER_BUDGET": "shadow"}, "shadow")):
         ml.COUNTERS.reset()
         for out_tokens in (10, 30):

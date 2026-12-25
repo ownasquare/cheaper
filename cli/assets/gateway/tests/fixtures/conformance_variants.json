@@ -480,6 +480,7 @@
   },
   {
    "name": "short_questions",
+   "thinking_off": true,
    "tools": [],
    "first": [
     {

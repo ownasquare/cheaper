@@ -20,7 +20,8 @@ from layer_fixtures import tool, turns  # noqa: E402
 MODEL = "claude-sonnet-5-5"
 LOW = {"anthropic-ratelimit-output-tokens-limit": "400000", "anthropic-ratelimit-output-tokens-remaining": "30000"}
 CRIT = {"anthropic-ratelimit-output-tokens-limit": "400000", "anthropic-ratelimit-output-tokens-remaining": "4000"}
-BODY = {"model": MODEL, "max_tokens": 1024, "messages": [{"role": "user", "content": "Explain how the cache works"}]}
+# thinking off: `budget` stands down on a model that can think unasked (output_budget.py)
+BODY = {"model": MODEL, "max_tokens": 1024, "thinking": {"type": "disabled"}, "messages": [{"role": "user", "content": "Explain how the cache works"}]}
 HINT = qs.SOFT_STOP_STEM
 BUDGET = "Keep your answer concise"
 DONE = {"status": 200, "usage_source": "body", "request_id": "req_1", "input_tokens": 10, "output_tokens": 20}

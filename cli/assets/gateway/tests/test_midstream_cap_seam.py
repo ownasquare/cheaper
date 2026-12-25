@@ -96,7 +96,7 @@ def test_unreported_usage_writes_nothing(change):
 def test_it_is_handed_the_original_body_not_the_one_a_budget_hint_rewrote(monkeypatch):
     seen, real = [], mc.pre_forward
     monkeypatch.setattr(mc, "pre_forward", lambda b, **kw: (seen.append(b), real(b, **kw))[1])
-    b = body()
+    b = body(model="claude-haiku-4-5")          # `budget` stands down on a model that can think unasked
     out, h, done, rows = call(b, env={**SHADOW, "CHEAPER_LAYER_BUDGET": "on"})
     assert out is not b and "Keep your answer concise" in out["messages"][0]["content"]      # budget acted
     assert len(seen) == 1 and seen[0] is b                                                 # and we did not see it

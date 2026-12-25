@@ -25,7 +25,7 @@ behaviour.
 "Acted" means it changed the request and the stand-in accepted it. Whether the answer is as good was not
 measured, and the stand-in does not check the whole request schema of a real provider.
 
-8 features acted only streamed without thinking. There the stand-in has no thinking block to verify, so an edit
+9 features acted only streamed without thinking. There the stand-in has no thinking block to verify, so an edit
 of an earlier turn is not refused: they changed the request, were accepted and kept their tool calls, no more.
 
 A feature that did not act says why. Advisory, planner, watch-only, measure-only and shadow-only ones cannot
@@ -36,14 +36,14 @@ change a request. The others need a condition no conversation here created: thei
 | Outcome | Common conversation only | With the variants |
 |---|---|---|
 | Connected and checked | 332 | 332 |
-| Acted | 23 | 201 |
+| Acted | 23 | 202 |
 | Stood down | 138 | 106 |
 | Nothing to do | 171 | 24 |
-| Failed (any conversation) | | 1 |
+| Failed (any conversation) | | 0 |
 
 ## Follow-ups: one line per failure
 
-- [ ] `budget`: short_questions/thinking/on: not accepted (statuses [200, 400]); short_questions/thinking/on: provider refused, messages changed
+None.
 
 ## Every connected feature
 
@@ -66,7 +66,7 @@ change a request. The others need a condition no conversation here created: thei
 | `bool_extract` | acted | changed the request (thinking in variant code/bool_extract, plain in variant code/bool_extract) |
 | `bool_simplify` | acted | changed the request (thinking in variant code/bool_simplify, plain in variant code/bool_simplify) |
 | `branch_prune` | stood down | decides only at a cold call (a long gap since the last one), which this run does not wait for; skip:first_call; skip:thinking_enabled; skip:warm_no_memo |
-| `budget` | FAILED | see follow-ups |
+| `budget` | acted | changed the request (plain in variant short_questions) |
 | `bytes_decode_collapse` | acted | changed the request (thinking in variant code/bytes_decode_collapse, plain in variant code/bytes_decode_collapse) |
 | `bytes_split_collapse` | acted | changed the request (thinking in variant code/bytes_split_collapse, plain in variant code/bytes_split_collapse) |
 | `call_extract` | acted | changed the request (thinking in variant code/call_extract, plain in variant code/call_extract) |
