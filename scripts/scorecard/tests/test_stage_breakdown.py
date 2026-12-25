@@ -44,12 +44,14 @@ def test_every_request_is_split_and_accounted_for(plain):
     assert first["parts"][B.IMPORT] > 0 and first["parts"]["features"] > 0
 
 
-def test_a_slow_model_list_appears_under_model_discovery(plain):
-    """The wait is at the provider, outside every timer, and the failed answer is not remembered."""
-    planted = B.run_once("shadow", get_delay_ms=PLANT, **KW)
-    assert planted["model_lists"] == KW["requests"]
-    for at in range(KW["requests"]):
-        assert rose(parts(plain, at), parts(planted, at)) == [B.DISCOVERY]
+def test_a_slow_model_list_holds_only_the_first_request_and_briefly():
+    """It is asked off the request path (spec 002 T018): one ask, under 50 ms of it on the first request, which shows
+    under model discovery, and nothing on the others."""
+    planted = B.run_once("shadow", get_delay_ms=PLANT, key_login=True, **KW)
+    assert planted["model_lists"] == 1
+    assert 30 <= parts(planted, 0)[B.DISCOVERY] < NEAR
+    for at in range(1, KW["requests"]):
+        assert parts(planted, at).get(B.DISCOVERY, 0.0) < 30
 
 
 @pytest.mark.parametrize("plant, part, requests", [
@@ -66,9 +68,9 @@ def test_a_planted_wait_appears_in_its_own_part(plain, plant, part, requests):
 
 
 def test_off_runs_no_feature_and_an_answered_model_list_is_asked_once():
-    off = B.run_once("off", **KW)
+    off = B.run_once("off", key_login=True, **KW)
     assert off["shadow_features"] == 0 and [r["features"] for r in off["rows"]] == [0, 0, 0]
-    assert off["model_lists"] == KW["requests"]
+    assert off["model_lists"] == 1        # a refusal is remembered (T018)
     assert B.run_once("shadow_discovery_ok", **KW)["model_lists"] == 1
 
 

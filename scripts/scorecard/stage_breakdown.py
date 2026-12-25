@@ -8,9 +8,9 @@ it): importing modules, parsing and writing JSON, model discovery, each feature,
 outside the app, and `everything else`, which is what no timer covered.
 
 Arms (all with the latency breaker off unless the name says otherwise, so every request does the same work):
-  shadow               every feature that allows it in shadow; model discovery fails, as with the replay's stand-in
+  shadow               every feature that allows it in shadow; the login is not a key, so no model list is asked
   shadow_discovery_ok  the same; model discovery is answered at once
-  off                  every feature off; model discovery fails
+  off                  every feature off; no model list is asked
   shadow_breaker       as `shadow`, with the product's own latency breaker left on
   shadow_bare          as `shadow`, with no timers at all: what the timers themselves cost
 
@@ -47,6 +47,7 @@ import strict_provider  # noqa: E402
 import workloads  # noqa: E402
 
 ARMS = ("shadow", "shadow_discovery_ok", "off", "shadow_breaker", "shadow_bare")
+_API_KEY = "sk-ant-" + "api03-" + "made-up-key"       # made up; only its form matters
 DEFAULT_ARMS = ARMS
 FEATURE = "feature:"
 OTHER, OUTSIDE = "everything else", "outside the gateway app"
@@ -407,8 +408,11 @@ def _provider(discovery_ok: bool, delay_ms: float, seen: collections.Counter):
 
 
 def run_once(arm: str, *, shape="claude_main", seed=1, requests=50, tokens=workloads.TOKENS, plant="",
-             get_delay_ms=0.0) -> dict:
-    """One fresh gateway, one chat. {"rows": one per request, "model_lists": n, "shadow_features": n}."""
+             get_delay_ms=0.0, key_login=None) -> dict:
+    """One fresh gateway, one chat. {"rows": one per request, "model_lists": n, "shadow_features": n}.
+
+    The gateway asks for a model list only with a login in the form of an API key (spec 002 T018). `key_login` gives
+    the chat one; left alone, only `shadow_discovery_ok` has it."""
     if arm not in ARMS:
         raise ValueError("arm is one of %s" % ", ".join(ARMS))
     seen: collections.Counter = collections.Counter()
@@ -437,6 +441,8 @@ def run_once(arm: str, *, shape="claude_main", seed=1, requests=50, tokens=workl
             chat = workloads.make(shape, seed, requests, tokens)
             request = next(chat)
             while True:
+                if key_login or (key_login is None and arm == "shadow_discovery_ok"):
+                    request["headers"]["x-api-key"] = _API_KEY
                 size = len(workloads.wire(request))
                 start = time.perf_counter()
                 answer = workloads.post(gateway.url, request, timeout=600.0)

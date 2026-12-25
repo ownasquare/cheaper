@@ -455,7 +455,8 @@ Everything is env-configurable; defaults are safe (downgrade-only, no surprise s
 | `CHEAPER_CATALOG_URL` | official repository catalog | HTTPS catalog channel used by the CLI and gateway. |
 | `CHEAPER_CATALOG_REFRESH_INTERVAL` | `86400` | Gateway refresh interval in seconds; `0` disables background refresh. |
 | `CHEAPER_CATALOG_FILE` | `~/.cheaper/catalog/current.json` | Operator/runtime catalog override path. |
-| `CHEAPER_MODEL_DISCOVERY_TTL` | `300` | Seconds to cache the provider's available-model id set in memory; `0` checks every routed request. |
+| `CHEAPER_MODEL_DISCOVERY_TTL` | `300` | Seconds the provider's available-model id set is kept in memory before it is asked for again, off the request path. Asked only with an API key. `0` keeps nothing. |
+| `CHEAPER_MODEL_DISCOVERY_FAIL_TTL` | `30` | Seconds a failed or empty model list is remembered; `0` asks again on every routed request. |
 | `ROUTER_ALLOW_UPGRADE` | `false` | `true` lets the router pick *above* the requested model. |
 | `ROUTER_MIN_TIER` | `haiku` | Never route below this tier. |
 | `ROUTER_LONG_CHARS` | `4000` | Length that nudges a request up to at least mid. |

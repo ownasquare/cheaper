@@ -64,8 +64,8 @@ As applied, `feature_session` in `_routed_messages` is `attribution.session_key(
 
 - **The classifier (`ROUTER_MODE=triage`) is asked only with an API key.** A subscription or unrecognised login gets
   the router's own decision.
-- **With a key it now has a deadline**: 800 ms from the last body byte, model discovery included (discovery alone may
-  take 2 s until patch A3). After that the router decides without it.
+- **With a key it now has a deadline**: 800 ms from the last body byte, model discovery included (since patch A3 it
+  takes at most 40 ms of that). After that the router decides without it.
 - Every routed request writes or reads `plans.db` beside `features.json`, with SQLite on the event loop. The time it
   takes is not measured.
 - `trim` follows the plan. In today's `edit_zones.json` it changes parameters only, so it stays as configured except on

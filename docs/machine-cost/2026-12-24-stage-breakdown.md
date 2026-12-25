@@ -24,8 +24,12 @@ import time moved to start-up, which was not measured. The tables below are the 
 |---|---|---|
 | 1. The first request imports the feature modules | **Yes, for the first request only** | 249 of 383 ms; 370 modules. Later requests: 0.7 ms |
 | 2. The plain sum of the features, one after another | **Yes, for later requests** | 643 of 658 ms later; 102 of 383 ms first |
-| 3. Failed model discovery, repeated on every request | **Repeated: yes. The cause: no** | 50 model list requests for 50 requests, but 0.9 ms each against an immediate refusal. Answered at once: 1 request, 0.1 ms. Total unchanged (656 ms) |
+| 3. Failed model discovery, repeated on every request (before patch A3; see the note under this table) | **Repeated: yes. The cause: no** | 50 model list requests for 50 requests, but 0.9 ms each against an immediate refusal. Answered at once: 1 request, 0.1 ms. Total unchanged (656 ms) |
 | 4. Parsing and re-writing a large JSON body | **No** | The gateway's own parse and write: 0.5 ms (2.2 ms at 1.1 MB). Copying that a feature does itself is inside its own time and was not separated |
+
+Patch A3 (spec 002 T018, 2026-12-24) since remembers a failed discovery and asks off the request path, so a repeat
+run asks once, and only with a key: in the lab only `shadow_discovery_ok` (and the model-list tests) log in with
+one, so the other arms ask for no model list. The figures here were not measured again.
 
 A provider that does not answer the model list at all was not measured. The code allows it 2 s, and the test shows that
 any wait there is paid by every request.
