@@ -20,6 +20,16 @@ decision log has the wording. Neither edits `decide` or `router.py`.
 | `cli/assets/gateway/app/resources_api.py`, `scorecard_api.py` | Empty routers, committed. Their own tasks fill them |
 | `cli/assets/gateway/tests/test_app_seams.py` | The T017 test. A tree without a patch skips its tests |
 
+## A8 and A3
+
+| File | What it is |
+|---|---|
+| `app-seams-a8.patch` | A8 (T092), the shared client's connections. `app.py` only. Applied 2026-12-24. `line-and-connections.md` |
+| `app-seams-a3.patch` | A3 (T018), model discovery. `app.py` only. `../reliability/2026-12-21-reliability-and-storage-hardening.md` |
+
+A8 goes first (it must land before a front door does), then A3; each also applies alone. Their tests skip on a tree
+without the patch; `CHEAPER_REQUIRE_SEAMS=1` turns the skips off.
+
 ## What A1 does
 
 - `RequestScopeMiddleware`, added after `AttributionMiddleware`, inside the host and CORS guards.

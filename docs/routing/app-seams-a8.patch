@@ -1,0 +1,21 @@
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -54,6 +54,7 @@
+ import reporting
+ import request_scope
+ import resources_api
++import room
+ import scorecard_api
+ import store
+ import success_bias
+@@ -496,7 +497,9 @@
+ auth.ensure_token()
+ _harden_perms()
+ 
+-_client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0),
++# The limits are room.py's, so nothing waits inside the client: its places are taken before the claim (patch A8).
++_client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0, pool=room.POOL_WAIT_S),
++                            limits=room.client_limits(),
+                             event_hooks={"request": [request_scope.on_provider_request]})
+ 
+ _CATALOG_URL = os.environ.get(
