@@ -12,7 +12,6 @@
   "depth_limit": "advisory library: the client runs the tools",
   "early_exit": "shadow-only advice: the client owns the loop",
   "effort_downgrade": "advisory library",
-  "loop_unroll": "measurement first: it did not rewrite any conversation here",
   "model_switch": "advisory library",
   "parallelism_throttle": "advice only: nothing in the gateway takes it",
   "pattern": "shadow-only counter, it changes nothing",
@@ -53,6 +52,15 @@
    ],
    "first_extra": [
     "Please explain this code.\n\n```python\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\n# filler line that lifts the block over the size floor\nWRITE_ATTEMPTS = 3\ndef f():\n    return WRITE_ATTEMPTS + WRITE_ATTEMPTS\nprint(WRITE_ATTEMPTS)\n```"
+   ]
+  },
+  {
+   "name": "small_loop",
+   "for": [
+    "loop_unroll"
+   ],
+   "first_extra": [
+    "Explain this.\n\n```python\ntotal = 0\nfor i in range(2):\n    total += i\n```"
    ]
   },
   {

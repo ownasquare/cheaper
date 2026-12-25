@@ -25,13 +25,19 @@ behaviour.
 "Acted" means it changed the request and the stand-in accepted it. Whether the answer is as good was not
 measured, and the stand-in does not check the whole request schema of a real provider.
 
+8 features acted only streamed without thinking. There the stand-in has no thinking block to verify, so an edit
+of an earlier turn is not refused: they changed the request, were accepted and kept their tool calls, no more.
+
+A feature that did not act says why. Advisory, planner, watch-only, measure-only and shadow-only ones cannot
+change a request. The others need a condition no conversation here created: their rewrite is not exercised.
+
 ## Counts
 
 | Outcome | Common conversation only | With the variants |
 |---|---|---|
 | Connected and checked | 332 | 332 |
-| Acted | 23 | 200 |
-| Stood down | 138 | 107 |
+| Acted | 23 | 201 |
+| Stood down | 138 | 106 |
 | Nothing to do | 171 | 24 |
 | Failed (any conversation) | | 1 |
 
@@ -215,7 +221,7 @@ measured, and the stand-in does not check the whole request schema of a real pro
 | `list_pop_collapse` | acted | changed the request (thinking in variant code/list_pop_collapse, plain in variant code/list_pop_collapse) |
 | `ljust_collapse` | acted | changed the request (thinking in variant code/ljust_collapse, plain in variant code/ljust_collapse) |
 | `log_extract` | acted | changed the request (thinking in variant code/log_extract, plain in variant code/log_extract) |
-| `loop_unroll` | stood down | measurement first: it did not rewrite any conversation here; observe; observe: usage; skip:no_candidate |
+| `loop_unroll` | acted | changed the request (thinking in variant small_loop, plain in variant small_loop) |
 | `lowdensity_drop` | nothing to do | advisory, it never edits a request |
 | `lower_collapse` | acted | changed the request (thinking in variant code/lower_collapse, plain in variant code/lower_collapse) |
 | `lowfreq_drop` | stood down | advisory, it never edits a request; skip:short_history |

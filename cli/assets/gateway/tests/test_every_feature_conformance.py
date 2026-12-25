@@ -368,6 +368,7 @@ def judge(lab: Lab, fid: str, variants: list | None = None) -> dict:
         parts = list(dict.fromkeys([_by_design(fid), note])) + sorted(reasons)[:4]
         reason = "; ".join(p for p in parts if p)
     return {"status": status, "base_status": base_status, "reason": reason,
+            "plain_only": bool(changed) and all(c.startswith("plain") for c in changed),
             "failures": list(dict.fromkeys(failures))}
 
 
@@ -585,6 +586,12 @@ def report(results: dict) -> str:
         "behaviour.",
         "\"Acted\" means it changed the request and the stand-in accepted it. Whether the answer is as good was not",
         "measured, and the stand-in does not check the whole request schema of a real provider.", "",
+        "%d features acted only streamed without thinking. There the stand-in has no thinking block to verify, so an edit"
+        % sum(1 for r in results.values() if r["plain_only"] and not r["failures"]),
+        "of an earlier turn is not refused: they changed the request, were accepted and kept their tool calls, no more.",
+        "",
+        "A feature that did not act says why. Advisory, planner, watch-only, measure-only and shadow-only ones cannot",
+        "change a request. The others need a condition no conversation here created: their rewrite is not exercised.", "",
         "## Counts", "",
         "| Outcome | Common conversation only | With the variants |", "|---|---|---|",
         "| Connected and checked | %d | %d |" % (len(results), len(results)),
