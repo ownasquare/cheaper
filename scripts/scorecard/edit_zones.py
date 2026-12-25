@@ -35,6 +35,7 @@ for _p in (str(HERE), str(HERE.parent / "baseline"), str(GATEWAY_APP)):
     if _p not in sys.path:
         sys.path.append(_p)
 import baseline_sandbox as sandbox  # noqa: E402
+import fake_provider  # noqa: E402
 import static_facts  # noqa: E402
 import strict_provider  # noqa: E402
 import workloads  # noqa: E402
@@ -43,7 +44,7 @@ ZONES = ("system", "tools", "history", "newest", "params", "cache_marks")
 # The stages `more_layers._apply_more` runs by name, ahead of or beside the catalog's RUN_NAMES.
 HAND_STAGES = ("hoist", "delta", "nonllm_compress", "budget", "prefetch", "tool_subset", "resize", "midstream_cap",
                "quota", "session_tool_share", "prune")
-TRIM_SEAM = ("trim", "terminate_shadow")        # run by `layers.apply_request`
+TRIM_SEAM = ("trim",)                           # run by `layers.apply_request`; `terminate_shadow` watches the response
 CHAT_ROUTE = "/v1/chat/completions"             # app.py calls neither stage on it
 FAULTS = ("more.error", "more.layer_import_error", "more.layer_shape_error", "trim.error", "shadow.error")
 BUDGET_SKIP = "more.layer_budget_skip"          # the latency breaker left a call out: the machine was too slow
@@ -139,6 +140,7 @@ def child(job_path: str, out_path: str) -> int:
     cfg = layers.trim_config_from_env()
     if fid and fid not in TRIM_SEAM and layer_kit.layer_mode(fid) != state:
         raise LabError("%s did not resolve to %s" % (fid, state))
+    cache = fake_provider.FakeProvider()            # only its simulated prompt cache: nothing is served
     events: collections.Counter = collections.Counter()
 
     def record_event(layer, *_a, **_k):
@@ -164,9 +166,10 @@ def child(job_path: str, out_path: str) -> int:
                                                     up_headers.get("anthropic-beta", ""))),
                         "out": hashlib.sha256(_canon([up, up_headers.get("anthropic-beta", "")]).encode()).hexdigest()})
         # What a successful provider call reports: features that learn from the answer must see one.
+        split = cache.cache_split(up)
         usage = {"status": 200, "usage_source": "body", "request_id": "req_lab_%06d" % n,
-                 "message_id": "msg_lab_%06d" % n, "input_tokens": len(_canon(up)) // 4, "output_tokens": 50,
-                 "cache_read": 0, "cache_create_5m": 0, "cache_create_1h": 0}
+                 "message_id": "msg_lab_%06d" % n, "input_tokens": split["input"], "output_tokens": 50,
+                 "cache_read": split["cache_read"], "cache_create_5m": split["c5"], "cache_create_1h": split["c1"]}
         done_trim(usage)
         done_more(usage)
     counters = {**layers.COUNTERS.snapshot(), **more_layers.COUNTERS.snapshot()}
@@ -352,6 +355,8 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
         "  with no id of their own get a made-up `x-session-id`.",
         "- The requests are recorded once from each shape against the strict stand-in with no gateway, then put through",
         "  `layers.apply_request` and `more_layers.apply_more`. The model is left as sent, so routing is not counted.",
+        "- After each request the feature is told of a successful call: the token and cache figures are those of the",
+        "  stand-in's simulated prompt cache (`fake_provider.cache_split`), the output is a made-up 50 tokens.",
         "- Zones: `system`, `tools`, `history` (any message but the newest), `newest`, `params` (any other body field or",
         "  the `anthropic-beta` header), `cache_marks`. Text is compared as the preserved-thinking check compares it.",
         "  A `role: system` reminder is often the newest message, so an edit of the tool result before it is `history`.",

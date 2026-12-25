@@ -118,6 +118,15 @@ def test_a_real_rewriter_is_seen_and_its_row_has_the_fields():
     assert table["const_fold"]["zones"] == ["newest"] and table["const_fold"]["stateful"] is False
 
 
+def test_a_cache_feature_is_told_what_the_cache_did():
+    """Reporting an empty cache makes `hoist` switch itself off after three marks, and the count of edits is then
+    the instrument's own doing."""
+    chat = {"anthropic_plain": edit_zones.record("anthropic_plain", turns=8)}
+    got = edit_zones.measure("hoist", "on", "CHEAPER_LAYER_HOIST", chat)
+    assert got["zones"] == ["cache_marks"] and got["stateful"] is True
+    assert got["edited"] == 7 and "skip:session_disabled" not in got["said"]
+
+
 def test_the_digests_are_the_ones_the_conversation_plan_takes():
     """Another file or another hash would make every row read as changed."""
     import conversation_plan

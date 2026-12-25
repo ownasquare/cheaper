@@ -1,7 +1,7 @@
 # Where each feature edits a request (spec 002, T015)
 
 Made by `scripts/scorecard/edit_zones.py`, which also writes `cli/assets/gateway/app/edit_zones.json`. Do not
-edit the tables by hand: run it again. Run `2026-12-25T0308Z-f3443292`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
+edit the tables by hand: run it again. Run `2026-12-25T0313Z-f3443292`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
 transcript. Lab figures, not figures from anyone's use.
 
 ## Why
@@ -16,6 +16,8 @@ section 3) and whether it remembers between turns. The scorecard groups features
   with no id of their own get a made-up `x-session-id`.
 - The requests are recorded once from each shape against the strict stand-in with no gateway, then put through
   `layers.apply_request` and `more_layers.apply_more`. The model is left as sent, so routing is not counted.
+- After each request the feature is told of a successful call: the token and cache figures are those of the
+  stand-in's simulated prompt cache (`fake_provider.cache_split`), the output is a made-up 50 tokens.
 - Zones: `system`, `tools`, `history` (any message but the newest), `newest`, `params` (any other body field or
   the `anthropic-beta` header), `cache_marks`. Text is compared as the preserved-thinking check compares it.
   A `role: system` reminder is often the newest message, so an edit of the tool result before it is `history`.
@@ -33,15 +35,15 @@ section 3) and whether it remembers between turns. The scorecard groups features
 
 ## Counts
 
-Wired features: 332. With a row: 5. Never edited anything in the lab: 323. Not run by this instrument: 4. Not measured: 0.
+Wired features: 332. With a row: 5. Never edited anything in the lab: 322. Not run by this instrument: 5. Not measured: 0.
 
 ## Rows
 
 | Feature | Zones | Stateful | Requests edited |
 |---|---|---|---|
-| `delta` | cache_marks | yes | 3 of 97 |
+| `delta` | cache_marks | yes | 11 of 97 |
 | `dup_line` | history, newest | no | 64 of 97 |
-| `hoist` | cache_marks | yes | 3 of 97 |
+| `hoist` | cache_marks | yes | 11 of 97 |
 | `rewrite` | history, newest | yes | 26 of 97 |
 | `trim` | params | no | 12 of 97 |
 
@@ -332,7 +334,6 @@ No row. The second column is what the feature counted about itself.
 | `temp_adapt` | `skip:model_unsupported` 97 |
 | `temp_anneal` | `skip:below_threshold` 85, `shadow` 12 |
 | `template_specialize` | `skip:none` 97 |
-| `terminate_shadow` | nothing |
 | `ternary_flat` | `skip:none` 97 |
 | `ternary_to_if` | `skip:none` 97 |
 | `title_collapse` | `skip:none` 97 |
@@ -342,7 +343,7 @@ No row. The second column is what the feature counted about itself.
 | `tool_density_age_drop` | `skip:none` 95, `advise` 2 |
 | `tool_diet` | nothing |
 | `tool_result_reuse` | `skip:context_management` 72, `skip:no_duplicates` 25 |
-| `tool_subset` | `input_tokens_with_usage_sum` 1729229, `tools_tokens_est_sum` 152220, `tools_tokens_est_with_usage_sum` 152220 |
+| `tool_subset` | `input_tokens_with_usage_sum` 1714184, `tools_tokens_est_sum` 152220, `tools_tokens_est_with_usage_sum` 152220 |
 | `toolerror_cache` | `skip:none` 97 |
 | `toolref_compress` | `skip:none` 95, `advise` 2 |
 | `toolref_reorder` | `skip:pool_too_small` 71, `skip:none` 26 |
@@ -378,7 +379,7 @@ No row. The second column is what the feature counted about itself.
 ## Not run by this instrument
 
 No row. These act outside the two body stages (another route, the model choice or the response), so the
-`done when` of T015 is not met for them: `constrain`, `grok_effort`, `meta_fallback`, `success_bias`.
+`done when` of T015 is not met for them: `constrain`, `grok_effort`, `meta_fallback`, `success_bias`, `terminate_shadow`.
 
 ## Not measured
 
