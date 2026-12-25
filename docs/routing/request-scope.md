@@ -14,23 +14,28 @@ by another owner (patches A1 and A3).
 
 ## The form of the login header
 
-No real login was read. Sources: [Claude Code authentication](https://code.claude.com/docs/en/authentication) and
-[Claude Platform authentication](https://platform.claude.com/docs/en/manage-claude/authentication), read 2026-12-24.
+No real login was read. Pages read 2026-12-24:
+[Claude Code authentication](https://code.claude.com/docs/en/authentication),
+[Developer API keys](https://platform.claude.com/docs/en/manage-claude/api-keys),
+[WIF reference](https://platform.claude.com/docs/en/manage-claude/wif-reference).
 
 | What the client uses | Header | Kind here |
 |---|---|---|
 | Console API key (`ANTHROPIC_API_KEY`), prefix `sk-ant-api` | `x-api-key`, or `Authorization: Bearer` | `key` |
-| `ANTHROPIC_AUTH_TOKEN` | `Authorization: Bearer`, any form | by its prefix, as below |
+| `ANTHROPIC_AUTH_TOKEN` | `Authorization: Bearer`, any form | by its prefix, as here |
 | OAuth access token, prefix `sk-ant-oat` | `Authorization: Bearer` | `subscription` |
 | A key of the form `sk-...` without `ant-` (OpenAI style, on the chat completions path) | `Authorization: Bearer` | `key` |
 | Anything else: a signed-in token of another form, `api-key`, an admin key, a gateway's own key, none | | `unknown` |
 
-- The documentation gives the headers of the two variables and says an OAuth token is sent as a bearer token. That
-  the login of a Claude subscription (`/login`, `claude setup-token`) is sent the same way with the `sk-ant-oat`
-  prefix is **unverified**. If it is sent some other way it reads as `unknown`, which is treated the same.
-- The `sk-...` form for other providers is from common knowledge, not from a page read for this task.
+- From those pages: an API key goes as `Authorization: Bearer` or `x-api-key`; `ANTHROPIC_API_KEY` in Claude Code goes
+  as `X-Api-Key` and `ANTHROPIC_AUTH_TOKEN` as a bearer; a Workload Identity Federation access token is prefixed
+  `sk-ant-oat01-` and goes as a bearer.
+- **Unverified:** that an API key starts with `sk-ant-api` (the pages show only `sk-ant-...`), and that the login of
+  a Claude subscription (`/login`, `claude setup-token`) is sent as a bearer with the `sk-ant-oat` prefix. A key of
+  another form, or a login sent another way, reads as `unknown`, which makes no call of Cheaper's own. The `sk-...`
+  form of other providers is from common knowledge, not from a page read for this task.
 - Any OAuth token among the headers makes it `subscription`. `key` needs every login header to have a known key form.
-- Only the kind is kept. The header list is dropped from the scope once the kind is known.
+- The kind is worked out when the scope is made. The scope keeps the kind only, never a header.
 - An OAuth token from Workload Identity Federation is billed to an organisation, not a subscription, and still reads
   as `subscription`: no side call.
 

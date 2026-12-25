@@ -196,11 +196,10 @@ def test_outside_a_request_nothing_is_known_and_nothing_is_built():
     asyncio.run(go())
 
 
-def test_the_login_is_not_kept_once_the_kind_is_known(world):
+def test_the_scope_keeps_the_kind_of_login_and_no_header(world):
     kept: dict = {}
 
     async def handler(scope, receive, send):
-        request_scope.login_kind()
         kept.update(vars(request_scope._current()))
         await _answer(send)
 
