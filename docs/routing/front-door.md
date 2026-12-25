@@ -233,9 +233,10 @@ Queued. A service manager is asked only when the entry's file (Windows: the enab
 - With no `--port` and no `CHEAPER_PORT`, the port is the entry's (autostart may have moved it off 8787). `restart`
   chooses the port the same way.
 - "started" is printed only when the front door answers with its engine up (30 s).
-- A start command that fails, an engine that does not come up, or no answer: said with the manager's own line or the
-  log's path, exit 1. Nothing is started by hand instead.
-- While nothing answers, the command is repeated every 2 s: a gateway still ending takes it without acting on it.
+- A first start command that fails, an engine that does not come up, or no answer: said with the manager's own line or
+  the log's path, exit 1. Nothing is started by hand instead.
+- While nothing answers, the command is repeated every 2 s: a gateway still ending takes it without acting on it. A
+  repeat that fails does not end the wait; it is named if nothing answers in the end.
 - `CHEAPER_FRONT_DOOR=0`, or a `CHEAPER_HOST` that is not this computer, never goes through the entry: it would start a
   front door on this computer only.
 - The entry runs without the shell's environment, so other variables set there do not reach a gateway started this way.
