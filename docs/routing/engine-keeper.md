@@ -18,8 +18,8 @@ A front door is safe only if it knows whether the engine behind it can take a re
 - Three failed checks in a row make the engine `unhealthy`; one success makes it `up`. `unhealthy` for 30 seconds
   restarts it.
 - An exit, or that restart, is followed by a wait of 1, 2, 5, 10, then 30 seconds.
-- Five restarts in 10 minutes are allowed. The next exit holds the engine for 60 minutes. The figure is `hard` of
-  `engine_restarts_10m` in `limits.json`; when that limit is missing or `proposed`, it is 5.
+- Five restarts in 10 minutes hold the engine for 60 minutes (see the first choice below for the exact exit). The
+  figure is `hard` of `engine_restarts_10m` in `limits.json`.
 - Stop: SIGTERM, 10 seconds, SIGKILL.
 
 ## The states
@@ -60,10 +60,15 @@ engine is gone, from which the front door reads `level`, `places` and `upstreams
 
 `touch()` is for every request and open socket.
 
-## Choices where the contract says nothing
+## Choices where the contract is silent or can be read two ways
 
+- The hold begins at the sixth exit within 10 minutes: all five restarts happen, with all five waits, and the next
+  exit holds. The contract and the task also say "five crashes"; holding at the fifth exit would leave the 30 second
+  wait unused. `machine.md` says the hold is for a count over `hard`.
+- A missing or `proposed` `engine_restarts_10m` leaves the figure at 5.
 - A `starting` engine follows the same rule as a running one: three failed checks make it `unhealthy`, and 30 seconds
-  of that restart it. So a start has about 36 seconds with requests coming and 50 without.
+  of that restart it. So a start has about 34 seconds with requests coming and 50 without. With requests coming, a
+  start slower than about 4 seconds shows as `unhealthy`, with `engine_unhealthy`, until it answers.
 - Without requests, a new engine is noticed at most 10 seconds after it can answer. A request brings the check forward.
 - A hold for an engine that could not be started also ends after 60 minutes, and it is tried again.
 - A port that is still taken after three more tries holds the engine.
