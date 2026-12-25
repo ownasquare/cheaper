@@ -2096,3 +2096,163 @@ test.after(() => {
   for (const ch of strays) { try { ch.kill('SIGKILL'); } catch { /* already gone */ } }
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
+
+// --------------------------------------------------------------------------
+// 14. `start` goes through the service manager when the login entry is loaded
+// --------------------------------------------------------------------------
+//
+// The service manager is made up in every case here. The job label is per user, not per HOME, so no case may let
+// `start` reach a real launchctl, systemctl or schtasks.
+
+const DOOR = (state) => Object.assign({}, OURS, { front_door: { pid: DEAD_PID, engine_state: state } });
+
+// A stand-in for autostart.js: `entry` is what loadedEntry() answers, `results` what each start command answers.
+function fakeService(entry, results = [{ ok: true }]) {
+  const mod = {
+    asked: 0,
+    started: 0,
+    loadedEntry: () => { mod.asked += 1; return Object.assign({}, entry); },
+    startLoaded: () => results[Math.min(mod.started++, results.length - 1)],
+    isRegisteredOnDisk: () => entry.state !== 'none',
+    removalCommands: () => ({ cheaper: 'cheaper autostart disable' }),
+  };
+  return mod;
+}
+const LOADED = { state: 'loaded', manager: 'launchd', port: '18787', log: '/sandbox/autostart.log' };
+
+// The default arrangement (a front door), with every spawn recorded.
+async function startWithDoor(run, { port = '18787' } = {}) {
+  const spawned = [];
+  spawnSyncStub = () => ({ status: 0, stdout: '' });
+  spawnStub = (cmd, args) => { spawned.push([cmd, ...args].join(' ')); return fakeChild(DEAD_PID); };
+  delete process.env.CHEAPER_FRONT_DOOR;
+  if (port === null) delete process.env.CHEAPER_PORT;
+  try {
+    const got = await capture(run);
+    return Object.assign(got, { spawned, code: process.exitCode || 0 });
+  } finally {
+    process.env.CHEAPER_FRONT_DOOR = '0';
+    process.env.CHEAPER_PORT = '18787';
+    process.exitCode = 0;
+  }
+}
+const through = (mod, ...answers) => ({
+  autostart: mod, probeHealth: probeSeq(...answers), probePortBound: async () => false, serveWaitMs: 1500, askAgainMs: 200,
+});
+
+test('start with a loaded entry asks the service manager and spawns nothing', async () => {
+  const mod = fakeService(LOADED);
+  const got = await startWithDoor(() => gateway.start([], through(mod, null, DOOR('up'))));
+  assert.strictEqual(got.value, true, got.out);
+  assert.strictEqual(got.code, 0, got.out);
+  assert.strictEqual(mod.started, 1);
+  assert.deepStrictEqual(got.spawned, []);
+  assert.match(got.out, /gateway started by launchd \(pid 2147483646\) on port 18787/);
+  assert.ok(!fs.existsSync(GATEWAY_PID), 'serve writes its own pid file');
+});
+
+test('start says started only once the engine is up, not when the front door alone answers', async () => {
+  const mod = fakeService(LOADED);
+  const got = await startWithDoor(() => gateway.start([], through(mod, null, DOOR('starting'))));
+  assert.strictEqual(got.value, false, got.out);
+  assert.strictEqual(got.code, 1);
+  assert.match(got.out, /front door is up .* engine is starting/);
+  assert.ok(!got.out.includes('gateway started'), got.out);
+});
+
+test('a service-manager failure is said out loud, is not success, and nothing is started by hand', async () => {
+  const mod = fakeService(LOADED, [{ ok: false, detail: 'launchctl kickstart exited 113: Could not find service' }]);
+  const got = await startWithDoor(() => gateway.start([], through(mod, null)));
+  assert.strictEqual(got.value, false, got.out);
+  assert.strictEqual(got.code, 1);
+  assert.match(got.out, /launchd could not start the gateway: launchctl kickstart exited 113: Could not find service/);
+  assert.ok(!got.out.includes('gateway started'), got.out);
+  assert.deepStrictEqual(got.spawned, []);
+});
+
+test('a start the manager accepts and nothing answers is asked again, then reported as not confirmed', async () => {
+  const mod = fakeService(LOADED);
+  const got = await startWithDoor(() => gateway.start([], through(mod, null)));
+  assert.strictEqual(got.value, false, got.out);
+  assert.strictEqual(got.code, 1);
+  assert.ok(mod.started > 1, `asked ${mod.started} time(s)`);
+  assert.match(got.out, /nothing answered on port 18787 .* could not confirm/);
+  assert.ok(!got.out.includes('gateway started'), got.out);
+});
+
+test('a refusal on a later ask is reported too', async () => {
+  const mod = fakeService(LOADED, [{ ok: true }, { ok: false, detail: 'launchctl kickstart exited 5' }]);
+  const got = await startWithDoor(() => gateway.start([], through(mod, null)));
+  assert.strictEqual(got.value, false, got.out);
+  assert.match(got.out, /could not start the gateway: launchctl kickstart exited 5/);
+});
+
+test('no entry, or one that is switched off or not loaded: today\'s detached serve, and no start command', async () => {
+  const mod = fakeService({ state: 'none' });
+  const got = await startWithDoor(() => gateway.start([], through(mod, null, OURS)));
+  assert.strictEqual(got.value, true, got.out);
+  assert.strictEqual(mod.started, 0);
+  assert.strictEqual(got.spawned.length, 1);
+  assert.match(got.spawned[0], /gateway serve --port 18787$/);
+});
+
+test('an entry that cannot be checked is said out loud, and the gateway is started by hand', async () => {
+  const mod = fakeService({ state: 'unknown', manager: 'systemd', detail: 'no session bus' });
+  const got = await startWithDoor(() => gateway.start([], through(mod, null, OURS)));
+  assert.strictEqual(mod.started, 0);
+  assert.strictEqual(got.spawned.length, 1);
+  assert.match(got.out, /could not ask systemd about the login entry \(no session bus\)/);
+});
+
+test('a port other than the entry\'s is started by hand; with no port asked for, the entry\'s port is used', async () => {
+  const moved = Object.assign({}, LOADED, { port: '18999' });
+  const by = fakeService(moved);
+  const asked = await startWithDoor(() => gateway.start(['--port', '18787'], through(by, null, OURS)));
+  assert.strictEqual(by.started, 0);
+  assert.strictEqual(asked.spawned.length, 1);
+  assert.match(asked.out, /login entry serves port 18999, not 18787/);
+
+  fs.rmSync(GATEWAY_PID, { force: true });
+  const mod = fakeService(moved);
+  const got = await startWithDoor(() => gateway.start([], through(mod, null, DOOR('up'))), { port: null });
+  assert.strictEqual(mod.started, 1, got.out);
+  assert.match(got.out, /on port 18999/);
+});
+
+test('CHEAPER_FRONT_DOOR=0 never goes through the entry, which would start a front door', async () => {
+  const mod = fakeService(LOADED);
+  spawnSyncStub = () => ({ status: 0, stdout: '' });
+  spawnStub = () => fakeChild(DEAD_PID);
+  await capture(() => gateway.start([], through(mod, null, OURS)));
+  assert.strictEqual(mod.asked, 0);
+  assert.strictEqual(mod.started, 0);
+});
+
+test('restart stops, then starts through the service manager', async () => {
+  const mod = fakeService(LOADED);
+  const got = await startWithDoor(() => gateway.restart([], through(mod, null, null, DOOR('up'))));
+  assert.strictEqual(got.value, true, got.out);
+  assert.strictEqual(mod.started, 1);
+  assert.deepStrictEqual(got.spawned, []);
+});
+
+test('start reaches the real autostart.js through the lazy require path, with a made-up launchctl', async () => {
+  const autostart = require('../src/autostart');
+  const home = path.join(SANDBOX, 'service-home');
+  const calls = [];
+  const overrides = {
+    home, platform: 'darwin', uid: 501,
+    run: (cmd, args) => {
+      calls.push(`${cmd} ${args[0]}`);
+      return { status: 0, stdout: args[0] === 'print-disabled' ? 'disabled services = {\n}\n' : '', stderr: '' };
+    },
+  };
+  const agent = autostart.agentPath(autostart.makeCtx(overrides));
+  fs.mkdirSync(path.dirname(agent), { recursive: true });
+  fs.writeFileSync(agent, '<!-- written by this test -->\n');
+  const got = await startWithDoor(() => gateway.start([], {
+    autostartOverrides: overrides, probeHealth: probeSeq(null, DOOR('up')), probePortBound: async () => false, serveWaitMs: 1500,
+  }));
+  assert.strictEqual(got.value, true, got.out);
+  assert.deepStrictEqual(calls, ['launchctl print-disabled', 'launchctl print', 'launchctl kickstart']);
+});

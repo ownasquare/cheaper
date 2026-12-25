@@ -1315,4 +1315,55 @@ test('`cheaper autostart --help` prints its three entries and registers nothing'
   assert.deepStrictEqual(fs.readdirSync(home), [], 'help must have no side effects\n' + out);
 });
 
+// --- what `cheaper gateway start` asks ---------------------------------------
+
+const START_COMMAND = {
+  darwin: `launchctl kickstart gui/501/${A.LABEL}`,
+  linux: `systemctl --user start ${A.UNIT_NAME}`,
+  win32: `schtasks /Run /TN ${A.TASK_NAME}`,
+};
+
+for (const platform of ['darwin', 'linux', 'win32']) {
+  test(`${platform}: a loaded entry is reported with its port, and started with the manager's own command`, () => {
+    const f = fixture({ platform });
+    assert.deepStrictEqual(A.loadedEntry(f.ctx), { state: 'none' });
+    assert.deepStrictEqual(f.state.calls, [], 'no entry here, so no service manager may be asked');
+
+    assert.strictEqual(A.enable([], f.ctx).ok, true);
+    const entry = A.loadedEntry(f.ctx);
+    assert.strictEqual(entry.state, 'loaded', JSON.stringify(entry));
+    assert.strictEqual(entry.port, '8787');
+    f.state.calls.length = 0;
+    assert.strictEqual(A.startLoaded(f.ctx).ok, true);
+    assert.deepStrictEqual(f.state.calls, [START_COMMAND[platform]]);
+  });
+
+  test(`${platform}: an entry the user switched off is not loaded`, () => {
+    const f = fixture({ platform });
+    assert.strictEqual(A.enable([], f.ctx).ok, true);
+    f.state.disabled = true; f.state.enabled = false;
+    assert.deepStrictEqual(A.loadedEntry(f.ctx), { state: 'none' });
+  });
+}
+
+test('an entry launchd has not loaded is not loaded, and a check that cannot run is unknown', () => {
+  const f = fixture();
+  assert.strictEqual(A.enable([], f.ctx).ok, true);
+  f.state.loaded = false;
+  assert.deepStrictEqual(A.loadedEntry(f.ctx), { state: 'none' });
+  const broken = Object.assign({}, f.ctx, { run: () => ({ status: null, error: Object.assign(new Error('x'), { code: 'ENOENT' }) }) });
+  const entry = A.loadedEntry(broken);
+  assert.strictEqual(entry.state, 'unknown');
+  assert.match(entry.detail, /ENOENT/);
+});
+
+test('a start command that fails says so with the manager\'s own line, in all three result shapes', () => {
+  const f = fixture();
+  const with_ = (r) => A.startLoaded(Object.assign({}, f.ctx, { run: () => r }));
+  assert.deepStrictEqual(with_(null), { ok: false, detail: 'launchctl returned nothing' });
+  assert.match(with_({ error: Object.assign(new Error('x'), { code: 'ENOENT' }) }).detail, /could not be run \(ENOENT\)/);
+  assert.deepStrictEqual(with_({ status: 113, stderr: 'Could not find service\n' }),
+    { ok: false, detail: 'launchctl kickstart exited 113: Could not find service' });
+});
+
 test.after(() => { fs.rmSync(SANDBOX, { recursive: true, force: true }); });

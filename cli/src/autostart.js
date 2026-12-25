@@ -733,6 +733,45 @@ function isRegisteredOnDisk(overrides = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// what `cheaper gateway start` asks (gateway.js)
+// ---------------------------------------------------------------------------
+
+const MANAGERS = { darwin: 'launchd', linux: 'systemd', win32: 'Task Scheduler' };
+
+// Run one service-manager command. A failure carries the manager's own first line.
+function supervisorRun(ctx, cmd, args) {
+  const r = ctx.run(cmd, args, { encoding: 'utf8' });
+  if (!r) return { ok: false, detail: `${cmd} returned nothing` };
+  if (r.error) return { ok: false, detail: `${cmd} could not be run (${r.error.code || r.error.message})` };
+  const said = String(r.stderr || '').trim().split('\n')[0];
+  return { ok: r.status === 0, detail: `${cmd} ${args.find((a) => a !== '--user')} exited ${r.status}${said ? `: ${said}` : ''}` };
+}
+
+// Can the service manager start the entry now? 'loaded', 'unknown' (there is an entry and the check could not say) or
+// 'none' (no entry, switched off by the user, or not loaded). The entry's file is looked for FIRST: the job label is
+// per user, not per HOME, so a manager is never asked about an entry this HOME does not have.
+function loadedEntry(overrides = {}) {
+  const ctx = makeCtx(overrides);
+  if (!SUPPORTED_PLATFORMS.has(ctx.platform) || !isRegisteredOnDisk(overrides)) return { state: 'none' };
+  const reg = registration(ctx);
+  const manager = MANAGERS[ctx.platform];
+  if (reg.state === 'unknown') return { state: 'unknown', manager, detail: reg.detail };
+  if (reg.state !== 'registered') return { state: 'none' };
+  const rec = readState(ctx).record || {};
+  // A scheduled task has no output file.
+  return { state: 'loaded', manager, port: rec.port || null, log: ctx.platform === 'win32' ? null : logPath(ctx) };
+}
+
+// Ask the service manager to start the loaded entry. Asking for a running one changes nothing.
+function startLoaded(overrides = {}) {
+  const ctx = makeCtx(overrides);
+  if (ctx.platform === 'linux') return supervisorRun(ctx, 'systemctl', ['--user', 'start', UNIT_NAME]);
+  if (ctx.platform === 'win32') return supervisorRun(ctx, 'schtasks', ['/Run', '/TN', TASK_NAME]);
+  if (ctx.uid == null) return { ok: false, detail: 'no uid to address launchd with' };
+  return supervisorRun(ctx, 'launchctl', ['kickstart', `gui/${ctx.uid}/${LABEL}`]);
+}
+
+// ---------------------------------------------------------------------------
 // enable
 // ---------------------------------------------------------------------------
 
@@ -975,13 +1014,7 @@ function waitFor(ctx, probe, done, tries) {
 // the job keeps running the OLD definition until it is dropped or restarted.
 // 'registered' means registered and loaded; anything else says why not.
 function registerWithSupervisor(ctx, rec, wrotePath, before) {
-  const ran = (cmd, args) => {
-    const r = ctx.run(cmd, args, { encoding: 'utf8' });
-    if (!r) return { ok: false, detail: `${cmd} returned nothing` };
-    if (r.error) return { ok: false, detail: `${cmd} could not be run (${r.error.code || r.error.message})` };
-    const said = String(r.stderr || '').trim().split('\n')[0];
-    return { ok: r.status === 0, detail: `${cmd} ${args.find((a) => a !== '--user')} exited ${r.status}${said ? `: ${said}` : ''}` };
-  };
+  const ran = (cmd, args) => supervisorRun(ctx, cmd, args);
   const unloaded = (why) => ({ state: 'written-not-loaded', detail: why });
 
   if (ctx.platform === 'darwin') {
@@ -1312,7 +1345,7 @@ function run(argv = []) {
 
 module.exports = {
   run, enable, disable, status, offerOnce,
-  registration, supervisorHoldsEntry, isRegisteredOnDisk, readState, writeState,
+  registration, supervisorHoldsEntry, isRegisteredOnDisk, loadedEntry, startLoaded, readState, writeState,
   agentPath, logPath, statePath, removalCommands,
   plistXml, unitText, pickPort, classifyPort, probePortSync, rotateLog,
   driftReport, sessionBus, lingerState, entryPathEnv, looksVersionPinned,

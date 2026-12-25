@@ -92,7 +92,7 @@ real Claude session needs them as one arrangement.
 |---|---|
 | `serve` | Guards as before. A Cheaper gateway on the port: says so, exit 0. A stranger: Claude's address goes back (only if connected), exit 1. No Python: exit 1, as before. SIGTERM, SIGINT, SIGHUP: running answers get 10 seconds, the engine stops, exit 0 |
 | `serve --service` | For the start-up entry (T029 switches to it). Takes the port over from a hand-started gateway after an identity check. Without Python it serves and everything goes straight |
-| `start` | The same checks and dependency install, then `serve` detached. "started" only when the engine is up (waits up to 30 s); otherwise says that requests go straight, exit 1. Two at once leave one front door, and `gateway.pid` names it |
+| `start` | The same checks and dependency install, then the start-up entry if it is loaded (below), else `serve` detached. "started" only when the engine is up (waits up to 30 s); otherwise says that requests go straight, exit 1. Two at once leave one front door, and `gateway.pid` names it |
 | `stop` | Claude's address back first (`link.undo('stop')`; nothing without `connect.json`), SIGTERM, then the port is checked |
 | `restart` | Stop (the address stays) and start, until T043 replaces the engine without a gap |
 | `restart --stuck` | A gateway that answers is left alone. One that does not is ended with SIGKILL after an identity check, and another is started |
@@ -130,8 +130,7 @@ service starts with is for T029.
 ### Not here
 
 - `connect --repair` when the engine is first up: `connect` does not exist yet (T031).
-- `start` through the service manager when its entry is loaded: not built. T029 changed only `autostart.js`, so
-  `start` still detaches `serve` itself; it needs `gateway.js`.
+- `start` through the service manager when its entry is loaded: built since, see "Start through the start-up entry".
 - The hourly plugin check reads the settings of the gateway's own environment (`CLAUDE_CONFIG_DIR` included).
 
 ### Tests and proof
@@ -206,3 +205,50 @@ live-SIGTERM case here still starts plain `serve`; `--service` with real process
 - Linux: systemd's default start limit (5 starts in 10 s) was not reached with the 30 s wait. With 2 s, a unit that
   fails at once may reach it and stay failed. The entry does not change the limit.
 - `enable` still refuses without Python, although `serve --service` would run without it.
+
+## Start through the start-up entry
+
+`cli/src/gateway.js` (`start`) and `cli/src/autostart.js` (`loadedEntry`, `startLoaded`).
+
+### Why
+
+The contract says `start` uses the service manager's start when the entry is loaded. It detached `serve` itself, so
+after a `stop` the gateway ran outside the service manager: nothing brought it back after a crash, and its output went
+to `gateway.log` instead of the entry's log.
+
+### What it does
+
+The port guards, file check, Python check and dependency install run first, as before. Then:
+
+| The entry | `start` |
+|---|---|
+| Loaded | macOS `launchctl kickstart`, Linux `systemctl --user start`, Windows `schtasks /Run`. Nothing is spawned and no pid file is written here: `serve` writes its own |
+| Absent, switched off by the user, or (macOS) not loaded yet | `serve` detached, as before. No start command |
+| There, but the check could not run | Says so, then `serve` detached |
+| Loaded for another port than the one asked for | Says so, then `serve` detached |
+
+"Loaded" is `launchctl print` knowing the job, the systemd unit being enabled, or the task being Ready, Running or
+Queued. A service manager is asked only when the entry's file (Windows: the enable record) is there.
+
+- With no `--port` and no `CHEAPER_PORT`, the port is the entry's (autostart may have moved it off 8787). `restart`
+  chooses the port the same way.
+- "started" is printed only when the front door answers with its engine up (30 s).
+- A start command that fails, an engine that does not come up, or no answer: said with the manager's own line or the
+  log's path, exit 1. Nothing is started by hand instead.
+- While nothing answers, the command is repeated every 2 s: a gateway still ending takes it without acting on it.
+- `CHEAPER_FRONT_DOOR=0`, or a `CHEAPER_HOST` that is not this computer, never goes through the entry: it would start a
+  front door on this computer only.
+- The entry runs without the shell's environment, so other variables set there do not reach a gateway started this way.
+- `stop` is unchanged: the supervised gateway exits 0 and stays stopped. `restart` is stop, then this `start`.
+
+`cheaper launch` and `restart --stuck` call `start`, so they follow the same table.
+
+### Tests
+
+`cli/test/gateway.test.js`, section 14, and `cli/test/autostart.test.js`, with made-up service managers. No test
+touches the machine's login items.
+
+### Not verified
+
+A real launchd, systemd or Task Scheduler: that `kickstart`, `start` and `/Run` start a stopped entry, and their exit
+codes and words. The entry's own copy of the CLI (`cheaper install cli`) may be older than the one running `start`.

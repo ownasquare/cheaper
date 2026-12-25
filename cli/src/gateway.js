@@ -603,8 +603,9 @@ function warnFewFiles(report = () => process.report.getReport()) {
 
 const engineUp = (h) => !h.front_door || h.front_door.engine_state === 'up';
 
-// Wait until the gateway serves with its engine. Gives up early when the engine is held.
-async function waitForEngine(port, budgetMs, probe) {
+// Wait until the gateway serves with its engine. Gives up early when the engine is held, or when `silent` (called
+// while nothing of ours answers) says false.
+async function waitForEngine(port, budgetMs, probe, silent) {
   const deadline = Date.now() + budgetMs;
   let health = null;
   while (Date.now() < deadline) {
@@ -612,10 +613,75 @@ async function waitForEngine(port, budgetMs, probe) {
     if (isOurGateway(h)) {
       health = h;
       if (engineUp(h) || h.front_door.engine_state === 'held') break;
-    }
+    } else if (silent && !silent()) break;
     await new Promise((r) => setTimeout(r, 250));
   }
   return { health, up: !!health && engineUp(health) };
+}
+
+// ---- start through the login entry ------------------------------------------
+
+// The login entry, when `start` has to look at it: {state: 'loaded'|'unknown', ...} or null. The entry runs a front
+// door on this computer without this shell's environment, so another arrangement asked for here is started by hand.
+function loginEntry(opts) {
+  if (!frontDoorWanted()) return null;
+  let mod = opts.autostart;
+  if (mod === undefined) {
+    try { mod = require('./autostart'); } catch { return null; }
+  }
+  if (!mod || typeof mod.loadedEntry !== 'function') return null;
+  let entry;
+  try { entry = mod.loadedEntry(opts.autostartOverrides); }
+  catch (e) { entry = { state: 'unknown', manager: 'the service manager', detail: (e && e.code) || 'the check failed' }; }
+  if (!entry || entry.state === 'none') return null;
+  return Object.assign({}, entry, { start: () => mod.startLoaded(opts.autostartOverrides) });
+}
+
+// The entry has its port baked in (autostart may have moved it off 8787). With no port asked for, that is the port.
+const portWith = (entry, resolved) => (entry && entry.state === 'loaded' && entry.port && resolved.source === 'default'
+  ? String(entry.port) : resolved.port);
+
+// Nothing is started by hand here, and no pid file is written: `serve` under the manager writes its own.
+async function startThroughService(entry, port, probe, budgetMs, opts) {
+  const fail = (text) => { console.log(text); process.exitCode = 1; return false; };
+  const seeLog = entry.log ? c.dim(`  — see ${entry.log}`) : '';
+  let refused = null;
+  const ask = () => { const r = entry.start(); if (!r.ok) refused = r; return r.ok; };
+  const couldNot = () => fail(c.red(`  ✗ ${entry.manager} could not start the gateway: `) + refused.detail + seeLog +
+    c.dim('\n  Nothing was started by hand. Check: cheaper autostart status   (`cheaper autostart disable` turns the entry off)'));
+
+  console.log(c.dim(`  Starting through the login entry (${entry.manager})...`));
+  if (!ask()) return couldNot();
+  // A gateway still ending takes the request without acting on it, so ask again while nothing answers.
+  const againMs = opts.askAgainMs || 2000;
+  let next = Date.now() + againMs;
+  const { health } = await waitForEngine(port, budgetMs, probe, () => {
+    if (Date.now() < next) return true;
+    next = Date.now() + againMs;
+    return ask();
+  });
+  if (refused) return couldNot();
+  if (!health) {
+    return fail('  ' + c.amber('!') + ` asked ${entry.manager} to start the gateway, but nothing answered on port ${port} within ` +
+      `${Math.round(budgetMs / 1000)}s — could not confirm it is serving` + seeLog);
+  }
+  const door = health.front_door;
+  if (!door) return fail(c.red(`  ✗ port ${port} is answered by a gateway without a front door`) + seeLog);
+  if (!engineUp(health)) {
+    return fail('  ' + c.amber('!') + ` the front door is up (pid ${door.pid}) on port ${port}, but the engine is ` +
+      `${door.engine_state}: requests go straight to the provider, and no saving feature runs` + seeLog);
+  }
+  await started(door.pid, port, opts, ` by ${entry.manager}`);
+  return true;
+}
+
+async function started(pid, port, opts, by = '') {
+  const dashUrl = `http://localhost:${port}/dashboard`;
+  console.log('  ' + c.green('✓') + ` gateway started${by} (pid ${pid}) on port ${port}`);
+  console.log(c.dim('  Point your client at it:  ') + `export ANTHROPIC_BASE_URL=http://localhost:${port}`);
+  console.log(c.dim('  Monitor:  ') + dashUrl + c.dim('   (open it with `cheaper dashboard` — it carries the local token)'));
+  // Only the browser gets the tokened URL; the printed one above stays shareable.
+  if (opts.open) await promptThenOpen(require('./token').withToken(dashUrl), 'the dashboard');
 }
 
 // ---- start ------------------------------------------------------------------
@@ -641,12 +707,14 @@ async function start(argv = [], opts = {}) {
   const front = frontDoorWanted();
   const serveWaitMs = opts.serveWaitMs || (front ? 30000 : 8000);
 
-  const { port, error: portError } = resolvePort(argv);
-  if (portError) {
-    console.log(c.red('  ✗ ') + portError);
+  const resolved = resolvePort(argv);
+  if (resolved.error) {
+    console.log(c.red('  ✗ ') + resolved.error);
     process.exitCode = 1;
     return false;
   }
+  const entry = loginEntry(opts);
+  const port = portWith(entry, resolved);
 
   // ALREADY-RUNNING GUARD.
   //
@@ -741,6 +809,14 @@ async function start(argv = [], opts = {}) {
   console.log(c.dim('  Installing gateway deps (first run may take a moment)...'));
   installGatewayDeps(py);
 
+  if (entry && entry.state === 'loaded') {
+    if (!entry.port || String(entry.port) === String(port)) return startThroughService(entry, port, probe, serveWaitMs, opts);
+    console.log(c.dim(`  The login entry serves port ${entry.port}, not ${port}: starting this one by hand.`));
+  } else if (entry) {
+    console.log(c.amber(`  ! could not ask ${entry.manager} about the login entry (${entry.detail})`) +
+      c.dim(' — starting by hand, not through it'));
+  }
+
   const out = openGatewayLog();
   const host = resolveHost();
   sayIfShared();
@@ -790,7 +866,6 @@ async function start(argv = [], opts = {}) {
   writePidFile(child.pid, port);
   // Recorded at once, so that `stop` can reach a front door that has not written its own record yet.
   if (front) require('./processes').record('front-door', child);
-  const dashUrl = `http://localhost:${port}/dashboard`;
 
   // "Started" should mean "serving". uvicorn takes a moment to bind, and returning
   // before then makes an immediately-following `cheaper status` report "not running"
@@ -838,11 +913,7 @@ async function start(argv = [], opts = {}) {
     return false;
   }
 
-  console.log('  ' + c.green('✓') + ` gateway started (pid ${child.pid}) on port ${port}`);
-  console.log(c.dim('  Point your client at it:  ') + `export ANTHROPIC_BASE_URL=http://localhost:${port}`);
-  console.log(c.dim('  Monitor:  ') + dashUrl + c.dim('   (open it with `cheaper dashboard` — it carries the local token)'));
-  // Only the browser gets the tokened URL; the printed one above stays shareable.
-  if (opts.open) await promptThenOpen(require('./token').withToken(dashUrl), 'the dashboard');
+  await started(child.pid, port, opts);
   // start() now answers true/false so a caller can branch. Every early return above is
   // `false` + a non-zero exit code; nothing currently reads it (launch.js does its own
   // health check), but a function that can fail silently should at least be able to
@@ -1405,12 +1476,15 @@ async function restart(argv = [], opts = {}) {
 
   // Resolved BEFORE stopping anything: a bad `--port` must not cost the user a running
   // gateway, and there is no port to wait on if we cannot say which one it is.
-  const { port, error: portError } = resolvePort(argv);
-  if (portError) {
-    console.log(c.red('  ✗ ') + portError);
+  const resolved = resolvePort(argv);
+  if (resolved.error) {
+    console.log(c.red('  ✗ ') + resolved.error);
     process.exitCode = 1;
     return false;
   }
+  const port = portWith(loginEntry(opts), resolved);
+  // What `start` needs to find the same login entry.
+  const service = { autostart: opts.autostart, autostartOverrides: opts.autostartOverrides, askAgainMs: opts.askAgainMs };
 
   if (argv.includes('--stuck')) return restartStuck(argv.filter((a) => a !== '--stuck'), port, opts, probe, boundProbe);
 
@@ -1438,6 +1512,7 @@ async function restart(argv = [], opts = {}) {
 
   // force: the already-running guard must not turn this into a no-op again.
   return start(argv, {
+    ...service,
     open: false,
     force: true,
     probeHealth: probe,
@@ -1470,7 +1545,10 @@ async function restartStuck(argv, port, opts, probe, boundProbe) {
   }
   await waitUntilPortFree(port, opts.portFreeWaitMs || 5000, { probeHealth: probe, probePortBound: boundProbe });
   // Not forced: under a service manager it may be back already, and that is a success.
-  return start(argv, { open: false, probeHealth: probe, probePortBound: boundProbe, serveWaitMs: opts.serveWaitMs });
+  return start(argv, {
+    open: false, probeHealth: probe, probePortBound: boundProbe, serveWaitMs: opts.serveWaitMs,
+    autostart: opts.autostart, autostartOverrides: opts.autostartOverrides, askAgainMs: opts.askAgainMs,
+  });
 }
 
 function run(argv) {
