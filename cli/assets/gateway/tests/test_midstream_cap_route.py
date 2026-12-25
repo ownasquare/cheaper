@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 
 import pytest  # noqa: E402
 
+import conversation_plan  # noqa: E402
 import layers  # noqa: E402
 import more_layers  # noqa: E402
 from test_layer_seam import BODY, rig  # noqa: E402,F401  (rig is a fixture, imported by name)
@@ -27,6 +28,9 @@ SUMMARIZE = {"model": "claude-opus-4-6", "max_tokens": 8, "stream": True,
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("CHEAPER_FEATURES_FILE", str(tmp_path / "features.json"))
+    # Every test here posts the same conversation; without a plan file of its own it gets an earlier test's plan.
+    conversation_plan.reset()
+    monkeypatch.setattr(conversation_plan, "PATH", str(tmp_path / "plans.db"))
     for k in list(os.environ):
         if k.startswith("CHEAPER_LAYER"):
             monkeypatch.delenv(k, raising=False)

@@ -27,6 +27,8 @@ HINT = "Keep your answer concise"
 
 def _overflow(env, monkeypatch, on):
     app_module, client, up, _ = env
+    # The two tests post one conversation with the switch on and then off; a plan would keep it on (spec 002 T019).
+    monkeypatch.setattr(app_module.conversation_plan, "begin", lambda *a: None)
     monkeypatch.setattr(app_module, "META_GW", make_gw(api=MG.API_ANTHROPIC, fallback=True))
     monkeypatch.setattr(app_module, "LAYER_TRIM_CFG", layers.TrimConfig(enabled=False))
     if on:
