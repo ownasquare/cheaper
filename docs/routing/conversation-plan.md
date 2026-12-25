@@ -86,8 +86,8 @@ says `off` (that marks the plan). A fault in `mode_for` answers `off`: no edit. 
 plan. A module that reads its switch itself (`incremental_inject`) is handed an environment that says what the plan
 answered.
 
-**The breaker.** `TIMING.allow(name, feature)` lets a tripped layer through when the plan has the feature. The trip
-stands for every other conversation.
+**The breaker.** `call_layer` runs a tripped layer all the same when `layer_timing.pinned(feature)` says the plan has
+it; `TIMING.allow(name)` answers as before. The trip stands for every other conversation.
 
 **The deadline.** Before each layer, `request_scope.time_left()`. At zero:
 
@@ -115,6 +115,11 @@ imported by the first request that uses it. The cost moved from the first reques
 parameter planners' own `mode_for`); `conversation_plan._planned` asks the breaker by feature id while stage layers are
 timed by module name, so a tripped `cluster`, `rewrite` or `tool_result_reuse` can still be planned for a new
 conversation; adapters are all timed as `layer`.
+
+**What the tests of other seams do.** `test_more_layers_seam.py`, `test_success_bias_seam.py`,
+`test_session_tool_share_route.py` and `test_incremental_inject_route.py` post one conversation with switches changed
+in between, so they replace `conversation_plan.begin` with a no-op and do not exercise the plan. The conformance run's
+stand-in client has the request hook the product's has.
 
 Tests: `cli/assets/gateway/tests/test_stage_deadline.py`; also `test_layer_kit.py`, `test_layer_timing.py`,
 `test_more_layers*.py` and the conformance run.
