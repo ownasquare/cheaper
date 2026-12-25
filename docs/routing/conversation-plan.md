@@ -1,0 +1,76 @@
+# Conversation plan and mode
+
+`cli/assets/gateway/app/conversation_plan.py` and `route_mode.py` (spec 002, task T016;
+`specs/002-feature-evaluation/contracts/request-scope.md`; fields in `data-model.md`, "ConversationPlan").
+
+## Why
+
+A provider refuses a request whose earlier text differs from what it saw before. So the features that edit text are
+fixed for a conversation at its first request and applied the same way until it ends (FR-014), or not at all
+(FR-015). **Nothing uses this yet**: `app.py` calls `begin` only after patches A1 and A2, and `layer_kit` calls
+`mode_for` only after T019. Until both land, no request changes.
+
+## Interface
+
+| Name | Behaviour |
+|---|---|
+| `conversation_plan.begin(body, headers)` | Finds or makes the plan and puts it in the request scope (`scope.plan`, `scope.killed`). `None` for a body without a `messages` list. Never raises |
+| `hands_off(body)` | True for a permission check: `fallback_check` in the JSON of `metadata.user_id`, or no tools and a `system` that is one block beginning `x-anthropic-billing-header:` |
+| `mode_for(feature, live, killed)` | The contract's table |
+| `trim_config(cfg)` | `cfg` with `enabled` switched by the same table |
+| `pinned(feature)`, `has_edits(headers)`, `broken(why)`, `refused()`, `counts()` | As in the contract |
+| `byte_changing(feature)` | `EditZone` rule: any zone besides `params` and `cache_marks`, no row, or another `module_sha` |
+| `route_mode.current()` | `observe` or `save`, read at most once a second |
+
+A permission check gets an observe-mode plan that is not written anywhere, in save mode too.
+
+The two files, `plans.db` and `connect.json`, are looked for beside `features.json` (`features.store_path()`), which
+is the Cheaper folder. So `CHEAPER_FEATURES_FILE` moves them too. `plans.db` is mode 0600 and holds hashes, feature
+names, module digests and counts: no text and no session id. When it cannot be opened or written, plans stay in
+memory and one warning is logged.
+
+## Choices the contract left open
+
+`module_sha` and the module of a feature are those of `edit_zones.py` (T015, `docs/scorecard/edit-zones.md`); a test
+holds the names together. Where they differ, a feature counts as byte-changing.
+
+- **`module_sha` is the first 8 hex of the SHA-256 of the module file's bytes.**
+- **The module of a feature** is found as `static_facts.module_of` finds it. A feature whose module file is not there
+  is never planned.
+- A digest is read once per process, like the code that is running.
+- **A request has left** when the answer began and the request had called the provider (`scope.waited`, set by the
+  hook of `request_scope`). The interface has no call for it. `answers` and `last_seen` are written then.
+- **`killed` wins without a scope too.** The table's first row says `live` there.
+- **A scope in which `begin` made no plan** answers `live`. The table has no row for it.
+- At `begin`, the plan is also marked `straight` when the kill header names a planned feature, the switch for all
+  features is on, or the level is 3, so that it does not depend on a feature asking.
+- **A refusal** suspends a feature until `edit_zones.json` holds a `run` id that sorts after the one it was refused
+  with (the lab's ids start with the UTC time). Suspensions are in a second table of `plans.db` (`suspended`), which the data model
+  does not have. A second refusal of the same conversation is not counted again.
+- `counts()` is over the plans in memory, so since the engine started. `broken` counts conversations with edits.
+- **`connect.json` that is there but unreadable, or has a `claude` part without a known mode, reads as `observe`.**
+  No file, or no `claude` part, reads as `save`.
+- A conversation with neither session header is keyed by its system text and first message.
+
+## Not here yet
+
+- `room.short()` (T091) and `backoff.level()` are looked for and, while the modules do not exist, are "not short" and 0.
+- Trials (T095): `arm` is always empty.
+- `has_edits` is from memory only, so it is False after a restart until the conversation's next request. The data
+  model has no field in the file to find a conversation by session and agent.
+- Every feature that is `on` and has no row in `edit_zones.json` is planned, observers included, as the data model
+  says. The file has rows only for features the lab saw edit, so that is most of them, `budget` among them.
+- The kill header does not reach `layers.apply_request` itself; only `trim_config` (patch A1) applies it to `trim`.
+
+## Affects
+
+Imports `features`, `layer_catalog`, `layer_kit`, `layer_timing`, `layers`, `request_scope`, `route_mode`.
+`request_scope` already calls `refused()` when a 400 says the conversation is bound to another one; with this module
+there, that call now has an effect (on a plan only, so none before patch A1). `stores.json` already lists `plans`
+and `connect`.
+
+## Tests
+
+`cli/assets/gateway/tests/test_conversation_plan.py`, through the real `RequestScopeMiddleware` with a stand-in
+provider, a made-up `edit_zones.json`, made-up module files and a plan file of its own. Not run against Claude Code,
+a real provider or the lab; the form of a permission check is the lab's made-up one.
