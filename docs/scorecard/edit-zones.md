@@ -256,7 +256,7 @@ That is what these conversations showed, not a proof that the feature can never 
 ## Changed something in the whole gateway, no row here
 
 The conformance run saw these change what left the gateway (`docs/release/feature-conformance.md`); this
-instrument saw no edit by the two body stages or does not drive them, so they stay byte-changing: none.
+instrument saw no edit by the two body stages or does not drive them, so they stay byte-changing: `grok_effort`, `meta_fallback`.
 
 ## Never edited anything in the lab
 
