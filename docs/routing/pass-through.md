@@ -121,6 +121,10 @@ before the change) and `test_what_claude_code_sends_on_other_paths_still_goes_to
 `test_app.py::test_the_proxy_never_forwards_the_dashboard_token_query_param` now sends `anthropic-version`: it asked
 for `/v1/models` with a key and no sign of Anthropic.
 
+**Results.** At `59a458b8`: `test_transparency.py` and eleven more gateway test files (answers, own faults, app, seams,
+providers, auth, usage, attribution, session key, CORS), 382 passed, no expected failure, on one Mac. Eight changes to
+a copy, one per rule above and the old bypass code, each turned a named test red.
+
 Not covered: an OpenAI-style request without a key still goes to Anthropic, as before (there is no key to leak).
 `/v1/chat/completions` goes to the configured OpenAI-style address whatever key it carries. No real provider or login
 was used.
