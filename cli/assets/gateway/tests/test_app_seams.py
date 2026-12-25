@@ -1,8 +1,9 @@
 """The seams `app.py` gets from patches A1 and A2 (spec 002 T017, contracts/request-scope.md "Patches for lane A").
 
-The patches are in `docs/routing/` and are applied to `app.py` by the decide-path owner, so while they are not applied
-every test here is skipped, and says so. `CHEAPER_REQUIRE_SEAMS=1` turns the skips off, which is how the tests are
-seen to fail against an unpatched tree. A1 and A2 are skipped separately. docs/routing/app-seams.md says more.
+Both are in `app.py`. A2 follows spec 003 R2: the features get a Claude Code session only with
+CHEAPER_CLAUDE_SESSION_KEY on (default off), and it is `attribution.session_key`'s value. A tree without a patch skips
+its tests, and `CHEAPER_REQUIRE_SEAMS=1` turns the skips off, which is how they are seen to fail there.
+docs/routing/app-seams.md says more.
 """
 
 from __future__ import annotations
@@ -301,10 +302,14 @@ def test_no_raw_session_or_agent_id_is_written(rig, monkeypatch):
     assert raw.encode() not in out and agent.encode() not in out
 
 
-# ---- A2: the session the features get ----
+# ---- A2: the session the features get (spec 003 R2) ----
+
+FLAG = "CHEAPER_CLAUDE_SESSION_KEY"
+
 
 @a2
 def test_features_get_a_session_from_claude_codes_headers_and_two_agents_differ(rig, monkeypatch):
+    monkeypatch.setenv(FLAG, "1")
     seen = {}
     spy(monkeypatch, app_module.layers, "apply_request", seen)
     spy(monkeypatch, app_module.more_layers, "apply_more", seen)
@@ -314,20 +319,37 @@ def test_features_get_a_session_from_claude_codes_headers_and_two_agents_differ(
     got = sessions(seen, "apply_more")
     assert got == sessions(seen, "apply_request")
     one, two, again, none, own = got
-    assert len(one) == 32 and int(one, 16) >= 0 and one == again and one != two
+    assert one == attribution.session_key({CC: "s-1", AGENT: "a"})
+    assert one.startswith("cc:") and one == again and one != two
     assert none == "" and own == "mine"
 
 
 @a2
+def test_with_the_flag_off_the_features_get_no_session_from_claude_codes_headers(rig, monkeypatch):
+    seen = {}
+    spy(monkeypatch, app_module.layers, "apply_request", seen)
+    spy(monkeypatch, app_module.more_layers, "apply_more", seen)
+    rig.post(headers={CC: "s-1", AGENT: "a"})
+    rig.post(headers={CC: "s-1", "x-session-id": "mine"})
+    assert sessions(seen, "apply_request") == sessions(seen, "apply_more") == ["", "mine"]
+
+
+@a2
 def test_the_derived_session_is_written_to_no_table(rig, monkeypatch):
+    monkeypatch.setenv(FLAG, "1")
     monkeypatch.setenv("CHEAPER_LAYER_DELTA", "on")
     seen = {}
     spy(monkeypatch, app_module.more_layers, "apply_more", seen)
-    for text in ("x " * 20000, "x " * 20000 + "more"):
-        rig.post(body(text), {CC: "s-1"})
-        rig.post(body(text, history=True), {CC: "s-1"})
+    # A growing transcript that `delta` books a row for: it needs the provider to report cache use.
+    monkeypatch.setitem(ANSWER, "usage", {**ANSWER["usage"], "cache_read_input_tokens": 3000,
+                                          "cache_creation_input_tokens": 400})
+    for k in (3, 4):
+        roles = ["user", "assistant"] * k + ["user"]           # each transcript extends the one before
+        rig.post(body(messages=[{"role": role, "content": [{"type": "text", "text": f"{i} " + "x" * 9000}]}
+                                for i, role in enumerate(roles)]), {CC: "s-1"})
     derived = sessions(seen, "apply_more")[0]
-    assert len(derived) == 32
-    assert [row["session"] for row in rig.routing] == [""] * 4
-    assert all(kw.get("session", "") == "" for _, kw in rig.events)
-    assert derived.encode() not in stored_bytes(rig)
+    assert derived.startswith("cc:") and len(derived) > 3
+    assert [row["session"] for row in rig.routing] == [""] * 2
+    assert rig.events and all(kw.get("session", "") == "" for _, kw in rig.events)
+    out = stored_bytes(rig)
+    assert derived.encode() not in out and derived[3:].encode() not in out

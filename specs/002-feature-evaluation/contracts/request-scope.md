@@ -157,6 +157,9 @@ behaviour. The model router follows `current()` at once. Edits follow the plan: 
   `x-claude-code-session-id` and `x-claude-code-agent-id`; else empty. Only `layers.apply_request` and `more_layers.apply_more` get it.
   `METRICS.record`, `success_bias`, `learning_store` and `constrained_decode` keep the value they get today, because reports look calls up
   by it. The raw id is not stored.
+  **Ruling, 2026-12-24 (owner): spec 003 R2 replaces the hash above.** `feature_session` is
+  `attribution.session_key`: `x-session-id` when sent; else Claude Code's ids only with `CHEAPER_CLAUDE_SESSION_KEY`
+  on (default off), as that key's salted value; else empty. Applied in `app.py`; `docs/routing/app-seams.md`.
 - **A3**: remember a failed model discovery and refresh it off the request path. With a subscription login or an unknown one there is no
   discovery at all: the installed defaults are used, as they are today when it fails.
 - **A4**: keep the address query without `token`; give `passthrough` error handling, `HEAD` and streaming.

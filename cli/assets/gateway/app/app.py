@@ -1337,6 +1337,9 @@ async def _routed_messages(request: Request):
     # What the layers and the learning store key on. Equal to `session` unless CHEAPER_CLAUDE_SESSION_KEY
     # is on and the client is Claude Code. The ledger, METRICS and the fallback keep `session`.
     layer_session = attribution.session_key(request.headers)
+    # What `layers.apply_request` and `more_layers.apply_more` key on (spec 002 patch A2, under spec 003 R2): Claude
+    # Code's ids count only with CHEAPER_CLAUDE_SESSION_KEY on (default off), so it is the same key.
+    feature_session = layer_session
 
     def _layer_event(*args, **kwargs):
         # A layer's row is written under the ledger's `session`, so the derived key never reaches disk.
@@ -1406,7 +1409,7 @@ async def _routed_messages(request: Request):
     # Anthropic-only field that must never travel to another provider. `headers` may be rebound:
     # it is used only for the Anthropic call, and the fallback builds its own.
     up_body, headers, _layers_done = layers.apply_request(
-        body, headers, cfg=conversation_plan.trim_config(LAYER_TRIM_CFG), family="anthropic", session=layer_session,
+        body, headers, cfg=conversation_plan.trim_config(LAYER_TRIM_CFG), family="anthropic", session=feature_session,
         model=decision.model, record_event=_layer_event)
     # The same shape, chained: the "more" layers that transform the request (hoist, delta,
     # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
@@ -1415,7 +1418,7 @@ async def _routed_messages(request: Request):
     # replaces `up_body` only: `body` is still never rebound, so the Meta quota fallback below
     # keeps the caller's own body and never sees a hint or a `cache_control`.
     up_body, headers, _more_done = more_layers.apply_more(
-        up_body, headers, req_headers=request.headers, family="anthropic", session=layer_session,
+        up_body, headers, req_headers=request.headers, family="anthropic", session=feature_session,
         model=decision.model, record_event=_layer_event)
     # The grammar-completion detector (layer `constrain`): SHADOW ONLY, off unless CHEAPER_LAYER_CONSTRAIN is
     # shadow, and then it watches only a streamed request that declares a grammar (the `x-cheaper-grammar`

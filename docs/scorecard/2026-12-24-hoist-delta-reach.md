@@ -92,7 +92,12 @@ So section 4's conclusion holds and is stronger: the profiles should not wait on
   without `context_management` would reach the features. Sub-agent requests were not observed.
 - Real savings, cost or cache reads. The stand-in's cache is simulated.
 - `claude_small` and `claude_check` are one short made-up form each.
-- T091 is to run this probe again after the `app.py` changes; its result goes here.
+
+## Run again after patches A1 and A2 (spec 002 T017)
+
+2026-12-24, on the tree that applies A1 and A2 (`cfeec2ad` plus A2), on `fmp-2022-1`: **no count changed**, in any arm,
+at either size, for either feature (109 and 361 requests per arm). `test_reach_probe.py`: 5 passed. So the patches
+move neither gate. A2 follows spec 003 R2, so `today` still gives the features no session.
 
 ## Test
 
