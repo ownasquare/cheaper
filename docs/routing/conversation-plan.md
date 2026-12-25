@@ -7,8 +7,8 @@
 
 A provider refuses a request whose earlier text differs from what it saw before. So the features that edit text are
 fixed for a conversation at its first request and applied the same way until it ends (FR-014), or not at all
-(FR-015). `app.py` calls `begin` (patches A1 and A2); `layer_kit` calls
-`mode_for` only after T019. Until then no request changes.
+(FR-015). `app.py` calls `begin` (patches A1 and A2); `layer_kit.layer_mode` asks `mode_for` as its last step
+(T019, "The stage, the breaker and loading" below), so the plan now governs what the layers do.
 
 ## Interface
 
@@ -69,6 +69,55 @@ holds the names together. Where they differ, a feature counts as byte-changing.
 - Every feature that is `on` and has no row in `edit_zones.json` is planned, observers included, as the data model
   says. The file has rows only for features the lab saw edit, so that is most of them, `budget` among them.
 - The kill header does not reach `layers.apply_request` itself; only `trim_config` (patch A1) applies it to `trim`.
+
+## The stage, the breaker and loading (T019)
+
+Contract: request-scope.md, "Stage deadline and loading". Files: `layer_kit.py`, `more_layers.py`, `layer_timing.py`,
+`layer_catalog.py`. Why: a conversation must keep the edits it started with whatever the switches, the breaker or the
+clock do, and the first request of a fresh gateway spent 249 of its 383 ms importing feature modules (T011,
+`docs/machine-cost/2026-12-24-stage-breakdown.md`). `conversation_plan`, `request_scope` are looked up in `sys.modules`,
+never imported by these four: with no plan and no scope, a layer behaves as before.
+
+**The mode.** `layer_kit.layer_mode` reads the switches and then asks `mode_for`, also when the kill header or switch
+says `off` (that marks the plan). A fault in `mode_for` answers `off`: no edit. A layer that is not in `LAYERS` is
+`off` without asking.
+
+**The features of a stage.** `more_layers` runs the switched-on catalog layers and also the ones in this conversation's
+plan. A module that reads its switch itself (`incremental_inject`) is handed an environment that says what the plan
+answered.
+
+**The breaker.** `TIMING.allow(name, feature)` lets a tripped layer through when the plan has the feature. The trip
+stands for every other conversation.
+
+**The deadline.** Before each layer, `request_scope.time_left()`. At zero:
+
+- before a layer that is `on` and can edit: the caller's own body leaves, the plan is marked `deadline`, the counter
+  `more.deadline` goes up, the stage's evidence says `skip:deadline`, nothing is booked. A slot a layer holds
+  (`parallelism_throttle`) is still given back and a 429 still reaches the quota tracker;
+- before a watching layer (`shadow`, or one of the five fixed stages that never edit): it is left out, counted, and the
+  edits already made stand.
+
+**Choice the contract left open:** the contract says "returns the original body". That is done while an editing layer is
+still to run, so that a body edited by only some of the features never leaves. When only watching layers are left the
+edits are complete, and giving them up would break the conversation to save nothing. Nothing is checked after the last
+layer. `trim` (`layers.apply_request`) runs before this stage and is not covered by the deadline.
+
+**Loading.** Importing `more_layers` runs `preload()`, so `app.py` has the modules of the features that are on before it
+reports ready. Watching features are imported too, because they still run inside the request: the contract's "shadow
+modules are imported in the helper" starts when `shadow_worker.py` exists (T041), and `preload` then takes `on` only.
+The fixed stages' modules are imported at first use, so one that is off is not imported.
+
+Still imported with everything off, because `app.py` imports them (not this task's files): `quota_scheduler`,
+`output_budget`, `nonllm_compress`, `success_bias`, `constrained_decode`. A switch turned on while the gateway runs is
+imported by the first request that uses it. The cost moved from the first request to the start of the gateway.
+
+**Not covered:** modules with their own switch reader that the generic stage does not run (`env_collapse`, the
+parameter planners' own `mode_for`); `conversation_plan._planned` asks the breaker by feature id while stage layers are
+timed by module name, so a tripped `cluster`, `rewrite` or `tool_result_reuse` can still be planned for a new
+conversation; adapters are all timed as `layer`.
+
+Tests: `cli/assets/gateway/tests/test_stage_deadline.py`; also `test_layer_kit.py`, `test_layer_timing.py`,
+`test_more_layers*.py` and the conformance run.
 
 ## Affects
 

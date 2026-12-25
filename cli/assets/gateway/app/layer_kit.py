@@ -35,6 +35,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -139,7 +140,8 @@ def _default_env() -> Mapping[str, str]:
 
 
 def layer_mode(layer: str, headers: Any = None, env: Optional[Mapping[str, str]] = None) -> str:
-    """The mode for one layer on one request: 'off', 'shadow' or 'on'.
+    """The mode for one layer on one request: 'off', 'shadow' or 'on'. The switches say what a new conversation
+    gets; the last step asks this conversation's plan, which may keep a layer on or keep it off.
 
     Fail-closed: an unknown layer, an unknown value or a typo in the environment is
     'off', never 'on'. (Compare ROUTER_MIN_TIER in app.py, where an unvalidated value
@@ -149,14 +151,27 @@ def layer_mode(layer: str, headers: Any = None, env: Optional[Mapping[str, str]]
     if layer not in LAYERS:
         return "off"
     if str(env.get(ENV_DISABLE_ALL, "")).strip().lower() in _TRUTHY:
-        return "off"
+        return _for_conversation(layer, "off", True)
     kill = header(headers, KILL_HEADER)
     if kill is not None:
         names = {p.strip().lower() for p in kill.split(",") if p.strip()}
         if names & {"all", "1", "true", "yes", layer}:
-            return "off"
+            return _for_conversation(layer, "off", True)
     raw = str(env.get(ENV_PREFIX + layer.upper(), _catalog.DEFAULTS.get(layer, "off"))).strip().lower()
-    return raw if raw in MODES else "off"
+    return _for_conversation(layer, raw if raw in MODES else "off", False)
+
+
+def _for_conversation(layer: str, live: str, killed: bool) -> str:
+    """`conversation_plan.mode_for`, never imported from here: a plan exists only once the gateway has imported that
+    module and called `begin`, and it imports this one. A fault in it means no edit."""
+    plans = sys.modules.get("conversation_plan")
+    mode_for = getattr(plans, "mode_for", None)
+    if mode_for is None:
+        return "off" if killed else live
+    try:
+        return mode_for(layer, live, killed)
+    except Exception:
+        return "off"
 
 
 # --------------------------------------------------------------------------- events

@@ -20,7 +20,7 @@ request" had no answer, and a layer that took a second was only ever noticed by 
 Fail-open on every path: a fault in this module is swallowed by its callers, never raised into a request.
 CHEAPER_LAYER_BREAKER=off measures and never trips.
 
-Imports nothing from the gateway on purpose: `layer_catalog` imports it, and `layer_kit` imports
+Imports nothing from the gateway on purpose (`conversation_plan` is only looked up, once something else has it): `layer_catalog` imports it, and `layer_kit` imports
 `layer_catalog`, so reaching back for `layer_kit.LATENCY_BUDGET_MS` would be a cycle. The default below is
 pinned equal to it by tests/test_layer_timing.py.
 """
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import functools
 import os
+import sys
 import threading
 import time
 from collections import deque
@@ -78,14 +79,27 @@ class _Stat:
         self.tripped_until = 0.0
 
 
+def _pinned(feature: str) -> bool:
+    """`conversation_plan.pinned`, never imported from here (see `layer_kit._for_conversation`)."""
+    pinned = getattr(sys.modules.get("conversation_plan"), "pinned", None)
+    try:
+        return bool(pinned and pinned(feature))
+    except Exception:
+        return False
+
+
 class LayerTiming:
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._lock = threading.Lock()
         self._s: Dict[str, _Stat] = {}
 
-    def allow(self, name: str) -> bool:
-        """False while `name` is switched off for having broken the budget."""
+    def allow(self, name: str, feature: Optional[str] = None) -> bool:
+        """False while `name` is switched off for having broken the budget, unless the running conversation has the
+        feature (`feature`, or `name`) in its plan: stopping it would change earlier text."""
+        return self._in_time(name) or _pinned(feature or name)
+
+    def _in_time(self, name: str) -> bool:
         with self._lock:
             st = self._s.get(name)
             if st is None or st.tripped_until <= 0.0:
