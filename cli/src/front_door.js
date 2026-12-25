@@ -170,7 +170,12 @@ function createFrontDoor({ port, keeper, undo, pluginPresent, clock = realClock,
     }
   }
 
-  const level = (s) => (s.engine.state !== 'up' ? 3 : [0, 1, 2, 3].includes(s.level) ? s.level : 0);
+  // The level and the places come from the engine's health answer; 3 when the engine is not up.
+  function level(s) {
+    if (s.engine.state !== 'up') return 3;
+    const said = isObject(s.health) && isObject(s.health.machine) ? s.health.machine.level : null;
+    return [0, 1, 2, 3].includes(said) ? said : 0;
+  }
 
   function state() {
     learn();
@@ -181,7 +186,7 @@ function createFrontDoor({ port, keeper, undo, pluginPresent, clock = realClock,
       engine_old: s.engine_old || null,
       level: level(s),
       counts: { ...counts },
-      places: s.places || null,
+      places: isObject(s.health) && isObject(s.health.places) ? s.health.places : null,
       upstreams: { ...table, providers: { ...table.providers } },
       provider_ok: providerOk,
       last_error: s.last_error || lastError,

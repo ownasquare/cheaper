@@ -7,8 +7,8 @@ sends the copy to the provider itself when the engine fails first.
 ## Why
 
 A feature can only be proven on a real session if requests reach Cheaper, and they may only reach Cheaper if a
-broken Cheaper cannot break Claude. **Nothing starts this module yet**: the gateway command (T028), the engine
-keeper (T087) and the address check (T030) are separate tasks.
+broken Cheaper cannot break Claude. **Nothing starts this module yet**: the gateway command (T028) and the address
+check (T030) are separate tasks.
 
 ## Interface
 
@@ -29,16 +29,13 @@ Optional arguments, for tests and the caller: `upstreams`, `allowedHosts`, `code
 
 ### What it needs from the keeper
 
-The contract names `target()`, `touch()`, `state()` and `stop()` but not what `state()` returns. This module reads:
-
-```
-{ engine: {state, pid, port, ...}, engine_old, level, places, health, last_error }
-```
-
-`health` is the body of the engine's last `/healthz` answer. It gives `/healthz` here its contents and the provider
-table its addresses (`upstream`, `openai_upstream`, `providers.<name>.upstream`). Without it, only the configured
-Anthropic address is known and `/healthz` answers `mode: "starting"`. `target()` returns null when a request must go
-straight, level 3 included.
+`cli/src/engine_keeper.js` (T087, `engine-keeper.md`): `target()`, `touch()`, `stop()` and `state()`, which is
+`{engine, engine_old, last_error, health}`. `health` is the last good `/healthz` answer of the engine. From it come
+the contents of `/healthz` here, the level (`machine.level`), `places`, and the provider addresses (`upstream`,
+`openai_upstream`, `providers.<name>.upstream`). Without it only the configured Anthropic address is known and
+`/healthz` answers `mode: "starting"`. The names `places` and `openai_upstream` are not in the engine yet (T091 and
+patch A6). The front door goes straight when `target()` is null; it does not itself look at the level, which
+`engine-keeper.md` leaves to T043.
 
 ## Rules it keeps
 
@@ -65,7 +62,7 @@ straight, level 3 included.
 ## Affects
 
 Reads `limits.js`, `runtime_state.js`, `freshness.gatewayCodeHash`, `paths.js` and `gateway.isOurGateway` and
-`probeHealth`. Nothing imports it yet. It does not touch the gateway engine or Claude's settings.
+`probeHealth`. Only its test imports it yet. It does not touch the gateway engine or Claude's settings.
 
 ## Tests
 

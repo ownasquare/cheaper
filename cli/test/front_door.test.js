@@ -13,6 +13,7 @@ const { tmpdir, cleanup } = require('./helpers/tmp');
 const { createFrontDoor, FWD_EXACT, FWD_PREFIXES, BYTE_HEADERS } = require('../src/front_door');
 const { isOurGateway } = require('../src/gateway');
 const rs = require('../src/runtime_state');
+const { createEngineKeeper } = require('../src/engine_keeper');
 
 test.after(cleanup);
 // Nothing here may reach a real provider, even by a default left in place.
@@ -100,7 +101,7 @@ async function setup(t, { engine, providerAnswer, health, options = {}, waitOneM
     health: health === undefined ? null : health,
     target() { return this.port; },
     touch() { this.touched += 1; },
-    state() { return { engine: this.engine, level: 0, health: this.health }; },
+    state() { return { engine: this.engine, engine_old: null, last_error: null, health: this.health }; },
     stop() { this.stopped += 1; },
   };
   const env = { prov, openai, router, dir, lines, undone, keeper, seen: [], claims: null };
@@ -712,6 +713,29 @@ test('/healthz never waits for a stuck engine, and is ok when the engine is down
 });
 
 // ---- the state file and stopping -------------------------------------------
+
+test('the level, the places and the addresses are read from a real engine keeper', async (t) => {
+  const env = await setup(t, { engine: goodEngine });
+  const keeper = createEngineKeeper({
+    startEngine: async () => ({ pid: 4242, port: env.engine.port, exited: new Promise(() => {}), kill: () => {} }),
+    engineHealth: async () => ({ ok: true, mode: 'observe', code_sha: 'abc', machine: { level: 2 },
+      places: { total: 400, free: 399, waiting: 1 }, openai_upstream: env.openai.url }),
+  });
+  t.after(() => { keeper.stop(); });
+  Object.assign(env.keeper, { target: keeper.target, touch: keeper.touch, state: keeper.state });
+  keeper.start();
+  await until(() => keeper.target() !== null);
+  const state = env.door.state();
+  assert.strictEqual(state.level, 2);
+  assert.deepStrictEqual(state.places, { total: 400, free: 399, waiting: 1 });
+  assert.strictEqual(state.upstreams.openai, env.openai.url);
+  assert.strictEqual(state.engine.pid, 4242);
+  const out = await send(env.port);
+  assert.strictEqual(out.headers['x-from'], 'engine');
+  const body = JSON.parse((await send(env.port, { method: 'GET', path: '/healthz' })).text);
+  assert.strictEqual(body.code_sha, 'abc');
+  assert.strictEqual(body.front_door.level, 2);
+});
 
 test('runtime.json holds the state of the front door', async (t) => {
   const env = await setup(t);
