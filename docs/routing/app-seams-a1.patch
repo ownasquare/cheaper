@@ -1,0 +1,169 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index 9ef72129..8d89ba1b 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -33,6 +33,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
+ import admin_cors
+ import auth
+ import brand
++import conversation_plan
+ import export_fmt
+ import features
+ import fingerprints_deepseek
+@@ -51,6 +52,9 @@ import quota_scheduler
+ import pricing
+ import provider_prices
+ import reporting
++import request_scope
++import resources_api
++import scorecard_api
+ import store
+ import success_bias
+ import analytics
+@@ -432,9 +436,12 @@ async def _lifespan(application: FastAPI):
+             "CHEAPER_CATALOG_DISABLE_REFRESH", "").lower() not in ("1", "true"):
+         task = asyncio.create_task(_catalog_refresh_loop())
+         application.state.catalog_refresh_task = task
++    watch = request_scope.watch_parent()    # None unless CHEAPER_FRONT_URL is set
+     try:
+         yield
+     finally:
++        if watch:
++            watch.set()
+         attribution.shutdown()          # flush the per-feature evidence buffer; never raises
+         if task:
+             task.cancel()
+@@ -473,6 +480,9 @@ _ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
+ # guard below creates nothing, and the CORS layer still answers a preflight before it. Fail-open; off with
+ # CHEAPER_ATTRIBUTION=off. tests/test_admin_cors_security.py pins the order of the other two.
+ app.add_middleware(attribution.AttributionMiddleware)
++# One scope per request (spec 002, docs/routing/request-scope.md). Added after attribution and before the CORS and
++# host guards, so it stays inside them.
++app.add_middleware(request_scope.RequestScopeMiddleware)
+ admin_cors.install(app)
+ if "*" not in _ALLOWED_HOSTS:
+     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
+@@ -486,7 +496,8 @@ auth.set_trusted_hostnames(_ALLOWED_HOSTS)
+ auth.ensure_token()
+ _harden_perms()
+ 
+-_client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
++_client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0),
++                            event_hooks={"request": [request_scope.on_provider_request]})
+ 
+ _CATALOG_URL = os.environ.get(
+     "CHEAPER_CATALOG_URL",
+@@ -639,6 +650,8 @@ async def _or_original(url: str, request: Request, routed):
+     token = _SENT.set(sent)
+     try:
+         return await routed()
++    except request_scope.ClaimRefused:
++        raise                       # the front door has the request: send nothing and answer nothing
+     except Exception:
+         if sent:
+             raise
+@@ -1008,6 +1021,9 @@ async def api_layers_lookup(request: Request):
+ # Per-feature evidence read routes (docs/attribution): token-gated, declared HERE, before the `/{path:path}` proxy
+ # catch-all, so an unknown subpath is a gateway 404 and is never proxied upstream. Not on the admin CORS list.
+ app.include_router(attribution_api.router)
++# Both are empty until their own tasks fill them; included here, before the catch-all, so that they are not proxied.
++app.include_router(resources_api.router)
++app.include_router(scorecard_api.router)
+ 
+ 
+ # ---------------------------------------------------------------------------
+@@ -1027,7 +1043,7 @@ _FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
+ 
+ @app.get("/api/v1/features", dependencies=[Depends(require_token)])
+ async def api_features():
+-    return JSONResponse(await asyncio.to_thread(features.describe))
++    return JSONResponse({**await asyncio.to_thread(features.describe), "code_sha": CODE_SHA})
+ 
+ 
+ @app.put("/api/v1/features/{feature_id}", dependencies=[Depends(require_token)])
+@@ -1335,6 +1351,7 @@ async def _routed_messages(request: Request):
+         body = json.loads(raw)
+     except Exception:
+         return await _relay(ANTHROPIC_MSG_URL, request)
++    conversation_plan.begin(body, request.headers)      # before any feature runs
+ 
+     original_model = _sanitize_model(body.get("model"))
+     effort = _extract_effort(body)
+@@ -1363,7 +1380,9 @@ async def _routed_messages(request: Request):
+         )
+         from router import requested_tier as _req_tier
+         req_tier = _req_tier(body, CFG)
+-        triage_tier = await _triage_tier(body, headers, anthropic_models) if MODE == "triage" else None
++        # A call of Cheaper's own: made only with an API key and only while there is time (FR-071).
++        triage_tier = await request_scope.side_call(
++            lambda: _triage_tier(body, headers, anthropic_models)) if MODE == "triage" else None
+         # The success-bias seam (layer `success_bias`, docs/infra-savings/2026-12-20-success-bias.md).
+         # `decide` is still the decision maker: `seam` computes the UNBIASED decision with exactly the
+         # call that stood here before, and that is what is served whenever the layer is off (the
+@@ -1387,7 +1406,7 @@ async def _routed_messages(request: Request):
+     # Anthropic-only field that must never travel to another provider. `headers` may be rebound:
+     # it is used only for the Anthropic call, and the fallback builds its own.
+     up_body, headers, _layers_done = layers.apply_request(
+-        body, headers, cfg=LAYER_TRIM_CFG, family="anthropic", session=layer_session,
++        body, headers, cfg=conversation_plan.trim_config(LAYER_TRIM_CFG), family="anthropic", session=layer_session,
+         model=decision.model, record_event=_layer_event)
+     # The same shape, chained: the "more" layers that transform the request (hoist, delta,
+     # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
+@@ -1944,6 +1963,7 @@ async def _routed_chat(request: Request):
+         body = json.loads(raw)
+     except Exception:
+         return await _relay(OPENAI_CHAT_URL, request)
++    conversation_plan.begin(body, request.headers)
+ 
+     original_model = _sanitize_model(body.get("model"))
+     if META_GW.enabled and fingerprints_meta.resolve_meta_model(body.get("model")):
+diff --git a/cli/assets/gateway/tests/test_app.py b/cli/assets/gateway/tests/test_app.py
+index 63b519fe..ae11d8e7 100644
+--- a/cli/assets/gateway/tests/test_app.py
++++ b/cli/assets/gateway/tests/test_app.py
+@@ -331,8 +331,9 @@ def test_triage_mode_sends_only_the_current_turn_to_the_classifier(monkeypatch):
+     monkeypatch.setattr(app_module, "MODE", "triage")
+ 
+     from fastapi.testclient import TestClient
++    # The classifier is a call of Cheaper's own, so it is made only with an API key (made up here; FR-071).
+     TestClient(app_module.app).post(
+-        "/v1/messages", headers={"x-api-key": "t", "anthropic-version": "2023-06-01"},
++        "/v1/messages", headers={"x-api-key": "sk-ant-" + "api03-" + "made-up", "anthropic-version": "2023-06-01"},
+         json={"model": "claude-opus-4-6", "max_tokens": 16,
+               "system": "SYSTEMPROMPTMARKER security deadlock proof",
+               "messages": _convo("HISTORYMARKER prove this mutex is deadlock free",
+diff --git a/cli/assets/gateway/tests/test_features_api.py b/cli/assets/gateway/tests/test_features_api.py
+index ff49fbb6..aa7f8738 100644
+--- a/cli/assets/gateway/tests/test_features_api.py
++++ b/cli/assets/gateway/tests/test_features_api.py
+@@ -85,7 +85,8 @@ def test_the_listing_shape_and_defaults(rig):
+     j = rig.get().json()
+     # `profile` is the savings-profile object (docs/feature-toggles/2026-12-22-savings-profiles.md); its own keys are
+     # pinned in test_profiles_api.py. This is the one deliberate change to this pin.
+-    assert set(j) == {"features", "store", "kill_switch", "profile"}
++    # `code_sha` (spec 002 patch A1) says which code answered.
++    assert set(j) == {"features", "store", "kill_switch", "profile", "code_sha"}
+     rows = {f["id"]: f for f in j["features"]}
+     assert set(rows) == {f.id for f in F.FEATURES}
+     assert {i: f["state"] for i, f in rows.items() if f["state"] != "off"} == {"tool_diet": "shadow"}   # owner, 2026-12-24
+diff --git a/cli/assets/gateway/tests/test_profiles_api.py b/cli/assets/gateway/tests/test_profiles_api.py
+index 38cd59d9..69ba5ccb 100644
+--- a/cli/assets/gateway/tests/test_profiles_api.py
++++ b/cli/assets/gateway/tests/test_profiles_api.py
+@@ -98,7 +98,7 @@ def rig(monkeypatch, auth_headers, tmp_path):
+ 
+ def test_a1_the_listing_gains_exactly_one_top_level_key_and_the_profile_object_has_a_fixed_shape(rig):
+     j = rig.get().json()
+-    assert set(j) == {"features", "store", "kill_switch", "profile"}
++    assert set(j) == {"features", "store", "kill_switch", "profile", "code_sha"}
+     p = j["profile"]
+     assert set(p) == PROFILE_KEYS
+     assert [o["id"] for o in p["options"]] == ["speed", "balanced", "quality"]
+@@ -269,6 +269,7 @@ def scenarios(mp, tmp_path, auth_headers):
+         j = client.get("/api/v1/features", headers=auth_headers).json()
+         j["features"] = [f for f in j["features"] if f["id"] in ROW_IDS]
+         j["store"] = {"error": j["store"]["error"]}
++        assert j.pop("code_sha")          # changes with every code change, so it is not part of the fixture
+         return json.loads(json.dumps(j))
+ 
+     def put(body, fid="profile"):

@@ -1,0 +1,54 @@
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -101,6 +101,19 @@
+         pass
+ 
+ 
++def _feature_session(headers) -> str:
++    """The session the features key on (spec 002 patch A2): the client's own `x-session-id`; else 32 hex naming Claude
++    Code's session and agent; else empty. The raw ids are not stored."""
++    own = headers.get("x-session-id") or ""
++    if own:
++        return own
++    claude = headers.get("x-claude-code-session-id") or ""
++    if not claude:
++        return ""
++    agent = headers.get("x-claude-code-agent-id") or ""
++    return hashlib.sha256(f"{claude}\0{agent}".encode("utf-8", "replace")).hexdigest()[:32]
++
++
+ def _extract_effort(body: dict) -> str:
+     """The reasoning effort the caller REQUESTED (measure-only — never modified).
+     Handles OpenAI reasoning_effort / reasoning.effort and Anthropic extended thinking."""
+@@ -1337,10 +1350,12 @@
+     # What the layers and the learning store key on. Equal to `session` unless CHEAPER_CLAUDE_SESSION_KEY
+     # is on and the client is Claude Code. The ledger, METRICS and the fallback keep `session`.
+     layer_session = attribution.session_key(request.headers)
++    # What `layers.apply_request` and `more_layers.apply_more` key on, and nothing else (patch A2).
++    feature_session = _feature_session(request.headers)
+ 
+     def _layer_event(*args, **kwargs):
+         # A layer's row is written under the ledger's `session`, so the derived key never reaches disk.
+-        if kwargs.get("session") == layer_session:
++        if kwargs.get("session") in (layer_session, feature_session):
+             kwargs["session"] = session
+         return METRICS.record_layer_event(*args, **kwargs)
+ 
+@@ -1406,7 +1421,7 @@
+     # Anthropic-only field that must never travel to another provider. `headers` may be rebound:
+     # it is used only for the Anthropic call, and the fallback builds its own.
+     up_body, headers, _layers_done = layers.apply_request(
+-        body, headers, cfg=conversation_plan.trim_config(LAYER_TRIM_CFG), family="anthropic", session=layer_session,
++        body, headers, cfg=conversation_plan.trim_config(LAYER_TRIM_CFG), family="anthropic", session=feature_session,
+         model=decision.model, record_event=_layer_event)
+     # The same shape, chained: the "more" layers that transform the request (hoist, delta,
+     # budget) plus the prefetch observer. Off unless CHEAPER_LAYER_<NAME> is set. It takes the
+@@ -1415,7 +1430,7 @@
+     # replaces `up_body` only: `body` is still never rebound, so the Meta quota fallback below
+     # keeps the caller's own body and never sees a hint or a `cache_control`.
+     up_body, headers, _more_done = more_layers.apply_more(
+-        up_body, headers, req_headers=request.headers, family="anthropic", session=layer_session,
++        up_body, headers, req_headers=request.headers, family="anthropic", session=feature_session,
+         model=decision.model, record_event=_layer_event)
+     # The grammar-completion detector (layer `constrain`): SHADOW ONLY, off unless CHEAPER_LAYER_CONSTRAIN is
+     # shadow, and then it watches only a streamed request that declares a grammar (the `x-cheaper-grammar`
