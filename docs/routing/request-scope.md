@@ -62,7 +62,7 @@ No real login was read. Pages read 2026-12-24:
   dropped this connection.
 - The refusal stays with the request: a handler that catches it gets it again at the next call, and what it then
   sends is dropped. A refusal inside a tail, after the answer began, does not cut the answer off.
-- `CHEAPER_FRONT_URL` is read as `http://127.0.0.1:<claims port>`. Nothing in `cli/src` sets it yet (T028).
+- `CHEAPER_FRONT_URL` is read as `http://127.0.0.1:<claims port>`. `gateway.js` sets it for the engine behind a front door (T028).
 - **The health question goes to that claims port**, which is the only address the engine has. The claims port answers
   404 to it. Any answer counts as alive; only silence, or no connection, is a miss.
 - The parent's identity is its process id while it is still our parent: the system moves a child away the moment its

@@ -390,6 +390,8 @@ test('`gateway serve` exits 0 on a deliberate SIGTERM — the fact both the plis
       HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
       PATH: binDir + path.delimiter + process.env.PATH,
       CHEAPER_PORT: '8799',
+      // `serve` now starts a front door, which asks the provider for /api/hello at its start: keep it on this machine.
+      ANTHROPIC_UPSTREAM_URL: 'http://127.0.0.1:1',
     }),
   });
   let out = '';

@@ -185,6 +185,21 @@ function pidAlive(pid) {
   catch (e) { return e && e.code === 'EPERM'; }
 }
 
+// The `front-door` process record of `pid` with its state, or null. Reads nothing when there is no record file.
+function frontDoorRecord(pid) {
+  try {
+    const processes = require('./processes');
+    if (!fs.existsSync(path.join(processes.folder(), `${pid}.json`))) return null;
+    return processes.list().find((r) => r.pid === pid && r.role === 'front-door') || null;
+  } catch {
+    return null;
+  }
+}
+
+const dropRecord = (pid) => {
+  try { fs.unlinkSync(path.join(require('./processes').folder(), `${pid}.json`)); } catch { /* none */ }
+};
+
 // What is pid N, really?
 //
 // gateway.pid is persistent — nothing clears it on a crash, a SIGKILL or a reboot — and
@@ -203,6 +218,11 @@ function pidAlive(pid) {
 // process of each kind on the machine running the tests.
 function identifyPid(pid, probe = spawnSync) {
   if (!(pid > 1)) return { state: 'other', detail: `${pid} is not a signalable pid` };
+  // A front door is a Node program, so no command line can name it. Its process record can: same pid AND same start
+  // time (processes.js). A record that does not match falls through to the check below.
+  const door = frontDoorRecord(pid);
+  if (door && door.state === 'alive') return { state: 'gateway', detail: 'is the Cheaper front door' };
+  if (door && door.state === 'unknown') return { state: 'unknown', detail: 'the start time of the recorded front door cannot be read' };
   let r;
   try {
     r = process.platform === 'win32'
@@ -494,6 +514,110 @@ function uvicornArgs(py, host, port) {
     'app:app', '--host', host, '--port', String(port)];
 }
 
+// ---- the front door (spec 002, contracts/front-door.md) -------------------------
+//
+// The default: a front door (front_door.js) holds the public port and the engine is its direct child on a private
+// port. `CHEAPER_FRONT_DOOR=0`, or a CHEAPER_HOST that is not this computer, keeps the engine on the public port.
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost'];
+const sharedAddress = (env = process.env) => !LOOPBACK_HOSTS.includes(env.CHEAPER_HOST || '127.0.0.1');
+function frontDoorWanted(env = process.env) {
+  return String(env.CHEAPER_FRONT_DOOR == null ? '' : env.CHEAPER_FRONT_DOOR).trim() !== '0' && !sharedAddress(env);
+}
+function sayIfShared() {
+  if (sharedAddress() && String(process.env.CHEAPER_FRONT_DOOR || '').trim() !== '0') {
+    console.log(c.dim('  Going round the engine is off on a shared address: if the engine fails, requests fail with it.'));
+  }
+}
+
+// link.js ships in the plugin tree and is the only code that edits Claude's address. Nothing to do, and nothing
+// written, unless `cheaper connect` wrote connect.json. Never throws: the caller's own work goes on.
+function undoAddress(why, port) {
+  if (!fs.existsSync(path.join(P.CHEAPER_DIR, 'connect.json'))) return;
+  try {
+    const link = require(path.join(P.ASSETS, 'plugin', 'hooks', 'link.js'));
+    const where = { cheaperDir: P.CHEAPER_DIR, provenPort: port ? Number(port) : null };
+    const release = link.lock(where); // null when the address check holds it; putting the address back goes on anyway
+    try {
+      const r = link.undo(why, where);
+      if (r.changed) console.log(c.amber("  ! set Claude's address back to the provider") + c.dim(` (${why})`));
+      else if (!r.ok) console.log(c.red("  ✗ could not set Claude's address back to the provider: ") + r.reason);
+    } finally { if (release) release(); }
+  } catch (e) {
+    console.log(c.red("  ✗ could not check Claude's address: ") + ((e && e.code) || 'error'));
+  }
+}
+
+// Is the plugin that carries the address check installed and switched on? A check that cannot run says yes, because
+// "no" changes Claude's address.
+function pluginPresent() {
+  const freshness = require('./freshness');
+  const registry = freshness.readJsonFile(P.INSTALLED_PLUGINS);
+  if (registry.state === 'unreadable' || registry.state === 'malformed') return true;
+  if (!freshness.pluginRegistered()) return false;
+  const settings = freshness.readJsonFile(P.SETTINGS);
+  if (settings.state === 'absent') return false;
+  if (settings.state !== 'parsed') return true;
+  return ((settings.value && settings.value.enabledPlugins) || {})[P.PLUGIN_ID] === true;
+}
+
+const freePort = () => new Promise((resolve, reject) => {
+  const srv = net.createServer();
+  srv.once('error', reject);
+  srv.listen(0, '127.0.0.1', () => {
+    const { port } = srv.address();
+    srv.close(() => resolve(port));
+  });
+});
+
+// The keeper's `startEngine`: the engine as a DIRECT child (its parent watch depends on that) on a private port.
+async function startEngine(publicPort, claimsPort) {
+  const py = pyExe();
+  if (!py) throw Object.assign(new Error('no usable Python 3'), { code: 'python_missing' });
+  const port = await freePort();
+  const env = Object.assign({}, process.env, {
+    CHEAPER_FRONT_URL: `http://127.0.0.1:${claimsPort}`,
+    // The engine derives its own dashboard origin from this, and the browser is on the public port.
+    CHEAPER_PORT: String(publicPort),
+  });
+  const child = spawn(py.cmd, uvicornArgs(py, '127.0.0.1', port), { stdio: 'inherit', env });
+  const exited = new Promise((resolve) => {
+    child.on('exit', (code, signal) => resolve({ code, signal }));
+    child.on('error', () => resolve({ code: null, signal: null }));
+  });
+  if (!child.pid) throw Object.assign(new Error('the engine did not start'), { code: 'start_failed' });
+  require('./processes').record('engine', child);
+  exited.then(() => dropRecord(child.pid));
+  return { pid: child.pid, port, exited, kill: (sig) => child.kill(sig) };
+}
+
+// Node raises the soft limit of open files to the hard one as it starts, and the engine inherits it. So there is
+// nothing to raise here, only to say when the machine allows too few.
+function warnFewFiles(report = () => process.report.getReport()) {
+  let soft = null;
+  try { soft = report().userLimits.open_files.soft; } catch { return false; }
+  if (typeof soft !== 'number' || soft >= 1024) return false;
+  console.log(c.amber(`  ! this process may open only ${soft} files`) +
+    c.dim(' — many requests at once will fail; raise the limit (ulimit -n 2048)'));
+  return true;
+}
+
+const engineUp = (h) => !h.front_door || h.front_door.engine_state === 'up';
+
+// Wait until the gateway serves with its engine. Gives up early when the engine is held.
+async function waitForEngine(port, budgetMs, probe) {
+  const deadline = Date.now() + budgetMs;
+  let health = null;
+  while (Date.now() < deadline) {
+    const h = await probe(port, 500);
+    if (isOurGateway(h)) {
+      health = h;
+      if (engineUp(h) || h.front_door.engine_state === 'held') break;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return { health, up: !!health && engineUp(health) };
+}
+
 // ---- start ------------------------------------------------------------------
 
 // opts.open — when true AND the terminal is interactive, offer a "Press [ENTER] to
@@ -514,7 +638,8 @@ function uvicornArgs(py, host, port) {
 async function start(argv = [], opts = {}) {
   ensureInstalled();
   const probe = opts.probeHealth || probeHealth;
-  const serveWaitMs = opts.serveWaitMs || 8000;
+  const front = frontDoorWanted();
+  const serveWaitMs = opts.serveWaitMs || (front ? 30000 : 8000);
 
   const { port, error: portError } = resolvePort(argv);
   if (portError) {
@@ -561,6 +686,7 @@ async function start(argv = [], opts = {}) {
     // occupied port — but they need different advice.
     const rec = readPidFile();
     const mine = rec && pidAlive(rec.pid) && pidLooksLikeGateway(rec.pid);
+    if (front && !mine) undoAddress('front_door_cannot_serve', port);
     console.log(c.red(`  ✗ port ${port} is already in use by a service answering /healthz, `) +
       (mine
         ? c.red('and it looks like an older Cheaper gateway.') + c.dim('  Stop it first:  ') + 'cheaper gateway restart'
@@ -583,6 +709,7 @@ async function start(argv = [], opts = {}) {
   if (bound === true) {
     const rec = readPidFile();
     const mine = rec && rec.pid > 1 && pidAlive(rec.pid) && pidLooksLikeGateway(rec.pid);
+    if (front && !mine) undoAddress('front_door_cannot_serve', port);
     console.log(c.red(`  ✗ port ${port} is in use by something that does not answer /healthz `) +
       (mine
         ? c.red('— the recorded gateway pid is alive, so it is probably a Cheaper gateway that is not serving.') +
@@ -616,7 +743,14 @@ async function start(argv = [], opts = {}) {
 
   const out = openGatewayLog();
   const host = resolveHost();
-  const child = spawn(py.cmd, uvicornArgs(py, host, port), { detached: true, stdio: ['ignore', out, out] });
+  sayIfShared();
+  if (front) warnFewFiles();
+  // With a front door, `start` is `serve` detached, so both give the same process tree.
+  const child = front
+    ? spawn(process.execPath, [path.join(__dirname, '..', 'bin', 'cheaper.js'), 'gateway', 'serve', '--port', port],
+      { detached: true, stdio: ['ignore', out, out] })
+    : spawn(py.cmd, uvicornArgs(py, host, port), { detached: true, stdio: ['ignore', out, out] });
+  const launched = front ? process.execPath : launcherLabel(py);
 
   // spawn() is ASYNCHRONOUS: an interpreter that cannot be executed is not reported by
   // a return value, it arrives as an 'error' EVENT on a later tick — and an 'error'
@@ -633,8 +767,8 @@ async function start(argv = [], opts = {}) {
     reported = true;
     try { fs.closeSync(out); } catch { /* already closed */ }
     console.log(c.red('  ✗ could not start the gateway: ') +
-      `failed to execute ${c.bold(launcherLabel(py))}` + (e && e.code ? c.dim(` (${e.code})`) : ''));
-    console.log(noPythonHelp());
+      `failed to execute ${c.bold(launched)}` + (e && e.code ? c.dim(` (${e.code})`) : ''));
+    if (!front) console.log(noPythonHelp());
     process.exitCode = 1;
   };
   child.on('error', reportSpawnFailure);
@@ -654,6 +788,8 @@ async function start(argv = [], opts = {}) {
   let priorPidFile = null;
   try { priorPidFile = fs.readFileSync(P.GATEWAY_PID); } catch { priorPidFile = null; }
   writePidFile(child.pid, port);
+  // Recorded at once, so that `stop` can reach a front door that has not written its own record yet.
+  if (front) require('./processes').record('front-door', child);
   const dashUrl = `http://localhost:${port}/dashboard`;
 
   // "Started" should mean "serving". uvicorn takes a moment to bind, and returning
@@ -661,7 +797,23 @@ async function start(argv = [], opts = {}) {
   // on a gateway that is in fact fine — a false alarm that teaches people to distrust
   // the freshness check. Wait for a real 200 from OUR gateway, and report honestly if
   // it never comes.
-  const served = await waitUntilServing(port, serveWaitMs, probe);
+  const waited = front ? await waitForEngine(port, serveWaitMs, probe) : null;
+  const served = front ? waited.up : await waitUntilServing(port, serveWaitMs, probe);
+  // Two starts at once: only one front door gets the port, and the record must name that one.
+  const owner = front && waited.health && waited.health.front_door ? waited.health.front_door.pid : null;
+  if (owner) writePidFile(owner, port);
+  if (owner && owner !== child.pid) {
+    console.log('  ' + c.green('✓') + ` gateway already running on port ${port}` +
+      c.dim(' — another start won the port'));
+    return true;
+  }
+  if (!served && owner) {
+    console.log('  ' + c.amber('!') + ` the front door is up (pid ${child.pid}) on port ${port}, but the engine is ` +
+      `${waited.health.front_door.engine_state}: requests go straight to the provider, and no saving feature runs` +
+      c.dim(`  — see ${P.GATEWAY_LOG}`));
+    process.exitCode = 1;
+    return false;
+  }
   if (!served) {
     // Two different failures, and they must not print the same sentence.
     if (!pidAlive(child.pid)) {
@@ -760,6 +912,9 @@ async function serve(argv = [], opts = {}) {
   // takes them: every guard below has to be reachable in a test without binding a port.
   const probe = opts.probeHealth || probeHealth;
   const boundProbe = opts.probePortBound || probePortBound;
+
+  if (frontDoorWanted()) return serveFrontDoor(argv, opts, port, probe, boundProbe);
+  sayIfShared();
 
   // ALREADY-SERVING GUARD — start()'s, applied here for the first time. A Cheaper gateway
   // holds the port, so there is nothing for this launcher to run, and nothing about that
@@ -958,6 +1113,129 @@ async function serve(argv = [], opts = {}) {
   return status === 0;
 }
 
+// `serve` with a front door: this process IS the front door, and the engine is its child.
+//
+// `--service` is how the start-up entry runs it: a hand-started gateway on the port is asked to stop and the port is
+// taken over, and a missing Python does not stop it (requests go straight to the provider).
+async function serveFrontDoor(argv, opts, port, probe, boundProbe) {
+  const service = argv.includes('--service');
+  const fail = (text) => { console.log(text); process.exitCode = 1; return false; };
+
+  let existing = await probe(port, 900);
+  if (isOurGateway(existing) && !service) {
+    console.log('  ' + c.green('✓') + ` a Cheaper gateway is already serving on port ${port}` +
+      c.dim(' — not starting a second one, and leaving its pid record untouched'));
+    return true;
+  }
+  if (isOurGateway(existing)) {
+    // Identity before the signal, from the pid file or, failing that, from what the holder says it is.
+    const rec = readPidFile();
+    const said = existing.front_door && existing.front_door.pid;
+    const holder = [rec && (rec.port === null || String(rec.port) === String(port)) ? rec.pid : null, said]
+      .find((pid) => pid > 1 && pid !== process.pid && pidLooksLikeGateway(pid));
+    if (!holder) {
+      return fail(c.red(`  ✗ port ${port} is held by a Cheaper gateway whose process cannot be verified — not signalling it`));
+    }
+    console.log(c.dim(`  taking over port ${port} from the gateway started by hand (pid ${holder})`));
+    try { process.kill(holder, 'SIGTERM'); } catch { /* it just ended */ }
+    const freed = await waitUntilPortFree(port, opts.takeOverWaitMs || 10000, { probeHealth: probe, probePortBound: boundProbe });
+    if (!freed.free) return fail(c.red(`  ✗ port ${port} did not come free (${freed.detail})`));
+    if (rec && rec.pid === holder) fs.rmSync(P.GATEWAY_PID, { force: true });
+    existing = null;
+  }
+
+  if (existing || (await boundProbe(port, 500)) === true) {
+    // An older Cheaper gateway is not a stranger: it serves Claude, so the address stays.
+    const holder = readPidFile();
+    if (!(holder && holder.pid > 1 && pidAlive(holder.pid) && pidLooksLikeGateway(holder.pid))) {
+      undoAddress('front_door_cannot_serve', port);
+    }
+    return fail(c.red(`  ✗ port ${port} is ${existing ? "answered by a service that is not this build's gateway" : 'in use by something that does not answer /healthz'}`) +
+      c.dim('  — free it, or pick another:  ') + `cheaper gateway serve --port ${Number(port) + 1}`);
+  }
+
+  const prior = readPidFile();
+  if (prior && prior.pid > 1 && prior.pid !== process.pid && pidAlive(prior.pid) && pidLooksLikeGateway(prior.pid)) {
+    return fail(c.red(`  ✗ ${P.GATEWAY_PID} already names a live Cheaper gateway (pid ${prior.pid})`) +
+      c.dim(' — refusing to serve.  Stop it first:  ') + 'cheaper gateway stop');
+  }
+  if (!service && !pyExe()) return fail(noPythonHelp());
+  warnFewFiles();
+
+  // Registered before anything listens or starts, for the reason given in the direct form above.
+  let stopRequested;
+  const stopping = new Promise((resolve) => { stopRequested = resolve; });
+  const forwarders = GRACEFUL_SIGNALS.map((sig) => {
+    const fn = () => stopRequested(sig);
+    try { process.on(sig, fn); } catch { return null; }
+    return { sig, fn };
+  }).filter(Boolean);
+
+  let door = null;
+  let claimsPort = null;
+  const say = (message) => console.log('  ' + c.dim(message));
+  const keeper = require('./engine_keeper').createEngineKeeper({
+    startEngine: () => startEngine(port, claimsPort),
+    engineHealth: (enginePort) => probeHealth(enginePort, 1000),
+    limits: require('./limits').load().limits,
+    log: say,
+    onChange: () => { if (door) door.save(); },
+  });
+  door = require('./front_door').createFrontDoor({
+    port: Number(port),
+    keeper,
+    undo: (why) => undoAddress(why, port),
+    pluginPresent,
+    // Time, method, path without query, status, milliseconds, way. Nothing else reaches the log.
+    log: (e) => console.log(`${new Date(e.time).toISOString()} ${e.method} ${e.path} ${e.status} ${e.ms}ms ${e.way}`),
+  });
+
+  let maint = null;
+  let waking = null;
+  let status = 1;
+  try {
+    const listening = await door.listen();
+    if (listening.status === 'already_running') {
+      console.log('  ' + c.green('✓') + ` a Cheaper gateway is already serving on port ${port}`);
+      status = 0;
+    } else if (listening.status === 'cannot_serve') {
+      console.log(c.red(`  ✗ the front door cannot serve on port ${port} (see above)`));
+    } else {
+      claimsPort = listening.claimsPort;
+      writePidFile(process.pid, port);
+      require('./processes').record('front-door', { pid: process.pid }, { parent: process.ppid || process.pid });
+      console.log('  ' + c.green('✓') + ` front door on port ${port}` + c.dim(' — starting the engine'));
+      await keeper.start();
+      // The keeper looks every 10 seconds when nothing asks for it: ask until the engine is up, so it is used at once.
+      waking = setInterval(() => {
+        const state = keeper.state().engine.state;
+        if (state === 'up' || state === 'held') clearInterval(waking);
+        else keeper.touch();
+      }, 1000);
+      waking.unref();
+      try {
+        const begin = opts.startMaintenance || ((o) => require('./maintenance').start(o));
+        maint = begin({ logger: say });
+      } catch { maint = null; }
+      await stopping;
+      status = 0;
+    }
+  } catch (e) {
+    console.log(c.red('  ✗ the front door failed: ') + ((e && e.code) || 'error'));
+    undoAddress('front_door_cannot_serve', port);
+  } finally {
+    if (waking) clearInterval(waking);
+    await door.close();
+    if (maint) { try { maint.stop(); } catch { /* nothing to stop */ } }
+    for (const f of forwarders) process.removeListener(f.sig, f.fn);
+    const rec = readPidFile();
+    if (rec && rec.pid === process.pid) fs.rmSync(P.GATEWAY_PID, { force: true });
+    dropRecord(process.pid);
+  }
+  process.exitCode = status;
+  return status === 0;
+}
+
 // ---- prepare -----------------------------------------------------------------
 
 // `cheaper gateway prepare` — everything `serve` must not do at boot: refresh the
@@ -985,7 +1263,13 @@ function prepare(argv = []) {
 
 // opts.autostart — injectable autostart module (tests; keeps the suite away from
 // ~/Library/LaunchAgents and from running launchctl). See supervisionState().
-function stop(opts = {}) {
+// Claude's address goes back to the provider FIRST (unless `restart` asked: opts.keepAddress), then the signal, then
+// the port is checked. Everything up to the signal is synchronous.
+async function stop(opts = {}) {
+  if (!opts.keepAddress) {
+    const known = readPidFile();
+    undoAddress('stop', known && known.port);
+  }
   const sup = supervisionState(opts.autostart);
   const rec = readPidFile();
   if (!rec) {
@@ -1014,10 +1298,21 @@ function stop(opts = {}) {
   }
   const id = identifyPid(rec.pid);
   if (id.state === 'gateway') {
+    // Windows has no signals: the front door ends without stopping its engine, so the engines are ended here.
+    const engines = process.platform === 'win32'
+      ? require('./processes').list().filter((r) => r.role === 'engine' && r.parent === rec.pid && r.state === 'alive') : [];
     try { process.kill(rec.pid); } catch { /* raced with its own exit */ }
+    for (const engine of engines) { try { process.kill(engine.pid); } catch { /* gone */ } }
     fs.rmSync(P.GATEWAY_PID, { force: true });
     console.log('  ' + c.green('✓') + ` gateway stopped (pid ${rec.pid}` +
       (rec.port ? `, port ${rec.port})` : ')'));
+    if (rec.port && opts.confirm !== false) {
+      const freed = await waitUntilPortFree(rec.port, opts.portFreeWaitMs || 12000, opts);
+      if (!freed.free) {
+        console.log(c.red(`  ✗ port ${rec.port} is still in use (${freed.detail})`));
+        process.exitCode = 1;
+      }
+    }
     // A supervised gateway that is stopped stays stopped only until the next login. Not
     // saying so turns the next login into "I stopped it and it came back on its own",
     // which is what people call malware.
@@ -1067,6 +1362,12 @@ function status(opts = {}) {
   const where = rec.port ? `pid ${rec.pid}, port ${rec.port}` : `pid ${rec.pid}, port unknown (pid file predates port recording)`;
   if (id.state === 'gateway') {
     console.log('  gateway: ' + c.green('running') + c.dim(` (${where})`));
+    const now = require('./runtime_state').read();
+    if (now.status === 'ok' && now.state.front_door.pid === rec.pid) {
+      const engine = now.state.engine.state;
+      console.log('  engine:  ' + (engine === 'up' ? c.green('up')
+        : c.amber(engine) + c.dim('  — requests go straight to the provider, no saving feature runs')));
+    }
   } else if (id.state === 'unknown') {
     // Never render "could not check" as either running or stopped.
     console.log('  gateway: ' + c.amber('unknown') +
@@ -1111,7 +1412,9 @@ async function restart(argv = [], opts = {}) {
     return false;
   }
 
-  stop({ autostart: opts.autostart });
+  if (argv.includes('--stuck')) return restartStuck(argv.filter((a) => a !== '--stuck'), port, opts, probe, boundProbe);
+
+  await stop({ autostart: opts.autostart, keepAddress: true, confirm: false });
 
   const budget = opts.portFreeWaitMs === undefined ? 5000 : opts.portFreeWaitMs;
   const freed = await waitUntilPortFree(port, budget, { probeHealth: probe, probePortBound: boundProbe });
@@ -1143,6 +1446,33 @@ async function restart(argv = [], opts = {}) {
   });
 }
 
+// `restart --stuck`: what the address check runs for a front door whose port opens and answers nothing. It cannot
+// act on a request to stop, so it is killed, after the same identity check every other signal gets.
+async function restartStuck(argv, port, opts, probe, boundProbe) {
+  if (isOurGateway(await probe(port, 1000))) {
+    console.log('  ' + c.green('✓') + ` the gateway on port ${port} answers — nothing to do`);
+    return true;
+  }
+  const rec = readPidFile();
+  if (rec && rec.pid > 1 && pidAlive(rec.pid)) {
+    const id = identifyPid(rec.pid);
+    if (id.state === 'unknown') {
+      console.log(c.amber(`  ! could not verify that pid ${rec.pid} is the gateway (${id.detail}) — not signalling it`));
+      process.exitCode = 1;
+      return false;
+    }
+    if (id.state === 'gateway') {
+      try { process.kill(rec.pid, 'SIGKILL'); } catch { /* it just ended */ }
+      dropRecord(rec.pid);
+      console.log('  ' + c.green('✓') + ` ended the stuck gateway (pid ${rec.pid})`);
+    }
+    fs.rmSync(P.GATEWAY_PID, { force: true });
+  }
+  await waitUntilPortFree(port, opts.portFreeWaitMs || 5000, { probeHealth: probe, probePortBound: boundProbe });
+  // Not forced: under a service manager it may be back already, and that is a success.
+  return start(argv, { open: false, probeHealth: probe, probePortBound: boundProbe, serveWaitMs: opts.serveWaitMs });
+}
+
 function run(argv) {
   const cmd = argv[0];
   if (cmd === 'start') return start(argv.slice(1), { open: true }); // interactive CLI → offer [ENTER] to open
@@ -1157,6 +1487,7 @@ function run(argv) {
   // branch, which already sets a non-zero code.
   console.log(c.red(cmd ? `  Unknown gateway subcommand: ${cmd}` : '  Missing gateway subcommand.'));
   console.log('  usage: cheaper gateway <start|stop|restart|status|serve|prepare> [--port N]');
+  console.log(c.dim('         serve --service = used by the start-up entry; restart --stuck = end a gateway that does not answer'));
   console.log(c.dim('         serve   = run in the foreground (for launchd/systemd); does NOT install deps'));
   console.log(c.dim('         prepare = install deps + refresh files, once, before serve'));
   process.exitCode = 1;
@@ -1167,7 +1498,7 @@ module.exports = {
   PORT, DEFAULT_PORT, resolvePort, readPortFlag,
   pyExe, PY_CANDIDATES, launcherLabel,
   isOurGateway, probeHealth, waitUntilServing, probePortBound, waitUntilPortFree,
-  supervisionState,
+  supervisionState, frontDoorWanted, pluginPresent, warnFewFiles,
   identifyPid, pidLooksLikeGateway, pidAlive,
   readPidFile, writePidFile,
 };

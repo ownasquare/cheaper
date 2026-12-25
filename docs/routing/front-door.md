@@ -7,8 +7,8 @@ sends the copy to the provider itself when the engine fails first.
 ## Why
 
 A feature can only be proven on a real session if requests reach Cheaper, and they may only reach Cheaper if a
-broken Cheaper cannot break Claude. **Nothing starts this module yet**: the gateway command (T028) and the address
-check (T030) are separate tasks.
+broken Cheaper cannot break Claude. The gateway command starts it (below, T028). The address check is `link.js`
+(T030); nothing connects Claude to it yet (T031).
 
 ## Interface
 
@@ -62,7 +62,7 @@ yet (patch A6; `room.places()` exists since T091). The front door goes straight 
 ## Affects
 
 Reads `limits.js`, `runtime_state.js`, `freshness.gatewayCodeHash`, `paths.js` and `gateway.isOurGateway` and
-`probeHealth`. Only its test imports it yet. It does not touch the gateway engine or Claude's settings.
+`probeHealth`. `gateway.js` runs it. It does not touch the gateway engine or Claude's settings.
 
 ## Tests
 
@@ -71,8 +71,76 @@ Reads `limits.js`, `runtime_state.js`, `freshness.gatewayCodeHash`, `paths.js` a
 Not covered here, because the front door is not the one that acts or the piece does not exist yet:
 
 - a stuck front door, with and without an engine: noticed by the engine (T014) and the hook (T030);
-- answering again within 15 seconds after a kill: the service manager (T028, T029);
-- `runtime.json` written by the running gateway, and the raised limit of open files: T028.
+- answering again within 15 seconds after a kill: the service manager (T029).
 
 Known limit: a single burst of more connects than the system's accept queue holds (128 on macOS) is reset by the
 system before the front door sees it. 150 answers under way are fine when they were not all opened at once.
+
+## One arrangement for every way to start (T028)
+
+`cli/src/gateway.js`. `cheaper gateway serve` is now the front door itself, and the engine (uvicorn) is its direct
+child on a private port of `127.0.0.1`. `start` runs the same `serve`, detached, with its output in `gateway.log`.
+
+### Why
+
+The front door, the engine keeper and the address check had landed separately and nothing ran them together. A first
+real Claude session needs them as one arrangement.
+
+### What each way does now
+
+| Command | Behaviour |
+|---|---|
+| `serve` | Guards as before. A Cheaper gateway on the port: says so, exit 0. A stranger: Claude's address goes back (only if connected), exit 1. No Python: exit 1, as before. SIGTERM, SIGINT, SIGHUP: running answers get 10 seconds, the engine stops, exit 0 |
+| `serve --service` | For the start-up entry (T029 switches to it). Takes the port over from a hand-started gateway after an identity check. Without Python it serves and everything goes straight |
+| `start` | The same checks and dependency install, then `serve` detached. "started" only when the engine is up (waits up to 30 s); otherwise says that requests go straight, exit 1. Two at once leave one front door, and `gateway.pid` names it |
+| `stop` | Claude's address back first (`link.undo('stop')`; nothing without `connect.json`), SIGTERM, then the port is checked |
+| `restart` | Stop (the address stays) and start, until T043 replaces the engine without a gap |
+| `restart --stuck` | A gateway that answers is left alone. One that does not is ended with SIGKILL after an identity check, and another is started |
+| `status` | Adds the engine's state from `runtime.json` |
+| `CHEAPER_FRONT_DOOR=0`, or `CHEAPER_HOST` not this computer | The engine on the public port, as before. A shared address says that going round the engine is off |
+
+`gateway.pid` holds the front door's pid. `run/processes/` holds a `front-door` and an `engine` record.
+`identifyPid` accepts a front door when its record has the same pid and start time, and still accepts
+`uvicorn app:app`, so `uninstall`, `autostart` and `doctor` need no change to recognise it.
+
+### What the engine is given
+
+`CHEAPER_FRONT_URL` (the claims port) and `CHEAPER_PORT` (the public port, from which it derives its dashboard
+origin). With `CHEAPER_FRONT_URL` set, what was dormant now acts: claims, the line and the 400 places
+(`line-and-connections.md`), and the parent watch that ends a stuck front door.
+
+### Open files
+
+Node raises its own soft limit to the hard one at start (observed: 256 became 1048575 on Node 20), and the engine
+inherits it, so nothing is raised here. `serve` and `start` say when the limit is under 1,024. The limit a login
+service starts with is for T029.
+
+### What changes for someone who uses the gateway today
+
+- Two processes: `node ... gateway serve` and uvicorn on a private port.
+- A request the engine has not claimed 1,000 ms after its body arrived goes to the provider without Cheaper.
+- While the engine starts or is down, Claude requests work and the dashboard answers 503.
+- At each start the front door asks the provider for `/api/hello` twice, with no login.
+- `gateway.log` gets one line per request: time, method, path, status, milliseconds, way.
+- `stop` returns after the port is free.
+- `CHEAPER_FRONT_DOOR=0` brings the old arrangement back.
+
+### Not here
+
+- `connect --repair` when the engine is first up: `connect` does not exist yet (T031).
+- `start` through the service manager when its entry is loaded: T029. `start` detaches `serve` itself.
+- The hourly plugin check reads the settings of the gateway's own environment (`CLAUDE_CONFIG_DIR` included).
+
+### Tests and proof
+
+`cli/test/gateway.test.js`, section 13: real `bin/cheaper.js` processes with a HOME each, real Python running the
+real parent watch, stand-ins for uvicorn, pip and the provider. The older cases now run with
+`CHEAPER_FRONT_DOOR=0`; their assertions are unchanged. One case in `doctor.test.js`. `autostart.test.js` points its
+real `serve` at a local provider address. Breaking each of eight protections turned a named case red.
+
+A temporary check, not kept in the repository, ran the real engine behind the front door on a remote Mac: engine up
+in 2.3 s, dashboard and feature list 200, a feature switch 200 from both `127.0.0.1` and `localhost` origins, two
+messages claimed and each sent once, against a stand-in provider.
+
+Not verified: a real provider, login or Claude Code session; launchd, systemd or Task Scheduler; anything on
+Windows beyond the launcher test; the added time per request.

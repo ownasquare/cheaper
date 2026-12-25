@@ -31,6 +31,10 @@ delete process.env.CLAUDE_CONFIG_DIR;              // must not leak the real one
 // gateway the developer running this suite has open on the real port — that would make
 // the already-running guard's outcome depend on the machine.
 process.env.CHEAPER_PORT = '18787';
+// The cases up to section 13 are about the engine on the public port, which is now one row of the contract's table
+// (`CHEAPER_FRONT_DOOR=0`). The default, a front door with the engine behind it, is section 13, with real processes.
+process.env.CHEAPER_FRONT_DOOR = '0';
+delete process.env.CHEAPER_HOST;
 
 const CHEAPER = path.join(SANDBOX, '.cheaper');
 const GATEWAY_DIR = path.join(CHEAPER, 'gateway');
@@ -1559,6 +1563,490 @@ test('the lazy require is really wired to autostart.js, not just to the injected
     fs.rmSync(marker, { force: true });
   }
 });
+
+// --------------------------------------------------------------------------
+// 13. One arrangement for every way to start (spec 002, T028): the front door, with real processes
+// --------------------------------------------------------------------------
+//
+// Each case runs `bin/cheaper.js` with a HOME of its own. Python is real, `uvicorn` and `pip` are stand-ins found
+// through PYTHONPATH, and the stand-in engine runs the REAL parent watch from request_scope.py. The provider is a
+// server in this process: nothing leaves this machine. The engine is always a grandchild of this test, so its watch
+// can never signal the test process.
+
+const http = require('http');
+const P = require('../src/paths');
+const BIN = path.join(__dirname, '..', 'bin', 'cheaper.js');
+const posixOnly = { skip: process.platform === 'win32' ? 'POSIX signals and process tree' : false, timeout: 90_000 };
+
+const PY_PATH = path.join(SANDBOX, 'fake-python');
+fs.mkdirSync(PY_PATH, { recursive: true });
+fs.writeFileSync(path.join(PY_PATH, 'pip.py'), '');
+fs.writeFileSync(path.join(PY_PATH, 'uvicorn.py'), `
+import json, os, resource, sys, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import MagicMock
+
+args = sys.argv[1:]
+port = int(args[args.index('--port') + 1])
+front = os.environ.get('CHEAPER_FRONT_URL', '')
+with open(os.path.join(os.environ['HOME'], 'engine.json'), 'w') as fh:
+    json.dump({'pid': os.getpid(), 'ppid': os.getppid(), 'port': port, 'front': front,
+               'cheaper_port': os.environ.get('CHEAPER_PORT'),
+               'files': resource.getrlimit(resource.RLIMIT_NOFILE)[0]}, fh)
+if os.environ.get('FAKE_ENGINE') == 'crash':
+    sys.exit(3)
+if front:
+    sys.path.insert(0, args[args.index('--app-dir') + 1])
+    for name in ('httpx', 'starlette', 'starlette.datastructures', 'room'):
+        sys.modules[name] = MagicMock()
+    import request_scope
+    request_scope.watch_parent()
+
+class Engine(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def answer(self, body, kind='application/json'):
+        self.send_response(200)
+        self.send_header('content-type', kind)
+        self.send_header('content-length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.answer(json.dumps({'ok': True, 'mode': 'heuristic', 'auth_required': True, 'token_private': True,
+                                'code_sha': 'fakeengine000000',
+                                'upstream': os.environ.get('ANTHROPIC_UPSTREAM_URL')}).encode())
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get('content-length', 0)))
+        rid = self.headers.get('x-cheaper-rid')
+        if rid:
+            urllib.request.urlopen(urllib.request.Request(front + '/claim/' + rid, method='POST', data=b'')).read()
+        if self.headers.get('x-slow'):
+            self.send_response(200)
+            self.end_headers()
+            for n in range(6):
+                self.wfile.write(b'part%d;' % n)
+                self.wfile.flush()
+                time.sleep(0.25)
+            return
+        self.answer(b'from the engine')
+
+ThreadingHTTPServer(('127.0.0.1', port), Engine).serve_forever()
+`);
+
+const homes = [];
+let provider = null;
+let providerHits = [];
+let providerUrl = '';
+
+async function ensureProvider() {
+  if (provider) return;
+  provider = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => { providerHits.push(`${req.method} ${req.url}`); res.end('from the provider'); });
+  });
+  await new Promise((r) => provider.listen(0, '127.0.0.1', r));
+  providerUrl = `http://127.0.0.1:${provider.address().port}`;
+}
+
+const emptyPort = () => new Promise((resolve) => {
+  const srv = net.createServer();
+  srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+});
+
+async function newHome() {
+  await ensureProvider();
+  const home = fs.mkdtempSync(path.join(SANDBOX, 'door-'));
+  fs.mkdirSync(path.join(home, '.cheaper'), { recursive: true });
+  fs.symlinkSync(GATEWAY_DIR, path.join(home, '.cheaper', 'gateway'));
+  const port = await emptyPort();
+  const env = Object.assign({}, process.env, {
+    HOME: home, USERPROFILE: home, PYTHONPATH: PY_PATH, ANTHROPIC_UPSTREAM_URL: providerUrl,
+    CHEAPER_PORT: String(port),
+  });
+  delete env.CHEAPER_FRONT_DOOR;
+  delete env.NODE_TEST_CONTEXT;
+  const h = { home, port, env, pids: new Set() };
+  homes.push(h);
+  return h;
+}
+
+const file = (h, ...rest) => path.join(h.home, '.cheaper', ...rest);
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const engineOf = (h) => readJson(path.join(h.home, 'engine.json'));
+const pidFile = (h) => { try { return parseInt(fs.readFileSync(file(h, 'gateway.pid'), 'utf8'), 10); } catch { return null; } };
+const alive = (pid) => { try { realKill(pid, 0); return true; } catch { return false; } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function eventually(check, what, ms = 20_000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const v = await check();
+    if (v) return v;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(50);
+  }
+}
+
+// A foreground run (`serve`), kept as a child of this test.
+function background(h, args, env = {}, command = null) {
+  const [cmd, argv] = command || [process.execPath, [BIN, 'gateway', ...args]];
+  const child = realSpawn(cmd, argv, { env: Object.assign({}, h.env, env), cwd: h.home, stdio: ['ignore', 'pipe', 'pipe'] });
+  strays.push(child);
+  h.pids.add(child.pid);
+  const run = { child, out: '' };
+  child.stdout.on('data', (d) => { run.out += strip(String(d)); });
+  child.stderr.on('data', (d) => { run.out += strip(String(d)); });
+  run.exited = new Promise((resolve) => child.on('exit', (code, signal) => resolve({ code, signal })));
+  return run;
+}
+
+// A command that ends by itself (`start`, `stop`, ...).
+async function cli(h, args, env = {}) {
+  const run = background(h, args, env);
+  const { code } = await run.exited;
+  const pid = pidFile(h);
+  if (pid) h.pids.add(pid);
+  return { code, out: run.out };
+}
+
+const health = (h) => gateway.probeHealth(h.port, 700);
+const upWithEngine = (h) => eventually(async () => {
+  const j = await health(h);
+  return j && j.front_door && j.front_door.engine_state === 'up' ? j : null;
+}, 'the engine to be up behind the front door');
+
+function request(port, { headers = {}, body = '{}', url = '/v1/messages', onData } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: url, method: 'POST', agent: false,
+      headers: Object.assign({ 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, headers) },
+    (res) => {
+      let text = '';
+      res.on('data', (d) => { text += d; if (onData) onData(); });
+      res.on('end', () => resolve({ status: res.statusCode, text }));
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+// What `cheaper connect` (T031) will write: Claude's address points at the front door, and the plugin is in place.
+function connected(h, { plugin = true } = {}) {
+  const settings = path.join(h.home, path.relative(SANDBOX, P.SETTINGS));
+  const address = `http://127.0.0.1:${h.port}`;
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.writeFileSync(settings, JSON.stringify({ env: { ANTHROPIC_BASE_URL: address },
+    enabledPlugins: plugin ? { [P.PLUGIN_ID]: true } : {} }, null, 2));
+  if (plugin) {
+    const registry = path.join(h.home, path.relative(SANDBOX, P.INSTALLED_PLUGINS));
+    fs.mkdirSync(path.dirname(registry), { recursive: true });
+    fs.writeFileSync(registry, JSON.stringify({ plugins: { [P.PLUGIN_ID]: [{ version: '1' }] } }));
+  }
+  fs.writeFileSync(file(h, 'connect.json'), JSON.stringify({ claude: { enabled: true, wired: true, settings_file: settings } }));
+  return {
+    ours: address,
+    address: () => readJson(settings).env.ANTHROPIC_BASE_URL,
+    why: () => ((readJson(file(h, 'connect.json')).claude.last_undo) || {}).why,
+  };
+}
+
+async function gone(h, ...pids) {
+  await eventually(() => pids.every((pid) => !alive(pid)), `processes ${pids.join(', ')} to end`);
+  await eventually(async () => (await gateway.probePortBound(h.port, 300)) === false, `port ${h.port} to be free`);
+}
+
+test.afterEach(async () => {
+  for (const h of homes.splice(0)) {
+    const engine = engineOf(h);
+    const left = [...h.pids, pidFile(h), engine && engine.pid].filter((pid) => pid > 1 && alive(pid));
+    for (const pid of left) { try { realKill(pid, 'SIGKILL'); } catch { /* gone */ } }
+    await eventually(() => left.every((pid) => !alive(pid)), 'the processes of a case to end');
+  }
+  providerHits = [];
+});
+
+test('serve: a front door on the port, the engine its direct child, and stop by SIGTERM ends both with exit 0', posixOnly, async () => {
+  const h = await newHome();
+  // Started with a low limit of open files, as a login service gets it.
+  // The port comes by flag, with another one in the environment: the engine must be told the flag's.
+  const run = background(h, [], { CHEAPER_PORT: '1' },
+    ['/bin/sh', ['-c', 'ulimit -S -n 256; exec "$0" "$1" gateway serve --port "$2"', process.execPath, BIN, String(h.port)]]);
+  const j = await upWithEngine(h);
+  const engine = engineOf(h);
+  assert.strictEqual(j.front_door.pid, run.child.pid);
+  assert.strictEqual(engine.ppid, run.child.pid, 'the engine must be a direct child: its parent watch depends on it');
+  assert.notStrictEqual(engine.port, h.port);
+  assert.strictEqual(engine.cheaper_port, String(h.port), 'the engine derives its dashboard origin from the public port');
+  assert.match(engine.front, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.ok(engine.files >= 2048, `the engine may open ${engine.files} files`);
+  assert.strictEqual(pidFile(h), run.child.pid, 'gateway.pid holds the front door');
+  assert.strictEqual(readJson(file(h, 'run', 'processes', `${run.child.pid}.json`)).role, 'front-door');
+  assert.strictEqual(readJson(file(h, 'run', 'processes', `${engine.pid}.json`)).role, 'engine');
+  await eventually(() => { const r = readJson(file(h, 'run', 'runtime.json')); return r && r.engine.state === 'up'; },
+    // Sooner than the front door's own 10 second save.
+    'runtime.json to say up, which needs door.save on a change of the engine', 5000);
+
+  const status = await cli(h, ['status']);
+  assert.match(status.out, /gateway: running/, 'a front door is a node program: its record must identify it');
+  assert.match(status.out, /engine:\s+up/);
+
+  run.child.kill('SIGTERM');
+  assert.deepStrictEqual(await run.exited, { code: 0, signal: null }, run.out);
+  await gone(h, engine.pid);
+  assert.strictEqual(pidFile(h), null);
+  assert.ok(!fs.existsSync(file(h, 'run', 'processes', `${run.child.pid}.json`)));
+});
+
+test('start gives the same process tree as serve, says started only with the engine up, and stop frees the port', posixOnly, async () => {
+  const h = await newHome();
+  const started = await cli(h, ['start']);
+  assert.strictEqual(started.code, 0, started.out);
+  assert.match(started.out, /gateway started/);
+  const door = pidFile(h);
+  const j = await health(h);
+  assert.strictEqual(j.front_door.pid, door);
+  assert.strictEqual(j.front_door.engine_state, 'up', 'printed "started" before the engine was up');
+  assert.strictEqual(engineOf(h).ppid, door);
+
+  const engine = engineOf(h).pid;
+  const stopped = await cli(h, ['stop']);
+  assert.strictEqual(stopped.code, 0, stopped.out);
+  assert.match(stopped.out, /gateway stopped/);
+  assert.strictEqual(await gateway.probePortBound(h.port, 500), false, 'stop returned while the port was still held');
+  await gone(h, door, engine);
+});
+
+test('two starts at once: one front door, and gateway.pid names it', posixOnly, async () => {
+  const h = await newHome();
+  const both = await Promise.all([cli(h, ['start']), cli(h, ['start'])]);
+  assert.deepStrictEqual(both.map((r) => r.code), [0, 0], both.map((r) => r.out).join('\n---\n'));
+  const j = await upWithEngine(h);
+  assert.strictEqual(pidFile(h), j.front_door.pid);
+  const stopped = await cli(h, ['stop']);
+  assert.match(stopped.out, /gateway stopped/);
+  await gone(h, j.front_door.pid);
+});
+
+test('a request goes through the engine and is claimed; neither a header value nor body text reaches the log or runtime.json', posixOnly, async () => {
+  const h = await newHome();
+  const run = background(h, ['serve']);
+  await upWithEngine(h);
+  providerHits = [];
+  const res = await request(h.port, { headers: { authorization: 'Bearer HEADER-MARKER' }, body: '{"x":"BODY-MARKER"}' });
+  assert.deepStrictEqual(res, { status: 200, text: 'from the engine' });
+  assert.deepStrictEqual(providerHits, [], 'a claimed request is never sent a second time');
+  run.child.kill('SIGTERM');
+  await run.exited;
+  assert.match(run.out, /POST \/v1\/messages 200 \d+ms engine/);
+  assert.ok(!/MARKER/.test(run.out), run.out);
+  assert.ok(!/MARKER/.test(fs.readFileSync(file(h, 'run', 'runtime.json'), 'utf8')));
+});
+
+test('a stop during a stream lets the answer finish', posixOnly, async () => {
+  const h = await newHome();
+  const run = background(h, ['serve']);
+  await upWithEngine(h);
+  let first;
+  const begun = new Promise((r) => { first = r; });
+  const answer = request(h.port, { headers: { 'x-slow': '1' }, onData: first });
+  await begun;
+  run.child.kill('SIGTERM');
+  assert.strictEqual((await answer).text, 'part0;part1;part2;part3;part4;part5;');
+  assert.deepStrictEqual(await run.exited, { code: 0, signal: null });
+});
+
+test('restart keeps Claude\'s address; stop puts it back and says why', posixOnly, async () => {
+  const h = await newHome();
+  const claude = connected(h);
+  assert.strictEqual((await cli(h, ['start'])).code, 0);
+  const before = pidFile(h);
+  const restarted = await cli(h, ['restart']);
+  assert.strictEqual(restarted.code, 0, restarted.out);
+  assert.notStrictEqual(pidFile(h), before);
+  assert.strictEqual(claude.address(), claude.ours, 'restart must not move Claude\'s address');
+  const stopped = await cli(h, ['stop']);
+  assert.strictEqual(claude.address(), 'https://api.anthropic.com', stopped.out);
+  assert.strictEqual(claude.why(), 'stop');
+});
+
+test('the port is held by a stranger: the address goes back, exit 1, and the stranger is left alone', posixOnly, async () => {
+  const h = await newHome();
+  const claude = connected(h);
+  const stranger = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
+  await new Promise((r) => stranger.listen(h.port, '127.0.0.1', r));
+  try {
+    const res = await cli(h, ['serve']);
+    assert.strictEqual(res.code, 1, res.out);
+    assert.strictEqual(claude.address(), 'https://api.anthropic.com');
+    assert.strictEqual(claude.why(), 'front_door_cannot_serve');
+    assert.strictEqual(pidFile(h), null);
+    assert.strictEqual(stranger.listening, true);
+  } finally {
+    await new Promise((r) => stranger.close(r));
+  }
+});
+
+test('offline at the start changes nothing', posixOnly, async () => {
+  const h = await newHome();
+  const claude = connected(h);
+  const run = background(h, ['serve'], { ANTHROPIC_UPSTREAM_URL: `http://127.0.0.1:${await emptyPort()}` });
+  await upWithEngine(h);
+  assert.strictEqual(claude.address(), claude.ours);
+  run.child.kill('SIGTERM');
+  assert.strictEqual((await run.exited).code, 0);
+  assert.strictEqual(claude.address(), claude.ours, 'a stop by signal is the service manager\'s: the address stays');
+});
+
+test('the plugin is gone at the start: the address goes back and the front door keeps serving', posixOnly, async () => {
+  const h = await newHome();
+  const claude = connected(h, { plugin: false });
+  const run = background(h, ['serve']);
+  await upWithEngine(h);
+  await eventually(() => claude.why() === 'plugin_missing', 'the plugin check to undo the address');
+  assert.strictEqual(claude.address(), 'https://api.anthropic.com');
+  run.child.kill('SIGTERM');
+  await run.exited;
+});
+
+test('serve --service takes the port over from a gateway started by hand', posixOnly, async () => {
+  const h = await newHome();
+  assert.strictEqual((await cli(h, ['start'])).code, 0);
+  const byHand = pidFile(h);
+  const plain = await cli(h, ['serve']);
+  assert.strictEqual(plain.code, 0, plain.out);
+  assert.match(plain.out, /already serving/);
+  assert.strictEqual(pidFile(h), byHand);
+
+  const service = background(h, ['serve', '--service']);
+  await eventually(async () => { const j = await health(h); return j && j.front_door.pid === service.child.pid; },
+    'the service to hold the port');
+  await eventually(() => !alive(byHand), 'the gateway started by hand to end');
+  await upWithEngine(h);
+  assert.strictEqual(pidFile(h), service.child.pid);
+  service.child.kill('SIGTERM');
+  assert.strictEqual((await service.exited).code, 0);
+});
+
+test('no Python: serve refuses as before; serve --service serves and sends requests straight to the provider', posixOnly, async () => {
+  const h = await newHome();
+  const nothing = path.join(h.home, 'empty-bin');
+  fs.mkdirSync(nothing);
+  const plain = await cli(h, ['serve'], { PATH: nothing });
+  assert.strictEqual(plain.code, 1);
+  assert.match(plain.out, /No usable Python 3/);
+
+  const run = background(h, ['serve', '--service'], { PATH: nothing });
+  await eventually(async () => { const j = await health(h); return j && j.front_door.engine_state === 'held'; }, 'held');
+  providerHits = [];
+  assert.deepStrictEqual(await request(h.port), { status: 200, text: 'from the provider' });
+  assert.deepStrictEqual(providerHits, ['POST /v1/messages']);
+  assert.strictEqual(readJson(file(h, 'run', 'runtime.json')).last_error, 'python_missing');
+  run.child.kill('SIGTERM');
+  assert.strictEqual((await run.exited).code, 0);
+});
+
+test('an engine that keeps crashing is restarted, and requests go straight meanwhile', posixOnly, async () => {
+  const h = await newHome();
+  const run = background(h, ['serve'], { FAKE_ENGINE: 'crash' });
+  await eventually(() => { const r = readJson(file(h, 'run', 'runtime.json')); return r && r.engine.restarts_10m >= 1; },
+    'a restart of the engine');
+  providerHits = [];
+  assert.deepStrictEqual(await request(h.port), { status: 200, text: 'from the provider' });
+  assert.deepStrictEqual(providerHits, ['POST /v1/messages']);
+  run.child.kill('SIGTERM');
+  assert.strictEqual((await run.exited).code, 0);
+});
+
+test('stuck with an engine: the engine ends the front door, then itself', posixOnly, async () => {
+  const h = await newHome();
+  const run = background(h, ['serve']);
+  await upWithEngine(h);
+  const engine = engineOf(h).pid;
+  realKill(run.child.pid, 'SIGSTOP');               // the port opens and nothing answers
+  assert.deepStrictEqual(await run.exited, { code: null, signal: 'SIGKILL' });
+  await gone(h, engine);
+});
+
+test('stuck without an engine: restart --stuck ends it after an identity check and starts another', posixOnly, async () => {
+  const h = await newHome();
+  const run = background(h, ['serve'], { FAKE_ENGINE: 'crash' });
+  await eventually(async () => (await health(h)) !== null, 'the front door');
+  await eventually(() => pidFile(h) === run.child.pid, 'the record');
+  realKill(run.child.pid, 'SIGSTOP');
+  const res = await cli(h, ['restart', '--stuck']);
+  assert.strictEqual(res.code, 0, res.out);
+  assert.match(res.out, /ended the stuck gateway/);
+  assert.deepStrictEqual(await run.exited, { code: null, signal: 'SIGKILL' });
+  const j = await upWithEngine(h);
+  assert.notStrictEqual(j.front_door.pid, run.child.pid);
+  const again = await cli(h, ['restart', '--stuck']);
+  assert.match(again.out, /answers — nothing to do/);
+  assert.strictEqual(pidFile(h), j.front_door.pid, 'a gateway that answers is left alone');
+  await cli(h, ['stop']);
+});
+
+test('CHEAPER_FRONT_DOOR=0 and a shared address: the engine on the public port, no front door', posixOnly, async () => {
+  for (const [env, says] of [[{ CHEAPER_FRONT_DOOR: '0' }, false], [{ CHEAPER_HOST: '0.0.0.0' }, true]]) {
+    const h = await newHome();                       // the stand-in engine listens on 127.0.0.1 whatever it is told
+    const run = background(h, ['serve'], env);
+    const j = await eventually(() => health(h), 'the engine');
+    assert.strictEqual(j.front_door, undefined);
+    assert.strictEqual(engineOf(h).port, h.port);
+    assert.strictEqual(engineOf(h).front, '', 'nothing to claim from, so no line, no places, no parent watch');
+    assert.strictEqual(pidFile(h), engineOf(h).pid);
+    run.child.kill('SIGTERM');
+    assert.strictEqual((await run.exited).code, 0);
+    assert.strictEqual(/Going round the engine is off/.test(run.out), says, run.out);
+  }
+});
+
+test('a front door is recognised by its record, and only while the start time matches', posixOnly, () => {
+  const processes = require('../src/processes');
+  const target = dummyProcess();
+  processes.record('front-door', target);
+  const other = psSays('node cheaper.js gateway serve');
+  assert.strictEqual(gateway.identifyPid(target.pid, other).state, 'gateway');
+  processes.record('front-door', target, { startTime: () => 1 });   // the pid now belongs to another process
+  assert.strictEqual(gateway.identifyPid(target.pid, other).state, 'other');
+  processes.record('engine', target);
+  assert.strictEqual(gateway.identifyPid(target.pid, other).state, 'other', 'only a front door is the gateway');
+  fs.rmSync(path.join(processes.folder(), `${target.pid}.json`), { force: true });
+  target.kill('SIGKILL');
+});
+
+test('the plugin check says no only when it can see that the plugin is gone or switched off', () => {
+  const write = (f, body) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+  const registry = JSON.stringify({ plugins: { [P.PLUGIN_ID]: [{ version: '1' }] } });
+  const enabled = (on) => JSON.stringify({ enabledPlugins: { [P.PLUGIN_ID]: on } });
+  try {
+    assert.strictEqual(gateway.pluginPresent(), false, 'nothing installed');
+    write(P.INSTALLED_PLUGINS, registry);
+    write(P.SETTINGS, enabled(true));
+    assert.strictEqual(gateway.pluginPresent(), true);
+    write(P.SETTINGS, enabled(false));
+    assert.strictEqual(gateway.pluginPresent(), false, 'switched off');
+    write(P.SETTINGS, '{not json');
+    assert.strictEqual(gateway.pluginPresent(), true, 'a file that cannot be read changes nothing');
+    write(P.INSTALLED_PLUGINS, '{not json');
+    assert.strictEqual(gateway.pluginPresent(), true);
+  } finally {
+    fs.rmSync(P.INSTALLED_PLUGINS, { force: true });
+    fs.rmSync(P.SETTINGS, { force: true });
+  }
+});
+
+test('too few open files is said out loud', async () => {
+  const report = (soft) => () => ({ userLimits: { open_files: { soft } } });
+  const low = await capture(() => gateway.warnFewFiles(report(256)));
+  assert.strictEqual(low.value, true);
+  assert.match(low.out, /only 256 files/);
+  assert.strictEqual(gateway.warnFewFiles(report(2048)), false);
+  assert.strictEqual(gateway.warnFewFiles(report('unlimited')), false);
+});
+
+test.after(() => new Promise((resolve) => { if (provider) provider.close(resolve); else resolve(); }));
 
 test.after(() => {
   for (const ch of strays) { try { ch.kill('SIGKILL'); } catch { /* already gone */ } }

@@ -244,3 +244,24 @@ test('the logs doctor and maintenance watch include the desktop gateway log', ()
   const names = M.logFiles('/x/.cheaper').map((f) => path.basename(f));
   assert.deepStrictEqual(names.sort(), ['autostart.log', 'desktop-gateway.log', 'gateway.log']);
 });
+
+// T028: the port is now held by the front door, which must read as a Cheaper gateway while its engine is not up.
+test('a base URL that points at a real front door whose engine has not started yet is fine', async () => {
+  const { createFrontDoor } = require('../src/front_door');
+  const keeper = { target: () => null, touch: () => {}, stop: async () => {},
+    state: () => ({ engine: { state: 'starting' }, engine_old: null, last_error: null, health: null }) };
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-doctor-door-'));
+  const door = createFrontDoor({ port: 0, keeper, undo: async () => {}, pluginPresent: async () => true,
+    upstreams: { anthropic: 'http://127.0.0.1:1' }, codeSha: 'deadbeefdeadbeef', stateDir });
+  const { port, status } = await door.listen();
+  try {
+    assert.strictEqual(status, 'listening');
+    const r = await require('../src/doctor').collect({ dir: stateDir, logs: [], report: async () => ({ items: [] }),
+      env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}` } });
+    const check = r.checks.find((x) => x.id === 'env.ANTHROPIC_BASE_URL');
+    assert.strictEqual(check.level, 'ok', JSON.stringify(check));
+  } finally {
+    await door.close();
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});

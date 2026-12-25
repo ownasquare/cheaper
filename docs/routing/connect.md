@@ -8,7 +8,7 @@ settings file (spec 002, task T030, `contracts/connect.md` "Undoing" and "Addres
 Why: once Claude's address points at Cheaper, a dead or stuck front door would stop Claude from working. This file
 puts the address back. It is one file with no dependencies, so it still works when the rest of Cheaper has been deleted.
 
-Nothing runs it yet. T031 (`connect.js`), T032 (hooks), T028 (front door) and T035 (uninstall) call it.
+`gateway.js` (T028) calls `undo`. T031 (`connect.js`), T032 (hooks) and T035 (uninstall) will call it.
 
 ## What it exports
 
@@ -66,7 +66,7 @@ So the route comes from the hook's environment and the usage-ledger fallback is 
 - **`CHEAPER_FRONT_DOOR=0`** answers `/healthz` without `front_door`, so the check reads it as stuck and gives the
   address back.
 - A missing `connect.json` returns at once, whatever the settings file holds.
-- `gateway restart --stuck` and `connect --repair` do not exist until T028 and T031.
+- `connect --repair` does not exist until T031. `gateway restart --stuck` exists since T028.
 - A hook process should exit itself after `check`: a name lookup that hangs cannot be cancelled.
 - The provider is reached directly; an `HTTP_PROXY` is not used, so behind one the check reads as offline.
 
@@ -77,8 +77,8 @@ So the route comes from the hook's environment and the usage-ledger fallback is 
 
 ## Tests and effect
 
-`cli/test/link.test.js`: temporary folders, made-up files and local servers only. One test runs the check against the real `front_door.js`. No source imports
-`link.js` yet; the front door takes `undo` as a parameter (T028 passes it).
+`cli/test/link.test.js`: temporary folders, made-up files and local servers only. One test runs the check against the real `front_door.js`. `gateway.js`
+imports it and passes `undo` to the front door (T028).
 `connect.json`, `run/connect.lock` and the temp file names are already listed in `cli/assets/gateway/app/stores.json`.
 Measured on the FMP host (macOS), 2026-12-24: a live front door costs a median of 10 ms in a new hook process
 (loading `link.js` and `http` included); a dead one is undone in a new process in under 100 ms, a stuck one in about

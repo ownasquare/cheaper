@@ -29,7 +29,8 @@ Both waits use up `time_left()`. When it runs out, the request is not claimed: i
 
 The line and the places exist only for a request the front door can take back: it has `x-cheaper-rid` and
 `CHEAPER_FRONT_URL` is set. Without a front door there is nobody to send a copy, so this module is not used at all.
-**Nothing sets `CHEAPER_FRONT_URL` yet (T028), so on today's gateway this changes no request.**
+`gateway.js` sets it for the engine behind a front door (T028, `front-door.md`), so this now acts on a default
+gateway; with `CHEAPER_FRONT_DOOR=0` it changes no request.
 
 A body over 64 MB is not refused either, because the front door keeps no copy of it. A fault inside `room.py` is
 counted and the request goes on without a turn or a place.

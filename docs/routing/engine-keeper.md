@@ -77,5 +77,5 @@ engine is gone, from which the front door reads `level`, `places` and `upstreams
 
 ## Tests and effect
 
-`cli/test/engine_keeper.test.js`, with a made-up engine and clock: no process, socket or real wait. Nothing else in
-the repository calls the keeper yet; T027 (front door) and T028 (`gateway.js`) will.
+`cli/test/engine_keeper.test.js`, with a made-up engine and clock: no process, socket or real wait. `gateway.js`
+(T028) creates it and passes `startEngine`; see `front-door.md`, "One arrangement".
