@@ -37,7 +37,10 @@ def test_every_request_is_split_and_accounted_for(plain):
         assert group["accounted"] >= 0.9, group["parts"]
         assert group["features_run_median"] > 100
         assert abs(sum(group["parts"].values()) - group["mean_ms"]) <= 0.02 * group["mean_ms"]
-    assert first["modules_imported_mean"] > 100 > later["modules_imported_mean"]
+    # The switched-on and watching features are imported at start (spec 002 T019), so the first request imports none:
+    # before that it imported 369 modules.
+    assert later["modules_imported_mean"] <= first["modules_imported_mean"] < 100
+    assert not {"query_rewrite", "cache_prefix", "ws_norm", "b4_context"} & set(plain["rows"][0]["imported"])
     assert first["parts"][B.IMPORT] > 0 and first["parts"]["features"] > 0
 
 
@@ -52,7 +55,7 @@ def test_a_slow_model_list_appears_under_model_discovery(plain):
 @pytest.mark.parametrize("plant, part, requests", [
     ("feature:rewrite", "features", (0, 1, 2)),
     ("parse", B.PARSE, (1, 2)),
-    ("import:query_rewrite", B.IMPORT, (0,)),
+    ("import:anyio._backends._asyncio", B.IMPORT, (0,)),       # still loaded by the first request; no feature is
 ])
 def test_a_planted_wait_appears_in_its_own_part(plain, plant, part, requests):
     planted = B.run_once("shadow", plant="%s=%d" % (plant, PLANT), **KW)
