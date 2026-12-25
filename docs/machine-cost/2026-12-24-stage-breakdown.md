@@ -6,8 +6,9 @@ Measured 2026-12-24. Lab figures only: made-up conversations, a stand-in provide
 
 The time is **the features, run one after another on the request path**. With every feature that allows it in shadow
 (328 switches, 323 to 325 features timed per request), they take 643 of the 658 ms of a later request (98%). It grows
-with the conversation: at the 50th request of a 32k-token chat (163 kB body) the slowest 5% wait about 1.16 s, which is
-the reported 1.2 s. At 256k tokens (1.1 MB) the mean is 2.5 s and the 95th percentile 4.6 s.
+with the conversation: over a chat whose body reaches 163 kB (32k tokens) the median later request takes 0.66 s and the
+95th percentile 1.16 s; at 256k tokens (1.1 MB) the mean is 2.5 s and the 95th percentile 4.6 s. That is consistent with
+the reported 1.2 s (inferred: the original replay was not repeated, and its body size and machine are not recorded here).
 
 The **first** request of a fresh gateway is different: 249 of its 383 ms (65%) is importing modules (370 of them), and
 102 ms (27%) is the features.
@@ -17,7 +18,7 @@ The **first** request of a fresh gateway is different: 249 of its 383 ms (65%) i
 | Explanation | Holds? | Measured (32k tokens, `shadow`) |
 |---|---|---|
 | 1. The first request imports the feature modules | **Yes, for the first request only** | 249 of 383 ms; 370 modules. Later requests: 0.7 ms |
-| 2. The plain sum of the features, one after another | **Yes, this is the 1.2 s** | 643 of 658 ms later; 102 of 383 ms first |
+| 2. The plain sum of the features, one after another | **Yes, for later requests** | 643 of 658 ms later; 102 of 383 ms first |
 | 3. Failed model discovery, repeated on every request | **Repeated: yes. The cause: no** | 50 model list requests for 50 requests, but 0.9 ms each against an immediate refusal. Answered at once: 1 request, 0.1 ms. Total unchanged (656 ms) |
 | 4. Parsing and re-writing a large JSON body | **No** | The gateway's own parse and write: 0.5 ms (2.2 ms at 1.1 MB). Copying that a feature does itself is inside its own time and was not separated |
 
@@ -77,7 +78,8 @@ compress families: `sys_reorder` 15.5, then `toolref_compress`, `tool_density_ag
 `freq_tokencount_truncate`, `last_access_drop`, `density_reorder`, `recency_freq_reorder`, `lowtoolref_drop`,
 `last_access_sum`, `density_recency_age_drop`, `density_value_trunc`, `last_access_compress`, `zero_ref_drop` and
 `lowdensity_drop` at 14.0 to 14.1 each. In all, 45 features take 10 ms or more and together 611 of the 643 ms. That they cost so nearly the same suggests one shared piece of work done once per
-feature (inferred, not profiled). `--json` writes the figure of every feature.
+feature. The seven of them that were opened all import `b4_context` and `context_advice`; that the time is spent there is
+inferred, not profiled. It is the first thing to look at. `--json` writes the figure of every feature.
 
 The latency breaker does not help. It limits one feature to 200 ms; no call went over it at 32k and one at 1.1 MB, so
 `shadow_breaker` is the same as `shadow`.
@@ -96,7 +98,8 @@ The route decision is 12.8 ms of a later request at this size (12.4 ms with ever
 ## What this means for the next tasks
 
 - **T041** (features leave the request path) is what removes the time. SC-003 allows 200 ms of waiting at the 95th
-  percentile in shadow (today 1156 ms at 32k, 4548 ms at 256k) and 20 ms with everything off (today 4.7 ms and 19.1 ms).
+  percentile in shadow (today 1156 ms at 32k, 4548 ms at 256k) and 20 ms with everything off (today, later requests, 4.7 ms
+  and 19.1 ms; the first request of a fresh gateway waits 32 ms and 48 ms, which is over it).
 - **T019** (no import on the first request) removes about 250 ms from the first request only.
 - **T018** (remember a failed discovery) is right for a slow provider, but it will not move these figures.
 - `backoff` and `sniffio` are looked for again on every request, on every arm. Probably optional packages that are not
@@ -127,7 +130,7 @@ python3 scripts/scorecard/stage_breakdown.py --arms shadow,off --tokens 256000 -
 **Machine**: FMP-2022-1, Apple M1 Max, 10 cores, 32 GB, Darwin 27.2.0, Python 3.11.0, run through heavy-run while no
 other run held a slot there. **Gateway code**: `cbdecc7b` (`dev` with app.py patches A1 and A2).
 
-**At the landed commit** `9a1b8ec7` (which adds T091's line and connection limit; `app.py` unchanged) the test passed (8 of 8) and
+**At the landed commit** `9a1b8ec7` (its parent `076b7bca` added T091's line and connection limit; `app.py` unchanged) the test passed (8 of 8) and
 one run of `shadow` and `off` gave the same figures: first 394 and 37 ms, later mean 659 and 9.2 ms, p95 1169 and 11.4 ms.
 
 ## Why this script and its test exist
@@ -137,6 +140,8 @@ T019 and T041 run it again. `scripts/scorecard/tests/test_stage_breakdown.py` pl
 import, in parsing and at the provider's model list, and requires it to appear in that part and no other. It also checks
 that the parts add up, that nine tenths are in named parts in shadow, that no feature runs with everything off and that an
 answered model list is asked once. Its first run failed: the model list wait was being booked as the provider's answer.
+
+CI does not run this test: its pytest step covers `cli/assets/gateway/tests` only.
 
 It imports `baseline_sandbox.py`, `strict_provider.py` and `workloads.py`, and wraps private names of the gateway
 (`_routed_messages`, `_account_model_map`, `_client.send` and others). A renamed one stops the run with an error; it is
