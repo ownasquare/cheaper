@@ -1,6 +1,6 @@
 'use strict';
 // cli/src/autostart.js — OPT-IN autostart: a per-user login entry that runs
-// `cheaper gateway serve` and brings it back if it dies.
+// `cheaper gateway serve --service`, loads it at once, and brings it back if it dies.
 //
 // ---------------------------------------------------------------------------
 // WHY EVERY PATH IN HERE IS GATED ON AN EXPLICIT ACT
@@ -31,7 +31,8 @@
 // A supervisor supervises the process it launched. `gateway start` detaches, unrefs and
 // RETURNS after a second or two, so launchd/systemd sees its job exit immediately and
 // restarts it forever while the uvicorns pile up behind it. `gateway serve` is the
-// foreground form and lives exactly as long as the service (gateway.js:546-566).
+// foreground form and lives exactly as long as the service (gateway.js:546-566). `--service`
+// makes it take the port over from a hand-started gateway, and serve without Python.
 // `gateway prepare` (the pip install + freshness reinstall) is run ONCE here, at enable
 // time, and never from the unit — inside a restart loop it becomes a hammer on the
 // package index, and a machine that is offline at boot would never come up at all.
@@ -121,6 +122,8 @@ function makeCtx(o = {}) {
     ownGatewayHoldsPort: o.ownGatewayHoldsPort || ownGatewayHoldsPort,
     log: o.log || ((...a) => console.log(...a)),
     ask: o.ask || ask,
+    // enable() is synchronous (install.js's loop is), so waiting for a supervisor blocks.
+    sleep: o.sleep || ((ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }),
     // Both streams, exactly like openurl.js:24 — a pipe on either one means there is
     // nobody to answer, and a question nobody can answer is not consent.
     interactive: o.interactive !== undefined
@@ -181,7 +184,7 @@ function writeState(ctx, patch) {
 //
 // gateway.js:166 binds 127.0.0.1 and the default port is 8787 for everyone. Two logged-in
 // users who both enable autostart produce two agents racing for one port: the loser's
-// uvicorn dies on EADDRINUSE, KeepAlive respawns it, and it crash-loops at 30s intervals
+// gateway cannot bind, KeepAlive respawns it, and it crash-loops every few seconds
 // with nothing on screen to explain it. The collision is detectable at enable time, so it
 // is detected at enable time.
 //
@@ -371,8 +374,8 @@ ${args}
 
        SuccessfulExit=false is not by itself an off switch either: it restarts on a
        NON-ZERO exit. It honours a deliberate stop ONLY BECAUSE \`cheaper gateway serve\`
-       exits 0 when it ends on SIGTERM/SIGINT/SIGHUP and non-zero when uvicorn exits on
-       its own (gateway.js, serve()). Under the shell's 128+N convention a deliberate
+       exits 0 when it ends on SIGTERM/SIGINT/SIGHUP and non-zero on a failure
+       (gateway.js, serve()). Under the shell's 128+N convention a deliberate
        SIGTERM is exit 143, which launchd reads as a crash — it would respawn the gateway
        the user just stopped. That cross-file dependency is pinned by a live-SIGTERM test
        in cli/test/autostart.test.js; do not treat it as an implementation detail of
@@ -383,7 +386,7 @@ ${args}
     <false/>
   </dict>
   <key>ThrottleInterval</key>
-  <integer>30</integer>
+  <integer>5</integer>
   <key>ProcessType</key>
   <string>Background</string>
   <key>WorkingDirectory</key>
@@ -395,7 +398,7 @@ ${args}
   <key>StandardErrorPath</key>
   <string>${xmlEscape(rec.logPath)}</string>
   <!-- launchd sources no shell profile. Without this PATH, gateway.js's pyExe() finds no
-       python3 and every respawn dies with "No usable Python 3 found". -->
+       python3, no engine starts and requests go straight to the provider. -->
   <key>EnvironmentVariables</key>
   <dict>
 ${env}
@@ -558,14 +561,14 @@ StandardError=append:${rec.logPath}
 # with a respawn, leaving the user no off switch. on-failure restarts a NON-ZERO exit only.
 #
 # What systemd supervises here is the \`cheaper gateway serve\` CLI, and that process does
-# not die of the signal — it forwards the signal to uvicorn and then exits normally — so it
+# not die of the signal — it stops its engine and then exits normally — so it
 # is the EXIT CODE, not systemd's clean-signal list, that decides whether this unit comes
 # back. \`stop\` therefore stays stopped only because serve() exits 0 on a deliberate
-# SIGTERM/SIGINT/SIGHUP and non-zero when uvicorn exits on its own (gateway.js, serve()).
+# SIGTERM/SIGINT/SIGHUP and non-zero on a failure (gateway.js, serve()).
 # Revert that to the shell's 128+N convention and every deliberate stop reads as exit 143,
 # i.e. a failure, and systemd restarts it RestartSec later.
 Restart=on-failure
-RestartSec=30
+RestartSec=2
 
 [Install]
 WantedBy=default.target
@@ -859,10 +862,10 @@ function enable(argv = [], overrides = {}) {
     environment: win
       ? { CHEAPER_PORT: String(port) }
       : { PATH: entryPathEnv(interp.node, interp.pyAbs), CHEAPER_PORT: String(port) },
-    programArguments: [interp.node, target, 'gateway', 'serve', '--port', String(port)],
+    programArguments: [interp.node, target, 'gateway', 'serve', '--service', '--port', String(port)],
     exec: win
-      ? `"${target}" gateway serve --port ${port}`
-      : `${interp.node} ${target} gateway serve --port ${port}`,
+      ? `"${target}" gateway serve --service --port ${port}`
+      : `${interp.node} ${target} gateway serve --service --port ${port}`,
   };
 
   // 9. WRITE, then REGISTER, then VERIFY. Each step reports its own outcome; "wrote the
@@ -883,7 +886,7 @@ function enable(argv = [], overrides = {}) {
     return refuse(ctx, [c.red(`  ✗ could not write ${wrotePath} (${e.code || e.message})`)]);
   }
 
-  const reg = registerWithSupervisor(ctx, rec, wrotePath);
+  const reg = registerWithSupervisor(ctx, rec, wrotePath, before);
 
   writeState(ctx, {
     offered: true,
@@ -899,7 +902,8 @@ function enable(argv = [], overrides = {}) {
   const rm = removalCommands(ctx);
   const where = wrotePath || `scheduled task ${JSON.stringify(TASK_NAME)}`;
   if (reg.state === 'registered') {
-    L('  ' + c.green('✓') + ' autostart enabled — the gateway will start at login on port ' + c.bold(String(port)));
+    L('  ' + c.green('✓') + ' autostart enabled — loaded: the gateway is starting now on port ' + c.bold(String(port)) + ', and at every login');
+    L(c.dim('    Check that it answers:  ') + 'cheaper gateway status');
   } else if (reg.state === 'written-not-loaded') {
     L('  ' + c.amber('!') + ` wrote the entry, but could not load it now (${reg.detail})`);
     L(c.dim('    It should take effect at your next login. Verify with:  ') + 'cheaper autostart status');
@@ -920,7 +924,7 @@ function enable(argv = [], overrides = {}) {
     L(c.amber(`    ! port ${chosen.from} was taken (${chosen.detail}), so the entry was written for ${port} instead.`) +
       c.dim(`  Point your clients at http://localhost:${port}`));
   if (chosen.state === 'own-gateway')
-    L(c.dim(`    (port ${port} is currently held by your own running gateway — that is fine; the login entry starts a fresh one at next login.)`));
+    L(c.dim(`    (port ${port} was held by your own running gateway — the entry's \`serve --service\` takes the port over from it when it starts.)`));
   if (looksVersionPinned(rec.node))
     L(c.amber('    ! the node path baked in above looks version-managed (nvm/fnm/volta).') +
       c.dim(' Your next Node upgrade will orphan it — `cheaper autostart status` detects that; re-run enable to fix it.'));
@@ -944,46 +948,92 @@ function enable(argv = [], overrides = {}) {
   };
 }
 
-function registerWithSupervisor(ctx, rec, wrotePath) {
+// Is the entry RUNNING now? Narrower than registration(): systemd's `enabled` and Task Scheduler's `Ready` mean
+// "starts at login", not "started". A check that could not run answers false, with why.
+function linuxRunning(ctx) {
+  const r = ctx.run('systemctl', ['--user', 'is-active', UNIT_NAME], { encoding: 'utf8' });
+  if (!r || r.error) return { running: false, detail: 'systemctl is-active could not be run' };
+  const word = String(r.stdout || '').trim().split(/\s+/)[0] || '';
+  return { running: word === 'active', detail: `systemctl is-active reports ${JSON.stringify(word.slice(0, 40))}` };
+}
+function windowsRunning(ctx) {
+  const r = ctx.run('schtasks', ['/Query', '/TN', TASK_NAME, '/FO', 'LIST'], { encoding: 'utf8' });
+  if (!r || r.error || r.status !== 0) return { running: false, detail: 'schtasks /Query could not be run' };
+  const m = /^\s*Status:\s*(.+?)\s*$/im.exec(String(r.stdout || ''));
+  const word = m ? m[1] : '';
+  return { running: word.toLowerCase() === 'running', detail: `the task Status is ${JSON.stringify(word.slice(0, 40))}` };
+}
+
+// Ask `probe` until `done` says yes, at most `tries` times, 250 ms apart. Returns the last answer.
+function waitFor(ctx, probe, done, tries) {
+  let v = probe(ctx);
+  for (let i = 1; !done(v) && i < tries; i++) { ctx.sleep(250); v = probe(ctx); }
+  return v;
+}
+
+// Register AND load now. `before` is registration() from before the file was written: a supervisor that already held
+// the job keeps running the OLD definition until it is dropped or restarted.
+// 'registered' means registered and loaded; anything else says why not.
+function registerWithSupervisor(ctx, rec, wrotePath, before) {
   const ran = (cmd, args) => {
     const r = ctx.run(cmd, args, { encoding: 'utf8' });
-    if (!r) return { ok: false, hard: false, detail: `${cmd} returned nothing` };
-    if (r.error) return { ok: false, hard: false, detail: `${cmd} could not be run (${r.error.code || r.error.message})` };
-    return {
-      ok: r.status === 0,
-      hard: true,
-      detail: `${cmd} exited ${r.status}${(r.stderr || '').trim() ? `: ${String(r.stderr).trim().split('\n')[0]}` : ''}`,
-    };
+    if (!r) return { ok: false, detail: `${cmd} returned nothing` };
+    if (r.error) return { ok: false, detail: `${cmd} could not be run (${r.error.code || r.error.message})` };
+    const said = String(r.stderr || '').trim().split('\n')[0];
+    return { ok: r.status === 0, detail: `${cmd} ${args.find((a) => a !== '--user')} exited ${r.status}${said ? `: ${said}` : ''}` };
   };
+  const unloaded = (why) => ({ state: 'written-not-loaded', detail: why });
 
   if (ctx.platform === 'darwin') {
-    if (ctx.uid == null) return { state: 'unknown', detail: 'no uid to address launchd with' };
+    if (ctx.uid == null) return { state: 'unverified', detail: 'no uid to address launchd with' };
+    if (before.state === 'registered') {
+      const out = ran('launchctl', ['bootout', `gui/${ctx.uid}/${LABEL}`]);
+      // bootout returns while the old process is still ending (up to 20 s).
+      const holds = waitFor(ctx, supervisorHoldsEntry, (h) => h.held !== true, 100);
+      if (holds.held !== false)
+        return unloaded(`the job loaded before could not be removed (${out.detail}; ${holds.detail}), so launchd still runs the previous definition`);
+    }
     // bootstrap is the modern form; `load -w` is kept as a fallback because bootstrap
     // does not exist before 10.11 and refuses in some session types where load still
     // works. A fallback that is never tried is not a fallback.
     let r = ran('launchctl', ['bootstrap', `gui/${ctx.uid}`, wrotePath]);
-    if (!r.ok) r = ran('launchctl', ['load', '-w', wrotePath]);
+    if (!r.ok) {
+      const second = ran('launchctl', ['load', '-w', wrotePath]);
+      r = { ok: second.ok, detail: `${r.detail}; ${second.detail}` };
+    }
     const after = registration(ctx);
-    if (after.state === 'registered') return { state: 'registered', detail: after.detail };
-    if (after.state === 'registered-not-loaded') return { state: 'written-not-loaded', detail: r.detail || after.detail };
-    return { state: 'unverified', detail: r.detail || after.detail };
+    if (after.state === 'registered')
+      return r.ok ? { state: 'registered', detail: after.detail } : { state: 'unverified', detail: r.detail };
+    if (after.state === 'registered-not-loaded') return unloaded(r.detail);
+    return { state: 'unverified', detail: r.ok ? after.detail : r.detail };
   }
 
   if (ctx.platform === 'linux') {
+    const wasRunning = linuxRunning(ctx).running;
     ran('systemctl', ['--user', 'daemon-reload']);
     const r = ran('systemctl', ['--user', 'enable', '--now', UNIT_NAME]);
     const after = registration(ctx);
-    if (after.state === 'registered') return { state: 'registered', detail: after.detail };
-    if (after.state === 'registered-not-loaded') return { state: 'written-not-loaded', detail: r.detail || after.detail };
-    return { state: 'unverified', detail: r.detail || after.detail };
+    if (after.state !== 'registered') return { state: 'unverified', detail: r.ok ? after.detail : r.detail };
+    // `enable --now` leaves a running unit alone.
+    if (wasRunning) {
+      const again = ran('systemctl', ['--user', 'restart', UNIT_NAME]);
+      if (!again.ok) return unloaded(`${again.detail}, so the previous definition may still be running`);
+    }
+    const now = linuxRunning(ctx);
+    if (now.running) return { state: 'registered', detail: after.detail };
+    return unloaded(r.ok ? now.detail : `${r.detail}; ${now.detail}`);
   }
 
   // win32 — the whole registration IS the schtasks call; there is no file.
-  const tr = `"${winLauncher(ctx)}" gateway serve --port ${rec.port}`;
-  const r = ran('schtasks', ['/Create', '/TN', TASK_NAME, '/TR', tr, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']);
+  const made = ran('schtasks', ['/Create', '/TN', TASK_NAME, '/TR', rec.exec, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F']);
   const after = registration(ctx);
-  if (after.state === 'registered') return { state: 'registered', detail: after.detail };
-  return { state: 'unverified', detail: r.detail || after.detail };
+  if (!made.ok || after.state !== 'registered') return { state: 'unverified', detail: made.ok ? after.detail : made.detail };
+  // ONLOGON starts nothing now. A running instance has the old command and /Run would not start a second one.
+  if (before.state === 'registered') ran('schtasks', ['/End', '/TN', TASK_NAME]);
+  const started = ran('schtasks', ['/Run', '/TN', TASK_NAME]);
+  if (!started.ok) return unloaded(started.detail);
+  const now = waitFor(ctx, windowsRunning, (v) => v.running, 12);
+  return now.running ? { state: 'registered', detail: after.detail } : unloaded(now.detail);
 }
 
 // ---------------------------------------------------------------------------
@@ -1224,10 +1274,10 @@ async function offerOnce(overrides = {}) {
   if (reg.state !== 'absent') return { asked: false, why: `already ${reg.state}` };
 
   ctx.log('');
-  ctx.log(c.amber('  Start the gateway automatically at login?'));
-  ctx.log(c.dim('    This registers a per-user login entry that runs `cheaper gateway serve`'));
-  ctx.log(c.dim('    and restarts it if it crashes. It is entirely optional, it is never'));
-  ctx.log(c.dim('    enabled by `cheaper install`, and `cheaper autostart disable` removes it.'));
+  ctx.log(c.amber('  Start the gateway now, and automatically at every login?'));
+  ctx.log(c.dim('    This registers a per-user login entry that runs `cheaper gateway serve --service`,'));
+  ctx.log(c.dim('    starts it at once (taking over from one you started by hand) and restarts it'));
+  ctx.log(c.dim('    if it crashes. Optional, never enabled by `cheaper install`; `cheaper autostart disable` removes it.'));
   const ans = String(await ctx.ask('  ' + c.dim('[y/N]') + ' > ')).trim().toLowerCase();
   const yes = ans === 'y' || ans === 'yes';
 
@@ -1253,7 +1303,7 @@ function run(argv = []) {
   // the exit code to read.
   console.log(c.red(cmd ? `  Unknown autostart subcommand: ${cmd}` : '  Missing autostart subcommand.'));
   console.log('  usage: cheaper autostart <enable|disable|status> [--port N]');
-  console.log(c.dim('         enable  = register a login entry that runs `cheaper gateway serve`'));
+  console.log(c.dim('         enable  = register and start a login entry that runs `cheaper gateway serve --service`'));
   console.log(c.dim('         disable = deregister it AND delete the file it wrote'));
   console.log(c.dim('         status  = registered? disabled by you? do the baked-in paths still exist?'));
   process.exitCode = 1;

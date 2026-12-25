@@ -1,5 +1,5 @@
 'use strict';
-// autostart.js — an opt-in login entry that runs `cheaper gateway serve`.
+// autostart.js — an opt-in login entry that runs `cheaper gateway serve --service` and loads it at once.
 //
 // Two failure classes dominate this file, and every test below belongs to one of them.
 //
@@ -104,7 +104,13 @@ function fakeSupervisor(state) {
       if (sub === 'print')
         return state.loaded ? { status: 0, stdout: 'state = running\n', stderr: '' }
           : { status: 113, stdout: '', stderr: 'Could not find service\n' };
-      if (sub === 'bootstrap' || sub === 'load') { state.loaded = true; return { status: 0, stdout: '', stderr: '' }; }
+      if (sub === 'bootstrap' || sub === 'load') {
+        if (state.refuseLoad) return { status: 5, stdout: '', stderr: 'Bootstrap failed: 5: Input/output error\n' };
+        // Real launchd keeps the job it already holds: a second load does not replace its definition.
+        if (state.loaded) return { status: 37, stdout: '', stderr: 'service already loaded\n' };
+        state.loaded = true; state.definition = fs.readFileSync(args[args.length - 1], 'utf8');
+        return { status: 0, stdout: '', stderr: '' };
+      }
       if (sub === 'bootout' || sub === 'unload') {
         const was = state.loaded; state.loaded = false;
         return { status: was ? 0 : 3, stdout: '', stderr: was ? '' : 'No such process\n' };
@@ -119,8 +125,18 @@ function fakeSupervisor(state) {
         if (state.entryPath && fs.existsSync(state.entryPath)) return { status: 1, stdout: 'disabled\n', stderr: '' };
         return { status: 1, stdout: '', stderr: 'Failed to get unit file state: No such file or directory\n' };
       }
-      if (sub === 'enable') { state.enabled = true; return { status: 0, stdout: '', stderr: '' }; }
-      if (sub === 'disable') { state.enabled = false; return { status: 0, stdout: '', stderr: '' }; }
+      const start = () => { state.running = true; state.definition = fs.readFileSync(state.entryPath, 'utf8'); };
+      if (sub === 'is-active')
+        return state.running ? { status: 0, stdout: 'active\n', stderr: '' } : { status: 3, stdout: 'inactive\n', stderr: '' };
+      if (sub === 'enable') {
+        state.enabled = true;
+        if (!args.includes('--now')) return { status: 0, stdout: '', stderr: '' };
+        if (state.refuseLoad) return { status: 1, stdout: '', stderr: 'Job for cheaper-gateway.service failed.\n' };
+        if (!state.running) start();
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      if (sub === 'restart') { start(); return { status: 0, stdout: '', stderr: '' }; }
+      if (sub === 'disable') { state.enabled = false; state.running = false; return { status: 0, stdout: '', stderr: '' }; }
       return { status: 0, stdout: '', stderr: '' };
     }
 
@@ -130,9 +146,15 @@ function fakeSupervisor(state) {
       const sub = args[0];
       if (sub === '/Query')
         return state.taskExists
-          ? { status: 0, stdout: `TaskName: \\${A.TASK_NAME}\nStatus: ${state.disabled ? 'Disabled' : 'Ready'}\n`, stderr: '' }
+          ? { status: 0, stdout: `TaskName: \\${A.TASK_NAME}\nStatus: ${state.disabled ? 'Disabled' : state.running ? 'Running' : 'Ready'}\n`, stderr: '' }
           : { status: 1, stdout: '', stderr: 'ERROR: The system cannot find the file specified.\n' };
-      if (sub === '/Create') { state.taskExists = true; return { status: 0, stdout: 'SUCCESS\n', stderr: '' }; }
+      if (sub === '/Create') { state.taskExists = true; state.command = args[args.indexOf('/TR') + 1]; return { status: 0, stdout: 'SUCCESS\n', stderr: '' }; }
+      if (sub === '/End') { state.running = false; return { status: 0, stdout: 'SUCCESS\n', stderr: '' }; }
+      if (sub === '/Run') {
+        if (state.refuseLoad) return { status: 1, stdout: '', stderr: 'ERROR: Access is denied.\n' };
+        if (!state.running) { state.running = true; state.definition = state.command; }
+        return { status: 0, stdout: 'SUCCESS\n', stderr: '' };
+      }
       if (sub === '/Delete') { state.taskExists = false; return { status: 0, stdout: 'SUCCESS\n', stderr: '' }; }
     }
 
@@ -159,7 +181,7 @@ function fixture(o = {}) {
   const state = {
     calls: [], fileAtCall: [], loaded: false, enabled: false,
     disabled: !!o.disabled, taskExists: !!o.taskExists, linger: o.linger,
-    entryPath: null,
+    entryPath: null, running: false, refuseLoad: !!o.refuseLoad, definition: null, command: null,
   };
   const lines = [];
   // Built through makeCtx so cheaperDir/cliHome are DERIVED from the injected home
@@ -183,6 +205,7 @@ function fixture(o = {}) {
     run: fakeSupervisor(state),
     log: (...a) => lines.push(a.join(' ')),
     ask: o.ask || (async () => ''),
+    sleep: () => {},
     interactive: !!o.interactive,
   });
   state.entryPath = A.agentPath(ctx);
@@ -442,7 +465,9 @@ test('the plist runs `gateway serve` (foreground) with an ABSOLUTE node and the 
     + 'offline at boot never comes up\n' + xml);
 
   assert.ok(/<key>RunAtLoad<\/key>\s*<true\/>/.test(xml), xml);
-  assert.ok(/<key>ThrottleInterval<\/key>\s*<integer>30<\/integer>/.test(xml), xml);
+  assert.ok(/<key>ThrottleInterval<\/key>\s*<integer>5<\/integer>/.test(xml), xml);
+  assert.ok(xml.includes('<string>serve</string>\n    <string>--service</string>'),
+    'without --service the entry leaves a hand-started gateway on the port and does not serve without Python\n' + xml);
   assert.ok(/<key>ProcessType<\/key>\s*<string>Background<\/string>/.test(xml), xml);
 });
 
@@ -531,6 +556,111 @@ test('a `prepare` that did not succeed is reported, not swallowed', () => {
   const f = fixture({ prepare: () => false });
   withExitCode(() => A.enable([], f.ctx));
   assert.match(f.out(), /did not report success/, f.out());
+});
+
+// ==========================================================================
+// 2b. LOADED NOW, NOT AT THE NEXT LOGIN
+// ==========================================================================
+
+const PLATFORMS = ['darwin', 'linux', 'win32'];
+const running = (f) => (f.ctx.platform === 'darwin' ? f.state.loaded : f.state.running);
+const loadCalls = (f) => f.state.calls.filter((l) =>
+  /launchctl (bootstrap|load)|systemctl --user (enable|restart|start)|schtasks \/(Create|Run)/.test(l));
+
+test('enable loads the entry at once, on every platform', () => {
+  for (const platform of PLATFORMS) {
+    const f = fixture({ platform });
+    const { value, code } = withExitCode(() => A.enable([], f.ctx));
+    assert.strictEqual(running(f), true, `${platform}: registered but not started\n` + f.state.calls.join('\n'));
+    assert.strictEqual(value.ok, true, f.out());
+    assert.strictEqual(value.state, 'registered', f.out());
+    assert.strictEqual(code, 0, f.out());
+    assert.match(f.out(), /starting now on port 8787/, f.out());
+    assert.match(String(f.state.definition), /--service/, `${platform}: what was loaded is not the service form`);
+  }
+});
+
+test('a supervisor that refuses to load gives ok:false and says why, on every platform', () => {
+  const why = { darwin: /Bootstrap failed: 5/, linux: /Job for cheaper-gateway\.service failed/, win32: /Access is denied/ };
+  for (const platform of PLATFORMS) {
+    const f = fixture({ platform, refuseLoad: true });
+    const { value, code } = withExitCode(() => A.enable([], f.ctx));
+    assert.strictEqual(value.ok, false, f.out());
+    assert.strictEqual(value.state, 'written-not-loaded', `${platform}\n` + f.out());
+    assert.strictEqual(code, 1, f.out());
+    assert.match(f.out(), /could not load it now/, f.out());
+    assert.match(f.out(), why[platform], `${platform}: the supervisor's own reason must be shown\n` + f.out());
+    assert.match(value.msg, why[platform], value.msg);
+  }
+});
+
+test('enable over a loaded entry replaces what the supervisor runs', () => {
+  for (const platform of PLATFORMS) {
+    const f = fixture({ platform });
+    withExitCode(() => A.enable([], f.ctx));
+    f.state.definition = 'the previous definition';
+    const { value } = withExitCode(() => A.enable(['--port', '9100'], f.ctx));
+    assert.strictEqual(value.ok, true, f.out());
+    assert.match(String(f.state.definition), /9100/,
+      `${platform}: the supervisor still runs the old definition, and enable called it loaded\n` + f.state.calls.join('\n'));
+  }
+});
+
+test('enable waits for a supervisor that is slow to drop the old job or to show the new one', () => {
+  const mac = fixture();
+  withExitCode(() => A.enable([], mac.ctx));
+  const macRun = mac.ctx.run;
+  let ending = 0;
+  mac.ctx.run = (cmd, args) => {
+    if (cmd === 'launchctl' && args[0] === 'bootout') { ending = 3; return { status: 0, stdout: '', stderr: '' }; }
+    // bootout has returned, the old process is still ending: launchd still lists the job for a while.
+    if (cmd === 'launchctl' && args[0] === 'print' && ending > 0) {
+      if (--ending === 0) mac.state.loaded = false;
+      return { status: 0, stdout: 'state = running\n', stderr: '' };
+    }
+    return macRun(cmd, args);
+  };
+  assert.strictEqual(withExitCode(() => A.enable([], mac.ctx)).value.ok, true, mac.out());
+
+  const win = fixture({ platform: 'win32' });
+  const winRun = win.ctx.run;
+  let late = 3;
+  win.ctx.run = (cmd, args) => {
+    const r = winRun(cmd, args);
+    if (cmd === 'schtasks' && args[0] === '/Query' && win.state.running && late > 0) {
+      late--; return Object.assign({}, r, { stdout: r.stdout.replace('Running', 'Ready') });
+    }
+    return r;
+  };
+  assert.strictEqual(withExitCode(() => A.enable([], win.ctx)).value.ok, true, win.out());
+});
+
+test('a loaded job that cannot be removed is not reported as the new one', () => {
+  const f = fixture();
+  withExitCode(() => A.enable([], f.ctx));
+  const real = f.ctx.run;
+  f.ctx.run = (cmd, args) => (cmd === 'launchctl' && args[0] === 'bootout'
+    ? { status: 5, stdout: '', stderr: 'Operation not permitted\n' }
+    : real(cmd, args));
+  const { value } = withExitCode(() => A.enable([], f.ctx));
+  assert.strictEqual(value.ok, false, f.out());
+  assert.match(f.out(), /previous definition/, f.out());
+  assert.match(f.out(), /Operation not permitted/, f.out());
+});
+
+test('an entry the user switched off is never loaded, started or run, on every platform', () => {
+  for (const platform of PLATFORMS) {
+    const f = fixture({ platform, disabled: true, taskExists: platform === 'win32' });
+    if (f.plist()) {
+      fs.mkdirSync(path.dirname(f.plist()), { recursive: true });
+      fs.writeFileSync(f.plist(), 'previously written');
+    }
+    const { value } = withExitCode(() => A.enable([], f.ctx));
+    assert.strictEqual(value.ok, false, f.out());
+    assert.match(f.out(), /switched it off/, `${platform}\n` + f.out());
+    assert.deepStrictEqual(loadCalls(f), [], platform);
+    assert.ok(f.state.calls.length > 0, `${platform}: the supervisor was never asked`);
+  }
 });
 
 // ==========================================================================
@@ -853,7 +983,7 @@ test('linux REFUSES IN WORDS with no session bus, instead of writing a dead unit
   assert.match(f.out(), /ssh session, a container, or a cron job/, f.out());
 });
 
-test('the linux unit is Restart=on-failure / RestartSec=30 / WantedBy=default.target, running `serve`', () => {
+test('the linux unit is Restart=on-failure / RestartSec=2 / WantedBy=default.target, running `serve`', () => {
   const f = fixture({ platform: 'linux' });
   const { value } = withExitCode(() => A.enable([], f.ctx));
   assert.strictEqual(value.ok, true, f.out());
@@ -868,9 +998,9 @@ test('the linux unit is Restart=on-failure / RestartSec=30 / WantedBy=default.ta
   assert.match(unit, /exits 0 on a deliberate/,
     'the unit ships this comment to the user\'s machine; it must name the exit-code contract '
     + 'it depends on rather than implying Restart=on-failure provides the off switch by itself\n' + unit);
-  assert.match(unit, /^RestartSec=30$/m, unit);
+  assert.match(unit, /^RestartSec=2$/m, unit);
   assert.match(unit, /^WantedBy=default\.target$/m, unit);
-  assert.match(unit, /^ExecStart=.*gateway serve --port 8787$/m, unit);
+  assert.match(unit, /^ExecStart=.*gateway serve --service --port 8787$/m, unit);
   assert.ok(unit.includes(`Environment=PATH=`) && unit.includes(path.dirname(FAKE_PY)),
     'systemd --user sources no profile either\n' + unit);
   assert.ok(f.state.calls.includes(`systemctl --user enable --now ${A.UNIT_NAME}`), f.state.calls.join('\n'));
@@ -910,7 +1040,7 @@ test('windows registers a Scheduled Task (ONLOGON, non-elevated) and writes no f
   assert.ok(create.includes('/RL LIMITED'), 'a login item that demands admin is one the user should refuse\n' + create);
   assert.ok(create.includes('/F'), create);
   assert.ok(create.includes(f.winCmd), 'it must point at the stable cheaper.cmd clilink.js writes\n' + create);
-  assert.ok(create.includes('gateway serve'), create);
+  assert.ok(create.includes('gateway serve --service --port 8787'), create);
 
   assert.ok(!fs.existsSync(path.join(f.home, 'Library')), 'no plist on windows');
   assert.ok(!fs.existsSync(path.join(f.home, '.config')), 'no systemd unit on windows');
