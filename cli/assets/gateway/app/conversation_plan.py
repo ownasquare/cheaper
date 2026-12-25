@@ -40,9 +40,9 @@ ZONES_PATH: Optional[str] = None               # edit_zones.json (made by the la
 MODULE_DIR: Optional[str] = None               # where the feature modules are
 
 _APP = os.path.dirname(os.path.abspath(__file__))
-# Features whose module is not named like them. layer_catalog.STAGE_MODULE has the catalog's own.
-_MODULES = {"budget": "output_budget", "constrain": "constrained_decode", "delta": "delta_context",
-            "prune": "importance_prune", "quota": "quota_scheduler", "resize": "marginal_resize", "trim": "layers"}
+# Features whose module is not named like them: the same names as MODULE_ALIAS in scripts/scorecard/static_facts.py.
+_MODULES = {"budget": "output_budget", "delta": "delta_context", "prune": "importance_prune",
+            "quota": "quota_scheduler", "resize": "marginal_resize", "trim": "layers"}
 _FIELDS = ("key", "features", "arm", "answers", "updated", "mode", "short", "origin", "created_at", "last_seen",
            "broken")
 _SCHEMA = (
@@ -215,9 +215,17 @@ def _remember(plan: Plan) -> None:
 
 # ---- features ----
 
+def _module_name(feature: str) -> str:
+    """The module of a feature, found as `static_facts.module_of` finds it, so that the lab's digests match."""
+    row = layer_catalog.BY_ID.get(feature) or layer_catalog.NEW_BY_ID.get(feature) or {}
+    seam = next((r.get("module") for r in layer_catalog.SEAM_ROWS if r["id"] == feature), None)
+    return (layer_catalog.STAGE_MODULE.get(feature) or row.get("module") or seam or _MODULES.get(feature)
+            or feature)
+
+
 def _module_sha(feature: str) -> Optional[str]:
     """8 hex of the SHA-256 of the feature's module file, or None when there is no such file."""
-    name = _MODULES.get(feature) or layer_catalog.STAGE_MODULE.get(feature, feature)
+    name = _module_name(feature)
     path = os.path.join(MODULE_DIR or _APP, name + ".py")
     if path not in _shas:
         try:
@@ -266,10 +274,10 @@ def _run(feature: str) -> str:
 
 
 def _is_suspended(feature: str) -> bool:
-    """Refused with the lab run that is still the newest. Any other run counts as newer."""
+    """Until edit_zones.json holds a later lab run. A run id starts with its UTC time, so later ids sort after."""
     found = _sql(lambda db: db.execute("SELECT run FROM suspended WHERE feature = ?", (feature,)).fetchone())
     run = found[0] if found else _suspended.get(feature)
-    return run is not None and run == _run(feature)
+    return run is not None and _run(feature) <= run
 
 
 def _killed_names(headers: Any) -> frozenset:

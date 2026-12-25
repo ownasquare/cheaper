@@ -503,6 +503,8 @@ def test_a_refusal_of_an_edited_conversation_suspends_its_features(bench):
     assert bench.run(convo(first="new one"), S).features == {}
     bench.restart()
     assert bench.run(convo(first="after restart"), S).features == {}
+    bench.zones(run="run-0")                                 # an older lab run clears nothing
+    assert bench.run(convo(first="after an older run"), S).features == {}
     bench.zones(run="run-2")
     assert list(bench.run(convo(first="after a newer lab run"), S).features) == [HOIST]
 
@@ -590,6 +592,22 @@ def test_a_fault_inside_begin_leaves_the_request_unedited(bench):
     bench.monkeypatch.setattr(cp, "_key", lambda *a: 1 / 0)
     got = bench.run(convo(), S, lambda plan: (plan.features, cp.mode_for(HOIST, "on", False)))
     assert got == ({}, "off")
+
+
+def test_each_feature_has_the_module_the_lab_digests(bench):
+    """edit_zones.json is written with `static_facts.module_of`; another name would make every row look changed."""
+    import importlib.util
+
+    import features
+    import layer_catalog
+
+    path = Path(__file__).resolve().parents[4] / "scripts" / "scorecard" / "static_facts.py"
+    spec = importlib.util.spec_from_file_location("static_facts_for_plan", path)
+    facts = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(facts)
+    ids = [f.id for f in features.FEATURES if f.id not in ("terminate_shadow", "grok_effort", "meta_fallback")]
+    assert len(ids) > 200
+    assert {f: cp._module_name(f) for f in ids} == {f: facts.module_of(f, layer_catalog) for f in ids}
 
 
 def test_the_default_files_are_in_the_cheaper_folder(monkeypatch, tmp_path):

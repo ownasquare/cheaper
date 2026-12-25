@@ -31,12 +31,12 @@ memory and one warning is logged.
 
 ## Choices the contract left open
 
-`edit_zones.py` (T015) has to agree with the first two; where it does not, every feature counts as byte-changing.
+`module_sha` and the module of a feature are those of `edit_zones.py` (T015, `docs/scorecard/edit-zones.md`); a test
+holds the names together. Where they differ, a feature counts as byte-changing.
 
 - **`module_sha` is the first 8 hex of the SHA-256 of the module file's bytes.**
-- **The module of a feature** is `<feature>.py`, except: `budget` `output_budget`, `constrain` `constrained_decode`,
-  `delta` `delta_context`, `prune` `importance_prune`, `quota` `quota_scheduler`, `resize` `marginal_resize`, `trim`
-  `layers`, and the catalog's `STAGE_MODULE`. A feature whose module file is not there is never planned.
+- **The module of a feature** is found as `static_facts.module_of` finds it. A feature whose module file is not there
+  is never planned.
 - A digest is read once per process, like the code that is running.
 - **A request has left** when the answer began and the request had called the provider (`scope.waited`, set by the
   hook of `request_scope`). The interface has no call for it. `answers` and `last_seen` are written then.
@@ -44,8 +44,8 @@ memory and one warning is logged.
 - **A scope in which `begin` made no plan** answers `live`. The table has no row for it.
 - At `begin`, the plan is also marked `straight` when the kill header names a planned feature, the switch for all
   features is on, or the level is 3, so that it does not depend on a feature asking.
-- **A refusal** suspends a feature while `edit_zones.json` holds the same `run` id as when it was refused; any other
-  id counts as a newer lab run. Suspensions are in a second table of `plans.db` (`suspended`), which the data model
+- **A refusal** suspends a feature until `edit_zones.json` holds a `run` id that sorts after the one it was refused
+  with (the lab's ids start with the UTC time). Suspensions are in a second table of `plans.db` (`suspended`), which the data model
   does not have. A second refusal of the same conversation is not counted again.
 - `counts()` is over the plans in memory, so since the engine started. `broken` counts conversations with edits.
 - **`connect.json` that is there but unreadable, or has a `claude` part without a known mode, reads as `observe`.**
@@ -59,7 +59,7 @@ memory and one warning is logged.
 - `has_edits` is from memory only, so it is False after a restart until the conversation's next request. The data
   model has no field in the file to find a conversation by session and agent.
 - Every feature that is `on` and has no row in `edit_zones.json` is planned, observers included, as the data model
-  says. Until T015's file exists that is every one of them.
+  says. The file has rows only for features the lab saw edit, so that is most of them, `budget` among them.
 - The kill header does not reach `layers.apply_request` itself; only `trim_config` (patch A1) applies it to `trim`.
 
 ## Affects
