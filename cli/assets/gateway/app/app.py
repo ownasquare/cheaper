@@ -629,8 +629,11 @@ async def _relay(url: str, request: Request):
                 content = await upstream.aread()
             finally:
                 await upstream.aclose()
-            return Response(content=content, status_code=upstream.status_code,
-                            headers=_answer_headers(upstream))
+            kept = _answer_headers(upstream)
+            # A HEAD answer has no body: the length is the provider's statement, not ours to make 0.
+            if request.method == "HEAD" and "content-length" in upstream.headers:
+                kept["content-length"] = upstream.headers["content-length"]
+            return Response(content=content, status_code=upstream.status_code, headers=kept)
     except httpx.HTTPError as exc:
         return _upstream_unavailable(exc, {}, lambda: None, None, False)
 
@@ -2469,8 +2472,9 @@ def _register_provider_routes(provider: str) -> None:
     async def rest(path: str, request: Request):
         return await _provider_passthrough(provider, path, request)
 
+    # HEAD is named: without it the catch-all takes it, and this provider's key goes to Anthropic (FR-071).
     app.add_api_route(f"/{provider}/v1/{{path:path}}", rest,
-                      methods=["GET", "POST", "DELETE", "PUT", "PATCH"],
+                      methods=["GET", "HEAD", "POST", "DELETE", "PUT", "PATCH"],
                       name=f"{provider}_passthrough")
 
 
