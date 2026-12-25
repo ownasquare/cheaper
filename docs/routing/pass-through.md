@@ -80,24 +80,47 @@ Where "unchanged" has a limit:
 
 **Results.** At `f0b76275`, `test_transparency.py`, `test_loss_answer.py`, `test_loss_own_fault.py`,
 `test_app.py`, `test_app_seams.py`, `test_providers.py`, `test_auth.py` and `test_forward_usage.py`:
-302 passed, 1 expected failure (the cell below), on one Mac. Nine changes to a copy of `app.py` each
+302 passed, 1 expected failure (the last cell below, since met), on one Mac. Nine changes to a copy of `app.py` each
 turned a named test red: no `HEAD` on the mounts, `HEAD` length dropped, `token` kept, `anthropic-`
 headers dropped, `retry-after` dropped (buffered and streamed), the login written to a log, and a cut
 stream swallowed (in `_relay` and in `_forward`).
 
-**Not met yet, one cell:** a stream cut off by the provider, with the bypass header on `/v1/messages`
-or `/v1/chat/completions`. `attribution.AttributionMiddleware` runs the app inside its own `try` on the
-bypass, so a fault there is swallowed and the app is run a second time; that second run waits for a body
-already read, and the client waits for ever instead of seeing the stream break (seen for the stream on
-`/v1/messages`; the chat route and a fault before the first byte are read from the code). The file
-belongs to the attribution lane (plan.md, lane I), so the fix is handed over as
-`pass-through-attribution.patch`, which also removes the expected-failure mark from the test. Tried on a
-copy: `test_transparency.py`, `test_attribution_capture.py`, `test_admin_cors_security.py` and
-`test_loss_answer.py`, 154 passed.
+**The last cell, met 2026-12-25:** a stream cut off by the provider, with the bypass header on `/v1/messages` or
+`/v1/chat/completions`. `attribution.AttributionMiddleware` ran the app inside its own `try` on the bypass, so a
+fault there was swallowed and the app was run a second time; that run waited for a body already read, and the client
+waited for ever. The app is now never run inside that `try`. Test: `test_a_stream_cut_off_stays_cut_off`, whose
+expected-failure mark is gone.
 
-Not covered, found here and left for the front door's owner: the engine's catch-all sends **every**
-other path to Anthropic, so an OpenAI client that asks this gateway for `/v1/models` or
-`/v1/responses` sends its OpenAI key to Anthropic. The front-door contract chooses a provider for
-such a path ("Which provider"); the engine does not. Changing it is a routing decision. FR-071 is
-therefore met for the paths in the table, not for these. No real provider, login or Claude Code
-session was used.
+## Which requests the catch-all may send to Anthropic (2026-12-25)
+
+**Why.** The catch-all sent every path without a route of its own to Anthropic, with whatever key came with it. An
+OpenAI client that asked this gateway for `/v1/models`, `/v1/responses` or `/v1/embeddings` gave its OpenAI key to
+Anthropic (FR-071). Source: `_is_for_anthropic` and `passthrough` in `app.py`.
+
+A request goes on to Anthropic, unchanged, when any of these is true:
+
+- its path is `/v1/messages`, below it, or `/api/hello`;
+- it has an `anthropic-*` header, or its `user-agent` starts with `claude-cli/` or `claude-code/`;
+- it carries no key, or every key it carries starts with `sk-ant-`. Keys are looked for in `authorization`,
+  `x-api-key`, `api-key` and the query (`key`, `api_key`, `api-key`, `apikey`, `access_token`).
+
+Anything else gets a 503 `provider_unknown` with `x-should-retry: false`, and nothing is sent. It is not sent to the
+OpenAI address instead: OpenAI, DeepSeek and Moonshot keys all start with `sk-`, so that would be a guess, and the
+front-door contract says never to guess ("Which provider"). Every request that contract can place, the engine places
+the same way. The engine lets more through (the second and third rule on any path), so that nothing of Claude Code's
+is stopped. A tool that uses a key Cheaper does not know on such a path with Anthropic in mind must send
+`anthropic-version`, which Anthropic's API asks for anyway.
+
+**What Claude Code sends.** Claude Code 2.1.346 was run against a stand-in with a made-up login, API key and
+company token, in print and interactive mode, for some 20 seconds each. It sent `POST /v1/messages?beta=true` and, with
+model discovery on, `GET /v1/models?limit=1000`; all carried `anthropic-version`. That is a lower bound: other
+features, versions and longer sessions may use other paths, which is why the rules above are wide.
+
+Tests in `test_transparency.py`: `test_a_key_that_is_not_known_to_be_anthropics_goes_nowhere` (all 18 cases failed
+before the change) and `test_what_claude_code_sends_on_other_paths_still_goes_to_anthropic` (passed before and after).
+`test_app.py::test_the_proxy_never_forwards_the_dashboard_token_query_param` now sends `anthropic-version`: it asked
+for `/v1/models` with a key and no sign of Anthropic.
+
+Not covered: an OpenAI-style request without a key still goes to Anthropic, as before (there is no key to leak).
+`/v1/chat/completions` goes to the configured OpenAI-style address whatever key it carries. No real provider or login
+was used.

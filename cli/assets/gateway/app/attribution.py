@@ -455,10 +455,10 @@ class AttributionMiddleware:
             if hdr.get("x-router-bypass", "").lower() in ("1", "true", "yes"):
                 if w is not None:
                     w.count("bypass")
-                return await self.app(scope, receive, send)
-            ctx = CallCtx(PATHS[scope["path"]])
-            _begin(ctx, hdr)
-            token = _CTX.set(ctx)
+            else:       # the app is never run inside this `try`: a fault of its own would run it twice
+                ctx = CallCtx(PATHS[scope["path"]])
+                _begin(ctx, hdr)
+                token = _CTX.set(ctx)
         except Exception:                                   # noqa: BLE001
             STATS["capture_errors"] += 1
             ctx = None

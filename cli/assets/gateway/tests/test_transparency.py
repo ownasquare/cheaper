@@ -244,13 +244,7 @@ def test_a_provider_that_hangs_up_is_a_502_and_nothing_is_sent_twice(monkeypatch
     assert len(posts) == 1
 
 
-# A fault in `attribution.py`, not in this task's files: with the bypass header it runs the app a second time when the
-# first run raises, and the client waits for ever. docs/routing/pass-through-attribution.patch fixes it and drops this.
-NOT_YET = pytest.param("/v1/messages", BYPASS, marks=pytest.mark.xfail(
-    strict=True, raises=httpx.ReadTimeout, reason="attribution.py: pass-through-attribution.patch not applied"))
-
-
-@pytest.mark.parametrize("path,extra", [NOT_YET] + EVERY[1:])
+@pytest.mark.parametrize("path,extra", EVERY + [("/v1/chat/completions", BYPASS)])
 def test_a_stream_cut_off_stays_cut_off(monkeypatch, path, extra):
     """The client must not take half an answer for a whole one."""
     import app as app_module
@@ -274,6 +268,78 @@ def test_a_stream_cut_off_stays_cut_off(monkeypatch, path, extra):
         while not rows and time.time() < deadline:
             time.sleep(0.02)
         assert len(rows) == 1
+
+
+# Every other path. Only Anthropic's own requests may go to Anthropic with a credential (FR-071).
+OPENAI_KEY = "sk-proj-MADEUP-key-for-tests-only"
+NO_SIGN = [
+    ("GET", "/v1/models", {"authorization": f"Bearer {OPENAI_KEY}", "openai-organization": "org-madeup"}),
+    ("HEAD", "/v1/models", {"authorization": f"Bearer {OPENAI_KEY}"}),
+    ("POST", "/v1/responses", {"authorization": f"Bearer {OPENAI_KEY}"}),
+    ("POST", "/v1/embeddings", {"api-key": OPENAI_KEY}),
+    ("GET", "/v1/models", {"x-api-key": OPENAI_KEY}),
+    ("POST", f"/v1beta/models/m:generateContent?key={OPENAI_KEY}", {}),
+    ("GET", f"/anything?api%5Fkey={OPENAI_KEY}", {}),
+    ("GET", "/api/v1/models", {"authorization": OR_KEY}),
+    # An Anthropic key does not vouch for the other key beside it.
+    ("GET", "/v1/models", {"x-api-key": KEY, "authorization": f"Bearer {OPENAI_KEY}"}),
+]
+
+
+@pytest.mark.parametrize("extra", [{}, BYPASS])
+@pytest.mark.parametrize("method,path,auth", NO_SIGN)
+def test_a_key_that_is_not_known_to_be_anthropics_goes_nowhere(monkeypatch, method, path, auth, extra):
+    import app as app_module
+
+    with rig(monkeypatch) as (gw, first, other):
+        openai = Provider()
+        monkeypatch.setattr(app_module, "OPENAI_UPSTREAM", openai.url)
+        try:
+            r = httpx.request(method, gw + path, headers={**auth, **extra, "user-agent": "OpenAI/Python 2.0"},
+                              content=b"{}" if method == "POST" else None, trust_env=False, timeout=10)
+        finally:
+            openai.server.shutdown()
+            openai.server.server_close()
+        assert first.seen + other.seen + openai.seen == []
+        # Control: the stand-in for Anthropic does see this path when Claude Code asks.
+        httpx.get(gw + "/v1/models", headers={**BASE, "x-api-key": KEY}, trust_env=False, timeout=10)
+        assert len(first.seen) == 1
+    assert r.status_code == 503
+    assert r.headers["x-should-retry"] == "false"
+    if method != "HEAD":
+        assert r.json()["type"] == "error" and r.json()["error"]["type"] == "provider_unknown"
+    assert OPENAI_KEY not in str(dict(r.headers)) + r.text
+
+
+VERSION = {"anthropic-version": "2023-06-01"}
+CLI = {"user-agent": "claude-cli/2.1.346 (external, cli)"}
+ODD = {"authorization": "Bearer MADEUP-company-gateway-token"}      # ANTHROPIC_AUTH_TOKEN can be anything
+
+
+@pytest.mark.parametrize("method,path,headers", [
+    # Seen from Claude Code 2.1.346 against a stand-in (docs/routing/pass-through.md).
+    ("GET", "/v1/models?limit=1000", {**VERSION, "user-agent": "claude-code/2.1.346", "x-api-key": KEY}),
+    ("GET", "/v1/models?limit=1000", {**VERSION, "user-agent": "claude-code/2.1.346", **ODD}),
+    # Not seen in that run, so each sign is kept wide enough to let it through.
+    ("POST", "/v1/messages/count_tokens?beta=true", ODD),
+    ("HEAD", "/api/hello", {}),
+    ("GET", "/api/hello", ODD),
+    ("HEAD", "/", {}),
+    ("GET", "/api/some/path?after=1", {"authorization": LOGIN}),
+    ("GET", "/api/some/path", {**CLI, **ODD}),
+    ("POST", "/v1/files", {"anthropic-beta": "files-api-2025-04-14", **ODD}),
+])
+def test_what_claude_code_sends_on_other_paths_still_goes_to_anthropic(monkeypatch, method, path, headers):
+    with rig(monkeypatch) as (gw, first, other):
+        r = httpx.request(method, gw + path, headers=headers, content=REQUEST if method == "POST" else None,
+                          trust_env=False, timeout=10)
+        (sent,) = first.seen
+        assert other.seen == []
+    assert r.status_code == 200
+    assert (sent["method"], sent["path"]) == (method, path)
+    assert sent["body"] == (REQUEST if method == "POST" else b"")
+    got = dict(sent["headers"])
+    assert {k: got.get(k) for k in headers} == headers
 
 
 class _Keep(logging.Handler):

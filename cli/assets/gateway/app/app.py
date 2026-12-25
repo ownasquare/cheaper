@@ -599,6 +599,24 @@ def _with_query(url: str, request: Request) -> str:
     return f"{url}?{'&'.join(kept)}" if kept else url
 
 
+_KEY_HEADERS = ("authorization", "x-api-key", "api-key")
+_KEY_PARAMS = {"key", "api_key", "api-key", "apikey", "access_token"}
+
+
+def _is_for_anthropic(request: Request) -> bool:
+    """May the catch-all send this request to Anthropic? Yes for Anthropic's own paths, for a request that says
+    so (an `anthropic-*` header, Claude Code's name), and for one with no key but Anthropic's (FR-071)."""
+    path, headers = request.url.path, request.headers
+    if path in ("/v1/messages", "/api/hello") or path.startswith("/v1/messages/"):
+        return True
+    if (any(name.startswith("anthropic-") for name in headers)
+            or headers.get("user-agent", "").startswith(("claude-cli/", "claude-code/"))):
+        return True
+    keys = [v for name in _KEY_HEADERS for v in headers.getlist(name)]
+    keys += [v for name, v in request.query_params.multi_items() if name.lower() in _KEY_PARAMS]
+    return all(k.split()[-1].startswith("sk-ant-") for k in keys if k.strip())
+
+
 def _answer_headers(upstream) -> dict:
     """For an answer handed on unpacked: it must not stay labelled as packed."""
     return {k: v for k, v in upstream.headers.items()
@@ -2822,6 +2840,15 @@ async def api_brand_sources():
 
 @app.api_route("/{path:path}", methods=["GET", "HEAD", "POST", "DELETE", "PUT", "PATCH"])
 async def passthrough(path: str, request: Request):
+    if not _is_for_anthropic(request):
+        # Refused, not guessed: many providers' keys look alike, and a wrong guess gives one company another's key.
+        return JSONResponse(
+            {"type": "error",
+             "error": {"type": "provider_unknown",
+                       "message": ("Cheaper cannot tell which provider this request is for, so it sent it nowhere. "
+                                   "It serves /v1/chat/completions here for OpenAI-style tools; send other paths "
+                                   "straight to your provider. For Anthropic, add an anthropic-version header.")}},
+            status_code=503, headers={"x-should-retry": "false"})
     return await _relay(f"{UPSTREAM}/{path}", request)
 
 
