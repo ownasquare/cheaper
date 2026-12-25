@@ -41,6 +41,8 @@ holds the names together. Where they differ, a feature counts as byte-changing.
 - **A request has left** when the answer began and the request had called the provider (`scope.waited`, set by the
   hook of `request_scope`). The interface has no call for it. `answers` and `last_seen` are written then.
 - **`killed` wins without a scope too.** The table's first row says `live` there.
+- **A kill of a feature that is not in the plan answers `off` and marks nothing.** It changes no byte. The table says
+  any kill marks the plan.
 - **A scope in which `begin` made no plan** answers `live`. The table has no row for it.
 - At `begin`, the plan is also marked `straight` when the kill header names a planned feature, the switch for all
   features is on, or the level is 3, so that it does not depend on a feature asking.
@@ -51,6 +53,7 @@ holds the names together. Where they differ, a feature counts as byte-changing.
 - **`connect.json` that is there but unreadable, or has a `claude` part without a known mode, reads as `observe`.**
   No file, or no `claude` part, reads as `save`.
 - A conversation with neither session header is keyed by its system text and first message.
+- A suspended feature that has no row in `edit_zones.json` stays suspended until a lab run gives it one.
 
 ## Not here yet
 
@@ -72,5 +75,7 @@ and `connect`.
 ## Tests
 
 `cli/assets/gateway/tests/test_conversation_plan.py`, through the real `RequestScopeMiddleware` with a stand-in
-provider, a made-up `edit_zones.json`, made-up module files and a plan file of its own. Not run against Claude Code,
-a real provider or the lab; the form of a permission check is the lab's made-up one.
+provider, a made-up `edit_zones.json`, made-up module files and a plan file of its own. One test also reads
+`scripts/scorecard/static_facts.py`, so a sparse checkout needs `scripts/scorecard`. Not run against Claude Code, a
+real provider or the lab; the form of a permission check is the lab's made-up one. The time `begin` takes (SQLite on
+the event loop) and the size of `plans.db` are not measured.

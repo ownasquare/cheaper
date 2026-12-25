@@ -467,7 +467,7 @@ def mode_for(feature: str, live: str, killed: bool) -> str:
     """What `layer_kit.layer_mode` answers for this request: the first row of the contract's table that matches."""
     plan = _current()
     if killed:                      # also without a scope: nothing outranks a switch that is off
-        if plan is not None:
+        if plan is not None and feature in plan.features:     # an opt-out from anything else changes no byte
             _mark(plan, "straight")
         return "off"
     if plan is None:                # a background task or a test; also a request `begin` never saw

@@ -427,7 +427,9 @@ def test_the_switch_and_an_opt_out_break_a_running_conversation(bench, headers, 
 def test_an_opt_out_from_a_feature_that_is_not_planned_breaks_nothing(bench):
     bench.on(HOIST)
     bench.run(convo(), S)
-    assert bench.run(convo(1), {**S, "x-cheaper-layers-off": "delta"}).broken is None
+    got = bench.run(convo(1), {**S, "x-cheaper-layers-off": "delta"},
+                    lambda plan: (cp.mode_for(DELTA, "on", True), plan.broken))
+    assert got == ("off", None)
 
 
 @pytest.mark.parametrize("live,answer", [("on", "shadow"), ("shadow", "shadow"), ("off", "off")])
