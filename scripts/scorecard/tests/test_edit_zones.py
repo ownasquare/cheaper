@@ -105,24 +105,26 @@ def test_nothing_differs_with_every_feature_off(shapes):
     edit_zones.control(shapes)
 
 
-def test_a_real_feature_runs_and_its_row_has_the_fields(shapes):
-    rows = [r for r in edit_zones.registry() if r["id"] == "dup_line"]
-    measured = edit_zones.run_all(rows, shapes, jobs=1)
-    table = edit_zones.zone_file(rows, measured, "r1")
-    assert measured["dup_line"]["not_measured"] == ""
-    assert sorted(table["dup_line"]) == ["module_sha", "run", "stateful", "zones"]
-    assert set(table["dup_line"]["zones"]) <= set(edit_zones.ZONES) and table["dup_line"]["zones"]
-
-
-def test_a_code_rewriter_is_seen_when_the_request_holds_a_fence():
-    """The lab's shapes hold no fenced code, so this is the control that the instrument is not blind to rewriters."""
+def test_a_real_rewriter_is_seen_and_its_row_has_the_fields():
+    """A request with a fence, which the lab's shapes do not hold: the control that rewriters are not invisible."""
     code = "```python\n# c\nvalue = 2 * 3 * 4  # note\n```\n"
     request = {"path": "/v1/messages", "headers": {"x-session-id": "s"},
                "body": {"model": "m", "max_tokens": 10, "messages": [{"role": "user", "content": "x\n" + code * 20}]}}
-    row = next(r for r in edit_zones.registry() if r["id"] == "const_fold")
-    got = edit_zones.measure(row["id"], row["state"], row["env"], {"fenced": [request]})
-    assert got["not_measured"] == ""
-    assert got["zones"] == ["newest"]
+    rows = [r for r in edit_zones.registry() if r["id"] == "const_fold"]
+    measured = edit_zones.run_all(rows, {"fenced": [request]}, jobs=1)
+    table = edit_zones.zone_file(rows, measured, "r1")
+    assert measured["const_fold"]["not_measured"] == ""
+    assert sorted(table["const_fold"]) == ["module_sha", "run", "stateful", "zones"]
+    assert table["const_fold"]["zones"] == ["newest"] and table["const_fold"]["stateful"] is False
+
+
+def test_the_digests_are_the_ones_the_conversation_plan_takes():
+    """Another file or another hash would make every row read as changed."""
+    import conversation_plan
+
+    rows = [r for r in edit_zones.registry() if r["driven"] and r["id"] != "terminate_shadow" and r["module_sha"]]
+    assert len(rows) > 200
+    assert {r["id"]: r["module_sha"] for r in rows} == {r["id"]: conversation_plan._module_sha(r["id"]) for r in rows}
 
 
 def test_diff_zones_appended_and_dropped_messages():

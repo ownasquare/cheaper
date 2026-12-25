@@ -1,7 +1,7 @@
 # Where each feature edits a request (spec 002, T015)
 
 Made by `scripts/scorecard/edit_zones.py`, which also writes `cli/assets/gateway/app/edit_zones.json`. Do not
-edit the tables by hand: run it again. Run `2026-12-25T0301Z-fc93bedd`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
+edit the tables by hand: run it again. Run `2026-12-25T0308Z-f3443292`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
 transcript. Lab figures, not figures from anyone's use.
 
 ## Why
@@ -27,9 +27,9 @@ section 3) and whether it remembers between turns. The scorecard groups features
 
 - A feature with no row is byte-changing (data-model.md, EditZone). So is one whose `module_sha` no longer
   matches: the first 8 hex of the SHA-256 of `cli/assets/gateway/app/<module>.py`, the module being the one
-  `static_facts.facts()` names for the id. Only that file is hashed, not what it imports.
+  `static_facts.module_of` names for the id, as `conversation_plan.py` does. Only that file is hashed.
 - `run` starts with the UTC time, so a later run sorts after an earlier one.
-- No row means not proven harmless, never proven harmless. A feature is not given an empty row.
+- No row means not proven harmless. A feature is never given an empty row.
 
 ## Counts
 
@@ -402,5 +402,5 @@ listed, not given a row. A request with a fenced block shows that a real rewrite
 
 ## What else it touches
 
-Nothing reads `edit_zones.json` yet; T016 will. It uses `workloads.py`, `strict_provider.py`,
+`cli/assets/gateway/app/conversation_plan.py` (T016) reads `edit_zones.json`. The script uses `workloads.py`, `strict_provider.py`,
 `static_facts.py` and `scripts/baseline/baseline_sandbox.py` as they are.
