@@ -1,7 +1,7 @@
 # Where each feature edits a request (spec 002, T015)
 
 Made by `scripts/scorecard/edit_zones.py`, which also writes `cli/assets/gateway/app/edit_zones.json`. Do not
-edit the tables by hand: run it again. Run `2026-12-25T0353Z-7ee9d548`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
+edit the tables by hand: run it again. Run `2026-12-25T0500Z-98542b97`, seed 1, 12 turns, 32000 tokens. Made-up conversations; no provider, key or
 transcript. Lab figures, not figures from anyone's use.
 
 ## Why
@@ -256,7 +256,7 @@ That is what these conversations showed, not a proof that the feature can never 
 ## Changed something in the whole gateway, no row here
 
 The conformance run saw these change what left the gateway (`docs/release/feature-conformance.md`); this
-instrument saw no edit by the two body stages or does not drive them, so they stay byte-changing: `grok_effort`, `meta_fallback`.
+instrument saw no edit by the two body stages or does not drive them, so they stay byte-changing: none.
 
 ## Never edited anything in the lab
 
