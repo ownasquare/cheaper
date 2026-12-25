@@ -31,9 +31,11 @@ page, not re-read), so on it the layer acts only with `thinking` disabled, which
 In practice it therefore acts on older models and on Haiku 5.5 with thinking off.
 
 **Still open, without thinking.** The resent turn still differs from the one sent (seen in the same run: turn 0
-with the hint on request 1, without it on requests 2 and 3). Nothing is refused, but a provider prompt cache
-written at or after that turn cannot be read by the next request. Replaying the hint would need per-conversation
-state. `quota_scheduler.plan_soft_stop` appends to the same slot with no thinking stand-down; not changed here.
+with the hint on request 1, without it on requests 2 and 3). Nothing is refused. A cache breakpoint on the
+client's own block, before the appended hint block, is unaffected (`test_our_own_hint_never_breaks_the_next_calls_stable_prefix`
+shows the gateway's own prefix stays a pure append). One on or after the hint (string content, where the hint is
+joined into the text, or a breakpoint placed on the last block) would not be read back (inferred, not measured).
+Replaying the hint would need per-conversation state. `quota_scheduler.plan_soft_stop` appends to the same slot with no thinking stand-down; not changed here.
 
 ## Rules it implements
 

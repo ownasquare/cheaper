@@ -40,8 +40,10 @@ would need per-conversation state, so the layer stands down instead. Models that
 check can think without being asked (the 5.5 family), so for them only an explicit
 `thinking: {"type": "disabled"}` counts.
 
-Without thinking the resend is accepted, but it still differs from what was sent, so a
-prompt-cache entry written at or after the hinted turn is not read on the next request.
+Without thinking the resend is accepted, but the turn still differs from the one sent. A
+cache breakpoint on the client's own block, before the appended hint block, is unaffected.
+One on or after the hint (string content, where the hint is joined into the text, or a
+breakpoint placed on the last block) would not be read back (inferred, not measured).
 
 HOW THE SAVING IS MEASURED
 --------------------------
