@@ -606,6 +606,35 @@ test('enable over a loaded entry replaces what the supervisor runs', () => {
   }
 });
 
+test('enable waits for a supervisor that is slow to drop the old job or to show the new one', () => {
+  const mac = fixture();
+  withExitCode(() => A.enable([], mac.ctx));
+  const macRun = mac.ctx.run;
+  let ending = 0;
+  mac.ctx.run = (cmd, args) => {
+    if (cmd === 'launchctl' && args[0] === 'bootout') { ending = 3; return { status: 0, stdout: '', stderr: '' }; }
+    // bootout has returned, the old process is still ending: launchd still lists the job for a while.
+    if (cmd === 'launchctl' && args[0] === 'print' && ending > 0) {
+      if (--ending === 0) mac.state.loaded = false;
+      return { status: 0, stdout: 'state = running\n', stderr: '' };
+    }
+    return macRun(cmd, args);
+  };
+  assert.strictEqual(withExitCode(() => A.enable([], mac.ctx)).value.ok, true, mac.out());
+
+  const win = fixture({ platform: 'win32' });
+  const winRun = win.ctx.run;
+  let late = 3;
+  win.ctx.run = (cmd, args) => {
+    const r = winRun(cmd, args);
+    if (cmd === 'schtasks' && args[0] === '/Query' && win.state.running && late > 0) {
+      late--; return Object.assign({}, r, { stdout: r.stdout.replace('Running', 'Ready') });
+    }
+    return r;
+  };
+  assert.strictEqual(withExitCode(() => A.enable([], win.ctx)).value.ok, true, win.out());
+});
+
 test('a loaded job that cannot be removed is not reported as the new one', () => {
   const f = fixture();
   withExitCode(() => A.enable([], f.ctx));

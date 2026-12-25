@@ -398,7 +398,7 @@ ${args}
   <key>StandardErrorPath</key>
   <string>${xmlEscape(rec.logPath)}</string>
   <!-- launchd sources no shell profile. Without this PATH, gateway.js's pyExe() finds no
-       python3 and every respawn dies with "No usable Python 3 found". -->
+       python3, no engine starts and requests go straight to the provider. -->
   <key>EnvironmentVariables</key>
   <dict>
 ${env}
@@ -1274,10 +1274,10 @@ async function offerOnce(overrides = {}) {
   if (reg.state !== 'absent') return { asked: false, why: `already ${reg.state}` };
 
   ctx.log('');
-  ctx.log(c.amber('  Start the gateway automatically at login?'));
-  ctx.log(c.dim('    This registers a per-user login entry that runs `cheaper gateway serve`'));
-  ctx.log(c.dim('    and restarts it if it crashes. It is entirely optional, it is never'));
-  ctx.log(c.dim('    enabled by `cheaper install`, and `cheaper autostart disable` removes it.'));
+  ctx.log(c.amber('  Start the gateway now, and automatically at every login?'));
+  ctx.log(c.dim('    This registers a per-user login entry that runs `cheaper gateway serve --service`,'));
+  ctx.log(c.dim('    starts it at once (taking over from one you started by hand) and restarts it'));
+  ctx.log(c.dim('    if it crashes. Optional, never enabled by `cheaper install`; `cheaper autostart disable` removes it.'));
   const ans = String(await ctx.ask('  ' + c.dim('[y/N]') + ' > ')).trim().toLowerCase();
   const yes = ans === 'y' || ans === 'yes';
 
@@ -1303,7 +1303,7 @@ function run(argv = []) {
   // the exit code to read.
   console.log(c.red(cmd ? `  Unknown autostart subcommand: ${cmd}` : '  Missing autostart subcommand.'));
   console.log('  usage: cheaper autostart <enable|disable|status> [--port N]');
-  console.log(c.dim('         enable  = register a login entry that runs `cheaper gateway serve`'));
+  console.log(c.dim('         enable  = register and start a login entry that runs `cheaper gateway serve --service`'));
   console.log(c.dim('         disable = deregister it AND delete the file it wrote'));
   console.log(c.dim('         status  = registered? disabled by you? do the baked-in paths still exist?'));
   process.exitCode = 1;

@@ -181,7 +181,8 @@ The wait before a restart is 5 s on macOS (`ThrottleInterval`, was 30) and 2 s o
 ### Affects
 
 `install.js` (the `autostart` component) and `desktop.js` call `enable`; both read `ok`. Enabling now takes the port
-over from a gateway started by hand at once. `gateway stop` still ends a supervised gateway for good, because it
+over from a gateway started by hand at once (the one `desktop.js` has just started included), and enabling again
+restarts the supervised gateway. `gateway stop` still ends a supervised gateway for good, because it
 exits 0. On Windows nothing restarts it after a crash.
 
 ### Tests
