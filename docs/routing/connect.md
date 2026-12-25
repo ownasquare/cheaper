@@ -62,9 +62,6 @@ So the route comes from the hook's environment and the usage-ledger fallback is 
 
 ## Open points
 
-- **The plugin's version pin.** `link.js` is a new file in the shipped plugin tree, so `plugin.json` and
-  `content-manifest.json` need a version bump (`cli/test/inject_tagline.test.js` checks it). T030's file list does
-  not include them.
 - **The written address is not recorded.** `Connection` has no field for it, hence the port rule above.
 - **`CHEAPER_FRONT_DOOR=0`** answers `/healthz` without `front_door`, so the check reads it as stuck and gives the
   address back.
@@ -73,9 +70,15 @@ So the route comes from the hook's environment and the usage-ledger fallback is 
 - A hook process should exit itself after `check`: a name lookup that hangs cannot be cancelled.
 - The provider is reached directly; an `HTTP_PROXY` is not used, so behind one the check reads as offline.
 
+## The plugin version
+
+`link.js` ships in the plugin tree, so this change raises the plugin to 0.5.7 in `plugin.json` and
+`content-manifest.json` (`cli/test/inject_tagline.test.js` checks the pin). Nothing is published or installed by it.
+
 ## Tests and effect
 
-`cli/test/link.test.js`: temporary folders, made-up files and local servers only. No other source imports `link.js`.
+`cli/test/link.test.js`: temporary folders, made-up files and local servers only. One test runs the check against the real `front_door.js`. No source imports
+`link.js` yet; the front door takes `undo` as a parameter (T028 passes it).
 `connect.json`, `run/connect.lock` and the temp file names are already listed in `cli/assets/gateway/app/stores.json`.
 Measured on the FMP host (macOS), 2026-12-24: a live front door costs a median of 10 ms in a new hook process
 (loading `link.js` and `http` included); a dead one is undone in a new process in under 100 ms, a stuck one in about

@@ -1,6 +1,6 @@
 {
   "name": "adaptive-model-router",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Sends risky work to a stronger-model subagent and shows the Cheaper.app savings line. Routing to smaller models and saving tokens are skills that act only when you ask for them.",
   "author": {
     "name": "Beladed"

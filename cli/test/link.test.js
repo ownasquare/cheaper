@@ -291,6 +291,24 @@ test('a live front door costs under 100 ms in a new hook process too, loading in
   assert.ok(times[5] < 100, `median ${times[5]}`);
 });
 
+test('the real front door\'s health answer is read as alive, with an engine and before one', async (t) => {
+  const { createFrontDoor } = require('../src/front_door');
+  const upstream = await provider(t);
+  for (const health of [{ ok: true, mode: 'observe', code_sha: 'abc' }, null]) {
+    const sb = sandbox(t, { provider: upstream });
+    const door = createFrontDoor({ port: 0, undo: () => {}, pluginPresent: () => true, log: () => {},
+      upstreams: { anthropic: upstream }, codeSha: 'abc', build: '0.0.0-test', stateDir: sb.cheaperDir,
+      keeper: { target: () => null, touch: () => {}, stop: async () => {},
+        state: () => ({ engine: { state: health ? 'up' : 'stopped' }, engine_old: null, last_error: null, health }) } });
+    const { port } = await door.listen();
+    t.after(() => door.close());
+    sb.connect(port);
+    sb.write(local(port));
+    assert.strictEqual((await link.check('UserPromptSubmit', sb.opts)).state, 'wired', String(health && 'up'));
+    assert.strictEqual(sb.address(), local(port));
+  }
+});
+
 test('a front door that answers within 1,000 ms is left alone, however slow', async (t) => {
   const sb = sandbox(t, { provider: await provider(t) });
   const port = await frontDoor(t, { after: 700 });
