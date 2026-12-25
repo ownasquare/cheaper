@@ -260,14 +260,15 @@ def test_a_stream_cut_off_stays_cut_off(monkeypatch, path, extra):
     with rig(monkeypatch) as (gw, first, other):
         first.mode = other.mode = "cut_stream"
         got = b""
-        with pytest.raises(httpx.RemoteProtocolError):
-            with httpx.stream("POST", gw + path, content=STREAMED, headers={**BASE, "x-api-key": KEY, **extra},
-                              trust_env=False, timeout=10) as r:
-                for chunk in r.iter_raw():
-                    got += chunk
-        posts = [s for s in first.seen + other.seen if s["method"] == "POST"]
+        try:
+            with pytest.raises(httpx.RemoteProtocolError):
+                with httpx.stream("POST", gw + path, content=STREAMED, headers={**BASE, "x-api-key": KEY, **extra},
+                                  trust_env=False, timeout=10) as r:
+                    for chunk in r.iter_raw():
+                        got += chunk
+        finally:        # also while the case still hangs: the provider was asked once
+            assert len([s for s in first.seen + other.seen if s["method"] == "POST"]) == 1
     assert got == PING
-    assert len(posts) == 1
     if (path, extra) in ROUTED:
         deadline = time.time() + 5
         while not rows and time.time() < deadline:

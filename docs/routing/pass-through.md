@@ -78,6 +78,13 @@ Where "unchanged" has a limit:
 - An answer the provider compressed is handed on unpacked (see above).
 - The opt-in quota fallback to another provider may answer in place of a quota error.
 
+**Results.** At `f0b76275`, `test_transparency.py`, `test_loss_answer.py`, `test_loss_own_fault.py`,
+`test_app.py`, `test_app_seams.py`, `test_providers.py`, `test_auth.py` and `test_forward_usage.py`:
+302 passed, 1 expected failure (the cell below), on one Mac. Nine changes to a copy of `app.py` each
+turned a named test red: no `HEAD` on the mounts, `HEAD` length dropped, `token` kept, `anthropic-`
+headers dropped, `retry-after` dropped (buffered and streamed), the login written to a log, and a cut
+stream swallowed (in `_relay` and in `_forward`).
+
 **Not met yet, one cell:** a stream cut off by the provider, with the bypass header on `/v1/messages`
 or `/v1/chat/completions`. `attribution.AttributionMiddleware` runs the app inside its own `try` on the
 bypass, so a fault there is swallowed and the app is run a second time; that second run waits for a body
