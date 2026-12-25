@@ -249,6 +249,11 @@ Queued. A service manager is asked only when the entry's file (Windows: the enab
 `cli/test/gateway.test.js`, section 14, and `cli/test/autostart.test.js`, with made-up service managers. No test
 touches the machine's login items.
 
+At `af2a943c`, on a remote Mac: the `gateway`, `autostart`, `doctor`, `freshness`, `install`, `desktop`, `front_door`,
+`launch_open_url` and `uninstall_residue` tests, 309 of 309. Eight protections were broken one at a time: seven turned
+a named case red. The eighth, a first failure reported only after the wait, changed no output then; it is now pinned by
+the count of start commands, not re-mutated.
+
 ### Not verified
 
 A real launchd, systemd or Task Scheduler: that `kickstart`, `start` and `/Run` start a stopped entry, and their exit
