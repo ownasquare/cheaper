@@ -157,6 +157,15 @@ test('a check that takes longer than 1 second has failed, and its late answer is
   assert.strictEqual(r.state(), 'unhealthy');
 });
 
+test('an answer that lands as the engine exits does not make it up again', async () => {
+  const r = await up();
+  // The exit is handled after the answer has arrived and before it is read.
+  r.world.answer = () => { Promise.resolve().then(() => r.engine().die()); return r.world.health; };
+  await r.clock.advance(10 * S);
+  assert.strictEqual(r.state(), 'stopped');
+  assert.strictEqual(r.keeper.target(), null);
+});
+
 test('unhealthy for 30 seconds restarts it, once, and SIGKILL follows 10 seconds after an ignored SIGTERM', async () => {
   const r = await up();
   r.keeper.touch();
