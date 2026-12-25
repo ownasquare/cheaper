@@ -190,6 +190,11 @@ exits 0. On Windows nothing restarts it after a crash.
 `cli/test/autostart.test.js`, with a made-up `launchctl`, `systemctl`, `schtasks` and `loginctl`. No test touches
 the machine's login items.
 
+At `0e720c24`, on a remote Mac: `autostart`, `gateway`, `doctor` and `freshness` tests, 188 of 188. At `ff8bd486`:
+`autostart`, `desktop` and `install` tests, 98 of 98, and six protections broken one at a time, each turning a named
+case red: no `--service`, no `bootout`, no `restart`, no `/Run`, no `is-active` check, no disabled refusal. The
+live-SIGTERM case here still starts plain `serve`; `--service` with real processes is covered in `gateway.test.js`.
+
 ### Not verified
 
 - A real launchd, systemd or Task Scheduler, their exit codes and words included.
