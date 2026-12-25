@@ -420,14 +420,14 @@
    "emitters": [
     "branch_prune.py:383",
     "external_memory.py:951",
-    "output_budget.py:163"
+    "output_budget.py:165"
    ]
   },
   "thinking_checked_model": {
    "class": "workload",
    "emitters": [
     "nonllm_compress.py:108",
-    "output_budget.py:166"
+    "output_budget.py:168"
    ]
   },
   "thinking_enabled": {
