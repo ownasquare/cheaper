@@ -34,7 +34,10 @@ memory and one warning is logged.
 `module_sha` and the module of a feature are those of `edit_zones.py` (T015, `docs/scorecard/edit-zones.md`); a test
 holds the names together. Where they differ, a feature counts as byte-changing.
 
-- **`module_sha` is the first 8 hex of the SHA-256 of the module file's bytes.**
+- **`module_sha` is 8 hex of the SHA-256 of the module file and of each `app/` module it imports itself**
+  (`conversation_plan._module_sha`, which the lab script calls; a module that imports none hashes as its own bytes).
+  `hoist` marks the cache in `cache_prefix.py`, so the module file alone would have kept a changed edit reading as
+  unchanged. Imports of imports are not followed. An unreadable or unparsable module has no digest.
 - **The module of a feature** is found as `static_facts.module_of` finds it. A feature whose module file is not there
   is never planned.
 - A digest is read once per process, like the code that is running.

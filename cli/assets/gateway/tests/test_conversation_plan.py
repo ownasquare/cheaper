@@ -649,3 +649,28 @@ def test_route_mode_reads_at_most_once_a_second(bench):
     assert route_mode.current() == "observe"
     clock[0] += 0.02
     assert route_mode.current() == "save"
+
+
+@pytest.mark.parametrize("feature, module", [("hoist", "hoist"), ("delta", "delta_context")])
+def test_a_change_to_the_shared_engine_stales_the_row(tmp_path, monkeypatch, feature, module):
+    """The marker is written in cache_prefix.py, so hashing the thin module alone would keep a stale row current."""
+    (tmp_path / "cache_prefix.py").write_text("MARK = 1\n")
+    (tmp_path / f"{module}.py").write_text("import cache_prefix as cp\n")
+    zones = tmp_path / "edit_zones.json"
+    monkeypatch.setattr(cp, "MODULE_DIR", str(tmp_path))
+    monkeypatch.setattr(cp, "ZONES_PATH", str(zones))
+    cp.reset()
+    zones.write_text(json.dumps({feature: {"zones": ["cache_marks"], "stateful": True, "run": "r",
+                                           "module_sha": cp._module_sha(feature)}}))
+    assert not cp.byte_changing(feature)
+    (tmp_path / "cache_prefix.py").write_text("MARK = 2\n")
+    cp.reset()                                              # a digest is read once per process
+    assert cp.byte_changing(feature)
+
+
+def test_an_unparsable_module_has_no_digest_and_is_byte_changing(tmp_path, monkeypatch):
+    (tmp_path / "hoist.py").write_text("def (:\n")
+    monkeypatch.setattr(cp, "MODULE_DIR", str(tmp_path))
+    cp.reset()
+    assert cp._module_sha("hoist") is None and cp.byte_changing("hoist")
+    cp.reset()

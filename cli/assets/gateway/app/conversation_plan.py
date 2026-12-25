@@ -11,6 +11,7 @@ Nothing calls `begin` yet (patch A1), and `layer_kit` does not call `mode_for` y
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import hashlib
 import json
@@ -223,15 +224,38 @@ def _module_name(feature: str) -> str:
             or feature)
 
 
+def _local_imports(source: bytes, folder: str) -> list:
+    """The modules of `folder` that `source` imports itself, sorted. Theirs are not followed."""
+    names: set = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module)
+    return sorted(n for n in names if os.path.isfile(os.path.join(folder, n + ".py")))
+
+
+def _digest_module(folder: str, name: str) -> str:
+    """The module and the modules beside it that it imports: a thin feature module leaves the writing to a shared
+    engine (`hoist` marks the cache in cache_prefix.py), so the file alone would not show that the edit changed."""
+    with open(os.path.join(folder, name + ".py"), "rb") as fh:
+        source = fh.read()
+    digest = hashlib.sha256(source)
+    for other in _local_imports(source, folder):
+        with open(os.path.join(folder, other + ".py"), "rb") as fh:
+            digest.update(b"\0" + other.encode() + b"\0" + fh.read())
+    return digest.hexdigest()[:8]
+
+
 def _module_sha(feature: str) -> Optional[str]:
-    """8 hex of the SHA-256 of the feature's module file, or None when there is no such file."""
-    name = _module_name(feature)
-    path = os.path.join(MODULE_DIR or _APP, name + ".py")
+    """8 hex naming the code of the feature (`_digest_module`), or None when it cannot be read. The lab writes the
+    same into edit_zones.json by calling this."""
+    folder, name = MODULE_DIR or _APP, _module_name(feature)
+    path = os.path.join(folder, name + ".py")
     if path not in _shas:
         try:
-            with open(path, "rb") as fh:
-                _shas[path] = hashlib.sha256(fh.read()).hexdigest()[:8]
-        except OSError:
+            _shas[path] = _digest_module(folder, name)
+        except Exception:  # noqa: BLE001 - `mode_for` asks outside any try; no digest reads as byte-changing
             _shas[path] = None
     return _shas[path]
 

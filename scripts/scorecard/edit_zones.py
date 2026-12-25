@@ -3,8 +3,9 @@
 
 Writes `EditZone` rows (data-model.md) to cli/assets/gateway/app/edit_zones.json. Each feature runs alone, `on`
 (`shadow` when that is all it has), in its own process with its own home and stores, over the requests of every shape of
-`workloads.py`, through the gateway's two body stages: `layers.apply_request` and `more_layers.apply_more`. What comes
-out is compared with what went in, part by part. No provider, key or transcript is involved.
+`workloads.py` and of the made-up conformance conversations (the common one, and the variants that name the feature),
+through the gateway's two body stages: `layers.apply_request` and `more_layers.apply_more`. What comes out is compared
+with what went in, part by part. No provider, key or transcript is involved.
 
 A feature that never edited anything gets NO row, so a reader treats it as byte-changing. It is listed in the document.
 
@@ -48,6 +49,8 @@ TRIM_SEAM = ("trim",)                           # run by `layers.apply_request`;
 CHAT_ROUTE = "/v1/chat/completions"             # app.py calls neither stage on it
 FAULTS = ("more.error", "more.layer_import_error", "more.layer_shape_error", "trim.error", "shadow.error")
 BUDGET_SKIP = "more.layer_budget_skip"          # the latency breaker left a call out: the machine was too slow
+FIXTURES = GATEWAY_APP.parent / "tests" / "fixtures"          # the conformance run's made-up conversations (spec 005)
+CONFORMANCE = HERE.parents[1] / "docs" / "release" / "feature-conformance.md"
 _PART_ORDER = {z: i for i, z in enumerate(ZONES)}
 
 
@@ -199,6 +202,52 @@ def record(shape: str, *, seed=1, turns=workloads.TURNS, tokens=workloads.TOKENS
     return sent
 
 
+def conversations() -> dict:
+    """{name: (conversation, the ids it is for, or None for all)} from the conformance run's own two files."""
+    base = json.loads((FIXTURES / "conformance_conversation.json").read_text(encoding="utf-8"))
+    extra = json.loads((FIXTURES / "conformance_variants.json").read_text(encoding="utf-8"))
+    out = {"common": (base, None)}
+    for v in extra["variants"]:
+        conv = {**base, **{k: x for k, x in v.items() if k not in ("name", "for", "first_extra")}}
+        conv["first"] = conv["first"] + [{"type": "text", "text": t} for t in v.get("first_extra", ())]
+        out[v["name"]] = (conv, frozenset(v["for"]))
+    return out
+
+
+def record_conversation(name: str, conv: dict, thinking: bool) -> list:
+    """The requests of one conformance conversation, as that run sends them: with thinking and earlier thinking
+    blocks, or streamed without."""
+    headers = {"content-type": "application/json", "x-api-key": "lab-not-a-key", "anthropic-version": "2023-06-01",
+               "x-session-id": "lab-%s-%s" % (name, "thinking" if thinking else "plain"), **conv.get("headers", {})}
+    scripts = conv["assistant"]
+    sent, messages = [], [{"role": "user", "content": conv["first"]}]
+    with strict_provider.StrictProvider(responder=lambda ctx: scripts[min(ctx.turn, len(scripts) - 1)]) as provider:
+        for turn in range(len(scripts)):
+            body = {"model": conv["model"], "max_tokens": 4096, "system": conv["system"], "tools": conv["tools"],
+                    "messages": messages, "metadata": {"user_id": "lab-user"}}
+            if thinking:
+                body["thinking"] = {"type": "enabled", "budget_tokens": 1024}
+            elif conv.get("thinking_off"):
+                body["thinking"] = {"type": "disabled"}
+            answer = workloads.post(provider.url, {"path": "/v1/messages", "headers": headers, "body": body})
+            # `stream` is set on what the stages see, not on the recording: the reply is the script either way.
+            sent.append({"path": "/v1/messages", "headers": headers,
+                         "body": body if thinking else {**body, "stream": True}})
+            if turn == len(conv["followups"]):
+                break
+            reply = answer["content"] if thinking else scripts[turn]["content"]
+            messages = messages + [{"role": "assistant", "content": reply},
+                                   {"role": "user", "content": conv["followups"][turn]}]
+    return sent
+
+
+def variant_traffic(only=None) -> dict:
+    """{"<name>/<thinking or plain>": (the ids it is for, or None for all, requests)}."""
+    return {"%s/%s" % (name, "thinking" if thinking else "plain"): (ids, record_conversation(name, conv, thinking))
+            for name, (conv, ids) in conversations().items() if only is None or ids is None or ids & set(only)
+            for thinking in (True, False)}
+
+
 def _run_child(feature: str, state: str, env_name: str, requests: list, plant: str) -> dict:
     import layer_catalog
 
@@ -210,6 +259,9 @@ def _run_child(feature: str, state: str, env_name: str, requests: list, plant: s
             env[layer_catalog.env_name(other)] = "off"
         if env_name:
             env[env_name] = state
+        env["CHEAPER_LAYER_BREAKER"] = "off"                # a slow machine must not turn the feature off mid-run
+        if feature == "array_trunc":                        # it admits no tool until the operator names one
+            env["CHEAPER_ARRAY_TRUNC_TOOLS"] = "Bash"
         if plant:
             env["EDIT_ZONES_PLANT"] = plant
         (root / "home").mkdir()
@@ -266,6 +318,7 @@ def control(shapes: dict) -> None:
 
 def registry() -> list:
     """Every wired feature: id, the state it is measured in, its switch, its module and that module's hash."""
+    import conversation_plan
     import features
     import layer_catalog
     driven = set(HAND_STAGES) | set(TRIM_SEAM) | set(layer_catalog.RUN_NAMES)
@@ -274,21 +327,25 @@ def registry() -> list:
         if not f.wired:
             continue
         module = static_facts.module_of(f.id, layer_catalog)      # the name conversation_plan.py digests too
-        path = GATEWAY_APP / (module + ".py")
-        sha = hashlib.sha256(path.read_bytes()).hexdigest()[:8] if path.is_file() else None
+        sha = conversation_plan._module_sha(f.id)                  # its digest, so the two cannot differ
         rows.append({"id": f.id, "state": "on" if "on" in f.states else "shadow", "env": f.env,
                      "module": module if sha else None,
                      "module_sha": sha, "driven": f.id in driven})
     return rows
 
 
-def run_all(rows: list, shapes: dict, *, jobs: int = 4, progress=None) -> dict:
-    """{id: measurement} for the rows this instrument can drive."""
-    control(shapes)
+def run_all(rows: list, shapes: dict, *, variants: dict | None = None, jobs: int = 4, progress=None) -> dict:
+    """{id: measurement} for the rows this instrument can drive. Each gets `shapes` and those of `variants`
+    (`variant_traffic`) that are for it."""
+    variants = variants or {}
+    control({**shapes, **{k: requests for k, (_ids, requests) in variants.items()}})
+
+    def traffic(fid):
+        return {**shapes, **{k: requests for k, (ids, requests) in variants.items() if ids is None or fid in ids}}
 
     def one(row):
         try:
-            return row["id"], measure(row["id"], row["state"], row["env"], shapes)
+            return row["id"], measure(row["id"], row["state"], row["env"], traffic(row["id"]))
         except (LabError, subprocess.TimeoutExpired) as exc:
             return row["id"], {"zones": [], "stateful": False, "edited": 0, "requests": 0, "said": {},
                                "not_measured": str(exc)[-300:]}
@@ -337,10 +394,35 @@ def _said(counts: dict) -> str:
     return ", ".join("`%s` %d" % kv for kv in top) or "nothing"
 
 
+def acted_in_conformance(path: Path = CONFORMANCE) -> set:
+    """The features the whole-gateway run (spec 005, T010) saw change what left it."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    return {line.split("`")[1] for line in text.splitlines() if line.startswith("| `") and "| acted |" in line}
+
+
+def stated_reason(fid: str, why_not: dict) -> str:
+    """Why a feature has no edit to show: its registry row where that settles it, the conformance fixtures' note, and
+    failing both only what is known."""
+    import features
+    import layer_catalog
+    kind = {r["id"]: r for r in layer_catalog.ROWS + layer_catalog.NEW_ROWS}.get(fid, {}).get("kind")
+    design = ("watch-only, it has no `on`" if "on" not in features.BY_ID[fid].states else
+              "advisory, it never edits a request" if kind == "advise" else
+              "planner, it writes nothing without the write gate" if kind == "plan" else "")
+    said = "; ".join(x for x in (design, why_not.get(fid, "")) if x)
+    return said or "not known: no conversation here made it edit"
+
+
 def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str:
     """The document."""
     b = buckets(rows, measured, table)
     skipped = [f for f in b["not_measured"] if measured.get(f)]
+    why_not = json.loads((FIXTURES / "conformance_variants.json").read_text(encoding="utf-8"))["why_not"]
+    harmless = [f for f in b["rows"] if set(table[f]["zones"]) <= {"params", "cache_marks"}]
+    elsewhere = sorted(acted_in_conformance() - set(b["rows"]))
     lines = [
         "# Where each feature edits a request (spec 002, T015)", "",
         "Made by `scripts/scorecard/edit_zones.py`, which also writes `cli/assets/gateway/app/edit_zones.json`. Do not",
@@ -355,6 +437,10 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
         "  with no id of their own get a made-up `x-session-id`.",
         "- The requests are recorded once from each shape against the strict stand-in with no gateway, then put through",
         "  `layers.apply_request` and `more_layers.apply_more`. The model is left as sent, so routing is not counted.",
+        "- Each feature also gets the made-up conversations of the conformance run (spec 005, T010), read from",
+        "  `cli/assets/gateway/tests/fixtures/`: the common one, and the variants whose `for` names it, each with",
+        "  thinking and streamed without. So \"Requests edited\" is out of a different number for different features.",
+        "  The breaker is off, and `array_trunc` is given `CHEAPER_ARRAY_TRUNC_TOOLS=Bash`, as in that run.",
         "- After each request the feature is told of a successful call: the token and cache figures are those of the",
         "  stand-in's simulated prompt cache (`fake_provider.cache_split`), the output is a made-up 50 tokens.",
         "- Zones: `system`, `tools`, `history` (any message but the newest), `newest`, `params` (any other body field or",
@@ -365,8 +451,10 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
         "- With every feature off the same run must show no difference, or nothing is written.", "",
         "## Reading the file", "",
         "- A feature with no row is byte-changing (data-model.md, EditZone). So is one whose `module_sha` no longer",
-        "  matches: the first 8 hex of the SHA-256 of `cli/assets/gateway/app/<module>.py`, the module being the one",
-        "  `static_facts.module_of` names for the id, as `conversation_plan.py` does. Only that file is hashed.",
+        "  matches: 8 hex of the SHA-256 of `cli/assets/gateway/app/<module>.py` followed by each module of that folder",
+        "  it imports itself (`conversation_plan._module_sha`, which this script calls), the module being the one",
+        "  `static_facts.module_of` names for the id. So a change to a shared engine (`cache_prefix.py` for `hoist` and",
+        "  `delta`, `code_layer.py` for the rewriters) stales the row. Imports of imports are not followed.",
         "- `run` starts with the UTC time, so a later run sorts after an earlier one.",
         "- No row means not proven harmless. A feature is never given an empty row.", "",
         "## Counts", "",
@@ -378,10 +466,19 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
         got = measured[fid]
         lines.append("| `%s` | %s | %s | %d of %d |" % (
             fid, ", ".join(got["zones"]), "yes" if got["stateful"] else "no", got["edited"], got["requests"]))
+    lines += ["", "## Rows the plan would not treat as byte-changing", "",
+              "Seen to edit only `params` or `cache_marks`: " + (", ".join("`%s`" % f for f in harmless) or "none") + ".",
+              "That is what these conversations showed, not a proof that the feature can never edit text.", "",
+              "## Changed something in the whole gateway, no row here", "",
+              "The conformance run saw these change what left the gateway (`docs/release/feature-conformance.md`); this",
+              "instrument saw no edit by the two body stages or does not drive them, so they stay byte-changing: "
+              + (", ".join("`%s`" % f for f in elsewhere) or "none") + "."]
     lines += ["", "## Never edited anything in the lab", "",
-              "No row. The second column is what the feature counted about itself.", "",
-              "| Feature | What it counted |", "|---|---|"]
-    lines += ["| `%s` | %s |" % (fid, _said(measured[fid]["said"])) for fid in b["never"]]
+              "No row. The second column is why, from the feature's registry row or the conformance fixtures, and \"not",
+              "known\" where neither says; the third is what the feature counted about itself.", "",
+              "| Feature | Stated reason | What it counted |", "|---|---|---|"]
+    lines += ["| `%s` | %s | %s |" % (fid, stated_reason(fid, why_not).replace("|", "\\|"), _said(measured[fid]["said"]))
+              for fid in b["never"]]
     lines += ["", "## Not run by this instrument", "",
               "No row. These act outside the two body stages (another route, the model choice or the response), so the",
               "`done when` of T015 is not met for them: " + (", ".join("`%s`" % f for f in b["not_run"]) or "none") + ".",
@@ -390,19 +487,21 @@ def render(rows: list, measured: dict, table: dict, run: str, sizes: str) -> str
               or "None.", "",
               "## What this does not show", "",
               "- Requests of the chat completions route: the gateway runs neither stage there.",
-        "- Code rewriters. Most read only python-tagged fenced blocks (`code_layer.py`), and the lab's conversations",
-        "  hold no fence: tool results are bare code, logs, diffs, JSON and search output. For them `never edited`",
-        "  says only that this traffic gave them nothing, not that they cannot edit.",
-              "- What a feature does on traffic unlike the nine shapes, at another size, with a header that opts it in, or",
+              "- Code rewriters mostly read only python-tagged fenced blocks (`code_layer.py`). The nine shapes hold",
+              "  none; only the conformance conversations do, and only for the features they name.",
+              "- What a feature does on traffic unlike these, at another size, with a header that opts it in, or",
               "  with a second switch such as a write gate. Each feature is switched and nothing else.",
               "- Edits outside the stages: the router's model and effort changes, and response handling.", "",
               "## Tests", "",
               "`scripts/scorecard/tests/test_edit_zones.py`: one planted feature per zone and one that remembers go",
               "through the same process, comparison and fresh-process check as a real one; a feature that does nothing is",
-              "listed, not given a row. A request with a fenced block shows that a real rewriter is seen to edit.", "",
+              "listed, not given a row. A request with a fenced block shows that a real rewriter is seen to edit, and a",
+              "rewriter that does nothing on the nine shapes gets a row from its variant. `test_conversation_plan.py` shows",
+              "that a changed engine file stales the row.", "",
               "## What else it touches", "",
               "`cli/assets/gateway/app/conversation_plan.py` (T016) reads `edit_zones.json`. The script uses `workloads.py`, `strict_provider.py`,",
-              "`static_facts.py` and `scripts/baseline/baseline_sandbox.py` as they are."]
+              "`static_facts.py` and `scripts/baseline/baseline_sandbox.py` as they are, and reads the two conformance",
+              "fixtures. A change to them changes this table at the next run."]
     return "\n".join(lines) + "\n"
 
 
@@ -429,7 +528,8 @@ def main(argv=None) -> int:
         print("%d/%d %s %s%s %s" % (n, total, fid, ",".join(result["zones"]) or "-",
                                     " stateful" if result["stateful"] else "", result["not_measured"]), flush=True)
 
-    measured = run_all(rows, shapes, jobs=args.jobs, progress=progress)
+    variants = variant_traffic({r["id"] for r in rows})
+    measured = run_all(rows, shapes, variants=variants, jobs=args.jobs, progress=progress)
     table = zone_file(rows, measured, args.run)
     sizes = "seed %d, %d turns, %d tokens" % (args.seed, args.turns, args.tokens)
     if args.out:
