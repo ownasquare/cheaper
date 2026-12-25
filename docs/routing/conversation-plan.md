@@ -116,7 +116,7 @@ parameter planners' own `mode_for`); `conversation_plan._planned` asks the break
 timed by module name, so a tripped `cluster`, `rewrite` or `tool_result_reuse` can still be planned for a new
 conversation; adapters are all timed as `layer`.
 
-**What the tests of other seams do.** `test_more_layers_seam.py`, `test_success_bias_seam.py`,
+**What the tests of other seams do.** `test_more_layers_seam.py`, `test_more_layers_meta.py`, `test_success_bias_seam.py`,
 `test_session_tool_share_route.py` and `test_incremental_inject_route.py` post one conversation with switches changed
 in between, so they replace `conversation_plan.begin` with a no-op and do not exercise the plan. The conformance run's
 stand-in client has the request hook the product's has.
