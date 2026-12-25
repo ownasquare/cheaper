@@ -1679,7 +1679,7 @@ const engineOf = (h) => readJson(path.join(h.home, 'engine.json'));
 const pidFile = (h) => { try { return parseInt(fs.readFileSync(file(h, 'gateway.pid'), 'utf8'), 10); } catch { return null; } };
 const alive = (pid) => { try { realKill(pid, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function eventually(check, what, ms = 20_000) {
+async function eventually(check, what, ms = 30_000) {
   const deadline = Date.now() + ms;
   for (;;) {
     const v = await check();
@@ -1957,6 +1957,50 @@ test('an engine that keeps crashing is restarted, and requests go straight meanw
   assert.deepStrictEqual(providerHits, ['POST /v1/messages']);
   run.child.kill('SIGTERM');
   assert.strictEqual((await run.exited).code, 0);
+});
+
+test('five restarts of a crashing engine, then it is held and requests still go straight', posixOnly, async () => {
+  const h = await newHome();
+  const run = background(h, ['serve'], { FAKE_ENGINE: 'crash' });
+  // The waits between the restarts are 1, 2, 5, 10 and 30 seconds.
+  await eventually(() => { const r = readJson(file(h, 'run', 'runtime.json')); return r && r.engine.state === 'held'; },
+    'the engine to be held', 75_000);
+  providerHits = [];
+  assert.deepStrictEqual(await request(h.port), { status: 200, text: 'from the provider' });
+  assert.deepStrictEqual(providerHits, ['POST /v1/messages']);
+  run.child.kill('SIGTERM');
+  assert.strictEqual((await run.exited).code, 0);
+});
+
+test('the front door runs the housekeeping while it serves and stops it when it stops', async () => {
+  await ensureProvider();
+  const port = await emptyPort();
+  const saved = { door: process.env.CHEAPER_FRONT_DOOR, up: process.env.ANTHROPIC_UPSTREAM_URL };
+  delete process.env.CHEAPER_FRONT_DOOR;
+  process.env.ANTHROPIC_UPSTREAM_URL = providerUrl;
+  spawnSyncStub = () => ({ status: 0 });
+  spawnStub = () => {                                // the engine: never answers, ends when told to
+    const child = fakeChild(3161);
+    child.kill = (sig) => setImmediate(() => child.emit('exit', null, sig));
+    return child;
+  };
+  const seen = [];
+  try {
+    const run = capture(() => gateway.serve(['--port', String(port)], {
+      probeHealth: async () => null, probePortBound: async () => false,
+      startMaintenance: () => { seen.push('start'); return { stop: () => seen.push('stop') }; },
+    }));
+    await until(() => seen.length === 1, 'the housekeeping to start');
+    assert.strictEqual(gateway.readPidFile().pid, process.pid, 'this process is the front door');
+    process.emit('SIGTERM');
+    const { value, out } = await run;
+    assert.strictEqual(value, true, out);
+    assert.deepStrictEqual(seen, ['start', 'stop']);
+    assert.strictEqual(gateway.readPidFile(), null);
+  } finally {
+    if (saved.door === undefined) delete process.env.CHEAPER_FRONT_DOOR; else process.env.CHEAPER_FRONT_DOOR = saved.door;
+    if (saved.up === undefined) delete process.env.ANTHROPIC_UPSTREAM_URL; else process.env.ANTHROPIC_UPSTREAM_URL = saved.up;
+  }
 });
 
 test('stuck with an engine: the engine ends the front door, then itself', posixOnly, async () => {

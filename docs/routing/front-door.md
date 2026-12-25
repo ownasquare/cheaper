@@ -123,6 +123,8 @@ service starts with is for T029.
 - At each start the front door asks the provider for `/api/hello` twice, with no login.
 - `gateway.log` gets one line per request: time, method, path, status, milliseconds, way.
 - `stop` returns after the port is free.
+- A gateway started by hand now does the housekeeping (seals finished months, trims logs) that only the start-up
+  entry's did. The comment in `maintenance.js` and one `doctor` line still say a hand-started one does not.
 - `CHEAPER_FRONT_DOOR=0` brings the old arrangement back.
 
 ### Not here
@@ -137,6 +139,9 @@ service starts with is for T029.
 real parent watch, stand-ins for uvicorn, pip and the provider. The older cases now run with
 `CHEAPER_FRONT_DOOR=0`; their assertions are unchanged. One case in `doctor.test.js`. `autostart.test.js` points its
 real `serve` at a local provider address. Breaking each of eight protections turned a named case red.
+
+Not covered with real processes: the plugin removed while the front door runs (an hourly timer, covered in
+`front_door.test.js` with a made-up clock) and answering again within 15 seconds under a service manager (T029).
 
 A temporary check, not kept in the repository, ran the real engine behind the front door on a remote Mac: engine up
 in 2.3 s, dashboard and feature list 200, a feature switch 200 from both `127.0.0.1` and `localhost` origins, two
