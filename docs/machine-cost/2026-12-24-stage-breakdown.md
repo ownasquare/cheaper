@@ -127,6 +127,9 @@ python3 scripts/scorecard/stage_breakdown.py --arms shadow,off --tokens 256000 -
 **Machine**: FMP-2022-1, Apple M1 Max, 10 cores, 32 GB, Darwin 27.2.0, Python 3.11.0, run through heavy-run while no
 other run held a slot there. **Gateway code**: `cbdecc7b` (`dev` with app.py patches A1 and A2).
 
+**At the landed commit** `9a1b8ec7` (which adds T091's line and connection limit; `app.py` unchanged) the test passed (8 of 8) and
+one run of `shadow` and `off` gave the same figures: first 394 and 37 ms, later mean 659 and 9.2 ms, p95 1169 and 11.4 ms.
+
 ## Why this script and its test exist
 
 The programme fixes nothing about the 1.2 s before it is explained (tasks.md, Phase 2). T018 and T019 need this split, and
