@@ -61,8 +61,7 @@ class Scope:
     def __init__(self, rid: Optional[str], headers: list):
         self.rid = rid
         self.front_url = os.environ.get("CHEAPER_FRONT_URL", "")
-        self.headers: Optional[list] = headers  # dropped once the kind of login is known
-        self.login: Optional[str] = None
+        self.login = _login_of(headers)  # the kind only; no header is kept
         self.arrived: Optional[float] = None  # when the last body part came
         self.waited = False
         self.claim: Optional[asyncio.Future] = None
@@ -102,28 +101,27 @@ def _form(value: str) -> str:
     return "unknown"
 
 
+def _login_of(headers: list) -> str:
+    """The kind of login these request headers carry."""
+    forms = set()
+    for name, value in headers:
+        name, text = name.lower(), value.decode("latin-1").strip()
+        if not text:
+            continue
+        if name in (b"x-api-key", b"api-key"):
+            forms.add(_form(text))
+        elif name == b"authorization":
+            scheme, _, token = text.partition(" ")
+            forms.add(_form(token.strip()) if scheme.lower() == "bearer" else "unknown")
+    if "subscription" in forms:
+        return "subscription"
+    return "key" if forms == {"key"} else "unknown"
+
+
 def login_kind() -> str:
     """``key``, ``subscription`` or ``unknown``. ``unknown`` is treated like ``subscription`` everywhere."""
     scope = _current()
-    if scope is None:
-        return "unknown"
-    if scope.login is None:
-        forms = set()
-        for name, value in scope.headers or ():
-            name, text = name.lower(), value.decode("latin-1").strip()
-            if not text:
-                continue
-            if name in (b"x-api-key", b"api-key"):
-                forms.add(_form(text))
-            elif name == b"authorization":
-                scheme, _, token = text.partition(" ")
-                forms.add(_form(token.strip()) if scheme.lower() == "bearer" else "unknown")
-        if "subscription" in forms:
-            scope.login = "subscription"
-        else:
-            scope.login = "key" if forms == {"key"} else "unknown"
-        scope.headers = None
-    return scope.login
+    return "unknown" if scope is None else scope.login
 
 
 # ---- the claim ----
