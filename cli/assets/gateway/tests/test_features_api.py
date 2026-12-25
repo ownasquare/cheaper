@@ -85,7 +85,8 @@ def test_the_listing_shape_and_defaults(rig):
     j = rig.get().json()
     # `profile` is the savings-profile object (docs/feature-toggles/2026-12-22-savings-profiles.md); its own keys are
     # pinned in test_profiles_api.py. This is the one deliberate change to this pin.
-    assert set(j) == {"features", "store", "kill_switch", "profile"}
+    # `code_sha` (spec 002 patch A1) says which code answered.
+    assert set(j) == {"features", "store", "kill_switch", "profile", "code_sha"}
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
     assert {i: f["state"] for i, f in rows.items() if f["state"] != "off"} == {"tool_diet": "shadow"}   # owner, 2026-12-24

@@ -331,8 +331,9 @@ def test_triage_mode_sends_only_the_current_turn_to_the_classifier(monkeypatch):
     monkeypatch.setattr(app_module, "MODE", "triage")
 
     from fastapi.testclient import TestClient
+    # The classifier is a call of Cheaper's own, so it is made only with an API key (made up here; FR-071).
     TestClient(app_module.app).post(
-        "/v1/messages", headers={"x-api-key": "t", "anthropic-version": "2023-06-01"},
+        "/v1/messages", headers={"x-api-key": "sk-ant-" + "api03-" + "made-up", "anthropic-version": "2023-06-01"},
         json={"model": "claude-opus-4-6", "max_tokens": 16,
               "system": "SYSTEMPROMPTMARKER security deadlock proof",
               "messages": _convo("HISTORYMARKER prove this mutex is deadlock free",

@@ -98,7 +98,7 @@ def rig(monkeypatch, auth_headers, tmp_path):
 
 def test_a1_the_listing_gains_exactly_one_top_level_key_and_the_profile_object_has_a_fixed_shape(rig):
     j = rig.get().json()
-    assert set(j) == {"features", "store", "kill_switch", "profile"}
+    assert set(j) == {"features", "store", "kill_switch", "profile", "code_sha"}
     p = j["profile"]
     assert set(p) == PROFILE_KEYS
     assert [o["id"] for o in p["options"]] == ["speed", "balanced", "quality"]
@@ -269,6 +269,7 @@ def scenarios(mp, tmp_path, auth_headers):
         j = client.get("/api/v1/features", headers=auth_headers).json()
         j["features"] = [f for f in j["features"] if f["id"] in ROW_IDS]
         j["store"] = {"error": j["store"]["error"]}
+        assert j.pop("code_sha")          # changes with every code change, so it is not part of the fixture
         return json.loads(json.dumps(j))
 
     def put(body, fid="profile"):

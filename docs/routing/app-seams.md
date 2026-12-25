@@ -9,11 +9,13 @@ make `app.py` call them, so that a real Claude session can run through Cheaper: 
 door before a provider is asked, a subscription login is never used for Cheaper's own calls (FR-071), and every
 conversation has a plan before a feature runs (FR-014, FR-015).
 
-`app.py` belongs to the decide-path owner (alignment board, hard rule 1), so **neither patch is applied**.
+`app.py` belongs to the decide-path owner (alignment board, hard rule 1). **A1 is applied** (2026-12-24), on the
+owner's word as an exception for these two patches; the decide-path owner has not reviewed it. The board's decision
+log has the wording. A1 does not edit `decide` or `router.py`.
 
 | File | What it is |
 |---|---|
-| `app-seams-a1.patch` | A1. `app.py`, and the three tests that pin what A1 changes. Ready |
+| `app-seams-a1.patch` | A1. `app.py`, and the three tests that pin what A1 changes. Applied |
 | `app-seams-a2.patch` | A2. `app.py` only, on top of A1. **Held: it contradicts spec 003, see below** |
 | `cli/assets/gateway/app/resources_api.py`, `scorecard_api.py` | Empty routers, committed. Their own tasks fill them |
 | `cli/assets/gateway/tests/test_app_seams.py` | The T017 test, committed. Skipped while a patch is not applied |
