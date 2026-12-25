@@ -5,8 +5,8 @@ A provider refuses a request whose earlier text differs from what it saw before,
 started with, or none. `begin` finds or makes the plan and puts it in the request scope; `mode_for` answers from it.
 The plan is kept in plans.db beside features.json: hashes, feature names and counts, never text or a session id.
 
-Nothing calls `begin` yet (patch A1), and `layer_kit` does not call `mode_for` yet (T019). Not here yet: room.py
-(T091), back-off (backoff.py) and trials (T095). docs/routing/conversation-plan.md says what each choice is.
+`app.py` calls `begin` (patch A1); `layer_kit` does not call `mode_for` yet (T019). Not here yet: back-off
+(backoff.py) and trials (T095). docs/routing/conversation-plan.md says what each choice is.
 """
 
 from __future__ import annotations
@@ -469,6 +469,22 @@ def begin(body: Any, headers: Any) -> Optional[Plan]:
     if scope is not None:
         scope.plan, scope.killed = plan, killed
     return plan
+
+
+def gave_up(raw: bytes, headers: Any) -> None:
+    """An edited conversation got no turn in time (room.py), so its request goes round Cheaper unedited and the plan is
+    broken. `begin` has not run, so the plan is found by its key. Never raises."""
+    try:
+        body = json.loads(raw)
+        if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or hands_off(body):
+            return
+        plan = _find(_key(body, headers), _now_ms())
+        if plan is not None and plan.features:
+            plan.who = _who_of(headers)
+            _mark(plan, "deadline")
+            _remember(plan)
+    except Exception:  # noqa: BLE001 - the next request still finds a missed turn and marks the plan then
+        _log.warning("a given-up request could not be marked in its plan", exc_info=True)
 
 
 def _record_when_left(scope: Any, plan: Plan, answers: int) -> None:

@@ -7,8 +7,8 @@
 
 A provider refuses a request whose earlier text differs from what it saw before. So the features that edit text are
 fixed for a conversation at its first request and applied the same way until it ends (FR-014), or not at all
-(FR-015). **Nothing uses this yet**: `app.py` calls `begin` only after patches A1 and A2, and `layer_kit` calls
-`mode_for` only after T019. Until both land, no request changes.
+(FR-015). `app.py` calls `begin` (patches A1 and A2); `layer_kit` calls
+`mode_for` only after T019. Until then no request changes.
 
 ## Interface
 
@@ -60,7 +60,9 @@ holds the names together. Where they differ, a feature counts as byte-changing.
 
 ## Not here yet
 
-- `room.short()` (T091) and `backoff.level()` are looked for and, while the modules do not exist, are "not short" and 0.
+- `backoff.level()` is looked for and, while the module does not exist, is 0. `room.short()` exists (T091,
+  [line-and-connections.md](line-and-connections.md)), and `gave_up(body, headers)` marks an edited conversation
+  `deadline` when its request got no turn in time.
 - Trials (T095): `arm` is always empty.
 - `has_edits` is from memory only, so it is False after a restart until the conversation's next request. The data
   model has no field in the file to find a conversation by session and agent.

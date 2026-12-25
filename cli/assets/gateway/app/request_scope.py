@@ -2,9 +2,11 @@
 
 A plain ASGI wrapper (`RequestScopeMiddleware`) plus one request hook on the shared HTTP client
 (`on_provider_request`). Behind the front door the hook claims the request before the first call that is not GET or
-HEAD, so it can no longer be taken back and sent twice. Nothing here writes a header, a body or a login anywhere.
+HEAD, so it can no longer be taken back and sent twice. Before that, such a request waits its turn and then for a
+connection (`room.py`); one whose time runs out is not claimed, and the front door sends its copy. Nothing here writes
+a header, a body or a login anywhere.
 
-Not wired into app.py yet (patch A1). docs/routing/request-scope.md says what each name does and why.
+docs/routing/request-scope.md and line-and-connections.md say what each name does and why.
 """
 
 from __future__ import annotations
@@ -25,8 +27,10 @@ from collections import deque
 from typing import Any, Callable, Optional
 
 import httpx
+from starlette.datastructures import Headers
 
 import limits
+import room
 
 _RID_HEADER = b"x-cheaper-rid"
 _RID = re.compile(r"[0-9a-f]{32}")
@@ -35,6 +39,9 @@ _SNIFF = 8 * 1024
 CLAIM_SECONDS = 0.5
 TAIL_SECONDS = 5.0
 STAGE_SHARE = 0.8  # of wait_one_ms
+# The front door keeps no copy of a body above this (front-door.md, "Copies"), so such a request is never left to it.
+COPY_LIMIT = 64 * 1024 * 1024
+_PLANNED_PATHS = ("/v1/messages", "/v1/chat/completions")   # where `conversation_plan.begin` is called
 
 _wait_one = (limits.load()["limits"].get("wait_one_ms") or {}).get("hard") or 1000
 STAGE_MS = STAGE_SHARE * _wait_one
@@ -57,6 +64,10 @@ class ClaimRefused(Exception):
     """The front door did not give this request to the engine. Deliberately not an HTTP client error."""
 
 
+class RoomFull(ClaimRefused):
+    """No turn or no place in time (room.py): the request is not claimed, so the front door sends its copy."""
+
+
 class Scope:
     def __init__(self, rid: Optional[str], headers: list):
         self.rid = rid
@@ -70,6 +81,13 @@ class Scope:
         self.answered = False
         self.done = False
         self.tail: list = []
+        # The line and the places (room.py). Only for a request the front door can take back.
+        self.edited = False
+        self.may_refuse = True      # False once the body is too large for the front door to have kept
+        self.late = False           # refused for want of time, not by the front door
+        self.turn: Optional[room.Ticket] = None
+        self.place: Optional[room.Ticket] = None
+        self.placing: Optional[asyncio.Future] = None
 
 
 def _current() -> Optional[Scope]:
@@ -84,6 +102,7 @@ def reset() -> None:
     _recent.clear()
     _total.update(waits=0, seconds=0.0)
     _counts.update(claim_refused=0, tail_errors=0)
+    room.reset()
 
 
 def counts() -> dict:
@@ -122,6 +141,80 @@ def login_kind() -> str:
     """``key``, ``subscription`` or ``unknown``. ``unknown`` is treated like ``subscription`` everywhere."""
     scope = _current()
     return "unknown" if scope is None else scope.login
+
+
+# ---- the line and the places ----
+
+def _claimable(scope: Scope) -> bool:
+    return scope.rid is not None and bool(scope.front_url)
+
+
+def _end_turn(scope: Scope) -> None:
+    if scope.turn is not None:
+        scope.turn.release()
+
+
+async def _take_turn(scope: Scope) -> bool:
+    """False only when the line was waited in for all the time there was. A fault in it delays and refuses nothing."""
+    try:
+        scope.turn = await room.turn(scope.edited, time_left() / 1000, STAGE_MS / 1000)
+    except Exception:  # noqa: BLE001
+        room.fault()
+        return True
+    return scope.turn is not None
+
+
+async def _find_place(scope: Scope) -> bool:
+    try:
+        scope.place = await room.slot(scope.edited, time_left() / 1000)
+    except Exception:  # noqa: BLE001
+        room.fault()
+        return True
+    if scope.place is None:
+        return False
+    if scope.done:
+        scope.place.release()
+    return True
+
+
+def _too_late(scope: Scope) -> RoomFull:
+    scope.late = scope.refused = True
+    return RoomFull("no turn or no place in time")
+
+
+async def _take_place(scope: Scope) -> None:
+    """One place for each request, taken before the claim."""
+    if scope.placing is None:
+        scope.placing = asyncio.ensure_future(_find_place(scope))
+    # Shielded: a side call that is given up must not leave the line and join it again at the back.
+    if await asyncio.shield(scope.placing) or not scope.may_refuse:
+        return
+    if scope.edited:
+        try:
+            import conversation_plan  # here, because it imports this module
+
+            conversation_plan.broken("deadline")
+        except Exception:  # noqa: BLE001
+            room.fault()
+    raise _too_late(scope)
+
+
+def _has_edits(headers: list) -> bool:
+    try:
+        import conversation_plan
+
+        return bool(conversation_plan.has_edits(Headers(raw=headers)))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _gave_up(raw: bytes, headers: list) -> None:
+    try:
+        import conversation_plan
+
+        conversation_plan.gave_up(raw, Headers(raw=headers))
+    except Exception:  # noqa: BLE001
+        room.fault()
 
 
 # ---- the claim ----
@@ -168,10 +261,17 @@ def _record_wait(seconds: float) -> None:
 async def on_provider_request(request: httpx.Request) -> None:
     """Request hook of the shared client."""
     scope = _current()
-    if scope is None or request.method.upper() in ("GET", "HEAD"):
+    if scope is None:
         return
-    # The wait for a connection (room.py, T091) goes here, before the claim.
-    if scope.rid is not None and scope.front_url:
+    if not _SIDE.get() and not _TAIL.get():
+        _end_turn(scope)    # at any call, a GET included: model discovery must not hold up the line
+    if request.method.upper() in ("GET", "HEAD"):
+        return
+    if _claimable(scope):
+        if not _TAIL.get():
+            if scope.late:
+                raise RoomFull("already given up")
+            await _take_place(scope)
         await _claim(scope)
     if not scope.waited and not _SIDE.get() and not _TAIL.get():
         scope.waited = True
@@ -199,6 +299,8 @@ async def side_call(make: Callable[[], Any]) -> Any:
     if scope.refused:
         raise ClaimRefused("already refused")
     result = None
+    held = scope.turn is not None and scope.turn.held
+    _end_turn(scope)    # the line moves on while the provider thinks
     mark = _SIDE.set(True)
     try:
         result = await asyncio.wait_for(make(), budget)
@@ -208,6 +310,8 @@ async def side_call(make: Callable[[], Any]) -> Any:
         pass
     finally:
         _SIDE.reset(mark)
+    if held and not scope.refused:
+        await _take_turn(scope)    # it is claimed by now: without a turn in time it goes on all the same
     if scope.refused:  # `make` swallowed it
         raise ClaimRefused("already refused")
     return result
@@ -306,11 +410,31 @@ class RequestScopeMiddleware:
         scope["headers"] = kept
         state = Scope(rid, kept)
         sniffer: Optional[_Sniffer] = None
+        lines_up = _claimable(state) and scope.get("method", "").upper() not in ("GET", "HEAD")
+        planned = scope.get("path") in _PLANNED_PATHS
+        if lines_up:
+            state.edited = _has_edits(kept)
+        parts: list = []    # an edited conversation's body, until its turn has come
+        size = 0
 
         async def wrapped_receive():
+            nonlocal size
             message = await receive()
-            if message["type"] == "http.request" and not message.get("more_body", False):
+            if message["type"] != "http.request":
+                return message
+            first = state.arrived is None
+            if lines_up and first:
+                size += len(message.get("body", b""))
+                state.may_refuse = size <= COPY_LIMIT
+                if state.edited and planned:
+                    parts.append(message.get("body", b""))
+            if not message.get("more_body", False):
                 state.arrived = _now()
+                if lines_up and first and not await _take_turn(state) and state.may_refuse:
+                    if parts:
+                        _gave_up(b"".join(parts), kept)
+                    raise _too_late(state)
+                parts.clear()
             return message
 
         async def wrapped_send(message):
@@ -319,6 +443,7 @@ class RequestScopeMiddleware:
                 return  # whatever the handler made of it does not reach the front door
             if message["type"] == "http.response.start":
                 state.started = True
+                _end_turn(state)    # an answer is under way: no work of the engine's is left before the request leaves
                 if message["status"] == 400:
                     encoding = dict((k.lower(), v) for k, v in message.get("headers", ())).get(b"content-encoding", b"")
                     sniffer = _Sniffer(encoding.decode("latin-1").strip().lower())
@@ -341,7 +466,8 @@ class RequestScopeMiddleware:
                 if not state.refused:
                     raise
             if state.refused:
-                _counts["claim_refused"] += 1
+                if not state.late:    # those are counted by room.py
+                    _counts["claim_refused"] += 1
                 if not state.started:
                     # 503, not an empty 200: the front door passes on anything under 500, and sends its copy to
                     # the provider on 500 and up. After a 409 it has already done so and dropped this connection.
@@ -350,7 +476,13 @@ class RequestScopeMiddleware:
                     await send({"type": "http.response.body", "body": b""})
                 # An answer already under way is left unfinished, so the server closes the connection.
         finally:
+            # The answer has ended or the client has left.
             state.done = True
+            _end_turn(state)
+            if state.placing is not None and not state.placing.done():
+                state.placing.cancel()
+            if state.place is not None:
+                state.place.release()
             _SCOPE.reset(token)
 
 

@@ -33,8 +33,8 @@ Optional arguments, for tests and the caller: `upstreams`, `allowedHosts`, `code
 `{engine, engine_old, last_error, health}`. `health` is the last good `/healthz` answer of the engine. From it come
 the contents of `/healthz` here, the level (`machine.level`), `places`, and the provider addresses (`upstream`,
 `openai_upstream`, `providers.<name>.upstream`). Without it only the configured Anthropic address is known and
-`/healthz` answers `mode: "starting"`. The names `places` and `openai_upstream` are not in the engine yet (T091 and
-patch A6). The front door goes straight when `target()` is null; it does not itself look at the level, which
+`/healthz` answers `mode: "starting"`. The names `places` and `openai_upstream` are not in the engine's answer
+yet (patch A6; `room.places()` exists since T091). The front door goes straight when `target()` is null; it does not itself look at the level, which
 `engine-keeper.md` leaves to T043.
 
 ## Rules it keeps

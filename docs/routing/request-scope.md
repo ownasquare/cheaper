@@ -77,7 +77,9 @@ No real login was read. Pages read 2026-12-24:
 
 ## Not here yet
 
-- The wait for a connection before the claim: `room.py` (T091). The place is marked in `on_provider_request`.
+- Done since (T091): a request the front door can take back waits for its turn (the last body part is held back) and
+  then for a place before the claim; one that runs out of time is answered 503 unclaimed (`RoomFull`, a
+  `ClaimRefused`, not counted in `claim_refused`). See [line-and-connections.md](line-and-connections.md).
 - `conversation_plan.refused()`: T016. Until it exists a refusal is seen and nothing is marked.
 - The list of every use of the shared client (contract rule 6): it needs patches A1 and A3 and is not in T014's tests.
 - Registration in `app.py` and the call to `watch_parent()`: patch A1.
