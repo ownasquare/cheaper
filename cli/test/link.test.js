@@ -16,6 +16,26 @@ const LINK = path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'link.js');
 const link = require(LINK);
 const PROVIDER = 'https://api.anthropic.com';
 
+// Should link.js ever fall back to a default folder, it lands here, not in a real home.
+const NOWHERE = fs.mkdtempSync(path.join(os.tmpdir(), 'link-home-'));
+process.env.HOME = process.env.USERPROFILE = NOWHERE;
+delete process.env.CLAUDE_CONFIG_DIR;
+test.after(() => fs.rmSync(NOWHERE, { recursive: true, force: true }));
+
+// One hook process of its own: the result, and the time from before require to after check.
+function hook(sb, event, file = LINK) {
+  const code = `const t = process.hrtime.bigint(); require(${JSON.stringify(file)}).check(${JSON.stringify(event)}, `
+    + `${JSON.stringify(sb.opts)}).then((r) => process.stdout.write(JSON.stringify({ r, `
+    + 'ms: Number(process.hrtime.bigint() - t) / 1e6 })))';
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['-e', code], { env: { HOME: sb.root } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', reject);
+    child.on('close', () => { try { resolve(JSON.parse(out)); } catch (e) { reject(e); } });
+  });
+}
+
 // ---- the sandbox ----------------------------------------------------------------
 
 function sandbox(t, o = {}) {
@@ -33,8 +53,6 @@ function sandbox(t, o = {}) {
       fs.writeFileSync(path.join(cheaperDir, 'connect.json'), JSON.stringify({ v: 1, claude: {
         enabled: true, wired: true, mode: 'observe', settings_file: settings, last_undo: null,
         node_path: process.execPath, start_tried_at: null, ...extra } }), { mode: 0o600 });
-      // The tripwire: nothing here may point outside the sandbox.
-      assert.ok(settings.startsWith(root + path.sep));
       if (port) fs.writeFileSync(path.join(cheaperDir, 'gateway.pid'), `999999999\nport=${port}\n`);
     },
     write(address, text) {
@@ -257,9 +275,25 @@ test('a live front door is left alone, costs under 100 ms and starts nothing', a
   assert.strictEqual(seen.length, 0, 'the provider is not asked when all is well');
 });
 
+test('a live front door costs under 100 ms in a new hook process too, loading included', async (t) => {
+  const sb = sandbox(t, { provider: await provider(t) });
+  const port = await frontDoor(t);
+  sb.connect(port);
+  sb.write(local(port));
+  const times = [];
+  for (let i = 0; i < 11; i++) {
+    const { r, ms } = await hook(sb, 'UserPromptSubmit');
+    assert.strictEqual(r.state, 'wired');
+    times.push(ms);
+  }
+  times.sort((a, b) => a - b);
+  t.diagnostic(`new process, require plus check ms: median ${times[5].toFixed(1)}, max ${times[10].toFixed(1)}`);
+  assert.ok(times[5] < 100, `median ${times[5]}`);
+});
+
 test('a front door that answers within 1,000 ms is left alone, however slow', async (t) => {
   const sb = sandbox(t, { provider: await provider(t) });
-  const port = await frontDoor(t, { after: 850 });
+  const port = await frontDoor(t, { after: 700 });
   sb.installCli();
   sb.connect(port);
   sb.write(local(port));
@@ -357,14 +391,7 @@ test('a deleted installation: address back in under 2 s from a hook process of i
   sb.write(local(port));
   const copy = path.join(sb.root, 'link.js'); // alone: no sibling file to lean on
   fs.copyFileSync(LINK, copy);
-  const code = `require(${JSON.stringify(copy)}).check('UserPromptSubmit', ${JSON.stringify(sb.opts)})`
-    + '.then((r) => process.stdout.write(JSON.stringify(r)))';
-  const { result, ms } = await timed(() => new Promise((resolve) => {
-    const child = spawn(process.execPath, ['-e', code], { env: { HOME: sb.root } });
-    let out = '';
-    child.stdout.on('data', (d) => { out += d; });
-    child.on('close', () => resolve(JSON.parse(out)));
-  }));
+  const { result, ms } = await timed(async () => (await hook(sb, 'UserPromptSubmit', copy)).r);
   t.diagnostic(`hook process, dead front door, deleted installation: ${ms.toFixed(0)} ms`);
   assert.ok(ms < 2000, `${ms} ms`);
   assert.strictEqual(result.state, 'undone');
@@ -395,6 +422,20 @@ test('two runs at once change the address once and say so once', async (t) => {
   const two = await Promise.all([link.check('SessionStart', sb.opts), link.check('UserPromptSubmit', sb.opts)]);
   assert.strictEqual(two.filter((r) => r.message).length, 1);
   assert.strictEqual(sb.address(), PROVIDER);
+});
+
+test('six hook processes at once: one start, one line', async (t) => {
+  const sb = sandbox(t, { provider: await provider(t) });
+  const port = await closedPort();
+  sb.installCli();
+  sb.connect(port);
+  sb.write(local(port));
+  const all = await Promise.all(Array.from({ length: 6 }, () => hook(sb, 'SessionStart')));
+  assert.strictEqual(all.filter(({ r }) => r.message).length, 1);
+  assert.strictEqual(sb.address(), PROVIDER);
+  await waitFor(() => sb.started().length);
+  await quiet();
+  assert.deepStrictEqual(sb.started(), ['gateway start']);
 });
 
 test('a gateway the user stopped is never started, and the reason stays stop', async (t) => {

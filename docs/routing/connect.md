@@ -77,5 +77,12 @@ So the route comes from the hook's environment and the usage-ledger fallback is 
 
 `cli/test/link.test.js`: temporary folders, made-up files and local servers only. No other source imports `link.js`.
 `connect.json`, `run/connect.lock` and the temp file names are already listed in `cli/assets/gateway/app/stores.json`.
+Measured on the FMP host (macOS), 2026-12-24: a live front door costs a median of 10 ms in a new hook process
+(loading `link.js` and `http` included); a dead one is undone in a new process in under 100 ms, a stuck one in about
+1,000 ms.
+
+The CI Windows job runs only `parity_gate_launcher.test.js`, so none of this runs there. On Windows a rename over a
+read-only file is likely to fail, which would leave a locked settings file unchanged; not tried.
+
 Not tested: Windows, a real Claude Code session with the check wired in, the real provider, and whether a running
 session follows a changed address (T031).
