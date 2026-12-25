@@ -13,6 +13,11 @@ the reported 1.2 s (inferred: the original replay was not repeated, and its body
 The **first** request of a fresh gateway is different: 249 of its 383 ms (65%) is importing modules (370 of them), and
 102 ms (27%) is the features.
 
+**After T019** (2026-12-24, `13316ac4` against `3a6e2bd6`, same machine and method, 3 runs): the switched-on and
+watching features are imported when the gateway starts. First request, `shadow`: 397.9 to 132.6 ms mean, importing
+266.6 to 2.6 ms, modules 369 to 15, none of them a feature module. `off`: 19.5 and 20.8 ms, 15 modules both times. The
+import time moved to start-up, which was not measured. The tables below are the figures from before.
+
 ## The four explanations of research.md section 6
 
 | Explanation | Holds? | Measured (32k tokens, `shadow`) |
