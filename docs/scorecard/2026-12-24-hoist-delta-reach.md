@@ -2,7 +2,8 @@
 
 **Answer: no.** On the lab's Claude Code conversations neither feature acted on any request, with or without a session
 id. The reason is not the one `research.md` section 4 expected first. Measured at `3b922edf` plus the probe itself,
-2026-12-24, on made-up conversations against the strict stand-in provider. No real provider, key or transcript.
+2026-12-24, on made-up conversations against the strict stand-in provider. No real provider, key or transcript. Run again
+at the landed commit `146c1bfc`: the same totals in every arm, at both sizes.
 
 ## How it was measured
 
