@@ -40,10 +40,15 @@ module.exports = async function globalTeardown() {
   if (state.upstreamPid) await until(() => !alive(state.upstreamPid), 10000);
   let leftover = null;
   if (!process.env.CHEAPER_ACCEPT_KEEP && state.root) {
-    fs.rmSync(state.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    if (fs.existsSync(state.root)) {          // something wrote after the first pass
-      await sleep(1000);
-      fs.rmSync(state.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    const removeRoot = () => fs.rmSync(state.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    removeRoot();
+    // A late writer recreates part of the tree: on 2026-12-26 the front door wrote ~/.cheaper/run/runtime.json
+    // about a second AFTER `gateway stop` returned and the port had closed. Watch the path for 3 s and remove
+    // whatever reappears; anything still there after that is a failure below.
+    const watchUntil = Date.now() + 3000;
+    while (Date.now() < watchUntil) {
+      await sleep(250);
+      if (fs.existsSync(state.root)) removeRoot();
     }
     if (fs.existsSync(state.root)) leftover = state.root;
   }
