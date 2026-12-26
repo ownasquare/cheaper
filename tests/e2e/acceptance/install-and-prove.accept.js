@@ -140,12 +140,30 @@ test.describe('install and data', () => {
       // to the session is proved by the `/metrics?session=` and `peek --session` checks below.
       expect(r.session, 'x-session-id must not reach the provider').toBeNull();
     }
-    const changed = rows.filter((r) => r.served !== r.requested);
-    const kept = rows.filter((r) => r.served === r.requested);
     // Name every call in the message: a failure here is only readable if it says what was served.
     const pairs = rows.map((r) => `${r.requested} -> ${r.served} (${r.prompt.slice(0, 28)})`).join(' | ');
+    const tierOf = (id) => {
+      const hits = CATALOG.models.filter((m) => m.id === id);
+      if (hits.length !== 1) throw new Error(`catalog has ${hits.length} entries for ${id}; cannot tell its tier`);
+      return hits[0].tier;
+    };
+    const changed = rows.filter((r) => r.served !== r.requested);
+    // "Kept" is judged by TIER, not by model id: since the catalog gained the 5.5 versions the router may
+    // serve the current in-tier model (claude-opus-5 -> claude-opus-5-5, observed 2026-12-26), which is a
+    // different id on the same tier and never dearer.
+    const sameTier = rows.filter((r) => tierOf(r.served) === tierOf(r.requested));
     expect(changed.length, `no call was routed to a different model: ${pairs}`).toBeGreaterThan(0);
-    expect(kept.length, `every call was rerouted; the mix should keep some on the requested model: ${pairs}`).toBeGreaterThan(0);
+    expect(sameTier.length, `every call moved to a cheaper tier; hard work should stay: ${pairs}`).toBeGreaterThan(0);
+    // The home page's two promises, checked per call: hard work is never dropped a tier, and no call is
+    // served by a model that costs more than the one asked for.
+    const hardRows = rows.filter((r) => r.hard);
+    expect(hardRows.length, 'the mix has no hard calls to check').toBeGreaterThan(0);
+    for (const r of hardRows) {
+      expect(tierOf(r.served), `hard call lost its tier: ${pairs}`).toBe(tierOf(r.requested));
+    }
+    for (const r of rows) {
+      expect(r.saved, `served ${r.served} costs more than the requested ${r.requested}`).toBeGreaterThanOrEqual(-1e-9);
+    }
     test.info().annotations.push({ type: 'routing', description: rows.map((r) => `${r.requested} -> ${r.served}`).join('; ') });
   });
 

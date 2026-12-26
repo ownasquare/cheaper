@@ -46,12 +46,12 @@ const STATE_FILE = process.env.CHEAPER_ACCEPT_STATE
 const CALLS = [
   { requested: 'claude-opus-5', in: 90000, out: 20000, prompt: 'Say hi.' },
   { requested: 'claude-opus-5', in: 60000, out: 10000, prompt: 'What is 2 + 2?' },
-  { requested: 'claude-opus-5', in: 50000, out: 8000,
+  { requested: 'claude-opus-5', in: 50000, out: 8000, hard: true,
     prompt: 'Prove this lock-free queue is linearizable and free of the ABA problem under '
       + 'concurrent dequeue, then audit the attached authentication flow for a security '
       + 'vulnerability that could leak credentials. Give a formal argument.' },
   { requested: 'claude-sonnet-5', in: 80000, out: 16000, prompt: 'Rename this variable.' },
-  { requested: 'claude-sonnet-5', in: 40000, out: 6000,
+  { requested: 'claude-sonnet-5', in: 40000, out: 6000, hard: true,
     prompt: 'Diagnose this intermittent deadlock between the two worker threads and give a '
       + 'provably correct fix for the race.' },
   { requested: 'claude-haiku-4-5', in: 30000, out: 4000, prompt: 'Format this list.' },
