@@ -41,6 +41,16 @@ const server = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (d) => { raw += d; });
   req.on('end', () => {
+    // The gateway's front door asks the provider `GET /api/hello` (no login) when it starts, to
+    // check the provider can be reached directly and not only through itself (cli/src/front_door.js
+    // cannotServe; cli/test/front_door.test.js expects exactly two). That is the product's own
+    // handshake, not routed traffic, so it is answered and recorded as `handshake`. Anything else
+    // that is not a POST to /v1/messages is still `unexpected`.
+    if (req.method === 'GET' && req.url === '/api/hello') {
+      fs.appendFileSync(LOG, JSON.stringify({ handshake: true, method: req.method, url: req.url }) + '\n');
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+      return;
+    }
     if (req.method !== 'POST' || !req.url.startsWith('/v1/messages')) {
       fs.appendFileSync(LOG, JSON.stringify({ unexpected: true, method: req.method, url: req.url }) + '\n');
       res.writeHead(404, { 'content-type': 'application/json' }).end('{}');

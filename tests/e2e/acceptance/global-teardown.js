@@ -19,7 +19,9 @@ module.exports = async function globalTeardown() {
     try { process.kill(state.upstreamPid, 'SIGTERM'); } catch { /* already gone */ }
   }
   if (!process.env.CHEAPER_ACCEPT_KEEP && state.root) {
-    fs.rmSync(state.root, { recursive: true, force: true });
+    // Retry: the gateway and the upstream were only just told to stop, and a file written while
+    // the directory is being removed makes rmdir fail with ENOTEMPTY (seen on 2026-12-26).
+    fs.rmSync(state.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
   fs.rmSync(STATE_FILE, { force: true });
 };

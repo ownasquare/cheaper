@@ -126,6 +126,12 @@ test.describe('install and data', () => {
     expect(state.health.upstream).toBe(state.upstreamUrl);
     expect(state.responses).toEqual(state.calls.map(() => 200));
     expect(upstream.filter((r) => r.unexpected)).toEqual([]);
+    // The only other thing the upstream may see is the front door's own `GET /api/hello` handshake.
+    const handshakes = upstream.filter((r) => r.handshake);
+    // Observed on 2026-12-26: exactly two (the direct probe and the one that goes through the gateway),
+    // the same count cli/test/front_door.test.js pins. More than that means something started probing.
+    expect(handshakes.length, 'front-door handshakes seen by the upstream').toBeLessThanOrEqual(2);
+    test.info().annotations.push({ type: 'handshake', description: `${handshakes.length} GET /api/hello from the front door` });
     expect(served.length).toBe(state.calls.length);
     for (const r of rows) {
       expect(r.served, 'upstream recorded no model').toBeTruthy();
