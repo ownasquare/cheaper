@@ -894,80 +894,80 @@
    "writer": "composed",
    "from": "source",
    "tier": "sonnet",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); capped to requested 'son",
-   "full_len": 324,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 390,
    "cut": true,
-   "note": "a real Gemini reason, then router.py decide: `{reason}; capped to requested '{req}' (upgrades disabled)`"
+   "note": "a real Qwen reason of 340 characters, then router.py decide: `{reason}; capped to requested '{req}' (upgrades disabled)`"
   },
   {
    "id": "cut-raised-to-min-tier",
    "writer": "composed",
    "from": "source",
    "tier": "sonnet",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); raised to min_tier 'sonn",
-   "full_len": 303,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 369,
    "cut": true,
-   "note": "a real Gemini reason, then router.py decide: `{reason}; raised to min_tier '{min_tier}'`"
+   "note": "a real Qwen reason of 340 characters, then router.py decide: `{reason}; raised to min_tier '{min_tier}'`"
   },
   {
    "id": "cut-dollar-ceiling",
    "writer": "composed",
    "from": "source",
    "tier": "haiku",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); dollar ceiling: claude-h",
-   "full_len": 327,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 393,
    "cut": true,
-   "note": "a real Gemini reason, then router.py decide: `{reason}; dollar ceiling: {model} costs <= requested`"
+   "note": "a real Qwen reason of 340 characters, then router.py decide: `{reason}; dollar ceiling: {model} costs <= requested`"
   },
   {
    "id": "cut-success-bias",
    "writer": "composed",
    "from": "source",
    "tier": "haiku",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); success_bias advice: one",
-   "full_len": 321,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 387,
    "cut": true,
-   "note": "a real Gemini reason, then router.py decide: `{reason}; success_bias advice: one step down to '{bias_tier}'`"
+   "note": "a real Qwen reason of 340 characters, then router.py decide: `{reason}; success_bias advice: one step down to '{bias_tier}'`"
   },
   {
    "id": "cut-no-model-both-cheaper",
    "writer": "composed",
    "from": "source",
    "tier": "passthrough",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); no configured model is b",
-   "full_len": 379,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 445,
    "cut": true,
-   "note": "a real Gemini reason, then router.py decide: `{reason}; no configured model is both cheaper than requested and at/above the '{floor}' quality floor -- passthrough`"
+   "note": "a real Qwen reason of 340 characters, then router.py decide: `{reason}; no configured model is both cheaper than requested and at/above the '{floor}' quality floor -- passthrough`"
   },
   {
    "id": "cut-passthrough-only-by-size",
    "writer": "composed",
    "from": "source",
    "tier": "passthrough",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); capped to requested 'hai",
-   "full_len": 323,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 389,
    "cut": true,
-   "note": "a real Gemini reason, then a kept call whose reason ended before the text that says so: only the size marks it"
+   "note": "a real Qwen reason of 340 characters, then a kept call whose reason ended before the text that says so: only the size marks it"
   },
   {
    "id": "cut-quota-fallback",
    "writer": "composed",
    "from": "source",
    "tier": "haiku",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); meta_fallback: quota exh",
-   "full_len": 354,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 420,
    "cut": true,
-   "note": "a real Gemini reason, then router.py meta_fallback_route: `{route.reason}; meta_fallback: quota exhausted on {fam}, substituted {route.model}`"
+   "note": "a real Qwen reason of 340 characters, then router.py meta_fallback_route: `{route.reason}; meta_fallback: quota exhausted on {fam}, substituted {route.model}`"
   },
   {
    "id": "cut-plan-refused",
    "writer": "composed",
    "from": "source",
    "tier": "passthrough",
-   "reason": "hard: risk vocabulary + depth cue /race condition/ (auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/); effort capped from 'xhigh' to gemini-4-neon's default 'medium' (upgrades disabled); refused: Coding Plan ban",
-   "full_len": 375,
+   "reason": "auto-escalate: unambiguous risk term /\\brace condition\\b/; unambiguous risk term /\\bdeadlock\\b/; unambiguous risk term /\\block[- ]free\\b/; served on qwen4-max, the top of the Qwen ladder -- not an Opus substitute for jointly constrained multi-file refactors (spec); provider sail is cheapest of 3 (sa",
+   "full_len": 441,
    "cut": true,
-   "note": "a real Gemini reason, then router.py decide_qwen: `{reason}; refused: ` + refusals"
+   "note": "a real Qwen reason of 340 characters, then router.py decide_qwen: `{reason}; refused: ` + refusals"
   }
  ],
  "unpriced": {

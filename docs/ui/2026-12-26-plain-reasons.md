@@ -95,9 +95,10 @@ No sentence says what a task *is*, and none promises a policy ("never", "always"
   without its server and has another owner), two of `fingerprints_gemini.py` that no plan or request can
   reach today, and eight cut reasons (below).
 - **Cut reasons.** 17 entries are longer than 300 characters. Several are real calls (Qwen, Gemini). For the
-  rows whose text sits at the end (3, 4, 5, 8, 9a, 9b, 9c, 11) one entry is **composed**: a real Gemini
-  reason of about 275 characters, then the text the writer adds after it, taken from the writer's own
-  f-string. No single call makes a head of 300 characters and such a tail together. Each says so in `note`.
+  rows whose text sits at the end (3, 4, 5, 8, 9a, 9b, 9c, 11) one entry is **composed**: a real Qwen
+  reason of 340 characters (already longer than the cut), then the text the writer adds after it, taken from
+  the writer's own f-string, so the tail lies wholly beyond the cut. No real call that long ends in one of
+  these tails. Each says so in `note`.
 - The codes: the seven of `store.REASONS` (repeated in `derive.js`), the five of `metrics.py`, the 98 stand-down
   codes of `skip_reasons.json` with their class, the five ranking codes and the nine period labels.
 - `classify.js` (Peek) cannot be read from Python. `plain_reasons.test.js` calls its `routeDecision` and
