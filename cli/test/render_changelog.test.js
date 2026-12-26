@@ -91,6 +91,65 @@ test('an "## Unreleased" section is skipped: the page renders and --check passes
   assert.match(check.out, /up to date/);
 });
 
+// Spec 009, FR-055 (T015): one <details> per version, the newest open, version and date in its header.
+function fourReleases() {
+  return ['# Changelog', '', 'Fixture intro paragraph.', '',
+    `## ${VERSION} — 2026-08-19`, '', 'Newest release summary.', '', '- Newest bullet.', '',
+    '## 0.0.3 — 2026-08-10', '', 'Third release summary.', '', '- Third bullet.', '',
+    '## 0.0.2 — 2026-08-05', '', 'Second release summary.', '', '- Second bullet.', '',
+    '## 0.0.1 — 2026-08-01', '', 'Oldest release summary.', '', '- Oldest bullet.', ''].join('\n');
+}
+const OPEN = /<details class="ver" id="[^"]+" open>/g;
+const ANY = /<details class="ver" id="[^"]+"/g;
+
+test('each release is one details section: exactly one is open, the newest, and its header holds version and date', () => {
+  const f = fixture(fourReleases());
+  assert.strictEqual(run(f.args).code, 0);
+  const html = fs.readFileSync(f.page, 'utf8');
+  assert.strictEqual((html.match(ANY) || []).length, 4, 'one section per release');
+  assert.strictEqual((html.match(OPEN) || []).length, 1, 'exactly one is open');
+  assert.ok(html.includes(`<details class="ver" id="${VERSION}" open>`), 'the open one is the newest');
+  assert.strictEqual((html.match(/<\/details>/g) || []).length, 4);
+  for (const [v, d] of [[VERSION, '2026-08-19'], ['0.0.3', '2026-08-10'], ['0.0.2', '2026-08-05'], ['0.0.1', '2026-08-01']]) {
+    const m = new RegExp(`<summary><h2>${v.replace(/\./g, '\\.')}[^<]*(?:<span class="verpill">current</span>)?</h2> <span class="verdate">${d}</span></summary>`).exec(html);
+    assert.ok(m, `the header of ${v} holds its version and date`);
+  }
+  // Each release's text is inside its own section, in order, and the order of the releases is kept.
+  const parts = html.split('<details ').slice(1);
+  assert.strictEqual(parts.length, 4);
+  ['Newest bullet.', 'Third bullet.', 'Second bullet.', 'Oldest bullet.'].forEach((b, i) => {
+    assert.ok(parts[i].includes(b) && !parts.filter((_p, j) => j !== i).some((p) => p.includes(b)), b);
+  });
+  assert.ok(html.includes('<span class="verpill">current</span>') && html.split('verpill').length === 2, 'only the newest says current');
+});
+
+test('the section that is open is part of what --check compares', () => {
+  const f = fixture(fourReleases());
+  assert.strictEqual(run(f.args).code, 0);
+  assert.strictEqual(run(['--check', ...f.args]).code, 0);
+  const page = fs.readFileSync(f.page, 'utf8');
+  // Open another section by hand: the page is stale.
+  fs.writeFileSync(f.page, page.replace('id="0.0.3">', 'id="0.0.3" open>'));
+  const r = run(['--check', ...f.args]);
+  assert.strictEqual(r.code, 1, r.err);
+  assert.match(r.err, /STALE PAGE/);
+  // Close the newest by hand: also stale.
+  fs.writeFileSync(f.page, page.replace(` id="${VERSION}" open>`, ` id="${VERSION}">`));
+  assert.strictEqual(run(['--check', ...f.args]).code, 1);
+  // And a rewrite brings it back.
+  assert.strictEqual(run(f.args).code, 0);
+  assert.strictEqual(fs.readFileSync(f.page, 'utf8'), page);
+  assert.ok((page.match(OPEN) || []).length === 1, 'the check had an open section to compare');
+});
+
+test('the Unreleased section stays out of every details section', () => {
+  const f = fixture(changelog({ unreleased: UNRELEASED_NOTE }));
+  assert.strictEqual(run(f.args).code, 0);
+  const html = fs.readFileSync(f.page, 'utf8');
+  assert.ok((html.match(ANY) || []).length === 2, 'the two releases are there');
+  assert.ok(!html.includes('UNRELEASED-ONLY-MARKER') && !/Unreleased/.test(html.split(BEGIN)[1].split(END)[0]));
+});
+
 test('the page is byte-identical with and without the Unreleased section', () => {
   const withSection = fixture(changelog({ unreleased: UNRELEASED_NOTE }));
   const without = fixture(changelog());
