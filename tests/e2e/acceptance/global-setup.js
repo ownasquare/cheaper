@@ -39,8 +39,12 @@ const STATE_FILE = process.env.CHEAPER_ACCEPT_STATE
 // two-decimal figures cannot land on a rounding boundary. `want` describes the prompt the
 // router sees; it is a hint about the mix, NOT an expectation -- what was actually served
 // is read back from the upstream's log.
+// Every call's input stays at or under 100,000 tokens: `claude-haiku-5-5`, the model the
+// router now serves for a trivial prompt, switches to a long-context rate sheet above that
+// (`longContext.over` in model_prices.json), and the spec refuses to hand-price a call it
+// cannot stand behind. The first call used to be 120,000.
 const CALLS = [
-  { requested: 'claude-opus-5', in: 120000, out: 20000, prompt: 'Say hi.' },
+  { requested: 'claude-opus-5', in: 90000, out: 20000, prompt: 'Say hi.' },
   { requested: 'claude-opus-5', in: 60000, out: 10000, prompt: 'What is 2 + 2?' },
   { requested: 'claude-opus-5', in: 50000, out: 8000,
     prompt: 'Prove this lock-free queue is linearizable and free of the ABA problem under '
