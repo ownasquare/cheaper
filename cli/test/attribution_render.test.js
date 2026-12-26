@@ -42,14 +42,23 @@ function allFamilies() {
   return p;
 }
 
-test('each verdict family renders with its group, id, code and the gateway label', () => {
+const TITLES = { contributing: 'Contributing', decide: 'Needs a decision', fix_first: 'Fix first', unmeasured: 'Cannot be measured',
+  waiting: 'Waiting for data', inactive: 'Off or not wired' };
+
+test('each verdict family renders with its group, id, the family title and the gateway label (the code stays in --json)', () => {
   const out = text(allFamilies());
   for (const g of ['Contributing', 'Needs a decision', 'Fix first', 'Cannot be measured', 'Waiting for data', 'Off or not wired', 'Still warming up']) {
     assert.ok(out.includes(g), 'missing group ' + g + '\n' + out);
   }
   for (const r of allFamilies().features) {
     assert.ok(out.includes(r.id), r.id);
-    if (r.verdict) { assert.ok(out.includes(r.verdict.code), r.id); assert.ok(out.includes(r.verdict.label.slice(0, 40)), r.id); }
+    const line = out.split('\n').find((l) => l.includes('    ' + r.id + ' '));
+    assert.ok(line, 'a row for ' + r.id);
+    if (r.verdict) {
+      assert.ok(line.includes(TITLES[r.verdict.family]), 'the chip names the family: ' + line);
+      assert.ok(!line.includes(r.verdict.code), 'the code is not printed in the table: ' + line);
+      assert.ok(out.includes(r.verdict.label.slice(0, 40)), r.id);
+    }
   }
   assert.ok(out.includes('warming'), 'a row with no verdict yet says so');
   assert.ok(out.includes('7 features listed: 1 contributing, 1 need a decision, 1 need fixing first, 1 cannot be measured, '
@@ -108,7 +117,7 @@ test('colour: only a measured or lab grade may be green; waiting is grey; none w
   assert.ok(row('measured_one').includes(ESC + '[32m'), 'a measured grade may be green');
   assert.ok(!row('hoist').includes(ESC + '[32m'), 'an estimated grade is never green: ' + row('hoist'));
   assert.ok(row('tool_subset').includes(ESC + '[2m'), 'waiting is neutral grey');
-  assert.ok(row('tool_subset').includes('collecting'), 'colour is never the only carrier');
+  assert.ok(row('tool_subset').includes('Waiting for data'), 'colour is never the only carrier');
   const lab = clone(FIX); Object.assign(lab.features[0].verdict, { code: 'lab_effective' });
   const lo = text(lab);
   assert.ok(lo.includes('Shown by lab results only') && lo.includes('1 shown by lab results only') && !lo.includes('1 contributing'), 'a lab result is never counted as contributing\n' + lo);
@@ -123,18 +132,27 @@ test('server text cannot put an escape sequence on the terminal', () => {
   assert.ok(out.includes('hostile'), 'the visible words are kept');
 });
 
-test('explain prints state, reasons, thresholds, numbers, skip reasons by class and the evidence meter', () => {
+test('explain prints state, reasons, numbers, the stand-downs by class in words and the evidence meter', () => {
   const e = renderExplain(hoist, FIX, {}).join('\n');
-  // The reasons, caveats and thresholds are the gateway's own: read from the fixture, not retyped here.
-  for (const k of Object.keys(FIX.thresholds)) assert.ok(e.includes(k + ' ' + FIX.thresholds[k]), 'threshold ' + k + '\n' + e);
+  // The reasons and caveats are the gateway's own: read from the fixture, not retyped here.
   for (const r of hoist.verdict.reasons) assert.ok(e.includes(r.text), 'reason ' + r.code + '\n' + e);
-  for (const s of ['state now: on (source: override)', 'fire rate 15.4% (95% interval 14.3% to 16.5%)', 'skipped by class: plumbing 143 · workload 0 · unclassified 0',
-    'no_session (plumbing) 143', 'tokens avoided: input 1,841,000', 'estimated 0.4% to 4.9% of API-equivalent spend over 3,977 successful calls, a price range (estimator error not included)',
+  for (const s of ['state now: on (source: override)', 'Contributing [minor] · what to do: keep it on · confidence: likely, not yet confirmed',
+    'fire rate 15.4% (95% interval 14.3% to 16.5%)', 'stood down on: Cheaper could not use it on this kind of request 143',
+    'tokens avoided: input 1,841,000', 'estimated 0.4% to 4.9% of API-equivalent spend over 3,977 successful calls, a price range (estimator error not included)',
     'overhead mean 0.6 ms · p95 2.1 ms']) assert.ok(e.includes(s), 'missing: ' + s + '\n' + e);
+  // The trait, risk class and books line, the codes of the stand-downs and the limits are in --json, not here.
+  for (const gone of ['trait:', 'risk class', 'books:', 'Thresholds', 'no_session', 'plumbing', 'unclassified', 'skipped by class']) {
+    assert.ok(!e.includes(gone), 'still printed: ' + gone + '\n' + e);
+  }
+  for (const k of Object.keys(FIX.thresholds)) assert.ok(!e.includes(k + ' ' + FIX.thresholds[k]), 'the limit ' + k + ' is printed\n' + e);
+  assert.ok(Object.keys(FIX.thresholds).length >= 5, 'the check must have had limits to look for');
   const w = renderExplain(FIX.features.find((r) => r.id === 'tool_subset'), FIX, {}).join('\n');
-  assert.ok(w.includes('calls 118 of 300, days 2 of 3') && w.includes('blocked by: min_days'), w);
+  assert.ok(w.includes('calls 118 of 300, days 2 of 3') && w.includes('held back by: too few days observed'), w);
+  assert.ok(w.includes('Waiting for data [collecting] · what to do: wait for more data · confidence: none yet'), w);
   const z = renderExplain(FIX.features.find((r) => r.id === 'comment_strip'), FIX, {}).join('\n');
   assert.ok(z.includes('never fired: under 0.4% at 95%') && z.includes('sunset candidate: yes'), z);
+  assert.ok(z.includes('Needs a decision [silent_inert] · what to do: turn it off · confidence: confirmed'), z);
+  assert.ok(z.includes('stood down on: Cheaper could not use it on this kind of request 168 · Nothing in the request for it to work on 812'), z);
 });
 
 test('explain reads the gateway row as it is built now: cache-read guardrail, chat meter, chats and active days, p50', () => {

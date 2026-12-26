@@ -33,7 +33,7 @@ async function viaGateway(args, opts) {
 test('the dispatcher prints the table, explain and chats, and prints no colour into a pipe', async () => {
   const t = await viaGateway([ 'features' ]);
   assert.strictEqual(t.code, 0, t.out);
-  assert.ok(t.out.includes('estimated 0.4% to 4.9% of spend') && t.out.includes('silent_inert'), t.out);
+  assert.ok(t.out.includes('estimated 0.4% to 4.9% of spend') && t.out.includes('Needs a decision') && !t.out.includes('silent_inert'), t.out);
   assert.ok(!t.out.includes(ESC), 'a pipe is not a terminal: no ANSI colour');
   const e = await viaGateway(['features', 'explain', 'hoist', '--window', '7d']);
   assert.ok(e.code === 0 && e.out.includes('fire rate 15.4%'), e.out);
