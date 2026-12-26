@@ -150,15 +150,22 @@ async function expectProvenanceStated(page, where) {
 // with this page), so assert it here or the product's central honesty claim would have no
 // test at all. It must be present on EVERY tab and must never be blank: a banner that
 // appears only when something is wrong teaches a reader that its absence means nothing.
+const BASIS_LINES = [
+  'Measured. Covers calls routed by Cheaper.',
+  'Partly measured. Some figures are estimates.',
+  'Not measured. Routed figures are estimates.',
+  'Basis unknown. Update and restart Cheaper.',
+  'No dollar figure is claimed. No priced calls.',
+  'Basis unknown. Waiting for the gateway.',
+];
 async function expectBasisStated(page, where) {
-  const el = page.locator('#basisLine');
+  const el = page.locator('#basisText');
   await expect(el, `${where}: the measurement-basis statement is missing`).toBeVisible();
   const txt = (await el.innerText()).trim();
-  expect(txt.length, `${where}: the basis statement rendered blank`).toBeGreaterThan(40);
-  // One of the four states the contract can be in, named. Anything else — including
-  // silence — is the page failing to say what its dollars rest on.
-  expect(txt, `${where}: the basis statement names no basis: "${txt}"`)
-    .toMatch(/^(Measured\.|Not measured\.|Partly measured\.|Basis unknown\.|No dollar figure is claimed\.)/);
+  // Spec 009 FR-010: the visible line is exactly the text of one row of the table, read from what is visible (it was "longer
+  // than 40 characters", which a half-written sentence also passed). Anything else, silence included, is the page failing to
+  // say what its dollars rest on.
+  expect(BASIS_LINES, `${where}: the basis statement is not one of the six lines: "${txt}"`).toContain(txt);
   // …and when it is NOT "Measured.", the headline figures must carry the qualifier that
   // statement promises. A banner saying "not measured" over an unqualified $12.34 is the
   // original defect with a disclaimer bolted on.

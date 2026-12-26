@@ -526,14 +526,22 @@
       var x = Number(v);
       return (v === null || v === undefined || !isFinite(x)) ? null : x;
     };
-    var priced = n(m.priced_calls), meas = n(m.measured_calls), unmeas = n(m.unmeasured_calls);
+    var priced = n(m.priced_calls), meas = n(m.measured_calls), examined = n(m.examined_calls);
+    // One clause of counts per basis, and only when every number it needs is present and, for priced calls, above zero
+    // (spec 009 FR-011). An absent count is not a count of zero. The measured calls are counted against ALL recorded calls
+    // for a partly measured basis, never against the priced ones: calls that could not be priced are in the first number.
+    // The same sentences stand in dashboard.html (basisCountClause); cli/test/report_basis_counts.test.js compares both.
+    var f = function(v){ return v.toLocaleString('en-US'); };
     var counts = '';
-    if (meas !== null && priced !== null){
-      counts = ' ' + meas.toLocaleString('en-US') + ' of ' + priced.toLocaleString('en-US')
-        + ' priced call' + (priced === 1 ? '' : 's') + ' carried provider-reported usage.';
-    } else if (unmeas !== null){
-      counts = ' ' + unmeas.toLocaleString('en-US') + ' call' + (unmeas === 1 ? '' : 's')
-        + ' carried no provider-reported usage.';
+    if (basis === 'measured' && priced !== null && priced > 0){
+      counts = priced === 1 ? ' The 1 priced call carried usage the provider reported.'
+        : ' All ' + f(priced) + ' priced calls carried usage the provider reported.';
+    } else if (basis === 'mixed' && meas !== null && examined !== null && examined > 0 && meas <= examined){
+      counts = (examined === 1 ? ' Of the 1 recorded call, ' : ' Of all ' + f(examined) + ' recorded calls, ')
+        + f(meas) + ' carried usage the provider reported.';
+    } else if (basis === 'unmeasured' && priced !== null && priced > 0){
+      counts = priced === 1 ? ' The 1 priced call did not carry usage the provider reported.'
+        : ' None of the ' + f(priced) + ' priced calls carried usage the provider reported.';
     }
     if (basis === 'measured'){
       return '<b>Measured.</b> Every priced call behind the figures on this page carried '
