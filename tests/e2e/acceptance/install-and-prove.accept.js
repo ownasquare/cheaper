@@ -135,7 +135,10 @@ test.describe('install and data', () => {
     expect(served.length).toBe(state.calls.length);
     for (const r of rows) {
       expect(r.served, 'upstream recorded no model').toBeTruthy();
-      expect(r.session).toBe(state.session);
+      // `x-session-id` is Cheaper's own header: the gateway reads it and does NOT forward it to the
+      // provider (app.py `_FWD_EXACT`, "Deliberately absent"). That the gateway did attribute these calls
+      // to the session is proved by the `/metrics?session=` and `peek --session` checks below.
+      expect(r.session, 'x-session-id must not reach the provider').toBeNull();
     }
     const changed = rows.filter((r) => r.served !== r.requested);
     const kept = rows.filter((r) => r.served === r.requested);
