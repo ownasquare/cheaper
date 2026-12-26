@@ -4,6 +4,34 @@ Status: **NOT_VALIDATED for publish**. Nothing was published and the version was
 bumped. The user decides when to release. This file records what was checked against the
 packed tarball, what blocks a publish today, and the checklist for the next version.
 
+## Update 2026-12-26: the acceptance run now exists on `dev` and passes
+
+This file and the acceptance run were written on 2026-12-15 on `wt/dashboard-proof`, were never run, and were
+not ported when that branch's other work was (recovery ledger, 2026-12-22: "Not ported: its clean-install
+acceptance run"). They are on `origin/dev` now. The tables below are still the 2026-12-15 observations: the
+registry version, tarball size and file counts were **not re-checked** on 2026-12-26.
+
+- **Result, `origin/dev` `2416edc1`, run through heavy-run on this Mac:** `9 passed, 15 skipped` in 24.6 s, exit 0. The 15
+  skipped are by design (the data checks and the auth checks run in the `desktop-light` project only). The run
+  installs the packed tarball into a throwaway HOME, starts the gateway against a recording upstream and checks
+  the figures against `model_prices.json`.
+- **It can fail.** With `CHEAPER_ACCEPT_MUTATE=1` (the expected saving shifted by a cent) the same commit gives
+  `7 failed, 2 passed, 15 skipped`: the `/metrics` saving, the tagline line and the dashboard figures in all four
+  projects fail; the tarball and routing checks, which read no dollar figure, pass.
+- **Fixes the run needed against current `dev`** (each is the test catching up, none is a product defect found):
+  `playwright` was not installed for this repo (it now comes from a dependency folder outside the checkout through
+  `NODE_PATH`); the first call was over `claude-haiku-5-5`'s long-context threshold (100,000 tokens) so it is now
+  90,000; the gateway's front door asks the provider `GET /api/hello` twice at start (cli/src/front_door.js), which
+  the recording upstream now answers and the spec bounds at two; the gateway does not forward `x-session-id`
+  (`app.py` `_FWD_EXACT`), so the spec asserts it does not reach the provider instead of asserting it does; a call is
+  "kept" by tier, not by model id, because the router now serves the in-tier 5.5 version (`claude-opus-5` to
+  `claude-opus-5-5`), and the two hard calls must keep their tier and no call may cost more than the model asked for;
+  the teardown now waits for the gateway and watches for a late writer (the front door wrote `runtime.json` about a
+  second after `gateway stop` returned) and fails if the sandbox survives.
+- **One flake seen, not explained:** one run on a busy machine (6.5 minutes against 25 seconds) timed out waiting for
+  the mobile dark-mode Logs table to show 6 rows; the same step passed in every other run. Cause **unverified**.
+- **Not covered:** Windows and Linux, a published package, Node 16 and 18 (Node 20.19.4 only), a real provider.
+
 ## What was observed
 
 All observations are from `npm pack` of `cli/` on branch `wt/dashboard-proof`. The branch was cut
@@ -40,12 +68,13 @@ from `origin/dev` `c35196e` and later merged with `8c9df97`, which includes harn
 Run every step against the exact commit being released, after the lanes below have landed
 on `origin/dev`:
 
-- [ ] The lanes are merged on `origin/dev` and named in the CHANGELOG:
-  - [ ] **Desktop app** (`wt/desktop-app`)
-  - [ ] **CLI ASCII report** (`wt/terminal-report`, `cli/src/peek/render.js`)
-  - [ ] **Providers**: router and pricing coverage (`wt/provider-coverage`, `wt/catalog-refresh`)
-  - [ ] **Harnesses**: adapters, landed on `origin/dev` as `8c9df97`; coverage (`wt/harness-coverage`)
-  - [ ] **Dashboard proof**: this lane, `wt/dashboard-proof`
+- [ ] The lanes are merged on `origin/dev` and named in the CHANGELOG (landed on `dev` on 2026-12-22 under spec 001
+      per the recovery ledger; whether each is named in the CHANGELOG was not checked on 2026-12-26):
+  - [x] **Desktop app** (`wt/desktop-app`), as `cheaper desktop` (`cli/src/desktop.js`)
+  - [x] **CLI ASCII report** (`wt/terminal-report`), as `cheaper report` and `cheaper estimate`
+  - [x] **Providers**: router and pricing coverage (`wt/provider-coverage`, `wt/catalog-refresh`)
+  - [x] **Harnesses**: adapters (`8c9df97`) and coverage (`wt/harness-coverage`)
+  - [x] **Dashboard proof**: local use needs no token (`wt/port-auth`, `0b5042a7`) and this acceptance run
 - [ ] `cli/package.json` version is bumped on a release branch, not on `dev`, and is greater
       than the registry `latest`.
 - [ ] README, LICENSE and `repository` / `homepage` / `bugs` are added (blockers 2 and 3).
@@ -57,10 +86,13 @@ on `origin/dev`:
       clean HOME, routes traffic through a recording upstream, checks the numbers against
       `model_prices.json`, and renders the dashboard in light and dark at desktop and mobile
       widths:
-      `npx playwright test -c tests/e2e/acceptance/acceptance.config.js`
-      (through heavy-run; set `CHEAPER_ACCEPT_CHANNEL=chrome` if Playwright's Chromium
-      revision is not downloaded). Inspect every screenshot in
-      `.playwright-shots/acceptance/`.
+      `playwright test -c tests/e2e/acceptance/acceptance.config.js`
+      (through heavy-run, `--local`: it needs the python user-site and a local gateway; set
+      `CHEAPER_ACCEPT_CHANNEL=chrome` if Playwright's Chromium revision is not downloaded; set
+      `CHEAPER_ACCEPT_ROOT` to a folder outside the repo to keep the screenshots and failure traces).
+      The screenshots go to `$CHEAPER_ACCEPT_SHOTS` (default: next to the sandbox, outside the repo),
+      not into the checkout. Inspect every one. This checkout has no `node_modules`; on 2026-12-26 the
+      run used `@playwright/test@1.60.0` from a folder outside the checkout through `NODE_PATH`.
 - [ ] The acceptance test still fails when `CHEAPER_ACCEPT_MUTATE=1` is set, which proves
       the checks can fail.
 - [ ] `npm pack --dry-run --json`: the file list matches this document; no tests, `.db`,
