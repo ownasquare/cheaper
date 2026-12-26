@@ -69,7 +69,7 @@ The one independent pass at maximum effort (`spec-author-max`) over spec.md, pla
 - **The sentence table (FR-032)** was run over reasons made by the real deciders (Claude, OpenRouter maps, Meta, Qwen, Gemini, Kimi), on the text as it is stored. The first table: 98 of 1,800 sentences named another size of model than the one that answered. The table now in the spec: 0 of 131,575, all 22 rows reached
   (four texts were typed from `app.py`, which cannot be imported without its server).
 - **The five basis lines** were measured with Arial's own letter widths: at most 266 of about 303 px at 390 px. Not rendered.
-- **`wt/tray-savings`** (T040): every added line except the lock file was read. Money appears only as made-up test values; there is no address, key or home folder. Its starting commit is already public, so exactly three commits would become public.
+- **`wt/tray-savings`** (T040): every added line was read, the 47 of the lock file by script (three test packages, all from the npm registry). Money appears only as made-up test values; there is no address, key or home folder. Its starting commit is already public, so exactly three commits would become public.
 - Lanes, order, numbers and both requirement tables, by script.
 
 ### Findings and what was changed
@@ -94,7 +94,7 @@ The one independent pass at maximum effort (`spec-author-max`) over spec.md, pla
 | R16 | Medium | Files and tests missing from tasks, so a change would have left a red test to somebody else: `regression.spec.js`, `pricing.spec.js:377`, `privacy-page.test.mjs`, `peek.test.js`, `gateway.test.js`, `test_dashboard_contrast.py`, `pages.mjs` (the sign-up page) | tasks.md |
 | R17 | Medium | Two writers on one file: the board, this folder, `plain_reasons.js` after its copy is in the page, two files that lanes A and B both write; and 008 T015 shares four files | rules 10 and 11; the lane table; T001 |
 | R18 | Medium | Forced colours, 200% zoom, 320 px, right-to-left text and long names were edge cases without a requirement | FR-088, T066 |
-| R19 | Medium | The list of reasons came from Python only; `classify.js` writes reasons too | FR-037, T010, T011 |
+| R19 | Medium | The list of reasons came from Python only; `classify.js` writes reasons too. And a size or group value is shown as it is stored ("passthrough", "(unclassified)") | FR-037, FR-036; T010 to T012, T022, T023 |
 | R20 | Medium | The first paint tells everybody "Update and restart Cheaper", before any answer has arrived | FR-010, last row |
 | R21 | Medium | T044's landed code makes the release gate pass although nothing was built, and the planned dry run does not test what 005 T029 asks for | FR-073, T044, G10 |
 | R22 | Low | `web/js/theme.js` is `web/theme.js`; `style.mjs` is `style-base.mjs`; `changelog_render.test.js` is `render_changelog.test.js`; there is no `docs/cli/` page on these commands and no `provenance-0.5.0.md`; eight info icons, not seven | corrected |
@@ -112,9 +112,9 @@ Seen in the log, **not tested by this review**; the lane's board row reports its
 
 ### The questions put to this review
 
-1. **The owner's three sentences**: met for the screens he showed. The missed places are now named, planned or listed with an owner (G6, G11). Feature names and summaries stay technical until 008 T021.
+1. **The owner's three sentences**: met by this plan for the screens he showed. The missed places are now named, planned or listed with an owner (G6, G11). Feature names and summaries stay technical until 008 T021.
 2. **Honest figures**: one visible line on every tab, the whole explanation unchanged behind it, tests that ask for *visible*. No task adds a claim, price or figure.
-3. **Pricing link**: safe with the footer link. **Consent notice below the fields**: right, as long as it stands before the button, is never folded away, and the button is described by it for screen readers (FR-058).
+3. **Pricing link**: safe with the footer link, which then stands on 23 pages instead of 3 (G13). **Consent notice below the fields**: right, as long as it stands before the button, is never folded away, and the button is described by it for screen readers (FR-058).
 4. **Hard to undo**: T040 publishes three commits; checked above, and a full reading is now its condition. T041 is proven (no `loadFile` anywhere) and comes back with a revert. T044's "looked up that day" is checkable: the schedule is saved with its date; it can be undone by a revert as long as nothing is released.
 
 ### Not verified by this review
