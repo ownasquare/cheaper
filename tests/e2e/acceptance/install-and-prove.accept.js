@@ -142,8 +142,10 @@ test.describe('install and data', () => {
     }
     const changed = rows.filter((r) => r.served !== r.requested);
     const kept = rows.filter((r) => r.served === r.requested);
-    expect(changed.length, 'no call was routed to a different model').toBeGreaterThan(0);
-    expect(kept.length, 'every call was rerouted; the mix should keep some on the requested model').toBeGreaterThan(0);
+    // Name every call in the message: a failure here is only readable if it says what was served.
+    const pairs = rows.map((r) => `${r.requested} -> ${r.served} (${r.prompt.slice(0, 28)})`).join(' | ');
+    expect(changed.length, `no call was routed to a different model: ${pairs}`).toBeGreaterThan(0);
+    expect(kept.length, `every call was rerouted; the mix should keep some on the requested model: ${pairs}`).toBeGreaterThan(0);
     test.info().annotations.push({ type: 'routing', description: rows.map((r) => `${r.requested} -> ${r.served}`).join('; ') });
   });
 
