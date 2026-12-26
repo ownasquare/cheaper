@@ -217,7 +217,7 @@ four classes (`skip_reasons.json`).
 - **FR-011** Today's full explanation MUST stand behind the icon on that line, unchanged in meaning: the reason, the gateway's own acknowledgement word for word, and the note about $0.00 rows. Only the counts change (N2): for `mixed` and `unmeasured` it says "N of M recorded calls carried usage the
   provider reported", with `measured_calls` of `examined_calls`; if either is missing, the clause is left out. The same correction goes into `report.html`.
 - **FR-012** The line MUST NOT move the page when data arrives: layout shift stays under 0.1 in both font tests. The measured reservation of the tallest text goes away.
-- **FR-013 Logs.** From 1200 px up every column MUST be fully visible without scrolling sideways; below that each call is a card with labelled values. Source is icon and name on one line. Why wraps and is never cut. Basis and Grain stay visible beside the figures at every width.
+- **FR-013 Logs.** From 1200 px up (a first value, not tried: today the table is cut at 1440; T022 may raise it and writes the value here) every column MUST be fully visible without scrolling sideways; below that each call is a card with labelled values. Source is icon and name on one line. Why wraps and is never cut. Basis and Grain stay visible beside the figures at every width.
 - **FR-014 Reports, savings by period.** Nothing is cut off at 390, 940, 1280 or 1440 px. The exact start and end of each window stay visible, under the period's name. A partly covered period keeps **one** visible mark in its own row ("Partly covered"), with the sentence behind the icon.
 - **FR-015 Trend.** Each axis MUST show the year at its first label and at each change of year; months read "Dec 2026".
 - **FR-016 Features, groups.** Rows with the same group name MUST be in one accordion, whatever their order in the data. "On or active" comes first and is the only one open: features that are on, watch, or applied at least once in the chosen period. The others show name and count. "Not wired yet" is last.
@@ -238,32 +238,35 @@ four classes (`skip_reasons.json`).
 
 - **FR-030** One function MUST turn a row into `{short, details}`: `short` is one sentence of at most 90 characters; `details` is a list of plain sentences. It never changes, stores or sends the raw text.
 - **FR-031** No text it returns may hold: a slash-delimited pattern, a backslash, an underscore, a semicolon list, a version such as `v3`, the words haiku, sonnet, opus, tier, passthrough, triage, floor, SKU or cap, an environment variable, or an exception text.
-- **FR-032** The mapping MUST follow this table, top to bottom; the first match gives `short`, all matches give `details`:
+- **FR-032** The mapping MUST follow this table, top to bottom; the first match gives `short`, all matches give `details`. Outcomes stand above causes on purpose: a hard request that was passed on unchanged reads "Kept", with the cause in the details.
 
-  | # | A part of the reason that starts with or contains | `short` |
+  | # | A part of the reason that contains | `short` |
   |---|---|---|
-  | 1 | `cross-vendor substitution refused`; `belongs to the` (Gemini) | Kept: Cheaper does not swap one company's model for another's. |
-  | 2 | `refused:`; a status 410 row | Not sent: this model or plan does not allow the request. |
-  | 3 | `is both cheaper` (after "no … model" or "no … route"); `is not provably cheaper`; `costs $… >` | Kept: no cheaper model was strong enough for this request. |
-  | 4 | `meta_fallback: quota exhausted` | Your quota ran out, so another company's model answered, as your settings allow. |
-  | 5 | `pinned to the cheapest live provider`; `is cheapest of` | Same model, sent to the cheapest company that offers it. |
-  | 6 | `passthrough` in any other part; `not a recognised`; `not a Qwen model id`; `not in the routing table` | Kept: sent to the model you asked for, unchanged. |
-  | 7 | `names the Orchestrator`; `planner=` | Kept: you asked for Google's Orchestrator. |
-  | 8 | `caller-supplied task class` | Your tool named the kind of task, and Cheaper chose a model for it. |
-  | 9 | `auto-escalate:`; `risk vocabulary`; `planning cue` | Hard or risky request, so only strong models were considered. |
-  | 10 | `moderate task signals`; `moderate signals`; `repo-wide cue` | Medium-size task, so a mid-range model was allowed. |
-  | 11 | `no escalation signal matched`; `simple/short request`; `low-stakes request`; `no risk/planning/repo-wide cue` | Nothing hard was found in the request, so a cheaper model was allowed. |
-  | 12 | `cheap-model triage verdict` | A quick check by a small model decided which size of model to use. |
-  | 13 | `kimi-k3` | Chosen by Cheaper's rules for Kimi models. |
+  | 1 | `cross-vendor substitution refused`; `family, not Google` | Kept: Cheaper does not swap one company's model for another's. |
+  | 2 | `is a Kimi K2-series model` (with status 410) | Not sent: the company has retired this model. |
+  | 3 | `; refused: ` | Not sent: your plan does not allow this request. |
+  | 4 | `is both cheaper` (after "no … model" or "no … route"); `is not provably cheaper`; `costs $… > requested` | Kept: no cheaper model was strong enough for this request. |
+  | 5 | `meta_fallback: quota exhausted on` | Your quota ran out, so another company's model answered, as your settings allow. |
+  | 6 | `pinned to the cheapest live provider` | Same model, sent to the cheapest company that offers it. |
+  | 7 | `falling back to sequential` | Google's Orchestrator was not available, so a Gemini model was used. |
+  | 8 | `passthrough`; `nothing to substitute`; `kept as requested`; `upgrades are disabled -- kept` | Kept: sent to the model you asked for, unchanged. |
+  | 9 | `request names the Orchestrator` | Kept: you asked for Google's Orchestrator. |
+  | 10 | `caller-supplied task class` | Your tool named the kind of task, and Cheaper chose a model for it. |
+  | 11 | `capped to requested` | The request looked bigger, but Cheaper never goes above the model you asked for. |
+  | 12 | `auto-escalate:`; `risk vocabulary`; `planning cue /` | Hard or risky request, so only strong models were considered. |
+  | 13 | `no escalation signal matched`; `simple/short request`; `low-stakes request`; `no risk/planning/repo-wide cue` | Nothing hard was found in the request, so a cheaper model was allowed. |
+  | 14 | `moderate task signals`; `moderate signals (`; `repo-wide cue /` | Medium-size task, so a mid-range model was allowed. |
+  | 15 | `cheap-model triage verdict` | A quick check by a small model decided which size of model to use. |
+  | 16 | `kimi-k3` | Chosen by Cheaper's rules for Kimi models. |
 
-  Outcomes stand above causes on purpose: a hard request that was passed on unchanged reads "Kept", with the cause in the details.
-  Only in `details`: `capped to requested` → "Never above the model you asked for."; `raised to min_tier` → "Raised to the lowest size your settings allow."; `dollar ceiling` → "Lowered so that it costs no more than the model you asked for."; `success_bias advice` → "Moved one step down on the advice of a Cheaper
-  feature."; `effort` … → "The reasoning level was adjusted for this model."; `input tokens exceed` → "The request is too long for the cheaper model."; `openrouter slug`, `open-weight`, `served on` → nothing.
+  T011 may add a row when the list of FR-037 finds a reason that none of these covers; a reviewer reads it beside the code that writes it, and the row is added here in the same commit. The general sentence of FR-035 never counts as cover.
+  Only in `details`: `is cheapest of` → "Sent to the cheapest company that offers the model."; `raised to min_tier` → "Raised to the lowest size your settings allow."; `dollar ceiling` → "Lowered so that it costs no more than the model you asked for."; `success_bias advice` → "Moved one step down on the advice of a Cheaper
+  feature."; `effort` … → "The reasoning level was adjusted for this model."; `input tokens exceed` → "The request is too long for the cheaper model."; `openrouter slug`, `served on`, `is never selected` → nothing.
 - **FR-033** Rows without a reason but with a stored class (estimates from chat files): haiku → "From your chat history: nothing hard was found in the request."; sonnet → "From your chat history: a medium-size task."; opus → "From your chat history: a hard or risky request."
 - **FR-034** "No price" codes: `non_2xx` → "No price: the call did not succeed."; `undated`, `undatable` → "No price: the call has no usable date."; `served_not_in_catalog`, `model_not_in_catalog` → "No price: this model is not in the price list."; `baseline_not_in_catalog` → "No price: the model you asked for is not in
   the price list."; `no_baseline` → "No comparison: the model you asked for is not known."; `cost_unavailable` → "No price: the price list gave no figure for this call."; `cache_state_indeterminate` → "No price: the model change makes the cache cost unknowable."; `estimated_usage` → "No price: the provider did not report the
   tokens."; any other → "No price for this call."
-- **FR-035** Nothing matches: "Cheaper has no plain explanation for this call.", details "The exact text is in the CSV and JSON export." No reason at all: "No reason was recorded." An exception text takes this way too, unless the row's status is 410 (row 2).
+- **FR-035** Nothing matches: "Cheaper has no plain explanation for this call.", details "The exact text is in the CSV and JSON export." No reason at all: "No reason was recorded." An exception text takes this way too, except the retired-model text of row 2.
 - **FR-036** Stand-down codes are shown by class: plumbing → "Cheaper could not use it on this kind of request"; workload → "Nothing in the request for it to work on"; error → "It failed and was skipped"; any other → "Other reason". Counts of one class are added. The verdict chip shows its family only; the gateway's own
   sentence stands behind the icon.
 - **FR-037** Coverage: a list made from the writers themselves MUST hold at least one reason for every branch of every writer named above, and every "no price" code and class. A test fails when an entry has no plain text of its own, or when a new branch or code is missing from the list.
@@ -282,7 +285,7 @@ four classes (`skip_reasons.json`).
 - **FR-051 Switched links.** `web/js/site-config.js` holds `pricing` and `account`. Both start **off**: nothing is shown. Switched on, Pricing is a link and Account an icon button with the tooltip "Account" and that name. `account` may be switched on only by the owner, once the account service answers (005 FR-028). Pages that link to Pricing in their text
   keep that link.
 - **FR-052 Phone.** Below 821 px the links are behind one menu button that works with keyboard and touch; without JavaScript they stay visible.
-- **FR-053 Home page.** The theme and Love buttons look the same as on every other page, and the page uses the shared tokens.
+- **FR-053 Home page.** The theme and Love buttons look the same as on every other page, and the page's own colour values equal the token file. It stays one file without `style.css`, as its comment says.
 - **FR-054 Trackers.** One line under the title with an info icon; then the calculator; then vendor facts, chart and sample as closed sections. Each card's source line is behind an icon. The two Qwen blocks are one. The settings panel is shown only in the views it acts on, never faded. The filled and unfilled parts of a slider have 3 to 1 contrast against
   the card in both themes. Every input has a name.
 - **FR-055 Long pages.** `method.html` and the changelog are accordions with the first section open. Links to a heading open its section. The changelog's come from `render-changelog.js`: one section per version, dates visible.

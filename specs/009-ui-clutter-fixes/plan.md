@@ -71,7 +71,7 @@ sizes (space 4 8 12 16 24 32 px, radius 8 12 px, target 24 px, panel 14rem, text
 
 New `cli/src/plain_reasons.js`, no imports, ES5 text, exports:
 
-- `plainReason(row) -> {short, details}`. Reads `reason`, `why`, `classifier_tier`, `status`. Splits at `; `, but not inside slashes or brackets. Walks the table of FR-032 in order.
+- `plainReason(row) -> {short, details}`. Reads `reason`, `why`, `classifier_tier`, `status`. Looks for the texts of the table in the whole reason; it never prints a piece of it. Walks the table of FR-032 in order.
 - `plainUnpriced(code) -> string`; `plainStandDown(klass) -> string`.
 - `PLAIN_BEGIN`/`PLAIN_END` markers around the part that is copied into `dashboard.html`.
 
@@ -94,7 +94,7 @@ New `cli/src/plain_reasons.js`, no imports, ES5 text, exports:
 
 New `scripts/sync-chrome.mjs`: one template for header and footer, written between `<!-- CHROME:HEADER -->` and `<!-- CHROME:FOOTER -->` markers in each of the 23 pages, with `../` where a page is in a folder. `--check` exits 1 on a difference. HTML stays static. `theme.js` still adds the theme and heart buttons, and now the switched
 links from `web/js/site-config.js` and the phone menu.
-`index.html` links `style.css` first and keeps only rules that are its own; the layout tests for that page decide whether something moved. `changelog.html`: the markers of the release generator and of the header do not overlap.
+`index.html` stays without `style.css` (its own comment at the footer, and `docs/responsive-layout/index-footer-side-by-side.md`, tell what a wrong rule did there). The script writes the few rules the header, footer and the two buttons need into its `<style>`, between markers; the footer layout tests must stay green. `changelog.html`: the markers of the release generator and of the header do not overlap.
 
 ### C7. The desktop error page
 
@@ -116,12 +116,12 @@ One writer at a time per file; the order is in tasks.md.
 
 | Lane | Files | Never beside |
 |---|---|---|
-| A | `dashboard.html`, `cli/test/html.test.js`, `cli/test/fixtures/attribution-flag-off.snapshot.json`, `tests/e2e/*` and its pictures | 002, 005 T043, 006, 007, 008 T031 to T035: T001 books the turn |
-| B | `cli/src/plain_reasons.js`, `logs.js`, `monitor.js`, `attribution_detail.js`, `attribution_render.js`, `gateway.js` and `launch.js` (messages only), the corpus and its tests, `report.html`, `scripts/render-changelog.js` | 002 edits `gateway.js`: ask on the board |
+| A | `dashboard.html`, `report.html`, `cli/test/html.test.js`, `cli/test/fixtures/attribution-flag-off.snapshot.json`, `tests/e2e/*` and its pictures | 002, 005 T043, 006, 007, 008 T031 to T035: T001 books the turn |
+| B | `cli/src/plain_reasons.js`, `logs.js`, `monitor.js`, `attribution_detail.js`, `attribution_render.js`, `gateway.js` and `launch.js` (messages only), the corpus and its tests, `scripts/render-changelog.js` | 002 edits `gateway.js`: ask on the board |
 | C | everything in cheaper-web | 005 T050, T060 to T062 |
 | D | everything in cheaper-desktop | 005 T029 to T036 share `main.js` and `package.json` |
 
-`report.html` is in lane B with its own new test file, because `html.test.js` belongs to lane A.
+`report.html` is in lane A because its old test cases stand in `html.test.js`: page and cases change in one commit, so nobody inherits a red test.
 
 ## Test strategy
 

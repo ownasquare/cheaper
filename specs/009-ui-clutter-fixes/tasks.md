@@ -21,16 +21,16 @@
 ## Partition and order
 
 ```
-T001 ──> lane A: T020 > T021 > T022 > T023 > T024 > T025 > T026 > T027 ──┐
-T002 ──> lane B: T010 > T011 > T012 > T013 > T014 > T015 ────────────────┤
-     └─> lane C: T030 > T031 > T032 > T033 > T034 > T035 > T036 > T037 ──┼──> T060 > T061 > T090 > T091
-         lane D: T040 > T041 > T042 > T043 > T044 ───────────────────────┘
+T001, T002 > lane A: T020 > T021 > T022 > T023 > T024 > T025 > T026 > T027 ──┐
+(no wait)  > lane B: T010 > T011 > T012 > T013 > T014 > T015 ────────────────┤
+T002       > lane C: T030 > T031 > T032 > T033 > T034 > T035 > T036 > T037 ──┼──> T060 > T061 > T090 > T091
+(no wait)  > lane D: T040 > T041 > T042 > T043 (after T002) > T044 ──────────┘
 ```
 
 | Lane | One writer for | Needs from another lane |
 |---|---|---|
-| A | `dashboard.html`, `cli/test/html.test.js`, its snapshot, `tests/e2e/` | T001 (turn), T002 (tokens), T011 before T022 |
-| B | `cli/src/*`, `report.html`, `render-changelog.js`, the corpus | nothing |
+| A | `dashboard.html`, `report.html`, `cli/test/html.test.js`, its snapshot, `tests/e2e/`; from T022 on also `cli/test/plain_reasons.test.js` | T001 (turn), T002 (tokens), T011 before T022 |
+| B | `cli/src/*`, `render-changelog.js`, the corpus, `cli/test/plain_reasons.test.js` until T011 is on `dev` | nothing |
 | C | all of cheaper-web | T002 before T030; T015 before T034 |
 | D | all of cheaper-desktop | T002 before T043 |
 
@@ -43,27 +43,26 @@ Lanes A, B, C, D run at the same time. T010 to T015 may start before T001. 005 T
 - [ ] **T001** (all of B in the spec) Book the turn in `dashboard.html`. *Impl.* Files: the board. Do: one row for this spec with the four lanes; ask the writers of 002, 005 T043, 006, 007 and 008 for the turn; write that 008 T031 to T033 start from the result. Test: `git log origin/dev -1` on the board file. Done when: the row is on `origin/dev`, and
   no other row claims the file. If one does, lanes B, C, D go on and lane A waits; no second copy of the page.
 - [ ] **T002** (FR-005) Token file and its first check. *Impl.* Files: new `docs/design/ui-tokens.json`, `docs/design/ui-tokens.md`, `cli/test/ui_tokens.test.js`. Do: contract C3 with states, sizes, both themes, name map, pairs with their contrast; the page `ui-tokens.md` also describes C1 and C2 with one example each. Test: `ui_tokens.test.js`: every role has two values; every listed pair
-  reaches its ratio (computed); the dashboard's four theme blocks give the file's values; a planted wrong value fails. Done when: green, or each real difference is listed in the document with the value T020 must put in.
+  reaches its ratio (computed); the dashboard's four theme blocks give the file's values; a planted wrong value fails. Done when: green. A real difference stands in a short list inside the test, with the value T020 must put in; T020 empties the list.
 
 ## Lane B. Plain words
 
 - [ ] **T010** (FR-037) The list of real reasons. *Impl, high.* Files: new `cli/assets/gateway/tests/test_reason_corpus.py`, `cli/test/fixtures/reason_corpus.json`, `docs/ui/2026-12-26-plain-reasons.md`. Do: plan C4. Every writer in the spec is imported, none is edited. Test: itself: the list is current; every string that feeds a reason has an entry; a branch planted
-  in a copied source text is caught; at least one entry for each of the 13 rows of FR-032, all codes of `store.REASONS`, the five of `metrics.py`, all classes of `skip_reasons.json`. Done when: green, with the number of entries and the ones marked `from: source` printed.
-- [ ] **T011** (FR-030 to FR-036) The function. *Impl, high.* Files: new `cli/src/plain_reasons.js`, `cli/test/plain_reasons.test.js`; the document of T010. Test: every entry of the list gives its own text; forbidden words 0; `short` at most 90 characters; rows 1 to 13 in order (a hard request that was passed on reads "Kept"); a pattern that itself holds `; ` is not split; unknown,
+  in a copied source text is caught; at least one entry for each of the 16 rows of FR-032, all codes of `store.REASONS`, the five of `metrics.py`, all classes of `skip_reasons.json`. Done when: green, with the number of entries and the ones marked `from: source` printed.
+- [ ] **T011** (FR-030 to FR-036) The function. *Impl, high.* Files: new `cli/src/plain_reasons.js`, `cli/test/plain_reasons.test.js`; the document of T010. Test: every entry of the list gives its own text; forbidden words 0; `short` at most 90 characters; rows 1 to 16 in order (a hard request passed on unchanged reads "Kept"; "no risk/planning/repo-wide cue" reads "Nothing hard"; a provider comparison never says "Same model"); unknown,
   empty, very long, HTML and exception text; planted raw text is caught. Done when: green, and a reviewer has read each sentence beside the branch that writes it.
 - [ ] **T012** (FR-040, FR-041, FR-025) `logs` and `monitor`. *Impl.* Files: `cli/src/logs.js`, `cli/src/monitor.js`, new `cli/test/plain_cli_output.test.js`, new `cli/test/raw_reason_kept.test.js`, `cli/test/monitor.test.js`, `docs/cli/` page. Test: terminal output holds the plain sentence and none of the forbidden words; `--json` and CSV are byte for byte as before; also run
   `peek.test.js` and `brand_cli_cells.test.js`. Done when: green; a row without a reason prints "No reason was recorded."
 - [ ] **T013** (FR-042) `attribution`. *Impl.* Files: `cli/src/attribution_detail.js`, `cli/src/attribution_render.js`, their existing tests, `cli/test/plain_cli_output.test.js`. Test: 98 codes give four texts; counts of one class are added. Done when: green; no code with an underscore in the output.
 - [ ] **T014** (FR-043) Start messages. *Impl.* Files: `cli/src/gateway.js` (messages only), `cli/src/launch.js` (messages only), `cli/test/plain_cli_output.test.js`. Test: for a gateway that exits, one that is late and an engine that is down: one sentence, a next step, then the path; a file made of random log lines never appears. Done when: green, plus the existing tests that import both files.
-- [ ] **T015** (FR-011 in the report, FR-055 generator) Report count and changelog sections. *Impl.* Files: `cli/assets/gateway/app/report.html`, new `cli/test/report_basis_counts.test.js`; `scripts/render-changelog.js`, `cli/test/render_changelog.test.js`. Do: `measurementNarrative` uses `examined_calls`; the generator writes one `<details>` per version, first one open, date in the header.
-  Test: 3 of 4 is printed as 3 of 4 and never "4 of 4"; the clause is absent without counts; the generator's output holds one open section, `--check` finds a change. The `html.test.js` cases that name "priced calls" in the report belong to lane A: hand them to T021. Done when: green; the page itself is written in T034 with `--page`.
+- [ ] **T015** (FR-055, generator) Changelog sections. *Impl.* Files: `scripts/render-changelog.js`, `cli/test/render_changelog.test.js`, `docs/changelog/` page. Do: one `<details>` per version, the first one open, version and date in its header. Test: the output holds exactly one open section; "Unreleased" is still left out; `--check` finds a change. Done when: green. The page itself is written in T034.
 
 ## Lane A. The dashboard (one writer, in this order)
 
 - [ ] **T020** (FR-001 to FR-003, FR-005, FR-026) Shared parts. *Impl, high.* Files: `dashboard.html`; new `cli/test/ui_pattern.test.js`, `tests/e2e/ui-pattern.spec.js`; `docs/design/ui-tokens.md`. Do: C1 (target size, panel, Esc, focus), C2, print rule for closed sections, token values, bar class (confirm N4's cause in a browser first). Test: each icon has a name, a panel and 24 px; Enter,
   Space, Esc, focus back; open after three refreshes with the same scroll position; a planted icon without a name is caught; spent and saved bar share a base line. Done when: green on the seven existing icons.
-- [ ] **T021** (FR-010 to FR-012) Basis line. *Impl, high.* Files: `dashboard.html`, `cli/test/html.test.js`, `tests/e2e/liveness.spec.js`, `visual.spec.js`, `perf.spec.js`. Do: C5. The length check in `visual.spec.js` and `html.test.js` ("over 40 characters") becomes "is exactly one of the five texts". Tests that look for the acknowledgement press the icon and ask for `toBeVisible`. Test: five states on five tabs; one
-  line at 390 px; "3 of 4" shown as 3 of 4; both layout-shift tests. Done when: green; `reserveBasisLine` is gone from page and tests.
+- [ ] **T021** (FR-010 to FR-012) Basis line, and the count in the printed report. *Impl, high.* Files: `dashboard.html`, `report.html` (`measurementNarrative` uses `examined_calls`), new `cli/test/report_basis_counts.test.js`, `cli/test/html.test.js` (basis cases of both pages), `tests/e2e/liveness.spec.js`, `visual.spec.js`, `perf.spec.js`. Do: C5. The length check in `visual.spec.js` and `html.test.js` ("over 40 characters") becomes "is exactly one of the five texts". Tests that look for the acknowledgement press the icon and ask for `toBeVisible`. Test: five states on five tabs; one
+  line at 390 px; 3 of 4 calls printed as "3 of 4" on both pages and never "4 of 4", no clause without counts; both layout-shift tests. Done when: green; `reserveBasisLine` is gone from page and tests.
 - [ ] **T022** (FR-013, FR-030, FR-038) Logs, Monitor, Peek words and Logs width. Needs T011. *Impl, high.* Files: `dashboard.html` (copy between markers, `whyText`, `auditCost`, `renderRecent`, `renderPeek`, `harnessCell`, table styles), `cli/test/html.test.js`, `cli/test/plain_reasons.test.js` (byte comparison), new `tests/e2e/fit.spec.js`, `journey.spec.js`, `compliance.spec.js`. Test: every entry of the list
   shown through the page's own copy; Why uncut and Basis and Grain visible at 390, 940, 1280, 1440; a planted 600 px cell is caught; `esc()` still guards (security spec). Done when: green; the print tests at `html.test.js:4282` follow the new widths.
 - [ ] **T023** (FR-014, FR-015, FR-020, FR-021) Reports. *Impl.* Files: `dashboard.html`, `cli/test/html.test.js`, `fit.spec.js`, `journey.spec.js`, `compliance.spec.js`, `attribution.spec.js`. Test: nothing cut at four widths; the bounds and one "Partly covered" mark visible; two years, months, one bucket and undated calls on the axis; Feature impact hides rows without calls and "Show all" brings them; first section open; height at most
@@ -73,7 +72,7 @@ Lanes A, B, C, D run at the same time. T010 to T015 may start before T001. 005 T
 - [ ] **T025** (FR-021 to FR-024) Dashboard tab, header, access page. *Impl.* Files: `dashboard.html`, `cli/test/html.test.js`, `cli/test/dashboard_brand.test.js`, `cli/test/layer_savings_panel.test.js`, `cli/test/profile_dashboard.test.js`, `liveness.spec.js`, `analytics.spec.js`, `analytics-real.spec.js`, `a11y.spec.js`, `ui-pattern.spec.js`. Test: the cards of `#statCards` and their order unchanged ("Total
   routed" is read by the acceptance run); readiness absent without scores; "paid plans" 0 times; on a phone the Saved card is on the first screen; the Monitor line visible, its command in the panel. Done when: green.
 - [ ] **T026** (FR-004, FR-006, FR-025, FR-027) Sweep. *Impl.* Files: `dashboard.html`, `ui-pattern.spec.js`, `perf.spec.js` (read only). Test: visible paragraphs over 160 characters 0, with a planted one caught; rows with more than two text buttons 0 outside the exceptions; Logs hint reads "model or chat" and the search still finds raw text; size limits not raised. Done when: green.
-- [ ] **T027** (documents) *Impl.* Files: `docs/ui/2026-12-26-dashboard-calm-screens.md`, `docs/cli/` page where it describes the tabs. Test: the link and wording checks of the repository. Done when: the page says what moved where, why, and which tests prove it. Give the turn back on the board.
+- [ ] **T027** (documents) *Impl.* Files: `docs/ui/2026-12-26-dashboard-calm-screens.md`, `docs/cli/` page where it describes the tabs. Test: none by machine (document only); the reviewer opens each link. Done when: the page says what moved where, why, and which tests prove it. Give the turn back on the board.
 
 ## Lane C. Website
 
@@ -114,7 +113,7 @@ Lanes A, B, C, D run at the same time. T010 to T015 may start before T001. 005 T
 | FR-001, 002, 003 | T020, T030 | FR-040, 041 | T012 |
 | FR-004, 006 | T026, T030 to T033 | FR-042 | T013 |
 | FR-005 | T002, T020, T030, T043 | FR-043 | T014 |
-| FR-010, 011, 012 | T021, T015 | FR-050 to 053 | T030 |
+| FR-010, 011, 012 | T021 | FR-050 to 053 | T030 |
 | FR-013 | T022 | FR-054 | T031 |
 | FR-014, 015 | T023 | FR-055 | T015, T032, T034 |
 | FR-016 to 019 | T024 (Reports height: T023) | FR-056 | T032 |

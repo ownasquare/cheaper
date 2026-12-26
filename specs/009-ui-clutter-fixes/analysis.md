@@ -33,20 +33,22 @@
 | What | Correction |
 |---|---|
 | A request judged hard but passed on unchanged would have read "only strong models were considered" | Outcomes now stand above causes in FR-032 |
+| "no risk/planning/repo-wide cue" would have matched the row for "repo-wide cue", and Qwen's provider comparison would have claimed "Same model" | Exact texts, row order, and the comparison only in the details |
+| A hard request held at a small requested model would have read "only strong models" | Own row for the ceiling (row 11) |
+| The list test and the table could contradict each other | T011 may add reviewed rows; the general sentence never counts |
 | The footer's nine tracker links were to become one link, which left eight pages without one | Closed lists instead (FR-050) |
 | A test text hidden in a panel would still satisfy `toHaveText` | T021 and T025 press first, then ask for visibility |
-| `report.html` and the dashboard share one test file | The report gets its own (T015); its old cases are changed by lane A (T021) |
+| `report.html` and the dashboard share one test file | Both pages are in lane A; T021 changes page and cases in one commit |
 | Features' accordion by "change of heading" gives 53 parts | Grouped by name (FR-016) |
 | `render-changelog.js` writes into the shared cheaper-web checkout by default | T034 always passes `--page` |
 
 ## Open points, on purpose
 
 - **Turn in `dashboard.html`** (T001). Lane A waits for it; the other lanes do not.
-- **T015 before T021**: for a short time the report's old cases in `html.test.js` may be red. T015 reports them by name; T021 closes them.
 - **Pixel baselines** are expected to be red between T021 and T060.
 - **Mandate against rule**: the exceptions stand in the spec; each has a reason.
 - **Two judgements the reviewer should look at first**: hiding the Pricing link until its switch is on, and moving the consent notice below the fields.
 
 ## Not verified
 
-No test was run and nothing was rendered. The cause of N4, W9 and W10 on a real screen, the current Electron and npm versions, the live website and the size of the page after the change are open. Line numbers belong to the commits named above and move with the next change.
+No test was run and nothing was rendered. The cause of N4, the 1200 px limit of FR-013, W9 and W10 on a real screen, the current Electron and npm versions, the live website and the size of the page after the change are open. Line numbers belong to the commits named above and move with the next change.
