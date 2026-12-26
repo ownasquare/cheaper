@@ -869,8 +869,9 @@ test('report.html: the printed legacy view never presents unmeasured dollars as 
   assert.strictEqual(kpiMap(good.els)['Saved (blended basis)'].value, '$1.15');
   assert.strictEqual(kpiMap(good.els)['Saved (blended basis)'].sub, '33.8% of the baseline');
   assert.match(text(good.out).replace(/\s+/g, ' '),
-    /Measured\. Every priced call behind the figures on this page carried usage the provider itself reported\. 8 of 8 priced calls/,
+    /Measured\. Every priced call behind the figures on this page carried usage the provider itself reported\. All 8 priced calls carried usage the provider reported\./,
     'a fully measured gateway is not told so, or its counts were dropped');
+  assert.ok(!/8 of 8/.test(text(good.out)), 'the old "8 of 8" wording is still printed');
 
   // …and a basis that priced NOTHING refuses to report a money result rather than
   // reporting a zero one.
@@ -3945,25 +3946,47 @@ test('dashboard.html: an ABSENT figure is never qualified — "about —" claims
 // The page-level basis statement. ALWAYS rendered: a banner that appears only when
 // something is wrong teaches a reader that its absence means nothing, and "this gateway
 // reports no basis at all" is exactly the state that has to be visible.
-const BASIS_FNS = ['num', 'esc', 'measuredValue', 'measurementInfo', 'renderBasisLine'];
+const BASIS_FNS = ['num', 'esc', 'measuredValue', 'measurementInfo', 'basisCountClause', 'renderBasisLine'];
+
+// The visible line of each basis, word for word from spec 009 FR-010. The test reads what the page WRITES into the visible
+// element; the explanation behind the icon is read from its own element.
+const FR010_LINES = {
+  measured: 'Measured. Covers calls routed by Cheaper.',
+  mixed: 'Partly measured. Some figures are estimates.',
+  unmeasured: 'Not measured. Routed figures are estimates.',
+  unknown: 'Basis unknown. Update and restart Cheaper.',
+  none: 'No dollar figure is claimed. No priced calls.',
+  waiting: 'Basis unknown. Waiting for the gateway.',
+};
 
 function basisDriver() {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
-  const box = { innerHTML: '', className: '' };
-  const doc = { getElementById(id) { return id === 'basisLine' ? box : null; } };
-  const drive = new Function('document',
-    varSource(js, 'DOLLAR_BASES') + '\n'
-    + BASIS_FNS.map((n) => fnSource(js, n)).join('\n\n')
-    + '\nreturn function(d){ renderBasisLine(d || {}); };')(doc);
-  // A SNAPSHOT, not the live stub. Returning `box` itself hands every caller the same
-  // mutable object, so `const a = render(x); const b = render(y);` leaves `a` and `b`
-  // pointing at y's output — and an assertion written about the first payload silently
-  // runs against the second.
-  return (d) => {
-    box.innerHTML = ''; box.className = '';
-    drive(d);
-    return { innerHTML: box.innerHTML, className: box.className };
+  // A FRESH page state for every call: the function remembers the markup it wrote last (a refresh that changes nothing touches
+  // nothing), and a stub reset by the test would otherwise look like a page that had been emptied behind its back.
+  return (d, waiting) => {
+    const els = {
+      basisLine: { className: '' },
+      basisText: { innerHTML: '' },
+      basisInfoBody: { innerHTML: '' },
+    };
+    const doc = { getElementById(id) { return els[id] || null; } };
+    const drive = new Function('document',
+      varSource(js, 'DOLLAR_BASES') + '\n'
+      + varSource(js, 'BASIS_LINES') + '\n'
+      + 'var basisPrev = { cls: null, line: null, body: null };\n'
+      + BASIS_FNS.map((n) => fnSource(js, n)).join('\n\n')
+      + '\nreturn function(d, w){ renderBasisLine(d || {}, w); };')(doc);
+    drive(d, waiting);
+    return { line: els.basisText.innerHTML, body: els.basisInfoBody.innerHTML,
+             innerHTML: els.basisText.innerHTML + els.basisInfoBody.innerHTML,
+             className: els.basisLine.className };
   };
+}
+
+// Which of the six rows of FR-010 a payload must show: an answer that states no recognisable basis is "unknown".
+function expectedBasisKey(m) {
+  const b = (m && typeof m === 'object' && typeof m.dollars_basis === 'string') ? m.dollars_basis.trim().toLowerCase() : '';
+  return ['measured', 'mixed', 'unmeasured', 'none'].includes(b) ? b : 'unknown';
 }
 
 test('dashboard.html: the basis line states the basis on every payload, including none', () => {
@@ -3976,12 +3999,25 @@ test('dashboard.html: the basis line states the basis on every payload, includin
 
   for (const [why, m] of UNMEASURED_CASES) {
     const el = render(withBasis({}, m));
-    assert.ok(text(el.innerHTML).trim().length > 40,
-      `${why}: the basis line rendered nothing — its whole point is that it is never blank`);
+    // Not "longer than 40 characters" any more: the visible line is exactly the text of its row of FR-010.
+    assert.strictEqual(text(el.line), FR010_LINES[expectedBasisKey(m)],
+      `${why}: the visible basis line is not the text of its row`);
     assert.match(el.className, /\bwarn\b/, `${why}: an unmeasured basis is styled as fine`);
-    assert.ok(!/^Measured\./.test(text(el.innerHTML)),
+    assert.ok(!/^Measured\./.test(text(el.line)),
       `${why}: an unmeasured basis was announced as measured`);
   }
+
+  // The first paint, before any answer: "waiting", and no word of updating. An answer WITHOUT a basis says "update and
+  // restart"; the same payload before the first answer must not (spec 009 N27).
+  const first = render({}, true);
+  assert.strictEqual(text(first.line), FR010_LINES.waiting);
+  assert.ok(!/updat|restart/i.test(text(first.line) + text(first.body)),
+    'the first paint tells the reader to update and restart before the gateway has answered');
+  assert.strictEqual(text(render({}).line), FR010_LINES.unknown, 'an answer that states no basis is "Basis unknown. Update and restart Cheaper."');
+  assert.strictEqual(text(render({ measurement: MEASURED }).line), FR010_LINES.measured);
+
+  // Honesty: the line says nothing about the word "about", and no line is longer than its row.
+  for (const key of Object.keys(FR010_LINES)) assert.ok(!/\babout\b/i.test(FR010_LINES[key]), `${key}: the line speaks of "about"`);
 
   // The counts are read three-state: an absent count is NOT a count of zero, and
   // "0 of 0 priced calls" would be a fabricated statement about a gateway that reported
@@ -3989,6 +4025,7 @@ test('dashboard.html: the basis line states the basis on every payload, includin
   const bare = render({ measurement: { dollars_basis: 'unmeasured' } });
   assert.ok(!/\b0 of 0\b/.test(text(bare.innerHTML)),
     'the basis line invented a count for a gateway that published none');
+  assert.ok(!/\d/.test(text(bare.body)), 'a clause of counts was printed with no count behind it');
 
   // ITEM (b), second half: the Logs tab's wall of $0.00 is EXPLAINED rather than left to
   // look like a broken pricing path that someone then "fixes" by inventing a number.
@@ -5719,7 +5756,7 @@ test('dashboard.html features: groups, info popovers and escaping', () => {
   assert.strictEqual((h.match(/class="feat-group"/g) || []).length, 2);
   assert.strictEqual((h.match(/class="feat-row"/g) || []).length, 3);
   assert.match(h, /data-info="a" aria-expanded="false" aria-controls="feat-info-a"/);
-  assert.match(h, /id="feat-info-a" hidden/);
+  assert.match(h, /id="feat-info-a" tabindex="0" role="group" aria-label="About [^"]*" hidden/);
   const evil = P.featuresHtml({ features: [F_ROW({ label: '<img src=x onerror=alert(1)>', summary: '<script>x</script>', proof: '"><b>', docs: '<i>' })] });
   assert.ok(!/<img|<script|<i>|"><b>/.test(evil)); assert.match(evil, /&lt;img/);
 });
@@ -5754,6 +5791,37 @@ function featDriver(responses) {
     + '\nreturn { refreshFeatures, setFeature, initFeaturesUi, renderFeatures };')(document, api);
   return { m, els, calls, document };
 }
+
+test('dashboard.html features: a refresh that builds identical markup does not rewrite the list, and an open info panel stays open (spec 009 FR-002)', () => {
+  const d = featDriver([]);
+  const body = d.document.getElementById('featuresBody');
+  let writes = 0;
+  let html = '';
+  Object.defineProperty(body, 'innerHTML', { get() { return html; }, set(v) { writes++; html = v; } });
+  const data = { features: [F_ROW({ id: 'a' })] };
+  d.m.renderFeatures(data);
+  d.m.renderFeatures(data);
+  d.m.renderFeatures(data);
+  assert.strictEqual(writes, 1, 'three refreshes with the same list wrote the list three times');
+
+  // The reader opens the panel of row "a"; the data then changes, so the list IS rewritten, and the panel must come back open.
+  d.m.initFeaturesUi();
+  d.document.getElementById('feat-info-a').hidden = true;
+  const icon = { attrs: { 'data-info': 'a' }, getAttribute(k) { return this.attrs[k]; }, setAttribute() {},
+    closest(sel) { return sel === 'button[data-info]' ? this : null; } };
+  body.listeners.click({ target: icon });
+  assert.strictEqual(d.document.getElementById('feat-info-a').hidden, false, 'the click opened the panel');
+  d.m.renderFeatures({ features: [F_ROW({ id: 'a', summary: 'A different summary.' })] });
+  assert.strictEqual(writes, 2, 'a changed list is written');
+  assert.match(html, /data-info="a" aria-expanded="true" aria-controls="feat-info-a"/, 'the icon is rebuilt expanded');
+  assert.ok(!/id="feat-info-a"[^>]*\shidden>/.test(html), 'the panel is rebuilt open');
+
+  // A refused change leaves buttons disabled and brings back an identical list: that case MUST write, or the switch stays dead.
+  const stuck = { disabled: true };
+  body.querySelector = (sel) => (/disabled/.test(sel) ? stuck : null);
+  d.m.renderFeatures({ features: [F_ROW({ id: 'a', summary: 'A different summary.' })] });
+  assert.strictEqual(writes, 3, 'identical markup with a disabled switch was not rewritten');
+});
 
 test('dashboard.html features: a change is a PUT with the admin header and a JSON state, then a refetch', async () => {
   const d = featDriver([{ ok: true, status: 200, json: {} }, { ok: true, status: 200, json: { features: [F_ROW({ state: 'shadow' })] } }]);

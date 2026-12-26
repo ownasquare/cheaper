@@ -115,6 +115,48 @@ test.describe('page load', () => {
       }));
       expect(cls, 'cumulative layout shift in Arial').toBeLessThan(0.1);
     });
+
+  // Spec 009 FR-010/FR-012: the basis line is ONE line from 390 px up, in the page's own font and in Arial. Each of the six
+  // texts is written into the real element in turn and its height read, so the check does not depend on which one the
+  // seeded gateway happens to show. Replaces the measured reservation of the tallest text (`reserveBasisLine`, gone).
+  const SIX = [
+    '<b>Measured.</b> Covers calls routed by Cheaper.',
+    '<b>Partly measured.</b> Some figures are estimates.',
+    '<b>Not measured.</b> Routed figures are estimates.',
+    '<b>Basis unknown.</b> Update and restart Cheaper.',
+    '<b>No dollar figure is claimed.</b> No priced calls.',
+    '<b>Basis unknown.</b> Waiting for the gateway.',
+  ];
+  for (const [font, css] of [["the page's own font", ''], ['Arial', 'body,body *{font-family:Arial,"Liberation Sans",sans-serif !important}']]) {
+    test(`the basis line is one line at 390 px in ${font}, and does not move the page`, async ({ dash, page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop-dark', 'measure once, on one profile');
+      await page.setViewportSize({ width: 390, height: 844 });
+      if (css) {
+        await page.route(/\/dashboard/, async (route) => {
+          const r = await route.fetch();
+          const body = (await r.text()).replace('</head>', `<style>${css}</style></head>`);
+          await route.fulfill({ response: r, body });
+        });
+      }
+      await dash.open('dashboard');
+      const lineHeight = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('basisText')).lineHeight));
+      expect(lineHeight, 'the instrument read a line height').toBeGreaterThan(10);
+      const out = await page.evaluate((texts) => {
+        const el = document.getElementById('basisText');
+        const row = el.parentNode;
+        const res = [];
+        for (const t of texts) {
+          el.innerHTML = t;
+          res.push({ text: el.textContent, h: el.getBoundingClientRect().height, rowH: row.getBoundingClientRect().height });
+        }
+        return res;
+      }, SIX);
+      expect(out.length, 'all six texts were measured').toBe(6);
+      const rowHeights = new Set(out.map((o) => Math.round(o.rowH)));
+      for (const o of out) expect(o.h, `"${o.text}" wraps to more than one line (${o.h}px, a line is ${lineHeight}px)`).toBeLessThan(lineHeight * 1.5);
+      expect(rowHeights.size, 'the six texts give the banner one and the same height, so none of them moves the page').toBe(1);
+    });
+  }
 });
 
 test.describe('API budgets', () => {
