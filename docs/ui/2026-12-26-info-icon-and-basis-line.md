@@ -60,3 +60,10 @@ App Development Mandate (AI SLOP Avoidance Rule, Speed, Reliability, Convenience
 ## Tests
 
 `cli/test/ui_tokens.test.js`, `cli/test/ui_pattern.test.js` (new, source scan of every icon and panel, with planted faults), `cli/test/report_basis_counts.test.js` (new, both pages), `cli/test/html.test.js`, `cli/test/layer_savings_panel.test.js`, `cli/assets/gateway/tests/test_dashboard_contrast.py`; `tests/e2e/ui-pattern.spec.js` (new), `liveness.spec.js`, `visual.spec.js`, `perf.spec.js`.
+
+## Validation (at 843d9b80, landed on origin/dev before any test ran)
+
+- Unit, through heavy-run `--remote-only` on FMP, exit 0: 13 files (`ui_tokens`, `ui_pattern`, `report_basis_counts`, `html`, `layer_savings_panel`, `profile_dashboard`, `dashboard_brand`, `brand_drift`, `account-dashboard-gate`, `layer_display_bases`, `attribution_dashboard_chip`, `_gating`, `_surfaces`): 332 tests, 332 passed, 0 failed, 0 skipped. Red on the parent commit: **not shown** (the new tests were written after the source; the planted-fault cases inside `ui_pattern.test.js` and `ui_tokens.test.js` do fail when the fault is planted).
+- `cli/assets/gateway/tests/test_dashboard_contrast.py`: 11 passed (FMP, exit 0).
+- Browser (`tests/e2e/ui-pattern.spec.js`, `liveness.spec.js`, `perf.spec.js`): **not run**. The local slot of heavy-run stayed taken for about 60 minutes (this Mac at load 27 with five runs ahead), and Playwright is not on FMP. The specs are syntax-checked only. Run them on a free slot with the sandbox ports changed, for example `CHEAPER_E2E_PORT=8841 MOCK_ANTHROPIC_PORT=8842`. Unverified until then: the 24 px box in a browser, Tab into the panel, Esc and focus return, the zero-mutation refresh, the first-paint line, the one-line height at 390 px in both fonts, the equal bar bottoms.
+- `visual.spec.js` pixel baselines: expected red until T060 (first screen, icon size and banner height changed); not renewed here.
