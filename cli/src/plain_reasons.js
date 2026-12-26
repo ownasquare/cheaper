@@ -309,7 +309,18 @@ function plainReason(row) {
 }
 /* PLAIN_END */
 
+// FR-043 (not part of the copy for the page): a message about a failure that names a log file says,
+// in this order, what happened, what to do next, and only then where the log is. The caller colours
+// and indents the lines. The content of the log file is never read or printed.
+function failureLines(what, next, logFile) {
+  var out = [String(what)];
+  if (next) out.push('Next: ' + next);
+  if (logFile) out.push('The log file is ' + logFile);
+  return out;
+}
+
 module.exports = {
+  failureLines: failureLines,
   plainReason: plainReason,
   plainUnpriced: plainUnpriced,
   plainStandDown: plainStandDown,

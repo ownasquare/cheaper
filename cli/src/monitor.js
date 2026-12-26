@@ -12,6 +12,16 @@
 const { c } = require('./util');
 const api = require('./api');
 const { PORT } = require('./gateway');
+const plain = require('./plain_reasons');
+
+// Spec 009, FR-041: a count of calls with no price is named in words, from the gateway's own code.
+// plain_reasons.js says "No price: the call did not succeed." and "No comparison: ..."; here it
+// stands after the count, so the lead-in and the full stop go.
+function unpricedWords(code) {
+  const s = plain.plainUnpriced(code);
+  const m = /^No (?:price|comparison): (.*?)\.?$/.exec(s);
+  return m ? m[1] : 'no price could be worked out';
+}
 
 // Authenticated — the gateway gates /metrics on the same-machine token so another user
 // on this box cannot read the owner's usage record over loopback.
@@ -35,7 +45,7 @@ function render(m) {
   const u = (m.counts && m.counts.unpriced) || {};
   const un = Object.keys(u).filter((k) => u[k]);
   if (un.length) {
-    console.log('  ' + c.dim('not priced: ' + un.map((k) => `${u[k]} ${k.replace(/_/g, ' ')}`).join(', ')));
+    console.log('  ' + c.dim('not priced: ' + un.map((k) => `${u[k]} ${Number(u[k]) === 1 ? 'call' : 'calls'} (${unpricedWords(k)})`).join(', ')));
   }
   if (m.counts && m.counts.truncated) {
     console.log('  ' + c.amber(`  aggregates cover the newest ${m.counts.examined} rows of ${m.total}`));
@@ -50,7 +60,9 @@ function render(m) {
   console.log(c.dim('\n  recent:'));
   for (const r of (m.recent || []).slice(0, 10)) {
     const ts = new Date(r.ts * 1000).toLocaleTimeString();
-    console.log(`   ${c.dim(ts)}  ${String(r.tier || '').padEnd(6)}  ${c.dim((r.reason || '').slice(0, 60))}`);
+    // FR-041, FR-036: the plain sentence, never the raw reason; a kept call reads "kept".
+    const why = plain.plainReason({ reason: r.reason, why: r.why, tier: r.tier }).short;
+    console.log(`   ${c.dim(ts)}  ${plain.plainValue(r.tier).padEnd(12)}  ${c.dim(why)}`);
   }
 }
 

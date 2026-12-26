@@ -18,6 +18,7 @@ const store = require('./peek/store');
 const { deriveRow } = require('./peek/derive');
 const render = require('./peek/render');
 const brand = require('./brand.js');
+const plain = require('./plain_reasons');
 
 function money(v) {
   if (v === null || v === undefined || !Number.isFinite(Number(v))) return null;
@@ -107,32 +108,25 @@ function localRows(o) {
 // Empty when the rows came from the gateway: the local store was never read, so there is
 // nothing to report about it, and inventing a clean bill of health for a file we did not
 // open would be its own false claim.
+//
+// Spec 009, FR-082: the sentences are made from the counts, by plain_reasons.js, and never from
+// the old text (which spoke of segments, archives that did not inflate and partial lines). The
+// counts come from the local reader (`store.readStats`) or from the gateway's own answer
+// (`fold`, `read`), the same two blocks the dashboard footer reads.
 function storeHoles(data) {
   const st = (data && data.store && data.store.readStats) || null;
-  if (!st) return [];
-  const out = [];
-  if (st.unreadable) {
-    out.push(`${st.unreadable} segment(s) could NOT BE READ (permissions or an incomplete `
-      + 'copy). Their calls are absent from this register and from the counts below; how '
-      + 'many there were is unknown.');
-  }
-  if (st.corrupt) {
-    out.push(`${st.corrupt} sealed segment(s) are CORRUPT (the archive did not inflate). `
-      + 'Their calls are absent from this register and from the counts below; how many '
-      + 'there were is unknown.');
-  }
-  if (st.bad) {
-    out.push(`${st.bad} line(s) could not be parsed and were skipped.`);
-  }
-  if (st.futureSchema) {
-    out.push(`${st.futureSchema} event(s) were written by a NEWER Cheaper and are not `
-      + 'counted. Upgrade: npm i -g cheaper');
-  }
-  if (st.partialTail) {
-    out.push(`${st.partialTail} segment(s) end in a partial line (a chat is still writing) `
-      + '— skipped, not lost.');
-  }
-  return out;
+  const rd = (data && data.read && typeof data.read === 'object') ? data.read : null;
+  const fold = (data && data.fold && typeof data.fold === 'object') ? data.fold : null;
+  if (!st && !rd && !fold) return [];
+  const pick = (a, b) => Number((st && st[a]) || (rd && rd[b]) || 0);
+  return plain.plainStoreNotices({
+    quarantined: fold && fold.quarantined,
+    unreadable: pick('unreadable', 'unreadable'),
+    corrupt: pick('corrupt', 'corrupt'),
+    bad: pick('bad', 'bad'),
+    futureSchema: pick('futureSchema', 'future_schema'),
+    partialTail: pick('partialTail', 'partial_tail'),
+  });
 }
 
 async function fetchRows(o) {
@@ -152,7 +146,8 @@ async function fetchRows(o) {
 function renderTable(data) {
   const rows = data.rows || [];
   console.log('');
-  console.log('  ' + c.amber('cheaper logs') + c.dim('  — every routed call, priced at its own day and SKU'));
+  // FR-083: the heading and its note, the same words as the dashboard's Logs tab.
+  console.log('  ' + c.amber('cheaper logs') + c.dim('  — Every recorded call, each at the price of its own day'));
   console.log('  ' + c.dim(`source: ${data.source}` + (data.gatewayNote ? ` (${data.gatewayNote})` : '')));
   console.log('');
   // Printed BEFORE the table and before the empty state: "No events in this range" is an
@@ -165,7 +160,7 @@ function renderTable(data) {
     // The empty state matters: a measured-only table renders blank on a machine that
     // has never proxied anything, and a blank table reads as "you saved nothing".
     console.log('  ' + (holes.length
-      ? c.dim('No READABLE events in this range — see the unaccounted segment(s) above.')
+      ? c.dim('No calls could be read in this range — see the notices above.')
       : c.dim('No events in this range.')));
     console.log('  ' + c.dim('  measured rows need the gateway in the request path:'));
     console.log('     ' + c.bold('export ANTHROPIC_BASE_URL=http://localhost:8787'));
@@ -232,9 +227,13 @@ function renderTable(data) {
       + pad(cost(r.baseline_usd), W[hasReasoning ? 8 : 7])
       + pad(cost(r.actual_usd), W[hasReasoning ? 9 : 8])
       + deltaCell);
-    if (r.unpriced_reason) {
-      console.log('    ' + c.dim(`↳ no figure claimed: ${r.unpriced_reason.replace(/_/g, ' ')}`));
-    }
+    // FR-040: the plain reason under each row, and the "no price" sentence instead of its code. A
+    // call read from a chat file has no size of its own, so only a kept call gets one (it is the
+    // one thing the register knows for sure). A row with no reason says so.
+    const tier = r.tier !== undefined && r.tier !== null ? r.tier : (r.decision === 'kept' ? 'passthrough' : '');
+    const why = plain.plainReason({ reason: r.reason, why: r.why, tier, classifier_tier: r.classifier_tier });
+    console.log('    ' + c.dim('↳ ' + why.short));
+    if (r.unpriced_reason) console.log('    ' + c.dim('↳ ' + plain.plainUnpriced(r.unpriced_reason)));
   }
   console.log('');
   const shown = rows.length;
@@ -247,7 +246,8 @@ function renderTable(data) {
   // unaccounted segment makes each of them a floor rather than a count. Saying "of 412"
   // beside a segment nobody could open asserts a completeness the reader does not have.
   console.log('  ' + c.dim(`showing ${shown} of ${totalTxt}`)
-    + (holes.length ? c.amber('  (of the segments that could be read — see above)') : ''));
+    + (holes.length ? c.amber('  (some calls could not be read — see above)') : ''));
+  if (data.count_capped || data.truncated) console.log('  ' + c.dim(plain.plainStoreNotices({ capped: true })[0]));
   console.log('  ' + c.dim('Full audit export:  ') + c.bold('cheaper export --format csv --out audit.csv'));
   console.log('');
 }

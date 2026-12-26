@@ -63,6 +63,7 @@ const { spawnSync } = require('child_process');
 const P = require('./paths');
 const { c, ask, whichSync, readJSON, writeJSON } = require('./util');
 const gateway = require('./gateway');
+const plain = require('./plain_reasons');
 
 // Label namespace comes from cheaper-desktop/package.json build.appId
 // ("com.beladed.cheaper"), so the login item a user finds in System Settings carries the
@@ -140,6 +141,14 @@ function agentPath(ctx) {
   return null;
 }
 function logPath(ctx) { return path.join(ctx.cheaperDir, LOG_BASENAME); }
+
+// Spec 009, FR-043: the oversized start-up log could not be trimmed. What happened, what to do, then the path.
+function logTooBig(L, color, file) {
+  const lines = plain.failureLines('The start-up log file is over its size limit and could not be trimmed.',
+    'delete it or move it aside by hand; it is only a record, and a new one starts by itself.', file);
+  L(color.amber('    ! ' + lines[0]));
+  for (const x of lines.slice(1)) L(color.dim('      ' + x));
+}
 function statePath(ctx) { return path.join(ctx.cheaperDir, STATE_BASENAME); }
 function cliEntry(ctx) { return path.join(ctx.cliHome, 'bin', 'cheaper.js'); }
 
@@ -881,9 +890,14 @@ function enable(argv = [], overrides = {}) {
   // 8. LOG: created 0600 and capped, before anything can write to it.
   const rot = rotateLog(ctx);
   const logged = ensureLog(ctx);
-  if (!logged.ok)
-    L(c.amber(`  ! could not restrict ${logPath(ctx)} to 0600 (${logged.detail})`) +
-      c.dim(' — other accounts on this machine may be able to read it'));
+  if (!logged.ok) {
+    // Spec 009, FR-043: what happened, what to do, and only then the log file. The reason the
+    // operating system gave stays out of the sentence.
+    const lines = plain.failureLines('The start-up log file could not be made private, so other accounts on this computer may be able to read it.',
+      'change its permissions by hand so that only you can read it; the entry works without that.', logPath(ctx));
+    L(c.amber('  ! ' + lines[0]));
+    for (const x of lines.slice(1)) L(c.dim('    ' + x));
+  }
 
   const win = ctx.platform === 'win32';
   const rec = {
@@ -954,9 +968,9 @@ function enable(argv = [], overrides = {}) {
   }
   L(c.dim('    wrote:   ') + where);
   L(c.dim('    runs:    ') + rec.exec);
-  L(c.dim('    log:     ') + rec.logPath + c.dim(`  (0600; capped at ${Math.round(LOG_MAX_BYTES / 1048576)}MB when a \`cheaper autostart\` command runs — nothing rotates it in between)`));
-  if (rot.state === 'rotated') L(c.dim(`    rotated: the previous log (${rot.size} bytes) is now ${rec.logPath}.1`));
-  if (rot.state === 'failed') L(c.amber(`    ! could not rotate the oversized log (${rot.detail})`));
+  L(c.dim('    log:     ') + rec.logPath + c.dim(`  (readable only by you; trimmed to ${Math.round(LOG_MAX_BYTES / 1048576)}MB each time a \`cheaper autostart\` command runs. Read it if the gateway does not start)`));
+  if (rot.state === 'rotated') L(c.dim(`    trimmed: the previous log (${rot.size} bytes) is now ${rec.logPath}.1`));
+  if (rot.state === 'failed') logTooBig(L, c, rec.logPath);
   L(c.dim('    remove:  ') + rm.cheaper + c.dim('   (by hand: ') + rm.manual + c.dim(')'));
 
   if (chosen.state === 'moved')
@@ -1270,11 +1284,11 @@ function status(argv = [], overrides = {}) {
   if (reg.path) L(c.dim('    entry:   ') + reg.path);
   if (rec && rec.exec) L(c.dim('    runs:    ') + rec.exec);
   if (rec && rec.port) L(c.dim('    port:    ') + rec.port);
-  L(c.dim('    log:     ') + logPath(ctx));
+  L(c.dim('    log:     ') + logPath(ctx) + c.dim('  (read it if the gateway does not start)'));
 
   const rot = rotateLog(ctx);
-  if (rot.state === 'rotated') L(c.dim(`    rotated: the log exceeded ${LOG_MAX_BYTES} bytes and was moved to ${logPath(ctx)}.1`));
-  if (rot.state === 'failed') L(c.amber(`    ! could not rotate the oversized log (${rot.detail})`));
+  if (rot.state === 'rotated') L(c.dim(`    trimmed: the log was over ${LOG_MAX_BYTES} bytes and was moved to ${logPath(ctx)}.1`));
+  if (rot.state === 'failed') logTooBig(L, c, logPath(ctx));
 
   let bad = 0;
   for (const d of driftReport(ctx, rec)) {

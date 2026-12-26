@@ -27,6 +27,49 @@ Tests: `cli/test/attribution_render.test.js`, `attribution_cli.test.js`, `attrib
 new words), `plain_cli_output.test.js` (new). The mutation script `cli/scripts/attribution_cli_mutation_check.js`
 anchors on lines of `attribution_render.js` that were kept as they were.
 
-## `cheaper logs`, `cheaper monitor` (T012) and the start messages (T014)
+## `cheaper logs` and `cheaper monitor` (T012)
 
-Not written yet; they follow in this page when those tasks land.
+Files: `cli/src/logs.js`, `cli/src/monitor.js`. Sentences: `cli/src/plain_reasons.js`.
+
+| Was | Is |
+|---|---|
+| First line `cheaper logs — every routed call, priced at its own day and SKU` | `cheaper logs — Every recorded call, each at the price of its own day` (FR-083, the same words as the dashboard's Logs heading and its note) |
+| Under a row: `↳ no figure claimed: served not in catalog`, and no reason at all | Under each row: `↳` and the plain reason (`Kept: the model you asked for was used.`); a row without one reads `No reason was recorded.`; a "no price" code is its sentence (`↳ No price: the price list has none for this model on that day.`, or `No comparison: ...` where the price is known and only the comparison is open) (FR-040). |
+| `2 segment(s) could NOT BE READ (permissions or an incomplete copy)...`, `1 sealed segment(s) are CORRUPT (the archive did not inflate)...`, `... end in a partial line (a chat is still writing)...`, `... NEWER Cheaper ... Upgrade: ...` | The sentences of FR-082, made from the counts: `2 files of records could not be opened, so calls are missing here. How many is not known.`, `... are damaged ...`, `5 lines could not be read and were left out.`, `6 records were written by a newer Cheaper and are not counted. Update it: npm i -g cheaper`, `The last line of 7 files was still being written. It is read next time.` When the rows came from the gateway, its own counts are read (`fold.quarantined`, `read.partial_tail`, `read.future_schema`): `7 records are left out: they are not certain enough to count.` A capped count adds `More than 20,000 calls match. The exact number is not counted.` |
+| `No READABLE events in this range — see the unaccounted segment(s) above.`, `(of the segments that could be read — see above)` | `No calls could be read in this range — see the notices above.`, `(some calls could not be read — see above)` |
+| `cheaper monitor`: `not priced: 2 estimated usage, 1 non 2xx` | `not priced: 2 calls (the provider did not report the tokens), 1 call (the call did not succeed)`; a code nobody has described reads `(no price could be worked out)`. |
+| `cheaper monitor`, recent calls: the first 60 characters of the raw reason, and the size `passthrough` | The plain sentence (at most 90 characters) and the size as the register shows it: a kept call reads `kept`, a call with no size `not recorded`; `haiku`, `sonnet` and `opus` stay until spec 008 FR-017 replaces the column. Its line about calls with no all-frontier price stays until 008 T015 removes that comparison. |
+
+`--json`, CSV, files and `/api/v1/*` are the same bytes as before: nothing here changes a row. The local
+reader's rows (`logs.localRows`) are not touched, so the size of a call read from a chat file is worked out
+only while printing (a kept call is `passthrough`; any other has none, so no sentence names a size for it).
+
+Tests: `cli/test/plain_cli_output.test.js` (new parts: first line, a plain line under each row, the entries of
+the list of real reasons through `logs` and `monitor` with none of the words of `cli/test/fixtures/internal_words.json`,
+each store notice with its count), `cli/test/raw_reason_kept.test.js` (new: the printing functions change no
+row, `monitor --json` is the payload byte for byte, and no module that writes an export reads the plain
+sentences), `cli/test/monitor.test.js` and `cli/test/peek.test.js` (the logs test) follow the new words.
+
+## The start messages (T014)
+
+Files: `cli/src/gateway.js`, `cli/src/launch.js`, `cli/src/autostart.js` (messages only), with `failureLines` in
+`cli/src/plain_reasons.js` (outside the part the page copies). FR-043: a message about a failure that names a log
+file says, in this order, **what happened**, **what to do**, and **where the log is**. No command prints the
+content of a log file, and the operating system's own words (an error code, the text of an exception) are not in
+the sentence.
+
+| Where | Was | Is |
+|---|---|---|
+| `gateway start`, the child died | `✗ the gateway exited immediately (pid 4242 is gone)  — see <log>` | `✗ The gateway stopped right after it started (pid 4242 is gone).` then `Next: run cheaper gateway start again. If it stops again, read the log file.` then `The log file is <log>` |
+| `gateway start`, alive but silent | `! gateway process is up ... did not answer /healthz within 15s  — could not confirm it is serving; check: ...` | `! The gateway process is running (pid N) on port P, but it has not answered within 15s, so Cheaper could not confirm it is serving.` / `Next: wait a moment, then run cheaper gateway status.` / the log path |
+| the engine is down | `the front door is up (pid N) on port P, but the engine is starting: requests go straight to the provider, and no saving feature runs  — see <log>` | `The gateway is running (pid N) on port P, but its engine is starting, so requests go straight to the provider and no saving feature runs.` / `Next: run cheaper gateway restart.` / the log path. The same through the login entry. |
+| the login entry could not start it, nothing answered, or an older gateway answers | one line ending `— see <log>` | the same three parts; `launchd could not start the gateway: <what launchctl said>.` keeps the manager's answer, which is not a log file's content. |
+| `launch` (the dashboard cannot open) | `Gateway did not become healthy ...` then `Check the log:  <path>` then `Or try: ...` | `The gateway did not answer on port P within 15s, so the dashboard cannot open.` / `Next: run cheaper gateway start, then try again.` / the log path |
+| `autostart enable`, the log cannot be made private | `! could not restrict <path> to 0600 (EPERM)  — other accounts ...` | `! The start-up log file could not be made private, so other accounts on this computer may be able to read it.` / `Next: change its permissions by hand so that only you can read it; the entry works without that.` / the path |
+| `autostart enable` and `status`, the oversized log could not be trimmed | `! could not rotate the oversized log (EPERM)` | the same three parts; `rotated:` is now `trimmed:` |
+| `autostart enable` and `status`, the `log:` line | `log: <path>  (0600; capped at 5MB ... nothing rotates it in between)` and a bare `log: <path>` | `log: <path>  (readable only by you; trimmed to 5MB each time a cheaper autostart command runs. Read it if the gateway does not start)` and `log: <path>  (read it if the gateway does not start)` |
+
+Tests: `cli/test/gateway.test.js` (the dead child, the silent child and the engine through the login entry check
+the three lines in order and that a planted log file's lines are never printed), `cli/test/autostart.test.js` (a
+log that cannot be protected, and the status line), `cli/test/plain_cli_output.test.js` (`failureLines`, and that
+the three files use it and read no log).

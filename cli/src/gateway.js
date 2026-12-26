@@ -8,8 +8,17 @@ const { spawn, spawnSync } = require('child_process');
 const P = require('./paths');
 const { c } = require('./util');
 const { promptThenOpen } = require('./openurl');
+const plain = require('./plain_reasons');
 
 const DEFAULT_PORT = '8787';
+
+// Spec 009, FR-043: a message about a failure that names a log file says what happened, what to do,
+// and only then where the log is. The file itself is never read or printed.
+function failureText(mark, what, next, logFile) {
+  const l = plain.failureLines(what, next, logFile);
+  return '  ' + mark + ' ' + l[0] + l.slice(1).map((x) => '\n    ' + c.dim(x)).join('');
+}
+const stateWords = (s) => String(s || 'not running').replace(/_/g, ' ');
 
 // The port a caller gets when it asks for nothing. Still exported and read from the
 // environment at load time for monitor.js:14, its ONLY importer now — launch.js dropped
@@ -644,12 +653,11 @@ const portWith = (entry, resolved) => (entry && entry.state === 'loaded' && entr
 // Nothing is started by hand here, and no pid file is written: `serve` under the manager writes its own.
 async function startThroughService(entry, port, probe, budgetMs, opts) {
   const fail = (text) => { console.log(text); process.exitCode = 1; return false; };
-  const seeLog = entry.log ? c.dim(`  — see ${entry.log}`) : '';
   console.log(c.dim(`  Starting through the login entry (${entry.manager})...`));
   const first = entry.start();
   if (!first.ok) {
-    return fail(c.red(`  ✗ ${entry.manager} could not start the gateway: `) + first.detail + seeLog +
-      c.dim('\n  Nothing was started by hand. Check: cheaper autostart status   (`cheaper autostart disable` turns the entry off)'));
+    return fail(failureText(c.red('✗'), `${entry.manager} could not start the gateway: ${first.detail}.`,
+      'run cheaper autostart status. Nothing was started by hand, and cheaper autostart disable turns the entry off.', entry.log));
   }
   // A gateway still ending takes the request without acting on it, so ask again while nothing answers.
   // A refused repeat does not end the wait: the first request was taken, and only the answer on the port decides.
@@ -664,14 +672,19 @@ async function startThroughService(entry, port, probe, budgetMs, opts) {
     return true;
   });
   if (!health) {
-    return fail('  ' + c.amber('!') + ` asked ${entry.manager} to start the gateway, but nothing answered on port ${port} within ` +
-      `${Math.round(budgetMs / 1000)}s — could not confirm it is serving${refused}` + seeLog);
+    return fail(failureText(c.amber('!'), `Asked ${entry.manager} to start the gateway, but nothing answered on port ${port} within ` +
+      `${Math.round(budgetMs / 1000)}s, so Cheaper could not confirm it is serving${refused}.`,
+    'wait a moment, then run cheaper gateway status.', entry.log));
   }
   const door = health.front_door;
-  if (!door) return fail(c.red(`  ✗ port ${port} is answered by a gateway without a front door`) + seeLog);
+  if (!door) {
+    return fail(failureText(c.red('✗'), `Port ${port} is answered by an older gateway that has no front door.`,
+      'run cheaper gateway restart.', entry.log));
+  }
   if (!engineUp(health)) {
-    return fail('  ' + c.amber('!') + ` the front door is up (pid ${door.pid}) on port ${port}, but the engine is ` +
-      `${door.engine_state}: requests go straight to the provider, and no saving feature runs` + seeLog);
+    return fail(failureText(c.amber('!'), `The gateway is running (pid ${door.pid}) on port ${port}, but its engine is ` +
+      `${stateWords(door.engine_state)}, so requests go straight to the provider and no saving feature runs.`,
+    'run cheaper gateway restart.', entry.log));
   }
   await started(door.pid, port, opts, ` by ${entry.manager}`);
   return true;
@@ -885,9 +898,9 @@ async function start(argv = [], opts = {}) {
     return true;
   }
   if (!served && owner) {
-    console.log('  ' + c.amber('!') + ` the front door is up (pid ${child.pid}) on port ${port}, but the engine is ` +
-      `${waited.health.front_door.engine_state}: requests go straight to the provider, and no saving feature runs` +
-      c.dim(`  — see ${P.GATEWAY_LOG}`));
+    console.log(failureText(c.amber('!'), `The gateway is running (pid ${child.pid}) on port ${port}, but its engine is ` +
+      `${stateWords(waited.health.front_door.engine_state)}, so requests go straight to the provider and no saving feature runs.`,
+    'run cheaper gateway restart.', P.GATEWAY_LOG));
     process.exitCode = 1;
     return false;
   }
@@ -899,8 +912,8 @@ async function start(argv = [], opts = {}) {
       // hides a gateway that may still be running from an earlier start.
       if (priorPidFile) fs.writeFileSync(P.GATEWAY_PID, priorPidFile);
       else fs.rmSync(P.GATEWAY_PID, { force: true });
-      console.log('  ' + c.red('✗') + ` the gateway exited immediately (pid ${child.pid} is gone)` +
-        c.dim('  — see ') + P.GATEWAY_LOG);
+      console.log(failureText(c.red('✗'), `The gateway stopped right after it started (pid ${child.pid} is gone).`,
+        'run cheaper gateway start again. If it stops again, read the log file.', P.GATEWAY_LOG));
       process.exitCode = 1;
       return false;
     }
@@ -908,9 +921,9 @@ async function start(argv = [], opts = {}) {
     // `stop` must be able to reach it. But an unconfirmed start is not a success, and
     // exiting 0 here would tell a script the gateway is serving when nothing verified
     // that it is.
-    console.log('  ' + c.amber('!') + ` gateway process is up (pid ${child.pid}) on port ${port}, ` +
-      `but it did not answer /healthz within ${Math.round(serveWaitMs / 1000)}s` +
-      c.dim('  — could not confirm it is serving; check: cheaper gateway status'));
+    console.log(failureText(c.amber('!'), `The gateway process is running (pid ${child.pid}) on port ${port}, ` +
+      `but it has not answered within ${Math.round(serveWaitMs / 1000)}s, so Cheaper could not confirm it is serving.`,
+    'wait a moment, then run cheaper gateway status.', P.GATEWAY_LOG));
     process.exitCode = 1;
     return false;
   }
