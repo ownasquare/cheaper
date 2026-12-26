@@ -489,8 +489,11 @@ function openGatewayLog() {
   try {
     fs.fchmodSync(fd, 0o600);
   } catch (e) {
-    console.log(c.amber(`  ! could not restrict ${P.GATEWAY_LOG} to 0600 (${e.code || e.message})`) +
-      c.dim(' — other accounts on this machine may be able to read it'));
+    // Spec 009, FR-043: what happened, what to do, then the path. The operating system's own words
+    // (`e.code`, `e.message`) are not part of the sentence.
+    const l = plain.failureLines('The gateway log file could not be made private, so other accounts on this computer may be able to read it.',
+      'change its permissions by hand so that only you can read it; the gateway works without that.', P.GATEWAY_LOG);
+    console.log(c.amber('  ! ' + l[0]) + l.slice(1).map((x) => '\n    ' + c.dim(x)).join(''));
   }
   return fd;
 }
