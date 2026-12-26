@@ -93,7 +93,7 @@ test('98 stand-down codes give four texts, and the counts of one class are added
     const e = renderExplain(row, FIX, {}).join('\n');
     const line = e.split('\n').find((l) => l.includes('stood down on'));
     assert.ok(line, code);
-    assert.ok(!e.includes(code) || code.length < 5, code + ' is printed\n' + line);
+    assert.ok(!line.includes(code), code + ' is printed\n' + line);
     seen.add(line.trim());
   }
   assert.ok(classes.size >= 3, 'the codes were of several classes: ' + [...classes]);

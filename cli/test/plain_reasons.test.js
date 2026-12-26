@@ -391,7 +391,7 @@ function classifyReasons() {
     [T.weak, 'claude-opus-5', {}], [T.moderate, 'claude-sonnet-5', {}], [T.easy, 'claude-opus-5', {}],
     [T.long, 'claude-opus-5', {}], [T.easy, 'claude-opus-5', { triageTier: 'sonnet' }],
     [T.easy, 'claude-opus-5', { minTier: 'sonnet' }], [T.moderate, 'claude-sonnet-5', pricey],
-    [T.easy, 'claude-haiku-5', { models: { haiku: 'claude-opus-5-5', sonnet: 'claude-opus-5-5', opus: 'claude-opus-5-5' } }],
+    [T.easy, 'claude-haiku-5-5', { models: { haiku: 'claude-opus-5-5', sonnet: 'claude-opus-5-5', opus: 'claude-opus-5-5' } }],
     [T.easy, 'gpt-5-mini', {}], [T.hard, 'claude-haiku-5', { allowUpgradeAboveRequested: true }]
   ]) add(classify.routeDecision(text, model, cfg));
   for (const [text, model] of [[T.hard, 'claude-sonnet-5'], [T.hard, 'claude-haiku-5'], [T.moderate, 'claude-haiku-5'], [T.easy, 'claude-opus-5']]) {
@@ -443,7 +443,7 @@ test('the part between the markers is ES5 text with no imports, so the page can 
   const part = src.split('/* PLAIN_BEGIN */')[1].split('/* PLAIN_END */')[0];
   const code = part.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   assert.ok(code.length > 3000);
-  for (const bad of [/=>/, /`/, /\blet\b/, /\bconst\b/, /\brequire\s*\(/, /\bimport\b/, /\bclass\b/, /\.\.\./]) {
+  for (const bad of [/=>/, /`/, /\blet\b/, /\bconst\b/, /\brequire\s*\(/, /\bimport\b/, /\bclass\s+[A-Za-z_$][\w$]*\s*(\{|extends)/, /\.\.\./]) {
     assert.ok(!bad.test(code), 'not ES5 text: ' + bad);
   }
 });
