@@ -1982,9 +1982,11 @@ test('cheaper logs: an unaccounted segment is printed, and caps the "showing N o
     fs.rmSync(dir, { recursive: true, force: true });
   }
   const txt = out.join('\n');
-  assert.match(txt, /1 segment\(s\) could NOT BE READ/, txt);
-  assert.match(txt, /1 sealed segment\(s\) are CORRUPT/, txt);
+  // Spec 009, FR-082: the notices are made from the counts, in plain words.
+  assert.match(txt, /1 file of records could not be opened, so calls are missing here\. How many is not known\./, txt);
+  assert.match(txt, /1 file of records is damaged, so calls are missing here\. How many is not known\./, txt);
   assert.ok(!/^ *No events in this range\.$/m.test(txt),
     'an unaccounted segment must not render as a clean empty range: ' + txt);
-  assert.match(txt, /No READABLE events in this range/, txt);
+  assert.match(txt, /No calls could be read in this range/, txt);
+  assert.ok(!/segment|CORRUPT|NOT BE READ/.test(txt), 'the old store words are gone: ' + txt);
 });

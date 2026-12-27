@@ -40,10 +40,38 @@ test('monitor prints every counts.unpriced reason generically, including undatab
   // printing a reason with a zero count would misreport "we don't know" as an active
   // exclusion when nothing was actually excluded for that reason.
   assert.ok(out.includes('not priced:'), 'expected a "not priced:" line\n' + out);
-  assert.ok(out.includes('2 estimated usage'), out);
-  assert.ok(out.includes('1 non 2xx'), out);
-  assert.ok(out.includes('3 undatable'), 'the new undatable reason must be counted and visible\n' + out);
-  assert.ok(!out.includes('model not in catalog'), 'a zero-count reason must not be printed\n' + out);
+  // Spec 009, FR-041: each group is named in words, from the gateway's own code.
+  assert.ok(out.includes('2 calls (the provider did not report the tokens)'), out);
+  assert.ok(out.includes('1 call (the call did not succeed)'), out);
+  assert.ok(out.includes('3 calls (the call has no usable date)'), 'the undatable reason must be counted and visible\n' + out);
+  assert.ok(!out.includes('price list has none for one of'), 'a zero-count reason must not be printed\n' + out);
+  for (const code of ['estimated usage', 'non 2xx', 'undatable', 'model not in catalog']) {
+    assert.ok(!out.includes(code), 'the code is not printed: ' + code + '\n' + out);
+  }
+});
+
+test('monitor names a code nobody has described in a sentence, not as the code', () => {
+  const out = captureRender(baseMetrics({ counts: { unpriced: { something_new_9: 2 } } }));
+  assert.ok(out.includes('2 calls (no price could be worked out)'), out);
+  assert.ok(!out.includes('something_new_9') && !out.includes('something new 9'), out);
+});
+
+test('monitor: recent calls show the plain sentence, and a kept call reads "kept"', () => {
+  const raw = 'auto-escalate: unambiguous risk term /\\bdeadlock\\b/; capped to requested \'haiku\' (upgrades disabled)';
+  const out = captureRender(baseMetrics({ recent: [
+    { ts: 1766300000, tier: 'passthrough', reason: raw },
+    { ts: 1766300001, tier: 'opus', reason: 'auto-escalate: unambiguous risk term /\\bdeadlock\\b/' },
+    { ts: 1766300002, tier: 'haiku', reason: 'no escalation signal matched (0/2 moderate)' },
+    { ts: 1766300003, tier: '', reason: '' },
+  ] }));
+  assert.ok(/kept {7,}Kept: the model you asked for was used\./.test(out), out);
+  assert.ok(out.includes('Words in the request point to hard or risky work, so a strong model was chosen.'), out);
+  assert.ok(out.includes('Nothing hard was found in the request, so a low-cost model was chosen.'), out);
+  assert.ok(out.includes('not recorded') && out.includes('No reason was recorded.'), out);
+  for (const bad of ['passthrough', 'unambiguous', 'deadlock', 'auto-escalate', 'no escalation signal']) {
+    assert.ok(!out.includes(bad), 'raw text printed: ' + bad + '\n' + out);
+  }
+  assert.ok(out.split('\n').filter((l) => /Kept:|Words in|Nothing hard|No reason/.test(l)).length === 4, 'four rows were looked at');
 });
 
 test('monitor states counts.billed_top_missing — an exclusion from the all-frontier baseline', () => {

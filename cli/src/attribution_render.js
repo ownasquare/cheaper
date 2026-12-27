@@ -9,6 +9,11 @@
 //     carrier of a verdict: the code is printed as text.
 
 const F = require('./attribution_fmt');
+const PR = require('./plain_reasons');
+
+// Display only (spec 009, FR-036, FR-042): a word the gateway wrote with underscores is shown with
+// spaces. `--json` keeps the raw value; feature ids are never passed through this.
+const words = (s) => F.clean(s).replace(/_/g, ' ');
 
 const FAMILIES = [
   ['contributing', 'Contributing', 'contributing'],
@@ -34,15 +39,26 @@ const familyOf = (row) => {
   return v.code === 'lab_effective' ? 'lab_only' : v.family;
 };
 
+// What the verdict chip says: the title of its family, never the code (the code stays in `--json`
+// and, once, in brackets in `explain`).
+const TITLE = {};
+FAMILIES.forEach(([k, t]) => { TITLE[k] = t; });
+function titleOf(row) {
+  const f = familyOf(row);
+  if (f === 'warming') return 'warming up';
+  return Object.prototype.hasOwnProperty.call(TITLE, f) ? TITLE[f] : 'Other';
+}
+
 function chip(p, row) {
   const v = row.verdict;
-  if (!v) return p.dim('warming');
+  const t = titleOf(row);
+  if (!v) return p.dim(t);
   const g = row.grade || {};
   const measured = g.value === 'measured' || g.value === 'lab';
-  if (v.family === 'contributing') return measured ? p.green(v.code) : p.bold(v.code);
-  if (v.family === 'decide') return p.amber(v.code);
-  if (v.family === 'fix_first') return p.red(v.code);
-  return p.dim(v.code);                    // unmeasured, waiting, inactive: neutral grey
+  if (v.family === 'contributing') return measured ? p.green(t) : p.bold(t);
+  if (v.family === 'decide') return p.amber(t);
+  if (v.family === 'fix_first') return p.red(t);
+  return p.dim(t);                         // unmeasured, waiting, inactive: neutral grey
 }
 
 function callsCell(row) {
@@ -84,7 +100,7 @@ function windowText(scope) {
 
 function filterText(scope) {
   const f = (scope && scope.filters) || {};
-  const out = Object.keys(f).filter((k) => f[k] && f[k] !== 'any').map((k) => k + '=' + F.clean(f[k]));
+  const out = Object.keys(f).filter((k) => f[k] && f[k] !== 'any').map((k) => k + '=' + words(f[k]));
   return out.length ? out.join(', ') : 'none';
 }
 
@@ -108,9 +124,9 @@ function renderReport(payload, opts) {
   const callW = Math.max(...rows.concat(unreg).map((r) => callsCell(r).length), 14);
   const lines = [''];
   lines.push('  ' + p.amber('cheaper features') + p.dim('  — what each feature did on your traffic'
-    + ` (policy v${payload.policy_v}, instrumentation v${payload.instr_v})`));
+    + ` (policy v${payload.policy_v})`));
   lines.push('  ' + p.dim('window: ' + windowText(payload.scope) + ' · filters: ' + filterText(payload.scope)
-    + (payload.ranking && payload.ranking.rank_by ? ' · ranked by: ' + F.clean(payload.ranking.rank_by) : '')));
+    + (payload.ranking && payload.ranking.rank_by ? ' · ranked by: ' + words(payload.ranking.rank_by) : '')));
   lines.push('  ' + summaryLine(rows));
   lines.push('  ' + p.dim(LEGEND));
   if (F.finite(cov.calls_seen)) {
@@ -127,10 +143,10 @@ function renderReport(payload, opts) {
     if (!list.length) return;
     lines.push('', '  ' + p.bold(title) + p.dim('  (' + list.length + ')'));
     for (const r of list) {
-      const code = r.verdict ? r.verdict.code : 'warming';
+      const title = titleOf(r);
       const tag = r.verdict && r.verdict.sunset_candidate ? '  ' + p.amber('sunset candidate') : '';
       lines.push('    ' + String(r.id).slice(0, idW).padEnd(idW) + '  ' + chip(p, r)
-        + ' '.repeat(Math.max(1, 21 - code.length)) + callsCell(r).padStart(callW) + '  '
+        + ' '.repeat(Math.max(1, 27 - title.length)) + callsCell(r).padStart(callW) + '  '
         + fireCell(r).padEnd(11) + '  ' + spendCell(r) + tag);
       const label = r.verdict ? r.verdict.label : 'The gateway is still reading its ledger for this feature.';
       for (const l of F.wrap(label, 100, 6)) lines.push(p.dim(l));
@@ -144,7 +160,7 @@ function renderReport(payload, opts) {
   const ex = ((payload.ranking || {}).excluded || []).slice(0, 8);
   if (ex.length) {
     lines.push('', '  ' + p.dim('Left out of the ranking: '
-      + ex.map((e) => F.clean(e.id) + ' (' + F.clean(e.reason).replace(/_/g, ' ') + ')').join(', ')
+      + ex.map((e) => F.clean(e.id) + ' (' + PR.plainRankSkip(F.clean(e.reason)) + ')').join(', ')
       + (payload.ranking.excluded.length > ex.length ? ', and ' + (payload.ranking.excluded.length - ex.length) + ' more' : '')));
   }
   if ((o.notes || []).length) lines.push('', ...o.notes.map((n) => '  ' + p.dim(F.clean(n))));
@@ -153,5 +169,5 @@ function renderReport(payload, opts) {
   return lines;
 }
 
-module.exports = { renderReport, FAMILIES, NOTICE, VALUE_LABEL, LEGEND, familyOf, chip, callsCell, fireCell, spendCell, sortRows,
+module.exports = { renderReport, FAMILIES, NOTICE, VALUE_LABEL, LEGEND, familyOf, titleOf, words, chip, callsCell, fireCell, spendCell, sortRows,
   windowText, filterText };

@@ -163,7 +163,8 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
           .locator('.value')).toHaveText('about $12.34');
 
         // The banner, always present and not dismissable.
-        const basis = page.locator('#basisLine');
+        // The banner is one visible line (spec 009 FR-010); the long explanation is behind its icon.
+        const basis = page.locator('#basisText');
         await expect(basis).toBeVisible();
         await expect(basis).not.toHaveText(/^Measured\./);
         expectClean(pageErrors, why);
@@ -186,15 +187,19 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
       }));
       await dash.open('logs');
       // The statement is on the tab where the reader meets the $0.00 column.
-      const basis = page.locator('#basisLine');
-      await expect(basis).toBeVisible();
-      await expect(basis).toHaveText(/90 of 94 recorded calls returned no output tokens/);
-      await expect(basis).toHaveText(/the correct figure for them/);
+      await expect(page.locator('#basisText')).toBeVisible();
+      // The explanation stands behind the icon beside the line (spec 009 FR-011): press it, then ask for VISIBLE, not for present.
+      const explanation = page.locator('#basisInfo');
+      await expect(explanation).toBeHidden();
+      await page.locator('button[data-pop="basisInfo"]').click();
+      await expect(explanation).toBeVisible();
+      await expect(explanation).toHaveText(/90 of 94 recorded calls returned no output tokens/);
+      await expect(explanation).toHaveText(/the correct figure for them/);
       // …and the gateway's OWN acknowledgement, verbatim. metrics.py calls this "the
       // acknowledgement a renderer MUST carry when it prints an unsubstantiated figure";
       // rewriting it here in different words is how one fix's two halves end up
       // describing the same population two ways.
-      await expect(basis).toContainText(ACK);
+      await expect(explanation).toContainText(ACK);
     });
 
   test('a measured gateway is not qualified — the word still means something',
@@ -210,7 +215,7 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
       await dash.open('dashboard');
       await expect(page.locator('#statCards .card', { hasText: 'Saved' }).first()
         .locator('.value')).toHaveText('$12.34');
-      await expect(page.locator('#basisLine')).toHaveText(/^Measured\./);
+      await expect(page.locator('#basisText')).toHaveText('Measured. Covers calls routed by Cheaper.');
       await expect(page.locator('.approx')).toHaveCount(0);
     });
 });

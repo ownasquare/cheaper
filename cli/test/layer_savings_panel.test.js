@@ -185,11 +185,11 @@ test('lsHtml: the explanation is behind an info button, closed by default, and t
   const n = p.lsNormalize(body({ trim: row() }));
   const closed = p.lsHtml(n, false, false);
   assert.match(closed, /id="lsInfoBtn" aria-expanded="false"/);
-  assert.match(closed, /<div class="info-pop" id="lsInfo" hidden>/);
+  assert.match(closed, /<div class="info-pop" id="lsInfo" tabindex="0" role="group" aria-label="How to read the layer figures" hidden>/);
   assert.ok(!/did not answer the last refresh/.test(closed));
   const open = p.lsHtml(n, true, true);
   assert.match(open, /aria-expanded="true"/);
-  assert.match(open, /<div class="info-pop" id="lsInfo">/);
+  assert.match(open, /<div class="info-pop" id="lsInfo" tabindex="0" role="group" aria-label="How to read the layer figures">/);
   assert.match(open, /did not answer the last refresh/);
 });
 

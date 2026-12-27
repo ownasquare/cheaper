@@ -869,8 +869,9 @@ test('report.html: the printed legacy view never presents unmeasured dollars as 
   assert.strictEqual(kpiMap(good.els)['Saved (blended basis)'].value, '$1.15');
   assert.strictEqual(kpiMap(good.els)['Saved (blended basis)'].sub, '33.8% of the baseline');
   assert.match(text(good.out).replace(/\s+/g, ' '),
-    /Measured\. Every priced call behind the figures on this page carried usage the provider itself reported\. 8 of 8 priced calls/,
+    /Measured\. Every priced call behind the figures on this page carried usage the provider itself reported\. All 8 priced calls carried usage the provider reported\./,
     'a fully measured gateway is not told so, or its counts were dropped');
+  assert.ok(!/8 of 8/.test(text(good.out)), 'the old "8 of 8" wording is still printed');
 
   // …and a basis that priced NOTHING refuses to report a money result rather than
   // reporting a zero one.
@@ -1946,6 +1947,15 @@ test('dashboard.html: the Saved and Spent stat cards agree with the Money dim ca
 // `if (!p || p.available === false)`, so every one of them fell through to
 // money(undefined) === "$0.00" and pctFrac(undefined) === 0.
 // ---------------------------------------------------------------------------
+// The page's copy of cli/src/plain_reasons.js (spec 009 FR-038): the text between its two markers, as the page carries it.
+// Drivers that run a function which reads a reason put it in front of that function.
+function plainCopy(js) {
+  const a = js.indexOf('/* PLAIN_BEGIN */');
+  const b = js.indexOf('/* PLAIN_END */');
+  assert.ok(a >= 0 && b > a, 'dashboard.html has no plain-words copy between its markers');
+  return js.slice(a + '/* PLAIN_BEGIN */'.length, b);
+}
+
 const PEEK_FNS = ['num', 'measuredValue', 'money', 'pctFrac', 'esc', 'truncate', 'renderPeek'];
 
 function peekDriver() {
@@ -1953,7 +1963,7 @@ function peekDriver() {
   const panel = { innerHTML: '' };
   const doc = { getElementById(id) { return id === 'peekPanel' ? panel : null; } };
   const drive = new Function('document',
-    PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n')
+    plainCopy(js) + PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(p){ renderPeek(p); };')(doc);
   return (p) => { panel.innerHTML = ''; drive(p); return panel.innerHTML; };
 }
@@ -2210,7 +2220,7 @@ function reportsDriver(elId, fns, call) {
   const el = { innerHTML: '' };
   const doc = { getElementById(id) { return id === elId ? el : null; } };
   const drive = new Function('document',
-    REPORTS_BASE_FNS.concat(fns).map((n) => fnSource(js, n)).join('\n\n')
+    plainCopy(js) + REPORTS_BASE_FNS.concat(fns).map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(x){ ' + call + ' };')(doc);
   return (x) => { el.innerHTML = ''; drive(x); return el.innerHTML; };
 }
@@ -3945,25 +3955,47 @@ test('dashboard.html: an ABSENT figure is never qualified — "about —" claims
 // The page-level basis statement. ALWAYS rendered: a banner that appears only when
 // something is wrong teaches a reader that its absence means nothing, and "this gateway
 // reports no basis at all" is exactly the state that has to be visible.
-const BASIS_FNS = ['num', 'esc', 'measuredValue', 'measurementInfo', 'renderBasisLine'];
+const BASIS_FNS = ['num', 'esc', 'measuredValue', 'measurementInfo', 'basisCountClause', 'renderBasisLine'];
+
+// The visible line of each basis, word for word from spec 009 FR-010. The test reads what the page WRITES into the visible
+// element; the explanation behind the icon is read from its own element.
+const FR010_LINES = {
+  measured: 'Measured. Covers calls routed by Cheaper.',
+  mixed: 'Partly measured. Some figures are estimates.',
+  unmeasured: 'Not measured. Routed figures are estimates.',
+  unknown: 'Basis unknown. Update and restart Cheaper.',
+  none: 'No dollar figure is claimed. No priced calls.',
+  waiting: 'Basis unknown. Waiting for the gateway.',
+};
 
 function basisDriver() {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
-  const box = { innerHTML: '', className: '' };
-  const doc = { getElementById(id) { return id === 'basisLine' ? box : null; } };
-  const drive = new Function('document',
-    varSource(js, 'DOLLAR_BASES') + '\n'
-    + BASIS_FNS.map((n) => fnSource(js, n)).join('\n\n')
-    + '\nreturn function(d){ renderBasisLine(d || {}); };')(doc);
-  // A SNAPSHOT, not the live stub. Returning `box` itself hands every caller the same
-  // mutable object, so `const a = render(x); const b = render(y);` leaves `a` and `b`
-  // pointing at y's output — and an assertion written about the first payload silently
-  // runs against the second.
-  return (d) => {
-    box.innerHTML = ''; box.className = '';
-    drive(d);
-    return { innerHTML: box.innerHTML, className: box.className };
+  // A FRESH page state for every call: the function remembers the markup it wrote last (a refresh that changes nothing touches
+  // nothing), and a stub reset by the test would otherwise look like a page that had been emptied behind its back.
+  return (d, waiting) => {
+    const els = {
+      basisLine: { className: '' },
+      basisText: { innerHTML: '' },
+      basisInfoBody: { innerHTML: '' },
+    };
+    const doc = { getElementById(id) { return els[id] || null; } };
+    const drive = new Function('document',
+      varSource(js, 'DOLLAR_BASES') + '\n'
+      + varSource(js, 'BASIS_LINES') + '\n'
+      + 'var basisPrev = { cls: null, line: null, body: null };\n'
+      + BASIS_FNS.map((n) => fnSource(js, n)).join('\n\n')
+      + '\nreturn function(d, w){ renderBasisLine(d || {}, w); };')(doc);
+    drive(d, waiting);
+    return { line: els.basisText.innerHTML, body: els.basisInfoBody.innerHTML,
+             innerHTML: els.basisText.innerHTML + els.basisInfoBody.innerHTML,
+             className: els.basisLine.className };
   };
+}
+
+// Which of the six rows of FR-010 a payload must show: an answer that states no recognisable basis is "unknown".
+function expectedBasisKey(m) {
+  const b = (m && typeof m === 'object' && typeof m.dollars_basis === 'string') ? m.dollars_basis.trim().toLowerCase() : '';
+  return ['measured', 'mixed', 'unmeasured', 'none'].includes(b) ? b : 'unknown';
 }
 
 test('dashboard.html: the basis line states the basis on every payload, including none', () => {
@@ -3976,12 +4008,25 @@ test('dashboard.html: the basis line states the basis on every payload, includin
 
   for (const [why, m] of UNMEASURED_CASES) {
     const el = render(withBasis({}, m));
-    assert.ok(text(el.innerHTML).trim().length > 40,
-      `${why}: the basis line rendered nothing — its whole point is that it is never blank`);
+    // Not "longer than 40 characters" any more: the visible line is exactly the text of its row of FR-010.
+    assert.strictEqual(text(el.line), FR010_LINES[expectedBasisKey(m)],
+      `${why}: the visible basis line is not the text of its row`);
     assert.match(el.className, /\bwarn\b/, `${why}: an unmeasured basis is styled as fine`);
-    assert.ok(!/^Measured\./.test(text(el.innerHTML)),
+    assert.ok(!/^Measured\./.test(text(el.line)),
       `${why}: an unmeasured basis was announced as measured`);
   }
+
+  // The first paint, before any answer: "waiting", and no word of updating. An answer WITHOUT a basis says "update and
+  // restart"; the same payload before the first answer must not (spec 009 N27).
+  const first = render({}, true);
+  assert.strictEqual(text(first.line), FR010_LINES.waiting);
+  assert.ok(!/updat|restart/i.test(text(first.line) + text(first.body)),
+    'the first paint tells the reader to update and restart before the gateway has answered');
+  assert.strictEqual(text(render({}).line), FR010_LINES.unknown, 'an answer that states no basis is "Basis unknown. Update and restart Cheaper."');
+  assert.strictEqual(text(render({ measurement: MEASURED }).line), FR010_LINES.measured);
+
+  // Honesty: the line says nothing about the word "about", and no line is longer than its row.
+  for (const key of Object.keys(FR010_LINES)) assert.ok(!/\babout\b/i.test(FR010_LINES[key]), `${key}: the line speaks of "about"`);
 
   // The counts are read three-state: an absent count is NOT a count of zero, and
   // "0 of 0 priced calls" would be a fabricated statement about a gateway that reported
@@ -3989,6 +4034,7 @@ test('dashboard.html: the basis line states the basis on every payload, includin
   const bare = render({ measurement: { dollars_basis: 'unmeasured' } });
   assert.ok(!/\b0 of 0\b/.test(text(bare.innerHTML)),
     'the basis line invented a count for a gateway that published none');
+  assert.ok(!/\d/.test(text(bare.body)), 'a clause of counts was printed with no count behind it');
 
   // ITEM (b), second half: the Logs tab's wall of $0.00 is EXPLAINED rather than left to
   // look like a broken pricing path that someone then "fixes" by inventing a number.
@@ -5638,7 +5684,7 @@ test('dashboard.html analytics: structure — hidden by default, no probe before
 test('dashboard.html peek: each harness row gains a bar sized by downgradable/calls; opportunities gain micro bars scaled to the largest', () => {
   const js = ACCT_JS();
   const panel = { innerHTML: '' };
-  const drive = new Function('document', PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
+  const drive = new Function('document', plainCopy(js) + PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
   drive({ available: true, totals: { dollarsSaved: 9, savedPct: 50 }, harnesses: [
     { label: 'A', calls: 40, downgradable: 10, dollarsSaved: 4, examples: [{ from: 'opus', to: 'haiku', saved: 8, text: 't' }, { from: 'opus', to: 'sonnet', saved: 2, text: 'u' }] },
     { label: 'B', calls: 4, downgradable: 99, dollarsSaved: 1 },
@@ -5719,7 +5765,7 @@ test('dashboard.html features: groups, info popovers and escaping', () => {
   assert.strictEqual((h.match(/class="feat-group"/g) || []).length, 2);
   assert.strictEqual((h.match(/class="feat-row"/g) || []).length, 3);
   assert.match(h, /data-info="a" aria-expanded="false" aria-controls="feat-info-a"/);
-  assert.match(h, /id="feat-info-a" hidden/);
+  assert.match(h, /id="feat-info-a" tabindex="0" role="group" aria-label="About [^"]*" hidden/);
   const evil = P.featuresHtml({ features: [F_ROW({ label: '<img src=x onerror=alert(1)>', summary: '<script>x</script>', proof: '"><b>', docs: '<i>' })] });
   assert.ok(!/<img|<script|<i>|"><b>/.test(evil)); assert.match(evil, /&lt;img/);
 });
@@ -5754,6 +5800,37 @@ function featDriver(responses) {
     + '\nreturn { refreshFeatures, setFeature, initFeaturesUi, renderFeatures };')(document, api);
   return { m, els, calls, document };
 }
+
+test('dashboard.html features: a refresh that builds identical markup does not rewrite the list, and an open info panel stays open (spec 009 FR-002)', () => {
+  const d = featDriver([]);
+  const body = d.document.getElementById('featuresBody');
+  let writes = 0;
+  let html = '';
+  Object.defineProperty(body, 'innerHTML', { get() { return html; }, set(v) { writes++; html = v; } });
+  const data = { features: [F_ROW({ id: 'a' })] };
+  d.m.renderFeatures(data);
+  d.m.renderFeatures(data);
+  d.m.renderFeatures(data);
+  assert.strictEqual(writes, 1, 'three refreshes with the same list wrote the list three times');
+
+  // The reader opens the panel of row "a"; the data then changes, so the list IS rewritten, and the panel must come back open.
+  d.m.initFeaturesUi();
+  d.document.getElementById('feat-info-a').hidden = true;
+  const icon = { attrs: { 'data-info': 'a' }, getAttribute(k) { return this.attrs[k]; }, setAttribute() {},
+    closest(sel) { return sel === 'button[data-info]' ? this : null; } };
+  body.listeners.click({ target: icon });
+  assert.strictEqual(d.document.getElementById('feat-info-a').hidden, false, 'the click opened the panel');
+  d.m.renderFeatures({ features: [F_ROW({ id: 'a', summary: 'A different summary.' })] });
+  assert.strictEqual(writes, 2, 'a changed list is written');
+  assert.match(html, /data-info="a" aria-expanded="true" aria-controls="feat-info-a"/, 'the icon is rebuilt expanded');
+  assert.ok(!/id="feat-info-a"[^>]*\shidden>/.test(html), 'the panel is rebuilt open');
+
+  // A refused change leaves buttons disabled and brings back an identical list: that case MUST write, or the switch stays dead.
+  const stuck = { disabled: true };
+  body.querySelector = (sel) => (/disabled/.test(sel) ? stuck : null);
+  d.m.renderFeatures({ features: [F_ROW({ id: 'a', summary: 'A different summary.' })] });
+  assert.strictEqual(writes, 3, 'identical markup with a disabled switch was not rewritten');
+});
 
 test('dashboard.html features: a change is a PUT with the admin header and a JSON state, then a refetch', async () => {
   const d = featDriver([{ ok: true, status: 200, json: {} }, { ok: true, status: 200, json: { features: [F_ROW({ state: 'shadow' })] } }]);
@@ -5797,4 +5874,220 @@ test('dashboard.html features: a click on a state button disables the controls a
   await new Promise((r) => setTimeout(r, 5));
   assert.strictEqual(d.calls[0].path, '/api/v1/features/delta');
   assert.deepStrictEqual(JSON.parse(d.calls[0].init.body), { state: 'on' });
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T022 (FR-013, FR-030, FR-036, FR-038): Logs, Monitor and Peek show plain words.
+//
+// The page carries a byte-for-byte copy of cli/src/plain_reasons.js (compared in plain_reasons.test.js). These
+// tests run the PAGE'S OWN copy and the page's own cell builders over the list of real reasons
+// (cli/test/fixtures/reason_corpus.json), so a cell that goes back to the raw text, or a copy that stops working
+// in a browser's scope, fails here.
+// ---------------------------------------------------------------------------
+const PLAIN_SRC = require('../src/plain_reasons');
+const REASON_CORPUS = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'reason_corpus.json'), 'utf8'));
+
+function whyDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  return new Function(plainCopy(js) + ['num', 'esc', 'money', 'whyPlain', 'whyText', 'whyCell', 'auditCost']
+    .map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn { whyText: whyText, whyCell: whyCell, auditCost: auditCost };')();
+}
+
+test('dashboard.html Logs: every reason of the real list is shown as the same plain sentence the command line prints', () => {
+  const d = whyDriver();
+  assert.ok(REASON_CORPUS.reasons.length >= 100, 'the list is almost empty: ' + REASON_CORPUS.reasons.length);
+  let general = 0;
+  for (const e of REASON_CORPUS.reasons) {
+    const row = { reason: e.reason, tier: e.tier || '' };
+    const want = PLAIN_SRC.plainReason(row);
+    assert.strictEqual(d.whyText(row, '', false), want.short, `the page and the source differ for ${e.id}`);
+    assert.strictEqual(d.whyText(row, '', true), [want.short].concat(want.details).join(' '));
+    if (want.short === PLAIN_SRC.PLAIN_GENERAL) general++;
+    // The raw text is never what a person reads.
+    assert.ok(!/[\\_;]|\/[a-z]/.test(d.whyText(row, '', false)), `a raw piece is on screen for ${e.id}: ${d.whyText(row, '', false)}`);
+  }
+  assert.ok(general < REASON_CORPUS.reasons.length / 4, 'too many reasons fell to the general sentence: ' + general);
+});
+
+test('dashboard.html Logs: the Why cell holds the whole sentence, an icon opens the other rules, and a planted tag stays text', () => {
+  const d = whyDriver();
+  // Hard request kept at the requested size: the outcome comes from the row, the cause is in the panel.
+  const hard = d.whyCell({ reason: 'auto-escalate: unambiguous risk term /\\bdeadlock\\b/', tier: 'passthrough' }, '', 3);
+  assert.match(hard, /<td class="whycell"><span>Kept: the model you asked for was used\.<\/span>/);
+  assert.match(hard, /<button type="button" class="info-btn" data-pop="lgw3" aria-expanded="false" aria-controls="lgw3" aria-label="Every rule that applied to this call">i<\/button>/);
+  assert.match(hard, /<div class="info-pop" id="lgw3"[^>]*hidden>/);
+  assert.match(hard, /Words in the request point to hard or risky work\./);
+  // One sentence and nothing more to say: no icon.
+  const one = d.whyCell({ reason: 'passthrough', tier: 'passthrough' }, '', 0);
+  assert.ok(!/info-btn/.test(one), 'an icon with nothing behind it');
+  // Escaping still guards the cell.
+  const bad = d.whyCell({ reason: '<img src=x onerror=alert(1)>' }, '<b>x</b>', 1);
+  assert.ok(!/<img|<b>/.test(bad), 'markup from a reason reached the page: ' + bad);
+  // No span is cut by the style: the old 210 px ellipsis box is gone.
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.ok(!/\.whycell > span\{[^}]*(max-width:210px|text-overflow:ellipsis)/.test(html), 'the Why cell is still cut');
+});
+
+test('dashboard.html Logs: a dash in a money cell says why in the same words as the command line', () => {
+  const d = whyDriver();
+  assert.match(d.auditCost(null, 'non_2xx'), /title="No price: the call did not succeed\."/);
+  assert.match(d.auditCost(null, 'baseline_not_in_catalog'), /title="No comparison: the price list has none for the model you asked for\."/);
+  assert.match(d.auditCost(null, ''), /title="No price for this call\."/);
+  assert.ok(!/non 2xx|no figure is claimed/i.test(d.auditCost(null, 'non_2xx')));
+  assert.match(d.auditCost(0, ''), /\$0\.00/, 'a measured zero must stay a figure');
+});
+
+function recentDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const body = { innerHTML: '' };
+  const doc = { getElementById(id) { return id === 'recentBody' ? body : null; } };
+  const drive = new Function('document', plainCopy(js) + ['num', 'esc', 'truncate', 'tierPillClass', 'renderRecent']
+    .map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(d){ renderRecent(d); };')(doc);
+  return (rows) => { body.innerHTML = ''; drive({ recent: rows }); return body.innerHTML; };
+}
+
+test('dashboard.html Monitor: a kept call reads "kept", one without a size "not recorded", and the reason is a plain sentence', () => {
+  const out = recentDriver()([
+    { ts: 3, tier: 'passthrough', original_model: 'm-a', reason: 'passthrough', source: 'claude-code' },
+    { ts: 2, original_model: 'm-b', reason: 'no escalation signal matched (0/2 moderate)', source: 'claude-code' },
+    { ts: 1, tier: 'haiku', original_model: 'm-c', reason: 'no escalation signal matched (0/2 moderate)', source: 'claude-code' }]);
+  const cells = out.split('</tr>').filter(Boolean).map((r) => (r.match(/<td[^>]*>[\s\S]*?<\/td>/g) || []).map((c) => c.replace(/<[^>]+>/g, '')));
+  assert.strictEqual(cells.length, 3);
+  assert.strictEqual(cells[0][1], 'kept');
+  assert.strictEqual(cells[0][3], 'Kept: the model you asked for was used.');
+  assert.strictEqual(cells[1][1], 'not recorded');
+  // Without the call's size no sentence names one; with it the sentence may.
+  assert.strictEqual(cells[1][3], 'Nothing hard was found in the request.');
+  assert.strictEqual(cells[2][3], 'Nothing hard was found in the request, so a low-cost model was chosen.');
+  assert.ok(!/passthrough|\(0\/2/.test(out), 'a raw word or pattern is on screen');
+});
+
+test('dashboard.html Peek: an opportunity reason is a plain sentence that names no size', () => {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const panel = { innerHTML: '' };
+  const drive = new Function('document', plainCopy(js) + PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
+  drive({ available: true, totals: { dollarsSaved: 9, savedPct: 50 }, harnesses: [
+    { label: 'A', calls: 4, downgradable: 1, dollarsSaved: 4, examples: [{ from: 'x', to: 'y', saved: 2, source: 's', reason: 'moderate task signals (2/2)' }] }] });
+  assert.match(panel.innerHTML, /Signs of a medium-size task were found\./);
+  assert.ok(!/mid-range|moderate task signals/.test(panel.innerHTML));
+});
+
+test('dashboard.html Logs: the table needs about 1060 px, so below 1300 px each call is a card and nothing scrolls sideways', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(html, /@media \(max-width:1299px\)\{\s*#tab-logs \.table-wrap\{overflow-x:visible;\}/);
+  assert.match(html, /#logsTable td\[data-label\]::before\{content:attr\(data-label\)/);
+  assert.ok(!/table#logsTable\{min-width:900px;\}/.test(html), 'the 900 px minimum width is back');
+  assert.ok(!/Swipe the table to see tokens and costs/.test(html), 'the sideways-swipe hint of the Logs table is back');
+  // The labels come from the header cells, which keep their texts (three tests name them).
+  assert.match(html, /heads\[k\]\.textContent/);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T062 (FR-082, FR-083): the Logs heading, its column icon and its footer notices.
+// ---------------------------------------------------------------------------
+function logsFooterDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const els = { logsBody: { innerHTML: '' }, logsFooter: { innerHTML: '' }, logsPrev: {}, logsNext: {}, logsRange: {} };
+  const doc = { getElementById: (id) => els[id] || null, querySelectorAll: () => [] };
+  const drive = new Function('document', 'location', plainCopy(js) + 'var logsApiV1 = true, logsLoading = false, logsCursorStack = [];\n'
+    + ['num', 'esc', 'truncate', 'whyPlain', 'whyCell', 'renderLogs'].map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(rows, meta, old){ logsApiV1 = !old; renderLogs(rows, meta); };')(doc, { origin: 'http://127.0.0.1:1' });
+  return (meta, old) => { els.logsFooter.innerHTML = 'untouched'; drive([], meta, old); return els.logsFooter.innerHTML; };
+}
+
+test('dashboard.html Logs footer: each count gives its sentence, and no count gives none', () => {
+  const foot = logsFooterDriver();
+  assert.strictEqual(foot({ fold: { quarantined: 0 }, read: { bad: 0, partial_tail: 0, future_schema: 0, unreadable: 0, corrupt: 0 } }), '');
+  assert.strictEqual(foot({}), '');
+  const all = foot({ fold: { quarantined: 4 }, count_capped: true,
+    read: { unreadable: 2, corrupt: 1, bad: 3, future_schema: 1, partial_tail: 2 } }).split('<br>');
+  assert.deepStrictEqual(all, [
+    '4 records are left out: they are not certain enough to count.',
+    '2 files of records could not be opened, so calls are missing here. How many is not known.',
+    '1 file of records is damaged, so calls are missing here. How many is not known.',
+    '3 lines could not be read and were left out.',
+    '1 record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
+    'The last line of 2 files was still being written. It is read next time.',
+    'More than 20,000 calls match. The exact number is not counted.']);
+  assert.deepStrictEqual(foot({}, true).split('<br>'), ['This gateway is older and shows only its own calls. Restart it: cheaper gateway restart']);
+  for (const old of ['quarantined', 'fold', 'segment', 'partial line', 'NEWER', 'honest cap']) assert.ok(!all.join(' ').includes(old), old);
+});
+
+test('dashboard.html Logs: the heading, the column icon and the header cells', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(html, /<h2>Every recorded call\s*<span class="h2note">each at the price of its own day<\/span><button type="button" class="info-btn" data-pop="logsColsInfo"/);
+  assert.ok(!/Audit register|billing SKU/.test(html), 'the old heading is back');
+  const panel = /<div class="info-pop" id="logsColsInfo"[\s\S]*?<\/div>/.exec(html)[0];
+  const names = [...panel.matchAll(/<p><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/&rarr;/g, '→').replace(/&Delta;/g, 'Δ'));
+  assert.deepStrictEqual(names, ['Basis.', 'Grain.', 'When.', 'Source.', 'Baseline → Served.', 'Decision.', 'Tokens.',
+    'Baseline $.', 'Actual $.', 'Δ $.', 'Why.', 'Reasoning.']);
+  assert.ok(!/Non-hideable/.test(html), 'a tooltip still begins "Non-hideable"');
+  assert.match(html, /<th class="locked">Basis<\/th>/);
+  assert.match(html, /<th class="locked">Grain<\/th>/);
+  assert.match(html, /'new ' \+ i\.toLocaleString\('en-US'\)\s*\+ ' · answer '[\s\S]*?read from the cache[\s\S]*?written to the cache/);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T023 (FR-003, FR-014, FR-015, FR-020, FR-036): Reports.
+// ---------------------------------------------------------------------------
+test('dashboard.html Reports: every block is an accordion section and only "Savings by period" is open', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const pane = html.slice(html.indexOf('id="tab-reports"'), html.indexOf('id="tab-logs"'));
+  const heads = [...pane.matchAll(/<button type="button" class="acc-t" data-acc="(\w+)" aria-expanded="(true|false)" aria-controls="acc-(\w+)">/g)];
+  assert.deepStrictEqual(heads.map((m) => m[1]), ['periods', 'pop', 'comp', 'trend', 'tool', 'source', 'export', 'peek']);
+  assert.deepStrictEqual(heads.filter((m) => m[2] === 'true').map((m) => m[1]), ['periods']);
+  for (const m of heads) {
+    assert.strictEqual(m[1], m[3], 'aria-controls names its own body');
+    const body = new RegExp('<div class="acc-b" id="acc-' + m[1] + '"( hidden)?>').exec(pane);
+    assert.ok(body, 'no body for ' + m[1]);
+    assert.strictEqual(!!body[1], m[2] === 'false', 'the body of ' + m[1] + ' disagrees with its button');
+  }
+  // The blocks keep their ids, so the renderers still find them.
+  for (const id of ['ladderBody', 'ladderNotes', 'ladderHeadNote', 'popGrid', 'composition', 'trendWrap', 'byTool', 'bySource', 'peekPanel', 'evImpact']) {
+    assert.ok(pane.includes('id="' + id + '"'), 'lost id ' + id);
+  }
+  assert.match(html, /@media print\{\.acc-b\[hidden\]\{display:block !important;\}/, 'a closed section must print open');
+});
+
+test('dashboard.html Reports: the periods table has seven columns, the bounds stand under the name, and a phone gets cards', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const head = /<table class="ladder">[\s\S]*?<\/tr><\/thead>/.exec(html)[0];
+  const ths = [...head.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepStrictEqual(ths, ['Period', 'Saved (measured)', 'Saved (estimated)', 'Spent (measured)', 'Spent (estimated)', 'Events (measured)', 'Events (estimated)']);
+  const out = ladderDriver()({ periods: [
+    { key: 'today', label: 'Today', from: Date.UTC(2026, 11, 26), to: Date.UTC(2026, 11, 27), status: 'ok', grain: 'call', dollars_suppressed: false,
+      measured: ACC({ calls: 3, saved: 1.25, spent: 0.75 }), estimated: ACC({}), events: { measured: 3, estimated: 0 }, labels: [], notes: [] }],
+    lifetime: { key: 'lifetime', status: 'ok', measured: ACC({ calls: 3, saved: 1.25, spent: 0.75 }), estimated: ACC({}), events: { measured: 3, estimated: 0 } },
+    legacy: { usd: 4.92, chats: 2 } });
+  const rows = out.body.split('</tr>').filter(Boolean);
+  assert.strictEqual(rows.length, 3);
+  assert.match(rows[0], /<td class="pcell"><span class="pn">Today<\/span><span class="pw">[^<]*\d{2}[^<]*&rarr;[^<]*\d{2}[^<]*<\/span><\/td>/, 'the bounds stand under the name');
+  assert.strictEqual((rows[0].match(/<td data-label="[A-Za-z ()]+"/g) || []).length, 6, 'six figure cells carry their header words');
+  assert.match(rows[1], /<span class="pn">Lifetime<\/span><span class="pw">all recorded history<\/span>/);
+  assert.match(rows[2], /<td colspan="6">\$4\.92 across 2 chats/, 'the legacy row spans the six figure columns and is in none of them');
+  assert.ok(!/Window \(local\)/.test(html), 'the last column is gone');
+  assert.match(html, /@media \(max-width:760px\)\{\s*\.table-wrap\{overflow-x:visible;\}\s*table\.ladder thead\{/);
+});
+
+test('dashboard.html Reports trend: the axis shows the year at its first label and at each change, and a month reads "Dec 2026"', () => {
+  const pt = (bucket) => ({ bucket, measured: ACC({ calls: 1, saved: 1 }), estimated: null, events: { measured: 1, estimated: 0 } });
+  const labels = (rows) => [...trendDriver()(rows).matchAll(/<div class="trend-axis">([\s\S]*?)<\/div>/g)][0][1]
+    .split('</span>').filter(Boolean).map((x) => text(x).replace(/\s+/g, ' '));
+  assert.deepStrictEqual(labels([pt('2025-11-22'), pt('2026-08-31'), pt('2026-11-30'), pt('2026-12-01')]), ['11/22 2025', '08/31 2026', '11/30', '12/01']);
+  assert.deepStrictEqual(labels([pt('2025-12'), pt('2026-01'), pt('2026-02')]), ['Dec 2025', 'Jan 2026', 'Feb 2026']);
+  assert.deepStrictEqual(labels([pt('2026-12-26')]), ['12/26 2026'], 'one bucket still names its year');
+  // Undated calls are not on the axis.
+  const withUndated = trendDriver()([pt('2026-12-25'), { undatable: true, measured: ACC({}), estimated: ACC({}), events: { measured: 0, estimated: 0 } }]);
+  assert.match(withUndated, /not dated/);
+  assert.deepStrictEqual([...withUndated.matchAll(/<div class="trend-axis">([\s\S]*?)<\/div>/g)][0][1].split('</span>').filter(Boolean).length, 1);
+});
+
+test('dashboard.html Reports composition: a kept call reads "kept" and a call without a size "not recorded"', () => {
+  const g = (key) => ({ key, measured: ACC({ calls: 1, saved: 1 }), estimated: null, events: { measured: 1, estimated: 0 } });
+  const out = compDriver()([g('passthrough'), g('(unclassified)'), g('(unknown)'), g('haiku'), g('claude-sonnet-5')]);
+  const keys = [...out.matchAll(/<span class="k" title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
+  assert.deepStrictEqual(keys, ['kept', 'not recorded', 'not recorded', 'haiku', 'claude-sonnet-5']);
+  assert.ok(!/passthrough|unclassified|\(unknown\)/.test(out), 'a raw code is on screen');
 });

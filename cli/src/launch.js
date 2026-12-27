@@ -11,6 +11,7 @@ const { spawn } = require('child_process');
 const P = require('./paths');
 const { c } = require('./util');
 const gateway = require('./gateway');
+const plain = require('./plain_reasons');
 const { withToken } = require('./token');
 const persist = require('./peek/persist');
 
@@ -95,9 +96,11 @@ async function ensureGatewayUp() {
   const port = gatewayPort();
   const healthy = await waitForHealthy(HEALTH_TIMEOUT_MS, port);
   if (!healthy) {
-    console.log(c.red(`  Gateway did not become healthy on port ${port} within ${HEALTH_TIMEOUT_MS / 1000}s.`));
-    console.log(c.dim('  Check the log:  ') + P.GATEWAY_LOG);
-    console.log(c.dim('  Or try:  ') + 'cheaper gateway start');
+    // Spec 009, FR-043: what happened, what to do, and only then the log file.
+    const l = plain.failureLines(`The gateway did not answer on port ${port} within ${HEALTH_TIMEOUT_MS / 1000}s, so the dashboard cannot open.`,
+      'run cheaper gateway start, then try again.', P.GATEWAY_LOG);
+    console.log(c.red('  ' + l[0]));
+    for (const x of l.slice(1)) console.log(c.dim('    ' + x));
     return false;
   }
   return true;

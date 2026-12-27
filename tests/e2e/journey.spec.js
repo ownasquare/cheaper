@@ -58,6 +58,13 @@ test.describe('Dashboard controls', () => {
   });
 });
 
+// Every block of Reports is an accordion section and only the first is open (spec 009 FR-003): press a section's heading before reading it.
+async function openSection(page, id) {
+  const btn = page.locator(`button.acc-t[data-acc="${id}"]`);
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+}
+
 test.describe('Reports journey', () => {
   test('the period ladder renders disjoint windows with printed local bounds',
     async ({ dash, pageErrors }) => {
@@ -73,8 +80,42 @@ test.describe('Reports journey', () => {
       expectClean(pageErrors, 'reports ladder logged problems');
     });
 
+  test('the first section is open, the others are closed, and a heading opens and closes its section with the keyboard (spec 009 FR-003, FR-020)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('reports');
+    const heads = page.locator('#tab-reports button.acc-t[data-acc]');
+    expect(await heads.count()).toBeGreaterThanOrEqual(8);
+    const state = await heads.evaluateAll((els) => els.map((e) => [e.getAttribute('data-acc'), e.getAttribute('aria-expanded')]));
+    expect(state[0]).toEqual(['periods', 'true']);
+    for (const [id, open] of state.slice(1)) expect(open, `${id} starts closed`).toBe('false');
+    await expect(page.locator('#acc-comp')).toBeHidden();
+    const comp = page.locator('button.acc-t[data-acc="comp"]');
+    await comp.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#acc-comp')).toBeVisible();
+    await expect(comp).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#acc-comp')).toBeHidden();
+    expectClean(pageErrors, 'the Reports accordion logged problems');
+  });
+
+  test('Composition shows "kept" and "not recorded" instead of codes, and the trend axis names its year (spec 009 FR-015, FR-036)', async ({ dash }) => {
+    const page = await dash.open('reports');
+    await openSection(page, 'comp');
+    await page.click('#dimToggle button[data-dim="tier"]');
+    await expect.poll(async () => (await page.locator('#composition').innerText()).length, { timeout: 8000 }).toBeGreaterThan(20);
+    const keys = await page.$$eval('#composition .comp-row .k', (els) => els.map((e) => e.textContent.trim()));
+    expect(keys.length).toBeGreaterThanOrEqual(1);
+    for (const k of keys) expect(k, 'a raw code in Composition').not.toMatch(/^(passthrough|\(unclassified\)|\(unknown\)|\(none\))$/);
+    await openSection(page, 'trend');
+    await page.click('#bucketToggle button[data-bucket="month"]');
+    await expect.poll(async () => await page.locator('.trend-axis span').count(), { timeout: 8000 }).toBeGreaterThanOrEqual(2);
+    const axis = await page.$$eval('.trend-axis span', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+    for (const a of axis) expect(a, 'a month reads "Dec 2026"').toMatch(/^[A-Z][a-z]{2} \d{4}$/);
+  });
+
   test('the composition toggle re-queries and re-renders', async ({ dash }) => {
     const page = await dash.open('reports');
+    await openSection(page, 'comp');
     const comp = page.locator('#composition');
     await expect(comp).toBeVisible();
     const before = await comp.innerText();
@@ -85,6 +126,7 @@ test.describe('Reports journey', () => {
 
   test('the trend bucket toggle re-queries and re-renders', async ({ dash }) => {
     const page = await dash.open('reports');
+    await openSection(page, 'trend');
     const wrap = page.locator('#trendWrap');
     await expect(wrap).toBeVisible();
     const before = await wrap.innerHTML();
@@ -95,6 +137,7 @@ test.describe('Reports journey', () => {
 
   test('period-over-period shows n on BOTH sides', async ({ dash }) => {
     const page = await dash.open('reports');
+    await openSection(page, 'pop');
     const pop = page.locator('#popGrid');
     await expect(pop).toBeVisible();
     const text = await pop.innerText();
@@ -113,6 +156,91 @@ test.describe('Logs journey', () => {
       expect(heads, `missing column: ${col}`).toContain(col);
     }
     expectClean(pageErrors, 'logs register logged problems');
+  });
+
+  test('the Why cell is one plain sentence; an icon opens the other rules; no raw text is on screen (spec 009 FR-030)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('logs');
+    await expect(page.locator('#logsBody tr').first()).toBeVisible();
+    const cells = await page.$$eval('#logsBody .whycell > span', (els) => els.map((e) => e.textContent.trim()));
+    expect(cells.length).toBeGreaterThanOrEqual(10);
+    for (const t of cells) {
+      expect(t, 'the cell shows a raw reason').not.toMatch(/[\\_;]|\/[a-z]|\(v\d+\)|classified |no figure claimed/);
+      expect(t.endsWith('.'), `not a whole sentence: ${t}`).toBe(true);
+    }
+    // The icon of the first row that has one: it opens, its panel holds sentences, Esc closes it.
+    const btn = page.locator('#logsBody .whycell .info-btn').first();
+    await expect(btn).toBeVisible();
+    await btn.click();
+    const pop = page.locator('#' + (await btn.getAttribute('aria-controls')));
+    await expect(pop).toBeVisible();
+    expect((await pop.innerText()).trim().length).toBeGreaterThan(10);
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    expectClean(pageErrors, 'the Why cell logged problems');
+  });
+
+  test('one icon explains all twelve columns, Basis and Grain first; no tooltip begins "Non-hideable"; Basis and Grain stay locked (spec 009 FR-083)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('logs');
+    await expect(page.locator('#logsBody tr').first()).toBeVisible();
+    await expect(page.locator('#tab-logs h2').first()).toContainText('Every recorded call');
+    await expect(page.locator('#tab-logs h2 .h2note').first()).toHaveText('each at the price of its own day');
+    const btn = page.locator('button[data-pop="logsColsInfo"]');
+    await btn.click();
+    const pop = page.locator('#logsColsInfo');
+    await expect(pop).toBeVisible();
+    const names = await pop.locator('p > b').allTextContents();
+    expect(names.length, 'one sentence for each of the twelve columns').toBe(12);
+    expect(names.slice(0, 2)).toEqual(['Basis.', 'Grain.']);
+    const heads = await page.$$eval('#logsTable thead th', (th) => th.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    expect(heads.length).toBe(12);
+    for (const h of heads) expect(names.map((n) => n.replace(/\.$/, '').replace(/\s+/g, ' ')), `no sentence for ${h}`).toContain(h);
+    expect(await page.locator('#logsTable thead th[title^="Non-hideable"]').count()).toBe(0);
+    expect(await page.locator('#logsTable thead th.locked').count()).toBe(2);
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    expectClean(pageErrors, 'the column icon logged problems');
+  });
+
+  test('the footer names what is missing in plain words, made from the counts, and is empty without a count (spec 009 FR-082)', async ({ dash, page, pageErrors }) => {
+    await dash.open('logs');
+    await expect(page.locator('#logsBody tr').first()).toBeVisible();
+    expect((await page.locator('#logsFooter').innerText()).trim(), 'a notice with no count behind it').toBe('');
+    await page.route('**/api/v1/logs?*', async (route) => {
+      const r = await route.fetch();
+      const j = await r.json();
+      j.read = Object.assign({}, j.read, { unreadable: 2, corrupt: 1, bad: 3, future_schema: 1, partial_tail: 2 });
+      j.fold = Object.assign({}, j.fold, { quarantined: 4 });
+      j.count_capped = true;
+      await route.fulfill({ response: r, json: j });
+    });
+    await page.locator('#fApply').click();
+    const foot = page.locator('#logsFooter');
+    for (const t of [
+      '4 records are left out: they are not certain enough to count.',
+      '2 files of records could not be opened, so calls are missing here. How many is not known.',
+      '1 file of records is damaged, so calls are missing here. How many is not known.',
+      '3 lines could not be read and were left out.',
+      '1 record was written by a newer Cheaper and is not counted.',
+      'The last line of 2 files was still being written. It is read next time.',
+      'More than 20,000 calls match. The exact number is not counted.']) {
+      await expect(foot, t).toContainText(t);
+    }
+    await expect(foot).toBeVisible();
+    expect(await foot.innerText()).not.toMatch(/quarantined|segment|fold|partial line|NEWER|CORRUPT/);
+    expectClean(pageErrors, 'the footer logged problems');
+  });
+
+  test('the Monitor feed shows plain reasons and the words "kept" and "not recorded" for sizes (spec 009 FR-036)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('monitor');
+    await expect(page.locator('#recentBody tr').first()).toBeVisible();
+    const rows = await page.$$eval('#recentBody tr', (trs) => trs.map((tr) => Array.from(tr.children).map((c) => c.textContent.trim())));
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    for (const r of rows) {
+      if (r.length < 4) continue;
+      expect(['haiku', 'sonnet', 'opus', 'kept', 'not recorded'], `tier cell: ${r[1]}`).toContain(r[1]);
+      expect(r[3], 'a raw reason in the feed').not.toMatch(/[\\_;]|\/[a-z]|passthrough/);
+    }
+    expectClean(pageErrors, 'Monitor logged problems');
   });
 
   test('every filter control changes the result set', async ({ dash }) => {

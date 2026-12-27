@@ -19,7 +19,7 @@
        claimed" em dash. #9a9aa4 measures 5.3:1. */
     --bg:#0a0a0c; --card:#141418; --line:#212127; --text:#f2f2f5; --muted:#9a9aa4;
     --green:#34d399; --red:#f87171; --blue:#60a5fa; --pink:#f472b6; --amber:#fbbf24;
-    --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#052e1b;
+    --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#04130b; --green-hover:#6ee7b7; --hover:#1d1d22;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
@@ -211,7 +211,7 @@
   .opp .saved{color:var(--green);font-weight:600;}
   .opp .meta{color:var(--muted);font-size:0.74rem;margin-top:2px;}
   .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
-  @media (max-width:760px){.two-col{grid-template-columns:1fr;} .tool-row{grid-template-columns:90px 40px 1fr 70px;font-size:0.76rem;}}
+  @media (max-width:760px){.two-col{grid-template-columns:1fr;} .tool-row{grid-template-columns:112px 40px 1fr 70px;font-size:0.76rem;}}
 
   .counts-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:20px;}
   .value.neutral{color:var(--text);}
@@ -254,17 +254,15 @@
      when something is wrong teaches readers that its absence means nothing, and the
      absence is exactly the state ("this gateway reports no basis at all") that has to be
      visible. Full-width, above every tab, and not dismissable. */
-  /* min-height for the same reason #sparkWrap carries one: renderBasisLine() rewrites
-     this element's ENTIRE content between the first empty paint (which can only say
-     "basis unknown" — no payload has arrived yet) and the first /metrics push, and the
-     two states are different sentence lengths. Without a floor, everything below it —
-     which is the whole page — jumps a line or two a few hundred milliseconds after load.
-     Sized to three lines at this font size plus the padding, which covers every branch on
-     a desktop-width container; a narrow viewport wraps past it and the floor simply stops
-     applying, which is correct (there is no shift to absorb when both states are tall). */
+  /* Spec 009 FR-010 to FR-012: the visible text is ONE short line from a fixed list and the long explanation stands behind
+     the info icon beside it, so the element has its final height from the first paint. No height is measured or reserved. */
   .basis-line{border:1px solid var(--line);border-left-width:4px;border-radius:8px;
-    padding:10px 14px;margin-bottom:16px;font-size:0.8rem;line-height:1.55;
-    min-height:80px;color:var(--muted);background:var(--card);}
+    padding:4px 10px;margin-bottom:16px;font-size:0.8rem;line-height:1.55;
+    color:var(--muted);background:var(--card);}
+  .basis-row{display:flex;align-items:center;gap:4px;min-height:32px;}
+  .basis-text{flex:1 1 auto;min-width:0;}
+  .basis-row .info-btn{flex:0 0 auto;margin-left:0;}
+  .basis-line .info-pop{margin:0 0 6px;}
   .basis-line b{color:var(--text);}
   .basis-line.ok{border-left-color:var(--green);}
   .basis-line.warn{border-left-color:var(--amber);}
@@ -291,7 +289,7 @@
          OS-light path using the DARK foregrounds — pink #f9a8d4 on #f6f6f8 measures
          1.68:1 — while the explicit data-theme="light" path looked correct, so the
          defect was invisible to anyone who had ever touched the theme toggle. */
-      --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff;
+      --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff; --green-hover:#065f46; --hover:#eef0f2;
     }
   }
   :root[data-theme="light"]{
@@ -302,12 +300,12 @@
     --green:#047857; --red:#dc2626; --blue:#1d4ed8; --pink:#db2777; --amber:#b45309;
     /* #db2777 measured 4.2:1 on white and #dc2626 4.4:1 — both just under the AA
        floor for body-size text, and both are used for real figures, not decoration. */
-    --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff;
+    --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff; --green-hover:#065f46; --hover:#eef0f2;
   }
   :root[data-theme="dark"]{
     --bg:#0a0a0c; --card:#141418; --line:#212127; --text:#f2f2f5; --muted:#9a9aa4;
     --green:#34d399; --red:#f87171; --blue:#60a5fa; --pink:#f472b6; --amber:#fbbf24;
-    --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#052e1b;
+    --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#04130b; --green-hover:#6ee7b7; --hover:#1d1d22;
   }
 
   /* ---- Top nav (consistent with cheaper.app) ---- */
@@ -357,7 +355,7 @@
   .an-col.nk{flex:1 1 auto;}
   .an-pair{display:flex;align-items:flex-end;justify-content:center;gap:3px;height:56px;border-bottom:1px solid var(--line);}
   .an-eb{display:block;width:12px;height:var(--h);border-radius:3px 3px 0 0;transition:height .3s ease;}
-  .an-eb.sp{--h:var(--sp);background:hsl(var(--hue) 55% var(--lt));}
+  .an-eb.spd{--h:var(--sp);background:hsl(var(--hue) 55% var(--lt));}
   .an-eb.sv{--h:var(--sv);background:var(--green);}
   .an-eb.sv.ls{background:var(--red);}
   .an-el{font-size:0.7rem;color:var(--text);margin-top:3px;white-space:nowrap;}
@@ -557,6 +555,7 @@
   .trend-axis{display:flex;gap:3px;font-size:0.6rem;color:var(--muted);margin-top:4px;
     width:max-content;min-width:100%;}
   .trend-axis span{flex:0 0 26px;text-align:center;}
+  .trend-axis .yr{display:block;font-style:normal;color:var(--text);}
 
   /* ---- Logs: filters + register ---- */
   .logs-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;
@@ -582,9 +581,16 @@
      running past the panel edge and getting clipped mid-word with no ellipsis and no
      scroll affordance. Constrain an inline-block INSIDE the cell instead, which auto
      layout does honour. */
-  .whycell{color:var(--muted);font-size:0.76rem;}
-  .whycell > span{display:inline-block;max-width:210px;overflow:hidden;
-    text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;}
+  /* The Why cell is one whole sentence and wraps; it is never cut (spec 009 FR-013). */
+  .whycell{color:var(--muted);font-size:0.76rem;min-width:160px;overflow-wrap:anywhere;}
+  .modelpair{min-width:176px;}
+  .modelpair .mp{display:block;white-space:normal;overflow-wrap:anywhere;}
+  .modelpair .mp + .mp{margin-top:2px;}
+  #logsTable td,#logsTable th{padding-left:4px;padding-right:4px;}
+  #logsTable td{padding-top:7px;padding-bottom:7px;}
+  #logsTable{font-size:0.8rem;}
+  #logsTable td.srccell,#logsTable td:first-child{white-space:nowrap;}
+  #logsTable td.srccell .bm,#logsTable td .mp .bm{vertical-align:middle;}
   /* The lock glyph must not push the header onto a second line. */
   th.locked{white-space:nowrap;}
 
@@ -609,7 +615,7 @@
     .logs-filters{gap:8px;}
     .logs-filters label{flex:1 1 130px;}
     .pop-grid{grid-template-columns:1fr;}
-    .comp-row{grid-template-columns:1fr 74px 74px;}
+    .comp-row{grid-template-columns:1fr 86px 86px;}
     .comp-row .c{display:none;}
     /* The register scrolls horizontally rather than wrapping: an audit row whose
        columns re-flow onto two lines stops being scannable, and `basis`/`grain` must
@@ -618,8 +624,6 @@
        narrow screens get an explicit affordance: a right-edge fade plus a one-line
        hint above it. */
     .table-wrap{-webkit-overflow-scrolling:touch;position:relative;}
-    table#logsTable{min-width:900px;}
-    table.ladder{min-width:820px;}
     .scrollhint{display:block;font-size:0.7rem;color:var(--muted);margin:0 0 6px;}
     .scrollhint::after{content:" \2192";}
     .panel{position:relative;}
@@ -628,6 +632,28 @@
       background:linear-gradient(to right,transparent,var(--card));}
   }
   .scrollhint{display:none;}
+  @media (max-width:760px){
+    .table-wrap{overflow-x:visible;}
+    table.ladder thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    table.ladder,table.ladder tbody{display:block;}
+    table.ladder tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
+    table.ladder tbody td{display:block;border:0;padding:0;white-space:normal;min-width:0;text-align:left;}
+    table.ladder tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
+    table.ladder tbody td.pcell,table.ladder tbody td[colspan]{grid-column:1 / -1;}
+    table.ladder tbody tr.rownote{display:block;border:0;padding:0 12px;margin:-6px 0 10px;}
+    table.ladder .pw{white-space:normal;}
+  }
+  /* Logs below 1300 px (1200 was the first guess in spec 009 FR-013; the table needs about 1060 px of panel): each call is a card with labelled values, so nothing is cut and nothing scrolls sideways (FR-013). */
+  @media (max-width:1299px){
+    #tab-logs .table-wrap{overflow-x:visible;}
+    #logsTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    #logsTable,#logsTable tbody{display:block;}
+    #logsTable tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 14px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
+    #logsTable td{display:block;border:0;padding:0;min-width:0;white-space:normal;}
+    #logsTable td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
+    #logsTable td.whycell,#logsTable td.modelpair{grid-column:1 / -1;}
+    #logsTable td.num{text-align:left;}
+  }
 
   /* WCAG 2.2 AA "Target Size (Minimum)" is 24x24 CSS px. Bare inline links in the
      footer measured 17px tall, which on a phone is a link you have to aim at. */
@@ -669,6 +695,24 @@
     .scrollhint{display:none !important;}
   }
 
+  /* Accordion sections on Reports (spec 009 contract C2): the whole heading is the button, first section open. */
+  .panel h2.acc-h{margin:0;}
+  .acc-t{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:24px;background:none;border:0;color:var(--text);font:inherit;font-weight:600;padding:0;cursor:pointer;text-align:left;}
+  .acc-t:focus-visible{outline:2px solid var(--green);outline-offset:2px;}
+  .acc-t[aria-expanded="true"] .ev-chev{transform:rotate(180deg);}
+  .acc-b{margin-top:12px;}
+  .acc-h2row{display:flex;align-items:center;gap:6px;}
+  .acc-h2row .acc-h{flex:1 1 auto;min-width:0;}
+  .acc-h2row .info-btn{margin-left:0;flex:0 0 auto;}
+  .ev-impall{margin-top:8px;}
+  .acc-b[hidden]{display:none;}
+  @media print{.acc-b[hidden]{display:block !important;} .acc-t .ev-chev{display:none;}}
+  /* Savings by period: the window's bounds stand under the period's name; below 760 px each period is a card (spec 009 FR-014). */
+  table.ladder td.pcell{white-space:normal;}
+  table.ladder .pn{display:block;font-weight:600;}
+  table.ladder .pw{display:block;color:var(--muted);font-size:0.7rem;font-weight:400;white-space:nowrap;}
+  table.ladder tbody tr.total td.pcell .pn{font-weight:600;}
+  .comp-row .k{white-space:normal;overflow-wrap:anywhere;}
   /* Features tab: one row per token-saving feature, a segmented control for its state. */
   .feat-group{margin:14px 0 4px;color:var(--muted);font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;}
   .feat-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);}
@@ -678,15 +722,23 @@
   .feat-ctl{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
   .seg-btn{background:var(--card);color:var(--muted);border:0;border-right:1px solid var(--line);padding:6px 12px;font:inherit;font-size:0.82rem;cursor:pointer;}
   .seg-btn:last-child{border-right:0;}
-  .seg-btn:hover:not([aria-pressed="true"]):not(:disabled){color:var(--text);}
+  .seg-btn:hover:not([aria-pressed="true"]):not(:disabled){color:var(--text);background:var(--hover);}
   /* The label on the selected switch reads --on-green: dark text is 9.3:1 on the dark theme's green and 2.71:1 on the light theme's darker one (it was a fixed #052e1b); white is 5.48:1 there. */
   .seg-btn[aria-pressed="true"]{background:var(--green);color:var(--on-green);font-weight:700;}
+  .seg-btn[aria-pressed="true"]:hover:not(:disabled){background:var(--green-hover);}
   .seg-btn:disabled{opacity:0.55;cursor:wait;}
   .seg-btn:focus-visible{outline:2px solid var(--green);outline-offset:-2px;}
   .feat-pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 9px;font-size:0.75rem;color:var(--muted);}
   .feat-reset{background:none;border:0;color:var(--muted);font:inherit;font-size:0.78rem;text-decoration:underline;cursor:pointer;padding:2px 4px;}
-  .info-btn{background:none;border:1px solid var(--line);border-radius:50%;width:20px;height:20px;line-height:1;font-size:0.72rem;color:var(--muted);cursor:pointer;padding:0;vertical-align:middle;margin-left:6px;}
-  .info-pop{flex-basis:100%;margin:2px 0 0;max-height:8.5em;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:0.82rem;line-height:1.55;color:var(--text);}
+  /* Spec 009 C1. The button's own box is 24 by 24 px (docs/design/ui-tokens.json target_px). Its edge is --muted, not --line:
+     --line is a quiet divider (1.27:1 on the light card) and an edge that has to be found must reach 3:1; --muted is 6.2:1. */
+  .info-btn{background:none;border:1px solid var(--muted);border-radius:50%;width:24px;height:24px;line-height:1;font-size:0.72rem;color:var(--muted);cursor:pointer;padding:0;vertical-align:middle;margin-left:6px;}
+  .info-btn:hover{background:var(--hover);color:var(--text);}
+  .info-btn:focus-visible{outline:2px solid var(--text);outline-offset:2px;}
+  .info-pop{flex-basis:100%;margin:2px 0 0;max-height:14rem;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:0.82rem;line-height:1.55;color:var(--text);}
+  .info-pop:focus-visible{outline:2px solid var(--text);outline-offset:2px;}
+  .info-pop p{margin:0 0 6px;}
+  .info-pop p:last-child{margin-bottom:0;}
   .info-pop b{color:var(--text);}
   .info-pop[hidden]{display:none;}
   /* PROFILES:BEGIN savings profile (Speed / Balanced / Quality). Existing tokens only, so all four theme layers apply. The
@@ -859,7 +911,10 @@
        only on failure teaches a reader that its absence means nothing, and "this gateway
        reports no basis at all" is precisely the state that has to be visible. -->
   <div id="pitchLine" class="pitch-line" hidden></div>
-  <div id="basisLine" class="basis-line"></div>
+  <div id="basisLine" class="basis-line warn">
+    <div class="basis-row"><span id="basisText" class="basis-text"><b>Basis unknown.</b> Waiting for the gateway.</span><button type="button" class="info-btn" data-pop="basisInfo" aria-expanded="false" aria-controls="basisInfo" aria-label="What this basis line means and how it was counted">i</button></div>
+    <div class="info-pop" id="basisInfo" tabindex="0" role="group" aria-label="What this basis line means and how it was counted" hidden><div id="basisInfoBody"><p>The page is waiting for the gateway&rsquo;s first answer.</p></div></div>
+  </div>
 
   <!-- ============================ DASHBOARD ============================ -->
   <section class="tabpane active" id="tab-dashboard">
@@ -923,118 +978,95 @@
   <!-- ============================= REPORTS ============================= -->
   <section class="tabpane" id="tab-reports">
 
-    <!-- BLOCK 1 — the period ladder. DISJOINT windows with their literal local bounds
-         printed under the heading. The old ladder nested (week ⊇ today ⊇ …), so a
-         reader who added the column counted today six times, and "this month vs last
-         month" was not expressible at all. -->
+    <!-- Every block is an accordion section (spec 009 FR-003, FR-020; contract C2): a button with aria-expanded and aria-controls in
+         the heading, the whole header is the target, the first section is open. The sections are drawn while closed, so nothing waits
+         for the first press, and they all print open (see @media print). -->
     <div class="panel">
-      <!-- The additivity claim is CONDITIONAL and this markup asserted it unconditionally.
-           renderLadder() rewrites it off the same predicate cli/src/reports.js applies over
-           the same periods: with even one withholding window on screen the dollar column
-           does NOT sum to Lifetime, and the static wording denied a 0.06 gap the same table
-           displayed. -->
-      <h2>Savings by period
-        <span class="h2note" id="ladderHeadNote">disjoint windows &mdash; these add up to lifetime</span></h2>
-      <div class="basis-legend" id="basisLegend">
-        <span><i class="sw measured"></i>measured <span class="muted">&mdash; observed by the gateway from provider-reported usage</span></span>
-        <span><i class="sw estimated"></i>estimated <span class="muted">&mdash; reconstructed from local transcripts</span></span>
-        <span class="muted">The two bases carry separate totals and are never summed.</span>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="periods" aria-expanded="true" aria-controls="acc-periods"><span>Savings by period<span class="h2note" id="ladderHeadNote">disjoint windows &mdash; these add up to lifetime</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-periods">
+        <div class="basis-legend" id="basisLegend">
+          <span><i class="sw measured"></i>measured <span class="muted">&mdash; observed by the gateway from provider-reported usage</span></span>
+          <span><i class="sw estimated"></i>estimated <span class="muted">&mdash; reconstructed from local transcripts</span></span>
+          <span class="muted">The two bases carry separate totals and are never summed.</span>
+        </div>
+        <!-- tabindex + role: a region that scrolls must be reachable by keyboard. On a phone this table is a list of cards and does not scroll. -->
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Savings by period">
+          <table class="ladder">
+            <thead><tr>
+              <th>Period</th>
+              <th class="num">Saved (measured)</th>
+              <th class="num">Saved (estimated)</th>
+              <th class="num">Spent (measured)</th>
+              <th class="num">Spent (estimated)</th>
+              <th class="num">Events (measured)</th>
+              <th class="num">Events (estimated)</th>
+            </tr></thead>
+            <tbody id="ladderBody"></tbody>
+          </table>
+        </div>
+        <div class="empty-note" id="ladderNotes"></div>
       </div>
-      <span class="scrollhint">Swipe the table to see spend and event counts</span>
-      <!-- tabindex + role: a region that scrolls must be reachable by keyboard, or its
-           off-screen columns are unreachable without a mouse or a touchscreen. -->
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table">
-        <table class="ladder">
-          <thead><tr>
-            <th>Period</th>
-            <th class="num">Saved (measured)</th>
-            <th class="num">Saved (estimated)</th>
-            <th class="num">Spent (measured)</th>
-            <th class="num">Spent (estimated)</th>
-            <th class="num">Events (measured)</th>
-            <th class="num">Events (estimated)</th>
-            <th>Window (local)</th>
-          </tr></thead>
-          <tbody id="ladderBody"></tbody>
-        </table>
-      </div>
-      <div class="empty-note" id="ladderNotes"></div>
     </div>
-
-    <!-- BLOCK 2 — period over period, with an explicit n on BOTH sides so a 400% jump
-         on 3 events reads as the noise it is. -->
     <div class="panel">
-      <h2>Period over period
-        <span class="h2note">n is shown on both sides</span></h2>
-      <div class="pop-grid" id="popGrid"></div>
-    </div>
-
-    <!-- BLOCK 3 — composition. -->
-    <div class="panel">
-      <h2>Composition</h2>
-      <div class="toggle" id="dimToggle" role="group" aria-label="Composition dimension">
-        <button type="button" data-dim="served">by served model</button>
-        <button type="button" data-dim="base">by baseline model</button>
-        <button type="button" data-dim="tier">by tier</button>
-        <button type="button" data-dim="harness">by harness</button>
-        <button type="button" data-dim="decision">by decision</button>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="pop" aria-expanded="false" aria-controls="acc-pop"><span>Period over period<span class="h2note">n is shown on both sides</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-pop" hidden>
+        <div class="pop-grid" id="popGrid"></div>
       </div>
-      <div id="composition"></div>
     </div>
-
-    <!-- BLOCK 4 — a DATED trend, distinct from the Dashboard's 1h live sparkline. -->
     <div class="panel">
-      <h2>Trend
-        <span class="h2note">bucketed on each call&rsquo;s own local day</span></h2>
-      <div class="toggle" id="bucketToggle" role="group" aria-label="Trend bucket">
-        <button type="button" data-bucket="day">day</button>
-        <button type="button" data-bucket="week">week</button>
-        <button type="button" data-bucket="month">month</button>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="comp" aria-expanded="false" aria-controls="acc-comp"><span>Composition</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-comp" hidden>
+        <div class="toggle" id="dimToggle" role="group" aria-label="Composition dimension">
+          <button type="button" data-dim="served">by served model</button>
+          <button type="button" data-dim="base">by baseline model</button>
+          <button type="button" data-dim="tier">by tier</button>
+          <button type="button" data-dim="harness">by harness</button>
+          <button type="button" data-dim="decision">by decision</button>
+        </div>
+        <div id="composition"></div>
       </div>
-      <div id="trendWrap"></div>
     </div>
-
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="trend" aria-expanded="false" aria-controls="acc-trend"><span>Trend<span class="h2note">bucketed on each call&rsquo;s own local day</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-trend" hidden>
+        <div class="toggle" id="bucketToggle" role="group" aria-label="Trend bucket">
+          <button type="button" data-bucket="day">day</button>
+          <button type="button" data-bucket="week">week</button>
+          <button type="button" data-bucket="month">month</button>
+        </div>
+        <div id="trendWrap"></div>
+      </div>
+    </div>
     <div class="two-col">
-      <!-- These two read the PROXY's own metrics.db, not the folded event store, so
-           their totals legitimately differ from the ladder's `measured` column above.
-           Saying so in the heading is the whole point: two unlabelled "measured
-           savings" figures on one page make a reader conclude one of them is lying. -->
-      <div class="panel">
-        <h2>Savings by tool
-          <span class="h2note">gateway proxy rows only &mdash; a different row set from the ladder above</span></h2>
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="tool" aria-expanded="false" aria-controls="acc-tool"><span>Savings by tool<span class="h2note">gateway proxy rows only &mdash; a different row set from the ladder above</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-tool" hidden>
         <div id="byTool"></div>
       </div>
-      <div class="panel">
-        <h2>Savings by source
-          <span class="h2note">gateway proxy rows only</span></h2>
+    </div>
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="source" aria-expanded="false" aria-controls="acc-source"><span>Savings by source<span class="h2note">gateway proxy rows only</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-source" hidden>
         <div id="bySource"></div>
       </div>
     </div>
-
-    <!-- The old "savings by period" card grid is GONE, deliberately.
-         It rendered the six NESTED "since" windows (today ⊂ week ⊂ month ⊂ …), so on
-         any day whose traffic is recent it showed the same figure six times and invited
-         the reader to add them — counting today six times over. The disjoint ladder at
-         the top of this tab answers the same question correctly, and the proxy's own
-         measured view is its `measured` column. Keeping both on one page would be worse
-         than either: a reader would compare them and conclude one of them is lying. -->
-    <div class="panel">
-      <h2>Report &amp; export</h2>
-      <!-- Navigates rather than printing in place: /report is a print-first layout
-           with the audit provenance block, and it embeds its data server-side so the
-           PDF can never capture a half-loaded page. In the desktop app the dashboard
-           is loaded remotely and cannot reach the preload bridge, so this stays a
-           plain link; the one-click PDF lives in the tray menu. -->
-      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <a class="navpill" id="reportLink" href="/report" data-tokened>📄 Printable report &amp; PDF</a>
-        <span class="muted" style="font-size:0.78rem">Opens a print-ready page with the
-          full method and provenance statement.</span>
-      </div>
     </div>
 
     <div class="panel">
-      <h2>Peek &mdash; what you could have saved sooner</h2>
-      <div id="peekPanel"></div>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="export" aria-expanded="false" aria-controls="acc-export"><span>Report &amp; export</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-export" hidden>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <a class="navpill" id="reportLink" href="/report" data-tokened>📄 Printable report &amp; PDF</a>
+          <span class="muted" style="font-size:0.78rem">Opens a print-ready page with the
+            full method and provenance statement.</span>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="peek" aria-expanded="false" aria-controls="acc-peek"><span>Peek &mdash; what you could have saved sooner</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-peek" hidden>
+        <div id="peekPanel"></div>
+      </div>
     </div>
 
     <!-- Feature impact: hidden until /healthz advertises attribution (see the ATTRIBUTION block). -->
@@ -1044,8 +1076,22 @@
   <!-- ============================== LOGS =============================== -->
   <section class="tabpane" id="tab-logs">
     <div class="panel">
-      <h2>Audit register
-        <span class="h2note">every call, priced at its own day and billing SKU</span></h2>
+      <h2>Every recorded call
+        <span class="h2note">each at the price of its own day</span><button type="button" class="info-btn" data-pop="logsColsInfo" aria-expanded="false" aria-controls="logsColsInfo" aria-label="What each column of the table means">i</button></h2>
+      <div class="info-pop" id="logsColsInfo" tabindex="0" role="group" aria-label="What each column of the table means" hidden>
+        <p><b>Basis.</b> Whether the figures rest on usage the provider reported (measured) or on an estimate from your chat files (estimated). The two are never added.</p>
+        <p><b>Grain.</b> Whether the row is one call or one whole chat. A count of calls and a count of chats are never added.</p>
+        <p><b>When.</b> The time of the call on this computer. Hover for the full time.</p>
+        <p><b>Source.</b> The tool that sent the call.</p>
+        <p><b>Baseline &rarr; Served.</b> The model that was asked for, then the one that answered.</p>
+        <p><b>Decision.</b> Whether Cheaper kept the model, moved it down (downgrade) or up (escalate).</p>
+        <p><b>Tokens.</b> New tokens sent, then tokens in the answer. Hover for the tokens read from the cache and written to the cache.</p>
+        <p><b>Baseline $.</b> What the call would have cost on the model that was asked for.</p>
+        <p><b>Actual $.</b> What the call cost on the model that answered.</p>
+        <p><b>&Delta; $.</b> Baseline minus actual. A dash means no figure is given; hover for the reason.</p>
+        <p><b>Why.</b> One sentence on why this model was used. Its icon lists every rule that applied. The exact stored text is in the CSV and JSON export.</p>
+        <p><b>Reasoning.</b> The thinking level the tool asked for. Not recorded for older calls; &ldquo;none*&rdquo; means off or not recorded.</p>
+      </div>
 
       <!-- Filtering and sorting are SERVER-SIDE over the full match set. Sorting the
            100 loaded rows while 20,000 match is a lie about what the sort means. -->
@@ -1083,7 +1129,6 @@
         <button type="button" id="logsNext" disabled>Older &rarr;</button>
       </div>
 
-      <span class="scrollhint">Swipe the table to see tokens and costs</span>
       <!-- tabindex + role: a region that scrolls must be reachable by keyboard, or its
            off-screen columns are unreachable without a mouse or a touchscreen. -->
       <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table">
@@ -1093,8 +1138,8 @@
             <!-- basis and grain are NON-HIDEABLE and are present in every export row.
                  A later "simplify the table" change that drops them would silently
                  re-mix a per-call measured figure with a per-chat estimated one. -->
-            <th class="locked" title="Non-hideable: measured and estimated figures must never be read as one column">Basis</th>
-            <th class="locked" title="Non-hideable: a chat count and a call count must never be summed">Grain</th>
+            <th class="locked">Basis</th>
+            <th class="locked">Grain</th>
             <th>Source</th>
             <th>Baseline &rarr; Served</th>
             <th>Decision</th>
@@ -1105,8 +1150,8 @@
             <th>Why</th>
             <!-- Last, on purpose: the columns before it keep their positions. What the caller ASKED
                  for (requested), in the registry's words; "applied" needs a capture the gateway
-                 does not have, so the tooltip says so. -->
-            <th title="The reasoning level the caller asked for. Not recorded for calls that predate the column; none is shown as &quot;none*&quot; because the gateway cannot tell off from not set.">Reasoning</th>
+                 does not have, so the cell's own tooltip says so. -->
+            <th>Reasoning</th>
           </tr></thead>
           <tbody id="logsBody"></tbody>
         </table>
@@ -1169,12 +1214,12 @@
   <section class="tabpane" id="tab-features">
     <div class="panel">
       <h2>Features<button type="button" class="info-btn" id="featuresInfoBtn" aria-expanded="false" aria-controls="featuresInfo" aria-label="What off, shadow and on mean">i</button></h2>
-      <div class="info-pop" id="featuresInfo" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price.</div>
+      <div class="info-pop" id="featuresInfo" tabindex="0" role="group" aria-label="What off, shadow and on mean" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price.</div>
       <div class="empty-note" id="featuresNote" role="status" aria-live="polite" hidden></div>
       <div class="empty-note" id="featuresAlert" role="alert" hidden></div>
       <fieldset class="sp" id="savingsProfile" hidden aria-describedby="spStatus">
         <legend>Savings profile<button type="button" class="info-btn" id="spInfoBtn" data-sp-act="info" aria-expanded="false" aria-controls="spInfo" aria-label="What the savings profiles do">i</button></legend>
-        <div class="info-pop sp-pop" id="spInfo" hidden></div>
+        <div class="info-pop sp-pop" id="spInfo" tabindex="0" role="group" aria-label="What the savings profiles do" hidden></div>
         <label class="sp-switch"><input type="checkbox" id="spOn" name="savingsProfileOn" role="switch"><span>Use a savings profile</span></label>
         <div class="sp-opts">
           <label class="sp-opt"><input class="sp-in" type="radio" name="savingsProfile" value="speed"><span class="sp-face"><span class="sp-name">Speed</span><span class="sp-cap" data-sp-cap="speed"></span></span></label>
@@ -1358,6 +1403,302 @@
     s = String(s === undefined || s === null ? "" : s);
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
   }
+
+  // Plain words (spec 009 FR-038). Between the markers is a byte-for-byte COPY of the same part of cli/src/plain_reasons.js,
+  // the one source of these sentences for the page and the command line; cli/test/plain_reasons.test.js compares the two.
+  // Change the copied part only together with that file (and report.html, once it carries the copy), in one commit.
+  /* PLAIN_BEGIN */
+// Search patterns and the user's own words sit between two slashes after `term `, `cue `, `: `
+// or `; `. They are emptied before any text of the table is looked for, so a pattern or a word
+// that happens to hold such a text cannot match. Nothing else between slashes is touched
+// (`risk/planning/repo-wide`, `simple/short` and model ids such as `x/y` stay).
+var PLAIN_EMPTY_RE = /(term|cue|:|;) \/.*?(?:\/(?=;| next to|\)| \(|$)|$)/g;
+
+var PLAIN_GENERAL = 'Cheaper has no plain explanation for this call.';
+var PLAIN_GENERAL_DETAIL = 'The exact text is in the CSV and JSON export.';
+var PLAIN_NONE = 'No reason was recorded.';
+var PLAIN_CUT = 'The end of this reason may be missing.';
+
+function plainHas(t, list) {
+  for (var i = 0; i < list.length; i++) { if (t.indexOf(list[i]) !== -1) return true; }
+  return false;
+}
+
+// One entry per row of the table in spec 009 FR-032, top to bottom. `test(t, tier)` looks at
+// the emptied text. `text` is the whole sentence. A row with `tail` and `need` names its outcome:
+// `tail` is added to `short` only when the row's tier is `need`; otherwise the sentence ends
+// before it, and `details` always use the first half.
+var PLAIN_ROWS = [
+  { id: '1', test: function (t) { return plainHas(t, ['cross-vendor substitution refused', 'family, not Google']); },
+    text: 'Kept: Cheaper did not swap it for another company\'s model.' },
+  { id: '2', test: function (t) { return t.indexOf('is a Kimi K2-series model') !== -1; },
+    text: 'Not sent: the company is retiring this model.' },
+  { id: '3', test: function (t) { return t.indexOf('; refused: ') !== -1; },
+    text: 'Not sent: your plan does not cover this request, or its limit is used up.' },
+  { id: '4', test: function (t) {
+      return /\bno [^;]*?\b(?:model|route) is both cheaper/.test(t) || t.indexOf('is not provably cheaper') !== -1
+        || /costs \$[^ ]+ > requested/.test(t);
+    },
+    text: 'Kept: no model was known to be both cheaper and strong enough.' },
+  { id: '5', test: function (t) { return t.indexOf('meta_fallback: quota exhausted on') !== -1; },
+    text: 'Your quota ran out, so another company\'s model answered, as your settings allow.' },
+  { id: '6', test: function (t) { return t.indexOf('pinned to the cheapest live provider') !== -1; },
+    text: 'Same model, sent to the company with the lowest listed price.' },
+  { id: '7', test: function (t) { return t.indexOf('falling back to sequential') !== -1; },
+    text: 'Google\'s Orchestrator was not available, so a Gemini model was used.' },
+  { id: '8', test: function (t, tier) {
+      return tier === 'passthrough' || plainHas(t, ['passthrough', 'nothing to substitute', 'kept as requested',
+        'upgrades are disabled -- kept']);
+    },
+    text: 'Kept: the model you asked for was used.' },
+  { id: '9', test: function (t) { return t.indexOf('request names the Orchestrator') !== -1; },
+    text: 'Kept: you asked for Google\'s Orchestrator.' },
+  { id: '9a', test: function (t) { return t.indexOf('raised to min_tier') !== -1; },
+    text: 'Your settings do not allow a model smaller than this one.' },
+  { id: '9b', test: function (t) { return t.indexOf('dollar ceiling: ') !== -1; },
+    text: 'A smaller model was used, so the call costs no more than the one you asked for.' },
+  { id: '9c', test: function (t) { return t.indexOf('success_bias advice') !== -1; },
+    text: 'A Cheaper feature that is on moved this call one size down.' },
+  { id: '9d', test: function (t) { return t.indexOf('operator-chosen low-stakes model') !== -1; },
+    text: 'Nothing hard was found, so the low-cost model from your settings answered.' },
+  { id: '10', test: function (t) { return t.indexOf('caller-supplied task class') !== -1; },
+    text: 'Your tool named the kind of task, and Cheaper chose a model for it.' },
+  { id: '11', test: function (t) { return t.indexOf('capped to requested') !== -1; },
+    text: 'Signs of harder work were found, but Cheaper stayed at the size you asked for.' },
+  { id: '12', test: function (t) { return plainHas(t, ['auto-escalate:', 'risk vocabulary']); },
+    first: 'Words in the request point to hard or risky work',
+    tail: ', so a strong model was chosen.', need: 'opus' },
+  { id: '12a', test: function (t) { return t.indexOf('planning cue /') !== -1; },
+    first: 'Words about planning were found in the request',
+    tail: ', so a strong model was chosen.', need: 'opus' },
+  { id: '13', test: function (t) {
+      return plainHas(t, ['no escalation signal matched', 'simple/short request', 'low-stakes request',
+        'no risk/planning/repo-wide cue']);
+    },
+    first: 'Nothing hard was found in the request',
+    tail: ', so a low-cost model was chosen.', need: 'haiku' },
+  { id: '14', test: function (t) { return plainHas(t, ['moderate task signals', 'moderate signals (']); },
+    first: 'Signs of a medium-size task were found',
+    tail: ', so a mid-range model was chosen.', need: 'sonnet' },
+  { id: '14a', test: function (t) { return t.indexOf('repo-wide cue /') !== -1; },
+    first: 'Words about the whole project were found',
+    tail: ', so a mid-range model was chosen.', need: 'sonnet' },
+  { id: '15', test: function (t) { return t.indexOf('cheap-model triage verdict') !== -1; },
+    text: 'A quick check by a small model decided which size of model to use.' },
+  { id: '16', test: function (t) { return t.indexOf('kimi-k3') !== -1; },
+    text: 'Chosen by Cheaper\'s rules for Kimi models.' }
+];
+
+// Only in `details`.
+var PLAIN_DETAIL_ONLY = [
+  { find: 'is cheapest of', text: 'Prices of several companies were compared for this model.' },
+  { find: 'input tokens exceed', text: 'The request is longer than your plan with this company allows.' }
+];
+
+// FR-033: a call read from a chat file has a stored class and no reason.
+var PLAIN_CLASS = {
+  haiku: 'From your chat history: nothing hard was found in the request.',
+  sonnet: 'From your chat history: signs of a medium-size task.',
+  opus: 'From your chat history: words that point to hard or risky work.'
+};
+
+// FR-034
+var PLAIN_UNPRICED = {
+  non_2xx: 'No price: the call did not succeed.',
+  undated: 'No price: the call has no usable date.',
+  undatable: 'No price: the call has no usable date.',
+  served_not_in_catalog: 'No price: the price list has none for this model on that day.',
+  model_not_in_catalog: 'No price: the price list has none for one of this call\'s models on that day.',
+  cost_unavailable: 'No price: the price list gave no figure for this call.',
+  estimated_usage: 'No price: the provider did not report the tokens.',
+  baseline_not_in_catalog: 'No comparison: the price list has none for the model you asked for.',
+  cache_state_indeterminate: 'No comparison: after the change of model, the cost of the cache cannot be known.',
+  no_baseline: 'No comparison: the model you asked for is not known.'
+};
+
+// FR-036
+var PLAIN_STAND_DOWN = {
+  plumbing: 'Cheaper could not use it on this kind of request',
+  workload: 'Nothing in the request for it to work on',
+  error: 'It failed and was skipped'
+};
+var PLAIN_STAND_DOWN_OTHER = 'Other reason';
+var PLAIN_RANK = {
+  not_ranked_state: 'no result to rank yet',
+  overhead_unmeasured: 'its delay is not measured',
+  overhead_too_high: 'it adds too much delay',
+  quality_not_measured: 'its effect on answers is not measured',
+  not_a_row: 'not readable'
+};
+var PLAIN_RANK_OTHER = 'left out of the ranking';
+
+// FR-084: the first label in this order is the mark; the others stand behind the same icon.
+var PLAIN_PERIODS = [
+  { label: 'store_newer_than_reader', mark: 'Cannot be read',
+    text: 'These records were written by a newer Cheaper. Update it to see this period.' },
+  { label: 'state_unreadable', mark: 'Cannot be read',
+    text: 'Cheaper\'s record of what it watched could not be read, so no total is given.' },
+  { label: 'not_covered', mark: 'Not covered',
+    text: 'Cheaper was not watching then. That is not the same as saving $0.' },
+  { label: 'dollars_suppressed', mark: 'Amount withheld',
+    text: 'More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.' },
+  { label: 'partial_coverage', mark: 'Partly covered',
+    text: 'Cheaper watched only a part of this period. The figures are for that part.' },
+  { label: 'incomplete', mark: 'Calls without a date',
+    text: 'Some calls have no usable date and are left out of every period.' },
+  { label: 'provisional', mark: 'Still changing', text: 'A chat in this period is still open.' },
+  { label: 'tombstoned', mark: 'Chats left out',
+    text: 'Chats you took out with cheaper forget are not counted.' },
+  { label: 'dated_by_frozen_day', mark: 'Dated by day',
+    text: 'Some calls have a day but no time. They are counted on that day.' }
+];
+var PLAIN_PERIOD_OTHER = 'See note';
+
+function plainText(v) { return typeof v === 'string' ? v : ''; }
+
+// FR-036: size and group values. Raw text and counts are never touched; only the display.
+function plainValue(text) {
+  var s = plainText(text).replace(/^\s+|\s+$/g, '');
+  if (s === 'passthrough') return 'kept';
+  if (s === '' || s === '(unclassified)' || s === '(unknown)' || s === '(none)') return 'not recorded';
+  return plainText(text);
+}
+
+function plainUnpriced(code) {
+  var c = plainText(code);
+  if (!c) return '';
+  return Object.prototype.hasOwnProperty.call(PLAIN_UNPRICED, c) ? PLAIN_UNPRICED[c] : 'No price for this call.';
+}
+
+function plainStandDown(klass) {
+  var k = plainText(klass);
+  return Object.prototype.hasOwnProperty.call(PLAIN_STAND_DOWN, k) ? PLAIN_STAND_DOWN[k] : PLAIN_STAND_DOWN_OTHER;
+}
+
+function plainRankSkip(code) {
+  var k = plainText(code);
+  return Object.prototype.hasOwnProperty.call(PLAIN_RANK, k) ? PLAIN_RANK[k] : PLAIN_RANK_OTHER;
+}
+
+// labels: the labels of one period. notes: the gateway's own notes, used only for a label
+// this table does not know. Returns the one mark to show and one sentence per label.
+function plainPeriod(labels, notes) {
+  var have = {};
+  var list = Array.isArray(labels) ? labels : [];
+  var unknown = [];
+  for (var i = 0; i < list.length; i++) {
+    var l = plainText(list[i]);
+    var known = false;
+    for (var j = 0; j < PLAIN_PERIODS.length; j++) { if (PLAIN_PERIODS[j].label === l) known = true; }
+    if (known) have[l] = true; else if (l) unknown.push(l);
+  }
+  var mark = '';
+  var sentences = [];
+  for (var k = 0; k < PLAIN_PERIODS.length; k++) {
+    if (have[PLAIN_PERIODS[k].label]) {
+      if (!mark) mark = PLAIN_PERIODS[k].mark;
+      sentences.push(PLAIN_PERIODS[k].text);
+    }
+  }
+  if (unknown.length) {
+    if (!mark) mark = PLAIN_PERIOD_OTHER;
+    var ns = Array.isArray(notes) ? notes : [];
+    var any = false;
+    for (var n = 0; n < ns.length; n++) { if (plainText(ns[n])) { sentences.push(ns[n]); any = true; } }
+    if (!any) sentences.push('The gateway has a note for this period.');
+  }
+  return { mark: mark, sentences: sentences };
+}
+
+function plainCount(n, one, many) {
+  return n === 1 ? one : many;
+}
+
+// FR-082. counts: { quarantined, unreadable, corrupt, bad, futureSchema, partialTail } are
+// numbers, `capped` and `olderGateway` are true or false. Only a positive count gives a sentence.
+// The sentences are made from the counts and never from the old text.
+function plainStoreNotices(counts) {
+  var c = counts || {};
+  function plainNum(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
+  var out = [];
+  var n = plainNum(c.quarantined);
+  if (n) out.push(plainCount(n, n + ' record is left out: it is not certain enough to count.',
+    n + ' records are left out: they are not certain enough to count.'));
+  n = plainNum(c.unreadable);
+  if (n) out.push(plainCount(n,
+    n + ' file of records could not be opened, so calls are missing here. How many is not known.',
+    n + ' files of records could not be opened, so calls are missing here. How many is not known.'));
+  n = plainNum(c.corrupt);
+  if (n) out.push(plainCount(n,
+    n + ' file of records is damaged, so calls are missing here. How many is not known.',
+    n + ' files of records are damaged, so calls are missing here. How many is not known.'));
+  n = plainNum(c.bad);
+  if (n) out.push(plainCount(n, n + ' line could not be read and was left out.',
+    n + ' lines could not be read and were left out.'));
+  n = plainNum(c.futureSchema);
+  if (n) out.push(plainCount(n,
+    n + ' record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
+    n + ' records were written by a newer Cheaper and are not counted. Update it: npm i -g cheaper'));
+  n = plainNum(c.partialTail);
+  if (n) out.push(plainCount(n,
+    'The last line of ' + n + ' file was still being written. It is read next time.',
+    'The last line of ' + n + ' files was still being written. It is read next time.'));
+  if (c.capped) out.push('More than 20,000 calls match. The exact number is not counted.');
+  if (c.olderGateway) out.push('This gateway is older and shows only its own calls. Restart it: cheaper gateway restart');
+  return out;
+}
+
+function plainRowShort(r, tier) {
+  if (r.text) return r.text;
+  return r.first + (tier === r.need ? r.tail : '.');
+}
+function plainRowDetail(r) {
+  return r.text ? r.text : r.first + '.';
+}
+
+// A row of the register -> { short, details }. Reads `reason`, `why`, `classifier_tier`, `tier`
+// and `unpriced_reason`. `short` is one sentence of at most 90 characters; `details` is a list.
+function plainReason(row) {
+  var r = row && typeof row === 'object' ? row : {};
+  var raw = plainText(r.reason) || plainText(r.why);
+  var tier = plainText(r.tier).toLowerCase();
+  var unpriced = plainUnpriced(r.unpriced_reason);
+  var details = [];
+  var short = '';
+  var cls = /^classified (haiku|sonnet|opus)\b/.exec(raw);
+  var classTier = cls ? cls[1] : (!raw ? plainText(r.classifier_tier).toLowerCase() : '');
+  if (cls || (!raw && PLAIN_CLASS.hasOwnProperty(classTier))) {
+    short = PLAIN_CLASS[classTier] || PLAIN_GENERAL;
+  } else if (raw) {
+    var t = raw.replace(PLAIN_EMPTY_RE, '$1 /');
+    var first = null;
+    for (var i = 0; i < PLAIN_ROWS.length; i++) {
+      if (PLAIN_ROWS[i].test(t, tier)) {
+        if (!first) first = PLAIN_ROWS[i];
+        var d = plainRowDetail(PLAIN_ROWS[i]);
+        if (details.indexOf(d) === -1) details.push(d);
+      }
+    }
+    for (var j = 0; j < PLAIN_DETAIL_ONLY.length; j++) {
+      if (t.indexOf(PLAIN_DETAIL_ONLY[j].find) !== -1) details.push(PLAIN_DETAIL_ONLY[j].text);
+    }
+    if (first) {
+      short = plainRowShort(first, tier);
+    } else {
+      short = PLAIN_GENERAL;
+      details.push(PLAIN_GENERAL_DETAIL);
+    }
+    if (raw.length >= 300) details.push(PLAIN_CUT);
+  } else if (unpriced) {
+    short = unpriced;
+    unpriced = '';
+  } else {
+    short = PLAIN_NONE;
+  }
+  if (unpriced && details.indexOf(unpriced) === -1) details.push(unpriced);
+  return { short: short, details: details };
+}
+/* PLAIN_END */
 
   // ---------- brand: the harness and provider names and logos, from the shared registry ----------
   // Nothing here knows a tool's name or colour: the registry (inlined by the gateway) and its
@@ -1645,139 +1986,101 @@
   // Counts are read three-state: an absent count is not a count of zero, so a clause is
   // DROPPED rather than filled with 0. "0 of 0 priced calls carried provider-reported
   // usage" is a fabricated statement about a gateway that reported neither number.
-  function renderBasisLine(d, target){
-    // `target` is only ever passed by reserveBasisLine() below, to lay the worst-case
-    // sentence out in a hidden probe. Every other caller gets the live element.
-    var el = target || document.getElementById('basisLine');
-    if (!el) return;
-    var m = measurementInfo(d);
-    var priced = m.priced, meas = m.measured, unmeas = m.unmeasured;
-    var html = '';
-    var cls = 'basis-line warn';
-
-    if (m.basis === 'measured'){
-      cls = 'basis-line ok';
-      html = '<b>Measured.</b> Every call behind the dollar figures Cheaper reports for '
-        + 'its own routed traffic carried usage the provider itself reported'
-        + (priced.missing ? '' : ' (' + priced.value.toLocaleString('en-US') + ' priced call'
-            + (priced.value === 1 ? '' : 's') + ')')
-        + ', so those figures are what the calls billed at list rates.';
-    } else if (m.basis === 'none'){
-      html = '<b>No dollar figure is claimed.</b> Not one recorded call could be priced, '
-        + 'so there is no money result on this page to report. That is not the same as '
-        + 'having saved $0.00.';
-    } else if (m.basis === 'unknown'){
-      html = '<b>Basis unknown.</b> This gateway does not report whether its dollar '
-        + 'figures came from provider-reported usage, so none of them may be presented '
-        + 'as a measured saving. Every one is prefixed <b>about</b> until it does. '
-        + 'Upgrade Cheaper and restart it with <code>cheaper gateway restart</code>.';
-    } else {
-      // unmeasured / mixed — the same defect at two intensities, so one sentence with a
-      // different subject rather than two nearly-identical branches.
-      var subject = (m.basis === 'mixed')
-        ? '<b>Partly measured.</b> Only some'
-        : '<b>Not measured.</b> None';
-      var counted = '';
-      if (!meas.missing && !priced.missing){
-        counted = ' (' + meas.value.toLocaleString('en-US') + ' of '
-          + priced.value.toLocaleString('en-US') + ' priced call'
-          + (priced.value === 1 ? '' : 's') + ')';
-      } else if (!unmeas.missing){
-        counted = ' (' + unmeas.value.toLocaleString('en-US') + ' call'
-          + (unmeas.value === 1 ? '' : 's') + ' carried no provider-reported usage)';
-      }
-      html = subject + ' of the calls behind Cheaper’s own routed-traffic dollar '
-        + 'figures carried usage the provider reported' + counted
-        + '. The rest were reconstructed from '
-        + 'what each request asked for, which is not what was billed. Those figures are '
-        + 'prefixed <b>about</b> and must not be quoted as a measured saving.';
+  // The VISIBLE line is one of six fixed texts (spec 009 FR-010); everything else stands behind the info icon beside it
+  // (FR-011). The line says nothing about "about": that word stands before some estimates only, not in the Estimated columns
+  // and not in Logs, so a line that claimed it for all of them would claim more than the page does.
+  var BASIS_LINES = {
+    measured: '<b>Measured.</b> Covers calls routed by Cheaper.',
+    mixed: '<b>Partly measured.</b> Some figures are estimates.',
+    unmeasured: '<b>Not measured.</b> Routed figures are estimates.',
+    unknown: '<b>Basis unknown.</b> Update and restart Cheaper.',
+    none: '<b>No dollar figure is claimed.</b> No priced calls.',
+    waiting: '<b>Basis unknown.</b> Waiting for the gateway.'
+  };
+  // The markup last written, so a refresh that changes nothing touches nothing: the panel stays open, keeps its scroll
+  // position and the icon keeps the focus (FR-002).
+  var basisPrev = { cls: null, line: null, body: null };
+  // One clause of counts, and only when every number it needs is present and, for priced calls, above zero. An absent count
+  // is not a count of zero ("0 of 0 priced calls" would be a statement about a gateway that reported neither number).
+  function basisCountClause(m){
+    function f(v){ return v.toLocaleString('en-US'); }
+    if (m.basis === 'measured' && !m.priced.missing && m.priced.value > 0){
+      return m.priced.value === 1 ? 'The 1 priced call carried usage the provider reported.'
+        : 'All ' + f(m.priced.value) + ' priced calls carried usage the provider reported.';
     }
-
-    // THE GATEWAY'S OWN ACKNOWLEDGEMENT, verbatim, when it publishes one.
-    //
-    // metrics.py calls this "the acknowledgement a renderer MUST carry when it prints an
-    // unsubstantiated figure" and parametrises it by exact counts. Printing the payload's
-    // sentence rather than a second sentence written here is what stops the two halves of
-    // this fix describing the same population in two different ways — and it is the only
-    // place the exact measured/unmeasured split is spelled out for a reader. Escaped: it
-    // is data, and it is the one string on this line that did not originate in this file.
-    if (m.acknowledgement){
-      html += ' <span class="muted">' + esc(m.acknowledgement) + '</span>';
+    if (m.basis === 'mixed' && !m.measured.missing && !m.examined.missing && m.examined.value > 0
+        && m.measured.value <= m.examined.value){
+      return (m.examined.value === 1 ? 'Of the 1 recorded call, ' : 'Of all ' + f(m.examined.value) + ' recorded calls, ')
+        + f(m.measured.value) + ' carried usage the provider reported.';
     }
-
-    // The register's wall of $0.00, explained where a reader can act on it.
-    //
-    // TWO DIFFERENT COUNTS, and they are not interchangeable. `zero_output_calls` is the
-    // one that explains the column: a call with input tokens and no output IS priced, and
-    // on a probe-sized request the price rounds to $0.00 — the CORRECT figure for it, not
-    // a missing one. `zero_token_calls` (the contract's name) means no tokens at ALL, and
-    // on the store this was commissioned against it is zero, so a sentence built from it
-    // would never appear at the exact moment it is needed. Prefer the specific count and
-    // fall back to the contract one, worded for what each actually means. Left
-    // unexplained, the column reads as a broken pricing path — and someone "fixes" it by
-    // inventing a number.
-    var zo = m.zeroOutput, zt = m.zeroToken;
-    var denom = !m.examined.missing ? m.examined
-      : (!m.priced.missing ? m.priced : { missing: true });
-    var ofTotal = denom.missing ? '' : ' of ' + denom.value.toLocaleString('en-US');
-    if (!zo.missing && zo.value > 0){
-      html += ' <span class="muted">' + zo.value.toLocaleString('en-US') + ofTotal
-        + ' recorded call' + (zo.value === 1 ? '' : 's') + ' returned no output tokens; '
-        + (zo.value === 1 ? 'it prices' : 'they price') + ' to $0.00, which is the correct '
-        + 'figure for ' + (zo.value === 1 ? 'it' : 'them') + ' in the register &mdash; not '
-        + 'a missing one.</span>';
-    } else if (!zt.missing && zt.value > 0){
-      html += ' <span class="muted">' + zt.value.toLocaleString('en-US') + ofTotal
-        + ' recorded call' + (zt.value === 1 ? '' : 's') + ' carried no tokens at all; '
-        + (zt.value === 1 ? 'it prices' : 'they price') + ' to $0.00, which is the correct '
-        + 'figure for ' + (zt.value === 1 ? 'it' : 'them') + ' in the register &mdash; not '
-        + 'a missing one.</span>';
+    if (m.basis === 'unmeasured' && !m.priced.missing && m.priced.value > 0){
+      return m.priced.value === 1 ? 'The 1 priced call did not carry usage the provider reported.'
+        : 'None of the ' + f(m.priced.value) + ' priced calls carried usage the provider reported.';
     }
-    el.className = cls;
-    el.innerHTML = html;
+    return '';
   }
+  function renderBasisLine(d, waiting){
+    var box = document.getElementById('basisLine');
+    var lineEl = document.getElementById('basisText');
+    var bodyEl = document.getElementById('basisInfoBody');
+    if (!box || !lineEl || !bodyEl) return;
+    var m = measurementInfo(d);
+    var key = waiting ? 'waiting' : m.basis;
+    var cls = (m.basis === 'measured' && !waiting) ? 'basis-line ok' : 'basis-line warn';
+    var p = [];
+    if (waiting){
+      p.push('The page is waiting for the gateway\u2019s first answer.');
+    } else if (m.basis === 'measured'){
+      p.push('Every call behind the dollar figures Cheaper reports for its own routed traffic carried usage the provider itself '
+        + 'reported, so those figures are what the calls billed at list rates.');
+    } else if (m.basis === 'none'){
+      p.push('Not one recorded call could be priced, so there is no money result on this page to report. That is not the same '
+        + 'as having saved $0.00.');
+    } else if (m.basis === 'unknown'){
+      p.push('This gateway does not report whether its dollar figures came from provider-reported usage, so none of them may be '
+        + 'presented as a measured saving. Where the page shows one it marks it <b>about</b>. Upgrade Cheaper and restart it '
+        + 'with <code>cheaper gateway restart</code>.');
+    } else {
+      p.push((m.basis === 'mixed'
+        ? 'Only some of the calls behind Cheaper\u2019s own routed-traffic dollar figures carried usage the provider reported. '
+          + 'The rest were reconstructed from what each request asked for, which is not what was billed.'
+        : 'The dollar figures for Cheaper\u2019s own routed traffic were reconstructed from what each request asked for, which is '
+          + 'not what was billed.')
+        + ' Where the page shows such a figure it marks it <b>about</b>, and it must not be quoted as a measured saving.');
+    }
+    var clause = waiting ? '' : basisCountClause(m);
+    if (clause) p.push(clause);
 
-  // ---------- Reserve the basis line's LARGEST height before first paint ----------
-  //
-  // renderBasisLine() rewrites this element's whole content between the first empty paint
-  // and the first /metrics push, and everything below it -- the entire page -- sits under
-  // it. A fixed `min-height: 80px` (three lines) was meant to absorb that, and it cannot:
-  // the longest branch is the MIXED sentence plus the gateway's acknowledgement plus the
-  // zero-output note, which wraps to four lines in the system font (101px) and further in
-  // the Arial-class fonts a Linux browser falls back to, so the page still jumped a line
-  // or two a few hundred ms after load. MEASURED: 0.0811 CLS here, 0.1108 with Arial forced
-  // (CI's own run read 0.1124), against the 0.1 "good" budget perf.spec.js asserts.
-  // No constant is right for every font and viewport width, so the floor is MEASURED:
-  // the real renderer lays the worst-case payload out in a hidden probe of the element's
-  // own width, and the result becomes the element's min-height. It runs synchronously
-  // before the first render (so before first paint) and again on resize.
-  //
-  // WORST_ACK is metrics.py's _ACK_MIXED with five-digit counts, the longest sentence the
-  // gateway publishes for this line. A longer acknowledgement can still wrap one line past
-  // the floor; that is a bounded, rare shift and not a reason to leave the common one.
-  var WORST_ACK = 'This figure mixes 99,999 priced call(s) that carried provider-reported ' +
-    'usage with 99,999 that did not. A mixed population cannot be labelled measured, and ' +
-    'the two halves are not separated here because doing so would re-run the dollar ' +
-    'arithmetic rather than label it.';
-  var WORST_BASIS = { measurement: {
-    dollars_basis: 'mixed', measured_calls: 99999, unmeasured_calls: 99999,
-    priced_calls: 199998, examined_calls: 199998, zero_output_calls: 99999,
-    headline: { acknowledgement: WORST_ACK } } };
-  function reserveBasisLine(){
-    var el = document.getElementById('basisLine');
-    if (!el || !el.parentNode) return;
-    var w = el.getBoundingClientRect().width;
-    if (!(w > 0)) return;                       // hidden (auth wall): nothing to reserve
-    var probe = document.createElement('div');
-    probe.setAttribute('aria-hidden', 'true');
-    renderBasisLine(WORST_BASIS, probe);        // sets probe.className and its content
-    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;' +
-      'left:0;top:0;min-height:0;width:' + w + 'px';
-    el.parentNode.appendChild(probe);
-    var h = Math.ceil(probe.getBoundingClientRect().height);
-    el.parentNode.removeChild(probe);
-    // Never BELOW the stylesheet floor (80px): this only ever raises it.
-    el.style.minHeight = Math.max(80, h) + 'px';
+    // The register's wall of $0.00, explained where a reader can act on it. Two different counts, not interchangeable:
+    // `zero_output_calls` is a call with input and no output, which IS priced and rounds to $0.00 (the correct figure for it);
+    // `zero_token_calls` means no tokens at all. Prefer the specific count and fall back to the contract one.
+    var zo = m.zeroOutput, zt = m.zeroToken;
+    var denom = !m.examined.missing ? m.examined : (!m.priced.missing ? m.priced : { missing: true });
+    var ofTotal = denom.missing ? '' : ' of ' + denom.value.toLocaleString('en-US');
+    if (!waiting && !zo.missing && zo.value > 0){
+      p.push(zo.value.toLocaleString('en-US') + ofTotal + ' recorded call' + (zo.value === 1 ? '' : 's')
+        + ' returned no output tokens; ' + (zo.value === 1 ? 'it prices' : 'they price') + ' to $0.00, which is the correct '
+        + 'figure for ' + (zo.value === 1 ? 'it' : 'them') + ' in the register &mdash; not a missing one.');
+    } else if (!waiting && !zt.missing && zt.value > 0){
+      p.push(zt.value.toLocaleString('en-US') + ofTotal + ' recorded call' + (zt.value === 1 ? '' : 's')
+        + ' carried no tokens at all; ' + (zt.value === 1 ? 'it prices' : 'they price') + ' to $0.00, which is the correct '
+        + 'figure for ' + (zt.value === 1 ? 'it' : 'them') + ' in the register &mdash; not a missing one.');
+    }
+    // THE GATEWAY'S OWN ACKNOWLEDGEMENT, word for word, and last. It is data and the one string here that did not originate
+    // in this file, so it is escaped. The page prints the payload's sentence rather than a second one written here, which is
+    // what keeps the two halves from describing the same population in two ways.
+    var body = '';
+    for (var i = 0; i < p.length; i++){
+      var one = p[i];
+      // The paragraphs built from payload numbers hold only digits, so only the acknowledgement needs esc().
+      body += '<p>' + one + '</p>';
+    }
+    if (!waiting && m.acknowledgement){
+      body += '<p><b>In the gateway\u2019s own words.</b> <span class="muted">' + esc(m.acknowledgement) + '</span></p>';
+    }
+    if (cls !== basisPrev.cls){ box.className = cls; basisPrev.cls = cls; }
+    if (BASIS_LINES[key] !== basisPrev.line){ lineEl.innerHTML = BASIS_LINES[key]; basisPrev.line = BASIS_LINES[key]; }
+    if (body !== basisPrev.body){ bodyEl.innerHTML = body; basisPrev.body = body; }
   }
 
   // ---------- Stat cards ----------
@@ -2725,11 +3028,13 @@
       var t = num(r.ts, 0) * 1000;
       var timeStr = t > 0 ? new Date(t).toLocaleTimeString('en-US', {hour12:false}) : '—';
       var tier = r.tier || 'unknown';
+      // The reason is one plain sentence (the raw text stays in the exports); a kept call reads "kept", one without a size "not recorded".
+      var rp = plainReason({ reason: r.reason, why: r.why, classifier_tier: r.classifier_tier, tier: r.tier });
       html += '<tr>' +
         '<td class="muted">' + esc(timeStr) + '</td>' +
-        '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(tier) + '</span></td>' +
+        '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(plainValue(r.tier)) + '</span></td>' +
         '<td>' + esc(truncate(r.original_model || '—', 28)) + '</td>' +
-        '<td title="' + esc(r.reason || '') + '">' + esc(truncate(r.reason || '', 70)) + '</td>' +
+        '<td title="' + esc([rp.short].concat(rp.details).join(' ')) + '">' + esc(rp.short) + '</td>' +
         '<td class="muted" title="' + esc(r.source || '') + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(r.source || '', null, '', 16) : esc(truncate(r.source || '', 20))) + '</td>' +
         '</tr>';
     });
@@ -2990,41 +3295,39 @@
     }
 
     if (!rows.length){
-      body.innerHTML = '<tr><td colspan="8" class="muted">No period data yet. '
+      body.innerHTML = '<tr><td colspan="7" class="muted">No period data yet. '
         + 'Events appear after an end-of-chat tagline runs, or run '
         + '<code>cheaper import --since 2026-07-01 --dry-run</code>.</td></tr>';
       if (notes) notes.textContent = '';
       return;
     }
+    // The six figure cells carry their header's words in data-label, which the card layout (below 760 px) prints beside each value.
+    var LADDER_LABELS = ['Saved (measured)', 'Saved (estimated)', 'Spent (measured)', 'Spent (estimated)', 'Events (measured)', 'Events (estimated)'];
+    var figures = function(w){
+      return [['measured','saved'], ['estimated','saved'], ['measured','spent'], ['estimated','spent'], ['measured','calls'], ['estimated','calls']]
+        .map(function(c, k){ return basisCell(w, c[0], c[1]).replace(/^<td/, '<td data-label="' + LADDER_LABELS[k] + '"'); }).join('');
+    };
     var html = '';
     rows.forEach(function(w){
-      html += '<tr>' +
-        '<td>' + esc(w.label || w.key) + '</td>' +
-        basisCell(w,'measured','saved') + basisCell(w,'estimated','saved') +
-        basisCell(w,'measured','spent') + basisCell(w,'estimated','spent') +
-        basisCell(w,'measured','calls') + basisCell(w,'estimated','calls') +
-        // The LITERAL local bounds, printed. "This month" alone tells the reader nothing
-        // about which instants were included, and an export must be reproducible from
-        // its own header.
-        '<td class="muted" style="font-size:0.72rem">' + fmtLocal(w.from) + ' &rarr; ' + fmtLocal(w.to) + '</td>' +
+      // The LITERAL local bounds stand under the period's name. "This month" alone tells the reader nothing about which
+      // instants were included, and an export must be reproducible from its own header.
+      html += '<tr><td class="pcell"><span class="pn">' + esc(w.label || w.key) + '</span><span class="pw">'
+        + fmtLocal(w.from) + ' &rarr; ' + fmtLocal(w.to) + '</span></td>' + figures(w) +
         '</tr>';
       // Notes belong to their ROW, not to a pooled list under the table: with six
       // windows and a shared footnote block a reader cannot tell which period a
       // "100% of this window is unpriceable" sentence describes.
       var wNotes = suppressionNotes(w);
       if (wNotes.length){
-        html += '<tr class="rownote"><td colspan="8">'
+        html += '<tr class="rownote"><td colspan="7">'
           + wNotes.map(function(n){ return '&#8627; ' + esc(n); }).join('<br>')
           + '</td></tr>';
       }
     });
     var lt = rep.lifetime;
     if (lt){
-      html += '<tr class="total"><td>Lifetime</td>' +
-        basisCell(lt,'measured','saved') + basisCell(lt,'estimated','saved') +
-        basisCell(lt,'measured','spent') + basisCell(lt,'estimated','spent') +
-        basisCell(lt,'measured','calls') + basisCell(lt,'estimated','calls') +
-        '<td class="muted" style="font-size:0.72rem">all recorded history</td></tr>';
+      html += '<tr class="total"><td class="pcell"><span class="pn">Lifetime</span><span class="pw">all recorded history</span></td>'
+        + figures(lt) + '</tr>';
     }
     // A THIRD visual state. Legacy rows are chat-grain with FROZEN dollars and a
     // known-imprecise timestamp, so they are excluded from every period above and are
@@ -3038,7 +3341,7 @@
       // cross-basis double count. It spans the money columns as prose instead, which
       // cannot be added to anything.
       html += '<tr class="legacy"><td>Legacy (pre-store)</td>'
-        + '<td colspan="7">' + money(num(lg.usd,0)) + ' across ' + num(lg.chats,0)
+        + '<td colspan="6">' + money(num(lg.usd,0)) + ' across ' + num(lg.chats,0)
         + ' chat' + (num(lg.chats,0) === 1 ? '' : 's')
         + ' &mdash; chat-grain, dollars frozen as computed at the time, timestamps '
         + 'imprecise. Excluded from every period above AND from Lifetime; never added '
@@ -3215,10 +3518,10 @@
         + (up ? ' — ' + up + ' of them could not be priced and are already counted in '
                 + 'those figures, never added to them' : '');
       html += '<div class="comp-row">'
-        + '<span class="k" title="' + esc(g.key) + '">'
+        + '<span class="k" title="' + esc(plainValue(g.key)) + '">'
         // The harness dimension draws the registry chip beside the key; every other dimension
         // (served model, tier, decision) stays plain text.
-        + (typeof BR !== 'undefined' && BR && reportsState.dim === 'harness' ? harnessChipFor(g.key) : '') + esc(g.key)
+        + (typeof BR !== 'undefined' && BR && reportsState.dim === 'harness' ? harnessChipFor(g.key) : '') + esc(plainValue(g.key))
         + '</span>'
         + '<span class="m">' + compSaved(g, 'measured') + '</span>'
         + '<span class="e muted">' + compSaved(g, 'estimated') + '</span>'
@@ -3313,6 +3616,18 @@
     };
 
     var bars = '', axis = '', undated = '';
+    // The axis shows the year at its first label and wherever the year changes, and a month as "Dec 2026" (spec 009 FR-015).
+    // Buckets are "YYYY-MM-DD" (day, and the Monday of a week) or "YYYY-MM" (month).
+    var MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var axisYear = null;
+    var axisLabel = function(bucket){
+      var b = String(bucket), m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(b);
+      if (!m) return esc(b);
+      var yr = ' <i class="yr">' + m[1] + '</i>', first = axisYear !== m[1];
+      axisYear = m[1];
+      if (m[3]) return m[2] + '/' + m[3] + (first ? yr : '');
+      return (MONTH_NAMES[Number(m[2]) - 1] || m[2]) + yr;
+    };
     rows.forEach(function(r){
       if (r.undatable){
         // The trailing `undated` point carries rows that could be placed on NO day — no
@@ -3334,8 +3649,7 @@
         + '</span>';
       // MM-DD, not DD: a bare day number is ambiguous the moment the series crosses a
       // month, and this series routinely spans a year.
-      axis += '<span title="' + esc(r.bucket) + '">'
-        + esc(String(r.bucket).slice(5).replace('-', '/')) + '</span>';
+      axis += '<span title="' + esc(r.bucket) + '">' + axisLabel(r.bucket) + '</span>';
     });
 
     // Every point was undated. Saying "No dated events yet." alone would be true but would
@@ -3377,7 +3691,7 @@
       if (!per){
         // A gateway that predates /api/v1 is a REFUSAL to report, not a zero. Say which.
         var body = document.getElementById('ladderBody');
-        if (body) body.innerHTML = '<tr><td colspan="8" class="muted">'
+        if (body) body.innerHTML = '<tr><td colspan="7" class="muted">'
           + 'This gateway build has no reporting API. Restart it to pick up the current '
           + 'build: <code>cheaper gateway restart</code></td></tr>';
         return;
@@ -3423,11 +3737,11 @@
   })();
 
   // ---------- Main render ----------
-  function render(data){
+  function render(data, waiting){
     if (!data || typeof data !== 'object') data = {};
     lastData = data;
     renderProvenance(data);
-    renderBasisLine(data);
+    renderBasisLine(data, !!waiting);
     // The liveness indicator is a function of the DATA as well as of the socket, so it
     // repaints on every push. Without this it would only ever change on a socket event —
     // i.e. never, for a connection that stays up while the traffic behind it stops, which
@@ -3689,7 +4003,7 @@
                 ? '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>'
                 : money(oSaved.value))
             + '</span>' +
-          '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(truncate(o.reason, 90)) : '') + '</div>' +
+          '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(plainReason({ reason: o.reason }).short) : '') + '</div>' +
           (oppMax > 0 ? '<div class="mbar" aria-hidden="true" style="--m:' + (Math.round((Math.max(num(o.saved, 0), 0) / oppMax) * 1000) / 10) + '%"><i></i></div>' : '') +
           '</div>';
       });
@@ -3973,7 +4287,7 @@
         // string from the gateway is ever interpolated into CSS.
         var style = '--sp:' + anPc(r.geo.spend) + ';--sv:' + anPc(r.geo.save) + ';--hue:' + anInt(r.hue, 0, 359) + ';--lt:' + anInt(r.light, 20, 90) + '%';
         return '<div class="an-col' + (r.noKnob ? ' nk' : '') + '" role="img" aria-label="' + esc(r.aria) + '" style="' + style + '">'
-          + '<div class="an-pair"><i class="an-eb sp"></i><i class="an-eb sv' + (r.loss ? ' ls' : '') + '"></i></div>'
+          + '<div class="an-pair"><i class="an-eb spd"></i><i class="an-eb sv' + (r.loss ? ' ls' : '') + '"></i></div>'
           + '<div class="an-el">' + esc(r.level) + '</div>'
           + '<div class="an-ev' + (r.weak ? ' weak' : '') + '">' + esc(r.savedText) + '</div>'
           + '<div class="an-evs">' + esc(r.spendText) + '</div></div>';
@@ -4131,7 +4445,7 @@
       + '<button type="button" class="info-btn" id="lsInfoBtn" aria-expanded="' + (infoOpen ? 'true' : 'false')
       + '" aria-controls="lsInfo" aria-label="How to read the layer figures">i</button></h2>'
       + '<span class="an-vt">all recorded calls</span></div>'
-      + '<div class="info-pop" id="lsInfo"' + (infoOpen ? '' : ' hidden') + '><b>Kept apart on purpose.</b> '
+      + '<div class="info-pop" id="lsInfo" tabindex="0" role="group" aria-label="How to read the layer figures"' + (infoOpen ? '' : ' hidden') + '><b>Kept apart on purpose.</b> '
       + 'These are tokens a layer kept out of a request. Routing savings are priced on tokens a call did send, '
       + 'so the two are never added. Layers are not added to each other either: <b>provider-reported, gross</b> is '
       + 'the provider\u2019s own count before any cache re-write, and <b>net estimate</b> is this gateway\u2019s estimate '
@@ -4235,31 +4549,27 @@
     if (v === undefined || v === null) v = r[b];
     return num(v, 0);
   }
-  // The "Why" cell, in descending order of usefulness. `full` returns the untruncated
-  // string for the tooltip.
+  // The "Why" cell: one plain sentence made from the stored reason (spec 009 FR-030 to FR-035). `full` returns the sentence and
+  // every rule that applied, for the tooltip and the panel. The raw text is never shown here; it stays in the CSV and JSON export.
+  function whyPlain(r, unpricedReason){
+    return plainReason({ reason: r.reason, why: r.why, classifier_tier: r.classifier_tier, tier: r.tier,
+      unpriced_reason: unpricedReason || r.unpriced_reason });
+  }
   function whyText(r, unpricedReason, full){
-    var parts = [];
-    if (r.reason) parts.push(String(r.reason));
-    else if (r.why) parts.push(String(r.why));
-    if (r.classifier_tier) {
-      parts.push('classified ' + r.classifier_tier
-        + (r.classifier_version ? ' (v' + r.classifier_version + ')' : ''));
-    }
-    if (unpricedReason) parts.push('no figure claimed: ' + String(unpricedReason).replace(/_/g, ' '));
-    if (!parts.length) parts.push(full ? 'no routing reason was recorded for this call' : '—');
-    return parts.join(' · ');
+    var p = whyPlain(r, unpricedReason);
+    return full ? [p.short].concat(p.details).join(' ') : p.short;
   }
 
   function tokensCell(r){
     var i = pick(r, 'in', 'in_tokens'), o = pick(r, 'out', 'out_tokens');
     var cr = num(r.cache_read, 0), c5 = num(r.cache_create_5m, 0), c1 = num(r.cache_create_1h, 0);
     var cu = num(r.cache_create_unknown, 0);
-    var title = 'fresh in ' + i.toLocaleString('en-US')
-      + ' · out ' + o.toLocaleString('en-US')
-      + ' · cache read ' + cr.toLocaleString('en-US')
-      + ' · cache write 5m ' + c5.toLocaleString('en-US')
-      + ' · cache write 1h ' + c1.toLocaleString('en-US')
-      + (cu ? ' · cache write (TTL unknown) ' + cu.toLocaleString('en-US') : '')
+    var title = 'new ' + i.toLocaleString('en-US')
+      + ' · answer ' + o.toLocaleString('en-US')
+      + ' · read from the cache ' + cr.toLocaleString('en-US')
+      + ' · written to the cache, 5 minutes ' + c5.toLocaleString('en-US')
+      + ' · written to the cache, 1 hour ' + c1.toLocaleString('en-US')
+      + (cu ? ' · written to the cache, time unknown ' + cu.toLocaleString('en-US') : '')
       + ' — cache reads bill at ~0.1x fresh input and 1h writes at 2x, so the split '
       + 'is what makes this row\'s cost real rather than notional.';
     return '<td class="num" title="' + esc(title) + '">'
@@ -4270,9 +4580,7 @@
   // as a measured null result rather than as "no figure is claimed".
   function auditCost(v, why){
     if (v === null || v === undefined){
-      return '<td class="num nodata" title="' + esc(why
-        ? ('No figure is claimed: ' + String(why).replace(/_/g,' '))
-        : 'Model not in the price catalog — no figure is claimed') + '">&mdash;</td>';
+      return '<td class="num nodata" title="' + esc(plainUnpriced(why) || 'No price for this call.') + '">&mdash;</td>';
     }
     return '<td class="num">' + money(v) + '</td>';
   }
@@ -4281,6 +4589,21 @@
     var n = num(v, 0);
     var cls = n > 0 ? 'money-pos' : (n < 0 ? 'money-neg' : 'muted');
     return '<td class="num ' + cls + '">' + money(n) + '</td>';
+  }
+
+  // The Why cell: one whole plain sentence that wraps. When the call has more to say, an info icon opens the sentences of every
+  // rule that applied. `i` is the row's place in this page of rows; it makes the panel's id.
+  function whyCell(r, unpriced, i){
+    var p = whyPlain(r, unpriced);
+    var more = p.details.length > 1 || (p.details.length === 1 && p.details[0] !== p.short);
+    var out = '<td class="whycell"><span>' + esc(p.short) + '</span>';
+    if (more){
+      out += '<button type="button" class="info-btn" data-pop="lgw' + i + '" aria-expanded="false" aria-controls="lgw' + i
+        + '" aria-label="Every rule that applied to this call">i</button>'
+        + '<div class="info-pop" id="lgw' + i + '" tabindex="0" role="group" aria-label="Every rule that applied to this call" hidden>'
+        + p.details.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
+    }
+    return out + '</td>';
   }
 
   function renderLogs(rows, meta){
@@ -4299,26 +4622,26 @@
         + '</td></tr>';
     } else {
       var html = '';
-      rows.forEach(function(r){
+      rows.forEach(function(r, ri){
         // /api/v1 sends epoch MILLISECONDS; the legacy /logs sends epoch seconds.
         var t = num(r.ts, 0);
         if (t > 0 && t < 1e12) t = t * 1000;
         var d = t > 0 ? new Date(t) : null;
-        var timeStr = d ? d.toLocaleString('en-US', {hour12:false}) : '—';
+        var timeStr = d ? d.toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
         var fullIso = d ? d.toISOString() : '';
         var basis = String(r.basis || 'unknown');
         var why = r.unpriced_reason || '';
         // The provider tile beside each model comes from the gateway's catalogue lookup
         // (`brand.model.*Family`), never from guessing at the model's name here.
         var fam = r.brand && r.brand.model ? r.brand.model : {};
-        var pair = providerChip(fam.requestedFamily) + esc(truncate(r.base || r.original_model || '?', 24))
-          + '<span class="arrow">&rarr;</span>'
-          + providerChip(fam.servedFamily) + esc(truncate(r.served || r.routed_model || '?', 24));
+        var pair = '<span class="mp">' + providerChip(fam.requestedFamily) + esc(r.base || r.original_model || '?')
+          + '</span><span class="mp"><span class="arrow">&rarr;</span>'
+          + providerChip(fam.servedFamily) + esc(r.served || r.routed_model || '?') + '</span>';
         html += '<tr>' +
           '<td class="muted" title="' + esc(fullIso) + '">' + esc(timeStr) + '</td>' +
           '<td><span class="basis-pill ' + esc(basis) + '">' + esc(basis) + '</span></td>' +
           '<td><span class="grain-pill">' + esc(r.grain || 'call') + '</span></td>' +
-          '<td title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
+          '<td class="srccell" title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
           '<td class="modelpair">' + pair + '</td>' +
           '<td><span class="decpill ' + decClass(r.decision || r.decision_type) + '">'
             + esc(r.decision || r.decision_type || 'kept') + '</span></td>' +
@@ -4331,12 +4654,17 @@
           // frozen classifier verdict, then the reason a figure was withheld. A blank
           // cell here is the one outcome worth avoiding: it reads as "no reason", not
           // as "no reason was recorded".
-          '<td class="whycell" title="' + esc(whyText(r, why, true)) + '"><span>'
-            + esc(whyText(r, why, false)) + '</span></td>' +
+          whyCell(r, why, ri) +
           reasoningCell(r.brand) +
           '</tr>';
       });
       body.innerHTML = html;
+      // The labels the card layout (narrow screens) prints beside each value. Set from the header's own cells, so the two never differ.
+      var heads = document.querySelectorAll('#logsTable thead th');
+      Array.prototype.forEach.call(body.rows, function(tr){
+        if (tr.cells.length !== heads.length) return;
+        Array.prototype.forEach.call(tr.cells, function(td, k){ td.setAttribute('data-label', heads[k].textContent.replace(/\s+/g, ' ').trim()); });
+      });
     }
     var prev = document.getElementById('logsPrev');
     var next = document.getElementById('logsNext');
@@ -4355,26 +4683,18 @@
     if (prev) prev.disabled = logsLoading || logsCursorStack.length === 0;
     if (next) next.disabled = logsLoading || !(meta && (meta.next_cursor || meta.has_more));
     if (footer){
-      var bits = [];
-      if (meta && (meta.count_capped || meta.truncated)) {
-        bits.push('The match count is capped at 20,000 — an honest cap beats a wrong exact number.');
-      }
-      var f = meta && meta.fold;
-      if (f){
-        var q = num(f.quarantined, 0);
-        if (q) bits.push(q + ' row(s) were quarantined from the fold because their identity '
-          + 'could not be proven (pre-migration gateway rows, weak-key conflicts, or a '
-          + '>2x output disagreement on one provider id). They claim nothing.');
-      }
-      var rd = meta && meta.read;
-      if (rd && num(rd.partial_tail, 0)) {
-        bits.push(num(rd.partial_tail,0) + ' segment(s) end in a partial line (a chat is still writing) — skipped, not lost.');
-      }
-      if (rd && num(rd.future_schema, 0)) {
-        bits.push(num(rd.future_schema,0) + ' event(s) were written by a NEWER Cheaper and are not counted. Upgrade with `npm i -g cheaper`.');
-      }
-      if (!logsApiV1) bits.push('This gateway build has no /api/v1 register; showing the legacy proxy log only. '
-        + 'Restart it with `cheaper gateway restart`.');
+      // What is missing, in plain words made from the counts (spec 009 FR-082); a sentence appears only for a count above zero.
+      var f = meta && meta.fold, rd = meta && meta.read;
+      var bits = plainStoreNotices({
+        quarantined: f ? num(f.quarantined, 0) : 0,
+        unreadable: rd ? num(rd.unreadable, 0) : 0,
+        corrupt: rd ? num(rd.corrupt, 0) : 0,
+        bad: rd ? num(rd.bad, 0) : 0,
+        futureSchema: rd ? num(rd.future_schema, 0) : 0,
+        partialTail: rd ? num(rd.partial_tail, 0) : 0,
+        capped: !!(meta && (meta.count_capped || meta.truncated)),
+        olderGateway: !logsApiV1
+      });
       footer.innerHTML = bits.map(esc).join('<br>');
     }
   }
@@ -4744,6 +5064,10 @@
     return '<span class="feat-ctl" role="group" aria-label="' + esc(f.label) + '">' + btns + '</span>' + reset;
   }
 
+  // Which per-row info panels are open, and the markup last written. A refresh that builds identical markup must not
+  // touch the page (spec 009 FR-002): rebuilding it closed every open panel and dropped the focus from the icon.
+  var featInfoOpen = {};
+  var featPrevHtml = null;
   function featureRowHtml(f){
     var id = esc(f.id);
     var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : (f.source === 'profile' ? 'set by profile' : 'default'));
@@ -4751,12 +5075,12 @@
       + '<br><b>Environment variable.</b> <code>' + esc(f.env) + '</code> &middot; <b>Doc.</b> <code>' + esc(f.docs) + '</code>';
     return '<div class="feat-row" data-id="' + id + '">'
       + '<div class="feat-main"><span class="feat-name">' + esc(f.label) + '</span>'
-      + '<button type="button" class="info-btn" data-info="' + id + '" aria-expanded="false" aria-controls="feat-info-' + id
+      + '<button type="button" class="info-btn" data-info="' + id + '" aria-expanded="' + (featInfoOpen[f.id] ? 'true' : 'false') + '" aria-controls="feat-info-' + id
       + '" aria-label="About ' + esc(f.label) + '">i</button>'
       + '<div class="feat-meta">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + ' &middot; ' + src + '</div></div>'
       + '<div>' + featureControlHtml(f) + '</div>'
       + (typeof attrRowExtra === 'function' ? attrRowExtra(f) : '')
-      + '<div class="info-pop" id="feat-info-' + id + '" hidden>' + pop + '</div></div>';
+      + '<div class="info-pop" id="feat-info-' + id + '" tabindex="0" role="group" aria-label="About ' + esc(f.label) + '"' + (featInfoOpen[f.id] ? '' : ' hidden') + '>' + pop + '</div></div>';
   }
 
   function featuresHtml(data){
@@ -4780,7 +5104,11 @@
   function renderFeatures(data){
     var body = document.getElementById('featuresBody');
     var note = document.getElementById('featuresNote');
-    if (body) body.innerHTML = featuresHtml(data);
+    if (body){
+      var fh = featuresHtml(data);
+      // A button that setFeature() disabled stays disabled when the answer is identical (a refused change), so that case writes.
+      if (fh !== featPrevHtml || (body.querySelector && body.querySelector('button[data-feature]:disabled'))){ body.innerHTML = fh; featPrevHtml = fh; }
+    }
     if (typeof spRender === 'function') spRender(data && data.profile);
     if (typeof attrAfterList === 'function') attrAfterList();
     var t = featuresNoteText(data);
@@ -4793,6 +5121,7 @@
       return r.json();
     }).then(renderFeatures).catch(function(e){
       var body = document.getElementById('featuresBody');
+      featPrevHtml = null;
       if (body) body.innerHTML = '<div class="empty-note" role="alert">The feature list could not be loaded (' + esc(e && e.message ? e.message : e) + ').</div>';
     });
   }
@@ -4833,7 +5162,10 @@
       var info = el && el.closest ? el.closest('button[data-info]') : null;
       if (info){
         var pop = document.getElementById('feat-info-' + info.getAttribute('data-info'));
-        if (pop){ pop.hidden = !pop.hidden; info.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true'); }
+        if (pop){
+          pop.hidden = !pop.hidden; info.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+          featInfoOpen[info.getAttribute('data-info')] = !pop.hidden;
+        }
         return;
       }
       var b = el && el.closest ? el.closest('button[data-feature]') : null;
@@ -5166,6 +5498,8 @@
   var attrBy = {};             // id -> 'harness' | 'served' | 'effort' | 'day'
   var attrImpOpen = {};        // id -> Reports row expanded
   var attrImpHidden = true;    // the collapsed "Not measurable" group
+  var attrImpSecOpen = false;  // the accordion section of Reports (closed at first, like every section but the first)
+  var attrImpShowAll = false;  // "Show all (N)": the features with no call seen are listed too
   var attrSumInfoOpen = false;
   var attrWant = '';           // id from #features?f=<id>, waiting for its row to exist
   var attrBound = false;
@@ -5367,7 +5701,7 @@
     return '<div class="ev-l1">' + attrChipHtml(r) + (reason ? '<span class="ev-reason">' + esc(reason) + '</span>' : '')
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + '<div class="ev-l2">' + facts + '</div><div class="ev-l3">' + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
-      + '<div class="info-pop ev-pop" id="ev-info-' + id + '"' + (attrInfoOpen[id] ? '' : ' hidden') + '>' + attrCaveatsHtml(f) + '</div>';
+      + '<div class="info-pop ev-pop" id="ev-info-' + id + '" tabindex="0" role="group" aria-label="' + esc('About the verdict for ' + (attrS(f, 'label', 120) || id)) + '"' + (attrInfoOpen[id] ? '' : ' hidden') + '>' + attrCaveatsHtml(f) + '</div>';
   }
   // The two seams the page's own code calls (both guarded with typeof, so a lifted copy of the old function still runs).
   function attrRowExtra(f){
@@ -5444,7 +5778,7 @@
       + '<button type="button" class="info-btn" data-ev-sinfo="1" aria-expanded="' + (attrSumInfoOpen ? 'true' : 'false') + '" aria-controls="evSumInfo" aria-label="How to read these verdicts">i</button>'
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')
-      + '<div class="info-pop" id="evSumInfo"' + (attrSumInfoOpen ? '' : ' hidden') + '>' + attrSummaryInfo() + '</div>'
+      + '<div class="info-pop" id="evSumInfo" tabindex="0" role="group" aria-label="How to read these verdicts"' + (attrSumInfoOpen ? '' : ' hidden') + '>' + attrSummaryInfo() + '</div>'
       + '<div class="ev-bar">' + ATTR_SUM_SELECTS.map(attrSelectHtml).join('') + '</div>'
       + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '');
   }
@@ -5910,18 +6244,25 @@
     var ordered = attrData.rows.filter(function(r){ return r.code !== 'not_wired'; }).sort(function(a, b){
       return ((attrHas(rank, a.id) ? rank[a.id] : 1e6) - (attrHas(rank, b.id) ? rank[b.id] : 1e6)) || (attrFam(a.family).order - attrFam(b.family).order) || (a.id < b.id ? -1 : 1);
     });
-    var main = ordered.filter(function(r){ return r.family !== 'unmeasured'; }), absent = ordered.filter(function(r){ return r.family === 'unmeasured'; });
+    // Only features with at least one call seen are listed; the others stand behind "Show all (N)" (spec 009 FR-020).
+    var seen = function(r){ var n = attrSeen(r); return n !== null && n > 0; };
+    var noCalls = ordered.filter(function(r){ return !seen(r); });
+    var listed = attrImpShowAll ? ordered : ordered.filter(seen);
+    var main = listed.filter(function(r){ return r.family !== 'unmeasured'; }), absent = listed.filter(function(r){ return r.family === 'unmeasured'; });
     var tb = main.map(attrImpactRowHtml).join('');
     if (absent.length) tb += '<tr class="ev-grp"><td colspan="7"><button type="button" class="ev-exp" id="ev-grp-btn" data-ev-grp="1" aria-expanded="' + (attrImpHidden ? 'false' : 'true')
       + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable (' + absent.length + ')</button> <span class="muted">they apply but record no value</span></td></tr>'
       + (attrImpHidden ? '' : absent.map(attrImpactRowHtml).join(''));
-    return '<h2>Feature impact<span class="h2note">estimates, kept apart</span><button type="button" class="info-btn" data-ev-iinfo="1" aria-expanded="' + (attrImpInfoOpen ? 'true' : 'false') + '" aria-controls="evImpInfo" aria-label="How to read the feature impact table">i</button></h2>'
-      + '<div class="info-pop" id="evImpInfo"' + (attrImpInfoOpen ? '' : ' hidden') + '><b>Exposure</b> is the calls the gateway saw with the feature on or in shadow, and their share of every call recorded. <b>Fired</b> is how often it applied on eligible calls, with a 95% interval. '
+    return '<div class="acc-h2row"><h2 class="acc-h"><button type="button" class="acc-t" data-ev-impsec="1" aria-expanded="' + (attrImpSecOpen ? 'true' : 'false') + '" aria-controls="evImpBody"><span>Feature impact<span class="h2note">estimates, kept apart</span></span><span class="ev-chev" aria-hidden="true">\u25BE</span></button></h2><button type="button" class="info-btn" data-ev-iinfo="1" aria-expanded="' + (attrImpInfoOpen ? 'true' : 'false') + '" aria-controls="evImpInfo" aria-label="How to read the feature impact table">i</button></div>'
+      + '<div class="acc-b" id="evImpBody"' + (attrImpSecOpen ? '' : ' hidden') + '>'
+      + '<div class="info-pop" id="evImpInfo" tabindex="0" role="group" aria-label="How to read the feature impact table"' + (attrImpInfoOpen ? '' : ' hidden') + '><b>Exposure</b> is the calls the gateway saw with the feature on or in shadow, and their share of every call recorded. <b>Fired</b> is how often it applied on eligible calls, with a 95% interval. '
       + '<b>Estimated price range</b> is a range of API-equivalent spend, because the layers estimate the tokens they keep out and the price of those tokens depends on what the cache would have done. Estimator error is not included. <b>Overhead</b> is the time it adds at p95. Nothing in this table is added up, and a row with no value record says so.</div>'
       + '<div class="ev-bar">' + ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw'].map(attrSelectHtml).join('') + '</div>'
       + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '')
       + '<div class="table-wrap" tabindex="0" role="region" aria-label="Feature impact (scrollable)"><table class="ev-imp"><thead><tr><th>Feature</th><th>Last ' + ATTR_RIBBON_DAYS + ' days</th><th class="num">Exposure</th><th class="num">Fired</th><th>Estimated price range</th><th class="num">Overhead p95</th><th>Verdict</th></tr></thead><tbody>' + tb + '</tbody></table></div>'
-      + '<div class="unpriced-note">Layer figures are estimates and are never added to each other or to routing figures.</div>';
+      + (noCalls.length ? '<div class="ev-impall"><button type="button" class="ev-exp" data-ev-impall="1" aria-expanded="' + (attrImpShowAll ? 'true' : 'false') + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>'
+        + (attrImpShowAll ? 'Show only features with calls' : 'Show all (' + noCalls.length + ')') + '</button></div>' : '')
+      + '<div class="unpriced-note">Layer figures are estimates and are never added to each other or to routing figures.</div></div>';
   }
   function attrPaintImpDetails(){
     Object.keys(attrImpOpen).forEach(function(id){
@@ -5943,7 +6284,13 @@
   }
   function attrOnImpactClick(ev){
     var t = ev && ev.target, hit = function(s){ return (t && t.closest) ? t.closest(s) : null; }, b, id;
-    if ((b = hit('button[data-ev-imp]'))){
+    if ((b = hit('button[data-ev-impsec]')) || (b = hit('button[data-ev-impall]'))){
+      var which = b.hasAttribute('data-ev-impsec') ? 'data-ev-impsec' : 'data-ev-impall';
+      if (which === 'data-ev-impsec') attrImpSecOpen = !attrImpSecOpen; else attrImpShowAll = !attrImpShowAll;
+      attrRenderImpact();
+      var again = document.querySelector ? document.querySelector('[' + which + ']') : null;
+      if (again && again.focus) again.focus();
+    } else if ((b = hit('button[data-ev-imp]'))){
       id = b.getAttribute('data-ev-imp');
       if (!ATTR_ID_RE.test(String(id))) return;
       attrImpOpen[id] = !attrImpOpen[id];
@@ -5986,7 +6333,7 @@
     var info = '<b>Chats</b> are groups of calls. A chat whose client sent a session header is exact. Without one, calls from one harness that are close together are grouped and marked <b>~ inferred</b>, which is a guess. '
       + 'Times are measured at the gateway, not by the provider. Layer tokens are the layers\u2019 own estimates, in tokens only, and are not added to anything. No chat text is ever stored or shown.';
     return '<h2>Chats<span class="h2note">newest 50</span><button type="button" class="info-btn" data-ev-cinfo="1" aria-expanded="' + (attrChatsInfoOpen ? 'true' : 'false') + '" aria-controls="evChatsInfo" aria-label="How to read the chat list">i</button></h2>'
-      + '<div class="info-pop" id="evChatsInfo"' + (attrChatsInfoOpen ? '' : ' hidden') + '>' + info + '</div>'
+      + '<div class="info-pop" id="evChatsInfo" tabindex="0" role="group" aria-label="How to read the chat list"' + (attrChatsInfoOpen ? '' : ' hidden') + '>' + info + '</div>'
       + (attrChatsStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last chats received.</div>' : '')
       + (attrChats.rows.length ? '<div class="table-wrap" tabindex="0" role="region" aria-label="Chats (scrollable)"><table><thead><tr><th>Start</th><th>End</th><th class="num">Duration</th><th class="num">First response</th><th>Harness</th><th>Models</th><th>Reasoning</th><th class="num">Calls</th><th class="num">Features on</th><th class="num">Estimated layer tokens</th></tr></thead><tbody>'
         + attrChats.rows.map(attrChatRowHtml).join('') + '</tbody></table></div>' : '<div class="empty-note">No chats have been recorded yet.</div>');
@@ -6394,19 +6741,46 @@
     refreshAccount();
   }
 
-  // The basis line's floor must exist BEFORE the first render paints (see reserveBasisLine),
-  // and must follow the container's width when it changes.
-  reserveBasisLine();
-  (function reserveBasisLineOnResize(){
-    var t = null;
-    window.addEventListener('resize', function(){
-      if (t) clearTimeout(t);
-      t = setTimeout(function(){ t = null; reserveBasisLine(); }, 150);
-    });
-  })();
+  // The shared info icon (spec 009 C1). A button with `data-pop="<panel id>"` opens that panel; the eight older icons keep their
+  // own handlers and their own remembered state. Esc closes the open panel that holds the focus, or whose icon has it, by
+  // pressing its icon, and puts the focus back on the icon.
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('button[data-pop]') : null;
+    if (!b) return;
+    var pop = document.getElementById(b.getAttribute('data-pop'));
+    if (!pop) return;
+    pop.hidden = !pop.hidden;
+    b.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+  });
+  // Accordion sections (contract C2): one shared listener for the static sections of Reports.
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('button.acc-t[data-acc]') : null;
+    if (!b) return;
+    var body = document.getElementById(b.getAttribute('aria-controls'));
+    if (!body) return;
+    var open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.hidden = !open;
+  });
+  document.addEventListener('keydown', function(ev){
+    if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+    var at = document.activeElement;
+    var btns = document.querySelectorAll('button.info-btn[aria-controls]');
+    for (var i = 0; i < btns.length; i++){
+      var pop = document.getElementById(btns[i].getAttribute('aria-controls'));
+      if (!pop || pop.hidden) continue;
+      if (btns[i] === at || pop.contains(at)){
+        btns[i].click();
+        btns[i].focus();
+        ev.preventDefault();
+        return;
+      }
+    }
+  });
 
-  // Initial empty render so panels aren't blank before first data arrives
-  render({});
+  // Initial empty render so panels aren't blank before first data arrives. `waiting` tells the basis line that no answer has
+  // come yet, so it never says "update and restart" before the gateway has said anything (spec 009 N27).
+  render({}, true);
 
   // Honour the initial hash (default to #dashboard) and activate that tab.
   if (!location.hash) location.hash = '#dashboard';

@@ -8,9 +8,9 @@
 // pins three things: the file is complete and its pairs reach their ratios, the dashboard's four theme blocks
 // give the file's values, and a wrong value anywhere is caught (the planted-value tests at the bottom).
 //
-// DIFFERENCES. Where the dashboard really differs from the file today, the difference stands in
-// DASHBOARD_DIFFERENCES below with the value the dashboard has now. Lane A's task T020 puts the file's value
-// into dashboard.html and EMPTIES that list; until then the test also fails when a listed entry is no longer
+// DIFFERENCES. Where the dashboard really differs from the file, the difference stands in
+// DASHBOARD_DIFFERENCES below with the value the dashboard has. Lane A's task T020 (2026-12-26) put the file's value
+// into dashboard.html and EMPTIED that list; the test also fails when a listed entry is no longer
 // true, so the list can neither hide a new difference nor go stale. REPORT_DIFFERENCES does the same for
 // report.html (paper values), which T063 settles. Pure file reads: no server, no browser.
 
@@ -24,19 +24,16 @@ const TOKENS_PATH = path.join(ROOT, 'docs', 'design', 'ui-tokens.json');
 const DASH_PATH = path.join(ROOT, 'cli', 'assets', 'gateway', 'app', 'dashboard.html');
 const REPORT_PATH = path.join(ROOT, 'cli', 'assets', 'gateway', 'app', 'report.html');
 
-// What T020 must change in dashboard.html. kind 'value': the dashboard has `dashboard`, the file has another.
-// kind 'missing': the dashboard has no such variable yet (T020 adds it with the file's value).
-const DASHBOARD_DIFFERENCES = [
-  { role: 'on-accent', theme: 'dark', kind: 'value', dashboard: '#052e1b' },
-  { role: 'accent-hover', theme: 'light', kind: 'missing' },
-  { role: 'accent-hover', theme: 'dark', kind: 'missing' },
-  { role: 'hover', theme: 'light', kind: 'missing' },
-  { role: 'hover', theme: 'dark', kind: 'missing' },
-];
-// Sizes of the info icon today (contract C1 wants a 24 px box and a 14rem panel); T020 changes both.
-const DASHBOARD_SIZE_DIFFERENCES = [
-  { what: 'info-btn box', now: /\.info-btn\{[^}]*width:20px;height:20px/, want: 'target_px' },
-  { what: 'info-pop max-height', now: /\.info-pop\{[^}]*max-height:8\.5em/, want: 'panel_max_height' },
+// The dashboard now gives every value of the file (T020), so nothing differs. A new difference must be listed here with
+// the value the dashboard has (kind 'value': the dashboard has `dashboard`, the file has another; kind 'missing': the
+// dashboard has no such variable); the entry is then checked against the page and fails when it goes stale.
+const DASHBOARD_DIFFERENCES = [];
+// Sizes of the info icon (contract C1): a 24 px box, a 14rem panel and, for the edge, a colour that reaches 3:1 on the
+// card. `--line` is a quiet divider (1.27:1 on the light card, so it is not a pair in the file); the edge is `--muted`.
+const DASHBOARD_SIZES = [
+  { what: 'info-btn box', want: /\.info-btn\{[^}]*width:24px;height:24px/ },
+  { what: 'info-pop max-height', want: /\.info-pop\{[^}]*max-height:14rem/ },
+  { what: 'info-btn edge', want: /\.info-btn\{[^}]*border:1px solid var\(--muted\)/ },
 ];
 // The printed report's own values (its paper look); T063 decides which side moves.
 const REPORT_DIFFERENCES = [
@@ -190,12 +187,20 @@ test('the dashboard theme blocks give the values of the file (differences are on
   assert.deepStrictEqual(problems, []);
 });
 
-test('the sizes the dashboard has today differ from the file only where the list says so', () => {
+test('the sizes of the info icon in the dashboard are the file\'s (24 px box, 14rem panel, an edge that reaches 3:1)', () => {
   const css = stripComments(dashHtml);
-  for (const d of DASHBOARD_SIZE_DIFFERENCES) {
-    assert.ok(d.now.test(css), `${d.what} no longer has the old size: remove it from the list (T020 did it)`);
-    assert.ok(tokens.sizes[d.want], `${d.want} exists in the file`);
+  assert.strictEqual(tokens.sizes.target_px, 24);
+  assert.strictEqual(tokens.sizes.panel_max_height, '14rem');
+  for (const d of DASHBOARD_SIZES) assert.ok(d.want.test(css), `${d.what} is not the file's value`);
+  // The edge colour is a role of the file and reaches 3:1 on the card in both themes (muted on card is a 4.5 pair).
+  for (const th of ['light', 'dark']) {
+    assert.ok(ratio(tokens.roles.muted[th], tokens.roles.card[th]) >= 3, `${th}: the info icon edge reaches 3:1`);
+    assert.ok(ratio(tokens.roles.line[th], tokens.roles.card[th]) < 3, `${th}: the line colour stays a decorative divider, not an edge`);
   }
+});
+
+test('the dashboard has no difference left: the list T002 started with is empty', () => {
+  assert.deepStrictEqual(DASHBOARD_DIFFERENCES, []);
 });
 
 test('the printed report gives the values of the file except the listed paper values', () => {

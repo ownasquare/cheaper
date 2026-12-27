@@ -4,7 +4,45 @@
 // feature row; nothing is recomputed here, so the verdict logic stays in one language (Python).
 
 const F = require('./attribution_fmt');
-const { NOTICE, VALUE_LABEL } = require('./attribution_render');
+const PR = require('./plain_reasons');
+const { NOTICE, VALUE_LABEL, titleOf, words } = require('./attribution_render');
+
+// Spec 009, FR-042: what the gateway writes as a code is read here as words. `--json` keeps the
+// codes; a code that is not in a table is shown with its underscores turned into spaces.
+const ACTION = {
+  keep: 'keep it on', tune: 'tune it', turn_off: 'turn it off', try_on: 'try turning it on', leave_off: 'leave it off',
+  wait: 'wait for more data', fix_plumbing: 'fix how Cheaper reaches it', fix_booking: 'fix how its figures are recorded',
+  fix_events: 'fix its event records', investigate: 'look into it', make_measurable: 'make it measurable',
+  try_in_shadow: 'try it in shadow mode', collect_more: 'collect more data', none: 'nothing to do'
+};
+const CONFIDENCE = { confirmed: 'confirmed', candidate: 'likely, not yet confirmed', none: 'none yet' };
+// What holds a feature back from being removed: each is a thing still missing, or the reason the verdict
+// does not allow removal.
+const BLOCKER = {
+  min_days: 'too few days observed', min_age: 'too new', min_chats: 'too few chats', min_active_days: 'too few active days',
+  instr_v: 'records from an older counter version', codec_v: 'records in another format',
+  unknown_actions: 'actions Cheaper does not know', uncalibrated: 'an estimate that is not calibrated yet',
+  bad_input: 'records that could not be read', blocked: 'it needs a fix first', waiting: 'it is still waiting for data',
+  inactive: 'it is off or not wired', unmeasured: 'it cannot be measured', contributing: 'it is contributing',
+  not_sunset_code: 'its verdict does not allow removal'
+};
+const inWords = (table, key) => (Object.prototype.hasOwnProperty.call(table, F.clean(key)) ? table[F.clean(key)] : words(key));
+
+// FR-036: stand-down codes by class, four texts, the counts of one class added.
+function standDownLine(a) {
+  const total = {};
+  const add = (klass, n) => { const t = PR.plainStandDown(klass); total[t] = (total[t] || 0) + (Number(n) || 0); };
+  const s = a.skipped && typeof a.skipped === 'object' ? a.skipped : null;
+  if (s && Object.keys(s).length) {
+    Object.keys(s).forEach((k) => add(k, s[k]));
+    // `skipped` carries plumbing, workload and unclassified; a stand-down for an error is only in the top list.
+    (a.skip_top || []).filter((t) => t && t.class === 'error').forEach((t) => add('error', t.n));
+  } else {
+    (a.skip_top || []).filter((t) => t && typeof t === 'object').forEach((t) => add(t.class, t.n));
+  }
+  const parts = Object.keys(total).filter((t) => total[t] > 0).map((t) => t + ' ' + F.int(total[t]));
+  return parts.length ? 'stood down on: ' + parts.join(' · ') : 'stood down on no call';
+}
 
 const bullets = (p, list, mark) => (list || []).map((t) => '      ' + mark + ' '
   + F.clean(typeof t === 'string' ? t : (t && t.text) || '')).filter((l) => l.trim().length > 2).map((l) => p.dim(l));
@@ -15,18 +53,19 @@ function renderExplain(row, payload, opts) {
   const L = [''];
   const head = (t) => L.push('', '  ' + p.bold(t));
   L.push('  ' + p.amber('cheaper features explain ') + p.bold(F.clean(row.id)));
-  L.push('  ' + F.clean(row.label) + p.dim(' · group ' + F.clean(row.group) + ' · origin ' + F.clean(row.origin)));
-  L.push('  ' + p.dim('state now: ' + F.clean(row.state_now) + ' (source: ' + F.clean(row.source) + ') · trait: '
-    + F.clean(row.trait) + ' · risk class: ' + F.clean(row.risk) + ' · books: ' + F.clean(row.books)));
+  L.push('  ' + F.clean(row.label) + p.dim(' · group ' + words(row.group) + ' · origin ' + words(row.origin)));
+  // The trait, the risk class and the books are in `--json`; they are bookkeeping, not an answer.
+  L.push('  ' + p.dim('state now: ' + words(row.state_now) + ' (source: ' + words(row.source) + ')'));
   head('Verdict');
   if (!v) {
     L.push('    ' + p.dim('warming') + '  The gateway is still reading its ledger for this feature; run this again in a minute.');
   } else {
-    L.push('    ' + v.code + ' (' + v.family + ') · action: ' + F.clean(v.action) + ' · confidence: '
-      + F.clean(v.confidence) + (v.since ? ' · since ' + F.clean(v.since) : ''));
+    // The code is printed once, in brackets, because `--verdict` takes it.
+    L.push('    ' + titleOf(row) + ' [' + F.clean(v.code) + '] · what to do: ' + inWords(ACTION, v.action) + ' · confidence: '
+      + inWords(CONFIDENCE, v.confidence) + (v.since ? ' · since ' + F.clean(v.since) : ''));
     for (const l of F.wrap(v.label, 100, 4)) L.push(l);
     L.push('    sunset candidate: ' + (v.sunset_candidate ? 'yes' : 'no')
-      + ((v.sunset_blockers || []).length ? ' (blocked by: ' + v.sunset_blockers.map(F.clean).join(', ') + ')' : ''));
+      + ((v.sunset_blockers || []).length ? ' (held back by: ' + v.sunset_blockers.map((b) => inWords(BLOCKER, b)).join(', ') + ')' : ''));
     if ((v.reasons || []).length) { L.push('    reasons:'); L.push(...bullets(p, v.reasons, '-')); }
     if ((v.caveats || []).length) { L.push('    caveats:'); L.push(...bullets(p, v.caveats, '-')); }
   }
@@ -52,10 +91,7 @@ function renderExplain(row, payload, opts) {
     const fr = a.fire_rate;
     if (fr) L.push('    fire rate ' + F.pct(fr.point) + ' (95% interval ' + F.pct((fr.wilson95 || [])[0]) + ' to '
       + F.pct((fr.wilson95 || [])[1]) + ')' + (F.finite(a.zero_upper95) ? ' · never fired: under ' + F.pct(a.zero_upper95) + ' at 95%' : ''));
-    const s = a.skipped || {};
-    L.push(`    skipped by class: plumbing ${F.int(s.plumbing)} · workload ${F.int(s.workload)} · unclassified ${F.int(s.unclassified)}`);
-    const top = (a.skip_top || []).map((t) => F.clean(t.reason) + ' (' + F.clean(t.class) + ') ' + F.int(t.n));
-    if (top.length) L.push('    top skip reasons: ' + top.join(' · '));
+    L.push('    ' + standDownLine(a));
   }
   head('Estimated value ' + p.dim('(this feature alone; never added to another feature)'));
   const ef = row.effect;
@@ -70,7 +106,7 @@ function renderExplain(row, payload, opts) {
       L.push('    dollars: estimated ' + F.usd(u.lo) + ' to ' + F.usd(u.hi) + ', a ' + VALUE_LABEL + (u.lo === u.hi ? ' (one figure at both bounds)' : '')
         + (F.finite(u.stored) ? ' · the layer\'s own booked figure, a cross-check: ' + F.usd(u.stored) : '')
         + ' · unpriced events ' + F.int(u.unpriced_events));
-      if ((u.basis || []).length) L.push('    basis: ' + u.basis.map(F.clean).join(', '));
+      if ((u.basis || []).length) L.push('    basis: ' + u.basis.map(words).join(', '));
     }
   }
   const c = row.cost && row.cost.overhead_ms;
@@ -88,17 +124,13 @@ function renderExplain(row, payload, opts) {
   }
   const gr = row.grade || {};
   head('Grades');
-  L.push(`    apply ${F.clean(gr.apply)} · value ${F.clean(gr.value)} · overhead ${F.clean(gr.overhead)} · quality ${F.clean(gr.quality)} (answer quality is measured in the lab only)`);
+  L.push(`    apply ${words(gr.apply)} · value ${words(gr.value)} · overhead ${words(gr.overhead)} · quality ${words(gr.quality)} (answer quality is measured in the lab only)`);
   const lab = row.lab;
   if (lab) {
-    L.push(`    lab record: ${lab.evidence ? 'present' : 'none'}${lab.stale ? ' (stale)' : ''} · positive control: ${F.clean(lab.positive_control)}`);
+    L.push(`    lab result: ${lab.evidence ? 'present' : 'none'}${lab.stale ? ' (stale)' : ''} · lab check that the feature fires: ${words(lab.positive_control)}`);
     if (lab.evidence) L.push('    a lab result is shown on lab tasks built to trigger the feature, not on your traffic');
   }
-  const th = Object.keys((payload && payload.thresholds) || {});
-  if (th.length) {
-    head('Thresholds ' + p.dim('(policy v' + F.clean(payload.policy_v) + ', fixed before any data was read)'));
-    L.push('    ' + th.map((k) => F.clean(k) + ' ' + F.clean(payload.thresholds[k])).join(' · '));
-  }
+  // The thresholds the verdict was made with (spec 009, FR-042) are in `--json`, not in this text.
   L.push('', '  ' + p.dim(NOTICE), '');
   return L;
 }
