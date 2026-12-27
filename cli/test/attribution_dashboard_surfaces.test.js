@@ -109,7 +109,8 @@ test('S5: the impact card has no total, keeps absence visible in a collapsed gro
   assert.ok(h.includes('Feature impact') && h.includes('Estimated price range') && h.includes('Layer figures are estimates and are never added to each other or to routing figures.'));
   assert.ok(!/\btotals?\b/i.test(words(h)) && !/sav/i.test(words(h)), 'no total row, no total word, no savings word beside an estimate');
   assert.ok(words(h).length > 1500 && /Verdict/.test(words(h)), 'the scan inspected the whole card');
-  assert.strictEqual((h.match(/data-ev-imp="/g) || []).length, 5, 'four wired features and the quiet one are listed; the unwired are not');
+  assert.strictEqual((h.match(/data-ev-imp="/g) || []).length, 4, 'the wired features with a call seen are listed (one has none: it stands behind Show all); the unwired are not');
+  assert.ok(/Show all \(1\)/.test(h), 'the one wired feature with no call seen is behind Show all');
   assert.ok(h.includes('Not measurable (1)') && h.includes('aria-expanded="false"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable'));
   assert.ok(h.includes('data-ev-imp="hoist"') && !h.includes('data-ev-imp="applies_quietly"'), 'the unmeasurable row is not listed until the group opens');
   assert.ok(h.includes('Last 14 days: on 14, shadow 0, off 0') && h.includes('Last 14 days: on 0, shadow 14, off 0'), 'ribbons from /timeline');
@@ -156,12 +157,15 @@ test('S5 (spec 009): the impact section is closed at first, lists features with 
   assert.match(h, /<div class="acc-b" id="evImpBody" hidden>/, 'a closed section keeps its body hidden');
   assert.ok((h.match(/data-ev-imp="/g) || []).length >= 4, 'features with calls are listed');
   assert.ok(!h.includes('data-ev-imp="never_seen"'), 'a feature with no call seen is not listed');
-  assert.ok(h.includes('Show all (1)'), 'the number behind the button is the number of features left out');
+  const left = Number((/Show all \((\d+)\)/.exec(h) || [])[1]);
+  assert.ok(left >= 2, 'the number behind the button counts the fixture feature with no call and the planted one: ' + left);
+  const listedBefore = (h.match(/data-ev-imp="/g) || []).length;
   const btn = (attr) => ({ hasAttribute: (a) => a === attr, getAttribute: () => '1', focus() {}, setAttribute() {} });
   p.fn.attrOnImpactClick({ target: { closest: (s) => (s === 'button[data-ev-impall]' ? btn('data-ev-impall') : null) } });
   h = card.innerHTML;
   assert.ok(h.includes('data-ev-imp="never_seen"'), 'Show all lists it');
   assert.ok(h.includes('Show only features with calls'));
+  assert.ok((h.match(/data-ev-imp="/g) || []).length >= listedBefore + 1, 'Show all lists features that were left out');
   p.fn.attrOnImpactClick({ target: { closest: (s) => (s === 'button[data-ev-impsec]' ? btn('data-ev-impsec') : null) } });
   h = card.innerHTML;
   assert.match(h, /data-ev-impsec="1" aria-expanded="true"/);

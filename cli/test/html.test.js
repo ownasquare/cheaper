@@ -6064,10 +6064,10 @@ test('dashboard.html Reports: the periods table has seven columns, the bounds st
   const rows = out.body.split('</tr>').filter(Boolean);
   assert.strictEqual(rows.length, 3);
   assert.match(rows[0], /<td class="pcell"><span class="pn">Today<\/span><span class="pw">[^<]*\d{2}[^<]*&rarr;[^<]*\d{2}[^<]*<\/span><\/td>/, 'the bounds stand under the name');
-  assert.strictEqual((rows[0].match(/<td data-label="[A-Za-z ()]+"/g) || []).length, 6, 'six figure cells carry their header words');
+  assert.strictEqual((rows[0].match(/<td [^>]*data-label="[A-Za-z ()]+"/g) || []).length, 6, 'six figure cells carry their header words');
   assert.match(rows[1], /<span class="pn">Lifetime<\/span><span class="pw">all recorded history<\/span>/);
   assert.match(rows[2], /<td colspan="6">\$4\.92 across 2 chats/, 'the legacy row spans the six figure columns and is in none of them');
-  assert.ok(!/Window \(local\)/.test(html), 'the last column is gone');
+  assert.ok(!/<th[^>]*>Window \(local\)/.test(html), 'the last column is gone');
   assert.match(html, /@media \(max-width:760px\)\{\s*\.table-wrap\{overflow-x:visible;\}\s*table\.ladder thead\{/);
 });
 

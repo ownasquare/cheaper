@@ -3305,7 +3305,7 @@ function plainReason(row) {
     var LADDER_LABELS = ['Saved (measured)', 'Saved (estimated)', 'Spent (measured)', 'Spent (estimated)', 'Events (measured)', 'Events (estimated)'];
     var figures = function(w){
       return [['measured','saved'], ['estimated','saved'], ['measured','spent'], ['estimated','spent'], ['measured','calls'], ['estimated','calls']]
-        .map(function(c, k){ return basisCell(w, c[0], c[1]).replace(/^<td/, '<td data-label="' + LADDER_LABELS[k] + '"'); }).join('');
+        .map(function(c, k){ return basisCell(w, c[0], c[1]).replace(/^<td\b([^>]*)>/, '<td$1 data-label="' + LADDER_LABELS[k] + '">'); }).join('');
     };
     var html = '';
     rows.forEach(function(w){
