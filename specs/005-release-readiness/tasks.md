@@ -42,6 +42,7 @@ Paths without a repository name are in cheaper-app. `GW` stands for `cli/assets/
 - [ ] **T004** [P] (FR-004) Rescue `wt/tray-savings` (cheaper-desktop). Files: none changed; push the branch as `rescue/tray-savings-2026-12-15`.
   - Check first: `git log origin/dev..wt/tray-savings` holds 3 commits and nothing credential-shaped or personal, because the repository is public.
   - Test: `git ls-remote origin` shows commit `1c32e1b`. Document: a new row for spec 005 on the alignment board, which has none yet. Tell 008's thread.
+  - Status 2026-12-27 (spec 009 T040, not ticked): the three commits were read and hold nothing credential-shaped or personal, but the push was refused by this Mac's command guard (exit 77) and `ls-remote` on cheaper-desktop shows no `rescue/` branch. The owner or the coordinator runs `git push origin refs/heads/wt/tray-savings:refs/heads/rescue/tray-savings-2026-12-15` in cheaper-desktop.
   - Done when: it is on `origin`. Do not merge it and do not remove its worktree.
 - [ ] **T005** (FR-001) Three green runs. Needs: T001 to T003. `test-runner`: start the CI workflow again on the same commit until there are three results.
   - Done when: three run ids, all green, no step skipped. A red one goes back to an implementer with the test's name.
@@ -95,6 +96,7 @@ Paths without a repository name are in cheaper-app. `GW` stands for `cli/assets/
   - Test: the check fails for 31 and for a version past its end date. All of `npm test`. On GitHub's three systems the app starts, answers `/healthz` and draws its first
     window.
   - Done when: that run is green and its id and pictures are in the document.
+  - Status 2026-12-27 (spec 009 T044, not ticked): the code part landed in cheaper-desktop (`39e6096`, `14eb371`, `99cd916`: Electron 45.8.2, the support check with a saved schedule, Node 22, macOS 13 as the oldest system). Still open: the owner starts GitHub Actions, Release, Run workflow with `dry_run` checked (proves three installers build, not that the app starts), and the test above on three systems (the built app starts, answers `/healthz`, draws a window, with pictures) has no run yet.
 - [ ] **T030** (FR-018, FR-040, SC-010) Signed, notarized, clean. Needs: T029, T032 and the **Owner**'s Apple certificate and secrets (T091). Files: `package.json`, `buildResources/notarize.js`,
   `buildResources/entitlements.mac*.plist`, `.github/workflows/release.yml`, `scripts/test-signing.js` (new), `SIGNING.md` (with the explanation from the rescued branch).
   - Do: with secrets present, a build that is not signed, notarized and stapled fails; today the step is skipped in silence.

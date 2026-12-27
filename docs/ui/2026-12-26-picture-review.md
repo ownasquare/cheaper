@@ -54,3 +54,49 @@ cards are clear, dark-mode contrast measured fine, and the phone dashboard cards
 The reader ran one script that hung because the browser pane was hidden; it navigated away and did not verify the script changed
 nothing (it only opened collapsed headers, no switch was pressed). It opened `/api/v1/report.html` only because `/report` sent it
 there. A second reading test follows the fixes (T077) and is the check that this table's scores moved.
+
+## Rounds 2 and 3 (2026-12-26 to 2026-12-27)
+
+Same brief each time: a reader who had never seen Cheaper, the demo gateway with made-up data and a closed-port upstream, the five tabs,
+the printable report and the plain text of the terminal commands. The scores below are the readers' (1 to 5), copied from the lane
+reports and the notes in `docs/ui/2026-12-26-dashboard-calm-screens.md`; the readers' sessions themselves are not kept in the repository.
+A dash means that round did not score it.
+
+| Screen or file | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Dashboard tab | 3 | 3 | 3 |
+| Reports tab | 2 | 2 | 2 |
+| Logs tab | 2 | 3 | 4 |
+| Monitor tab | 3 | 2 | 3 |
+| Features tab | 2 | 1 | 2 |
+| Printable report | 3 | 2 | 2 |
+| `logs --terminal` | 3 | 3 | 3 |
+| `reports --terminal` | 2 | 2 | 2 |
+| `savings` | 3 | 2 | 2 |
+| `features` | 1 | 3 | 3 |
+| `gateway status` | 2 | - | 2 |
+
+**What is not measured.** Round 3 was read before the last two fix waves: the figure and terminal wording that came with it were in
+the build the reader saw, but the 12 browser fixes of `c125eab1` and the `gateway status` health probe (`1f45732c`) came after it. No
+reader has scored the build that is now installed. Only Logs scores 4; nothing scores 5. The website pages and the desktop screens were
+never given to a reader (no pictures were taken of them for this review).
+
+**Round 2 findings and what was done** (fixes T079 to T081, `fd027191`, `a8760f1d`, `4643d9b1`): the savings-profile explanation box cut its
+last lines, a feature in Shadow read as "on", the `none*` cell had no footnote, the register was cut at 1440 px, the trend axis had no
+year, the trend with too few points reserved an empty box, the Monitor list contradicted the chat list, the zero-price sentence said
+"register". All fixed and read in a real browser (the note lists each). Not a fix: the Features names, which stay developer-style
+(owner item, spec 008 T021).
+
+**Round 3 findings and what was done** (T082 to T084, `fe423a19`, `8d6770ee`, `548aeac1`):
+
+| Reader's worst finding | Disposition |
+|---|---|
+| The money and count figures (saved, estimated, lifetime) differ across screens and do not say why | A read-only audit found each difference to be a different scope or time zone (this gateway's calls against all sources; the browser's zone against UTC; the day the gateway noted). Labels added on every screen (T082). Two real defects came out of it: the all-frontier baseline priced cache tokens differently (fixed in `0a3c28b6`, T093), and the printable report's total against Lifetime on the Reports tab (labelled, not changed: the report adds only the periods that show dollars). |
+| Features names read like source code | Not fixed here: spec 008 T021 (owner). |
+| "No plain reason is available for this call." | Kept on purpose: it appears only when a call has neither a reason nor a decision, it is pinned in three copies and a test, and a different sentence is the owner's choice. |
+| The lock beside Basis and Grain has its sentence in a `title` only | Not changed: no room in the page's size budget (about 220 bytes needed; 0.05 KB of code left under its 340 KB limit). |
+| No profile card looks selected while the savings-profile switch is off | By design (the default applies nothing until the switch is on); the status line says "Balanced (default)". |
+| Feature impact empty, phone tab row cut, dark native controls in light, black square, report not following the theme | Fixed (T083). |
+| `gateway status` said "stopped" for a healthy gateway | Fixed after round 3 (`1f45732c`, T094); not read by a reader. |
+
+The full record, with every open item and its owner, is `docs/ui/2026-12-26-spec-009-close-out.md`.
