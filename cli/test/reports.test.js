@@ -153,7 +153,7 @@ test('a WITHHELD trend figure renders its label — never $0.00, never a zero-le
   const out = render(rep);
   const row = trendBlock(out).find((l) => l.includes('2026-08-10'));
   assert.ok(row, 'the suppressed bucket must still render a row');
-  assert.ok(row.includes('withheld'),
+  assert.ok(row.includes('not shown'),
     `a withheld figure must render its label: ${row}`);
   assert.ok(!row.includes('$0.00'),
     `a withheld figure must never render as a measured zero: ${row}`);
@@ -216,7 +216,7 @@ test('a bucket whose rows were ALL unpriceable says WITHHELD, not "no rows"', ()
   assert.ok(row, 'the bucket must still be visible — every exclusion is counted');
   assert.ok(!row.includes('$0.00'),
     `an unpriceable bucket must not claim a measured zero: ${row}`);
-  assert.ok(row.includes('withheld'),
+  assert.ok(row.includes('not shown'),
     `rows were seen and deliberately not priced — that is WITHHELD, not absent: ${row}`);
   assert.ok(!/\bno .* rows\b/.test(row) && !row.includes('—'),
     `the bucket may not claim it holds no rows: ${row}`);
@@ -349,13 +349,13 @@ test('THE SIBLING CONTRADICTION: the ladder and the trend cover the SAME rows an
   });
   const row = trendBlock(out).find((l) => l.includes('2026-08-10'));
   assert.ok(row, 'the bucket must still be visible — every exclusion is counted');
-  assert.ok(row.includes('withheld'), `the trend must withhold too: ${row}`);
+  assert.ok(row.includes('not shown'), `the trend must withhold too: ${row}`);
   // The precise figures the trend used to print beside a ladder row reading "withheld".
   assert.ok(!/\$0\.0\d/.test(row), `no dollar figure may be claimed here: ${row}`);
   assert.ok(!row.includes('█'), `and no bar may be plotted for a declined figure: ${row}`);
   // The ladder still says what it always said, and the note is still there.
   const lad = out.lines.find((l) => l.includes('Aug 10'));
-  assert.ok(lad.includes('withheld'), lad);
+  assert.ok(lad.includes('not shown'), lad);
   assert.match(out.text, /no dollar figure is claimed/);
   // Neither of the two surfaces that cover EXACTLY THIS ROW SET claims a dollar figure.
   //
@@ -482,7 +482,7 @@ test('THE COUNT COLUMN: a WITHHELD window states the rows it SAW, and a genuinel
 
   // 1. THE CONTRADICTION INSIDE ONE ROW. The money says rows were seen and not priced; the
   //    count may not say there were none.
-  assert.ok(cur.includes('withheld'), `the money column must withhold: ${cur}`);
+  assert.ok(cur.includes('not shown'), `the money column must withhold: ${cur}`);
   assert.ok(/n=3 │ 1/.test(cur),
     `a withheld window must state the rows it SAW, not the rows it priced: ${cur}`);
   assert.ok(!/n=0 │ 0/.test(cur),
@@ -499,7 +499,7 @@ test('THE COUNT COLUMN: a WITHHELD window states the rows it SAW, and a genuinel
   //    nothing MEASURED zero, and still says 0. Labelling it would be the mirror defect.
   assert.ok(/n=0 │ 0/.test(prv),
     `a covered window that saw nothing measured zero and must say so: ${prv}`);
-  assert.ok(!/withheld/.test(prv), `an empty window withholds nothing: ${prv}`);
+  assert.ok(!/not shown/.test(prv), `an empty window withholds nothing: ${prv}`);
 
   // 4. …and never the cross-basis population of four, which is what a reader would get
   //    from 3 + 1.

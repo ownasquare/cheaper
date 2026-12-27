@@ -67,7 +67,7 @@ function render(m) {
     // FR-041, FR-036: the plain sentence, never the raw reason; a kept call reads "kept".
     // The call's decision goes in when the feed carries one (FR-092); a sentence that says nothing is printed once, then a dash.
     const why = TW.sayOnce(plain.plainReason({ reason: r.reason, why: r.why, tier: r.tier, decision: r.decision }).short,
-      [plain.PLAIN_GENERAL, plain.PLAIN_NONE], saidNothing);
+      [plain.PLAIN_GENERAL], saidNothing);
     console.log(`   ${c.dim(ts)}  ${plain.plainValue(r.tier).padEnd(12)}  ${c.dim(why)}`);
   }
 }

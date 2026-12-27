@@ -249,7 +249,7 @@ function renderTable(data, opts) {
     // The decision is passed so a reason with no sentence of its own still says what happened (FR-092); a
     // reason that says nothing is printed once, then a dash.
     const why = plain.plainReason({ reason: r.reason, why: r.why, tier, classifier_tier: r.classifier_tier, decision: r.decision });
-    console.log('    ' + c.dim('↳ ' + TW.sayOnce(why.short, [plain.PLAIN_GENERAL, plain.PLAIN_NONE], saidNothing)));
+    console.log('    ' + c.dim('↳ ' + TW.sayOnce(why.short, [plain.PLAIN_GENERAL], saidNothing)));
     if (r.unpriced_reason) console.log('    ' + c.dim('↳ ' + plain.plainUnpriced(r.unpriced_reason)));
   }
   console.log('');
