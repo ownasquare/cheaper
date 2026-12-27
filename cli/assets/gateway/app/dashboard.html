@@ -959,7 +959,7 @@
     <!-- Sits directly under the money it qualifies: this is the population those figures
          were computed over, and which rows were left out of them. -->
     <div class="panel">
-      <div class="acc-h2row"><h2 class="acc-h"><button type="button" class="acc-t" data-acc="unpriced" aria-expanded="false" aria-controls="acc-unpriced"><span>What the figures above cover</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2><button type="button" class="info-btn" data-pop="unpricedInfo" aria-expanded="false" aria-controls="unpricedInfo" aria-label="Why each group of calls could not be priced, and what to do about it">i</button></div>
+      <div class="acc-h2row"><h2 class="acc-h"><button type="button" class="acc-t" data-acc="unpriced" aria-expanded="false" aria-controls="acc-unpriced"><span>What the figures above cover</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2><button type="button" class="info-btn" id="unpricedInfoBtn" data-pop="unpricedInfo" aria-expanded="false" aria-controls="unpricedInfo" aria-label="Why each group of calls could not be priced, and what to do about it">i</button></div>
       <div class="info-pop" id="unpricedInfo" tabindex="0" role="group" aria-label="Why each group of calls could not be priced, and what to do about it" hidden><div id="unpricedInfoBody"></div></div>
       <div class="acc-b" id="acc-unpriced" hidden>
         <div id="unpricedWrap"></div>
@@ -2206,17 +2206,16 @@ function plainReason(row) {
      + 'not merely its size.', '--muted']
   ];
 
-  // The icon next to "What the figures above cover" exists only while its panel has words (never an empty panel).
-  function unpricedInfo(html){
-    var b = document.getElementById('unpricedInfoBody'), i = document.querySelector('button[data-pop="unpricedInfo"]');
-    if (b) b.innerHTML = html;
-    if (i) i.hidden = !html;
-    if (!html){ var o = document.getElementById('unpricedInfo'); if (o) o.hidden = true; }
-  }
-
   function renderUnpriced(d){
     var wrap = document.getElementById('unpricedWrap');
     if (!wrap) return;
+    // The icon next to "What the figures above cover" exists only while its panel has words (never an empty panel).
+    var unpricedInfo = function(html){
+      var b = document.getElementById('unpricedInfoBody'), i = document.getElementById('unpricedInfoBtn'), o = document.getElementById('unpricedInfo');
+      if (b) b.innerHTML = html;
+      if (i) i.hidden = !html;
+      if (!html && o) o.hidden = true;
+    };
     var counts = (d && d.counts) || {};
     var by = (counts.unpriced && typeof counts.unpriced === 'object') ? counts.unpriced : null;
     var examined = measuredValue(counts.examined);
@@ -3316,7 +3315,7 @@ function plainReason(row) {
       if (withholding.length){
         // One short line; the whole sentence (cli/src/reports.js prints it too) stands behind the icon, word for word.
         parts.push(withholding.length + ' window(s) above withhold their dollars, so that column does not add up.'
-          + '<button type="button" class="info-btn" data-pop="ladderWhyInfo" aria-expanded="false" aria-controls="ladderWhyInfo" aria-label="Why the withheld dollars cannot be added back">i</button>'
+          + '<button type="button" class="info-btn" id="ladderWhyBtn" data-pop="ladderWhyInfo" aria-expanded="false" aria-controls="ladderWhyInfo" aria-label="Why the withheld dollars cannot be added back">i</button>'
           + '<div class="info-pop" id="ladderWhyInfo" tabindex="0" role="group" aria-label="Why the withheld dollars cannot be added back" data-print hidden><p>' + withholding.length + ' window(s) above withhold their dollars. Their '
           + 'priced rows still contribute to Lifetime, which is computed independently, so '
           + 'the withheld rows cannot be added back and the column does not sum. Compare on '
@@ -3328,7 +3327,7 @@ function plainReason(row) {
       if (notes._prev !== nh){
         var wo = document.getElementById('ladderWhyInfo'), wasOpen = !!(wo && !wo.hidden);
         notes.innerHTML = nh; notes._prev = nh;
-        var wp = document.getElementById('ladderWhyInfo'), wb = notes.querySelector('button.info-btn');
+        var wp = document.getElementById('ladderWhyInfo'), wb = document.getElementById('ladderWhyBtn');
         if (wasOpen && wp && wb){ wp.hidden = false; wb.setAttribute('aria-expanded', 'true'); }
       }
     }

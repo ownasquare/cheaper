@@ -6489,8 +6489,9 @@ test('T026 dashboard.html: the icon of "What the figures above cover" is never s
   const a = js.indexOf('var UNPRICED_REASONS'), b = js.indexOf('];', a) + 2;
   const els = { unpricedWrap: { innerHTML: '' }, unpricedInfoBody: { innerHTML: '' }, unpricedInfo: { hidden: false } };
   const btn = { hidden: false };
-  const doc = { getElementById: (id) => els[id] || null, querySelector: (q) => (q === 'button[data-pop="unpricedInfo"]' ? btn : null) };
-  const drive = new Function('document', plainCopy(js) + js.slice(a, b) + ['num', 'esc', 'measuredValue', 'unpricedInfo', 'renderUnpriced'].map((n) => fnSource(js, n)).join('\n\n')
+  els.unpricedInfoBtn = btn;
+  const doc = { getElementById: (id) => els[id] || null };
+  const drive = new Function('document', plainCopy(js) + js.slice(a, b) + ['num', 'esc', 'measuredValue', 'renderUnpriced'].map((n) => fnSource(js, n)).join('\n\n')
     + '\nfunction themeColor(n, f){ return f; }\nreturn renderUnpriced;')(doc);
   const state = (d) => { btn.hidden = false; els.unpricedInfo.hidden = false; els.unpricedInfoBody.innerHTML = 'old'; drive(d); return { icon: btn.hidden, panel: els.unpricedInfo.hidden, words: els.unpricedInfoBody.innerHTML }; };
   const early1 = state({});
@@ -6528,7 +6529,7 @@ test('T026 dashboard.html: the Logs search says "model or chat"', () => {
 
 test('T066 report.html: no developer word in what the printed report says in its own words', () => {
   const rep = fs.readFileSync(path.join(APP, 'report.html'), 'utf8');
-  const visible = rep.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+  const visible = rep.replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
   for (const w of ['disjoint', 'half-open', 'chat-grain', 'these partition history']) {
     assert.ok(!visible.toLowerCase().includes(w), `report.html still says "${w}"`);
   }
