@@ -3921,7 +3921,7 @@ test('dashboard.html: the downgrade rate states the population it was computed o
     { downgrade_rate_output_bearing: 25.0, output_bearing_calls: 4 }) });
   const card = statCard(html, 1);
   assert.strictEqual(card.value, '67.0%', 'the existing rate was redefined rather than framed');
-  assert.match(text(card.card), /of all 94 recorded calls ran below the top tier/,
+  assert.match(text(card.card), /of all 94 recorded calls ran below the highest tier/,
     'the headline rate does not name its own population');
   assert.match(text(card.card), /25\.0% of the 4 calls that produced output moved to a cheaper model/,
     'the output-bearing rate is not stated beside it');
@@ -6865,11 +6865,11 @@ test('dashboard.html T082: the downgrade card gives each rate its own denominato
   const render = cardsDriver();
   const full = statCard(render({ total: 6, downgrade_rate: 83.3, measurement: Object.assign({}, UNMEASURED_CASES[0][1],
     { downgrade_rate_output_bearing: 75.0, output_bearing_calls: 4 }) }), 1);
-  assert.match(text(full.card), /of all 6 recorded calls ran below the top tier/);
+  assert.match(text(full.card), /of all 6 recorded calls ran below the highest tier/);
   assert.match(text(full.card), /75\.0% of the 4 calls that produced output moved to a cheaper model/);
   // A gateway that publishes no output-bearing rate still says what the headline rate is a share of.
   const bare = statCard(render({ total: 6, downgrade_rate: 83.3 }), 1);
-  assert.match(text(bare.card), /of all 6 recorded calls ran below the top tier/, 'the headline rate lost its denominator');
+  assert.match(text(bare.card), /of all 6 recorded calls ran below the highest tier/, 'the headline rate lost its denominator');
   assert.ok(!/intercepted/.test(text(bare.card)), 'the old wording is back');
 });
 
@@ -6887,10 +6887,11 @@ test('dashboard.html T082: the figures panel says whose calls it covers; a negat
 test('dashboard.html T082: the Reports tab names the zone its days start in, and says what the printable report and the trend use', () => {
   assert.match(ACCT_HTML, /<span class="muted" id="tzNote"><\/span>/);
   const src = ACCT_HTML.slice(ACCT_HTML.indexOf("var zn = document.getElementById('tzNote');"));
-  const line = /zn\.textContent = ('[^;]*);/.exec(src);
+  const line = /zn\.textContent = (.*);\n/.exec(src);
   assert.ok(line, 'the note is not written from the browser zone');
   const make = (tz) => new Function('tz', 'return ' + line[1] + ';')(tz);
-  assert.strictEqual(make('America/Los_Angeles'), 'Days start at midnight in your browser’s zone (America/Los_Angeles). The printable report uses UTC; the trend, the day the gateway noted.');
+  assert.strictEqual(make('America/Los_Angeles'), 'Days start at midnight in your browser’s zone (America/Los Angeles). The printable report uses UTC; the trend, the day the gateway noted.');
+  assert.ok(!/_/.test(make('America/Los_Angeles')), 'a snake_case zone name is shown as it is');
   assert.ok(make('America/Argentina/ComodRivadavia').length <= 160, 'the longest zone name makes the sentence over 160 characters');
   assert.match(ACCT_HTML, /one bar pair per day noted by the gateway/);
   assert.ok(!/gateway proxy rows only/.test(ACCT_HTML), 'the "gateway proxy rows" jargon is back');
@@ -6932,7 +6933,7 @@ test('report.html T082: the totals say what they add up, the not-priced count sa
 });
 
 test('dashboard.html T083: phone tab row fits at 390 px, Feature impact says when nothing was seen, a Chats heading never stands alone, "Not recorded" keeps its case', () => {
-  assert.match(ACCT_HTML, /\.topnav \.tabs a\{flex:0 0 auto;white-space:nowrap;padding:7px 9px;\}/);
+  assert.match(ACCT_HTML, /\.topnav \.tabs a\{flex:0 0 auto;white-space:nowrap;padding:7px 8px;\}/);
   assert.match(ACCT_HTML, /No feature has been seen on a call yet\./);
   const chats = ACCT_HTML.slice(ACCT_HTML.indexOf('function attrChatsHtml(){'));
   assert.match(chats, /if \(!attrOn \|\| !attrChats \|\| !attrChats\.rows\.length\) return '';/);
