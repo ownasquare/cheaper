@@ -25,7 +25,7 @@ gateway records, decides, prices or exports changes**: files, `--json`, CSV and 
 
 | Function | Gives | Rule |
 |---|---|---|
-| `plainReason(row)` | `{short, details}` | FR-030 to FR-035. Reads `reason`, `why`, `classifier_tier`, `tier`, `unpriced_reason`. `short` is one sentence of at most 90 characters. |
+| `plainReason(row)` | `{short, details}` | FR-030 to FR-035. Reads `reason`, `why`, `classifier_tier`, `tier`, `decision`, `unpriced_reason`. `short` is one sentence of at most 90 characters. |
 | `plainUnpriced(code)` | one sentence | FR-034: "No price: ..." (price missing) and "No comparison: ..." (price known, comparison open). |
 | `plainStandDown(class)` | one of four texts | FR-036. |
 | `plainRankSkip(code)` | one of five texts | FR-036. |
@@ -127,3 +127,20 @@ Reasons of a gateway older or newer than this tree. Row 5's branch is not called
 ## Where the dashboard shows them (lane A, T022 and T062)
 
 The Logs tab shows the notices of FR-082 in its footer, from the counts the register sends and through the page's own copy of `plainStoreNotices`; the Why cell, the Monitor feed and Peek show `plainReason(...).short`, and the Logs dollar cells show `plainUnpriced`. See `docs/ui/2026-12-26-dashboard-plain-words-logs-reports.md` for the table of what changed.
+
+## Outcome sentence when no reason matches (spec 009 T069, FR-092)
+
+The first reading test found "Cheaper has no plain explanation for this call." on every row. When a reason matches none of the
+22 rows of FR-032, `plainReason` now reads the row's `decision` and says what the call did, which is true for every case:
+
+| `decision` | Short text |
+|---|---|
+| `kept` | Kept the model you asked for. |
+| `downgrade`, `routed` (the event store's word for a downgrade) | Cheaper chose a smaller model. |
+| `escalate` | Cheaper chose a larger model. |
+| none, or any other value | No plain reason is available for this call. (the old general sentence, reworded) |
+
+A reason that has a sentence of its own keeps it; the decision never overrides a cause. The list view of Monitor shows the
+general sentence once and a dash on the other rows (the live feed rows carry no `decision`). The command line callers
+(`logs.js`, `monitor.js`) must pass `decision` to get the outcome sentences; they are lane K's files. Text changed in
+`cli/src/plain_reasons.js`, `dashboard.html` and `report.html` in one commit; `plain_reasons.test.js` compares the copies byte for byte.

@@ -795,9 +795,17 @@
 // (`risk/planning/repo-wide`, `simple/short` and model ids such as `x/y` stay).
 var PLAIN_EMPTY_RE = /(term|cue|:|;) \/.*?(?:\/(?=;| next to|\)| \(|$)|$)/g;
 
-var PLAIN_GENERAL = 'Cheaper has no plain explanation for this call.';
+var PLAIN_GENERAL = 'No plain reason is available for this call.';
 var PLAIN_GENERAL_DETAIL = 'The exact text is in the CSV and JSON export.';
 var PLAIN_NONE = 'No reason was recorded.';
+// FR-092: when a reason has no sentence of its own, the call's OUTCOME is still known from the row's
+// `decision` (`routed` is the event store's word for a downgrade). Each sentence is true for every case.
+var PLAIN_OUTCOME = {
+  kept: 'Kept the model you asked for.',
+  downgrade: 'Cheaper chose a smaller model.',
+  routed: 'Cheaper chose a smaller model.',
+  escalate: 'Cheaper chose a larger model.'
+};
 var PLAIN_CUT = 'The end of this reason may be missing.';
 
 function plainHas(t, list) {
@@ -1037,8 +1045,8 @@ function plainRowDetail(r) {
   return r.text ? r.text : r.first + '.';
 }
 
-// A row of the register -> { short, details }. Reads `reason`, `why`, `classifier_tier`, `tier`
-// and `unpriced_reason`. `short` is one sentence of at most 90 characters; `details` is a list.
+// A row of the register -> { short, details }. Reads `reason`, `why`, `classifier_tier`, `tier`,
+// `decision` and `unpriced_reason`. `short` is one sentence of at most 90 characters; `details` is a list.
 function plainReason(row) {
   var r = row && typeof row === 'object' ? row : {};
   var raw = plainText(r.reason) || plainText(r.why);
@@ -1066,7 +1074,8 @@ function plainReason(row) {
     if (first) {
       short = plainRowShort(first, tier);
     } else {
-      short = PLAIN_GENERAL;
+      var dec = plainText(r.decision || r.decision_type).toLowerCase();
+      short = Object.prototype.hasOwnProperty.call(PLAIN_OUTCOME, dec) ? PLAIN_OUTCOME[dec] : PLAIN_GENERAL;
       details.push(PLAIN_GENERAL_DETAIL);
     }
     if (raw.length >= 300) details.push(PLAIN_CUT);
