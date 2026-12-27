@@ -229,9 +229,9 @@ Display only: `--json`, CSV, every figure and every row are the same.
   in `savings`, so the sentence is generic.
 * The "withheld" footnote and the heading note under "Savings by period" stay word for word (FR-084; `html.test.js` pins them to
   the page). The plain words are a separate line, so the two surfaces still agree.
-* `gateway status` reads only `gateway.pid` (`gateway.js` `status()`); it does not probe the port. A healthy gateway started by
-  a script leaves no pid file and is reported as `stopped`. The message now says what was checked. Making the command probe
-  `/healthz` is a change of logic (the function is synchronous) and was left to the decision of the owner of that code.
+* `gateway status` read only `gateway.pid` (`gateway.js` `status()`) when this section was written, so a healthy gateway started
+  by a script left no pid file and was reported as `stopped`. That is the defect fixed in "`gateway status` asks the port"
+  below; the sentences in the table row above are the ones this section first wrote and are replaced by the ones below.
 * "Days start at midnight in <zone>; the printable report uses UTC." was NOT added: the printable report's zone is whatever
   `tz` the page sends to the gateway (`periods.zone()` answers UTC only when none is sent), and `report.html` reads the browser's
   zone, so the claim is not confirmed. The terminal header already names its zone.
@@ -243,3 +243,29 @@ Display only: `--json`, CSV, every figure and every row are the same.
 Tests: `cli/test/terminal_polish.test.js` (reports, logs and the internal-words list over every new sentence),
 `cli/test/savings.test.js`, `cli/test/attribution_render.test.js`, `cli/test/attribution_cli.test.js`, `cli/test/gateway.test.js`;
 older assertions of the old words were updated.
+
+## `gateway status` asks the port (spec 009 lane B)
+
+Date: 2026-12-26. Why: a gateway answering `/healthz` on port 8991 was reported `gateway: stopped`, because `status()`
+(`cli/src/gateway.js`) read only the pid file that `cheaper gateway start` writes. A gateway started by a script or a
+service manager leaves no pid file, and a status that says "stopped" over a working gateway makes a person restart or kill
+something that is fine. Files: `cli/src/gateway.js` (`status`, new `probeHealthSync`), `cli/test/gateway_status_probe.test.js`,
+`cli/test/gateway.test.js`.
+
+| State | What is printed |
+|---|---|
+| A live pid record names the gateway | Unchanged: `gateway: running  (pid N, port P)`. The port is not asked. |
+| A live pid record that is not the gateway | Unchanged: `stopped  (stale pid file: ...)`. The port is not asked. |
+| No record, or its pid is gone, and the port answers `ok` | `gateway: running  (answering on port P; no pid record, so it was not started by this command)` and `stop and restart need the pid record: stop it the way you started it.` |
+| No record, or its pid is gone, and something on the port answers but not as a gateway (a 404, a 500, no JSON, `ok` not true) | `stopped  (...; port P is in use, but what is there did not answer as a gateway)` and a next step: free it or start on another port. |
+| No record, and nothing answers | `stopped  (no record of a running gateway; port P was checked and nothing answered)` and `Next: run cheaper gateway start.` |
+| The port accepts but does not answer inside the time | `gateway: unknown  (...; port P did not answer within a second)`. |
+
+What the check does: one `GET http://127.0.0.1:P/healthz`, made by a short node child (the command is synchronous), 800 ms at
+most, no shell, no header, no token; the only thing read from the answer is whether `ok` is `true`. P is the recorded port when
+the record names one, else `CHEAPER_PORT`, else 8787. What it does not do: it does not check that the answer is the Cheaper
+gateway (the `/healthz` identity fields are not read, so any program answering `{"ok":true}` there is called running), and it
+does not make `stop` or `restart` signal a process that has no pid record; they still act only on the record.
+
+Tests: `cli/test/gateway_status_probe.test.js` (real local servers: 200, 500, `ok:false`, closed port, a server that never
+answers, a gone pid with a recorded port, a live pid record) and `cli/test/gateway.test.js` (the injected-probe cases).

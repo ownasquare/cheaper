@@ -546,19 +546,38 @@ test('status() calls a live-but-foreign pid STOPPED, and says why', async () => 
   p.kill('SIGKILL');
 });
 
-test('T084 status() with no record says what was checked (the record, not the port) and what to run next', async () => {
-  const { out } = await capture(() => gateway.status({ autostart: null }));
+test('T084 status() with no record asks the port, says nothing answered, and says what to run next', async () => {
+  const { out } = await capture(() => gateway.status({ autostart: null, probeHealthSync: () => 'none' }));
   assert.ok(out.includes('gateway: stopped'), out);
-  assert.ok(out.includes('Cheaper has no record of a running gateway; the port was not checked'), out);
+  assert.ok(out.includes('no record of a running gateway; port 18787 was checked and nothing answered'), out);
   assert.ok(out.includes('Next: run cheaper gateway start.'), out);
-  assert.ok(out.includes('A gateway that was started another way leaves no record here, so this check does not see it.'), out);
+  assert.ok(!out.includes('the port was not checked'), out);
 });
 
-test('T084 status() with a record of a pid that is gone says the record is out of date, and what to run next', async () => {
+test('T084 status() with a record of a pid that is gone says the record is out of date, and that the port was checked', async () => {
   gateway.writePidFile(DEAD_PID, '18787');          // a pid no OS can allocate: always gone
-  const { out } = await capture(() => gateway.status({ autostart: null }));
-  assert.ok(out.includes('gateway: stopped') && out.includes(`its record is out of date: pid ${DEAD_PID} is gone; the port was not checked`), out);
+  const { out } = await capture(() => gateway.status({ autostart: null, probeHealthSync: () => 'none' }));
+  assert.ok(out.includes('gateway: stopped') && out.includes(`its record is out of date: pid ${DEAD_PID} is gone; port 18787 was checked and nothing answered`), out);
   assert.ok(out.includes('Next: run cheaper gateway start.'), out);
+});
+
+test('status() with no record but an answering port says running, and that stop needs the record', async () => {
+  let asked = null;
+  const { out } = await capture(() => gateway.status({ autostart: null, probeHealthSync: (p) => { asked = p; return 'ok'; } }));
+  assert.strictEqual(asked, '18787', 'the port is the one the command would use (CHEAPER_PORT)');
+  assert.ok(out.includes('gateway: running') && out.includes('answering on port 18787; no pid record, so it was not started by this command'), out);
+  assert.ok(out.includes('stop and restart need the pid record: stop it the way you started it.'), out);
+});
+
+test('status() does not ask the port when a live record names the gateway', async () => {
+  const p = dummyProcess();
+  gateway.writePidFile(p.pid, '18787');
+  spawnSyncStub = psSays('/usr/bin/python3 -m uvicorn app:app\n');
+  let asked = false;
+  const { out } = await capture(() => gateway.status({ autostart: null, probeHealthSync: () => { asked = true; return 'none'; } }));
+  assert.ok(out.includes('gateway: running') && out.includes(`pid ${p.pid}, port 18787`), out);
+  assert.strictEqual(asked, false, 'a live record keeps today\'s output and is never probed');
+  p.kill('SIGKILL');
 });
 
 test('identifyPid keeps "not ours" and "could not tell" apart, and pidLooksLikeGateway fails closed', () => {

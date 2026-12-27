@@ -320,6 +320,39 @@ function probeHealth(port, timeoutMs = 700) {
   });
 }
 
+// The synchronous twin of probeHealth, for `status()`, which prints and returns without awaiting. A synchronous
+// socket does not exist in Node, so a tiny node child makes the one GET and prints one word. Answers:
+//   'ok'    HTTP 200 and a JSON body with ok === true (nothing else is read from it)
+//   'other' something answered, but not like that (a 404, a 500, not JSON, ok not true)
+//   'none'  nothing answered (connection refused, or the child could not run)
+//   'slow'  the port accepted but did not answer inside the budget
+// GET only, no header, no token, no shell, 127.0.0.1 only. The child's own timer is shorter than the hard kill, and the
+// kill (spawnSync's `timeout`) is the bound: the call never lasts longer than `timeoutMs` plus the kill itself.
+const PROBE_CHILD = [
+  "const http=require('http');",
+  "const done=(w)=>{try{require('fs').writeSync(1,w);}catch(e){}process.exit(0);};",
+  "const req=http.get({host:'127.0.0.1',port:Number(process.argv[1]),path:'/healthz',timeout:Number(process.argv[2])},(res)=>{",
+  "if(res.statusCode!==200){res.resume();return done('other');}",
+  "let d='';res.on('data',(x)=>{d+=x;if(d.length>65536)done('other');});",
+  "res.on('end',()=>{try{done(JSON.parse(d).ok===true?'ok':'other');}catch(e){done('other');}});});",
+  "req.on('timeout',()=>done('slow'));",
+  "req.on('error',()=>done('none'));",
+].join('');
+
+function probeHealthSync(port, timeoutMs = 800, run = spawnSync) {
+  let r;
+  try {
+    r = run(process.execPath, ['-e', PROBE_CHILD, String(port), String(Math.max(100, timeoutMs - 250))], {
+      encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'], env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }),
+    });
+  } catch { return 'none'; }
+  if (!r) return 'none';
+  if (r.error) return r.error.code === 'ETIMEDOUT' ? 'slow' : 'none';
+  const word = String(r.stdout || '').trim();
+  return word === 'ok' || word === 'other' || word === 'slow' ? word : 'none';
+}
+
 // Poll /healthz until OUR gateway answers or we give up. Resolves true/false; never
 // throws, and never waits longer than `budgetMs`.
 //
@@ -1438,22 +1471,41 @@ function status(opts = {}) {
     console.log('  autostart: ' + c.amber('registered') +
       c.dim(`${sup.label ? ` (${sup.label})` : ''} — a supervisor starts this gateway at login;  details:  cheaper autostart status`));
   };
-  // Spec 009 T084: "stopped" alone gave no reason and no next step. What was checked is said: the record that
-  // `cheaper gateway start` leaves (the pid file), not the port. A gateway started another way (a script, a service
-  // manager) leaves no such record and is not seen here. The port is NOT probed by this command: that would be a
-  // change of logic, so the message names the limit instead of claiming more than it checked.
-  const next = () => console.log('  ' + c.dim('Next: run cheaper gateway start. A gateway that was started another way leaves no record here, so this check does not see it.'));
+  // Spec 009 T084: "stopped" alone gave no reason and no next step. A gateway started another way (a script, a
+  // service manager) leaves no pid record, so when the record gives no live process the port is asked once, by
+  // `probeHealthSync` (GET /healthz on 127.0.0.1, 800 ms at most, no token, nothing kept but ok). A live record keeps
+  // its output exactly and is never probed. `stop` and `restart` still act only on the record: nothing here makes
+  // them signal a process this command did not record.
+  const next = () => console.log('  ' + c.dim('Next: run cheaper gateway start.'));
+  const probe = opts.probeHealthSync || probeHealthSync;
+  // Called only when there is no live recorded process. `why` is the reason the record gave no process.
+  const askThePort = (why, recordedPort) => {
+    const resolved = recordedPort ? { port: String(recordedPort), error: null } : resolvePort([]);
+    if (resolved.error) {
+      console.log('  gateway: ' + c.dim('stopped') + c.dim(`  (${why}; the port could not be checked: ${resolved.error})`));
+      next();
+      return note();
+    }
+    const port = resolved.port;
+    const seen = probe(port);
+    if (seen === 'ok') {
+      console.log('  gateway: ' + c.green('running') + c.dim(`  (answering on port ${port}; no pid record, so it was not started by this command)`));
+      console.log('  ' + c.dim('stop and restart need the pid record: stop it the way you started it.'));
+    } else if (seen === 'other') {
+      console.log('  gateway: ' + c.dim('stopped') + c.dim(`  (${why}; port ${port} is in use, but what is there did not answer as a gateway)`));
+      console.log('  ' + c.dim('Next: free that port, or run cheaper gateway start --port <another port>.'));
+    } else if (seen === 'slow') {
+      console.log('  gateway: ' + c.amber('unknown') + c.dim(`  (${why}; port ${port} did not answer within a second)`));
+      console.log('  ' + c.dim('Next: run cheaper gateway status again in a moment.'));
+    } else {
+      console.log('  gateway: ' + c.dim('stopped') + c.dim(`  (${why}; port ${port} was checked and nothing answered)`));
+      next();
+    }
+    return note();
+  };
   const rec = readPidFile();
-  if (!rec || !(rec.pid > 1)) {
-    console.log('  gateway: ' + c.dim('stopped') + c.dim('  (Cheaper has no record of a running gateway; the port was not checked)'));
-    next();
-    return note();
-  }
-  if (!pidAlive(rec.pid)) {
-    console.log('  gateway: ' + c.dim('stopped') + c.dim(`  (its record is out of date: pid ${rec.pid} is gone; the port was not checked)`));
-    next();
-    return note();
-  }
+  if (!rec || !(rec.pid > 1)) return askThePort('no record of a running gateway');
+  if (!pidAlive(rec.pid)) return askThePort(`its record is out of date: pid ${rec.pid} is gone`, rec.port);
   const id = identifyPid(rec.pid);
   // A pid file written by an older build records no port. Printing the CURRENT default
   // for it would be a confident guess about a process that may well be on another port,
@@ -1603,7 +1655,7 @@ module.exports = {
   run, start, stop, restart, status, serve, prepare,
   PORT, DEFAULT_PORT, resolvePort, readPortFlag,
   pyExe, PY_CANDIDATES, launcherLabel,
-  isOurGateway, probeHealth, waitUntilServing, probePortBound, waitUntilPortFree,
+  isOurGateway, probeHealth, probeHealthSync, waitUntilServing, probePortBound, waitUntilPortFree,
   supervisionState, frontDoorWanted, pluginPresent, warnFewFiles,
   identifyPid, pidLooksLikeGateway, pidAlive,
   readPidFile, writePidFile,
