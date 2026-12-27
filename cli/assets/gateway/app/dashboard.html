@@ -158,13 +158,11 @@
   /* The centre line is the zero this shape is measured from — not a gridline. It reads as
      an axis, so it is --muted and 1px, never the series colour. */
   .cbar-axis{width:1px;height:15px;background:var(--muted);opacity:0.8;flex:none;}
-  .cbar-pair{display:flex;flex-direction:column;gap:2px;}
-  .cbar-pair i{display:block;height:8px;border-radius:3px;min-width:1px;}
   .cbar-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:0.76rem;
     color:var(--muted);}
   .cbar-key{display:inline-flex;align-items:center;gap:6px;}
   .cbar-legend .sw{width:10px;height:10px;border-radius:3px;display:inline-block;}
-  .cbar-diverging.unmeasured i,.cbar-paired.unmeasured i{opacity:0.72;
+  .cbar-diverging.unmeasured i{opacity:0.72;
     background-image:repeating-linear-gradient(45deg,rgba(0,0,0,0.18) 0 3px,transparent 3px 6px);}
   .unpriced-note{font-size:0.78rem;color:var(--muted);line-height:1.55;margin-top:10px;}
   .unpriced-note b{color:var(--text);}
@@ -192,6 +190,8 @@
      caption so both states occupy the same box and nothing downstream reflows, either
      for a real viewer or for the masked screenshot. */
   #sparkWrap{min-height:196px;}
+  #sparkWrap:has(.spark-few){min-height:0;}
+  #tab-monitor:has(#sessions .session-row) .chats-none{display:none;}
   .peek-headline{font-size:1rem;margin-bottom:10px;}
   .peek-headline .green{color:var(--green);font-weight:700;}
   .harness-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:0.82rem;border-bottom:1px solid var(--line);}
@@ -237,8 +237,6 @@
      `.nodata` (0,1,0) further down, so the muted/italic treatment has to be re-stated at
      the same specificity or a missing figure would still render in confident red bold. */
   .dim-card .spent-sub.nodata{color:var(--muted);font-weight:400;font-style:italic;}
-  .tag-potential{display:inline-block;font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;
-    color:var(--blue);background:rgba(96,165,250,0.15);border-radius:99px;padding:2px 7px;margin-left:6px;vertical-align:middle;}
 
   /* ---- the measurement basis of every dollar on this page ----------------------
      "about" is this product's existing word for a figure it will still print but will
@@ -509,6 +507,7 @@
     margin-right:5px;vertical-align:-1px;}
   .basis-legend i.sw.measured{background:var(--green);}
   .basis-legend i.sw.estimated{background:var(--blue);opacity:0.6;}
+  .basis-legend i.sw.neg{background:var(--red);}
   table.ladder tbody td{white-space:nowrap;}
   /* The note and legacy rows carry sentences: they wrap. */
   table.ladder tbody tr.rownote td,
@@ -610,6 +609,7 @@
   #logsTable td,#logsTable th{padding-left:4px;padding-right:4px;}
   #logsTable td{padding-top:7px;padding-bottom:7px;}
   #logsTable{font-size:0.8rem;}
+  @media (min-width:1300px){#logsTable{font-size:0.76rem;}}
   #logsTable td.srccell,#logsTable td:first-child{white-space:nowrap;}
   #logsTable td.srccell .bm,#logsTable td .mp .bm{vertical-align:middle;}
   /* The lock glyph must not push the header onto a second line. */
@@ -645,14 +645,11 @@
        narrow screens get an explicit affordance: a right-edge fade plus a one-line
        hint above it. */
     .table-wrap{-webkit-overflow-scrolling:touch;position:relative;}
-    .scrollhint{display:block;font-size:0.7rem;color:var(--muted);margin:0 0 6px;}
-    .scrollhint::after{content:" \2192";}
     .panel{position:relative;}
     .table-wrap::after{content:"";position:sticky;right:0;top:0;float:right;
       width:26px;height:100%;pointer-events:none;
       background:linear-gradient(to right,transparent,var(--card));}
   }
-  .scrollhint{display:none;}
   @media (max-width:760px){
     .table-wrap{overflow-x:visible;}
     table.ladder thead,table.ev-imp thead,table.feed thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
@@ -814,7 +811,7 @@
   .sp-status{margin-top:8px;font-size:0.82rem;color:var(--muted);min-height:1.2em;}
   .sp-act{background:none;border:0;color:var(--text);font:inherit;text-decoration:underline;cursor:pointer;padding:2px 4px;}
   .sp-act:focus-visible{outline:2px solid var(--text);outline-offset:1px;}
-  .sp-pop{max-height:14rem;}
+  .sp-pop{max-height:20rem;margin-bottom:10px;}
   /* PROFILES:END */
   /* ATTRIBUTION:BEGIN */
   /* Feature evidence (design 10.1). Existing dashboard tokens only, so all four theme layers apply (dark, OS light,
@@ -852,7 +849,7 @@
   .ev-tilde{margin-right:6px;font-weight:700;}
   .ev-tip{position:relative;cursor:help;}
   .ev-tip::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 4px);z-index:6;display:none;width:max-content;max-width:min(260px,70vw);padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:0.75rem;font-weight:400;line-height:1.45;white-space:normal;text-align:left;box-shadow:0 4px 14px rgba(0,0,0,0.25);}
-  .ev-acts .ev-tip::after{left:auto;right:0;}
+  .ev-acts .ev-tip::after,.feat-pill.ev-tip::after{left:auto;right:0;}
   .ev-tip:hover::after,.ev-tip:focus-visible::after{display:block;}
   .ev-ib{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--muted);cursor:pointer;padding:0;}
   .ev-ib:hover{color:var(--text);}
@@ -1114,13 +1111,13 @@
       <div class="info-pop" id="logsColsInfo" tabindex="0" role="group" aria-label="What each column of the table means" hidden>
         <p><b>Basis.</b> Whether the figures rest on usage the provider reported (measured) or on an estimate from your chat files (estimated). The two are never added.</p>
         <p><b>Grain.</b> Whether the row is one call or one whole chat. A count of calls and a count of chats are never added.</p>
-        <p><b>When.</b> The time of the call on this computer. Hover for the full time.</p>
+        <p><b>When.</b> Time of the call on this computer.</p>
         <p><b>Source.</b> The tool that sent the call.</p>
         <p><b>Baseline &rarr; Served.</b> The model that was asked for, then the one that answered.</p>
         <p><b>Decision.</b> Whether Cheaper kept the model, moved it down (downgrade) or up (escalate).</p>
         <p><b>Tokens in / out.</b> New tokens sent, then tokens in the answer. Hover for the tokens read from the cache and written to the cache.</p>
-        <p><b>Baseline $.</b> What the call would have cost on the model that was asked for.</p>
-        <p><b>Actual $.</b> What the call cost on the model that answered.</p>
+        <p><b>Baseline $.</b> Cost on the model that was asked for.</p>
+        <p><b>Actual $.</b> Cost on the model that answered.</p>
         <p><b>Saved $.</b> Baseline minus actual. A dash means no figure is given; hover for the reason.</p>
         <p><b>Why.</b> One sentence on why this model was used. Its icon lists every rule that applied. The exact stored text is in the CSV and JSON export.</p>
         <p><b>Reasoning.</b> The thinking level the tool asked for. Not recorded for older calls; &ldquo;none*&rdquo; means off or not recorded.</p>
@@ -1206,7 +1203,7 @@
            this list — they are structurally outside it, and no amount of waiting will
            make them appear. Saying so is the whole fix: the panel previously presented
            itself as a view of everything the user was doing. -->
-      <h2>Active sessions</h2>
+      <h2 id="sessionsH">Active sessions</h2>
       <p class="scope-note" id="sessionsScope">Only chats sent through this gateway appear here.<button type="button" class="info-btn" data-pop="sessionsScopeInfo" aria-expanded="false" aria-controls="sessionsScopeInfo" aria-label="Why some chats cannot appear here, and how to make one appear">i</button></p>
       <div class="info-pop" id="sessionsScopeInfo" tabindex="0" role="group" aria-label="Why some chats cannot appear here, and how to make one appear" hidden>
         <p>Cheaper sees a chat only when the client
@@ -1444,7 +1441,6 @@
 var PLAIN_EMPTY_RE = /(term|cue|:|;) \/.*?(?:\/(?=;| next to|\)| \(|$)|$)/g;
 
 var PLAIN_GENERAL = 'No plain reason is available for this call.';
-var PLAIN_GENERAL_DETAIL = 'The exact text is in the CSV and JSON export.';
 var PLAIN_NONE = 'No reason was recorded.';
 // FR-092: when a reason has no sentence of its own, the call's OUTCOME is still known from the row's
 // `decision` (`routed` is the event store's word for a downgrade). Each sentence is true for every case.
@@ -1731,7 +1727,6 @@ function plainReason(row) {
     } else {
       var dec = plainText(r.decision || r.decision_type).toLowerCase();
       short = Object.prototype.hasOwnProperty.call(PLAIN_OUTCOME, dec) ? PLAIN_OUTCOME[dec] : PLAIN_GENERAL;
-      details.push(PLAIN_GENERAL_DETAIL);
     }
     if (raw.length >= 300) details.push(PLAIN_CUT);
   } else if (unpriced) {
@@ -1962,7 +1957,7 @@ function plainReason(row) {
   // the instant.
   var LIVE_WINDOW_S = 120;
   function freshnessInfo(d){
-    var f = (d && typeof d.freshness === 'object' && d.freshness) ? d.freshness : null;
+    var f = freshOf(d);
     if (!f) return { published: false, live: false, age: null, everRecorded: null };
     var newest = measuredValue(f.newest_ts);
     var age = measuredValue(f.age_seconds);
@@ -2098,12 +2093,10 @@ function plainReason(row) {
     var ofTotal = denom.missing ? '' : ' of ' + denom.value.toLocaleString('en-US');
     if (!waiting && !zo.missing && zo.value > 0){
       p.push(zo.value.toLocaleString('en-US') + ofTotal + ' recorded call' + (zo.value === 1 ? '' : 's')
-        + ' returned no output tokens; ' + (zo.value === 1 ? 'it prices' : 'they price') + ' to $0.00, which is the correct '
-        + 'figure for ' + (zo.value === 1 ? 'it' : 'them') + ' in the register &mdash; not a missing one.');
+        + ' returned no output tokens, so ' + (zo.value === 1 ? 'its price is' : 'their prices are') + ' $0.00. That is the right figure, not a missing one.');
     } else if (!waiting && !zt.missing && zt.value > 0){
       p.push(zt.value.toLocaleString('en-US') + ofTotal + ' recorded call' + (zt.value === 1 ? '' : 's')
-        + ' carried no tokens at all; ' + (zt.value === 1 ? 'it prices' : 'they price') + ' to $0.00, which is the correct '
-        + 'figure for ' + (zt.value === 1 ? 'it' : 'them') + ' in the register &mdash; not a missing one.');
+        + ' carried no tokens at all, so ' + (zt.value === 1 ? 'its price is' : 'their prices are') + ' $0.00. That is the right figure, not a missing one.');
     }
     // THE GATEWAY'S OWN ACKNOWLEDGEMENT, word for word, and last. It is data and the one string here that did not originate
     // in this file, so it is escaped. The page prints the payload's sentence rather than a second one written here, which is
@@ -2115,11 +2108,21 @@ function plainReason(row) {
       body += '<p>' + one + '</p>';
     }
     if (!waiting && m.acknowledgement){
-      body += '<p><b>In the gateway\u2019s own words.</b> <span class="muted">' + esc(m.acknowledgement) + '</span></p>';
+      var pa = plainAck(m.acknowledgement);
+      body += pa ? '<p>' + esc(pa) + '</p>' + techBlock([m.acknowledgement])
+        : '<p><b>In the gateway\u2019s own words.</b> <span class="muted">' + esc(m.acknowledgement) + '</span></p>';
     }
     if (cls !== basisPrev.cls){ box.className = cls; basisPrev.cls = cls; }
     if (BASIS_LINES[key] !== basisPrev.line){ lineEl.innerHTML = BASIS_LINES[key]; basisPrev.line = BASIS_LINES[key]; }
     if (body !== basisPrev.body){ bodyEl.innerHTML = body; basisPrev.body = body; }
+  }
+
+  // The gateway's two long acknowledgements, in plain words; the original stays word for word under Technical details.
+  function plainAck(a){
+    var m = /^This figure mixes ([\d,]+) priced call\(s\) that carried provider-reported usage with ([\d,]+) that did not\./.exec(a);
+    if (m) return 'Of the priced calls behind this figure, ' + m[1] + ' carried usage the provider reported and ' + m[2] + ' did not. A mix cannot be called measured, so the two halves are not shown apart.';
+    m = /^This figure is arithmetic over ([\d,]+) priced call\(s\), none of which carried provider-reported usage/.exec(a);
+    return m ? 'Of the ' + m[1] + ' priced calls behind this figure, none carried usage the provider reported. Nobody checked their token counts, so Cheaper does not call it measured.' : '';
   }
 
   // ---------- Stat cards ----------
@@ -2415,14 +2418,14 @@ function plainReason(row) {
       var ht = measuredValue(lastPeek.totals.tokensSavedReasoningPotential);
       return {
         tokensSaved: ht.value, missing: ht.missing,
-        label: 'reasoning tokens (historical)'
+        label: 'Reasoning tokens you could still save (history)'
       };
     }
     var tokens = d.tokens || {};
     var t = measuredValue(tokens.saved_reasoning_potential);
     return {
       tokensSaved: t.value, missing: t.missing,
-      label: 'reasoning tokens you could save'
+      label: 'Reasoning tokens you could still save'
     };
   }
   function timeDimValue(d){
@@ -2521,7 +2524,7 @@ function plainReason(row) {
       '<div class="headline' + (tokensInfo.missing ? ' nodata' : '') + '">' +
       (tokensInfo.missing
         ? '&mdash;'
-        : tokenCount(tokensInfo.tokensSaved) + '<span class="tag-potential">could be saved</span>') +
+        : tokenCount(tokensInfo.tokensSaved)) +
       '</div>' +
       '<div class="sub">' + esc(tokensInfo.label) + '</div>' +
       (tokensInfo.missing ? '<div class="sub warn">no data yet</div>' : '') +
@@ -2534,8 +2537,8 @@ function plainReason(row) {
       (timeInfo.modelMissing ? '&mdash;' : seconds(timeInfo.savedModelS)) + '</div>' +
       '<div class="sub">' + esc(timeInfo.label) + '</div>' +
       '<div class="sub">' + (timeInfo.reasoningMissing
-        ? '<span class="nodata">&mdash;</span> potential from reasoning (no data yet)'
-        : '+ ' + seconds(timeInfo.savedReasoningS) + ' potential from reasoning') + '</div>' +
+        ? '<span class="nodata">&mdash;</span> reasoning time you could still save (no data yet)'
+        : 'Reasoning time you could still save: ' + seconds(timeInfo.savedReasoningS)) + '</div>' +
       (timeInfo.modelMissing ? '<div class="sub warn">no data yet</div>' : '') +
       '</div>';
     document.getElementById('dimGrid').innerHTML = html;
@@ -2614,7 +2617,7 @@ function plainReason(row) {
         '<div class="tool-saved">' + money(saved) + '</div>' +
         '</div>';
     });
-    el.innerHTML = html + chartLegend([{ token: '--green', fallback: '#34d399', label: 'saved' }, { token: '--red', fallback: '#f87171', label: 'spent' }]);
+    el.innerHTML = html + SV_LEGEND();
   }
 
   // ---------- Sparkline ----------
@@ -2687,6 +2690,9 @@ function plainReason(row) {
   // A bucket's start instant in the reader's OWN timezone. An axis labelled in UTC on a
   // page whose every other timestamp is local is worse than no axis.
   function withYear(ms, o){ if (new Date(ms).getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return o; }
+  function SV_LEGEND(){ return chartLegend([{ token: '--green', fallback: '#34d399', label: 'saved' }, { token: '--red', fallback: '#f87171', label: 'spent' }]); }
+  function freshOf(d){ return (d && typeof d.freshness === 'object' && d.freshness) ? d.freshness : null; }
+  var NO_DATA = '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>';
   function termLead(s){ return String(s).replace(/: ((?:cheaper|npm) [^.]*)$/, '. Type this in a terminal: $1').replace(/[\s\u2014-]*(?:refresh with )?`([^`]+)`\.?/g, '. Type this in a terminal: $1.'); }
   function bucketStamp(tSec, bucketSec){
     var ms = num(tSec, 0) * 1000;
@@ -2704,14 +2710,13 @@ function plainReason(row) {
   function sparkTooFew(pts, dropped, bucketSec, width){
     var html = '<div class="spark-few">';
     if (!pts.length){
-      html += '<div>No routed traffic has been recorded yet, so there is no series to '
-        + 'draw. To start one, type this in a terminal: '
+      html += '<div>No routed traffic has been recorded yet. To start one, '
+        + 'type this in a terminal: '
         + '<code>export ANTHROPIC_BASE_URL=' + esc(pageOrigin()) + '</code></div>';
     } else {
       html += '<div>' + pts.length + ' bucket' + (pts.length === 1 ? '' : 's') + ' of '
-        + esc(width) + ' each &mdash; not enough to draw a trend. A line needs at least '
-        + SPARK_MIN_POINTS + ' points; two points is a line, not a direction. '
-        + 'The buckets recorded so far:</div>';
+        + esc(width) + ' each. Not enough history yet for a trend: at least '
+        + SPARK_MIN_POINTS + ' points are needed. So far:</div>';
       pts.forEach(function(p){
         html += '<div class="spark-point">'
           + '<span class="spark-when">' + esc(bucketStamp(p.t, bucketSec)) + '</span>'
@@ -2756,7 +2761,7 @@ function plainReason(row) {
     var series = (d && d.timeseries) || {};
     var pub = measuredValue(series.now);
     if (!pub.missing && pub.value > 0) return pub.value;
-    var f = (d && typeof d.freshness === 'object' && d.freshness) ? d.freshness : null;
+    var f = freshOf(d);
     if (f){
       var newest = measuredValue(f.newest_ts), age = measuredValue(f.age_seconds);
       if (!newest.missing && !age.missing && newest.value > 0){
@@ -2997,7 +3002,7 @@ function plainReason(row) {
         '<div class="tool-saved">' + money(saved) + '</div>' +
         '</div>';
     });
-    el.innerHTML = html + chartLegend([{ token: '--green', fallback: '#34d399', label: 'saved' }, { token: '--red', fallback: '#f87171', label: 'spent' }]);
+    el.innerHTML = html + SV_LEGEND();
   }
 
   // ---------- Recent decisions ----------
@@ -3575,11 +3580,12 @@ function plainReason(row) {
     // The axis shows the year at its first label and wherever the year changes, and a month as "Dec 2026" (spec 009 FR-015).
     // Buckets are "YYYY-MM-DD" (day, and the Monday of a week) or "YYYY-MM" (month).
     var MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var axisYear = null;
+    var axisYear = null, years = {}, neg = false;
+    rows.forEach(function(r){ var y = /^\d{4}/.exec(String(r.bucket)); if (y) years[y[0]] = 1; });
     var axisLabel = function(bucket){
       var b = String(bucket), m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(b);
       if (!m) return esc(b);
-      var yr = ' <i class="yr">' + m[1] + '</i>', first = axisYear !== m[1];
+      var yr = ' <i class="yr">' + m[1] + '</i>', first = axisYear !== m[1] || Object.keys(years).length > 1;
       axisYear = m[1];
       if (m[3]) return m[2] + '/' + m[3] + (first ? yr : '');
       return (MONTH_NAMES[Number(m[2]) - 1] || m[2]) + yr;
@@ -3600,6 +3606,7 @@ function plainReason(row) {
           + ' attributed to no day, unpriced.</div>';
         return;
       }
+      ['measured', 'estimated'].forEach(function(b){ var v = trendSaved(r, b); if (typeof v === 'number' && v < 0) neg = true; });
       // TWO bars per bucket, one per basis, each scaled against its own maximum.
       bars += '<span class="tbg">' + barCell(r, 'measured') + barCell(r, 'estimated')
         + '</span>';
@@ -3619,6 +3626,7 @@ function plainReason(row) {
     el.innerHTML = '<div class="basis-legend">'
       + '<span><i class="sw measured"></i>measured</span>'
       + '<span><i class="sw estimated"></i>estimated</span>'
+      + (neg ? '<span><i class="sw neg"></i>cost more than it saved</span>' : '')
       + '<span class="muted">each bar is scaled against its OWN basis; the two are never '
       + 'summed</span></div>'
       + '<div class="trend-scroll" tabindex="0" role="region" '
@@ -3870,7 +3878,7 @@ function plainReason(row) {
     var annInfo = measuredValue(totals.annualizedSaved);
     var html = '<div class="peek-headline">Could have saved '
       + (savedInfo.missing
-          ? '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>'
+          ? NO_DATA
           : '<span class="green">' + money(savedInfo.value) + '</span>')
       // "(X% off)" QUALIFIES a percentage that was measured. With none measured there is
       // nothing for it to qualify, so the clause is dropped outright rather than filled
@@ -3912,7 +3920,7 @@ function plainReason(row) {
         var hs = measuredValue(h.dollarsSaved);
         html += '<span class="hsaved">'
           + (hs.missing
-              ? '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>'
+              ? NO_DATA
               : money(hs.value))
           + '</span>';
         html += '</div>';
@@ -3943,7 +3951,7 @@ function plainReason(row) {
           '<span class="route">' + esc(o.from || '?') + ' &rarr; ' + esc(o.to || '?') + '</span>' +
           ' &nbsp;<span class="saved">'
             + (oSaved.missing
-                ? '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>'
+                ? NO_DATA
                 : money(oSaved.value))
             + '</span>' +
           '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(plainReason({ reason: o.reason }).short) : '') + '</div>' +
@@ -4231,7 +4239,7 @@ function plainReason(row) {
         var style = '--sp:' + anPc(r.geo.spend) + ';--sv:' + anPc(r.geo.save) + ';--hue:' + anInt(r.hue, 0, 359) + ';--lt:' + anInt(r.light, 20, 90) + '%';
         return '<div class="an-col' + (r.noKnob ? ' nk' : '') + '" role="img" aria-label="' + esc(r.aria) + '" style="' + style + '">'
           + '<div class="an-pair"><i class="an-eb spd"></i><i class="an-eb sv' + (r.loss ? ' ls' : '') + '"></i></div>'
-          + '<div class="an-el">' + esc(r.level) + '</div>'
+          + '<div class="an-el"' + (r.level === 'none' ? ' title="No reasoning effort was requested."' : '') + '>' + (r.level === 'none' ? 'no effort' : esc(r.level)) + '</div>'
           + '<div class="an-ev' + (r.weak ? ' weak' : '') + '">' + esc(r.savedText) + '</div>'
           + '<div class="an-evs">' + esc(r.spendText) + '</div></div>';
       }).join('');
@@ -4506,8 +4514,7 @@ function plainReason(row) {
       + ' · written to the cache, 5 minutes ' + c5.toLocaleString('en-US')
       + ' · written to the cache, 1 hour ' + c1.toLocaleString('en-US')
       + (cu ? ' · written to the cache, time unknown ' + cu.toLocaleString('en-US') : '')
-      + ' — cache reads bill at ~0.1x fresh input and 1h writes at 2x, so the split '
-      + 'is what makes this row\'s cost real rather than notional.';
+      + ' · cache reads cost about a tenth of new input and 1-hour writes twice as much';
     return '<td class="num" title="' + esc(title) + '">'
       + tokenCount(i) + ' / ' + tokenCount(o) + '</td>';
   }
@@ -4631,6 +4638,7 @@ function plainReason(row) {
         capped: !!(meta && (meta.count_capped || meta.truncated)),
         olderGateway: !logsApiV1
       });
+      if (html && html.indexOf('*</td>') > -1) bits.push('* No reasoning level was asked for, or none was captured.');
       footer.innerHTML = bits.map(function(b){ return esc(termLead(b)); }).join('<br>');
     }
   }
@@ -4780,18 +4788,16 @@ function plainReason(row) {
           + '<b>No chat has been routed through this gateway.</b><br>'
           + 'Start one with its base URL pointed here. Type this in a terminal:<br>'
           + '<code>export ANTHROPIC_BASE_URL=' + esc(pageOrigin()) + '</code><br>'
-          + 'A client left on the provider’s own endpoint — Claude Desktop, '
-          + 'claude.ai, or any tool still using <code>api.anthropic.com</code> — never '
-          + 'reaches this process, so its chats cannot be listed here and this panel will '
-          + 'stay empty no matter how many are open.'
+          + 'A client left on the provider’s own endpoint, such as Claude Desktop or claude.ai, never reaches this gateway, so it cannot be listed here.'
           + '</div>';
       } else {
         var html = '';
         // "No session is live" is its own fact: a list of grey dots does not state it, and a reader compares two threads on screen with
         // one row here and decides the panel is broken.
         var newest = sessions[0].last;
-        var newestAge = nowS - newest;
-        if (!(newestAge <= ACTIVE_WINDOW_S)){
+        var newestAge = nowS - newest, live = newestAge <= ACTIVE_WINDOW_S, sh = document.getElementById('sessionsH');
+        if (sh) sh.textContent = live ? 'Active sessions' : 'Recent sessions';
+        if (!live){
           html += '<div class="empty-note">No session is live: the last call was ' + esc(agoLabel(newestAge))
             + '. Sessions are listed by their last call. Chats running directly against the provider are not counted here.</div>';
         }
@@ -4888,7 +4894,7 @@ function plainReason(row) {
   // a shared contract. A gateway that publishes no freshness block invalidates nothing,
   // which is correct: "we cannot tell" is not "there is something new".
   function payloadNewest(d){
-    var f = (d && typeof d.freshness === 'object' && d.freshness) ? d.freshness : null;
+    var f = freshOf(d);
     if (!f) return null;
     var n = measuredValue(f.newest_ts);
     return n.missing ? null : n.value;
@@ -5000,8 +5006,10 @@ function plainReason(row) {
     if (!f.editable){
       var why = f.locked_by ? 'Fixed by an environment variable'
         : (f.wired === false ? 'Not wired' : (f.live === false ? 'Needs restart' : ''));
+      var tip = {'Not wired': 'Nothing calls this feature yet, so switching it does nothing.',
+        'Needs restart': 'Read at start-up: restart the gateway to change it.'}[why];
       return '<span class="feat-pill">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + '</span>'
-        + (why ? ' <span class="feat-pill">' + why + '</span>' : '');
+        + (why ? ' <span class="feat-pill' + (tip ? ' ev-tip" tabindex="0" role="note" data-tip="' + tip + '" aria-label="' + why + '. ' + tip : '') + '">' + why + '</span>' : '');
     }
     var btns = (f.states || []).map(function(st){
       return '<button type="button" class="seg-btn" data-feature="' + id + '" data-state="' + esc(st)
@@ -5767,7 +5775,7 @@ function plainReason(row) {
   // here changes a state by itself, and the Off/Shadow/On control stays where it was.
   function attrButtons(r, quiet){
     var id = r.id, name = attrS(r.raw, 'label', 120) || id, b = attrBase[id] || {};
-    var html = attrIconBtn('data-ev-open="' + id + '" aria-expanded="' + (attrOpen[id] ? 'true' : 'false') + '" aria-controls="ev-drawer-' + id + '"', 'Evidence for ' + name, ATTR_ICON.evidence);
+    var html = attrIconBtn('data-ev-open="' + id + '" aria-expanded="' + (attrOpen[id] ? 'true' : 'false') + '" aria-controls="ev-drawer-' + id + '"', 'Show the evidence for ' + name, ATTR_ICON.evidence);
     var act = attrS(r.raw, 'verdict.action', 24);
     var target = act === 'turn_off' ? 'off' : (act === 'try_on' ? 'on' : (act === 'try_in_shadow' ? 'shadow' : ''));
     if (target && b.editable && Array.isArray(b.states) && b.states.indexOf(target) >= 0 && b.state !== target){
@@ -6464,7 +6472,7 @@ function plainReason(row) {
       + '<div class="info-pop" id="evChatsInfo" tabindex="0" role="group" aria-label="How to read the chat list"' + (attrChatsInfoOpen ? '' : ' hidden') + '>' + info + '</div>'
       + (attrChatsStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last chats received.</div>' : '')
       + (attrChats.rows.length ? '<div class="table-wrap" tabindex="0" role="region" aria-label="Chats (scrollable)"><table><thead><tr><th>Start</th><th>End</th><th class="num">Duration</th><th class="num">First response</th><th>Harness</th><th>Models</th><th>Reasoning</th><th class="num">Calls</th><th class="num">Features on</th><th class="num">Estimated layer tokens</th></tr></thead><tbody>'
-        + attrChats.rows.map(attrChatRowHtml).join('') + '</tbody></table></div>' : '<div class="empty-note">No chats have been recorded yet.</div>');
+        + attrChats.rows.map(attrChatRowHtml).join('') + '</tbody></table></div>' : '<div class="empty-note chats-none">No chats have been recorded yet.</div>');
   }
   function attrRenderChats(){
     var el = document.getElementById('evChats');

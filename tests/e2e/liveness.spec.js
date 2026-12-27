@@ -277,8 +277,8 @@ test.describe('item (a): the savings chart states its own scale', () => {
       await page.locator('button.acc-t[data-acc="spark"]').click();
       const wrap = page.locator('#sparkWrap');
       await expect(wrap.locator('svg.spark')).toHaveCount(0);
-      await expect(wrap).toHaveText(/not enough to draw a trend/);
-      await expect(wrap).toHaveText(/two points is a line, not a direction/);
+      await expect(wrap).toHaveText(/Not enough history yet for a trend/);
+      await expect(wrap).toHaveText(/at least 3 points are needed/);
       // …and the buckets it does have are still stated. Declining to draw is not a
       // licence to withhold the data.
       await expect(wrap).toHaveText(/\$1\.00 saved/);

@@ -122,3 +122,32 @@ premise was checked in a real browser (the real gateway on a seeded sandbox, plu
 Not in the CI list but found while doing this: Feature impact on a phone was 491 px in a 332 px box and clipped (T073). It is stacked rows now.
 
 **Length rule.** Read in a real browser with the words sweep's own reader: the count sentence of the Features summary is a block of its own (joined with the verdict counts it was 191 characters, over the 160 limit), and three other sentences that grew with their "Type this in a terminal" lead-in were cut to 160 or fewer (the Monitor note, the empty chart, the unpriced note).
+
+## Round 2 fixes: the second reading test (spec 009 T079 to T081)
+
+**Why.** A second reader who had never seen Cheaper scored Features 1, Monitor 2, Reports 2, Dashboard 3, Logs 3 and the printable report 2. The owner's words (voice): there is slop text and logs "that no one's going to be able to understand", and the screens must follow the application development mandate (long text behind an info icon, accessible icons with tooltips, no clutter). Each defect below was first seen in a real browser (the real gateway on the seeded sandbox, no real data) and again after the fix. T082 (figure wording) waits for the numbers audit and is not touched here.
+
+**T079 Features.**
+- The savings-profile explanation box was a 14 rem scroll box with 264 px of text, so its last lines were cut at the "Use a savings profile" row. It is now up to 20 rem with a gap below (264 of 264 px visible at 1440).
+- A feature in Shadow read "On, but no calls have reached it yet." The gateway sentence now depends on the state: Shadow reads "Shadow: watching only, no calls have reached it yet." (`feature_verdict.py`, `_label`; test in `test_feature_verdict.py`). Every other state sentence in `_LABEL` was read: none else claims a state the row may not be in.
+- "Needs restart" and "Not wired" are pills with a tip that shows on hover and keyboard focus and is the pill's accessible name: "Read at start-up: restart the gateway to change it." and "Nothing calls this feature yet, so switching it does nothing." The tip opens to the left so the last pill in a row is not cut off by the panel.
+- The evidence icon's name and tip is now "Show the evidence for <feature>" (it already had an accessible name and a hover and focus tip).
+
+**T080 Logs and Reports.**
+- A Reasoning cell reading `none*` now has the footnote under the table (the terminal's sentence): "* No reasoning level was asked for, or none was captured." It appears only when a shown row has the asterisk.
+- The register was 1137 px in a 1126 px box at 1440 px (the Reasoning column was cut). From 1300 px up its text is 0.76 rem; measured at 1300 and 1440: table and box both 1126 px.
+- The generic fallback of `plain_reasons.js` no longer adds "The exact text is in the CSV and JSON export." as a detail, so a row with nothing more to say has no info icon (3 of 22 sandbox rows keep one). The sentence stays in the Logs column help. The three copies of the module are changed in one commit.
+- The Reports trend axis shows the year on every label when its range spans more than one year (before, on the first label and where the year changes), and the red bar is keyed ("cost more than it saved") when any bar is negative.
+
+**T081 Dashboard and Monitor.**
+- Tokens card: the number, and "Reasoning tokens you could still save". Time card: "Reasoning time you could still save: 0.0s" (no "potential", no upper-case tag).
+- "Savings over time" with too few points: one line, "Not enough history yet for a trend: at least 3 points are needed.", then the points. The 196 px box that reserved room for the chart is released while this message shows (`#sparkWrap:has(.spark-few)`).
+- Monitor: the list is headed "Recent sessions" when no call is live in the last two minutes and "Active sessions" otherwise; "No chats have been recorded yet." is hidden while sessions are listed (the chat list reads another store, so the two used to contradict).
+- "Savings by requested effort": the level `none` reads "no effort" with the tip "No reasoning effort was requested."
+- Basis panel: the page's own zero-price sentence no longer says "register" ("..., so their prices are $0.00. That is the right figure, not a missing one."). The gateway's two long acknowledgements (`metrics.py` `_ACK_MIXED`, `_ACK_UNMEASURED`) are shown in plain words by `plainAck()`, and the exact original stays word for word under "Technical details" in the same panel. A sentence of another shape (and `_ACK_NONE`, already plain) is shown as before. No figure or claim was added.
+
+**Size.** Limits not raised. Served page 479.71 KB of 480, code 339.98 KB of 340 (the spec's `codeOf`, measured on the sandbox). Paid for by deleting: the `.tag-potential` rule, the unused `.scrollhint` and `.cbar-pair` rules, the long cache tooltip's jargon, a repeated `freshness` reader and a repeated "no data yet" markup and chart legend (now one helper each), and the `PLAIN_GENERAL_DETAIL` text. Margins are 0.29 KB (page) and 0.02 KB (code): the next sentence added to the page needs a deletion first.
+
+**Tests.** Three tests at the end of `cli/test/html.test.js`, one in `cli/test/plain_reasons.test.js` (the detail is now empty), one in `cli/assets/gateway/tests/test_feature_verdict.py`; the pinned lines of `html.test.js` and `tests/e2e/liveness.spec.js` read the new words. The browser specs have not run on this Mac.
+
+**Not verified.** A trend that spans two years and a negative bar are covered by the source pin only (the sandbox data has neither). The hover tip of the evidence icon was not re-read after the rename (its mechanism was unchanged). Phone widths were not re-measured for the longer explanation box.

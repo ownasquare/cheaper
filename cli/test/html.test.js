@@ -1816,7 +1816,7 @@ test('dashboard.html: ABSENT tokens and time are labelled non-numbers, never 0 /
       `${why}: the Time card printed 0.0s for a measurement never made`);
     assert.ok(tm.subs.includes('no data yet'), `${why}: the absent time state is not labelled`);
     // The reasoning line is a SECOND measurement and carries its own state.
-    assert.ok(/potential from reasoning \(no data yet\)/.test(text(tm.card)),
+    assert.ok(/reasoning time you could still save \(no data yet\)/.test(text(tm.card)),
       `${why}: the reasoning-potential line claims a figure it does not have`);
   }
 });
@@ -1839,14 +1839,14 @@ test('dashboard.html: MEASURED zero tokens/time/spend still render 0, 0.0s and $
     'a measured zero spend was suppressed instead of stated');
 
   const tk = tokensDim(html);
-  assert.strictEqual(tk.value, '0could be saved', 'a measured zero token figure was suppressed');
+  assert.strictEqual(tk.value, '0', 'a measured zero token figure was suppressed');
   assert.ok(!/\bnodata\b/.test(tk.cls), 'a measured zero token figure was labelled "no data"');
   assert.ok(!/no data yet/.test(tk.card), 'a measured zero token figure was labelled "no data"');
 
   const tm = timeDim(html);
   assert.strictEqual(tm.value, '0.0s', 'a measured zero time figure was suppressed');
   assert.ok(!/\bnodata\b/.test(tm.cls), 'a measured zero time figure was labelled "no data"');
-  assert.ok(tm.subs.includes('+ 0.0s potential from reasoning'),
+  assert.ok(tm.subs.includes('Reasoning time you could still save: 0.0s'),
     'a measured zero reasoning potential was suppressed');
   assert.ok(!/no data yet/.test(tm.card), 'a measured zero time figure was labelled "no data"');
 
@@ -1855,7 +1855,7 @@ test('dashboard.html: MEASURED zero tokens/time/spend still render 0, 0.0s and $
   const hist = render('historical', {}, { totals: {
     dollarsSaved: 0, tokensSavedReasoningPotential: 0,
     timeSavedModelS: 0, timeSavedReasoningPotentialS: 0 } });
-  assert.strictEqual(tokensDim(hist).value, '0could be saved',
+  assert.strictEqual(tokensDim(hist).value, '0',
     'historical: a measured zero token figure was suppressed');
   assert.strictEqual(timeDim(hist).value, '0.0s',
     'historical: a measured zero time figure was suppressed');
@@ -3522,9 +3522,9 @@ test('dashboard.html: two points is not a trend — the chart says so instead of
         assert.match(html, /ANTHROPIC_BASE_URL/,
           'the empty chart does not say how to record a series');
       } else {
-        assert.match(text(html), /not enough to draw a trend/,
+        assert.match(text(html), /Not enough history yet for a trend/,
           `${n} point(s): the panel does not say why it declined to draw`);
-        assert.match(text(html), /two points is a line, not a direction/,
+        assert.match(text(html), /at least 3 points are needed/,
           `${n} point(s): the panel does not say what the threshold means`);
         // The buckets it DOES have are stated as figures. Refusing to draw is not a
         // licence to withhold the data.
@@ -4265,7 +4265,7 @@ test('dashboard.html: the Monitor states the boundary of what it can observe', (
   // In the STATIC markup, not in an empty-state branch: the limit is true whether or not
   // the list has rows, and the non-empty case is when a reader is most likely to mistake
   // it for "every chat I have open".
-  const panel = /<h2>Active sessions[\s\S]*?<div id="sessions">/.exec(html);
+  const panel = /<h2[^>]*>Active sessions[\s\S]*?<div id="sessions">/.exec(html);
   assert.ok(panel, 'the Active sessions panel lost its heading or its list');
   const scope = panel[0];
   // Flattened: this copy is wrapped for readability in the source, so a phrase can span a
@@ -6798,4 +6798,61 @@ test('dashboard.html T078: the hidden header cells of the stacked tables are one
   // The waiting summary is as long as the real one, so the list does not move when the answer comes.
   assert.ok(fs.readFileSync(DASHBOARD, 'utf8').includes("esc(plainFeatureCounts(c.wired, 0)) + '</div><div class=\"ev-sum\"><span>' + esc(attrCountsSentence(c))"), 'the waiting summary has the same two blocks');
   assert.ok(fs.readFileSync(DASHBOARD, 'utf8').includes("'<div class=\"ev-note\">' + esc(plainFeatureCounts(cn.wired + cn.unwired, cn.unwired)) + '</div><div class=\"ev-sum\">"), 'the count sentence is a block of its own (the 160-character rule)');
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T079 to T081 (second reading test): Features, Logs, Dashboard and Monitor words and boxes.
+// Each is a source pin on the page (the page is one script, so the strings and rules are the contract) plus a behaviour check
+// where a function can be lifted out whole.
+// ---------------------------------------------------------------------------
+test('dashboard.html T079: the savings-profile explanation box is tall enough for its text, the pills explain themselves, the evidence button says what it opens', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const css = html.split('</style>')[0];
+  assert.ok(!/\.sp-pop\{max-height:14rem;\}/.test(css), 'the explanation box is cut off at 14rem again');
+  assert.match(css, /\.sp-pop\{max-height:20rem;margin-bottom:10px;\}/);
+  assert.match(css, /\.feat-pill\.ev-tip::after\{left:auto;right:0;\}/, 'a pill at the right edge draws its tip off the panel');
+  assert.match(html, /'Not wired': 'Nothing calls this feature yet, so switching it does nothing\.'/);
+  assert.match(html, /'Needs restart': 'Read at start-up: restart the gateway to change it\.'/);
+  assert.match(html, /'Show the evidence for ' \+ name/);
+  assert.ok(!/'Evidence for ' \+ name/.test(html));
+});
+
+test('dashboard.html T080: the Reasoning footnote is on the page, the register fits at 1300 px and up, the generic sentence has no info icon, the trend names its years and its red bar', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(html, /bits\.push\('\* No reasoning level was asked for, or none was captured\.'\)/);
+  assert.match(html, /@media \(min-width:1300px\)\{#logsTable\{font-size:0\.76rem;\}\}/);
+  assert.ok(!html.includes('PLAIN_GENERAL_DETAIL') && !html.includes('The exact text is in the CSV and JSON export'));
+  assert.match(html, /first = axisYear !== m\[1\] \|\| Object\.keys\(years\)\.length > 1;/);
+  assert.match(html, /cost more than it saved<\/span>/);
+  assert.match(html, /\.basis-legend i\.sw\.neg\{background:var\(--red\);\}/);
+  const P = require('../src/plain_reasons');
+  assert.deepStrictEqual(P.plainReason({ reason: 'zzz', decision: 'kept' }).details, [], 'a row with nothing more to say still has an info icon');
+});
+
+test('dashboard.html T081: one plain label per card, no empty chart box, the lists say what they are, "none" is explained, the basis panel has no jargon', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const css = html.split('</style>')[0];
+  assert.ok(!html.includes('tag-potential') && !html.includes('potential from reasoning'));
+  assert.match(html, /label: 'Reasoning tokens you could still save'/);
+  assert.match(html, /'Reasoning time you could still save: '/);
+  assert.match(html, /Not enough history yet for a trend: at least '\s*\+ SPARK_MIN_POINTS \+ ' points are needed\./);
+  assert.match(css, /#sparkWrap:has\(\.spark-few\)\{min-height:0;\}/, 'the empty box under the short message is back');
+  assert.match(html, /sh\.textContent = live \? 'Active sessions' : 'Recent sessions'/);
+  assert.match(css, /#tab-monitor:has\(#sessions \.session-row\) \.chats-none\{display:none;\}/);
+  assert.match(html, /class="empty-note chats-none">No chats have been recorded yet\./);
+  assert.match(html, /\(r\.level === 'none' \? 'no effort' : esc\(r\.level\)\)/);
+  assert.ok(!/in the register|the correct\s*'?\s*\+?\s*'?figure/.test(html), 'the zero-price sentence still says "register"');
+  // plainAck lifted out whole and run on the gateway's own two long sentences (metrics.py _ACK_MIXED and _ACK_UNMEASURED).
+  const src = html.slice(html.indexOf('function plainAck(a){'), html.indexOf('// ---------- Stat cards'));
+  const plainAck = new Function(src + '; return plainAck;')();
+  const mixed = plainAck('This figure mixes 3 priced call(s) that carried provider-reported usage with 1 that did not. A mixed population cannot be labelled measured, and the two halves are not separated here because doing so would re-run the dollar arithmetic rather than label it.');
+  assert.match(mixed, /^Of the priced calls behind this figure, 3 carried usage the provider reported and 1 did not\./);
+  const unmeasured = plainAck("This figure is arithmetic over 4 priced call(s), none of which carried provider-reported usage (usage_source is not 'body'). Nobody confirmed those token counts against a provider response, so Cheaper did not MEASURE this saving and does not claim it as one.");
+  assert.match(unmeasured, /^Of the 4 priced calls behind this figure, none carried usage the provider reported\./);
+  for (const t of [mixed, unmeasured]) {
+    assert.ok(!/arithmetic|usage_source|MEASURE|re-run/.test(t), t);
+    for (const sentence of t.split(/(?<=[.!?])\s+/)) assert.ok(sentence.length <= 160, sentence);
+  }
+  assert.strictEqual(plainAck('No call could be priced, so there is no saving to report.'), '', 'a sentence that is already plain gets no second version');
+  assert.ok(src.includes('techBlock([m.acknowledgement])') || html.includes('techBlock([m.acknowledgement])'), 'the original is no longer under Technical details');
 });

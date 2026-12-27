@@ -240,7 +240,8 @@ test('unknown, empty, long, HTML and exception texts never reach the page', () =
   }
   assert.ok(P.plainReason({ reason: 'x'.repeat(400) }).details.includes(P.PLAIN_CUT));
   assert.strictEqual(P.plainReason({ reason: 5 }).short, 'No reason was recorded.');
-  assert.deepStrictEqual(P.plainReason({ reason: 'zzz' }).details, ['The exact text is in the CSV and JSON export.']);
+  // A sentence that only says where the exact text is adds nothing, so there is no detail and the page draws no info icon.
+  assert.deepStrictEqual(P.plainReason({ reason: 'zzz' }).details, []);
 });
 
 test('no sentence repeats the raw text', () => {

@@ -447,6 +447,7 @@ _LABEL = {
     "routing": "A routing switch, judged in Reports and not here.",
     "never_on": "Off. Turn on shadow to learn.",
     "no_traffic": "On, but no calls have reached it yet.",
+    "no_traffic_shadow": "Shadow: watching only, no calls have reached it yet.",
     "exposure_unknown": "Value rows exist from before per-call records began, so its exposure is unknown.",
     "blocked_plumbing": "Cannot act on your traffic: it stood down on {x}% of calls for fixable setup reasons. "
                         "This says nothing about whether it works.",
@@ -559,6 +560,8 @@ def _label(code: str, n: Any, p: Mapping[str, Any], action: str, tune_parts: lis
         if n.s_lo is not None and n.s_hi is not None:
             return _LABEL[code].format(spend=_spend(n.s_lo, n.s_hi))
         return _LABEL["minor_unknown"]
+    if code == "no_traffic" and n.state_now == "shadow":
+        return _LABEL["no_traffic_shadow"]
     return _LABEL[code]
 
 

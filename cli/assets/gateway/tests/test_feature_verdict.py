@@ -696,3 +696,11 @@ def test_rank_reads_design_9_3_shaped_rows_and_survives_garbage():
     rows = [_row(str(i), s_lo=(i % 5) / 100) for i in range(40)]
     assert fv.rank(rows)["ids"] == fv.rank(list(reversed(rows)))["ids"]            # deterministic on ties
     assert not any(k in fv.rank(rows) for k in ("score", "total"))
+
+
+def test_no_traffic_label_is_true_for_its_state():
+    """Spec 009 T079: a feature in Shadow is not On, so its waiting sentence must not say it is."""
+    shadow = fv.verdict(fv.VerdictInputs(state_now="shadow"), P)
+    assert shadow["code"] == "no_traffic" and shadow["label"] == "Shadow: watching only, no calls have reached it yet."
+    on = fv.verdict(fv.VerdictInputs(state_now="on"), P)
+    assert on["code"] == "no_traffic" and on["label"] == "On, but no calls have reached it yet."

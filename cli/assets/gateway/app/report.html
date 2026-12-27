@@ -828,7 +828,6 @@
 var PLAIN_EMPTY_RE = /(term|cue|:|;) \/.*?(?:\/(?=;| next to|\)| \(|$)|$)/g;
 
 var PLAIN_GENERAL = 'No plain reason is available for this call.';
-var PLAIN_GENERAL_DETAIL = 'The exact text is in the CSV and JSON export.';
 var PLAIN_NONE = 'No reason was recorded.';
 // FR-092: when a reason has no sentence of its own, the call's OUTCOME is still known from the row's
 // `decision` (`routed` is the event store's word for a downgrade). Each sentence is true for every case.
@@ -1115,7 +1114,6 @@ function plainReason(row) {
     } else {
       var dec = plainText(r.decision || r.decision_type).toLowerCase();
       short = Object.prototype.hasOwnProperty.call(PLAIN_OUTCOME, dec) ? PLAIN_OUTCOME[dec] : PLAIN_GENERAL;
-      details.push(PLAIN_GENERAL_DETAIL);
     }
     if (raw.length >= 300) details.push(PLAIN_CUT);
   } else if (unpriced) {
