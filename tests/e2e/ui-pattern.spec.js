@@ -262,13 +262,13 @@ test.describe('Dashboard tab, header and access page (spec 009 T025)', () => {
       const note = e.querySelector('.h2note');
       return [e.querySelector('span').firstChild.textContent.trim(), note ? note.textContent.trim() : '', e.getAttribute('aria-expanded')];
     }))).toEqual([
-      ['Savings breakdown', '', 'true'], ['What the figures above cover', '', 'false'], ['Where routing moved a model', expect.stringMatching(/^\d+ models? changed$/), 'false'], ['Savings over time', '', 'false']]);
+      ['Savings breakdown', '', 'true'], ['What the figures above cover', '', 'false'], ['Where routing moved a model', expect.stringMatching(/^\d+ calls? moved to a cheaper model$/), 'false'], ['Savings over time', '', 'false']]);
     await expect(page.locator('#dimGrid')).toBeVisible();
     await expect(page.locator('#byModelWrap')).toBeHidden();
     await heads.nth(2).click();
     await expect(page.locator('#byModelWrap')).toBeVisible();
     await page.locator('button[data-pop="byModelInfo"]').click();
-    await expect(page.locator('#byModelInfo')).toContainText('Reasoning-reduction opportunities');
+    await expect(page.locator('#byModelInfo')).toContainText('asked for medium or high reasoning');
   });
 });
 

@@ -7,6 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem('cheaper-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <title>Cheaper — savings report</title>
 <style>
   /* Print-first. The screen view IS the print view, so what you see is exactly what the
@@ -32,11 +33,13 @@
     }
   }
   :root[data-theme="light"]{
+    color-scheme:light;
     --ink:#16161a; --mut:#5f5f6b; --soft:#3c3c46; --line:#e2e2e8; --bg:#ffffff;
     --panel:#fafafb; --green:#047857; --red:#b91c1c; --accent:#059669; --amber:#8a5a00;
     --blue:#1d4ed8;
   }
   :root[data-theme="dark"]{
+    color-scheme:dark;
     --ink:#f2f2f5; --mut:#9a9aa4; --soft:#c7c7cf; --line:#232329; --bg:#0b0b0d;
     --panel:#121216; --green:#34d399; --red:#f87171; --accent:#34d399; --amber:#fbbf24;
     --blue:#60a5fa;
@@ -787,12 +790,11 @@
   // consistently whole-history — and the Composition/Trend reconciliation below states
   // any shortfall that survives, rather than trusting the handler to stay fixed.
   set('scopeNote', REP
-    ? 'The hero figures and the period ladder below cover ' + SCOPE_HTML + '. ' +
-      'The ladder partitions that set, so it is built without the requested period filter ' +
-      '— a partition of a filtered slice would not partition anything. ' +
+    ? 'The large figures and the period table cover ' + SCOPE_HTML + ' and ignore the requested period. ' +
+      'The totals add up only the periods that show dollars. A period whose dollars are withheld is left out, ' +
+      'so a total can differ from Lifetime on the Reports tab. ' +
       reconcileClause() +
-      'The three gateway-proxy tables near the end are separate all-time aggregates that ' +
-      'honour no filter at all. Only the row export named under Method &amp; provenance ' +
+      'The last three tables are all-time totals that no filter changes. Only the row export named under Method &amp; provenance ' +
       'is narrowed by the requested period' +
       (NARROW.length
         ? '; the non-period filters named above narrow every other figure on this page ' +
@@ -2110,7 +2112,7 @@ function plainReason(row) {
         v: unpricedKnown
              ? unpriced.toLocaleString('en-US')
              : noClaim('No window reported an unpriced-call count. ' + NO_CLAIM),
-        s: (unpricedKnown && unpriced === 1 ? 'call' : 'calls') + ' excluded from both bases, counted here' +
+        s: (unpricedKnown && unpriced === 1 ? 'call' : 'calls') + ' left out of both totals, from every source' +
            (unpricedUnknown ? ' · ' + pl(unpricedUnknown, 'window') + ' reported no count'
                             : '') },
       { k: 'Windows not shown', v: (withheld + notCovered).toLocaleString('en-US'),
@@ -2183,7 +2185,7 @@ function plainReason(row) {
       { k: 'Calls routed cheaper', v: int(cnt.models_changed, NO_CLAIM),
         s: 'of ' + (cnt.intercepted === null || cnt.intercepted === undefined
                      ? 'an unknown number of' : Number(cnt.intercepted).toLocaleString('en-US')) +
-           ' intercepted' },
+           ' recorded calls' },
       { k: 'Costlier routes', v: qualifyFigure(D, dol.extra, money(dol.extra, NO_CLAIM)),
         s: (cnt.models_upcharged === null || cnt.models_upcharged === undefined
              ? 'count unavailable' : pl(cnt.models_upcharged, 'call')) + ', subtracted above',

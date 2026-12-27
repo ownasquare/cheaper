@@ -191,7 +191,6 @@
      for a real viewer or for the masked screenshot. */
   #sparkWrap{min-height:196px;}
   #sparkWrap:has(.spark-few){min-height:0;}
-  #tab-monitor:has(#sessions .session-row) .chats-none{display:none;}
   .peek-headline{font-size:1rem;margin-bottom:10px;}
   .peek-headline .green{color:var(--green);font-weight:700;}
   .harness-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:0.82rem;border-bottom:1px solid var(--line);}
@@ -280,6 +279,7 @@
      layer 3 winning, the toggle appeared to do nothing on such a machine. */
   @media (prefers-color-scheme: light){
     :root:not([data-theme="dark"]){
+      color-scheme:light;
       --bg:#f6f6f8; --card:#ffffff; --line:#e4e4ea; --text:#18181b; --muted:#5b616e;
       --green:#047857; --red:#dc2626; --blue:#1d4ed8; --pink:#db2777; --amber:#b45309;
       /* These MUST be repeated here, not inherited from :root. Omitting them left the
@@ -290,6 +290,7 @@
     }
   }
   :root[data-theme="light"]{
+    color-scheme:light;
     /* Contrast: --muted on --card is 5.1:1 and --green on --card 4.8:1, both above the
        WCAG AA 4.5:1 floor for body text. The previous #6b7280 / #059669 pair sat at
        4.3:1 and 3.9:1 — visibly fine, measurably failing. */
@@ -300,6 +301,7 @@
     --love-fg:#a81a5b; --red-fg:#b91c1c; --on-green:#ffffff; --green-hover:#065f46; --hover:#eef0f2;
   }
   :root[data-theme="dark"]{
+    color-scheme:dark;
     --bg:#0a0a0c; --card:#141418; --line:#212127; --text:#f2f2f5; --muted:#9a9aa4;
     --green:#34d399; --red:#f87171; --blue:#60a5fa; --pink:#f472b6; --amber:#fbbf24;
     --love-fg:#f9a8d4; --red-fg:#fca5a5; --on-green:#04130b; --green-hover:#6ee7b7; --hover:#1d1d22;
@@ -343,7 +345,7 @@
         radial-gradient(farthest-side at 0 50%,rgba(128,128,128,.55),transparent) left center/10px 100% no-repeat scroll,
         radial-gradient(farthest-side at 100% 50%,rgba(128,128,128,.55),transparent) right center/10px 100% no-repeat scroll;}
     .topnav .tabs::-webkit-scrollbar{display:none;}
-    .topnav .tabs a{flex:0 0 auto;white-space:nowrap;}
+    .topnav .tabs a{flex:0 0 auto;white-space:nowrap;padding:7px 9px;}
     .topnav .status{order:4;}
     .topnav .tierbadge,.topnav #upgradeBtn{order:4;}
     #statCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
@@ -453,7 +455,8 @@
   .logs-controls button:not(:disabled):hover{border-color:var(--muted);}
   td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
   th.num{text-align:right;}
-  .decpill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:0.7rem;font-weight:700;text-transform:capitalize;}
+  .decpill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:0.7rem;font-weight:700;}
+  .decpill::first-letter{text-transform:uppercase;}
   .decpill.downgrade{background:rgba(52,211,153,0.15);color:var(--green);}
   .decpill.escalate{background:rgba(248,113,113,0.15);color:var(--red-fg);}
   .decpill.kept{background:rgba(139,139,149,0.15);color:var(--muted);}
@@ -1018,6 +1021,7 @@
           <span><i class="sw measured"></i>measured <span class="muted">&mdash; observed by the gateway from provider-reported usage</span></span>
           <span><i class="sw estimated"></i>estimated <span class="muted">&mdash; reconstructed from local transcripts</span></span>
           <span class="muted">The two bases carry separate totals and are never summed.</span>
+          <span class="muted" id="tzNote"></span>
         </div>
         <!-- tabindex + role: a region that scrolls must be reachable by keyboard. On a phone this table is a list of cards and does not scroll. -->
         <div class="table-wrap" tabindex="0" role="region" aria-label="Savings by period">
@@ -1057,7 +1061,7 @@
       </div>
     </div>
     <div class="panel">
-      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="trend" aria-expanded="false" aria-controls="acc-trend"><span>Trend<span class="h2note">bucketed on each call&rsquo;s own local day</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="trend" aria-expanded="false" aria-controls="acc-trend"><span>Trend<span class="h2note">one bar pair per day noted by the gateway</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
       <div class="acc-b" id="acc-trend" hidden>
         <div class="toggle" id="bucketToggle" role="group" aria-label="Trend bucket">
           <button type="button" data-bucket="day">day</button>
@@ -1069,13 +1073,13 @@
     </div>
     <div class="two-col">
     <div class="panel">
-      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="tool" aria-expanded="false" aria-controls="acc-tool"><span>Savings by tool<span class="h2note">gateway proxy rows only &mdash; a different row set from the ladder above</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="tool" aria-expanded="false" aria-controls="acc-tool"><span>Savings by tool<span class="h2note">only calls through this gateway</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
       <div class="acc-b" id="acc-tool" hidden>
         <div id="byTool"></div>
       </div>
     </div>
     <div class="panel">
-      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="source" aria-expanded="false" aria-controls="acc-source"><span>Savings by source<span class="h2note">gateway proxy rows only</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="source" aria-expanded="false" aria-controls="acc-source"><span>Savings by source<span class="h2note">only calls through this gateway</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
       <div class="acc-b" id="acc-source" hidden>
         <div id="bySource"></div>
       </div>
@@ -2159,16 +2163,16 @@ function plainReason(row) {
     var obRate = mInfo.downgradeOutputRate, obN = mInfo.outputBearing;
     var obNote = '';
     if (!obRate.missing){
-      obNote = '<div class="sub">' + pctFrac(obRate.value).toFixed(1) + '% over the '
+      obNote = '<div class="sub">' + pctFrac(obRate.value).toFixed(1) + '% of the '
         + (obN.missing ? '' : obN.value.toLocaleString('en-US') + ' ')
-        + (obN.missing || obN.value !== 1 ? 'calls' : 'call') + ' that produced output</div>';
+        + (obN.missing || obN.value !== 1 ? 'calls' : 'call') + ' that produced output moved to a cheaper model</div>';
     } else if (!obN.missing && obN.value === 0){
       obNote = '<div class="sub warn">no call produced output, so no rate over completed '
         + 'work can be stated</div>';
     }
     html += '<div class="card"><div class="label">Downgrade rate</div><div class="value green">' + dr.toFixed(1) + '%</div>' +
             '<div class="bar-track"><div class="bar-fill" style="width:' + Math.min(100, Math.max(0, dr)) + '%"></div></div>' +
-            (obNote ? '<div class="sub">of every intercepted call</div>' + obNote : '') +
+            '<div class="sub">of all ' + total.toLocaleString('en-US') + ' recorded calls ran below the top tier</div>' + obNote +
             '</div>';
     // Saved / Spent / Savings % are all derived from the SAME token counts, so they carry
     // the SAME basis qualifier or none of them do — see approxFigure(). Qualifying only
@@ -2202,31 +2206,26 @@ function plainReason(row) {
     var changed = num(counts.models_changed, 0);
     var opps = num(counts.reasoning_opportunities, 0);
     var note = document.getElementById('byModelHeadNote');
-    if (note) note.textContent = changed.toLocaleString('en-US') + (changed === 1 ? ' model changed' : ' models changed');
+    if (note) note.textContent = changed.toLocaleString('en-US') + (changed === 1 ? ' call moved to a cheaper model' : ' calls moved to a cheaper model');
     var info = document.getElementById('byModelInfoBody');
-    if (info) info.innerHTML = '<p><b>Reasoning-reduction opportunities.</b> ' + opps.toLocaleString('en-US') + '</p>'
-      + '<p>Counts of calls whose model was CHANGED, by the model they ended on. The right-hand figure is the net; a negative one is a model routing keeps '
-      + 'moving traffic <b>up</b> to, which is a policy question rather than a saving.</p>';
+    if (info) info.innerHTML = '<p>Calls that moved to a cheaper model, by the model they ended on. The right-hand figure is the net. A call that cost more than the model you asked for '
+      + 'counts as a negative saving, so a period can read lower than a shorter one inside it.</p>'
+      + '<p>Calls sent to the smallest model that asked for medium or high reasoning: ' + opps.toLocaleString('en-US') + '.</p>';
   }
 
   var UNPRICED_REASONS = [
     ['estimated_usage', 'Token counts were estimated, not reported',
-     'The provider returned no usage for these calls, so their tokens were inferred from '
-     + 'the request. Inferred tokens can be counted, but they cannot be priced as measured.',
+     'The provider reported no usage, so these tokens were estimated and cannot be priced as measured.',
      '--amber'],
     ['non_2xx', 'The call did not succeed',
-     'A call that failed has no completion to bill, so there is nothing to price.', '--red'],
+     'A failed call has no completion to bill.', '--red'],
     ['model_not_in_catalog', 'No published rate for that model',
-     'The model, or its rate on that call’s own day, is absent from the price catalog. '
-     + 'This is the one you can usually fix: add the rate and these calls start counting.',
+     'The model, or its price on that day, is not in the price list. Add the price and these calls count.',
      '--blue'],
     ['undatable', 'No derivable calendar day',
-     'Without a day there is no historical rate to price at, and pricing it at today’s '
-     + 'rates would silently substitute one frame for another.', '--pink'],
+     'Without a day there is no price to use, and today’s price would be a different one.', '--pink'],
     ['cache_state_indeterminate', 'Cache state unrecoverable',
-     'A model switch invalidated the prompt cache and the baseline arm’s cache state '
-     + 'cannot be recovered from the record, so the saving’s SIGN is undetermined — '
-     + 'not merely its size.', '--muted']
+     'A model switch emptied the cache and its earlier state cannot be recovered, so even whether it saved money is unknown.', '--muted']
   ];
 
   function renderUnpriced(d){
@@ -2290,24 +2289,18 @@ function plainReason(row) {
         + pctOf(n).toFixed(1) + '%</span>';
     };
     if (priced > 0){
-      legend += line('--green', 'Priced', 'These are the calls every dollar figure above is '
-        + 'computed from.', priced);
+      legend += line('--green', 'Priced', 'The calls every dollar figure above comes from.', priced);
     }
     rows.forEach(function(r){ legend += line(r.color, r.label, r.why, r.n); });
     legend += '</div>';
     unpricedInfo(more);
 
-    var note = '';
+    var note = '', cover = '<div class="unpriced-note">Covers the <b>' + examined.value.toLocaleString('en-US') + '</b> call'
+      + (examined.value === 1 ? '' : 's') + ' this gateway handled, not calls rebuilt from chat history.';
     if (excluded === 0){
-      note = '<div class="unpriced-note">Every one of the <b>'
-        + examined.value.toLocaleString('en-US') + '</b> examined call'
-        + (examined.value === 1 ? '' : 's') + ' could be priced, so the figures above cover '
-        + 'all of them.</div>';
+      note = cover + ' All could be priced.</div>';
     } else {
-      note = '<div class="unpriced-note"><b>' + excluded.toLocaleString('en-US') + '</b> of '
-        + examined.value.toLocaleString('en-US') + ' examined call'
-        + (examined.value === 1 ? '' : 's') + ' contributed nothing to any dollar figure '
-        + 'above. They are excluded, not counted as zero.</div>';
+      note = cover + ' <b>' + excluded.toLocaleString('en-US') + '</b> could not be priced and are left out, not counted as zero.</div>';
     }
     if (priced + excluded !== examined.value){
       note += '<div class="unpriced-note" style="color:var(--red)">These counts do not '
@@ -2339,8 +2332,7 @@ function plainReason(row) {
     var names = Object.keys(models);
     if (!names.length){
       wrap.innerHTML = '<div class="empty-note">No call has had its model changed yet, so '
-        + 'there is nothing to compare. This is not a saving of ' + money(0) + ' — it is no '
-        + 'routing decisions at all.</div>';
+        + 'there is nothing to compare. This is not a saving of ' + money(0) + ': no model was changed.</div>';
       return;
     }
     // Busiest first, ties by model id, so the order is stable between pushes. A list that
@@ -2445,7 +2437,7 @@ function plainReason(row) {
     return {
       savedModelS: m.value, modelMissing: m.missing,
       savedReasoningS: r.value, reasoningMissing: r.missing,
-      label: 'saved (from model routing)'
+      label: 'saved, estimated from typical model speeds'
     };
   }
   function renderDims(d){
@@ -3627,8 +3619,7 @@ function plainReason(row) {
       + '<span><i class="sw measured"></i>measured</span>'
       + '<span><i class="sw estimated"></i>estimated</span>'
       + (neg ? '<span><i class="sw neg"></i>cost more than it saved</span>' : '')
-      + '<span class="muted">each bar is scaled against its OWN basis; the two are never '
-      + 'summed</span></div>'
+      + '<span class="muted">measured and estimated bars use separate scales</span></div>'
       + '<div class="trend-scroll" tabindex="0" role="region" '
       + 'aria-label="Savings trend, scrollable">'
       + '<div class="trend">' + bars + '</div>'
@@ -3642,6 +3633,8 @@ function plainReason(row) {
     var tz = '';
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){}
     var q = tz ? ('?tz=' + encodeURIComponent(tz)) : '';
+    var zn = document.getElementById('tzNote');
+    if (zn) zn.textContent = 'Days start at midnight in your browser’s zone (' + (tz || 'UTC') + '). The printable report uses UTC; the trend, the day the gateway noted.';
     Promise.all([
       api('/api/v1/reports/periods' + q).then(function(r){ return r.ok ? r.json() : null; }),
       api('/api/v1/reports/breakdown' + (q ? q + '&' : '?') + 'dim=' + encodeURIComponent(reportsState.dim))
@@ -4806,7 +4799,7 @@ function plainReason(row) {
           var active = age <= ACTIVE_WINDOW_S;
           // An empty session id means the request carried no session header, so every such call folds into this one row.
           var anonymous = !g.id;
-          var label = anonymous ? 'no session id' : g.id;
+          var label = anonymous ? 'no session id' : 'Session ' + g.id.slice(0, 8);
           var title = anonymous
             ? 'This client sent no session header, so its calls cannot be separated into '
               + 'individual chats and are grouped into one row.'
@@ -6385,7 +6378,7 @@ function plainReason(row) {
     var noCalls = ordered.filter(function(r){ return !seen(r); });
     var listed = attrImpShowAll ? ordered : ordered.filter(seen);
     var main = listed.filter(function(r){ return r.family !== 'unmeasured'; }), absent = listed.filter(function(r){ return r.family === 'unmeasured'; });
-    var tb = main.map(attrImpactRowHtml).join('');
+    var tb = main.map(attrImpactRowHtml).join('') || (absent.length ? '' : '<tr><td colspan="7" class="muted">No feature has been seen on a call yet.</td></tr>');
     if (absent.length) tb += '<tr class="ev-grp"><td colspan="7"><button type="button" class="ev-exp" id="ev-grp-btn" data-ev-grp="1" aria-expanded="' + (attrImpHidden ? 'false' : 'true')
       + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable (' + absent.length + ')</button> <span class="muted">they apply but record no value</span></td></tr>'
       + (attrImpHidden ? '' : absent.map(attrImpactRowHtml).join(''));
@@ -6465,14 +6458,14 @@ function plainReason(row) {
       + '<td class="num">' + (tok === null ? '\u2014' : esc('about ' + tokenCount(tok))) + '</td></tr>';
   }
   function attrChatsHtml(){
-    if (!attrOn || !attrChats) return '';
+    if (!attrOn || !attrChats || !attrChats.rows.length) return '';
     var info = '<b>Chats</b> are groups of calls. A chat whose client sent a session header is exact. Without one, calls from one harness that are close together are grouped and marked <b>~ inferred</b>, which is a guess. '
       + 'Times are measured at the gateway, not by the provider. Layer tokens are the layers\u2019 own estimates, in tokens only, and are not added to anything. No chat text is ever stored or shown.';
     return '<h2>Chats<span class="h2note">newest 50</span><button type="button" class="info-btn" data-ev-cinfo="1" aria-expanded="' + (attrChatsInfoOpen ? 'true' : 'false') + '" aria-controls="evChatsInfo" aria-label="How to read the chat list">i</button></h2>'
       + '<div class="info-pop" id="evChatsInfo" tabindex="0" role="group" aria-label="How to read the chat list"' + (attrChatsInfoOpen ? '' : ' hidden') + '>' + info + '</div>'
       + (attrChatsStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last chats received.</div>' : '')
-      + (attrChats.rows.length ? '<div class="table-wrap" tabindex="0" role="region" aria-label="Chats (scrollable)"><table><thead><tr><th>Start</th><th>End</th><th class="num">Duration</th><th class="num">First response</th><th>Harness</th><th>Models</th><th>Reasoning</th><th class="num">Calls</th><th class="num">Features on</th><th class="num">Estimated layer tokens</th></tr></thead><tbody>'
-        + attrChats.rows.map(attrChatRowHtml).join('') + '</tbody></table></div>' : '<div class="empty-note chats-none">No chats have been recorded yet.</div>');
+      + ('<div class="table-wrap" tabindex="0" role="region" aria-label="Chats (scrollable)"><table><thead><tr><th>Start</th><th>End</th><th class="num">Duration</th><th class="num">First response</th><th>Harness</th><th>Models</th><th>Reasoning</th><th class="num">Calls</th><th class="num">Features on</th><th class="num">Estimated layer tokens</th></tr></thead><tbody>'
+        + attrChats.rows.map(attrChatRowHtml).join('') + '</tbody></table></div>');
   }
   function attrRenderChats(){
     var el = document.getElementById('evChats');

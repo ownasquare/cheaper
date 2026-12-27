@@ -3921,9 +3921,9 @@ test('dashboard.html: the downgrade rate states the population it was computed o
     { downgrade_rate_output_bearing: 25.0, output_bearing_calls: 4 }) });
   const card = statCard(html, 1);
   assert.strictEqual(card.value, '67.0%', 'the existing rate was redefined rather than framed');
-  assert.match(text(card.card), /of every intercepted call/,
+  assert.match(text(card.card), /of all 94 recorded calls ran below the top tier/,
     'the headline rate does not name its own population');
-  assert.match(text(card.card), /25\.0% over the 4 calls that produced output/,
+  assert.match(text(card.card), /25\.0% of the 4 calls that produced output moved to a cheaper model/,
     'the output-bearing rate is not stated beside it');
 
   // NULL, never 0.0, when nothing produced output: no population, no rate. "0.0% of
@@ -4785,17 +4785,17 @@ test('dashboard.html: every unpriced reason is named, counted and given its reme
   assert.match(unesc(t), /No comparison: after the change of model, the cost of the cache cannot be known\./, 'a known price with an open comparison says "No comparison"');
   assert.ok(!/No published rate for that model|No derivable calendar day|Cache state unrecoverable|Token counts were estimated, not reported/.test(t), 'an old label is back');
   // The longer texts and the remedies are behind the heading's icon, word for word, and not in the legend.
-  assert.ok(!/add the rate|inferred from the request/.test(t), 'a long text is still visible in the legend');
+  assert.ok(!/Add the price|were estimated and cannot be priced/.test(t), 'a long text is still visible in the legend');
   const behind = unesc(text(unpricedDriver.last()));
-  assert.match(behind, /add the rate and these calls start counting/);
-  assert.match(behind, /Inferred tokens can be counted, but they cannot be priced as measured\./);
-  assert.match(behind, /nothing to price/);
+  assert.match(behind, /Add the price and these calls count/);
+  assert.match(behind, /these tokens were estimated and cannot be priced as measured\./);
+  assert.match(behind, /A failed call has no completion to bill/);
   // …and the one that is usually the reader's to fix says so, behind the icon.
-  assert.match(behind, /add the rate/, 'the catalog gap does not tell the reader it is the actionable one');
+  assert.match(behind, /Add the price/, 'the catalog gap does not tell the reader it is the actionable one');
   // The excluded total is stated as EXCLUDED, never as a zero contribution.
-  assert.match(t, /40 of 100 examined calls contributed nothing/,
+  assert.match(t, /Covers the 100 calls this gateway handled, not calls rebuilt from chat history\. 40 could not be priced and are left out/,
     `the excluded total is not stated; got: ${t.slice(0, 400)}`);
-  assert.match(t, /excluded, not counted as zero/,
+  assert.match(t, /left out, not counted as zero/,
     'the panel does not distinguish an excluded row from a row that saved nothing');
   // One bar segment per non-zero reason, plus the priced segment.
   assert.strictEqual((html.match(/<i style="width:/g) || []).length, 6,
@@ -4816,7 +4816,7 @@ test('dashboard.html: a fully-priced window says so positively', () => {
   // "Nothing was excluded" is a real, reassuring result and must not render as an empty
   // panel that reads like a broken one.
   const t = text(unpricedDriver()(counts({ examined: 42, priced: 42, unpriced: {} })));
-  assert.match(t, /Every one of the 42 examined calls could be priced/,
+  assert.match(t, /Covers the 42 calls this gateway handled, not calls rebuilt from chat history\. All could be priced\./,
     `a clean window did not say so; got: ${t.slice(0, 300)}`);
 });
 
@@ -6194,10 +6194,10 @@ test('T025 Dashboard tab: the number of changed models stands in the heading of 
   const els = { byModelHeadNote: { textContent: '' }, byModelInfoBody: { innerHTML: '' } };
   const run = new Function('document', fnSource(js, 'num') + '\n' + fnSource(js, 'renderHeadFigures') + '\nreturn renderHeadFigures;')({ getElementById: (id) => els[id] || null });
   run({ counts: { intercepted: 6, models_changed: 3, reasoning_opportunities: 12 } });
-  assert.strictEqual(els.byModelHeadNote.textContent, '3 models changed');
-  assert.match(els.byModelInfoBody.innerHTML, /Reasoning-reduction opportunities\.<\/b> 12</);
-  run({ counts: { models_changed: 1 } }); assert.strictEqual(els.byModelHeadNote.textContent, '1 model changed');
-  run({}); assert.strictEqual(els.byModelHeadNote.textContent, '0 models changed'); assert.match(els.byModelInfoBody.innerHTML, /> 0</);
+  assert.strictEqual(els.byModelHeadNote.textContent, '3 calls moved to a cheaper model');
+  assert.match(els.byModelInfoBody.innerHTML, /asked for medium or high reasoning: 12\./);
+  run({ counts: { models_changed: 1 } }); assert.strictEqual(els.byModelHeadNote.textContent, '1 call moved to a cheaper model');
+  run({}); assert.strictEqual(els.byModelHeadNote.textContent, '0 calls moved to a cheaper model'); assert.match(els.byModelInfoBody.innerHTML, /reasoning: 0\./);
   const pane = T25_PANE();
   assert.match(pane, /data-acc="bymodel"[\s\S]*?<span class="h2note" id="byModelHeadNote"><\/span>[\s\S]*?data-pop="byModelInfo"/, 'the icon sits beside that heading');
   assert.match(pane, /id="byModelInfo"[^>]*hidden>/);
@@ -6456,11 +6456,11 @@ test('T065 chart: the caption says what a point spans, the rest stands behind it
 test('T065 "Where routing moved a model": one visible sentence, the long note is behind the heading\'s icon', () => {
   const t = text(byModelDriver()({ downgraded_by_model: { 'claude-haiku-4-5': 3 }, upcharged_by_model: { 'claude-opus-5': 1 } }));
   assert.match(t, /Calls that ended on another model, by that model\./);
-  assert.ok(!/policy question|net; a negative/.test(t), 'the long note is still visible');
+  assert.ok(!/negative saving|net\. A call/.test(t), 'the long note is still visible');
   const js = ACCT_JS();
   const els = { byModelHeadNote: { textContent: '' }, byModelInfoBody: { innerHTML: '' } };
   new Function('document', fnSource(js, 'num') + '\n' + fnSource(js, 'renderHeadFigures') + '\nrenderHeadFigures({ counts: { models_changed: 2 } });')({ getElementById: (id) => els[id] || null });
-  assert.match(els.byModelInfoBody.innerHTML, /Counts of calls whose model was CHANGED, by the model they ended on\. The right-hand figure is the net; a negative one is a model routing keeps moving traffic <b>up<\/b> to, which is a policy question rather than a saving\./);
+  assert.match(els.byModelInfoBody.innerHTML, /Calls that moved to a cheaper model, by the model they ended on\. The right-hand figure is the net\. A call that cost more than the model you asked for counts as a negative saving, so a period can read lower than a shorter one inside it\./);
 });
 
 test('T065 Token-saving layers: the link shows the feature\'s name, its id stands only in the address', () => {
@@ -6840,8 +6840,8 @@ test('dashboard.html T081: one plain label per card, no empty chart box, the lis
   assert.match(html, /Not enough history yet for a trend: at least '\s*\+ SPARK_MIN_POINTS \+ ' points are needed\./);
   assert.match(css, /#sparkWrap:has\(\.spark-few\)\{min-height:0;\}/, 'the empty box under the short message is back');
   assert.match(html, /sh\.textContent = live \? 'Active sessions' : 'Recent sessions'/);
-  assert.match(css, /#tab-monitor:has\(#sessions \.session-row\) \.chats-none\{display:none;\}/);
-  assert.match(html, /class="empty-note chats-none">No chats have been recorded yet\./);
+  // Round 3: a Chats heading with nothing under it is not drawn at all (the empty note and its CSS are gone).
+  assert.ok(!/chats-none|No chats have been recorded yet/.test(html), 'the empty Chats note is back');
   assert.match(html, /\(r\.level === 'none' \? 'no effort' : esc\(r\.level\)\)/);
   assert.ok(!/ in the register &mdash;/.test(html), 'the zero-price sentence still says "register"');
   // plainAck lifted out whole and run on the gateway's own two long sentences (metrics.py _ACK_MIXED and _ACK_UNMEASURED).
@@ -6857,4 +6857,86 @@ test('dashboard.html T081: one plain label per card, no empty chart box, the lis
   }
   assert.strictEqual(plainAck('No call could be priced, so there is no saving to report.'), '', 'a sentence that is already plain gets no second version');
   assert.ok(src.includes('techBlock([m.acknowledgement])') || html.includes('techBlock([m.acknowledgement])'), 'the original is no longer under Technical details');
+});
+
+// ---- Spec 009 round 3 (T082, T083): the third reading test and the numbers audit ----
+
+test('dashboard.html T082: the downgrade card gives each rate its own denominator, even when only the first can be stated', () => {
+  const render = cardsDriver();
+  const full = statCard(render({ total: 6, downgrade_rate: 83.3, measurement: Object.assign({}, UNMEASURED_CASES[0][1],
+    { downgrade_rate_output_bearing: 75.0, output_bearing_calls: 4 }) }), 1);
+  assert.match(text(full.card), /of all 6 recorded calls ran below the top tier/);
+  assert.match(text(full.card), /75\.0% of the 4 calls that produced output moved to a cheaper model/);
+  // A gateway that publishes no output-bearing rate still says what the headline rate is a share of.
+  const bare = statCard(render({ total: 6, downgrade_rate: 83.3 }), 1);
+  assert.match(text(bare.card), /of all 6 recorded calls ran below the top tier/, 'the headline rate lost its denominator');
+  assert.ok(!/intercepted/.test(text(bare.card)), 'the old wording is back');
+});
+
+test('dashboard.html T082: the figures panel says whose calls it covers; a negative saving and a changed call are named in plain words', () => {
+  const t = text(unpricedDriver()(counts({ examined: 6, priced: 4, unpriced: { non_2xx: 2 } })));
+  assert.match(t, /Covers the 6 calls this gateway handled, not calls rebuilt from chat history\. 2 could not be priced and are left out, not counted as zero\./);
+  assert.ok(t.length < 1200 && !/policy question/.test(t));
+  const js = ACCT_JS();
+  const els = { byModelHeadNote: { textContent: '' }, byModelInfoBody: { innerHTML: '' } };
+  new Function('document', fnSource(js, 'num') + '\n' + fnSource(js, 'renderHeadFigures') + '\nrenderHeadFigures({ counts: { models_changed: 3 } });')({ getElementById: (id) => els[id] || null });
+  assert.match(els.byModelInfoBody.innerHTML, /a period can read lower than a shorter one inside it/);
+  assert.ok(!/models? changed/.test(els.byModelHeadNote.textContent), '"models changed" counts calls, not models');
+});
+
+test('dashboard.html T082: the Reports tab names the zone its days start in, and says what the printable report and the trend use', () => {
+  assert.match(ACCT_HTML, /<span class="muted" id="tzNote"><\/span>/);
+  const src = ACCT_HTML.slice(ACCT_HTML.indexOf("var zn = document.getElementById('tzNote');"));
+  const line = /zn\.textContent = ('[^;]*);/.exec(src);
+  assert.ok(line, 'the note is not written from the browser zone');
+  const make = (tz) => new Function('tz', 'return ' + line[1] + ';')(tz);
+  assert.strictEqual(make('America/Los_Angeles'), 'Days start at midnight in your browser’s zone (America/Los_Angeles). The printable report uses UTC; the trend, the day the gateway noted.');
+  assert.ok(make('America/Argentina/ComodRivadavia').length <= 160, 'the longest zone name makes the sentence over 160 characters');
+  assert.match(ACCT_HTML, /one bar pair per day noted by the gateway/);
+  assert.ok(!/gateway proxy rows only/.test(ACCT_HTML), 'the "gateway proxy rows" jargon is back');
+  assert.ok(!/scaled against its OWN basis/.test(ACCT_HTML));
+});
+
+test('dashboard.html and report.html T083: each theme tells the browser its own colour scheme, so controls are not drawn dark in light', () => {
+  const css = ACCT_HTML.split('</style>')[0];
+  assert.match(css, /:root:not\(\[data-theme="dark"\]\)\{\s*color-scheme:light;/, 'the OS-light layer');
+  assert.match(css, /:root\[data-theme="light"\]\{\s*color-scheme:light;/);
+  assert.match(css, /:root\[data-theme="dark"\]\{\s*color-scheme:dark;/);
+  const rep = readReport();
+  assert.match(rep, /:root\[data-theme="light"\]\{\s*color-scheme:light;/);
+  assert.match(rep, /:root\[data-theme="dark"\]\{\s*color-scheme:dark;/);
+});
+
+test('report.html T083: the printable report follows the theme chosen on the dashboard (same saved key), and print stays on paper colours', () => {
+  const rep = readReport();
+  assert.match(rep, /localStorage\.getItem\('cheaper-theme'\)/);
+  const m = /<script>(try\{var t=localStorage[^<]*)<\/script>/.exec(rep);
+  assert.ok(m, 'the early theme script is missing');
+  for (const [saved, want] of [['light', 'light'], ['dark', 'dark'], [null, null], ['pink', null]]) {
+    let set = null;
+    new Function('localStorage', 'document', m[1])({ getItem: () => saved }, { documentElement: { setAttribute: (k, v) => { if (k === 'data-theme') set = v; } } });
+    assert.strictEqual(set, want, 'saved ' + saved);
+  }
+  // A page where storage throws is not broken by it.
+  new Function('localStorage', 'document', m[1])({ getItem: () => { throw new Error('denied'); } }, { documentElement: { setAttribute() { throw new Error('no'); } } });
+  assert.ok(rep.indexOf(m[0]) < rep.indexOf('<style>'), 'the choice is applied after the first paint');
+});
+
+test('report.html T082: the totals say what they add up, the not-priced count says its source, and the legacy card names its denominator', () => {
+  const rep = readReport();
+  assert.match(rep, /The totals add up only the periods that show dollars\. A period whose dollars are withheld is left out, '? ?\+?\s*'?so a total can differ from Lifetime on the Reports tab\./);
+  assert.match(rep, /left out of both totals, from every source/);
+  assert.ok(!/excluded from both bases, counted here/.test(rep));
+  assert.match(rep, /' recorded calls' \},/);
+  assert.ok(!/' intercepted' \}/.test(rep));
+});
+
+test('dashboard.html T083: phone tab row fits at 390 px, Feature impact says when nothing was seen, a Chats heading never stands alone, "Not recorded" keeps its case', () => {
+  assert.match(ACCT_HTML, /\.topnav \.tabs a\{flex:0 0 auto;white-space:nowrap;padding:7px 9px;\}/);
+  assert.match(ACCT_HTML, /No feature has been seen on a call yet\./);
+  const chats = ACCT_HTML.slice(ACCT_HTML.indexOf('function attrChatsHtml(){'));
+  assert.match(chats, /if \(!attrOn \|\| !attrChats \|\| !attrChats\.rows\.length\) return '';/);
+  assert.match(ACCT_HTML, /\.decpill::first-letter\{text-transform:uppercase;\}/);
+  assert.ok(!/\.decpill\{[^}]*text-transform:capitalize/.test(ACCT_HTML), 'every word of a decision starts with a capital again');
+  assert.match(ACCT_HTML, /'Session ' \+ g\.id\.slice\(0, 8\)/);
 });
