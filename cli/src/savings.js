@@ -154,9 +154,19 @@ function tokenCell(w, tok) {
   const parts = [];
   if (haveT && t.measured) parts.push(tok(t.measured) + ' measured');
   if (haveT && t.estimated) parts.push(tok(t.estimated) + ' est.');
-  if (haveU && un) parts.push(tok(un) + ' unpriced');
+  if (haveU && un) parts.push(tok(un) + ' not priced');
   return parts.length ? parts.join(' · ') : '0';
 }
+
+// The words under the figures (spec 009 T081). "measured" and "est." are said once, tokens are said to include cached
+// input (derive.js totalTokens adds the provider's cache reads and writes to input and output), and "not priced" is
+// said in one sentence. What the command reads is said under the header.
+const SOURCE_SAID = 'These figures read only the record files on this computer. Calls that only the gateway recorded are not included, so they can be lower than the totals of cheaper reports.';
+const KEY_LINES = [
+  'measured = counted from the usage the provider reported. est. = worked out afterwards from chat history files.',
+  'Tokens include input the provider kept in its cache (cached input), so one call can count more than the text you typed.',
+  'Not priced = tokens of calls that could not be given a price, so they have no amount.',
+];
 
 function run(argv = []) {
   const args = argv || [];
@@ -167,6 +177,9 @@ function run(argv = []) {
   console.log('');
   console.log('  ' + c.amber('cheaper savings') + c.dim('  — realized routing savings, by when the calls happened'));
   console.log('  ' + c.dim(`source: this computer's record files · ${TW.zoneNote(b.tz, true)} · prices as of ${b.catalog.as_of} · each period includes its start and stops just before its end`));
+  // Why these totals can be lower than `cheaper reports` (spec 009 T081): this command reads only the record files on
+  // this computer, while the report also counts the gateway's own store. Said in one sentence; no count is made up.
+  console.log('  ' + c.dim(SOURCE_SAID));
   console.log('');
   const seenNotes = new Map();
   for (const w of b.ladder) {
@@ -181,6 +194,8 @@ function run(argv = []) {
     console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22)) + c.dim(said));
     console.log('  ' + ' '.repeat(22) + c.dim(rest));
   }
+  console.log('');
+  for (const line of KEY_LINES) console.log('  ' + c.dim(line));
   console.log('');
   // HOLES IN THE EVIDENCE, printed on BOTH branches and BEFORE the empty state.
   //
@@ -238,4 +253,4 @@ function computeSince(now) {
 // It carried the identical `!acc.calls`-first collapse and nothing could see it, because
 // the only test over this file drives `run()` end to end and never reaches a window whose
 // dollars are withheld.
-module.exports = { run, compute, computeSince, money, ledger, cell };
+module.exports = { run, compute, computeSince, money, ledger, cell, SOURCE_SAID, KEY_LINES };

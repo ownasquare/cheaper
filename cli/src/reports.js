@@ -207,9 +207,14 @@ function periodLines(w, seen) {
   };
   const out = ['↳ ' + mark].concat(said.map((s) => '  ' + tidy(s)));
   if (rest.length) out.push('  Details:', ...rest.map((n) => '    ' + tidy(n)));
-  for (const cmd of commands) out.push('  Type this in a terminal: ' + cmd);
+  for (const cmd of commands) out.push('  Run: ' + cmd);
   return seen ? TW.once(out, seen) : out;
 }
+
+// "Withheld", "not shown" and "events" in one sentence (spec 009 T081). Withheld is what claimState() decides: rows were
+// seen, but over a fifth of their tokens could not be priced (or none was), so the amount is not claimed. The cell for it
+// reads "not shown". Events are the calls that were counted.
+const WITHHELD_SAID = 'In plain words: withheld means the amount is not shown, because more than a fifth of that period\'s tokens could not be priced. Its calls and tokens are still counted (events are calls).';
 
 // The row of old chats: one sentence, then the rest of what the dashboard keeps behind its icon (FR-014).
 const LEGACY_SAID = 'Each is one figure for a whole chat, from before Cheaper recorded each call. The dollars were frozen as computed at the time and the timestamps are imprecise. Excluded from every period above and from Lifetime; never added to either basis.';
@@ -357,10 +362,13 @@ function renderReport(r, opts) {
     : '   (The periods do not overlap and add up to Lifetime.)'));
   if (suppressedWins.length) {
     const nw = suppressedWins.length;
+    // FR-084: this footnote is the page's own sentence and stays word for word (html.test.js pins the two together).
     console.log('  ' + c.dim(`↳ ${nw} ${nw === 1 ? 'period below withholds its' : 'periods below withhold their'} `
       + 'dollars. Their priced rows still contribute to Lifetime, which is computed '
       + 'independently, so the withheld rows cannot be added back and the column does '
       + 'not sum. Compare on events or tokens, which are never withheld.'));
+    // In plain words, once, under it (spec 009 T081): what "withheld", "not shown" and "events" mean here.
+    console.log('  ' + c.dim(WITHHELD_SAID));
   }
   console.log('  ' + c.dim('period'.padEnd(22) + 'measured │ estimated'.padEnd(30) + 'from → to'));
   console.log('  ' + c.dim('─'.repeat(90)));
@@ -382,7 +390,7 @@ function renderReport(r, opts) {
 
   // --- 2. period over period, with an explicit n on BOTH sides ---------------------
   if (r.comparisons) {
-    console.log('  ' + c.bold('Period over period') + c.dim('   (n is shown so a 400% jump on 3 events reads as noise)'));
+    console.log('  ' + c.bold('Period over period') + c.dim('   (n = the calls behind each figure. A big change on a few calls means little.)'));
     for (const k of Object.keys(r.comparisons)) {
       const cmp = r.comparisons[k];
       console.log('  ' + c.bold(('this ' + k).padEnd(22)) + pair(cmp.current, 'saved')
@@ -514,10 +522,10 @@ function renderReport(r, opts) {
     console.log('');
   }
 
-  console.log('  ' + c.dim('measured = observed by the Cheaper gateway from provider-reported usage.'));
-  console.log('  ' + c.dim('estimated = reconstructed from local harness transcripts.'));
-  console.log('  ' + c.dim('The two bases carry SEPARATE totals and are never summed. If you need one'));
-  console.log('  ' + c.dim('number, state which basis it came from.'));
+  console.log('  ' + c.dim('measured = counted by the Cheaper gateway from the usage the provider reported.'));
+  console.log('  ' + c.dim('estimated = worked out afterwards from chat history files on this computer.'));
+  console.log('  ' + c.dim('The two are kept apart and never added together. When you quote a figure,'));
+  console.log('  ' + c.dim('say which of the two it is.'));
   console.log('');
 }
 

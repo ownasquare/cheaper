@@ -36,7 +36,7 @@ test('the dispatcher prints the table, explain and chats, and prints no colour i
   assert.ok(t.out.includes('estimated 0.4% to 4.9% of spend') && t.out.includes('Needs a decision') && !t.out.includes('silent_inert'), t.out);
   assert.ok(!t.out.includes(ESC), 'a pipe is not a terminal: no ANSI colour');
   const e = await viaGateway(['features', 'explain', 'hoist', '--window', '7d']);
-  assert.ok(e.code === 0 && e.out.includes('fire rate 15.4%'), e.out);
+  assert.ok(e.code === 0 && e.out.includes('acted on 15.4% of the calls it could work on'), e.out);
   assert.ok(e.gw.urls().includes('/api/v1/attribution/features?window=7d&limit=1000'), e.gw.urls().join(' '));
   const c = await viaGateway(['chats', '--from', '2026-12-20']);
   assert.ok(c.code === 0 && c.out.includes('claude-code (inferred)') && !c.out.includes(ESC), c.out);
@@ -87,7 +87,7 @@ test('features: the short view by default, the complete list with --all, and --j
   const short = await viaGateway(['features']);
   const full = await viaGateway(['features', '--all']);
   assert.ok(short.code === 0 && full.code === 0, short.out + full.out);
-  assert.ok(!short.out.includes('docstring_compress') && short.out.includes('Type this in a terminal: cheaper features --all'), short.out);
+  assert.ok(!short.out.includes('docstring_compress') && short.out.includes('Run: cheaper features --all'), short.out);
   assert.ok(full.out.includes('docstring_compress') && full.out.includes('Off or not wired'), full.out);
   assert.ok(short.gw.urls().join() === full.gw.urls().join(), 'the same requests are made: ' + short.gw.urls() + ' / ' + full.gw.urls());
   const a = await viaGateway(['features', '--json']);

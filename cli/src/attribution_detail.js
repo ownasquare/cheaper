@@ -89,8 +89,8 @@ function renderExplain(row, payload, opts) {
     head('What it did');
     L.push(`    applied ${F.int(a.applied)} · would apply ${F.int(a.would_apply)} · observed ${F.int(a.observed)} · no change ${F.int(a.no_change)} · errors ${F.int(a.errors)} · silent ${F.int(a.silent)}`);
     const fr = a.fire_rate;
-    if (fr) L.push('    fire rate ' + F.pct(fr.point) + ' (95% interval ' + F.pct((fr.wilson95 || [])[0]) + ' to '
-      + F.pct((fr.wilson95 || [])[1]) + ')' + (F.finite(a.zero_upper95) ? ' · never fired: under ' + F.pct(a.zero_upper95) + ' at 95%' : ''));
+    if (fr) L.push('    acted on ' + F.pct(fr.point) + ' of the calls it could work on (95% interval ' + F.pct((fr.wilson95 || [])[0]) + ' to '
+      + F.pct((fr.wilson95 || [])[1]) + ')' + (F.finite(a.zero_upper95) ? ' · it never acted: under ' + F.pct(a.zero_upper95) + ' at 95%' : ''));
     L.push('    ' + standDownLine(a));
   }
   head('Estimated value ' + p.dim('(this feature alone; never added to another feature)'));

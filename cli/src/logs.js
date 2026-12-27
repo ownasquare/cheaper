@@ -131,6 +131,14 @@ function storeHoles(data) {
   });
 }
 
+// The three lines above the table (spec 009 T083). Baseline is the model that was asked for; Served is the one that
+// answered; Baseline $ and Actual $ are what each would have cost. The decision words are the register's own.
+const HEAD_LINES = [
+  'Baseline is the model you asked for. Served is the model that answered. Baseline $ and Actual $ are what each one costs for the call.',
+  'Decision: kept = the same model, downgrade = a smaller one, escalate = a larger one, unknown = the outcome was not recorded.',
+  'Tokens are shown as input / output.',
+];
+
 async function fetchRows(o) {
   const res = await api.getJson('/api/v1/logs' + api.qs({
     limit: o.limit, session: o.session, from: o.from, to: o.to,
@@ -212,6 +220,10 @@ function renderTable(data, opts) {
   const vis = (s) => String(s).replace(/\[[0-9;]*m/g, '').length;
   const pad = (s, w) => String(s) + ' '.repeat(Math.max(1, w - vis(s)));
   const saidNothing = new Set();
+  // What the column heads mean, said once above the table (spec 009 T083): the baseline, the decision words, and the
+  // token pair. The words come from the registry's own meanings; nothing here changes a row.
+  for (const line of HEAD_LINES) console.log('  ' + c.dim(line));
+  console.log('');
   console.log('  ' + c.dim(H.map((h, i) => h.padEnd(W[i])).join('')));
   console.log('  ' + c.dim('─'.repeat(W.reduce((a, b) => a + b, 0))));
   let anyNegative = false;
@@ -287,4 +299,4 @@ async function run(argv = [], opts = {}) {
 // `renderReport`: so cli/test/peek.test.js can drive the REAL renderer over a fixture
 // instead of re-implementing its rules. A second implementation of "what counts as an
 // unaccounted segment" is exactly the drift these counters exist to prevent.
-module.exports = { run, parseArgs, localRows, renderTable, storeHoles };
+module.exports = { run, parseArgs, localRows, renderTable, storeHoles, HEAD_LINES };

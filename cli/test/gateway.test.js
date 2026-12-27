@@ -546,6 +546,21 @@ test('status() calls a live-but-foreign pid STOPPED, and says why', async () => 
   p.kill('SIGKILL');
 });
 
+test('T084 status() with no record says what was checked (the record, not the port) and what to run next', async () => {
+  const { out } = await capture(() => gateway.status({ autostart: null }));
+  assert.ok(out.includes('gateway: stopped'), out);
+  assert.ok(out.includes('Cheaper has no record of a running gateway; the port was not checked'), out);
+  assert.ok(out.includes('Next: run cheaper gateway start.'), out);
+  assert.ok(out.includes('A gateway that was started another way leaves no record here, so this check does not see it.'), out);
+});
+
+test('T084 status() with a record of a pid that is gone says the record is out of date, and what to run next', async () => {
+  gateway.writePidFile(DEAD_PID, '18787');          // a pid no OS can allocate: always gone
+  const { out } = await capture(() => gateway.status({ autostart: null }));
+  assert.ok(out.includes('gateway: stopped') && out.includes(`its record is out of date: pid ${DEAD_PID} is gone; the port was not checked`), out);
+  assert.ok(out.includes('Next: run cheaper gateway start.'), out);
+});
+
 test('identifyPid keeps "not ours" and "could not tell" apart, and pidLooksLikeGateway fails closed', () => {
   const pid = process.pid;   // any pid > 1; the probe is injected, nothing is signalled
   assert.strictEqual(gateway.identifyPid(pid, psSays('python3 -m uvicorn app:app')).state, 'gateway');

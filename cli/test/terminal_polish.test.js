@@ -61,7 +61,7 @@ test('term_words: a time is written in the zone it names, and a name is whole or
   assert.strictEqual(TW.fit('abcdefghij', 6), 'abcde…');
   const seen = new Map();
   assert.deepStrictEqual(TW.once(['↳ Partly covered', '  one sentence'], seen), ['↳ Partly covered', '  one sentence']);
-  assert.deepStrictEqual(TW.once(['↳ Partly covered', '  one sentence'], seen), ['↳ Partly covered (as above)']);
+  assert.deepStrictEqual(TW.once(['↳ Partly covered', '  one sentence'], seen), ['↳ Partly covered (explained above)']);
   assert.deepStrictEqual(TW.once(['↳ Other', '  another'], seen), ['↳ Other', '  another'], 'a different block is printed whole');
   assert.deepStrictEqual(TW.once(['↳ Mark only'], seen), ['↳ Mark only'], 'a one-line block is never shortened');
 });
@@ -146,14 +146,14 @@ test('reports: no "call(s)" or "window(s)", no backticked command, and a command
   assert.ok(!/`/.test(out), 'a backtick is left');
   assert.ok(out.includes('2 of 6 calls in this window'), out);
   assert.ok(out.includes('1 call is not in the price catalog'), out);
-  assert.ok(out.split('\n').some((l) => l.trim() === 'Type this in a terminal: cheaper update'), out);
+  assert.ok(out.split('\n').some((l) => l.trim() === 'Run: cheaper update'), out);
   assert.ok(out.includes('1 period below withholds its dollars'), 'the count of periods agrees with its verb: ' + out);
 });
 
-test('reports: a sentence shared by several periods is printed once, then "(as above)"', () => {
+test('reports: a sentence shared by several periods is printed once, then "(explained above)"', () => {
   const out = printed(reportOf(), { tzOwn: true });
   assert.strictEqual(out.split('\n').filter((l) => l.includes('Only part of this period is covered.')).length, 1, out);
-  assert.strictEqual(out.split('\n').filter((l) => l.includes('(as above)')).length, 1, out);
+  assert.strictEqual(out.split('\n').filter((l) => l.includes('(explained above)')).length, 1, out);
 });
 
 test('reports: a long name in the breakdown is shortened with an ellipsis, a short one is whole', () => {
@@ -230,4 +230,55 @@ test('reports: a period whose amount is not shown says "not shown" in its cell, 
   const row = out.split('\n').find((l) => l.includes('Earlier this week'));
   assert.ok(row && /\bnot shown\b/.test(row) && !/withheld/.test(row), row);
   assert.ok(out.includes('↳ Amount not shown'), out);
+});
+
+// ---- Third reading test (spec 009 T081, T083): what the words mean, said once ------------------------------------------
+test('T081 reports: "withheld", "not shown" and "events" are said in one plain sentence, only when a period is withheld', () => {
+  const out = printed(reportOf());
+  assert.ok(out.includes('In plain words: withheld means the amount is not shown, because more than a fifth of that period\'s tokens could not be priced.'), out);
+  assert.ok(out.includes('(events are calls)'), out);
+  assert.ok(!printed(reportOf({ periods: [period('Today', 0, 1)] })).includes('In plain words'), 'no withheld period, no explanation');
+  // The footnote the page carries stays word for word: html.test.js pins the two together.
+  assert.ok(out.includes('Compare on events or tokens, which are never withheld.'), out);
+});
+
+test('T081 reports: the comparison caption says what n is, and the footer says what measured and estimated are', () => {
+  const win = (n) => ({ status: 'ok', events: { measured: n, estimated: 0 }, measured: { saved: 1, calls: n }, estimated: { saved: 0, calls: 0 } });
+  const out = printed(reportOf({ comparisons: { week: { current: win(3), previous: win(1) } } }));
+  assert.ok(out.includes('n = the calls behind each figure. A big change on a few calls means little.'), out);
+  assert.ok(!out.includes('400%') && !out.includes('reads as noise'), 'the old caption is gone: ' + out);
+  assert.ok(out.includes('measured = counted by the Cheaper gateway from the usage the provider reported.'), out);
+  assert.ok(out.includes('estimated = worked out afterwards from chat history files on this computer.'), out);
+  assert.ok(!/\bbases?\b|SEPARATE/.test(out), 'a developer word is left: ' + out.match(/.*\b(bases?|SEPARATE)\b.*/));
+});
+
+test('T081-T083: none of the new sentences holds a word of the internal-words list (FR-089)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const words = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'internal_words.json'), 'utf8')).words;
+  assert.ok(words.length >= 10, 'the list was read');
+  const R = require('../src/attribution_render');
+  const S = require('../src/savings');
+  const said = [].concat(logs.HEAD_LINES, S.SOURCE_SAID, S.KEY_LINES, R.LEGEND, R.ACTED_LEGEND, R.RANK_SAID,
+    printed(reportOf()).split('\n').filter((l) => l.includes('In plain words') || l.includes('n = the calls') || l.includes('measured =') || l.includes('estimated =')));
+  assert.ok(said.length >= 10, 'the scan found the sentences: ' + said.length);
+  for (const s of said) {
+    for (const w of words) {
+      const re = new RegExp('(^|[^A-Za-z0-9_])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z0-9_]|$)', 'i');
+      assert.ok(!re.test(s), 'the word "' + w + '" is in: ' + s);
+    }
+    assert.ok(!/[A-Za-z]_[A-Za-z]/.test(s), 'a word with an underscore is in: ' + s);
+  }
+  // Positive control: the same scan does catch a planted word.
+  assert.ok(new RegExp('(^|[^A-Za-z0-9_])floor([^A-Za-z0-9_]|$)', 'i').test('the floor of the range'), 'the detector can fail');
+});
+
+test('T083 logs: the head lines say what Baseline, Served, Decision and Tokens mean, above the table, with the footnotes still there', () => {
+  const out = table([logRow({ decision: 'unknown' })], 'UTC');
+  for (const line of logs.HEAD_LINES) assert.ok(out.includes(line), 'missing: ' + line);
+  assert.ok(out.includes('Baseline is the model you asked for. Served is the model that answered.'), out);
+  assert.ok(out.includes('unknown = the outcome was not recorded'), out);
+  const lines = out.split('\n');
+  assert.ok(lines.findIndex((l) => l.includes('Baseline is the model')) < lines.findIndex((l) => /^\s+When\b/.test(l)), 'the explanation comes first');
+  assert.ok(!table([], 'UTC').includes('Baseline is the model'), 'an empty range prints no table, so no table key');
 });
