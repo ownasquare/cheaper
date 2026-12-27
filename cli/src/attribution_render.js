@@ -29,7 +29,14 @@ const NOTICE = 'Feature figures are estimates; they are never added to each othe
   + 'Answer quality is not measured here (lab only).';
 // What a value range means, stated once above the table and again beside each range in `explain`.
 const VALUE_LABEL = 'price range (estimator error not included)';
-const LEGEND = 'Value is an estimated range of API-equivalent spend: a ' + VALUE_LABEL + '.';
+// Spec 009 T082: "API-equivalent" is said in words. It is the share of what the same calls would cost at the provider's
+// own prices; the range is not a promise and leaves out the estimator's own error.
+const LEGEND = 'Value is an estimate, shown as a range: a share of the API-equivalent spend, which is what the same calls would cost at the provider\'s own prices. It is a ' + VALUE_LABEL + '.';
+// What "acted on" in the table means (the gateway calls it the fire rate: calls it did something on, out of calls it could work on).
+// Two counts of "left out" (one for the list, one for the ranking) read as one number that disagrees with itself. They
+// count different things, and this says so (spec 009 T082).
+const RANK_SAID = 'The ranking is a separate list that orders only the features that have a result, so the two counts can differ.';
+const ACTED_LEGEND ='Acted on is the share of the calls a feature could work on where it did something.';
 
 // A lab result is evidence from tasks built to trigger the feature, not from this user's traffic,
 // so it is never counted as "contributing" (critic change, 2026-12-21).
@@ -69,7 +76,7 @@ function callsCell(row) {
 
 function fireCell(row) {
   const fr = row.action && row.action.fire_rate;
-  return 'fires ' + (fr ? F.pct(fr.point) : '—');
+  return fr && F.finite(fr.point) ? 'acted on ' + F.pct(fr.point) : 'no rate yet';
 }
 
 // The only value figure in the table. No range means no sentence about value at all.
@@ -156,9 +163,11 @@ function renderReport(payload, opts) {
   const att = o.all ? null : attentionLines(rows, p);
   if (att) lines.push(...att.lines);
   lines.push('  ' + p.dim(LEGEND));
+  lines.push('  ' + p.dim(ACTED_LEGEND));
   if (F.finite(cov.calls_seen)) {
-    lines.push('  ' + p.dim(F.int(cov.calls_with_attr) + ' of ' + F.int(cov.calls_seen)
-      + ' calls have an evidence record.'));
+    // No calls at all is "No calls yet.", not "0 of 0" (spec 009 T082).
+    lines.push('  ' + p.dim(Number(cov.calls_seen) === 0 ? 'No calls yet.' : F.int(cov.calls_with_attr) + ' of ' + F.int(cov.calls_seen)
+      + ' calls have a record of what each feature did.'));
   }
   if (cov.cache && cov.cache.warm === false) {
     lines.push('  ' + p.amber('The gateway is still reading its ledger for the first time; run this again in a minute.'));
@@ -174,7 +183,7 @@ function renderReport(payload, opts) {
       const tag = r.verdict && r.verdict.sunset_candidate ? '  ' + p.amber('sunset candidate') : '';
       lines.push('    ' + String(r.id).slice(0, idW).padEnd(idW) + '  ' + chip(p, r)
         + ' '.repeat(Math.max(1, 27 - title.length)) + callsCell(r).padStart(callW) + '  '
-        + fireCell(r).padEnd(11) + '  ' + spendCell(r) + tag);
+        + fireCell(r).padEnd(14) + '  ' + spendCell(r) + tag);
       const label = r.verdict ? r.verdict.label : 'The gateway is still reading its ledger for this feature.';
       for (const l of F.wrap(label, 100, 6)) lines.push(p.dim(l));
     }
@@ -196,23 +205,25 @@ function renderReport(payload, opts) {
       by.set(why, (by.get(why) || 0) + 1);
     }
     const parts = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([why, n]) => F.int(n) + (n === 1 ? ' feature (' : ' features (') + why + ')');
-    lines.push('', '  ' + p.dim('Left out of the ranking: ' + parts.join(', ') + '.'));
+    lines.push('', '  ' + p.dim('Not in the ranking: ' + parts.join(', ') + '.'));
+    lines.push('  ' + p.dim(RANK_SAID));
   }
   const ex = (o.all || exAll.length <= 8) ? exAll.slice(0, 8) : [];
   if (ex.length) {
-    lines.push('', '  ' + p.dim('Left out of the ranking: '
+    lines.push('', '  ' + p.dim('Not in the ranking: '
       + ex.map((e) => F.clean(e.id) + ' (' + PR.plainRankSkip(F.clean(e.reason)) + ')').join(', ')
       + (payload.ranking.excluded.length > ex.length ? ', and ' + (payload.ranking.excluded.length - ex.length) + ' more' : '')));
+    lines.push('  ' + p.dim(RANK_SAID));
   }
   if ((o.notes || []).length) lines.push('', ...o.notes.map((n) => '  ' + p.dim(F.clean(n))));
   lines.push('', '  ' + p.dim(NOTICE));
   if (att && att.off) {
     lines.push('', '  ' + p.dim('The complete list also holds the features that are off or not connected.'));
-    lines.push('  ' + p.dim('Type this in a terminal: ') + p.bold('cheaper features --all'));
+    lines.push('  ' + p.dim('Run: ') + p.bold('cheaper features --all'));
   }
   lines.push('  ' + p.dim('One feature in detail: cheaper features explain <id>'), '');
   return lines;
 }
 
-module.exports = { renderReport, FAMILIES, NOTICE, VALUE_LABEL, LEGEND, familyOf, titleOf, words, chip, callsCell, fireCell, spendCell, sortRows,
+module.exports = { renderReport, FAMILIES, NOTICE, VALUE_LABEL, LEGEND, ACTED_LEGEND, RANK_SAID, familyOf, titleOf, words, chip, callsCell, fireCell, spendCell, sortRows,
   windowText, filterText };

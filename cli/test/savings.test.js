@@ -121,7 +121,7 @@ test('THE BLOCKER: 12,000 tokens on one unpriceable call are never reported as "
   assert.ok(!/\b0 calls\b/.test(line), `1 call is not 0 calls: ${line}`);
   // …and what it must say instead: the rows it SAW, and the tokens it could not price.
   assert.match(line, /1 measured/);
-  assert.match(line, /unpriced/);
+  assert.match(line, /not priced/);
   // The note is still there and still agrees with the line above it.
   assert.match(out.text, /not in the price catalog, so no dollar figure is claimed/);
 });
@@ -151,7 +151,7 @@ test('the token figure is never measured + estimated, and never omits the unpric
     // Three separate, labelled figures.
     assert.match(line, /12\.0K measured/);
     assert.match(line, /30\.0K est\./);
-    assert.match(line, /12\.0K unpriced/);
+    assert.match(line, /12\.0K not priced/);
     // The same rule for the call counts: two columns, never one population of three.
     assert.match(line, /2 measured/);
     assert.match(line, /1 est\./);
@@ -180,7 +180,7 @@ test('a priced window still renders its real figures — the fix is not "print n
     assert.match(line, /\$\d/, `a priced window must still show its dollars: ${line}`);
     assert.match(line, /24\.0K measured/);
     assert.match(line, /2 measured/);
-    assert.ok(!line.includes('unpriced'), `nothing was unpriced here: ${line}`);
+    assert.ok(!line.includes('not priced'), `nothing was unpriced here: ${line}`);
   });
 
 // ---------------------------------------------------------------------------
@@ -227,5 +227,26 @@ test('T075 cheaper savings: the zone and the source are named in the header, and
   assert.ok(head && /source: this computer's record files · time zone \S+ \(this computer's\) · prices as of /.test(head), head);
   assert.ok(/1 measured call$/.test(todayLine(out).trim()), todayLine(out));
   assert.ok(!/\(s\)/.test(out.text) && !/`/.test(out.text), 'no (s) and no backtick: ' + out.text);
-  assert.ok(out.lines.some((l) => l.trim() === 'Type this in a terminal: cheaper update'), out.text);
+  assert.ok(out.lines.some((l) => l.trim() === 'Run: cheaper update'), out.text);
+});
+
+// ---------------------------------------------------------------------------
+// Third reading test (spec 009 T081): what the command reads, what the token figure holds, what "not priced" means.
+// ---------------------------------------------------------------------------
+test('T081 cheaper savings: it says what it reads, that tokens include cached input, and what "not priced" and "measured" mean', () => {
+  const out = runSavings([UNPRICED]);
+  assert.ok(out.text.includes("These figures read only the record files on this computer. Calls that only the gateway recorded are not included, so they can be lower than the totals of cheaper reports."), out.text);
+  assert.ok(out.text.includes('Tokens include input the provider kept in its cache (cached input)'), out.text);
+  assert.ok(out.text.includes('Not priced = tokens of calls that could not be given a price, so they have no amount.'), out.text);
+  assert.ok(out.text.includes('measured = counted from the usage the provider reported. est. = worked out afterwards from chat history files.'), out.text);
+  assert.match(todayLine(out), /12\.0K not priced/, todayLine(out));
+  assert.ok(!/unpriced/.test(out.text), 'the old word is left on a figure: ' + out.text);
+  // The source sentence comes right after the header and before the first period.
+  assert.ok(out.text.indexOf('These figures read only') < out.text.indexOf('Today'), 'said before the figures');
+});
+
+test('T081 cheaper savings: the cached input is in the token figure (known answer from derive.totalTokens)', () => {
+  const derive = require('../src/peek/derive');
+  assert.strictEqual(derive.totalTokens({ in: 900, out: 1200, cr: 200000, c5: 10000, c1: 0, cu: 0 }), 212100,
+    'one call of 900 in / 1,200 out with cached input counts 212.1K');
 });

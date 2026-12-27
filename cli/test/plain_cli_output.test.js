@@ -135,7 +135,7 @@ test('the five ranking codes give five texts', () => {
   const codes = ['not_ranked_state', 'overhead_unmeasured', 'overhead_too_high', 'quality_not_measured', 'not_a_row'];
   p.ranking = { rank_by: 'low_risk', ids: ['hoist'], excluded: codes.map((c, i) => ({ id: 'f' + i, reason: c })) };
   const out = renderReport(p, { color: false, all: true }).join('\n');
-  const line = out.split('\n').find((l) => l.includes('Left out of the ranking'));
+  const line = out.split('\n').find((l) => l.includes('Not in the ranking'));
   assert.ok(line, out);
   for (const t of ['no result to rank yet', 'its delay is not measured', 'it adds too much delay', 'its effect on answers is not measured', 'not readable']) {
     assert.ok(line.includes(t), t + ' in ' + line);

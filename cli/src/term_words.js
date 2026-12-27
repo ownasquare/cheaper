@@ -68,7 +68,7 @@ function once(lines, seen) {
   if (!lines || lines.length < 2) return lines || [];
   const key = lines.join('\n');
   if (!seen.has(key)) { seen.set(key, lines[0]); return lines; }
-  return [lines[0] + ' (as above)'];
+  return [lines[0] + ' (explained above)'];
 }
 
 // A reason that is only "no plain reason is available" says the same nothing on every row. `none` lists such sentences;

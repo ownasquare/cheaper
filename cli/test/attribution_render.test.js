@@ -68,11 +68,11 @@ test('each verdict family renders with its group, id, the family title and the g
 test('hand-derived cells: calls seen, fire rate and the estimated range for each fixture row', () => {
   const out = text(FIX);
   const line = (id) => out.split('\n').find((l) => l.includes('    ' + id + ' '));
-  assert.match(line('hoist'), /4,120 calls seen\s+fires 15\.4%\s+estimated 0\.4% to 4\.9% of spend/);
-  assert.match(line('comment_strip'), /980 calls seen\s+fires 0%\s+estimated 0% to 0% of spend\s+sunset candidate/);
-  assert.match(line('prefix_fork'), /1,400 calls seen\s+fires 0%\s+no value record/);
-  assert.match(line('tool_subset'), /118 calls seen\s+fires 100%\s+no value record/);
-  assert.match(line('docstring_compress'), /0 calls seen\s+fires —\s+no value record/);
+  assert.match(line('hoist'), /4,120 calls seen\s+acted on 15\.4%\s+estimated 0\.4% to 4\.9% of spend/);
+  assert.match(line('comment_strip'), /980 calls seen\s+acted on 0%\s+estimated 0% to 0% of spend\s+sunset candidate/);
+  assert.match(line('prefix_fork'), /1,400 calls seen\s+acted on 0%\s+no value record/);
+  assert.match(line('tool_subset'), /118 calls seen\s+acted on 100%\s+no value record/);
+  assert.match(line('docstring_compress'), /0 calls seen\s+no rate yet\s+no value record/);
 });
 
 test('every value range is preceded by the word estimated, labelled a price range, and no "sav" stem appears', () => {
@@ -137,7 +137,7 @@ test('explain prints state, reasons, numbers, the stand-downs by class in words 
   // The reasons and caveats are the gateway's own: read from the fixture, not retyped here.
   for (const r of hoist.verdict.reasons) assert.ok(e.includes(r.text), 'reason ' + r.code + '\n' + e);
   for (const s of ['state now: on (source: override)', 'Contributing [minor] · what to do: keep it on · confidence: likely, not yet confirmed',
-    'fire rate 15.4% (95% interval 14.3% to 16.5%)', 'stood down on: Cheaper could not use it on this kind of request 143',
+    'acted on 15.4% of the calls it could work on (95% interval 14.3% to 16.5%)', 'stood down on: Cheaper could not use it on this kind of request 143',
     'tokens avoided: input 1,841,000', 'estimated 0.4% to 4.9% of API-equivalent spend over 3,977 successful calls, a price range (estimator error not included)',
     'overhead mean 0.6 ms · p95 2.1 ms']) assert.ok(e.includes(s), 'missing: ' + s + '\n' + e);
   // The trait, risk class and books line, the codes of the stand-downs and the limits are in --json, not here.
@@ -150,7 +150,7 @@ test('explain prints state, reasons, numbers, the stand-downs by class in words 
   assert.ok(w.includes('calls 118 of 300, days 2 of 3') && w.includes('held back by: too few days observed'), w);
   assert.ok(w.includes('Waiting for data [collecting] · what to do: wait for more data · confidence: none yet'), w);
   const z = renderExplain(FIX.features.find((r) => r.id === 'comment_strip'), FIX, {}).join('\n');
-  assert.ok(z.includes('never fired: under 0.4% at 95%') && z.includes('sunset candidate: yes'), z);
+  assert.ok(z.includes('it never acted: under 0.4% at 95%') && z.includes('sunset candidate: yes'), z);
   assert.ok(z.includes('Needs a decision [silent_inert] · what to do: turn it off · confidence: confirmed'), z);
   assert.ok(z.includes('stood down on: Cheaper could not use it on this kind of request 168 · Nothing in the request for it to work on 812'), z);
 });
@@ -233,7 +233,7 @@ test('the short view is a summary first, leaves out the features that are off, a
   assert.ok(out.includes('305 features in all: 0 not connected to the gateway yet, 305 wired.'), out);
   assert.ok(out.includes('304 features are on or have something to report'.replace('304', '4')) || /\b4 features are on or have something to report; 301 are off or not connected to the gateway/.test(out), out);
   assert.ok(out.includes('2 features need a look: comment_strip, prefix_fork'), out);
-  assert.ok(out.includes('Type this in a terminal: cheaper features --all'), out);
+  assert.ok(out.includes('Run: cheaper features --all'), out);
   assert.ok(!out.includes('off_feature_000') && !out.includes('Off or not wired  ('), 'no row of a feature that is off\n' + out);
   assert.ok(out.includes('hoist') && out.includes('tool_subset'), 'the features that are on are still listed');
   assert.ok(!/`/.test(out), 'no backticks around a command');
@@ -244,7 +244,7 @@ test('--all holds every feature, so the two views together lose nothing', () => 
   const full = renderReport(p, { color: false, all: true }).join('\n');
   for (const r of p.features) assert.ok(full.includes(r.id), r.id + ' missing from the complete list');
   assert.ok(full.includes('Off or not wired  (301)'), full);
-  assert.ok(!full.includes('Type this in a terminal: cheaper features --all'), 'the complete list does not tell you to ask for it');
+  assert.ok(!full.includes('Run: cheaper features --all'), 'the complete list does not tell you to ask for it');
 });
 
 test('the short view when nothing needs a look and when everything is off', () => {
@@ -255,7 +255,7 @@ test('the short view when nothing needs a look and when everything is off', () =
   alloff.features = alloff.features.filter((r) => r.id.startsWith('off_feature_') || (r.verdict && r.verdict.family === 'inactive'));
   const o = renderReport(alloff, { color: false }).join('\n');
   assert.ok(o.includes('0 features are on or have something to report; 4 are off or not connected'), o);
-  assert.ok(o.includes('Type this in a terminal: cheaper features --all'), o);
+  assert.ok(o.includes('Run: cheaper features --all'), o);
   const one = renderReport({ policy_v: 1, features: [FIX.features.find((r) => r.verdict.family === 'inactive')] }, { color: false }).join('\n');
   assert.ok(one.includes('0 features are on or have something to report; 1 is off or not connected to the gateway, so it is left out'), one);
 });
@@ -273,4 +273,43 @@ test('FR-099: the summary says how the counts relate, and a feature that is not 
   assert.ok(line.includes('15 features in all: 3 not connected to the gateway yet, 12 wired. Of the 12 wired:'), line);
   assert.ok(/ 8 off\b/.test(line) || / 7 off\b/.test(line) || /\d+ off\b/.test(line), line);
   assert.ok(!/off or not wired/.test(line), 'the old word that mixed the two is back: ' + line);
+});
+
+// ---- Third reading test (spec 009 T082): "fires", the evidence record, API-equivalent and two "left out" counts -------
+test('T082: the value legend explains API-equivalent in words, and a rate says what it is a share of', () => {
+  const out = text(FIX);
+  assert.ok(out.includes("a share of the API-equivalent spend, which is what the same calls would cost at the provider's own prices"), out);
+  assert.ok(out.includes('Acted on is the share of the calls a feature could work on where it did something.'), out);
+  const rows = out.split('\n').filter((l) => l.includes(' calls seen'));
+  assert.ok(rows.length >= 4, 'the scan must find the rows at all: ' + rows.length);
+  assert.ok(rows.every((l) => !/\bfires\b/.test(l)), 'the developer word "fires" is left on a row: ' + rows.join('\n'));
+  assert.ok(out.includes('acted on 15.4%'), out);
+});
+
+test('T082: no rate is "no rate yet", not a dash after a verb', () => {
+  const p = clone(FIX);
+  const row = p.features.find((r) => r.id === 'docstring_compress');
+  const line = text(p).split('\n').find((l) => l.includes('    docstring_compress '));
+  assert.ok(line && line.includes('no rate yet') && !/acted on —/.test(line), line);
+  assert.ok(row, 'the fixture has the row');
+});
+
+test('T082: the coverage line says "No calls yet." for zero, and "of what each feature did" for the rest', () => {
+  const zero = clone(FIX); zero.coverage = Object.assign({}, zero.coverage, { calls_seen: 0, calls_with_attr: 0 });
+  const z = text(zero);
+  assert.ok(z.includes('No calls yet.') && !/0 of 0/.test(z) && !z.includes('evidence record'), z);
+  const some = clone(FIX); some.coverage = Object.assign({}, some.coverage, { calls_seen: 40, calls_with_attr: 12 });
+  const s = text(some);
+  assert.ok(s.includes('12 of 40 calls have a record of what each feature did.') && !s.includes('evidence record'), s);
+});
+
+test('T082: the ranking line says it is a separate list, so 350 left out of the list and 351 not in the ranking can differ', () => {
+  const p = manyOff(20);
+  p.ranking = { rank_by: 'value', ids: [], excluded: p.features.map((r) => ({ id: r.id, reason: 'no_result' })) };
+  const short = renderReport(p, { color: false }).join('\n');
+  assert.ok(/Not in the ranking: \d+ features? \(/.test(short) && !short.includes('Left out of the ranking'), short);
+  assert.ok(short.includes('The ranking is a separate list that orders only the features that have a result, so the two counts can differ.'), short);
+  const small = clone(FIX); small.ranking = { rank_by: 'value', ids: [], excluded: [{ id: 'hoist', reason: 'no_result' }] };
+  const t = text(small);
+  assert.ok(t.includes('Not in the ranking: hoist (') && t.includes('so the two counts can differ.'), t);
 });

@@ -200,3 +200,46 @@ note and the footnote under "Savings by period"). The plurals use `plainPlurals`
 Tests: `cli/test/terminal_polish.test.js` (the helper by known answer; the outcome sentences on `logs`; the once-then-dash
 rule on `logs` and `monitor`; the `not shown` cell on `reports`), `cli/test/html.test.js` (the two assertions that
 pinned the old cell word).
+
+## Third reading test (spec 009 T081 to T084, writer K2)
+
+Date: 2026-12-26, lane B. Why: a reader who had never seen Cheaper scored `logs` 3, `reports` 2, `savings` 2, `features` 3
+and `gateway status` 2 of 5. The owner's words: there is "slop AI text" and "log files that show like slop that no one's
+going to be able to understand". Files: `cli/src/savings.js`, `cli/src/reports.js`, `cli/src/logs.js`,
+`cli/src/attribution_render.js`, `cli/src/attribution_detail.js`, `cli/src/term_words.js`, `cli/src/gateway.js` (one message).
+Display only: `--json`, CSV, every figure and every row are the same.
+
+| Command | Was | Is |
+|---|---|---|
+| `savings` | `Type this in a terminal: cheaper update` (it already is a terminal); `Partly covered (as above)`; `1.2M unpriced tokens`; nothing said why its totals differ from `reports` | `Run: cheaper update`; `(explained above)`; `1.2M not priced`; one line under the header: `These figures read only the record files on this computer. Calls that only the gateway recorded are not included, so they can be lower than the totals of cheaper reports.`; three lines under the figures: what `measured` and `est.` are, that tokens include input the provider kept in its cache, and that `Not priced = tokens of calls that could not be given a price`. |
+| `reports --terminal` | `(n is shown so a 400% jump on 3 events reads as noise)`; the footer's `bases` and `SEPARATE`; `Type this in a terminal:` | `(n = the calls behind each figure. A big change on a few calls means little.)`; the footer reads `measured = counted by the Cheaper gateway from the usage the provider reported.` and `estimated = worked out afterwards from chat history files on this computer.`; `Run:`. When a period is withheld, one line under the footnote says in plain words what "withheld", "not shown" and "events" mean. |
+| `logs --terminal` | `Baseline → Served`, `Decision` and `unknown` unexplained | three lines above the table: Baseline is the model you asked for, Served the one that answered, Baseline $ and Actual $ what each costs for the call; `kept`, `downgrade`, `escalate`, `unknown = the outcome was not recorded`; Tokens are input / output. |
+| `features` | `fires 15.4%`, `fires —`; `Value is an estimated range of API-equivalent spend`; `0 of 0 calls have an evidence record.`; `Left out of the ranking: 351` under `350 are off ... left out of this list` | `acted on 15.4%` / `no rate yet`, with one line saying it is the share of the calls a feature could work on where it did something (`explain` reads the same); the legend says API-equivalent is what the same calls would cost at the provider's own prices; `No calls yet.` for zero, else `12 of 40 calls have a record of what each feature did.`; `Not in the ranking: ...` followed by one sentence that the ranking is a separate list, so its count can differ from the list's. `Run: cheaper features --all`. |
+| `gateway status` | `gateway: stopped` and nothing else | `gateway: stopped  (Cheaper has no record of a running gateway; the port was not checked)` and `Next: run cheaper gateway start. A gateway that was started another way leaves no record here, so this check does not see it.` The dead-pid case says `its record is out of date: pid N is gone; the port was not checked`. |
+
+### What was read from the code (not assumed)
+
+* Two counts of "left out" on `features`: the list's `350` is the features whose family is "Off or not wired"; the ranking's
+  `351` is `payload.ranking.excluded`, every feature that has no result to rank. They are different lists, so they are not
+  made to agree; the sentence says so.
+* `savings` token figures are `derive.totalTokens`: input + output + cache reads + cache writes (`cli/src/peek/derive.js`).
+  A call of 900 in / 1,200 out with a large cached prefix therefore counts as 212.1K. Known answer in `savings.test.js`.
+* `savings` reads only the record files on this computer (`savings.js` `compute()` -> `store.readRows`), while `reports` goes
+  through the gateway, which also counts its own store. No count of the left-out calls is printed: the data is not at hand
+  in `savings`, so the sentence is generic.
+* The "withheld" footnote and the heading note under "Savings by period" stay word for word (FR-084; `html.test.js` pins them to
+  the page). The plain words are a separate line, so the two surfaces still agree.
+* `gateway status` reads only `gateway.pid` (`gateway.js` `status()`); it does not probe the port. A healthy gateway started by
+  a script leaves no pid file and is reported as `stopped`. The message now says what was checked. Making the command probe
+  `/healthz` is a change of logic (the function is synchronous) and was left to the decision of the owner of that code.
+* "Days start at midnight in <zone>; the printable report uses UTC." was NOT added: the printable report's zone is whatever
+  `tz` the page sends to the gateway (`periods.zone()` answers UTC only when none is sent), and `report.html` reads the browser's
+  zone, so the claim is not confirmed. The terminal header already names its zone.
+* `logs` already prints the `none*` footnote when the mark is on screen (`* No reasoning level was asked for, or none was captured.`),
+  at the bottom of the output; the reader missed it. It is unchanged.
+* `138 features are not classified yet; profiles leave them alone.` is printed by `cheaper profile` from the gateway's own
+  sentence (`profiles.py`, `profile.js` `profile.note`): not a file of this lane, so it is not changed here.
+
+Tests: `cli/test/terminal_polish.test.js` (reports, logs and the internal-words list over every new sentence),
+`cli/test/savings.test.js`, `cli/test/attribution_render.test.js`, `cli/test/attribution_cli.test.js`, `cli/test/gateway.test.js`;
+older assertions of the old words were updated.

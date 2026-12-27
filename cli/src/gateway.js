@@ -1438,10 +1438,20 @@ function status(opts = {}) {
     console.log('  autostart: ' + c.amber('registered') +
       c.dim(`${sup.label ? ` (${sup.label})` : ''} — a supervisor starts this gateway at login;  details:  cheaper autostart status`));
   };
+  // Spec 009 T084: "stopped" alone gave no reason and no next step. What was checked is said: the record that
+  // `cheaper gateway start` leaves (the pid file), not the port. A gateway started another way (a script, a service
+  // manager) leaves no such record and is not seen here. The port is NOT probed by this command: that would be a
+  // change of logic, so the message names the limit instead of claiming more than it checked.
+  const next = () => console.log('  ' + c.dim('Next: run cheaper gateway start. A gateway that was started another way leaves no record here, so this check does not see it.'));
   const rec = readPidFile();
-  if (!rec || !(rec.pid > 1)) { console.log('  gateway: ' + c.dim('stopped')); return note(); }
+  if (!rec || !(rec.pid > 1)) {
+    console.log('  gateway: ' + c.dim('stopped') + c.dim('  (Cheaper has no record of a running gateway; the port was not checked)'));
+    next();
+    return note();
+  }
   if (!pidAlive(rec.pid)) {
-    console.log('  gateway: ' + c.dim('stopped') + c.dim(`  (stale pid file: pid ${rec.pid} is gone)`));
+    console.log('  gateway: ' + c.dim('stopped') + c.dim(`  (its record is out of date: pid ${rec.pid} is gone; the port was not checked)`));
+    next();
     return note();
   }
   const id = identifyPid(rec.pid);
