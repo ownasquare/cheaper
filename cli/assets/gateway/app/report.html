@@ -148,6 +148,7 @@
   .prov details.tech>summary{cursor:pointer;color:var(--mut);}
   .prov details.tech>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
   .prov details.tech>.tech-body{max-height:22rem;overflow:auto;margin-top:8px;}
+  @media print{.prov details.tech>.tech-body{max-height:none;overflow:visible;}}
 
   .empty{color:var(--mut);font-size:12.5px;padding:10px 0;}
   .toolbar{position:sticky;top:0;display:flex;gap:8px;justify-content:flex-end;
