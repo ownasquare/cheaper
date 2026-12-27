@@ -158,3 +158,26 @@ Lanes A, B, C, D run at the same time. T010 to T015 may start before T001, excep
 | FR-090 | T067 | | |
 
 39 tasks: 2 first, 6 in lane B, 13 in lane A, 8 in lane C, 6 in lane D, 4 together.
+
+
+---
+
+## Addendum 2026-12-26: fixes for the first reading test (round 1)
+
+Findings: `docs/ui/2026-12-26-picture-review.md`. Requirements: FR-091 to FR-099 (spec.md, addendum). Two writers, disjoint files:
+**W** (dashboard writer, one at a time): `dashboard.html`, `report.html`, `cli/src/plain_reasons.js` and its copies, `cli/test/html.test.js`,
+`cli/test/plain_reasons.test.js`, `features_groups.test.js`, `tests/e2e/`, and the lines of `cli/test/plain_cli_output.test.js`,
+`monitor.test.js` and `raw_reason_kept.test.js` that pin the old generic sentence (T069 only). **K** (CLI writer): `cli/src/features*`,
+`attribution_render.js`, `attribution_detail.js`, `logs.js`, `reports.js`, `savings.js`, `monitor.js`, their tests and `docs/cli/`.
+Rules 1 to 11 above apply. Verify in a real browser (the local heavy-run lane is often held), land first, no new claims.
+
+- [ ] **T068** (FR-091) *W.* Features popups and drawer: plain first, internal text under "Technical details". Files: `dashboard.html`, `features_groups.test.js`, `html.test.js`, `tests/e2e/words.spec.js`. Done when: green; FR-091 test.
+- [ ] **T069** (FR-092) *W.* Outcome-first fallback. Files: `plain_reasons.js` and its copies in `dashboard.html` and `report.html` (one commit), `plain_reasons.test.js`, `reason_corpus.json` and `test_reason_corpus.py` if a row is added, the pinned lines named above. Done when: green; no list view repeats the generic sentence.
+- [ ] **T070** (FR-093) *W.* The printable report link and the real report's words. Files: `dashboard.html` (the link, `data-tokened` kept), `report.html`, `html.test.js`, `print_paper.test.js`, `tests/e2e/paper.spec.js`. Done when: green; checked in a real browser at 390 and 1440 px.
+- [ ] **T071** (FR-094) *W.* Reports abbreviations. Files: `dashboard.html`, `report.html`, `html.test.js`, `plain_reasons.js` if a mark text changes (then T069's rule). Done when: green.
+- [ ] **T072** (FR-095) *W.* Monitor consistency, baseline sentence, headings, key, years, "not recorded". Files: `dashboard.html`, `html.test.js`, `tests/e2e/journey.spec.js`. Done when: green; the Monitor and the cards seen together in a real browser.
+- [ ] **T073** (FR-096) *W.* Phone: Feature impact, chart labels, Monitor feed. Files: `dashboard.html`, `html.test.js`, `tests/e2e/fit.spec.js`. Done when: green; measured at 390 px in a real browser.
+- [ ] **T074** (FR-097) *K.* `cheaper features` summary first, `--all` for the list. Files: `cli/src/attribution_render.js`, `attribution_detail.js`, `cli/test/attribution_render.test.js`, `attribution_cli.test.js`, `plain_cli_output.test.js` (its own lines), `docs/cli/plain-words.md`. Done when: green; default output under 80 lines on the demo data.
+- [ ] **T075** (FR-098) *K.* Terminal: zone named, footnote, no "call(s)", no backticks in sentences, model names whole. Files: `logs.js`, `reports.js`, `savings.js`, `monitor.js`, their tests, `docs/cli/plain-words.md`. Done when: green; the demo outputs re-captured and read.
+- [ ] **T076** (FR-099) *W then K.* Command lead-ins and one set of feature counts. Files: `dashboard.html`, `html.test.js` (W); `attribution_render.js` and its test (K, after T074). Done when: green; the counts agree.
+- [ ] **T077** (SC) *Run.* Reading test, round 2: the same reader brief on the fixed build plus the website and desktop pages; the scores in `docs/ui/2026-12-26-picture-review.md` are updated with the new results and what is still below 4. Done when: every screen scores at least 4, or the remaining items are listed with an owner.

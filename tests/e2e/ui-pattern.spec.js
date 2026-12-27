@@ -7,6 +7,7 @@
 // saved bar. Everything runs against the real gateway on the seeded sandbox.
 
 const { test, expect, expectClean } = require('./fixtures');
+const { WORDS, TABS, FREE_PLACES, CHOICE_GROUPS, readTexts, crowdedRows, openEverything } = require('./sweep-helpers');
 
 const WAITING = 'Basis unknown. Waiting for the gateway.';
 const SIX = [
@@ -203,5 +204,164 @@ test.describe('savings by requested effort (FR-026, N4)', () => {
       expect(r.spent, 'the spent bar stands on the base line of the saved bar').toBe(r.saved);
     }
     expectClean(pageErrors, 'the chart logged problems');
+  });
+});
+
+// Spec 009 T025 (FR-021 to FR-024): the Dashboard tab, the header and the access page, in a real browser.
+test.describe('Dashboard tab, header and access page (spec 009 T025)', () => {
+  test('the header holds three icons with a name and a tooltip, reachable by keyboard', async ({ dash, page, pageErrors }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dash.open('dashboard');
+    const icons = page.locator('.topnav .navpill.ic');
+    await expect(icons).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      const b = icons.nth(i);
+      expect((await b.getAttribute('aria-label')).length).toBeGreaterThanOrEqual(8);
+      const box = await b.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(24); expect(box.height).toBeGreaterThanOrEqual(24);
+      expect(await b.innerText(), 'an icon has no word').toMatch(/^\S$/u);
+      await b.focus();
+      expect(await b.evaluate((el) => getComputedStyle(el, '::after').opacity), 'the tooltip shows on focus').toBe('1');
+      const tip = await b.evaluate((el) => el.getBoundingClientRect());
+      expect(tip.right, 'the icon is inside the window').toBeLessThanOrEqual(1280);
+    }
+    expectClean(pageErrors, 'the header logged problems');
+  });
+
+  for (const [w, h] of [[390, 844], [320, 700]]) {
+    test(`on a phone (${w} px) the tabs are one row that scrolls, the cards are two to a row, and the Saved card is on the first screen`, async ({ dash, page, pageErrors }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await dash.open('dashboard');
+      const nav = await page.locator('#tabNav').evaluate((el) => {
+        const links = Array.from(el.querySelectorAll('a')).filter((a) => a.offsetParent !== null);
+        return { tops: new Set(links.map((a) => Math.round(a.getBoundingClientRect().top))).size, scrolls: el.scrollWidth >= el.clientWidth, overflowX: getComputedStyle(el).overflowX };
+      });
+      expect(nav.tops, 'the tabs stand on one row').toBe(1);
+      expect(nav.overflowX).toBe('auto');
+      const cards = await page.locator('#statCards .card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { label: e.querySelector('.label').textContent, top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY), left: Math.round(r.left) }; }));
+      expect(cards.map((c) => c.label)).toEqual(['Total routed', 'Downgrade rate', 'Saved', 'Spent', 'Savings %']);
+      expect(cards[0].top, 'the first two cards share a row').toBe(cards[1].top);
+      expect(cards[0].left).toBeLessThan(cards[1].left);
+      const saved = cards.find((c) => c.label === 'Saved');
+      expect(saved.bottom, 'the Saved card is on the first screen').toBeLessThanOrEqual(h);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing scrolls sideways').toBe(true);
+      expectClean(pageErrors, 'the phone header logged problems');
+    });
+  }
+
+  test('the Dashboard tab has no top row of counts; "Savings breakdown" is the only section open; the readiness card is not in the page', async ({ dash, page }) => {
+    await dash.open('dashboard');
+    await expect(page.locator('#countsRow')).toHaveCount(0);
+    const text = await page.locator('#tab-dashboard').innerText();
+    expect(text).not.toMatch(/Requests intercepted|Reasoning-reduction opportunities|paid plans|Tier migration readiness/);
+    const heads = page.locator('#tab-dashboard > .panel button.acc-t');
+    await expect(heads).toHaveCount(4);
+    expect(await heads.evaluateAll((els) => els.map((e) => [e.textContent.trim().replace(/\s+/g, ' '), e.getAttribute('aria-expanded')]))).toEqual([
+      ['Savings breakdown \u25BE', 'true'], ['What the figures above cover \u25BE', 'false'], [expect.stringMatching(/^Where routing moved a model \d+ models? changed/), 'false'], ['Savings over time \u25BE', 'false']]);
+    await expect(page.locator('#dimGrid')).toBeVisible();
+    await expect(page.locator('#byModelWrap')).toBeHidden();
+    await heads.nth(2).click();
+    await expect(page.locator('#byModelWrap')).toBeVisible();
+    await page.locator('button[data-pop="byModelInfo"]').click();
+    await expect(page.locator('#byModelInfo')).toContainText('Reasoning-reduction opportunities');
+  });
+});
+
+// Spec 009 T026 (FR-004, FR-006, FR-025, FR-027): the sweep. WRITTEN AND SYNTAX-CHECKED, NOT YET RUN IN PLAYWRIGHT: the heavy-run line
+// was full. The same readers were run by hand in a real browser (docs/ui/2026-12-26-dashboard-calm-screens.md).
+test.describe('the sweep (spec 009 T026)', () => {
+  const LONG_SENTENCE = 'This sentence is planted by the test and it goes on and on and on, so that it is clearly longer than one hundred and sixty characters in a row, which no block of the page may be.';
+
+  test('the reader of long texts finds a planted sentence in a block, in a table cell and in a note row; the same text in a panel is allowed', async ({ dash, page }) => {
+    await dash.open('reports');
+    await page.evaluate((t) => {
+      const root = document.querySelector('#tab-reports');
+      const d = document.createElement('div'); d.className = 'panel'; d.id = 'plant-block'; d.textContent = t; root.appendChild(d);
+      const tb = document.createElement('table'); tb.innerHTML = `<tbody><tr><td id="plant-cell">${t}</td></tr><tr class="rownote"><td id="plant-note" colspan="7">${t}</td></tr></tbody>`;
+      root.appendChild(tb);
+      const pop = document.createElement('div'); pop.className = 'info-pop'; pop.id = 'plant-pop'; pop.textContent = t; root.appendChild(pop);
+    }, LONG_SENTENCE);
+    const r = await page.evaluate(readTexts, { root: '#tab-reports', words: WORDS, free: [], long: true });
+    expect(r.looked, 'the reader looked at almost nothing').toBeGreaterThanOrEqual(20);
+    expect(r.long.filter((x) => x.startsWith(`${LONG_SENTENCE.length}:`)), 'the planted text: block, cell and note row, and not the panel').toHaveLength(3);
+  });
+
+  for (const [w, h] of [[1440, 900], [940, 900], [390, 844], [320, 640]]) {
+    test(`at ${w} px no visible text is over 160 characters outside an opened panel, with every section open (at least 200 texts read)`, async ({ dash, page, pageErrors }) => {
+      await page.setViewportSize({ width: w, height: h });
+      let read = 0;
+      for (const tab of TABS) {
+        await dash.open(tab);
+        await openEverything(page, tab);
+        const r = await page.evaluate(readTexts, { root: `#tab-${tab}`, words: WORDS, free: FREE_PLACES.map((f) => f[0]), long: true });
+        read += r.texts;
+        expect(r.long, `#${tab}: visible texts over 160 characters`).toEqual([]);
+      }
+      expect(read, 'texts read').toBeGreaterThanOrEqual(200);
+      expectClean(pageErrors, 'the sweep logged problems');
+    });
+  }
+
+  test('no row has more than two text buttons outside the named choice groups; the reader finds a planted third button', async ({ dash, page }) => {
+    let looked = 0;
+    for (const tab of TABS) {
+      await dash.open(tab);
+      await openEverything(page, tab);
+      const r = await page.evaluate(crowdedRows, { root: `#tab-${tab}`, choices: CHOICE_GROUPS });
+      looked += r.looked;
+      expect(r.rows, `#${tab}: rows with more than two text buttons`).toEqual([]);
+    }
+    expect(looked, 'buttons looked at').toBeGreaterThanOrEqual(10);
+    await dash.open('logs');
+    await page.evaluate(() => { const d = document.createElement('div'); d.id = 'plant-row'; d.innerHTML = '<button>One</button><button>Two</button><button>Three</button>'; document.querySelector('#tab-logs').appendChild(d); });
+    const planted = await page.evaluate(crowdedRows, { root: '#tab-logs', choices: CHOICE_GROUPS });
+    expect(planted.rows.some((x) => x.startsWith('plant-row')), 'the planted row').toBe(true);
+  });
+
+  test('the Logs search says "model or chat" and still finds a word of the raw reason on the server', async ({ dash, page, request, token }) => {
+    await dash.open('logs');
+    await expect(page.locator('#fQ')).toHaveAttribute('placeholder', 'model or chat');
+    const j = await (await request.get(`/api/v1/logs?limit=200&token=${token}`)).json();
+    const row = (j.rows || []).find((x) => typeof x.reason === 'string' && /[A-Za-z]{6,}/.test(x.reason));
+    expect(row, 'the seeded store has a row with a raw reason').toBeTruthy();
+    const word = /[A-Za-z]{6,}/.exec(row.reason)[0];
+    const hit = page.waitForResponse((r) => /\/api\/v1\/logs\?/.test(r.url()) && r.url().includes('q=' + encodeURIComponent(word)));
+    await page.locator('#fQ').fill(word);
+    await page.locator('#fQ').press('Enter');
+    const body = await (await hit).json();
+    expect((body.rows || []).length, `the search for "${word}" finds the row by its raw reason`).toBeGreaterThan(0);
+  });
+});
+
+// Follow-ups of part 5.
+test.describe('tab row and panels (spec 009 T026 follow-ups)', () => {
+  for (const [w, h] of [[390, 844], [320, 640]]) {
+    test(`at ${w} px the open tab is inside the tab row on load and after every switch, and the page does not move`, async ({ dash, page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      for (const tab of ['features', 'logs', 'monitor', 'reports', 'dashboard', 'features']) {
+        await dash.open(tab);
+        const m = await page.evaluate(() => {
+          const n = document.getElementById('tabNav'), a = n.querySelector('a.active'), r = a.getBoundingClientRect(), q = n.getBoundingClientRect();
+          return { inside: r.left >= q.left - 1 && r.right <= q.right + 1, scrolls: n.scrollWidth > n.clientWidth, y: window.scrollY };
+        });
+        expect(m.scrolls, 'the row really scrolls at this width').toBe(true);
+        expect(m.inside, `the ${tab} tab is cut off`).toBe(true);
+        expect(m.y, 'the page did not move').toBe(0);
+      }
+    });
+  }
+
+  test('"What the figures above cover" has no icon while its panel has nothing to say', async ({ page, token }) => {
+    await page.routeWebSocket(/\/ws/, () => { /* never connected */ });
+    await page.route('**/metrics*', async (route) => {
+      const res = await route.fetch();
+      const j = await res.json();
+      if (j.counts) delete j.counts.unpriced;
+      await route.fulfill({ response: res, json: j });
+    });
+    await page.goto(`/dashboard?token=${token}#dashboard`);
+    await expect(page.locator('#basisText')).not.toHaveText('Basis unknown. Waiting for the gateway.');
+    await expect(page.locator('button[data-pop="unpricedInfo"]'), 'no icon over an empty panel').toBeHidden();
+    await expect(page.locator('#unpricedInfo')).toBeHidden();
   });
 });

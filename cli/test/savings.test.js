@@ -182,3 +182,50 @@ test('a priced window still renders its real figures — the fix is not "print n
     assert.match(line, /2 measured/);
     assert.ok(!line.includes('unpriced'), `nothing was unpriced here: ${line}`);
   });
+
+// ---------------------------------------------------------------------------
+// Spec 009 T064 (FR-036, FR-082, FR-084): the same words as the dashboard, in `cheaper savings`.
+// ---------------------------------------------------------------------------
+const PLAIN = require('../src/plain_reasons');
+const OLD_WORDS = /half-open|chat-grain|disjoint|\bsegment|NEWER|NOT BE READ|CORRUPT|audit register|per-call events/i;
+
+test('T064 cheaper savings: a withheld period shows its mark, the sentence of the page, and the gateway note under Details', () => {
+  const out = runSavings([UNPRICED]);
+  const sentence = PLAIN.PLAIN_PERIODS.find((p) => p.label === 'dollars_suppressed').text;
+  assert.match(out.text, /\n\s+↳ Amount withheld\n/, out.text);
+  assert.ok(out.text.includes(sentence), 'the sentence of the page is missing: ' + out.text);
+  const at = out.text.indexOf('Details:');
+  assert.ok(at > out.text.indexOf(sentence), 'the gateway note stands after the sentence, under "Details"');
+  assert.match(out.text.slice(at), /^Details:\n\s+.*not in the price catalog, so no dollar figure is claimed/, 'the gateway note is unchanged');
+  assert.ok(!OLD_WORDS.test(out.text), 'a developer word is printed: ' + out.text.match(OLD_WORDS));
+  assert.match(out.text, /each period includes its start and stops just before its end/);
+});
+
+test('T064 cheaper savings: what is missing is said in the sentences of `cheaper logs`, from the counts, and a count of 0 says nothing', () => {
+  const clean = runSavings([ev({ id: 'rid:ok' })]);
+  assert.ok(!/could not be opened|is damaged|could not be read|left out|newer Cheaper|still being written/.test(clean.text), 'a clean store printed a notice: ' + clean.text);
+  assert.match(clean.text, /\n\s+1 record was read\./);
+  assert.ok(!OLD_WORDS.test(clean.text));
+});
+
+test('T064 cheaper savings and reports: the row of old chats is one sentence and the rest, with no developer word', () => {
+  const reports = require('../src/reports');
+  const [said, rest] = reports.legacyLines({ usd: 4.92, chats: 2 }, (n) => '$' + Number(n).toFixed(2));
+  assert.strictEqual(said, '$4.92 across 2 older chats, kept apart from every period and total.');
+  assert.match(rest, /one figure for a whole chat/);
+  assert.match(rest, /Excluded from every period above and from Lifetime; never added to either basis\./);
+  assert.strictEqual(reports.legacyLines({ usd: 1, chats: 1 }, () => '$1.00')[0], '$1.00 across 1 older chat, kept apart from every period and total.');
+  assert.ok(!OLD_WORDS.test(said + rest));
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T075 (FR-098): the zone, the source, the singular, the command and the repeated sentence.
+// ---------------------------------------------------------------------------
+test('T075 cheaper savings: the zone and the source are named in the header, and one call is "1 call"', () => {
+  const out = runSavings([UNPRICED]);
+  const head = out.lines.find((l) => l.includes('prices as of'));
+  assert.ok(head && /source: this computer's record files · time zone \S+ \(this computer's\) · prices as of /.test(head), head);
+  assert.ok(/1 measured call$/.test(todayLine(out).trim()), todayLine(out));
+  assert.ok(!/\(s\)/.test(out.text) && !/`/.test(out.text), 'no (s) and no backtick: ' + out.text);
+  assert.ok(out.lines.some((l) => l.trim() === 'Type this in a terminal: cheaper update'), out.text);
+});

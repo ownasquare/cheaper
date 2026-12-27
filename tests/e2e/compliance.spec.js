@@ -124,6 +124,10 @@ test.describe('honesty invariants', () => {
     // cross-basis double count.
     const spans = await legacy.locator('td[colspan]').count();
     expect(spans, 'the legacy row must span the basis columns, not occupy one').toBeGreaterThan(0);
+    // Spec 009 FR-014: the sentence is visible, the rest is behind the icon: press it, then ask for visibility.
+    await expect(legacy).toContainText(/kept apart from every period and total/i);
+    await legacy.locator('.info-btn').click();
+    await expect(legacy.locator('.info-pop')).toBeVisible();
     await expect(legacy).toContainText(/excluded from every period/i);
   });
 
@@ -175,9 +179,15 @@ test.describe('honesty invariants', () => {
       // …and the rendered table must carry that state, not just the JSON.
       await page.goto(`/dashboard?token=${token}#reports`);
       await page.waitForLoadState('networkidle');
-      const notes = await page.locator('#ladderBody tr.rownote').allInnerTexts();
+      // Spec 009 FR-084: each period with a note shows one mark; its sentence is behind the icon, so every icon is pressed first.
+      const marks = page.locator('#ladderBody tr.rownote');
+      expect(await marks.count(), 'the ladder rendered no mark at all').toBeGreaterThan(0);
+      const buttons = marks.locator('.info-btn');
+      for (let i = 0; i < await buttons.count(); i++) await buttons.nth(i).click();
+      await expect(marks.locator('.info-pop').first()).toBeVisible();
+      const notes = await marks.allInnerTexts();
       expect(notes.join(' '), 'the ladder rendered no coverage note at all')
-        .toMatch(/covered|price catalog/i);
+        .toMatch(/covered|price catalog|withheld/i);
     });
 
   test('no rendered page and no API response leaks a filesystem path or a home dir',

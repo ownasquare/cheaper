@@ -76,7 +76,7 @@ test('monitor: recent calls show the plain sentence, and a kept call reads "kept
 
 test('monitor states counts.billed_top_missing — an exclusion from the all-frontier baseline', () => {
   const out = captureRender(baseMetrics({ counts: { billed_top_missing: 7 } }));
-  assert.ok(out.includes('7 priced call(s) have no all-frontier'),
+  assert.ok(out.includes('7 priced calls have no all-frontier'),
     'billed_top_missing must be counted and visible\n' + out);
   assert.ok(out.includes('vs-all-frontier baseline'), out);
 });

@@ -381,8 +381,8 @@ test('the ladder header drops its ADD-UP-to-lifetime claim when a window withhol
     comparisons: null, breakdown: [], trend: [],
   };
   const a = render(clean);
-  assert.ok(a.text.includes('these ADD UP to lifetime'), a.text);
-  assert.ok(!a.text.includes('the dollar column does not'), a.text);
+  assert.ok(a.text.includes('The periods do not overlap and add up to Lifetime.'), a.text);
+  assert.ok(!a.text.includes('amounts do not'), a.text);
 
   const dirty = Object.assign({}, clean, {
     periods: clean.periods.concat([{ key: 'week', label: 'Earlier this week',
@@ -390,12 +390,12 @@ test('the ladder header drops its ADD-UP-to-lifetime claim when a window withhol
       measured: { saved: null, calls: 2 }, estimated: { saved: null, calls: 0 } }]),
   });
   const b = render(dirty);
-  assert.ok(!b.text.includes('these ADD UP to lifetime'),
+  assert.ok(!b.text.includes('and add up to Lifetime.'),
     `the page may not assert an additivity it does not have:\n${b.text}`);
-  assert.ok(b.text.includes('the dollar column does not'), b.text);
+  assert.ok(b.text.includes('amounts do not, because some are withheld'), b.text);
   assert.match(b.text, /1 window\(s\) below withhold their dollars/);
   // The COUNTS are still additive and the caveat must not overreach into them.
-  assert.match(b.text, /COUNTS add up to lifetime/);
+  assert.match(b.text, /Calls add up to Lifetime/);
 });
 
 test('a real SUPPRESSED window renders "withheld" in the ladder and keeps its exact n', () => {
@@ -505,4 +505,43 @@ test('THE COUNT COLUMN: a WITHHELD window states the rows it SAW, and a genuinel
   //    from 3 + 1.
   assert.ok(!/n=4\b/.test(out.text),
     `"n=4" is 3 measured events added to 1 estimated one:\n${out.text}`);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T064 (FR-036, FR-084): the same marks, sentences and group names as the dashboard.
+// ---------------------------------------------------------------------------
+const PLAIN = require('../src/plain_reasons');
+const win = (labels, notes, over) => Object.assign({ key: 'k', label: 'Period', status: 'ok', from: Date.UTC(2026, 7, 10), to: Date.UTC(2026, 7, 11),
+  measured: null, estimated: null, events: {}, labels, notes }, over || {});
+
+test('T064 cheaper reports: every label is a mark with its sentence, a new label is "See note", and the gateway note stays under Details', () => {
+  const periods = PLAIN.PLAIN_PERIODS.map((p, i) => win([p.label], ['GATEWAY NOTE ' + i], { label: 'P' + i }));
+  const t = render(reportFrom([], { periods, legacy: null })).text;
+  for (const p of PLAIN.PLAIN_PERIODS) {
+    assert.ok(t.includes('↳ ' + p.mark + '\n'), p.label + ': the mark');
+    assert.ok(t.includes('      ' + p.text + '\n'), p.label + ': the sentence, on its own line');
+    assert.ok(t.includes('        GATEWAY NOTE ' + PLAIN.PLAIN_PERIODS.indexOf(p) + '\n'), p.label + ': the gateway note, unchanged, under Details');
+  }
+  assert.ok(t.split('\n').filter((l) => l.trim() === 'Details:').length === 9);
+  const two = render(reportFrom([], { periods: [win(['partial_coverage', 'not_covered'], [])], legacy: null })).text;
+  assert.ok(two.indexOf('↳ Not covered') >= 0 && two.indexOf('↳ Partly covered') < 0, 'one mark: the first of the table');
+  assert.ok(two.indexOf(PLAIN.PLAIN_PERIODS[2].text) < two.indexOf(PLAIN.PLAIN_PERIODS[4].text), 'both sentences, one line each');
+  const tenth = render(reportFrom([], { periods: [win(['a_new_label'], ['The gateway has its own words.'])], legacy: null })).text;
+  assert.match(tenth, /↳ See note\n\s+The gateway has its own words\.\n/);
+  assert.ok(!/Details:/.test(tenth), 'said once');
+  assert.ok(!/a_new_label|not_covered|partial_coverage/.test(t + two + tenth), 'a code is printed');
+  assert.deepStrictEqual(reports.periodLines(win([], [])), [], 'nothing to say, no line');
+});
+
+test('T064 cheaper reports: the headings and the old chats are in plain words, and group names are the page\'s', () => {
+  const g = (key) => ({ key, measured: { calls: 1, saved: 1, spent: 1 }, estimated: null, events: { measured: 1, estimated: 0 } });
+  const t = render(reportFrom([], { periods: [win(['dollars_suppressed'], [], { dollars_suppressed: true, status: 'suppressed' })],
+    legacy: { usd: 4.92, chats: 2 }, breakdown: [g('passthrough'), g('(unclassified)'), g('haiku')] })).text;
+  assert.match(t, /Savings by period\s+\(The periods do not overlap\. Calls add up to Lifetime; amounts do not, because some are withheld\.\)/);
+  assert.match(t, /Legacy \(pre-store\)\s+\$4\.92 across 2 older chats, kept apart from every period and total\./);
+  assert.match(t, /one figure for a whole chat/);
+  const keys = t.split('\n').filter((l) => /^ {2}(kept|not recorded|haiku)\s/.test(l)).map((l) => l.trim().split(/\s{2,}/)[0]);
+  assert.deepStrictEqual(keys, ['kept', 'not recorded', 'haiku']);
+  assert.ok(!/passthrough|unclassified|chat-grain|disjoint/i.test(t), 'a developer word is printed');
+  assert.match(render(reportFrom([], { periods: [win([], [])], legacy: null })).text, /\(The periods do not overlap and add up to Lifetime\.\)/);
 });

@@ -82,3 +82,20 @@ test('help: features and chats are documented, attribution preview, export and r
     assert.deepStrictEqual(gw.urls(), [], 'help and unknown verbs never touch the gateway');
   } finally { await gw.close(); }
 });
+
+test('features: the short view by default, the complete list with --all, and --json the same bytes either way', async () => {
+  const short = await viaGateway(['features']);
+  const full = await viaGateway(['features', '--all']);
+  assert.ok(short.code === 0 && full.code === 0, short.out + full.out);
+  assert.ok(!short.out.includes('docstring_compress') && short.out.includes('Type this in a terminal: cheaper features --all'), short.out);
+  assert.ok(full.out.includes('docstring_compress') && full.out.includes('Off or not wired'), full.out);
+  assert.ok(short.gw.urls().join() === full.gw.urls().join(), 'the same requests are made: ' + short.gw.urls() + ' / ' + full.gw.urls());
+  const a = await viaGateway(['features', '--json']);
+  const b = await viaGateway(['features', '--json', '--all']);
+  assert.strictEqual(a.stdout, b.stdout, '--json is byte for byte the same with --all');
+  // Asking for one verdict is asking for those rows: they are not summarised away.
+  const v = await viaGateway(['features', '--verdict', 'never_on']);
+  assert.ok(v.out.includes('docstring_compress'), v.out);
+  const help = await viaGateway(['features', '--help']);
+  assert.ok(help.out.includes('--all') && help.out.includes('the complete list'), help.out);
+});

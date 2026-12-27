@@ -124,6 +124,12 @@ test.describe('measured vs estimated', () => {
       await expect(page.locator('#ladderBody tr').first()).toBeVisible();
       const legacy = page.locator('#ladderBody tr.legacy');
       await expect(legacy).toBeVisible();
+      // Spec 009 FR-014: one sentence is visible; the rest of what was said stands behind the icon, so it is pressed first and
+      // then asked for visibility (a text read of a hidden panel passes whether or not anybody can see it).
+      await expect(legacy.locator('td[colspan]')).toContainText('kept apart from every period and total');
+      await expect(legacy.locator('.info-pop')).toBeHidden();
+      await legacy.locator('.info-btn').click();
+      await expect(legacy.locator('.info-pop')).toBeVisible();
       const txt = await legacy.innerText();
       // Their timestamps are known-wrong, so putting them in a day would make the fix
       // look done while history stayed wrong.

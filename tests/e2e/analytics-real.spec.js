@@ -42,8 +42,8 @@ test.describe('savings analytics, real gateway', () => {
         await expect(page.locator('#anWaterfall .an-vt')).toContainText((saved < 0 ? 'cost ' : 'saved ') + fmt(saved));
       }
     }
-    // No bridge in a plain browser: the plan is unknown, so readiness is locked, and the route omits it anyway.
-    await expect(page.locator('#anReadiness')).toContainText(/paid plans|does not report/);
+    // No bridge in a plain browser: the plan is unknown and the route omits the scores anyway, so the card is not in the page (spec 009 FR-023).
+    await expect(page.locator('#anReadiness')).toBeHidden();
     const text = await page.locator('#analyticsWrap').innerText();
     expect(text).not.toMatch(/NaN|undefined|\[object Object\]|Infinity/);
     expectClean(pageErrors, 'the real analytics route logged problems');

@@ -35,14 +35,15 @@ const text = (h) => String(h).replace(/<[^>]*>/g, '');
 // and a word-boundary scan then misses it (the mutation driver caught exactly that with a planted Total row).
 const words = (h) => String(h).replace(/<[^>]*>/g, ' ');
 
-test('drawer: seven sections, only the first open; a toggle is made in place and does not rewrite the drawer', async () => {
+test('drawer: eight sections (the last, "Technical details", is closed too), only the first open; a toggle is made in place and does not rewrite the drawer', async () => {
   const p = await loaded();
   p.dom.ids(p.fn.attrRowExtra({ id: 'hoist', editable: true, states: ['off', 'on'], state: 'on' }));
   const h = p.fn.attrDrawerHtml('hoist');
-  assert.strictEqual((h.match(/class="ev-sec-h"/g) || []).length, 7);
+  assert.strictEqual((h.match(/class="ev-sec-h"/g) || []).length, 8);
   assert.strictEqual((h.match(/aria-expanded="true"/g) || []).length, 1);
-  assert.strictEqual((h.match(/class="ev-sec-b" id="[^"]+" hidden/g) || []).length, 6);
-  for (const t of ['Did it do anything?', 'What it is worth, estimated', 'When it was on', 'Where it worked', 'Speed', 'Skips', 'Evidence']) assert.ok(h.includes(t), t);
+  assert.strictEqual((h.match(/class="ev-sec-b" id="[^"]+" hidden/g) || []).length, 7);
+  for (const t of ['Did it do anything?', 'What it is worth, estimated', 'When it was on', 'Where it worked', 'Speed', 'Skips', 'Evidence', 'Technical details']) assert.ok(h.includes(t), t);
+  assert.ok(h.indexOf('Evidence') < h.indexOf('Technical details'), 'Technical details is the last part');
   p.fn.attrToggleOpen('hoist', null);
   const drawer = p.dom.els['ev-drawer-hoist'], w = drawer.writes, body = p.dom.mk('ev-sec-hoist-3'), btn = p.dom.mk('btn');
   body.hidden = true;
@@ -55,7 +56,7 @@ test('drawer: seven sections, only the first open; a toggle is made in place and
 test('drawer section 1: every count with its denominator, and the zero bound when nothing fired', async () => {
   const p = await loaded();
   const t = text(p.fn.attrDrawerHtml('hoist'));
-  for (const s of ['Applied 612', 'Would apply (shadow) 63', 'Observed 0', 'No change needed 2,120', 'Stood down: plumbing 143', 'Errors 0', 'Silent 0', 'Of 4,120 calls seen, 3,977 were eligible']) assert.ok(t.includes(s), s);
+  for (const s of ['Applied 612', 'Would apply (shadow) 63', 'Observed 0', 'No change needed 2,120', 'Cheaper could not use it on this kind of request 143', 'It failed and was skipped 0', 'Said nothing 0', 'Of 4,120 calls seen, 3,977 were eligible']) assert.ok(t.includes(s), s);
   const z = text(p.fn.attrDrawerHtml('comment_strip'));
   assert.ok(z.includes('Of 980 calls seen, 812 were eligible') && z.includes('Did not fire on 812 eligible calls: under 0.4% at 95% confidence.'));
   assert.ok(!/under .* at 95%/.test(t), 'no zero bound for a feature that fired');
@@ -82,7 +83,7 @@ test('drawer sections 3 to 7: switch history, the breakdown with its unattribute
   assert.ok(t.includes(`Switched to on on ${day(NOW - 5 * 86400)} (override)`), 'S4(3): the state log from the detail route');
   assert.ok(/claude-code1001531,200/.test(t) && t.includes('Unattributed5 ledger rows have no matching call record'), 'S4(4): the group row and the unattributed remainder');
   assert.ok(t.includes('p95 added2.1 ms') && t.includes('up to 1.0 ms: 90 calls') && t.includes('up to 5.0 ms: 8 calls') && t.includes('up to 20 ms: 2 calls') && t.includes('slower: 1 calls'), 'S4(5): the histogram');
-  assert.ok(t.includes('no session') && t.includes('plumbing') && t.includes('143'), 'S4(6)');
+  assert.ok(t.includes('no session') && t.includes('Cheaper could not use it on this kind of request') && t.includes('143'), 'S4(6)');
   assert.ok(t.includes('Lab recordnone') && t.includes('Policy / instrumentation1 / 1'), 'S4(7)');
   const bare = p.fn.attrSlicesTable({ slices: { rows: [{ key: 'x', seen: 1, applied: 0 }] } });
   assert.ok(/not reported by this gateway/.test(bare), 'a missing unattributed row is never invented as zero');
@@ -109,7 +110,8 @@ test('S5: the impact card has no total, keeps absence visible in a collapsed gro
   assert.ok(h.includes('Feature impact') && h.includes('Estimated price range') && h.includes('Layer figures are estimates and are never added to each other or to routing figures.'));
   assert.ok(!/\btotals?\b/i.test(words(h)) && !/sav/i.test(words(h)), 'no total row, no total word, no savings word beside an estimate');
   assert.ok(words(h).length > 1500 && /Verdict/.test(words(h)), 'the scan inspected the whole card');
-  assert.strictEqual((h.match(/data-ev-imp="/g) || []).length, 5, 'four wired features and the quiet one are listed; the unwired are not');
+  assert.strictEqual((h.match(/data-ev-imp="/g) || []).length, 4, 'the wired features with a call seen are listed (one has none: it stands behind Show all); the unwired are not');
+  assert.ok(/Show all \(1\)/.test(h), 'the one wired feature with no call seen is behind Show all');
   assert.ok(h.includes('Not measurable (1)') && h.includes('aria-expanded="false"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable'));
   assert.ok(h.includes('data-ev-imp="hoist"') && !h.includes('data-ev-imp="applies_quietly"'), 'the unmeasurable row is not listed until the group opens');
   assert.ok(h.includes('Last 14 days: on 14, shadow 0, off 0') && h.includes('Last 14 days: on 0, shadow 14, off 0'), 'ribbons from /timeline');
@@ -156,12 +158,15 @@ test('S5 (spec 009): the impact section is closed at first, lists features with 
   assert.match(h, /<div class="acc-b" id="evImpBody" hidden>/, 'a closed section keeps its body hidden');
   assert.ok((h.match(/data-ev-imp="/g) || []).length >= 4, 'features with calls are listed');
   assert.ok(!h.includes('data-ev-imp="never_seen"'), 'a feature with no call seen is not listed');
-  assert.ok(h.includes('Show all (1)'), 'the number behind the button is the number of features left out');
+  const left = Number((/Show all \((\d+)\)/.exec(h) || [])[1]);
+  assert.ok(left >= 2, 'the number behind the button counts the fixture feature with no call and the planted one: ' + left);
+  const listedBefore = (h.match(/data-ev-imp="/g) || []).length;
   const btn = (attr) => ({ hasAttribute: (a) => a === attr, getAttribute: () => '1', focus() {}, setAttribute() {} });
   p.fn.attrOnImpactClick({ target: { closest: (s) => (s === 'button[data-ev-impall]' ? btn('data-ev-impall') : null) } });
   h = card.innerHTML;
   assert.ok(h.includes('data-ev-imp="never_seen"'), 'Show all lists it');
   assert.ok(h.includes('Show only features with calls'));
+  assert.ok((h.match(/data-ev-imp="/g) || []).length >= listedBefore + 1, 'Show all lists features that were left out');
   p.fn.attrOnImpactClick({ target: { closest: (s) => (s === 'button[data-ev-impsec]' ? btn('data-ev-impsec') : null) } });
   h = card.innerHTML;
   assert.match(h, /data-ev-impsec="1" aria-expanded="true"/);

@@ -61,3 +61,6 @@ The notes under the periods and the legacy row's wording (T063); `report.html` (
 
 ### Size
 The served page is 466.9 KB (limit 480) and its code 319.4 KB (limit 340): measured on the served page of the sandbox gateway after T023.
+
+### Test record after the first run
+The first run (heavy-run on the FMP, 399 tests in the 17 files named in the report) found: the copied text declared an inner `num()` that the page tests refuse as a second `num()` (now `plainNum`); the Why icon needed a fixed id prefix for `ui_pattern.test.js`; the ladder's data labels must come after `class` so older tests that read `<td class="num"...>` still match; and `attribution-flag-off.snapshot.json` was already stale since T020 (the three info panels gained `tabindex`, `role` and `aria-label`; the snapshot was rewritten only after checking that those attributes are the sole difference).

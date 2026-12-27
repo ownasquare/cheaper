@@ -7,7 +7,7 @@
 
 const { test, expect, expectClean } = require('./fixtures');
 
-const TABS = ['dashboard', 'reports', 'logs', 'monitor'];
+const TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
 
 test.describe('smoke', () => {
   test('healthz answers before anything else', async ({ request }) => {

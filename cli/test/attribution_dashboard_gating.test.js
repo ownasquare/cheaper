@@ -168,14 +168,15 @@ test('while the first answer is awaited the summary above the list holds its hei
   assert.strictEqual(qbox.hidden, true);
 });
 
-test('the strip is two fixed lines under the chip line: facts on one, grades and actions on the other', async () => {
+test('the strip is two fixed lines under the chip line: facts on one, the grades that say something and the actions on the other', async () => {
   const p = D.attrPage({ routes: ROUTES() });
   await p.fn.attrProbe(); await p.fn.attrFetchFeatures();
   p.fn.attrRowExtra(BASE);
   const m = /<div class="ev-l2">([\s\S]*?)<\/div><div class="ev-l3">([\s\S]*?)<\/div><div class="info-pop/.exec(p.fn.attrStripInner('hoist'));
   assert.ok(m, 'chip line, facts line, grades-and-actions line');
   assert.ok(m[1].includes('calls seen') && m[1].includes('API-equivalent spend') && !m[1].includes('ev-g'));
-  assert.strictEqual((m[2].match(/class="ev-g ev-tip"/g) || []).length, 4);
+  assert.strictEqual((m[2].match(/class="ev-g ev-tip"/g) || []).length, 3, 'a grade of "none" is not in the row (spec 009 FR-017): hoist has three real ones');
+  assert.strictEqual((p.fn.attrDrawerHtml('hoist').match(/class="ev-g ev-tip"/g) || []).length, 4, 'the drawer lists all four');
   assert.ok(m[2].includes('data-ev-open="hoist"'));
 });
 

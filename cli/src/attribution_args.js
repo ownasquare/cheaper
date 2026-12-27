@@ -14,7 +14,7 @@ const EPOCH = /^\d{9,11}(\.\d+)?$/;
 
 // flag -> [key in the parsed object, takes a value]
 const FEATURE_FLAGS = {
-  '--json': ['json', false], '--sunset': ['sunset', false], '--window': ['window', true],
+  '--json': ['json', false], '--all': ['all', false], '--sunset': ['sunset', false], '--window': ['window', true],
   '--harness': ['harness', true], '--model': ['model', true], '--effort': ['effort', true],
   '--effort-raw': ['effortRaw', true], '--verdict': ['verdict', true], '--rank-by': ['rankBy', true],
 };
@@ -58,7 +58,7 @@ function parseFeaturesArgs(argv) {
   if (r.rest.length > (sub === 'explain' ? 2 : 1)) return { error: 'Unexpected argument ' + F.clean(r.rest[sub === 'explain' ? 2 : 1]) + '.' };
   if (o.window !== undefined && !WINDOWS.includes(o.window)) return { error: '--window takes one of ' + WINDOWS.join(', ') + '.' };
   if (o.rankBy !== undefined && !RANK_BY.includes(o.rankBy)) return { error: '--rank-by takes one of ' + RANK_BY.join(', ') + '.' };
-  return { sub, id: sub === 'explain' ? r.rest[1] : null, json: !!o.json, sunset: !!o.sunset, window: o.window,
+  return { sub, id: sub === 'explain' ? r.rest[1] : null, json: !!o.json, all: !!o.all, sunset: !!o.sunset, window: o.window,
     harness: o.harness, model: o.model, effort: o.effort, effortRaw: o.effortRaw, verdict: o.verdict, rankBy: o.rankBy };
 }
 

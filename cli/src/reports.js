@@ -18,6 +18,10 @@ const periods = require('./peek/periods');
 const render = require('./peek/render');
 const { CATALOG_AS_OF } = require('./peek/models');
 const brand = require('./brand.js');
+// The same words as the dashboard and the printed report (spec 009 FR-038): one source file, copied into both pages.
+const plain = require('./plain_reasons');
+// Time zone, plurals, commands and cell widths in the printed text (spec 009 T075, FR-098). Display only.
+const TW = require('./term_words');
 
 function money(n) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return null;
@@ -180,6 +184,40 @@ function suppressionNotes(w) {
   return raw.concat([indetNote]);
 }
 
+// The mark and the sentences of one period, as lines of text (spec 009 FR-084): the mark, one line for the sentence of each
+// label, then the gateway's own note, unchanged, under "Details". A terminal has no icon to press, so all of it is printed.
+// The words come from plain_reasons.js, the same ones the dashboard and the printed report use.
+//
+// FR-098: the gateway's note says "2 of 6 call(s)" and "refresh with `cheaper update`". Here a number is a singular or a
+// plural, and a command is not inside a sentence: it is printed on a line of its own after "Type this in a terminal:".
+// `seen` (optional) is one Map per printed output: a block of lines already printed for an earlier period is printed
+// as its first line and "(as above)", so four periods that share a sentence read it once.
+function periodLines(w, seen) {
+  const notes = suppressionNotes(w);
+  const p = plain.plainPeriod(w && w.labels, notes);
+  const mark = p.mark || (notes.length ? 'See note' : '');
+  if (!mark) return [];
+  const said = p.sentences.length ? p.sentences : notes;
+  const rest = notes.filter((n) => !said.includes(n));
+  const commands = [];
+  const tidy = (s) => {
+    const t = TW.splitCommands(TW.plainPlurals(s));
+    for (const cmd of t.commands) if (!commands.includes(cmd)) commands.push(cmd);
+    return t.text;
+  };
+  const out = ['↳ ' + mark].concat(said.map((s) => '  ' + tidy(s)));
+  if (rest.length) out.push('  Details:', ...rest.map((n) => '    ' + tidy(n)));
+  for (const cmd of commands) out.push('  Type this in a terminal: ' + cmd);
+  return seen ? TW.once(out, seen) : out;
+}
+
+// The row of old chats: one sentence, then the rest of what the dashboard keeps behind its icon (FR-014).
+const LEGACY_SAID = 'Each is one figure for a whole chat, from before Cheaper recorded each call. The dollars were frozen as computed at the time and the timestamps are imprecise. Excluded from every period above and from Lifetime; never added to either basis.';
+function legacyLines(lg, fmt) {
+  const n = Number(lg.chats) || 0;
+  return [fmt(lg.usd) + ' across ' + n + ' older chat' + (n === 1 ? '' : 's') + ', kept apart from every period and total.', LEGACY_SAID];
+}
+
 // Padding is computed on the VISIBLE length so ANSI escapes don't skew the columns.
 // Shared by every two-column cell in this file — the ladder, the composition block and
 // the trend — so the columns cannot drift apart.
@@ -273,11 +311,11 @@ function nPair(w) {
   return c.dim('n=') + one('measured') + c.dim(' │ ') + one('estimated');
 }
 
-function bounds(w) {
-  const f = Number.isFinite(w.from) ? new Date(w.from) : null;
-  const t = Number.isFinite(w.to) ? new Date(w.to) : null;
-  const d = (x) => (x ? x.toISOString().replace('T', ' ').slice(0, 16) : '—');
-  return `${d(f)} → ${d(t)}`;
+// The bounds are printed in the time zone the header names. They used to be cut from an ISO string, which is UTC
+// whatever the column said; a payload that names no zone still prints UTC, as before.
+function bounds(w, tz) {
+  const d = (x) => (Number.isFinite(x) ? TW.stampIn(x, tz) : '—');
+  return `${d(w.from)} → ${d(w.to)}`;
 }
 
 // What the Composition block is grouped by, in the same words the dashboard and the printed
@@ -290,15 +328,17 @@ function renderReport(r, opts) {
   // The brand cell ([CX]) in front of a harness key: TTY only, ASCII, so a pipe is unchanged.
   const mk = brand.termCaps();
   const keyCell = (g) => {
-    if (dim !== 'harness' || !mk.marks || !brand.ready()) return String(g.key).slice(0, 33).padEnd(34);
+    // The name is the page's: a kept call reads "kept", a call with no size "not recorded" (FR-036).
+    const name = plain.plainValue(String(g.key));
+    if (dim !== 'harness' || !mk.marks || !brand.ready()) return TW.fit(name, 33).padEnd(34);
     const h = brand.harnessOfRow({ harness: g.key, source: '' });
     const cell = brand.cell('harness', h.entity && h.entity.known ? h.entity.key : '', mk) + ' ';
-    return cell + String(g.key).slice(0, 33 - brand.MARK_W).padEnd(34 - brand.MARK_W);
+    return cell + TW.fit(name, 33 - brand.MARK_W).padEnd(34 - brand.MARK_W);
   };
   console.log('');
   console.log('  ' + c.amber('cheaper reports') + c.dim('  — realized savings, by when the calls happened'));
   console.log('  ' + c.dim(`source: ${r.source}${r.gatewayNote ? ' (' + r.gatewayNote + ')' : ''}`
-    + ` · timezone ${r.tz} · prices as of ${(r.catalog || {}).as_of}`));
+    + ` · ${TW.zoneNote(r.tz, !!(opts && opts.tzOwn))} · prices as of ${(r.catalog || {}).as_of}`));
   console.log('');
 
   // --- 1. the DISJOINT period ladder, with its literal local bounds printed ---------
@@ -313,28 +353,30 @@ function renderReport(r, opts) {
   const suppressedWins = (r.periods || []).filter(
     (w) => w && (w.dollars_suppressed === true || w.status === 'suppressed'));
   console.log('  ' + c.bold('Savings by period') + c.dim(suppressedWins.length
-    ? '   (disjoint windows — the COUNTS add up to lifetime; the dollar column does not)'
-    : '   (disjoint windows — these ADD UP to lifetime)'));
+    ? '   (The periods do not overlap. Calls add up to Lifetime; amounts do not, because some are withheld.)'
+    : '   (The periods do not overlap and add up to Lifetime.)'));
   if (suppressedWins.length) {
-    console.log('  ' + c.dim(`↳ ${suppressedWins.length} window(s) below withhold their `
+    const nw = suppressedWins.length;
+    console.log('  ' + c.dim(`↳ ${nw} ${nw === 1 ? 'period below withholds its' : 'periods below withhold their'} `
       + 'dollars. Their priced rows still contribute to Lifetime, which is computed '
       + 'independently, so the withheld rows cannot be added back and the column does '
       + 'not sum. Compare on events or tokens, which are never withheld.'));
   }
-  console.log('  ' + c.dim('period'.padEnd(22) + 'measured │ estimated'.padEnd(30) + 'window (local)'));
+  console.log('  ' + c.dim('period'.padEnd(22) + 'measured │ estimated'.padEnd(30) + 'from → to'));
   console.log('  ' + c.dim('─'.repeat(90)));
+  const seenNotes = new Map();
   for (const w of (r.periods || [])) {
-    console.log('  ' + c.bold(String(w.label).padEnd(22)) + pair(w, 'saved') + c.dim(bounds(w)));
-    for (const n of suppressionNotes(w)) console.log('    ' + c.dim('↳ ' + n));
+    console.log('  ' + c.bold(String(w.label).padEnd(22)) + pair(w, 'saved') + c.dim(bounds(w, r.tz)));
+    for (const line of periodLines(w, seenNotes)) console.log('    ' + c.dim(line));
   }
   if (r.lifetime) {
     console.log('  ' + c.dim('─'.repeat(90)));
     console.log('  ' + c.bold('Lifetime'.padEnd(22)) + pair(r.lifetime, 'saved'));
   }
   if (r.legacy && r.legacy.chats) {
-    console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22))
-      + c.dim(money(r.legacy.usd) + ` · ${r.legacy.chats} chat-grain rows, dollars frozen,`)
-      + c.dim(' excluded from every period above'));
+    const [said, rest] = legacyLines(r.legacy, money);
+    console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22)) + c.dim(said));
+    console.log('  ' + ' '.repeat(22) + c.dim(rest));
   }
   console.log('');
 
@@ -459,7 +501,7 @@ function renderReport(r, opts) {
         console.log('  ' + c.dim(String(t.bucket).padEnd(12)) + c.amber('not dated')
           + (n === null
             ? c.dim(' · ') + c.amber('call count unavailable')
-            : c.dim(` · ${n} call(s)`))
+            : c.dim(` · ${n} ${n === 1 ? 'call' : 'calls'}`))
           + c.dim(' attributed to no day, unpriced'));
         continue;
       }
@@ -479,13 +521,27 @@ function renderReport(r, opts) {
   console.log('');
 }
 
+// Which zone the printed report asks the gateway for, and whether it is this computer's own (FR-098). `--tz` wins;
+// `--json` asks for none, as it always did.
+function terminalZone(o) {
+  if (o.tz) return { tz: o.tz, own: false };
+  if (o.json) return { tz: null, own: false };
+  return { tz: TW.machineZone(), own: true };
+}
+
 async function run(argv = []) {
   const o = parseArgs(argv);
   // Unchanged default: open the browser at the Reports tab.
   if (!o.json && !o.terminal) return require('./launch').run(argv, { tab: 'reports' });
-  const r = await fetchReport(o);
+  // DAY BOUNDARY (spec 009 FR-098). The dashboard asks for the browser's time zone, and `cheaper savings` uses this
+  // computer's. This command used to ask for none, so the gateway answered in UTC and "Today" ended at a different
+  // hour here than on the other two. The printed report now asks for this computer's zone unless --tz is given, and
+  // says so in its header. `--json` is left exactly as it was (no zone asked for, so the gateway's UTC), because its
+  // bytes are a contract; pass --tz to get a zone there.
+  const z = terminalZone(o);
+  const r = await fetchReport(z.own ? Object.assign({}, o, { tz: z.tz }) : o);
   if (o.json) { console.log(JSON.stringify(r, null, 2)); return; }
-  renderReport(r, { dim: o.dim });
+  renderReport(r, { dim: o.dim, tzOwn: z.own });
 }
 
 // `renderReport` is exported so cli/test/reports.test.js can drive the REAL terminal
@@ -496,4 +552,4 @@ async function run(argv = []) {
 // two HTML copies it cannot import. `suppressionNotes` is exported for the same reason —
 // html.test.js diffs it against its dashboard.html and report.html copies exactly as it
 // does claimState.
-module.exports = { run, parseArgs, localReport, renderReport, claimState, suppressionNotes };
+module.exports = { run, parseArgs, terminalZone, localReport, renderReport, claimState, suppressionNotes, periodLines, legacyLines };

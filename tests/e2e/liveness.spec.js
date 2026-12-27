@@ -237,6 +237,8 @@ test.describe('item (a): the savings chart states its own scale', () => {
         ] },
       }));
       await dash.open('dashboard');
+      // "Savings over time" is a closed accordion section (spec 009 FR-022); opening it draws the chart at its real width.
+      await page.locator('button.acc-t[data-acc="spark"]').click();
       const wrap = page.locator('#sparkWrap');
       await expect(wrap.locator('svg.spark')).toBeVisible();
       // A shape with no scale is decoration that looks like evidence. Every one of these
@@ -252,8 +254,13 @@ test.describe('item (a): the savings chart states its own scale', () => {
       // Two dated ends, in the reader's own timezone, plus the bucket width.
       expect(labels.filter((s) => /^[A-Z][a-z]{2} \d+, \d\d:\d\d$/.test(s)).length,
         `no dated axis labels; got ${JSON.stringify(labels)}`).toBe(2);
-      await expect(wrap.locator('.spark-cap')).toHaveText(/Each point spans 1 hour\./);
-      await expect(wrap.locator('.spark-cap')).toHaveText(/3 points/);
+      // Spec 009 FR-086: the caption says what a point spans; the rest (the number of points, the dates, the peak) stands behind
+      // its icon, so it is pressed first and then asked for visibility (toHaveText alone reads hidden text).
+      await expect(wrap.locator('.spark-cap')).toContainText('Each point spans 1 hour.');
+      await expect(wrap.locator('#sparkInfo')).toBeHidden();
+      await wrap.locator('.spark-cap .info-btn').click();
+      await expect(wrap.locator('#sparkInfo')).toBeVisible();
+      await expect(wrap.locator('#sparkInfo')).toContainText('3 points');
       expectClean(pageErrors, 'spark with axes');
     });
 
@@ -267,6 +274,7 @@ test.describe('item (a): the savings chart states its own scale', () => {
         ] },
       }));
       await dash.open('dashboard');
+      await page.locator('button.acc-t[data-acc="spark"]').click();
       const wrap = page.locator('#sparkWrap');
       await expect(wrap.locator('svg.spark')).toHaveCount(0);
       await expect(wrap).toHaveText(/not enough to draw a trend/);
@@ -281,19 +289,25 @@ test.describe('item (a): the savings chart states its own scale', () => {
 test.describe('item (c): the Monitor states the boundary of what it can observe', () => {
   test('the scope is stated whether or not the list has rows', async ({ dash, page }) => {
     await dash.open('monitor');
+    // Spec 009 FR-021: one line stays visible; the reason and the command stand behind its icon.
     const scope = page.locator('#sessionsScope');
     await expect(scope).toBeVisible();
+    await expect(scope).toHaveText('Only chats sent through this gateway appear here.');
+    const panel = page.locator('#sessionsScopeInfo');
+    await expect(panel).toBeHidden();
+    await scope.locator('button.info-btn').click();
+    await expect(panel).toBeVisible();
     // A reader with two Claude Desktop threads open needs to be told those threads are
     // not eligible for this list, not left to conclude the panel is broken.
     // \s+ between words: this copy is wrapped for readability in the source, and
     // toHaveText compares textContent, which keeps the newline and the indentation a
     // browser collapses on screen.
-    await expect(scope).toHaveText(/Claude\s+Desktop/);
-    await expect(scope).toHaveText(/api\.anthropic\.com/);
-    await expect(scope).toHaveText(/cannot\s+appear here/);
+    await expect(panel).toHaveText(/Claude\s+Desktop/);
+    await expect(panel).toHaveText(/api\.anthropic\.com/);
+    await expect(panel).toHaveText(/cannot\s+appear here/);
     // The line that makes a client visible, carrying THIS gateway's own address rather
     // than a documentation constant that would be wrong on a non-default port.
-    const cmd = page.locator('#sessionsScope code.baseurl');
+    const cmd = page.locator('#sessionsScopeInfo code.baseurl');
     await expect(cmd).toHaveText(new RegExp(
       '^export ANTHROPIC_BASE_URL=' + page.url().replace(/^(https?:\/\/[^/]+).*$/, '$1')
         .replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));

@@ -114,6 +114,28 @@ function summaryLine(rows) {
     + (parts.join(', ') || 'none with a verdict yet') + '.';
 }
 
+// The three lines of the short view (spec 009 FR-097): how many features are on, which of them need a look, and
+// what to type for the rest. "On" means the gateway gave the feature a verdict other than "off or not wired", or has
+// not folded it yet; the count is read from the same family as the group titles, so it cannot disagree with them.
+function plural(n, one, many) { return F.int(n) + ' ' + (n === 1 ? one : many); }
+
+function attentionLines(rows, p) {
+  const off = rows.filter((r) => familyOf(r) === 'inactive');
+  const on = rows.length - off.length;
+  const need = rows.filter((r) => ['decide', 'fix_first'].includes(familyOf(r)));
+  const lines = [];
+  lines.push('  ' + (rows.length ? plural(on, 'feature is on or has something to report', 'features are on or have something to report')
+    + (off.length ? '; ' + plural(off.length, 'is', 'are') + ' off or not connected to the gateway, so ' + (off.length === 1 ? 'it is' : 'they are')
+      + ' left out of this list.' : '.') : 'No features were reported.'));
+  if (need.length) {
+    const ids = need.slice(0, 8).map((r) => r.id).join(', ') + (need.length > 8 ? ', and ' + (need.length - 8) + ' more' : '');
+    lines.push('  ' + p.amber(plural(need.length, 'feature needs', 'features need') + ' a look: ') + ids);
+  } else if (rows.length) {
+    lines.push('  ' + p.dim('No feature needs a decision or fixing.'));
+  }
+  return { lines, off: off.length };
+}
+
 function renderReport(payload, opts) {
   const o = opts || {};
   const p = F.palette(!!o.color);
@@ -128,6 +150,8 @@ function renderReport(payload, opts) {
   lines.push('  ' + p.dim('window: ' + windowText(payload.scope) + ' · filters: ' + filterText(payload.scope)
     + (payload.ranking && payload.ranking.rank_by ? ' · ranked by: ' + words(payload.ranking.rank_by) : '')));
   lines.push('  ' + summaryLine(rows));
+  const att = o.all ? null : attentionLines(rows, p);
+  if (att) lines.push(...att.lines);
   lines.push('  ' + p.dim(LEGEND));
   if (F.finite(cov.calls_seen)) {
     lines.push('  ' + p.dim(F.int(cov.calls_with_attr) + ' of ' + F.int(cov.calls_seen)
@@ -153,11 +177,25 @@ function renderReport(payload, opts) {
     }
   };
   for (const [fam, title] of FAMILIES) {
+    // The short view leaves out the group that is off or not connected: it is one sentence above, and the rows
+    // (one near-identical pair of lines each) are what made this command 700 lines long.
+    if (!o.all && fam === 'inactive') continue;
     block(title, sortRows(rows.filter((r) => familyOf(r) === fam), (payload.ranking || {}).ids));
   }
   block('Still warming up', rows.filter((r) => familyOf(r) === 'warming'));
   block('Not in the registry (learned strategies, removed layers)', sortRows(unreg, []));
-  const ex = ((payload.ranking || {}).excluded || []).slice(0, 8);
+  const exAll = ((payload.ranking || {}).excluded || []);
+  if (!o.all && exAll.length > 8) {
+    // The short view counts them by reason: eight names and "343 more" is the same line the long list is made of.
+    const by = new Map();
+    for (const e of exAll) {
+      const why = PR.plainRankSkip(F.clean(e.reason));
+      by.set(why, (by.get(why) || 0) + 1);
+    }
+    const parts = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([why, n]) => F.int(n) + (n === 1 ? ' feature (' : ' features (') + why + ')');
+    lines.push('', '  ' + p.dim('Left out of the ranking: ' + parts.join(', ') + '.'));
+  }
+  const ex = (o.all || exAll.length <= 8) ? exAll.slice(0, 8) : [];
   if (ex.length) {
     lines.push('', '  ' + p.dim('Left out of the ranking: '
       + ex.map((e) => F.clean(e.id) + ' (' + PR.plainRankSkip(F.clean(e.reason)) + ')').join(', ')
@@ -165,6 +203,10 @@ function renderReport(payload, opts) {
   }
   if ((o.notes || []).length) lines.push('', ...o.notes.map((n) => '  ' + p.dim(F.clean(n))));
   lines.push('', '  ' + p.dim(NOTICE));
+  if (att && att.off) {
+    lines.push('', '  ' + p.dim('The complete list also holds the features that are off or not connected.'));
+    lines.push('  ' + p.dim('Type this in a terminal: ') + p.bold('cheaper features --all'));
+  }
   lines.push('  ' + p.dim('One feature in detail: cheaper features explain <id>'), '');
   return lines;
 }

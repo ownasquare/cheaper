@@ -15,7 +15,7 @@ const A = require('../src/attribution_args');
 const FIX = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'attribution-features.json'), 'utf8'));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const hoist = FIX.features.find((r) => r.id === 'hoist');
-const text = (payload, opts) => renderReport(payload, Object.assign({ color: false }, opts)).join('\n');
+const text = (payload, opts) => renderReport(payload, Object.assign({ color: false, all: true }, opts)).join('\n');
 // Server-supplied sentences (labels, reasons, caveats) are the gateway's words, not this CLI's. A wording
 // test replaces them first, so what it scans is only what the CLI itself writes.
 function neutral(p) {
@@ -112,7 +112,7 @@ test('colour: only a measured or lab grade may be green; waiting is grey; none w
   const p = clone(FIX);
   const m = clone(hoist); Object.assign(m, { id: 'measured_one' }); m.grade.value = 'measured';
   p.features.push(m);
-  const on = renderReport(p, { color: true }).join('\n').split('\n');
+  const on = renderReport(p, { color: true, all: true }).join('\n').split('\n');
   const row = (id) => on.find((l) => l.includes(id + ' '));
   assert.ok(row('measured_one').includes(ESC + '[32m'), 'a measured grade may be green');
   assert.ok(!row('hoist').includes(ESC + '[32m'), 'an estimated grade is never green: ' + row('hoist'));
@@ -209,4 +209,59 @@ test('number and time helpers, known answers', () => {
   assert.strictEqual(F.colorEnabled({ isTTY: true }, {}), true);
   assert.strictEqual(F.colorEnabled({ isTTY: true }, { NO_COLOR: '1' }), false);
   assert.strictEqual(F.colorEnabled({ isTTY: false }, {}), false);
+});
+
+// ---- spec 009 T074 / FR-097: the short view first, the complete list on request ---------------------------------
+// The demo gateway reports 351 features, 350 of them off or not connected. Built here from a fixture row so the
+// count is known: one feature that is on (waiting), one that needs a look, and many that are off.
+function manyOff(n) {
+  const p = clone(FIX);
+  const off = FIX.features.find((r) => r.verdict && r.verdict.family === 'inactive');
+  for (let i = 0; i < n; i++) {
+    const r = clone(off);
+    r.id = 'off_feature_' + String(i).padStart(3, '0');
+    p.features.push(r);
+  }
+  return p;
+}
+
+test('the short view is a summary first, leaves out the features that are off, and says what to type for the rest', () => {
+  const p = manyOff(300);
+  const shortLines = renderReport(p, { color: false });
+  const out = shortLines.join('\n');
+  assert.ok(shortLines.length < 80, 'under 80 lines, was ' + shortLines.length);
+  assert.ok(out.includes('305 features listed'), out);
+  assert.ok(out.includes('304 features are on or have something to report'.replace('304', '4')) || /\b4 features are on or have something to report; 301 are off or not connected to the gateway/.test(out), out);
+  assert.ok(out.includes('2 features need a look: comment_strip, prefix_fork'), out);
+  assert.ok(out.includes('Type this in a terminal: cheaper features --all'), out);
+  assert.ok(!out.includes('off_feature_000') && !out.includes('Off or not wired  ('), 'no row of a feature that is off\n' + out);
+  assert.ok(out.includes('hoist') && out.includes('tool_subset'), 'the features that are on are still listed');
+  assert.ok(!/`/.test(out), 'no backticks around a command');
+});
+
+test('--all holds every feature, so the two views together lose nothing', () => {
+  const p = manyOff(300);
+  const full = renderReport(p, { color: false, all: true }).join('\n');
+  for (const r of p.features) assert.ok(full.includes(r.id), r.id + ' missing from the complete list');
+  assert.ok(full.includes('Off or not wired  (301)'), full);
+  assert.ok(!full.includes('Type this in a terminal: cheaper features --all'), 'the complete list does not tell you to ask for it');
+});
+
+test('the short view when nothing needs a look and when everything is off', () => {
+  const none = clone(FIX);
+  none.features = none.features.filter((r) => r.verdict.family === 'contributing');
+  assert.ok(renderReport(none, { color: false }).join('\n').includes('No feature needs a decision or fixing.'));
+  const alloff = manyOff(3);
+  alloff.features = alloff.features.filter((r) => r.id.startsWith('off_feature_') || (r.verdict && r.verdict.family === 'inactive'));
+  const o = renderReport(alloff, { color: false }).join('\n');
+  assert.ok(o.includes('0 features are on or have something to report; 4 are off or not connected'), o);
+  assert.ok(o.includes('Type this in a terminal: cheaper features --all'), o);
+  const one = renderReport({ policy_v: 1, features: [FIX.features.find((r) => r.verdict.family === 'inactive')] }, { color: false }).join('\n');
+  assert.ok(one.includes('0 features are on or have something to report; 1 is off or not connected to the gateway, so it is left out'), one);
+});
+
+test('--all is parsed, changes no query string, and --json is not touched by it', () => {
+  assert.strictEqual(A.parseFeaturesArgs(['--all']).all, true);
+  assert.strictEqual(A.parseFeaturesArgs([]).all, false);
+  assert.deepStrictEqual(A.featuresParams(A.parseFeaturesArgs(['--all', '--window', '7d']), {}), A.featuresParams(A.parseFeaturesArgs(['--window', '7d']), {}));
 });
