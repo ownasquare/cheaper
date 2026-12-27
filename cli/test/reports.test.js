@@ -232,7 +232,7 @@ test('an undated point with no usable count is labelled, never "0 call(s)"', () 
     trend: [Object.assign({}, base, { unpricedCalls: 3 })],
   });
   const a = trendBlock(withCount).find((l) => l.includes('undated'));
-  assert.ok(/not dated/.test(a) && /3 call\(s\)/.test(a), a);
+  assert.ok(/not dated/.test(a) && /3 calls attributed/.test(a), a);
 
   // A point that exists ONLY because at least one row landed on no day cannot honestly
   // print "0 call(s)" — its own existence contradicts that.
@@ -393,7 +393,7 @@ test('the ladder header drops its ADD-UP-to-lifetime claim when a window withhol
   assert.ok(!b.text.includes('and add up to Lifetime.'),
     `the page may not assert an additivity it does not have:\n${b.text}`);
   assert.ok(b.text.includes('amounts do not, because some are withheld'), b.text);
-  assert.match(b.text, /1 window\(s\) below withhold their dollars/);
+  assert.match(b.text, /1 period below withholds its dollars/);
   // The COUNTS are still additive and the caveat must not overreach into them.
   assert.match(b.text, /Calls add up to Lifetime/);
 });

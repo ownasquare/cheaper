@@ -2714,7 +2714,8 @@ test('dashboard.html and cli/src/reports.js tell ONE story about one trend paylo
   // …and so does the undated point.
   assert.ok(/not dated/.test(terminal), 'the terminal lost the undated point');
   assert.ok(/not dated/.test(text(dash)), 'the dashboard lost the undated point');
-  assert.ok(/2 call\(s\)/.test(terminal) && /2 call\(s\)/.test(text(dash)),
+  // The printed copy says "2 calls" (spec 009 FR-098); the page may still say "2 call(s)" until FR-094 changes it.
+  assert.ok(/2 calls\b/.test(terminal) && /2 calls?\b|2 call\(s\)/.test(text(dash)),
     'the two surfaces disagree about how many rows landed on no day');
 });
 
@@ -3185,7 +3186,7 @@ test('FOUR RENDERERS, ONE STORY: the ladder heading never asserts an additivity 
     // the other is told the same thing about the same payload.
     for (const [name, out] of [['dashboard', dirty.dashboardLadderRaw.all],
                                ['terminal', dirty.terminal]]) {
-      assert.match(out, /window\(s\) (above|below) withhold their dollars/,
+      assert.match(out, /(window\(s\)|windows?|periods?) (above|below) withholds? (their|its) dollars/,
         `${name}: the withheld windows are not explained at all:\n${out}`);
       assert.match(out, /still contribute to Lifetime, which is computed independently/,
         `${name}: the explanation does not say WHY the column cannot be made to sum`);

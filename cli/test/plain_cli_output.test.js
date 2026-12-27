@@ -215,7 +215,7 @@ test('logs and monitor: every entry of the list of real reasons prints a plain s
   assert.ok(outMon.split('\n').length > 10);
   for (const [name, out] of [['logs', outLogs], ['monitor', outMon]]) {
     assert.strictEqual(internalWord(out), undefined, name + ' prints an internal word: ' + internalWord(out));
-    assert.ok(!/\w_\w/.test(out.split('\n').filter((l) => !/^\s*\d{4}-|^\s*\d+:\d+/.test(l)).join('\n').replace(/claude[\w.-]*|gateway|:\d+/g, '')), name + ' prints a word with an underscore');
+    assert.ok(!/\w_\w/.test(out.split('\n').filter((l) => !/^\s*\d{4}-|^\s*\d+:\d+/.test(l)).join('\n').replace(/claude[\w.-]*|gateway|:\d+|time zone [\w\/+-]+/g, '')), name + ' prints a word with an underscore');
     assert.ok(!/ \/\\b|\\b\/|risk term|\(\?:/.test(out), name + ' prints a search pattern');
   }
   // The checker has teeth: a planted raw reason is caught.
