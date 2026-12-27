@@ -3205,7 +3205,7 @@ test('FOUR RENDERERS, ONE STORY: the ladder heading never asserts an additivity 
       'report.html no longer states per-basis what contributed and what was excluded');
 
     // …and the empty ladder does not leave a stale caveat on screen.
-    assert.match(ladder({ periods: [] }).head, /these add up to lifetime/,
+    assert.match(ladder({ periods: [] }).head, /do not overlap and add up to Lifetime/,
       'an emptied ladder kept the previous payload\'s caveat');
   });
 
@@ -6325,7 +6325,8 @@ test('T063 report.html: group names are the page\'s words, and the codes in the 
   // The first four are the tier table; the rest are the other tables of the same report (a day, two model ids).
   assert.deepStrictEqual(keys.slice(0, 4), ['kept', 'not recorded', 'not recorded', 'haiku']);
   assert.ok(!/passthrough|\(unclassified\)|\(unknown\)/.test(out.replace(/<script[\s\S]*?<\/script>/g, '')), 'a raw group name is on the page');
-  const title = unescH(/<td class="num" title="([^"]*)">/.exec(out)[1]);
+  const title = [...out.matchAll(/<td class="num" title="([^"]*)">/g)].map((m) => unescH(m[1])).find((t) => /^No price/.test(t));
+  assert.ok(title, 'no "Not priced" cell carries a tooltip');
   assert.strictEqual(title, ['No price: the provider did not report the tokens.', 'No price: the call has no usable date.', 'No price: the call did not succeed.', 'No price for this call.'].join(' '),
     'each code is its sentence, once');
   assert.ok(!/estimated_usage|undatable|non_2xx/.test(title));
