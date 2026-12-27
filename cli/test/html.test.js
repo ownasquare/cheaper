@@ -6536,3 +6536,81 @@ test('T066 report.html: no developer word in what the printed report says in its
   const scripts = (rep.match(/<script[\s\S]*?<\/script>/g) || []).join('\n');
   for (const w of ["chat-grain figures are excluded", 'no disjoint period ladder']) assert.ok(!scripts.includes(w), `a script of report.html still writes "${w}"`);
 });
+
+// ===========================================================================
+// Spec 009 follow-up (lane A part 6): "Method & provenance" reads in plain words.
+// The gateway's own text (reporting.py: _METHOD, _MEASUREMENT_BASIS, _PRICE_NOTE, _NOT_AN_INVOICE) is read from the
+// real file, so the page is tested against the words the gateway really sends, not a shortened copy.
+// ===========================================================================
+function pyText(name) {
+  const src = fs.readFileSync(path.join(APP, 'reporting.py'), 'utf8');
+  const m = new RegExp(`^${name} = \\(\\n([\\s\\S]*?)\\n\\)$`, 'm').exec(src);
+  assert.ok(m, `reporting.py no longer defines ${name}`);
+  const parts = m[1].split('\n').map((l) => l.trim()).filter(Boolean);
+  assert.ok(parts.length >= 2, `${name} read as fewer than 2 lines`);
+  return parts.map((l) => JSON.parse(l)).join('');
+}
+const htmlEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const INTERNAL_WORDS = require('./fixtures/internal_words.json').words.concat(['billing SKU']);
+
+function realMetaPayload(mutate) {
+  const p = JSON.parse(JSON.stringify(REPORT_PAYLOAD));
+  Object.assign(p.report.meta, {
+    method: pyText('_METHOD'), measurement_basis: pyText('_MEASUREMENT_BASIS'),
+    not_an_invoice: pyText('_NOT_AN_INVOICE'), period_basis: pyText('_PERIOD_BASIS'),
+  });
+  p.report.meta.price_provenance.note = pyText('_PRICE_NOTE');
+  if (mutate) mutate(p.report.meta);
+  return p;
+}
+function provParts(payload) {
+  const html = renderReport(payload).els.prov.innerHTML;
+  const at = html.indexOf('<details class="tech">');
+  assert.ok(at > 0, 'Technical details is missing from Method & provenance');
+  return { plain: html.slice(0, at), tech: html.slice(at), plainText: text(html.slice(0, at).replace(/<\/p>/g, '. ')) };
+}
+const hasWord = (t, w) => new RegExp(`(^|[^A-Za-z0-9_-])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9_-])`, 'i').test(t);
+
+test('report.html Method & provenance: the visible part is 3 to 6 plain sentences with no internal word', () => {
+  const { plain, plainText } = provParts(realMetaPayload());
+  const paras = plain.match(/<p>/g) || [];
+  assert.ok(paras.length >= 3 && paras.length <= 6, `${paras.length} sentences`);
+  for (const w of INTERNAL_WORDS) assert.ok(!hasWord(plainText, w), `the visible text says "${w}": ${plainText}`);
+  assert.ok(!/\w_\w/.test(plainText), 'a name with an underscore is visible');
+  assert.match(plainText, /priced twice/);
+  assert.match(plainText, /price list dated 2026-06-01/);
+  assert.match(plainText, /Measured/);
+  assert.match(plainText, /not an invoice/);
+  assert.ok(!/Details are in Technical details/.test(plainText), 'a known shape needs no pointer');
+});
+
+test('report.html Method & provenance: the gateway\'s own text is in the page byte for byte, under Technical details', () => {
+  const meta = realMetaPayload().report.meta;
+  const { tech } = provParts(realMetaPayload());
+  assert.match(tech, /^<details class="tech"><summary>Technical details<\/summary>/);
+  for (const k of ['method', 'measurement_basis', 'not_an_invoice', 'period_basis']) assert.ok(tech.includes(htmlEsc(meta[k])), `${k} changed`);
+  assert.ok(tech.includes(htmlEsc(meta.price_provenance.note)), 'the price note changed');
+  // The words a person was told to avoid are still there, where they belong.
+  assert.ok(tech.includes('billing SKU') && tech.includes('baseline_usd') && tech.includes('ingested_at'));
+});
+
+test('report.html Method & provenance: a text of an unknown shape keeps its words and gets a pointer, not a guessed sentence', () => {
+  const planted = 'Zebra rows are weighed by the moon.';
+  const { plain, plainText, tech } = provParts(realMetaPayload((m) => { m.method = planted; }));
+  assert.ok(!/priced twice/.test(plainText), 'a sentence was written about a method nobody recognised');
+  assert.match(plainText, /Details are in Technical details\./);
+  assert.ok(tech.includes(planted), 'the unknown text was dropped');
+  assert.ok(plain.indexOf(planted) === -1);
+});
+
+test('report.html Method & provenance: the old page (no meta) is plain too and keeps its text', () => {
+  const { plainText, tech } = provParts(LEGACY_PAYLOAD);
+  for (const w of INTERNAL_WORDS) assert.ok(!hasWord(plainText, w), `the old page says "${w}"`);
+  assert.match(plainText, /price list dated 2026-06-01/);
+  assert.ok(tech.includes('billing SKU'), 'the original text moved');
+});
+
+test('report.html Method & provenance: a stale price list is said so in plain words', () => {
+  const { plainText } = provParts(realMetaPayload((m) => { m.price_provenance.age_days = 90; }));
+  assert.match(plainText, /over 45 days old/);
+});

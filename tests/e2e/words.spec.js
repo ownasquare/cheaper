@@ -63,7 +63,7 @@ test.describe('five tabs, as opened and with everything open', () => {
     expectClean(pageErrors, 'the word sweep logged problems');
   });
 
-  test('the printed report says none of them outside its method and provenance text', async ({ page, token }) => {
+  test('the printed report says none of them outside its Technical details', async ({ page, token }) => {
     await page.goto(`/api/v1/report.html?token=${token}`);
     await page.emulateMedia({ media: 'print' });
     await page.locator('details').evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));

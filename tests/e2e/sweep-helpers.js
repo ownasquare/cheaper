@@ -14,7 +14,7 @@ const FREE_PLACES = [
   ['code, .mono', 'text in <code> and commands to type'],
   ['.feat-name', 'feature names (G11, owner 008 T021)'],
   ['.feat-row .info-pop', 'what a feature does and how well it is proven: summaries and proofs written in features.py (G11)'],
-  ['#secProv', 'the printed report\'s method and provenance text, written by reporting.py (G11, owner 008 T014 to T016)'],
+  ['details.tech', 'the parts called Technical details (G11): the gateway\'s own method text, kept word for word under a closed disclosure; the plain sentences above it are swept'],
   ['#logsBody td.mdl, #logsBody .model, #logsBody .srccell', 'names of models, tools and chats (data)'],
 ];
 

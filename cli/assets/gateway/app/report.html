@@ -143,6 +143,11 @@
   .prov p{margin:0 0 8px;}
   .prov p:last-child{margin-bottom:0;}
   .warn{color:var(--red);font-weight:650;}
+  .prov .plain p{font-size:12.5px;color:var(--ink);}
+  .prov details.tech{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;}
+  .prov details.tech>summary{cursor:pointer;color:var(--mut);}
+  .prov details.tech>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+  .prov details.tech>.tech-body{max-height:22rem;overflow:auto;margin-top:8px;}
 
   .empty{color:var(--mut);font-size:12.5px;padding:10px 0;}
   .toolbar{position:sticky;top:0;display:flex;gap:8px;justify-content:flex-end;
@@ -1796,6 +1801,43 @@ function plainReason(row) {
     return body ? '<dl>' + body + '</dl>' : '';
   }
 
+  // The plain-words reading of Method & provenance. DISPLAY ONLY: the words the gateway wrote
+  // (method, measurement basis, price note, "not an invoice") stay in the page, unchanged, under
+  // "Technical details". A plain sentence is written for a field only when that field's text has
+  // a shape this function knows; a field it does not recognise gets no sentence of its own and
+  // the page says where to look instead, so nothing is dropped and nothing new is claimed.
+  function plainProvenance(o){
+    // A field is KNOWN when it is absent on the old page (o.legacy, whose own text the
+    // fallback below writes) or when it has the words this function was written against.
+    var has = function(v, re){ return !!v && re.test(String(v)); };
+    var methodOk = o.legacy || (has(o.method, /priced twice/i) && has(o.method, /signed/i));
+    var basisOk = o.legacy || (has(o.basis, /measured/i) && has(o.basis, /estimated/i));
+    var invoiceOk = o.legacy || has(o.invoice, /list-price/i);
+    var discountsOk = o.legacy || has(o.note, /list rates only/i);
+    var unpricedOk = o.legacy || has(o.method, /unpriceable/i);
+    var s = [];
+    if (methodOk) s.push('Each call is priced twice at the published list price: once on the model that ' +
+      'answered it and once on the baseline model it is compared with. The difference is the saving, ' +
+      'and a call that cost more than its baseline is subtracted, not dropped.');
+    s.push('Prices come from the price list dated <b>' + esc(o.asOf || 'unknown') + '</b>.' +
+      (o.stale ? ' That list is over ' + STALE_DAYS + ' days old, so check current prices before relying on these figures.' : ''));
+    if (basisOk) s.push('&ldquo;Measured&rdquo; means the provider reported the usage for that call. ' +
+      '&ldquo;Estimated&rdquo; means Cheaper worked it out from saved transcripts, or the provider did not report it. ' +
+      'The two are shown separately and never added together.');
+    if (invoiceOk) s.push('This is not an invoice, only an estimate at list prices.' +
+      (discountsOk ? ' Discounts, credits, free tiers, subscription plans and taxes are not counted.' : '') +
+      (unpricedOk ? ' A model missing from the price list is left unpriced, not guessed.' : ''));
+    s.push('It covers the calls Cheaper recorded. Sessions that did not go through it are not included.');
+    if (!(methodOk && basisOk && invoiceOk && discountsOk && unpricedOk)) s.push('Details are in Technical details.');
+    return '<div class="plain">' + s.map(function(t){ return '<p>' + t + '</p>'; }).join('') + '</div>';
+  }
+
+  // The unchanged technical text goes under a disclosure that prints open.
+  function withTechnicalDetails(plain, technical){
+    return plain + '<details class="tech"><summary>Technical details</summary><div class="tech-body">' +
+      technical + '</div></details>';
+  }
+
   function renderProvenanceFromMeta(m){
     var pp = m.price_provenance || {};
     var age = (pp.age_days === null || pp.age_days === undefined) ? null : Number(pp.age_days);
@@ -1874,7 +1916,9 @@ function plainReason(row) {
       'traffic and, where transcripts were imported, locally reconstructed calls. Sessions ' +
       'run with neither are not represented here, and a period nobody was watching is ' +
       'labelled <i>not covered</i> rather than reported as zero.</p>';
-    set('prov', html);
+    set('prov', withTechnicalDetails(plainProvenance({
+      method: m.method, basis: m.measurement_basis, invoice: m.not_an_invoice, note: pp.note,
+      asOf: pp.as_of, stale: stale }), html));
   }
 
   function renderProvenanceFallback(){
@@ -1921,7 +1965,7 @@ function plainReason(row) {
       'reimbursement or tax use.</p>';
     html += '<p><b>Scope.</b> This report covers traffic that passed through the Cheaper ' +
       'gateway. Sessions run without the gateway are not included here.</p>';
-    set('prov', html);
+    set('prov', withTechnicalDetails(plainProvenance({ legacy: true, asOf: cat.as_of, stale: stale }), html));
   }
 
   // ---------------------------------------------------------------------------
@@ -2108,6 +2152,13 @@ function plainReason(row) {
 
   // No inline event handlers: an `onclick=` attribute is blocked by any CSP that does not
   // allow 'unsafe-inline', which would leave the print button dead in a hardened host.
+  // A printed copy is an audit record: the technical text opens for the printer.
+  if (window.addEventListener){
+    window.addEventListener('beforeprint', function(){
+      var ds = document.querySelectorAll('details.tech');
+      for (var i = 0; i < ds.length; i++) ds[i].open = true;
+    });
+  }
   var pb = el('printBtn');
   if (pb && pb.addEventListener){
     pb.addEventListener('click', function(){

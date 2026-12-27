@@ -55,3 +55,15 @@ The word list is `cli/test/fixtures/internal_words.json`. Free places are named 
 ## Rules this follows
 
 FR-001 to FR-004, FR-006, FR-025, FR-027, FR-088, FR-089 of `specs/009-ui-clutter-fixes/spec.md`; the "Must not be touched" list (the decide path, `app.py` handlers, billing) is untouched.
+
+## The printed report's "Method & provenance" reads in plain words (spec 009 lane A part 6)
+
+**What.** `cli/assets/gateway/app/report.html` now shows three to six plain sentences in the section: how each call is priced (twice, at list price, on the model that answered and on the baseline), which price list is used and its date (and, when it is over 45 days old, that it should be checked), what "measured" and "estimated" mean and that they are never added together, that it is an estimate and not an invoice, and what it covers. The text the gateway wrote is unchanged and sits, word for word, under a disclosure called "Technical details" in the same section. It opens by itself when the page is printed, so a printed copy keeps the full method.
+
+**Why.** The owner: "there's a lot of slop AI text that never supposed to be generated ... that's not supposed to be there." The section showed "billing SKU", `baseline_usd`, `from_inclusive` and `ingested_at`. This is display only: `reporting.py`, the JSON, the CSV and every API text give their consumers the same bytes as before.
+
+**How it stays true.** `plainProvenance()` writes a sentence for a field only when that field has words the function was written against (priced twice and signed, measured and estimated, list-price, "List rates only", unpriceable). A field of another shape gets no sentence of its own and the page says "Details are in Technical details."; nothing is dropped and no figure or claim is added. The old page (no `report` block) writes the same sentences from its own text.
+
+**Tests.** Five new tests at the end of `cli/test/html.test.js`: the visible part has 3 to 6 sentences and no word of `cli/test/fixtures/internal_words.json` (read against the real `_METHOD`, `_MEASUREMENT_BASIS`, `_PRICE_NOTE` and `_NOT_AN_INVOICE` text taken from `reporting.py`); the original text is in the page byte for byte; a planted unknown shape keeps its text and gets the pointer; the old page; the stale-list sentence. `tests/e2e/sweep-helpers.js` no longer frees the whole `#secProv`: only `details.tech` is free (the parts called Technical details, G11), so the sentences above it are swept with the rest of the printed report.
+
+**Size.** The dashboard is not touched (it carries no copy of this text). No size limit on `report.html` was found in `cli/test` or `tests/e2e` (the perf budget reads the dashboard); none was changed.
