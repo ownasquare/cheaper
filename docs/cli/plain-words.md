@@ -96,3 +96,33 @@ Tests: `cli/test/reports.test.js` and `cli/test/savings.test.js` (new T064 cases
 gateway's note under "Details", the old chats, group names, no developer word), `cli/test/peek.test.js` (the broken-store
 case of `savings` now pins the sentences of FR-082), `cli/test/html.test.js` (it drives both renderers over the same
 payloads as the dashboard).
+
+## `cheaper features`: a short view first (T074, FR-097)
+
+Date: 2026-12-26, lane B, writer K. Files: `cli/src/attribution_render.js` (`attentionLines`, `renderReport`'s `all`
+option), `cli/src/attribution_args.js` (the new `--all` flag), `cli/src/attribution.js` (passes it on), the help text in
+`cli/bin/cheaper.js`. Why: a reader who had never seen Cheaper scored the command 1 of 5 because it printed 718 lines
+for 351 features, 329 of them the same pair of lines (`Off. Turn on shadow to learn.`).
+
+| Was | Is |
+|---|---|
+| Every feature, with the group "Off or not wired" first-class in the list: 718 lines on the demo data | A summary first, then only the features that are on or have something to report. On the demo data it is under 80 lines. |
+| No count of what is on | `1 feature is on or has something to report; 350 are off or not connected to the gateway, so they are left out of this list.` "On" is every feature whose family is not "Off or not wired" (the same family as the group title, so the two cannot disagree). |
+| Nothing said which features need a look | `2 features need a look: a, b` (a verdict of "Needs a decision" or "Fix first"; the first eight are named), or `No feature needs a decision or fixing.` |
+| No way to ask for less | `cheaper features --all` prints the complete list, exactly as before. The short view ends with `Type this in a terminal: cheaper features --all` on its own line, shown only when something was left out. |
+
+Rules kept:
+
+* `--json` is the gateway's payload and does not read `--all`; the test compares its bytes with and without the flag.
+* The query sent to the gateway does not depend on `--all` (the short view is made in the renderer, so the numbers and
+  the verdicts are the same ones).
+* `--verdict <code|family>` prints every row it matched, as if `--all` was given: asking for one verdict is asking for
+  those rows, and summarising them away would answer a different question.
+* `--sunset`, `--window`, `--harness`, `--model`, `--effort`, `--effort-raw`, `--rank-by` are unchanged.
+* Only the "Off or not wired" group is left out of the short view. A feature the gateway has not folded yet ("still
+  warming up"), and the "not in the registry" rows, stay.
+
+Tests: `cli/test/attribution_render.test.js` (the short view under 80 lines with 300 features that are off, `--all`
+holds every id, nothing needing a look, everything off, one off, `--all` parsed and the query unchanged),
+`cli/test/attribution_cli.test.js` (through the real dispatcher: short, `--all`, same requests, `--json` byte for byte
+with and without `--all`, `--verdict`, help text). The older tests that read the whole list pass `all: true`.

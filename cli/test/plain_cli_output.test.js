@@ -51,7 +51,7 @@ function neutral(p) {
 const all = (p, extra) => {
   const q = neutral(p);
   const rows = q.features.concat(extra || []);
-  return renderReport(q, { color: false }).join('\n') + '\n' + rows.map((r) => renderExplain(r, q, {}).join('\n')).join('\n');
+  return renderReport(q, { color: false, all: true }).join('\n') + '\n' + rows.map((r) => renderExplain(r, q, {}).join('\n')).join('\n');
 };
 // Feature ids are what one types, and the one bracket in `explain` holds the code `--verdict` takes.
 function withoutAllowed(out, p) {
@@ -61,7 +61,7 @@ function withoutAllowed(out, p) {
 }
 
 test('the table names the family of each verdict, never its code', () => {
-  const out = renderReport(FIX, { color: false }).join('\n');
+  const out = renderReport(FIX, { color: false, all: true }).join('\n');
   for (const r of FIX.features) {
     if (!r.verdict) continue;
     const line = out.split('\n').find((l) => l.includes('    ' + r.id + ' '));
@@ -134,7 +134,7 @@ test('the five ranking codes give five texts', () => {
   const p = clone(FIX);
   const codes = ['not_ranked_state', 'overhead_unmeasured', 'overhead_too_high', 'quality_not_measured', 'not_a_row'];
   p.ranking = { rank_by: 'low_risk', ids: ['hoist'], excluded: codes.map((c, i) => ({ id: 'f' + i, reason: c })) };
-  const out = renderReport(p, { color: false }).join('\n');
+  const out = renderReport(p, { color: false, all: true }).join('\n');
   const line = out.split('\n').find((l) => l.includes('Left out of the ranking'));
   assert.ok(line, out);
   for (const t of ['no result to rank yet', 'its delay is not measured', 'it adds too much delay', 'its effect on answers is not measured', 'not readable']) {
@@ -145,7 +145,7 @@ test('the five ranking codes give five texts', () => {
   assert.ok(!out.includes('instrumentation'), 'the header names no internal version');
   // A code nobody has described is still a sentence, not an underscore.
   p.ranking.excluded = [{ id: 'g', reason: 'something_new' }];
-  assert.ok(renderReport(p, { color: false }).join('\n').includes('g (left out of the ranking)'));
+  assert.ok(renderReport(p, { color: false, all: true }).join('\n').includes('g (left out of the ranking)'));
 });
 
 test('apart from feature ids and the one bracket in explain, no word with an underscore is printed, and no internal word', () => {
