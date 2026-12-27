@@ -2214,7 +2214,7 @@ test('dashboard.html: no two nodes attach all-top-tier wording to different figu
 
 // Everything the three Reports renderers reach, transitively. `claimState` is the SHARED
 // claim predicate every one of them now routes its three-way decision through.
-const REPORTS_BASE_FNS = ['num', 'esc', 'money', 'claimState', 'suppressionNotes',
+const REPORTS_BASE_FNS = ['num', 'esc', 'money', 'claimState', 'termLead', 'suppressionNotes',
                           'basisEvents', 'unpricedOf'];
 
 function reportsDriver(elId, fns, call) {
@@ -3355,7 +3355,7 @@ test('SUPPRESSION NOTES: three copies, one rule, textually identical', () => {
 // omitted them would throw rather than assert, which is the failure mode varSource/fnSource
 // exist to make loud.
 const SPARK_FNS = ['num', 'esc', 'money', 'measuredValue', 'pageOrigin', 'durationLabel',
-                   'bucketWidthLabel', 'bucketStamp', 'sparkTooFew',
+                   'bucketWidthLabel', 'withYear', 'bucketStamp', 'sparkTooFew',
                    'measurementInfo', 'dollarsAreMeasured',
                    'themeColor', 'themeGreen', 'hexToRgba',
                    'seriesNow', 'sparkSegments', 'renderSpark'];
@@ -3414,8 +3414,12 @@ const TS3 = { measurement: MEASURED, timeseries: { bucket_seconds: HOUR, now: T0
 // The same stamp renderSpark() is required to print for an hour bucket, computed with the
 // platform's own formatter so the assertion is about WHICH INSTANT was labelled rather
 // than about the runner's timezone.
-const stampOf = (t) => new Date(t * 1000).toLocaleString('en-US',
-  { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+// A date outside this year carries its year (spec 009 T072); the fixtures are from 2025.
+const stampOf = (t) => {
+  const d = new Date(t * 1000), o = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleString('en-US', o);
+};
 const svgTexts = (html) => (html.match(/<text\b[^>]*>([\s\S]*?)<\/text>/g) || [])
   .map((s) => text(s));
 
@@ -4912,13 +4916,14 @@ test('report.html: the gateway publishes an instant the report can date itself f
 // ===========================================================================
 
 const SOURCE_FNS = ['num', 'esc', 'money', 'renderBySource'];
+const KEY_STUB = "var chartLegend = function(items){ return '<div class=\"chart-key\">' + items.map(function(i){ return i.label; }).join(', ') + '</div>'; };\n";
 
 function sourceDriver() {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
   const el = { innerHTML: '' };
   const doc = { getElementById(id) { return id === 'bySource' ? el : null; } };
   const drive = new Function('document',
-    SOURCE_FNS.map((n) => fnSource(js, n)).join('\n\n')
+    KEY_STUB + SOURCE_FNS.map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(d){ renderBySource(d); };')(doc);
   return (d) => { el.innerHTML = ''; drive(d); return el.innerHTML; };
 }
@@ -5959,8 +5964,9 @@ const REASON_CORPUS = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures'
 
 function whyDriver() {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
-  return new Function(plainCopy(js) + ['num', 'esc', 'money', 'whyPlain', 'whyText', 'whyCell', 'auditCost']
+  return new Function(plainCopy(js) + ['num', 'esc', 'money', 'whyPlain', 'termLead', 'whyCell', 'auditCost']
     .map((n) => fnSource(js, n)).join('\n\n')
+    + "\nfunction whyText(r, u, full){ var p = whyPlain(r, u); return full ? [p.short].concat(p.details).join(' ') : p.short; }"
     + '\nreturn { whyText: whyText, whyCell: whyCell, auditCost: auditCost };')();
 }
 
@@ -6091,11 +6097,11 @@ test('dashboard.html Logs: the heading, the column icon and the header cells', (
   assert.ok(!/Audit register|billing SKU/.test(html), 'the old heading is back');
   const panel = /<div class="info-pop" id="logsColsInfo"[\s\S]*?<\/div>/.exec(html)[0];
   const names = [...panel.matchAll(/<p><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/&rarr;/g, '→').replace(/&Delta;/g, 'Δ'));
-  assert.deepStrictEqual(names, ['Basis.', 'Grain.', 'When.', 'Source.', 'Baseline → Served.', 'Decision.', 'Tokens.',
+  assert.deepStrictEqual(names, ['Basis.', 'Grain.', 'When.', 'Source.', 'Baseline → Served.', 'Decision.', 'Tokens in / out.',
     'Baseline $.', 'Actual $.', 'Saved $.', 'Why.', 'Reasoning.']);
   assert.ok(!/Non-hideable/.test(html), 'a tooltip still begins "Non-hideable"');
-  assert.match(html, /<th class="locked">Basis<\/th>/);
-  assert.match(html, /<th class="locked">Grain<\/th>/);
+  assert.match(html, /<th class="locked" title="This column cannot be hidden.">Basis<\/th>/);
+  assert.match(html, /<th class="locked" title="This column cannot be hidden.">Grain<\/th>/);
   assert.match(html, /'new ' \+ i\.toLocaleString\('en-US'\)\s*\+ ' · answer '[\s\S]*?read from the cache[\s\S]*?written to the cache/);
 });
 
@@ -6138,7 +6144,7 @@ test('dashboard.html Reports: the periods table has seven columns, the bounds st
   assert.match(rows[1], /<span class="pn">Lifetime<\/span><span class="pw">all recorded history<\/span>/);
   assert.match(rows[2], /<td colspan="6">\$4\.92 across 2 older chats, kept apart from every period and total\./, 'the legacy row spans the six figure columns and is in none of them');
   assert.ok(!/<th[^>]*>Window \(local\)/.test(html), 'the last column is gone');
-  assert.match(html, /@media \(max-width:760px\)\{\s*\.table-wrap\{overflow-x:visible;\}\s*table\.ladder thead\{/);
+  assert.match(html, /@media \(max-width:760px\)\{\s*\.table-wrap\{overflow-x:visible;\}\s*table\.ladder thead[^{]*\{/);
 });
 
 test('dashboard.html Reports trend: the axis shows the year at its first label and at each change, and a month reads "Dec 2026"', () => {
@@ -6755,7 +6761,7 @@ test('dashboard.html T072: headings name their cells, a baseline says which one 
   assert.match(dash, /<th>Model asked for<\/th>/);
   assert.strictEqual((dash.match(/title="This column cannot be hidden\."/g) || []).length, 2, 'the two lock icons have a sentence');
   for (const how of ['the model you asked for on each call', 'every call on the top-tier model', 'your earlier chats, read from this computer']) assert.ok(dash.includes(how), how);
-  assert.match(dash, /'Compared with ' \+ MONEY_HOW\[baselineChoice\]/);
+  assert.match(dash, /Compared with ' \+ MONEY_HOW\[baselineChoice\]/);
   assert.match(dash, /The Saved card above uses the model you asked for\./);
   assert.strictEqual((dash.match(/label: 'saved' \}, \{ token: '--red', fallback: '#f87171', label: 'spent'/g) || []).length, 2, 'the key under both bar charts');
   assert.match(dash, /decClass\(r\.decision \|\| r\.decision_type\) === 'unknownd' \? 'Not recorded'/);

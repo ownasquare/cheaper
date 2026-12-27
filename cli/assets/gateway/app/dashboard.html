@@ -2440,8 +2440,8 @@ function plainReason(row) {
       label: 'saved (from model routing)'
     };
   }
-  var MONEY_HOW = {requested_default: 'the model you asked for on each call', highest_tier: 'every call on the top-tier model', historical: 'your earlier chats, read from this computer'};
   function renderDims(d){
+    var MONEY_HOW = {requested_default: 'the model you asked for on each call', highest_tier: 'every call on the top-tier model', historical: 'your earlier chats, read from this computer'};
     var dollars = d.dollars || {};
     // `.spent-sub` sat two lines beneath a headline that had already learned this split and
     // still read it through num(v, 0), so the card asserted "no data yet" and "$0.00 spent"
@@ -2682,7 +2682,7 @@ function plainReason(row) {
   // A bucket's start instant in the reader's OWN timezone. An axis labelled in UTC on a
   // page whose every other timestamp is local is worse than no axis.
   function withYear(ms, o){ if (new Date(ms).getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return o; }
-  function termLead(s){ return String(s).replace(/ it: ((?:cheaper|npm) [^.]*)$/, '. Type this in a terminal: $1').replace(/[\s\u2014-]*(?:refresh with )?`([^`]+)`\.?/g, '. Type this in a terminal: $1.'); }
+  function termLead(s){ return String(s).replace(/: ((?:cheaper|npm) [^.]*)$/, '. Type this in a terminal: $1').replace(/[\s\u2014-]*(?:refresh with )?`([^`]+)`\.?/g, '. Type this in a terminal: $1.'); }
   function bucketStamp(tSec, bucketSec){
     var ms = num(tSec, 0) * 1000;
     if (!(ms > 0)) return '—';
@@ -3184,8 +3184,7 @@ function plainReason(row) {
     var raw = (w && w.notes) || [];
     var by = (w && w.unpriced) || {};
     var indet = Number(by.cache_state_indeterminate) || 0;
-    // nothing to reword
-    if (!indet) return raw;
+    if (!indet) return raw;                       // nothing to reword
     var total = 0;
     for (var k in by) {
       if (Object.prototype.hasOwnProperty.call(by, k)) total += Number(by[k]) || 0;
@@ -3508,10 +3507,8 @@ function plainReason(row) {
     var acc = t ? t[side] : null;
     var v = acc ? acc.saved : null;
     var st = claimState(t, side, v);
-    // WITHHELD, by decision
-    if (st === 'withheld') return null;
-    // signed; sign preserved
-    if (st === 'value') return Number(v);
+    if (st === 'withheld') return null;                     // WITHHELD, by decision
+    if (st === 'value') return Number(v);                   // signed; sign preserved
     return undefined;
   }
 

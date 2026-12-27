@@ -113,8 +113,9 @@ test('a 60-character model name and Hebrew and Chinese tool names fit: no cell i
     for (const row of j.rows || []) {
       for (const k of Object.keys(row)) {
         if (typeof row[k] !== 'string') continue;
-        if (/model/i.test(k) && !/tier|basis/i.test(k)) row[k] = LONG;
-        else if (/tool/i.test(k) && !/source|basis/i.test(k)) { row[k] = TOOLS[hebrew ? 1 : 0]; hebrew = !hebrew; }
+        // The register's rows name the models `base`, `served` and `requested` (the page reads `r.base || r.original_model`), and the tool `source`.
+        if ((/^(base|served|requested)$/.test(k) || /model/i.test(k)) && !/tier|basis/i.test(k)) row[k] = LONG;
+        else if (k === 'source' || (/tool/i.test(k) && !/basis/i.test(k))) { row[k] = TOOLS[hebrew ? 1 : 0]; hebrew = !hebrew; }
       }
     }
     await route.fulfill({ response: res, json: j });
@@ -128,7 +129,9 @@ test('a 60-character model name and Hebrew and Chinese tool names fit: no cell i
     expect(cut, `cells cut at ${width} px`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sideways scroll at ${width} px`).toBe(true);
   }
-  expect(await page.locator('#logsBody').innerText(), 'the long name is on the page').toContain(LONG.slice(0, 20));
+  const shown = await page.locator('#logsBody').innerText();
+  expect(shown, 'the long name is on the page').toContain(LONG.slice(0, 20));
+  expect(shown, 'a tool name is on the page').toMatch(/כלי-בדיקה|测试工具/);
   expectClean(pageErrors, 'the long names logged problems');
 });
 
