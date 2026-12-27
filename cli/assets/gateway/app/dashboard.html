@@ -2692,7 +2692,7 @@ function plainReason(row) {
   function withYear(ms, o){ if (new Date(ms).getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return o; }
   function SV_LEGEND(){ return chartLegend([{ token: '--green', fallback: '#34d399', label: 'saved' }, { token: '--red', fallback: '#f87171', label: 'spent' }]); }
   function freshOf(d){ return (d && typeof d.freshness === 'object' && d.freshness) ? d.freshness : null; }
-  var NO_DATA = '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>';
+  function noData(){ return '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>'; }
   function termLead(s){ return String(s).replace(/: ((?:cheaper|npm) [^.]*)$/, '. Type this in a terminal: $1').replace(/[\s\u2014-]*(?:refresh with )?`([^`]+)`\.?/g, '. Type this in a terminal: $1.'); }
   function bucketStamp(tSec, bucketSec){
     var ms = num(tSec, 0) * 1000;
@@ -3878,7 +3878,7 @@ function plainReason(row) {
     var annInfo = measuredValue(totals.annualizedSaved);
     var html = '<div class="peek-headline">Could have saved '
       + (savedInfo.missing
-          ? NO_DATA
+          ? noData()
           : '<span class="green">' + money(savedInfo.value) + '</span>')
       // "(X% off)" QUALIFIES a percentage that was measured. With none measured there is
       // nothing for it to qualify, so the clause is dropped outright rather than filled
@@ -3920,7 +3920,7 @@ function plainReason(row) {
         var hs = measuredValue(h.dollarsSaved);
         html += '<span class="hsaved">'
           + (hs.missing
-              ? NO_DATA
+              ? noData()
               : money(hs.value))
           + '</span>';
         html += '</div>';
@@ -3951,7 +3951,7 @@ function plainReason(row) {
           '<span class="route">' + esc(o.from || '?') + ' &rarr; ' + esc(o.to || '?') + '</span>' +
           ' &nbsp;<span class="saved">'
             + (oSaved.missing
-                ? NO_DATA
+                ? noData()
                 : money(oSaved.value))
             + '</span>' +
           '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(plainReason({ reason: o.reason }).short) : '') + '</div>' +
