@@ -8,7 +8,7 @@
 
 const { test, expect, expectClean } = require('./fixtures');
 
-const WIDTHS = [390, 940, 1280, 1440];
+const WIDTHS = [320, 390, 940, 1280, 1440];   // 320 px added by T066 (checked by hand in a real browser: 276 cells, none cut)
 
 // Runs in the page. Returns { looked, cut } for the cells of one table.
 function detector(tableSel) {
