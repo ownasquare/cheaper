@@ -200,7 +200,7 @@ test('term_words: sayOnce prints a sentence that says nothing once, then a dash,
 test('logs: a row whose reason has no sentence of its own says what the call decided, not one generic sentence', () => {
   const r = (decision, i) => logRow({ ts: Date.UTC(2026, 11, 26, 8, 30 + i), decision, reason: 'zzz unmatched', base: 'a', served: 'b' });
   const out = table([r('kept', 0), r('downgrade', 1), r('routed', 2), r('escalate', 3)], 'UTC');
-  for (const want of ['Kept the model you asked for.', 'Cheaper chose a smaller model.', 'Cheaper chose a larger model.']) {
+  for (const want of ['Kept: the model you asked for was used.', 'Cheaper chose a smaller model.', 'Cheaper chose a larger model.']) {
     assert.ok(out.includes('↳ ' + want), 'missing "' + want + '": ' + out);
   }
   assert.ok(!out.includes('No plain reason is available'), 'a row with a decision printed the generic sentence: ' + out);
