@@ -3963,7 +3963,7 @@ test('dashboard.html: an ABSENT figure is never qualified — "about —" claims
 // The page-level basis statement. ALWAYS rendered: a banner that appears only when
 // something is wrong teaches a reader that its absence means nothing, and "this gateway
 // reports no basis at all" is exactly the state that has to be visible.
-const BASIS_FNS = ['num', 'esc', 'measuredValue', 'measurementInfo', 'basisCountClause', 'renderBasisLine'];
+const BASIS_FNS = ['num', 'esc', 'measuredValue', 'measurementInfo', 'basisCountClause', 'plainAck', 'techBlock', 'renderBasisLine'];
 
 // The visible line of each basis, word for word from spec 009 FR-010. The test reads what the page WRITES into the visible
 // element; the explanation behind the icon is read from its own element.
