@@ -76,7 +76,7 @@ test('each verdict family renders through the gateway', async () => {
   Object.assign(u, { id: 'loop_unroll' });
   Object.assign(u.verdict, { code: 'unmeasurable', family: 'unmeasured', label: 'Applies on 9.0% of calls but records no figure.' });
   p.features.push(u);
-  const r = await features([], { features: p });
+  const r = await features(['--all'], { features: p });          // the short view leaves out the group that is off (T074)
   for (const g of ['Contributing', 'Needs a decision', 'Fix first', 'Cannot be measured', 'Waiting for data', 'Off or not wired']) {
     assert.ok(r.text.includes(g), g + '\n' + r.text);
   }
