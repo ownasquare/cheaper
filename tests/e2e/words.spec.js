@@ -131,3 +131,45 @@ test('a 60-character model name and Hebrew and Chinese tool names fit: no cell i
   expect(await page.locator('#logsBody').innerText(), 'the long name is on the page').toContain(LONG.slice(0, 20));
   expectClean(pageErrors, 'the long names logged problems');
 });
+
+// Spec 009 T068 (FR-091): in the Features tab every information popup and the evidence drawer says its plain sentence first. Names
+// of environment variables, request headers, files and fields stand only inside a collapsed "Technical details" part (and, in the
+// drawer, in its own last section of that name). WRITTEN AND SYNTAX-CHECKED, NOT RUN IN PLAYWRIGHT; the same reader was run by
+// hand in a real browser over the seeded sandbox (docs/ui/2026-12-26-dashboard-calm-screens.md).
+const INTERNAL_NAME = /CHEAPER_[A-Z0-9_]+|x-cheaper-[a-z-]+|\bdocs\/\S+|\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b|\b[\w-]+\.(?:md|json|py)\b/;
+function internalNamesOutsideTech(arg) {
+  const found = { popups: 0, withTech: 0, bad: [] };
+  const roots = Array.from(document.querySelectorAll('#tab-features .info-pop, #tab-features .ev-drawer'));
+  for (const r of roots) {
+    const c = r.cloneNode(true);
+    found.popups++;
+    if (c.querySelector('details.tech')) found.withTech++;
+    c.querySelectorAll('details.tech, [id$="-8"]').forEach((x) => x.remove());
+    if (arg.plant) c.insertAdjacentHTML('beforeend', '<p>' + arg.plant + '</p>');
+    const t = (c.textContent || '').replace(/\s+/g, ' ');
+    const m = new RegExp(arg.re).exec(t);
+    if (m) found.bad.push(`${r.id || r.className}: ${m[0]}`);
+  }
+  return found;
+}
+test.describe('Features popups and drawer: plain words first, names only under Technical details', () => {
+  test('no internal name outside Technical details, the original stays inside it, and a planted name is caught', async ({ dash, page }) => {
+    await dash.open('features');
+    await page.locator('#featSearch').fill('e');
+    await page.waitForTimeout(500);
+    await page.locator('#tab-features .ev-sec-h[aria-expanded="false"]').evaluateAll((bs) => bs.forEach((b) => b.click()));
+    await page.locator('#tab-features [data-ev-open]').evaluateAll((bs) => bs.slice(0, 3).forEach((b) => b.click()));
+    await page.waitForTimeout(500);
+    await page.locator('#tab-features .info-pop[hidden]').evaluateAll((ps) => ps.forEach((p) => { p.hidden = false; }));
+    const arg = { re: INTERNAL_NAME.source };
+    const r = await page.evaluate(internalNamesOutsideTech, arg);
+    expect(r.popups, 'popups and drawers read').toBeGreaterThanOrEqual(3);
+    expect(r.withTech, 'popups that carry a Technical details part').toBeGreaterThanOrEqual(1);
+    expect(r.bad, 'internal names outside Technical details').toEqual([]);
+    const planted = await page.evaluate(internalNamesOutsideTech, { re: INTERNAL_NAME.source, plant: 'Set CHEAPER_LAYERS_DISABLE to turn it off' });
+    expect(planted.bad.length, 'a planted name is caught in every popup').toBe(planted.popups);
+    const keep = await page.evaluate(() => Array.from(document.querySelectorAll('#featuresInfo details.tech')).map((d) => d.textContent).join(' '));
+    expect(keep, 'the original text is still there').toContain('CHEAPER_LAYERS_DISABLE');
+    expect(await page.locator('#featuresInfo details.tech[open]').count(), 'collapsed').toBe(0);
+  });
+});

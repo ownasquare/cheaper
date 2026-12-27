@@ -5789,10 +5789,52 @@ test('dashboard.html features: groups, info popovers and escaping', () => {
   assert.strictEqual((h.match(/class="feat-row"/g) || []).length, 1, 'rows of closed groups are not in the page');
   assert.match(h, /data-info="a" aria-expanded="false" aria-controls="feat-info-a"/);
   assert.match(h, /id="feat-info-a" tabindex="0" role="group" aria-label="About [^"]*" hidden/);
-  assert.match(h, /<b>Technical\.<\/b> Environment variable <code>CHEAPER_LAYER_HOIST<\/code>[\s\S]*document <code>docs\/x\.md<\/code>/, 'variable name and document path stand last, under "Technical"');
-  assert.ok(h.indexOf('What it does.') < h.indexOf('How well it is proven.') && h.indexOf('How well it is proven.') < h.indexOf('Technical.'));
+  assert.match(h, /<details class="tech"><summary>Technical details<\/summary><div class="tech-body">Environment variable <code>CHEAPER_LAYER_HOIST<\/code>[\s\S]*document <code>docs\/x\.md<\/code>/, 'variable name and document path stand last, in the collapsed Technical details');
+  assert.ok(h.indexOf('What it does.') < h.indexOf('How well it is proven.') && h.indexOf('How well it is proven.') < h.indexOf('Technical details'));
   const evil = P.featuresHtml({ features: [F_ROW({ state: 'on', label: '<img src=x onerror=alert(1)>', summary: '<script>x</script>', proof: '"><b>', docs: '<i>' })] });
   assert.ok(!/<img|<script|<i>|"><b>/.test(evil)); assert.match(evil, /&lt;img/);
+});
+
+// Spec 009 T068 (FR-091): in every Features popup a plain sentence stands first; the names of variables, headers, files and
+// fields stand only in the collapsed "Technical details" of the same popup, word for word.
+const TECH_NAMES = /CHEAPER_[A-Z0-9_]+|x-cheaper-[a-z-]+|\bdocs\/\S+|\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b|\.(?:md|json|py)\b/;
+const outsideTech = (h) => h.replace(/<details class="tech">[\s\S]*?<\/details>/g, '');
+test('dashboard.html features: a row popup shows plain words first and moves every internal name into Technical details, word for word', () => {
+  const P = featPure();
+  const summary = 'Counts the tools a request carries (from tool_diet_registry.json) that nothing asks for. x-cheaper-layers-off turns layers off for one request.';
+  const proof = 'Net saving is an estimate (basis net_cache_estimate); no measured saving on real traffic yet. Shadow first.';
+  const h = P.featuresHtml({ features: [F_ROW({ id: 'a', state: 'on', summary, proof, locked_by: 'CHEAPER_LAYERS_DISABLE', editable: false })] });
+  const pop = /<div class="info-pop" id="feat-info-a"[^>]*>([\s\S]*?)<\/div><\/div>/.exec(h)[1] + '</div>';
+  assert.ok(pop.length > 200, 'the popup was found');
+  const plain = outsideTech(pop);
+  assert.ok(!TECH_NAMES.test(plain.replace(/<[^>]*>/g, ' ')), 'no internal name outside Technical details: ' + plain);
+  assert.match(plain, /Counts the tools a request carries that nothing asks for\./);
+  assert.match(plain, /Net saving is an estimate; no measured saving on real traffic yet\. Shadow first\./);
+  assert.match(plain, /Fixed from outside this page, so it cannot be switched here\./);
+  // The original text is all still there, unchanged, in the collapsed part.
+  const tech = /<details class="tech">([\s\S]*?)<\/details>/.exec(pop)[1];
+  for (const w of [summary, proof, 'CHEAPER_LAYER_HOIST', 'docs/x.md', 'CHEAPER_LAYERS_DISABLE']) assert.ok(tech.includes(w), 'kept word for word: ' + w);
+  assert.ok(!/<details class="tech" open/.test(pop), 'collapsed');
+  // A row with nothing internal gets no Technical part for its sentences, only the env and document line.
+  const clean = P.featuresHtml({ features: [F_ROW({ id: 'b', state: 'on' })] });
+  assert.ok(!/Technical details<\/summary><div class="tech-body"><p>/.test(clean));
+  // A planted name outside the collapsed part is caught by the checker itself.
+  assert.ok(TECH_NAMES.test('Turn it off with CHEAPER_X'));
+  assert.ok(TECH_NAMES.test('see net_cache_estimate'));
+});
+
+test('dashboard.html features: the static intro and the savings-profile popup keep names only in Technical details', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const intro = /<div class="info-pop" id="featuresInfo"[\s\S]*?<\/details><\/div>/.exec(html)[0];
+  assert.ok(!TECH_NAMES.test(outsideTech(intro).replace(/<[^>]*>/g, ' ')), outsideTech(intro));
+  assert.match(intro, /<details class="tech"><summary>Technical details<\/summary><div class="tech-body">When the environment variable <code>CHEAPER_LAYERS_DISABLE<\/code> is set, every layer is off and cannot be switched here\.<\/div><\/details>/);
+  assert.match(intro, /When all layers are switched off for this computer, no layer can be switched here\./);
+  const js = ACCT_JS();
+  const sp = new Function("var SP_IDS = ['speed', 'balanced', 'quality'];" + fnSource(js, 'esc') + fnSource(js, 'spClip') + fnSource(js, 'spEntries') + '\n' + js.slice(js.indexOf('var TECH_RE'), js.indexOf('function featureControlHtml')) + fnSource(js, 'spInfoHtml') + '\nreturn spInfoHtml;')();
+  const opts = {}; ['speed', 'balanced', 'quality'].forEach((k) => { opts[k] = { label: k, detail: 'Does X. x-cheaper-layers-off turns layers off for one request.' }; });
+  const out = sp({ p: { note: 'A note. See docs/y.md.', status: {} }, opts });
+  assert.ok(!TECH_NAMES.test(outsideTech(out).replace(/<[^>]*>/g, ' ')), outsideTech(out));
+  assert.ok(out.includes('x-cheaper-layers-off turns layers off for one request.') && out.includes('docs/y.md'), 'kept word for word');
 });
 
 test('dashboard.html features: no list, an empty list and a bad payload read as a note, never as a crash or as zero features on', () => {
