@@ -53,3 +53,4 @@ verdict text in the evidence drawer. A locked feature reads "Fixed from outside 
 Nothing is lost and no claim is added. Tests: `cli/test/html.test.js` (two new tests, one old pin changed from "Technical." to
 the collapsed part), `tests/e2e/words.spec.js` (written, not run in Playwright). Read in a real browser over the seeded sandbox: 165
 rows, 334 popups and drawers, 167 with a Technical details part, 0 names outside it.
+The flag-off snapshot (`cli/test/fixtures/attribution-flag-off.snapshot.json`, field `features`) was re-recorded on 2026-12-26 for T068: its only change is the row popup (Technical details part).
