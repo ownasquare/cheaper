@@ -532,3 +532,46 @@ Each is written first and seen to fail on `247da5bb`, `84a2c41` or `1a7211b`.
 - Whether every reason branch can be produced by a test without touching `router.py`; if one cannot, T011 lists it as text taken from the source.
 - Whether `pricing: off` is what the owner wants once the site is deployed (G13).
 - What landed in lane D was read in the log, in three files and in the change to `package.json` and the workflow, not tested.
+
+
+---
+
+## Addendum 2026-12-26: requirements from the first reading test (T061, round 1)
+
+Source: `docs/ui/2026-12-26-picture-review.md`. A reader who had never seen Cheaper scored the screens 1 to 3 out of 5. Each requirement
+below is testable, takes nothing away that a person needs, and adds no claim, price or figure. Same rules as above: display only,
+`--json` and CSV byte for byte, original text kept word for word under "Technical details" where a sentence replaces it.
+
+- **FR-091** (finding 1) In the Features tab, every information popup and the evidence drawer shows a plain sentence first. Environment
+  variable names, request header names, file paths, document names and field names (`CHEAPER_*`, `x-cheaper-*`, `docs/...`, `basis
+  net_cache_estimate`) appear only inside a collapsed "Technical details" part of the same popup, word for word. Test: with every
+  popup and drawer open, the part outside "Technical details" has 0 words of `internal_words.json` and 0 underscore names; the
+  collapsed part still holds the original text; a planted internal word outside it is caught.
+- **FR-092** (finding 3) When a recorded reason has no plain sentence, the short text states the call's outcome, taken from the row's
+  `decision` and tiers and true for every case: "Kept the model you asked for.", "Cheaper chose a smaller model.", "Cheaper chose a
+  larger model."; only a row with no decision says "No plain reason is available for this call." and then once, not on every row. The
+  sentence is added as a reviewed row of FR-032 (T011's rule), in `plain_reasons.js` and all its copies in one commit. Test: no list
+  view repeats the generic sentence for rows that have a decision; the corpus still maps 100% of real reasons.
+- **FR-093** (finding 9) "Printable report & PDF" opens the real report (`/api/v1/report.html`) and not the legacy page. In the real
+  report timestamps read as dates and times a person writes ("22 Nov 2025, 01:47 UTC"), `pday`, "billing SKU", "2xx status" and
+  similar are in plain words, and no sentence or table cell is cut at 390 or 1440 px. Test: link target; 0 ISO timestamps and 0
+  internal words visible outside "Technical details"; no clipped cell (`scrollWidth <= clientWidth` per cell).
+- **FR-094** (finding 7) Abbreviations are spelled out and "withheld" has a plain word: "M | E" reads "Measured | Estimated";
+  "n=5 | 14" reads "5 measured, 14 estimated"; "withheld" reads "not shown"; "window(s)" and "call(s)" read as the right
+  singular or plural. Test: 0 of these tokens visible; a planted one is caught.
+- **FR-095** (findings 4, 6, 11, 12) Monitor and the headline cards say consistent things: a session that is listed is not described
+  as "nothing is routing" (say how long ago the last call was); the status dot's colour matches its words; each figure that depends on
+  a baseline says which baseline in one sentence; table headings name what the cells hold ("Tokens in / out", "Saved"); a decision
+  that is not recorded says so instead of "Unknown"; a bar chart has a key; a date outside this year shows its year. Test: per item.
+- **FR-096** (finding 8) At 390 px nothing is cut: the Feature impact table becomes stacked rows (or has a visible scroll cue), chart
+  labels are at least 11 px, the Monitor feed uses the full width. Test: `scrollWidth <= clientWidth` and font-size reads in a browser.
+- **FR-097** (finding 2) `cheaper features` prints a summary first (how many features, how many are on or active, which need
+  attention, what to type for the rest) and only the features that are on or have something to say; the complete list needs
+  `--all`. `--json` is unchanged. Test: default output under 80 lines on the demo data; `--all` holds every feature; `--json` byte for byte.
+- **FR-098** (findings 5, 11) Every terminal output that shows a time names its time zone once in its header; the day boundary of
+  "today" is the same on the dashboard, in `cheaper savings` and in `cheaper reports` or each says which it uses; the asterisk after
+  a value has its footnote on screen; no "call(s)"; no backticked commands inside sentences; model names are not cut mid-word.
+  Test: per output on the demo data.
+- **FR-099** (findings 10, 13) A command printed inside a screen is led in with "Type this in a terminal:"; the feature counts on the
+  Features tab and in the terminal use one set of numbers and one sentence that says how they relate (read from the code, not guessed).
+  Test: per screen; the two counts agree on the demo data.
