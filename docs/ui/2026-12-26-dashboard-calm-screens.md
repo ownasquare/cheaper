@@ -46,7 +46,11 @@ The word list is `cli/test/fixtures/internal_words.json`. Free places are named 
 
 ### What ran, and what did not
 
-See the end of this page, "Evidence" (filled in at the landed commit).
+**Ran** (heavy-run on the FMP, at `9d2bbf4e`): 426 of 426 node tests over 18 files (`html`, `ui_pattern`, `print_paper`, `features_groups`, `plain_reasons`, `report_basis_counts`, `ui_tokens`, `dashboard_brand`, `brand_drift`, `profile_dashboard`, `layer_display_bases`, `layer_savings_panel`, `account-dashboard-gate` and the five `attribution_dashboard_*`), and 11 of 11 `test_dashboard_contrast.py`. Red first: not shown (the new tests were not run on the parent commit; the first run at `0941b3eb` failed 22, all of them the page drivers of `html.test.js` meeting code that used `querySelector`, fixed at `9d2bbf4e`).
+
+**Ran by hand, in a real browser** (the real gateway on a seeded sandbox, closed upstream; innerWidth and `document.hidden` read first): the same readers as `sweep-helpers.js`, over the five tabs with every section and panel open: 1440 px light 1573 texts in both states, 320 px dark 909 texts, 940 px light 934 texts; 0 internal words, 0 visible texts over 160 characters (longest 157, on Monitor), no sideways scroll at 320 px; the printed report 569 texts, 0 words outside `#secProv`; the Logs table at 320 px 276 cells, none cut. The open tab was inside the tab row at 390 px on load and after two switches, the page at scroll 0. Page 476.32 KB of 480 and code 337.82 KB of 340 on the served page (limits not raised).
+
+**Not run:** the Playwright specs (`words.spec.js`, the new tests of `ui-pattern.spec.js`, `fit.spec.js` at 320 px): the heavy-run line was full and this Mac's lane was held. They are syntax-checked only. Also not run: forced colours and reduced motion in a real browser, 200% zoom, the 60-character model name and the Hebrew and Chinese tool names (only written as tests), and the unchanged-data and changed-data refresh in a live page (covered by the unit test only).
 
 ## Rules this follows
 
