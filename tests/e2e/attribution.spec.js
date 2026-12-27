@@ -45,13 +45,15 @@ async function gateway(page, { advertise = true, hold = null, fail = false } = {
   });
   return seen;
 }
+// Spec 009 FR-016: the Features tab opens with only "On or active" drawn. In the fixture four features are on or in shadow, so four rows
+// and four chips are on the page; the fifth (off, nothing happened) stands in the closed group "Code size".
 const shot = (page, testInfo, name) => page.screenshot({ path: testInfo.outputPath(`${name}-${testInfo.project.name}.png`), fullPage: false });
 
 test.describe('feature evidence', () => {
   test('a gateway that does not advertise it is never asked, and the Features tab is exactly as before', async ({ dash, page, pageErrors }) => {
     const seen = await gateway(page, { advertise: false });
     await dash.open('features');
-    await expect(page.locator('.feat-row')).toHaveCount(5);
+    await expect(page.locator('.feat-row')).toHaveCount(4);
     await page.waitForTimeout(400);
     expect(seen.attribution).toBe(0);
     for (const id of ['evSummary', 'evImpact', 'evChats']) await expect(page.locator('#' + id)).toBeHidden();
@@ -82,12 +84,12 @@ test.describe('feature evidence', () => {
     await gateway(page, { hold });
     // Not dash.open(): it waits for network idle, and the held evidence request is deliberately still in flight.
     await page.goto(`/dashboard?token=${token}#features`);
-    await expect(page.locator('.feat-row')).toHaveCount(5);
+    await expect(page.locator('.feat-row')).toHaveCount(4);
     await expect(page.locator('.ev-skel').first()).toBeVisible();
     const tops = () => page.locator('.feat-row').evaluateAll((rows) => rows.map((r) => Math.round(r.getBoundingClientRect().top + window.scrollY)));
     const before = await tops();
     release();
-    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     const after = await tops();
     // Every row, not only the first to fail: row 0 moving means the summary above the list grew, row N moving while
     // row N-1 stood still means row N-1 itself did.
@@ -150,7 +152,7 @@ test.describe('feature evidence', () => {
       await route.fulfill({ json: S.baseFeatures({}) });
     });
     await dash.open('features');
-    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     await expect(page.locator('.feat-row[data-id="comment_strip"] .ev-acts button[data-feature][data-state="off"]')).toBeVisible();
   });
 
@@ -158,11 +160,11 @@ test.describe('feature evidence', () => {
     const fail = { value: false };
     await gateway(page, { fail });
     await dash.open('features');
-    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     fail.value = true;
     await page.locator('#evSummary select[data-ev-pref="window"]').selectOption('7d');
     await expect(page.locator('#evSummary .ev-stale')).toBeVisible();
-    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     await expect(page.locator('.feat-row[data-id="hoist"] .ev-stale')).toBeVisible();
   });
 
@@ -196,7 +198,7 @@ test.describe('feature evidence', () => {
   test('a theme flip repaints once and moves nothing; at 375 px the strip wraps without a horizontal scroll', async ({ dash, page }, testInfo) => {
     await gateway(page);
     await dash.open('features');
-    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     const box = () => page.locator('.ev-strip').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top + scrollY), Math.round(b.height)]; }));
     const before = await box();
     await page.locator('#themeToggle').click();
@@ -210,7 +212,7 @@ test.describe('feature evidence', () => {
   test('the evidence surfaces have no WCAG 2.1 A/AA violations in this theme', async ({ dash, page }, testInfo) => {
     await gateway(page);
     await dash.open('features');
-    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(5);
+    await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     await page.locator('.feat-row[data-id="hoist"] button[data-ev-open]').click();
     const r = await new AxeBuilder({ page }).include('#evSummary').include('.feat-row[data-id="hoist"]').include('.feat-row[data-id="tool_subset"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     const msg = r.violations.map((x) => `${x.id} (${x.impact}): ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`).join('\n  ');

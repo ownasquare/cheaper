@@ -8,7 +8,7 @@
 const { test, expect } = require('./fixtures');
 const AxeBuilder = require('@axe-core/playwright').default;
 
-const TABS = ['dashboard', 'reports', 'logs', 'monitor'];
+const TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];
 
 async function scan(page) {
   return new AxeBuilder({ page })

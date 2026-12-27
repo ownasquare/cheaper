@@ -1,0 +1,34 @@
+# Features tab: groups, search, calm rows (spec 009 T024)
+
+Date 2026-12-26. Requirements FR-016 to FR-019 and FR-036 of `specs/009-ui-clutter-fixes/spec.md`; design C5 and R14 of its plan and analysis.
+
+## What changed
+
+`cli/assets/gateway/app/dashboard.html`, the Features tab only. The Gateway, `app.py` and every API are untouched; `/api/v1/features` and `/api/v1/attribution/*` are byte for byte as before.
+
+- **One accordion per group.** Rows with the same group name stand together, whatever their order in the data (`featPlan`). "On or active" is first and is the only one open: features whose switch is on or in shadow ("watch"), or that applied at least once in the chosen window. "Not wired yet" is last, if the data has a group of that name. Every feature stands in exactly one accordion, so the counts in the headers add up to the number of features; an active feature shows its group's name beside it and is not listed again in its group.
+- **A closed group has no rows in the page.** Opening a group draws its rows in place (`featToggleGroup`); closing removes them. A group draws 25 rows, then "Show N more" draws the rest (`featShowMore`).
+- **Which features are active is fixed when the list arrives** (`featUi.active`, set in `renderFeatures`). Evidence that arrives later changes nothing until the list is next built, so no row jumps under the reader.
+- **Rows.** Name, group name (active rows), info icon, the Off / Shadow / On switch, and one evidence button. The line "state - default" is shown only when the setting was set here, by the environment or by a profile. In the evidence strip, "calls seen", risk, spend and p95 appear only when there is something to report, grades of "none" are left out, and a feature that is off with nothing seen shows only its evidence button (`ev-q`). Everything left out stands in the evidence drawer: the grades and the risk in the section "Evidence", the verdict's caveats in "Did it do anything?". The info panel starts with the feature's summary, then the proof; the variable name and the document path stand last under "Technical".
+- **Search.** One field, `#featSearch`, filters by name, summary and id on the data. Groups with hits open and are the only ones listed; `#featFound` (a status line) says "N features found" or "Nothing found". "Show" stays visible; the other seven selects (Window, Rank by, Harness, Model, Reasoning level, Exact level, Sort) are behind "More filters", closed at first. Sort orders the rows inside each accordion. A reader who closes a group while a search is in force keeps it closed until the next search.
+- **Links.** `#features?f=<id>` opens the group of that feature, shows enough rows to reach it (also past the 25th), and clears a search or a remembered Show filter that would hide it, saying so in `#featFound`.
+- **Stand-down words (FR-036).** The drawer's outcome rows and the table of skips use the four sentences of `plainStandDown`: "Cheaper could not use it on this kind of request", "Nothing in the request for it to work on", "It failed and was skipped", "Other reason"; "Silent" reads "Said nothing". One sentence of the drawer that named "plumbing" now reads "Calls where Cheaper could not use it, where it failed, or where it said nothing are not counted as eligible." (same meaning).
+
+Not touched: the switches (`featureControlHtml`, `setFeature`, the PUT), the savings profile box, `#evSummary`'s other behaviour, the evidence drawer's seven sections, the Reports "Feature impact" table.
+
+## Why
+
+The owner's words, 2026-12-26: "Fix everything that still needs fixing", and about the Features tab, the slop that repeats. The tab was one flat list of 332 rows (about 59,000 px at 1440 and 333,000 px at 390) with the same "Off. Turn on shadow to learn." line, four "none" chips and "calls seen 0" on every row. The mandate's AI-slop rule asks for accordions with only the first open, long text behind an info icon and tools behind a tooltip.
+
+## Tests
+
+- New `cli/test/features_groups.test.js` (11 tests): alternating groups give one accordion each; "On or active" first and only open; closed groups draw no rows; counts add up and no row twice; 177 rows show 25; keyboard search; `?f=` for a closed group, the 30th row, and against a search and a remembered filter; late evidence moves nothing; the Show filter and "More filters"; sort; the four stand-down texts.
+- Changed: `cli/test/html.test.js` (groups, Technical, the refresh test uses an active row), `attribution_dashboard_gating/markup/surfaces.test.js` and `helpers/attr_dashboard_driver.js` (the page's plain words are in scope), `fixtures/attribution-flag-off.snapshot.json` (the feature list re-recorded; the layer panel and tab routing are unchanged).
+- New `tests/e2e/features-tab.spec.js` (heights at 1280 and 390, keyboard, links, the PUT); changed `attribution.spec.js` (four rows are drawn, not five), `a11y.spec.js` and `smoke.spec.js` (Features added to their tab lists). Playwright specs: see the commit notes for whether they ran.
+
+## Trade-offs and limits
+
+- Speed: closed groups draw nothing, so the tab builds only the rows that are open; SC-005 (a group of 177 opens in under 200 ms) is checked by the unit test only in shape, in a browser by the spec.
+- A reader's explicit open or close wins over the search; while a search is in force, groups open by default.
+- If the data holds no group named "Not wired yet", nothing is moved last.
+- Page size: +11 KB raw in `dashboard.html`. The limits (340 KB code, 480 KB page) are not raised.

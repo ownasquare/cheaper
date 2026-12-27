@@ -46,8 +46,8 @@ test('flag on: the layer names become links to #features?f=<id> and each feature
   const o = outputs(true, true);
   assert.ok(/<td><a class="ev-link" href="#features\?f=trim">trim<\/a><\/td>/.test(o.ls));
   assert.strictEqual(stripTags(o.ls).replace(/\s+/g, ' '), stripTags(SNAP.ls).replace(/\s+/g, ' '), 'the visible text of the panel is unchanged');
-  assert.strictEqual((o.features.match(/class="ev-strip"/g) || []).length, 3);
-  assert.strictEqual((o.features.match(/class="ev-drawer"/g) || []).length, 3);
+  assert.strictEqual((o.features.match(/class="ev-strip"/g) || []).length, 2, 'two rows are drawn: the third stands in a closed group');
+  assert.strictEqual((o.features.match(/class="ev-drawer"/g) || []).length, 2);
   assert.strictEqual(o.features.replace(/<div class="ev-strip"[\s\S]*?<\/div><div class="ev-drawer"[^>]*><\/div>/g, ''), SNAP.features, 'removing the two containers leaves the old rows');
 });
 
@@ -91,22 +91,11 @@ test('markup is replaced only when it changed (a refresh must not drop focus or 
   assert.strictEqual(strip.writes, w + 1, 'a change writes once');
 });
 
-test('S2 filter and sort: non-matching rows and empty group headers are hidden; a sort reorders; without evidence the list is left alone', async () => {
+test('S2 filter and sort work on the data now (features_groups.test.js); here the attribution block alone must not need the list to exist', async () => {
   const p = D.attrPage({ routes: ROUTES() });
-  const row = (id) => ({ hidden: false, attrs: { 'data-id': id }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } });
-  const head = () => ({ hidden: false, getAttribute() { return null; } });
-  const [g1, g2, a, b, c] = [head(), head(), row('hoist'), row('comment_strip'), row('prefix_fork')];
-  p.dom.mk('featuresBody').rows = [g1, a, b, g2, c];
-  p.get('attrPrefs').show = 'fix_first';
-  p.fn.attrApplyView();
-  assert.deepStrictEqual([a.hidden, b.hidden, c.hidden, g1.hidden, g2.hidden], [false, false, false, false, false], 'no evidence yet: the list is as the page built it');
   await p.fn.attrProbe(); await p.fn.attrFetchFeatures();
-  assert.deepStrictEqual([a.hidden, b.hidden, c.hidden, g1.hidden, g2.hidden], [true, true, false, true, false]);
-  p.get('attrPrefs').show = 'ever_on'; p.fn.attrApplyView();
-  assert.deepStrictEqual([a.hidden, b.hidden, c.hidden, g1.hidden, g2.hidden], [false, false, false, false, false]);
-  Object.assign(p.get('attrPrefs'), { show: 'all', sort: 'calls' }); p.fn.attrApplyView();
-  assert.deepStrictEqual(p.dom.els.featuresBody.appended.map((e) => e.attrs['data-id']), ['hoist', 'prefix_fork', 'comment_strip'], 'seen 4120, 1400, 980');
-  assert.ok(g1.hidden && g2.hidden, 'group headers make no sense in a sorted list');
+  p.get('attrPrefs').show = 'fix_first';
+  assert.doesNotThrow(() => { p.fn.attrApplyView(); p.fn.attrAfterList(); }, 'the seams are no-ops while the Features block is not in scope');
 });
 
 test('the recommended action is the existing switch: offered only when editable, allowed, and different from the current state', async () => {

@@ -715,6 +715,17 @@
   .comp-row .k{white-space:normal;overflow-wrap:anywhere;}
   /* Features tab: one row per token-saving feature, a segmented control for its state. */
   .feat-group{margin:14px 0 4px;color:var(--muted);font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;}
+  /* Spec 009 FR-016 to FR-018: one accordion per group (the .ev-sec pattern), a search field, "Show more" after 25 rows. */
+  .feat-find{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0 4px;}
+  .feat-find input{flex:1 1 220px;max-width:420px;background:var(--card);color:var(--text);border:1px solid var(--muted);border-radius:6px;padding:5px 8px;font:inherit;min-height:32px;}
+  .feat-found{font-size:0.78rem;color:var(--muted);}
+  .feat-sec .ev-sec-h{padding:11px 0;}
+  .feat-n{color:var(--muted);font-weight:400;margin-left:8px;}
+  .feat-grp{color:var(--muted);font-size:0.75rem;font-weight:400;margin-left:8px;}
+  .feat-more{margin:8px 0 2px;background:var(--card);color:var(--text);border:1px solid var(--muted);border-radius:6px;padding:5px 12px;font:inherit;font-size:0.82rem;cursor:pointer;min-height:32px;}
+  .feat-more:focus-visible,.feat-find input:focus-visible,.ev-more:focus-visible{outline:2px solid var(--green);outline-offset:1px;}
+  .ev-more{background:none;border:0;color:var(--text);font:inherit;font-size:0.78rem;text-decoration:underline;cursor:pointer;padding:3px 4px;min-height:24px;}
+  .ev-strip:has(.ev-q){min-height:0;}
   .feat-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);}
   .feat-main{flex:1 1 240px;min-width:0;}
   .feat-name{font-weight:600;color:var(--text);}
@@ -1228,6 +1239,7 @@
         </div>
         <div class="sp-status" id="spStatus" role="status" aria-live="polite"></div>
       </fieldset>
+      <div class="feat-find"><label for="featSearch" class="ev-muted" style="margin:0">Find a feature</label><input type="search" id="featSearch" autocomplete="off" aria-describedby="featFound" placeholder="Name or what it does"><span class="feat-found" id="featFound" role="status" aria-live="polite"></span></div>
       <div id="evSummary" hidden></div>
       <div id="featuresBody"><div class="empty-note">Loading features&hellip;</div></div>
     </div>
@@ -5068,30 +5080,153 @@ function plainReason(row) {
   // touch the page (spec 009 FR-002): rebuilding it closed every open panel and dropped the focus from the icon.
   var featInfoOpen = {};
   var featPrevHtml = null;
-  function featureRowHtml(f){
+  // Groups (spec 009 FR-016 to FR-018). `active` is fixed when the list arrives, so late evidence moves nothing until the next list;
+  // `open` and `shown` are the reader's, `fopen` the reader's while a search or a Show filter is in force. The search works on the data:
+  // a closed group has no rows in the page.
+  var FEAT_PAGE = 25, FEAT_ACTIVE = 'On or active', FEAT_UNWIRED = 'Not wired yet';
+  var featUi = {data: null, active: null, open: {}, fopen: {}, shown: {}, q: '', lifted: false, plan: null, sig: ''};
+  function featPref(k, dflt){
+    return (typeof attrOn !== 'undefined' && attrOn && typeof attrData !== 'undefined' && attrData && typeof attrPrefs === 'object') ? attrPrefs[k] : dflt;
+  }
+  function featList(data){ return data && Array.isArray(data.features) ? data.features.filter(function(f){ return f && typeof f.id === 'string'; }) : []; }
+  function featIsActive(f){
+    if (f.state === 'on' || f.state === 'shadow') return true;
+    var r = (typeof attrRow === 'function') ? attrRow(f.id) : null;
+    var n = (r && typeof attrN === 'function') ? attrN(r.raw, 'action.applied') : null;
+    return n !== null && n > 0;
+  }
+  function featComputeActive(rows){
+    var m = {};
+    rows.forEach(function(f){ if (featIsActive(f)) m[f.id] = true; });
+    return m;
+  }
+  function featFiltering(){ return !!featUi.q.trim() || featPref('show', 'all') !== 'all'; }
+  function featPlan(rows){
+    var q = featUi.q.trim().toLowerCase(), show = featPref('show', 'all'), sort = featPref('sort', 'group');
+    var act = featUi.active || featComputeActive(rows), filt = !!q || show !== 'all';
+    var groups = [], by = {}, found = 0;
+    function bucket(key, title){ if (!by[key]){ by[key] = {key: key, title: title, rows: []}; groups.push(by[key]); } return by[key]; }
+    bucket('a', FEAT_ACTIVE);
+    rows.forEach(function(f, i){
+      var g = act[f.id] ? by.a : bucket('n:' + f.group, f.group ? String(f.group) : 'Other');
+      var hit = (!q || (String(f.label) + ' ' + String(f.summary) + ' ' + f.id).toLowerCase().indexOf(q) >= 0)
+        && (show === 'all' || (typeof attrMatch === 'function' && typeof attrRow === 'function' && attrMatch(attrRow(f.id), show)));
+      if (hit){ g.rows.push({f: f, i: i}); found++; }
+    });
+    groups = groups.filter(function(g){ return !filt || g.rows.length; });
+    var tail = groups.filter(function(g){ return g.title === FEAT_UNWIRED; });
+    groups = groups.filter(function(g){ return g.key === 'a'; }).concat(groups.filter(function(g){ return g.key !== 'a' && g.title !== FEAT_UNWIRED; }), tail);
+    if (sort !== 'group' && typeof attrCompare === 'function'){
+      var cmp = attrCompare(sort);
+      groups.forEach(function(g){ g.rows = g.rows.map(function(x){ return {id: x.f.id, i: x.i, f: x.f}; }).sort(cmp); });
+    }
+    groups.forEach(function(g){
+      g.open = filt ? featUi.fopen[g.key] !== false : (featUi.open[g.key] !== undefined ? !!featUi.open[g.key] : g.key === 'a');
+      g.limit = Math.max(FEAT_PAGE, featUi.shown[g.key] || 0);
+    });
+    return {groups: groups, found: found, filtering: filt, total: rows.length};
+  }
+  function featureRowHtml(f, withGroup){
     var id = esc(f.id);
-    var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : (f.source === 'profile' ? 'set by profile' : 'default'));
+    var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : (f.source === 'profile' ? 'set by profile' : ''));
     var pop = '<b>What it does.</b> ' + esc(f.summary) + '<br><b>How well it is proven.</b> ' + esc(f.proof)
-      + '<br><b>Environment variable.</b> <code>' + esc(f.env) + '</code> &middot; <b>Doc.</b> <code>' + esc(f.docs) + '</code>';
+      + '<br><b>Technical.</b> Environment variable <code>' + esc(f.env) + '</code> &middot; document <code>' + esc(f.docs) + '</code>';
     return '<div class="feat-row" data-id="' + id + '">'
       + '<div class="feat-main"><span class="feat-name">' + esc(f.label) + '</span>'
+      + (withGroup && f.group ? '<span class="feat-grp">' + esc(f.group) + '</span>' : '')
       + '<button type="button" class="info-btn" data-info="' + id + '" aria-expanded="' + (featInfoOpen[f.id] ? 'true' : 'false') + '" aria-controls="feat-info-' + id
       + '" aria-label="About ' + esc(f.label) + '">i</button>'
-      + '<div class="feat-meta">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + ' &middot; ' + src + '</div></div>'
+      + (src ? '<div class="feat-meta">' + esc(FEATURE_STATE_LABEL[f.state] || f.state) + ' &middot; ' + src + '</div>' : '') + '</div>'
       + '<div>' + featureControlHtml(f) + '</div>'
       + (typeof attrRowExtra === 'function' ? attrRowExtra(f) : '')
       + '<div class="info-pop" id="feat-info-' + id + '" tabindex="0" role="group" aria-label="About ' + esc(f.label) + '"' + (featInfoOpen[f.id] ? '' : ' hidden') + '>' + pop + '</div></div>';
   }
-
+  function featGroupBody(g){
+    var shown = g.rows.slice(0, g.limit).map(function(x){ return featureRowHtml(x.f, g.key === 'a'); }).join('');
+    if (g.key === 'a' && !g.rows.length) shown = '<div class="empty-note">No feature is on, or has acted in this period.</div>';
+    var more = g.rows.length - g.limit;
+    return shown + (more > 0 ? '<button type="button" class="feat-more" data-fg-more="' + esc(g.key) + '">Show ' + more + ' more</button>' : '');
+  }
+  function featGroupHtml(g, n){
+    return '<section class="ev-sec feat-sec"><button type="button" class="ev-sec-h" data-fg="' + n + '" aria-expanded="' + (g.open ? 'true' : 'false')
+      + '" aria-controls="fg-' + n + '"><span>' + esc(g.title) + '<span class="feat-n">' + g.rows.length + '</span></span><span class="ev-chev" aria-hidden="true">\u25BE</span></button>'
+      + '<div class="ev-sec-b" id="fg-' + n + '"' + (g.open ? '' : ' hidden') + '>' + (g.open ? featGroupBody(g) : '') + '</div></section>';
+  }
   function featuresHtml(data){
-    var rows = data && Array.isArray(data.features) ? data.features : [];
+    var rows = featList(data);
     if (!rows.length) return '<div class="empty-note">No features were returned by the gateway.</div>';
-    var out = [], last = null;
-    rows.forEach(function(f){
-      if (f.group !== last){ out.push('<div class="feat-group">' + esc(f.group) + '</div>'); last = f.group; }
-      out.push(featureRowHtml(f));
-    });
-    return out.join('');
+    var plan = featPlan(rows);
+    featUi.plan = plan;
+    featUi.sig = plan.groups.map(function(g){ return g.key + (g.open ? '+' : '-') + g.limit + ':' + g.rows.map(function(x){ return x.f.id; }).join(','); }).join('|');
+    if (plan.filtering && !plan.found) return '<div class="empty-note">No feature matches. Clear the search or the Show filter.</div>';
+    return plan.groups.map(featGroupHtml).join('');
+  }
+  // The line beside the search field: how many were found. Written only when it changed.
+  function featFoundText(){
+    var p = featUi.plan;
+    if (featUi.lifted) return 'The search and the Show filter were cleared to show that feature.';
+    if (!p || !p.filtering) return '';
+    return p.found ? p.found + (p.found === 1 ? ' feature found' : ' features found') : 'Nothing found';
+  }
+  function featFoundPaint(){
+    var el = document.getElementById('featFound');
+    var t = featFoundText();
+    if (el && el.textContent !== t) el.textContent = t;
+  }
+  // A search, a filter, a sort or a group opened: draw again from the data. Without a change in what is listed nothing is written,
+  // so a late answer for the evidence never takes the focus from the reader.
+  function featRepaint(){
+    var body = document.getElementById('featuresBody');
+    if (!body || !featUi.data) return;
+    var before = featUi.sig, h = featuresHtml(featUi.data);
+    if (featUi.sig !== before){ body.innerHTML = h; featPrevHtml = h; }
+    featFoundPaint();
+  }
+  // #features?f=<id>: open its group, show enough rows to reach it, lift a search or filter that hides it. True when the page changed.
+  function featReveal(id){
+    var rows = featList(featUi.data), at = -1, i;
+    for (i = 0; i < rows.length; i++) if (rows[i].id === id) at = i;
+    if (at < 0) return false;
+    var plan = featPlan(rows), hit = null, g, j;
+    for (i = 0; i < plan.groups.length; i++) for (j = 0; j < plan.groups[i].rows.length; j++) if (plan.groups[i].rows[j].f.id === id){ g = plan.groups[i]; hit = j; }
+    if (!g){
+      featUi.q = ''; featUi.fopen = {}; featUi.lifted = true;
+      var inp = document.getElementById('featSearch'); if (inp) inp.value = '';
+      if (typeof attrPrefs === 'object' && attrPrefs.show !== 'all'){ attrPrefs.show = 'all'; if (typeof attrSavePrefs === 'function') attrSavePrefs(); }
+      plan = featPlan(rows);
+      for (i = 0; i < plan.groups.length; i++) for (j = 0; j < plan.groups[i].rows.length; j++) if (plan.groups[i].rows[j].f.id === id){ g = plan.groups[i]; hit = j; }
+    }
+    if (!g) return false;
+    var before = featUi.sig;
+    if (featFiltering()) featUi.fopen[g.key] = true; else featUi.open[g.key] = true;
+    featUi.shown[g.key] = Math.max(featUi.shown[g.key] || 0, hit + 1);
+    featRepaint();
+    return featUi.sig !== before;
+  }
+  function featToggleGroup(n, btn){
+    var plan = featUi.plan, g = plan && plan.groups[Number(n)];
+    if (!g) return;
+    var now = !g.open;
+    if (plan.filtering) featUi.fopen[g.key] = now; else featUi.open[g.key] = now;
+    g.open = now;
+    var body = document.getElementById('fg-' + n);
+    if (body){ body.innerHTML = now ? featGroupBody(g) : ''; body.hidden = !now; }
+    if (btn) btn.setAttribute('aria-expanded', now ? 'true' : 'false');
+    featUi.sig = ''; featPrevHtml = featuresHtml(featUi.data);
+  }
+  function featShowMore(key){
+    var plan = featUi.plan, n = -1, i;
+    for (i = 0; plan && i < plan.groups.length; i++) if (plan.groups[i].key === key) n = i;
+    if (n < 0) return;
+    featUi.shown[key] = plan.groups[n].rows.length;
+    plan.groups[n].limit = featUi.shown[key];
+    var body = document.getElementById('fg-' + n);
+    if (body) body.innerHTML = featGroupBody(plan.groups[n]);
+    featUi.sig = ''; featPrevHtml = featuresHtml(featUi.data);
+  }
+  function featOnSearch(v){
+    featUi.q = String(v || ''); featUi.fopen = {}; featUi.lifted = false;
+    featRepaint();
   }
 
   function featuresNoteText(data){
@@ -5104,11 +5239,14 @@ function plainReason(row) {
   function renderFeatures(data){
     var body = document.getElementById('featuresBody');
     var note = document.getElementById('featuresNote');
+    featUi.data = data;
+    featUi.active = featComputeActive(featList(data));     // fixed here: evidence that arrives later moves no row until the next list
     if (body){
       var fh = featuresHtml(data);
       // A button that setFeature() disabled stays disabled when the answer is identical (a refused change), so that case writes.
       if (fh !== featPrevHtml || (body.querySelector && body.querySelector('button[data-feature]:disabled'))){ body.innerHTML = fh; featPrevHtml = fh; }
     }
+    featFoundPaint();
     if (typeof spRender === 'function') spRender(data && data.profile);
     if (typeof attrAfterList === 'function') attrAfterList();
     var t = featuresNoteText(data);
@@ -5156,9 +5294,15 @@ function plainReason(row) {
       pop.hidden = !pop.hidden;
       infoBtn.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
     });
+    var find = document.getElementById('featSearch');
+    if (find) find.addEventListener('input', function(){ featOnSearch(find.value); });
     if (!body) return;
     body.addEventListener('click', function(ev){
       var el = ev.target;
+      var grp = el && el.closest ? el.closest('button[data-fg]') : null;
+      if (grp){ featToggleGroup(grp.getAttribute('data-fg'), grp); return; }
+      var more = el && el.closest ? el.closest('button[data-fg-more]') : null;
+      if (more){ featShowMore(more.getAttribute('data-fg-more')); return; }
       var info = el && el.closest ? el.closest('button[data-info]') : null;
       if (info){
         var pop = document.getElementById('feat-info-' + info.getAttribute('data-info'));
@@ -5635,10 +5779,11 @@ function plainReason(row) {
     one('Days', attrN(p, 'have_days'), attrN(p, 'need_days'));
     return parts.length ? '<div class="ev-progs' + (compact ? ' ev-progs-c' : '') + '">' + parts.join('') + '</div>' : '';
   }
-  function attrGradesHtml(f){
+  function attrGradesHtml(f, all){
     return ['apply', 'value', 'overhead', 'quality'].map(function(k){
       var g = attrS(f, 'grade.' + k, 20);
       if (!attrHas(ATTR_GRADE_WORD, g)) g = 'none';
+      if (g === 'none' && !all) return '';        // a grade of "none" says nothing: the drawer lists all four (spec 009 FR-017)
       var tip = (k === 'quality' && g === 'none') ? 'Answer quality is not measured (lab only).' : ATTR_GRADE_DIM[k] + ': ' + ATTR_GRADE_TIP[g];
       return '<span class="ev-g ev-tip" tabindex="0" role="note" data-tip="' + esc(tip) + '" aria-label="' + esc(attrCap(k) + ' grade ' + ATTR_GRADE_WORD[g] + '. ' + tip)
         + '">' + esc(attrCap(k)) + ' ' + esc(ATTR_GRADE_WORD[g]) + '</span>';
@@ -5656,7 +5801,7 @@ function plainReason(row) {
   // Two icon buttons and the info icon: the Evidence drawer, and the recommended action. The action button is the
   // EXISTING switch (data-feature / data-state), so the page's own click handler sends the existing PUT; nothing
   // here changes a state by itself, and the Off/Shadow/On control stays where it was.
-  function attrButtons(r){
+  function attrButtons(r, quiet){
     var id = r.id, name = attrS(r.raw, 'label', 120) || id, b = attrBase[id] || {};
     var html = attrIconBtn('data-ev-open="' + id + '" aria-expanded="' + (attrOpen[id] ? 'true' : 'false') + '" aria-controls="ev-drawer-' + id + '"', 'Evidence for ' + name, ATTR_ICON.evidence);
     var act = attrS(r.raw, 'verdict.action', 24);
@@ -5665,6 +5810,7 @@ function plainReason(row) {
       var label = {off: 'Turn off', on: 'Try on', shadow: 'Try in shadow'}[target];
       html += attrIconBtn('data-feature="' + id + '" data-state="' + target + '"', label + ': ' + name, ATTR_ICON[target]);
     }
+    if (quiet) return html;
     return html + '<button type="button" class="info-btn" data-ev-info="' + id + '" aria-expanded="' + (attrInfoOpen[id] ? 'true' : 'false')
       + '" aria-controls="ev-info-' + id + '" aria-label="' + esc('About the verdict for ' + name) + '">i</button>';
   }
@@ -5693,14 +5839,16 @@ function plainReason(row) {
     var on = attrN(f, 'exposure.seen_on'), sh = attrN(f, 'exposure.seen_shadow');
     var seen = (on === null && sh === null) ? null : (on || 0) + (sh || 0);
     var p95 = attrN(f, 'cost.overhead_ms.p95'), risk = attrS(f, 'risk', 40), sp = attrSpendText(r), facts = '';
-    facts += '<span>calls seen <b>' + attrInt(seen) + '</b></span>';
+    // Nothing happened and nothing is waited for: the row keeps its evidence button and the rest stands in the drawer (spec 009 FR-017).
+    if (r.family === 'inactive' && !seen) return '<div class="ev-l3 ev-q"><span class="ev-acts">' + attrButtons(r, true) + '</span></div>';
+    if (seen) facts += '<span>calls seen <b>' + attrInt(seen) + '</b></span>';
     if (sp) facts += '<span class="ev-tip" tabindex="0" role="note" data-tip="' + esc(ATTR_RANGE_NOTE) + '" aria-label="' + esc(sp + '. ' + ATTR_RANGE_NOTE) + '">' + esc(sp) + '</span>';
     if (r.family === 'waiting') facts += attrProgress(attrGet(f, 'progress') || attrGet(f, 'verdict.progress'), true);
-    if (/^[a-z_]+$/.test(risk)) facts += '<span>risk: ' + esc(attrWords(risk)) + '</span>';
+    if (seen && /^[a-z_]+$/.test(risk)) facts += '<span>risk: ' + esc(attrWords(risk)) + '</span>';
     if (p95 !== null) facts += '<span>p95 ' + esc(attrMs(p95)) + '</span>';
     return '<div class="ev-l1">' + attrChipHtml(r) + (reason ? '<span class="ev-reason">' + esc(reason) + '</span>' : '')
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
-      + '<div class="ev-l2">' + facts + '</div><div class="ev-l3">' + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
+      + (facts ? '<div class="ev-l2">' + facts + '</div>' : '') + '<div class="ev-l3">' + attrGradesHtml(f) + '<span class="ev-acts">' + attrButtons(r) + '</span></div>'
       + '<div class="info-pop ev-pop" id="ev-info-' + id + '" tabindex="0" role="group" aria-label="' + esc('About the verdict for ' + (attrS(f, 'label', 120) || id)) + '"' + (attrInfoOpen[id] ? '' : ' hidden') + '>' + attrCaveatsHtml(f) + '</div>';
   }
   // The two seams the page's own code calls (both guarded with typeof, so a lifted copy of the old function still runs).
@@ -5739,6 +5887,12 @@ function plainReason(row) {
     return 'Of ' + c.wired + ' wired features: ' + p.join(', ') + '.';
   }
   var ATTR_SUM_SELECTS = ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw', 'show', 'sort'];
+  var attrMoreOpen = false;    // "More filters" (every select but Show) is closed at first (spec 009 FR-018)
+  function attrBarHtml(){
+    return '<div class="ev-bar">' + attrSelectHtml('show') + '<button type="button" class="ev-more" data-ev-more="1" aria-expanded="' + (attrMoreOpen ? 'true' : 'false')
+      + '" aria-controls="evMore">More filters</button></div><div class="ev-bar" id="evMore"' + (attrMoreOpen ? '' : ' hidden') + '>'
+      + ATTR_SUM_SELECTS.filter(function(k){ return k !== 'show'; }).map(attrSelectHtml).join('') + '</div>';
+  }
   function attrSelectHtml(key){
     return '<label class="ev-sel">' + esc(ATTR_SEL_LABEL[key]) + '<select data-ev-pref="' + key + '">' + ATTR_OPTS[key].map(function(v){
       return '<option value="' + esc(v) + '">' + esc(ATTR_OPT_TEXT[key][v]) + '</option>';
@@ -5769,7 +5923,7 @@ function plainReason(row) {
   function attrSummaryWaitHtml(){
     var c = {wired: Object.keys(attrBase).length, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0};
     return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
-      + '<div class="ev-bar">' + ATTR_SUM_SELECTS.map(attrSelectHtml).join('') + '</div></div>';
+      + attrBarHtml() + '</div>';
   }
   function attrSummaryHtml(){
     if (attrOn && !attrData && attrLoading) return attrSummaryWaitHtml();
@@ -5779,7 +5933,7 @@ function plainReason(row) {
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')
       + '<div class="info-pop" id="evSumInfo" tabindex="0" role="group" aria-label="How to read these verdicts"' + (attrSumInfoOpen ? '' : ' hidden') + '>' + attrSummaryInfo() + '</div>'
-      + '<div class="ev-bar">' + ATTR_SUM_SELECTS.map(attrSelectHtml).join('') + '</div>'
+      + attrBarHtml()
       + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '');
   }
   function attrRenderSummary(){
@@ -5808,22 +5962,28 @@ function plainReason(row) {
     return items.length ? '<ul class="ev-ul">' + items.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul>' : '';
   }
   var ATTR_OUTCOME = [['a', 'Applied', 'applied'], ['w', 'Would apply (shadow)', 'would_apply'], ['o', 'Observed', 'observed'], ['n', 'No change needed', 'no_change'],
-    ['s', 'Stood down: plumbing', 'skipped.plumbing'], ['s', 'Stood down: your workload', 'skipped.workload'], ['s', 'Stood down: unclassified', 'skipped.unclassified'],
-    ['e', 'Errors', 'errors'], ['x', 'Silent', 'silent']];
+    ['s', 'plumbing', 'skipped.plumbing'], ['s', 'workload', 'skipped.workload'], ['s', 'unclassified', 'skipped.unclassified'],
+    ['e', 'error', 'errors'], ['x', 'Said nothing', 'silent']];
+  // The four stand-down texts of spec 009 FR-036 (plumbing, workload, error, anything else); every other label is its own words.
+  function attrOutcomeLabel(o){
+    return (o[0] === 's' || o[0] === 'e') && typeof plainStandDown === 'function' ? plainStandDown(o[1]) : (o[0] === 's' || o[0] === 'e' ? 'Stood down: ' + o[1] : o[1]);
+  }
   function attrSecDid(r){
     var f = r.raw, a = attrGet(f, 'action');
     var out = attrChipHtml(r) + (attrS(f, 'verdict.label', 300) ? '<p>' + esc(attrS(f, 'verdict.label', 300)) + '</p>' : '');
     var reasons = attrGet(f, 'verdict.reasons');
     if (Array.isArray(reasons)) out += attrList(reasons.slice(0, 8).map(function(x){ var t = attrS(x, 'text', 240); return t ? esc(t) : ''; }).filter(Boolean));
+    var cav = attrGet(f, 'verdict.caveats');
+    if (Array.isArray(cav)) out += attrList(cav.slice(0, 8).map(function(x){ var t = typeof x === 'string' ? x.slice(0, 240) : attrS(x, 'text', 240); return t ? esc(t) : ''; }).filter(Boolean));
     if (!attrIs(a)) return out + '<p class="ev-muted">No per-call outcome has been recorded for this feature.</p>';
-    var parts = ATTR_OUTCOME.map(function(o){ return [o[0], o[1], attrN(a, o[2])]; }), total = 0;
+    var parts = ATTR_OUTCOME.map(function(o){ return [o[0], attrOutcomeLabel(o), attrN(a, o[2])]; }), total = 0;
     parts.forEach(function(p){ total += p[2] || 0; });
     var seen = (attrN(f, 'exposure.seen_on') || 0) + (attrN(f, 'exposure.seen_shadow') || 0), eligible = attrN(f, 'exposure.eligible');
     out += total > 0 ? '<div class="ev-ob" role="img" aria-label="' + esc('Outcome of ' + attrInt(total) + ' calls') + '">' + parts.map(function(p){
       return p[2] ? '<i class="ev-o-' + p[0] + '" style="width:' + attrPct100(100 * p[2] / total) + '%"></i>' : '';
     }).join('') + '</div>' : '';
     out += attrList(parts.map(function(p){ return '<i class="ev-sw ev-o-' + p[0] + '" aria-hidden="true"></i>' + esc(p[1]) + ' ' + attrInt(p[2]); }));
-    out += '<p class="ev-muted">Of ' + attrInt(seen) + ' calls seen, ' + attrInt(eligible) + ' were eligible. Stand-downs for plumbing, errors and silent runs are not counted as eligible.</p>';
+    out += '<p class="ev-muted">Of ' + attrInt(seen) + ' calls seen, ' + attrInt(eligible) + ' were eligible. Calls where Cheaper could not use it, where it failed, or where it said nothing are not counted as eligible.</p>';
     var zero = attrN(a, 'zero_upper95');
     return out + (zero !== null ? '<p>Did not fire on ' + attrInt(eligible) + ' eligible calls: under ' + esc(attrPct(zero)) + ' at 95% confidence.</p>' : '');
   }
@@ -5926,11 +6086,13 @@ function plainReason(row) {
     if (!Array.isArray(top) || !top.length) return '<p class="ev-muted">No stand-downs were recorded.</p>';
     return '<div class="table-wrap" tabindex="0" role="region" aria-label="Stand-downs (scrollable)"><table><thead><tr><th>Reason</th><th>Class</th><th class="num">Calls</th></tr></thead><tbody>' + top.slice(0, 40).map(function(x){
       var why = attrS(x, 'reason', 40), cls = attrS(x, 'class', 20);
-      return /^[a-z0-9_]+$/.test(why) ? '<tr><td>' + esc(attrWords(why)) + '</td><td>' + esc(attrWords(cls)) + '</td><td class="num">' + attrSliceNum(x, 'n') + '</td></tr>' : '';
+      return /^[a-z0-9_]+$/.test(why) ? '<tr><td>' + esc(attrWords(why)) + '</td><td>' + esc(typeof plainStandDown === 'function' ? plainStandDown(cls) : attrWords(cls)) + '</td><td class="num">' + attrSliceNum(x, 'n') + '</td></tr>' : '';
     }).join('') + '</tbody></table></div>';
   }
   function attrSecEvidence(r){
-    var f = r.raw, lab = attrGet(f, 'lab'), pc = attrS(lab, 'positive_control', 20), rows = [];
+    var f = r.raw, lab = attrGet(f, 'lab'), pc = attrS(lab, 'positive_control', 20), rows = [], risk = attrS(f, 'risk', 40);
+    rows.push(['Grades', attrGradesHtml(f, true)]);
+    if (/^[a-z_]+$/.test(risk)) rows.push(['Risk', esc(attrWords(risk))]);
     rows.push(['Lab record', attrIs(lab) && lab.evidence ? 'on file: on lab tasks built to trigger it, not on your traffic' + (lab.stale ? ' (stale: the code changed since)' : '') : 'none']);
     rows.push(['Positive control', esc(pc ? attrWords(pc) : '\u2014')]);
     rows.push(['Policy / instrumentation', attrInt(attrData.policyV) + ' / ' + attrInt(attrData.instrV)]);
@@ -6063,32 +6225,13 @@ function plainReason(row) {
       return d || (a.i - b.i);
     };
   }
-  // S2: the filter and the sort. Without evidence the list is left exactly as the page built it.
-  function attrApplyView(){
-    var body = document.getElementById('featuresBody');
-    var items = (body && body.querySelectorAll) ? body.querySelectorAll('.feat-group, .feat-row') : [];
-    if (!items || !items.length) return;
-    var live = attrOn && !!attrData, show = live ? attrPrefs.show : 'all', sort = live ? attrPrefs.sort : 'group';
-    var rows = [], visible = {}, last = null, any = false, i, id;
-    for (i = 0; i < items.length; i++){
-      id = items[i].getAttribute('data-id');
-      if (id){ rows.push({el: items[i], id: id, i: i}); visible[id] = attrMatch(attrRow(id), show); items[i].hidden = !visible[id]; }
-    }
-    for (i = 0; i < items.length; i++){
-      id = items[i].getAttribute('data-id');
-      if (!id){ if (last) last.hidden = (sort !== 'group') || !any; last = items[i]; any = false; }
-      else if (visible[id]) any = true;
-    }
-    if (last) last.hidden = (sort !== 'group') || !any;
-    if (sort !== 'group' && body.appendChild){
-      var want = rows.slice().sort(attrCompare(sort));
-      if (want.map(function(x){ return x.id; }).join() !== rows.map(function(x){ return x.id; }).join()) want.forEach(function(x){ body.appendChild(x.el); });
-    }
-  }
+  // S2: the filter and the sort now work on the data (featPlan): a group the reader has not opened holds no rows in the page.
+  function attrApplyView(){ if (typeof featRepaint === 'function') featRepaint(); }
   // S1: #features?f=<id> scrolls to the row and opens its drawer, as soon as the row exists.
   function attrApplyWant(){
     if (!attrWant) return;
     var id = attrWant, strip = document.getElementById('ev-strip-' + id);
+    if (!strip && typeof featReveal === 'function' && featReveal(id)) strip = document.getElementById('ev-strip-' + id);   // its group may be closed, or the row beyond the 25th
     if (!strip) return;
     attrWant = '';
     attrOpen[id] = true;
@@ -6147,6 +6290,15 @@ function plainReason(row) {
   }
   function attrOnSummaryClick(ev){
     var t = ev && ev.target, b = (t && t.closest) ? t.closest('button[data-ev-sinfo]') : null;
+    var mb = (!b && t && t.closest) ? t.closest('button[data-ev-more]') : null;
+    if (mb){
+      attrMoreOpen = !attrMoreOpen;
+      var more = document.getElementById('evMore');
+      if (more) more.hidden = !attrMoreOpen;
+      mb.setAttribute('aria-expanded', attrMoreOpen ? 'true' : 'false');
+      attrSummaryPrev = attrSummaryHtml();
+      return;
+    }
     if (!b) return;
     attrSumInfoOpen = !attrSumInfoOpen;
     var pop = document.getElementById('evSumInfo');
@@ -6160,8 +6312,8 @@ function plainReason(row) {
     attrPrefs[k] = t.value; attrSavePrefs();
     attrSyncSelects(document.getElementById('evSummary')); attrSyncSelects(document.getElementById('evImpact'));
     if (k === 'show' || k === 'sort'){
+      if (typeof featUi === 'object'){ featUi.fopen = {}; featUi.lifted = false; }
       attrApplyView();
-      if (k === 'sort' && t.value === 'group') refreshFeatures();     // the page's own list rebuilds in group order
       return;
     }
     attrDetail = {};
@@ -6173,7 +6325,7 @@ function plainReason(row) {
     attrWant = '';
     if (name === 'features'){
       attrWant = attrHashF();
-      if (attrWant && attrPrefs.show !== 'all'){ attrPrefs.show = 'all'; attrSavePrefs(); attrSyncSelects(document.getElementById('evSummary')); }
+      if (attrWant && attrPrefs.show !== 'all'){ attrPrefs.show = 'all'; attrSavePrefs(); attrSyncSelects(document.getElementById('evSummary')); if (typeof featUi === 'object') featUi.lifted = true; }
       attrFetchFeatures(); attrApplyView(); attrApplyWant();
     } else if (name === 'reports'){ attrFetchFeatures(); attrFetchTimeline(); attrRenderImpact(); }
     else if (name === 'monitor') attrFetchChats();

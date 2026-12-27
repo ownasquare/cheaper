@@ -108,11 +108,13 @@ function attrPage(opts) {
   };
   const location = { hash: opts.hash || '' };
   const names = ['esc', 'num', 'money', 'tokenCount', 'seconds', 'currentTab'].map((n) => fnSource(n)).join('\n\n');
+  // The plain words the page copies from cli/src/plain_reasons.js (spec 009 FR-038): the drawer reads them for the stand-down rows.
+  const plain = between(JS, '/* PLAIN_BEGIN */', '/* PLAIN_END */', 'the PLAIN words block');
   const block = jsBlock();
   const fnNames = Array.from(block.matchAll(/^ {2}function (\w+)\(/gm)).map((m) => m[1]);
   const src = `${varSource('TABS')}\nfunction lsRender(){ calls.lsRender++; }\nfunction showTab(n){ calls.showTab.push(n); }\n`
     + `function refreshFeatures(){ calls.refreshFeatures++; return Promise.resolve(); }\n`
-    + `${names}\n${opts.extra || ''}\n${block}\nreturn { fn: { ${fnNames.join(', ')} },`
+    + `${names}\n${plain}\n${opts.extra || ''}\n${block}\nreturn { fn: { ${fnNames.join(', ')} },`
     + ` get: function(n){ return eval(n); }, set: function(n, v){ eval(n + ' = v'); } };`;
   const run = new Function('document', 'api', 'location', 'localStorage', 'calls', 'setInterval', 'window', src);
   const m = run(dom.document, api, location, localStorage, calls, () => 0, opts.window || {});

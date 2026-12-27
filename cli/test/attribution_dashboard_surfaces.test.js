@@ -55,7 +55,7 @@ test('drawer: seven sections, only the first open; a toggle is made in place and
 test('drawer section 1: every count with its denominator, and the zero bound when nothing fired', async () => {
   const p = await loaded();
   const t = text(p.fn.attrDrawerHtml('hoist'));
-  for (const s of ['Applied 612', 'Would apply (shadow) 63', 'Observed 0', 'No change needed 2,120', 'Stood down: plumbing 143', 'Errors 0', 'Silent 0', 'Of 4,120 calls seen, 3,977 were eligible']) assert.ok(t.includes(s), s);
+  for (const s of ['Applied 612', 'Would apply (shadow) 63', 'Observed 0', 'No change needed 2,120', 'Cheaper could not use it on this kind of request 143', 'It failed and was skipped 0', 'Said nothing 0', 'Of 4,120 calls seen, 3,977 were eligible']) assert.ok(t.includes(s), s);
   const z = text(p.fn.attrDrawerHtml('comment_strip'));
   assert.ok(z.includes('Of 980 calls seen, 812 were eligible') && z.includes('Did not fire on 812 eligible calls: under 0.4% at 95% confidence.'));
   assert.ok(!/under .* at 95%/.test(t), 'no zero bound for a feature that fired');
@@ -82,7 +82,7 @@ test('drawer sections 3 to 7: switch history, the breakdown with its unattribute
   assert.ok(t.includes(`Switched to on on ${day(NOW - 5 * 86400)} (override)`), 'S4(3): the state log from the detail route');
   assert.ok(/claude-code1001531,200/.test(t) && t.includes('Unattributed5 ledger rows have no matching call record'), 'S4(4): the group row and the unattributed remainder');
   assert.ok(t.includes('p95 added2.1 ms') && t.includes('up to 1.0 ms: 90 calls') && t.includes('up to 5.0 ms: 8 calls') && t.includes('up to 20 ms: 2 calls') && t.includes('slower: 1 calls'), 'S4(5): the histogram');
-  assert.ok(t.includes('no session') && t.includes('plumbing') && t.includes('143'), 'S4(6)');
+  assert.ok(t.includes('no session') && t.includes('Cheaper could not use it on this kind of request') && t.includes('143'), 'S4(6)');
   assert.ok(t.includes('Lab recordnone') && t.includes('Policy / instrumentation1 / 1'), 'S4(7)');
   const bare = p.fn.attrSlicesTable({ slices: { rows: [{ key: 'x', seen: 1, applied: 0 }] } });
   assert.ok(/not reported by this gateway/.test(bare), 'a missing unattributed row is never invented as zero');

@@ -5761,12 +5761,16 @@ test('dashboard.html features: a feature that cannot be switched shows why and o
 
 test('dashboard.html features: groups, info popovers and escaping', () => {
   const P = featPure();
-  const h = P.featuresHtml({ features: [F_ROW({ id: 'a', group: 'G1' }), F_ROW({ id: 'b', group: 'G1' }), F_ROW({ id: 'c', group: 'G2' })] });
-  assert.strictEqual((h.match(/class="feat-group"/g) || []).length, 2);
-  assert.strictEqual((h.match(/class="feat-row"/g) || []).length, 3);
+  // Spec 009 FR-016: one accordion per group; only "On or active" is open, so only its rows are in the page.
+  const h = P.featuresHtml({ features: [F_ROW({ id: 'a', group: 'G1', state: 'on' }), F_ROW({ id: 'b', group: 'G1' }), F_ROW({ id: 'c', group: 'G2' })] });
+  assert.strictEqual((h.match(/class="ev-sec-h"/g) || []).length, 3, 'On or active, G1, G2');
+  assert.strictEqual((h.match(/aria-expanded="true"/g) || []).length, 1);
+  assert.strictEqual((h.match(/class="feat-row"/g) || []).length, 1, 'rows of closed groups are not in the page');
   assert.match(h, /data-info="a" aria-expanded="false" aria-controls="feat-info-a"/);
   assert.match(h, /id="feat-info-a" tabindex="0" role="group" aria-label="About [^"]*" hidden/);
-  const evil = P.featuresHtml({ features: [F_ROW({ label: '<img src=x onerror=alert(1)>', summary: '<script>x</script>', proof: '"><b>', docs: '<i>' })] });
+  assert.match(h, /<b>Technical\.<\/b> Environment variable <code>CHEAPER_LAYER_HOIST<\/code>[\s\S]*document <code>docs\/x\.md<\/code>/, 'variable name and document path stand last, under "Technical"');
+  assert.ok(h.indexOf('What it does.') < h.indexOf('How well it is proven.') && h.indexOf('How well it is proven.') < h.indexOf('Technical.'));
+  const evil = P.featuresHtml({ features: [F_ROW({ state: 'on', label: '<img src=x onerror=alert(1)>', summary: '<script>x</script>', proof: '"><b>', docs: '<i>' })] });
   assert.ok(!/<img|<script|<i>|"><b>/.test(evil)); assert.match(evil, /&lt;img/);
 });
 
@@ -5807,7 +5811,7 @@ test('dashboard.html features: a refresh that builds identical markup does not r
   let writes = 0;
   let html = '';
   Object.defineProperty(body, 'innerHTML', { get() { return html; }, set(v) { writes++; html = v; } });
-  const data = { features: [F_ROW({ id: 'a' })] };
+  const data = { features: [F_ROW({ id: 'a', state: 'on' })] };
   d.m.renderFeatures(data);
   d.m.renderFeatures(data);
   d.m.renderFeatures(data);
@@ -5820,7 +5824,7 @@ test('dashboard.html features: a refresh that builds identical markup does not r
     closest(sel) { return sel === 'button[data-info]' ? this : null; } };
   body.listeners.click({ target: icon });
   assert.strictEqual(d.document.getElementById('feat-info-a').hidden, false, 'the click opened the panel');
-  d.m.renderFeatures({ features: [F_ROW({ id: 'a', summary: 'A different summary.' })] });
+  d.m.renderFeatures({ features: [F_ROW({ id: 'a', state: 'on', summary: 'A different summary.' })] });
   assert.strictEqual(writes, 2, 'a changed list is written');
   assert.match(html, /data-info="a" aria-expanded="true" aria-controls="feat-info-a"/, 'the icon is rebuilt expanded');
   assert.ok(!/id="feat-info-a"[^>]*\shidden>/.test(html), 'the panel is rebuilt open');
@@ -5828,7 +5832,7 @@ test('dashboard.html features: a refresh that builds identical markup does not r
   // A refused change leaves buttons disabled and brings back an identical list: that case MUST write, or the switch stays dead.
   const stuck = { disabled: true };
   body.querySelector = (sel) => (/disabled/.test(sel) ? stuck : null);
-  d.m.renderFeatures({ features: [F_ROW({ id: 'a', summary: 'A different summary.' })] });
+  d.m.renderFeatures({ features: [F_ROW({ id: 'a', state: 'on', summary: 'A different summary.' })] });
   assert.strictEqual(writes, 3, 'identical markup with a disabled switch was not rewritten');
 });
 
