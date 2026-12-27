@@ -1111,6 +1111,77 @@ def test_highest_tier_baseline_keeps_its_sign():
                    - (s["dollars"]["billed_top"] - s["dollars"]["spent"])) < 1e-4
 
 
+# The all-frontier leg is priced on the SAME token classes as `spent` and the
+# requested-model baseline: fresh, cache read, cache write 5m, cache write 1h.
+# Rates are the catalog's (claude-opus-5-5 is the anthropic top-tier representative,
+# claude-sonnet-5 the served model), written out by hand below, per million tokens:
+#   opus-5-5   in 4,  out 20, cache read 0.2, write5m 5,   write1h 8
+#   sonnet-5   in 2,  out 10, cache read 0.2, write5m 2.5, write1h 4
+CACHE_ROW = dict(in_tok=100_000, out_tok=50_000, cache_read=2_000_000,
+                 cache_create_5m=300_000, cache_create_1h=100_000)
+
+
+def test_all_frontier_prices_cache_tokens_like_the_other_baselines():
+    """Known answer with cache tokens. spent = 0.1*2 + 0.05*10 + 2*0.2 + 0.3*2.5 +
+    0.1*4 = 2.25. billed_top = 0.1*4 + 0.05*20 + 2*0.2 + 0.3*5 + 0.1*8 = 4.10, so
+    highest_tier = +1.85. Priced on fresh tokens only (the defect) billed_top is 1.40 and
+    the baseline reads -0.85: "you spent more than all-frontier" about a call that
+    Cheaper made cheaper."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "m.db")
+        m = Metrics(db_path=path)
+        insert_row(path, ts=PROMO_EDGE_TS, tzo=PROMO_EDGE_TZO, served="claude-sonnet-5",
+                   base="claude-opus-5", **CACHE_ROW)
+        s = m.summary(session="c")
+        assert s["counts"]["priced"] == 1 and s["counts"]["billed_top_missing"] == 0
+        assert abs(s["dollars"]["spent"] - 2.25) < 1e-6, s["dollars"]
+        assert abs(s["dollars"]["billed_top"] - 4.10) < 1e-6, s["dollars"]
+        assert abs(s["baselines"]["highest_tier"] - 1.85) < 1e-4, s["baselines"]
+        # The three baselines now share one basis: the requested model (opus-5, dearer
+        # than the representative) saves at least as much as all-frontier does.
+        assert s["baselines"]["highest_tier"] > 0
+
+
+def test_all_frontier_saving_is_never_negative_when_every_call_was_cheaper_than_top():
+    """Property: every row served by a model no dearer than the top representative on
+    every token class => billed_top >= spent and highest_tier >= 0, whatever the cache
+    mix. A fixed-seed sweep over fresh/cache-read/write mixes, including zero columns."""
+    import random
+    rnd = random.Random(20261226)
+    served_pool = ["claude-sonnet-5", "claude-opus-5-5"]
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "m.db")
+        m = Metrics(db_path=path)
+        n = 40
+        for i in range(n):
+            insert_row(
+                path, ts=PROMO_EDGE_TS + i, tzo=PROMO_EDGE_TZO,
+                served=rnd.choice(served_pool), base="claude-opus-5",
+                in_tok=rnd.choice([0, 1_000, 500_000]),
+                out_tok=rnd.choice([0, 2_000, 400_000]),
+                cache_read=rnd.choice([0, 3_000_000, 50_000]),
+                cache_create_5m=rnd.choice([0, 200_000]),
+                cache_create_1h=rnd.choice([0, 100_000]),
+                request_id=f"req_prop_{i}")
+        s = m.summary(session="c")
+        assert s["counts"]["priced"] >= n // 2, s["counts"]   # non-empty companion
+        assert s["dollars"]["billed_top"] + 1e-9 >= s["dollars"]["spent"], s["dollars"]
+        assert s["baselines"]["highest_tier"] >= -1e-9, s["baselines"]
+
+
+def test_all_frontier_overspend_still_reads_negative_with_cache_tokens():
+    """The honest-negative case stays reachable: a served model dearer than the top
+    representative on a cache-heavy row (claude-fable-5, 10/50) is a real overspend."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "m.db")
+        m = Metrics(db_path=path)
+        insert_row(path, ts=PROMO_EDGE_TS, tzo=PROMO_EDGE_TZO, served="claude-fable-5",
+                   base="claude-opus-5", **CACHE_ROW)
+        s = m.summary(session="c")
+        assert s["dollars"]["spent"] > s["dollars"]["billed_top"] > 0, s["dollars"]
+        assert s["baselines"]["highest_tier"] < 0, s["baselines"]
+
+
 # ---------------------------------------------------------------------------
 # The baseline/top NAME is ranked in the row's own time frame
 # ---------------------------------------------------------------------------

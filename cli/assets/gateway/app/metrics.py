@@ -1459,7 +1459,15 @@ class Metrics:
                 if _fam:
                     _rep = representative_for(_fam, "opus")
                     if _rep:
-                        billed_top = cost_of_model(_rep, it, ot, at=kw["at"])
+                        # SAME token classes as `spent_x` and `base_x` above (fresh,
+                        # cache read, cache write 5m/1h): `**kw` carries them and the
+                        # row's day. Omitting the cache arguments here priced the
+                        # all-frontier leg on fresh tokens only, so a cache-heavy
+                        # period read "you spent MORE than all-frontier" when the
+                        # other two baselines (which included the cache) said it saved.
+                        # The MODEL is still the family's top-tier representative: that
+                        # is the definition of this baseline, not an error.
+                        billed_top = cost_of_model(_rep, it, ot, **kw)
                 if billed_top is None:
                     # No published top-tier rate for this row's family on this row's day.
                     # COUNTED, so `billed_top` is never quietly assembled from a

@@ -46,6 +46,18 @@ transcribed onto one would have silently restated every historical row. Rows for
 top-tier rate exists on their own day are now counted in `counts.billed_top_missing`
 instead of quietly shrinking the baseline.
 
+### `vs all-frontier` is priced on the same tokens as the other two baselines
+
+`billed_top` was priced on fresh input and output tokens only, while `spent` and the
+requested-model baseline also priced cache-read and cache-write (5m, 1h and unknown)
+tokens. On a cache-heavy period that made Cheaper look as if it had spent **more** than
+all-frontier when it had not (demo data: 4 calls, 2.09 million cache-read tokens, `vs
+all-frontier` read −$0.754). All three now share one token basis, so the figure is the same
+call priced at three different models, and nothing else. Unchanged on purpose: the
+all-frontier **model** is the requested family's top-tier representative
+(`claude-opus-5-5`, $4/$20), which is a definition and not the requested model
+(`claude-opus-5`, $5/$25), so the two baselines can still differ by that rate gap.
+
 ### A row with an unusable timestamp no longer takes down the audit log
 
 `periods.pday_of` called `datetime.utcfromtimestamp` unguarded. `metrics.db` stores
