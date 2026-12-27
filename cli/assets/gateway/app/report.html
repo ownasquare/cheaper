@@ -1035,6 +1035,13 @@ function plainCount(n, one, many) {
   return n === 1 ? one : many;
 }
 
+// FR-099: the one sentence that says how the feature counts relate, for the Features tab and `cheaper features`.
+// `listed` is every feature the gateway lists; `notConnected` is the rows with the verdict code not_wired.
+function plainFeatureCounts(listed, notConnected) {
+  var n = Number(listed) || 0, k = Number(notConnected) || 0;
+  return n + (n === 1 ? ' feature' : ' features') + ' in all: ' + k + ' not connected to the gateway yet, ' + Math.max(0, n - k) + ' wired.';
+}
+
 // FR-082. counts: { quarantined, unreadable, corrupt, bad, futureSchema, partialTail } are
 // numbers, `capped` and `olderGateway` are true or false. Only a positive count gives a sentence.
 // The sentences are made from the counts and never from the old text.

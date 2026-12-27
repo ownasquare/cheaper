@@ -91,7 +91,7 @@ test('provider tiles are round and only for a registry provider key', () => {
 test('the page keeps every column it had, in its old position, with Reasoning appended last', () => {
   const head = DASH.slice(DASH.indexOf('<table id="logsTable">'));
   const ths = [...head.slice(0, head.indexOf('</thead>')).matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].replace(/&rarr;/g, '→').replace(/&Delta;/g, 'Δ').trim());
-  assert.deepEqual(ths.slice(0, 11), ['When', 'Basis', 'Grain', 'Source', 'Baseline → Served', 'Decision', 'Tokens', 'Baseline $', 'Actual $', 'Δ $', 'Why']);
+  assert.deepEqual(ths.slice(0, 11), ['When', 'Basis', 'Grain', 'Source', 'Baseline → Served', 'Decision', 'Tokens in / out', 'Baseline $', 'Actual $', 'Saved $', 'Why']);
   assert.equal(ths[11], 'Reasoning');
   assert.equal(ths.length, 12);
 });

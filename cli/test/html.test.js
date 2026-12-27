@@ -1839,7 +1839,7 @@ test('dashboard.html: MEASURED zero tokens/time/spend still render 0, 0.0s and $
     'a measured zero spend was suppressed instead of stated');
 
   const tk = tokensDim(html);
-  assert.strictEqual(tk.value, '0potential', 'a measured zero token figure was suppressed');
+  assert.strictEqual(tk.value, '0could be saved', 'a measured zero token figure was suppressed');
   assert.ok(!/\bnodata\b/.test(tk.cls), 'a measured zero token figure was labelled "no data"');
   assert.ok(!/no data yet/.test(tk.card), 'a measured zero token figure was labelled "no data"');
 
@@ -1855,7 +1855,7 @@ test('dashboard.html: MEASURED zero tokens/time/spend still render 0, 0.0s and $
   const hist = render('historical', {}, { totals: {
     dollarsSaved: 0, tokensSavedReasoningPotential: 0,
     timeSavedModelS: 0, timeSavedReasoningPotentialS: 0 } });
-  assert.strictEqual(tokensDim(hist).value, '0potential',
+  assert.strictEqual(tokensDim(hist).value, '0could be saved',
     'historical: a measured zero token figure was suppressed');
   assert.strictEqual(timeDim(hist).value, '0.0s',
     'historical: a measured zero time figure was suppressed');
@@ -4321,15 +4321,15 @@ test('dashboard.html: a row with no session id says what that MEANS', () => {
   // NOTHING CURRENTLY ROUTING is its own fact. Without it a reader compares "2 threads on
   // screen" against "1 row, 1d ago" and concludes the panel is broken, when what it is
   // reporting is that no traffic has reached the gateway since then.
-  assert.match(text(html), /Nothing is routing through the gateway right now/,
+  assert.match(text(html), /No session is live: the last call was 1d ago/,
     'a list whose newest row is a day old does not say that nothing is live');
   assert.match(text(html), /1d ago/, 'the staleness note does not say how stale');
 
   // …and a genuinely live row does NOT get that banner, or the note would be noise.
   const live = render([{ session: 'sess-a', source: 'claude-code', ts: now - 5,
                          savings: 1, actual_cost: 0.5 }]);
-  assert.ok(!/Nothing is routing/.test(text(live)),
-    'a session seen five seconds ago was reported as "nothing is routing"');
+  assert.ok(!/No session is live/.test(text(live)),
+    'a session seen five seconds ago was reported as not live');
   assert.match(live, /class="live-dot on"/, 'an active session lost its live marker');
 });
 
@@ -6062,7 +6062,7 @@ function logsFooterDriver() {
   const els = { logsBody: { innerHTML: '' }, logsFooter: { innerHTML: '' }, logsPrev: {}, logsNext: {}, logsRange: {} };
   const doc = { getElementById: (id) => els[id] || null, querySelectorAll: () => [] };
   const drive = new Function('document', 'location', plainCopy(js) + 'var logsApiV1 = true, logsLoading = false, logsCursorStack = [];\n'
-    + ['num', 'esc', 'truncate', 'whyPlain', 'whyCell', 'renderLogs'].map((n) => fnSource(js, n)).join('\n\n')
+    + ['num', 'esc', 'truncate', 'whyPlain', 'whyCell', 'termLead', 'withYear', 'decClass', 'renderLogs'].map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(rows, meta, old){ logsApiV1 = !old; renderLogs(rows, meta); };')(doc, { origin: 'http://127.0.0.1:1' });
   return (meta, old) => { els.logsFooter.innerHTML = 'untouched'; drive([], meta, old); return els.logsFooter.innerHTML; };
 }
@@ -6078,10 +6078,10 @@ test('dashboard.html Logs footer: each count gives its sentence, and no count gi
     '2 files of records could not be opened, so calls are missing here. How many is not known.',
     '1 file of records is damaged, so calls are missing here. How many is not known.',
     '3 lines could not be read and were left out.',
-    '1 record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
+    '1 record was written by a newer Cheaper and is not counted. Update it. Type this in a terminal: npm i -g cheaper',
     'The last line of 2 files was still being written. It is read next time.',
     'More than 20,000 calls match. The exact number is not counted.']);
-  assert.deepStrictEqual(foot({}, true).split('<br>'), ['This gateway is older and shows only its own calls. Restart it: cheaper gateway restart']);
+  assert.deepStrictEqual(foot({}, true).split('<br>'), ['This gateway is older and shows only its own calls. Restart it. Type this in a terminal: cheaper gateway restart']);
   for (const old of ['quarantined', 'fold', 'segment', 'partial line', 'NEWER', 'honest cap']) assert.ok(!all.join(' ').includes(old), old);
 });
 
@@ -6092,7 +6092,7 @@ test('dashboard.html Logs: the heading, the column icon and the header cells', (
   const panel = /<div class="info-pop" id="logsColsInfo"[\s\S]*?<\/div>/.exec(html)[0];
   const names = [...panel.matchAll(/<p><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/&rarr;/g, '→').replace(/&Delta;/g, 'Δ'));
   assert.deepStrictEqual(names, ['Basis.', 'Grain.', 'When.', 'Source.', 'Baseline → Served.', 'Decision.', 'Tokens.',
-    'Baseline $.', 'Actual $.', 'Δ $.', 'Why.', 'Reasoning.']);
+    'Baseline $.', 'Actual $.', 'Saved $.', 'Why.', 'Reasoning.']);
   assert.ok(!/Non-hideable/.test(html), 'a tooltip still begins "Non-hideable"');
   assert.match(html, /<th class="locked">Basis<\/th>/);
   assert.match(html, /<th class="locked">Grain<\/th>/);
@@ -6716,4 +6716,65 @@ test('T071: no visible label of either page spells an abbreviation or the word "
   assert.match(dash, /mark: 'Amount not shown'/);
   // A planted token is caught by the same check.
   assert.ok(/\b(?:window|call|event|bucket)\(s\)/.test('1 window(s) above'), 'positive control');
+});
+
+// ---- spec 009 T072, T073, T076 (lane A, writer W): the first reading test's findings ----
+test('dashboard.html T076: a command inside a screen is led in with "Type this in a terminal", and termLead leads in a gateway note', () => {
+  const dash = fs.readFileSync(DASHBOARD, 'utf8');
+  const code = dash.split('\n').filter((l) => !/^\s*(\/\/|\/\*|\*|<!--)/.test(l)).join('\n');
+  const hits = [...code.matchAll(/<code[^>]*>(?:cheaper (?:peek|import|gateway|dashboard)|export ANTHROPIC_BASE_URL)/g)];
+  assert.ok(hits.length >= 8, 'the commands the check looks at: ' + hits.length);
+  for (const m of hits) {
+    const before = code.slice(Math.max(0, m.index - 260), m.index).replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' ');
+    assert.ok(/type this in a terminal/i.test(before), 'no lead-in before: ' + m[0] + ' / ' + before.slice(-120));
+  }
+  assert.ok(!/with `cheaper|Run <code>cheaper/.test(code), 'a backticked or bare "Run" command is back');
+  const js = scriptBlocks(dash).join('\n');
+  const termLead = new Function(fnSource(js, 'termLead') + '\nreturn termLead;')();
+  assert.strictEqual(termLead('1 call is not in the price catalog (models: x) \u2014 refresh with `cheaper update`.'),
+    '1 call is not in the price catalog (models: x). Type this in a terminal: cheaper update.');
+  assert.strictEqual(termLead('This gateway is older. Restart it: cheaper gateway restart'), 'This gateway is older. Restart it. Type this in a terminal: cheaper gateway restart');
+  assert.strictEqual(termLead('No command here.'), 'No command here.');
+});
+
+test('dashboard.html T076: the feature counts use one sentence, shared with the terminal, and the page copy is the same text', () => {
+  const PR = require('../src/plain_reasons');
+  assert.strictEqual(PR.plainFeatureCounts(351, 19), '351 features in all: 19 not connected to the gateway yet, 332 wired.');
+  assert.strictEqual(PR.plainFeatureCounts(1, 0), '1 feature in all: 0 not connected to the gateway yet, 1 wired.');
+  const dash = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.ok(dash.includes('function plainFeatureCounts(listed, notConnected) {'), 'the page has no copy of the sentence');
+  assert.match(dash, /plainFeatureCounts\(cn\.wired \+ cn\.unwired, cn\.unwired\)/);
+  assert.match(dash, /f\.wired === false \? bucket\('n:' \+ FEAT_UNWIRED, FEAT_UNWIRED\)/, 'a feature that is not connected is not in the "Not wired yet" group');
+});
+
+test('dashboard.html T072: headings name their cells, a baseline says which one it is, a bar chart has a key, years show, "Not recorded"', () => {
+  const dash = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(dash, /<th class="num">Tokens in \/ out<\/th>/);
+  assert.match(dash, /<th class="num">Saved \$<\/th>/);
+  assert.ok(!/<th class="num">&Delta; \$<\/th>/.test(dash), 'the Greek-letter heading is back');
+  assert.match(dash, /<th>Model asked for<\/th>/);
+  assert.strictEqual((dash.match(/title="This column cannot be hidden\."/g) || []).length, 2, 'the two lock icons have a sentence');
+  for (const how of ['the model you asked for on each call', 'every call on the top-tier model', 'your earlier chats, read from this computer']) assert.ok(dash.includes(how), how);
+  assert.match(dash, /'Compared with ' \+ MONEY_HOW\[baselineChoice\]/);
+  assert.match(dash, /The Saved card above uses the model you asked for\./);
+  assert.strictEqual((dash.match(/label: 'saved' \}, \{ token: '--red', fallback: '#f87171', label: 'spent'/g) || []).length, 2, 'the key under both bar charts');
+  assert.match(dash, /decClass\(r\.decision \|\| r\.decision_type\) === 'unknownd' \? 'Not recorded'/);
+  const js = scriptBlocks(dash).join('\n');
+  const withYear = new Function(fnSource(js, 'withYear') + '\nreturn withYear;')();
+  const old = Date.UTC(2020, 10, 21, 12);
+  assert.strictEqual(withYear(old, { month: 'short' }).year, 'numeric', 'a date outside this year has no year');
+  assert.strictEqual(withYear(Date.now(), { month: 'short' }).year, undefined, 'a date in this year shows a year');
+  assert.ok(!/transition:background \.2s,box-shadow/.test(dash.split('</style>')[0]), 'the status dot fades from red again');
+});
+
+test('dashboard.html T073: on a phone Feature impact and the Monitor feed are stacked rows and chart labels are 11 px or more', () => {
+  const dash = fs.readFileSync(DASHBOARD, 'utf8');
+  const css = dash.split('</style>')[0];
+  const narrow = css.slice(css.indexOf('@media (max-width:760px){\n    .table-wrap{overflow-x:visible;}'));
+  for (const sel of ['table.ev-imp thead', 'table.ev-imp tbody tr', 'table.feed tbody tr', 'table.ev-imp tbody td[data-label]::before']) assert.ok(narrow.includes(sel), sel);
+  assert.match(css, /@media \(min-width:761px\)\{#evImpact td:first-child\{min-width:150px;\}/, 'the desktop minimum widths reach the phone');
+  assert.match(css, /\.trend \.tb\.nodata,\.trend \.tb\.unpriceable\{align-items:center;font-size:0\.7rem;/);
+  assert.match(css, /\.trend-axis\{display:flex;gap:3px;font-size:0\.7rem;/);
+  for (const l of ['Last \' + ATTR_RIBBON_DAYS', 'data-label="Exposure"', 'data-label="Fired"', 'data-label="Estimated price range"', 'data-label="Overhead p95"', 'data-label="Verdict"', 'data-label="Model asked for"', 'data-label="Reason"']) assert.ok(dash.includes(l), l);
+  assert.match(dash, /<table class="feed">/);
 });

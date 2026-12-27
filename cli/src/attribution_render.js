@@ -107,10 +107,13 @@ function filterText(scope) {
 function summaryLine(rows) {
   const n = {};
   let warming = 0;
-  for (const r of rows) { const f = familyOf(r); if (f === 'warming') warming += 1; else n[f] = (n[f] || 0) + 1; }
-  const parts = FAMILIES.filter(([k]) => n[k]).map(([k, , w]) => n[k] + ' ' + w);
+  for (const r of rows) { const f = familyOf(r); if (r.verdict && r.verdict.code === 'not_wired') continue; if (f === 'warming') warming += 1; else n[f] = (n[f] || 0) + 1; }
+  const parts = FAMILIES.filter(([k]) => n[k]).map(([k, , w]) => n[k] + ' ' + (k === 'inactive' ? 'off' : w));
   if (warming) parts.push(warming + ' still warming up');
-  return F.int(rows.length) + (rows.length === 1 ? ' feature' : ' features') + ' listed: '
+  // FR-099: one sentence for how the counts relate, shared with the Features tab (plain_reasons.js). `not_wired` is
+  // the gateway's verdict code for a feature nothing in the gateway calls; the other features are wired.
+  const notWired = rows.filter((r) => r.verdict && r.verdict.code === 'not_wired').length;
+  return PR.plainFeatureCounts(rows.length, notWired) + ' Of the ' + F.int(rows.length - notWired) + ' wired: '
     + (parts.join(', ') || 'none with a verdict yet') + '.';
 }
 

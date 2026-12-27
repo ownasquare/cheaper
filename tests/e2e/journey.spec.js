@@ -152,7 +152,7 @@ test.describe('Logs journey', () => {
     await expect(page.locator('#logsBody tr').first()).toBeVisible();
     const heads = await page.$$eval('#logsTable thead th', (th) => th.map((x) => x.textContent.trim()));
     for (const col of ['When', 'Basis', 'Grain', 'Source', 'Baseline → Served',
-                       'Decision', 'Tokens', 'Baseline $', 'Actual $', 'Δ $', 'Why']) {
+                       'Decision', 'Tokens in / out', 'Baseline $', 'Actual $', 'Saved $', 'Why']) {
       expect(heads, `missing column: ${col}`).toContain(col);
     }
     expectClean(pageErrors, 'logs register logged problems');

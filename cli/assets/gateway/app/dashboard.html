@@ -31,7 +31,7 @@
   h1{font-size:1.6rem;font-weight:700;margin:0;letter-spacing:-0.01em;}
   h1 .green{color:var(--green);}
   .status{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:0.85rem;color:var(--muted);}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(248,113,113,0.15);transition:background .2s,box-shadow .2s;}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(248,113,113,0.15);transition:box-shadow .2s;}
   .dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,0.15);}
   /* THE THIRD TRANSPORT STATE, and the one that used to be painted green: the socket is
      open but NOTHING has arrived through it inside the liveness window. "Connected" and
@@ -568,12 +568,12 @@
   .trend .tb.neg i{background:var(--red);border-radius:0 0 2px 2px;}
   /* A bar slot that has no number to plot renders its LABEL instead — set vertically so
      "withheld" fits a 12px column. A 0-height bar would be a measured zero. */
-  .trend .tb.nodata,.trend .tb.unpriceable{align-items:center;font-size:0.55rem;
+  .trend .tb.nodata,.trend .tb.unpriceable{align-items:center;font-size:0.7rem;
     line-height:1;font-style:normal;overflow:hidden;}
   .trend .tb b{font-weight:400;writing-mode:vertical-rl;text-orientation:mixed;
     white-space:nowrap;}
   .trend-undated{font-size:0.74rem;color:var(--muted);margin-top:8px;}
-  .trend-axis{display:flex;gap:3px;font-size:0.6rem;color:var(--muted);margin-top:4px;
+  .trend-axis{display:flex;gap:3px;font-size:0.7rem;color:var(--muted);margin-top:4px;
     width:max-content;min-width:100%;}
   .trend-axis span{flex:0 0 26px;text-align:center;}
   .trend-axis .yr{display:block;font-style:normal;color:var(--text);}
@@ -655,12 +655,15 @@
   .scrollhint{display:none;}
   @media (max-width:760px){
     .table-wrap{overflow-x:visible;}
-    table.ladder thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
-    table.ladder,table.ladder tbody{display:block;}
-    table.ladder tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
-    table.ladder tbody td{display:block;border:0;padding:0;white-space:normal;min-width:0;text-align:left;}
-    table.ladder tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
-    table.ladder tbody td.pcell,table.ladder tbody td[colspan]{grid-column:1 / -1;}
+    table.ladder thead,table.ev-imp thead,table.feed thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    table.ladder,table.ladder tbody,table.ev-imp,table.ev-imp tbody,table.feed,table.feed tbody{display:block;}
+    table.ladder tbody tr,table.ev-imp tbody tr,table.feed tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
+    table.ladder tbody td,table.ev-imp tbody td,table.feed tbody td{display:block;border:0;padding:0;white-space:normal;min-width:0;text-align:left;}
+    table.ev-imp tbody tr[hidden]{display:none;}
+    table.ev-imp .ev-chip,table.ev-imp .ev-code{white-space:normal;}
+    table.ev-imp tbody td:first-child,table.feed tbody td:nth-child(4){grid-column:1 / -1;}
+    table.ladder tbody td[data-label]::before,table.ev-imp tbody td[data-label]::before,table.feed tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
+    table.ladder tbody td.pcell,table.ladder tbody td[colspan],table.ev-imp tbody td[colspan],table.feed tbody td[colspan]{grid-column:1 / -1;}
     table.ladder tbody tr.rownote{display:block;border:0;padding:0 12px;margin:-6px 0 10px;}
     table.ladder .pw{white-space:normal;}
   }
@@ -884,7 +887,7 @@
   .ev-impb h3{font-size:0.8rem;margin:10px 0 4px;color:var(--muted);}
   .ev-spark{display:flex;align-items:flex-end;gap:2px;height:48px;border-bottom:1px solid var(--line);}
   .ev-spark i{display:block;flex:1 1 0;min-height:1px;background:var(--blue);}
-  #evImpact td:first-child{min-width:150px;} #evImpact td:nth-child(5){min-width:170px;}
+  @media (min-width:761px){#evImpact td:first-child{min-width:150px;} #evImpact td:nth-child(5){min-width:170px;}}
   #evChats td:nth-child(1),#evChats td:nth-child(2){white-space:nowrap;}
   /* The strip wraps as the page narrows. Tallest one in the test fixture, measured every 20px of width: 92px down to 640,
      131px down to 540, 177px down to 380, 219px down to 340. */
@@ -928,7 +931,7 @@
          another account or process on this machine from reading it over loopback.</p>
       <p>Nothing is sent anywhere — the token never leaves this machine.</p>
     </div>
-    <p class="authwall-cmd">Reopen it with the token attached:</p>
+    <p class="authwall-cmd">Type this in a terminal to reopen it with the token attached:</p>
     <pre><code>cheaper dashboard</code></pre>
   </div>
 </div>
@@ -1110,10 +1113,10 @@
         <p><b>Source.</b> The tool that sent the call.</p>
         <p><b>Baseline &rarr; Served.</b> The model that was asked for, then the one that answered.</p>
         <p><b>Decision.</b> Whether Cheaper kept the model, moved it down (downgrade) or up (escalate).</p>
-        <p><b>Tokens.</b> New tokens sent, then tokens in the answer. Hover for the tokens read from the cache and written to the cache.</p>
+        <p><b>Tokens in / out.</b> New tokens sent, then tokens in the answer. Hover for the tokens read from the cache and written to the cache.</p>
         <p><b>Baseline $.</b> What the call would have cost on the model that was asked for.</p>
         <p><b>Actual $.</b> What the call cost on the model that answered.</p>
-        <p><b>&Delta; $.</b> Baseline minus actual. A dash means no figure is given; hover for the reason.</p>
+        <p><b>Saved $.</b> Baseline minus actual. A dash means no figure is given; hover for the reason.</p>
         <p><b>Why.</b> One sentence on why this model was used. Its icon lists every rule that applied. The exact stored text is in the CSV and JSON export.</p>
         <p><b>Reasoning.</b> The thinking level the tool asked for. Not recorded for older calls; &ldquo;none*&rdquo; means off or not recorded.</p>
       </div>
@@ -1163,15 +1166,15 @@
             <!-- basis and grain are NON-HIDEABLE and are present in every export row.
                  A later "simplify the table" change that drops them would silently
                  re-mix a per-call measured figure with a per-chat estimated one. -->
-            <th class="locked">Basis</th>
-            <th class="locked">Grain</th>
+            <th class="locked" title="This column cannot be hidden.">Basis</th>
+            <th class="locked" title="This column cannot be hidden.">Grain</th>
             <th>Source</th>
             <th>Baseline &rarr; Served</th>
             <th>Decision</th>
-            <th class="num">Tokens</th>
+            <th class="num">Tokens in / out</th>
             <th class="num">Baseline $</th>
             <th class="num">Actual $</th>
-            <th class="num">&Delta; $</th>
+            <th class="num">Saved $</th>
             <th>Why</th>
             <!-- Last, on purpose: the columns before it keep their positions. What the caller ASKED
                  for (requested), in the registry's words; "applied" needs a capture the gateway
@@ -1206,8 +1209,7 @@
         Desktop for macOS, claude.ai in a browser, or any tool whose base URL is still
         <code>api.anthropic.com</code> &mdash; reaches the provider directly and cannot
         appear here, however many threads are open on screen.</p>
-        <p>To make one visible, start it with <code class="baseurl">export ANTHROPIC_BASE_URL=&hellip;</code> pointing
-        at this gateway.</p>
+        <p>To make one visible, point it at this gateway. Type this in a terminal: <code class="baseurl">export ANTHROPIC_BASE_URL=&hellip;</code></p>
       </div>
       <div id="sessions"></div>
     </div>
@@ -1222,8 +1224,8 @@
       <!-- tabindex + role: a region that scrolls must be reachable by keyboard, or its
            off-screen columns are unreachable without a mouse or a touchscreen. -->
       <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table">
-        <table>
-          <thead><tr><th>Time</th><th>Tier</th><th>Model</th><th>Reason</th><th>Source</th></tr></thead>
+        <table class="feed">
+          <thead><tr><th>Time</th><th>Tier</th><th>Model asked for</th><th>Reason</th><th>Source</th></tr></thead>
           <tbody id="recentBody"></tbody>
         </table>
       </div>
@@ -1644,6 +1646,13 @@ function plainCount(n, one, many) {
   return n === 1 ? one : many;
 }
 
+// FR-099: the one sentence that says how the feature counts relate, for the Features tab and `cheaper features`.
+// `listed` is every feature the gateway lists; `notConnected` is the rows with the verdict code not_wired.
+function plainFeatureCounts(listed, notConnected) {
+  var n = Number(listed) || 0, k = Number(notConnected) || 0;
+  return n + (n === 1 ? ' feature' : ' features') + ' in all: ' + k + ' not connected to the gateway yet, ' + Math.max(0, n - k) + ' wired.';
+}
+
 // FR-082. counts: { quarantined, unreadable, corrupt, bad, futureSchema, partialTail } are
 // numbers, `capped` and `olderGateway` are true or false. Only a positive count gives a sentence.
 // The sentences are made from the counts and never from the old text.
@@ -1912,7 +1921,7 @@ function plainReason(row) {
     if (m.basis === 'unknown') {
       return 'This gateway does not report whether these dollars came from '
         + 'provider-reported usage, so the figure cannot be presented as measured. '
-        + 'Upgrade and restart it with `cheaper gateway restart`.';
+        + 'Upgrade it, then type this in a terminal: cheaper gateway restart';
     }
     return 'Reconstructed from the request body, not from provider-reported usage: '
       + 'the token counts behind this figure are what the request implied, not what was '
@@ -2063,8 +2072,8 @@ function plainReason(row) {
         + 'as having saved $0.00.');
     } else if (m.basis === 'unknown'){
       p.push('This gateway does not report whether its dollar figures came from provider-reported usage, so none of them may be '
-        + 'presented as a measured saving. Where the page shows one it marks it <b>about</b>. Upgrade Cheaper and restart it '
-        + 'with <code>cheaper gateway restart</code>.');
+        + 'presented as a measured saving. Where the page shows one it marks it <b>about</b>. Upgrade Cheaper, then type '
+        + 'this in a terminal: <code>cheaper gateway restart</code>.');
     } else {
       p.push((m.basis === 'mixed'
         ? 'Only some of the calls behind Cheaper\u2019s own routed-traffic dollar figures carried usage the provider reported. '
@@ -2230,8 +2239,8 @@ function plainReason(row) {
     if (!by || examined.missing){
       unpricedInfo('');
       wrap.innerHTML = '<div class="unpriced-note">This gateway does not report which calls '
-        + 'could be priced, so the figures above cannot be scoped. Upgrade and restart it '
-        + 'with <code>cheaper gateway restart</code>.</div>';
+        + 'could be priced, so the figures above cannot be scoped. Upgrade it, then type '
+        + 'this in a terminal: <code>cheaper gateway restart</code>.</div>';
       return;
     }
     if (examined.value <= 0){
@@ -2245,7 +2254,8 @@ function plainReason(row) {
     UNPRICED_REASONS.forEach(function(r){
       var n = Math.max(0, num(by[r[0]], 0));
       excluded += n;
-      if (n > 0) rows.push({ key: r[0], label: plainUnpriced(r[0]), why: r[2], color: r[3], n: n });   // the label is the sentence of FR-034 (N19)
+      // the label is the sentence of FR-034 (N19)
+      if (n > 0) rows.push({ key: r[0], label: plainUnpriced(r[0]), why: r[2], color: r[3], n: n });
     });
     var pctOf = function(n){ return (n / examined.value) * 100; };
     var seg = function(color, n, title){
@@ -2430,6 +2440,7 @@ function plainReason(row) {
       label: 'saved (from model routing)'
     };
   }
+  var MONEY_HOW = {requested_default: 'the model you asked for on each call', highest_tier: 'every call on the top-tier model', historical: 'your earlier chats, read from this computer'};
   function renderDims(d){
     var dollars = d.dollars || {};
     // `.spent-sub` sat two lines beneath a headline that had already learned this split and
@@ -2481,6 +2492,7 @@ function plainReason(row) {
       '<div class="label">Money</div>' +
       '<div class="headline' + (moneyCls ? ' ' + moneyCls : '') + '">' + moneyHeadline + '</div>' +
       '<div class="sub">' + esc(moneyInfo.label) + '</div>' +
+      '<div class="sub">Compared with ' + MONEY_HOW[baselineChoice] + '.' + (baselineChoice === 'requested_default' ? '' : ' The Saved card above uses the model you asked for.') + '</div>' +
       (moneyNote ? '<div class="sub warn">' + esc(moneyNote) + '</div>' : '') +
       // Priced rows this baseline could not cover (no all-frontier rate on their own
       // day) -- an exclusion, so it is stated rather than left to silently shrink the
@@ -2504,7 +2516,7 @@ function plainReason(row) {
       '<div class="headline' + (tokensInfo.missing ? ' nodata' : '') + '">' +
       (tokensInfo.missing
         ? '&mdash;'
-        : tokenCount(tokensInfo.tokensSaved) + '<span class="tag-potential">potential</span>') +
+        : tokenCount(tokensInfo.tokensSaved) + '<span class="tag-potential">could be saved</span>') +
       '</div>' +
       '<div class="sub">' + esc(tokensInfo.label) + '</div>' +
       (tokensInfo.missing ? '<div class="sub warn">no data yet</div>' : '') +
@@ -2597,7 +2609,7 @@ function plainReason(row) {
         '<div class="tool-saved">' + money(saved) + '</div>' +
         '</div>';
     });
-    el.innerHTML = html;
+    el.innerHTML = html + chartLegend([{ token: '--green', fallback: '#34d399', label: 'saved' }, { token: '--red', fallback: '#f87171', label: 'spent' }]);
   }
 
   // ---------- Sparkline ----------
@@ -2669,13 +2681,15 @@ function plainReason(row) {
   }
   // A bucket's start instant in the reader's OWN timezone. An axis labelled in UTC on a
   // page whose every other timestamp is local is worse than no axis.
+  function withYear(ms, o){ if (new Date(ms).getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return o; }
+  function termLead(s){ return String(s).replace(/ it: ((?:cheaper|npm) [^.]*)$/, '. Type this in a terminal: $1').replace(/[\s\u2014-]*(?:refresh with )?`([^`]+)`\.?/g, '. Type this in a terminal: $1.'); }
   function bucketStamp(tSec, bucketSec){
     var ms = num(tSec, 0) * 1000;
     if (!(ms > 0)) return '—';
     var opts = (num(bucketSec, 0) >= 86400)
       ? { month: 'short', day: 'numeric' }
       : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false };
-    try { return new Date(ms).toLocaleString('en-US', opts); }
+    try { return new Date(ms).toLocaleString('en-US', withYear(ms, opts)); }
     catch(e){ return new Date(ms).toISOString(); }
   }
 
@@ -2686,7 +2700,7 @@ function plainReason(row) {
     var html = '<div class="spark-few">';
     if (!pts.length){
       html += '<div>No routed traffic has been recorded yet, so there is no series to '
-        + 'draw. Point a client at this gateway to start one: '
+        + 'draw. Point a client at this gateway to start one. Type this in a terminal: '
         + '<code>export ANTHROPIC_BASE_URL=' + esc(pageOrigin()) + '</code></div>';
     } else {
       html += '<div>' + pts.length + ' bucket' + (pts.length === 1 ? '' : 's') + ' of '
@@ -2795,7 +2809,8 @@ function plainReason(row) {
     var vals = pts.map(function(p){ return p.v; });
     var minV = Math.min(0, Math.min.apply(null, vals));
     var maxV = Math.max(0, Math.max.apply(null, vals));
-    if (maxV === minV) maxV = minV + 0.01;      // a perfectly flat series still needs height
+    // a perfectly flat series still needs height
+    if (maxV === minV) maxV = minV + 0.01;
     var span = maxV - minV;
     var yFor = function(v){ return yBot - ((v - minV) / span) * (yBot - yTop); };
 
@@ -2977,7 +2992,7 @@ function plainReason(row) {
         '<div class="tool-saved">' + money(saved) + '</div>' +
         '</div>';
     });
-    el.innerHTML = html;
+    el.innerHTML = html + chartLegend([{ token: '--green', fallback: '#34d399', label: 'saved' }, { token: '--red', fallback: '#f87171', label: 'spent' }]);
   }
 
   // ---------- Recent decisions ----------
@@ -3004,11 +3019,11 @@ function plainReason(row) {
       // The reason is one plain sentence (the raw text stays in the exports); a kept call reads "kept", one without a size "not recorded".
       var rp = plainReason({ reason: r.reason, why: r.why, classifier_tier: r.classifier_tier, tier: r.tier, decision: r.decision });
       html += '<tr>' +
-        '<td class="muted">' + esc(timeStr) + '</td>' +
-        '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(plainValue(r.tier)) + '</span></td>' +
-        '<td>' + esc(truncate(r.original_model || '—', 28)) + '</td>' +
-        '<td title="' + esc([rp.short].concat(rp.details).join(' ')) + '">' + esc(rp.short === PLAIN_GENERAL ? (saidGeneral ? '\u2014' : (saidGeneral = true, rp.short)) : rp.short) + '</td>' +
-        '<td class="muted" title="' + esc(r.source || '') + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(r.source || '', null, '', 16) : esc(truncate(r.source || '', 20))) + '</td>' +
+        '<td class="muted" data-label="Time">' + esc(timeStr) + '</td>' +
+        '<td data-label="Tier"><span class="pill ' + tierPillClass(tier) + '">' + esc(plainValue(r.tier)) + '</span></td>' +
+        '<td data-label="Model asked for">' + esc(truncate(r.original_model || '—', 28)) + '</td>' +
+        '<td data-label="Reason" title="' + esc([rp.short].concat(rp.details).join(' ')) + '">' + esc(rp.short === PLAIN_GENERAL ? (saidGeneral ? '\u2014' : (saidGeneral = true, rp.short)) : rp.short) + '</td>' +
+        '<td class="muted" data-label="Source" title="' + esc(r.source || '') + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(r.source || '', null, '', 16) : esc(truncate(r.source || '', 20))) + '</td>' +
         '</tr>';
     });
     body.innerHTML = html;
@@ -3169,7 +3184,8 @@ function plainReason(row) {
     var raw = (w && w.notes) || [];
     var by = (w && w.unpriced) || {};
     var indet = Number(by.cache_state_indeterminate) || 0;
-    if (!indet) return raw;                       // nothing to reword
+    // nothing to reword
+    if (!indet) return raw;
     var total = 0;
     for (var k in by) {
       if (Object.prototype.hasOwnProperty.call(by, k)) total += Number(by[k]) || 0;
@@ -3197,7 +3213,7 @@ function plainReason(row) {
         + 'period. That is not the same as saving $0.">not covered</td>';
     }
     var acc = w[side];
-    var note = esc(suppressionNotes(w).join(' '));
+    var note = esc(termLead(suppressionNotes(w).join(' ')));
     if (field === 'calls'){
       // The window's own per-basis ROWS SEEN count, which includes rows whose DOLLARS
       // could not be derived. Falling back to the priced-accumulator `calls` alone made a
@@ -3240,7 +3256,7 @@ function plainReason(row) {
     if (!mark) return '';
     var said = p.sentences.length ? p.sentences : notes;
     var rest = notes.filter(function(n){ return said.indexOf(n) < 0; });
-    var para = function(a){ return a.map(function(s){ return '<p>' + esc(s) + '</p>'; }).join(''); };
+    var para = function(a){ return a.map(function(s){ return '<p>' + esc(termLead(s)) + '</p>'; }).join(''); };
     var name = esc('What the mark ' + mark + ' means for ' + (w.label || w.key || 'this period'));
     return '<tr class="rownote"><td colspan="7"><span class="pmark">' + esc(mark) + '</span>'
       + '<button type="button" class="info-btn" data-pop="pm' + i + '" aria-expanded="false" aria-controls="pm' + i + '" aria-label="' + name + '">i</button>'
@@ -3266,7 +3282,7 @@ function plainReason(row) {
 
     if (!rows.length){
       body.innerHTML = '<tr><td colspan="7" class="muted">No period data yet. '
-        + 'Events appear after an end-of-chat tagline runs, or run '
+        + 'Events appear after an end-of-chat tagline runs. To backfill them, type this in a terminal: '
         + '<code>cheaper import --since 2026-07-01 --dry-run</code>.</td></tr>';
       body._prev = null;
       if (notes) notes.textContent = '';
@@ -3492,8 +3508,10 @@ function plainReason(row) {
     var acc = t ? t[side] : null;
     var v = acc ? acc.saved : null;
     var st = claimState(t, side, v);
-    if (st === 'withheld') return null;                     // WITHHELD, by decision
-    if (st === 'value') return Number(v);                   // signed; sign preserved
+    // WITHHELD, by decision
+    if (st === 'withheld') return null;
+    // signed; sign preserved
+    if (st === 'value') return Number(v);
     return undefined;
   }
 
@@ -3629,7 +3647,7 @@ function plainReason(row) {
         var body = document.getElementById('ladderBody');
         if (body) body.innerHTML = '<tr><td colspan="7" class="muted">'
           + 'This gateway build has no reporting API. Restart it to pick up the current '
-          + 'build: <code>cheaper gateway restart</code></td></tr>';
+          + 'build. Type this in a terminal: <code>cheaper gateway restart</code></td></tr>';
         return;
       }
       renderLadder(per);
@@ -3846,7 +3864,7 @@ function plainReason(row) {
   function renderPeek(p){
     var el = document.getElementById('peekPanel');
     if (!p || p.available === false){
-      el.innerHTML = '<div class="empty-note">Run <code>cheaper peek</code> to see your historical savings.</div>';
+      el.innerHTML = '<div class="empty-note">To see your historical savings, type this in a terminal: <code>cheaper peek</code></div>';
       return;
     }
     // `available` is NOT a validation. app.py returns the contents of ~/.cheaper/peek.json
@@ -3999,7 +4017,8 @@ function plainReason(row) {
     google: { label: 'Google', hue: 190 }, moonshot: { label: 'Moonshot', hue: 140 },
     microsoft: { label: 'Microsoft', hue: 250 }
   };
-  var anLast = null;       // last GOOD normalized payload
+  // last GOOD normalized payload
+  var anLast = null;
   var anFail = '';
   var anRoute = null;
 
@@ -4295,7 +4314,8 @@ function plainReason(row) {
       });
     }).catch(function(){ if (anRoute !== false) anFail = 'gateway-down'; }).then(anRender);
   }
-  var anFirstFetch = fetchAnalytics();   // the layer panel below waits for this one answer
+  // the layer panel below waits for this one answer
+  var anFirstFetch = fetchAnalytics();
   setInterval(fetchAnalytics, 60000);
 
   // ---------- Token-saving layers (what the infrastructure layers did, all recorded calls) ----------
@@ -4321,8 +4341,10 @@ function plainReason(row) {
     'chars_over_3.5_no_tokenizer': { label: 'characters/3.5 estimate, fresh input rate', estimate: true }
   };
   var LS_MIN_USD = 0.01;
-  var lsLast = null;        // last GOOD normalized payload
-  var lsStale = false;      // the latest refresh failed after a good one
+  // last GOOD normalized payload
+  var lsLast = null;
+  // the latest refresh failed after a good one
+  var lsStale = false;
   var lsInfoOpen = false;
   var lsBound = false;
   var lsPrevHtml = '';
@@ -4335,10 +4357,12 @@ function plainReason(row) {
     if (!layers || typeof layers !== 'object' || Array.isArray(layers)) return { ok: false };
     var rows = [];
     Object.keys(layers).forEach(function(name){
-      if (!/^[a-z0-9_]{1,40}$/.test(name)) return;           // the name is printed into the page
+      // the name is printed into the page
+      if (!/^[a-z0-9_]{1,40}$/.test(name)) return;
       var L = layers[name] || {};
       var avoided = lsNn(L.tokens_avoided), spent = lsNn(L.tokens_spent);
-      if (avoided === 0 && spent === 0) return;               // a shadow row claims nothing
+      // a shadow row claims nothing
+      if (avoided === 0 && spent === 0) return;
       var bases = Array.isArray(L.bases) ? L.bases : [];
       var known = (bases.length === 1 && Object.prototype.hasOwnProperty.call(LS_BASES, bases[0])) ? LS_BASES[bases[0]] : null;
       var dollars = (typeof L.dollars_avoided === 'number' && isFinite(L.dollars_avoided)) ? L.dollars_avoided : null;
@@ -4461,10 +4485,12 @@ function plainReason(row) {
   // Keyset pagination, not offset. Offset degrades linearly AND skips or duplicates
   // rows when new traffic lands mid-scroll — on an append-only audit register that is
   // not a performance note, it is a correctness one.
-  var logsCursor = null;          // cursor for the NEXT (older) page
+  // cursor for the NEXT (older) page
+  var logsCursor = null;
   var logsCursorStack = [];
   var logsFilters = { basis:'', decision:'', from:'', to:'', q:'' };
-  var logsApiV1 = true;           // falls back to /logs on an older gateway
+  // falls back to /logs on an older gateway
+  var logsApiV1 = true;
 
   // The /api/v1 register names these `in`/`out`; the legacy /logs names them
   // `in_tokens`/`out_tokens`. Reading only one name rendered "0 / 0" on every row —
@@ -4479,10 +4505,6 @@ function plainReason(row) {
   function whyPlain(r, unpricedReason){
     return plainReason({ reason: r.reason, why: r.why, classifier_tier: r.classifier_tier, tier: r.tier,
       decision: r.decision || r.decision_type, unpriced_reason: unpricedReason || r.unpriced_reason });
-  }
-  function whyText(r, unpricedReason, full){
-    var p = whyPlain(r, unpricedReason);
-    return full ? [p.short].concat(p.details).join(' ') : p.short;
   }
 
   function tokensCell(r){
@@ -4540,10 +4562,10 @@ function plainReason(row) {
       // that has never proxied anything, and a blank table reads as "you saved nothing".
       body.innerHTML = '<tr><td colspan="12" class="muted" style="padding:18px 8px;line-height:1.7">'
         + '<strong>No events in this range.</strong><br>'
-        + '<span class="muted">Measured rows need the gateway in the request path: '
+        + '<span class="muted">Measured rows need the gateway in the request path. Type this in a terminal: '
         + '<code>export ANTHROPIC_BASE_URL=' + esc(location.origin) + '</code></span><br>'
-        + '<span class="muted">Estimated rows appear after an end-of-chat tagline runs, '
-        + 'or backfill them with <code>cheaper import --since 2026-07-01 --dry-run</code></span>'
+        + '<span class="muted">Estimated rows appear after an end-of-chat tagline runs. To backfill them, type this in a terminal: '
+        + '<code>cheaper import --since 2026-07-01 --dry-run</code></span>'
         + '</td></tr>';
     } else {
       var html = '';
@@ -4552,7 +4574,7 @@ function plainReason(row) {
         var t = num(r.ts, 0);
         if (t > 0 && t < 1e12) t = t * 1000;
         var d = t > 0 ? new Date(t) : null;
-        var timeStr = d ? d.toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
+        var timeStr = d ? d.toLocaleString('en-US', withYear(t, {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false})) : '—';
         var fullIso = d ? d.toISOString() : '';
         var basis = String(r.basis || 'unknown');
         var why = r.unpriced_reason || '';
@@ -4569,7 +4591,7 @@ function plainReason(row) {
           '<td class="srccell" title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
           '<td class="modelpair">' + pair + '</td>' +
           '<td><span class="decpill ' + decClass(r.decision || r.decision_type) + '">'
-            + esc(r.decision || r.decision_type || 'kept') + '</span></td>' +
+            + (decClass(r.decision || r.decision_type) === 'unknownd' ? 'Not recorded' : esc(r.decision || r.decision_type || 'kept')) + '</span></td>' +
           tokensCell(r) +
           auditCost(r.baseline_usd !== undefined ? r.baseline_usd : r.original_cost, why) +
           auditCost(r.actual_usd !== undefined ? r.actual_usd : r.actual_cost, why) +
@@ -4620,7 +4642,7 @@ function plainReason(row) {
         capped: !!(meta && (meta.count_capped || meta.truncated)),
         olderGateway: !logsApiV1
       });
-      footer.innerHTML = bits.map(esc).join('<br>');
+      footer.innerHTML = bits.map(function(b){ return esc(termLead(b)); }).join('<br>');
     }
   }
 
@@ -4767,7 +4789,7 @@ function plainReason(row) {
         // will never appear here however long the panel is left open.
         sEl.innerHTML = '<div class="empty-note">'
           + '<b>No chat has been routed through this gateway.</b><br>'
-          + 'Start one with its base URL pointed here:<br>'
+          + 'Start one with its base URL pointed here. Type this in a terminal:<br>'
           + '<code>export ANTHROPIC_BASE_URL=' + esc(pageOrigin()) + '</code><br>'
           + 'A client left on the provider’s own endpoint — Claude Desktop, '
           + 'claude.ai, or any tool still using <code>api.anthropic.com</code> — never '
@@ -4783,9 +4805,8 @@ function plainReason(row) {
         var newest = sessions[0].last;
         var newestAge = nowS - newest;
         if (!(newestAge <= ACTIVE_WINDOW_S)){
-          html += '<div class="empty-note">Nothing is routing through the gateway right '
-            + 'now &mdash; the most recent call it saw was ' + esc(agoLabel(newestAge))
-            + '. Chats running against the provider directly are not counted here.</div>';
+          html += '<div class="empty-note">No session is live: the last call was ' + esc(agoLabel(newestAge))
+            + '. The sessions below are listed by their last call. Chats running against the provider directly are not counted here.</div>';
         }
         sessions.forEach(function(g){
           var age = nowS - g.last;
@@ -4840,9 +4861,11 @@ function plainReason(row) {
   var monitorLastFetch = 0;
   var monitorFetching = false;
   function refreshMonitor(force){
-    if (!force && currentTab() !== 'monitor') return;   // don't fetch for a hidden tab
+    // don't fetch for a hidden tab
+    if (!force && currentTab() !== 'monitor') return;
     var now = Date.now();
-    if (!force && (now - monitorLastFetch) < 1500) return;  // throttle bursty ws pings
+    // throttle bursty ws pings
+    if (!force && (now - monitorLastFetch) < 1500) return;
     if (monitorFetching) return;
     monitorFetching = true;
     monitorLastFetch = now;
@@ -4870,7 +4893,8 @@ function plainReason(row) {
   // INVALIDATES and the pane refetches only when it is actually on screen.
   var lastSeenNewest = null;
   var reportsStale = false;
-  var logsStale = false;        // …and than the Logs pane's
+  // …and than the Logs pane's
+  var logsStale = false;
   var reportsLastFetch = 0;
   var logsLastFetch = 0;
   var REFETCH_THROTTLE_MS = 10000;
@@ -4924,7 +4948,8 @@ function plainReason(row) {
   // calling a loader that early-returns on its own `loading` guard consumes the signal
   // without acting on it, and the pane never recovers.
   function refreshReports(force){
-    if (!reportsStale && !force) return;                 // nothing has changed
+    // nothing has changed
+    if (!reportsStale && !force) return;
     if (!force && currentTab() !== 'reports') return;
     // Never fetched at all: showTab owns the first load, and racing it here would run the
     // same three requests twice on the switch that opens the tab.
@@ -5037,7 +5062,7 @@ function plainReason(row) {
     function bucket(key, title){ if (!by[key]){ by[key] = {key: key, title: title, rows: []}; groups.push(by[key]); } return by[key]; }
     bucket('a', FEAT_ACTIVE);
     rows.forEach(function(f, i){
-      var g = act[f.id] ? by.a : bucket('n:' + f.group, f.group ? String(f.group) : 'Other');
+      var g = act[f.id] ? by.a : (f.wired === false ? bucket('n:' + FEAT_UNWIRED, FEAT_UNWIRED) : bucket('n:' + f.group, f.group ? String(f.group) : 'Other'));
       var hit = (!q || (String(f.label) + ' ' + String(f.summary) + ' ' + f.id).toLowerCase().indexOf(q) >= 0)
         && (show === 'all' || (typeof attrMatch === 'function' && typeof attrRow === 'function' && attrMatch(attrRow(f.id), show)));
       if (hit){ g.rows.push({f: f, i: i}); found++; }
@@ -5560,28 +5585,43 @@ function plainReason(row) {
     sort: {group: 'Group', verdict: 'Verdict', spend: 'Spend share', calls: 'Calls seen'}
   };
   var ATTR_SEL_LABEL = {window: 'Window', rank_by: 'Rank by', harness: 'Harness', served: 'Model', effort: 'Reasoning level', effort_raw: 'Exact level', show: 'Show', sort: 'Sort'};
-  var attrOn = false;          // the gateway advertised the capability
-  var attrData = null;         // last GOOD normalized features payload
-  var attrStale = false;       // the latest refresh failed after a good one
-  var attrLoading = false;     // the first fetch is in flight: skeleton strips
+  // the gateway advertised the capability
+  var attrOn = false;
+  // last GOOD normalized features payload
+  var attrData = null;
+  // the latest refresh failed after a good one
+  var attrStale = false;
+  // the first fetch is in flight: skeleton strips
+  var attrLoading = false;
   var attrBusy = null;
-  var attrKey = '';            // query string attrData answers
-  var attrBases = null;        // basis catalog from /bases
-  var attrTimeline = null;     // {ts, fail, by: {id: [interval]}}
+  // query string attrData answers
+  var attrKey = '';
+  // basis catalog from /bases
+  var attrBases = null;
+  // {ts, fail, by: {id: [interval]}}
+  var attrTimeline = null;
   var attrTimelineBusy = null;
-  var attrChats = null;        // last GOOD normalized chats payload
+  // last GOOD normalized chats payload
+  var attrChats = null;
   var attrChatsStale = false;
   var attrChatsBusy = null;
-  var attrDetail = {};         // 'id:by' -> {ts, ok, fail, body}
+  // 'id:by' -> {ts, ok, fail, body}
+  var attrDetail = {};
   var attrBase = {};
-  var attrStripPrev = {};      // id -> strip markup currently in the DOM
-  var attrDrawerPrev = {};     // id -> drawer markup currently in the DOM
-  var attrOpen = {};           // id -> evidence drawer open
+  // id -> strip markup currently in the DOM
+  var attrStripPrev = {};
+  // id -> drawer markup currently in the DOM
+  var attrDrawerPrev = {};
+  // id -> evidence drawer open
+  var attrOpen = {};
   var attrSecOpen = {};
-  var attrInfoOpen = {};       // id -> caveat popover open
+  // id -> caveat popover open
+  var attrInfoOpen = {};
   var attrBy = {};
-  var attrImpOpen = {};        // id -> Reports row expanded
-  var attrImpHidden = true;    // the collapsed "Not measurable" group
+  // id -> Reports row expanded
+  var attrImpOpen = {};
+  // the collapsed "Not measurable" group
+  var attrImpHidden = true;
   var attrImpSecOpen = false;
   var attrImpShowAll = false;
   var attrSumInfoOpen = false;
@@ -5608,7 +5648,8 @@ function plainReason(row) {
     if (p > 0 && p < 0.1) return '<0.1%';
     return (p < 10 ? p.toFixed(1) : String(Math.round(p))) + '%';
   }
-  function attrPct1(frac){ return frac === null ? '\u2014' : (frac * 100).toFixed(1) + '%'; }   // a rate keeps its decimal
+  // a rate keeps its decimal
+  function attrPct1(frac){ return frac === null ? '\u2014' : (frac * 100).toFixed(1) + '%'; }
   function attrMs(v){ return v === null ? '\u2014' : (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' ms'; }
   function attrPct100(n){ n = Number(n); return isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0; }
   function attrWords(code){ return String(code === null || code === undefined ? '' : code).replace(/_/g, ' '); }
@@ -5686,7 +5727,8 @@ function plainReason(row) {
   function attrTone(r){
     if (r.family === 'contributing'){
       var g = attrS(r.raw, 'grade.value', 20);
-      return (g === 'measured' || g === 'lab') ? 'green' : 'blue';   // an estimate is never green
+      // an estimate is never green
+      return (g === 'measured' || g === 'lab') ? 'green' : 'blue';
     }
     return attrFam(r.family).tone;
   }
@@ -5796,7 +5838,8 @@ function plainReason(row) {
   function attrRowExtra(f){
     if (!attrOn || !attrIs(f) || typeof f.id !== 'string' || !ATTR_ID_RE.test(f.id)) return '';
     var id = f.id;
-    attrBase[id] = {editable: !!f.editable, states: Array.isArray(f.states) ? f.states.slice(0, 6) : [], state: f.state};  // first: the strip's action icon reads it
+    // first: the strip's action icon reads it
+    attrBase[id] = {editable: !!f.editable, states: Array.isArray(f.states) ? f.states.slice(0, 6) : [], state: f.state};
     var inner = attrStripInner(id), open = !!attrOpen[id], dh = open ? attrDrawerHtml(id) : '';
     attrStripPrev[id] = inner; attrDrawerPrev[id] = dh;
     return '<div class="ev-strip" id="ev-strip-' + id + '"' + (inner ? '' : ' hidden') + '>' + inner + '</div>'
@@ -5868,7 +5911,8 @@ function plainReason(row) {
   function attrSummaryHtml(){
     if (attrOn && !attrData && attrLoading) return attrSummaryWaitHtml();
     if (!attrOn || !attrData) return '';
-    return '<div class="ev-sum"><span>' + esc(attrCountsSentence(attrCounts(attrData.rows))) + '</span>'
+    var cn = attrCounts(attrData.rows);
+    return '<div class="ev-sum"><span>' + esc(plainFeatureCounts(cn.wired + cn.unwired, cn.unwired) + ' ' + attrCountsSentence(cn)) + '</span>'
       + '<button type="button" class="info-btn" data-ev-sinfo="1" aria-expanded="' + (attrSumInfoOpen ? 'true' : 'false') + '" aria-controls="evSumInfo" aria-label="How to read these verdicts">i</button>'
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')
@@ -6082,7 +6126,8 @@ function plainReason(row) {
       attrData = n; attrKey = key; attrStale = false;
     }).catch(function(){ attrStale = !!attrData; }).then(function(){
       attrLoading = false; attrBusy = null; attrPaint();
-      if (attrOn && attrQuery(false) !== key) attrFetchFeatures();      // a control moved while this was in flight
+      // a control moved while this was in flight
+      if (attrOn && attrQuery(false) !== key) attrFetchFeatures();
     });
     return attrBusy;
   }
@@ -6190,7 +6235,8 @@ function plainReason(row) {
     if (row.scrollIntoView) row.scrollIntoView({block: 'start'});
     attrLoadDrawerData(id);
   }
-  function attrAfterList(){ if (attrOn){ attrApplyView(); attrApplyWant(); } }   // called by renderFeatures
+  // called by renderFeatures
+  function attrAfterList(){ if (attrOn){ attrApplyView(); attrApplyWant(); } }
   function attrPaint(){
     attrRenderSummary(); attrPaintStrips(); attrPaintDrawers(); attrApplyView(); attrApplyWant();
     attrRenderImpact(); attrRenderChats();
@@ -6333,8 +6379,8 @@ function plainReason(row) {
     var val = sp ? esc(sp) + ' <span class="ev-gchip' + ((g === 'measured' || g === 'lab') ? ' ev-t-green' : '') + '">' + esc(ATTR_GRADE_WORD[attrHas(ATTR_GRADE_WORD, g) ? g : 'none']) + '</span>' : '<span class="muted">\u2014</span>';
     var open = !!attrImpOpen[id];
     return '<tr><td><button type="button" class="ev-exp" data-ev-imp="' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="ev-imp-' + id + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>' + esc(name) + '</button></td>'
-      + '<td>' + attrRibbonHtml(id) + '</td><td class="num">' + (seen === null ? '\u2014' : attrInt(seen) + ' calls' + (all ? ' (' + esc(attrPct(seen / all)) + ')' : '')) + '</td>'
-      + '<td class="num">' + esc(fired) + '</td><td>' + val + '</td><td class="num">' + esc(attrMs(p95)) + '</td><td>' + attrChipHtml(r) + '</td></tr>'
+      + '<td data-label="Last ' + ATTR_RIBBON_DAYS + ' days">' + attrRibbonHtml(id) + '</td><td class="num" data-label="Exposure">' + (seen === null ? '\u2014' : attrInt(seen) + ' calls' + (all ? ' (' + esc(attrPct(seen / all)) + ')' : '')) + '</td>'
+      + '<td class="num" data-label="Fired">' + esc(fired) + '</td><td data-label="Estimated price range">' + val + '</td><td class="num" data-label="Overhead p95">' + esc(attrMs(p95)) + '</td><td data-label="Verdict">' + attrChipHtml(r) + '</td></tr>'
       + '<tr class="ev-imp-d" id="ev-imp-' + id + '"' + (open ? '' : ' hidden') + '><td colspan="7" id="ev-impc-' + id + '"></td></tr>';
   }
   function attrImpactHtml(){
@@ -6478,7 +6524,8 @@ function plainReason(row) {
   function attrProbe(){
     return api('/healthz').then(function(r){ return (r && r.ok) ? r.json() : null; }).then(function(j){
       attrOn = !!(j && j.attribution === true);
-      if (attrOn) lsRender();                   // S1: the layer names become links
+      // S1: the layer names become links
+      if (attrOn) lsRender();
     }, function(){ attrOn = false; });
   }
   // The list may have been built before /healthz answered, without its strip containers: rebuild it once, with them.
@@ -6591,7 +6638,8 @@ function plainReason(row) {
     var links = document.querySelectorAll('a[data-tokened]');
     for (var i = 0; i < links.length; i++){
       var href = links[i].getAttribute('href') || '';
-      if (href.charAt(0) !== '/') continue;                 // same-origin paths only
+      // same-origin paths only
+      if (href.charAt(0) !== '/') continue;
       links[i].setAttribute('href',
         href + (href.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN));
     }

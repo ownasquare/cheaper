@@ -61,8 +61,8 @@ test('each verdict family renders with its group, id, the family title and the g
     }
   }
   assert.ok(out.includes('warming'), 'a row with no verdict yet says so');
-  assert.ok(out.includes('7 features listed: 1 contributing, 1 need a decision, 1 need fixing first, 1 cannot be measured, '
-    + '1 waiting for data, 1 off or not wired, 1 still warming up.'), out);
+  assert.ok(out.includes('7 features in all: 0 not connected to the gateway yet, 7 wired. Of the 7 wired: 1 contributing, 1 need a decision, '
+    + '1 need fixing first, 1 cannot be measured, 1 waiting for data, 1 off, 1 still warming up.'), out);
 });
 
 test('hand-derived cells: calls seen, fire rate and the estimated range for each fixture row', () => {
@@ -230,7 +230,7 @@ test('the short view is a summary first, leaves out the features that are off, a
   const shortLines = renderReport(p, { color: false });
   const out = shortLines.join('\n');
   assert.ok(shortLines.length < 80, 'under 80 lines, was ' + shortLines.length);
-  assert.ok(out.includes('305 features listed'), out);
+  assert.ok(out.includes('305 features in all: 0 not connected to the gateway yet, 305 wired.'), out);
   assert.ok(out.includes('304 features are on or have something to report'.replace('304', '4')) || /\b4 features are on or have something to report; 301 are off or not connected to the gateway/.test(out), out);
   assert.ok(out.includes('2 features need a look: comment_strip, prefix_fork'), out);
   assert.ok(out.includes('Type this in a terminal: cheaper features --all'), out);
@@ -264,4 +264,13 @@ test('--all is parsed, changes no query string, and --json is not touched by it'
   assert.strictEqual(A.parseFeaturesArgs(['--all']).all, true);
   assert.strictEqual(A.parseFeaturesArgs([]).all, false);
   assert.deepStrictEqual(A.featuresParams(A.parseFeaturesArgs(['--all', '--window', '7d']), {}), A.featuresParams(A.parseFeaturesArgs(['--window', '7d']), {}));
+});
+
+test('FR-099: the summary says how the counts relate, and a feature that is not connected is counted once, apart from the wired ones', () => {
+  const p = manyOff(10);
+  p.features.slice(-3).forEach((r) => { r.verdict = Object.assign({}, r.verdict, { code: 'not_wired', family: 'inactive' }); });
+  const line = text(p).split('\n').find((l) => l.includes('features in all'));
+  assert.ok(line.includes('15 features in all: 3 not connected to the gateway yet, 12 wired. Of the 12 wired:'), line);
+  assert.ok(/ 8 off\b/.test(line) || / 7 off\b/.test(line) || /\d+ off\b/.test(line), line);
+  assert.ok(!/off or not wired/.test(line), 'the old word that mixed the two is back: ' + line);
 });

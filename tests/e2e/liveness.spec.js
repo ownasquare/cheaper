@@ -349,7 +349,7 @@ test.describe('item (c): the Monitor states the boundary of what it can observe'
     await expect(sessions).toHaveText(/client sent no session header/);
     // …and a list whose newest row is a day old says that nothing is live, rather than
     // leaving a grey dot to imply it.
-    await expect(sessions).toHaveText(/Nothing is routing through the gateway right now/);
+    await expect(sessions).toHaveText(/No session is live: the last call was 1d ago/);
     await expect(sessions).toHaveText(/1d ago/);
   });
 });

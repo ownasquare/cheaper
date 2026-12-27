@@ -73,3 +73,29 @@ FR-001 to FR-004, FR-006, FR-025, FR-027, FR-088, FR-089 of `specs/009-ui-clutte
 The limits of `tests/e2e/perf.spec.js` were not raised. To make room for the new words, dead code was removed from `dashboard.html`
 (`pctSmart`, `costCell`, `savingsCell`, the `.period-grid` rule: each had no caller) and 31 trailing comments of 55 characters or more
 (full-line comments stay). Served page and code, measured on the seeded sandbox with `codeOf` of that spec: 476.9 KB of 480 and 337.9 KB of 340.
+
+## Second round of reading-test fixes: Monitor, baselines, phone, commands, counts (spec 009 T072, T073, T076)
+
+**What.** `dashboard.html`:
+- Monitor: a listed session no longer sits under "Nothing is routing". When the newest call is older than two minutes it reads
+  "No session is live: the last call was 6m ago. The sessions below are listed by their last call." The status dot used to fade
+  from red to amber (a `background` transition on `.dot`), which a reader (and a paused animation clock) catches as a red dot beside
+  "connected"; the fade is gone, so the colour is the state's colour at once (amber for "connected, no traffic").
+- Baselines: the Money card of "Savings breakdown" says in one sentence what it is compared with (`MONEY_HOW`), and, when the toggle is
+  not "vs your model", that the Saved card above uses the model you asked for. No figure changed.
+- Headings and cells: "Tokens in / out", "Saved $" (was a Greek delta), "Model asked for"; the two lock icons carry "This column cannot be
+  hidden."; "TOKENS 0 POTENTIAL" reads "could be saved"; an unrecorded decision reads "Not recorded"; a date outside this year shows its
+  year (`withYear`); both bar charts have a key (saved is green, spent is red).
+- Phone (390 px): Feature impact and the Monitor feed become stacked rows (the ladder's pattern, `data-label` on each cell). Cause of
+  the cut table: `#evImpact td:nth-child(5){min-width:170px}` beat the stacked rule; it now applies from 761 px. Chart labels are 11.2 px.
+- Commands: each command printed in a screen is led in with "Type this in a terminal:". Gateway notes that carry a backticked command
+  go through `termLead()`; the sentences of `plain_reasons.js` are unchanged, because the terminal prints them too.
+- Counts (FR-099), read from the code: the gateway lists every feature (351 on the demo); `not_wired` is the verdict code of a feature
+  nothing in the gateway calls (19), so the rest are wired (332). The old "Not wired yet 13" group held only those 19 that the layer
+  catalogue named; every feature with `wired === false` is now in that group. One sentence, `plainFeatureCounts()` in
+  `plain_reasons.js` (copied into the page and `report.html`), opens the Features summary and the first line of `cheaper features`.
+
+**Tests.** Four tests at the end of `cli/test/html.test.js`, one at the end of `cli/test/attribution_render.test.js`; the pinned lines of
+`html.test.js`, `dashboard_brand.test.js`, `journey.spec.js` and `liveness.spec.js` read the new words.
+
+**Size.** Limits not raised. To make room, 39 trailing comments moved to their own line (full-line comments are not code) and the unused `whyText`.
