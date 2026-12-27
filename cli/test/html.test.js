@@ -6784,3 +6784,17 @@ test('dashboard.html T073: on a phone Feature impact and the Monitor feed are st
   for (const l of ['Last \' + ATTR_RIBBON_DAYS', 'data-label="Exposure"', 'data-label="Fired"', 'data-label="Estimated price range"', 'data-label="Overhead p95"', 'data-label="Verdict"', 'data-label="Model asked for"', 'data-label="Reason"']) assert.ok(dash.includes(l), l);
   assert.match(dash, /<table class="feed">/);
 });
+
+test('dashboard.html T078: the hidden header cells of the stacked tables are one pixel wide, and the evidence strip minimums are above the tallest strip', () => {
+  const css = fs.readFileSync(DASHBOARD, 'utf8').split('</style>')[0];
+  // P1: visual.spec.js read a clipped header row 271 px past a 390 px window (the row and three cells of the periods table).
+  assert.match(css, /table\.ladder thead tr,table\.ev-imp thead tr,table\.feed thead tr\{display:block;width:1px;height:1px;overflow:hidden;\}/);
+  assert.match(css, /table\.ladder thead th,table\.ev-imp thead th,table\.feed thead th\{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;\}/);
+  assert.match(css, /#logsTable thead tr\{display:block;width:1px;height:1px;overflow:hidden;\}/);
+  // P2: the tallest strip of the test fixture, read with the minimum off: 108 px at 640, 145 at 540, 190 at 420 and 380, 229 at 340 and 320.
+  const mins = {};
+  for (const m of css.matchAll(/@media \(max-width:(\d+)px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/g)) mins[m[1]] = Number(m[2]);
+  assert.ok(mins['650'] >= 145 && mins['530'] >= 190 && mins['379'] >= 229, JSON.stringify(mins));
+  // The waiting summary is as long as the real one, so the list does not move when the answer comes.
+  assert.match(fs.readFileSync(DASHBOARD, 'utf8'), /esc\(plainFeatureCounts\(c\.wired, 0\) \+ ' ' \+ attrCountsSentence\(c\)\)/);
+});

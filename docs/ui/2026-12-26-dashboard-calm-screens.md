@@ -99,3 +99,24 @@ The limits of `tests/e2e/perf.spec.js` were not raised. To make room for the new
 `html.test.js`, `dashboard_brand.test.js`, `journey.spec.js` and `liveness.spec.js` read the new words.
 
 **Size.** Limits not raised. To make room, 39 trailing comments moved to their own line (full-line comments are not code) and the unused `whyText`.
+
+## CI findings: the 42 failures of the first Linux browser run (spec 009 T078)
+
+Run 52045556117 on `fcf6e98f`: 1007 passed, 42 failed, 62 skipped; 10 distinct tests. Each was classified by reading the error text, then the
+premise was checked in a real browser (the real gateway on a seeded sandbox, plus a small proxy answering the attribution routes from
+`tests/e2e/attribution-stubs.js`, the same stand-in the spec uses). The specs themselves were NOT run (no Playwright here): they are syntax-checked.
+
+| Test | Class | Cause, as read | Fix |
+|---|---|---|---|
+| P1 `visual.spec.js:283` mobile `#reports` | PRODUCT | The header row of the stacked periods table is hidden by clipping, but its `tr` and `th` kept their natural width: 271 px past a 390 px window (reproduced on the sandbox with the spec's own measuring code: 4 elements). | `thead tr` is 1 px by 1 px, `thead th` absolute 1 px (ladder, Feature impact, feed, Logs). Reproduced red, then 0 elements on all five tabs. |
+| P2 `attribution.spec.js:82` mobile | PRODUCT | The evidence strip's fixed slot (`min-height: 180px` at 530 px and below) was 10 px shorter than the tallest strip at 390 px (190 px). Read at 640, 540, 420, 380, 340, 320 px with the minimum off: 108, 145, 190, 190, 229, 229 px. | Minimums 150, 200, 240 px. Rows moved 0, 0, 0, 0 px at 390 and 320 when held evidence was released. (My own T076 sentence had made the waiting summary shorter than the real one, 17 px; the waiting text now has the same length.) |
+| P3 `ui-pattern.spec.js:354` | TEST premise | The page draws what the gateway pushes over `/ws` and asks `/metrics` itself only after four failed connects; a stand-in socket that pushes nothing leaves "Basis unknown. Waiting for the gateway." for good. With a message pushed, the page leaves the waiting state and the icon is hidden (checked in a fresh tab). Not a product bug. | The stand-in socket pushes the real `/metrics` answer without `counts.unpriced`. |
+| T1 `attribution.spec.js:64` | TEST | Only "On or active" is drawn (FR-016): four rows, four chips. | Expect 4 rows and 4 chips. |
+| T2 `attribution.spec.js:162` | TEST | The window filter is behind "More filters". | Open it first. |
+| T3 `attribution.spec.js:174` | TEST | Feature impact lists only features with a call seen (FR-020). | Expect 4, press "Show all", expect 5. |
+| T4 `liveness.spec.js:290` | TEST | The information icon adds its letter. | `toContainText`, and the text without the icon's letter. |
+| T5 `ui-pattern.spec.js:212` | TEST | The tooltip fades in; it was read at 0.16. | `expect.poll` until 1. |
+| T6 `ui-pattern.spec.js:252` | TEST | The count is its own element (`h2note`) and the chevron a third. | Heading, count and state are read apart. |
+| T7 `words.spec.js:105` | TEST | The register's rows name models `base`, `served`, `requested` and the tool `source`; the stub matched `model` and `tool` and changed nothing. | The stub changes those keys, and the test checks a tool name is on the page too. |
+
+Not in the CI list but found while doing this: Feature impact on a phone was 491 px in a 332 px box and clipped (T073). It is stacked rows now.

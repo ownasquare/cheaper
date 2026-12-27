@@ -292,7 +292,9 @@ test.describe('item (c): the Monitor states the boundary of what it can observe'
     // Spec 009 FR-021: one line stays visible; the reason and the command stand behind its icon.
     const scope = page.locator('#sessionsScope');
     await expect(scope).toBeVisible();
-    await expect(scope).toHaveText('Only chats sent through this gateway appear here.');
+    // The sentence, then the information icon's letter (spec 009 T026): the text is read without the icon.
+    await expect(scope).toContainText('Only chats sent through this gateway appear here.');
+    expect((await scope.innerText()).replace(/\s*i$/, '')).toBe('Only chats sent through this gateway appear here.');
     const panel = page.locator('#sessionsScopeInfo');
     await expect(panel).toBeHidden();
     await scope.locator('button.info-btn').click();

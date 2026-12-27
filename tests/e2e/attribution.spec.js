@@ -65,8 +65,10 @@ test.describe('feature evidence', () => {
     await gateway(page);
     await dash.open('features');
     await expect(page.locator('#evSummary')).toContainText('Of 5 wired features: 1 contributing, 1 needs a decision, 1 needs fixing first, 0 cannot be measured, 1 waiting for data, 1 off.');
+    // FR-016 to FR-019: only "On or active" is drawn, so four of the five features have a row, and each drawn row has its one chip.
+    await expect(page.locator('.feat-row')).toHaveCount(4);
     const chips = page.locator('.feat-row .ev-chip');
-    await expect(chips).toHaveCount(5);
+    await expect(chips).toHaveCount(4);
     await expect(chips.nth(0)).toContainText('Contributing');
     await expect(chips.nth(0).locator('.ev-ic')).toHaveText('\u2713');
     await expect(page.locator('.ev-t-green')).toHaveCount(0);
@@ -165,6 +167,8 @@ test.describe('feature evidence', () => {
     await dash.open('features');
     await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
     fail.value = true;
+    // The window filter stands behind "More filters" (spec 009 T024): open it, as a reader does.
+    await page.locator('#evSummary button[data-ev-more]').click();
     await page.locator('#evSummary select[data-ev-pref="window"]').selectOption('7d');
     await expect(page.locator('#evSummary .ev-stale')).toBeVisible();
     await expect(page.locator('.feat-row .ev-chip')).toHaveCount(4);
@@ -183,7 +187,11 @@ test.describe('feature evidence', () => {
     await head.click();
     await expect(card.locator('#evImpBody')).toBeVisible();
     await expect(card).toContainText('Layer figures are estimates and are never added to each other or to routing figures.');
-    await expect(card.locator('tbody tr:not(.ev-imp-d)')).toHaveCount(5);
+    // Only features with a call seen are listed (spec 009 FR-020); "Show all" brings the one with none.
+    const impRows = card.locator('tbody tr:not(.ev-imp-d)');
+    await expect(impRows).toHaveCount(4);
+    await card.locator('button[data-ev-impall]').click();
+    await expect(impRows).toHaveCount(5);
     expect(await card.innerText()).not.toMatch(/\btotal|\bsav/i);
     await card.locator('button[data-ev-imp="hoist"]').click();
     await expect(page.locator('#ev-impc-hoist')).toContainText('Unattributed');

@@ -143,3 +143,62 @@ test('the Reports detector catches a planted wide cell', async ({ dash, page }) 
   });
   expect((await page.evaluate(cutCells, 'table.ladder tbody td')).cut.length, 'the planted cell was not caught').toBeGreaterThanOrEqual(1);
 });
+
+// Spec 009 T073 (FR-096) and T078 (P1, P2): on a phone Feature impact is stacked rows with no cut cell, chart labels are 11 px or more,
+// the hidden header cells of the stacked tables do not reach past the window, and a late answer moves nothing. WRITTEN AND SYNTAX-CHECKED;
+// the same readers were run by hand in a real browser at 390 and 320 px on a sandbox gateway (docs/ui/2026-12-26-dashboard-calm-screens.md).
+test.describe('a phone, Feature impact and the Reports tab (spec 009 T073)', () => {
+  const S = require('./attribution-stubs');
+  async function gateway(page) {
+    await page.route('**/healthz*', async (route) => {
+      const res = await route.fetch();
+      const { attribution, ...rest } = await res.json();
+      await route.fulfill({ response: res, json: { ...rest, attribution: true } });
+    });
+    await page.route('**/api/v1/layers*', (route) => route.fulfill({ json: S.layers() }));
+    await page.route('**/api/v1/features*', (route) => route.fulfill({ json: S.baseFeatures({}) }));
+    await page.route('**/api/v1/attribution/**', (route) => {
+      const u = new URL(route.request().url());
+      const p = u.pathname.replace('/api/v1/attribution', '');
+      const json = p === '/features' ? S.features() : p.startsWith('/features/') ? S.slices(u.searchParams.get('by')) : p === '/timeline' ? S.timeline()
+        : p === '/chats' ? S.chats() : p === '/bases' ? { net_cache_estimate: { label: 'net estimate', kind: 'net' } } : null;
+      return route.fulfill(json ? { json } : { status: 404, json: { error: 'unknown_route' } });
+    });
+  }
+  for (const width of [320, 390]) {
+    test(`at ${width} px Feature impact has no cut cell, chart labels are 11 px or more, and no header cell reaches past the window`, async ({ dash, page, pageErrors }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await gateway(page);
+      await dash.open('reports');
+      await page.locator('button[data-ev-impsec]').click();
+      await page.locator('button[data-ev-impall]').click();
+      await expect(page.locator('table.ev-imp tbody tr:not(.ev-imp-d)')).toHaveCount(5);
+      const res = await page.evaluate(detector, 'table.ev-imp');
+      expect(res.looked, 'the check looked at almost nothing').toBeGreaterThanOrEqual(30);
+      expect(res.cut, 'Feature impact cells that are cut off').toEqual([]);
+      const labels = await page.evaluate(() => Array.from(document.querySelectorAll('#tab-reports .trend-axis span, #tab-reports .trend .tb b'))
+        .filter((e) => e.getBoundingClientRect().width > 0).map((e) => parseFloat(getComputedStyle(e).fontSize)));
+      expect(labels.length, 'chart labels read').toBeGreaterThanOrEqual(5);
+      expect(Math.min(...labels), 'the smallest chart label, in px').toBeGreaterThanOrEqual(11);
+      const spill = await page.evaluate(() => Array.from(document.querySelectorAll('#tab-reports thead th, #tab-reports thead tr'))
+        .filter((e) => e.getBoundingClientRect().width > 0).map((e) => Math.round(e.getBoundingClientRect().right - document.documentElement.clientWidth)).filter((o) => o > 1));
+      expect(spill, 'header cells (hidden on a phone) reaching past the window').toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'the page scrolls sideways').toBe(true);
+      expectClean(pageErrors, 'Feature impact on a phone logged problems');
+    });
+  }
+
+  test('the Monitor feed is stacked rows that use the full width of the panel', async ({ dash, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await dash.open('monitor');
+    await expect(page.locator('#recentBody tr').first()).toBeVisible();
+    const m = await page.evaluate(() => {
+      const tr = document.querySelector('#recentBody tr'), panel = tr.closest('.panel');
+      const cells = Array.from(tr.children).map((c) => [c.getAttribute('data-label'), Math.round(c.getBoundingClientRect().width)]);
+      return { tr: tr.getBoundingClientRect().width, panel: panel.getBoundingClientRect().width, cells };
+    });
+    expect(m.tr, 'the row is nearly as wide as its panel').toBeGreaterThan(m.panel - 40);
+    expect(m.cells.map((c) => c[0])).toEqual(['Time', 'Tier', 'Model asked for', 'Reason', 'Source']);
+    expect(m.cells.find((c) => c[0] === 'Reason')[1], 'the reason has the whole row').toBeGreaterThan(m.tr - 30);
+  });
+});

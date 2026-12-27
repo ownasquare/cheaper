@@ -221,7 +221,8 @@ test.describe('Dashboard tab, header and access page (spec 009 T025)', () => {
       expect(box.width).toBeGreaterThanOrEqual(24); expect(box.height).toBeGreaterThanOrEqual(24);
       expect(await b.innerText(), 'an icon has no word').toMatch(/^\S$/u);
       await b.focus();
-      expect(await b.evaluate((el) => getComputedStyle(el, '::after').opacity), 'the tooltip shows on focus').toBe('1');
+      // The tooltip fades in (a transition on opacity), so it is read until it has finished, not at its first frame.
+      await expect.poll(() => b.evaluate((el) => getComputedStyle(el, '::after').opacity), { message: 'the tooltip shows on focus', timeout: 5000 }).toBe('1');
       const tip = await b.evaluate((el) => el.getBoundingClientRect());
       expect(tip.right, 'the icon is inside the window').toBeLessThanOrEqual(1280);
     }
@@ -256,8 +257,12 @@ test.describe('Dashboard tab, header and access page (spec 009 T025)', () => {
     expect(text).not.toMatch(/Requests intercepted|Reasoning-reduction opportunities|paid plans|Tier migration readiness/);
     const heads = page.locator('#tab-dashboard > .panel button.acc-t');
     await expect(heads).toHaveCount(4);
-    expect(await heads.evaluateAll((els) => els.map((e) => [e.textContent.trim().replace(/\s+/g, ' '), e.getAttribute('aria-expanded')]))).toEqual([
-      ['Savings breakdown \u25BE', 'true'], ['What the figures above cover \u25BE', 'false'], [expect.stringMatching(/^Where routing moved a model \d+ models? changed/), 'false'], ['Savings over time \u25BE', 'false']]);
+    // The heading and its count are read apart: the count is its own element (`h2note`) and the chevron is a third.
+    expect(await heads.evaluateAll((els) => els.map((e) => {
+      const note = e.querySelector('.h2note');
+      return [e.querySelector('span').firstChild.textContent.trim(), note ? note.textContent.trim() : '', e.getAttribute('aria-expanded')];
+    }))).toEqual([
+      ['Savings breakdown', '', 'true'], ['What the figures above cover', '', 'false'], ['Where routing moved a model', expect.stringMatching(/^\d+ models? changed$/), 'false'], ['Savings over time', '', 'false']]);
     await expect(page.locator('#dimGrid')).toBeVisible();
     await expect(page.locator('#byModelWrap')).toBeHidden();
     await heads.nth(2).click();
@@ -351,14 +356,13 @@ test.describe('tab row and panels (spec 009 T026 follow-ups)', () => {
     });
   }
 
-  test('"What the figures above cover" has no icon while its panel has nothing to say', async ({ page, token }) => {
-    await page.routeWebSocket(/\/ws/, () => { /* never connected */ });
-    await page.route('**/metrics*', async (route) => {
-      const res = await route.fetch();
-      const j = await res.json();
-      if (j.counts) delete j.counts.unpriced;
-      await route.fulfill({ response: res, json: j });
-    });
+  test('"What the figures above cover" has no icon while its panel has nothing to say', async ({ page, request, token }) => {
+    // The page draws what the gateway pushes over /ws; it asks /metrics itself only after four failed connects. A stand-in socket that
+    // pushes nothing left the page "waiting for the gateway" for good, so this one pushes the real figures without `counts.unpriced`.
+    const metrics = await (await request.get(`/metrics?token=${token}`)).json();
+    expect(metrics.counts, 'the real /metrics answer has counts').toBeTruthy();
+    delete metrics.counts.unpriced;
+    await page.routeWebSocket(/\/ws/, (ws) => { ws.send(JSON.stringify(metrics)); });
     await page.goto(`/dashboard?token=${token}#dashboard`);
     await expect(page.locator('#basisText')).not.toHaveText('Basis unknown. Waiting for the gateway.');
     await expect(page.locator('button[data-pop="unpricedInfo"]'), 'no icon over an empty panel').toBeHidden();

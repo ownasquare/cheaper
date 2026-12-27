@@ -659,8 +659,11 @@
     table.ladder,table.ladder tbody,table.ev-imp,table.ev-imp tbody,table.feed,table.feed tbody{display:block;}
     table.ladder tbody tr,table.ev-imp tbody tr,table.feed tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
     table.ladder tbody td,table.ev-imp tbody td,table.feed tbody td{display:block;border:0;padding:0;white-space:normal;min-width:0;text-align:left;}
+    table.ladder thead tr,table.ev-imp thead tr,table.feed thead tr{display:block;width:1px;height:1px;overflow:hidden;}
+    table.ladder thead th,table.ev-imp thead th,table.feed thead th{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;}
     table.ev-imp tbody tr[hidden]{display:none;}
     table.ev-imp .ev-chip,table.ev-imp .ev-code{white-space:normal;}
+    table.ev-imp .ev-chip{max-width:100%;height:auto;min-height:24px;padding:2px 9px;}
     table.ev-imp tbody td:first-child,table.feed tbody td:nth-child(4){grid-column:1 / -1;}
     table.ladder tbody td[data-label]::before,table.ev-imp tbody td[data-label]::before,table.feed tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
     table.ladder tbody td.pcell,table.ladder tbody td[colspan],table.ev-imp tbody td[colspan],table.feed tbody td[colspan]{grid-column:1 / -1;}
@@ -671,6 +674,8 @@
   @media (max-width:1299px){
     #tab-logs .table-wrap{overflow-x:visible;}
     #logsTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    #logsTable thead tr{display:block;width:1px;height:1px;overflow:hidden;}
+    #logsTable thead th{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;}
     #logsTable,#logsTable tbody{display:block;}
     #logsTable tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 14px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
     #logsTable td{display:block;border:0;padding:0;min-width:0;white-space:normal;}
@@ -889,11 +894,11 @@
   .ev-spark i{display:block;flex:1 1 0;min-height:1px;background:var(--blue);}
   @media (min-width:761px){#evImpact td:first-child{min-width:150px;} #evImpact td:nth-child(5){min-width:170px;}}
   #evChats td:nth-child(1),#evChats td:nth-child(2){white-space:nowrap;}
-  /* The strip wraps as the page narrows. Tallest one in the test fixture, measured every 20px of width: 92px down to 640,
-     131px down to 540, 177px down to 380, 219px down to 340. */
-  @media (max-width:650px){.ev-strip{min-height:132px;}}
-  @media (max-width:530px){.ev-strip{min-height:180px;}}
-  @media (max-width:379px){.ev-strip{min-height:220px;}}
+  /* The strip wraps as the page narrows. Tallest one in the test fixture (tests/e2e/attribution-stubs.js), read with the minimum off
+     at 640, 540, 420, 380, 340 and 320 px: 108px, 145px, 190px, 190px, 229px, 229px. Each minimum below is above the tallest of its range. */
+  @media (max-width:650px){.ev-strip{min-height:150px;}}
+  @media (max-width:530px){.ev-strip{min-height:200px;}}
+  @media (max-width:379px){.ev-strip{min-height:240px;}}
   @media (prefers-reduced-motion:reduce){.ev-chev{transition:none;}}
   /* ATTRIBUTION:END */
 </style>
@@ -3718,22 +3723,9 @@ function plainReason(row) {
   }
 
   // ---------- THREE liveness states, not two ----------
-  //
-  // The indicator used to be a function of the WEBSOCKET alone: open ⇒ green ⇒ "live".
-  // But /ws re-pushes the entire summary every five seconds whether or not a single call
-  // was routed, so "the socket is up" and "data is arriving" are indistinguishable at the
-  // transport layer — and a green "live" sat over a database whose newest row was 29
-  // hours old. Three states, named for what is actually true:
-  //
-  //   live                     connected AND a row arrived inside LIVE_WINDOW_S. The only
-  //                            state entitled to the word.
-  //   connected — no traffic   connected, nothing arriving. Amber, and it says for how
-  //                            long, so "quiet" and "nothing is pointed at me" are
-  //                            distinguishable by looking.
-  //   connecting/reconnecting  no socket. Unchanged.
-  //
-  // The transport half and the data half are stored apart and painted together, so a
-  // metrics push can change the wording with no socket event, and vice versa.
+  // "The socket is up" is not "data is arriving": /ws re-pushes the summary every five seconds, so a green "live" sat over a day-old
+  // database. live = connected AND a row arrived inside LIVE_WINDOW_S; "connected, no traffic" is amber and says for how long;
+  // no socket is connecting or reconnecting. The transport half and the data half are stored apart and painted together.
   var wsTransport = { connected: false, reconnecting: false };
   function setStatus(connected, reconnecting){
     wsTransport.connected = !!connected;
@@ -4795,10 +4787,8 @@ function plainReason(row) {
           + '</div>';
       } else {
         var html = '';
-        // NOTHING CURRENTLY ROUTING is its own fact, and a list of grey dots does not
-        // state it. Without this a reader compares "2 threads open on screen" against
-        // "1 row here, 1d ago" and concludes the panel is broken, when what it is
-        // reporting is that no traffic has come through the gateway since then.
+        // "No session is live" is its own fact: a list of grey dots does not state it, and a reader compares two threads on screen with
+        // one row here and decides the panel is broken.
         var newest = sessions[0].last;
         var newestAge = nowS - newest;
         if (!(newestAge <= ACTIVE_WINDOW_S)){
@@ -4808,12 +4798,7 @@ function plainReason(row) {
         sessions.forEach(function(g){
           var age = nowS - g.last;
           var active = age <= ACTIVE_WINDOW_S;
-          // AN EMPTY SESSION ID IS A FACT ABOUT THE CLIENT, not an absence of one. It
-          // means the request carried no session header, so every call from every such
-          // client folds into this single row — which is why the row's call count can be
-          // large and its "chat" meaningless. "(no session id)" stated the symptom and
-          // left the reader to guess at the cause, and the guess is usually "the
-          // dashboard is broken".
+          // An empty session id means the request carried no session header, so every such call folds into this one row.
           var anonymous = !g.id;
           var label = anonymous ? 'no session id' : g.id;
           var title = anonymous
@@ -5902,7 +5887,7 @@ function plainReason(row) {
   // (every count 0, so it is never taken for an answer). It sits above the list, so appearing late pushed every row down.
   function attrSummaryWaitHtml(){
     var c = {wired: Object.keys(attrBase).length, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0};
-    return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
+    return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(plainFeatureCounts(c.wired, 0) + ' ' + attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
       + attrBarHtml() + '</div>';
   }
   function attrSummaryHtml(){
