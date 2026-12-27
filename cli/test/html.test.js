@@ -6796,5 +6796,6 @@ test('dashboard.html T078: the hidden header cells of the stacked tables are one
   for (const m of css.matchAll(/@media \(max-width:(\d+)px\)\{\.ev-strip\{min-height:(\d+)px;\}\}/g)) mins[m[1]] = Number(m[2]);
   assert.ok(mins['650'] >= 145 && mins['530'] >= 190 && mins['379'] >= 229, JSON.stringify(mins));
   // The waiting summary is as long as the real one, so the list does not move when the answer comes.
-  assert.match(fs.readFileSync(DASHBOARD, 'utf8'), /esc\(plainFeatureCounts\(c\.wired, 0\) \+ ' ' \+ attrCountsSentence\(c\)\)/);
+  assert.ok(fs.readFileSync(DASHBOARD, 'utf8').includes("esc(plainFeatureCounts(c.wired, 0)) + '</div><div class=\"ev-sum\"><span>' + esc(attrCountsSentence(c))"), 'the waiting summary has the same two blocks');
+  assert.ok(fs.readFileSync(DASHBOARD, 'utf8').includes("'<div class=\"ev-note\">' + esc(plainFeatureCounts(cn.wired + cn.unwired, cn.unwired)) + '</div><div class=\"ev-sum\">"), 'the count sentence is a block of its own (the 160-character rule)');
 });

@@ -120,3 +120,5 @@ premise was checked in a real browser (the real gateway on a seeded sandbox, plu
 | T7 `words.spec.js:105` | TEST | The register's rows name models `base`, `served`, `requested` and the tool `source`; the stub matched `model` and `tool` and changed nothing. | The stub changes those keys, and the test checks a tool name is on the page too. |
 
 Not in the CI list but found while doing this: Feature impact on a phone was 491 px in a 332 px box and clipped (T073). It is stacked rows now.
+
+**Length rule.** Read in a real browser with the words sweep's own reader: the count sentence of the Features summary is a block of its own (joined with the verdict counts it was 191 characters, over the 160 limit), and three other sentences that grew with their "Type this in a terminal" lead-in were cut to 160 or fewer (the Monitor note, the empty chart, the unpriced note).

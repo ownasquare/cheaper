@@ -2244,7 +2244,7 @@ function plainReason(row) {
     if (!by || examined.missing){
       unpricedInfo('');
       wrap.innerHTML = '<div class="unpriced-note">This gateway does not report which calls '
-        + 'could be priced, so the figures above cannot be scoped. Upgrade it, then type '
+        + 'could be priced, so no figure is scoped. Upgrade it, then type '
         + 'this in a terminal: <code>cheaper gateway restart</code>.</div>';
       return;
     }
@@ -2705,7 +2705,7 @@ function plainReason(row) {
     var html = '<div class="spark-few">';
     if (!pts.length){
       html += '<div>No routed traffic has been recorded yet, so there is no series to '
-        + 'draw. Point a client at this gateway to start one. Type this in a terminal: '
+        + 'draw. To start one, type this in a terminal: '
         + '<code>export ANTHROPIC_BASE_URL=' + esc(pageOrigin()) + '</code></div>';
     } else {
       html += '<div>' + pts.length + ' bucket' + (pts.length === 1 ? '' : 's') + ' of '
@@ -4793,7 +4793,7 @@ function plainReason(row) {
         var newestAge = nowS - newest;
         if (!(newestAge <= ACTIVE_WINDOW_S)){
           html += '<div class="empty-note">No session is live: the last call was ' + esc(agoLabel(newestAge))
-            + '. The sessions below are listed by their last call. Chats running against the provider directly are not counted here.</div>';
+            + '. Sessions are listed by their last call. Chats running directly against the provider are not counted here.</div>';
         }
         sessions.forEach(function(g){
           var age = nowS - g.last;
@@ -5887,14 +5887,14 @@ function plainReason(row) {
   // (every count 0, so it is never taken for an answer). It sits above the list, so appearing late pushed every row down.
   function attrSummaryWaitHtml(){
     var c = {wired: Object.keys(attrBase).length, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0};
-    return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(plainFeatureCounts(c.wired, 0) + ' ' + attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
+    return '<div class="ev-wait" aria-hidden="true"><div class="ev-note">' + esc(plainFeatureCounts(c.wired, 0)) + '</div><div class="ev-sum"><span>' + esc(attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
       + attrBarHtml() + '</div>';
   }
   function attrSummaryHtml(){
     if (attrOn && !attrData && attrLoading) return attrSummaryWaitHtml();
     if (!attrOn || !attrData) return '';
     var cn = attrCounts(attrData.rows);
-    return '<div class="ev-sum"><span>' + esc(plainFeatureCounts(cn.wired + cn.unwired, cn.unwired) + ' ' + attrCountsSentence(cn)) + '</span>'
+    return '<div class="ev-note">' + esc(plainFeatureCounts(cn.wired + cn.unwired, cn.unwired)) + '</div><div class="ev-sum"><span>' + esc(attrCountsSentence(cn)) + '</span>'
       + '<button type="button" class="info-btn" data-ev-sinfo="1" aria-expanded="' + (attrSumInfoOpen ? 'true' : 'false') + '" aria-controls="evSumInfo" aria-label="How to read these verdicts">i</button>'
       + (attrStale ? '<span class="ev-stale">stale</span>' : '') + '</div>'
       + (attrData.warm ? '' : '<div class="ev-note">Still reading the ledger: some verdicts are not ready yet.</div>')
