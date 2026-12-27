@@ -775,6 +775,10 @@
   .info-pop p{margin:0 0 6px;}
   .info-pop p:last-child{margin-bottom:0;}
   .info-pop b{color:var(--text);}
+  .tech{margin:6px 0 0;}
+  .tech>summary{cursor:pointer;color:var(--muted);}
+  .tech-body{margin-top:4px;color:var(--muted);overflow-wrap:anywhere;}
+  .tech-body p{margin:0 0 4px;}
   .info-pop[hidden]{display:none;}
   #provenance .info-pop{text-align:left;max-width:640px;margin:6px auto 0;}
   /* PROFILES:BEGIN savings profile (Speed / Balanced / Quality). Existing tokens only, so all four theme layers apply. The
@@ -1238,7 +1242,7 @@
   <section class="tabpane" id="tab-features">
     <div class="panel">
       <h2>Features<button type="button" class="info-btn" id="featuresInfoBtn" aria-expanded="false" aria-controls="featuresInfo" aria-label="What off, shadow and on mean">i</button></h2>
-      <div class="info-pop" id="featuresInfo" tabindex="0" role="group" aria-label="What off, shadow and on mean" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price. When the environment variable <code>CHEAPER_LAYERS_DISABLE</code> is set, every layer is off and cannot be switched here.</div>
+      <div class="info-pop" id="featuresInfo" tabindex="0" role="group" aria-label="What off, shadow and on mean" hidden><b>Off</b>: nothing happens. <b>Shadow</b>: it records what it would do and changes no request, so you can measure it first. <b>On</b>: it changes requests. A change here takes effect on the next request. Features marked <b>Needs restart</b> are read when the gateway starts and cannot be switched here yet; <b>Not wired</b> means nothing in the gateway calls the feature yet. Nothing in this tab sets a plan or a price. When all layers are switched off for this computer, no layer can be switched here.<details class="tech"><summary>Technical details</summary><div class="tech-body">When the environment variable <code>CHEAPER_LAYERS_DISABLE</code> is set, every layer is off and cannot be switched here.</div></details></div>
       <div class="empty-note" id="featuresNote" role="status" aria-live="polite" hidden></div>
       <div class="empty-note" id="featuresAlert" role="alert" hidden></div>
       <fieldset class="sp" id="savingsProfile" hidden aria-describedby="spStatus">
@@ -4984,6 +4988,23 @@ function plainReason(row) {
     missing_admin_header: 'The gateway refused the change (missing admin header).'
   };
 
+  // FR-091: a plain sentence first. Names of environment variables, request headers, files and fields are moved, word for
+  // word, into a collapsed "Technical details" part of the same popup. techSplit returns the text without them and puts the
+  // whole original into `bag`; techBlock writes the bag (plus any extra html) as the collapsed part.
+  var TECH_RE = /CHEAPER_[A-Z0-9_]+|x-cheaper-[a-z-]+|\b(?:docs|cli|web)\/[\w.\/-]+|\b[\w-]+\.(?:md|py|js|json)\b|\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b/;
+  function techSplit(text, bag){
+    var s = typeof text === 'string' ? text : '';
+    if (!TECH_RE.test(s)) return s;
+    bag.push(s);
+    var keep = s.replace(/\s*\([^()]*\)/g, function(m){ return TECH_RE.test(m) ? '' : m; })
+      .replace(/([.!?])\s+(?=\S)/g, '$1\u0001').split('\u0001').filter(function(x){ return !TECH_RE.test(x); }).join(' ').replace(/^\s+|\s+$/g, '');
+    return keep || 'The details are under Technical details.';
+  }
+  function techBlock(bag, extra){
+    if (!bag.length && !extra) return '';
+    return '<details class="tech"><summary>Technical details</summary><div class="tech-body">' + (extra || '')
+      + bag.map(function(x){ return '<p>' + esc(x) + '</p>'; }).join('') + '</div></details>';
+  }
   function featureControlHtml(f){
     var id = esc(f.id);
     if (!f.editable){
@@ -5054,9 +5075,11 @@ function plainReason(row) {
   function featureRowHtml(f, withGroup){
     var id = esc(f.id);
     var src = f.source === 'override' ? 'set here' : (f.source === 'env' ? 'from the environment' : (f.source === 'profile' ? 'set by profile' : ''));
-    var pop = '<b>What it does.</b> ' + esc(f.summary) + '<br><b>How well it is proven.</b> ' + esc(f.proof)
-      + '<br><b>Technical.</b> Environment variable <code>' + esc(f.env) + '</code> &middot; document <code>' + esc(f.docs) + '</code>'
-      + (f.locked_by ? '<br>Fixed by the environment variable <code>' + esc(f.locked_by) + '</code>.' : '');
+    var bag = [];
+    var pop = '<b>What it does.</b> ' + esc(techSplit(f.summary, bag)) + '<br><b>How well it is proven.</b> ' + esc(techSplit(f.proof, bag))
+      + (f.locked_by ? '<br>Fixed from outside this page, so it cannot be switched here.' : '')
+      + techBlock(bag, 'Environment variable <code>' + esc(f.env) + '</code> &middot; document <code>' + esc(f.docs) + '</code>'
+        + (f.locked_by ? '<br>Fixed by the environment variable <code>' + esc(f.locked_by) + '</code>.' : ''));
     return '<div class="feat-row" data-id="' + id + '">'
       + '<div class="feat-main"><span class="feat-name">' + esc(f.label) + '</span>'
       + (withGroup && f.group ? '<span class="feat-grp">' + esc(f.group) + '</span>' : '')
@@ -5296,12 +5319,12 @@ function plainReason(row) {
   }
 
   function spInfoHtml(v){
-    var p = v.p, h = '', i;
+    var p = v.p, h = '', i, bag = [];
     for (i = 0; i < SP_IDS.length; i++){
       var o = v.opts[SP_IDS[i]];
-      h += '<p><b>' + esc(spClip(o.label, 40)) + '.</b> ' + esc(spClip(o.detail, 700)) + '</p>';
+      h += '<p><b>' + esc(spClip(o.label, 40)) + '.</b> ' + esc(techSplit(spClip(o.detail, 700), bag)) + '</p>';
     }
-    if (p.note) h += '<p>' + esc(spClip(p.note, 1400)) + '</p>';
+    if (p.note) h += '<p>' + esc(techSplit(spClip(p.note, 1400), bag)) + '</p>';
     if (p.status && p.status.kind === 'custom'){
       h += spEntries('Held', p.held, function(e){ return e.by === 'env' ? 'set in the environment' : 'held by your setting'; });
       h += spEntries('Outside this profile', p.outside, function(e){
@@ -5314,7 +5337,7 @@ function plainReason(row) {
     });
     var u = p.unclassified;
     if (u && typeof u === 'object' && Number(u.on) > 0) h += '<p>' + esc(String(Number(u.on))) + ' feature(s) not classified yet are switched on by hand.</p>';
-    return h;
+    return h + techBlock(bag);
   }
 
   function spBusy(on){
@@ -5749,16 +5772,17 @@ function plainReason(row) {
       + '" aria-controls="ev-info-' + id + '" aria-label="' + esc('About the verdict for ' + name) + '">i</button>';
   }
   function attrCaveatsHtml(f){
-    var out = '', label = attrS(f, 'verdict.label', 300);
-    if (label) out += '<p>' + esc(label) + '</p>';
+    var out = '', label = attrS(f, 'verdict.label', 300), bag = [];
+    if (label) out += '<p>' + esc(techSplit(label, bag)) + '</p>';
     ['verdict.reasons', 'verdict.caveats'].forEach(function(p){
       var list = attrGet(f, p);
       if (!Array.isArray(list) || !list.length) return;
       out += '<ul class="ev-ul">' + list.slice(0, 8).map(function(x){
         var t = typeof x === 'string' ? x.slice(0, 240) : attrS(x, 'text', 240);
-        return t ? '<li>' + esc(t) + '</li>' : '';
+        return t ? '<li>' + esc(techSplit(t, bag)) + '</li>' : '';
       }).join('') + '</ul>';
     });
+    out += techBlock(bag);
     var pv = attrN(f, 'policy_v');
     return out + (pv !== null ? '<p class="ev-muted">Policy version ' + attrInt(pv) + '. A verdict is guidance: nothing changes by itself.</p>' : '');
   }
@@ -5903,11 +5927,13 @@ function plainReason(row) {
   }
   function attrSecDid(r){
     var f = r.raw, a = attrGet(f, 'action');
-    var out = attrChipHtml(r) + (attrS(f, 'verdict.label', 300) ? '<p>' + esc(attrS(f, 'verdict.label', 300)) + '</p>' : '');
+    var bag = [];
+    var out = attrChipHtml(r) + (attrS(f, 'verdict.label', 300) ? '<p>' + esc(techSplit(attrS(f, 'verdict.label', 300), bag)) + '</p>' : '');
     var reasons = attrGet(f, 'verdict.reasons');
-    if (Array.isArray(reasons)) out += attrList(reasons.slice(0, 8).map(function(x){ var t = attrS(x, 'text', 240); return t ? esc(t) : ''; }).filter(Boolean));
+    if (Array.isArray(reasons)) out += attrList(reasons.slice(0, 8).map(function(x){ var t = attrS(x, 'text', 240); return t ? esc(techSplit(t, bag)) : ''; }).filter(Boolean));
     var cav = attrGet(f, 'verdict.caveats');
-    if (Array.isArray(cav)) out += attrList(cav.slice(0, 8).map(function(x){ var t = typeof x === 'string' ? x.slice(0, 240) : attrS(x, 'text', 240); return t ? esc(t) : ''; }).filter(Boolean));
+    if (Array.isArray(cav)) out += attrList(cav.slice(0, 8).map(function(x){ var t = typeof x === 'string' ? x.slice(0, 240) : attrS(x, 'text', 240); return t ? esc(techSplit(t, bag)) : ''; }).filter(Boolean));
+    out += techBlock(bag);
     if (!attrIs(a)) return out + '<p class="ev-muted">No per-call outcome has been recorded for this feature.</p>';
     var parts = ATTR_OUTCOME.map(function(o){ return [o[0], attrOutcomeLabel(o), attrN(a, o[2])]; }), total = 0;
     parts.forEach(function(p){ total += p[2] || 0; });

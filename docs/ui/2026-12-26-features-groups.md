@@ -40,3 +40,16 @@ The owner's words, 2026-12-26: "Fix everything that still needs fixing", and abo
 - `features_groups.test.js` against the parent page (`ATTR_DASHBOARD_HTML`): 11 of 11 red. Other new tests: red not shown.
 - **Not run**: every Playwright spec named above (this Mac's lane was held and its line and the FMP line were not empty when checked). They are written and `node --check` clean only. Pixel baselines stay red until T060.
 - Seen in a real browser (sandbox gateway, light and dark, 390 and 1440 px): see the report of the lane.
+
+## Plain words first in the Features popups (spec 009 T068, FR-091)
+
+The first reading test found, in the "i" popups and the evidence drawer, names such as an environment variable, a request
+header, a document path and a field name. `dashboard.html` now routes every such text through `techSplit()`: a name matching the
+pattern `TECH_RE` (`CHEAPER_*`, `x-cheaper-*`, `docs/...`, file names, any word with an underscore) is taken out of the visible
+sentence (a bracket that holds one goes; a sentence that is only a name goes), and the whole original text goes, word for word,
+into a collapsed `<details class="tech"><summary>Technical details</summary>` at the end of the same popup (`techBlock()`).
+Places: the intro of the tab, each feature row popup (summary, proof, the fixed-by line), the savings-profile popup, and the
+verdict text in the evidence drawer. A locked feature reads "Fixed from outside this page, so it cannot be switched here."
+Nothing is lost and no claim is added. Tests: `cli/test/html.test.js` (two new tests, one old pin changed from "Technical." to
+the collapsed part), `tests/e2e/words.spec.js` (written, not run in Playwright). Read in a real browser over the seeded sandbox: 165
+rows, 334 popups and drawers, 167 with a Technical details part, 0 names outside it.
