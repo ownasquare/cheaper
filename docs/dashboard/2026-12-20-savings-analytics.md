@@ -154,3 +154,7 @@ contract), it has to come as a contract change plus a page change together. The 
 | 7.4 `xhigh` bars, "learning loop's effort decisions" | data not stored; chart is honestly "requested effort" |
 | 7.4 "savings below their cost premium" | no per-effort counterfactual exists; the flag is "spent, saved nothing" |
 | 7.7 a separate 375 px layout | one layout; the effort row scrolls sideways when levels do not fit |
+
+## The three baselines share one token basis (2026-12-26)
+
+`vs your model`, `vs all-frontier` and the spent figure are the same priced calls, priced at three models on the **same** token classes: fresh input, cache read, cache write 5m and 1h. `baselines.highest_tier` is `billed_top - spent`; `billed_top` is the requested family's top-tier representative, on the row's own day, cache included (`metrics.py`: `billed_top = cost_of_model(_rep, it, ot, **kw)`). Until this fix it left the cache tokens out, which could print "you spent more than all-frontier" for a period that saved money. The representative is a definition, not the requested model, so the two baselines can differ by that rate gap. Pinned by the three `test_all_frontier_*` tests in `cli/assets/gateway/tests/test_metrics.py`; the sentence "a real result, not an error" is only reachable when the arithmetic really gives a negative (`test_all_frontier_overspend_still_reads_negative_with_cache_tokens`).
