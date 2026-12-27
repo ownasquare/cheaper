@@ -171,6 +171,12 @@ test.describe('feature evidence', () => {
     await dash.open('reports');
     const card = page.locator('#evImpact');
     await expect(card).toBeVisible();
+    // Feature impact is an accordion section like every block of Reports: closed at first (spec 009 FR-003, FR-020).
+    const head = card.locator('button[data-ev-impsec]');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await expect(card.locator('#evImpBody')).toBeHidden();
+    await head.click();
+    await expect(card.locator('#evImpBody')).toBeVisible();
     await expect(card).toContainText('Layer figures are estimates and are never added to each other or to routing figures.');
     await expect(card.locator('tbody tr:not(.ev-imp-d)')).toHaveCount(5);
     expect(await card.innerText()).not.toMatch(/\btotal|\bsav/i);

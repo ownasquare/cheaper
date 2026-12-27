@@ -79,3 +79,67 @@ test('the detector catches a planted 600 px cell', async ({ dash, page }) => {
   const planted = await page.evaluate(detector, '#logsTable');
   expect(planted.cut.length, 'the planted wide cell was not caught').toBeGreaterThanOrEqual(1);
 });
+
+// ---- Reports (spec 009 T023: FR-014, FR-019, FR-020) ------------------------------------------------------------------
+// Cells of any block, by selector. A cell is cut when its content is wider than its box.
+function cutCells(sel) {
+  const cells = Array.from(document.querySelectorAll(sel)).filter((c) => c.getBoundingClientRect().width > 0);
+  const cut = [];
+  for (const c of cells) {
+    const label = (c.getAttribute('data-label') || c.className || c.textContent).replace(/\s+/g, ' ').trim().slice(0, 24);
+    const wrap = c.closest('.table-wrap');
+    if (c.scrollWidth > c.clientWidth + 1) cut.push(`${label}: ${c.scrollWidth} in ${c.clientWidth}`);
+    else if (wrap && c.getBoundingClientRect().right > wrap.getBoundingClientRect().right + 1) cut.push(`${label}: outside the table box`);
+  }
+  return { looked: cells.length, cut };
+}
+const REPORT_CELLS = 'table.ladder tbody td, #composition .comp-row > span, #popGrid .pop-card, #byTool .tool-row > div, #bySource .tool-row > div';
+
+async function openEverySection(page) {
+  await page.$$eval('#tab-reports button.acc-t[aria-expanded="false"]', (bs) => bs.forEach((b) => b.click()));
+  await expect(page.locator('#tab-reports button.acc-t[aria-expanded="false"]')).toHaveCount(0);
+  await expect(page.locator('#ladderBody tr').first()).toBeVisible();
+}
+
+for (const width of WIDTHS) {
+  test.describe(`Reports at ${width} px`, () => {
+    test('nothing is cut, the bounds of each period are visible, and the page does not scroll sideways', async ({ dash, page, pageErrors }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await dash.open('reports');
+      await openEverySection(page);
+      await page.waitForTimeout(400);
+      const res = await page.evaluate(cutCells, REPORT_CELLS);
+      expect(res.looked, 'the check looked at almost nothing').toBeGreaterThanOrEqual(30);
+      expect(res.cut, 'cells that are cut off').toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'the page scrolls sideways').toBe(true);
+      // "Savings by period" is one table at 940 px and up and cards below 761 px; its own scroll box never has anything to scroll.
+      expect(await page.evaluate(() => { const w = document.querySelector('table.ladder').closest('.table-wrap'); return w.scrollWidth <= w.clientWidth + 1; })).toBe(true);
+      const bounds = await page.$$eval('table.ladder tbody tr:not(.rownote):not(.legacy):not(.total) .pw', (els) => els.map((e) => ({
+        t: e.textContent.trim(), w: e.getBoundingClientRect().width, clipped: e.scrollWidth > e.clientWidth + 1 })));
+      expect(bounds.length).toBeGreaterThanOrEqual(5);
+      for (const b of bounds) {
+        expect(b.w, 'the bounds are not visible').toBeGreaterThan(40);
+        expect(b.clipped, `the bounds are cut: ${b.t}`).toBe(false);
+        expect(b.t).toMatch(/→|—/);
+      }
+      if (width === 1280) {
+        const h = await page.evaluate(() => document.getElementById('tab-reports').getBoundingClientRect().height);
+        expect(h, 'Reports with every section open is at most 4,000 px high at 1280 px').toBeLessThanOrEqual(4000);
+      }
+      expectClean(pageErrors, `Reports at ${width} px logged problems`);
+    });
+  });
+}
+
+test('the Reports detector catches a planted wide cell', async ({ dash, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await dash.open('reports');
+  await expect(page.locator('#ladderBody tr').first()).toBeVisible();
+  expect((await page.evaluate(cutCells, 'table.ladder tbody td')).cut).toEqual([]);
+  await page.evaluate(() => {
+    const td = document.querySelector('table.ladder tbody td.num');
+    td.style.cssText = 'width:60px;max-width:60px;overflow:visible;white-space:nowrap';
+    td.textContent = 'x'.repeat(120);
+  });
+  expect((await page.evaluate(cutCells, 'table.ladder tbody td')).cut.length, 'the planted cell was not caught').toBeGreaterThanOrEqual(1);
+});

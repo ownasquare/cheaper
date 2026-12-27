@@ -211,7 +211,7 @@
   .opp .saved{color:var(--green);font-weight:600;}
   .opp .meta{color:var(--muted);font-size:0.74rem;margin-top:2px;}
   .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
-  @media (max-width:760px){.two-col{grid-template-columns:1fr;} .tool-row{grid-template-columns:90px 40px 1fr 70px;font-size:0.76rem;}}
+  @media (max-width:760px){.two-col{grid-template-columns:1fr;} .tool-row{grid-template-columns:112px 40px 1fr 70px;font-size:0.76rem;}}
 
   .counts-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:20px;}
   .value.neutral{color:var(--text);}
@@ -555,6 +555,7 @@
   .trend-axis{display:flex;gap:3px;font-size:0.6rem;color:var(--muted);margin-top:4px;
     width:max-content;min-width:100%;}
   .trend-axis span{flex:0 0 26px;text-align:center;}
+  .trend-axis .yr{display:block;font-style:normal;color:var(--text);}
 
   /* ---- Logs: filters + register ---- */
   .logs-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;
@@ -614,7 +615,7 @@
     .logs-filters{gap:8px;}
     .logs-filters label{flex:1 1 130px;}
     .pop-grid{grid-template-columns:1fr;}
-    .comp-row{grid-template-columns:1fr 74px 74px;}
+    .comp-row{grid-template-columns:1fr 86px 86px;}
     .comp-row .c{display:none;}
     /* The register scrolls horizontally rather than wrapping: an audit row whose
        columns re-flow onto two lines stops being scannable, and `basis`/`grain` must
@@ -623,7 +624,6 @@
        narrow screens get an explicit affordance: a right-edge fade plus a one-line
        hint above it. */
     .table-wrap{-webkit-overflow-scrolling:touch;position:relative;}
-    table.ladder{min-width:820px;}
     .scrollhint{display:block;font-size:0.7rem;color:var(--muted);margin:0 0 6px;}
     .scrollhint::after{content:" \2192";}
     .panel{position:relative;}
@@ -632,6 +632,17 @@
       background:linear-gradient(to right,transparent,var(--card));}
   }
   .scrollhint{display:none;}
+  @media (max-width:760px){
+    .table-wrap{overflow-x:visible;}
+    table.ladder thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    table.ladder,table.ladder tbody{display:block;}
+    table.ladder tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
+    table.ladder tbody td{display:block;border:0;padding:0;white-space:normal;min-width:0;text-align:left;}
+    table.ladder tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
+    table.ladder tbody td.pcell,table.ladder tbody td[colspan]{grid-column:1 / -1;}
+    table.ladder tbody tr.rownote{display:block;border:0;padding:0 12px;margin:-6px 0 10px;}
+    table.ladder .pw{white-space:normal;}
+  }
   /* Logs below 1300 px (1200 was the first guess in spec 009 FR-013; the table needs about 1060 px of panel): each call is a card with labelled values, so nothing is cut and nothing scrolls sideways (FR-013). */
   @media (max-width:1299px){
     #tab-logs .table-wrap{overflow-x:visible;}
@@ -684,6 +695,24 @@
     .scrollhint{display:none !important;}
   }
 
+  /* Accordion sections on Reports (spec 009 contract C2): the whole heading is the button, first section open. */
+  .panel h2.acc-h{margin:0;}
+  .acc-t{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:24px;background:none;border:0;color:var(--text);font:inherit;font-weight:600;padding:0;cursor:pointer;text-align:left;}
+  .acc-t:focus-visible{outline:2px solid var(--green);outline-offset:2px;}
+  .acc-t[aria-expanded="true"] .ev-chev{transform:rotate(180deg);}
+  .acc-b{margin-top:12px;}
+  .acc-h2row{display:flex;align-items:center;gap:6px;}
+  .acc-h2row .acc-h{flex:1 1 auto;min-width:0;}
+  .acc-h2row .info-btn{margin-left:0;flex:0 0 auto;}
+  .ev-impall{margin-top:8px;}
+  .acc-b[hidden]{display:none;}
+  @media print{.acc-b[hidden]{display:block !important;} .acc-t .ev-chev{display:none;}}
+  /* Savings by period: the window's bounds stand under the period's name; below 760 px each period is a card (spec 009 FR-014). */
+  table.ladder td.pcell{white-space:normal;}
+  table.ladder .pn{display:block;font-weight:600;}
+  table.ladder .pw{display:block;color:var(--muted);font-size:0.7rem;font-weight:400;white-space:nowrap;}
+  table.ladder tbody tr.total td.pcell .pn{font-weight:600;}
+  .comp-row .k{white-space:normal;overflow-wrap:anywhere;}
   /* Features tab: one row per token-saving feature, a segmented control for its state. */
   .feat-group{margin:14px 0 4px;color:var(--muted);font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;}
   .feat-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);}
@@ -949,118 +978,95 @@
   <!-- ============================= REPORTS ============================= -->
   <section class="tabpane" id="tab-reports">
 
-    <!-- BLOCK 1 — the period ladder. DISJOINT windows with their literal local bounds
-         printed under the heading. The old ladder nested (week ⊇ today ⊇ …), so a
-         reader who added the column counted today six times, and "this month vs last
-         month" was not expressible at all. -->
+    <!-- Every block is an accordion section (spec 009 FR-003, FR-020; contract C2): a button with aria-expanded and aria-controls in
+         the heading, the whole header is the target, the first section is open. The sections are drawn while closed, so nothing waits
+         for the first press, and they all print open (see @media print). -->
     <div class="panel">
-      <!-- The additivity claim is CONDITIONAL and this markup asserted it unconditionally.
-           renderLadder() rewrites it off the same predicate cli/src/reports.js applies over
-           the same periods: with even one withholding window on screen the dollar column
-           does NOT sum to Lifetime, and the static wording denied a 0.06 gap the same table
-           displayed. -->
-      <h2>Savings by period
-        <span class="h2note" id="ladderHeadNote">disjoint windows &mdash; these add up to lifetime</span></h2>
-      <div class="basis-legend" id="basisLegend">
-        <span><i class="sw measured"></i>measured <span class="muted">&mdash; observed by the gateway from provider-reported usage</span></span>
-        <span><i class="sw estimated"></i>estimated <span class="muted">&mdash; reconstructed from local transcripts</span></span>
-        <span class="muted">The two bases carry separate totals and are never summed.</span>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="periods" aria-expanded="true" aria-controls="acc-periods"><span>Savings by period<span class="h2note" id="ladderHeadNote">disjoint windows &mdash; these add up to lifetime</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-periods">
+        <div class="basis-legend" id="basisLegend">
+          <span><i class="sw measured"></i>measured <span class="muted">&mdash; observed by the gateway from provider-reported usage</span></span>
+          <span><i class="sw estimated"></i>estimated <span class="muted">&mdash; reconstructed from local transcripts</span></span>
+          <span class="muted">The two bases carry separate totals and are never summed.</span>
+        </div>
+        <!-- tabindex + role: a region that scrolls must be reachable by keyboard. On a phone this table is a list of cards and does not scroll. -->
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Savings by period">
+          <table class="ladder">
+            <thead><tr>
+              <th>Period</th>
+              <th class="num">Saved (measured)</th>
+              <th class="num">Saved (estimated)</th>
+              <th class="num">Spent (measured)</th>
+              <th class="num">Spent (estimated)</th>
+              <th class="num">Events (measured)</th>
+              <th class="num">Events (estimated)</th>
+            </tr></thead>
+            <tbody id="ladderBody"></tbody>
+          </table>
+        </div>
+        <div class="empty-note" id="ladderNotes"></div>
       </div>
-      <span class="scrollhint">Swipe the table to see spend and event counts</span>
-      <!-- tabindex + role: a region that scrolls must be reachable by keyboard, or its
-           off-screen columns are unreachable without a mouse or a touchscreen. -->
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table">
-        <table class="ladder">
-          <thead><tr>
-            <th>Period</th>
-            <th class="num">Saved (measured)</th>
-            <th class="num">Saved (estimated)</th>
-            <th class="num">Spent (measured)</th>
-            <th class="num">Spent (estimated)</th>
-            <th class="num">Events (measured)</th>
-            <th class="num">Events (estimated)</th>
-            <th>Window (local)</th>
-          </tr></thead>
-          <tbody id="ladderBody"></tbody>
-        </table>
-      </div>
-      <div class="empty-note" id="ladderNotes"></div>
     </div>
-
-    <!-- BLOCK 2 — period over period, with an explicit n on BOTH sides so a 400% jump
-         on 3 events reads as the noise it is. -->
     <div class="panel">
-      <h2>Period over period
-        <span class="h2note">n is shown on both sides</span></h2>
-      <div class="pop-grid" id="popGrid"></div>
-    </div>
-
-    <!-- BLOCK 3 — composition. -->
-    <div class="panel">
-      <h2>Composition</h2>
-      <div class="toggle" id="dimToggle" role="group" aria-label="Composition dimension">
-        <button type="button" data-dim="served">by served model</button>
-        <button type="button" data-dim="base">by baseline model</button>
-        <button type="button" data-dim="tier">by tier</button>
-        <button type="button" data-dim="harness">by harness</button>
-        <button type="button" data-dim="decision">by decision</button>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="pop" aria-expanded="false" aria-controls="acc-pop"><span>Period over period<span class="h2note">n is shown on both sides</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-pop" hidden>
+        <div class="pop-grid" id="popGrid"></div>
       </div>
-      <div id="composition"></div>
     </div>
-
-    <!-- BLOCK 4 — a DATED trend, distinct from the Dashboard's 1h live sparkline. -->
     <div class="panel">
-      <h2>Trend
-        <span class="h2note">bucketed on each call&rsquo;s own local day</span></h2>
-      <div class="toggle" id="bucketToggle" role="group" aria-label="Trend bucket">
-        <button type="button" data-bucket="day">day</button>
-        <button type="button" data-bucket="week">week</button>
-        <button type="button" data-bucket="month">month</button>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="comp" aria-expanded="false" aria-controls="acc-comp"><span>Composition</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-comp" hidden>
+        <div class="toggle" id="dimToggle" role="group" aria-label="Composition dimension">
+          <button type="button" data-dim="served">by served model</button>
+          <button type="button" data-dim="base">by baseline model</button>
+          <button type="button" data-dim="tier">by tier</button>
+          <button type="button" data-dim="harness">by harness</button>
+          <button type="button" data-dim="decision">by decision</button>
+        </div>
+        <div id="composition"></div>
       </div>
-      <div id="trendWrap"></div>
     </div>
-
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="trend" aria-expanded="false" aria-controls="acc-trend"><span>Trend<span class="h2note">bucketed on each call&rsquo;s own local day</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-trend" hidden>
+        <div class="toggle" id="bucketToggle" role="group" aria-label="Trend bucket">
+          <button type="button" data-bucket="day">day</button>
+          <button type="button" data-bucket="week">week</button>
+          <button type="button" data-bucket="month">month</button>
+        </div>
+        <div id="trendWrap"></div>
+      </div>
+    </div>
     <div class="two-col">
-      <!-- These two read the PROXY's own metrics.db, not the folded event store, so
-           their totals legitimately differ from the ladder's `measured` column above.
-           Saying so in the heading is the whole point: two unlabelled "measured
-           savings" figures on one page make a reader conclude one of them is lying. -->
-      <div class="panel">
-        <h2>Savings by tool
-          <span class="h2note">gateway proxy rows only &mdash; a different row set from the ladder above</span></h2>
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="tool" aria-expanded="false" aria-controls="acc-tool"><span>Savings by tool<span class="h2note">gateway proxy rows only &mdash; a different row set from the ladder above</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-tool" hidden>
         <div id="byTool"></div>
       </div>
-      <div class="panel">
-        <h2>Savings by source
-          <span class="h2note">gateway proxy rows only</span></h2>
+    </div>
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="source" aria-expanded="false" aria-controls="acc-source"><span>Savings by source<span class="h2note">gateway proxy rows only</span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-source" hidden>
         <div id="bySource"></div>
       </div>
     </div>
-
-    <!-- The old "savings by period" card grid is GONE, deliberately.
-         It rendered the six NESTED "since" windows (today ⊂ week ⊂ month ⊂ …), so on
-         any day whose traffic is recent it showed the same figure six times and invited
-         the reader to add them — counting today six times over. The disjoint ladder at
-         the top of this tab answers the same question correctly, and the proxy's own
-         measured view is its `measured` column. Keeping both on one page would be worse
-         than either: a reader would compare them and conclude one of them is lying. -->
-    <div class="panel">
-      <h2>Report &amp; export</h2>
-      <!-- Navigates rather than printing in place: /report is a print-first layout
-           with the audit provenance block, and it embeds its data server-side so the
-           PDF can never capture a half-loaded page. In the desktop app the dashboard
-           is loaded remotely and cannot reach the preload bridge, so this stays a
-           plain link; the one-click PDF lives in the tray menu. -->
-      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <a class="navpill" id="reportLink" href="/report" data-tokened>📄 Printable report &amp; PDF</a>
-        <span class="muted" style="font-size:0.78rem">Opens a print-ready page with the
-          full method and provenance statement.</span>
-      </div>
     </div>
 
     <div class="panel">
-      <h2>Peek &mdash; what you could have saved sooner</h2>
-      <div id="peekPanel"></div>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="export" aria-expanded="false" aria-controls="acc-export"><span>Report &amp; export</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-export" hidden>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <a class="navpill" id="reportLink" href="/report" data-tokened>📄 Printable report &amp; PDF</a>
+          <span class="muted" style="font-size:0.78rem">Opens a print-ready page with the
+            full method and provenance statement.</span>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="peek" aria-expanded="false" aria-controls="acc-peek"><span>Peek &mdash; what you could have saved sooner</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-peek" hidden>
+        <div id="peekPanel"></div>
+      </div>
     </div>
 
     <!-- Feature impact: hidden until /healthz advertises attribution (see the ATTRIBUTION block). -->
@@ -1613,27 +1619,27 @@ function plainCount(n, one, many) {
 // The sentences are made from the counts and never from the old text.
 function plainStoreNotices(counts) {
   var c = counts || {};
-  function num(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
+  function plainNum(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
   var out = [];
-  var n = num(c.quarantined);
+  var n = plainNum(c.quarantined);
   if (n) out.push(plainCount(n, n + ' record is left out: it is not certain enough to count.',
     n + ' records are left out: they are not certain enough to count.'));
-  n = num(c.unreadable);
+  n = plainNum(c.unreadable);
   if (n) out.push(plainCount(n,
     n + ' file of records could not be opened, so calls are missing here. How many is not known.',
     n + ' files of records could not be opened, so calls are missing here. How many is not known.'));
-  n = num(c.corrupt);
+  n = plainNum(c.corrupt);
   if (n) out.push(plainCount(n,
     n + ' file of records is damaged, so calls are missing here. How many is not known.',
     n + ' files of records are damaged, so calls are missing here. How many is not known.'));
-  n = num(c.bad);
+  n = plainNum(c.bad);
   if (n) out.push(plainCount(n, n + ' line could not be read and was left out.',
     n + ' lines could not be read and were left out.'));
-  n = num(c.futureSchema);
+  n = plainNum(c.futureSchema);
   if (n) out.push(plainCount(n,
     n + ' record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
     n + ' records were written by a newer Cheaper and are not counted. Update it: npm i -g cheaper'));
-  n = num(c.partialTail);
+  n = plainNum(c.partialTail);
   if (n) out.push(plainCount(n,
     'The last line of ' + n + ' file was still being written. It is read next time.',
     'The last line of ' + n + ' files was still being written. It is read next time.'));
@@ -3289,41 +3295,39 @@ function plainReason(row) {
     }
 
     if (!rows.length){
-      body.innerHTML = '<tr><td colspan="8" class="muted">No period data yet. '
+      body.innerHTML = '<tr><td colspan="7" class="muted">No period data yet. '
         + 'Events appear after an end-of-chat tagline runs, or run '
         + '<code>cheaper import --since 2026-07-01 --dry-run</code>.</td></tr>';
       if (notes) notes.textContent = '';
       return;
     }
+    // The six figure cells carry their header's words in data-label, which the card layout (below 760 px) prints beside each value.
+    var LADDER_LABELS = ['Saved (measured)', 'Saved (estimated)', 'Spent (measured)', 'Spent (estimated)', 'Events (measured)', 'Events (estimated)'];
+    var figures = function(w){
+      return [['measured','saved'], ['estimated','saved'], ['measured','spent'], ['estimated','spent'], ['measured','calls'], ['estimated','calls']]
+        .map(function(c, k){ return basisCell(w, c[0], c[1]).replace(/^<td/, '<td data-label="' + LADDER_LABELS[k] + '"'); }).join('');
+    };
     var html = '';
     rows.forEach(function(w){
-      html += '<tr>' +
-        '<td>' + esc(w.label || w.key) + '</td>' +
-        basisCell(w,'measured','saved') + basisCell(w,'estimated','saved') +
-        basisCell(w,'measured','spent') + basisCell(w,'estimated','spent') +
-        basisCell(w,'measured','calls') + basisCell(w,'estimated','calls') +
-        // The LITERAL local bounds, printed. "This month" alone tells the reader nothing
-        // about which instants were included, and an export must be reproducible from
-        // its own header.
-        '<td class="muted" style="font-size:0.72rem">' + fmtLocal(w.from) + ' &rarr; ' + fmtLocal(w.to) + '</td>' +
+      // The LITERAL local bounds stand under the period's name. "This month" alone tells the reader nothing about which
+      // instants were included, and an export must be reproducible from its own header.
+      html += '<tr><td class="pcell"><span class="pn">' + esc(w.label || w.key) + '</span><span class="pw">'
+        + fmtLocal(w.from) + ' &rarr; ' + fmtLocal(w.to) + '</span></td>' + figures(w) +
         '</tr>';
       // Notes belong to their ROW, not to a pooled list under the table: with six
       // windows and a shared footnote block a reader cannot tell which period a
       // "100% of this window is unpriceable" sentence describes.
       var wNotes = suppressionNotes(w);
       if (wNotes.length){
-        html += '<tr class="rownote"><td colspan="8">'
+        html += '<tr class="rownote"><td colspan="7">'
           + wNotes.map(function(n){ return '&#8627; ' + esc(n); }).join('<br>')
           + '</td></tr>';
       }
     });
     var lt = rep.lifetime;
     if (lt){
-      html += '<tr class="total"><td>Lifetime</td>' +
-        basisCell(lt,'measured','saved') + basisCell(lt,'estimated','saved') +
-        basisCell(lt,'measured','spent') + basisCell(lt,'estimated','spent') +
-        basisCell(lt,'measured','calls') + basisCell(lt,'estimated','calls') +
-        '<td class="muted" style="font-size:0.72rem">all recorded history</td></tr>';
+      html += '<tr class="total"><td class="pcell"><span class="pn">Lifetime</span><span class="pw">all recorded history</span></td>'
+        + figures(lt) + '</tr>';
     }
     // A THIRD visual state. Legacy rows are chat-grain with FROZEN dollars and a
     // known-imprecise timestamp, so they are excluded from every period above and are
@@ -3337,7 +3341,7 @@ function plainReason(row) {
       // cross-basis double count. It spans the money columns as prose instead, which
       // cannot be added to anything.
       html += '<tr class="legacy"><td>Legacy (pre-store)</td>'
-        + '<td colspan="7">' + money(num(lg.usd,0)) + ' across ' + num(lg.chats,0)
+        + '<td colspan="6">' + money(num(lg.usd,0)) + ' across ' + num(lg.chats,0)
         + ' chat' + (num(lg.chats,0) === 1 ? '' : 's')
         + ' &mdash; chat-grain, dollars frozen as computed at the time, timestamps '
         + 'imprecise. Excluded from every period above AND from Lifetime; never added '
@@ -3514,10 +3518,10 @@ function plainReason(row) {
         + (up ? ' — ' + up + ' of them could not be priced and are already counted in '
                 + 'those figures, never added to them' : '');
       html += '<div class="comp-row">'
-        + '<span class="k" title="' + esc(g.key) + '">'
+        + '<span class="k" title="' + esc(plainValue(g.key)) + '">'
         // The harness dimension draws the registry chip beside the key; every other dimension
         // (served model, tier, decision) stays plain text.
-        + (typeof BR !== 'undefined' && BR && reportsState.dim === 'harness' ? harnessChipFor(g.key) : '') + esc(g.key)
+        + (typeof BR !== 'undefined' && BR && reportsState.dim === 'harness' ? harnessChipFor(g.key) : '') + esc(plainValue(g.key))
         + '</span>'
         + '<span class="m">' + compSaved(g, 'measured') + '</span>'
         + '<span class="e muted">' + compSaved(g, 'estimated') + '</span>'
@@ -3612,6 +3616,18 @@ function plainReason(row) {
     };
 
     var bars = '', axis = '', undated = '';
+    // The axis shows the year at its first label and wherever the year changes, and a month as "Dec 2026" (spec 009 FR-015).
+    // Buckets are "YYYY-MM-DD" (day, and the Monday of a week) or "YYYY-MM" (month).
+    var MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var axisYear = null;
+    var axisLabel = function(bucket){
+      var b = String(bucket), m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(b);
+      if (!m) return esc(b);
+      var yr = ' <i class="yr">' + m[1] + '</i>', first = axisYear !== m[1];
+      axisYear = m[1];
+      if (m[3]) return m[2] + '/' + m[3] + (first ? yr : '');
+      return (MONTH_NAMES[Number(m[2]) - 1] || m[2]) + yr;
+    };
     rows.forEach(function(r){
       if (r.undatable){
         // The trailing `undated` point carries rows that could be placed on NO day — no
@@ -3633,8 +3649,7 @@ function plainReason(row) {
         + '</span>';
       // MM-DD, not DD: a bare day number is ambiguous the moment the series crosses a
       // month, and this series routinely spans a year.
-      axis += '<span title="' + esc(r.bucket) + '">'
-        + esc(String(r.bucket).slice(5).replace('-', '/')) + '</span>';
+      axis += '<span title="' + esc(r.bucket) + '">' + axisLabel(r.bucket) + '</span>';
     });
 
     // Every point was undated. Saying "No dated events yet." alone would be true but would
@@ -3676,7 +3691,7 @@ function plainReason(row) {
       if (!per){
         // A gateway that predates /api/v1 is a REFUSAL to report, not a zero. Say which.
         var body = document.getElementById('ladderBody');
-        if (body) body.innerHTML = '<tr><td colspan="8" class="muted">'
+        if (body) body.innerHTML = '<tr><td colspan="7" class="muted">'
           + 'This gateway build has no reporting API. Restart it to pick up the current '
           + 'build: <code>cheaper gateway restart</code></td></tr>';
         return;
@@ -4583,10 +4598,9 @@ function plainReason(row) {
     var more = p.details.length > 1 || (p.details.length === 1 && p.details[0] !== p.short);
     var out = '<td class="whycell"><span>' + esc(p.short) + '</span>';
     if (more){
-      var id = 'lgw' + i;
-      out += '<button type="button" class="info-btn" data-pop="' + id + '" aria-expanded="false" aria-controls="' + id
+      out += '<button type="button" class="info-btn" data-pop="lgw' + i + '" aria-expanded="false" aria-controls="lgw' + i
         + '" aria-label="Every rule that applied to this call">i</button>'
-        + '<div class="info-pop" id="' + id + '" tabindex="0" role="group" aria-label="Every rule that applied to this call" hidden>'
+        + '<div class="info-pop" id="lgw' + i + '" tabindex="0" role="group" aria-label="Every rule that applied to this call" hidden>'
         + p.details.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
     }
     return out + '</td>';
@@ -5484,6 +5498,8 @@ function plainReason(row) {
   var attrBy = {};             // id -> 'harness' | 'served' | 'effort' | 'day'
   var attrImpOpen = {};        // id -> Reports row expanded
   var attrImpHidden = true;    // the collapsed "Not measurable" group
+  var attrImpSecOpen = false;  // the accordion section of Reports (closed at first, like every section but the first)
+  var attrImpShowAll = false;  // "Show all (N)": the features with no call seen are listed too
   var attrSumInfoOpen = false;
   var attrWant = '';           // id from #features?f=<id>, waiting for its row to exist
   var attrBound = false;
@@ -6228,18 +6244,25 @@ function plainReason(row) {
     var ordered = attrData.rows.filter(function(r){ return r.code !== 'not_wired'; }).sort(function(a, b){
       return ((attrHas(rank, a.id) ? rank[a.id] : 1e6) - (attrHas(rank, b.id) ? rank[b.id] : 1e6)) || (attrFam(a.family).order - attrFam(b.family).order) || (a.id < b.id ? -1 : 1);
     });
-    var main = ordered.filter(function(r){ return r.family !== 'unmeasured'; }), absent = ordered.filter(function(r){ return r.family === 'unmeasured'; });
+    // Only features with at least one call seen are listed; the others stand behind "Show all (N)" (spec 009 FR-020).
+    var seen = function(r){ var n = attrSeen(r); return n !== null && n > 0; };
+    var noCalls = ordered.filter(function(r){ return !seen(r); });
+    var listed = attrImpShowAll ? ordered : ordered.filter(seen);
+    var main = listed.filter(function(r){ return r.family !== 'unmeasured'; }), absent = listed.filter(function(r){ return r.family === 'unmeasured'; });
     var tb = main.map(attrImpactRowHtml).join('');
     if (absent.length) tb += '<tr class="ev-grp"><td colspan="7"><button type="button" class="ev-exp" id="ev-grp-btn" data-ev-grp="1" aria-expanded="' + (attrImpHidden ? 'false' : 'true')
       + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>Not measurable (' + absent.length + ')</button> <span class="muted">they apply but record no value</span></td></tr>'
       + (attrImpHidden ? '' : absent.map(attrImpactRowHtml).join(''));
-    return '<h2>Feature impact<span class="h2note">estimates, kept apart</span><button type="button" class="info-btn" data-ev-iinfo="1" aria-expanded="' + (attrImpInfoOpen ? 'true' : 'false') + '" aria-controls="evImpInfo" aria-label="How to read the feature impact table">i</button></h2>'
+    return '<div class="acc-h2row"><h2 class="acc-h"><button type="button" class="acc-t" data-ev-impsec="1" aria-expanded="' + (attrImpSecOpen ? 'true' : 'false') + '" aria-controls="evImpBody"><span>Feature impact<span class="h2note">estimates, kept apart</span></span><span class="ev-chev" aria-hidden="true">\u25BE</span></button></h2><button type="button" class="info-btn" data-ev-iinfo="1" aria-expanded="' + (attrImpInfoOpen ? 'true' : 'false') + '" aria-controls="evImpInfo" aria-label="How to read the feature impact table">i</button></div>'
+      + '<div class="acc-b" id="evImpBody"' + (attrImpSecOpen ? '' : ' hidden') + '>'
       + '<div class="info-pop" id="evImpInfo" tabindex="0" role="group" aria-label="How to read the feature impact table"' + (attrImpInfoOpen ? '' : ' hidden') + '><b>Exposure</b> is the calls the gateway saw with the feature on or in shadow, and their share of every call recorded. <b>Fired</b> is how often it applied on eligible calls, with a 95% interval. '
       + '<b>Estimated price range</b> is a range of API-equivalent spend, because the layers estimate the tokens they keep out and the price of those tokens depends on what the cache would have done. Estimator error is not included. <b>Overhead</b> is the time it adds at p95. Nothing in this table is added up, and a row with no value record says so.</div>'
       + '<div class="ev-bar">' + ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw'].map(attrSelectHtml).join('') + '</div>'
       + (attrStale ? '<div class="empty-note">The gateway did not answer the last refresh. Showing the last figures received.</div>' : '')
       + '<div class="table-wrap" tabindex="0" role="region" aria-label="Feature impact (scrollable)"><table class="ev-imp"><thead><tr><th>Feature</th><th>Last ' + ATTR_RIBBON_DAYS + ' days</th><th class="num">Exposure</th><th class="num">Fired</th><th>Estimated price range</th><th class="num">Overhead p95</th><th>Verdict</th></tr></thead><tbody>' + tb + '</tbody></table></div>'
-      + '<div class="unpriced-note">Layer figures are estimates and are never added to each other or to routing figures.</div>';
+      + (noCalls.length ? '<div class="ev-impall"><button type="button" class="ev-exp" data-ev-impall="1" aria-expanded="' + (attrImpShowAll ? 'true' : 'false') + '"><span class="ev-chev" aria-hidden="true">\u25BE</span>'
+        + (attrImpShowAll ? 'Show only features with calls' : 'Show all (' + noCalls.length + ')') + '</button></div>' : '')
+      + '<div class="unpriced-note">Layer figures are estimates and are never added to each other or to routing figures.</div></div>';
   }
   function attrPaintImpDetails(){
     Object.keys(attrImpOpen).forEach(function(id){
@@ -6261,7 +6284,13 @@ function plainReason(row) {
   }
   function attrOnImpactClick(ev){
     var t = ev && ev.target, hit = function(s){ return (t && t.closest) ? t.closest(s) : null; }, b, id;
-    if ((b = hit('button[data-ev-imp]'))){
+    if ((b = hit('button[data-ev-impsec]')) || (b = hit('button[data-ev-impall]'))){
+      var which = b.hasAttribute('data-ev-impsec') ? 'data-ev-impsec' : 'data-ev-impall';
+      if (which === 'data-ev-impsec') attrImpSecOpen = !attrImpSecOpen; else attrImpShowAll = !attrImpShowAll;
+      attrRenderImpact();
+      var again = document.querySelector ? document.querySelector('[' + which + ']') : null;
+      if (again && again.focus) again.focus();
+    } else if ((b = hit('button[data-ev-imp]'))){
       id = b.getAttribute('data-ev-imp');
       if (!ATTR_ID_RE.test(String(id))) return;
       attrImpOpen[id] = !attrImpOpen[id];
@@ -6722,6 +6751,16 @@ function plainReason(row) {
     if (!pop) return;
     pop.hidden = !pop.hidden;
     b.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+  });
+  // Accordion sections (contract C2): one shared listener for the static sections of Reports.
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('button.acc-t[data-acc]') : null;
+    if (!b) return;
+    var body = document.getElementById(b.getAttribute('aria-controls'));
+    if (!body) return;
+    var open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.hidden = !open;
   });
   document.addEventListener('keydown', function(ev){
     if (ev.key !== 'Escape' && ev.key !== 'Esc') return;

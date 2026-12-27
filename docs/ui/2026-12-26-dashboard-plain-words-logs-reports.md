@@ -43,3 +43,21 @@ Why a sentence may name a size only with the row's `tier`: a stored reason is cu
 | Footer | "N row(s) were quarantined from the fold ...", "N segment(s) end in a partial line ...", "NEWER Cheaper", the 20,000 cap in a sentence of its own | the sentences of FR-082, made by `plainStoreNotices` from the counts the register sends (`fold.quarantined`, `read.unreadable`, `read.corrupt`, `read.bad`, `read.future_schema`, `read.partial_tail`, `count_capped`/`truncated`, and the absence of `/api/v1`). A count of 0 gives no sentence, so the footer is empty when nothing is missing. It stays visible (a missing record changes what the figures mean). "Lines that do not parse" (`read.bad`) had no notice before |
 
 Tests: `cli/test/html.test.js` (footer driver: each count, none without a count, the old words gone; the heading, the twelve sentences in order, no "Non-hideable", the cache words); `tests/e2e/journey.spec.js` (the icon opens twelve sentences and Esc closes it; the footer with counts injected through the real route, empty without them).
+
+## T023. Reports: accordion sections, fitting periods table, years on the axis
+
+| Place | Before | Now |
+|---|---|---|
+| Structure | eight panels, all open, in a column of about 3,900 px at 390 px | every block is an accordion section (contract C2: the heading is a button with `aria-expanded` and `aria-controls`, a chevron, one shared click handler `button.acc-t[data-acc]`). **Savings by period** is open, the rest closed. They are drawn while closed, so nothing waits for a first press, and `@media print` shows every closed body (`.acc-b[hidden]{display:block !important}`), so paper drops nothing. The state is not remembered between visits. Height with every section open: 2,206 px at 1440, 3,910 px at 390 (limit 4,000 px at 1280, FR-019) |
+| Savings by period | 8 columns, last one "Window (local)", cut at 940 and 1440; swipe hint | 7 columns. The window's bounds stand under the period's name (`12/26/2026, 00:00 → 12/27/2026, 00:00`; Lifetime: "all recorded history"). Below 761 px each period is a card with the header words beside each value (`data-label`). No minimum width, no swipe hint. The notes under the periods and the row of old chats keep their words; they change in T063 |
+| Composition | size and group codes as stored | `plainValue`: `passthrough` reads "kept"; `(unclassified)`, `(unknown)`, `(none)` and an empty value read "not recorded" (FR-036). A long key wraps instead of ending in an ellipsis; two columns are 86 px wide on a phone, the by-tool name column 112 px, so no label is cut |
+| Trend axis | `MM/DD`, no year; a month showed `12` | the year at the first label and wherever it changes (`11/22 2025`, `08/31 2026`, `11/30`); a month always reads `Dec 2026`; one bucket names its year; undated calls stay off the axis |
+| Feature impact | every wired feature, a collapsed "Not measurable" group | an accordion section, closed at first, with the info icon beside its heading (an icon cannot sit inside a button). Only features with at least one call seen are listed; **Show all (N)** (below the table) brings the rest, "Show only features with calls" takes them away again |
+
+Tests: `cli/test/html.test.js` (the eight sections and which is open, ids kept, print rule; the seven headers, the bounds line, data labels, the legacy row; the axis with two years, months, one bucket and undated calls; Composition words), `cli/test/attribution_dashboard_surfaces.test.js` (Feature impact: closed section, hidden feature, Show all), `tests/e2e/fit.spec.js` (Reports at 390, 940, 1280, 1440 with every section open: no cut cell, bounds visible and whole, no sideways scroll, at most 4,000 px at 1280, and a planted wide cell is caught), `tests/e2e/journey.spec.js` (the sections by keyboard; Composition and axis words; the older Reports journeys press their section first), `tests/e2e/attribution.spec.js` (Feature impact is closed, then opens).
+
+### Not done in T023 (belongs to later tasks)
+The notes under the periods and the legacy row's wording (T063); `report.html` (T063); the printed report's own sections.
+
+### Size
+The served page is 466.9 KB (limit 480) and its code 319.4 KB (limit 340): measured on the served page of the sandbox gateway after T023.

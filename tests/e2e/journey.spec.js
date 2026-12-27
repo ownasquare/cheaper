@@ -58,6 +58,13 @@ test.describe('Dashboard controls', () => {
   });
 });
 
+// Every block of Reports is an accordion section and only the first is open (spec 009 FR-003): press a section's heading before reading it.
+async function openSection(page, id) {
+  const btn = page.locator(`button.acc-t[data-acc="${id}"]`);
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+}
+
 test.describe('Reports journey', () => {
   test('the period ladder renders disjoint windows with printed local bounds',
     async ({ dash, pageErrors }) => {
@@ -73,8 +80,42 @@ test.describe('Reports journey', () => {
       expectClean(pageErrors, 'reports ladder logged problems');
     });
 
+  test('the first section is open, the others are closed, and a heading opens and closes its section with the keyboard (spec 009 FR-003, FR-020)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('reports');
+    const heads = page.locator('#tab-reports button.acc-t[data-acc]');
+    expect(await heads.count()).toBeGreaterThanOrEqual(8);
+    const state = await heads.evaluateAll((els) => els.map((e) => [e.getAttribute('data-acc'), e.getAttribute('aria-expanded')]));
+    expect(state[0]).toEqual(['periods', 'true']);
+    for (const [id, open] of state.slice(1)) expect(open, `${id} starts closed`).toBe('false');
+    await expect(page.locator('#acc-comp')).toBeHidden();
+    const comp = page.locator('button.acc-t[data-acc="comp"]');
+    await comp.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#acc-comp')).toBeVisible();
+    await expect(comp).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#acc-comp')).toBeHidden();
+    expectClean(pageErrors, 'the Reports accordion logged problems');
+  });
+
+  test('Composition shows "kept" and "not recorded" instead of codes, and the trend axis names its year (spec 009 FR-015, FR-036)', async ({ dash }) => {
+    const page = await dash.open('reports');
+    await openSection(page, 'comp');
+    await page.click('#dimToggle button[data-dim="tier"]');
+    await expect.poll(async () => (await page.locator('#composition').innerText()).length, { timeout: 8000 }).toBeGreaterThan(20);
+    const keys = await page.$$eval('#composition .comp-row .k', (els) => els.map((e) => e.textContent.trim()));
+    expect(keys.length).toBeGreaterThanOrEqual(1);
+    for (const k of keys) expect(k, 'a raw code in Composition').not.toMatch(/^(passthrough|\(unclassified\)|\(unknown\)|\(none\))$/);
+    await openSection(page, 'trend');
+    await page.click('#bucketToggle button[data-bucket="month"]');
+    await expect.poll(async () => await page.locator('.trend-axis span').count(), { timeout: 8000 }).toBeGreaterThanOrEqual(2);
+    const axis = await page.$$eval('.trend-axis span', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+    for (const a of axis) expect(a, 'a month reads "Dec 2026"').toMatch(/^[A-Z][a-z]{2} \d{4}$/);
+  });
+
   test('the composition toggle re-queries and re-renders', async ({ dash }) => {
     const page = await dash.open('reports');
+    await openSection(page, 'comp');
     const comp = page.locator('#composition');
     await expect(comp).toBeVisible();
     const before = await comp.innerText();
@@ -85,6 +126,7 @@ test.describe('Reports journey', () => {
 
   test('the trend bucket toggle re-queries and re-renders', async ({ dash }) => {
     const page = await dash.open('reports');
+    await openSection(page, 'trend');
     const wrap = page.locator('#trendWrap');
     await expect(wrap).toBeVisible();
     const before = await wrap.innerHTML();
@@ -95,6 +137,7 @@ test.describe('Reports journey', () => {
 
   test('period-over-period shows n on BOTH sides', async ({ dash }) => {
     const page = await dash.open('reports');
+    await openSection(page, 'pop');
     const pop = page.locator('#popGrid');
     await expect(pop).toBeVisible();
     const text = await pop.innerText();

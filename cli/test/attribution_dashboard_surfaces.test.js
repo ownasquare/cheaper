@@ -139,3 +139,31 @@ test('S6: chats are numbers, enums and short ids; an inferred chat carries a til
   const bad = p.fn.attrChatRowHtml(CHAT({ harness: '<img src=x>', served_classes: ['<b>', 'opus'], start_ts: 'x' }));
   assert.ok(!/<img|<b>/.test(bad) && bad.includes('opus') && bad.includes('\u2014'));
 });
+
+// Spec 009 T023 (FR-003, FR-020): the Feature impact block is an accordion section, closed at first, and lists only features
+// with at least one call seen; the rest stand behind "Show all (N)".
+test('S5 (spec 009): the impact section is closed at first, lists features with calls, and "Show all (N)" brings the others', async () => {
+  const p = await loaded((fx) => {
+    const quiet = D.clone(fx.features[0]);
+    quiet.id = 'never_seen'; quiet.label = 'Never seen'; quiet.exposure = { seen_on: 0, seen_shadow: 0 };
+    fx.features.push(quiet);
+  });
+  await p.fn.attrFetchTimeline();
+  const card = p.dom.mk('evImpact');
+  p.fn.attrRenderImpact();
+  let h = card.innerHTML;
+  assert.match(h, /<button type="button" class="acc-t" data-ev-impsec="1" aria-expanded="false" aria-controls="evImpBody">/);
+  assert.match(h, /<div class="acc-b" id="evImpBody" hidden>/, 'a closed section keeps its body hidden');
+  assert.ok((h.match(/data-ev-imp="/g) || []).length >= 4, 'features with calls are listed');
+  assert.ok(!h.includes('data-ev-imp="never_seen"'), 'a feature with no call seen is not listed');
+  assert.ok(h.includes('Show all (1)'), 'the number behind the button is the number of features left out');
+  const btn = (attr) => ({ hasAttribute: (a) => a === attr, getAttribute: () => '1', focus() {}, setAttribute() {} });
+  p.fn.attrOnImpactClick({ target: { closest: (s) => (s === 'button[data-ev-impall]' ? btn('data-ev-impall') : null) } });
+  h = card.innerHTML;
+  assert.ok(h.includes('data-ev-imp="never_seen"'), 'Show all lists it');
+  assert.ok(h.includes('Show only features with calls'));
+  p.fn.attrOnImpactClick({ target: { closest: (s) => (s === 'button[data-ev-impsec]' ? btn('data-ev-impsec') : null) } });
+  h = card.innerHTML;
+  assert.match(h, /data-ev-impsec="1" aria-expanded="true"/);
+  assert.match(h, /<div class="acc-b" id="evImpBody">/);
+});

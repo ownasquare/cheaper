@@ -228,27 +228,27 @@ function plainCount(n, one, many) {
 // The sentences are made from the counts and never from the old text.
 function plainStoreNotices(counts) {
   var c = counts || {};
-  function num(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
+  function plainNum(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
   var out = [];
-  var n = num(c.quarantined);
+  var n = plainNum(c.quarantined);
   if (n) out.push(plainCount(n, n + ' record is left out: it is not certain enough to count.',
     n + ' records are left out: they are not certain enough to count.'));
-  n = num(c.unreadable);
+  n = plainNum(c.unreadable);
   if (n) out.push(plainCount(n,
     n + ' file of records could not be opened, so calls are missing here. How many is not known.',
     n + ' files of records could not be opened, so calls are missing here. How many is not known.'));
-  n = num(c.corrupt);
+  n = plainNum(c.corrupt);
   if (n) out.push(plainCount(n,
     n + ' file of records is damaged, so calls are missing here. How many is not known.',
     n + ' files of records are damaged, so calls are missing here. How many is not known.'));
-  n = num(c.bad);
+  n = plainNum(c.bad);
   if (n) out.push(plainCount(n, n + ' line could not be read and was left out.',
     n + ' lines could not be read and were left out.'));
-  n = num(c.futureSchema);
+  n = plainNum(c.futureSchema);
   if (n) out.push(plainCount(n,
     n + ' record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
     n + ' records were written by a newer Cheaper and are not counted. Update it: npm i -g cheaper'));
-  n = num(c.partialTail);
+  n = plainNum(c.partialTail);
   if (n) out.push(plainCount(n,
     'The last line of ' + n + ' file was still being written. It is read next time.',
     'The last line of ' + n + ' files was still being written. It is read next time.'));

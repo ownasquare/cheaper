@@ -2220,7 +2220,7 @@ function reportsDriver(elId, fns, call) {
   const el = { innerHTML: '' };
   const doc = { getElementById(id) { return id === elId ? el : null; } };
   const drive = new Function('document',
-    REPORTS_BASE_FNS.concat(fns).map((n) => fnSource(js, n)).join('\n\n')
+    plainCopy(js) + REPORTS_BASE_FNS.concat(fns).map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(x){ ' + call + ' };')(doc);
   return (x) => { el.innerHTML = ''; drive(x); return el.innerHTML; };
 }
@@ -6027,4 +6027,67 @@ test('dashboard.html Logs: the heading, the column icon and the header cells', (
   assert.match(html, /<th class="locked">Basis<\/th>/);
   assert.match(html, /<th class="locked">Grain<\/th>/);
   assert.match(html, /'new ' \+ i\.toLocaleString\('en-US'\)\s*\+ ' · answer '[\s\S]*?read from the cache[\s\S]*?written to the cache/);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T023 (FR-003, FR-014, FR-015, FR-020, FR-036): Reports.
+// ---------------------------------------------------------------------------
+test('dashboard.html Reports: every block is an accordion section and only "Savings by period" is open', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const pane = html.slice(html.indexOf('id="tab-reports"'), html.indexOf('id="tab-logs"'));
+  const heads = [...pane.matchAll(/<button type="button" class="acc-t" data-acc="(\w+)" aria-expanded="(true|false)" aria-controls="acc-(\w+)">/g)];
+  assert.deepStrictEqual(heads.map((m) => m[1]), ['periods', 'pop', 'comp', 'trend', 'tool', 'source', 'export', 'peek']);
+  assert.deepStrictEqual(heads.filter((m) => m[2] === 'true').map((m) => m[1]), ['periods']);
+  for (const m of heads) {
+    assert.strictEqual(m[1], m[3], 'aria-controls names its own body');
+    const body = new RegExp('<div class="acc-b" id="acc-' + m[1] + '"( hidden)?>').exec(pane);
+    assert.ok(body, 'no body for ' + m[1]);
+    assert.strictEqual(!!body[1], m[2] === 'false', 'the body of ' + m[1] + ' disagrees with its button');
+  }
+  // The blocks keep their ids, so the renderers still find them.
+  for (const id of ['ladderBody', 'ladderNotes', 'ladderHeadNote', 'popGrid', 'composition', 'trendWrap', 'byTool', 'bySource', 'peekPanel', 'evImpact']) {
+    assert.ok(pane.includes('id="' + id + '"'), 'lost id ' + id);
+  }
+  assert.match(html, /@media print\{\.acc-b\[hidden\]\{display:block !important;\}/, 'a closed section must print open');
+});
+
+test('dashboard.html Reports: the periods table has seven columns, the bounds stand under the name, and a phone gets cards', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const head = /<table class="ladder">[\s\S]*?<\/tr><\/thead>/.exec(html)[0];
+  const ths = [...head.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepStrictEqual(ths, ['Period', 'Saved (measured)', 'Saved (estimated)', 'Spent (measured)', 'Spent (estimated)', 'Events (measured)', 'Events (estimated)']);
+  const out = ladderDriver()({ periods: [
+    { key: 'today', label: 'Today', from: Date.UTC(2026, 11, 26), to: Date.UTC(2026, 11, 27), status: 'ok', grain: 'call', dollars_suppressed: false,
+      measured: ACC({ calls: 3, saved: 1.25, spent: 0.75 }), estimated: ACC({}), events: { measured: 3, estimated: 0 }, labels: [], notes: [] }],
+    lifetime: { key: 'lifetime', status: 'ok', measured: ACC({ calls: 3, saved: 1.25, spent: 0.75 }), estimated: ACC({}), events: { measured: 3, estimated: 0 } },
+    legacy: { usd: 4.92, chats: 2 } });
+  const rows = out.body.split('</tr>').filter(Boolean);
+  assert.strictEqual(rows.length, 3);
+  assert.match(rows[0], /<td class="pcell"><span class="pn">Today<\/span><span class="pw">[^<]*\d{2}[^<]*&rarr;[^<]*\d{2}[^<]*<\/span><\/td>/, 'the bounds stand under the name');
+  assert.strictEqual((rows[0].match(/<td data-label="[A-Za-z ()]+"/g) || []).length, 6, 'six figure cells carry their header words');
+  assert.match(rows[1], /<span class="pn">Lifetime<\/span><span class="pw">all recorded history<\/span>/);
+  assert.match(rows[2], /<td colspan="6">\$4\.92 across 2 chats/, 'the legacy row spans the six figure columns and is in none of them');
+  assert.ok(!/Window \(local\)/.test(html), 'the last column is gone');
+  assert.match(html, /@media \(max-width:760px\)\{\s*\.table-wrap\{overflow-x:visible;\}\s*table\.ladder thead\{/);
+});
+
+test('dashboard.html Reports trend: the axis shows the year at its first label and at each change, and a month reads "Dec 2026"', () => {
+  const pt = (bucket) => ({ bucket, measured: ACC({ calls: 1, saved: 1 }), estimated: null, events: { measured: 1, estimated: 0 } });
+  const labels = (rows) => [...trendDriver()(rows).matchAll(/<div class="trend-axis">([\s\S]*?)<\/div>/g)][0][1]
+    .split('</span>').filter(Boolean).map((x) => text(x).replace(/\s+/g, ' '));
+  assert.deepStrictEqual(labels([pt('2025-11-22'), pt('2026-08-31'), pt('2026-11-30'), pt('2026-12-01')]), ['11/22 2025', '08/31 2026', '11/30', '12/01']);
+  assert.deepStrictEqual(labels([pt('2025-12'), pt('2026-01'), pt('2026-02')]), ['Dec 2025', 'Jan 2026', 'Feb 2026']);
+  assert.deepStrictEqual(labels([pt('2026-12-26')]), ['12/26 2026'], 'one bucket still names its year');
+  // Undated calls are not on the axis.
+  const withUndated = trendDriver()([pt('2026-12-25'), { undatable: true, measured: ACC({}), estimated: ACC({}), events: { measured: 0, estimated: 0 } }]);
+  assert.match(withUndated, /not dated/);
+  assert.deepStrictEqual([...withUndated.matchAll(/<div class="trend-axis">([\s\S]*?)<\/div>/g)][0][1].split('</span>').filter(Boolean).length, 1);
+});
+
+test('dashboard.html Reports composition: a kept call reads "kept" and a call without a size "not recorded"', () => {
+  const g = (key) => ({ key, measured: ACC({ calls: 1, saved: 1 }), estimated: null, events: { measured: 1, estimated: 0 } });
+  const out = compDriver()([g('passthrough'), g('(unclassified)'), g('(unknown)'), g('haiku'), g('claude-sonnet-5')]);
+  const keys = [...out.matchAll(/<span class="k" title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
+  assert.deepStrictEqual(keys, ['kept', 'not recorded', 'not recorded', 'haiku', 'claude-sonnet-5']);
+  assert.ok(!/passthrough|unclassified|\(unknown\)/.test(out), 'a raw code is on screen');
 });
