@@ -143,3 +143,21 @@ tests `cli/test/html.test.js`, `cli/test/print_paper.test.js` (new), `cli/test/r
 - Tests: `cli/test/html.test.js` (4 new, about 40 pins updated), `plain_reasons.test.js`, `savings.test.js` (one line: the mark).
   Seen in a real browser over the seeded sandbox at 390 and 1440 px: 0 ISO stamps, 0 of the listed words outside Technical details, no cut cell.
 - Not done here: the terminal still prints "withheld" and "call(s)" (lane K, FR-098).
+
+## The PDF proof never ran: why, and what changed (2026-12-26)
+
+The two cases of `tests/e2e/paper.spec.js` that make a real PDF with `page.pdf()` and read its words with Poppler's `pdftotext` (the
+basis explanation, the price words, every dollar figure and every period mark's sentence must be on the paper) were **skipped in every
+project** of GitHub's first full green run (62 skipped in all): the spec skips a case when `pdftotext` is missing, and the Linux
+workflow installed Chromium and nothing for PDFs. So the strongest proof that a printed report holds what the screen shows had never
+run anywhere. Two changes, so it cannot go quiet again:
+
+- `.github/workflows/ci.yml` gets one step after "Install Playwright browser": `sudo apt-get update && sudo apt-get install -y
+  poppler-utils`. `publish-cli.yml` gates `npm publish` on this workflow, so a failed install blocks a release; that is the gate doing its job.
+- `paper.spec.js`: when `process.env.CI` is set and `pdftotext` is missing, the case now FAILS instead of skipping. Elsewhere (a
+  laptop without Poppler) it still skips and says so. A skipped case is not a pass.
+
+**What this does not prove yet:** the two cases have never run, so they may be red for a real reason (a figure or a sentence missing on
+paper) or a test premise. The next Linux run is the first evidence either way; T063 stays open until it is read.
+Tests that read nothing of this: no unit test pins the workflow (grep of `cli/test`, `tests`, `scripts` for the file name found only
+comments). The spec was syntax-checked (`node --check`), not run.

@@ -66,6 +66,13 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
+      # tests/e2e/paper.spec.js proves that a printed dashboard holds its basis, its price words and every
+      # dollar figure by reading a REAL PDF with Poppler's pdftotext. Without it those two cases used to be
+      # SKIPPED in every project (the first full green run, 2026-12-26, had 62 skipped), so the proof never ran.
+      # The spec now fails on CI when pdftotext is missing, and this step makes sure it is there.
+      - name: Install Poppler (pdftotext) for the PDF proof
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
       # cli/package.json's own "test" script already chains sync-prices --check,
       # check-period-parity --check, `node --test test/`, the --help smoke and
       # check-policy-parity --check — but ALL THREE parity gates are run again explicitly

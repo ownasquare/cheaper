@@ -35,6 +35,9 @@ async function printOf(page, tab, testInfo) {
   const buf = await page.pdf({ path: file, format: 'A4', printBackground: true });
   expect(buf.length, `the PDF of #${tab} is empty`).toBeGreaterThan(2000);
   const text = pdfText(file);
+  // On CI the proof must run: a reader that is missing there is a failure, because a skipped case proves nothing and the
+  // two cases below were skipped everywhere until this check existed (spec 009 T063). Elsewhere a missing reader skips.
+  if (process.env.CI) expect(text, 'pdftotext (Poppler) is missing on CI, so the PDF proof cannot run').not.toBeNull();
   test.skip(text === null, 'pdftotext (Poppler) is not installed here, so the words of the PDF cannot be read');
   return text;
 }
