@@ -126,3 +126,59 @@ Tests: `cli/test/attribution_render.test.js` (the short view under 80 lines with
 holds every id, nothing needing a look, everything off, one off, `--all` parsed and the query unchanged),
 `cli/test/attribution_cli.test.js` (through the real dispatcher: short, `--all`, same requests, `--json` byte for byte
 with and without `--all`, `--verdict`, help text). The older tests that read the whole list pass `all: true`.
+
+## Time zone, footnotes and plain plurals in the printed reports (T075, FR-098)
+
+Date: 2026-12-26, lane B, writer K. Files: `cli/src/logs.js`, `cli/src/reports.js`, `cli/src/savings.js`,
+`cli/src/monitor.js`, and a new `cli/src/term_words.js` (pure helpers: zone phrase, a time in a zone, plurals,
+commands out of sentences, a name that fits, a block printed once). Why: a reader who had never seen Cheaper read
+`logs --terminal` (3 of 5: no time zone, `none*` with no footnote), `reports --terminal` (2 of 5: "call(s)", a
+backticked command) and `savings` (3 of 5: the same block four times).
+
+### Which day is "today"? (read from the code, 2026-12-26)
+
+| Surface | Zone it uses | Where |
+|---|---|---|
+| The dashboard | the browser's, sent as `?tz=` | `cli/assets/gateway/app/dashboard.html` (`Intl.DateTimeFormat().resolvedOptions().timeZone` appended to the report requests) |
+| `cheaper savings` | this computer's | `savings.js` `compute()` passes no zone, so `periods.disjointLadder` and `periods.periodBounds` use `Intl.DateTimeFormat().resolvedOptions().timeZone` |
+| `cheaper reports --terminal` | **none was asked for**, so the gateway answered in UTC | `reports.js` `fetchReport` sent `api.qs({ tz: o.tz })` with `o.tz` null; `gateway/app/periods.py` `zone()` resolves an absent zone to `UTC`. Only the fallback `localReport` used this computer's zone. |
+
+So "Today" ended at UTC midnight in `cheaper reports` and at local midnight on the other two. Decision, made from this and
+not assumed: **the printed report now asks for this computer's zone** unless `--tz` is given (`terminalZone` in
+`reports.js`), which is what the dashboard and `savings` already use, and its header says so:
+`time zone America/Los_Angeles (this computer's)`. With `--tz X` the header reads `time zone X`. The zone printed is the one
+the gateway echoes (`r.tz`), so if the gateway could not use the zone it asked for, the page says what it really used.
+The bounds column used to be cut from an ISO string (UTC whatever the header said); it is now written in that zone.
+
+`reports --json` is **not** changed (the bytes are a contract): it still asks for no zone, so its default day boundary is
+UTC unless `--tz` is passed. That means the default of `reports --json` and `reports --terminal` now differ, and this
+page says so rather than hiding it.
+
+One difference this does not remove: `cheaper savings` reads the local record files only, while `cheaper reports` reads
+through the running gateway, which also counts the measured calls in its own database. On the demo data the Lifetime
+measured figure is $0.11 in `savings` and $0.75 in `reports`; Lifetime has no day boundary, so that gap is the
+source and not the zone. `savings` now says `source: this computer's record files` in its header, as `reports` already
+said `source: gateway`.
+
+| Where | Was | Is |
+|---|---|---|
+| `logs --terminal` header | `source: gateway` and times cut from an ISO string (UTC, unnamed) | `source: gateway · times are in the time zone America/Los_Angeles (this computer's)`; each time is the same instant read in that zone (the dashboard's Logs tab does the same). |
+| `logs --terminal` Reasoning column | `none*` with no footnote | when a `none*` is on screen: `* No reasoning level was asked for, or none was captured.` (the registry's own words for the mark are "none or not captured"). Nothing printed when no mark is. |
+| `logs --terminal` last column | `Δ $` | `Saved $`; when a minus sign is on screen: `A minus sign in the Saved column means the call cost more than the baseline.` |
+| `logs --terminal` pair and source columns | cut at 35 and 13 characters, mid-name | the columns grow to the longest value (pair up to 70, source up to 30); beyond that an ellipsis marks the cut. |
+| `reports --terminal` header | `timezone UTC` | `time zone America/Los_Angeles (this computer's)` |
+| `reports --terminal` | `1 window(s) below withhold their dollars`; the gateway's `2 of 6 call(s)`, `1 call(s) are not in the price catalog` and `n call(s) attributed to no day` | `1 period below withholds its dollars`; `2 of 6 calls`, `1 call is not in the price catalog`; `3 calls attributed to no day`. A number in front decides one or many, and the verb after it follows. |
+| `reports` and `savings` | the gateway's sentence carried the clause "refresh with cheaper update" with the command between backticks | the clause leaves the sentence and the command stands alone: `Type this in a terminal: cheaper update` |
+| `reports` and `savings`, several periods | the same "Partly covered" block printed under every period (four times) | printed once; later periods read `Partly covered (as above)` |
+| `reports` composition | model and harness names cut at 33 characters, mid-word | whole; an ellipsis only past 33 |
+| `savings` header | `timezone America/Los_Angeles` | `source: this computer's record files · time zone America/Los_Angeles (this computer's)`; `1 est. call` where it said `1 est. calls` |
+| `monitor` | no zone; `N priced call(s) have no all-frontier rate` | the header names the zone the times are read in; `7 priced calls have` / `1 priced call has` |
+
+Not changed, on purpose: every dollar figure, `--json`, CSV and the files; the word "withheld" in the cells (the pages
+change it under T071; the terminal still says it, so the two will differ until the owner decides); the gateway's own
+note text (it still says `call(s)` in the JSON; only the printed copy is made plural-correct).
+
+Tests: `cli/test/terminal_polish.test.js` (new: helpers by known answer; the logs header, times, whole names, footnote
+and minus note; the reports header, bounds, plurals, backticks, repeated block, names, undated bucket, and which zone
+`run` asks for; the monitor header and plural), `cli/test/savings.test.js` (header, source, singular, command),
+`cli/test/monitor.test.js` (the plural in its older test).
