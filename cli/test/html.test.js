@@ -1958,7 +1958,7 @@ function plainCopy(js) {
   return js.slice(a + '/* PLAIN_BEGIN */'.length, b);
 }
 
-const PEEK_FNS = ['num', 'measuredValue', 'money', 'pctFrac', 'esc', 'truncate', 'renderPeek'];
+const PEEK_FNS = ['num', 'measuredValue', 'money', 'pctFrac', 'esc', 'truncate', 'noData', 'renderPeek'];
 
 function peekDriver() {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
@@ -3354,7 +3354,7 @@ test('SUPPRESSION NOTES: three copies, one rule, textually identical', () => {
 // (seriesNow) and styles its series by the payload's measurement basis. A driver that
 // omitted them would throw rather than assert, which is the failure mode varSource/fnSource
 // exist to make loud.
-const SPARK_FNS = ['num', 'esc', 'money', 'measuredValue', 'pageOrigin', 'durationLabel',
+const SPARK_FNS = ['num', 'esc', 'money', 'measuredValue', 'pageOrigin', 'durationLabel', 'freshOf',
                    'bucketWidthLabel', 'withYear', 'bucketStamp', 'sparkTooFew',
                    'measurementInfo', 'dollarsAreMeasured',
                    'themeColor', 'themeGreen', 'hexToRgba',
@@ -4049,7 +4049,7 @@ test('dashboard.html: the basis line states the basis on every payload, includin
   const zeros = render({ measurement: UNMEASURED_CASES[0][1] });
   assert.match(text(zeros.innerHTML), /90 of 94 recorded calls returned no output tokens/,
     'the zero-output rows are not explained anywhere, or lost their denominator');
-  assert.match(text(zeros.innerHTML), /which is the correct figure for them/,
+  assert.match(text(zeros.innerHTML), /so their prices are \$0\.00\. That is the right figure, not a missing one\./,
     'the zero-output explanation does not say the $0.00 is correct');
   // …and it is not asserted when the gateway did not report it.
   assert.ok(!/returned no output tokens/.test(text(bare.innerHTML)),
@@ -4096,7 +4096,7 @@ test('dashboard.html: the basis line states the basis on every payload, includin
 // a connection carrying nothing is frame-for-frame identical to one carrying live
 // traffic. The green dot said "live" over a database whose newest row was 29 hours old.
 // ---------------------------------------------------------------------------
-const STATUS_FNS = ['num', 'measuredValue', 'durationLabel', 'freshnessInfo',
+const STATUS_FNS = ['num', 'measuredValue', 'durationLabel', 'freshOf', 'freshnessInfo',
                     'statusState', 'paintStatus', 'setStatus'];
 
 function statusDriver() {
@@ -4545,6 +4545,7 @@ function invalidationDriver(opts) {
     + varSource(js, 'reportsLastFetch') + '\n'
     + varSource(js, 'logsLastFetch') + '\n'
     + varSource(js, 'REFETCH_THROTTLE_MS') + '\n'
+    + fnSource(js, 'freshOf') + '\n'
     + fnSource(js, 'payloadNewest') + '\n'
     + fnSource(js, 'noteFreshness') + '\n'
     + fnSource(js, 'refreshReports') + '\n'
@@ -4915,7 +4916,7 @@ test('report.html: the gateway publishes an instant the report can date itself f
 // two numbers.
 // ===========================================================================
 
-const SOURCE_FNS = ['num', 'esc', 'money', 'renderBySource'];
+const SOURCE_FNS = ['num', 'esc', 'money', 'SV_LEGEND', 'renderBySource'];
 const KEY_STUB = "var chartLegend = function(items){ return '<div class=\"chart-key\">' + items.map(function(i){ return i.label; }).join(', ') + '</div>'; };\n";
 
 function sourceDriver() {
@@ -6151,7 +6152,7 @@ test('dashboard.html Reports trend: the axis shows the year at its first label a
   const pt = (bucket) => ({ bucket, measured: ACC({ calls: 1, saved: 1 }), estimated: null, events: { measured: 1, estimated: 0 } });
   const labels = (rows) => [...trendDriver()(rows).matchAll(/<div class="trend-axis">([\s\S]*?)<\/div>/g)][0][1]
     .split('</span>').filter(Boolean).map((x) => text(x).replace(/\s+/g, ' '));
-  assert.deepStrictEqual(labels([pt('2025-11-22'), pt('2026-08-31'), pt('2026-11-30'), pt('2026-12-01')]), ['11/22 2025', '08/31 2026', '11/30', '12/01']);
+  assert.deepStrictEqual(labels([pt('2025-11-22'), pt('2026-08-31'), pt('2026-11-30'), pt('2026-12-01')]), ['11/22 2025', '08/31 2026', '11/30 2026', '12/01 2026'], 'a range over two years names the year on every label');
   assert.deepStrictEqual(labels([pt('2025-12'), pt('2026-01'), pt('2026-02')]), ['Dec 2025', 'Jan 2026', 'Feb 2026']);
   assert.deepStrictEqual(labels([pt('2026-12-26')]), ['12/26 2026'], 'one bucket still names its year');
   // Undated calls are not on the axis.
@@ -6763,7 +6764,8 @@ test('dashboard.html T072: headings name their cells, a baseline says which one 
   for (const how of ['the model you asked for on each call', 'every call on the top-tier model', 'your earlier chats, read from this computer']) assert.ok(dash.includes(how), how);
   assert.match(dash, /Compared with ' \+ MONEY_HOW\[baselineChoice\]/);
   assert.match(dash, /The Saved card above uses the model you asked for\./);
-  assert.strictEqual((dash.match(/label: 'saved' \}, \{ token: '--red', fallback: '#f87171', label: 'spent'/g) || []).length, 2, 'the key under both bar charts');
+  assert.strictEqual((dash.match(/label: 'saved' \}, \{ token: '--red', fallback: '#f87171', label: 'spent'/g) || []).length, 1, 'the key under both bar charts is one helper');
+  assert.strictEqual((dash.match(/SV_LEGEND\(\)/g) || []).length, 3, 'both bar charts and the helper');
   assert.match(dash, /decClass\(r\.decision \|\| r\.decision_type\) === 'unknownd' \? 'Not recorded'/);
   const js = scriptBlocks(dash).join('\n');
   const withYear = new Function(fnSource(js, 'withYear') + '\nreturn withYear;')();
@@ -6841,7 +6843,7 @@ test('dashboard.html T081: one plain label per card, no empty chart box, the lis
   assert.match(css, /#tab-monitor:has\(#sessions \.session-row\) \.chats-none\{display:none;\}/);
   assert.match(html, /class="empty-note chats-none">No chats have been recorded yet\./);
   assert.match(html, /\(r\.level === 'none' \? 'no effort' : esc\(r\.level\)\)/);
-  assert.ok(!/in the register|the correct\s*'?\s*\+?\s*'?figure/.test(html), 'the zero-price sentence still says "register"');
+  assert.ok(!/ in the register &mdash;/.test(html), 'the zero-price sentence still says "register"');
   // plainAck lifted out whole and run on the gateway's own two long sentences (metrics.py _ACK_MIXED and _ACK_UNMEASURED).
   const src = html.slice(html.indexOf('function plainAck(a){'), html.indexOf('// ---------- Stat cards'));
   const plainAck = new Function(src + '; return plainAck;')();
