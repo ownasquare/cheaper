@@ -67,3 +67,9 @@ FR-001 to FR-004, FR-006, FR-025, FR-027, FR-088, FR-089 of `specs/009-ui-clutte
 **Tests.** Five new tests at the end of `cli/test/html.test.js`: the visible part has 3 to 6 sentences and no word of `cli/test/fixtures/internal_words.json` (read against the real `_METHOD`, `_MEASUREMENT_BASIS`, `_PRICE_NOTE` and `_NOT_AN_INVOICE` text taken from `reporting.py`); the original text is in the page byte for byte; a planted unknown shape keeps its text and gets the pointer; the old page; the stale-list sentence. `tests/e2e/sweep-helpers.js` no longer frees the whole `#secProv`: only `details.tech` is free (the parts called Technical details, G11), so the sentences above it are swept with the rest of the printed report.
 
 **Size.** The dashboard is not touched (it carries no copy of this text). No size limit on `report.html` was found in `cli/test` or `tests/e2e` (the perf budget reads the dashboard); none was changed.
+
+## Size after the first reading-test fixes (spec 009 T068 to T071)
+
+The limits of `tests/e2e/perf.spec.js` were not raised. To make room for the new words, dead code was removed from `dashboard.html`
+(`pctSmart`, `costCell`, `savingsCell`, the `.period-grid` rule: each had no caller) and 31 trailing comments of 55 characters or more
+(full-line comments stay). Served page and code, measured on the seeded sandbox with `codeOf` of that spec: 476.9 KB of 480 and 337.9 KB of 340.

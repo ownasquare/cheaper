@@ -441,7 +441,6 @@
   .tabpane.active{display:block;}
 
   /* ---- Savings by period ---- */
-  .period-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;}
   .period-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;}
   .period-card .label{font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;}
   .period-card .headline{font-size:1.4rem;font-weight:700;line-height:1.1;color:var(--green);}
@@ -1418,12 +1417,6 @@
     v = num(v, 0);
     return (v * (v <= 1 ? 100 : 1)).toFixed(1) + "%";
   }
-  // downgrade_rate / savings_pct might arrive as 0..1 or already 0..100; normalize.
-  function pctSmart(v){
-    v = num(v, 0);
-    var p = v <= 1 ? v * 100 : v;
-    return p.toFixed(1) + "%";
-  }
   function pctFrac(v){
     v = num(v, 0);
     return v <= 1 ? v * 100 : v;
@@ -2005,7 +1998,7 @@ function plainReason(row) {
     }
     var html = line + '<button type="button" class="info-btn" data-pop="provInfo" aria-expanded="false" aria-controls="provInfo" aria-label="What the price list covers and how old it is">i</button>'
       + '<div class="info-pop" id="provInfo" tabindex="0" role="group" aria-label="What the price list covers and how old it is" data-print hidden><p>' + said + '</p></div>';
-    if (el._prev !== html){ el.innerHTML = html; el._prev = html; }   // unchanged markup leaves an open panel alone (FR-002)
+    if (el._prev !== html){ el.innerHTML = html; el._prev = html; }
   }
 
   // ---------- The basis statement (every tab, every load) ----------
@@ -2906,7 +2899,7 @@ function plainReason(row) {
       if (a) svg += '<path d="' + a + '" fill="' + hexToRgba(seriesColor, 0.15) + '" stroke="none"></path>';
     });
     segs.forEach(function(seg){
-      if (seg.length < 2) return;   // a lone sample is its dot; a one-point "line" is not one
+      if (seg.length < 2) return;
       svg += '<path class="' + seriesCls + '" d="' + pathOf(seg) + '" fill="none" stroke="'
           + seriesColor + '" stroke-width="2" vector-effect="non-scaling-stroke"></path>';
     });
@@ -3003,7 +2996,7 @@ function plainReason(row) {
       return;
     }
     var html = '';
-    var saidGeneral = false;   // the sentence for "no plain reason" stands once, not on every row (FR-092)
+    var saidGeneral = false;
     list.forEach(function(r){
       var t = num(r.ts, 0) * 1000;
       var timeStr = t > 0 ? new Date(t).toLocaleTimeString('en-US', {hour12:false}) : '—';
@@ -3501,7 +3494,7 @@ function plainReason(row) {
     var st = claimState(t, side, v);
     if (st === 'withheld') return null;                     // WITHHELD, by decision
     if (st === 'value') return Number(v);                   // signed; sign preserved
-    return undefined;                                       // ABSENT / not covered
+    return undefined;
   }
 
   function renderTrend(rows){
@@ -3525,7 +3518,7 @@ function plainReason(row) {
     // rather than a zero one, and the undated point is not on the date axis at all. A
     // shared axis would assert a comparable magnitude across two bases that have none.
     var maxOf = function(side){
-      var m = 0.0001;                       // a positive floor, never a summed maximum
+      var m = 0.0001;
       rows.forEach(function(r){
         if (r.undatable) return;
         var v = trendSaved(r, side);
@@ -4007,8 +4000,8 @@ function plainReason(row) {
     microsoft: { label: 'Microsoft', hue: 250 }
   };
   var anLast = null;       // last GOOD normalized payload
-  var anFail = '';         // '' | 'gateway-down' | 'unauthorized' | 'bad-shape'
-  var anRoute = null;      // null unknown, false = this gateway does not advertise analytics, true = it does
+  var anFail = '';
+  var anRoute = null;
 
   function anIsNum(v){ return typeof v === 'number' && isFinite(v); }
   function anPct(n){ return anIsNum(n) ? Math.max(0, Math.min(100, n)) : 0; }
@@ -4332,7 +4325,7 @@ function plainReason(row) {
   var lsStale = false;      // the latest refresh failed after a good one
   var lsInfoOpen = false;
   var lsBound = false;
-  var lsPrevHtml = '';      // what the panel currently shows, so an unchanged refresh touches nothing
+  var lsPrevHtml = '';
 
   function lsNn(v){ return (typeof v === 'number' && isFinite(v) && v >= 0) ? v : 0; }
 
@@ -4455,16 +4448,6 @@ function plainReason(row) {
   var logsTotal = 0;
   var logsLoading = false;
 
-  function costCell(v){
-    if (v === null || v === undefined) return '<td class="num muted">&mdash;</td>';
-    return '<td class="num">' + money(v) + '</td>';
-  }
-  function savingsCell(v){
-    if (v === null || v === undefined) return '<td class="num muted">&mdash;</td>';
-    var n = num(v, 0);
-    var cls = n > 0 ? 'money-pos' : (n < 0 ? 'money-neg' : 'muted');
-    return '<td class="num ' + cls + '">' + money(n) + '</td>';
-  }
   function decClass(t){
     t = String(t || '').toLowerCase();
     // `routed` is the event store's word for what the proxy calls `downgrade`; both
@@ -4479,7 +4462,7 @@ function plainReason(row) {
   // rows when new traffic lands mid-scroll — on an append-only audit register that is
   // not a performance note, it is a correctness one.
   var logsCursor = null;          // cursor for the NEXT (older) page
-  var logsCursorStack = [];       // cursors of the pages already seen, for "Newer"
+  var logsCursorStack = [];
   var logsFilters = { basis:'', decision:'', from:'', to:'', q:'' };
   var logsApiV1 = true;           // falls back to /logs on an older gateway
 
@@ -4749,7 +4732,7 @@ function plainReason(row) {
     if (!sec || sec < 0) return 'just now';
     return durationLabel(sec) + ' ago';
   }
-  var ACTIVE_WINDOW_S = 120;   // a session counts as "active" if seen within 2 min
+  var ACTIVE_WINDOW_S = 120;
   function renderMonitor(rows){
     var nowS = Date.now() / 1000;
 
@@ -4885,8 +4868,8 @@ function plainReason(row) {
   // needed — freshness.newest_ts — every five seconds, and Reports' three endpoints are far
   // too heavy to recompute at that rate for a tab nobody is looking at. So the push
   // INVALIDATES and the pane refetches only when it is actually on screen.
-  var lastSeenNewest = null;    // newest row instant these panes have already fetched against
-  var reportsStale = false;     // a newer row exists than the Reports pane's data
+  var lastSeenNewest = null;
+  var reportsStale = false;
   var logsStale = false;        // …and than the Logs pane's
   var reportsLastFetch = 0;
   var logsLastFetch = 0;
@@ -4922,7 +4905,7 @@ function plainReason(row) {
     var newest = payloadNewest(d);
     if (newest !== null){
       if (lastSeenNewest === null){
-        lastSeenNewest = newest;          // first frame: baseline, nothing is stale yet
+        lastSeenNewest = newest;
       } else if (newest > lastSeenNewest){
         lastSeenNewest = newest;
         reportsStale = true;
@@ -4953,7 +4936,7 @@ function plainReason(row) {
     if (!force && (now - reportsLastFetch) < REFETCH_THROTTLE_MS) return;
     reportsLastFetch = now;
     reportsStale = false;
-    loadReports(true);   // MUST force: loadReports returns early on `loaded && !force`
+    loadReports(true);
   }
 
   function refreshLogs(force){
@@ -4964,7 +4947,7 @@ function plainReason(row) {
     // announced that it was about to move. The flag SURVIVES, so returning to page 1 gets
     // the new rows rather than a view frozen at whenever they paged away.
     if (logsCursorStack.length !== 0) return;
-    if (logsLoading) return;                             // in flight — same reasoning as above
+    if (logsLoading) return;
     var now = Date.now();
     if (!force && (now - logsLastFetch) < REFETCH_THROTTLE_MS) return;
     logsLastFetch = now;
@@ -5187,7 +5170,7 @@ function plainReason(row) {
     var body = document.getElementById('featuresBody');
     var note = document.getElementById('featuresNote');
     featUi.data = data;
-    featUi.active = featComputeActive(featList(data));     // fixed here: evidence that arrives later moves no row until the next list
+    featUi.active = featComputeActive(featList(data));
     if (body){
       var fh = featuresHtml(data);
       // A button that setFeature() disabled stays disabled when the answer is identical (a refused change), so that case writes.
@@ -5352,7 +5335,7 @@ function plainReason(row) {
     if (!v){ box.hidden = true; spS.last = null; return; }
     spS.last = v;
     box.hidden = false;
-    var frozen = !!(spS.pending || spS.busy);        // a choice is on its way: never move the radios under the user's hand
+    var frozen = !!(spS.pending || spS.busy);
     var ins = box.querySelectorAll ? box.querySelectorAll('input[name="savingsProfile"]') : [];
     var caps = box.querySelectorAll ? box.querySelectorAll('[data-sp-cap]') : [];
     var i;
@@ -5561,7 +5544,7 @@ function plainReason(row) {
     rank_by: ['value', 'speed', 'cost', 'low_risk'],
     harness: ['', 'claude-code', 'codex', 'copilot', 'cursor', 'grok', 'opencode', 'windsurf'],
     served: ['', 'opus', 'sonnet', 'haiku', 'other'],
-    effort: ['', 'none', 'low', 'medium', 'high'],     // the folded vocabulary /analytics/v1 and the Reports tab already use
+    effort: ['', 'none', 'low', 'medium', 'high'],
     effort_raw: ['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'adaptive', 'other', 'unknown'],
     show: ['all', 'contributing', 'decide', 'fix_first', 'unmeasured', 'waiting', 'inactive', 'ever_on'],
     sort: ['group', 'verdict', 'spend', 'calls']
@@ -5581,7 +5564,7 @@ function plainReason(row) {
   var attrData = null;         // last GOOD normalized features payload
   var attrStale = false;       // the latest refresh failed after a good one
   var attrLoading = false;     // the first fetch is in flight: skeleton strips
-  var attrBusy = null;         // single-flight promise for the features fetch
+  var attrBusy = null;
   var attrKey = '';            // query string attrData answers
   var attrBases = null;        // basis catalog from /bases
   var attrTimeline = null;     // {ts, fail, by: {id: [interval]}}
@@ -5590,19 +5573,19 @@ function plainReason(row) {
   var attrChatsStale = false;
   var attrChatsBusy = null;
   var attrDetail = {};         // 'id:by' -> {ts, ok, fail, body}
-  var attrBase = {};           // id -> {editable, states, state} captured when the base list row was built
+  var attrBase = {};
   var attrStripPrev = {};      // id -> strip markup currently in the DOM
   var attrDrawerPrev = {};     // id -> drawer markup currently in the DOM
   var attrOpen = {};           // id -> evidence drawer open
-  var attrSecOpen = {};        // 'id:n' -> section open (section 1 is open by default)
+  var attrSecOpen = {};
   var attrInfoOpen = {};       // id -> caveat popover open
-  var attrBy = {};             // id -> 'harness' | 'served' | 'effort' | 'day'
+  var attrBy = {};
   var attrImpOpen = {};        // id -> Reports row expanded
   var attrImpHidden = true;    // the collapsed "Not measurable" group
-  var attrImpSecOpen = false;  // the accordion section of Reports (closed at first, like every section but the first)
-  var attrImpShowAll = false;  // "Show all (N)": the features with no call seen are listed too
+  var attrImpSecOpen = false;
+  var attrImpShowAll = false;
   var attrSumInfoOpen = false;
-  var attrWant = '';           // id from #features?f=<id>, waiting for its row to exist
+  var attrWant = '';
   var attrBound = false;
   var attrSummaryPrev = '';
   var attrImpactPrev = '';
@@ -5740,7 +5723,7 @@ function plainReason(row) {
     return ['apply', 'value', 'overhead', 'quality'].map(function(k){
       var g = attrS(f, 'grade.' + k, 20);
       if (!attrHas(ATTR_GRADE_WORD, g)) g = 'none';
-      if (g === 'none' && !all) return '';        // a grade of "none" says nothing: the drawer lists all four (spec 009 FR-017)
+      if (g === 'none' && !all) return '';
       var tip = (k === 'quality' && g === 'none') ? 'Answer quality is not measured (lab only).' : ATTR_GRADE_DIM[k] + ': ' + ATTR_GRADE_TIP[g];
       return '<span class="ev-g ev-tip" tabindex="0" role="note" data-tip="' + esc(tip) + '" aria-label="' + esc(attrCap(k) + ' grade ' + ATTR_GRADE_WORD[g] + '. ' + tip)
         + '">' + esc(attrCap(k)) + ' ' + esc(ATTR_GRADE_WORD[g]) + '</span>';
@@ -5832,7 +5815,7 @@ function plainReason(row) {
     rows.forEach(function(r){
       if (r.code === 'not_wired'){ c.unwired++; return; }
       c.wired++;
-      if (r.code === 'lab_effective') c.lab++;                 // a lab result is never counted as contributing
+      if (r.code === 'lab_effective') c.lab++;
       else if (attrHas(ATTR_FAMILIES, r.family)) c[r.family]++; else c.other++;
     });
     return c;
@@ -5846,7 +5829,7 @@ function plainReason(row) {
     return 'Of ' + c.wired + ' wired features: ' + p.join(', ') + '.';
   }
   var ATTR_SUM_SELECTS = ['window', 'rank_by', 'harness', 'served', 'effort', 'effort_raw', 'show', 'sort'];
-  var attrMoreOpen = false;    // "More filters" (every select but Show) is closed at first (spec 009 FR-018)
+  var attrMoreOpen = false;
   function attrBarHtml(){
     return '<div class="ev-bar">' + attrSelectHtml('show') + '<button type="button" class="ev-more" data-ev-more="1" aria-expanded="' + (attrMoreOpen ? 'true' : 'false')
       + '" aria-controls="evMore">More filters</button></div><div class="ev-bar" id="evMore"' + (attrMoreOpen ? '' : ' hidden') + '>'
@@ -5989,7 +5972,7 @@ function plainReason(row) {
       out += attrList(attrTimeline.by[r.id].map(attrIntervalLine).filter(Boolean)) + (attrTimeline.fail ? '<p class="ev-muted">Switch history is stale: the last refresh failed.</p>' : '');
     } else if (attrTimeline && !attrTimeline.fail) out += '<p class="ev-muted">No switch history is recorded for this feature.</p>';
     else out += '<p class="ev-muted">' + (attrTimeline ? 'The switch history could not be loaded.' : 'Loading the switch history\u2026') + '</p>';
-    var log = attrGet(attrAnyDetail(r.id), 'history');       // the state log: every switch, with who made it
+    var log = attrGet(attrAnyDetail(r.id), 'history');
     if (Array.isArray(log) && log.length){
       out += '<p class="ev-muted">Switches, newest last</p>' + attrList(log.slice(-8).map(function(x){
         var ts = attrN(x, 'ts'), st = attrS(x, 'state', 8), src = attrS(x, 'source', 24);
@@ -6092,7 +6075,7 @@ function plainReason(row) {
     if (attrBusy) return attrBusy;
     var key = attrQuery(false);
     attrLoading = !attrData;
-    if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }      // the skeletons show now, not when the answer lands
+    if (attrLoading){ attrRenderSummary(); attrPaintStrips(); }
     attrBusy = attrGetJson(ATTR_PATH + '/features' + key).then(function(body){
       var n = attrNormalize(body);
       if (!n.ok) throw new Error('shape');
@@ -6196,7 +6179,7 @@ function plainReason(row) {
   function attrApplyWant(){
     if (!attrWant) return;
     var id = attrWant, strip = document.getElementById('ev-strip-' + id);
-    if (!strip && typeof featReveal === 'function' && featReveal(id)) strip = document.getElementById('ev-strip-' + id);   // its group may be closed, or the row beyond the 25th
+    if (!strip && typeof featReveal === 'function' && featReveal(id)) strip = document.getElementById('ev-strip-' + id);
     if (!strip) return;
     attrWant = '';
     attrOpen[id] = true;
