@@ -30,6 +30,8 @@ const periods = require('./peek/periods');
 const { c } = require('./util');
 const render = require('./peek/render');
 const { CATALOG_AS_OF } = require('./peek/models');
+// Time zone and repeated sentences in the printed text (spec 009 T075, FR-098). Display only.
+const TW = require('./term_words');
 
 function money(n) {
   n = Number(n) || 0;
@@ -123,13 +125,15 @@ function cell(w) {
 function callCell(w) {
   const ev = w && w.events;
   if (!ev || !Number.isFinite(Number(ev.measured)) || !Number.isFinite(Number(ev.estimated))) {
-    return '—';
+    return '— calls';
   }
   const parts = [];
   if (ev.measured) parts.push(ev.measured + ' measured');
   if (ev.estimated) parts.push(ev.estimated + ' est.');
-  // A covered window that genuinely saw nothing did measure zero, and says so.
-  return parts.length ? parts.join(' · ') : '0';
+  // A covered window that genuinely saw nothing did measure zero, and says so. "1 measured · 2 est. calls" is one noun
+  // for two counts, so the word follows the total (spec 009 FR-098: no "call(s)", and "1 calls" is not English either).
+  const total = Number(ev.measured) + Number(ev.estimated);
+  return (parts.length ? parts.join(' · ') : '0') + (total === 1 ? ' call' : ' calls');
 }
 
 // The token figure, per basis, plus the tokens whose dollars could not be derived.
@@ -162,12 +166,13 @@ function run(argv = []) {
   const tok = render.tokens;
   console.log('');
   console.log('  ' + c.amber('cheaper savings') + c.dim('  — realized routing savings, by when the calls happened'));
-  console.log('  ' + c.dim(`timezone ${b.tz} · prices as of ${b.catalog.as_of} · each period includes its start and stops just before its end`));
+  console.log('  ' + c.dim(`source: this computer's record files · ${TW.zoneNote(b.tz, true)} · prices as of ${b.catalog.as_of} · each period includes its start and stops just before its end`));
   console.log('');
+  const seenNotes = new Map();
   for (const w of b.ladder) {
     console.log('  ' + c.bold(String(w.label).padEnd(22)) + cell(w)
-      + c.dim('   ' + tokenCell(w, tok) + ' tokens · ' + callCell(w) + ' calls'));
-    for (const line of periodLines(w)) console.log('    ' + c.dim(line));
+      + c.dim('   ' + tokenCell(w, tok) + ' tokens · ' + callCell(w)));
+    for (const line of periodLines(w, seenNotes)) console.log('    ' + c.dim(line));
   }
   console.log('  ' + c.dim('—'.repeat(60)));
   console.log('  ' + c.bold('Lifetime'.padEnd(22)) + cell(b.lifetime));

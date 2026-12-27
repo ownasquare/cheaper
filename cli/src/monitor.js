@@ -13,6 +13,8 @@ const { c } = require('./util');
 const api = require('./api');
 const { PORT } = require('./gateway');
 const plain = require('./plain_reasons');
+// Time zone and plurals in the printed text (spec 009 T075, FR-098). Display only.
+const TW = require('./term_words');
 
 // Spec 009, FR-041: a count of calls with no price is named in words, from the gateway's own code.
 // plain_reasons.js says "No price: the call did not succeed." and "No comparison: ..."; here it
@@ -35,7 +37,8 @@ function render(m) {
   const t = m.by_tier || {};
   const n = (k) => (t[k] && t[k].count) || 0;
   console.clear();
-  console.log(c.amber('\n  Cheaper monitor') + c.dim(`   (gateway :${PORT}, refresh 3s, Ctrl-C to exit)\n`));
+  // The times of the recent calls are read on this computer's clock; the zone is named once, here (FR-098).
+  console.log(c.amber('\n  Cheaper monitor') + c.dim(`   (gateway :${PORT}, refresh 3s, Ctrl-C to exit; times are in the ${TW.zoneNote(TW.machineZone(), true)})\n`));
   console.log(`  Total routed     ${c.bold(String(m.total))}`);
   console.log(`  Downgrade rate   ${c.amber(m.downgrade_rate + '%')}`);
   console.log(`  Est. savings     ${c.amber(m.est_savings_pct + '%')}  ${c.dim('vs all-top-tier')}`);
@@ -54,8 +57,8 @@ function render(m) {
   // baseline covers fewer rows than dollars.spent. Counted so the shortfall is stated
   // rather than left to make that baseline look complete when it is not.
   if (m.counts && m.counts.billed_top_missing) {
-    console.log('  ' + c.dim(`  ${m.counts.billed_top_missing} priced call(s) have no all-frontier `
-      + 'rate for their day — excluded from the vs-all-frontier baseline'));
+    console.log('  ' + c.dim('  ' + TW.plainPlurals(`${m.counts.billed_top_missing} priced call(s) have no all-frontier `
+      + 'rate for their day — excluded from the vs-all-frontier baseline')));
   }
   console.log(c.dim('\n  recent:'));
   for (const r of (m.recent || []).slice(0, 10)) {

@@ -217,3 +217,15 @@ test('T064 cheaper savings and reports: the row of old chats is one sentence and
   assert.strictEqual(reports.legacyLines({ usd: 1, chats: 1 }, () => '$1.00')[0], '$1.00 across 1 older chat, kept apart from every period and total.');
   assert.ok(!OLD_WORDS.test(said + rest));
 });
+
+// ---------------------------------------------------------------------------
+// Spec 009 T075 (FR-098): the zone, the source, the singular, the command and the repeated sentence.
+// ---------------------------------------------------------------------------
+test('T075 cheaper savings: the zone and the source are named in the header, and one call is "1 call"', () => {
+  const out = runSavings([UNPRICED]);
+  const head = out.lines.find((l) => l.includes('prices as of'));
+  assert.ok(head && /source: this computer's record files · time zone \S+ \(this computer's\) · prices as of /.test(head), head);
+  assert.ok(/1 measured call$/.test(todayLine(out).trim()), todayLine(out));
+  assert.ok(!/\(s\)/.test(out.text) && !/`/.test(out.text), 'no (s) and no backtick: ' + out.text);
+  assert.ok(out.lines.some((l) => l.trim() === 'Type this in a terminal: cheaper update'), out.text);
+});

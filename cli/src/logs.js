@@ -19,6 +19,8 @@ const { deriveRow } = require('./peek/derive');
 const render = require('./peek/render');
 const brand = require('./brand.js');
 const plain = require('./plain_reasons');
+// Time zone and cell widths in the printed table (spec 009 T075, FR-098). Display only.
+const TW = require('./term_words');
 
 function money(v) {
   if (v === null || v === undefined || !Number.isFinite(Number(v))) return null;
@@ -143,12 +145,17 @@ async function fetchRows(o) {
   return Object.assign(localRows(o), { gatewayNote: api.explain(res) });
 }
 
-function renderTable(data) {
+function renderTable(data, opts) {
   const rows = data.rows || [];
+  // Times are printed in this computer's zone, the zone the dashboard's Logs tab uses, and the zone is named once here
+  // (spec 009 FR-098). They were cut from an ISO string, so they were UTC and said nothing about it. The instant is
+  // the same; only the clock it is read on changes. `opts.tz` is for a test.
+  const tz = (opts && opts.tz) || TW.machineZone();
   console.log('');
   // FR-083: the heading and its note, the same words as the dashboard's Logs tab.
   console.log('  ' + c.amber('cheaper logs') + c.dim('  — Every recorded call, each at the price of its own day'));
-  console.log('  ' + c.dim(`source: ${data.source}` + (data.gatewayNote ? ` (${data.gatewayNote})` : '')));
+  console.log('  ' + c.dim(`source: ${data.source}` + (data.gatewayNote ? ` (${data.gatewayNote})` : '')
+    + ` · times are in the ${TW.zoneNote(tz, true)}`));
   console.log('');
   // Printed BEFORE the table and before the empty state: "No events in this range" is an
   // affirmative claim, and a segment the reader could not open is the evidence that would
@@ -170,12 +177,16 @@ function renderTable(data) {
     return;
   }
   const H = ['When', 'Basis', 'Grain', 'Source', 'Baseline → Served', 'Decision',
-             'Tokens', 'Baseline $', 'Actual $', 'Δ $'];
-  //           When Basis Grain Source Pair Decision Tokens Base$ Act$ Δ$
+             'Tokens', 'Baseline $', 'Actual $', 'Saved $'];
+  //           When Basis Grain Source Pair Decision Tokens Base$ Act$ Saved$
   // Each width is >= the widest value that column can hold, +1 for the gap. `Decision`
   // must fit "downgrade" (9) and `Grain` must fit "call" (4) — at exactly the content
   // width the columns collided and rendered "GrainSource" and "downgrade0/0".
   const W = [18, 10, 6, 14, 36, 11, 18, 12, 12, 12];
+  // A model name is printed whole. The pair column grows to the longest pair (up to 70 characters, after which an
+  // ellipsis marks the cut); it used to be cut at 35 characters in the middle of a name.
+  const pairs = rows.map((r) => `${r.base || '?'} → ${r.served || '?'}`);
+  W[4] = Math.max(W[4], Math.min(70, Math.max(0, ...pairs.map((s) => s.length)) + 1));
   // Brand additions, both off unless there is something real to show, so a pipe or a row with no
   // brand data prints exactly what it always did: a harness cell ([CX]) only on a TTY, and a
   // Reasoning column only when at least one row carries the level the caller asked for.
@@ -184,15 +195,16 @@ function renderTable(data) {
   if (marksOn) W[3] += brand.MARK_W;
   const hasReasoning = brand.ready() && rows.some((r) => r.brand && r.brand.effort && r.brand.effort.requested);
   if (hasReasoning) { H.splice(6, 0, 'Reasoning'); W.splice(6, 0, 11); }
+  W[3] = Math.max(W[3], Math.min(30, Math.max(0, ...rows.map((r) => String(r.source || '').length)) + 1 + (marksOn ? brand.MARK_W : 0)));
   const sourceCell = (r) => {
     const raw = String(r.source || '');
-    if (!marksOn) return raw.slice(0, W[3] - 1);
+    if (!marksOn) return TW.fit(raw, W[3] - 1);
     let ent = null;
     if (r.brand && r.brand.harness && r.brand.harness.key) ent = brand.harnessByKey(r.brand.harness.key);
     else { const h = brand.harnessOfRow({ harness: r.harness, source: raw }); if (h.entity && h.entity.known) ent = h.entity; }
     const room = W[3] - 1 - brand.MARK_W;
-    if (ent) return brand.cell('harness', ent.key, caps) + ' ' + ent.label.slice(0, room);
-    return brand.cell('harness', '', caps) + ' ' + raw.slice(0, room);
+    if (ent) return brand.cell('harness', ent.key, caps) + ' ' + TW.fit(ent.label, room);
+    return brand.cell('harness', '', caps) + ' ' + TW.fit(raw, room);
   };
   const reasoningCell = (r) => brand.compactReasoning({ requested_effort: r.brand && r.brand.effort ? r.brand.effort.requested : null });
   // Padding is computed on the VISIBLE length: an ANSI colour code is zero-width on
@@ -201,13 +213,15 @@ function renderTable(data) {
   const pad = (s, w) => String(s) + ' '.repeat(Math.max(1, w - vis(s)));
   console.log('  ' + c.dim(H.map((h, i) => h.padEnd(W[i])).join('')));
   console.log('  ' + c.dim('─'.repeat(W.reduce((a, b) => a + b, 0))));
+  let anyNegative = false;
   for (const r of rows) {
-    const when = new Date(r.ts).toISOString().replace('T', ' ').slice(0, 16);
+    const when = TW.stampIn(r.ts, tz);
     const d = r.delta_usd;
     const deltaCell = (d === null || d === undefined)
       ? c.dim('—')
       : (d < 0 ? c.red(money(d)) : c.green(money(d)));
     const pair = `${r.base || '?'} → ${r.served || '?'}`;
+    if (d !== null && d !== undefined && d < 0) anyNegative = true;
     // The API names these `in`/`out`; the legacy /logs names them `in_tokens`/
     // `out_tokens`. Reading only one printed "0/0" on every row.
     const nIn = Number(r.in !== undefined && r.in !== null ? r.in : r.in_tokens) || 0;
@@ -220,7 +234,7 @@ function renderTable(data) {
       + pad(r.basis === 'measured' ? c.green('measured') : c.dim('estimated'), W[1])
       + pad(r.grain || 'call', W[2])
       + pad(sourceCell(r), W[3])
-      + pad(pair.slice(0, W[4] - 1), W[4])
+      + pad(TW.fit(pair, W[4] - 1), W[4])
       + pad(r.decision || '', W[5])
       + (hasReasoning ? pad(reasoningCell(r), W[6]) : '')
       + pad(toks, W[hasReasoning ? 7 : 6])
@@ -236,6 +250,11 @@ function renderTable(data) {
     if (r.unpriced_reason) console.log('    ' + c.dim('↳ ' + plain.plainUnpriced(r.unpriced_reason)));
   }
   console.log('');
+  // The footnotes of the marks in the table, each printed only when its mark is on screen (spec 009 FR-098).
+  if (hasReasoning && rows.some((r) => /\*$/.test(reasoningCell(r)))) {
+    console.log('  ' + c.dim('* No reasoning level was asked for, or none was captured.'));
+  }
+  if (anyNegative) console.log('  ' + c.dim('A minus sign in the Saved column means the call cost more than the baseline.'));
   const shown = rows.length;
   // The API reports `count` (already "20000+" when capped); the legacy /logs reports
   // `total`. Reading only `total` printed "showing 6 of 0".

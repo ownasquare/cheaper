@@ -184,7 +184,18 @@ function renderReport(payload, opts) {
   }
   block('Still warming up', rows.filter((r) => familyOf(r) === 'warming'));
   block('Not in the registry (learned strategies, removed layers)', sortRows(unreg, []));
-  const ex = ((payload.ranking || {}).excluded || []).slice(0, 8);
+  const exAll = ((payload.ranking || {}).excluded || []);
+  if (!o.all && exAll.length > 8) {
+    // The short view counts them by reason: eight names and "343 more" is the same line the long list is made of.
+    const by = new Map();
+    for (const e of exAll) {
+      const why = PR.plainRankSkip(F.clean(e.reason));
+      by.set(why, (by.get(why) || 0) + 1);
+    }
+    const parts = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([why, n]) => F.int(n) + (n === 1 ? ' feature (' : ' features (') + why + ')');
+    lines.push('', '  ' + p.dim('Left out of the ranking: ' + parts.join(', ') + '.'));
+  }
+  const ex = (o.all || exAll.length <= 8) ? exAll.slice(0, 8) : [];
   if (ex.length) {
     lines.push('', '  ' + p.dim('Left out of the ranking: '
       + ex.map((e) => F.clean(e.id) + ' (' + PR.plainRankSkip(F.clean(e.reason)) + ')').join(', ')
