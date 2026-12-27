@@ -2709,7 +2709,7 @@ test('dashboard.html and cli/src/reports.js tell ONE story about one trend paylo
   }
   // The WITHHELD bucket carries the same word on both surfaces — this is the one that
   // rendered as a $0.05 measured zero on the dashboard while the terminal said "withheld".
-  assert.ok(/withheld/.test(terminal), 'the terminal lost the withheld label');
+  assert.ok(/not shown/.test(terminal), 'the terminal lost the withheld label');
   assert.ok(/not shown/.test(dash), 'the dashboard lost the withheld label');
   // …and so does the undated point.
   assert.ok(/not dated/.test(terminal), 'the terminal lost the undated point');
@@ -3115,8 +3115,8 @@ test('THE COUNT COLUMN: a withheld window states rows SEEN on both period-over-p
   // 1. ONE ROW, ONE CLAIM — on BOTH surfaces. "withheld" and "n=0" cannot share a row.
   for (const [name, out] of [['dashboard renderPop', text(rows[0])],
                              ['terminal period-over-period', termCur]]) {
-    const onPage = name.startsWith('dashboard');          // the page says "not shown" and spells the counts out (FR-094); the terminal is lane K's
-    assert.match(out, onPage ? /not shown/ : /withheld/, `${name}: the money column stopped withholding:\n${out}`);
+    const onPage = name.startsWith('dashboard');          // the page spells the counts out (FR-094); both say "not shown"
+    assert.match(out, /not shown/, `${name}: the money column stopped withholding:\n${out}`);
     assert.match(out, onPage ? /3 measured, 1 estimated/ : /n=3 [│|] 1/,
       `${name}: a withheld window must state the rows it SAW, not the rows it priced:\n${out}`);
     assert.ok(!/n=0 [│|] 0/.test(out),

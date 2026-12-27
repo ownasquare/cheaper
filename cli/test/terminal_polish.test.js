@@ -186,3 +186,48 @@ test('monitor: the header names the zone its times are read in, and a count of o
   assert.ok(capture(() => monitor.render(m(7))).includes('7 priced calls have no all-frontier'));
   assert.ok(!/\(s\)/.test(one));
 });
+
+// ---- spec 009 addendum: the outcome sentence, said-nothing-once, and the shared words (FR-092, FR-098) -----------------
+test('term_words: sayOnce prints a sentence that says nothing once, then a dash, and leaves other sentences alone', () => {
+  const none = ['Nothing here.'];
+  const seen = new Set();
+  assert.strictEqual(TW.sayOnce('Nothing here.', none, seen), 'Nothing here.');
+  assert.strictEqual(TW.sayOnce('Nothing here.', none, seen), '—');
+  assert.strictEqual(TW.sayOnce('Kept the model you asked for.', none, seen), 'Kept the model you asked for.');
+  assert.strictEqual(TW.sayOnce('Kept the model you asked for.', none, seen), 'Kept the model you asked for.');
+});
+
+test('logs: a row whose reason has no sentence of its own says what the call decided, not one generic sentence', () => {
+  const r = (decision, i) => logRow({ ts: Date.UTC(2026, 11, 26, 8, 30 + i), decision, reason: 'retry storm', base: 'a', served: 'b' });
+  const out = table([r('kept', 0), r('downgrade', 1), r('routed', 2), r('escalate', 3)], 'UTC');
+  for (const want of ['Kept the model you asked for.', 'Cheaper chose a smaller model.', 'Cheaper chose a larger model.']) {
+    assert.ok(out.includes('↳ ' + want), 'missing "' + want + '": ' + out);
+  }
+  assert.ok(!out.includes('No plain reason is available'), 'a row with a decision printed the generic sentence: ' + out);
+});
+
+test('logs: a reason that says nothing is printed once, then a dash', () => {
+  const r = (i) => logRow({ ts: Date.UTC(2026, 11, 26, 8, 30 + i), decision: 'unknown', reason: 'retry storm', base: 'a', served: 'b' });
+  const out = table([r(0), r(1), r(2)], 'UTC');
+  const lines = out.split('\n').filter((l) => l.includes('↳'));
+  assert.deepStrictEqual(lines.map((l) => l.trim()), ['↳ No plain reason is available for this call.', '↳ —', '↳ —'], out);
+});
+
+test('monitor: a feed row with no decision says nothing once, then a dash, and a row with one says what happened', () => {
+  const m = { total: 3, downgrade_rate: 0, est_savings_pct: 0, by_tier: {}, counts: {}, recent: [
+    { ts: 1798341502, tier: 'sonnet', reason: 'retry storm' }, { ts: 1798341202, tier: 'haiku', reason: 'retry storm' },
+    { ts: 1798340902, tier: 'opus', reason: 'retry storm', decision: 'kept' }] };
+  const out = capture(() => monitor.render(m));
+  const rows = out.split('\n').filter((l) => /\d:\d\d:\d\d/.test(l));
+  assert.strictEqual(rows.length, 3, out);
+  assert.ok(rows[0].includes('No plain reason is available for this call.'), rows[0]);
+  assert.ok(rows[1].trim().endsWith('—') && !rows[1].includes('No plain reason'), rows[1]);
+  assert.ok(rows[2].includes('Kept the model you asked for.'), rows[2]);
+});
+
+test('reports: a period whose amount is not shown says "not shown" in its cell, never "withheld"', () => {
+  const out = printed(reportOf());
+  const row = out.split('\n').find((l) => l.includes('Earlier this week'));
+  assert.ok(row && /\bnot shown\b/.test(row) && !/withheld/.test(row), row);
+  assert.ok(out.includes('↳ Amount not shown'), out);
+});

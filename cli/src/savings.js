@@ -100,7 +100,7 @@ function cell(w) {
     // Under suppression the money is withheld and the counts are not. Printing "$0.00"
     // here would claim a measured zero; printing nothing at all would hide that the calls
     // happened.
-    if (st === 'withheld') return c.amber('withheld') + c.dim(' ' + label);
+    if (st === 'withheld') return c.amber('not shown') + c.dim(' ' + label);
     if (st === 'value') return (Number(v) < 0 ? c.red : c.green)(money(v)) + c.dim(' ' + label);
     return null;
   };

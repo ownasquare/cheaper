@@ -257,7 +257,7 @@ function pair(w, field) {
     const st = claimState(w, side, v);
     // Printing $0.00 here would claim a measured zero; printing nothing would hide that
     // calls happened.
-    if (st === 'withheld') return c.amber('withheld');
+    if (st === 'withheld') return c.amber('not shown');
     if (st === 'value') return (Number(v) < 0 ? c.red : c.green)(money(v));
     return c.dim('—');
   };
@@ -479,7 +479,7 @@ function renderReport(r, opts) {
     const BAR = 18;
     const barOf = (v, max) => {
       if (v === undefined) return c.dim('—');
-      if (v === null) return c.amber('withheld');
+      if (v === null) return c.amber('not shown');
       const w = Math.round((Math.abs(v) / max) * BAR);
       // A genuine MEASURED zero draws no block — but it is still printed as $0.00 by
       // `pair` beside it, which is the claim actually being made.

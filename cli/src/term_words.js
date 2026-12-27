@@ -7,6 +7,7 @@
 //   plainPlurals(s)    "2 call(s)" -> "2 calls", "1 call(s) are" -> "1 call is"
 //   splitCommands(s)   a command in backticks inside a sentence becomes a line of its own
 //   fit(s, width)      a name that fits its cell, or is shortened with an ellipsis, never cut mid-word silently
+//   sayOnce(short, none, seen)  a sentence that says nothing about the call is printed once, then a dash
 //   once(lines, seen)  a block of lines that was already printed once is replaced by one short line
 
 const F = require('./attribution_fmt');
@@ -70,4 +71,14 @@ function once(lines, seen) {
   return [lines[0] + ' (as above)'];
 }
 
-module.exports = { zoneNote, stampIn, plainPlurals, splitCommands, fit, once, machineZone };
+// A reason that is only "no plain reason is available" says the same nothing on every row. `none` lists such sentences;
+// the first time one is printed it comes back whole, every later time it is a dash (as the dashboard does). Any other
+// sentence is returned as it is.
+function sayOnce(short, none, seen) {
+  if (!none.includes(short)) return short;
+  if (seen.has(short)) return '—';
+  seen.add(short);
+  return short;
+}
+
+module.exports = { zoneNote, stampIn, plainPlurals, splitCommands, fit, once, sayOnce, machineZone };

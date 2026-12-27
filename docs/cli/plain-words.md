@@ -83,7 +83,7 @@ tell different stories. Display only: `--json`, figures and rows are the same by
 
 | Was | Is |
 |---|---|
-| Under a period: the gateway's note, `↳ 100% of this window's tokens are not in the price catalog, ...` | `↳ Amount withheld`, then the sentence (`More than a fifth of the tokens could not be priced, so no amount is given. ...`), then `Details:` and the gateway's note, unchanged. The first label of the table of FR-084 is the mark; each further label adds its sentence on its own line; a label the table does not know reads `↳ See note` and the gateway's note is the sentence. A period with no label and no note prints nothing. The terminal has no icon, so all of it is printed |
+| Under a period: the gateway's note, `↳ 100% of this window's tokens are not in the price catalog, ...` | `↳ Amount not shown`, then the sentence (`More than a fifth of the tokens could not be priced, so no amount is given. ...`), then `Details:` and the gateway's note, unchanged. The first label of the table of FR-084 is the mark; each further label adds its sentence on its own line; a label the table does not know reads `↳ See note` and the gateway's note is the sentence. A period with no label and no note prints nothing. The terminal has no icon, so all of it is printed |
 | `(disjoint windows - the COUNTS add up to lifetime; the dollar column does not)` | `(The periods do not overlap and add up to Lifetime.)`, or `(The periods do not overlap. Calls add up to Lifetime; amounts do not, because some are withheld.)` |
 | `Legacy (pre-store)  $4.92 · 2 chat-grain rows, dollars frozen, excluded from every period above` (and `... · frozen, excluded from periods` in `savings`) | `$4.92 across 2 older chats, kept apart from every period and total.` and a line under it: one figure for a whole chat, dollars frozen as computed at the time, timestamps imprecise, excluded from every period above and from Lifetime, never added to either basis |
 | Composition keys `passthrough`, `(unclassified)`, `(unknown)`, `(none)` | `kept`, `not recorded` (`plainValue`, FR-036). The harness brand cell still reads the stored key |
@@ -174,11 +174,29 @@ said `source: gateway`.
 | `savings` header | `timezone America/Los_Angeles` | `source: this computer's record files · time zone America/Los_Angeles (this computer's)`; `1 est. call` where it said `1 est. calls` |
 | `monitor` | no zone; `N priced call(s) have no all-frontier rate` | the header names the zone the times are read in; `7 priced calls have` / `1 priced call has` |
 
-Not changed, on purpose: every dollar figure, `--json`, CSV and the files; the word "withheld" in the cells (the pages
-change it under T071; the terminal still says it, so the two will differ until the owner decides); the gateway's own
+Not changed, on purpose: every dollar figure, `--json`, CSV and the files; the long sentences FR-084 requires word for word (the caveat under "Savings by period" still says "withheld", as the page does); the gateway's own
 note text (it still says `call(s)` in the JSON; only the printed copy is made plural-correct).
 
 Tests: `cli/test/terminal_polish.test.js` (new: helpers by known answer; the logs header, times, whole names, footnote
 and minus note; the reports header, bounds, plurals, backticks, repeated block, names, undated bucket, and which zone
 `run` asks for; the monitor header and plural), `cli/test/savings.test.js` (header, source, singular, command),
 `cli/test/monitor.test.js` (the plural in its older test).
+
+## Terminal words after the addendum (spec 009 T069 terminal part, T075 finish)
+
+Date: 2026-12-26, lane B. Files: `cli/src/logs.js`, `cli/src/monitor.js`, `cli/src/reports.js`, `cli/src/savings.js`,
+`cli/src/term_words.js` (`sayOnce`). Display only: `--json`, CSV, every dollar figure and every row are the same.
+
+| Was | Is |
+|---|---|
+| `logs` and `monitor`: the plain reason was asked for without the call's `decision`, so a row whose reason has no sentence of its own printed "No plain reason is available for this call." on every row | `logs` passes the row's `decision`: `Kept the model you asked for.`, `Cheaper chose a smaller model.` (`downgrade` or `routed`) or `Cheaper chose a larger model.` (`escalate`). `monitor` passes it when the feed carries one; the gateway's `recent` feed has none today, so those rows have no outcome to state |
+| a reason that says nothing, repeated under every row | printed once, then `—` (the page does the same) |
+| a period or chart bar whose dollars are not given: cell `withheld` | cell `not shown`, the word the pages use; the note under it still reads `Amount not shown` |
+
+Where the sentences of FR-084 are required word for word they keep their wording, "withheld" included (the heading
+note and the footnote under "Savings by period"). The plurals use `plainPlurals` everywhere a count is printed; no
+"call(s)" or "window(s)" is left in a terminal cell.
+
+Tests: `cli/test/terminal_polish.test.js` (the helper by known answer; the outcome sentences on `logs`; the once-then-dash
+rule on `logs` and `monitor`; the `not shown` cell on `reports`), `cli/test/html.test.js` (the two assertions that
+pinned the old cell word).

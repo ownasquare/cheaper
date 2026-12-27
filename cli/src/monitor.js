@@ -61,10 +61,13 @@ function render(m) {
       + 'rate for their day — excluded from the vs-all-frontier baseline')));
   }
   console.log(c.dim('\n  recent:'));
+  const saidNothing = new Set();
   for (const r of (m.recent || []).slice(0, 10)) {
     const ts = new Date(r.ts * 1000).toLocaleTimeString();
     // FR-041, FR-036: the plain sentence, never the raw reason; a kept call reads "kept".
-    const why = plain.plainReason({ reason: r.reason, why: r.why, tier: r.tier }).short;
+    // The call's decision goes in when the feed carries one (FR-092); a sentence that says nothing is printed once, then a dash.
+    const why = TW.sayOnce(plain.plainReason({ reason: r.reason, why: r.why, tier: r.tier, decision: r.decision }).short,
+      [plain.PLAIN_GENERAL, plain.PLAIN_NONE], saidNothing);
     console.log(`   ${c.dim(ts)}  ${plain.plainValue(r.tier).padEnd(12)}  ${c.dim(why)}`);
   }
 }
