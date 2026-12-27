@@ -205,3 +205,63 @@ test.describe('savings by requested effort (FR-026, N4)', () => {
     expectClean(pageErrors, 'the chart logged problems');
   });
 });
+
+// Spec 009 T025 (FR-021 to FR-024): the Dashboard tab, the header and the access page, in a real browser.
+test.describe('Dashboard tab, header and access page (spec 009 T025)', () => {
+  test('the header holds three icons with a name and a tooltip, reachable by keyboard', async ({ dash, page, pageErrors }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dash.open('dashboard');
+    const icons = page.locator('.topnav .navpill.ic');
+    await expect(icons).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      const b = icons.nth(i);
+      expect((await b.getAttribute('aria-label')).length).toBeGreaterThanOrEqual(8);
+      const box = await b.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(24); expect(box.height).toBeGreaterThanOrEqual(24);
+      expect(await b.innerText(), 'an icon has no word').toMatch(/^\S$/u);
+      await b.focus();
+      expect(await b.evaluate((el) => getComputedStyle(el, '::after').opacity), 'the tooltip shows on focus').toBe('1');
+      const tip = await b.evaluate((el) => el.getBoundingClientRect());
+      expect(tip.right, 'the icon is inside the window').toBeLessThanOrEqual(1280);
+    }
+    expectClean(pageErrors, 'the header logged problems');
+  });
+
+  for (const [w, h] of [[390, 844], [320, 700]]) {
+    test(`on a phone (${w} px) the tabs are one row that scrolls, the cards are two to a row, and the Saved card is on the first screen`, async ({ dash, page, pageErrors }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await dash.open('dashboard');
+      const nav = await page.locator('#tabNav').evaluate((el) => {
+        const links = Array.from(el.querySelectorAll('a')).filter((a) => a.offsetParent !== null);
+        return { tops: new Set(links.map((a) => Math.round(a.getBoundingClientRect().top))).size, scrolls: el.scrollWidth >= el.clientWidth, overflowX: getComputedStyle(el).overflowX };
+      });
+      expect(nav.tops, 'the tabs stand on one row').toBe(1);
+      expect(nav.overflowX).toBe('auto');
+      const cards = await page.locator('#statCards .card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { label: e.querySelector('.label').textContent, top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY), left: Math.round(r.left) }; }));
+      expect(cards.map((c) => c.label)).toEqual(['Total routed', 'Downgrade rate', 'Saved', 'Spent', 'Savings %']);
+      expect(cards[0].top, 'the first two cards share a row').toBe(cards[1].top);
+      expect(cards[0].left).toBeLessThan(cards[1].left);
+      const saved = cards.find((c) => c.label === 'Saved');
+      expect(saved.bottom, 'the Saved card is on the first screen').toBeLessThanOrEqual(h);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing scrolls sideways').toBe(true);
+      expectClean(pageErrors, 'the phone header logged problems');
+    });
+  }
+
+  test('the Dashboard tab has no top row of counts; "Savings breakdown" is the only section open; the readiness card is not in the page', async ({ dash, page }) => {
+    await dash.open('dashboard');
+    await expect(page.locator('#countsRow')).toHaveCount(0);
+    const text = await page.locator('#tab-dashboard').innerText();
+    expect(text).not.toMatch(/Requests intercepted|Reasoning-reduction opportunities|paid plans|Tier migration readiness/);
+    const heads = page.locator('#tab-dashboard > .panel button.acc-t');
+    await expect(heads).toHaveCount(4);
+    expect(await heads.evaluateAll((els) => els.map((e) => [e.textContent.trim().replace(/\s+/g, ' '), e.getAttribute('aria-expanded')]))).toEqual([
+      ['Savings breakdown \u25BE', 'true'], ['What the figures above cover \u25BE', 'false'], [expect.stringMatching(/^Where routing moved a model \d+ models? changed/), 'false'], ['Savings over time \u25BE', 'false']]);
+    await expect(page.locator('#dimGrid')).toBeVisible();
+    await expect(page.locator('#byModelWrap')).toBeHidden();
+    await heads.nth(2).click();
+    await expect(page.locator('#byModelWrap')).toBeVisible();
+    await page.locator('button[data-pop="byModelInfo"]').click();
+    await expect(page.locator('#byModelInfo')).toContainText('Reasoning-reduction opportunities');
+  });
+});

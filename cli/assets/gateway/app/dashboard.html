@@ -213,7 +213,6 @@
   .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
   @media (max-width:760px){.two-col{grid-template-columns:1fr;} .tool-row{grid-template-columns:112px 40px 1fr 70px;font-size:0.76rem;}}
 
-  .counts-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:20px;}
   .value.neutral{color:var(--text);}
   .toggle{display:inline-flex;background:var(--line);border-radius:8px;padding:2px;gap:2px;margin-bottom:14px;}
   .toggle button{appearance:none;border:none;background:transparent;color:var(--muted);font-size:0.78rem;font-weight:600;
@@ -327,6 +326,31 @@
      body-size text. --love-fg is a darkened pink used only where it sits on a card. */
   .navpill.love{color:var(--love-fg);}
   .navpill.gh{color:var(--text);}
+  /* Spec 009 FR-024: header icons; the tooltip is right-aligned under the icon so the last one is not cut off. */
+  .navpill.ic{position:relative;justify-content:center;min-width:34px;min-height:32px;padding:5px 9px;font-size:1rem;line-height:1;}
+  .navpill.ic::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);right:0;z-index:60;white-space:nowrap;background:var(--text);color:var(--bg);
+    font-size:0.72rem;font-weight:600;padding:4px 8px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .12s;}
+  .navpill.ic:hover::after,.navpill.ic:focus-visible::after{opacity:1;}
+  .navpill.ic:focus-visible{outline:2px solid var(--green);outline-offset:2px;}
+  @media (prefers-reduced-motion:reduce){.navpill.ic::after{transition:none;}}
+  /* Phone: brand and icons, then one scrolling row of tabs (soft edges as the cue), then the status; cards two to a row. */
+  @media (max-width:760px){
+    .topnav{gap:8px 6px;}
+    .topnav .right{display:contents;}
+    .topnav .brand{order:1;margin-right:auto;}
+    .topnav .navpill.ic{order:2;}
+    .topnav .tabs{order:3;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+      background:linear-gradient(to right,var(--bg) 30%,transparent) left center/28px 100% no-repeat local,
+        linear-gradient(to left,var(--bg) 30%,transparent) right center/28px 100% no-repeat local,
+        radial-gradient(farthest-side at 0 50%,rgba(128,128,128,.55),transparent) left center/10px 100% no-repeat scroll,
+        radial-gradient(farthest-side at 100% 50%,rgba(128,128,128,.55),transparent) right center/10px 100% no-repeat scroll;}
+    .topnav .tabs::-webkit-scrollbar{display:none;}
+    .topnav .tabs a{flex:0 0 auto;white-space:nowrap;}
+    .topnav .status{order:4;}
+    .topnav .tierbadge,.topnav #upgradeBtn{order:4;}
+    #statCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    #statCards .card{padding:10px 12px;min-width:0;overflow-wrap:anywhere;}
+  }
 
   /* ---- Savings analytics (Workstream 7, moved here from the retired desktop renderer).
      Design rule: the GAP is the hero. What you paid is a muted bar, what you would have paid
@@ -714,8 +738,6 @@
   table.ladder tbody tr.total td.pcell .pn{font-weight:600;}
   .comp-row .k{white-space:normal;overflow-wrap:anywhere;}
   /* Features tab: one row per token-saving feature, a segmented control for its state. */
-  .feat-group{margin:14px 0 4px;color:var(--muted);font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;}
-  /* Spec 009 FR-016 to FR-018: one accordion per group (the .ev-sec pattern), a search field, "Show more" after 25 rows. */
   .feat-find{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0 4px;}
   .feat-find input{flex:1 1 220px;max-width:420px;background:var(--card);color:var(--text);border:1px solid var(--muted);border-radius:6px;padding:5px 8px;font:inherit;min-height:32px;}
   .feat-found{font-size:0.78rem;color:var(--muted);}
@@ -787,7 +809,6 @@
      border, never by a text colour, and every chip spells its state in words: colour is never the only cue. The waiting,
      unmeasured and off families are neutral grey; green exists only for a measured or lab grade. Nothing dims a row with
      opacity. */
-  .feat-row[hidden],.feat-group[hidden]{display:none;}
   #evSummary[hidden],#evImpact[hidden],#evChats[hidden]{display:none;}
   .ev-sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.9rem;margin:2px 0 6px;}
   .ev-note{font-size:0.78rem;color:var(--muted);margin:2px 0 6px;}
@@ -880,19 +901,13 @@
     <a href="#account" data-tab="account" id="accountTab" hidden>Account</a>
   </div>
   <div class="right">
-    <!-- setStatus() mutates #statusText as the WebSocket connects/drops/reconnects, and
-         with no live region that transition was silent to a screen-reader user — never
-         announced, the same gap the auth wall's role="alert" closes for the 401 case.
-         "polite" (not "assertive") because a connection blip is not an interruption on
-         the level of "you can't see this page's data at all": startPolling() takes over
-         the moment the socket drops, so the dashboard keeps updating on the fallback
-         path while this text merely narrates the transport underneath it. -->
+    <!-- #statusText changes as the socket connects and drops: a polite live region, since polling takes over while it is down. -->
     <span class="status" role="status" aria-live="polite"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></span>
     <span class="tierbadge" id="tierBadge" hidden></span>
     <button type="button" class="navpill" id="upgradeBtn" hidden>Upgrade</button>
-    <button type="button" class="navpill" id="themeToggle" aria-label="Toggle light or dark theme">&#9728; Light</button>
-    <a class="navpill gh" href="https://github.com/ownasquare/cheaper" target="_blank" rel="noopener">&#9733; GitHub</a>
-    <a class="navpill love" href="https://cheaper.app/love" target="_blank" rel="noopener">&#9825; Love</a>
+    <button type="button" class="navpill ic" id="themeToggle" aria-label="Toggle light or dark theme" data-tip="Toggle light or dark theme">&#9728;</button>
+    <a class="navpill ic gh" href="https://github.com/ownasquare/cheaper" target="_blank" rel="noopener" aria-label="Cheaper on GitHub" data-tip="Cheaper on GitHub">&#9733;</a>
+    <a class="navpill ic love" href="https://cheaper.app/love" target="_blank" rel="noopener" aria-label="Support Cheaper" data-tip="Support Cheaper">&#9825;</a>
   </div>
 </nav>
 
@@ -901,27 +916,21 @@
      rendering an empty dashboard, which would read as "you saved nothing". -->
 <div id="authWall" class="authwall" hidden role="alert" aria-live="assertive">
   <div class="authwall-card">
-    <h2>This dashboard needs its local token</h2>
-    <p>The gateway keeps a complete, per-call record of your AI usage, so it only answers
-       requests that carry the secret in <code>~/.cheaper/dash.token</code>. That stops
-       another account or process on this machine from reading it over loopback.</p>
+    <h2>This dashboard needs its local token<button type="button" class="info-btn" data-pop="authInfo" aria-expanded="false" aria-controls="authInfo" aria-label="Why this dashboard needs its local token">i</button></h2>
+    <div class="info-pop" id="authInfo" tabindex="0" role="group" aria-label="Why this dashboard needs its local token" hidden>
+      <p>The gateway keeps a complete, per-call record of your AI usage, so it only answers
+         requests that carry the secret in <code>~/.cheaper/dash.token</code>. That stops
+         another account or process on this machine from reading it over loopback.</p>
+      <p>Nothing is sent anywhere — the token never leaves this machine.</p>
+    </div>
     <p class="authwall-cmd">Reopen it with the token attached:</p>
     <pre><code>cheaper dashboard</code></pre>
-    <p class="muted">Nothing is sent anywhere — the token never leaves this machine.</p>
   </div>
 </div>
 
 <main>
-  <!-- THE BASIS OF EVERY DOLLAR BELOW, on every tab, always rendered.
-       `usage_source` records HOW a row's token counts were obtained: 'body' means the
-       provider reported them; anything else means they were inferred from the request
-       body, which is a guess about what was BILLED. A dollar derived from inferred
-       tokens is not a measured saving, and printing it in the same type as one that is
-       makes this page assert something it cannot substantiate — the exact
-       confidently-wrong-number failure this product exists to prevent.
-       It is deliberately NOT conditional on something being wrong: a banner that appears
-       only on failure teaches a reader that its absence means nothing, and "this gateway
-       reports no basis at all" is precisely the state that has to be visible. -->
+  <!-- THE BASIS OF EVERY DOLLAR BELOW, on every tab, always rendered, never only on failure: a dollar derived from tokens the
+       provider did not report is a guess about what was billed, and "this gateway reports no basis" has to be visible. -->
   <div id="pitchLine" class="pitch-line" hidden></div>
   <div id="basisLine" class="basis-line warn">
     <div class="basis-row"><span id="basisText" class="basis-text"><b>Basis unknown.</b> Waiting for the gateway.</span><button type="button" class="info-btn" data-pop="basisInfo" aria-expanded="false" aria-controls="basisInfo" aria-label="What this basis line means and how it was counted">i</button></div>
@@ -930,60 +939,58 @@
 
   <!-- ============================ DASHBOARD ============================ -->
   <section class="tabpane active" id="tab-dashboard">
-    <div class="counts-row" id="countsRow"></div>
-
     <div class="grid" id="statCards"></div>
 
+    <!-- Accordion sections (spec 009 FR-022): "Savings breakdown" open, the rest closed, all drawn and all printed. -->
     <div class="panel">
-      <h2>Savings breakdown</h2>
-      <div class="toggle" id="baselineToggle" role="group" aria-label="Money baseline">
-        <button type="button" data-baseline="requested_default">vs your model</button>
-        <button type="button" data-baseline="highest_tier">vs all-frontier</button>
-        <button type="button" data-baseline="historical">vs your history</button>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="dim" aria-expanded="true" aria-controls="acc-dim"><span>Savings breakdown</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-dim">
+        <div class="toggle" id="baselineToggle" role="group" aria-label="Money baseline">
+          <button type="button" data-baseline="requested_default">vs your model</button>
+          <button type="button" data-baseline="highest_tier">vs all-frontier</button>
+          <button type="button" data-baseline="historical">vs your history</button>
+        </div>
+        <div class="dim-grid" id="dimGrid"></div>
       </div>
-      <div class="dim-grid" id="dimGrid"></div>
     </div>
 
     <!-- Sits directly under the money it qualifies: this is the population those figures
          were computed over, and which rows were left out of them. -->
     <div class="panel">
-      <h2>What the figures above cover</h2>
-      <div id="unpricedWrap"></div>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="unpriced" aria-expanded="false" aria-controls="acc-unpriced"><span>What the figures above cover</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-unpriced" hidden>
+        <div id="unpricedWrap"></div>
+      </div>
     </div>
 
     <!-- Which models the router is winning and losing on. metrics.py has counted both
          directions since the upcharge work and the dashboard showed neither. -->
     <div class="panel">
-      <h2>Where routing moved a model</h2>
-      <div id="byModelWrap"></div>
+      <div class="acc-h2row"><h2 class="acc-h"><button type="button" class="acc-t" data-acc="bymodel" aria-expanded="false" aria-controls="acc-bymodel"><span>Where routing moved a model<span class="h2note" id="byModelHeadNote"></span></span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2><button type="button" class="info-btn" data-pop="byModelInfo" aria-expanded="false" aria-controls="byModelInfo" aria-label="More figures about the models that were changed">i</button></div>
+      <div class="info-pop" id="byModelInfo" tabindex="0" role="group" aria-label="More figures about the models that were changed" hidden><div id="byModelInfoBody"></div></div>
+      <div class="acc-b" id="acc-bymodel" hidden>
+        <div id="byModelWrap"></div>
+      </div>
     </div>
 
     <div class="panel">
-      <h2>Savings over time</h2>
-      <div id="sparkWrap"></div>
+      <h2 class="acc-h"><button type="button" class="acc-t" data-acc="spark" aria-expanded="false" aria-controls="acc-spark"><span>Savings over time</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
+      <div class="acc-b" id="acc-spark" hidden>
+        <div id="sparkWrap"></div>
+      </div>
     </div>
 
-    <!-- Savings analytics: shown only once the gateway answers /analytics/v1 (a gateway without
-         the route leaves this block hidden, so nothing about this page changes for it).
-
-         IT IS THE LAST BLOCK IN THIS TAB ON PURPOSE. It starts hidden and takes ~490px the moment
-         the route answers, a few hundred ms after first paint. Anywhere above another panel that
-         pushes that panel (and everything under it) down while the reader is looking at it: a
-         layout shift of about 0.05 per stage, which together put the page over the 0.1 budget
-         perf.spec.js asserts (CI read 0.104 with the block between the money and the panels
-         below it). At the end of the tab it displaces nothing that has been painted. To put it
-         higher, reserve its height from first paint first (a skeleton), or the shift returns. -->
+    <!-- Savings analytics: shown only once the gateway answers /analytics/v1. LAST IN THE TAB ON PURPOSE: it takes ~490px when the
+         route answers, a few hundred ms after first paint; above another panel it pushed that panel down (layout shift 0.104 against the
+         0.1 budget of perf.spec.js). To put it higher, reserve its height from first paint first. -->
     <div id="analyticsWrap" hidden>
       <div class="panel" id="anWaterfall"></div>
       <div class="panel" id="anEffort"></div>
       <div class="panel" id="anReadiness"></div>
     </div>
 
-    <!-- Token-saving layers: what trim, delta and hoist kept out of requests, on their OWN bases and
-         apart from every routing figure on this page. Last in the tab and hidden until the gateway
-         has layer rows, for the same layout-shift reason as the analytics block above. It sits BELOW
-         that block, so its first fetch waits for the analytics block's first answer (see the script):
-         otherwise the analytics block could land above it after it had been painted. -->
+    <!-- Token-saving layers, on their own bases and apart from every routing figure. Last in the tab, hidden until there are layer rows,
+         and fetched after the analytics block has answered, so that block never lands above it after it was painted. -->
     <div class="panel" id="layerSavings" hidden></div>
   </section>
 
@@ -1185,15 +1192,17 @@
            this list — they are structurally outside it, and no amount of waiting will
            make them appear. Saying so is the whole fix: the panel previously presented
            itself as a view of everything the user was doing. -->
-      <h2>Active sessions
-        <span class="h2note">chats routed through this gateway &mdash; nothing else can be seen</span></h2>
-      <p class="scope-note" id="sessionsScope">Cheaper sees a chat only when the client
+      <h2>Active sessions</h2>
+      <p class="scope-note" id="sessionsScope">Only chats sent through this gateway appear here.<button type="button" class="info-btn" data-pop="sessionsScopeInfo" aria-expanded="false" aria-controls="sessionsScopeInfo" aria-label="Why some chats cannot appear here, and how to make one appear">i</button></p>
+      <div class="info-pop" id="sessionsScopeInfo" tabindex="0" role="group" aria-label="Why some chats cannot appear here, and how to make one appear" hidden>
+        <p>Cheaper sees a chat only when the client
         sends it through this gateway. A client on its default endpoint &mdash; Claude
         Desktop for macOS, claude.ai in a browser, or any tool whose base URL is still
         <code>api.anthropic.com</code> &mdash; reaches the provider directly and cannot
-        appear here, however many threads are open on screen. To make one visible, start
-        it with <code class="baseurl">export ANTHROPIC_BASE_URL=&hellip;</code> pointing
+        appear here, however many threads are open on screen.</p>
+        <p>To make one visible, start it with <code class="baseurl">export ANTHROPIC_BASE_URL=&hellip;</code> pointing
         at this gateway.</p>
+      </div>
       <div id="sessions"></div>
     </div>
 
@@ -2167,17 +2176,15 @@ function plainReason(row) {
     document.getElementById('statCards').innerHTML = html;
   }
 
-  // ---------- Counts row ----------
-  function renderCounts(d){
-    var counts = d.counts || {};
-    var intercepted = num(counts.intercepted, 0);
+  // Counts that stood in a top row (spec 009 FR-022): changed models in a heading, the other count behind its icon.
+  function renderHeadFigures(d){
+    var counts = (d && d.counts) || {};
     var changed = num(counts.models_changed, 0);
     var opps = num(counts.reasoning_opportunities, 0);
-    var html = '';
-    html += '<div class="card"><div class="label">Requests intercepted</div><div class="value neutral">' + intercepted.toLocaleString('en-US') + '</div></div>';
-    html += '<div class="card"><div class="label">Models changed</div><div class="value green">' + changed.toLocaleString('en-US') + '</div></div>';
-    html += '<div class="card"><div class="label">Reasoning-reduction opportunities</div><div class="value green">' + opps.toLocaleString('en-US') + '</div></div>';
-    document.getElementById('countsRow').innerHTML = html;
+    var note = document.getElementById('byModelHeadNote');
+    if (note) note.textContent = changed.toLocaleString('en-US') + (changed === 1 ? ' model changed' : ' models changed');
+    var info = document.getElementById('byModelInfoBody');
+    if (info) info.innerHTML = '<p><b>Reasoning-reduction opportunities.</b> ' + opps.toLocaleString('en-US') + '</p>';
   }
 
   // ---------- Why a row contributed nothing to any dollar figure ----------
@@ -3761,7 +3768,7 @@ function plainReason(row) {
     // is the exact case it exists to report.
     paintStatus();
     renderCards(data);
-    renderCounts(data);
+    renderHeadFigures(data);
     renderUnpriced(data);
     renderByModel(data);
     renderDims(data);
@@ -4249,13 +4256,12 @@ function plainReason(row) {
     return { state: 'ok', rows: rows, groups: groups, note: norm.dropped.effortBreakdown ? norm.dropped.effortBreakdown + ' unreadable record(s) skipped.' : '' };
   }
 
-  // Paid plans only. FAILS CLOSED: an unknown plan is "locked". This is a DISPLAY gate -- the
-  // gateway sends the same payload to the page either way, so enforcement belongs server-side.
+  // In the page only with scores to show (spec 009 FR-023). A display gate that fails closed: enforcement is server-side.
   function anReadinessView(norm, paid){
-    if (!paid) return { state: 'locked', message: 'Tier migration readiness is included with paid plans.', pills: [] };
-    if (!norm || !norm.ok) return { state: 'unavailable', message: AN_NO_KEY, pills: [] };
-    if (norm.tierReadiness === null) return { state: 'unavailable', message: 'This gateway does not report tier readiness yet.', pills: [] };
-    if (!norm.tierReadiness.length) return { state: 'empty', message: 'No readiness scores reported yet.', pills: [] };
+    if (!paid) return { state: 'hidden', message: '', pills: [] };
+    if (!norm || !norm.ok) return { state: 'hidden', message: '', pills: [] };
+    if (norm.tierReadiness === null) return { state: 'hidden', message: '', pills: [] };
+    if (!norm.tierReadiness.length) return { state: 'hidden', message: '', pills: [] };
     var pills = norm.tierReadiness.slice()
       .sort(function(a, b){ return (b.readyPercent - a.readyPercent) || (a.vendorFamily < b.vendorFamily ? -1 : 1); })
       .slice(0, AN_MAX_PILLS).map(function(r){
@@ -4314,7 +4320,7 @@ function plainReason(row) {
 
   function anReadinessHtml(view){
     var title = 'Tier migration readiness';
-    if (!view || view.state !== 'ok') return anMsg(title, (view && view.message) || 'Loading\u2026');
+    if (!view || view.state !== 'ok') return '';
     var pills = view.pills.map(function(p){
       return '<span class="an-pill" style="--p:' + anPc(p.fill) + '" title="' + esc(p.text) + '">' + esc(p.text) + '</span>';
     }).join('');
@@ -4341,14 +4347,14 @@ function plainReason(row) {
     if (!anLast){
       if (w) w.innerHTML = anMsg('Where the savings came from', failText || 'Loading\u2026');
       if (e) e.innerHTML = anMsg('Savings by requested effort', failText || 'Loading\u2026');
-      if (t) t.innerHTML = anReadinessHtml(anReadinessView(null, anPaid()));
+      if (t){ t.innerHTML = ''; t.hidden = true; }
       return;
     }
     // After a good fetch a later failure keeps the last charts and says they are stale.
     var stale = failText ? '<div class="empty-note">' + esc(failText) + ' Showing the last data received.</div>' : '';
     if (w) w.innerHTML = anWaterfallHtml(anWaterfallView(anLast)) + stale;
     if (e) e.innerHTML = anEffortHtml(anEffortView(anLast));
-    if (t) t.innerHTML = anReadinessHtml(anReadinessView(anLast, anPaid()));
+    if (t){ var rh = anReadinessHtml(anReadinessView(anLast, anPaid())); t.innerHTML = rh; t.hidden = !rh; }
   }
 
   // The route is probed ONLY when the gateway advertises it (`analytics: true` in /healthz, an
@@ -5081,9 +5087,8 @@ function plainReason(row) {
   // touch the page (spec 009 FR-002): rebuilding it closed every open panel and dropped the focus from the icon.
   var featInfoOpen = {};
   var featPrevHtml = null;
-  // Groups (spec 009 FR-016 to FR-018). `active` is fixed when the list arrives, so late evidence moves nothing until the next list;
-  // `open` and `shown` are the reader's, `fopen` the reader's while a search or a Show filter is in force. The search works on the data:
-  // a closed group has no rows in the page.
+  // Groups (spec 009 FR-016 to FR-018). `active` is fixed when the list arrives; `open`, `fopen` (while a search or filter is in force)
+  // and `shown` are the reader's. Everything is computed from the data: a closed group has no rows in the page.
   var FEAT_PAGE = 25, FEAT_ACTIVE = 'On or active', FEAT_UNWIRED = 'Not wired yet';
   var featUi = {data: null, active: null, open: {}, fopen: {}, shown: {}, q: '', lifted: false, plan: null, sig: ''};
   function featPref(k, dflt){
@@ -5162,7 +5167,6 @@ function plainReason(row) {
     if (plan.filtering && !plan.found) return '<div class="empty-note">No feature matches. Clear the search or the Show filter.</div>';
     return plan.groups.map(featGroupHtml).join('');
   }
-  // The line beside the search field: how many were found. Written only when it changed.
   function featFoundText(){
     var p = featUi.plan;
     if (featUi.lifted) return 'The search or filter that hid that feature was cleared.';
@@ -5174,8 +5178,7 @@ function plainReason(row) {
     var t = featFoundText();
     if (el && el.textContent !== t) el.textContent = t;
   }
-  // A search, a filter, a sort or a group opened: draw again from the data. Without a change in what is listed nothing is written,
-  // so a late answer for the evidence never takes the focus from the reader.
+  // Draw again from the data; nothing is written unless what is listed changed (late evidence never takes the focus).
   function featRepaint(){
     var body = document.getElementById('featuresBody');
     if (!body || !featUi.data) return;
@@ -5183,7 +5186,7 @@ function plainReason(row) {
     if (featUi.sig !== before){ body.innerHTML = h; featPrevHtml = h; }
     featFoundPaint();
   }
-  // #features?f=<id>: open its group, show enough rows to reach it, lift a search or filter that hides it. True when the page changed.
+  // #features?f=<id>: open its group, reach its row, lift a search or filter that hides it. True when the page changed.
   function featReveal(id){
     var rows = featList(featUi.data), at = -1, i;
     for (i = 0; i < rows.length; i++) if (rows[i].id === id) at = i;
@@ -5840,7 +5843,7 @@ function plainReason(row) {
     var on = attrN(f, 'exposure.seen_on'), sh = attrN(f, 'exposure.seen_shadow');
     var seen = (on === null && sh === null) ? null : (on || 0) + (sh || 0);
     var p95 = attrN(f, 'cost.overhead_ms.p95'), risk = attrS(f, 'risk', 40), sp = attrSpendText(r), facts = '';
-    // Nothing happened and nothing is waited for: the row keeps its evidence button and the rest stands in the drawer (spec 009 FR-017).
+    // Nothing happened: only the evidence button stays in the row (spec 009 FR-017).
     if (r.family === 'inactive' && !seen) return '<div class="ev-l3 ev-q"><span class="ev-acts">' + attrButtons(r, true) + '</span></div>';
     if (seen) facts += '<span>calls seen <b>' + attrInt(seen) + '</b></span>';
     if (sp) facts += '<span class="ev-tip" tabindex="0" role="note" data-tip="' + esc(ATTR_RANGE_NOTE) + '" aria-label="' + esc(sp + '. ' + ATTR_RANGE_NOTE) + '">' + esc(sp) + '</span>';
@@ -5917,10 +5920,8 @@ function plainReason(row) {
       + (seen !== null && withAttr !== null ? ' <b>Coverage.</b> ' + attrInt(withAttr) + ' of ' + attrInt(seen) + ' calls have a record.' : '')
       + (attrData.policyV !== null ? ' Policy ' + attrInt(attrData.policyV) + (attrData.instrV !== null ? ', instrumentation ' + attrInt(attrData.instrV) : '') + '.' : '');
   }
-  // While the first answer is awaited the summary holds its own height: the same sentence and controls, laid out but
-  // invisible (so no focus and nothing read aloud), under one grey bar. Every count in it is 0, so it can never be taken
-  // for a real answer. It sits ABOVE the feature list, so appearing
-  // only when the data landed pushed every row down by 100 px (258 px on a phone).
+  // Until the first answer the summary holds its height: its sentence and controls laid out but invisible, under one grey bar
+  // (every count 0, so it is never taken for an answer). It sits above the list, so appearing late pushed every row down.
   function attrSummaryWaitHtml(){
     var c = {wired: Object.keys(attrBase).length, contributing: 0, decide: 0, fix_first: 0, unmeasured: 0, waiting: 0, inactive: 0};
     return '<div class="ev-wait" aria-hidden="true"><div class="ev-sum"><span>' + esc(attrCountsSentence(c)) + '</span><span class="info-btn"></span></div>'
@@ -5965,7 +5966,7 @@ function plainReason(row) {
   var ATTR_OUTCOME = [['a', 'Applied', 'applied'], ['w', 'Would apply (shadow)', 'would_apply'], ['o', 'Observed', 'observed'], ['n', 'No change needed', 'no_change'],
     ['s', 'plumbing', 'skipped.plumbing'], ['s', 'workload', 'skipped.workload'], ['s', 'unclassified', 'skipped.unclassified'],
     ['e', 'error', 'errors'], ['x', 'Said nothing', 'silent']];
-  // The four stand-down texts of spec 009 FR-036 (plumbing, workload, error, anything else); every other label is its own words.
+  // Stand-down rows read as the four texts of spec 009 FR-036.
   function attrOutcomeLabel(o){
     return (o[0] === 's' || o[0] === 'e') && typeof plainStandDown === 'function' ? plainStandDown(o[1]) : (o[0] === 's' || o[0] === 'e' ? 'Stood down: ' + o[1] : o[1]);
   }
@@ -6226,7 +6227,7 @@ function plainReason(row) {
       return d || (a.i - b.i);
     };
   }
-  // S2: the filter and the sort now work on the data (featPlan): a group the reader has not opened holds no rows in the page.
+  // S2: filter and sort work on the data (featPlan).
   function attrApplyView(){ if (typeof featRepaint === 'function') featRepaint(); }
   // S1: #features?f=<id> scrolls to the row and opens its drawer, as soon as the row exists.
   function attrApplyWant(){
@@ -6574,8 +6575,10 @@ function plainReason(row) {
     if (!btn) return;
     var eff = effectiveTheme();
     // The button offers the OTHER theme, and its label says which.
-    btn.innerHTML = (eff === 'light') ? '&#9789; Dark' : '&#9728; Light';
-    btn.setAttribute('aria-label', 'Switch to ' + (eff === 'light' ? 'dark' : 'light') + ' theme');
+    btn.innerHTML = (eff === 'light') ? '&#9789;' : '&#9728;';
+    var label = 'Switch to ' + (eff === 'light' ? 'dark' : 'light') + ' theme';
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('data-tip', label);
     btn.setAttribute('aria-pressed', eff === 'light' ? 'true' : 'false');
   }
   function applyTheme(t){
@@ -6914,6 +6917,8 @@ function plainReason(row) {
     var open = b.getAttribute('aria-expanded') !== 'true';
     b.setAttribute('aria-expanded', open ? 'true' : 'false');
     body.hidden = !open;
+    // The chart takes its width from the element, 0 while closed: draw it again on opening.
+    if (open && b.getAttribute('data-acc') === 'spark' && lastData) renderSpark(lastData);
   });
   document.addEventListener('keydown', function(ev){
     if (ev.key !== 'Escape' && ev.key !== 'Esc') return;

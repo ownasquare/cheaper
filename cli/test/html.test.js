@@ -4265,7 +4265,11 @@ test('dashboard.html: the Monitor states the boundary of what it can observe', (
   const prose = text(scope).replace(/\s+/g, ' ');
   assert.match(scope, /class="scope-note"/,
     'the Active sessions panel makes no statement about what it can see');
-  assert.match(prose, /routed through this gateway/i,
+  // Spec 009 FR-021: one line stays visible; the reason and the command stand behind the icon of that line.
+  assert.match(html, /<p class="scope-note" id="sessionsScope">Only chats sent through this gateway appear here\.<button type="button" class="info-btn" data-pop="sessionsScopeInfo"/,
+    'the one visible line of the Active sessions panel changed');
+  assert.match(scope, /id="sessionsScopeInfo"[^>]*hidden>/, 'the reason and the command are not behind the icon');
+  assert.match(prose, /sends it through this gateway/i,
     'the panel does not say the list is limited to gateway-routed chats');
   assert.match(prose, /Claude Desktop/,
     'the panel does not name the client whose absence prompted this — a reader with two '
@@ -5527,7 +5531,7 @@ test('dashboard.html analytics: effort — the title says "requested", and unkno
   assert.match(A.anEffortHtml(v), /Savings by requested effort/);
 });
 
-test('dashboard.html analytics: readiness — locked unless paid, then sorted, rounded, capitalised, capped', () => {
+test('dashboard.html analytics: readiness — absent unless paid and scored, then sorted, rounded, capitalised, capped', () => {
   const A = anLift();
   const n = A.anNormalize({ tierReadiness: [
     { vendorFamily: 'claude', fromTier: 'sonnet', toTier: 'haiku', readyPercent: 61.6 },
@@ -5536,13 +5540,14 @@ test('dashboard.html analytics: readiness — locked unless paid, then sorted, r
   ] });
   for (const paid of [false, undefined, null, 0, '']) {
     const l = A.anReadinessView(n, paid);
-    assert.strictEqual(l.state, 'locked'); assert.deepStrictEqual(l.pills, [], 'no scores are rendered for an unpaid or unknown plan');
-    assert.ok(!/\d+% ready/.test(A.anReadinessHtml(l)));
+    assert.strictEqual(l.state, 'hidden'); assert.deepStrictEqual(l.pills, [], 'no scores are rendered for an unpaid or unknown plan');
+    assert.strictEqual(A.anReadinessHtml(l), '', 'nothing at all is drawn, not even a sentence about plans (spec 009 FR-023)');
   }
   const v = A.anReadinessView(n, true);
   assert.deepStrictEqual(v.pills.map((p) => p.text), ['OpenAI gpt-5.1 \u2192 gpt-5.1-mini: 80% ready', 'Claude Sonnet \u2192 Haiku: 62% ready', 'Grok 4.7 \u2192 4.6: 41% ready']);
-  assert.strictEqual(A.anReadinessView(A.anNormalize({}), true).state, 'unavailable');
-  assert.strictEqual(A.anReadinessView(A.anNormalize({ tierReadiness: [] }), true).state, 'empty');
+  assert.strictEqual(A.anReadinessView(A.anNormalize({}), true).state, 'hidden');
+  assert.strictEqual(A.anReadinessView(A.anNormalize({ tierReadiness: [] }), true).state, 'hidden');
+  assert.strictEqual(A.anReadinessHtml(A.anReadinessView(A.anNormalize({ tierReadiness: [] }), true)), '', 'no scores, no card');
   const many = A.anNormalize({ tierReadiness: Array.from({ length: 30 }, (_, i) => ({ vendorFamily: 'f' + i, fromTier: 'a', toTier: 'b', readyPercent: i })) });
   assert.strictEqual(A.anReadinessView(many, true).pills.length, 12);
 });
@@ -5629,8 +5634,9 @@ test('dashboard.html analytics: the readiness card follows the plan the account 
   for (const [acct, locked] of [[null, true], [{ signedIn: false, tier: 'free' }, true], [{ signedIn: true, tier: 'free' }, true], [{ signedIn: true }, true], [{ signedIn: true, tier: 'pro' }, false]]) {
     const m = anMount({ ...ADV, '/analytics/v1': { status: 200, body: PAYLOAD } }, acct);
     await m.A.fetchAnalytics();
-    assert.strictEqual(/included with paid plans/.test(m.els.anReadiness.innerHTML), locked, JSON.stringify(acct));
-    assert.strictEqual(/62% ready/.test(m.els.anReadiness.innerHTML), !locked, 'a locked card shows no score: ' + JSON.stringify(acct));
+    assert.ok(!/paid plans/.test(m.els.anReadiness.innerHTML), 'the card never speaks of plans: ' + JSON.stringify(acct));
+    assert.strictEqual(m.els.anReadiness.hidden, locked, 'the card is in the page only when it has scores to show: ' + JSON.stringify(acct));
+    assert.strictEqual(/62% ready/.test(m.els.anReadiness.innerHTML), !locked, 'a hidden card shows no score: ' + JSON.stringify(acct));
   }
 });
 
@@ -5667,7 +5673,8 @@ test('dashboard.html analytics: one malformed list does not blank the other char
   await m.A.fetchAnalytics();
   assert.match(m.els.anWaterfall.innerHTML, /does not report this yet/);
   assert.match(m.els.anEffort.innerHTML, /an-col/);
-  assert.match(m.els.anReadiness.innerHTML, /No readiness scores reported yet/);
+  assert.strictEqual(m.els.anReadiness.innerHTML, '', 'an empty list of scores draws no card');
+  assert.strictEqual(m.els.anReadiness.hidden, true);
 });
 
 test('dashboard.html analytics: structure — hidden by default, no probe before the capability check, ES5 helpers only touch fixed ids', () => {
@@ -6094,4 +6101,86 @@ test('dashboard.html Reports composition: a kept call reads "kept" and a call wi
   const keys = [...out.matchAll(/<span class="k" title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
   assert.deepStrictEqual(keys, ['kept', 'not recorded', 'not recorded', 'haiku', 'claude-sonnet-5']);
   assert.ok(!/passthrough|unclassified|\(unknown\)/.test(out), 'a raw code is on screen');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 009 T025 (FR-021 to FR-024): the Dashboard tab, the header and the notice for a lost access.
+// ---------------------------------------------------------------------------------------------
+const T25_PANE = () => /<section class="tabpane active" id="tab-dashboard">[\s\S]*?<\/section>/.exec(ACCT_HTML)[0];
+
+test('T025 Dashboard tab: the top row of counts is gone, the five figure cards are exactly as they were, in the same order', () => {
+  const pane = T25_PANE();
+  assert.ok(!/id="countsRow"|counts-row/.test(pane), 'the row of three counts is still in the markup');
+  assert.ok(!/function renderCounts\(/.test(ACCT_JS()), 'its renderer is still in the page');
+  for (const label of ['Requests intercepted', 'Models changed', 'Reasoning-reduction opportunities']) {
+    assert.ok(!new RegExp('<div class="label">' + label).test(ACCT_JS()), `"${label}" is still a card`);
+  }
+  assert.match(pane, /<div class="grid" id="statCards"><\/div>/, '#statCards stays');
+  const js = ACCT_JS();
+  const src = fnSource(js, 'renderCards');
+  const order = [...src.matchAll(/<div class="card"><div class="label">([^<]*)</g)].map((m) => m[1]);
+  assert.deepStrictEqual(order, ['Total routed', 'Downgrade rate', 'Saved', 'Spent', 'Savings %'], 'the acceptance run reads "Total routed"');
+  assert.ok(pane.indexOf('id="statCards"') < pane.indexOf('Savings breakdown'), 'the cards come before the sections');
+});
+
+test('T025 Dashboard tab: the number of changed models stands in the heading of "Where routing moved a model", the third count behind its icon', () => {
+  const js = ACCT_JS();
+  const els = { byModelHeadNote: { textContent: '' }, byModelInfoBody: { innerHTML: '' } };
+  const run = new Function('document', fnSource(js, 'num') + '\n' + fnSource(js, 'renderHeadFigures') + '\nreturn renderHeadFigures;')({ getElementById: (id) => els[id] || null });
+  run({ counts: { intercepted: 6, models_changed: 3, reasoning_opportunities: 12 } });
+  assert.strictEqual(els.byModelHeadNote.textContent, '3 models changed');
+  assert.match(els.byModelInfoBody.innerHTML, /Reasoning-reduction opportunities\.<\/b> 12</);
+  run({ counts: { models_changed: 1 } }); assert.strictEqual(els.byModelHeadNote.textContent, '1 model changed');
+  run({}); assert.strictEqual(els.byModelHeadNote.textContent, '0 models changed'); assert.match(els.byModelInfoBody.innerHTML, /> 0</);
+  const pane = T25_PANE();
+  assert.match(pane, /data-acc="bymodel"[\s\S]*?<span class="h2note" id="byModelHeadNote"><\/span>[\s\S]*?data-pop="byModelInfo"/, 'the icon sits beside that heading');
+  assert.match(pane, /id="byModelInfo"[^>]*hidden>/);
+});
+
+test('T025 Dashboard tab: the panels under the cards are accordion sections, "Savings breakdown" the only one open, all ids kept', () => {
+  const pane = T25_PANE();
+  const heads = [...pane.matchAll(/<button type="button" class="acc-t" data-acc="(\w+)" aria-expanded="(true|false)" aria-controls="([\w-]+)">/g)].map((m) => [m[1], m[2], m[3]]);
+  assert.deepStrictEqual(heads, [['dim', 'true', 'acc-dim'], ['unpriced', 'false', 'acc-unpriced'], ['bymodel', 'false', 'acc-bymodel'], ['spark', 'false', 'acc-spark']]);
+  for (const [, open, id] of heads) assert.strictEqual(new RegExp(`id="${id}"( hidden)?>`).exec(pane)[1] === ' hidden', open === 'false', id);
+  for (const id of ['baselineToggle', 'dimGrid', 'unpricedWrap', 'byModelWrap', 'sparkWrap']) assert.strictEqual((pane.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, id);
+  // The chart is sized from its measured width, which is 0 while closed: opening redraws it.
+  const handler = /closest\('button\.acc-t\[data-acc\]'\)[\s\S]*?\}\);/.exec(ACCT_JS())[0];
+  assert.match(handler, /data-acc'\) === 'spark' && lastData\) renderSpark\(lastData\)/);
+});
+
+test('T025 readiness and plans: "paid plans" is not in the page at all, and the readiness card is hidden until it has scores', () => {
+  assert.strictEqual((ACCT_HTML.match(/paid plans/gi) || []).length, 0);
+  assert.match(fnSource(ACCT_JS(), 'anRender'), /t\.hidden = true/, 'with no analytics answer the card is hidden');
+});
+
+test('T025 header: Theme, GitHub and Love are icons with a tooltip and a name; the phone header and cards are two rows and two to a row', () => {
+  const nav = /<div class="right">[\s\S]*?<\/div>\s*<\/nav>/.exec(ACCT_HTML)[0];
+  const icons = [...nav.matchAll(/<(?:button|a) [^>]*class="navpill ic[^"]*"[^>]*>([^<]*)<\/(?:button|a)>/g)];
+  assert.strictEqual(icons.length, 3);
+  for (const m of icons) {
+    assert.match(m[0], /aria-label="[^"]{8,}"/); assert.match(m[0], /data-tip="[^"]{8,}"/);
+    assert.match(m[1], /^&#\d+;$/, `an icon holds one character and no word: ${m[1]}`);
+  }
+  assert.ok(!/GitHub<|Love<|Light<|Dark</.test(nav), 'the old words are gone from the header');
+  // The theme button keeps its name and tip in step with the theme it offers.
+  const attrs = {};
+  const btn = { innerHTML: '', setAttribute(k, v) { attrs[k] = v; } };
+  const doc = { documentElement: { getAttribute: () => 'light' }, getElementById: () => btn };
+  new Function('document', fnSource(ACCT_JS(), 'effectiveTheme') + '\n' + fnSource(ACCT_JS(), 'paintThemeButton') + '\npaintThemeButton();')(doc);
+  assert.strictEqual(attrs['aria-label'], 'Switch to dark theme'); assert.strictEqual(attrs['data-tip'], 'Switch to dark theme');
+  assert.match(btn.innerHTML, /^&#\d+;$/); 
+  const phone = /@media \(max-width:760px\)\{\s*\.topnav\{gap:8px 6px;\}[\s\S]*?\n  \}/.exec(ACCT_HTML);
+  assert.ok(phone, 'the phone header block exists');
+  assert.match(phone[0], /\.topnav \.tabs\{order:3;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto/, 'the tabs are one row that scrolls');
+  assert.match(phone[0], /radial-gradient[\s\S]*radial-gradient/, 'with a soft edge as the cue');
+  assert.match(phone[0], /#statCards\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/, 'two cards to a row');
+});
+
+test('T025 access page: the notice for a lost access shows its title and the command; the explanation is behind an info icon', () => {
+  const wall = /<div id="authWall"[\s\S]*?<main>/.exec(ACCT_HTML)[0];
+  assert.match(wall, /<h2>This dashboard needs its local token<button type="button" class="info-btn" data-pop="authInfo"[^>]*aria-label="[^"]{8,}">i<\/button><\/h2>/);
+  assert.match(wall, /<pre><code>cheaper dashboard<\/code><\/pre>/);
+  const visible = wall.replace(/<div class="info-pop"[\s\S]*?<\/div>/, '');
+  assert.ok(!/dash\.token|loopback|never leaves/.test(visible), 'the long explanation is not visible');
+  assert.match(wall, /<div class="info-pop" id="authInfo"[^>]*hidden>[\s\S]*dash\.token[\s\S]*never leaves this machine/, 'and every word of it is in the panel');
 });

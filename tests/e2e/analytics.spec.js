@@ -61,7 +61,7 @@ test.describe('savings analytics', () => {
       expectClean(pageErrors, 'a non-advertising gateway logged problems (a blind probe would show up here as an HTTP 404)');
     });
 
-  test('advertised: the waterfall, effort and (locked) readiness panels render on the Dashboard tab',
+  test('advertised: the waterfall and effort panels render on the Dashboard tab, and the readiness card is not in the page without a paid plan',
     async ({ dash, page, pageErrors }) => {
       await gateway(page);
       await dash.open('dashboard');
@@ -78,10 +78,10 @@ test.describe('savings analytics', () => {
       await expect(ef).toContainText('Savings by requested effort');
       await expect(ef.locator('.an-col')).toHaveCount(3);
       await expect(ef).toContainText('no-effort-knob');
-      // No bridge, so the plan is unknown: locked, and no score anywhere on the page.
-      await expect(page.locator('#anReadiness')).toContainText('included with paid plans');
-      await expect(page.locator('#anReadiness')).not.toContainText('62%');
+      // No bridge, so the plan is unknown: the card is hidden (spec 009 FR-023), with no score and no sentence about plans anywhere.
+      await expect(page.locator('#anReadiness')).toBeHidden();
       const text = await page.locator('#analyticsWrap').innerText();
+      expect(text).not.toMatch(/paid plans|62%/);
       expect(text).not.toMatch(/NaN|undefined|\[object Object\]|Infinity/);
       expectClean(pageErrors, 'the analytics panels logged problems');
     });
@@ -101,12 +101,12 @@ test.describe('savings analytics', () => {
     await expect(page.locator('#anReadiness')).toContainText('Claude Sonnet \u2192 Haiku: 62% ready');
   });
 
-  test('a free plan keeps it locked even though the gateway sent the score', async ({ dash, page }) => {
+  test('a free plan has no readiness card even though the gateway sent the score', async ({ dash, page }) => {
     await gateway(page);
     await bridge(page, { enabled: true, signedIn: true, email: 'f@example.com', tier: 'free', celebrateUntil: 0 });
     await dash.open('dashboard');
-    await expect(page.locator('#anReadiness')).toContainText('included with paid plans');
-    await expect(page.locator('#anReadiness')).not.toContainText('62%');
+    await expect(page.locator('#anReadiness')).toBeHidden();
+    expect(await page.locator('main').innerText()).not.toMatch(/paid plans|62%/);
   });
 
   test('an advertised route that errors names the problem and draws no chart', async ({ dash, page, pageErrors }) => {

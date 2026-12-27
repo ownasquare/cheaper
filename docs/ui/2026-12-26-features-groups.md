@@ -31,4 +31,4 @@ The owner's words, 2026-12-26: "Fix everything that still needs fixing", and abo
 - Speed: closed groups draw nothing, so the tab builds only the rows that are open; SC-005 (a group of 177 opens in under 200 ms) is checked by the unit test only in shape, in a browser by the spec.
 - A reader's explicit open or close wins over the search; while a search is in force, groups open by default.
 - If the data holds no group named "Not wired yet", nothing is moved last.
-- Page size: +11 KB raw in `dashboard.html`. The limits (340 KB code, 480 KB page) are not raised.
+- Page size: see `2026-12-26-dashboard-tab-header-access.md` (page 479.0 KB of 480, code 331.7 KB of 340, measured after T025). The limits are not raised.
