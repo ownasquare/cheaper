@@ -18,6 +18,8 @@ const periods = require('./peek/periods');
 const render = require('./peek/render');
 const { CATALOG_AS_OF } = require('./peek/models');
 const brand = require('./brand.js');
+// The same words as the dashboard and the printed report (spec 009 FR-038): one source file, copied into both pages.
+const plain = require('./plain_reasons');
 
 function money(n) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return null;
@@ -180,6 +182,28 @@ function suppressionNotes(w) {
   return raw.concat([indetNote]);
 }
 
+// The mark and the sentences of one period, as lines of text (spec 009 FR-084): the mark, one line for the sentence of each
+// label, then the gateway's own note, unchanged, under "Details". A terminal has no icon to press, so all of it is printed.
+// The words come from plain_reasons.js, the same ones the dashboard and the printed report use.
+function periodLines(w) {
+  const notes = suppressionNotes(w);
+  const p = plain.plainPeriod(w && w.labels, notes);
+  const mark = p.mark || (notes.length ? 'See note' : '');
+  if (!mark) return [];
+  const said = p.sentences.length ? p.sentences : notes;
+  const rest = notes.filter((n) => !said.includes(n));
+  const out = ['↳ ' + mark].concat(said.map((s) => '  ' + s));
+  if (rest.length) out.push('  Details:', ...rest.map((n) => '    ' + n));
+  return out;
+}
+
+// The row of old chats: one sentence, then the rest of what the dashboard keeps behind its icon (FR-014).
+const LEGACY_SAID = 'Each is one figure for a whole chat, from before Cheaper recorded each call. The dollars were frozen as computed at the time and the timestamps are imprecise. Excluded from every period above and from Lifetime; never added to either basis.';
+function legacyLines(lg, fmt) {
+  const n = Number(lg.chats) || 0;
+  return [fmt(lg.usd) + ' across ' + n + ' older chat' + (n === 1 ? '' : 's') + ', kept apart from every period and total.', LEGACY_SAID];
+}
+
 // Padding is computed on the VISIBLE length so ANSI escapes don't skew the columns.
 // Shared by every two-column cell in this file — the ladder, the composition block and
 // the trend — so the columns cannot drift apart.
@@ -290,10 +314,12 @@ function renderReport(r, opts) {
   // The brand cell ([CX]) in front of a harness key: TTY only, ASCII, so a pipe is unchanged.
   const mk = brand.termCaps();
   const keyCell = (g) => {
-    if (dim !== 'harness' || !mk.marks || !brand.ready()) return String(g.key).slice(0, 33).padEnd(34);
+    // The name is the page's: a kept call reads "kept", a call with no size "not recorded" (FR-036).
+    const name = plain.plainValue(String(g.key));
+    if (dim !== 'harness' || !mk.marks || !brand.ready()) return name.slice(0, 33).padEnd(34);
     const h = brand.harnessOfRow({ harness: g.key, source: '' });
     const cell = brand.cell('harness', h.entity && h.entity.known ? h.entity.key : '', mk) + ' ';
-    return cell + String(g.key).slice(0, 33 - brand.MARK_W).padEnd(34 - brand.MARK_W);
+    return cell + name.slice(0, 33 - brand.MARK_W).padEnd(34 - brand.MARK_W);
   };
   console.log('');
   console.log('  ' + c.amber('cheaper reports') + c.dim('  — realized savings, by when the calls happened'));
@@ -313,8 +339,8 @@ function renderReport(r, opts) {
   const suppressedWins = (r.periods || []).filter(
     (w) => w && (w.dollars_suppressed === true || w.status === 'suppressed'));
   console.log('  ' + c.bold('Savings by period') + c.dim(suppressedWins.length
-    ? '   (disjoint windows — the COUNTS add up to lifetime; the dollar column does not)'
-    : '   (disjoint windows — these ADD UP to lifetime)'));
+    ? '   (The periods do not overlap. Calls add up to Lifetime; amounts do not, because some are withheld.)'
+    : '   (The periods do not overlap and add up to Lifetime.)'));
   if (suppressedWins.length) {
     console.log('  ' + c.dim(`↳ ${suppressedWins.length} window(s) below withhold their `
       + 'dollars. Their priced rows still contribute to Lifetime, which is computed '
@@ -325,16 +351,16 @@ function renderReport(r, opts) {
   console.log('  ' + c.dim('─'.repeat(90)));
   for (const w of (r.periods || [])) {
     console.log('  ' + c.bold(String(w.label).padEnd(22)) + pair(w, 'saved') + c.dim(bounds(w)));
-    for (const n of suppressionNotes(w)) console.log('    ' + c.dim('↳ ' + n));
+    for (const line of periodLines(w)) console.log('    ' + c.dim(line));
   }
   if (r.lifetime) {
     console.log('  ' + c.dim('─'.repeat(90)));
     console.log('  ' + c.bold('Lifetime'.padEnd(22)) + pair(r.lifetime, 'saved'));
   }
   if (r.legacy && r.legacy.chats) {
-    console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22))
-      + c.dim(money(r.legacy.usd) + ` · ${r.legacy.chats} chat-grain rows, dollars frozen,`)
-      + c.dim(' excluded from every period above'));
+    const [said, rest] = legacyLines(r.legacy, money);
+    console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22)) + c.dim(said));
+    console.log('  ' + ' '.repeat(22) + c.dim(rest));
   }
   console.log('');
 
@@ -496,4 +522,4 @@ async function run(argv = []) {
 // two HTML copies it cannot import. `suppressionNotes` is exported for the same reason —
 // html.test.js diffs it against its dashboard.html and report.html copies exactly as it
 // does claimState.
-module.exports = { run, parseArgs, localReport, renderReport, claimState, suppressionNotes };
+module.exports = { run, parseArgs, localReport, renderReport, claimState, suppressionNotes, periodLines, legacyLines };

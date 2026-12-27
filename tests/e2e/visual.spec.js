@@ -126,17 +126,26 @@ async function expectProvenanceStated(page, where) {
   const el = page.locator('#provenance');
   await expect(el, `${where}: the pricing-basis line is missing`).toBeVisible();
   const txt = (await el.innerText()).trim();
-  // Either the real basis statement, or the explicit "we could not price this" fallback —
-  // never a blank line, and never a bare figure with no stated basis.
-  if (/Pricing module unavailable/i.test(txt)) {
-    expect(txt, `${where}: the unpriced fallback must say the figures are not dollars`)
-      .toMatch(/not real dollars/i);
+  // Spec 009 FR-085: the line holds one sentence with its date, or the explicit "we could not price this" warning — never a
+  // blank line, and never a bare figure with no stated basis. What used to follow stands behind the icon, so it is pressed
+  // first and then asked for visibility (a text read of a hidden panel passes whether or not anybody can see it).
+  const info = el.locator('#provInfo');
+  await expect(info, `${where}: the price panel must start closed`).toBeHidden();
+  await el.locator('.info-btn').click();
+  await expect(info, `${where}: the price panel did not open`).toBeVisible();
+  const said = (await info.innerText()).trim();
+  await el.locator('.info-btn').click();
+  if (/Prices could not be loaded/i.test(txt)) {
+    expect(txt, `${where}: the unpriced fallback must say the figures are not dollars`).toMatch(/not dollars/i);
+    expect(said, `${where}: the panel keeps the old words`).toMatch(/not real dollars/i);
     return;
   }
-  expect(txt, `${where}: provenance must name the catalog it priced from`)
-    .toMatch(/published list prices from the catalog dated \d{4}-\d{2}-\d{2}/);
+  expect(txt, `${where}: provenance must name the price list it used and its date`)
+    .toMatch(/^Prices: public list prices of (\d{4}-\d{2}-\d{2}|an unknown date), without discounts or flat-rate plans\./);
   // The limits of the claim, which is the part a reader acts on.
-  expect(txt, `${where}: provenance must disclaim negotiated rates`)
+  expect(said, `${where}: the panel must name the catalog it priced from`)
+    .toMatch(/published list prices from the catalog dated \d{4}-\d{2}-\d{2}/);
+  expect(said, `${where}: the panel must disclaim negotiated rates`)
     .toMatch(/negotiated discounts, credits and flat-rate plans are not modelled/);
 }
 

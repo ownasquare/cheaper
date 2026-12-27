@@ -1,0 +1,103 @@
+# Period marks, paper, price line and small print (spec 009, lane A, part 4)
+
+Date: 2026-12-26. Spec: `specs/009-ui-clutter-fixes` (FR-014, FR-034, FR-036, FR-038, FR-084 to FR-087), tasks T063,
+T064 and T065. Display only: nothing the gateway records, prices, decides or exports changes, and `--json`, CSV and
+`/api/v1/*` are the same bytes as before. No new claim, price or figure; everything that moved is still reachable, word
+for word.
+
+## What a person sees now
+
+| Where | Was | Is |
+|---|---|---|
+| Reports, "Savings by period", a period with a note | the gateway's note, one `↳` line per note, under the row | **one mark** in its own row (for example "Amount withheld", "Partly covered", "Not covered") and an info icon. Behind the icon: one sentence per label (the table of FR-084, from `plainPeriod`), then "Details" and the gateway's own note, unchanged |
+| a label this page does not know | the note | the mark "See note"; the gateway's note is the sentence (and is not said twice) |
+| Reports, the row of old chats | "... chat-grain, dollars frozen as computed at the time, timestamps imprecise. Excluded from every period above AND from Lifetime; never added to either basis." | "$4.92 across 2 older chats, kept apart from every period and total." and an icon; the rest stands behind it with "chat-grain" said as "one figure for a whole chat" |
+| Reports, heading note of "Savings by period" | "disjoint windows - ..." | "The periods do not overlap and add up to Lifetime." and, when a period withholds its dollars, "The periods do not overlap. Calls add up to Lifetime; amounts do not, because some are withheld." |
+| every tab, price line | two sentences and a long limit | "Prices: public list prices of 2026-12-01, without discounts or flat-rate plans." and an icon. The old text stands behind it word for word. The two warnings stay visible: "This price list is more than 45 days old." and, without prices, "Prices could not be loaded: these figures are rough estimates, not dollars." |
+| Dashboard, "Savings over time" caption | a paragraph under the chart | "Each point spans 1 hour." (and "No calls were recorded in the shaded part." when there is a gap) and an icon; the points, dates, peak, breaks and the long gap sentence stand behind it |
+| Dashboard, "Where routing moved a model" | a long note under the chart | "Calls that ended on another model, by that model."; the long note is in the panel of the heading's icon, beside the "Reasoning-reduction opportunities" figure |
+| Dashboard, "What the figures above cover" | labels such as "No published rate for that model" and a small print under each | the label of each group is the sentence of FR-034 (the same one Logs and the terminal print); the longer texts and the remedies are behind a new icon in the heading |
+| Features, a feature the environment fixes | "Locked by CHEAPER_LAYERS_DISABLE" | "Fixed by an environment variable"; the variable's name is in the row's info panel |
+| Features, every layer switched off | "The environment kill switch (CHEAPER_LAYERS_DISABLE) is set: ..." | "All features are switched off on this computer by an environment variable."; the name is in the panel of the tab's icon |
+| Dashboard, "Token-saving layers" | the feature's id | the feature's name; the id only in the link |
+| the evidence drawer | "Lab record", "Positive control", "Policy / instrumentation" and "Calibration" in "Evidence" | the same words in an eighth, closed last part, "Technical details" |
+
+The stand-down rows of the drawer already read as the four texts of FR-036 and "Said nothing" (part 3).
+
+## Paper (FR-087)
+
+Printing drops no figure, warning or basis:
+
+- the panels marked `data-print` (the basis explanation, the price line's panel, each period mark's panel, the old chats'
+  panel) print under their line; every other info panel and every icon does not (`@media print` in `dashboard.html`);
+- every accordion section prints open (the rule from part 2: `.acc-b[hidden]` is shown);
+- the one section that is drawn when it is first opened, the chart "Savings over time", is opened and drawn on
+  `beforeprint` and closed again on `afterprint`, because the chart takes its width from its element and that is 0 while
+  the section is closed. The chart's width on paper is the screen's width: **not seen on paper** (see below);
+- Features prints its counts and open rows; closed groups stay closed, as part 3 built them.
+
+`report.html` (the printed report) has no icons at all. Each period's mark is a chip, its sentences stand under the chip
+one line each, and the gateway's note is the line "Details" in the row below. It carries the same copy of
+`plain_reasons.js` as the dashboard (between `PLAIN_BEGIN` and `PLAIN_END`, byte for byte; `cli/test/plain_reasons.test.js`
+binds it now that the markers are there), group names go through `plainValue` ("kept", "not recorded"), and the tooltip
+of "Not priced" names each code by its sentence, once.
+
+## A refresh that changes nothing touches nothing (FR-002)
+
+The period table, the price line and the chart's caption write the page only when their markup changed since the last
+write (the element keeps the last markup in `_prev`), so a panel the reader has opened stays open and keeps its
+scroll position across the five-second refresh. When the data really changes, the table is written again and its
+panels close: not fixed here.
+
+## The terminal (T064)
+
+`cheaper reports` and `cheaper savings` print what the page shows (code: `periodLines` and `legacyLines` in
+`cli/src/reports.js`, the words from `cli/src/plain_reasons.js`):
+
+```
+    ↳ Amount withheld
+      More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.
+      Details:
+        <the gateway's own note, unchanged>
+```
+
+The terminal has no icon to press, so all of it is printed. Also: the heading note and the row of old chats as above;
+Composition keys through `plainValue`; in `cheaper savings` "windows are half-open [from, to)" became "each period
+includes its start and stops just before its end", the store notices are the sentences of `cheaper logs` made from the
+counts (FR-082, including the quarantined records that `savings` never said), "N events across S segment(s)" became
+"N calls were read.", and "Full audit register + export" became "Every recorded call and the export". See
+`docs/cli/plain-words.md`.
+
+## Size of the page (FR-027)
+
+`perf.spec.js` limits are not raised: 340 KB of code and 480 KB of page. The numbers below are the served page, worked
+out from the real file plus the constant the gateway adds (calibrated against a real fetch at the parent commit): the
+page was 479.05 KB (code 331.73 KB) at `0c0055b5` and is 473.97 KB (code 336.11 KB) after this part. Room was made by
+deleting stale narrative comments (about 8 KB), not by removing code or any text a person sees.
+
+## Files
+
+`cli/assets/gateway/app/dashboard.html`, `cli/assets/gateway/app/report.html`, `cli/src/reports.js`, `cli/src/savings.js`;
+tests `cli/test/html.test.js`, `cli/test/print_paper.test.js` (new), `cli/test/reports.test.js`,
+`cli/test/savings.test.js`, `cli/test/peek.test.js`; Playwright `tests/e2e/paper.spec.js` (new), `compliance.spec.js`,
+`regression.spec.js`, `visual.spec.js`, `liveness.spec.js`.
+
+## What proves what
+
+- `html.test.js` "T063 ...": each of the nine labels gives its mark and its sentence behind the icon, a tenth gives
+  "See note", two labels give the first mark and both sentences, the gateway's note is last and word for word, the old
+  chats' row, an unchanged refresh, the heading note, and the printed report's chips, group names, tooltip and copy.
+- `print_paper.test.js`: from the page's own print CSS, every closed section and every marked panel is on the paper, and
+  deleting a rule is caught by the id of what it would drop (two planted mutations).
+- `html.test.js` "T065 ...": the price line (date, 46 days, no prices, unchanged refresh), the chart caption, the model
+  note, the layer link, the drawer's last part, and the unpriced labels being the sentences of FR-034 with the long
+  texts behind the icon.
+- `savings.test.js`, `reports.test.js`, `peek.test.js`: the terminal output of T064.
+- `paper.spec.js` makes a PDF of each tab with `page.pdf()` and reads its words with `pdftotext`.
+
+## Not verified
+
+- The Playwright specs (`paper.spec.js` and the changed lines of the others) were written and syntax-checked and **have
+  not been run**: the heavy-run line was full and this Mac's lane was held. Pixel baselines stay red until T060.
+- No real PDF was made or looked at: how the chart, the marks and the panels lay out on paper is unverified.
+- Windows and Linux terminals; the effect of a very long period label or model name on the marks row.

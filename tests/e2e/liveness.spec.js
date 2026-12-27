@@ -254,8 +254,13 @@ test.describe('item (a): the savings chart states its own scale', () => {
       // Two dated ends, in the reader's own timezone, plus the bucket width.
       expect(labels.filter((s) => /^[A-Z][a-z]{2} \d+, \d\d:\d\d$/.test(s)).length,
         `no dated axis labels; got ${JSON.stringify(labels)}`).toBe(2);
-      await expect(wrap.locator('.spark-cap')).toHaveText(/Each point spans 1 hour\./);
-      await expect(wrap.locator('.spark-cap')).toHaveText(/3 points/);
+      // Spec 009 FR-086: the caption says what a point spans; the rest (the number of points, the dates, the peak) stands behind
+      // its icon, so it is pressed first and then asked for visibility (toHaveText alone reads hidden text).
+      await expect(wrap.locator('.spark-cap')).toContainText('Each point spans 1 hour.');
+      await expect(wrap.locator('#sparkInfo')).toBeHidden();
+      await wrap.locator('.spark-cap .info-btn').click();
+      await expect(wrap.locator('#sparkInfo')).toBeVisible();
+      await expect(wrap.locator('#sparkInfo')).toContainText('3 points');
       expectClean(pageErrors, 'spark with axes');
     });
 

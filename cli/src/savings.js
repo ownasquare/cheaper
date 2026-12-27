@@ -22,7 +22,9 @@ const store = require('./peek/store');
 // between "not covered", "withheld" and "absent"; three of them cannot import (two are HTML
 // pages), so those carry a textually identical copy that cli/test/html.test.js diffs. This
 // one can import, so it does.
-const { claimState } = require('./reports');
+const { claimState, periodLines, legacyLines } = require('./reports');
+// The words of the dashboard and of `cheaper logs` (spec 009 FR-036, FR-082, FR-084): one source file.
+const plain = require('./plain_reasons');
 const ledger = require('./peek/ledger');
 const periods = require('./peek/periods');
 const { c } = require('./util');
@@ -160,19 +162,19 @@ function run(argv = []) {
   const tok = render.tokens;
   console.log('');
   console.log('  ' + c.amber('cheaper savings') + c.dim('  — realized routing savings, by when the calls happened'));
-  console.log('  ' + c.dim(`timezone ${b.tz} · prices as of ${b.catalog.as_of} · windows are half-open [from, to)`));
+  console.log('  ' + c.dim(`timezone ${b.tz} · prices as of ${b.catalog.as_of} · each period includes its start and stops just before its end`));
   console.log('');
   for (const w of b.ladder) {
     console.log('  ' + c.bold(String(w.label).padEnd(22)) + cell(w)
       + c.dim('   ' + tokenCell(w, tok) + ' tokens · ' + callCell(w) + ' calls'));
-    for (const n of (w.notes || [])) console.log('    ' + c.dim('↳ ' + n));
+    for (const line of periodLines(w)) console.log('    ' + c.dim(line));
   }
   console.log('  ' + c.dim('—'.repeat(60)));
   console.log('  ' + c.bold('Lifetime'.padEnd(22)) + cell(b.lifetime));
   if (b.legacy && b.legacy.chats) {
-    console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22))
-      + c.dim(money(b.legacy.usd) + ' across ' + b.legacy.chats + ' chat'
-        + (b.legacy.chats === 1 ? '' : 's') + ' · frozen, excluded from periods'));
+    const [said, rest] = legacyLines(b.legacy, money);
+    console.log('  ' + c.bold('Legacy (pre-store)'.padEnd(22)) + c.dim(said));
+    console.log('  ' + ' '.repeat(22) + c.dim(rest));
   }
   console.log('');
   // HOLES IN THE EVIDENCE, printed on BOTH branches and BEFORE the empty state.
@@ -188,40 +190,27 @@ function run(argv = []) {
   // an AFFIRMATIVE claim about your history, and an unreadable segment is exactly the
   // evidence that could refute it. Rows are never inferred from a segment we could not
   // read — the count stays what it is; what changes is that the gap is now stated.
-  const holes = [];
-  if (b.store.unreadable) {
-    holes.push(`${b.store.unreadable} segment(s) could NOT BE READ (permissions or an `
-      + 'incomplete copy). Their events are missing from every figure above, and how '
-      + 'many there were is unknown.');
-  }
-  if (b.store.corrupt) {
-    holes.push(`${b.store.corrupt} sealed segment(s) are CORRUPT (the archive did not `
-      + 'inflate). Their events are missing from every figure above, and how many there '
-      + 'were is unknown.');
-  }
-  if (b.store.badLines) {
-    holes.push(`${b.store.badLines} line(s) could not be parsed and were skipped.`);
-  }
+  // Spec 009 FR-082: what is missing is said in the words of `cheaper logs` and the dashboard, made from the counts by
+  // plain_reasons.js and never from the old text. A count of 0 gives no sentence. They stay visible, because they say that
+  // something is missing.
+  const holes = plain.plainStoreNotices({
+    quarantined: b.store.fold && b.store.fold.quarantined,
+    unreadable: b.store.unreadable, corrupt: b.store.corrupt, bad: b.store.badLines,
+    futureSchema: b.store.futureSchema, partialTail: b.store.partialTail,
+  });
   for (const h of holes) console.log('  ' + c.amber(h));
   if (b.store.rows === 0) {
     if (holes.length) {
-      // Not "you have no history" — "we read nothing usable, and part of the store is a
-      // hole". Collapsing the two is how a broken store reads as an empty one.
-      console.log('  ' + c.dim(`No readable per-call events across ${b.store.segments} segment(s).`));
+      // Not "you have no history" — "we read nothing usable, and part of the record is missing".
+      console.log('  ' + c.dim('No calls could be read — see the notices above.'));
     } else {
-      console.log('  ' + c.dim('No per-call events recorded yet. They appear after an end-of-chat'));
+      console.log('  ' + c.dim('No calls recorded yet. They appear after an end-of-chat'));
       console.log('  ' + c.dim('tagline runs, or import your history:  ') + c.bold('cheaper import --since 2026-07-01 --dry-run'));
     }
   } else {
-    console.log('  ' + c.dim(`${b.store.rows} events across ${b.store.segments} segment(s).`));
-    if (b.store.partialTail) {
-      console.log('  ' + c.dim(`${b.store.partialTail} segment(s) end in a partial line (a chat is still writing) — skipped, not lost.`));
-    }
-    if (b.store.futureSchema) {
-      console.log('  ' + c.amber(`${b.store.futureSchema} event(s) were written by a NEWER Cheaper and are not counted. Upgrade: npm i -g cheaper`));
-    }
+    console.log('  ' + c.dim(b.store.rows === 1 ? '1 call was read.' : `${b.store.rows} calls were read.`));
   }
-  console.log('  ' + c.dim('Full audit register + export:  ') + c.bold('cheaper logs --json') + c.dim(' / ') + c.bold('cheaper reports'));
+  console.log('  ' + c.dim('Every recorded call and the export:  ') + c.bold('cheaper logs --json') + c.dim(' / ') + c.bold('cheaper reports'));
   console.log('');
 }
 

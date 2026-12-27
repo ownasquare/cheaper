@@ -1947,13 +1947,15 @@ test('cheaper savings: an unaccounted segment is published AND printed, not abso
     fs.rmSync(dir, { recursive: true, force: true });
   }
   const txt = out.join('\n');
-  assert.match(txt, /1 segment\(s\) could NOT BE READ/, txt);
-  assert.match(txt, /1 sealed segment\(s\) are CORRUPT/, txt);
-  // "No per-call events recorded yet" is an affirmative claim about the user's history,
-  // and an unaccounted segment is precisely the evidence that would refute it.
-  assert.ok(!/No per-call events recorded yet/.test(txt),
+  // Spec 009 FR-082 (T064): the same sentences as `cheaper logs` and the dashboard, made from the counts.
+  assert.match(txt, /1 file of records could not be opened, so calls are missing here\. How many is not known\./, txt);
+  assert.match(txt, /1 file of records is damaged, so calls are missing here\. How many is not known\./, txt);
+  // "No calls recorded yet" is an affirmative claim about the user's history,
+  // and an unaccounted file is precisely the evidence that would refute it.
+  assert.ok(!/No calls recorded yet/.test(txt),
     'a broken store must not read as an empty one: ' + txt);
-  assert.match(txt, /No readable per-call events across 2 segment\(s\)/, txt);
+  assert.match(txt, /No calls could be read — see the notices above\./, txt);
+  assert.ok(!/segment|CORRUPT|NOT BE READ|per-call events|half-open|audit register/i.test(txt), 'the old store words are gone: ' + txt);
 });
 
 test('cheaper logs: an unaccounted segment is printed, and caps the "showing N of M"', () => {

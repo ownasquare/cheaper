@@ -74,3 +74,25 @@ Tests: `cli/test/gateway.test.js` (the dead child, the silent child and the engi
 the three lines in order and that a planted log file's lines are never printed), `cli/test/autostart.test.js` (a
 log that cannot be protected, and the status line), `cli/test/plain_cli_output.test.js` (`failureLines`, and that
 the three files use it and read no log).
+
+## `cheaper reports` and `cheaper savings` (T064)
+
+Date: 2026-12-26, lane A. Files: `cli/src/reports.js` (`periodLines`, `legacyLines`), `cli/src/savings.js`. The sentences come
+from `cli/src/plain_reasons.js`, the same ones the dashboard and the printed report use (FR-038), so the three can never
+tell different stories. Display only: `--json`, figures and rows are the same bytes as before.
+
+| Was | Is |
+|---|---|
+| Under a period: the gateway's note, `↳ 100% of this window's tokens are not in the price catalog, ...` | `↳ Amount withheld`, then the sentence (`More than a fifth of the tokens could not be priced, so no amount is given. ...`), then `Details:` and the gateway's note, unchanged. The first label of the table of FR-084 is the mark; each further label adds its sentence on its own line; a label the table does not know reads `↳ See note` and the gateway's note is the sentence. A period with no label and no note prints nothing. The terminal has no icon, so all of it is printed |
+| `(disjoint windows - the COUNTS add up to lifetime; the dollar column does not)` | `(The periods do not overlap and add up to Lifetime.)`, or `(The periods do not overlap. Calls add up to Lifetime; amounts do not, because some are withheld.)` |
+| `Legacy (pre-store)  $4.92 · 2 chat-grain rows, dollars frozen, excluded from every period above` (and `... · frozen, excluded from periods` in `savings`) | `$4.92 across 2 older chats, kept apart from every period and total.` and a line under it: one figure for a whole chat, dollars frozen as computed at the time, timestamps imprecise, excluded from every period above and from Lifetime, never added to either basis |
+| Composition keys `passthrough`, `(unclassified)`, `(unknown)`, `(none)` | `kept`, `not recorded` (`plainValue`, FR-036). The harness brand cell still reads the stored key |
+| `savings`: `windows are half-open [from, to)` | `each period includes its start and stops just before its end` |
+| `savings`: `2 segment(s) could NOT BE READ ...`, `... sealed segment(s) are CORRUPT ...`, `... partial line ...`, `... NEWER Cheaper ... Upgrade: ...`, `N lines could not be parsed` | the sentences of FR-082, made from the counts by `plainStoreNotices`, exactly as `cheaper logs` prints them (`2 files of records could not be opened, so calls are missing here. How many is not known.` and so on). The records left out as not certain enough to count, which `savings` never said, are now said too. A count of 0 gives no sentence |
+| `savings`: `N events across S segment(s).`, `No readable per-call events across ...`, `No per-call events recorded yet.` | `N calls were read.` (`1 call was read.`), `No calls could be read - see the notices above.`, `No calls recorded yet.` |
+| `savings`: `Full audit register + export:` | `Every recorded call and the export:` |
+
+Tests: `cli/test/reports.test.js` and `cli/test/savings.test.js` (new T064 cases: every label, two labels, a tenth, the
+gateway's note under "Details", the old chats, group names, no developer word), `cli/test/peek.test.js` (the broken-store
+case of `savings` now pins the sentences of FR-082), `cli/test/html.test.js` (it drives both renderers over the same
+payloads as the dashboard).

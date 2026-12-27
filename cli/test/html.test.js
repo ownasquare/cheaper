@@ -2757,9 +2757,9 @@ function ladderDriver() {
     ladderHeadNote: { innerHTML: '' },
   };
   const doc = { getElementById(id) { return els[id] || null; } };
-  const fns = REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'renderLadder']);
+  const fns = REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'periodMarkRow', 'renderLadder']);
   const drive = new Function('document',
-    fns.map((n) => fnSource(js, n)).join('\n\n')
+    plainCopy(js) + fns.map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(rep){ renderLadder(rep); };')(doc);
   return (rep) => {
     els.ladderBody.innerHTML = ''; els.ladderNotes.innerHTML = '';
@@ -4745,11 +4745,13 @@ const UNPRICED_FNS = ['num', 'esc', 'measuredValue', 'themeColor', 'renderUnpric
 function unpricedDriver(cssVars) {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
   const wrap = { innerHTML: '' };
-  const doc = { getElementById(id) { return id === 'unpricedWrap' ? wrap : null; },
+  const info = { innerHTML: '' };      // the panel behind the heading's icon (spec 009 T065)
+  unpricedDriver.last = () => info.innerHTML;
+  const doc = { getElementById(id) { return id === 'unpricedWrap' ? wrap : (id === 'unpricedInfoBody' ? info : null); },
                 documentElement: {} };
   const gcs = () => ({ getPropertyValue: (n) => (cssVars || {})[n] || '' });
   const drive = new Function('document', 'getComputedStyle',
-    varSource(js, 'UNPRICED_REASONS') + '\n'
+    plainCopy(js) + varSource(js, 'UNPRICED_REASONS') + '\n'
     + UNPRICED_FNS.map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(d){ renderUnpriced(d); };'
   )(doc, gcs);
@@ -4767,14 +4769,21 @@ test('dashboard.html: every unpriced reason is named, counted and given its reme
   const t = text(html);
   // Each reason appears with its own count — a lone total cannot be acted on, because the
   // five remedies are different.
-  assert.match(t, /Token counts were estimated/, 'estimated_usage is not named');
-  assert.match(t, /did not succeed/, 'non_2xx is not named');
-  assert.match(t, /No published rate for that model/, 'model_not_in_catalog is not named');
-  assert.match(t, /No derivable calendar day/, 'undatable is not named');
-  assert.match(t, /Cache state unrecoverable/, 'cache_state_indeterminate is not named');
-  // …and the one that is usually the reader's to fix says so.
-  assert.match(t, /add the rate/,
-    'the catalog gap does not tell the reader it is the actionable one');
+  // Spec 009 T065 (FR-034, N19): the label of each group IS the sentence of FR-034, the same one Logs and the terminal use.
+  const unesc = (s) => String(s).replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  for (const code of ['estimated_usage', 'non_2xx', 'model_not_in_catalog', 'undatable', 'cache_state_indeterminate']) {
+    assert.ok(unesc(t).includes(PLAIN_SRC.plainUnpriced(code)), code + ' is not named by its sentence');
+  }
+  assert.match(unesc(t), /No comparison: after the change of model, the cost of the cache cannot be known\./, 'a known price with an open comparison says "No comparison"');
+  assert.ok(!/No published rate for that model|No derivable calendar day|Cache state unrecoverable|Token counts were estimated, not reported/.test(t), 'an old label is back');
+  // The longer texts and the remedies are behind the heading's icon, word for word, and not in the legend.
+  assert.ok(!/add the rate|inferred from the request/.test(t), 'a long text is still visible in the legend');
+  const behind = unesc(text(unpricedDriver.last()));
+  assert.match(behind, /add the rate and these calls start counting/);
+  assert.match(behind, /Inferred tokens can be counted, but they cannot be priced as measured\./);
+  assert.match(behind, /nothing to price/);
+  // …and the one that is usually the reader's to fix says so, behind the icon.
+  assert.match(behind, /add the rate/, 'the catalog gap does not tell the reader it is the actionable one');
   // The excluded total is stated as EXCLUDED, never as a zero contribution.
   assert.match(t, /40 of 100 examined calls contributed nothing/,
     `the excluded total is not stated; got: ${t.slice(0, 400)}`);
@@ -5763,7 +5772,11 @@ test('dashboard.html features: a feature that cannot be switched shows why and o
   const unwired = P.featureControlHtml(F_ROW({ editable: false, wired: false }));
   assert.match(unwired, /Not wired/); assert.ok(!/<button/.test(unwired));
   const locked = P.featureControlHtml(F_ROW({ editable: false, locked_by: 'CHEAPER_LAYERS_DISABLE' }));
-  assert.match(locked, /Locked by CHEAPER_LAYERS_DISABLE/); assert.ok(!/<button/.test(locked));
+  // Spec 009 FR-086: the row says "Fixed by an environment variable"; the variable's name stands in the row's info panel.
+  assert.match(locked, /Fixed by an environment variable/); assert.ok(!/<button/.test(locked));
+  assert.ok(!/CHEAPER_LAYERS_DISABLE/.test(locked), 'the variable name is not on the row');
+  assert.match(P.featuresHtml({ features: [F_ROW({ id: 'a', state: 'on', editable: false, locked_by: 'CHEAPER_LAYERS_DISABLE' })] }),
+    /Fixed by the environment variable <code>CHEAPER_LAYERS_DISABLE<\/code>\./);
 });
 
 test('dashboard.html features: groups, info popovers and escaping', () => {
@@ -5787,7 +5800,8 @@ test('dashboard.html features: no list, an empty list and a bad payload read as 
     assert.match(P.featuresHtml(d), /No features were returned/);
   }
   assert.strictEqual(P.featuresNoteText({ features: [], kill_switch: false, store: { error: null } }), '');
-  assert.match(P.featuresNoteText({ kill_switch: true }), /kill switch.*CHEAPER_LAYERS_DISABLE/);
+  assert.strictEqual(P.featuresNoteText({ kill_switch: true }), 'All features are switched off on this computer by an environment variable.');
+  assert.match(fs.readFileSync(DASHBOARD, 'utf8'), /<code>CHEAPER_LAYERS_DISABLE<\/code> is set, every layer is off/, 'the name stays reachable, in the panel of the Features tab');
   assert.match(P.featuresNoteText({ store: { error: 'store is not valid JSON: ignored' } }), /Saved settings were ignored: store is not valid JSON/);
 });
 
@@ -6077,7 +6091,7 @@ test('dashboard.html Reports: the periods table has seven columns, the bounds st
   assert.match(rows[0], /<td class="pcell"><span class="pn">Today<\/span><span class="pw">[^<]*\d{2}[^<]*&rarr;[^<]*\d{2}[^<]*<\/span><\/td>/, 'the bounds stand under the name');
   assert.strictEqual((rows[0].match(/<td [^>]*data-label="[A-Za-z ()]+"/g) || []).length, 6, 'six figure cells carry their header words');
   assert.match(rows[1], /<span class="pn">Lifetime<\/span><span class="pw">all recorded history<\/span>/);
-  assert.match(rows[2], /<td colspan="6">\$4\.92 across 2 chats/, 'the legacy row spans the six figure columns and is in none of them');
+  assert.match(rows[2], /<td colspan="6">\$4\.92 across 2 older chats, kept apart from every period and total\./, 'the legacy row spans the six figure columns and is in none of them');
   assert.ok(!/<th[^>]*>Window \(local\)/.test(html), 'the last column is gone');
   assert.match(html, /@media \(max-width:760px\)\{\s*\.table-wrap\{overflow-x:visible;\}\s*table\.ladder thead\{/);
 });
@@ -6183,4 +6197,238 @@ test('T025 access page: the notice for a lost access shows its title and the com
   const visible = wall.replace(/<div class="info-pop"[\s\S]*?<\/div>/, '');
   assert.ok(!/dash\.token|loopback|never leaves/.test(visible), 'the long explanation is not visible');
   assert.match(wall, /<div class="info-pop" id="authInfo"[^>]*hidden>[\s\S]*dash\.token[\s\S]*never leaves this machine/, 'and every word of it is in the panel');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 009 T063 (FR-014, FR-036, FR-038, FR-084, FR-087): period marks, the printed report's words, paper.
+// ---------------------------------------------------------------------------------------------
+const unescH = (s) => String(s).replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const T63_WINDOW = (labels, notes, over) => Object.assign({ key: 'today', label: 'Today', status: 'ok', grain: 'call', dollars_suppressed: false,
+  from: Date.UTC(2026, 11, 26), to: Date.UTC(2026, 11, 27), measured: ACC({ calls: 1, saved: 1, spent: 1 }), estimated: ACC({}),
+  events: { measured: 1, estimated: 0 }, unpriced_calls: 0, unpriced: {}, labels, notes }, over || {});
+// What a person sees in a row once its panel is taken out, and what stands in the panel.
+const markRow = (body) => /<tr class="rownote">[\s\S]*?<\/tr>/.exec(body);
+const markOf = (row) => unescH(text(/<span class="pmark">([^<]*)<\/span>/.exec(row)[1]));
+const panelOf = (row) => unescH(text(/<div class="info-pop"[^>]*>([\s\S]*)<\/div>/.exec(row)[1].replace(/<\/p>/g, '\n')));
+
+test('T063 dashboard.html periods: each of the nine labels gives its mark, and its sentence stands behind the icon', () => {
+  assert.strictEqual(PLAIN_SRC.PLAIN_PERIODS.length, 9);
+  for (const p of PLAIN_SRC.PLAIN_PERIODS) {
+    const note = 'GATEWAY NOTE for ' + p.label + ' & <b>x</b>';
+    const body = ladderDriver()({ periods: [T63_WINDOW([p.label], [note])] }).body;
+    const row = markRow(body);
+    assert.ok(row, `no mark row for ${p.label}`);
+    assert.strictEqual(markOf(row[0]), p.mark, p.label);
+    // Visible: the mark and its icon, nothing else.
+    const visible = unescH(text(row[0].replace(/<div class="info-pop"[\s\S]*<\/div>/, '')));
+    assert.strictEqual(visible, p.mark + 'i', `${p.label}: more than the mark is visible`);
+    assert.match(row[0], /<button type="button" class="info-btn" data-pop="pm0" aria-expanded="false" aria-controls="pm0" aria-label="[^"]{8,}">i<\/button>/);
+    assert.match(row[0], /<div class="info-pop" id="pm0" tabindex="0" role="group" aria-label="[^"]{8,}" data-print hidden>/, 'the panel starts closed and prints');
+    // Behind the icon: the sentence first, then the gateway's note word for word under "Details", escaped.
+    const panel = panelOf(row[0]);
+    assert.ok(panel.startsWith(p.text), `${p.label}: the sentence does not come first: ${panel}`);
+    assert.ok(panel.indexOf('Details') > p.text.length && panel.endsWith(note), `${p.label}: the gateway's note is not last, word for word: ${panel}`);
+    assert.ok(!/<b>x<\/b>/.test(row[0]), 'markup from a note reached the page');
+  }
+});
+
+test('T063 dashboard.html periods: two labels give the first mark of the table and both sentences, a new label gives "See note", and no label gives no row', () => {
+  const two = markRow(ladderDriver()({ periods: [T63_WINDOW(['partial_coverage', 'not_covered'], [])] }).body)[0];
+  assert.strictEqual(markOf(two), 'Not covered');
+  const sent = (l) => PLAIN_SRC.PLAIN_PERIODS.find((p) => p.label === l).text;
+  const panel = panelOf(two);
+  assert.ok(panel.indexOf(sent('not_covered')) >= 0 && panel.indexOf(sent('not_covered')) < panel.indexOf(sent('partial_coverage')), 'both sentences, in the order of the table');
+  assert.ok(!/Details/.test(panel), 'no gateway note, no "Details"');
+  const tenth = markRow(ladderDriver()({ periods: [T63_WINDOW(['a_new_label'], ['The gateway has its own words for this.'])] }).body)[0];
+  assert.strictEqual(markOf(tenth), 'See note');
+  assert.strictEqual(panelOf(tenth), 'The gateway has its own words for this.', 'the gateway note is the sentence, and is not said twice');
+  const notesOnly = markRow(ladderDriver()({ periods: [T63_WINDOW([], ['A note without a label.'])] }).body)[0];
+  assert.strictEqual(markOf(notesOnly), 'See note');
+  assert.strictEqual(markRow(ladderDriver()({ periods: [T63_WINDOW([], [])] }).body), null, 'a period with nothing to say has no row');
+  // The rewording of the cache note is the gateway's own note: still Details, unchanged.
+  const indet = markRow(ladderDriver()({ periods: [T63_WINDOW(['dollars_suppressed'], ['1 of 1 call(s) in this window (100% of its tokens) are not in the price catalog.'],
+    { unpriced: { cache_state_indeterminate: 1 } })] }).body)[0];
+  assert.match(panelOf(indet), /Details[\s\S]*switched the served model with no recorded cache read/);
+});
+
+test('T063 dashboard.html periods: the row of old chats is one sentence, and the rest stands behind its icon', () => {
+  const out = ladderDriver()({ periods: [T63_WINDOW([], [])], legacy: { usd: 4.92, chats: 2 } });
+  const row = /<tr class="legacy">[\s\S]*?<\/tr>/.exec(out.body)[0];
+  const visible = unescH(text(row.replace(/<div class="info-pop"[\s\S]*<\/div>/, '')));
+  assert.strictEqual(visible, 'Legacy (pre-store)$4.92 across 2 older chats, kept apart from every period and total.i');
+  const panel = panelOf(row);
+  assert.match(panel, /one figure for a whole chat/);
+  assert.match(panel, /frozen as computed at the time/);
+  assert.match(panel, /Excluded from every period above and from Lifetime; never added to either basis\./);
+  assert.match(row, /data-print hidden>/, 'the panel prints');
+  assert.match(ladderDriver()({ periods: [T63_WINDOW([], [])], legacy: { usd: 1, chats: 1 } }).body, /across 1 older chat,/);
+  assert.ok(!/chat-grain|disjoint|half-open/i.test(out.all), 'a developer word is on the page: ' + out.all);
+});
+
+test('T063 dashboard.html periods: a refresh with the same data does not touch the table, so an open panel stays open', () => {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const els = { ladderBody: { innerHTML: '' }, ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' } };
+  const drive = new Function('document', plainCopy(js) + REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'periodMarkRow', 'renderLadder']).map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(rep){ renderLadder(rep); };')({ getElementById: (id) => els[id] || null });
+  const rep = { periods: [T63_WINDOW(['not_covered'], [])] };
+  drive(rep);
+  els.ladderBody.innerHTML = 'WHAT THE READER HAS OPENED';
+  drive(rep);
+  assert.strictEqual(els.ladderBody.innerHTML, 'WHAT THE READER HAS OPENED', 'the same data rewrote the table');
+  drive({ periods: [T63_WINDOW(['partial_coverage'], [])] });
+  assert.match(els.ladderBody.innerHTML, /Partly covered/, 'changed data is written');
+});
+
+test('T063 dashboard.html periods: the heading note says the periods do not overlap, with the withheld variant', () => {
+  const run = ladderDriver();
+  assert.strictEqual(run({ periods: [T63_WINDOW([], [])] }).head, 'The periods do not overlap and add up to Lifetime.');
+  assert.strictEqual(run({ periods: [T63_WINDOW(['dollars_suppressed'], [], { dollars_suppressed: true, status: 'suppressed' })] }).head,
+    'The periods do not overlap. Calls add up to Lifetime; amounts do not, because some are withheld.');
+  assert.match(fs.readFileSync(DASHBOARD, 'utf8'), /id="ladderHeadNote">The periods do not overlap and add up to Lifetime\.<\/span>/, 'the first paint says the same');
+});
+
+const T63_REPORT = (report) => Object.assign({}, REPORT_PAYLOAD, { report: Object.assign({}, REPORT_PAYLOAD.report, report) });
+
+test('T063 report.html: every label is a mark with its sentence printed under it, never a code', () => {
+  const periods = PLAIN_SRC.PLAIN_PERIODS.map((p, i) => T63_WINDOW([p.label], [], { key: 'k' + i, label: 'P' + i, bounds_label: 'b' }));
+  periods.push(T63_WINDOW(['partial_coverage', 'not_covered'], [], { key: 'two', label: 'TWO', bounds_label: 'b' }));
+  periods.push(T63_WINDOW(['a_new_label'], ['The gateway says this itself.'], { key: 'new', label: 'NEW', bounds_label: 'b' }));
+  const { els } = renderReport(T63_REPORT({ periods }));
+  const cell = (key) => unescH(new RegExp('<tr data-key="' + key + '">([\\s\\S]*?)<\\/tr>').exec(els.ladderBody.innerHTML)[1]);
+  PLAIN_SRC.PLAIN_PERIODS.forEach((p, i) => {
+    const c = cell('k' + i);
+    assert.match(c, new RegExp('<span class="chip[ a-z]*" title="[^"]*">' + p.mark + '</span>'), p.label + ': the mark');
+    assert.ok(c.includes('<div class="chip-note">' + p.text + '</div>'), `${p.label}: its sentence is printed under the mark`);
+  });
+  const two = cell('two');
+  assert.strictEqual((two.match(/<span class="chip/g) || []).length, 1, 'one mark');
+  assert.match(two, />Not covered<\/span>/);
+  assert.strictEqual((two.match(/class="chip-note"/g) || []).length, 2, 'one line for each label');
+  assert.ok(two.indexOf('Cheaper was not watching then.') < two.indexOf('Cheaper watched only a part'), 'in the order of the table');
+  const nw = cell('new');
+  assert.match(nw, />See note<\/span>/);
+  assert.match(nw, /<div class="chip-note">The gateway says this itself\.<\/div>/);
+  assert.strictEqual((text(nw).match(/The gateway says this itself\./g) || []).length, 1, 'said once, not twice');
+  assert.ok(!/dollars suppressed|partial coverage|store newer than reader|state unreadable|dated by frozen day/.test(els.ladderBody.innerHTML), 'a label shows as a code');
+  // The gateway's own note stays, unchanged, under "Details".
+  const withNote = renderReport(T63_REPORT({ periods: [T63_WINDOW(['dollars_suppressed'], ['2 of 2 call(s) in this window are not in the price catalog.'], { key: 'w', label: 'W', bounds_label: 'b' })] }));
+  assert.match(withNote.els.ladderBody.innerHTML, /<tr class="rownote"><td colspan="\d+"><b>Details<\/b><br>&#8627; 2 of 2 call\(s\) in this window are not in the price catalog\./);
+});
+
+test('T063 report.html: group names are the page\'s words, and the codes in the "Not priced" tooltip are sentences', () => {
+  const g = (key, unpriced) => ({ key, grain: 'call', measured: ACC({ calls: 1, saved: 1, spent: 1 }), estimated: ACC({}), events: { measured: 1, estimated: 0 },
+    unpriced_calls: Object.keys(unpriced || {}).length, unpriced: unpriced || {} });
+  const { out } = renderReport(T63_REPORT({ breakdown: { served: [], base: [], harness: [], decision: [],
+    tier: [g('passthrough'), g('(unclassified)'), g('(unknown)'), g('haiku', { estimated_usage: 2, undatable: 1, undated: 1, non_2xx: 1, a_new_code: 1 })] } }));
+  const keys = [...out.matchAll(/<td class="mono">([^<]*)<\/td>/g)].map((m) => m[1]);
+  assert.deepStrictEqual(keys, ['kept', 'not recorded', 'not recorded', 'haiku']);
+  assert.ok(!/passthrough|\(unclassified\)|\(unknown\)/.test(out.replace(/<script[\s\S]*?<\/script>/g, '')), 'a raw group name is on the page');
+  const title = unescH(/<td class="num" title="([^"]*)">/.exec(out)[1]);
+  assert.strictEqual(title, ['No price: the provider did not report the tokens.', 'No price: the call has no usable date.', 'No price: the call did not succeed.', 'No price for this call.'].join(' '),
+    'each code is its sentence, once');
+  assert.ok(!/estimated_usage|undatable|non_2xx/.test(title));
+});
+
+test('T063 report.html carries the same plain-words copy as the dashboard, byte for byte, and it works in the page', () => {
+  const copy = (f) => { const t = fs.readFileSync(f, 'utf8'); return t.slice(t.indexOf('/* PLAIN_BEGIN */') + 17, t.indexOf('/* PLAIN_END */')); };
+  assert.strictEqual(copy(REPORT), copy(DASHBOARD));
+  assert.strictEqual(copy(REPORT), fs.readFileSync(path.join(__dirname, '..', 'src', 'plain_reasons.js'), 'utf8').split('/* PLAIN_BEGIN */')[1].split('/* PLAIN_END */')[0]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 009 T065 (FR-085, FR-086, FR-034): the price line and the small print.
+// ---------------------------------------------------------------------------------------------
+function provenanceDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const el = { innerHTML: '' };
+  const drive = new Function('document', varSource(js, 'STALE_DAYS') + '\n' + fnSource(js, 'esc') + '\n' + fnSource(js, 'renderProvenance')
+    + '\nreturn function(d){ renderProvenance(d); };')({ getElementById: (id) => (id === 'provenance' ? el : null) });
+  return { el, run: (d) => { drive(d); return el.innerHTML; } };
+}
+const outsidePanel = (html) => unescH(text(html.replace(/<div class="info-pop"[\s\S]*<\/div>/, '')));
+const insidePanel = (html) => unescH(text(/<div class="info-pop"[^>]*>([\s\S]*)<\/div>/.exec(html)[1]));
+
+test('T065 price line: one sentence with its date is visible, what used to follow is behind the icon word for word', () => {
+  const html = provenanceDriver().run({ catalog: { priced: true, as_of: '2026-12-01', age_days: 12 } });
+  assert.strictEqual(outsidePanel(html), 'Prices: public list prices of 2026-12-01, without discounts or flat-rate plans.i');
+  assert.match(html, /<button type="button" class="info-btn" data-pop="provInfo" aria-expanded="false" aria-controls="provInfo" aria-label="[^"]{8,}">i<\/button>/);
+  assert.match(html, /<div class="info-pop" id="provInfo" tabindex="0" role="group" aria-label="[^"]{8,}" data-print hidden>/, 'closed, and it prints');
+  assert.strictEqual(insidePanel(html), 'Dollar figures use published list prices from the catalog dated 2026-12-01 (12 days ago). List rates only: negotiated discounts, credits and flat-rate plans are not modelled.');
+  assert.ok(!/<b style=/.test(html), 'no warning on a fresh list');
+  assert.match(provenanceDriver().run({ catalog: { priced: true, as_of: '2026-12-01', age_days: 0 } }), /\(today\)/);
+  assert.match(outsidePanel(provenanceDriver().run({ catalog: { priced: true } })), /^Prices: public list prices of an unknown date, without discounts or flat-rate plans\./);
+});
+
+test('T065 price line: a list of 46 days and missing prices each show their warning without a press', () => {
+  const old = provenanceDriver().run({ catalog: { priced: true, as_of: '2026-10-01', age_days: 46 } });
+  assert.strictEqual(outsidePanel(old), 'Prices: public list prices of 2026-10-01, without discounts or flat-rate plans. This price list is more than 45 days old.i');
+  assert.match(old, /<b style="color:var\(--red-fg,#b91c1c\)">This price list is more than 45 days old\.<\/b>/, 'the text-safe red, as before');
+  assert.match(insidePanel(old), /This catalog is over 45 days old — re-verify provider pricing before relying on these numbers\./, 'the old warning is in the panel too');
+  assert.ok(!/more than 45 days/.test(outsidePanel(provenanceDriver().run({ catalog: { priced: true, as_of: 'x', age_days: 45 } }))), '45 days is not over 45');
+  const none = provenanceDriver().run({ catalog: { priced: false } });
+  assert.strictEqual(outsidePanel(none), 'Prices could not be loaded: these figures are rough estimates, not dollars.i');
+  assert.strictEqual(insidePanel(none), 'Pricing module unavailable — figures below fall back to coarse tier weights and are not real dollars.');
+  assert.ok(!/Prices: public list prices/.test(none), 'no price sentence when there are no prices');
+});
+
+test('T065 price line: a refresh that changes nothing leaves an open panel alone', () => {
+  const d = provenanceDriver();
+  d.run({ catalog: { priced: true, as_of: '2026-12-01', age_days: 3 } });
+  d.el.innerHTML = 'OPEN PANEL';
+  d.run({ catalog: { priced: true, as_of: '2026-12-01', age_days: 3 } });
+  assert.strictEqual(d.el.innerHTML, 'OPEN PANEL');
+  d.run({ catalog: { priced: true, as_of: '2026-12-01', age_days: 4 } });
+  assert.match(d.el.innerHTML, /4 days ago/);
+});
+
+test('T065 chart: the caption says what a point spans, the rest stands behind its icon', () => {
+  const html = sparkDriver('#047857')(TS3);
+  const cap = /<div class="spark-cap">[\s\S]*<\/div>$/.exec(html)[0];
+  const visible = unescH(text(cap.replace(/<div class="info-pop"[\s\S]*<\/div>/, '')));
+  assert.match(visible, /Each point spans 1 hour\.i$/);
+  assert.ok(!/points|Peak|your local time/.test(visible), 'the details are not in the caption: ' + visible);
+  assert.match(cap, /data-pop="sparkInfo"/);
+  const behind = insidePanel(cap);
+  assert.match(behind, /^3 points, .* \(your local time\)\. Peak \$2\.00 per bucket\./);
+  // A gap in the data: the sentence about the shaded part is visible, and the long one is behind the icon.
+  const gap = sparkDriver('#047857')({ measurement: MEASURED, timeseries: Object.assign({}, TS3.timeseries, { now: T0 + 40 * HOUR }) });
+  if (/shaded/.test(gap)) {
+    const gcap = /<div class="spark-cap">[\s\S]*<\/div>$/.exec(gap)[0];
+    assert.match(unescH(text(gcap.replace(/<div class="info-pop"[\s\S]*<\/div>/, ''))), /Each point spans 1 hour\. No calls were recorded in the shaded part\./);
+    assert.match(insidePanel(gcap), /which is not the same as buckets that saved nothing\./);
+  } else assert.fail('the gap fixture produced no shaded part, so the visible sentence for it was not exercised');
+});
+
+test('T065 "Where routing moved a model": one visible sentence, the long note is behind the heading\'s icon', () => {
+  const t = text(byModelDriver()({ downgraded_by_model: { 'claude-haiku-4-5': 3 }, upcharged_by_model: { 'claude-opus-5': 1 } }));
+  assert.match(t, /Calls that ended on another model, by that model\./);
+  assert.ok(!/policy question|net; a negative/.test(t), 'the long note is still visible');
+  const js = ACCT_JS();
+  const els = { byModelHeadNote: { textContent: '' }, byModelInfoBody: { innerHTML: '' } };
+  new Function('document', fnSource(js, 'num') + '\n' + fnSource(js, 'renderHeadFigures') + '\nrenderHeadFigures({ counts: { models_changed: 2 } });')({ getElementById: (id) => els[id] || null });
+  assert.match(els.byModelInfoBody.innerHTML, /Counts of calls whose model was CHANGED, by the model they ended on\. The right-hand figure is the net; a negative one is a model routing keeps moving traffic <b>up<\/b> to, which is a policy question rather than a saving\./);
+});
+
+test('T065 Token-saving layers: the link shows the feature\'s name, its id stands only in the address', () => {
+  const js = ACCT_JS();
+  // The page's own function, over a stub of the three things it reads: the switch, the rows and the string reader.
+  const make =(on, rows) => new Function('this_rows', 'esc', 'var attrOn = ' + on + '; var ATTR_ID_RE = /^[a-z0-9_]{1,40}$/;'
+    + 'function attrRow(id){ return Object.prototype.hasOwnProperty.call(this_rows, id) ? { raw: this_rows[id] } : null; }'
+    + 'function attrS(o, p, m){ return o && typeof o[p] === "string" ? o[p].slice(0, m || 300) : ""; }'
+    + fnSource(js, 'attrLayerCell') + '\nreturn attrLayerCell;')(rows, (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+  const cell = make(true, { hoist: { label: 'Keep stable text first' } });
+  assert.strictEqual(cell('hoist'), '<a class="ev-link" href="#features?f=hoist">Keep stable text first</a>');
+  assert.strictEqual(cell('unknown_layer'), '<a class="ev-link" href="#features?f=unknown_layer">unknown_layer</a>', 'a layer with no feature row keeps its id');
+  assert.strictEqual(make(false, {})('hoist'), 'hoist');
+});
+
+test('T065 evidence drawer: the lab record, positive control, policy numbers and calibration stand in a closed last part, "Technical details"', () => {
+  const js = ACCT_JS();
+  const ev = fnSource(js, 'attrSecEvidence'), tech = fnSource(js, 'attrSecTech'), drawer = fnSource(js, 'attrDrawerHtml');
+  for (const w of ['Lab record', 'Positive control', 'Policy / instrumentation', 'Calibration']) {
+    assert.ok(tech.includes(w), w + ' is in the technical part');
+    assert.ok(!ev.includes(w), w + ' is not in the first evidence part');
+  }
+  assert.match(drawer, /attrSecHtml\(id, 7, 'Evidence', attrSecEvidence\(r\)\)\s*\+ attrSecHtml\(id, 8, 'Technical details', attrSecTech\(r\)\);/, 'last, after "Evidence"');
+  assert.match(fnSource(js, 'attrSecIsOpen'), /n === 1/, 'only the first part is open unless the reader opened another');
 });
