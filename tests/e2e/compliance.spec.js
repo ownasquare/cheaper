@@ -34,10 +34,11 @@ test.describe('honesty invariants', () => {
       // The seed deliberately contains an unpriceable model and a 429.
       expect(dashCells.length, 'the fixture must exercise the unpriceable path').toBeGreaterThan(0);
       for (const c of dashCells) {
-        // "$0.00" is a MEASURED result. "No figure is claimed" is not. Rendering the
-        // second as the first is the concealment this register exists to end.
+        // "$0.00" is a MEASURED result. "No price" is not. Rendering the second as the first is the
+        // concealment this register exists to end. The sentences are those of spec 009 FR-034 ("No price: ..." and,
+        // where only the comparison is missing, "No comparison: ...").
         expect(c.delta).not.toBe('$0.00');
-        expect(c.deltaTitle, 'an em dash must explain itself').toMatch(/no figure is claimed|not in the price catalog/i);
+        expect(c.deltaTitle, 'an em dash must explain itself').toMatch(/^No (price|comparison)\b/);
       }
     });
 

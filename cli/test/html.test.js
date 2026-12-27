@@ -1947,6 +1947,15 @@ test('dashboard.html: the Saved and Spent stat cards agree with the Money dim ca
 // `if (!p || p.available === false)`, so every one of them fell through to
 // money(undefined) === "$0.00" and pctFrac(undefined) === 0.
 // ---------------------------------------------------------------------------
+// The page's copy of cli/src/plain_reasons.js (spec 009 FR-038): the text between its two markers, as the page carries it.
+// Drivers that run a function which reads a reason put it in front of that function.
+function plainCopy(js) {
+  const a = js.indexOf('/* PLAIN_BEGIN */');
+  const b = js.indexOf('/* PLAIN_END */');
+  assert.ok(a >= 0 && b > a, 'dashboard.html has no plain-words copy between its markers');
+  return js.slice(a + '/* PLAIN_BEGIN */'.length, b);
+}
+
 const PEEK_FNS = ['num', 'measuredValue', 'money', 'pctFrac', 'esc', 'truncate', 'renderPeek'];
 
 function peekDriver() {
@@ -1954,7 +1963,7 @@ function peekDriver() {
   const panel = { innerHTML: '' };
   const doc = { getElementById(id) { return id === 'peekPanel' ? panel : null; } };
   const drive = new Function('document',
-    PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n')
+    plainCopy(js) + PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(p){ renderPeek(p); };')(doc);
   return (p) => { panel.innerHTML = ''; drive(p); return panel.innerHTML; };
 }
@@ -5675,7 +5684,7 @@ test('dashboard.html analytics: structure — hidden by default, no probe before
 test('dashboard.html peek: each harness row gains a bar sized by downgradable/calls; opportunities gain micro bars scaled to the largest', () => {
   const js = ACCT_JS();
   const panel = { innerHTML: '' };
-  const drive = new Function('document', PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
+  const drive = new Function('document', plainCopy(js) + PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
   drive({ available: true, totals: { dollarsSaved: 9, savedPct: 50 }, harnesses: [
     { label: 'A', calls: 40, downgradable: 10, dollarsSaved: 4, examples: [{ from: 'opus', to: 'haiku', saved: 8, text: 't' }, { from: 'opus', to: 'sonnet', saved: 2, text: 'u' }] },
     { label: 'B', calls: 4, downgradable: 99, dollarsSaved: 1 },
@@ -5865,4 +5874,112 @@ test('dashboard.html features: a click on a state button disables the controls a
   await new Promise((r) => setTimeout(r, 5));
   assert.strictEqual(d.calls[0].path, '/api/v1/features/delta');
   assert.deepStrictEqual(JSON.parse(d.calls[0].init.body), { state: 'on' });
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T022 (FR-013, FR-030, FR-036, FR-038): Logs, Monitor and Peek show plain words.
+//
+// The page carries a byte-for-byte copy of cli/src/plain_reasons.js (compared in plain_reasons.test.js). These
+// tests run the PAGE'S OWN copy and the page's own cell builders over the list of real reasons
+// (cli/test/fixtures/reason_corpus.json), so a cell that goes back to the raw text, or a copy that stops working
+// in a browser's scope, fails here.
+// ---------------------------------------------------------------------------
+const PLAIN_SRC = require('../src/plain_reasons');
+const REASON_CORPUS = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'reason_corpus.json'), 'utf8'));
+
+function whyDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  return new Function(plainCopy(js) + ['num', 'esc', 'money', 'whyPlain', 'whyText', 'whyCell', 'auditCost']
+    .map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn { whyText: whyText, whyCell: whyCell, auditCost: auditCost };')();
+}
+
+test('dashboard.html Logs: every reason of the real list is shown as the same plain sentence the command line prints', () => {
+  const d = whyDriver();
+  assert.ok(REASON_CORPUS.reasons.length >= 100, 'the list is almost empty: ' + REASON_CORPUS.reasons.length);
+  let general = 0;
+  for (const e of REASON_CORPUS.reasons) {
+    const row = { reason: e.reason, tier: e.tier || '' };
+    const want = PLAIN_SRC.plainReason(row);
+    assert.strictEqual(d.whyText(row, '', false), want.short, `the page and the source differ for ${e.id}`);
+    assert.strictEqual(d.whyText(row, '', true), [want.short].concat(want.details).join(' '));
+    if (want.short === PLAIN_SRC.PLAIN_GENERAL) general++;
+    // The raw text is never what a person reads.
+    assert.ok(!/[\\_;]|\/[a-z]/.test(d.whyText(row, '', false)), `a raw piece is on screen for ${e.id}: ${d.whyText(row, '', false)}`);
+  }
+  assert.ok(general < REASON_CORPUS.reasons.length / 4, 'too many reasons fell to the general sentence: ' + general);
+});
+
+test('dashboard.html Logs: the Why cell holds the whole sentence, an icon opens the other rules, and a planted tag stays text', () => {
+  const d = whyDriver();
+  // Hard request kept at the requested size: the outcome comes from the row, the cause is in the panel.
+  const hard = d.whyCell({ reason: 'auto-escalate: unambiguous risk term /\\bdeadlock\\b/', tier: 'passthrough' }, '', 3);
+  assert.match(hard, /<td class="whycell"><span>Kept: the model you asked for was used\.<\/span>/);
+  assert.match(hard, /<button type="button" class="info-btn" data-pop="lgw3" aria-expanded="false" aria-controls="lgw3" aria-label="Every rule that applied to this call">i<\/button>/);
+  assert.match(hard, /<div class="info-pop" id="lgw3"[^>]*hidden>/);
+  assert.match(hard, /Words in the request point to hard or risky work\./);
+  // One sentence and nothing more to say: no icon.
+  const one = d.whyCell({ reason: 'passthrough', tier: 'passthrough' }, '', 0);
+  assert.ok(!/info-btn/.test(one), 'an icon with nothing behind it');
+  // Escaping still guards the cell.
+  const bad = d.whyCell({ reason: '<img src=x onerror=alert(1)>' }, '<b>x</b>', 1);
+  assert.ok(!/<img|<b>/.test(bad), 'markup from a reason reached the page: ' + bad);
+  // No span is cut by the style: the old 210 px ellipsis box is gone.
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.ok(!/\.whycell > span\{[^}]*(max-width:210px|text-overflow:ellipsis)/.test(html), 'the Why cell is still cut');
+});
+
+test('dashboard.html Logs: a dash in a money cell says why in the same words as the command line', () => {
+  const d = whyDriver();
+  assert.match(d.auditCost(null, 'non_2xx'), /title="No price: the call did not succeed\."/);
+  assert.match(d.auditCost(null, 'baseline_not_in_catalog'), /title="No comparison: the price list has none for the model you asked for\."/);
+  assert.match(d.auditCost(null, ''), /title="No price for this call\."/);
+  assert.ok(!/non 2xx|no figure is claimed/i.test(d.auditCost(null, 'non_2xx')));
+  assert.match(d.auditCost(0, ''), /\$0\.00/, 'a measured zero must stay a figure');
+});
+
+function recentDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const body = { innerHTML: '' };
+  const doc = { getElementById(id) { return id === 'recentBody' ? body : null; } };
+  const drive = new Function('document', plainCopy(js) + ['num', 'esc', 'truncate', 'tierPillClass', 'renderRecent']
+    .map((n) => fnSource(js, n)).join('\n\n') + '\nreturn function(d){ renderRecent(d); };')(doc);
+  return (rows) => { body.innerHTML = ''; drive({ recent: rows }); return body.innerHTML; };
+}
+
+test('dashboard.html Monitor: a kept call reads "kept", one without a size "not recorded", and the reason is a plain sentence', () => {
+  const out = recentDriver()([
+    { ts: 3, tier: 'passthrough', original_model: 'm-a', reason: 'passthrough', source: 'claude-code' },
+    { ts: 2, original_model: 'm-b', reason: 'no escalation signal matched (0/2 moderate)', source: 'claude-code' },
+    { ts: 1, tier: 'haiku', original_model: 'm-c', reason: 'no escalation signal matched (0/2 moderate)', source: 'claude-code' }]);
+  const cells = out.split('</tr>').filter(Boolean).map((r) => (r.match(/<td[^>]*>[\s\S]*?<\/td>/g) || []).map((c) => c.replace(/<[^>]+>/g, '')));
+  assert.strictEqual(cells.length, 3);
+  assert.strictEqual(cells[0][1], 'kept');
+  assert.strictEqual(cells[0][3], 'Kept: the model you asked for was used.');
+  assert.strictEqual(cells[1][1], 'not recorded');
+  // Without the call's size no sentence names one; with it the sentence may.
+  assert.strictEqual(cells[1][3], 'Nothing hard was found in the request.');
+  assert.strictEqual(cells[2][3], 'Nothing hard was found in the request, so a low-cost model was chosen.');
+  assert.ok(!/passthrough|\(0\/2/.test(out), 'a raw word or pattern is on screen');
+});
+
+test('dashboard.html Peek: an opportunity reason is a plain sentence that names no size', () => {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const panel = { innerHTML: '' };
+  const drive = new Function('document', plainCopy(js) + PEEK_FNS.map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(p){ renderPeek(p); };')({ getElementById: () => panel });
+  drive({ available: true, totals: { dollarsSaved: 9, savedPct: 50 }, harnesses: [
+    { label: 'A', calls: 4, downgradable: 1, dollarsSaved: 4, examples: [{ from: 'x', to: 'y', saved: 2, source: 's', reason: 'moderate task signals (2/2)' }] }] });
+  assert.match(panel.innerHTML, /Signs of a medium-size task were found\./);
+  assert.ok(!/mid-range|moderate task signals/.test(panel.innerHTML));
+});
+
+test('dashboard.html Logs: the table needs about 1060 px, so below 1300 px each call is a card and nothing scrolls sideways', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(html, /@media \(max-width:1299px\)\{\s*#tab-logs \.table-wrap\{overflow-x:visible;\}/);
+  assert.match(html, /#logsTable td\[data-label\]::before\{content:attr\(data-label\)/);
+  assert.ok(!/table#logsTable\{min-width:900px;\}/.test(html), 'the 900 px minimum width is back');
+  assert.ok(!/Swipe the table to see tokens and costs/.test(html), 'the sideways-swipe hint of the Logs table is back');
+  // The labels come from the header cells, which keep their texts (three tests name them).
+  assert.match(html, /heads\[k\]\.textContent/);
 });

@@ -1,0 +1,81 @@
+'use strict';
+// Spec 009 T022 (FR-013, SC-003): nothing in the Logs table is cut off, at the four widths the spec names.
+//
+// "Cut off" is measured on the cells themselves, not on a scrolling box around them (the older overflow checks skip
+// `.table-wrap`, so a column pushed out of sight passed them): a cell is cut when its content is wider than its box, or
+// when its right edge lies beyond the table's own box. The detector is run first on a planted 600 px cell, so a detector
+// that finds nothing fails here instead of passing for nothing, and every check also asserts how much it looked at.
+
+const { test, expect, expectClean } = require('./fixtures');
+
+const WIDTHS = [390, 940, 1280, 1440];
+
+// Runs in the page. Returns { looked, cut } for the cells of one table.
+function detector(tableSel) {
+  const table = document.querySelector(tableSel);
+  const box = (table.closest('.table-wrap') || table).getBoundingClientRect();
+  const cells = Array.from(table.querySelectorAll('tbody td, thead th'))
+    .filter((c) => c.getBoundingClientRect().width > 0 && getComputedStyle(c).position !== 'absolute');
+  const cut = [];
+  for (const c of cells) {
+    const r = c.getBoundingClientRect();
+    const label = (c.getAttribute('data-label') || c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (c.scrollWidth > c.clientWidth + 1) cut.push(`${label}: content ${c.scrollWidth} in a box of ${c.clientWidth}`);
+    else if (r.right > box.right + 1 || r.left < box.left - 1) cut.push(`${label}: outside the table box`);
+  }
+  return { looked: cells.length, cut };
+}
+
+for (const width of WIDTHS) {
+  test.describe(`Logs at ${width} px`, () => {
+    test('no cell is cut, nothing scrolls sideways, and Why, Basis and Grain are visible', async ({ dash, page, pageErrors }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await dash.open('logs');
+      await expect(page.locator('#logsBody tr').first()).toBeVisible();
+
+      const res = await page.evaluate(detector, '#logsTable');
+      expect(res.looked, 'the check looked at almost nothing').toBeGreaterThanOrEqual(40);
+      expect(res.cut, 'cells that are cut off').toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+        'the page scrolls sideways').toBe(true);
+
+      // Why is a whole sentence: its own span is not clipped and has some text. Basis and Grain stand beside the figures.
+      const first = page.locator('#logsBody tr').first();
+      for (const sel of ['.whycell > span', '.basis-pill', '.grain-pill', '.srccell']) {
+        await expect(first.locator(sel), sel).toBeVisible();
+      }
+      const why = await page.$$eval('#logsBody .whycell > span', (els) => els.map((e) => ({
+        t: e.textContent.trim(), clipped: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })));
+      expect(why.length).toBeGreaterThanOrEqual(10);
+      for (const w of why) {
+        expect(w.t.length, 'a Why cell is empty').toBeGreaterThan(8);
+        expect(w.clipped, `Why is cut: ${w.t}`).toBe(false);
+        expect(w.t.endsWith('…'), `Why ends in an ellipsis: ${w.t}`).toBe(false);
+      }
+      // Source is one line: the chip and its name stand on one row.
+      const rows = await page.$$eval('#logsBody tr .srccell', (els) => els.map((e) => {
+        const kids = Array.from(e.children).map((k) => Math.round(k.getBoundingClientRect().top));
+        return Math.max.apply(null, kids) - Math.min.apply(null, kids);
+      }));
+      for (const d of rows) expect(d, 'Source wraps onto a second line').toBeLessThanOrEqual(8);
+      expectClean(pageErrors, `Logs at ${width} px logged problems`);
+    });
+  });
+}
+
+test('the detector catches a planted 600 px cell', async ({ dash, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await dash.open('logs');
+  await expect(page.locator('#logsBody tr').first()).toBeVisible();
+  expect((await page.evaluate(detector, '#logsTable')).cut).toEqual([]);
+  await page.evaluate(() => {
+    const td = document.querySelector('#logsBody tr .whycell');
+    const s = document.createElement('span');
+    s.style.cssText = 'display:inline-block;width:600px;white-space:nowrap;overflow:hidden';
+    s.textContent = 'x'.repeat(200);
+    td.style.overflow = 'hidden';
+    td.appendChild(s);
+  });
+  const planted = await page.evaluate(detector, '#logsTable');
+  expect(planted.cut.length, 'the planted wide cell was not caught').toBeGreaterThanOrEqual(1);
+});

@@ -580,9 +580,16 @@
      running past the panel edge and getting clipped mid-word with no ellipsis and no
      scroll affordance. Constrain an inline-block INSIDE the cell instead, which auto
      layout does honour. */
-  .whycell{color:var(--muted);font-size:0.76rem;}
-  .whycell > span{display:inline-block;max-width:210px;overflow:hidden;
-    text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;}
+  /* The Why cell is one whole sentence and wraps; it is never cut (spec 009 FR-013). */
+  .whycell{color:var(--muted);font-size:0.76rem;min-width:160px;overflow-wrap:anywhere;}
+  .modelpair{min-width:176px;}
+  .modelpair .mp{display:block;white-space:normal;overflow-wrap:anywhere;}
+  .modelpair .mp + .mp{margin-top:2px;}
+  #logsTable td,#logsTable th{padding-left:4px;padding-right:4px;}
+  #logsTable td{padding-top:7px;padding-bottom:7px;}
+  #logsTable{font-size:0.8rem;}
+  #logsTable td.srccell,#logsTable td:first-child{white-space:nowrap;}
+  #logsTable td.srccell .bm,#logsTable td .mp .bm{vertical-align:middle;}
   /* The lock glyph must not push the header onto a second line. */
   th.locked{white-space:nowrap;}
 
@@ -616,7 +623,6 @@
        narrow screens get an explicit affordance: a right-edge fade plus a one-line
        hint above it. */
     .table-wrap{-webkit-overflow-scrolling:touch;position:relative;}
-    table#logsTable{min-width:900px;}
     table.ladder{min-width:820px;}
     .scrollhint{display:block;font-size:0.7rem;color:var(--muted);margin:0 0 6px;}
     .scrollhint::after{content:" \2192";}
@@ -626,6 +632,17 @@
       background:linear-gradient(to right,transparent,var(--card));}
   }
   .scrollhint{display:none;}
+  /* Logs below 1300 px (1200 was the first guess in spec 009 FR-013; the table needs about 1060 px of panel): each call is a card with labelled values, so nothing is cut and nothing scrolls sideways (FR-013). */
+  @media (max-width:1299px){
+    #tab-logs .table-wrap{overflow-x:visible;}
+    #logsTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+    #logsTable,#logsTable tbody{display:block;}
+    #logsTable tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 14px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px;}
+    #logsTable td{display:block;border:0;padding:0;min-width:0;white-space:normal;}
+    #logsTable td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
+    #logsTable td.whycell,#logsTable td.modelpair{grid-column:1 / -1;}
+    #logsTable td.num{text-align:left;}
+  }
 
   /* WCAG 2.2 AA "Target Size (Minimum)" is 24x24 CSS px. Bare inline links in the
      footer measured 17px tall, which on a phone is a link you have to aim at. */
@@ -1092,7 +1109,6 @@
         <button type="button" id="logsNext" disabled>Older &rarr;</button>
       </div>
 
-      <span class="scrollhint">Swipe the table to see tokens and costs</span>
       <!-- tabindex + role: a region that scrolls must be reachable by keyboard, or its
            off-screen columns are unreachable without a mouse or a touchscreen. -->
       <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table">
@@ -1367,6 +1383,302 @@
     s = String(s === undefined || s === null ? "" : s);
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
   }
+
+  // Plain words (spec 009 FR-038). Between the markers is a byte-for-byte COPY of the same part of cli/src/plain_reasons.js,
+  // the one source of these sentences for the page and the command line; cli/test/plain_reasons.test.js compares the two.
+  // Change the copied part only together with that file (and report.html, once it carries the copy), in one commit.
+  /* PLAIN_BEGIN */
+// Search patterns and the user's own words sit between two slashes after `term `, `cue `, `: `
+// or `; `. They are emptied before any text of the table is looked for, so a pattern or a word
+// that happens to hold such a text cannot match. Nothing else between slashes is touched
+// (`risk/planning/repo-wide`, `simple/short` and model ids such as `x/y` stay).
+var PLAIN_EMPTY_RE = /(term|cue|:|;) \/.*?(?:\/(?=;| next to|\)| \(|$)|$)/g;
+
+var PLAIN_GENERAL = 'Cheaper has no plain explanation for this call.';
+var PLAIN_GENERAL_DETAIL = 'The exact text is in the CSV and JSON export.';
+var PLAIN_NONE = 'No reason was recorded.';
+var PLAIN_CUT = 'The end of this reason may be missing.';
+
+function plainHas(t, list) {
+  for (var i = 0; i < list.length; i++) { if (t.indexOf(list[i]) !== -1) return true; }
+  return false;
+}
+
+// One entry per row of the table in spec 009 FR-032, top to bottom. `test(t, tier)` looks at
+// the emptied text. `text` is the whole sentence. A row with `tail` and `need` names its outcome:
+// `tail` is added to `short` only when the row's tier is `need`; otherwise the sentence ends
+// before it, and `details` always use the first half.
+var PLAIN_ROWS = [
+  { id: '1', test: function (t) { return plainHas(t, ['cross-vendor substitution refused', 'family, not Google']); },
+    text: 'Kept: Cheaper did not swap it for another company\'s model.' },
+  { id: '2', test: function (t) { return t.indexOf('is a Kimi K2-series model') !== -1; },
+    text: 'Not sent: the company is retiring this model.' },
+  { id: '3', test: function (t) { return t.indexOf('; refused: ') !== -1; },
+    text: 'Not sent: your plan does not cover this request, or its limit is used up.' },
+  { id: '4', test: function (t) {
+      return /\bno [^;]*?\b(?:model|route) is both cheaper/.test(t) || t.indexOf('is not provably cheaper') !== -1
+        || /costs \$[^ ]+ > requested/.test(t);
+    },
+    text: 'Kept: no model was known to be both cheaper and strong enough.' },
+  { id: '5', test: function (t) { return t.indexOf('meta_fallback: quota exhausted on') !== -1; },
+    text: 'Your quota ran out, so another company\'s model answered, as your settings allow.' },
+  { id: '6', test: function (t) { return t.indexOf('pinned to the cheapest live provider') !== -1; },
+    text: 'Same model, sent to the company with the lowest listed price.' },
+  { id: '7', test: function (t) { return t.indexOf('falling back to sequential') !== -1; },
+    text: 'Google\'s Orchestrator was not available, so a Gemini model was used.' },
+  { id: '8', test: function (t, tier) {
+      return tier === 'passthrough' || plainHas(t, ['passthrough', 'nothing to substitute', 'kept as requested',
+        'upgrades are disabled -- kept']);
+    },
+    text: 'Kept: the model you asked for was used.' },
+  { id: '9', test: function (t) { return t.indexOf('request names the Orchestrator') !== -1; },
+    text: 'Kept: you asked for Google\'s Orchestrator.' },
+  { id: '9a', test: function (t) { return t.indexOf('raised to min_tier') !== -1; },
+    text: 'Your settings do not allow a model smaller than this one.' },
+  { id: '9b', test: function (t) { return t.indexOf('dollar ceiling: ') !== -1; },
+    text: 'A smaller model was used, so the call costs no more than the one you asked for.' },
+  { id: '9c', test: function (t) { return t.indexOf('success_bias advice') !== -1; },
+    text: 'A Cheaper feature that is on moved this call one size down.' },
+  { id: '9d', test: function (t) { return t.indexOf('operator-chosen low-stakes model') !== -1; },
+    text: 'Nothing hard was found, so the low-cost model from your settings answered.' },
+  { id: '10', test: function (t) { return t.indexOf('caller-supplied task class') !== -1; },
+    text: 'Your tool named the kind of task, and Cheaper chose a model for it.' },
+  { id: '11', test: function (t) { return t.indexOf('capped to requested') !== -1; },
+    text: 'Signs of harder work were found, but Cheaper stayed at the size you asked for.' },
+  { id: '12', test: function (t) { return plainHas(t, ['auto-escalate:', 'risk vocabulary']); },
+    first: 'Words in the request point to hard or risky work',
+    tail: ', so a strong model was chosen.', need: 'opus' },
+  { id: '12a', test: function (t) { return t.indexOf('planning cue /') !== -1; },
+    first: 'Words about planning were found in the request',
+    tail: ', so a strong model was chosen.', need: 'opus' },
+  { id: '13', test: function (t) {
+      return plainHas(t, ['no escalation signal matched', 'simple/short request', 'low-stakes request',
+        'no risk/planning/repo-wide cue']);
+    },
+    first: 'Nothing hard was found in the request',
+    tail: ', so a low-cost model was chosen.', need: 'haiku' },
+  { id: '14', test: function (t) { return plainHas(t, ['moderate task signals', 'moderate signals (']); },
+    first: 'Signs of a medium-size task were found',
+    tail: ', so a mid-range model was chosen.', need: 'sonnet' },
+  { id: '14a', test: function (t) { return t.indexOf('repo-wide cue /') !== -1; },
+    first: 'Words about the whole project were found',
+    tail: ', so a mid-range model was chosen.', need: 'sonnet' },
+  { id: '15', test: function (t) { return t.indexOf('cheap-model triage verdict') !== -1; },
+    text: 'A quick check by a small model decided which size of model to use.' },
+  { id: '16', test: function (t) { return t.indexOf('kimi-k3') !== -1; },
+    text: 'Chosen by Cheaper\'s rules for Kimi models.' }
+];
+
+// Only in `details`.
+var PLAIN_DETAIL_ONLY = [
+  { find: 'is cheapest of', text: 'Prices of several companies were compared for this model.' },
+  { find: 'input tokens exceed', text: 'The request is longer than your plan with this company allows.' }
+];
+
+// FR-033: a call read from a chat file has a stored class and no reason.
+var PLAIN_CLASS = {
+  haiku: 'From your chat history: nothing hard was found in the request.',
+  sonnet: 'From your chat history: signs of a medium-size task.',
+  opus: 'From your chat history: words that point to hard or risky work.'
+};
+
+// FR-034
+var PLAIN_UNPRICED = {
+  non_2xx: 'No price: the call did not succeed.',
+  undated: 'No price: the call has no usable date.',
+  undatable: 'No price: the call has no usable date.',
+  served_not_in_catalog: 'No price: the price list has none for this model on that day.',
+  model_not_in_catalog: 'No price: the price list has none for one of this call\'s models on that day.',
+  cost_unavailable: 'No price: the price list gave no figure for this call.',
+  estimated_usage: 'No price: the provider did not report the tokens.',
+  baseline_not_in_catalog: 'No comparison: the price list has none for the model you asked for.',
+  cache_state_indeterminate: 'No comparison: after the change of model, the cost of the cache cannot be known.',
+  no_baseline: 'No comparison: the model you asked for is not known.'
+};
+
+// FR-036
+var PLAIN_STAND_DOWN = {
+  plumbing: 'Cheaper could not use it on this kind of request',
+  workload: 'Nothing in the request for it to work on',
+  error: 'It failed and was skipped'
+};
+var PLAIN_STAND_DOWN_OTHER = 'Other reason';
+var PLAIN_RANK = {
+  not_ranked_state: 'no result to rank yet',
+  overhead_unmeasured: 'its delay is not measured',
+  overhead_too_high: 'it adds too much delay',
+  quality_not_measured: 'its effect on answers is not measured',
+  not_a_row: 'not readable'
+};
+var PLAIN_RANK_OTHER = 'left out of the ranking';
+
+// FR-084: the first label in this order is the mark; the others stand behind the same icon.
+var PLAIN_PERIODS = [
+  { label: 'store_newer_than_reader', mark: 'Cannot be read',
+    text: 'These records were written by a newer Cheaper. Update it to see this period.' },
+  { label: 'state_unreadable', mark: 'Cannot be read',
+    text: 'Cheaper\'s record of what it watched could not be read, so no total is given.' },
+  { label: 'not_covered', mark: 'Not covered',
+    text: 'Cheaper was not watching then. That is not the same as saving $0.' },
+  { label: 'dollars_suppressed', mark: 'Amount withheld',
+    text: 'More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.' },
+  { label: 'partial_coverage', mark: 'Partly covered',
+    text: 'Cheaper watched only a part of this period. The figures are for that part.' },
+  { label: 'incomplete', mark: 'Calls without a date',
+    text: 'Some calls have no usable date and are left out of every period.' },
+  { label: 'provisional', mark: 'Still changing', text: 'A chat in this period is still open.' },
+  { label: 'tombstoned', mark: 'Chats left out',
+    text: 'Chats you took out with cheaper forget are not counted.' },
+  { label: 'dated_by_frozen_day', mark: 'Dated by day',
+    text: 'Some calls have a day but no time. They are counted on that day.' }
+];
+var PLAIN_PERIOD_OTHER = 'See note';
+
+function plainText(v) { return typeof v === 'string' ? v : ''; }
+
+// FR-036: size and group values. Raw text and counts are never touched; only the display.
+function plainValue(text) {
+  var s = plainText(text).replace(/^\s+|\s+$/g, '');
+  if (s === 'passthrough') return 'kept';
+  if (s === '' || s === '(unclassified)' || s === '(unknown)' || s === '(none)') return 'not recorded';
+  return plainText(text);
+}
+
+function plainUnpriced(code) {
+  var c = plainText(code);
+  if (!c) return '';
+  return Object.prototype.hasOwnProperty.call(PLAIN_UNPRICED, c) ? PLAIN_UNPRICED[c] : 'No price for this call.';
+}
+
+function plainStandDown(klass) {
+  var k = plainText(klass);
+  return Object.prototype.hasOwnProperty.call(PLAIN_STAND_DOWN, k) ? PLAIN_STAND_DOWN[k] : PLAIN_STAND_DOWN_OTHER;
+}
+
+function plainRankSkip(code) {
+  var k = plainText(code);
+  return Object.prototype.hasOwnProperty.call(PLAIN_RANK, k) ? PLAIN_RANK[k] : PLAIN_RANK_OTHER;
+}
+
+// labels: the labels of one period. notes: the gateway's own notes, used only for a label
+// this table does not know. Returns the one mark to show and one sentence per label.
+function plainPeriod(labels, notes) {
+  var have = {};
+  var list = Array.isArray(labels) ? labels : [];
+  var unknown = [];
+  for (var i = 0; i < list.length; i++) {
+    var l = plainText(list[i]);
+    var known = false;
+    for (var j = 0; j < PLAIN_PERIODS.length; j++) { if (PLAIN_PERIODS[j].label === l) known = true; }
+    if (known) have[l] = true; else if (l) unknown.push(l);
+  }
+  var mark = '';
+  var sentences = [];
+  for (var k = 0; k < PLAIN_PERIODS.length; k++) {
+    if (have[PLAIN_PERIODS[k].label]) {
+      if (!mark) mark = PLAIN_PERIODS[k].mark;
+      sentences.push(PLAIN_PERIODS[k].text);
+    }
+  }
+  if (unknown.length) {
+    if (!mark) mark = PLAIN_PERIOD_OTHER;
+    var ns = Array.isArray(notes) ? notes : [];
+    var any = false;
+    for (var n = 0; n < ns.length; n++) { if (plainText(ns[n])) { sentences.push(ns[n]); any = true; } }
+    if (!any) sentences.push('The gateway has a note for this period.');
+  }
+  return { mark: mark, sentences: sentences };
+}
+
+function plainCount(n, one, many) {
+  return n === 1 ? one : many;
+}
+
+// FR-082. counts: { quarantined, unreadable, corrupt, bad, futureSchema, partialTail } are
+// numbers, `capped` and `olderGateway` are true or false. Only a positive count gives a sentence.
+// The sentences are made from the counts and never from the old text.
+function plainStoreNotices(counts) {
+  var c = counts || {};
+  function num(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
+  var out = [];
+  var n = num(c.quarantined);
+  if (n) out.push(plainCount(n, n + ' record is left out: it is not certain enough to count.',
+    n + ' records are left out: they are not certain enough to count.'));
+  n = num(c.unreadable);
+  if (n) out.push(plainCount(n,
+    n + ' file of records could not be opened, so calls are missing here. How many is not known.',
+    n + ' files of records could not be opened, so calls are missing here. How many is not known.'));
+  n = num(c.corrupt);
+  if (n) out.push(plainCount(n,
+    n + ' file of records is damaged, so calls are missing here. How many is not known.',
+    n + ' files of records are damaged, so calls are missing here. How many is not known.'));
+  n = num(c.bad);
+  if (n) out.push(plainCount(n, n + ' line could not be read and was left out.',
+    n + ' lines could not be read and were left out.'));
+  n = num(c.futureSchema);
+  if (n) out.push(plainCount(n,
+    n + ' record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
+    n + ' records were written by a newer Cheaper and are not counted. Update it: npm i -g cheaper'));
+  n = num(c.partialTail);
+  if (n) out.push(plainCount(n,
+    'The last line of ' + n + ' file was still being written. It is read next time.',
+    'The last line of ' + n + ' files was still being written. It is read next time.'));
+  if (c.capped) out.push('More than 20,000 calls match. The exact number is not counted.');
+  if (c.olderGateway) out.push('This gateway is older and shows only its own calls. Restart it: cheaper gateway restart');
+  return out;
+}
+
+function plainRowShort(r, tier) {
+  if (r.text) return r.text;
+  return r.first + (tier === r.need ? r.tail : '.');
+}
+function plainRowDetail(r) {
+  return r.text ? r.text : r.first + '.';
+}
+
+// A row of the register -> { short, details }. Reads `reason`, `why`, `classifier_tier`, `tier`
+// and `unpriced_reason`. `short` is one sentence of at most 90 characters; `details` is a list.
+function plainReason(row) {
+  var r = row && typeof row === 'object' ? row : {};
+  var raw = plainText(r.reason) || plainText(r.why);
+  var tier = plainText(r.tier).toLowerCase();
+  var unpriced = plainUnpriced(r.unpriced_reason);
+  var details = [];
+  var short = '';
+  var cls = /^classified (haiku|sonnet|opus)\b/.exec(raw);
+  var classTier = cls ? cls[1] : (!raw ? plainText(r.classifier_tier).toLowerCase() : '');
+  if (cls || (!raw && PLAIN_CLASS.hasOwnProperty(classTier))) {
+    short = PLAIN_CLASS[classTier] || PLAIN_GENERAL;
+  } else if (raw) {
+    var t = raw.replace(PLAIN_EMPTY_RE, '$1 /');
+    var first = null;
+    for (var i = 0; i < PLAIN_ROWS.length; i++) {
+      if (PLAIN_ROWS[i].test(t, tier)) {
+        if (!first) first = PLAIN_ROWS[i];
+        var d = plainRowDetail(PLAIN_ROWS[i]);
+        if (details.indexOf(d) === -1) details.push(d);
+      }
+    }
+    for (var j = 0; j < PLAIN_DETAIL_ONLY.length; j++) {
+      if (t.indexOf(PLAIN_DETAIL_ONLY[j].find) !== -1) details.push(PLAIN_DETAIL_ONLY[j].text);
+    }
+    if (first) {
+      short = plainRowShort(first, tier);
+    } else {
+      short = PLAIN_GENERAL;
+      details.push(PLAIN_GENERAL_DETAIL);
+    }
+    if (raw.length >= 300) details.push(PLAIN_CUT);
+  } else if (unpriced) {
+    short = unpriced;
+    unpriced = '';
+  } else {
+    short = PLAIN_NONE;
+  }
+  if (unpriced && details.indexOf(unpriced) === -1) details.push(unpriced);
+  return { short: short, details: details };
+}
+/* PLAIN_END */
 
   // ---------- brand: the harness and provider names and logos, from the shared registry ----------
   // Nothing here knows a tool's name or colour: the registry (inlined by the gateway) and its
@@ -2696,11 +3008,13 @@
       var t = num(r.ts, 0) * 1000;
       var timeStr = t > 0 ? new Date(t).toLocaleTimeString('en-US', {hour12:false}) : '—';
       var tier = r.tier || 'unknown';
+      // The reason is one plain sentence (the raw text stays in the exports); a kept call reads "kept", one without a size "not recorded".
+      var rp = plainReason({ reason: r.reason, why: r.why, classifier_tier: r.classifier_tier, tier: r.tier });
       html += '<tr>' +
         '<td class="muted">' + esc(timeStr) + '</td>' +
-        '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(tier) + '</span></td>' +
+        '<td><span class="pill ' + tierPillClass(tier) + '">' + esc(plainValue(r.tier)) + '</span></td>' +
         '<td>' + esc(truncate(r.original_model || '—', 28)) + '</td>' +
-        '<td title="' + esc(r.reason || '') + '">' + esc(truncate(r.reason || '', 70)) + '</td>' +
+        '<td title="' + esc([rp.short].concat(rp.details).join(' ')) + '">' + esc(rp.short) + '</td>' +
         '<td class="muted" title="' + esc(r.source || '') + '">' + (typeof BR !== 'undefined' && BR ? harnessCell(r.source || '', null, '', 16) : esc(truncate(r.source || '', 20))) + '</td>' +
         '</tr>';
     });
@@ -3660,7 +3974,7 @@
                 ? '<span class="nodata">&mdash;</span> <span class="muted">no data yet</span>'
                 : money(oSaved.value))
             + '</span>' +
-          '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(truncate(o.reason, 90)) : '') + '</div>' +
+          '<div class="meta">' + esc(o.source || '') + (o.reason ? ' &mdash; ' + esc(plainReason({ reason: o.reason }).short) : '') + '</div>' +
           (oppMax > 0 ? '<div class="mbar" aria-hidden="true" style="--m:' + (Math.round((Math.max(num(o.saved, 0), 0) / oppMax) * 1000) / 10) + '%"><i></i></div>' : '') +
           '</div>';
       });
@@ -4206,19 +4520,15 @@
     if (v === undefined || v === null) v = r[b];
     return num(v, 0);
   }
-  // The "Why" cell, in descending order of usefulness. `full` returns the untruncated
-  // string for the tooltip.
+  // The "Why" cell: one plain sentence made from the stored reason (spec 009 FR-030 to FR-035). `full` returns the sentence and
+  // every rule that applied, for the tooltip and the panel. The raw text is never shown here; it stays in the CSV and JSON export.
+  function whyPlain(r, unpricedReason){
+    return plainReason({ reason: r.reason, why: r.why, classifier_tier: r.classifier_tier, tier: r.tier,
+      unpriced_reason: unpricedReason || r.unpriced_reason });
+  }
   function whyText(r, unpricedReason, full){
-    var parts = [];
-    if (r.reason) parts.push(String(r.reason));
-    else if (r.why) parts.push(String(r.why));
-    if (r.classifier_tier) {
-      parts.push('classified ' + r.classifier_tier
-        + (r.classifier_version ? ' (v' + r.classifier_version + ')' : ''));
-    }
-    if (unpricedReason) parts.push('no figure claimed: ' + String(unpricedReason).replace(/_/g, ' '));
-    if (!parts.length) parts.push(full ? 'no routing reason was recorded for this call' : '—');
-    return parts.join(' · ');
+    var p = whyPlain(r, unpricedReason);
+    return full ? [p.short].concat(p.details).join(' ') : p.short;
   }
 
   function tokensCell(r){
@@ -4241,9 +4551,7 @@
   // as a measured null result rather than as "no figure is claimed".
   function auditCost(v, why){
     if (v === null || v === undefined){
-      return '<td class="num nodata" title="' + esc(why
-        ? ('No figure is claimed: ' + String(why).replace(/_/g,' '))
-        : 'Model not in the price catalog — no figure is claimed') + '">&mdash;</td>';
+      return '<td class="num nodata" title="' + esc(plainUnpriced(why) || 'No price for this call.') + '">&mdash;</td>';
     }
     return '<td class="num">' + money(v) + '</td>';
   }
@@ -4252,6 +4560,22 @@
     var n = num(v, 0);
     var cls = n > 0 ? 'money-pos' : (n < 0 ? 'money-neg' : 'muted');
     return '<td class="num ' + cls + '">' + money(n) + '</td>';
+  }
+
+  // The Why cell: one whole plain sentence that wraps. When the call has more to say, an info icon opens the sentences of every
+  // rule that applied. `i` is the row's place in this page of rows; it makes the panel's id.
+  function whyCell(r, unpriced, i){
+    var p = whyPlain(r, unpriced);
+    var more = p.details.length > 1 || (p.details.length === 1 && p.details[0] !== p.short);
+    var out = '<td class="whycell"><span>' + esc(p.short) + '</span>';
+    if (more){
+      var id = 'lgw' + i;
+      out += '<button type="button" class="info-btn" data-pop="' + id + '" aria-expanded="false" aria-controls="' + id
+        + '" aria-label="Every rule that applied to this call">i</button>'
+        + '<div class="info-pop" id="' + id + '" tabindex="0" role="group" aria-label="Every rule that applied to this call" hidden>'
+        + p.details.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
+    }
+    return out + '</td>';
   }
 
   function renderLogs(rows, meta){
@@ -4270,26 +4594,26 @@
         + '</td></tr>';
     } else {
       var html = '';
-      rows.forEach(function(r){
+      rows.forEach(function(r, ri){
         // /api/v1 sends epoch MILLISECONDS; the legacy /logs sends epoch seconds.
         var t = num(r.ts, 0);
         if (t > 0 && t < 1e12) t = t * 1000;
         var d = t > 0 ? new Date(t) : null;
-        var timeStr = d ? d.toLocaleString('en-US', {hour12:false}) : '—';
+        var timeStr = d ? d.toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
         var fullIso = d ? d.toISOString() : '';
         var basis = String(r.basis || 'unknown');
         var why = r.unpriced_reason || '';
         // The provider tile beside each model comes from the gateway's catalogue lookup
         // (`brand.model.*Family`), never from guessing at the model's name here.
         var fam = r.brand && r.brand.model ? r.brand.model : {};
-        var pair = providerChip(fam.requestedFamily) + esc(truncate(r.base || r.original_model || '?', 24))
-          + '<span class="arrow">&rarr;</span>'
-          + providerChip(fam.servedFamily) + esc(truncate(r.served || r.routed_model || '?', 24));
+        var pair = '<span class="mp">' + providerChip(fam.requestedFamily) + esc(r.base || r.original_model || '?')
+          + '</span><span class="mp"><span class="arrow">&rarr;</span>'
+          + providerChip(fam.servedFamily) + esc(r.served || r.routed_model || '?') + '</span>';
         html += '<tr>' +
           '<td class="muted" title="' + esc(fullIso) + '">' + esc(timeStr) + '</td>' +
           '<td><span class="basis-pill ' + esc(basis) + '">' + esc(basis) + '</span></td>' +
           '<td><span class="grain-pill">' + esc(r.grain || 'call') + '</span></td>' +
-          '<td title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
+          '<td class="srccell" title="' + esc(r.source || '') + '">' + (BR ? harnessCell(r.source || '', r.brand, r.harness, 16) : esc(truncate(r.source || '—', 18))) + '</td>' +
           '<td class="modelpair">' + pair + '</td>' +
           '<td><span class="decpill ' + decClass(r.decision || r.decision_type) + '">'
             + esc(r.decision || r.decision_type || 'kept') + '</span></td>' +
@@ -4302,12 +4626,17 @@
           // frozen classifier verdict, then the reason a figure was withheld. A blank
           // cell here is the one outcome worth avoiding: it reads as "no reason", not
           // as "no reason was recorded".
-          '<td class="whycell" title="' + esc(whyText(r, why, true)) + '"><span>'
-            + esc(whyText(r, why, false)) + '</span></td>' +
+          whyCell(r, why, ri) +
           reasoningCell(r.brand) +
           '</tr>';
       });
       body.innerHTML = html;
+      // The labels the card layout (narrow screens) prints beside each value. Set from the header's own cells, so the two never differ.
+      var heads = document.querySelectorAll('#logsTable thead th');
+      Array.prototype.forEach.call(body.rows, function(tr){
+        if (tr.cells.length !== heads.length) return;
+        Array.prototype.forEach.call(tr.cells, function(td, k){ td.setAttribute('data-label', heads[k].textContent.replace(/\s+/g, ' ').trim()); });
+      });
     }
     var prev = document.getElementById('logsPrev');
     var next = document.getElementById('logsNext');

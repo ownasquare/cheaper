@@ -447,3 +447,35 @@ test('the part between the markers is ES5 text with no imports, so the page can 
     assert.ok(!bad.test(code), 'not ES5 text: ' + bad);
   }
 });
+
+// ---- the copies in the pages are byte for byte the source (FR-038) --------------------------
+// Lane A owns this file from T022 on: a change to the copied part is ONE commit with every page that carries it.
+function copiedPart(text) {
+  const a = text.split('/* PLAIN_BEGIN */');
+  const b = text.split('/* PLAIN_END */');
+  assert.strictEqual(a.length, 2, 'the page must carry exactly one PLAIN_BEGIN marker');
+  assert.strictEqual(b.length, 2, 'the page must carry exactly one PLAIN_END marker');
+  return a[1].split('/* PLAIN_END */')[0];
+}
+
+test('dashboard.html carries a byte-for-byte copy of the part between the markers', () => {
+  const src = copiedPart(fs.readFileSync(path.join(__dirname, '..', 'src', 'plain_reasons.js'), 'utf8'));
+  const page = copiedPart(fs.readFileSync(path.join(__dirname, '..', 'assets', 'gateway', 'app', 'dashboard.html'), 'utf8'));
+  assert.ok(src.length > 8000, 'the part that is copied is almost empty: ' + src.length);
+  assert.strictEqual(page, src);
+});
+
+test('report.html, once it carries the copy (T063), carries exactly the same bytes', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'assets', 'gateway', 'app', 'report.html'), 'utf8');
+  if (!html.includes('/* PLAIN_BEGIN */')) return;       // not copied yet: lane A's T063 adds it, and this test then binds it
+  const src = copiedPart(fs.readFileSync(path.join(__dirname, '..', 'src', 'plain_reasons.js'), 'utf8'));
+  assert.strictEqual(copiedPart(html), src);
+});
+
+test('a planted difference in the page copy is caught by the comparison', () => {
+  const src = copiedPart(fs.readFileSync(path.join(__dirname, '..', 'src', 'plain_reasons.js'), 'utf8'));
+  const page = fs.readFileSync(path.join(__dirname, '..', 'assets', 'gateway', 'app', 'dashboard.html'), 'utf8');
+  const planted = page.replace('Kept: the model you asked for was used.', 'Kept: the model you asked for was used!');
+  assert.notStrictEqual(planted, page, 'the planted change did not apply');
+  assert.notStrictEqual(copiedPart(planted), src);
+});

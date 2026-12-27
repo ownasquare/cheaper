@@ -115,6 +115,40 @@ test.describe('Logs journey', () => {
     expectClean(pageErrors, 'logs register logged problems');
   });
 
+  test('the Why cell is one plain sentence; an icon opens the other rules; no raw text is on screen (spec 009 FR-030)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('logs');
+    await expect(page.locator('#logsBody tr').first()).toBeVisible();
+    const cells = await page.$$eval('#logsBody .whycell > span', (els) => els.map((e) => e.textContent.trim()));
+    expect(cells.length).toBeGreaterThanOrEqual(10);
+    for (const t of cells) {
+      expect(t, 'the cell shows a raw reason').not.toMatch(/[\\_;]|\/[a-z]|\(v\d+\)|classified |no figure claimed/);
+      expect(t.endsWith('.'), `not a whole sentence: ${t}`).toBe(true);
+    }
+    // The icon of the first row that has one: it opens, its panel holds sentences, Esc closes it.
+    const btn = page.locator('#logsBody .whycell .info-btn').first();
+    await expect(btn).toBeVisible();
+    await btn.click();
+    const pop = page.locator('#' + (await btn.getAttribute('aria-controls')));
+    await expect(pop).toBeVisible();
+    expect((await pop.innerText()).trim().length).toBeGreaterThan(10);
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    expectClean(pageErrors, 'the Why cell logged problems');
+  });
+
+  test('the Monitor feed shows plain reasons and the words "kept" and "not recorded" for sizes (spec 009 FR-036)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('monitor');
+    await expect(page.locator('#recentBody tr').first()).toBeVisible();
+    const rows = await page.$$eval('#recentBody tr', (trs) => trs.map((tr) => Array.from(tr.children).map((c) => c.textContent.trim())));
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    for (const r of rows) {
+      if (r.length < 4) continue;
+      expect(['haiku', 'sonnet', 'opus', 'kept', 'not recorded'], `tier cell: ${r[1]}`).toContain(r[1]);
+      expect(r[3], 'a raw reason in the feed').not.toMatch(/[\\_;]|\/[a-z]|passthrough/);
+    }
+    expectClean(pageErrors, 'Monitor logged problems');
+  });
+
   test('every filter control changes the result set', async ({ dash }) => {
     const page = await dash.open('logs');
     await expect(page.locator('#logsBody tr').first()).toBeVisible();
