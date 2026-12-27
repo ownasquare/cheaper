@@ -334,7 +334,7 @@ test('the nine period labels: a mark and a sentence each, the first of the table
   assert.strictEqual(P.plainPeriod(['a_label_from_the_future']).sentences.length, 1);
   assert.deepStrictEqual(P.plainPeriod([]), { mark: '', sentences: [] });
   assert.deepStrictEqual(P.plainPeriod(undefined), { mark: '', sentences: [] });
-  assert.strictEqual(P.plainPeriod(['dollars_suppressed']).mark, 'Amount withheld');
+  assert.strictEqual(P.plainPeriod(['dollars_suppressed']).mark, 'Amount not shown');
   assert.strictEqual(P.plainPeriod(['store_newer_than_reader', 'state_unreadable']).sentences.length, 2);
 });
 

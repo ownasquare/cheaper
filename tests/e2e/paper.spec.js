@@ -97,3 +97,38 @@ test.describe('the printed dashboard', () => {
     await expect(page.locator('#acc-comp')).toBeHidden();
   });
 });
+
+// Spec 009 T070 (FR-093): the dashboard link opens the real report, whose dates read as a person writes them, whose words are plain, and
+// whose cells are not cut at 390 or 1440 px. WRITTEN AND SYNTAX-CHECKED, NOT RUN IN PLAYWRIGHT; the same reader was run by hand in a real browser.
+test.describe('the printable report link and the real report', () => {
+  test('the link targets /api/v1/report.html and keeps its token', async ({ dash, page }) => {
+    await dash.open('dashboard');
+    const href = await page.locator('#reportLink').getAttribute('href');
+    expect(href).toMatch(/^\/api\/v1\/report\.html(\?|$)/);
+    expect(href).not.toMatch(/^\/report\b/);
+  });
+  for (const width of [390, 1440]) {
+    test(`the report at ${width} px: no ISO stamp, no internal word and no cut cell outside Technical details`, async ({ page, token }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/api/v1/report.html?token=${token}`);
+      await page.locator('details:not(.tech)').evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+      const r = await page.evaluate(() => {
+        const bad = /\d{4}-\d\d-\d\dT\d\d:\d\d|\bpday\b|\bSKU\b|\b2xx\b|\w\(s\)|\bwithheld\b/i;
+        const hits = []; let texts = 0;
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const e = n.parentElement; const t = n.nodeValue.trim();
+          if (!t || e.closest('script,style,details.tech')) continue;
+          texts++; if (bad.test(t)) hits.push(t.slice(0, 80));
+        }
+        const cut = Array.from(document.querySelectorAll('td,th,caption,.kpi .k,.kpi .s,.bounds'))
+          .filter((c) => !c.closest('details.tech') && c.getBoundingClientRect().width > 0 && c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent.trim().slice(0, 30));
+        return { texts, hits, cut, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      expect(r.texts, 'texts read').toBeGreaterThanOrEqual(200);
+      expect(r.hits).toEqual([]);
+      expect(r.cut).toEqual([]);
+      expect(r.sideways).toBe(false);
+    });
+  }
+});

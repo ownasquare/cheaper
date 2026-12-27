@@ -55,7 +55,7 @@ panels close: not fixed here.
 `cli/src/reports.js`, the words from `cli/src/plain_reasons.js`):
 
 ```
-    ↳ Amount withheld
+    ↳ Amount not shown
       More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.
       Details:
         <the gateway's own note, unchanged>
@@ -124,3 +124,22 @@ tests `cli/test/html.test.js`, `cli/test/print_paper.test.js` (new), `cli/test/r
 - Red first: 23 of the 24 new cases were run against the parent's sources and failed (several at the lift of a function
   that did not exist yet, not at an assertion). The one that passed, "every section that is closed on screen is on the
   paper", guards a rule that part 2 already had: red not shown.
+
+## The real report, and the abbreviations (spec 009 T070 and T071, FR-093, FR-094)
+
+- The dashboard link "Printable report & PDF" now points at `/api/v1/report.html` (`data-tokened` kept, so the token is added at
+  run time as before). `/report` and `app.py` are untouched.
+- In `report.html` an ISO stamp reads as a person writes it ("22 Nov 2025, 01:47 UTC") in the masthead, the scope line and the
+  ladder footer (`plainStamps`); the Method & provenance table is the technical part and keeps the original stamps. The notes
+  under a period (the gateway's own text) are shown with "did not return a 2xx status" as "did not succeed", "pday" as "day",
+  "billing SKU" as "price list entry" and without backticks; the original note stands word for word in a collapsed "Technical
+  details" in the same cell (`plainNoteWords`, `techOriginal`). The trend caption no longer says `pday`.
+- Counts agree with their noun on both pages ("1 call", "2 calls", "1 window could not report a count"): `pl()` in the report, the
+  same words written out in the dashboard. No "(s)" is left in either page's code (`html.test.js` checks it).
+- Dashboard Reports: "events m | e" reads "events: measured | estimated"; "n=5 | 14" reads "5 measured, 14 estimated"; the visible
+  label "withheld" reads "not shown", the mark "Amount withheld" reads "Amount not shown" (`plain_reasons.js` and both page copies in
+  one commit), the KPI "Windows withheld" reads "Windows not shown". The long sentences keep "withheld" (the heading note of
+  FR-086 and the panel behind "Why the withheld dollars cannot be added back").
+- Tests: `cli/test/html.test.js` (4 new, about 40 pins updated), `plain_reasons.test.js`, `savings.test.js` (one line: the mark).
+  Seen in a real browser over the seeded sandbox at 390 and 1440 px: 0 ISO stamps, 0 of the listed words outside Technical details, no cut cell.
+- Not done here: the terminal still prints "withheld" and "call(s)" (lane K, FR-098).

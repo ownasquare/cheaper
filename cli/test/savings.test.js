@@ -192,7 +192,7 @@ const OLD_WORDS = /half-open|chat-grain|disjoint|\bsegment|NEWER|NOT BE READ|COR
 test('T064 cheaper savings: a withheld period shows its mark, the sentence of the page, and the gateway note under Details', () => {
   const out = runSavings([UNPRICED]);
   const sentence = PLAIN.PLAIN_PERIODS.find((p) => p.label === 'dollars_suppressed').text;
-  assert.match(out.text, /\n\s+↳ Amount withheld\n/, out.text);
+  assert.match(out.text, /\n\s+↳ Amount not shown\n/, out.text);
   assert.ok(out.text.includes(sentence), 'the sentence of the page is missing: ' + out.text);
   const at = out.text.indexOf('Details:');
   assert.ok(at > out.text.indexOf(sentence), 'the gateway note stands after the sentence, under "Details"');

@@ -375,6 +375,38 @@
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
     });
   }
+
+  // FR-094: a count and its noun agree ("1 call", "2 calls"); the page never prints "call(s)".
+  function pl(n, one, many){ return n + ' ' + (Number(n) === 1 ? one : (many || one + 's')); }
+
+  // FR-093: a stamp the way a person writes it. "2025-11-22T01:47:37.564000Z" reads "22 Nov 2025, 01:47 UTC". Only a full ISO
+  // date-time is changed; the original text stays in Technical details, word for word.
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var ISO_RE = /(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?/g;
+  function plainStamps(s){
+    return String(s).replace(ISO_RE, function(m, y, mo, d, h, mi, z){
+      var mon = MONTHS[Number(mo) - 1];
+      if (!mon) return m;
+      var zone = !z ? '' : (z === 'Z' || /^[+-]00:?00$/.test(z) ? ' UTC' : ' UTC' + z.replace(/^([+-]\d\d):?(\d\d)$/, '$1:$2'));
+      return Number(d) + ' ' + mon + ' ' + y + ', ' + h + ':' + mi + zone;
+    });
+  }
+  // FR-093: words of the gateway's own notes that a reader cannot follow. The note is shown in plain words and the original
+  // stands word for word in a collapsed Technical details part of the same cell (techOriginal).
+  function plainNoteWords(s){
+    return String(s).replace(/did not return a 2xx status/g, 'did not succeed')
+      .replace(/\bpday\b/g, 'day').replace(/\bbilling SKU\b/g, 'price list entry')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/(\d[\d,]*) of (\d[\d,]*) (call|window|event)\(s\)/g, function(m, a, b, w){ return a + ' of ' + pl(b, w); })
+      .replace(/(\d[\d,]*) (call|window|event)\(s\) (are|is|were|was|did|could|have|has)\b/g, function(m, n, w, v){
+        var one = Number(n) === 1;
+        return n + ' ' + w + (one ? '' : 's') + ' ' + (v === 'are' ? (one ? 'is' : 'are') : (v === 'have' ? (one ? 'has' : 'have') : v));
+      })
+      .replace(/(\d[\d,]*) (call|window|event)\(s\)/g, function(m, n, w){ return pl(n, w); });
+  }
+  function techOriginal(orig){
+    return '<details class="tech"><summary>Technical details</summary><div class="tech-body">' + esc(orig) + '</div></details>';
+  }
   function el(id){ return document.getElementById(id); }
 
   // ---------- brand: the harness names and logos, from the shared registry ----------
@@ -608,7 +640,7 @@
   var metaGen = META && (META.generated_at_local || META.generated_at);
   var tsNow = (D.timeseries && typeof D.timeseries.now === 'number' && isFinite(D.timeseries.now))
     ? D.timeseries.now : null;
-  if (metaGen) genText = String(metaGen);
+  if (metaGen) genText = plainStamps(String(metaGen));
   else if (tsNow) genText = new Date(tsNow * 1000).toLocaleString();
   else { genLabel = 'Opened'; genText = new Date().toLocaleString(); }
   set('stamp',
@@ -736,7 +768,7 @@
                    ' – ' + new Date(cov.last * 1000).toLocaleDateString() : '');
   }
   var scopeEl = el('scope');
-  if (scopeEl) scopeEl.textContent = scopeText;
+  if (scopeEl) scopeEl.textContent = plainStamps(scopeText);
 
   // The ladder event totals per basis. Computed HERE — before the lede — because the
   // lede's reconciliation clause is a function of them. (It used to be initialised to an
@@ -929,7 +961,7 @@ var PLAIN_PERIODS = [
     text: 'Cheaper\'s record of what it watched could not be read, so no total is given.' },
   { label: 'not_covered', mark: 'Not covered',
     text: 'Cheaper was not watching then. That is not the same as saving $0.' },
-  { label: 'dollars_suppressed', mark: 'Amount withheld',
+  { label: 'dollars_suppressed', mark: 'Amount not shown',
     text: 'More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.' },
   { label: 'partial_coverage', mark: 'Partly covered',
     text: 'Cheaper watched only a part of this period. The figures are for that part.' },
@@ -1276,7 +1308,7 @@ function plainReason(row) {
       if (n === null) return '<td class="num nodata">' + noClaim(NO_CLAIM) + '</td>';
       var up = count0(w.unpriced_calls);
       return '<td class="num"' +
-        (up ? ' title="' + esc(up + ' call(s) in this window could not be priced') + '"' : '') +
+        (up ? ' title="' + esc(pl(up, 'call') + ' in this window could not be priced') + '"' : '') +
         '>' + n.toLocaleString('en-US') + '</td>';
     }
 
@@ -1291,7 +1323,7 @@ function plainReason(row) {
     if (st === 'withheld'){
       // The dollars were deliberately WITHHELD, which is a different statement from
       // "there was nothing here" — so it gets its own label, not the generic em dash.
-      return '<td class="num unpriceable" title="' + esc(note) + '">withheld</td>';
+      return '<td class="num unpriceable" title="' + esc(note) + '">not shown</td>';
     }
     if (st === 'absent'){
       return '<td class="num nodata">' +
@@ -1400,7 +1432,7 @@ function plainReason(row) {
       wNotes = wNotes.filter(function(n){ return said.indexOf(n) < 0; });
       if (wNotes.length){
         html += '<tr class="rownote"><td colspan="' + LADDER_COLS + '"><b>Details</b><br>' +
-          wNotes.map(function(n){ return '&#8627; ' + esc(n); }).join('<br>') +
+          wNotes.map(function(n){ var p = plainNoteWords(n); return '&#8627; ' + esc(p) + (p !== n ? techOriginal(n) : ''); }).join('<br>') +
           '</td></tr>';
       }
     });
@@ -1428,14 +1460,14 @@ function plainReason(row) {
           NO_CLAIM) + '</td>';
       }
       var title = t.eventsUnknown
-        ? t.eventsUnknown + ' window(s) could not supply an event count for the ' + side +
+        ? pl(t.eventsUnknown, 'window') + ' could not supply an event count for the ' + side +
           ' basis and are NOT included in this total'
         : '';
       return '<td class="num"' + (title ? ' title="' + esc(title) + '"' : '') + '>' +
         t.calls.toLocaleString('en-US') + '</td>';
     }
     html += '<tr class="total"><td>Ladder total' +
-      '<div class="bounds">' + esc(rows.length + ' window(s) — each basis states its own ' +
+      '<div class="bounds">' + esc(pl(rows.length, 'window') + ' — each basis states its own ' +
         'contribution count below the table') +
       '</div></td>' +
       totCell('measured', 'saved') + totCell('estimated', 'saved') +
@@ -1459,15 +1491,15 @@ function plainReason(row) {
     // rather than inferred.
     SIDES.forEach(function(side){
       var t = tot[side];
-      foot += '<br><b>' + esc(side) + ':</b> ' + t.contributed + ' of ' + rows.length +
-        ' window(s) contributed dollars; ' + t.excluded + ' withheld, not covered, or ' +
+      foot += '<br><b>' + esc(side) + ':</b> ' + t.contributed + ' of ' + pl(rows.length, 'window') +
+        ' contributed dollars; ' + t.excluded + ' not shown, not covered, or ' +
         'carried no ' + esc(side) + ' rows — of those, ' + t.exclWithEvents +
         ' still contribute an exact event count to the ' + esc(side) + ' event column and ' +
         t.exclEventsUnknown + ' could not report one, so their events are NOT in it. The ' +
         esc(side) + ' event total covers ' + (rows.length - t.eventsUnknown) + ' of ' +
-        rows.length + ' window(s).';
+        pl(rows.length, 'window') + '.';
     });
-    if (META && META.coverage_label) foot += '<br>Coverage: ' + esc(META.coverage_label);
+    if (META && META.coverage_label) foot += '<br>Coverage: ' + esc(plainStamps(META.coverage_label));
     set('ladderFoot', foot);
   }
 
@@ -1491,7 +1523,7 @@ function plainReason(row) {
     }
     if (st === 'withheld'){
       return '<td class="num unpriceable" title="' +
-        esc('No dollar figure is claimed for this group.') + '">withheld</td>';
+        esc('No dollar figure is claimed for this group.') + '">not shown</td>';
     }
     if (st === 'absent'){
       return '<td class="num nodata">' +
@@ -1611,8 +1643,8 @@ function plainReason(row) {
       if (!lad || !lad.known || !got || !got.known) return;
       if (got.n >= lad.n) return;
       lines.push(esc(side) + ' — this section covers ' + got.n.toLocaleString('en-US') +
-        ' of the ladder’s ' + lad.n.toLocaleString('en-US') + ' event(s); ' +
-        (lad.n - got.n).toLocaleString('en-US') + ' event(s) are in the period ladder and ' +
+        ' of the ladder’s ' + pl(lad.n.toLocaleString('en-US'), 'event') + '; ' +
+        (lad.n - got.n).toLocaleString('en-US') + (lad.n - got.n === 1 ? ' event is' : ' events are') + ' in the period ladder and ' +
         'NOT here');
     });
     return lines;
@@ -1707,8 +1739,8 @@ function plainReason(row) {
     set('trend', note +
       '<div class="scroller" tabindex="0" role="region" aria-label="Savings trend, scrollable">' +
       '<table class="wide"><caption>Bucketed on each call&rsquo;s own local calendar day ' +
-        '(<span class="mono">pday</span>), never on ingest time. ' + rows.length +
-        ' bucket(s).</caption>' +
+        'and never on the time it was recorded. ' + pl(rows.length, 'bucket') + '.' +
+        '</caption>' +
       '<thead><tr><th scope="col">Bucket</th>' +
         '<th scope="col" class="num">Saved (measured)</th>' +
         '<th scope="col" class="num">Saved (estimated)</th>' +
@@ -2045,8 +2077,8 @@ function plainReason(row) {
       if (!s.events){
         return 'no ' + GRAIN + ' event count was available from any window';
       }
-      return s.calls.toLocaleString('en-US') + ' ' + GRAIN + ' event(s)' +
-        (s.eventsUnknown ? ' · ' + s.eventsUnknown + ' window(s) could not report a count'
+      return pl(s.calls.toLocaleString('en-US'), GRAIN + ' event') +
+        (s.eventsUnknown ? ' · ' + pl(s.eventsUnknown, 'window') + ' could not report a count'
                          : '');
     }
 
@@ -2073,10 +2105,10 @@ function plainReason(row) {
         v: unpricedKnown
              ? unpriced.toLocaleString('en-US')
              : noClaim('No window reported an unpriced-call count. ' + NO_CLAIM),
-        s: 'call(s) excluded from both bases, counted here' +
-           (unpricedUnknown ? ' · ' + unpricedUnknown + ' window(s) reported no count'
+        s: (unpricedKnown && unpriced === 1 ? 'call' : 'calls') + ' excluded from both bases, counted here' +
+           (unpricedUnknown ? ' · ' + pl(unpricedUnknown, 'window') + ' reported no count'
                             : '') },
-      { k: 'Windows withheld', v: (withheld + notCovered).toLocaleString('en-US'),
+      { k: 'Windows not shown', v: (withheld + notCovered).toLocaleString('en-US'),
         s: withheld + ' suppressed · ' + notCovered + ' not covered',
         cls: (withheld + notCovered) > 0 ? 'red' : '' }
     ]);
@@ -2149,7 +2181,7 @@ function plainReason(row) {
            ' intercepted' },
       { k: 'Costlier routes', v: qualifyFigure(D, dol.extra, money(dol.extra, NO_CLAIM)),
         s: (cnt.models_upcharged === null || cnt.models_upcharged === undefined
-             ? 'count unavailable' : cnt.models_upcharged + ' call(s)') + ', subtracted above',
+             ? 'count unavailable' : pl(cnt.models_upcharged, 'call')) + ', subtracted above',
         // Absent stays neutral; only a real positive figure is a real loss.
         cls: (moneyClass(dol.extra) === 'green') ? 'red' : '' }
     ]);

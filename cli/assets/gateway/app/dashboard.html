@@ -1082,7 +1082,7 @@
       <h2 class="acc-h"><button type="button" class="acc-t" data-acc="export" aria-expanded="false" aria-controls="acc-export"><span>Report &amp; export</span><span class="ev-chev" aria-hidden="true">&#9662;</span></button></h2>
       <div class="acc-b" id="acc-export" hidden>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <a class="navpill" id="reportLink" href="/report" data-tokened>📄 Printable report &amp; PDF</a>
+          <a class="navpill" id="reportLink" href="/api/v1/report.html" data-tokened>📄 Printable report &amp; PDF</a>
           <span class="muted" style="font-size:0.78rem">Opens a print-ready page with the
             full method and provenance statement.</span>
         </div>
@@ -1577,7 +1577,7 @@ var PLAIN_PERIODS = [
     text: 'Cheaper\'s record of what it watched could not be read, so no total is given.' },
   { label: 'not_covered', mark: 'Not covered',
     text: 'Cheaper was not watching then. That is not the same as saving $0.' },
-  { label: 'dollars_suppressed', mark: 'Amount withheld',
+  { label: 'dollars_suppressed', mark: 'Amount not shown',
     text: 'More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.' },
   { label: 'partial_coverage', mark: 'Partly covered',
     text: 'Cheaper watched only a part of this period. The figures are for that part.' },
@@ -2151,7 +2151,7 @@ function plainReason(row) {
     if (!obRate.missing){
       obNote = '<div class="sub">' + pctFrac(obRate.value).toFixed(1) + '% over the '
         + (obN.missing ? '' : obN.value.toLocaleString('en-US') + ' ')
-        + 'call(s) that produced output</div>';
+        + (obN.missing || obN.value !== 1 ? 'calls' : 'call') + ' that produced output</div>';
     } else if (!obN.missing && obN.value === 0){
       obNote = '<div class="sub warn">no call produced output, so no rate over completed '
         + 'work can be stated</div>';
@@ -2343,8 +2343,8 @@ function plainReason(row) {
       return {
         label: truncate(r.model, 20),
         left: r.d, right: r.u,
-        leftTitle: r.d.toLocaleString('en-US') + ' call(s) moved DOWN to ' + r.model,
-        rightTitle: r.u.toLocaleString('en-US') + ' call(s) moved UP to ' + r.model,
+        leftTitle: r.d.toLocaleString('en-US') + (r.d === 1 ? ' call' : ' calls') + ' moved DOWN to ' + r.model,
+        rightTitle: r.u.toLocaleString('en-US') + (r.u === 1 ? ' call' : ' calls') + ' moved UP to ' + r.model,
         value: (net > 0 ? '+' : '') + net.toLocaleString('en-US'),
       };
     });
@@ -2495,7 +2495,7 @@ function plainReason(row) {
       (moneyInfo.billedTopMissing ? '<div class="sub" title="Priced calls with no ' +
         'published all-frontier rate on their own day are excluded from this baseline">' +
         num(moneyInfo.billedTopMissing, 0).toLocaleString('en-US') +
-        ' call(s) excluded from this baseline (no all-frontier rate that day)</div>' : '') +
+        (num(moneyInfo.billedTopMissing, 0) === 1 ? ' call' : ' calls') + ' excluded from this baseline (no all-frontier rate that day)</div>' : '') +
       // The spend is the gateway's OWN accumulator on every baseline choice — including
       // `historical`, where the headline above it is a transcript reconstruction. So it
       // is qualified from the gateway's basis directly, not through qualify(), which
@@ -3221,7 +3221,7 @@ function plainReason(row) {
     var st = claimState(w, side, v);
     if (st === 'withheld'){
       return '<td class="num unpriceable" title="'
-        + (note || 'No dollar figure is claimed for this window.') + '">withheld</td>';
+        + (note || 'No dollar figure is claimed for this window.') + '">not shown</td>';
     }
     if (st === 'absent'){
       return '<td class="num nodata" title="No ' + side + ' rows in this window">&mdash;</td>';
@@ -3328,9 +3328,9 @@ function plainReason(row) {
       var parts = [];
       if (withholding.length){
         // One short line; the whole sentence (cli/src/reports.js prints it too) stands behind the icon, word for word.
-        parts.push(withholding.length + ' window(s) above withhold their dollars, so that column does not add up.'
+        parts.push(withholding.length + (withholding.length === 1 ? ' window above shows' : ' windows above show') + ' no dollar figure, so that column does not add up.'
           + '<button type="button" class="info-btn" id="ladderWhyBtn" data-pop="ladderWhyInfo" aria-expanded="false" aria-controls="ladderWhyInfo" aria-label="Why the withheld dollars cannot be added back">i</button>'
-          + '<div class="info-pop" id="ladderWhyInfo" tabindex="0" role="group" aria-label="Why the withheld dollars cannot be added back" data-print hidden><p>' + withholding.length + ' window(s) above withhold their dollars. Their '
+          + '<div class="info-pop" id="ladderWhyInfo" tabindex="0" role="group" aria-label="Why the withheld dollars cannot be added back" data-print hidden><p>' + withholding.length + (withholding.length === 1 ? ' window above withholds' : ' windows above withhold') + ' their dollars. Their '
           + 'priced rows still contribute to Lifetime, which is computed independently, so '
           + 'the withheld rows cannot be added back and the column does not sum. Compare on '
           + 'events or tokens, which are never withheld.</p></div>');
@@ -3360,7 +3360,7 @@ function plainReason(row) {
     if (st === 'withheld'){
       return '<span class="unpriceable" title="'
         + esc(suppressionNotes(w).join(' ') || 'No dollar figure is claimed for this window.')
-        + '">withheld</span>';
+        + '">not shown</span>';
     }
     if (st === 'absent') return '<span class="nodata">&mdash;</span>';
     return money(Number(v));
@@ -3391,7 +3391,7 @@ function plainReason(row) {
     // noise, and a percentage without its denominator cannot be read as noise.
     return '<div class="pop-row"><span>' + esc(label) + '</span>'
       + '<span>' + txt + ' <span class="n" title="measured | estimated — never summed">'
-      + 'n=' + popN(w, 'measured') + ' | ' + popN(w, 'estimated') + '</span></span></div>';
+      + popN(w, 'measured') + ' measured, ' + popN(w, 'estimated') + ' estimated</span></span></div>';
   }
 
   function renderPop(rep){
@@ -3423,7 +3423,7 @@ function plainReason(row) {
     }
     if (st === 'withheld'){
       return '<span class="unpriceable" title="No dollar figure is claimed for this '
-        + 'group.">withheld</span>';
+        + 'group.">not shown</span>';
     }
     if (st === 'absent') return '<span class="nodata">&mdash;</span>';
     return money(Number(v));
@@ -3437,8 +3437,8 @@ function plainReason(row) {
     var html = '<div class="comp-row" style="border-bottom:1px solid var(--line);color:var(--muted);font-size:0.7rem;text-transform:uppercase;letter-spacing:0.04em">'
       + '<span class="k">key</span><span class="m">saved (measured)</span>'
       + '<span class="e">saved (estimated)</span>'
-      + '<span class="c" title="rows seen on each basis, then the subset of them that '
-      + 'could not be priced">events m | e</span></div>';
+      + '<span class="c" style="white-space:normal" title="rows seen on each basis, then the subset of them that '
+      + 'could not be priced">events: measured | estimated</span></div>';
     var cell = function(n){
       return n === null ? '<span class="nodata">&mdash;</span>' : n.toLocaleString('en-US');
     };
@@ -3549,7 +3549,7 @@ function plainReason(row) {
       }
       if (v === null){
         return '<span class="tb unpriceable" title="' + head + 'dollars withheld &mdash; '
-          + over + ', not in the price catalog"><b>withheld</b></span>';
+          + over + ', not in the price catalog"><b>not shown</b></span>';
       }
       // A genuine MEASURED zero draws no block, and says $0.00 in its own tooltip — which
       // is the claim actually being made.
@@ -3583,7 +3583,7 @@ function plainReason(row) {
         undated += '<div class="trend-undated"><span class="unpriceable">not dated</span> '
           + '&middot; ' + (un === null
               ? '<span class="nodata">call count unavailable</span>'
-              : esc(un.toLocaleString('en-US') + ' call(s)'))
+              : esc(un.toLocaleString('en-US') + (un === 1 ? ' call' : ' calls')))
           + ' attributed to no day, unpriced.</div>';
         return;
       }
@@ -4124,7 +4124,7 @@ function plainReason(row) {
     return {
       state: 'ok', rows: rows,
       totals: { savedText: money(tC - tA), savedPct: tC > 0 ? Math.round(((tC - tA) / tC) * 100) : null, negative: tC - tA < 0 },
-      note: (norm.dropped.waterfall ? norm.dropped.waterfall + ' unreadable record(s) skipped. ' : '')
+      note: (norm.dropped.waterfall ? norm.dropped.waterfall + (norm.dropped.waterfall === 1 ? ' unreadable record' : ' unreadable records') + ' skipped. ' : '')
         + (disagree ? 'Some savings figures were recomputed from the costs.' : '')
     };
   }
@@ -4176,7 +4176,7 @@ function plainReason(row) {
         });
       });
     });
-    return { state: 'ok', rows: rows, groups: groups, note: norm.dropped.effortBreakdown ? norm.dropped.effortBreakdown + ' unreadable record(s) skipped.' : '' };
+    return { state: 'ok', rows: rows, groups: groups, note: norm.dropped.effortBreakdown ? norm.dropped.effortBreakdown + (norm.dropped.effortBreakdown === 1 ? ' unreadable record' : ' unreadable records') + ' skipped.' : '' };
   }
 
   // In the page only with scores to show (spec 009 FR-023). A display gate that fails closed: enforcement is server-side.
@@ -4191,7 +4191,7 @@ function plainReason(row) {
         var pct = Math.round(r.readyPercent);
         return { text: anFamily(r.vendorFamily).label + ' ' + anCapWord(r.fromTier) + ' \u2192 ' + anCapWord(r.toTier) + ': ' + pct + '% ready', fill: anPct(r.readyPercent) };
       });
-    return { state: 'ok', pills: pills, note: norm.dropped.tierReadiness ? norm.dropped.tierReadiness + ' unreadable record(s) skipped.' : '' };
+    return { state: 'ok', pills: pills, note: norm.dropped.tierReadiness ? norm.dropped.tierReadiness + (norm.dropped.tierReadiness === 1 ? ' unreadable record' : ' unreadable records') + ' skipped.' : '' };
   }
 
   function anPc(n){ return anPct(Number(n)).toFixed(1) + '%'; }
@@ -4997,7 +4997,7 @@ function plainReason(row) {
     if (!TECH_RE.test(s)) return s;
     bag.push(s);
     var keep = s.replace(/\s*\([^()]*\)/g, function(m){ return TECH_RE.test(m) ? '' : m; })
-      .replace(/([.!?])\s+(?=\S)/g, '$1\u0001').split('\u0001').filter(function(x){ return !TECH_RE.test(x); }).join(' ').replace(/^\s+|\s+$/g, '');
+      .replace(/([.!?])\s+(?=\S)/g, function(m, c){ return c + '\u0001'; }).split('\u0001').filter(function(x){ return !TECH_RE.test(x); }).join(' ').replace(/^\s+|\s+$/g, '');
     return keep || 'The details are under Technical details.';
   }
   function techBlock(bag, extra){
@@ -5336,7 +5336,7 @@ function plainReason(row) {
       return 'too slow, off for about ' + Math.max(1, Math.round(s / 60)) + ' min';
     });
     var u = p.unclassified;
-    if (u && typeof u === 'object' && Number(u.on) > 0) h += '<p>' + esc(String(Number(u.on))) + ' feature(s) not classified yet are switched on by hand.</p>';
+    if (u && typeof u === 'object' && Number(u.on) > 0) h += '<p>' + esc(String(Number(u.on))) + (Number(u.on) === 1 ? ' feature that is not classified yet is' : ' features that are not classified yet are') + ' switched on by hand.</p>';
     return h + techBlock(bag);
   }
 

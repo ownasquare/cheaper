@@ -708,7 +708,7 @@ test('report.html: renders the DISJOINT ladder when D.report is present', () => 
   assert.ok(out.includes('2026-08-07'));
   // Per-window labels travel with their own row.
   // Spec 009 T063: a label is shown as its mark, with its sentence printed under it (never as the code with its underscores gone).
-  assert.ok(out.includes('Amount withheld') && out.includes('Partly covered'));
+  assert.ok(out.includes('Amount not shown') && out.includes('Partly covered'));
   assert.ok(!out.includes('dollars suppressed') && !out.includes('partial coverage'));
 
   // "Counted and visible" is a claim about a VALUE and about an ELEMENT, not about a
@@ -741,7 +741,7 @@ test('report.html: an absent, uncovered or withheld cell is a label, never $0.00
   // not_covered is its own claim, distinct from both a number and a blank.
   assert.ok(out.includes('not covered'));
   // Dollars withheld because >20% of the window is unpriceable — counts still exact.
-  assert.ok(out.includes('withheld'));
+  assert.ok(out.includes('not shown'));
   // An absent basis renders a labelled em dash carrying its own explanation.
   assert.ok(out.includes('&mdash;'));
   assert.match(out, /class="nodata" title="[^"]+"/);
@@ -749,7 +749,7 @@ test('report.html: an absent, uncovered or withheld cell is a label, never $0.00
   // ASCII hyphen-minus, matching money()'s fixed convention (see dollarsIn() above).
   assert.ok(out.includes('-$0.40'), 'the costlier-route delta lost its sign');
   // Every exclusion is counted and visible.
-  assert.match(out, /window\(s\) contributed dollars/);
+  assert.match(out, /windows? contributed dollars/);
 });
 
 test('report.html: provenance comes from D.report.meta, with the stale-catalog warning', () => {
@@ -938,12 +938,12 @@ test('report.html: every KPI equals its own basis total, and none is a blend', (
   // subtitle states the count it does have AND how many windows could not supply one, so
   // the event denominator is never silently short.
   assert.strictEqual(kpi['Saved (measured)'].sub,
-    '6 call event(s) · 1 window(s) could not report a count');
+    '6 call events · 1 window could not report a count');
   assert.strictEqual(kpi['Saved (estimated)'].sub,
-    '2 call event(s) · 1 window(s) could not report a count');
+    '2 call events · 1 window could not report a count');
   // Exclusions are counted and visible on their own cards.
   assert.strictEqual(kpi['Not priced'].value, '1');
-  assert.strictEqual(kpi['Windows withheld'].value, '2');
+  assert.strictEqual(kpi['Windows not shown'].value, '2');
 
   // No card may state a figure the report refuses to compute. `Saved (all bases)` is the
   // exact card a reviewer inserted; a headline naming both bases is the violation itself.
@@ -1026,16 +1026,16 @@ test('report.html: the exclusion counter is stated PER BASIS, not per window sta
   // or not covered", and the footer read "No window was excluded from the dollar total".
   const { els } = renderReport(SINGLE_BASIS_PAYLOAD);
   const foot = els.ladderFoot.innerHTML;
-  assert.match(foot, /<b>measured:<\/b>\s*1 of 2 window\(s\) contributed dollars; 1 /);
-  assert.match(foot, /<b>estimated:<\/b>\s*0 of 2 window\(s\) contributed dollars; 2 /);
+  assert.match(foot, /<b>measured:<\/b>\s*1 of 2 windows contributed dollars; 1 /);
+  assert.match(foot, /<b>estimated:<\/b>\s*0 of 2 windows contributed dollars; 2 /);
   assert.ok(!/No window was excluded from the dollar total/.test(foot),
     'the footer denied an exclusion that the estimated column made on every window');
 
   // On the six-window fixture: measured contributes today + quarter_earlier; estimated
   // contributes year_earlier alone.
   const big = renderReport(REPORT_PAYLOAD).els.ladderFoot.innerHTML;
-  assert.match(big, /<b>measured:<\/b>\s*2 of 6 window\(s\) contributed dollars; 4 /);
-  assert.match(big, /<b>estimated:<\/b>\s*1 of 6 window\(s\) contributed dollars; 5 /);
+  assert.match(big, /<b>measured:<\/b>\s*2 of 6 windows contributed dollars; 4 /);
+  assert.match(big, /<b>estimated:<\/b>\s*1 of 6 windows contributed dollars; 5 /);
 });
 
 test('report.html: a NEGATIVE ladder total is rendered negative, never floored', () => {
@@ -1070,7 +1070,7 @@ test('report.html: the masthead never captions whole-history figures with a peri
   // recorded data. NOT the ladder bucket span: periods.disjoint_ladder always ends with a
   // left-unbounded "before" bucket and always begins with "today", whose upper bound is
   // TOMORROW 00:00, so the bucket span states a FUTURE high bound and an em dash low one.
-  assert.ok(scope.includes('observed 2026-08-01T00:00:00Z → 2026-08-07T00:00:00Z'),
+  assert.ok(scope.includes('observed 1 Aug 2026, 00:00 UTC → 7 Aug 2026, 00:00 UTC'),
     'the masthead does not state the observed coverage extent');
   assert.ok(!scope.includes('2026-08-08 00:00 (UTC, UTC+00:00)'),
     'the masthead is stating the ladder BUCKET edge — a future instant — as the data extent');
@@ -1173,7 +1173,7 @@ test('report.html: an unknowable EVENT count is a labelled non-number, never "0"
 
   // The hero subtitle is the same claim in the most prominent place on the page.
   const kpi = kpiMap(els);
-  assert.ok(!/\b0 call event\(s\)/.test(kpi['Saved (measured)'].sub),
+  assert.ok(!/\b0 call events?\b/.test(kpi['Saved (measured)'].sub),
     'the hero card claimed a measured zero for an absent event count');
   assert.match(kpi['Saved (measured)'].sub, /no call event count was available/);
   assert.match(kpi['Saved (estimated)'].sub, /no call event count was available/);
@@ -1183,14 +1183,14 @@ test('report.html: an unknowable EVENT count is a labelled non-number, never "0"
   // report_window() emits no unpriced_calls key on these windows at all.
   assert.strictEqual(kpi['Not priced'].value, '&mdash;',
     'the Not-priced card claimed a measured zero for six windows that reported no count');
-  assert.match(kpi['Not priced'].sub, /6 window\(s\) reported no count/);
+  assert.match(kpi['Not priced'].sub, /6 windows reported no count/);
 
   // The windows whose count was not knowable are COUNTED and PRINTED, so the event
   // denominator is not silently short.
   assert.match(els.ladderFoot.innerHTML,
-    /The measured event total covers 0 of 6 window\(s\)/);
+    /The measured event total covers 0 of 6 windows/);
   assert.match(els.ladderFoot.innerHTML,
-    /The estimated event total covers 0 of 6 window\(s\)/);
+    /The estimated event total covers 0 of 6 windows/);
 
   // Nothing anywhere on the page claims a dollar figure either.
   assert.deepStrictEqual(dollarsIn(out), [],
@@ -1214,9 +1214,9 @@ test('report.html: a KNOWN event count still totals, with the unknown windows co
   assert.strictEqual(t.eventsEstimated, '0',
     'a covered window with a zero-filled accumulator reports a REAL measured zero');
   assert.match(els.ladderFoot.innerHTML,
-    /The measured event total covers 1 of 2 window\(s\)/);
+    /The measured event total covers 1 of 2 windows/);
   assert.strictEqual(kpiMap(els)['Saved (measured)'].sub,
-    '3 call event(s) · 1 window(s) could not report a count');
+    '3 call events · 1 window could not report a count');
 });
 
 test('report.html: the footer splits exclusions BY REASON and denies nothing', () => {
@@ -1231,7 +1231,7 @@ test('report.html: the footer splits exclusions BY REASON and denies nothing', (
   assert.ok(!/Every excluded window still contributes its exact event count/.test(foot),
     'the footer asserts a blanket property over exclusions it cannot support');
   assert.match(foot,
-    /<b>measured:<\/b>\s*1 of 2 window\(s\) contributed dollars; 1 withheld, not covered, or carried no measured rows — of those, 0 still contribute an exact event count to the measured event column and 1 could not report one/);
+    /<b>measured:<\/b>\s*1 of 2 windows contributed dollars; 1 not shown, not covered, or carried no measured rows — of those, 0 still contribute an exact event count to the measured event column and 1 could not report one/);
 
   // Both kinds of exclusion in one ladder, so the split has to discriminate rather than
   // pick a side: today is dollars_suppressed (dollars withheld, 4 events EXACT and in the
@@ -1239,11 +1239,11 @@ test('report.html: the footer splits exclusions BY REASON and denies nothing', (
   const both = renderReport(BOTH_EXCLUSION_KINDS_PAYLOAD);
   const bf = both.els.ladderFoot.innerHTML;
   assert.match(bf,
-    /<b>measured:<\/b>\s*0 of 2 window\(s\) contributed dollars; 2 withheld, not covered, or carried no measured rows — of those, 1 still contribute an exact event count to the measured event column and 1 could not report one/);
+    /<b>measured:<\/b>\s*0 of 2 windows contributed dollars; 2 not shown, not covered, or carried no measured rows — of those, 1 still contribute an exact event count to the measured event column and 1 could not report one/);
   // …and the event total is the suppressed window's exact 4, not 0 and not blank.
   assert.strictEqual(ladderTotals(both.els).eventsMeasured, '4',
     'a dollars_suppressed window’s EXACT event count was dropped with its dollars');
-  assert.match(bf, /The measured event total covers 1 of 2 window\(s\)/);
+  assert.match(bf, /The measured event total covers 1 of 2 windows/);
 
   // On the all-not-covered ladder the old sentence was asserted twice while zero of twelve
   // basis-windows contributed any event count at all.
@@ -1298,7 +1298,7 @@ test('report.html: a narrower Composition or Trend is STATED, never left to be d
     assert.match(els[id].innerHTML, /Scope divergence/,
       `${id} is narrower than the ladder and the page does not say so`);
     assert.match(els[id].innerHTML,
-      /this section covers 1 of the ladder’s 5 event\(s\); 4 event\(s\) are in the period ladder and NOT here/,
+      /this section covers 1 of the ladder’s 5 events; 4 events are in the period ladder and NOT here/,
       `${id} does not COUNT the events it dropped`);
   }
   assert.ok(out.includes('Scope divergence'));
@@ -1426,10 +1426,10 @@ test('report.html: a coverage interval with a BLANK bound is not an extent eithe
   // …and a label whose every bound is real IS still stated, so this cannot pass by
   // suppressing the clause unconditionally.
   const one = 'observed 2026-08-01T00:00:00Z → 2026-08-07T00:00:00Z';
-  assert.ok(withLabel(one).includes(one),
+  assert.ok(withLabel(one).includes('observed 1 Aug 2026, 00:00 UTC → 7 Aug 2026, 00:00 UTC'),
     'a fully-bounded coverage interval was suppressed — the guard suppresses everything');
   const two = one + ' ; backfilled 2026-01-01T00:00:00Z → 2026-02-01T00:00:00Z';
-  assert.ok(withLabel(two).includes(two),
+  assert.ok(withLabel(two).includes(one.replace(/2026-08-01T00:00:00Z → 2026-08-07T00:00:00Z/, '1 Aug 2026, 00:00 UTC → 7 Aug 2026, 00:00 UTC')) && withLabel(two).includes('backfilled 1 Jan 2026, 00:00 UTC → 1 Feb 2026, 00:00 UTC'),
     'a two-interval label with four real bounds was suppressed');
 });
 
@@ -1504,7 +1504,7 @@ test('report.html: an EMPTY Composition or Trend is a TOTAL shortfall, not a sil
     assert.match(els[id].innerHTML, /Scope divergence/,
       `${id} covers NONE of the ladder and the page does not say so`);
     assert.match(els[id].innerHTML,
-      /measured — this section covers 0 of the ladder’s 3 event\(s\); 3 event\(s\) are in the period ladder and NOT here/,
+      /measured — this section covers 0 of the ladder’s 3 events; 3 events are in the period ladder and NOT here/,
       `${id} does not COUNT the events it dropped`);
   }
   // Trend's empty-state SENTENCE is a function of that same shortfall.
@@ -2335,7 +2335,7 @@ test('dashboard.html: renderTrend renders ABSENT and WITHHELD as two different n
   const withheld = groups[2].slots[0];
   assert.match(withheld, /class="tb unpriceable"/,
     'a withheld figure did not render as a withheld one');
-  assert.match(withheld, />withheld</, 'the withheld figure is not labelled "withheld"');
+  assert.match(withheld, />not shown</, 'the withheld figure is not labelled "withheld"');
   assert.strictEqual(barHeight(withheld), null,
     'a withheld figure was plotted — a declined claim drawn as a measured zero');
   assert.ok(!/\$0\.00/.test(withheld), 'a withheld figure printed a measured $0.00');
@@ -2351,7 +2351,7 @@ test('dashboard.html: renderTrend renders ABSENT and WITHHELD as two different n
   // used to render a $0.00 bar under an axis tick reading "ed" (`'undated'.slice(5)`).
   assert.match(html, /<div class="trend-undated">/, 'the undated point vanished entirely');
   assert.match(text(html), /not dated/, 'the undated point is not labelled');
-  assert.match(text(html), /2 call\(s\) attributed to no day, unpriced/,
+  assert.match(text(html), /2 calls attributed to no day, unpriced/,
     'the undated point lost its own call count');
   assert.ok(!/>ed</.test(html),
     'the undated point is still being given a slot on the DATE axis');
@@ -2426,13 +2426,13 @@ test('dashboard.html: renderPop prints no count its own caption contradicts', ()
 
   // THE REGRESSION: "n=4" for 3 measured + 1 estimated calls, rendered directly above the
   // card's own "measured / estimated — never summed" caption.
-  assert.ok(!/n=4\b/.test(text(html)),
+  assert.ok(!/\b4 measured\b/.test(text(html)),
     'renderPop printed n=4 — 3 measured calls added to 1 estimated call');
-  assert.ok(!/n=7\b/.test(text(html)),
+  assert.ok(!/\b7 measured\b/.test(text(html)),
     'renderPop printed n=7 — 5 measured calls added to 2 estimated calls');
-  assert.match(text(rows[0]), /n=3 \| 1/,
+  assert.match(text(rows[0]), /3 measured, 1 estimated/,
     'the two bases no longer carry their own counts');
-  assert.match(text(rows[1]), /n=5 \| 2/,
+  assert.match(text(rows[1]), /5 measured, 2 estimated/,
     'the suppressed window lost the counts that were never in doubt');
   // The caption it must agree with is still on the card.
   assert.match(text(html), /measured \/ estimated .* never summed/,
@@ -2453,7 +2453,7 @@ test('dashboard.html: renderPop gives not-covered, withheld and absent three DIF
   // returned null for `status === 'suppressed'` on both bases and the caller then printed
   // "not covered", asserting Cheaper was not watching a window it WAS watching and simply
   // could not price. The terminal renderer prints "withheld" for this window.
-  assert.match(rows[1], /class="unpriceable"[^>]*>withheld</,
+  assert.match(rows[1], /class="unpriceable"[^>]*>not shown</,
     'a withheld window is not labelled "withheld"');
   assert.ok(!/not covered/.test(rows[1]),
     'a window whose DOLLARS were withheld is claiming Cheaper was not watching');
@@ -2462,17 +2462,17 @@ test('dashboard.html: renderPop gives not-covered, withheld and absent three DIF
   // NOT COVERED — this week. Its own label, and it may not borrow the withheld one.
   assert.match(rows[2], /class="notcovered"[^>]*>not covered</,
     'a not-covered window is not labelled "not covered"');
-  assert.ok(!/withheld/.test(rows[2]),
+  assert.ok(!/not shown/.test(rows[2]),
     'a window Cheaper was not watching is claiming its dollars were merely withheld');
   // An absent accumulator is a labelled non-number on BOTH sides, never n=0.
-  assert.match(text(rows[2]), /n=&mdash; \| &mdash;|n=— \| —/,
+  assert.match(text(rows[2]), /&mdash; measured, &mdash; estimated|— measured, — estimated/,
     'a not-covered window fabricated a measured call count');
 
   // ABSENT FIGURE — last week has measured rows and no priced estimated ones, so no
   // estimated figure was derived. A third label again.
   assert.match(rows[3], /class="muted" title="estimated"><span class="nodata">&mdash;/,
     'a basis with no figure is not a labelled non-number');
-  assert.ok(!/withheld/.test(rows[3]) && !/not covered/.test(rows[3]),
+  assert.ok(!/not shown/.test(rows[3]) && !/not covered/.test(rows[3]),
     'a basis with no figure borrowed the withheld or the not-covered claim');
   // …and its COUNT is still the real one. `foldRows`/`fold_rows` always return both
   // accumulators, so `calls: 0` on a covered window is a MEASURED zero — the window was
@@ -2480,7 +2480,7 @@ test('dashboard.html: renderPop gives not-covered, withheld and absent three DIF
   // labelled non-number because no figure was derived. cli/src/reports.js splits the two
   // the same way for this same window (`pair` -> '—', `nPair` -> '0'), and the two
   // implementations may not diverge on it.
-  assert.match(text(rows[3]), /n=2 \| 0$/,
+  assert.match(text(rows[3]), /2 measured, 0 estimated$/,
     `the measured-zero count was suppressed: "${text(rows[3])}"`);
 
   // Three states, three DISTINCT renderings. Any two being equal is the defect.
@@ -2503,13 +2503,13 @@ test('dashboard.html: renderPop labels a MISSING accumulator rather than countin
                 notes: ['This savings store was written by a newer Cheaper.'] },
   } } });
   const rows = popRows(html);
-  assert.match(text(rows[0]), /n=2 \| &mdash;$/,
+  assert.match(text(rows[0]), /2 measured, &mdash; estimated$/,
     `a missing accumulator was counted as a measured zero: "${text(rows[0])}"`);
-  assert.ok(!/n=2 \| 0/.test(text(rows[0])),
+  assert.ok(!/2 measured, 0 estimated/.test(text(rows[0])),
     'a basis that reported nothing was rendered as a basis that measured zero');
   // A window with both accumulators nulled states nothing on either axis — and says so
   // twice rather than claiming a zero, exactly as cli/src/reports.js::pair/nPair do.
-  assert.match(text(rows[1]), /n=&mdash; \| &mdash;$/,
+  assert.match(text(rows[1]), /&mdash; measured, &mdash; estimated$/,
     `a window with no accumulators fabricated a count: "${text(rows[1])}"`);
   assert.ok(!/\$0\.00/.test(rows[1]), 'a window with no accumulators printed $0.00');
 });
@@ -2525,9 +2525,9 @@ test('dashboard.html: renderPop still states a MEASURED zero window', () => {
   } } });
   const rows = popRows(html);
   assert.match(text(rows[0]), /\$0\.00.*\$0\.00/, 'a measured zero window was suppressed');
-  assert.ok(!/withheld/.test(rows[0]) && !/not covered/.test(rows[0]),
+  assert.ok(!/not shown/.test(rows[0]) && !/not covered/.test(rows[0]),
     'a measured zero was labelled as a claim that was never made');
-  assert.match(text(rows[0]), /n=4 \| 2/, 'a measured zero window lost its real counts');
+  assert.match(text(rows[0]), /4 measured, 2 estimated/, 'a measured zero window lost its real counts');
   // …and a comparison side that is genuinely absent stays a labelled non-number.
   assert.match(text(rows[1]), /&mdash;|—/, 'a missing comparison side fabricated a figure');
   assert.ok(!/\$0\.00/.test(rows[1]), 'a missing comparison side printed a measured $0.00');
@@ -2645,7 +2645,7 @@ test('dashboard.html: renderComposition never prints $0.00 for a group it declin
   // this group" is an affirmative falsehood about a group whose own `+1 unpriced` badge, on
   // the same rendered row, says a row was seen. Cheaper was watching; the dollars are
   // withheld.
-  assert.match(none.row, /<span class="m"><span class="unpriceable"[^>]*>withheld</,
+  assert.match(none.row, /<span class="m"><span class="unpriceable"[^>]*>not shown</,
     'a group that saw a row and priced none of it must say so, not claim it was empty');
   // The basis that genuinely saw NOTHING (events.estimated: 0) is still ABSENT. If both
   // bases went withheld, the two claims would have been collapsed the other way.
@@ -2654,7 +2654,7 @@ test('dashboard.html: renderComposition never prints $0.00 for a group it declin
 
   // WITHHELD is not the same claim as ABSENT, and neither is $0.00.
   const w = compCountCell(render(COMP_WITHHELD));
-  assert.match(w.row, /<span class="m"><span class="unpriceable"[^>]*>withheld</,
+  assert.match(w.row, /<span class="m"><span class="unpriceable"[^>]*>not shown</,
     'a group whose dollars were withheld is not labelled "withheld"');
   assert.match(w.row, /<span class="e muted"><span class="nodata">&mdash;/,
     'the absent basis of a withheld group borrowed the withheld label');
@@ -2710,11 +2710,11 @@ test('dashboard.html and cli/src/reports.js tell ONE story about one trend paylo
   // The WITHHELD bucket carries the same word on both surfaces — this is the one that
   // rendered as a $0.05 measured zero on the dashboard while the terminal said "withheld".
   assert.ok(/withheld/.test(terminal), 'the terminal lost the withheld label');
-  assert.ok(/withheld/.test(dash), 'the dashboard lost the withheld label');
+  assert.ok(/not shown/.test(dash), 'the dashboard lost the withheld label');
   // …and so does the undated point.
   assert.ok(/not dated/.test(terminal), 'the terminal lost the undated point');
   assert.ok(/not dated/.test(text(dash)), 'the dashboard lost the undated point');
-  assert.ok(/2 call\(s\)/.test(terminal) && /2 call\(s\)/.test(text(dash)),
+  assert.ok(/2 call\(s\)/.test(terminal) && /2 calls/.test(text(dash)),
     'the two surfaces disagree about how many rows landed on no day');
 });
 
@@ -2897,7 +2897,7 @@ test('FOUR RENDERERS, ONE STORY: a 100%-unpriceable window says WITHHELD on ever
     ];
     for (const [name, out] of surfaces) {
       // 1. THE CLAIM. Rows were seen and their dollars were deliberately not claimed.
-      assert.match(out, /withheld/,
+      assert.match(out, /withheld|not shown/,
         `${name}: a window whose dollars were withheld does not say so:\n${out}`);
       // 2. NOT a measured zero.
       assert.ok(!/\$0\.00/.test(out),
@@ -2984,7 +2984,7 @@ test('FOUR RENDERERS, ONE STORY: a cache_state_indeterminate window never claims
         `${name}: does not name the actual mechanism:\n${out}`);
       // 3. STILL WITHHELD. Invariant 4: an exclusion must be counted AND VISIBLE, so
       //    correcting the reason must not also make the row look like a real claim.
-      assert.match(out, /withheld/,
+      assert.match(out, /withheld|not shown/,
         `${name}: correcting the reason accidentally dropped the withheld label:\n${out}`);
       assert.ok(!/\$0\.00/.test(out),
         `${name}: printed a measured $0.00 for a figure it declined to claim:\n${out}`);
@@ -3114,8 +3114,9 @@ test('THE COUNT COLUMN: a withheld window states rows SEEN on both period-over-p
   // 1. ONE ROW, ONE CLAIM — on BOTH surfaces. "withheld" and "n=0" cannot share a row.
   for (const [name, out] of [['dashboard renderPop', text(rows[0])],
                              ['terminal period-over-period', termCur]]) {
-    assert.match(out, /withheld/, `${name}: the money column stopped withholding:\n${out}`);
-    assert.match(out, /n=3 [│|] 1/,
+    const onPage = name.startsWith('dashboard');          // the page says "not shown" and spells the counts out (FR-094); the terminal is lane K's
+    assert.match(out, onPage ? /not shown/ : /withheld/, `${name}: the money column stopped withholding:\n${out}`);
+    assert.match(out, onPage ? /3 measured, 1 estimated/ : /n=3 [│|] 1/,
       `${name}: a withheld window must state the rows it SAW, not the rows it priced:\n${out}`);
     assert.ok(!/n=0 [│|] 0/.test(out),
       `${name}: "withheld" beside "n=0 | 0" is one row making two contradictory claims:\n${out}`);
@@ -3125,7 +3126,7 @@ test('THE COUNT COLUMN: a withheld window states rows SEEN on both period-over-p
 
   // 2. THE COLLAPSE. The withheld window and the genuinely empty one may not render the
   //    same count cell — that is the defect the money column had just been rid of.
-  const nOf = (s) => (/n=.*$/.exec(s) || [''])[0];
+  const nOf = (s) => (/(?:n=|\d+ measured|[—\u2014]\s*measured).*$/.exec(s) || [''])[0];
   assert.notStrictEqual(nOf(text(rows[0])), nOf(text(rows[1])),
     'renderPop cannot distinguish "4 calls happened, none priceable" from "nothing '
     + 'happened": ' + nOf(text(rows[0])));
@@ -3143,7 +3144,7 @@ test('THE COUNT COLUMN: a withheld window states rows SEEN on both period-over-p
   // 4. THE OVER-CORRECTION MIRROR. A covered window that genuinely saw nothing MEASURED
   //    zero and must still print 0 on both surfaces — labelling it would be the same
   //    defect wearing the opposite costume.
-  assert.match(text(rows[1]), /n=0 \| 0$/,
+  assert.match(text(rows[1]), /0 measured, 0 estimated$/,
     `renderPop labelled a measured zero: "${text(rows[1])}"`);
   assert.match(termPrev, /n=0 │ 0/, `the terminal labelled a measured zero: ${termPrev}`);
   assert.ok(!/withheld/.test(text(rows[1])) && !/withheld/.test(termPrev),
@@ -3185,7 +3186,7 @@ test('FOUR RENDERERS, ONE STORY: the ladder heading never asserts an additivity 
     // the other is told the same thing about the same payload.
     for (const [name, out] of [['dashboard', dirty.dashboardLadderRaw.all],
                                ['terminal', dirty.terminal]]) {
-      assert.match(out, /window\(s\) (above|below) withhold their dollars/,
+      assert.match(out, /windows? (above|below) (shows?|withholds?) /,
         `${name}: the withheld windows are not explained at all:\n${out}`);
       assert.match(out, /still contribute to Lifetime, which is computed independently/,
         `${name}: the explanation does not say WHY the column cannot be made to sum`);
@@ -3201,7 +3202,7 @@ test('FOUR RENDERERS, ONE STORY: the ladder heading never asserts an additivity 
     assert.ok(!/add up to lifetime/i.test(rep.out),
       'report.html acquired an unconditional additivity claim');
     assert.match(rep.els.ladderFoot.innerHTML,
-      /<b>measured:<\/b>\s*1 of 2 window\(s\) contributed dollars; 1 /,
+      /<b>measured:<\/b>\s*1 of 2 windows contributed dollars; 1 /,
       'report.html no longer states per-basis what contributed and what was excluded');
 
     // …and the empty ladder does not leave a stale caveat on screen.
@@ -3917,7 +3918,7 @@ test('dashboard.html: the downgrade rate states the population it was computed o
   assert.strictEqual(card.value, '67.0%', 'the existing rate was redefined rather than framed');
   assert.match(text(card.card), /of every intercepted call/,
     'the headline rate does not name its own population');
-  assert.match(text(card.card), /25\.0% over the 4 call\(s\) that produced output/,
+  assert.match(text(card.card), /25\.0% over the 4 calls that produced output/,
     'the output-bearing rate is not stated beside it');
 
   // NULL, never 0.0, when nothing produced output: no population, no rate. "0.0% of
@@ -6355,7 +6356,7 @@ test('T063 report.html: every label is a mark with its sentence printed under it
   assert.ok(!/dollars suppressed|partial coverage|store newer than reader|state unreadable|dated by frozen day/.test(els.ladderBody.innerHTML), 'a label shows as a code');
   // The gateway's own note stays, unchanged, under "Details".
   const withNote = renderReport(T63_REPORT({ periods: [T63_WINDOW(['dollars_suppressed'], ['2 of 2 call(s) in this window are not in the price catalog.'], { key: 'w', label: 'W', bounds_label: 'b' })] }));
-  assert.match(withNote.els.ladderBody.innerHTML, /<tr class="rownote"><td colspan="\d+"><b>Details<\/b><br>&#8627; 2 of 2 call\(s\) in this window are not in the price catalog\./);
+  assert.match(withNote.els.ladderBody.innerHTML, /<tr class="rownote"><td colspan="\d+"><b>Details<\/b><br>&#8627; 2 of 2 calls in this window are not in the price catalog\./);
 });
 
 test('T063 report.html: group names are the page\'s words, and the codes in the "Not priced" tooltip are sentences', () => {
@@ -6519,7 +6520,7 @@ test('T026 dashboard.html periods: the withheld footnote is one short line, and 
   const out = run({ periods: [T63_WINDOW(['dollars_suppressed'], [], { dollars_suppressed: true, status: 'suppressed' })] });
   const line = unescH(text(out.notes.replace(/<div class="info-pop"[\s\S]*<\/div>/, '')));
   assert.ok(line.length <= 160, 'the visible line is too long: ' + line.length);
-  assert.match(line, /window\(s\) above withhold their dollars, so that column does not add up\./);
+  assert.match(line, /windows? above shows? no dollar figure, so that column does not add up\./);
   assert.match(out.notes, /data-pop="ladderWhyInfo"[^>]*aria-label="[^"]{8,}"/);
   assert.match(out.notes, /id="ladderWhyInfo"[^>]*data-print hidden>/, 'the panel prints');
   assert.match(out.notes, /the withheld rows cannot be added back and the column does not sum\. Compare on events or tokens, which are never withheld\./);
@@ -6655,4 +6656,63 @@ test('report.html Method & provenance: the old page (no meta) is plain too and k
 test('report.html Method & provenance: a stale price list is said so in plain words', () => {
   const { plainText } = provParts(realMetaPayload((m) => { m.price_provenance.age_days = 90; }));
   assert.match(plainText, /over 45 days old/);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 009 T070 and T071 (FR-093, FR-094): the printable-report link, plain stamps, spelled-out abbreviations.
+// ---------------------------------------------------------------------------
+test('T070 dashboard.html: "Printable report & PDF" opens the real report, and the token rewrite still reaches it', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(html, /<a class="navpill" id="reportLink" href="\/api\/v1\/report\.html" data-tokened>/);
+  assert.ok(!/id="reportLink" href="\/report"/.test(html), 'the legacy page is not linked any more');
+  // The rewrite is generic: any same-origin path with data-tokened gets ?token= (or &token=).
+  assert.match(html, /links\[i\]\.setAttribute\('href',\s*href \+ \(href\.indexOf\('\?'\) >= 0 \? '&' : '\?'\) \+ 'token='/);
+});
+
+function reportWords() {
+  const js = scriptBlocks(fs.readFileSync(REPORT, 'utf8')).join('\n');
+  const a = js.indexOf('function pl(n, one, many)'), b = js.indexOf('  function techOriginal');
+  assert.ok(a > 0 && b > a, 'the helpers are in report.html');
+  const end = js.indexOf('\n  }\n', b) + 5;
+  return new Function('esc', js.slice(a, end) + '\nreturn { pl, plainStamps, plainNoteWords, techOriginal };')((s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'));
+}
+
+test('T070 report.html: an ISO stamp reads as a person writes it, and only a full date-time is touched', () => {
+  const W = reportWords();
+  assert.strictEqual(W.plainStamps('backfilled 2025-11-22T01:47:37.564000Z → 2025-11-22T04:04:32.398000Z'), 'backfilled 22 Nov 2025, 01:47 UTC → 22 Nov 2025, 04:04 UTC');
+  assert.strictEqual(W.plainStamps('2026-12-27T03:08:26.584686+00:00'), '27 Dec 2026, 03:08 UTC');
+  assert.strictEqual(W.plainStamps('2026-08-07T14:22:00+05:30'), '7 Aug 2026, 14:22 UTC+05:30');
+  assert.strictEqual(W.plainStamps('as of 2026-12-24'), 'as of 2026-12-24', 'a bare date is left alone');
+  assert.ok(!/\d{4}-\d\d-\d\dT/.test(W.plainStamps('x 2025-11-22T01:47:37Z y 2024-01-02T03:04:05Z')));
+});
+
+test('T070/T071 report.html: gateway notes read in plain words and the right number; the original stays under Technical details', () => {
+  const W = reportWords();
+  const raw = '2 of 6 call(s) in this window (46% of its tokens) could not be priced. 1 call(s) are not in the price catalog — refresh with `cheaper update`. 1 call(s) did not return a 2xx status. Bucketed by pday.';
+  const p = W.plainNoteWords(raw);
+  assert.ok(!/2xx|pday|\(s\)|`/.test(p), p);
+  assert.match(p, /2 of 6 calls in this window/);
+  assert.match(p, /1 call is not in the price catalog/);
+  assert.match(p, /1 call did not succeed/);
+  assert.match(W.plainNoteWords('1 of 1 call(s) in this window'), /1 of 1 call in this window/);
+  assert.strictEqual(W.pl(1, 'window'), '1 window');
+  assert.strictEqual(W.pl(0, 'window'), '0 windows');
+  assert.strictEqual(W.pl('1,200', 'call'), '1,200 calls');
+  assert.ok(W.techOriginal(raw).includes('<summary>Technical details</summary>') && W.techOriginal('a<b').includes('a&#60;b'), 'the original is escaped and collapsed');
+});
+
+test('T071: no visible label of either page spells an abbreviation or the word "withheld"', () => {
+  for (const f of [DASHBOARD, REPORT]) {
+    const js = scriptBlocks(fs.readFileSync(f, 'utf8')).join('\n').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    assert.ok(!/'n=' \+/.test(js), f + ': "n=5 | 14" is back');
+    assert.ok(!/events m \| e/.test(js), f + ': "events m | e" is back');
+    assert.ok(!/>withheld</.test(js), f + ': a visible label reads "withheld"');
+    assert.ok(!/\b(?:window|call|event|bucket)\(s\)/.test(js.replace(/\/\*[\s\S]*?\*\//g, '')), f + ': an "(s)" plural is back: ' + (/.*\b(?:window|call|event|bucket)\(s\).*/.exec(js) || [''])[0].slice(0, 120));
+  }
+  const dash = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(dash, /events: measured \| estimated/);
+  assert.match(dash, /' measured, ' \+ popN\(w, 'estimated'\) \+ ' estimated/);
+  assert.match(dash, /mark: 'Amount not shown'/);
+  // A planted token is caught by the same check.
+  assert.ok(/\b(?:window|call|event|bucket)\(s\)/.test('1 window(s) above'), 'positive control');
 });

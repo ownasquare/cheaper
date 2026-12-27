@@ -157,7 +157,7 @@ var PLAIN_PERIODS = [
     text: 'Cheaper\'s record of what it watched could not be read, so no total is given.' },
   { label: 'not_covered', mark: 'Not covered',
     text: 'Cheaper was not watching then. That is not the same as saving $0.' },
-  { label: 'dollars_suppressed', mark: 'Amount withheld',
+  { label: 'dollars_suppressed', mark: 'Amount not shown',
     text: 'More than a fifth of the tokens could not be priced, so no amount is given. The numbers of calls and tokens are exact.' },
   { label: 'partial_coverage', mark: 'Partly covered',
     text: 'Cheaper watched only a part of this period. The figures are for that part.' },
