@@ -726,6 +726,7 @@
   .feat-more:focus-visible,.feat-find input:focus-visible,.ev-more:focus-visible{outline:2px solid var(--green);outline-offset:1px;}
   .ev-more{background:none;border:0;color:var(--text);font:inherit;font-size:0.78rem;text-decoration:underline;cursor:pointer;padding:3px 4px;min-height:24px;}
   .ev-strip:has(.ev-q){min-height:0;}
+  .ev-bar[hidden]{display:none;}
   .feat-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);}
   .feat-main{flex:1 1 240px;min-width:0;}
   .feat-name{font-weight:600;color:var(--text);}
@@ -5164,7 +5165,7 @@ function plainReason(row) {
   // The line beside the search field: how many were found. Written only when it changed.
   function featFoundText(){
     var p = featUi.plan;
-    if (featUi.lifted) return 'The search and the Show filter were cleared to show that feature.';
+    if (featUi.lifted) return 'The search or filter that hid that feature was cleared.';
     if (!p || !p.filtering) return '';
     return p.found ? p.found + (p.found === 1 ? ' feature found' : ' features found') : 'Nothing found';
   }

@@ -147,7 +147,7 @@ test('a link to a feature lifts a search and a remembered Show filter that would
   assert.strictEqual(p.get('attrPrefs').show, 'all');
   assert.strictEqual(p.find.value, '');
   assert.match(p.body.innerHTML, /data-id="code_text_2"/);
-  assert.match(p.dom.els.featFound.textContent, /were cleared to show that feature/);
+  assert.match(p.dom.els.featFound.textContent, /search or filter that hid that feature was cleared/);
 });
 
 test('late evidence moves nothing: a feature that has acted joins "On or active" only when the list is next built', () => {
@@ -178,6 +178,7 @@ test('the Show filter lists only the accordions with a hit and opens them; the o
   assert.match(visible, /data-ev-pref="show"/); assert.ok(!/data-ev-pref="window"/.test(visible), 'Window is not on the visible bar');
   assert.match(h, /id="evMore" hidden>[\s\S]*data-ev-pref="window"[\s\S]*data-ev-pref="sort"/);
   assert.match(h, /data-ev-more="1" aria-expanded="false" aria-controls="evMore">More filters</);
+  assert.match(D.CSS, /\.ev-bar\[hidden\]\{display:none;\}/, 'a flex bar would otherwise show although it is hidden (seen in a browser)');
 });
 
 test('sort orders the rows inside each accordion', async () => {

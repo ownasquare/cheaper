@@ -87,7 +87,7 @@ test.describe('Features tab, grouped', () => {
     await page.evaluate((id) => { location.hash = '#features?f=' + id; }, target.id);
     const row = page.locator(`#featuresBody .feat-row[data-id="${target.id}"]`);
     await expect(row).toBeVisible();
-    await expect(page.locator('#featFound')).toContainText('cleared to show that feature');
+    await expect(page.locator('#featFound')).toContainText('hid that feature was cleared');
     await expect(page.locator('#featSearch')).toHaveValue('');
   });
 
