@@ -14,8 +14,8 @@ No file of the product, no test and no page was changed by this close-out.
 
 ## (a) What is done, with evidence
 
-**Counts.** Of the 49 rows in the first part of the list, 34 are ticked and 15 are open. 13 rows were added at the end for work that was
-done under note numbers without a row (T078 to T084, T092 to T097); all 13 are done. 47 rows ticked in all.
+**Counts.** Of the 49 rows in the first part of the list, 35 are ticked and 14 are open (T063 was closed after this page was first written). 13 rows were added at the end for work that was
+done under note numbers without a row (T078 to T084, T092 to T097); all 13 are done. 48 rows ticked in all.
 
 **The one run that carries the browser evidence.** GitHub's Linux run 52070275753 on `f1379787` finished `completed success` with every
 step green: the CLI node suite with the parity gates, the gateway pytest (15926 passed, 2 skipped, 6 xfailed), and the Playwright suite
@@ -97,9 +97,7 @@ read by a reader.
 - T042, T043 (desktop error page, welcome panel): landed with their script tests; never seen in a real window. T043's 22nd case needs a
   cheaper-app checkout and has not run anywhere I can read. T067 (the save-report dialog): landed `2ce9295`; I found no pass count for it.
 - T044 (current Electron): the code is on cheaper-desktop dev; items 2 and 3 above are what is open.
-- T063 (period marks and paper): the two PDF cases of `paper.spec.js` (the proof that a PDF holds the basis, every mark's sentence and the
-  dollar figures) were SKIPPED in every project of the Linux run. The spec skips them when `pdftotext` is missing; I did not read why on
-  GitHub's machine. They have never run.
+- T063 (period marks and paper): **closed after this page was first written (2026-12-27).** The two PDF cases of `paper.spec.js` were skipped everywhere because the Linux workflow had no `pdftotext`; `723234c4` installs it, and the first real run showed that each red was the test (a page that had loaded one tab; an exact screen string for a header the paper stacks), not a figure missing from the paper. Run 52087665233 on `355d3b61`: every step green, 1094 passed, the PDF and screen cases pass in all five projects. See `docs/ui/2026-12-26-period-marks-and-paper.md`.
 - T060, T061, T077 (the whole-dashboard baselines, pictures, the reading test's pass mark): see (b) and item 7.
 - T090 (the status table of the 30 review IDs and N1 to N28 in `docs/ui/2026-12-24-ui-clutter-review.md`, with a commit each) was not
   produced by this close-out, and the spec.md status line is unchanged. T091: see "Leftovers".
@@ -116,15 +114,14 @@ read by a reader.
 | Windows, Linux desktop, the desktop app (the built Electron app) | not verified | |
 | Safari and Firefox | not verified; the Playwright projects are viewport profiles, and I did not read which engine each uses (their names suggest Chromium) | |
 | Pixel baselines | not renewed | |
-| The PDF of each printed tab | not verified (T063) | |
+| The PDF of each printed tab | the two PDF cases and the screen case of `paper.spec.js` pass in all five projects (run 52087665233, `355d3b61`) | a print from a page whose tabs were never opened holds only what was loaded (a product question, section "The second run" of the paper doc) |
 
 ## (e) Known limits
 
 - The size budget above: 0.38 KB of page and 0.05 KB of code are left.
 - The sandbox data are made up: every figure on a picture or in a reading test is from the demo store, never from real use. The reasons in the
   demo store are partly invented ("simple lookup" is not a reason the router writes); the 116 real router reasons all map to a plain sentence.
-- The Playwright suite skipped 62 tests. From the log: the budgets of `perf.spec.js` (by their own rule they run on `desktop-dark` only), the
-  two PDF cases of `paper.spec.js`, and `visual.spec.js:425` (touch targets; why not read). The two PDF cases are the ones that matter here.
+- The Playwright suite skipped 62 tests in run 52070275753 and 52 in the last run (52087665233): the budgets of `perf.spec.js` (by their own rule they run on `desktop-dark` only) and `visual.spec.js:425` (touch targets; why not read). The other 10 were the two PDF cases in five projects, which now run.
 - The printable report's total can differ from "Lifetime" on the Reports tab, because it adds only the periods that show dollars. This is
   labelled, not changed.
 - The generic sentence "No plain reason is available for this call." stays for a call with neither reason nor decision.
