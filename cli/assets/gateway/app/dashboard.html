@@ -1136,7 +1136,7 @@
         </label>
         <label>From <input type="date" id="fFrom"></label>
         <label>To <input type="date" id="fTo" title="exclusive"></label>
-        <label>Search <input type="search" id="fQ" placeholder="model, session, reason"></label>
+        <label>Search <input type="search" id="fQ" placeholder="model or chat"></label>
         <button type="button" id="fApply">Apply</button>
         <button type="button" id="fReset">Reset</button>
         <span class="spacer"></span>
@@ -2192,7 +2192,7 @@ function plainReason(row) {
      + 'the request. Inferred tokens can be counted, but they cannot be priced as measured.',
      '--amber'],
     ['non_2xx', 'The call did not succeed',
-     'A non-2xx response has no completion to bill, so there is nothing to price.', '--red'],
+     'A call that failed has no completion to bill, so there is nothing to price.', '--red'],
     ['model_not_in_catalog', 'No published rate for that model',
      'The model, or its rate on that call’s own day, is absent from the price catalog. '
      + 'This is the one you can usually fix: add the rate and these calls start counting.',
@@ -2206,6 +2206,14 @@ function plainReason(row) {
      + 'not merely its size.', '--muted']
   ];
 
+  // The icon next to "What the figures above cover" exists only while its panel has words (never an empty panel).
+  function unpricedInfo(html){
+    var b = document.getElementById('unpricedInfoBody'), i = document.querySelector('button[data-pop="unpricedInfo"]');
+    if (b) b.innerHTML = html;
+    if (i) i.hidden = !html;
+    if (!html){ var o = document.getElementById('unpricedInfo'); if (o) o.hidden = true; }
+  }
+
   function renderUnpriced(d){
     var wrap = document.getElementById('unpricedWrap');
     if (!wrap) return;
@@ -2215,12 +2223,14 @@ function plainReason(row) {
     // An older gateway publishes neither block. "This gateway does not report it" and
     // "nothing was excluded" are different statements and must not render alike.
     if (!by || examined.missing){
+      unpricedInfo('');
       wrap.innerHTML = '<div class="unpriced-note">This gateway does not report which calls '
         + 'could be priced, so the figures above cannot be scoped. Upgrade and restart it '
         + 'with <code>cheaper gateway restart</code>.</div>';
       return;
     }
     if (examined.value <= 0){
+      unpricedInfo('');
       wrap.innerHTML = '<div class="unpriced-note">No calls have been examined yet, so there '
         + 'is nothing to include or exclude.</div>';
       return;
@@ -2262,8 +2272,7 @@ function plainReason(row) {
     }
     rows.forEach(function(r){ legend += line(r.color, r.label, r.why, r.n); });
     legend += '</div>';
-    var infoBody = document.getElementById('unpricedInfoBody');
-    if (infoBody) infoBody.innerHTML = more;
+    unpricedInfo(more);
 
     var note = '';
     if (excluded === 0){
@@ -3287,7 +3296,15 @@ function plainReason(row) {
         + 'Excluded from every period above and from Lifetime; never added to either basis.</p></div></td></tr>';
     }
     // The same markup changes nothing on the page, so an open panel stays open (FR-002).
-    if (body._prev !== html || !body.innerHTML){ body.innerHTML = html; body._prev = html; }
+    if (body._prev !== html || !body.innerHTML){
+      // Changed data rewrites the table; a panel the reader opened is opened again (same id, same icon state).
+      var open = Array.prototype.map.call(body.querySelectorAll('.info-pop:not([hidden])'), function(e){ return e.id; });
+      body.innerHTML = html; body._prev = html;
+      open.forEach(function(id){
+        var e = document.getElementById(id), b = e && body.querySelector('button[aria-controls="' + id + '"]');
+        if (e && b){ e.hidden = false; b.setAttribute('aria-expanded', 'true'); }
+      });
+    }
     if (notes){
       // The footer explains the two bases and the coverage boundary — the things that
       // apply to the whole table. Per-window notes live on their own row.
@@ -3297,14 +3314,23 @@ function plainReason(row) {
       // is told the same thing about the same payload.
       var parts = [];
       if (withholding.length){
-        parts.push(withholding.length + ' window(s) above withhold their dollars. Their '
+        // One short line; the whole sentence (cli/src/reports.js prints it too) stands behind the icon, word for word.
+        parts.push(withholding.length + ' window(s) above withhold their dollars, so that column does not add up.'
+          + '<button type="button" class="info-btn" data-pop="ladderWhyInfo" aria-expanded="false" aria-controls="ladderWhyInfo" aria-label="Why the withheld dollars cannot be added back">i</button>'
+          + '<div class="info-pop" id="ladderWhyInfo" tabindex="0" role="group" aria-label="Why the withheld dollars cannot be added back" data-print hidden><p>' + withholding.length + ' window(s) above withhold their dollars. Their '
           + 'priced rows still contribute to Lifetime, which is computed independently, so '
           + 'the withheld rows cannot be added back and the column does not sum. Compare on '
-          + 'events or tokens, which are never withheld.');
+          + 'events or tokens, which are never withheld.</p></div>');
       }
       var cov = rep.coverage && rep.coverage.label;
       if (cov) parts.push('Coverage: ' + esc(cov));
-      notes.innerHTML = parts.join('<br>');
+      var nh = parts.join('<br>');
+      if (notes._prev !== nh){
+        var wo = document.getElementById('ladderWhyInfo'), wasOpen = !!(wo && !wo.hidden);
+        notes.innerHTML = nh; notes._prev = nh;
+        var wp = document.getElementById('ladderWhyInfo'), wb = notes.querySelector('button.info-btn');
+        if (wasOpen && wp && wb){ wp.hidden = false; wb.setAttribute('aria-expanded', 'true'); }
+      }
     }
   }
 
@@ -5449,7 +5475,17 @@ function plainReason(row) {
     if (name === 'features') refreshFeatures();
     if (name === 'account') refreshAccount();
     if (typeof attrOnTab === 'function') attrOnTab(name);
+    tabIntoView();
   }
+  // The tab row scrolls sideways on a narrow screen: the open tab is centred in the row (the row moves, never the page).
+  function tabIntoView(){
+    var a = document.querySelector('#tabNav a.active'), n = a && a.parentNode;
+    if (!n || n.scrollWidth <= n.clientWidth) return;
+    var r = a.getBoundingClientRect(), q = n.getBoundingClientRect();
+    n.scrollLeft += (r.left + r.width / 2) - (q.left + q.width / 2);
+  }
+  window.addEventListener('load', tabIntoView);
+  window.addEventListener('resize', tabIntoView);
   window.addEventListener('hashchange', function(){ showTab(currentTab()); });
 
   /* ATTRIBUTION:BEGIN */
@@ -5804,7 +5840,7 @@ function plainReason(row) {
       + '<b>Grades.</b> Every figure carries one: none, estimated (the layer\u2019s own estimate, shown as a range), observed (a before and after comparison), measured, or lab. '
       + 'Value is a price range and estimator error is not included. Estimates are never added to each other or to routing figures. Ranking never changes a setting, and nothing here changes one by itself.'
       + (seen !== null && withAttr !== null ? ' <b>Coverage.</b> ' + attrInt(withAttr) + ' of ' + attrInt(seen) + ' calls have a record.' : '')
-      + (attrData.policyV !== null ? ' Policy ' + attrInt(attrData.policyV) + (attrData.instrV !== null ? ', instrumentation ' + attrInt(attrData.instrV) : '') + '.' : '');
+      + (attrData.policyV !== null ? ' Policy ' + attrInt(attrData.policyV) + (attrData.instrV !== null ? ', measuring ' + attrInt(attrData.instrV) : '') + '.' : '');
   }
   // Until the first answer the summary holds its height: its sentence and controls laid out but invisible, under one grey bar
   // (every count 0, so it is never taken for an answer). It sits above the list, so appearing late pushed every row down.

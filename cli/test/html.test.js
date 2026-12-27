@@ -783,7 +783,7 @@ test('report.html: the legacy /report payload still renders, and says it is the 
   assert.strictEqual(els.secBreakdown.hidden, true);
   assert.strictEqual(els.secTrend.hidden, true);
   // The nested-ladder caveat is static markup inside that section.
-  assert.match(readReport(), /windows nest[\s\S]{0,120}not disjoint/);
+  assert.match(readReport(), /windows overlap[\s\S]{0,120}counts from its start/);
   assert.ok(out.includes('This week') && out.includes('All-time'));
   assert.ok(out.includes('claude-haiku-4-5'), 'the routing-outcomes table is empty');
   // The hardcoded fallback prose must NOT claim everything was measured.
@@ -2755,7 +2755,7 @@ test('dashboard.html and cli/src/reports.js tell ONE story about one trend paylo
 function ladderDriver() {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
   const els = {
-    ladderBody: { innerHTML: '' }, ladderNotes: { innerHTML: '', textContent: '' },
+    ladderBody: { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }, ladderNotes: { innerHTML: '', textContent: '' },
     ladderHeadNote: { innerHTML: '' },
   };
   const doc = { getElementById(id) { return els[id] || null; } };
@@ -6268,7 +6268,7 @@ test('T063 dashboard.html periods: the row of old chats is one sentence, and the
 
 test('T063 dashboard.html periods: a refresh with the same data does not touch the table, so an open panel stays open', () => {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
-  const els = { ladderBody: { innerHTML: '' }, ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' } };
+  const els = { ladderBody: { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }, ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' } };
   const drive = new Function('document', plainCopy(js) + REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'periodMarkRow', 'renderLadder']).map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(rep){ renderLadder(rep); };')({ getElementById: (id) => els[id] || null });
   const rep = { periods: [T63_WINDOW(['not_covered'], [])] };
@@ -6438,7 +6438,7 @@ test('T065 evidence drawer: the lab record, positive control, policy numbers and
 
 test('T063 dashboard.html periods: data, then no periods, then the same data again writes the table again (a stale "no data" row never stays)', () => {
   const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
-  const els = { ladderBody: { innerHTML: '' }, ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' } };
+  const els = { ladderBody: { innerHTML: '', querySelectorAll: () => [], querySelector: () => null }, ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' } };
   const drive = new Function('document', plainCopy(js) + REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'periodMarkRow', 'renderLadder']).map((n) => fnSource(js, n)).join('\n\n')
     + '\nreturn function(rep){ renderLadder(rep); };')({ getElementById: (id) => els[id] || null });
   const rep = { periods: [T63_WINDOW(['not_covered'], [])] };
@@ -6449,4 +6449,89 @@ test('T063 dashboard.html periods: data, then no periods, then the same data aga
   drive(rep);
   assert.match(els.ladderBody.innerHTML, /Not covered/, 'the table did not come back: the old markup was taken for the current one');
   assert.ok(!/No period data yet/.test(els.ladderBody.innerHTML));
+});
+
+// ---- Spec 009 T026 / T066 follow-ups (lane A part 5) ---------------------------------------------------------------------
+// Follow-up 3: when the data really changes, the period table is written again, and a panel the reader had opened is opened again.
+test('T026 dashboard.html periods: changed data rewrites the table and an open panel stays open; with none open nothing is opened', () => {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const panel = { id: 'pm0', hidden: true };
+  const icon = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+  let open = [{ id: 'pm0' }];
+  const els = { ladderBody: { innerHTML: '', querySelectorAll: () => open, querySelector: (q) => (q === 'button[aria-controls="pm0"]' ? icon : null) },
+    ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' }, pm0: panel };
+  const drive = new Function('document', plainCopy(js) + REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'periodMarkRow', 'renderLadder']).map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(rep){ renderLadder(rep); };')({ getElementById: (id) => els[id] || null });
+  drive({ periods: [T63_WINDOW(['not_covered'], [])] });
+  assert.strictEqual(panel.hidden, false, 'the panel the reader had open is open again after the table was written');
+  assert.strictEqual(icon.attrs['aria-expanded'], 'true', 'and its icon says so');
+  panel.hidden = true; icon.attrs = {}; open = [];
+  drive({ periods: [T63_WINDOW(['partial_coverage'], [])] });
+  assert.match(els.ladderBody.innerHTML, /Partly covered/, 'the changed data was written');
+  assert.strictEqual(panel.hidden, true, 'nothing was open, so nothing is opened');
+  assert.deepStrictEqual(icon.attrs, {});
+});
+
+test('T026 dashboard.html periods: the withheld footnote is one short line, and the whole sentence stands behind its icon word for word', () => {
+  const run = ladderDriver();
+  const out = run({ periods: [T63_WINDOW(['dollars_suppressed'], [], { dollars_suppressed: true, status: 'suppressed' })] });
+  const line = unescH(text(out.notes.replace(/<div class="info-pop"[\s\S]*<\/div>/, '')));
+  assert.ok(line.length <= 160, 'the visible line is too long: ' + line.length);
+  assert.match(line, /window\(s\) above withhold their dollars, so that column does not add up\./);
+  assert.match(out.notes, /data-pop="ladderWhyInfo"[^>]*aria-label="[^"]{8,}"/);
+  assert.match(out.notes, /id="ladderWhyInfo"[^>]*data-print hidden>/, 'the panel prints');
+  assert.match(out.notes, /the withheld rows cannot be added back and the column does not sum\. Compare on events or tokens, which are never withheld\./);
+});
+
+// Follow-up 2: the icon of "What the figures above cover" exists only while its panel has words.
+test('T026 dashboard.html: the icon of "What the figures above cover" is never shown with an empty panel', () => {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const a = js.indexOf('var UNPRICED_REASONS'), b = js.indexOf('];', a) + 2;
+  const els = { unpricedWrap: { innerHTML: '' }, unpricedInfoBody: { innerHTML: '' }, unpricedInfo: { hidden: false } };
+  const btn = { hidden: false };
+  const doc = { getElementById: (id) => els[id] || null, querySelector: (q) => (q === 'button[data-pop="unpricedInfo"]' ? btn : null) };
+  const drive = new Function('document', plainCopy(js) + js.slice(a, b) + ['num', 'esc', 'measuredValue', 'unpricedInfo', 'renderUnpriced'].map((n) => fnSource(js, n)).join('\n\n')
+    + '\nfunction themeColor(n, f){ return f; }\nreturn renderUnpriced;')(doc);
+  const state = (d) => { btn.hidden = false; els.unpricedInfo.hidden = false; els.unpricedInfoBody.innerHTML = 'old'; drive(d); return { icon: btn.hidden, panel: els.unpricedInfo.hidden, words: els.unpricedInfoBody.innerHTML }; };
+  const early1 = state({});
+  assert.deepStrictEqual([early1.icon, early1.panel, early1.words], [true, true, ''], 'an older gateway: no icon, no empty panel');
+  const early2 = state({ counts: { examined: 0, priced: 0, unpriced: {} } });
+  assert.deepStrictEqual([early2.icon, early2.panel, early2.words], [true, true, ''], 'no call examined yet: no icon, no empty panel');
+  const full = state({ counts: { examined: 10, priced: 8, unpriced: { non_2xx: 2 } } });
+  assert.strictEqual(full.icon, false, 'with something to say the icon is there');
+  assert.ok(full.words.length > 40 && /Priced/.test(full.words), 'and the panel has the sentences');
+  assert.ok(!/non-2xx/i.test(full.words), 'no developer word in the panel');
+});
+
+// Follow-up 1: the open tab is brought into view in the tab row, on load and on every switch, without moving the page.
+test('T026 dashboard.html: showTab, load and resize bring the open tab into view inside the tab row only', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  const fn = fnSource(scriptBlocks(html).join('\n'), 'tabIntoView');
+  assert.ok(!/scrollIntoView|scrollTo\(|scrollBy\(/.test(fn), 'the page must not move: only the row scrolls');
+  const run = (scrollWidth, clientWidth, aLeft, aWidth) => {
+    const n = { scrollWidth, clientWidth, scrollLeft: 0, getBoundingClientRect: () => ({ left: 0, width: clientWidth }) };
+    const a = { parentNode: n, getBoundingClientRect: () => ({ left: aLeft, width: aWidth }) };
+    new Function('document', fn + '\ntabIntoView();')({ querySelector: (q) => (q === '#tabNav a.active' ? a : null) });
+    return n.scrollLeft;
+  };
+  assert.strictEqual(run(407, 366, 330, 70), 330 + 35 - 183, 'a tab cut at the right edge is centred');
+  assert.strictEqual(run(300, 366, 330, 70), 0, 'a row that fits is left alone');
+  assert.match(html, /showTab\(name\)\{[\s\S]*?tabIntoView\(\);\s*\}/, 'showTab calls it');
+  assert.match(html, /addEventListener\('load', tabIntoView\)/);
+  assert.match(html, /addEventListener\('resize', tabIntoView\)/);
+});
+
+test('T026 dashboard.html: the Logs search says "model or chat"', () => {
+  assert.match(fs.readFileSync(DASHBOARD, 'utf8'), /id="fQ" placeholder="model or chat"/);
+  assert.ok(!/placeholder="model, session, reason"/.test(fs.readFileSync(DASHBOARD, 'utf8')));
+});
+
+test('T066 report.html: no developer word in what the printed report says in its own words', () => {
+  const rep = fs.readFileSync(path.join(APP, 'report.html'), 'utf8');
+  const visible = rep.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+  for (const w of ['disjoint', 'half-open', 'chat-grain', 'these partition history']) {
+    assert.ok(!visible.toLowerCase().includes(w), `report.html still says "${w}"`);
+  }
+  const scripts = (rep.match(/<script[\s\S]*?<\/script>/g) || []).join('\n');
+  for (const w of ["chat-grain figures are excluded", 'no disjoint period ladder']) assert.ok(!scripts.includes(w), `a script of report.html still writes "${w}"`);
 });

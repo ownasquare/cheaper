@@ -234,7 +234,7 @@
   <!-- ===================== the DISJOINT ladder (redesigned) ===================== -->
   <section class="sec" id="secLadder" hidden>
     <h2>Savings by period
-      <span class="h2note">disjoint windows &mdash; these partition history</span></h2>
+      <span class="h2note">the windows do not overlap and together cover all history</span></h2>
     <div class="basis-legend">
       <span><i class="sw measured"></i>measured <span class="muted">&mdash; observed by the gateway from provider-reported usage</span></span>
       <span><i class="sw estimated"></i>estimated <span class="muted">&mdash; reconstructed from local harness transcripts</span></span>
@@ -242,7 +242,7 @@
     </div>
     <div class="scroller" tabindex="0" role="region" aria-label="Savings by period, scrollable">
       <table class="ladder" id="ladder">
-        <caption>Every window is half-open [from, to) and disjoint from its neighbours, so
+        <caption>Each window starts where the one before it ends and none overlaps, so
           within ONE basis they may be added. A figure with a leading minus sign is a route
           that cost more than its baseline; it is subtracted, never dropped.</caption>
         <thead>
@@ -251,7 +251,7 @@
             <th scope="colgroup" colspan="6" class="locked"
                 title="Non-hideable: a measured figure and an estimated one are separate claims and must never be read as one column">Basis</th>
             <th scope="col" rowspan="2" class="locked"
-                title="Non-hideable: a chat-grain figure and a call-grain figure are never summed">Grain</th>
+                title="Non-hideable: a per-chat figure and a per-call figure are never summed">Grain</th>
             <th scope="col" rowspan="2">Window (local)</th>
           </tr>
           <tr>
@@ -272,7 +272,7 @@
   <!-- ===================== the LEGACY nested ladder (fallback) ===================== -->
   <section class="sec" id="secLegacyPeriods" hidden>
     <h2>Savings by period
-      <span class="h2note">windows nest &mdash; each is &ldquo;since&rdquo; its start, not disjoint</span></h2>
+      <span class="h2note">the windows overlap &mdash; each one counts from its start</span></h2>
     <p class="lede"><b>These rows cannot be added up.</b> &ldquo;This week&rdquo; already
       contains &ldquo;today&rdquo;, so summing the column counts today up to six times. This
       legacy view also reports a single blended figure with no basis column: a measured
@@ -1527,7 +1527,7 @@ function plainReason(row) {
         '<th scope="col" class="num">Events (estimated)</th>' +
         '<th scope="col" class="num">Not priced</th>' +
         '<th scope="col" class="locked" ' +
-          'title="Non-hideable: a chat-grain figure and a call-grain figure are never summed">Grain</th>' +
+          'title="Non-hideable: a per-chat figure and a per-call figure are never summed">Grain</th>' +
       '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
@@ -1702,7 +1702,7 @@ function plainReason(row) {
         '<th scope="col" class="num">Events (estimated)</th>' +
         '<th scope="col" class="num">Not priced</th>' +
         '<th scope="col" class="locked" ' +
-          'title="Non-hideable: a chat-grain figure and a call-grain figure are never summed">Grain</th>' +
+          'title="Non-hideable: a per-chat figure and a per-call figure are never summed">Grain</th>' +
       '</tr></thead><tbody>' + body + '</tbody></table></div>');
   }
 
@@ -2015,7 +2015,7 @@ function plainReason(row) {
       { k: 'Basis', v: '<span style="font-size:15px">measured &amp; estimated</span>',
         s: 'reported separately, never summed' },
       { k: 'Grain', v: '<span style="font-size:15px">' + esc(GRAIN) + '</span>',
-        s: 'chat-grain figures are excluded' },
+        s: 'figures counted per chat are left out' },
       { k: 'Not priced',
         v: unpricedKnown
              ? unpriced.toLocaleString('en-US')
@@ -2038,8 +2038,8 @@ function plainReason(row) {
       banner.innerHTML = '<b>Legacy view.</b> This page was served from the legacy ' +
         '<span class="mono">/report</span> endpoint, which carries only the gateway ' +
         'proxy’s blended summary. It has <b>no basis split</b> (measured and ' +
-        'estimated figures are mixed in every cell), <b>no disjoint period ladder</b> ' +
-        '(the windows below nest and cannot be added up), and <b>no audit provenance ' +
+        'estimated figures are mixed in every cell), <b>no period table that adds up</b> ' +
+        '(the windows below overlap and cannot be added up), and <b>no audit provenance ' +
         'block</b>. For the substantiation-grade report, open ' +
         '<span class="mono">/api/v1/report.html</span>.';
       banner.hidden = false;
