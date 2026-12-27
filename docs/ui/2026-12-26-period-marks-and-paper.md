@@ -161,3 +161,39 @@ run anywhere. Two changes, so it cannot go quiet again:
 paper) or a test premise. The next Linux run is the first evidence either way; T063 stays open until it is read.
 Tests that read nothing of this: no unit test pins the workflow (grep of `cli/test`, `tests`, `scripts` for the file name found only
 comments). The spec was syntax-checked (`node --check`), not run.
+
+## The first real run, and how the proof now reports (2026-12-27, writer W7)
+
+GitHub run 52076379963 ran the two cases for the first time (everything else green: 1085 passed, 52 skipped). Both failed on
+desktop-dark, desktop-light, tablet and a11y; mobile failed the first only.
+
+- Case 1: the basis, the price words and "Prices: public list prices of" passed, then `expect(dollars(pdf)).toBeGreaterThanOrEqual(onScreen)`
+  failed: **expected >= 109, received 19**.
+- Case 2: failed at the closed-section check: "a line of the section acc-comp, which was closed on screen, is not on the paper:
+  EVENTS: MEASURED | ESTIMATED".
+
+**A local reproduction was tried once and refused.** `heavy-run.py --local --wait 120` answered `NOT RUN ... another heavy run holds the
+slot here ... 22 ahead in line`, exit 75, so nothing below was run on this Mac.
+
+**What was read, not run.** A likely cause of case 1 is a premise of the test, found by reading code: `fixtures.js` `dash.open(tab)` is
+`page.goto(...)`, a fresh page load; `dashboard.html` `showTab()` (the hashchange handler) is what calls `loadLogs`, `loadReports`,
+`refreshMonitor` and `refreshFeatures`. The old loop opened five tabs on five page loads and counted each, then printed the page that
+was loaded last (Features), so the paper could only hold the figures of the tabs that load on a fresh page. The print CSS
+(`.tabpane{display:block !important}`) shows every pane; it cannot print what was never loaded. 19 versus 109 fits that, but it is a
+hypothesis, not proof. Case 2 has no explanation yet.
+
+**What changed (no assertion weakened).** Case 1 now loads the page once and switches tabs by the hash, as a person does, reading each
+tab when two reads 300 ms apart agree, so the print holds every tab's data. On any failure of either case the message carries a compact
+diagnostic (under 3,000 characters) and the raw words are attached (`pdf-layout.txt`, `pdf-plain.txt`):
+
+- number of pages, per page its dollar count and first 120 characters, and the dollar totals of both readings;
+- the on-screen dollar count per tab (`on screen per tab: dashboard=.. reports=..`);
+- for a missing line: whether its words appear in order within 400 characters in each reading, and the text around the first hit.
+  `pdftotext -layout` keeps columns apart, so a header cell that wraps is not contiguous there; the plain reading settles that.
+
+Reading the next run: one or two pages with a few dollars means the paper never held the tabs (instrument); several pages whose
+per-page counts sum to the on-screen figure but a total below it means rows are clipped by the paper (product: print rules); a line
+found in `plain` and not in `layout` means `-layout` is the instrument fault; a line whose words are in neither means the section does
+not print. If case 1 now passes, the premise above was the cause.
+
+The Playwright spec runs only on GitHub's Linux CI; this change was syntax-checked with `node --check` and has not run.

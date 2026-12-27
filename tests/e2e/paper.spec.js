@@ -10,7 +10,9 @@
 // carry a PDF reader of its own). A machine without `pdftotext` skips these cases and says so: a skipped case is not a pass.
 // cli/test/print_paper.test.js proves the same rules from the page's own print CSS and runs everywhere.
 //
-// WRITTEN AND SYNTAX-CHECKED, NOT YET RUN (the heavy-run line was full when it was written): the first run is the proof.
+// First real run: GitHub run 52076379963 (both cases failed on desktop and tablet). On a failure the message now carries a
+// diagnostic (pages, dollars per page, dollars per tab on screen, both Poppler readings, a search for the missing line) and
+// the raw words are attached; see docs/ui/2026-12-26-period-marks-and-paper.md, "The PDF proof never ran".
 
 const fs = require('fs');
 const path = require('path');
@@ -21,12 +23,50 @@ const PLAIN = require('../../cli/src/plain_reasons');
 const TABS = ['dashboard', 'reports', 'logs', 'monitor', 'features'];   // the five tabs that print
 const unspaced = (s) => String(s).replace(/\s+/g, ' ').trim();
 
-function pdfText(pdfPath) {
-  const r = spawnSync('pdftotext', ['-layout', pdfPath, '-'], { encoding: 'utf8' });
-  if (r.error || r.status !== 0) return null;
-  return unspaced(r.stdout);
+// The raw words of the PDF, read two ways: Poppler's -layout (columns kept apart) and its plain reading order. Form feeds
+// (\f) separate the pages, so the raw strings are kept as they are; `text` is the layout reading with its spaces folded.
+function pdfRead(pdfPath) {
+  const run = (args) => { const r = spawnSync('pdftotext', [...args, pdfPath, '-'], { encoding: 'utf8' }); return r.error || r.status !== 0 ? null : r.stdout; };
+  const layout = run(['-layout']);
+  if (layout === null) return null;
+  return { layout, plain: run([]) || '', text: unspaced(layout) };
 }
 const dollars = (s) => (String(s).match(/-?\$[\d,]+\.\d{2}/g) || []).length;
+
+// A failure message that names which explanation is true, in numbers (kept under 3,000 characters; built only on a failure).
+// Pages and per-page dollar counts say whether figures are missing or whole pages are; the second reading says whether
+// -layout is the fault; the word search says whether a line is absent or only split from its neighbours.
+function paperDiag(pdf, extra) {
+  const pages = (raw) => raw.split('\f').filter((p, i, a) => i < a.length - 1 || unspaced(p));
+  const lay = pages(pdf.layout), pln = pages(pdf.plain);
+  const out = [`DIAG pages(layout)=${lay.length} pages(plain)=${pln.length} $layout=${dollars(pdf.layout)} $plain=${dollars(pdf.plain)}`];
+  const perPage = lay.slice(0, 14).map((p, i) => `p${i + 1} $${dollars(p)} "${unspaced(p).slice(0, 120)}"`);
+  out.push(perPage.join('\n') + (lay.length > 14 ? `\n(+${lay.length - 14} more pages)` : ''));
+  if (extra.perTab) out.push('on screen per tab: ' + extra.perTab.map((t) => `${t.tab}=${t.dollars}`).join(' '));
+  if (extra.line) {
+    const words = extra.line.toLowerCase().split(/[^a-z0-9$.,%]+/).filter(Boolean);
+    const probe = (name, raw) => {
+      const hay = unspaced(raw).toLowerCase();
+      let at = -1, first = -1, ok = words.length > 0;
+      for (const w of words) { const i = hay.indexOf(w, at + 1); if (i < 0 || (at >= 0 && i - at > 400)) { ok = false; break; } if (first < 0) first = i; at = i; }
+      const anyWord = words.filter((w) => hay.includes(w)).length;
+      return `${name}: in order within 400 chars=${ok}; words found ${anyWord}/${words.length}` + (first >= 0 ? `; around the first hit: "${hay.slice(Math.max(0, first - 40), first + 120)}"` : '');
+    };
+    out.push(`line "${extra.line}"`, probe('layout', pdf.layout), probe('plain', pdf.plain));
+  }
+  return out.join('\n').slice(0, 2900);
+}
+
+// Runs the checks; when one fails, the diagnostic and the raw words go into the message (GitHub's log) and onto the report.
+async function withDiag(testInfo, pdf, extra, body) {
+  try { await body(); } catch (e) {
+    const d = paperDiag(pdf, typeof extra === 'function' ? extra() : extra);
+    await testInfo.attach('pdf-layout.txt', { body: pdf.layout, contentType: 'text/plain' });
+    await testInfo.attach('pdf-plain.txt', { body: pdf.plain, contentType: 'text/plain' });
+    e.message += '\n' + d;
+    throw e;
+  }
+}
 
 async function printOf(page, tab, testInfo) {
   // Opens the tab, asks for the print rules, and makes the PDF. Nothing is pressed: that is the point.
@@ -34,12 +74,31 @@ async function printOf(page, tab, testInfo) {
   const file = testInfo.outputPath(`paper-${tab}-${testInfo.project.name}.pdf`);
   const buf = await page.pdf({ path: file, format: 'A4', printBackground: true });
   expect(buf.length, `the PDF of #${tab} is empty`).toBeGreaterThan(2000);
-  const text = pdfText(file);
+  const pdf = pdfRead(file);
   // On CI the proof must run: a reader that is missing there is a failure, because a skipped case proves nothing and the
   // two cases below were skipped everywhere until this check existed (spec 009 T063). Elsewhere a missing reader skips.
-  if (process.env.CI) expect(text, 'pdftotext (Poppler) is missing on CI, so the PDF proof cannot run').not.toBeNull();
-  test.skip(text === null, 'pdftotext (Poppler) is not installed here, so the words of the PDF cannot be read');
-  return text;
+  if (process.env.CI) expect(pdf, 'pdftotext (Poppler) is missing on CI, so the PDF proof cannot run').not.toBeNull();
+  test.skip(pdf === null, 'pdftotext (Poppler) is not installed here, so the words of the PDF cannot be read');
+  return pdf;
+}
+
+// The tabs fill themselves when they are opened (showTab: logs, reports, monitor and features load on the hashchange), and
+// dash.open() is a fresh page load, so the PDF of a page that was loaded on the last tab holds only that tab's figures.
+// To print what the tabs show, the page is loaded once and the tabs are switched by the hash, as a person does.
+async function readTab(page, tab) {
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate((t) => { location.hash = t; }, tab);
+  await expect(page.locator(`#tab-${tab}`)).toHaveClass(/active/);
+  await page.waitForLoadState('networkidle');
+  await page.locator(`#tab-${tab} button.acc-t[aria-expanded="false"]`).evaluateAll((bs) => bs.forEach((b) => b.click()));
+  // A tab is read when two reads 300 ms apart agree (its data arrives after the tab is opened).
+  let n = -1;
+  for (let i = 0; i < 12; i++) {
+    const now = dollars(await page.locator(`#tab-${tab}`).innerText());
+    if (now === n) break;
+    n = now; await page.waitForTimeout(300);
+  }
+  return n;
 }
 
 test.describe('the printed dashboard', () => {
@@ -48,11 +107,12 @@ test.describe('the printed dashboard', () => {
   test('the PDF holds the basis explanation, the price words and every dollar figure the tabs show with their sections open', async ({ dash, page }, testInfo) => {
     // On screen: every tab with every closed section opened, so the figures counted are all the figures the page can show.
     let onScreen = 0;
+    const perTab = [];
+    await dash.open('dashboard');
     for (const tab of TABS) {
-      await dash.open(tab);
-      await page.emulateMedia({ media: 'screen' });
-      await page.locator(`#tab-${tab} button.acc-t[aria-expanded="false"]`).evaluateAll((bs) => bs.forEach((b) => b.click()));
-      onScreen += dollars(await page.locator(`#tab-${tab}`).innerText());
+      const n = await readTab(page, tab);
+      perTab.push({ tab, dollars: n });
+      onScreen += n;
     }
     expect(onScreen, 'the tabs show no dollar figure at all, so the count proves nothing').toBeGreaterThan(5);
     const basis = unspaced(await page.locator('#basisInfo').evaluate((e) => e.textContent));
@@ -60,11 +120,14 @@ test.describe('the printed dashboard', () => {
     expect(basis.length, 'the basis explanation is empty').toBeGreaterThan(20);
     expect(price.length, 'the price explanation is empty').toBeGreaterThan(20);
     // On paper: nothing is pressed. Every pane prints, so one PDF holds all five tabs.
-    const pdf = await printOf(page, 'all', testInfo);
-    expect(pdf, 'the basis explanation is not on the paper').toContain(basis.slice(0, 60));
-    expect(pdf, 'the price explanation is not on the paper').toContain(price.slice(0, 60));
-    expect(pdf, 'the price sentence is not on the paper').toMatch(/Prices: public list prices of/);
-    expect(dollars(pdf), 'the paper has fewer dollar figures than the tabs show').toBeGreaterThanOrEqual(onScreen);
+    const read = await printOf(page, 'all', testInfo);
+    const pdf = read.text;
+    await withDiag(testInfo, read, { perTab }, () => {
+      expect(pdf, 'the basis explanation is not on the paper').toContain(basis.slice(0, 60));
+      expect(pdf, 'the price explanation is not on the paper').toContain(price.slice(0, 60));
+      expect(pdf, 'the price sentence is not on the paper').toMatch(/Prices: public list prices of/);
+      expect(dollars(pdf), 'the paper has fewer dollar figures than the tabs show').toBeGreaterThanOrEqual(onScreen);
+    });
   });
 
   test('every period mark prints with its sentence, and a section that was never opened is in the paper', async ({ dash, page, pageErrors }, testInfo) => {
@@ -80,15 +143,20 @@ test.describe('the printed dashboard', () => {
       line: e.innerText.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).find((l) => l.length >= 25 && l.length <= 90) || '' })));
     const neverOpened = closed.filter((c) => c.hiddenOnScreen && c.line);
     expect(neverOpened.length, 'the page has no closed section with a readable line, so there is nothing to find on the paper').toBeGreaterThanOrEqual(3);
-    const pdf = await printOf(page, 'reports', testInfo);
-    for (const m of marks) {
-      expect(pdf, `the mark ${m.mark} is not on the paper`).toContain(m.mark);
-      for (const s of m.said) expect(pdf, `the sentence of ${m.mark} is not on the paper: ${s}`).toContain(unspaced(s).slice(0, 70));
-    }
-    // The sentences are the ones of the table, not a second wording.
-    const known = new Set(PLAIN.PLAIN_PERIODS.map((p) => unspaced(p.text)));
-    expect(marks.some((m) => m.said.some((s) => known.has(unspaced(s)))), 'no mark used a sentence of the table').toBe(true);
-    for (const c of neverOpened) expect(pdf, `a line of the section ${c.id}, which was closed on screen, is not on the paper: ${c.line}`).toContain(c.line);
+    const read = await printOf(page, 'reports', testInfo);
+    const pdf = read.text;
+    let missing = '';   // the line the failing check looked for, so the diagnostic can search both readings for it
+    await withDiag(testInfo, read, () => ({ line: missing }), () => {
+      for (const m of marks) {
+        missing = m.mark;
+        expect(pdf, `the mark ${m.mark} is not on the paper`).toContain(m.mark);
+        for (const s of m.said) { missing = unspaced(s).slice(0, 70); expect(pdf, `the sentence of ${m.mark} is not on the paper: ${s}`).toContain(missing); }
+      }
+      // The sentences are the ones of the table, not a second wording.
+      const known = new Set(PLAIN.PLAIN_PERIODS.map((p) => unspaced(p.text)));
+      expect(marks.some((m) => m.said.some((s) => known.has(unspaced(s)))), 'no mark used a sentence of the table').toBe(true);
+      for (const c of neverOpened) { missing = c.line; expect(pdf, `a line of the section ${c.id}, which was closed on screen, is not on the paper: ${c.line}`).toContain(c.line); }
+    });
     expectClean(pageErrors, 'printing the Reports tab');
   });
 
