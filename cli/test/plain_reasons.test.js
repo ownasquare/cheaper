@@ -479,3 +479,33 @@ test('a planted difference in the page copy is caught by the comparison', () => 
   assert.notStrictEqual(planted, page, 'the planted change did not apply');
   assert.notStrictEqual(copiedPart(planted), src);
 });
+
+// ---------------------------------------------------------------------------
+// Spec 009 T069 (FR-092): a reason with no sentence of its own still says what the call did.
+// ---------------------------------------------------------------------------
+test('a reason with no plain sentence reads the call outcome from its decision, and the generic text only without one', () => {
+  const unknown = 'something nobody wrote';
+  const want = { kept: 'Kept the model you asked for.', downgrade: 'Cheaper chose a smaller model.',
+    routed: 'Cheaper chose a smaller model.', escalate: 'Cheaper chose a larger model.' };
+  for (const [decision, text] of Object.entries(want)) {
+    const r = P.plainReason({ reason: unknown, decision });
+    assert.strictEqual(r.short, text, decision);
+    assert.ok(r.short.length <= 90 && r.short !== P.PLAIN_GENERAL);
+    assert.strictEqual(internalProblem(r.short), null);
+    assert.strictEqual(namedSize(r.short), null, 'an outcome never names a size');
+  }
+  assert.strictEqual(P.plainReason({ reason: unknown, decision_type: 'kept' }).short, want.kept);
+  assert.strictEqual(P.plainReason({ reason: unknown, decision: 'KEPT' }).short, want.kept);
+  // No decision, or one we do not know: the generic text, and it is the new wording.
+  for (const row of [{ reason: unknown }, { reason: unknown, decision: '' }, { reason: unknown, decision: 'mystery' }, { reason: unknown, decision: 5 }]) {
+    assert.strictEqual(P.plainReason(row).short, 'No plain reason is available for this call.');
+  }
+  assert.strictEqual(P.PLAIN_GENERAL, 'No plain reason is available for this call.');
+  // A reason that has a sentence keeps it: the decision never overrides the cause.
+  assert.strictEqual(P.plainReason({ reason: 'no escalation signal matched (0/2 moderate)', tier: 'haiku', decision: 'kept' }).short,
+    'Nothing hard was found in the request, so a low-cost model was chosen.');
+  // The real list still maps in full, with or without a decision.
+  for (const e of CORPUS.reasons) {
+    assert.notStrictEqual(P.plainReason({ reason: e.reason, tier: e.tier, decision: 'kept' }).short, P.PLAIN_GENERAL, e.id);
+  }
+});
