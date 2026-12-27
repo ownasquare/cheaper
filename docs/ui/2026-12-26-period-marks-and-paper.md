@@ -65,15 +65,16 @@ The terminal has no icon to press, so all of it is printed. Also: the heading no
 Composition keys through `plainValue`; in `cheaper savings` "windows are half-open [from, to)" became "each period
 includes its start and stops just before its end", the store notices are the sentences of `cheaper logs` made from the
 counts (FR-082, including the quarantined records that `savings` never said), "N events across S segment(s)" became
-"N calls were read.", and "Full audit register + export" became "Every recorded call and the export". See
+"N records were read.", and "Full audit register + export" became "Every recorded call and the export". See
 `docs/cli/plain-words.md`.
 
 ## Size of the page (FR-027)
 
-`perf.spec.js` limits are not raised: 340 KB of code and 480 KB of page. The numbers below are the served page, worked
-out from the real file plus the constant the gateway adds (calibrated against a real fetch at the parent commit): the
-page was 479.05 KB (code 331.73 KB) at `0c0055b5` and is 473.97 KB (code 336.11 KB) after this part. Room was made by
-deleting stale narrative comments (about 8 KB), not by removing code or any text a person sees.
+`perf.spec.js` limits are not raised: 340 KB of code and 480 KB of page. Measured on the real served page (fetched from a sandbox
+gateway started from this worktree, then measured with the same `codeOf` as `perf.spec.js`): **473.99 KB of 480 and
+336.12 KB of 340** at the last commit; the parent (`0c0055b5`) served 479.05 KB and 331.73 KB. That leaves about 3.9 KB of code
+for T026 and T066. Room was made by deleting stale narrative comments (about 8 KB), not by removing code or any text a
+person sees. The labels in `UNPRICED_REASONS` (`r[1]`) are no longer read and are free bytes.
 
 ## Files
 
@@ -95,9 +96,31 @@ tests `cli/test/html.test.js`, `cli/test/print_paper.test.js` (new), `cli/test/r
 - `savings.test.js`, `reports.test.js`, `peek.test.js`: the terminal output of T064.
 - `paper.spec.js` makes a PDF of each tab with `page.pdf()` and reads its words with `pdftotext`.
 
+## Known limits and things that look odd
+
+- **Paper (FR-087).** Only the marked panels print. The long texts behind the other icons do not: the remedies of the
+  unpriced groups, the by-model note and the chart's details (the number of points, the peak, "buckets not plotted"). That
+  follows the list of panels in FR-087 but strains its first sentence ("drop no figure, warning or basis"); it is the
+  owner's call whether the chart details and the unpriced remedies should print too (add `data-print` to their panels).
+- **Refresh.** An unchanged refresh leaves open panels alone. When the data really changes the table is written again and
+  its panels close.
+- **Empty panel.** In the two early states of "What the figures above cover" (an older gateway, no calls examined) the
+  heading's icon opens an empty panel.
+- **`report.html` still has developer words** the spec gives to T066: "disjoint windows - these partition history",
+  "half-open [from, to) and disjoint from its neighbours" and "chat-grain figures are excluded" (seen in a browser).
+- **`--json` unchanged** is known from the diff (no code of the JSON path was touched), and no test pins it for these two commands.
+- **`N records were read.`** is the number of lines of records read before they are folded into calls (`readStats.rows`),
+  so it is said as records, as FR-082 does.
+
 ## Not verified
 
 - The Playwright specs (`paper.spec.js` and the changed lines of the others) were written and syntax-checked and **have
   not been run**: the heavy-run line was full and this Mac's lane was held. Pixel baselines stay red until T060.
 - No real PDF was made or looked at: how the chart, the marks and the panels lay out on paper is unverified.
+- The chart's new caption and icon are unit-tested only: the sandbox store has too few points to draw the chart.
+- The Features row text "Fixed by an environment variable", the layers link label and the drawer's "Technical details" are
+  unit-tested only (the attribution data is off in the sandbox).
 - Windows and Linux terminals; the effect of a very long period label or model name on the marks row.
+- Red first: 23 of the 24 new cases were run against the parent's sources and failed (several at the lift of a function
+  that did not exist yet, not at an assertion). The one that passed, "every section that is closed on screen is on the
+  paper", guards a rule that part 2 already had: red not shown.

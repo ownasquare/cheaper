@@ -208,7 +208,7 @@ function run(argv = []) {
       console.log('  ' + c.dim('tagline runs, or import your history:  ') + c.bold('cheaper import --since 2026-07-01 --dry-run'));
     }
   } else {
-    console.log('  ' + c.dim(b.store.rows === 1 ? '1 call was read.' : `${b.store.rows} calls were read.`));
+    console.log('  ' + c.dim(b.store.rows === 1 ? '1 record was read.' : `${b.store.rows} records were read.`));
   }
   console.log('  ' + c.dim('Every recorded call and the export:  ') + c.bold('cheaper logs --json') + c.dim(' / ') + c.bold('cheaper reports'));
   console.log('');

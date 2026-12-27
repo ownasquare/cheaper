@@ -204,7 +204,7 @@ test('T064 cheaper savings: a withheld period shows its mark, the sentence of th
 test('T064 cheaper savings: what is missing is said in the sentences of `cheaper logs`, from the counts, and a count of 0 says nothing', () => {
   const clean = runSavings([ev({ id: 'rid:ok' })]);
   assert.ok(!/could not be opened|is damaged|could not be read|left out|newer Cheaper|still being written/.test(clean.text), 'a clean store printed a notice: ' + clean.text);
-  assert.match(clean.text, /\n\s+1 call was read\./);
+  assert.match(clean.text, /\n\s+1 record was read\./);
   assert.ok(!OLD_WORDS.test(clean.text));
 });
 

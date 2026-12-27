@@ -89,7 +89,7 @@ tell different stories. Display only: `--json`, figures and rows are the same by
 | Composition keys `passthrough`, `(unclassified)`, `(unknown)`, `(none)` | `kept`, `not recorded` (`plainValue`, FR-036). The harness brand cell still reads the stored key |
 | `savings`: `windows are half-open [from, to)` | `each period includes its start and stops just before its end` |
 | `savings`: `2 segment(s) could NOT BE READ ...`, `... sealed segment(s) are CORRUPT ...`, `... partial line ...`, `... NEWER Cheaper ... Upgrade: ...`, `N lines could not be parsed` | the sentences of FR-082, made from the counts by `plainStoreNotices`, exactly as `cheaper logs` prints them (`2 files of records could not be opened, so calls are missing here. How many is not known.` and so on). The records left out as not certain enough to count, which `savings` never said, are now said too. A count of 0 gives no sentence |
-| `savings`: `N events across S segment(s).`, `No readable per-call events across ...`, `No per-call events recorded yet.` | `N calls were read.` (`1 call was read.`), `No calls could be read - see the notices above.`, `No calls recorded yet.` |
+| `savings`: `N events across S segment(s).`, `No readable per-call events across ...`, `No per-call events recorded yet.` | `N records were read.` (`1 record was read.`; the number is the lines of records read before they are folded into calls, so it is not a count of calls), `No calls could be read - see the notices above.`, `No calls recorded yet.` |
 | `savings`: `Full audit register + export:` | `Every recorded call and the export:` |
 
 Tests: `cli/test/reports.test.js` and `cli/test/savings.test.js` (new T064 cases: every label, two labels, a tenth, the

@@ -107,7 +107,10 @@ test.describe('feature evidence', () => {
     const drawer = page.locator('#ev-drawer-hoist');
     await expect(drawer).toBeVisible();
     await expect(drawer.locator('.ev-sec-h[aria-expanded="true"]')).toHaveCount(1);
-    await expect(drawer.locator('.ev-sec-h')).toHaveCount(7);
+    // Spec 009 FR-086: eight parts; the last, "Technical details", is closed like the others.
+    await expect(drawer.locator('.ev-sec-h')).toHaveCount(8);
+    await expect(drawer.locator('.ev-sec-h').last()).toContainText('Technical details');
+    await expect(drawer.locator('.ev-sec-h').last()).toHaveAttribute('aria-expanded', 'false');
     await expect(drawer).toContainText('Applied 612');
     await expect(page.locator('#ev-sec-hoist-2')).toContainText('Value: estimated $1.12 to $12.40 (a price range; estimator error is not included).');
     await shot(page, testInfo, 'drawer');

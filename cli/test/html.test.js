@@ -6435,3 +6435,18 @@ test('T065 evidence drawer: the lab record, positive control, policy numbers and
   assert.match(drawer, /attrSecHtml\(id, 7, 'Evidence', attrSecEvidence\(r\)\)\s*\+ attrSecHtml\(id, 8, 'Technical details', attrSecTech\(r\)\);/, 'last, after "Evidence"');
   assert.match(fnSource(js, 'attrSecIsOpen'), /n === 1/, 'only the first part is open unless the reader opened another');
 });
+
+test('T063 dashboard.html periods: data, then no periods, then the same data again writes the table again (a stale "no data" row never stays)', () => {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const els = { ladderBody: { innerHTML: '' }, ladderNotes: { innerHTML: '', textContent: '' }, ladderHeadNote: { innerHTML: '' } };
+  const drive = new Function('document', plainCopy(js) + REPORTS_BASE_FNS.concat(['basisCell', 'fmtLocal', 'periodMarkRow', 'renderLadder']).map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(rep){ renderLadder(rep); };')({ getElementById: (id) => els[id] || null });
+  const rep = { periods: [T63_WINDOW(['not_covered'], [])] };
+  drive(rep);
+  assert.match(els.ladderBody.innerHTML, /Not covered/);
+  drive({ periods: [] });
+  assert.match(els.ladderBody.innerHTML, /No period data yet/);
+  drive(rep);
+  assert.match(els.ladderBody.innerHTML, /Not covered/, 'the table did not come back: the old markup was taken for the current one');
+  assert.ok(!/No period data yet/.test(els.ladderBody.innerHTML));
+});

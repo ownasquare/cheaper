@@ -3253,6 +3253,7 @@ function plainReason(row) {
       body.innerHTML = '<tr><td colspan="7" class="muted">No period data yet. '
         + 'Events appear after an end-of-chat tagline runs, or run '
         + '<code>cheaper import --since 2026-07-01 --dry-run</code>.</td></tr>';
+      body._prev = null;
       if (notes) notes.textContent = '';
       return;
     }
