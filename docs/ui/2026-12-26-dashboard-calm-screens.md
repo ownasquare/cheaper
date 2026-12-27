@@ -175,3 +175,23 @@ Not in the CI list but found while doing this: Feature impact on a phone was 491
 **Size.** Limits not raised. Served page 479.65 KB of 480, code 339.98 KB of 340 (the spec's `codeOf`, measured on the sandbox; parent 479.72 and 339.99). Paid for by shortening the five unpriced-reason texts, the model-panel empty sentence, the Chats empty note and its CSS, and the tool, source and trend notes.
 
 **Tests.** `cli/test/html.test.js` (7 new tests, 10 updated pins) and two pins of `tests/e2e/ui-pattern.spec.js`. Red not shown (the new strings are absent in the parent by construction). 246 of 246 in `html.test.js` and 241 of 241 over 19 related files at `8d6770ee` on FMP. The browser specs have not run on this Mac (syntax-checked only).
+
+## Round 4: the first Linux browser run (commit 1416f2ee, run 52063984449)
+
+GitHub's Linux run of the whole Playwright suite on `1416f2ee` had 50 failures (12 distinct tests across five projects). Each was reproduced in a real browser on the seeded sandbox gateway first (`innerWidth` and `document.hidden` read, every page loaded through a new query string), by evaluating the spec's own detector. Nine are tests whose premise was changed on purpose; three are product defects, and the table says which.
+
+| Test | Class | Why |
+|---|---|---|
+| fit.spec `at 320 px Feature impact has no cut cell` | PRODUCT | A verdict chip is an inline flex row of icon, words and code; with `white-space:normal` its three parts still sat side by side and "Contributing · minor" measured 139 px in a 112 px cell. `flex-wrap:wrap` on the chip in the phone rule (stacked rows) lets the code drop to the next line: 112 of 112 for the three longest chips. |
+| fit.spec `at 390 px ... chart labels read` (and 320) | TEST-STALE | The Trend is a Reports section that starts closed (contract C2), so its labels have no box and the count was 0. The test now opens the Trend first: 28 labels, the smallest 11.2 px. |
+| journey.spec `period-over-period shows n on BOTH sides` | TEST-STALE | The counts were reworded in plain words ("5 measured, 14 estimated" on this and on the last period). The test reads that form on both sides. No count was lost. |
+| journey.spec `the footer ... is empty without a count (FR-082)` | PRODUCT | The reasoning footnote had been put inside `#logsFooter`. It now has its own element, `#logsStar`, so the footer is empty without a count again (FR-082) and the footnote still shows. |
+| liveness.spec `zero-token rows explained` | TEST-STALE | The sentence was reworded on purpose (round 2). It keeps its meaning: "their prices are $0.00. That is the right figure, not a missing one." The test pins those words and the 90-of-94 count. |
+| paper.spec `the report at 390 / 1440 px` | PRODUCT | The scope note on the printable report used the internal word "withheld" (the detector's list). It now says "A period with no dollar figure is left out". 0 hits over 533 texts. |
+| ui-pattern.spec `at 390 px the open tab is inside the tab row` | TEST-STALE | The row was made to fit at 390 px on purpose (366 of 366). The test still requires the row to scroll at 320 px and the open tab to be inside it at both widths, with the page at scroll 0. |
+| words.spec `a 60-character model name and Hebrew and Chinese tool names` | TEST-STALE (seed) | The page names a tool from the row's `brand` and `harness` first, `source` only when they are absent, so a call made by Claude Code is labelled Claude Code. That is the right label. The test now removes both fields from the rows it rewrites. In the page, `harnessOfRow` with a source and no harness gives the raw name. |
+| visual.spec `#reports`, `#logs`, `#monitor` text clipped | TEST-STALE | The 7, 12 and 5 cells it named are the header cells of the card layout: 1 px boxes read by a screen reader and never seen. The detector skips boxes of 1 px or less; any visible cut cell is still named. |
+
+**Size.** Limits not raised. Served page 479.62 KB of 480 and code 339.95 KB of 340 (parent 479.65 and 339.98). Paid for by deleting `-webkit-overflow-scrolling:touch` from three rules (a no-op since iOS 13) and the unused print rule `.scrollhint` (no element of that class exists; its unit pin now says the class is absent).
+
+**Tests.** `cli/test/html.test.js` (the footnote, the scroll-hint and the scope-note pins). Pixel baselines are not touched (T060).

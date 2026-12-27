@@ -339,7 +339,7 @@
     .topnav .right{display:contents;}
     .topnav .brand{order:1;margin-right:auto;}
     .topnav .navpill.ic{order:2;}
-    .topnav .tabs{order:3;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    .topnav .tabs{order:3;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
       background:linear-gradient(to right,var(--bg) 30%,transparent) left center/28px 100% no-repeat local,
         linear-gradient(to left,var(--bg) 30%,transparent) right center/28px 100% no-repeat local,
         radial-gradient(farthest-side at 0 50%,rgba(128,128,128,.55),transparent) left center/10px 100% no-repeat scroll,
@@ -556,7 +556,7 @@
      accessibility failure (a scrollable region with no keyboard access) and a real
      alignment bug: scrolling the bars did not move the axis, so on any series wider
      than the panel the labels silently described the wrong bars. */
-  .trend-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  .trend-scroll{overflow-x:auto;}
   .trend{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:8px;
     width:max-content;min-width:100%;}
   /* ONE bucket = TWO bars, one per basis, each scaled against its OWN maximum. A single
@@ -647,7 +647,7 @@
        But a silently-scrollable table is a table whose money columns nobody finds, so
        narrow screens get an explicit affordance: a right-edge fade plus a one-line
        hint above it. */
-    .table-wrap{-webkit-overflow-scrolling:touch;position:relative;}
+    .table-wrap{position:relative;}
     .panel{position:relative;}
     .table-wrap::after{content:"";position:sticky;right:0;top:0;float:right;
       width:26px;height:100%;pointer-events:none;
@@ -663,7 +663,7 @@
     table.ladder thead th,table.ev-imp thead th,table.feed thead th{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;}
     table.ev-imp tbody tr[hidden]{display:none;}
     table.ev-imp .ev-chip,table.ev-imp .ev-code{white-space:normal;}
-    table.ev-imp .ev-chip{max-width:100%;height:auto;min-height:24px;padding:2px 9px;}
+    table.ev-imp .ev-chip{flex-wrap:wrap;max-width:100%;height:auto;min-height:24px;padding:2px 9px;}
     table.ev-imp tbody td:first-child,table.feed tbody td:nth-child(4){grid-column:1 / -1;}
     table.ladder tbody td[data-label]::before,table.ev-imp tbody td[data-label]::before,table.feed tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
     table.ladder tbody td.pcell,table.ladder tbody td[colspan],table.ev-imp tbody td[colspan],table.feed tbody td[colspan]{grid-column:1 / -1;}
@@ -721,7 +721,6 @@
     .table-wrap{overflow-x:visible !important;}
     table#logsTable,table.ladder{min-width:0 !important;}
     .table-wrap::after{content:none !important;}
-    .scrollhint{display:none !important;}
     /* Paper has no icons (FR-087): only the panels marked data-print (basis line, price line, period marks) print, under their line. */
     .info-btn,.info-pop{display:none !important;}
     .info-pop[data-print]{display:block !important;max-height:none;overflow:visible;}
@@ -1190,7 +1189,7 @@
           <tbody id="logsBody"></tbody>
         </table>
       </div>
-      <div class="empty-note" id="logsFooter"></div>
+      <div class="empty-note" id="logsFooter"></div><div class="empty-note" id="logsStar"></div>
     </div>
   </section>
 
@@ -4631,8 +4630,8 @@ function plainReason(row) {
         capped: !!(meta && (meta.count_capped || meta.truncated)),
         olderGateway: !logsApiV1
       });
-      if (html && html.indexOf('*</td>') > -1) bits.push('* No reasoning level was asked for, or none was captured.');
       footer.innerHTML = bits.map(function(b){ return esc(termLead(b)); }).join('<br>');
+      (document.getElementById('logsStar') || {}).textContent = html && html.indexOf('*</td>') > -1 ? '* No reasoning level was asked for, or none was captured.' : '';
     }
   }
 

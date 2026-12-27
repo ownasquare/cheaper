@@ -173,6 +173,10 @@ test.describe('a phone, Feature impact and the Reports tab (spec 009 T073)', () 
       await page.locator('button[data-ev-impsec]').click();
       await page.locator('button[data-ev-impall]').click();
       await expect(page.locator('table.ev-imp tbody tr:not(.ev-imp-d)')).toHaveCount(5);
+      // The Trend is one of the Reports sections that start closed (spec 009 C2); a closed section has no box, so its labels cannot be read.
+      const trend = page.locator('button[data-acc="trend"]');
+      if ((await trend.getAttribute('aria-expanded')) !== 'true') await trend.click();
+      await expect(page.locator('#trendWrap .trend-axis span').first()).toBeVisible();
       const res = await page.evaluate(detector, 'table.ev-imp');
       expect(res.looked, 'the check looked at almost nothing').toBeGreaterThanOrEqual(30);
       expect(res.cut, 'Feature impact cells that are cut off').toEqual([]);

@@ -349,7 +349,8 @@ test.describe('tab row and panels (spec 009 T026 follow-ups)', () => {
           const n = document.getElementById('tabNav'), a = n.querySelector('a.active'), r = a.getBoundingClientRect(), q = n.getBoundingClientRect();
           return { inside: r.left >= q.left - 1 && r.right <= q.right + 1, scrolls: n.scrollWidth > n.clientWidth, y: window.scrollY };
         });
-        expect(m.scrolls, 'the row really scrolls at this width').toBe(true);
+        // The row either fits (it does at 390 px since round 3) or scrolls; what matters is that the open tab is in it.
+        expect(m.scrolls || w >= 360, 'a 320 px row that does not scroll has cut its tabs').toBe(true);
         expect(m.inside, `the ${tab} tab is cut off`).toBe(true);
         expect(m.y, 'the page did not move').toBe(0);
       }

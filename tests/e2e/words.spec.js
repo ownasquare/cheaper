@@ -111,6 +111,8 @@ test('a 60-character model name and Hebrew and Chinese tool names fit: no cell i
     const j = await res.json();
     let hebrew = false;
     for (const row of j.rows || []) {
+      // The page names a tool from the gateway's own `brand` and `harness` of the row first and from `source` only when those are absent, so the test removes them.
+      delete row.brand; delete row.harness;
       for (const k of Object.keys(row)) {
         if (typeof row[k] !== 'string') continue;
         // The register's rows name the models `base`, `served` and `requested` (the page reads `r.base || r.original_model`), and the tool `source`.

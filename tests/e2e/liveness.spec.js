@@ -194,7 +194,7 @@ test.describe('item (b): unmeasured dollars are never presented as measured', ()
       await page.locator('button[data-pop="basisInfo"]').click();
       await expect(explanation).toBeVisible();
       await expect(explanation).toHaveText(/90 of 94 recorded calls returned no output tokens/);
-      await expect(explanation).toHaveText(/the correct figure for them/);
+      await expect(explanation).toHaveText(/their prices are \$0\.00\. That is the right figure, not a missing one\./);
       // …and the gateway's OWN acknowledgement, verbatim. metrics.py calls this "the
       // acknowledgement a renderer MUST carry when it prints an unsubstantiated figure";
       // rewriting it here in different words is how one fix's two halves end up

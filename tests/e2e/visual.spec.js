@@ -269,6 +269,9 @@ async function expectNoClippedText(page, where) {
       const cs = getComputedStyle(el);
       if (cs.overflow === 'hidden' && cs.textOverflow === 'ellipsis') continue;  // deliberate
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      // The header cells of a table that is cards on a narrow window are 1 px boxes read by a screen reader and never seen (spec 009 T078).
+      const b = el.getBoundingClientRect();
+      if (b.width <= 1 || b.height <= 1) continue;
       if (el.scrollWidth > el.clientWidth + 2 && cs.overflowX === 'hidden') {
         out.push((el.tagName + (el.id ? '#' + el.id : '')) + ' :: ' + (el.textContent || '').slice(0, 40));
       }

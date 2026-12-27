@@ -4354,8 +4354,8 @@ test('dashboard.html: print resets the mobile scroll-table rules (table-wrap, mi
     'the register and ladder tables keep their mobile min-width in print');
   assert.match(block, /\.table-wrap::after\{content:none !important;\}/,
     'the right-edge scroll-fade still renders on a page that cannot be scrolled');
-  assert.match(block, /\.scrollhint\{display:none !important;\}/,
-    'the "swipe to see more" hint survives onto paper, where swiping does nothing');
+  // The swipe hint has no element on the page any more, so nothing of it can reach paper (the unused print rule was deleted to pay for the Logs footnote, spec 009 Round 4).
+  assert.ok(!/scrollhint/.test(html), 'a "swipe to see more" hint is back on the page, and nothing hides it on paper');
 });
 
 test('dashboard.html: the status indicator has an aria-live region so connection state changes are announced', () => {
@@ -6821,7 +6821,10 @@ test('dashboard.html T079: the savings-profile explanation box is tall enough fo
 
 test('dashboard.html T080: the Reasoning footnote is on the page, the register fits at 1300 px and up, the generic sentence has no info icon, the trend names its years and its red bar', () => {
   const html = fs.readFileSync(DASHBOARD, 'utf8');
-  assert.match(html, /bits\.push\('\* No reasoning level was asked for, or none was captured\.'\)/);
+  // Round 4: the footnote has its own element, so the footer itself stays empty without a count (FR-082).
+  assert.match(html, /id="logsStar"/);
+  assert.match(html, /getElementById\('logsStar'\) \|\| \{\}\)\.textContent = html && html\.indexOf\('\*<\/td>'\) > -1 \? '\* No reasoning level was asked for, or none was captured\.' : ''/);
+  assert.ok(!/bits\.push\('\* No reasoning/.test(html), 'the footnote is back inside the footer');
   assert.match(html, /@media \(min-width:1300px\)\{#logsTable\{font-size:0\.76rem;\}\}/);
   assert.ok(!html.includes('PLAIN_GENERAL_DETAIL') && !html.includes('The exact text is in the CSV and JSON export'));
   assert.match(html, /first = axisYear !== m\[1\] \|\| Object\.keys\(years\)\.length > 1;/);
@@ -6925,7 +6928,7 @@ test('report.html T083: the printable report follows the theme chosen on the das
 
 test('report.html T082: the totals say what they add up, the not-priced count says its source, and the legacy card names its denominator', () => {
   const rep = readReport();
-  assert.match(rep, /The totals add up only the periods that show dollars\. A period whose dollars are withheld is left out, '? ?\+?\s*'?so a total can differ from Lifetime on the Reports tab\./);
+  assert.match(rep, /The totals add up only the periods that show dollars\. A period with no dollar figure is left out, '? ?\+?\s*'?so a total can differ from Lifetime on the Reports tab\./);
   assert.match(rep, /left out of both totals, from every source/);
   assert.ok(!/excluded from both bases, counted here/.test(rep));
   assert.match(rep, /' recorded calls' \},/);

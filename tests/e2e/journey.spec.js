@@ -141,8 +141,9 @@ test.describe('Reports journey', () => {
     const pop = page.locator('#popGrid');
     await expect(pop).toBeVisible();
     const text = await pop.innerText();
-    // A percentage without its denominator cannot be read as noise; n is mandatory.
-    expect((text.match(/n=/g) || []).length).toBeGreaterThanOrEqual(2);
+    // A figure without its denominator cannot be read as noise: each side says how many calls it counts, in words ("5 measured, 14 estimated"; it was "n=" before the plain-words round).
+    expect((text.match(/\d[\d,]* measured, \d[\d,]* estimated/g) || []).length).toBeGreaterThanOrEqual(2);
+    expect(text, 'the count stands beside this period and the one before it').toMatch(/this (month|week)[\s\S]*measured, [\d,]+ estimated[\s\S]*last (month|week)[\s\S]*measured, [\d,]+ estimated/);
   });
 });
 
