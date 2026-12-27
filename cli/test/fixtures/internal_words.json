@@ -1,0 +1,8 @@
+{
+  "about": "Words a person must not read anywhere in the product (spec 009, FR-089): whole words, any case, in everything visible: the five tabs of the dashboard, the printed report and the terminal output of the plain-words commands. Also forbidden, without being listed: any word with an underscore and any search pattern. Free: text in <code> and commands to type, names of models, tools, chats and files (they are data), column heads that tests pin, feature names, summaries and verdict sentences, and the parts called Details, Technical, Technical details and In the gateway's own words. A word that cannot go is entered in the spec's list G11 with its owner, never quietly on a free list. cli/test/plain_cli_output.test.js reads this file; lane A's tests read it too.",
+  "spec": "specs/009-ui-clutter-fixes FR-089",
+  "words": [
+    "usage_source", "SKU", "fold", "quarantined", "segment", "tombstone", "plumbing", "unclassified", "passthrough",
+    "triage", "floor", "counterfactual", "chat-grain", "disjoint", "instrumentation", "positive control", "non-2xx"
+  ]
+}

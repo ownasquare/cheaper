@@ -1366,4 +1366,28 @@ test('a start command that fails says so with the manager\'s own line, in all th
     { ok: false, detail: 'launchctl kickstart exited 113: Could not find service' });
 });
 
+// Spec 009, FR-043 (T014): a message about a failure that names the start-up log file says what happened,
+// what to do, and only then where the log is; the operating system's own words are not in it.
+test('a start-up log that cannot be protected: one sentence, a next step, then the path', () => {
+  const f = fixture();
+  const lp = A.logPath(f.ctx);
+  fs.mkdirSync(lp, { recursive: true });                    // a directory where the log file belongs: open fails, deterministically
+  withExitCode(() => A.enable([], f.ctx));
+  const lines = f.out().split('\n');
+  const i = lines.findIndex((l) => l.includes('The start-up log file could not be made private'));
+  assert.ok(i >= 0, f.out());
+  assert.ok(/so other accounts on this computer may be able to read it\.$/.test(lines[i]), lines[i]);
+  assert.ok(lines[i + 1].trim().startsWith('Next: '), 'the next step comes second: ' + lines[i + 1]);
+  assert.strictEqual(lines[i + 2].trim(), 'The log file is ' + lp, 'the path comes last');
+  assert.ok(!/EISDIR|0600|\bcould not restrict\b/.test(f.out()), 'the system\'s words are not printed: ' + f.out());
+});
+
+test('the status line names the log file and says when to read it', () => {
+  const f = fixture();
+  withExitCode(() => A.enable([], f.ctx));
+  const out = f.out();
+  assert.ok(/log: +\S+autostart\.log +\(readable only by you; trimmed to \d+MB each time a `cheaper autostart` command runs\. Read it if the gateway does not start\)/.test(out), out);
+  assert.ok(!/nothing rotates it|0600; capped/.test(out), out);
+});
+
 test.after(() => { fs.rmSync(SANDBOX, { recursive: true, force: true }); });

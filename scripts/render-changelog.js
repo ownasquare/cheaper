@@ -23,6 +23,10 @@
  * are not shipped yet), so the page lists published releases only. Every other heading that
  * is not "## <semver> — <YYYY-MM-DD>" is still exit 2.
  *
+ * Each release is one <details class="ver" id="<version>"> section with its version and date in
+ * the <summary>; only the newest is open (spec 009, FR-055). The page's styles for it, and the
+ * script that opens a section for a link, belong to the website (cheaper-web, task T034).
+ *
  * Only the region between the two GENERATED markers in changelog.html is touched. Every
  * byte outside them — head, nav, the page's own <style> block, the closing footnote,
  * the footer with its social SVGs, theme.js — is preserved exactly, because that chrome
@@ -260,11 +264,18 @@ function renderReleases({ intro, entries }, source) {
   const newest = entries[0].version;
   const out = [];
   out.push(`<p class="lead">${wrapHtml(buildLead(intro, newest, source), 92)}</p>`);
+  /* Spec 009, FR-055: one <details> per version, the newest open and the others closed, with the
+     version and its date in the header. It works without script. The id is the version itself, so
+     a link to "#0.4.2" can open its section (the page's own script does that, lane C). The
+     <h2> stays inside the summary, so the page keeps its heading outline. */
   for (const entry of entries) {
-    const pill = entry === entries[0] ? ' <span class="verpill">current</span>' : "";
+    const first = entry === entries[0];
+    const pill = first ? ' <span class="verpill">current</span>' : "";
     out.push("");
-    out.push(`<h2>${esc(entry.version)}${pill}</h2>`);
-    out.push(`<p class="verdate">${esc(entry.date)}</p>`);
+    out.push(`<details class="ver" id="${esc(entry.version)}"${first ? " open" : ""}>`);
+    out.push(
+      `<summary><h2>${esc(entry.version)}${pill}</h2> <span class="verdate">${esc(entry.date)}</span></summary>`
+    );
     out.push(`<p class="lead">${wrapHtml(inline(entry.summary), 92)}</p>`);
     if (entry.bullets.length) {
       out.push("<ul>");
@@ -273,6 +284,7 @@ function renderReleases({ intro, entries }, source) {
       }
       out.push("</ul>");
     }
+    out.push("</details>");
   }
   return out.join("\n");
 }

@@ -638,6 +638,8 @@ test('a start whose child dies before serving ROLLS BACK the pid file', async ()
   await waitExit(corpse);
 
   fs.writeFileSync(GATEWAY_PID, '4242\nport=18787\n');   // the gateway that is really running
+  // A log full of lines that must never be shown (spec 009 FR-043: no command prints a log file's content).
+  fs.writeFileSync(GATEWAY_LOG, 'SENTINEL-LOG-LINE-1 Traceback (most recent call last)\nSENTINEL-LOG-LINE-2 uvicorn error\n');
   spawnSyncStub = () => ({ status: 0 });
   spawnStub = () => fakeChild(deadPid);
 
@@ -647,7 +649,14 @@ test('a start whose child dies before serving ROLLS BACK the pid file', async ()
 
   assert.strictEqual(value, false);
   assert.strictEqual(process.exitCode, 1);
-  assert.ok(out.includes('exited immediately'), out);
+  // One sentence, a next step, then the path; never the log's own lines.
+  const lines = out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim());
+  const at = lines.findIndex((l) => l.includes('The gateway stopped right after it started'));
+  assert.ok(at >= 0, out);
+  assert.ok(lines[at + 1].trim().startsWith('Next: run cheaper gateway start again'), lines[at + 1]);
+  assert.strictEqual(lines[at + 2].trim(), 'The log file is ' + GATEWAY_LOG);
+  assert.ok(!out.includes('SENTINEL-LOG-LINE') && !out.includes('Traceback'), out);
+  assert.ok(!out.includes('exited immediately') && !out.includes('— see'), out);
   assert.strictEqual(fs.readFileSync(GATEWAY_PID, 'utf8'), '4242\nport=18787\n',
     'the pid file must be restored to what it held before the failed start');
 });
@@ -667,6 +676,12 @@ test('a start whose child is ALIVE but silent keeps the pid file and still refus
   assert.strictEqual(value, false);
   assert.strictEqual(process.exitCode, 1, '"could not confirm" must not read as success to a script');
   assert.ok(out.includes('could not confirm it is serving'), out);
+  // Spec 009, FR-043: one sentence, a next step, then the path.
+  const lines = out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim());
+  const at = lines.findIndex((l) => l.includes('The gateway process is running'));
+  assert.ok(at >= 0 && lines[at + 1].trim().startsWith('Next: wait a moment, then run cheaper gateway status')
+    && lines[at + 2].trim() === 'The log file is ' + GATEWAY_LOG, out);
+  assert.ok(!out.includes('/healthz') && !out.includes('— see'), out);
   assert.ok(!out.includes('✓'), 'no green tick for something nothing verified\n' + out);
   assert.strictEqual(gateway.readPidFile().pid, alive.pid,
     'a live child of ours must stay recorded, or `cheaper gateway stop` can never reach it');
@@ -2156,8 +2171,11 @@ test('start says started only once the engine is up, not when the front door alo
   const got = await startWithDoor(() => gateway.start([], through(mod, null, DOOR('starting'))));
   assert.strictEqual(got.value, false, got.out);
   assert.strictEqual(got.code, 1);
-  assert.match(got.out, /front door is up .* engine is starting/);
-  assert.ok(!got.out.includes('gateway started'), got.out);
+  assert.match(got.out, /The gateway is running \(pid \d+\) on port 18787, but its engine is starting, so requests go straight to the provider and no saving feature runs\./);
+  const lines = got.out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim());
+  const at = lines.findIndex((l) => l.includes('but its engine is starting'));
+  assert.ok(lines[at + 1].trim().startsWith('Next: run cheaper gateway restart.') && lines[at + 2].trim() === 'The log file is /sandbox/autostart.log', got.out);
+  assert.ok(!got.out.includes('front door') && !got.out.includes('gateway started'), got.out);
 });
 
 test('a service-manager failure is said out loud, is not success, and nothing is started by hand', async () => {

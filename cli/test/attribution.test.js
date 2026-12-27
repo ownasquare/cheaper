@@ -80,7 +80,11 @@ test('each verdict family renders through the gateway', async () => {
   for (const g of ['Contributing', 'Needs a decision', 'Fix first', 'Cannot be measured', 'Waiting for data', 'Off or not wired']) {
     assert.ok(r.text.includes(g), g + '\n' + r.text);
   }
-  for (const f of p.features) assert.ok(r.text.includes(f.id) && r.text.includes(f.verdict.code), f.id);
+  const titles = { contributing: 'Contributing', decide: 'Needs a decision', fix_first: 'Fix first', unmeasured: 'Cannot be measured', waiting: 'Waiting for data', inactive: 'Off or not wired' };
+  for (const f of p.features) {
+    const line = r.text.split('\n').find((l) => l.includes('    ' + f.id + ' '));
+    assert.ok(line && line.includes(titles[f.verdict.family]) && !line.includes(f.verdict.code), f.id + ': ' + line);
+  }
 });
 
 test('the evidence routes are requested only when /healthz says attribution is true', async () => {

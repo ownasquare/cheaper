@@ -334,11 +334,12 @@ def app_source_entries():
 
 
 def cut_scenarios(heads):
-    """Reasons whose outcome the 300 character cut removed. The head is a REAL reason; the tail is
-    the text a writer adds after it, taken from the writer's own f-string. They are composed because no
-    single call produces a head of 300 characters and a tail together (the longest real head is
-    about 275 characters), so each is labelled `from: source` and the way it was made is in `note`."""
-    head = heads["gemini-hard"]
+    """Reasons whose outcome the 300 character cut removed. The head is a REAL reason that is already
+    longer than the cut (a Qwen call that compared three providers, 340 characters); the tail is the text a
+    writer adds after it, taken from the writer's own f-string, so the tail lies wholly beyond the cut. They
+    are composed because no real call that long ends in one of these tails, so each is labelled
+    `from: source` and the way it was made is in `note`."""
+    head = heads["qwen-providers-compared"]
     tails = [
         ("cut-capped-to-requested", "capped to requested", "; capped to requested 'sonnet' (upgrades disabled)", "sonnet",
          "router.py decide: `{reason}; capped to requested '{req}' (upgrades disabled)`"),
@@ -359,7 +360,7 @@ def cut_scenarios(heads):
     ]
     out = []
     for eid, _m, tail, tier, note in tails:
-        out.append((eid, "composed", head + tail, tier, "source", "a real Gemini reason, then " + note))
+        out.append((eid, "composed", head + tail, tier, "source", "a real Qwen reason of 340 characters, then " + note))
     return out
 
 
