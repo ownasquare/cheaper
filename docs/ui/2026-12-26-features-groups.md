@@ -32,3 +32,11 @@ The owner's words, 2026-12-26: "Fix everything that still needs fixing", and abo
 - A reader's explicit open or close wins over the search; while a search is in force, groups open by default.
 - If the data holds no group named "Not wired yet", nothing is moved last.
 - Page size: see `2026-12-26-dashboard-tab-header-access.md` (page 479.0 KB of 480, code 331.7 KB of 340, measured after T025). The limits are not raised.
+
+## What ran (2026-12-26, at `12a24248`)
+
+- heavy-run on FMP, `node --test` over 17 files (the two new/changed groups, the attribution dashboard tests, `html.test.js`, `profile_dashboard`, `layer_savings_panel`, `dashboard_brand`, `ui_pattern`, `plain_reasons`, `account-dashboard-gate`, `ui_tokens`, `brand_drift`, `layer_display_bases`, `report_basis_counts`): 400 tests, 400 pass, exit 0.
+- heavy-run on FMP, `test_dashboard_contrast.py`: 11 passed, exit 0.
+- `features_groups.test.js` against the parent page (`ATTR_DASHBOARD_HTML`): 11 of 11 red. Other new tests: red not shown.
+- **Not run**: every Playwright spec named above (this Mac's lane was held and its line and the FMP line were not empty when checked). They are written and `node --check` clean only. Pixel baselines stay red until T060.
+- Seen in a real browser (sandbox gateway, light and dark, 390 and 1440 px): see the report of the lane.
