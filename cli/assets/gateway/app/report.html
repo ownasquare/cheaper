@@ -1084,8 +1084,8 @@ function plainReason(row) {
     if (!mark) return '';
     var said = p.sentences.length ? p.sentences : notes;
     // warn marks the states where NO FIGURE CAN BE CLAIMED; they all come first in the table, so the mark is one of them.
-    var warn = labels.some(function(l){ return l === 'not_covered' || l === 'dollars_suppressed' ||
-      l === 'store_newer_than_reader' || l === 'state_unreadable'; }) ? ' warn' : '';
+    var warn = (labels.filter(function(l){ return l === 'not_covered' || l === 'dollars_suppressed' ||
+      l === 'store_newer_than_reader' || l === 'state_unreadable'; }).length > 0) ? ' warn' : '';
     return '<div><span class="chip' + warn + '" title="' + esc(said.join(' ')) + '">' + esc(mark) + '</span>' +
       said.map(function(s){ return '<div class="chip-note">' + esc(s) + '</div>'; }).join('') + '</div>';
   }

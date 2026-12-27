@@ -35,14 +35,15 @@ const text = (h) => String(h).replace(/<[^>]*>/g, '');
 // and a word-boundary scan then misses it (the mutation driver caught exactly that with a planted Total row).
 const words = (h) => String(h).replace(/<[^>]*>/g, ' ');
 
-test('drawer: seven sections, only the first open; a toggle is made in place and does not rewrite the drawer', async () => {
+test('drawer: eight sections (the last, "Technical details", is closed too), only the first open; a toggle is made in place and does not rewrite the drawer', async () => {
   const p = await loaded();
   p.dom.ids(p.fn.attrRowExtra({ id: 'hoist', editable: true, states: ['off', 'on'], state: 'on' }));
   const h = p.fn.attrDrawerHtml('hoist');
-  assert.strictEqual((h.match(/class="ev-sec-h"/g) || []).length, 7);
+  assert.strictEqual((h.match(/class="ev-sec-h"/g) || []).length, 8);
   assert.strictEqual((h.match(/aria-expanded="true"/g) || []).length, 1);
-  assert.strictEqual((h.match(/class="ev-sec-b" id="[^"]+" hidden/g) || []).length, 6);
-  for (const t of ['Did it do anything?', 'What it is worth, estimated', 'When it was on', 'Where it worked', 'Speed', 'Skips', 'Evidence']) assert.ok(h.includes(t), t);
+  assert.strictEqual((h.match(/class="ev-sec-b" id="[^"]+" hidden/g) || []).length, 7);
+  for (const t of ['Did it do anything?', 'What it is worth, estimated', 'When it was on', 'Where it worked', 'Speed', 'Skips', 'Evidence', 'Technical details']) assert.ok(h.includes(t), t);
+  assert.ok(h.indexOf('Evidence') < h.indexOf('Technical details'), 'Technical details is the last part');
   p.fn.attrToggleOpen('hoist', null);
   const drawer = p.dom.els['ev-drawer-hoist'], w = drawer.writes, body = p.dom.mk('ev-sec-hoist-3'), btn = p.dom.mk('btn');
   body.hidden = true;

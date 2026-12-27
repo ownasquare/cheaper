@@ -381,8 +381,8 @@ test('the ladder header drops its ADD-UP-to-lifetime claim when a window withhol
     comparisons: null, breakdown: [], trend: [],
   };
   const a = render(clean);
-  assert.ok(a.text.includes('these ADD UP to lifetime'), a.text);
-  assert.ok(!a.text.includes('the dollar column does not'), a.text);
+  assert.ok(a.text.includes('The periods do not overlap and add up to Lifetime.'), a.text);
+  assert.ok(!a.text.includes('amounts do not'), a.text);
 
   const dirty = Object.assign({}, clean, {
     periods: clean.periods.concat([{ key: 'week', label: 'Earlier this week',
@@ -390,12 +390,12 @@ test('the ladder header drops its ADD-UP-to-lifetime claim when a window withhol
       measured: { saved: null, calls: 2 }, estimated: { saved: null, calls: 0 } }]),
   });
   const b = render(dirty);
-  assert.ok(!b.text.includes('these ADD UP to lifetime'),
+  assert.ok(!b.text.includes('and add up to Lifetime.'),
     `the page may not assert an additivity it does not have:\n${b.text}`);
-  assert.ok(b.text.includes('the dollar column does not'), b.text);
+  assert.ok(b.text.includes('amounts do not, because some are withheld'), b.text);
   assert.match(b.text, /1 window\(s\) below withhold their dollars/);
   // The COUNTS are still additive and the caveat must not overreach into them.
-  assert.match(b.text, /COUNTS add up to lifetime/);
+  assert.match(b.text, /Calls add up to Lifetime/);
 });
 
 test('a real SUPPRESSED window renders "withheld" in the ladder and keeps its exact n', () => {
@@ -515,12 +515,12 @@ const win = (labels, notes, over) => Object.assign({ key: 'k', label: 'Period', 
   measured: null, estimated: null, events: {}, labels, notes }, over || {});
 
 test('T064 cheaper reports: every label is a mark with its sentence, a new label is "See note", and the gateway note stays under Details', () => {
-  const periods = PLAIN.PLAIN_PERIODS.map((p, i) => win([p.label], ['GATEWAY NOTE ' + p.label], { label: 'P' + i }));
+  const periods = PLAIN.PLAIN_PERIODS.map((p, i) => win([p.label], ['GATEWAY NOTE ' + i], { label: 'P' + i }));
   const t = render(reportFrom([], { periods, legacy: null })).text;
   for (const p of PLAIN.PLAIN_PERIODS) {
     assert.ok(t.includes('↳ ' + p.mark + '\n'), p.label + ': the mark');
     assert.ok(t.includes('      ' + p.text + '\n'), p.label + ': the sentence, on its own line');
-    assert.ok(t.includes('        GATEWAY NOTE ' + p.label + '\n'), p.label + ': the gateway note, unchanged, under Details');
+    assert.ok(t.includes('        GATEWAY NOTE ' + PLAIN.PLAIN_PERIODS.indexOf(p) + '\n'), p.label + ': the gateway note, unchanged, under Details');
   }
   assert.ok(t.split('\n').filter((l) => l.trim() === 'Details:').length === 9);
   const two = render(reportFrom([], { periods: [win(['partial_coverage', 'not_covered'], [])], legacy: null })).text;

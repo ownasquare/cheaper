@@ -707,7 +707,9 @@ test('report.html: renders the DISJOINT ladder when D.report is present', () => 
   assert.ok(out.includes('Not priced'));
   assert.ok(out.includes('2026-08-07'));
   // Per-window labels travel with their own row.
-  assert.ok(out.includes('dollars suppressed') && out.includes('partial coverage'));
+  // Spec 009 T063: a label is shown as its mark, with its sentence printed under it (never as the code with its underscores gone).
+  assert.ok(out.includes('Amount withheld') && out.includes('Partly covered'));
+  assert.ok(!out.includes('dollars suppressed') && !out.includes('partial coverage'));
 
   // "Counted and visible" is a claim about a VALUE and about an ELEMENT, not about a
   // header string or a tooltip.
@@ -3159,25 +3161,25 @@ test('FOUR RENDERERS, ONE STORY: the ladder heading never asserts an additivity 
 
     // CLEAN: nothing withholds, so the claim is true and is made.
     const clean = fourSurfaces([ABSENT_WINDOW]);
-    assert.match(clean.dashboardLadderRaw.head, /these add up to lifetime/,
+    assert.match(clean.dashboardLadderRaw.head, /do not overlap and add up to Lifetime/,
       'the dashboard dropped a true additivity claim');
     assert.ok(!/the dollar column does not/.test(clean.dashboardLadderRaw.all),
       'the dashboard caveated a column that does add up');
-    assert.match(clean.terminal, /these ADD UP to lifetime/,
+    assert.match(clean.terminal, /do not overlap and add up to Lifetime/,
       'the terminal dropped a true additivity claim');
 
     // DIRTY: one window withholds, so neither surface may assert it.
     const dirty = fourSurfaces([ABSENT_WINDOW, WITHHELD_WINDOW]);
-    assert.ok(!/these add up to lifetime/.test(dirty.dashboardLadderRaw.head),
+    assert.ok(!/and add up to Lifetime/.test(dirty.dashboardLadderRaw.head),
       `the dashboard heading asserts an additivity the same table contradicts: `
       + dirty.dashboardLadderRaw.head);
-    assert.match(dirty.dashboardLadderRaw.head, /the dollar column does not/,
+    assert.match(dirty.dashboardLadderRaw.head, /amounts do not, because some are withheld/,
       'the dashboard heading does not say WHICH column fails to add up');
-    assert.match(dirty.dashboardLadderRaw.head, /COUNTS add up to lifetime/,
+    assert.match(dirty.dashboardLadderRaw.head, /Calls add up to Lifetime/,
       'the caveat overreached into the counts, which ARE additive and never withheld');
-    assert.ok(!/these ADD UP to lifetime/.test(dirty.terminal),
+    assert.ok(!/and add up to Lifetime/.test(dirty.terminal),
       'the terminal heading asserts an additivity the same screen contradicts');
-    assert.match(dirty.terminal, /the dollar column does not/);
+    assert.match(dirty.terminal, /amounts do not, because some are withheld/);
 
     // Both surfaces carry the SAME explanatory sentence, so a reader who sees one and then
     // the other is told the same thing about the same payload.
@@ -4428,14 +4430,15 @@ test('report.html: every label a producer can emit has tooltip text, on both run
     assert.ok(slugs.has(known), `the scanner no longer sees the "${known}" producer`);
   }
 
-  const mapSrc = /var LABEL_TEXT = \{([\s\S]*?)\n  \};/.exec(scriptBlocks(readReport()).join('\n'));
-  assert.ok(mapSrc, 'report.html no longer declares a LABEL_TEXT map');
-  const covered = new Set([...mapSrc[1].matchAll(/^\s*([a-z_]+)\s*:/gm)].map((m) => m[1]));
+  // Spec 009 T063: a label is now a mark with its sentence, from the table in plain_reasons.js (FR-084), which the page carries a
+  // byte-for-byte copy of. A label with no entry would read "See note" and print the gateway's note instead of its own sentence.
+  const covered = new Set(PLAIN_SRC.PLAIN_PERIODS.map((p) => p.label));
+  assert.strictEqual(covered.size, 9);
 
   const missing = [...slugs].filter((s) => !covered.has(s)).sort();
   assert.deepStrictEqual(missing, [],
-    `these labels can be emitted but have no LABEL_TEXT entry in report.html, so their `
-    + `chip's tooltip falls back to the raw slug: ${missing.join(', ')}`);
+    `these labels can be emitted but have no mark and sentence in PLAIN_PERIODS, so the printed report `
+    + `would show "See note" for them: ${missing.join(', ')}`);
 });
 
 test('report.html: every state that claims no figure is warned, and no warn slug is a typo', () => {
@@ -4474,13 +4477,11 @@ test('report.html: every state that claims no figure is warned, and no warn slug
     'the warn scanner extracted no slug at all from the chips() warn expression; its shape '
     + 'has changed and every assertion below would pass by vacuity');
 
-  const mapSrc = /var LABEL_TEXT = \{([\s\S]*?)\n  \};/.exec(script);
-  assert.ok(mapSrc, 'report.html no longer declares a LABEL_TEXT map');
-  const covered = new Set([...mapSrc[1].matchAll(/^\s*([a-z_]+)\s*:/gm)].map((m) => m[1]));
+  const covered = new Set(PLAIN_SRC.PLAIN_PERIODS.map((p) => p.label));
 
   const unknown = [...warned].filter((s) => !covered.has(s)).sort();
   assert.deepStrictEqual(unknown, [],
-    `chips() warns on slug(s) that LABEL_TEXT does not define, so no producer emits them and `
+    `chips() warns on slug(s) that PLAIN_PERIODS does not define, so no producer emits them and `
     + `the comparison can never fire: ${unknown.join(', ')}`);
 
   for (const noFigure of ['not_covered', 'dollars_suppressed', 'store_newer_than_reader',
@@ -6321,7 +6322,8 @@ test('T063 report.html: group names are the page\'s words, and the codes in the 
   const { out } = renderReport(T63_REPORT({ breakdown: { served: [], base: [], harness: [], decision: [],
     tier: [g('passthrough'), g('(unclassified)'), g('(unknown)'), g('haiku', { estimated_usage: 2, undatable: 1, undated: 1, non_2xx: 1, a_new_code: 1 })] } }));
   const keys = [...out.matchAll(/<td class="mono">([^<]*)<\/td>/g)].map((m) => m[1]);
-  assert.deepStrictEqual(keys, ['kept', 'not recorded', 'not recorded', 'haiku']);
+  // The first four are the tier table; the rest are the other tables of the same report (a day, two model ids).
+  assert.deepStrictEqual(keys.slice(0, 4), ['kept', 'not recorded', 'not recorded', 'haiku']);
   assert.ok(!/passthrough|\(unclassified\)|\(unknown\)/.test(out.replace(/<script[\s\S]*?<\/script>/g, '')), 'a raw group name is on the page');
   const title = unescH(/<td class="num" title="([^"]*)">/.exec(out)[1]);
   assert.strictEqual(title, ['No price: the provider did not report the tokens.', 'No price: the call has no usable date.', 'No price: the call did not succeed.', 'No price for this call.'].join(' '),

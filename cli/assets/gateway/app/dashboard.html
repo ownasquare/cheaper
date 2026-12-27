@@ -3223,13 +3223,13 @@ function plainReason(row) {
     var notes = suppressionNotes(w), p = plainPeriod(w && w.labels, notes);
     var mark = p.mark || (notes.length ? 'See note' : '');
     if (!mark) return '';
-    var said = p.sentences.length ? p.sentences : notes, id = 'pm' + i;
+    var said = p.sentences.length ? p.sentences : notes;
     var rest = notes.filter(function(n){ return said.indexOf(n) < 0; });
     var para = function(a){ return a.map(function(s){ return '<p>' + esc(s) + '</p>'; }).join(''); };
     var name = esc('What the mark ' + mark + ' means for ' + (w.label || w.key || 'this period'));
     return '<tr class="rownote"><td colspan="7"><span class="pmark">' + esc(mark) + '</span>'
-      + '<button type="button" class="info-btn" data-pop="' + id + '" aria-expanded="false" aria-controls="' + id + '" aria-label="' + name + '">i</button>'
-      + '<div class="info-pop" id="' + id + '" tabindex="0" role="group" aria-label="' + name + '" data-print hidden>'
+      + '<button type="button" class="info-btn" data-pop="pm' + i + '" aria-expanded="false" aria-controls="pm' + i + '" aria-label="' + name + '">i</button>'
+      + '<div class="info-pop" id="pm' + i + '" tabindex="0" role="group" aria-label="' + name + '" data-print hidden>'
       + para(said) + (rest.length ? '<p><b>Details</b></p>' + para(rest) : '') + '</div></td></tr>';
   }
 

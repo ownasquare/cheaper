@@ -116,7 +116,7 @@ test('paper: the basis line, the price line and the period marks print under the
   // The panels built by the page's own code carry the mark too, so they print when they are on the page.
   assert.match(DASHBOARD, /class="info-pop" id="pmOld"[^>]*data-print hidden>/, 'the old chats');
   assert.match(DASHBOARD, /class="info-pop" id="provInfo"[^>]*data-print hidden>/, 'the price line');
-  assert.match(DASHBOARD, /class="info-pop" id="' \+ id \+ '"[^>]*data-print hidden>/, 'a period mark');
+  assert.match(DASHBOARD, /class="info-pop" id="pm' \+ i \+ '"[^>]*data-print hidden>/, 'a period mark');
 });
 
 test('paper: a deleted print rule is caught, by the id of what it would drop', () => {
