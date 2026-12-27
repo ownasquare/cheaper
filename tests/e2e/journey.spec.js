@@ -136,6 +136,57 @@ test.describe('Logs journey', () => {
     expectClean(pageErrors, 'the Why cell logged problems');
   });
 
+  test('one icon explains all twelve columns, Basis and Grain first; no tooltip begins "Non-hideable"; Basis and Grain stay locked (spec 009 FR-083)', async ({ dash, pageErrors }) => {
+    const page = await dash.open('logs');
+    await expect(page.locator('#logsBody tr').first()).toBeVisible();
+    await expect(page.locator('#tab-logs h2').first()).toContainText('Every recorded call');
+    await expect(page.locator('#tab-logs h2 .h2note').first()).toHaveText('each at the price of its own day');
+    const btn = page.locator('button[data-pop="logsColsInfo"]');
+    await btn.click();
+    const pop = page.locator('#logsColsInfo');
+    await expect(pop).toBeVisible();
+    const names = await pop.locator('p > b').allTextContents();
+    expect(names.length, 'one sentence for each of the twelve columns').toBe(12);
+    expect(names.slice(0, 2)).toEqual(['Basis.', 'Grain.']);
+    const heads = await page.$$eval('#logsTable thead th', (th) => th.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    expect(heads.length).toBe(12);
+    for (const h of heads) expect(names.map((n) => n.replace(/\.$/, '').replace(/\s+/g, ' ')), `no sentence for ${h}`).toContain(h);
+    expect(await page.locator('#logsTable thead th[title^="Non-hideable"]').count()).toBe(0);
+    expect(await page.locator('#logsTable thead th.locked').count()).toBe(2);
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    expectClean(pageErrors, 'the column icon logged problems');
+  });
+
+  test('the footer names what is missing in plain words, made from the counts, and is empty without a count (spec 009 FR-082)', async ({ dash, page, pageErrors }) => {
+    await dash.open('logs');
+    await expect(page.locator('#logsBody tr').first()).toBeVisible();
+    expect((await page.locator('#logsFooter').innerText()).trim(), 'a notice with no count behind it').toBe('');
+    await page.route('**/api/v1/logs?*', async (route) => {
+      const r = await route.fetch();
+      const j = await r.json();
+      j.read = Object.assign({}, j.read, { unreadable: 2, corrupt: 1, bad: 3, future_schema: 1, partial_tail: 2 });
+      j.fold = Object.assign({}, j.fold, { quarantined: 4 });
+      j.count_capped = true;
+      await route.fulfill({ response: r, json: j });
+    });
+    await page.locator('#fApply').click();
+    const foot = page.locator('#logsFooter');
+    for (const t of [
+      '4 records are left out: they are not certain enough to count.',
+      '2 files of records could not be opened, so calls are missing here. How many is not known.',
+      '1 file of records is damaged, so calls are missing here. How many is not known.',
+      '3 lines could not be read and were left out.',
+      '1 record was written by a newer Cheaper and is not counted.',
+      'The last line of 2 files was still being written. It is read next time.',
+      'More than 20,000 calls match. The exact number is not counted.']) {
+      await expect(foot, t).toContainText(t);
+    }
+    await expect(foot).toBeVisible();
+    expect(await foot.innerText()).not.toMatch(/quarantined|segment|fold|partial line|NEWER|CORRUPT/);
+    expectClean(pageErrors, 'the footer logged problems');
+  });
+
   test('the Monitor feed shows plain reasons and the words "kept" and "not recorded" for sizes (spec 009 FR-036)', async ({ dash, pageErrors }) => {
     const page = await dash.open('monitor');
     await expect(page.locator('#recentBody tr').first()).toBeVisible();

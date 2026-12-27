@@ -5983,3 +5983,48 @@ test('dashboard.html Logs: the table needs about 1060 px, so below 1300 px each 
   // The labels come from the header cells, which keep their texts (three tests name them).
   assert.match(html, /heads\[k\]\.textContent/);
 });
+
+// ---------------------------------------------------------------------------
+// Spec 009 T062 (FR-082, FR-083): the Logs heading, its column icon and its footer notices.
+// ---------------------------------------------------------------------------
+function logsFooterDriver() {
+  const js = scriptBlocks(fs.readFileSync(DASHBOARD, 'utf8')).join('\n');
+  const els = { logsBody: { innerHTML: '' }, logsFooter: { innerHTML: '' }, logsPrev: {}, logsNext: {}, logsRange: {} };
+  const doc = { getElementById: (id) => els[id] || null, querySelectorAll: () => [] };
+  const drive = new Function('document', 'location', plainCopy(js) + 'var logsApiV1 = true, logsLoading = false, logsCursorStack = [];\n'
+    + ['num', 'esc', 'truncate', 'whyPlain', 'whyCell', 'renderLogs'].map((n) => fnSource(js, n)).join('\n\n')
+    + '\nreturn function(rows, meta, old){ logsApiV1 = !old; renderLogs(rows, meta); };')(doc, { origin: 'http://127.0.0.1:1' });
+  return (meta, old) => { els.logsFooter.innerHTML = 'untouched'; drive([], meta, old); return els.logsFooter.innerHTML; };
+}
+
+test('dashboard.html Logs footer: each count gives its sentence, and no count gives none', () => {
+  const foot = logsFooterDriver();
+  assert.strictEqual(foot({ fold: { quarantined: 0 }, read: { bad: 0, partial_tail: 0, future_schema: 0, unreadable: 0, corrupt: 0 } }), '');
+  assert.strictEqual(foot({}), '');
+  const all = foot({ fold: { quarantined: 4 }, count_capped: true,
+    read: { unreadable: 2, corrupt: 1, bad: 3, future_schema: 1, partial_tail: 2 } }).split('<br>');
+  assert.deepStrictEqual(all, [
+    '4 records are left out: they are not certain enough to count.',
+    '2 files of records could not be opened, so calls are missing here. How many is not known.',
+    '1 file of records is damaged, so calls are missing here. How many is not known.',
+    '3 lines could not be read and were left out.',
+    '1 record was written by a newer Cheaper and is not counted. Update it: npm i -g cheaper',
+    'The last line of 2 files was still being written. It is read next time.',
+    'More than 20,000 calls match. The exact number is not counted.']);
+  assert.deepStrictEqual(foot({}, true).split('<br>'), ['This gateway is older and shows only its own calls. Restart it: cheaper gateway restart']);
+  for (const old of ['quarantined', 'fold', 'segment', 'partial line', 'NEWER', 'honest cap']) assert.ok(!all.join(' ').includes(old), old);
+});
+
+test('dashboard.html Logs: the heading, the column icon and the header cells', () => {
+  const html = fs.readFileSync(DASHBOARD, 'utf8');
+  assert.match(html, /<h2>Every recorded call\s*<span class="h2note">each at the price of its own day<\/span><button type="button" class="info-btn" data-pop="logsColsInfo"/);
+  assert.ok(!/Audit register|billing SKU/.test(html), 'the old heading is back');
+  const panel = /<div class="info-pop" id="logsColsInfo"[\s\S]*?<\/div>/.exec(html)[0];
+  const names = [...panel.matchAll(/<p><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/&rarr;/g, '→').replace(/&Delta;/g, 'Δ'));
+  assert.deepStrictEqual(names, ['Basis.', 'Grain.', 'When.', 'Source.', 'Baseline → Served.', 'Decision.', 'Tokens.',
+    'Baseline $.', 'Actual $.', 'Δ $.', 'Why.', 'Reasoning.']);
+  assert.ok(!/Non-hideable/.test(html), 'a tooltip still begins "Non-hideable"');
+  assert.match(html, /<th class="locked">Basis<\/th>/);
+  assert.match(html, /<th class="locked">Grain<\/th>/);
+  assert.match(html, /'new ' \+ i\.toLocaleString\('en-US'\)\s*\+ ' · answer '[\s\S]*?read from the cache[\s\S]*?written to the cache/);
+});

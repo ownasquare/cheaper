@@ -32,3 +32,14 @@ Why a sentence may name a size only with the row's `tier`: a stored reason is cu
 
 ### What it affects
 `dashboard.html` only on the page side; `plain_reasons.js` and its test (lane A owns them from here). Pixel baselines of the Logs tab change and stay red until T060 renews them (they are not renewed here).
+
+## T062. Logs: heading, column icon, footer notices
+
+| Place | Before | Now |
+|---|---|---|
+| Heading | "Audit register", note "every call, priced at its own day and billing SKU" | "Every recorded call", note "each at the price of its own day" (FR-083) |
+| Column help | tooltips on `Basis` and `Grain` beginning "Non-hideable: ...", a long one on `Reasoning` | none on the header cells (their texts are unchanged: three tests name them; `Basis` and `Grain` keep the class `locked`). One info icon beside the heading (`data-pop="logsColsInfo"`) opens twelve sentences, Basis and Grain first, one per column |
+| Tokens cell tooltip | "fresh in ... cache write 5m ..." | "new ... answer ... read from the cache ... written to the cache, 5 minutes ... 1 hour ...". The old closing sentence about how cache reads and writes are billed stays as it was |
+| Footer | "N row(s) were quarantined from the fold ...", "N segment(s) end in a partial line ...", "NEWER Cheaper", the 20,000 cap in a sentence of its own | the sentences of FR-082, made by `plainStoreNotices` from the counts the register sends (`fold.quarantined`, `read.unreadable`, `read.corrupt`, `read.bad`, `read.future_schema`, `read.partial_tail`, `count_capped`/`truncated`, and the absence of `/api/v1`). A count of 0 gives no sentence, so the footer is empty when nothing is missing. It stays visible (a missing record changes what the figures mean). "Lines that do not parse" (`read.bad`) had no notice before |
+
+Tests: `cli/test/html.test.js` (footer driver: each count, none without a count, the old words gone; the heading, the twelve sentences in order, no "Non-hideable", the cache words); `tests/e2e/journey.spec.js` (the icon opens twelve sentences and Esc closes it; the footer with counts injected through the real route, empty without them).

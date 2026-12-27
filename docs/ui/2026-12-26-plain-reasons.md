@@ -123,3 +123,7 @@ them in T012 to T014. Until then the change adds files only.
 Whether the sentences read well to a person who does not know Cheaper (T061's reader decides). Real traffic.
 Reasons of a gateway older or newer than this tree. Row 5's branch is not called by `app.py` today
 (`meta_fallback_route` has no caller); the sentence is for the day it is.
+
+## Where the dashboard shows them (lane A, T022 and T062)
+
+The Logs tab shows the notices of FR-082 in its footer, from the counts the register sends and through the page's own copy of `plainStoreNotices`; the Why cell, the Monitor feed and Peek show `plainReason(...).short`, and the Logs dollar cells show `plainUnpriced`. See `docs/ui/2026-12-26-dashboard-plain-words-logs-reports.md` for the table of what changed.

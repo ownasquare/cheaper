@@ -1070,8 +1070,22 @@
   <!-- ============================== LOGS =============================== -->
   <section class="tabpane" id="tab-logs">
     <div class="panel">
-      <h2>Audit register
-        <span class="h2note">every call, priced at its own day and billing SKU</span></h2>
+      <h2>Every recorded call
+        <span class="h2note">each at the price of its own day</span><button type="button" class="info-btn" data-pop="logsColsInfo" aria-expanded="false" aria-controls="logsColsInfo" aria-label="What each column of the table means">i</button></h2>
+      <div class="info-pop" id="logsColsInfo" tabindex="0" role="group" aria-label="What each column of the table means" hidden>
+        <p><b>Basis.</b> Whether the figures rest on usage the provider reported (measured) or on an estimate from your chat files (estimated). The two are never added.</p>
+        <p><b>Grain.</b> Whether the row is one call or one whole chat. A count of calls and a count of chats are never added.</p>
+        <p><b>When.</b> The time of the call on this computer. Hover for the full time.</p>
+        <p><b>Source.</b> The tool that sent the call.</p>
+        <p><b>Baseline &rarr; Served.</b> The model that was asked for, then the one that answered.</p>
+        <p><b>Decision.</b> Whether Cheaper kept the model, moved it down (downgrade) or up (escalate).</p>
+        <p><b>Tokens.</b> New tokens sent, then tokens in the answer. Hover for the tokens read from the cache and written to the cache.</p>
+        <p><b>Baseline $.</b> What the call would have cost on the model that was asked for.</p>
+        <p><b>Actual $.</b> What the call cost on the model that answered.</p>
+        <p><b>&Delta; $.</b> Baseline minus actual. A dash means no figure is given; hover for the reason.</p>
+        <p><b>Why.</b> One sentence on why this model was used. Its icon lists every rule that applied. The exact stored text is in the CSV and JSON export.</p>
+        <p><b>Reasoning.</b> The thinking level the tool asked for. Not recorded for older calls; &ldquo;none*&rdquo; means off or not recorded.</p>
+      </div>
 
       <!-- Filtering and sorting are SERVER-SIDE over the full match set. Sorting the
            100 loaded rows while 20,000 match is a lie about what the sort means. -->
@@ -1118,8 +1132,8 @@
             <!-- basis and grain are NON-HIDEABLE and are present in every export row.
                  A later "simplify the table" change that drops them would silently
                  re-mix a per-call measured figure with a per-chat estimated one. -->
-            <th class="locked" title="Non-hideable: measured and estimated figures must never be read as one column">Basis</th>
-            <th class="locked" title="Non-hideable: a chat count and a call count must never be summed">Grain</th>
+            <th class="locked">Basis</th>
+            <th class="locked">Grain</th>
             <th>Source</th>
             <th>Baseline &rarr; Served</th>
             <th>Decision</th>
@@ -1130,8 +1144,8 @@
             <th>Why</th>
             <!-- Last, on purpose: the columns before it keep their positions. What the caller ASKED
                  for (requested), in the registry's words; "applied" needs a capture the gateway
-                 does not have, so the tooltip says so. -->
-            <th title="The reasoning level the caller asked for. Not recorded for calls that predate the column; none is shown as &quot;none*&quot; because the gateway cannot tell off from not set.">Reasoning</th>
+                 does not have, so the cell's own tooltip says so. -->
+            <th>Reasoning</th>
           </tr></thead>
           <tbody id="logsBody"></tbody>
         </table>
@@ -4535,12 +4549,12 @@ function plainReason(row) {
     var i = pick(r, 'in', 'in_tokens'), o = pick(r, 'out', 'out_tokens');
     var cr = num(r.cache_read, 0), c5 = num(r.cache_create_5m, 0), c1 = num(r.cache_create_1h, 0);
     var cu = num(r.cache_create_unknown, 0);
-    var title = 'fresh in ' + i.toLocaleString('en-US')
-      + ' · out ' + o.toLocaleString('en-US')
-      + ' · cache read ' + cr.toLocaleString('en-US')
-      + ' · cache write 5m ' + c5.toLocaleString('en-US')
-      + ' · cache write 1h ' + c1.toLocaleString('en-US')
-      + (cu ? ' · cache write (TTL unknown) ' + cu.toLocaleString('en-US') : '')
+    var title = 'new ' + i.toLocaleString('en-US')
+      + ' · answer ' + o.toLocaleString('en-US')
+      + ' · read from the cache ' + cr.toLocaleString('en-US')
+      + ' · written to the cache, 5 minutes ' + c5.toLocaleString('en-US')
+      + ' · written to the cache, 1 hour ' + c1.toLocaleString('en-US')
+      + (cu ? ' · written to the cache, time unknown ' + cu.toLocaleString('en-US') : '')
       + ' — cache reads bill at ~0.1x fresh input and 1h writes at 2x, so the split '
       + 'is what makes this row\'s cost real rather than notional.';
     return '<td class="num" title="' + esc(title) + '">'
@@ -4655,26 +4669,18 @@ function plainReason(row) {
     if (prev) prev.disabled = logsLoading || logsCursorStack.length === 0;
     if (next) next.disabled = logsLoading || !(meta && (meta.next_cursor || meta.has_more));
     if (footer){
-      var bits = [];
-      if (meta && (meta.count_capped || meta.truncated)) {
-        bits.push('The match count is capped at 20,000 — an honest cap beats a wrong exact number.');
-      }
-      var f = meta && meta.fold;
-      if (f){
-        var q = num(f.quarantined, 0);
-        if (q) bits.push(q + ' row(s) were quarantined from the fold because their identity '
-          + 'could not be proven (pre-migration gateway rows, weak-key conflicts, or a '
-          + '>2x output disagreement on one provider id). They claim nothing.');
-      }
-      var rd = meta && meta.read;
-      if (rd && num(rd.partial_tail, 0)) {
-        bits.push(num(rd.partial_tail,0) + ' segment(s) end in a partial line (a chat is still writing) — skipped, not lost.');
-      }
-      if (rd && num(rd.future_schema, 0)) {
-        bits.push(num(rd.future_schema,0) + ' event(s) were written by a NEWER Cheaper and are not counted. Upgrade with `npm i -g cheaper`.');
-      }
-      if (!logsApiV1) bits.push('This gateway build has no /api/v1 register; showing the legacy proxy log only. '
-        + 'Restart it with `cheaper gateway restart`.');
+      // What is missing, in plain words made from the counts (spec 009 FR-082); a sentence appears only for a count above zero.
+      var f = meta && meta.fold, rd = meta && meta.read;
+      var bits = plainStoreNotices({
+        quarantined: f ? num(f.quarantined, 0) : 0,
+        unreadable: rd ? num(rd.unreadable, 0) : 0,
+        corrupt: rd ? num(rd.corrupt, 0) : 0,
+        bad: rd ? num(rd.bad, 0) : 0,
+        futureSchema: rd ? num(rd.future_schema, 0) : 0,
+        partialTail: rd ? num(rd.partial_tail, 0) : 0,
+        capped: !!(meta && (meta.count_capped || meta.truncated)),
+        olderGateway: !logsApiV1
+      });
       footer.innerHTML = bits.map(esc).join('<br>');
     }
   }
