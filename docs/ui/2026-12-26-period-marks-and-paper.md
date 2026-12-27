@@ -197,3 +197,31 @@ found in `plain` and not in `layout` means `-layout` is the instrument fault; a 
 not print. If case 1 now passes, the premise above was the cause.
 
 The Playwright spec runs only on GitHub's Linux CI; this change was syntax-checked with `node --check` and has not run.
+
+## The second run: what the printed report holds (2026-12-27)
+
+GitHub run 52082576772 (commit `ad658ce1`): **1090 passed, 4 failed, 52 skipped.** Result of the diagnostics above, in numbers:
+
+- **Case 1 passes in every project.** So the 19 against 109 was the test printing a page that had loaded only its last tab, as the
+  reading of the code suggested: once every tab is loaded the paper holds at least as many dollar figures as the screens show.
+  The printed report was not dropping figures it had.
+- **What case 2's PDF shows about unopened tabs.** Case 2 loads only the Reports tab before printing, and its PDF has 8 pages and 48
+  dollar figures (the same in both readings): pages 1 to 5 (Dashboard, Reports) hold them (5, 10, 14, 15 and 4), while pages 6 to 8
+  (Logs, Monitor, Features) hold none because those tabs were never opened on that page. That is the same property as the product
+  question at the end of this section, seen in the PDF itself.
+- **Case 2 fails in four projects, and the diagnostic shows why, not that anything is missing.** The line the test looked for,
+  "EVENTS: MEASURED | ESTIMATED", is read from the page at the screen's width, where it is one string. The PDF is paginated at A4
+  width, narrower, so the table stacks and prints the same words as separate labelled cells: page 4 reads "SAVED (MEASURED) SAVED
+  (ESTIMATED) ... EVENTS (MEASURED) EVENTS (ESTIMATED)". Both Poppler readings found `events`, `measured` and `estimated` in order
+  (3 of 3 words). Nothing is missing; the exact string was a stale premise.
+
+**The change (a stale premise, not a weaker test).** `onPaper(read, line)` in `paper.spec.js` accepts a line when it is on the paper word for
+word, or when its words follow one another, in order, within twice the line's length plus 40 characters in the plain reading (a cell's
+words stay together there). An empty line is never found. Words scattered over a page, a line that is not there and the wrong order all
+still fail: a scratch check (`test_onpaper.js`, run before landing) extracted the real function and ran six cases, the real diagnostic text
+and four negative controls; the first run found a flaw (an empty line passed, because every string includes the empty string), fixed in the same change.
+
+**Open:** the next Linux run decides whether case 2 passes; T063 is ticked only on that result. **A product question this leaves**: the
+tabs fill when they are opened, so printing from a page on which only the Dashboard tab was visited puts only what was loaded on the
+paper. The test now models a person who has opened each tab; whether printing should load every tab first is a product decision, not
+settled here.

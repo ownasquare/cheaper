@@ -33,6 +33,28 @@ function pdfRead(pdfPath) {
 }
 const dollars = (s) => (String(s).match(/-?\$[\d,]+\.\d{2}/g) || []).length;
 
+// ONPAPER-BEGIN
+// Is a line of the page on the paper? The screen reads one string ("EVENTS: MEASURED | ESTIMATED") where the paper, which is
+// paginated at A4 width, narrower than the screen, stacks a table and prints the same header as separate labelled cells
+// ("EVENTS (MEASURED) EVENTS (ESTIMATED)"). So the line counts as printed when it is there word for word, or when its words follow each
+// other, in order, close together, in the paper's own reading order (Poppler without -layout, which keeps a cell's words together).
+// The window is the line's length twice plus 40 characters, so words scattered over a page do not count.
+function onPaper(read, line) {
+  if (!unspaced(line)) return false;   // an empty line is never "found": every string includes ''
+  if (unspaced(read.layout).toLowerCase().includes(String(line).toLowerCase())) return true;
+  const words = String(line).toLowerCase().split(/[^a-z0-9$.,%]+/).filter(Boolean);
+  if (!words.length) return false;
+  const hay = unspaced(read.plain).toLowerCase();
+  const span = String(line).length * 2 + 40;
+  for (let from = hay.indexOf(words[0]); from >= 0; from = hay.indexOf(words[0], from + 1)) {
+    let at = from, ok = true;
+    for (const w of words.slice(1)) { const i = hay.indexOf(w, at + 1); if (i < 0 || i - from > span) { ok = false; break; } at = i; }
+    if (ok) return true;
+  }
+  return false;
+}
+// ONPAPER-END
+
 // A failure message that names which explanation is true, in numbers (kept under 3,000 characters; built only on a failure).
 // Pages and per-page dollar counts say whether figures are missing or whole pages are; the second reading says whether
 // -layout is the fault; the word search says whether a line is absent or only split from its neighbours.
@@ -155,7 +177,7 @@ test.describe('the printed dashboard', () => {
       // The sentences are the ones of the table, not a second wording.
       const known = new Set(PLAIN.PLAIN_PERIODS.map((p) => unspaced(p.text)));
       expect(marks.some((m) => m.said.some((s) => known.has(unspaced(s)))), 'no mark used a sentence of the table').toBe(true);
-      for (const c of neverOpened) { missing = c.line; expect(pdf, `a line of the section ${c.id}, which was closed on screen, is not on the paper: ${c.line}`).toContain(c.line); }
+      for (const c of neverOpened) { missing = c.line; expect(onPaper(read, c.line), `a line of the section ${c.id}, which was closed on screen, is not on the paper: ${c.line}`).toBe(true); }
     });
     expectClean(pageErrors, 'printing the Reports tab');
   });
