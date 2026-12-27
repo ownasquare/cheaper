@@ -80,6 +80,12 @@ const HELP = `
                         explain <id>        the reasons, thresholds and numbers
                                             behind one feature's verdict
                         open                open the Features tab in your browser
+                        (no flag)           a short summary: how many features there
+                                            are, how many are on, which need a
+                                            look, and only the features that are
+                                            on or have something to report
+                        --all               the complete list, including every
+                                            feature that is off or not connected
                         --json              the gateway's payload, unchanged
                         --window all|30d|7d|today   --harness H   --model M
                         --effort none|low|medium|high   --effort-raw E

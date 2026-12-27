@@ -125,7 +125,9 @@ async function featuresCommand(argv, deps) {
     }
     notes.push('A sunset candidate is a prompt to decide, not an instruction: nothing is turned off automatically.');
   }
-  out(R.renderReport(shown, { color, notes }).join('\n'));
+  // The short view is the default (spec 009 FR-097). The whole list is printed when `--all` is given, and also when
+  // `--verdict` is: asking for one verdict (even "off") means the person wants those rows, not a summary of them.
+  out(R.renderReport(shown, { color, notes, all: !!o.all || !!o.verdict }).join('\n'));
   return 0;
 }
 
