@@ -702,24 +702,25 @@ async function checkIn(program, base, stand, left) {
     keys.forEach((k, i) => putFile(file(k), `${long[i]}\n`));
     const send = async () => {
       stand.got.length = 0;
-      if (left() <= 0) return '';
+      if (left() <= 0) return null;
       await exec(program, ['-p', 'Reply with OK.', '--no-session-persistence'], env, dir, Math.min(RUN_MS, left()));
-      return stand.got.join('\n');
+      return stand.got.length ? stand.got.join('\n') : null; // an empty request is still a request
     };
     const has = (text, list) => list.every((x) => text.includes(x));
     const none = (text, list) => list.every((x) => !text.includes(x));
-    if (!has(await send(), long)) return { result: 'inconclusive', why: 'the baseline did not show the invented files' };
+    const first = await send();
+    if (first === null || !has(first, long)) return { result: 'inconclusive', why: 'the baseline did not show the invented files' };
     for (let i = 0; i < keys.length; i++) {
       const item = { key: keys[i], path: file(keys[i]), sha: sha(`${long[i]}\n`), bytes: long[i].length + 1, copy: `${short[i]}\n` };
       const made = commit(mine, item, [], () => {});
       if (!made.ok) return { result: 'inconclusive', why: made.reason };
     }
     const swap = await send();
-    if (!swap) return { result: 'inconclusive', why: 'no request for the swapped files' };
+    if (swap === null) return { result: 'inconclusive', why: 'no request for the swapped files' };
     if (!has(swap, short) || !none(swap, long)) return { result: 'failed', why: 'the copies did not stand in for the originals' };
     putFile(file(keys[1]), `${edited}\n`);
     const fresh = await send();
-    if (!fresh) return { result: 'inconclusive', why: 'no request after the edit' };
+    if (fresh === null) return { result: 'inconclusive', why: 'no request after the edit' };
     if (!has(fresh, [edited, short[0], short[2]]) || !none(fresh, [short[1], long[0], long[2]])) {
       return { result: 'failed', why: 'an edited original did not reach the same session' };
     }
