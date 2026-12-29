@@ -22,3 +22,20 @@ A plain uninstall removes the CLI launcher even when the restore failed; the gua
 `cli/test/rule_compact_uninstall.test.js` (temporary home, invented rules, stand-in `claude`, login entry stubbed).
 Planted fault: remove the check before the purge, and "an unparsable settings file stops the purge" must fail.
 Neighbours: `cli/test/uninstall_residue.test.js`, `cli/test/rule_diet_uninstall.test.js`.
+
+## Proof (2026-12-29, heavy-run on fmp-2022-1)
+- Source commit `480a3181`: 16/16 in the three files above (run `20261229T151144-64563`).
+- Planted fault (check before the purge removed): 2 of 6 red, "uninstall gateway --purge leaves no entry, key, hook or
+  file" and "an unparsable settings file stops the purge". With `uninstall.js` from before the change: 6 of 6 red.
+- Other callers of the uninstaller (`account-uninstall`, `autostart`, `install`, `link`, `mcp_diet_uninstall`,
+  `peek_no_prompt_on_disk`, `stores`, `tool_diet`): 211/211 (run `20261229T151701-9736`).
+- After T013 (`a0306821`): the new file 6/6 again (run `20261229T153555-95567`).
+
+## Affects
+New key `rule-compact` in `COMPONENTS`; the programmatic `uninstall()` (desktop app) returns one more row.
+
+## Open
+- The spec does not say whether a scoped `uninstall rule-compact` should also switch the feature off. It does not, so
+  the watch (T013) may offer to build again while the CLI is still installed.
+- A plain uninstall leaves `~/.cheaper/rule-compact/` (run and watch state, work folders), although `stores.json` lists
+  them as removed on uninstall. `--purge` removes them.

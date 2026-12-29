@@ -32,13 +32,13 @@ added.
 ## The look and the run (FR-026 to FR-028)
 
 - Started by `cheaper rules compact sync` (`--auto` keeps the hour between looks) and, detached and at
-  most once an hour, after any other `cheaper` command except `rules`. T007 adds the session start.
+  most once an hour, after any other `cheaper` command except `rules` and `uninstall`. T007 adds the session start.
 - Watched: user `CLAUDE.md`, user rules, the project's four files, and the user files of Codex, Grok,
   Pi, Copilot, Gemini and OpenCode. Project and harness files are reported only.
 - A file is built when it can be swapped, is not installed at its present digest, has rested 10
   minutes, was not rejected or dropped at that digest, was not built in 24 hours and is not skipped.
 - Automatic limits: 10,000 estimated tokens of swappable text, 300,000 tokens in 24 hours, one run at a
-  time, 20 minutes. Unavailable: wait 1, 4, then 24 hours, then pause 7 days.
+  time, 20 minutes; no further call once the day's total is reached (one call can end past it). Unavailable: wait 1, 4, then 24 hours, then pause 7 days.
 - Before the first notice nothing is built (`noteNotice()` is T007's to call). The run comes a day
   after it, or at once if the user chose `on` (store or variable) or ran a build.
 - A stored `off` with a set installed restores it; an entry removed by hand does too (`settle()`).

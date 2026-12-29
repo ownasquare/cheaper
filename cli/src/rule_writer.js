@@ -143,6 +143,7 @@ async function build(dir, o) {
   const failed = (r) => end(r.kind === 'void' ? 'not_built' : r.kind, r.why);
   const ask = async (role) => {
     if (o.stopped && o.stopped()) return { ok: false, kind: 'stopped', why: 'the switch was turned off', tokens: 0 };
+    if (o.over && o.over(tokens)) return { ok: false, kind: 'stopped', why: 'the day\'s token limit was reached', tokens: 0 };
     const r = await call(o, role);
     tokens += r.tokens;
     return r;
