@@ -119,6 +119,7 @@ saving. Sizes are estimates (characters / 3.5). Spec: `specs/011-spend-notices/`
 |---|---|---|
 | `recon_notice` / `CHEAPER_RECON_NOTICE` | the last turn ran many repo-wide Grep, Glob or Bash searches | `CHEAPER_RECON_SEARCHES`, 6 |
 | `full_read_notice` / `CHEAPER_FULL_READ_NOTICE` | the last turn read a large file whole | `CHEAPER_FULL_READ_TOKENS`, 10000 |
+| `parallel_sessions_notice` / `CHEAPER_PARALLEL_NOTICE` | other sessions wrote to their transcript recently; once per crossing | `CHEAPER_PARALLEL_SESSIONS`, 3, within `CHEAPER_PARALLEL_MINUTES`, 5 |
 
 They read only the transcript bytes added since the previous prompt, skip subagent lines and store no path, command
 or text. In doubt a search is not counted. A `cd` in an earlier Bash call can make a later search look repo-wide.

@@ -14,7 +14,8 @@
 //                     The idle notice (also shown on resume) and one thread-choice line
 //                     in the policy are the `idle_thread_advisor` switch, on by default.
 //                     Spend notices (spec 011), all off by default: repo-wide searches and large whole-file
-//                     reads in the last turn, counted from the transcript bytes added since the previous prompt.
+//                     reads in the last turn, counted from the transcript bytes added since the previous prompt,
+//                     and several other sessions writing to their transcript (file names and times only).
 //   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
@@ -66,6 +67,8 @@ const CFG = () => ({
   // Spend notices (spec 011 FR-009): `proposed`, nobody has calibrated them. 0 disables a notice.
   reconSearches: num('CHEAPER_RECON_SEARCHES', 6),
   fullReadTokens: num('CHEAPER_FULL_READ_TOKENS', 10000),
+  parallelSessions: num('CHEAPER_PARALLEL_SESSIONS', 3),
+  parallelMinutes: num('CHEAPER_PARALLEL_MINUTES', 5),
   unusedDays: 14,
   auditEveryMs: 24 * 3600 * 1000,
 });
@@ -151,6 +154,7 @@ function featuresFile() {
 const SWITCH_ENV = {
   recon_notice: 'CHEAPER_RECON_NOTICE',
   full_read_notice: 'CHEAPER_FULL_READ_NOTICE',
+  parallel_sessions_notice: 'CHEAPER_PARALLEL_NOTICE',
 };
 
 // The plain on/off rule of features.py: the stored choice, then the environment, then off. A store that is
@@ -367,6 +371,22 @@ function fullReadNote(turn, cfg) {
   return 'The last turn read ' + count + (count === 1 ? ' file' : ' files') + ' whole (~' + k(total) + ' tokens, largest '
     + largest.name + ' ~' + k(largest.tokens) + '), and later turns send that text again. Asking for the part you need is smaller; '
     + 'the model then does not see the rest of the file.';
+}
+
+// Once per crossing of the threshold. Only file names and times are read; no transcript is opened.
+function parallelNote(s, ev, cfg) {
+  if (!cfg.parallelSessions || !cfg.parallelMinutes) return null;
+  const own = [ev.session_id + '.jsonl', path.basename(String(ev.transcript_path || ''))];
+  const count = recentTranscripts(cfg.parallelMinutes / 1440, Infinity).files
+    .filter((x) => !own.includes(path.basename(x.f))).length;
+  if (count < cfg.parallelSessions) {
+    s.parallelSeen = false;
+    return null;
+  }
+  if (s.parallelSeen) return null;
+  s.parallelSeen = true;
+  return count + ' other Claude Code ' + (count === 1 ? 'session wrote to its' : 'sessions wrote to their') + ' transcript in the last '
+    + cfg.parallelMinutes + ' min. Each sends its own context again on every turn. Closing one you no longer need stops that; its context is then gone.';
 }
 
 // A failure of any kind gives no notice and leaves the rest of the output as it was.
@@ -610,7 +630,7 @@ function onSessionStart(ev, cfg, now) {
   const st = readJson(stateFile(ev.session_id), {}) || {};
   st.policyAtPrompt = st.prompts || 0;
   st.toolCalls = 0;
-  if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0, ttl: 0 });
+  if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0, ttl: 0, parallelSeen: false });
   // On resume the notice comes before anything is typed, so the reload is not yet paid for.
   let idle = null;
   if (ev.source === 'resume' && stateFile(ev.session_id)) {
@@ -671,6 +691,7 @@ function onUserPrompt(ev, cfg, now) {
   }
   if (turn && sw.recon_notice) quietly(notes, () => reconNote(turn, ev.cwd, cfg));
   if (turn && sw.full_read_notice) quietly(notes, () => fullReadNote(turn, cfg));
+  if (sw.parallel_sessions_notice) quietly(notes, () => parallelNote(s, ev, cfg));
   writeJson(file, s);
   return emit('UserPromptSubmit', context, notes);
 }

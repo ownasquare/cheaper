@@ -213,6 +213,77 @@ test('a threshold of 0 disables its notice', (t) => {
   assert.equal(session(root, 'zero').run(farOver()), '');
 });
 
+// Another session's transcript, last changed `minutes` ago by the real clock (the listing uses Date.now()).
+function other(name, minutes, extra) {
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', 'p-' + (extra || 'one'), name + '.jsonl');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '{}\n');
+  const at = new Date(Date.now() - (minutes || 0) * 60000);
+  fs.utimesSync(file, at, at);
+  return file;
+}
+
+test('parallel notice off: the projects folder is not listed', (t) => {
+  const root = sandbox(t);
+  turnOn();
+  ['a', 'b', 'c', 'd'].forEach((n) => other(n));
+  const s = session(root, 'nolist');
+  const real = fs.readdirSync;
+  const listed = [];
+  fs.readdirSync = (dir, ...rest) => { listed.push(String(dir)); return real(dir, ...rest); };
+  t.after(() => { fs.readdirSync = real; });
+  assert.equal(s.ask(), '');
+  assert.deepEqual(listed.filter((d) => d.includes('projects')), []);
+  store({ parallel_sessions_notice: 'on' });
+  assert.ok(s.ask());
+  assert.ok(listed.filter((d) => d.includes('projects')).length > 0, 'non-vacuity: the spy sees the listing');
+});
+
+test('parallel notice at 3 other sessions and not at 2 (SC-002); own, old and subfolder files do not count', (t) => {
+  const root = sandbox(t);
+  const s = session(root, 'mine');
+  store({ parallel_sessions_notice: 'on' });
+  other('mine');
+  other('a');
+  other('b', 0, 'two');
+  other('old', 6);
+  other('one/subagents/x');
+  assert.equal(s.ask(), '');
+  other('c', 4);
+  assert.equal(message(s.ask()), 'Cheaper: 3 other Claude Code sessions wrote to their transcript in the last 5 min. '
+    + 'Each sends its own context again on every turn. Closing one you no longer need stops that; its context is then gone.');
+});
+
+test('parallel notice is shown once, again after falling below, and /clear resets it', (t) => {
+  const root = sandbox(t);
+  const s = session(root, 'again');
+  store({ parallel_sessions_notice: 'on' });
+  const files = ['a', 'b', 'c'].map((n) => other(n));
+  assert.ok(s.ask());
+  other('d');
+  assert.equal(s.ask(), '');
+  files.forEach((f) => fs.rmSync(f));
+  assert.equal(s.ask(), '');
+  ['e', 'f'].forEach((n) => other(n));
+  assert.ok(s.ask(), 'risen again');
+  assert.equal(s.ask(), '');
+  T.handle({ hook_event_name: 'SessionStart', session_id: 'again', source: 'clear' }, NOW);
+  assert.ok(s.ask(), '/clear resets it');
+});
+
+test('a very large newest transcript does not hide the other sessions', (t) => {
+  const root = sandbox(t);
+  const s = session(root, 'big');
+  store({ parallel_sessions_notice: 'on' });
+  other('a', 2);
+  other('b', 2);
+  const big = other('huge', 1);
+  fs.truncateSync(big, 20 * 1024 * 1024);
+  const now = new Date();
+  fs.utimesSync(big, now, now);
+  assert.match(message(s.ask()), /^Cheaper: 3 other/);
+});
+
 test('the state file holds no path, file name, command or pattern (FR-010)', (t) => {
   const root = sandbox(t);
   turnOn();
