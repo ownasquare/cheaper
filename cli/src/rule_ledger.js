@@ -311,7 +311,7 @@ function signalsFor(file, rulesDir) {
 const READER_DIRS = ['hooks', 'bin', 'skills', 'agents', 'commands'];
 const MAX_READER = 1024 * 1024;
 
-function walkReaders(dir, files, seen) {
+function walkReaders(dir, files, seen, skipped) {
   const real = fs.realpathSync(dir);
   if (seen.has(real)) return;
   seen.add(real);
@@ -319,15 +319,17 @@ function walkReaders(dir, files, seen) {
     if (n === '.git' || n === 'node_modules') continue;
     const f = path.join(dir, n);
     const st = fs.statSync(f);
-    if (st.isDirectory()) { walkReaders(f, files, seen); continue; }
-    if (!st.isFile() || st.size > MAX_READER) continue;
+    if (st.isDirectory()) { walkReaders(f, files, seen, skipped); continue; }
+    if (!st.isFile()) continue;
+    if (st.size > MAX_READER) { skipped.push({ file: f, why: 'over 1 MB' }); continue; }
     const text = fs.readFileSync(f, 'utf8');
-    if (!text.includes('\0')) files.push({ file: f, text });
+    if (text.includes('\0')) skipped.push({ file: f, why: 'binary' });
+    else files.push({ file: f, text });
   }
 }
 
 // Hook commands in a settings file, and the scripts they name.
-function settingsReaders(file, files) {
+function settingsReaders(file, files, skipped, projectDir) {
   if (!fs.existsSync(file)) return;
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   const commands = Object.values(json.hooks || {}).flatMap((groups) => [].concat(groups))
@@ -335,8 +337,10 @@ function settingsReaders(file, files) {
   for (const command of commands) {
     files.push({ file, text: command });
     for (const token of command.match(/[^\s"']+/g) || []) {
-      const f = token.replace(/^~(?=\/)/, os.homedir());
+      let f = token.replace(/^(~|\$HOME|\$\{HOME\})(?=\/)/, os.homedir());
+      if (projectDir) f = f.replace(/^\$\{?CLAUDE_PROJECT_DIR\}?(?=\/)/, projectDir);
       if (path.isAbsolute(f) && fs.existsSync(f) && fs.statSync(f).isFile()) files.push({ file: f, text: fs.readFileSync(f, 'utf8') });
+      else if (/\.(sh|js|py|mjs|cjs|rb)$/.test(f)) skipped.push({ file: token, why: 'script not found' });
     }
   }
 }
@@ -380,20 +384,21 @@ function findWordForWord(opts) {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-reader-'));
     fs.writeFileSync(path.join(tmp, 'planted.js'), `// reads ${path.basename(sourcePath)}\nconst want = "${planted}";\n`);
     const probe = [];
-    walkReaders(tmp, probe, new Set());
+    walkReaders(tmp, probe, new Set(), []);
     if (!search(probe, sourcePath, planted).length) return { ok: false, reason: 'the search did not find its own planted reader' };
 
     const files = [];
     const seen = new Set();
+    const skipped = [];
     for (const d of READER_DIRS.map((n) => configDir && path.join(configDir, n))) {
-      if (d && fs.existsSync(d)) walkReaders(d, files, seen);
+      if (d && fs.existsSync(d)) walkReaders(d, files, seen, skipped);
     }
-    for (const d of readers) walkReaders(d, files, seen);
-    if (configDir) settingsReaders(path.join(configDir, 'settings.json'), files);
+    for (const d of readers) walkReaders(d, files, seen, skipped);
+    if (configDir) settingsReaders(path.join(configDir, 'settings.json'), files, skipped, projectDir);
     for (const n of projectDir ? ['settings.json', 'settings.local.json'] : []) {
-      settingsReaders(path.join(projectDir, '.claude', n), files);
+      settingsReaders(path.join(projectDir, '.claude', n), files, skipped, projectDir);
     }
-    return { ok: true, searched: files.length, strings: search(files, sourcePath, text) };
+    return { ok: true, searched: files.length, skipped, strings: search(files, sourcePath, text) };
   } catch (e) {
     return { ok: false, reason: `a reader could not be read (${e.code || e.name}${e.path ? `: ${e.path}` : ''})` };
   } finally {

@@ -235,3 +235,23 @@ test('the first copy line names the linked document, a stale digest is refused, 
   const m = mutate({ ledger: (l) => { entryOf(l, 'may post').how = 'not_loaded'; } });
   assert.ok(codes(L.check(m)).includes('not_loaded_wrong'));
 });
+
+test('a NAME=v1 marker and a fenced command stay byte for byte', () => {
+  const source = 'Keep this.\nMARK_X=v1\n\n```\nshed-run --all now\n```\n';
+  const copy = 'Full text: /invented/x.md\nKeep this.\nMARK_X=v2\n```\nshed-run --all\n```\n';
+  const e = (from, to, a, b) => ({ from, to, how: 'compacted', at: [a, b] });
+  const r = L.check({ source, copy, ledger: { source: { sha: L.sha(source) }, copy: { sha: L.sha(copy) },
+    entries: [e(1, 1, 2, 2), e(2, 2, 3, 3), e(4, 6, 4, 6)] } });
+  assert.ok(codes(r).includes('wordforword_changed'), String(codes(r)));
+  assert.ok(codes(r).includes('command_lost'), String(codes(r)));
+});
+
+test('a reader that is not searched is named, not dropped', () => {
+  const w = world();
+  fs.writeFileSync(path.join(w.config, 'hooks', 'blob'), 'billing-steps.md\0');
+  fs.writeFileSync(path.join(w.config, 'settings.json'),
+    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node ./gone.js' }] }] } }));
+  const r = L.findWordForWord({ sourcePath: w.source, text: w.text, configDir: w.config });
+  assert.deepStrictEqual(r.skipped.map((s) => s.why).sort(), ['binary', 'script not found']);
+  fs.rmSync(w.home, { recursive: true, force: true });
+});

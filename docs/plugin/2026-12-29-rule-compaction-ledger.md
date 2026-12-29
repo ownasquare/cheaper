@@ -34,7 +34,8 @@ the user only, the line's text.
 `findWordForWord()` reads the config folder's `hooks`, `bin`, `skills`, `agents`, `commands`, the given `--readers`
 folders, hook commands in the user's and project's settings and the scripts they start. A reader counts if it names the
 source (path, file name or folder). Each search first finds a reader it planted itself; if it does not, or a folder or
-settings file cannot be read, it returns `{ok: false, reason}` and no list.
+settings file cannot be read, it returns `{ok: false, reason}` and no list. A file over 1 MB, a binary file and a hook script that cannot be found are listed in `skipped`; a
+caller must show that list. `~`, `$HOME` and `$CLAUDE_PROJECT_DIR` are expanded.
 
 ## Rules it follows, and what it affects
 
@@ -46,3 +47,10 @@ FR-009, FR-010, FR-024 (no rule text stored), public-repository fixtures. It req
 The word table is English and proposed. Numbers need the same unit word family. "Unit" is a short list (%, sizes, time
 units, tokens, x). A word-for-word string is found only where the reader quotes it on one line. A marker or quoted
 string is compared as written. Nothing here reads meaning.
+
+## Choices beyond the plan's ledger format, and tests not written
+
+A repetition entry carries `at` (copy lines) and may carry `file`; `wordForWord` carries `at` and `len`. T005 and T003
+build on this. Written but not exercised by a test: `verbatim_changed`, `cannot_check`, `url_lost`, `number_lost`,
+`bad_reason`, `source_digest`, `comparison_lost`, `comparison_added`, the `date_`, `code_` (other than with a lost
+command), `url_` and `path_invented` codes, and the `@` import half of `linked_loads`.
