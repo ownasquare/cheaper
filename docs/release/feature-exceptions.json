@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "id": "idle_thread_advisor",
+    "reason": "Advice in the Claude Code plugin; no saving is measured.",
+    "owner_words": "Make sure to add the toggle for the feature and set it on by default",
+    "date": "2026-12-29"
+  }
+]

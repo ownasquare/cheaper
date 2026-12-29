@@ -51,7 +51,7 @@ def gate(rows: list, classes: dict, exceptions: list, proofs=PROOF_PASSES) -> li
             continue
         if record.get("evidence") != "measured_real_traffic" and fid not in excepted:
             out.append("%s: on by default without a saving measured on real traffic" % fid)
-        if record.get("lossless") is not True and fid not in proofs:
+        if record.get("lossless") is not True and fid not in proofs and fid not in features.CLIENT_SIDE:
             out.append("%s: on by default, may change what the model reads, and has no proof pass" % fid)
     return out
 
@@ -64,10 +64,10 @@ def _exceptions() -> list:
     return json.loads(EXCEPTIONS.read_text(encoding="utf-8"))
 
 
-def test_the_release_passes_the_gate_with_no_exception(tmp_path):
+def test_the_release_passes_the_gate_with_only_the_owners_exceptions(tmp_path):
     rows = _new_user_rows(tmp_path)
     assert sum(r["wired"] for r in rows) and sum(not r["wired"] for r in rows), "both groups must be inspected"
-    assert _exceptions() == []
+    assert [e["id"] for e in _exceptions()] == ["idle_thread_advisor"]
     assert gate(rows, layer_class.CLASS, _exceptions()) == []
 
 

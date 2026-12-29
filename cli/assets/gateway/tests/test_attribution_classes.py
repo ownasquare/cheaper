@@ -62,7 +62,7 @@ def _src(name):
 
 
 def test_every_registered_feature_has_a_class_a_trait_a_risk_and_a_token_class():
-    assert len(TABLE) == len(features.FEATURES) >= 300
+    assert len(TABLE) == len(features.FEATURES) - len(features.CLIENT_SIDE) >= 300
     for fid, row in TABLE.items():
         assert row["books"] in ac.BOOKS and row["trait"] in ac.TRAITS and row["risk"] in ac.RISKS, fid
         assert row["token_class"] in ac.TOKEN_CLASSES, fid
@@ -71,7 +71,7 @@ def test_every_registered_feature_has_a_class_a_trait_a_risk_and_a_token_class()
     counts = collections.Counter(r["books"] for r in TABLE.values())
     assert sum(counts.values()) == len(TABLE)
     assert counts["not_wired"] == sum(1 for f in features.FEATURES if not f.wired)
-    assert counts["routing_switch"] == sum(1 for f in features.FEATURES if f.wired and not f.env.startswith("CHEAPER_LAYER_"))
+    assert counts["routing_switch"] == sum(1 for f in features.FEATURES if f.wired and not f.env.startswith("CHEAPER_LAYER_") and f.id not in features.CLIENT_SIDE)
     assert counts["row_on_apply"] > 100 and counts["counters_only"] > 50      # both big classes really exist
 
 

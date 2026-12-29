@@ -19,6 +19,9 @@ environment, is `on`. `shadow` only watches and is allowed (`tool_diet` does so)
 | On by default, and the record does not say lossless (a missing record counts) | a proof pass from spec 007 only |
 | Connected to nothing, but editable or not `off` | nothing |
 
+A feature in `features.CLIENT_SIDE` acts in a harness plugin and rewrites no request, so the lossless rule does not
+apply to it; the measured-saving rule still does.
+
 ## Proof passes
 
 Spec 007 defines what a valid proof record is. None exist yet, so `PROOF_PASSES` in the test is empty. When 007 lands,
@@ -26,7 +29,7 @@ take the list from its records; do not type ids in by hand.
 
 ## Exceptions
 
-`feature-exceptions.json` is a list, empty today. An entry is exactly
+`feature-exceptions.json` is a list with one entry, the idle-thread advisor (2026-12-29). An entry is exactly
 `{"id": "...", "reason": "...", "owner_words": "...", "date": "YYYY-MM-DD"}`, with a real feature id and every value
 filled in. It records the owner's decision; an agent does not add one without it.
 

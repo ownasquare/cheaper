@@ -52,7 +52,7 @@ import strict_provider as SP  # noqa: E402
 CONVERSATION = json.loads((HERE / "fixtures" / "conformance_conversation.json").read_text(encoding="utf-8"))
 EXTRA = json.loads((HERE / "fixtures" / "conformance_variants.json").read_text(encoding="utf-8"))
 VARIANT_LIST = EXTRA["variants"]
-CONNECTED = [f.id for f in features.FEATURES if f.wired]
+CONNECTED = [f.id for f in features.FEATURES if f.wired and f.id not in features.CLIENT_SIDE]
 VARIANTS = ("thinking", "plain")          # as Claude Code sends it; and streamed without thinking
 ROUTE_ONLY = ("grok_effort", "meta_fallback")          # they act on one route, so they get their own run
 FAULT_KEYS = ("more.error", "more.layer_import_error", "more.layer_shape_error", "more.layer_budget_skip",
@@ -425,7 +425,7 @@ def lab(monkeypatch, tmp_path):
 def test_the_count_checked_is_the_registry_connected_count(matrix):
     _, results = matrix
     listed = features.describe({"CHEAPER_FEATURES_FILE": os.path.join(tempfile.gettempdir(), "absent.json")})
-    connected = {f["id"] for f in listed["features"] if f["wired"]}
+    connected = {f["id"] for f in listed["features"] if f["wired"]} - features.CLIENT_SIDE
     assert connected, "an empty registry would pass every check below"
     assert set(results) == connected
 

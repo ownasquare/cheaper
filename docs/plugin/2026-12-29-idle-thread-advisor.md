@@ -6,7 +6,7 @@
 
 **How:** the lifetime comes from `usage.cache_creation.ephemeral_1h_input_tokens` / `ephemeral_5m_input_tokens` in the transcript. Cache writes bill at 2x (1 h) or 1.25x (5 min) the input rate.
 
-**Affects:** Claude Code plugin sessions only. `features.py` now shows a plain on/off feature's own default when nothing sets it. The thread line costs about 270 characters of context per session while on.
+**Affects:** Claude Code plugin sessions only. It is in `features.CLIENT_SIDE`, so the gateway does not run or attribute it, and it is on by default under the owner exception in `docs/release/feature-exceptions.json`. `features.py` now shows a plain on/off feature's own default when nothing sets it. The thread line costs about 270 characters of context per session while on.
 
 **Tests:** `cli/test/thrift_hooks.test.js`, `cli/assets/gateway/tests/test_features.py`, `test_features_api.py`.
 

@@ -556,6 +556,10 @@ FEATURES = FEATURES + tuple(Feature(**_catalog.held_kwargs(r)) for r in _catalog
 
 BY_ID = {f.id: f for f in FEATURES}
 
+# Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
+# prove lossless in the gateway.
+CLIENT_SIDE = frozenset({"idle_thread_advisor"})
+
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the
 # store, the precedence and the listing. A profile only ever ADDS `on` (or `shadow`) for the layers it admits, and it

@@ -177,6 +177,8 @@ def _build() -> dict:
     kinds, mo, booked = _catalog_kinds(), measure_only_ids(), _stage_booked()
     out: dict = {}
     for f in features.FEATURES:
+        if f.id in features.CLIENT_SIDE:          # no gateway request passes through it: nothing to attribute
+            continue
         books = _derive_books(f, booked)
         trait = _derive_trait(f, books, kinds, mo)
         risk = _derive_risk(f, books, trait, kinds)

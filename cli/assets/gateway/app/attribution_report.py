@@ -164,6 +164,7 @@ def coverage_block(metrics, f, t, rows, truncated) -> dict:
 import attribution_classes as ac            # noqa: E402 - below the helpers they do not need
 import attribution_forget as forget         # noqa: E402
 import attribution_features as af           # noqa: E402
+import features                             # noqa: E402
 import attribution_fold as fold             # noqa: E402
 import feature_verdict as fv                # noqa: E402
 
@@ -243,7 +244,7 @@ def features_payload(metrics, *, window="all", frm=None, to=None, tz=None, harne
     folded = fold.fold_rows(calls, skip_class=ac.skip_class, token_class_of=ac.token_class)
     eff, hist, desc = layer_effect(metrics, f, t, gone_chats), state_history(metrics), _states()
     by_fid = _by_feature(folded["cells"], mode)
-    ids = sorted(set(desc) | set(by_fid) | set(eff))
+    ids = sorted((set(desc) | set(by_fid) | set(eff)) - features.CLIENT_SIDE)
     rows = [_row_for(fid, desc, by_fid, eff, hist, t_now) for fid in ids]
     ranking = fv.rank(rows, RANK_BY.get(rank_by, "balanced"))
     ranking = {"rank_by": rank_by if rank_by in RANK_BY else "value", "ids": ranking["ids"],
