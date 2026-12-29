@@ -10,6 +10,9 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Rule compaction, install and off** (not listed as a switch yet). `cheaper rules compact install <work folder>`
+  loads a copy that passed its check in place of the original rule file, after a self-check of your `claude`. It adds
+  one exclude and one SessionStart hook to your Claude Code settings; `cheaper rules compact off` takes them back.
 - **Rule diet** (plugin 0.5.14), a switch on the Features tab, off by default. Cheaper stops Claude Code from loading
   global rule files that a project's history shows no sign of using; `shadow` only records what it would leave out, and
   `cheaper rules restore` puts everything back. No saving is measured yet. See

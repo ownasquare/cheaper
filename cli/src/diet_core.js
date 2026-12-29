@@ -521,6 +521,6 @@ function scanAndWrite(live, base, o) {
 
 module.exports = {
   DAY_MS, STATES, sha, exists, resolveRoot, basePaths, mode, encode, transcripts, readLines, scan,
-  tryLock, withWriteLock, settingsFile, getList, unreadableReason, addRefusal, removeEntries, reconcile,
+  tryLock, withWriteLock, settingsFile, getList, unreadableReason, writeSettings, addRefusal, removeEntries, reconcile,
   saveRecord, recordBroken, hasApplied, removeEverywhere, recordCount, byUser, sync,
 };
