@@ -20,6 +20,8 @@
 //                     command starts `cheaper plan-score` once (4 s limit, the only process this script
 //                     starts) and gives the model its findings. It blocks nothing. The prompt is only
 //                     matched against the command and never stored.
+//                     Rule diet (`rule_diet`, off by default, spec 013): at startup, at most once a day per project,
+//                     starts `cheaper rules sync` detached; says in one line which rules are not loaded here.
 //   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
@@ -47,6 +49,7 @@
 // require() into a sibling would crash every turn in a copy that shipped one file
 // without the other (see stop-tagline.js for the same reasoning).
 
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -133,8 +136,9 @@ const BLOCK_RULE = '[Cheaper block handover] The user turned this on. When a blo
   + 'start the next one here. Commit and push. Write a brief under 2 KB to ~/.cheaper/handover/<title-slug>.md: goal, '
   + 'standing rules, folder and branch, what is done, the next block. Start a fresh-context session with this exact '
   + 'title whose prompt is to read that file and do that block; it must not live in this session\'s worktree. Once it is '
-  + 'listed as running, update any list that names this session\'s id, then archive this session. If starting or '
-  + 'archiving is refused or unavailable, leave this session, reply HANDOVER <brief path> and end. No work left: no handover.';
+  + 'listed as running, update any list that names this session\'s id, tell the user this chat can be archived, and end. '
+  + 'Do not archive it yourself. If starting is refused or unavailable, reply HANDOVER <brief path> and end. '
+  + 'No work left: no handover.';
 
 const startPolicy = () => [policyText(), advisorOn() && THREAD_RULE, switches().block_handover && BLOCK_RULE]
   .filter(Boolean).join('\n');
@@ -161,6 +165,98 @@ function advisorOn() {
 
 function featuresFile() {
   return process.env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
+}
+
+// --- rule diet (spec 013), off by default ------------------------------------------
+// The CLI (cli/src/rule_diet.js) does the work. These lines repeat its switch and project root rules, and a test
+// runs both on the same cases.
+
+function ruleDietMode() {
+  if (/^(1|true|yes|on)$/i.test(String(process.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'off';
+  try {
+    const doc = JSON.parse(fs.readFileSync(featuresFile(), 'utf8'));
+    const chosen = doc.version === 1 && doc.overrides && typeof doc.overrides === 'object' ? doc.overrides.rule_diet : undefined;
+    if (chosen === 'off' || chosen === 'shadow' || chosen === 'on') return chosen;
+  } catch { /* the variable alone */ }
+  const v = String(process.env.CHEAPER_RULE_DIET || '').trim().toLowerCase();
+  return v === 'shadow' || v === 'on' ? v : 'off';
+}
+
+// The main checkout's root: a worktree's `.git` file points into it.
+function resolveRoot(cwd) {
+  const start = path.resolve(cwd || '.');
+  let dir = start;
+  for (;;) {
+    const dot = path.join(dir, '.git');
+    let st = null;
+    try { st = fs.statSync(dot); } catch { /* not here */ }
+    if (st) {
+      if (st.isDirectory()) return dir;
+      let m = null;
+      try { m = fs.readFileSync(dot, 'utf8').match(/^gitdir:\s*(.+?)\s*$/m); } catch { /* unreadable */ }
+      const w = m && path.resolve(dir, m[1]).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/);
+      return w ? w[1] : dir;
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return start;
+    dir = up;
+  }
+}
+
+const ruleRecord = () => {
+  const r = readJson(path.join(os.homedir(), '.cheaper', 'rule-diet.json'), null);
+  return r && r.projects && typeof r.projects === 'object' ? r.projects : {};
+};
+
+const DAY_MS = 24 * 3600 * 1000;
+
+// Replaced by tests to see what would be started without starting it.
+const SYNC = { start(command, args) {
+  const { spawn } = require('child_process');
+  const child = spawn(command, args, { detached: true, stdio: 'ignore', env: { ...process.env, CHEAPER_QUIET: '1' } });
+  child.on('error', () => { /* no CLI: nothing to scan with */ });
+  child.unref();
+} };
+
+// At most once a day per project. With exclusions on record and the switch not `on`, every start runs it, so they
+// are taken back without waiting a day. With the switch off and none on record, nothing is started or written.
+function startRuleSync(cwd, now) {
+  if (!stateDir()) return;
+  const state = ruleDietMode();
+  const held = Object.values(ruleRecord()).some((v) => v && v.applied);
+  if (state === 'off' && !held) return;
+  const root = resolveRoot(cwd);
+  const restore = state !== 'on' && held;
+  const file = path.join(stateDir(), 'rule-diet-started.json');
+  const stamps = readJson(file, {}) || {};
+  const key = crypto.createHash('sha256').update(root).digest('hex').slice(0, 16);
+  if (!restore && now - stamps[key] < DAY_MS) return;
+  for (const [k2, at] of Object.entries(stamps)) if (!(now - at < 7 * DAY_MS)) delete stamps[k2];
+  stamps[key] = now;
+  writeJson(file, stamps);
+  const sibling = path.join(path.dirname(process.execPath), 'cheaper');
+  const bin = process.env.CHEAPER_BIN || (fs.existsSync(sibling) ? sibling : null);
+  const args = ['rules', 'sync', '--project', root, '--auto'];
+  SYNC.start(bin ? process.execPath : 'cheaper', bin ? [bin, ...args] : args);
+}
+
+const RULE_LINE_MAX = 600;
+
+// One line for the model while Cheaper's exclusions apply to this project; whole names only.
+function ruleLine(cwd) {
+  const entry = ruleRecord()[resolveRoot(cwd)];
+  const names = entry && entry.applied && Array.isArray(entry.applied.names)
+    ? entry.applied.names.map((n) => String(n).replace(/[\x00-\x1f\x7f]/g, '')) : [];
+  if (!names.length) return '';
+  const build = (shown) => {
+    const more = names.length - shown.length;
+    return '[Cheaper rules] Not loaded in this project, no sign of use in its history: ' + shown.join(', ')
+      + (more ? (shown.length ? ' and ' : '') + more + ' more (cheaper rules status)' : '')
+      + '. If the task touches one, read ' + path.join(claudeHome(), 'rules') + path.sep + '<name>.md first.';
+  };
+  const shown = names.slice();
+  while (shown.length && build(shown).length > RULE_LINE_MAX) shown.pop();
+  return build(shown).slice(0, RULE_LINE_MAX);
 }
 
 // --- spend notices (spec 011), all off by default --------------------------------
@@ -586,12 +682,43 @@ function frontmatterHasPaths(text) {
   return end !== -1 && /^paths\s*:/m.test(text.slice(3, end));
 }
 
+// The `claudeMdExcludes` of the user, shared and local settings: literal paths, `*` and `**`.
+function excludeMatcher(cwd) {
+  const places = [path.join(claudeHome(), 'settings.json')];
+  if (cwd) {
+    for (const root of new Set([path.resolve(cwd), resolveRoot(cwd)])) {
+      places.push(path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json'));
+    }
+  }
+  const patterns = places.flatMap((p) => {
+    const list = (readJson(p, {}) || {}).claudeMdExcludes;
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+  });
+  const tests = patterns.map((p) => new RegExp('^' + p.split(/(\*\*\/|\*\*|\*)/).map((part) => (
+    part === '**/' ? '(?:.*/)?' : part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+^${}()|[\]\\?]/g, '\\$&')
+  )).join('') + '$'));
+  return (file) => {
+    if (!tests.length) return false;
+    const names = [file];
+    try { names.push(fs.realpathSync(file)); } catch { /* the path as given */ }
+    return tests.some((re) => names.some((n) => re.test(n.split(path.sep).join('/'))));
+  };
+}
+
 // Files Claude Code loads into every request at launch (docs: memory, 2026-12).
 function alwaysLoadedMemory(cwd) {
   const files = [path.join(claudeHome(), 'CLAUDE.md')];
+  const walked = new Set();
   const rulesIn = (dir) => {
     try {
-      for (const f of fs.readdirSync(dir)) if (f.endsWith('.md')) files.push(path.join(dir, f));
+      const real = fs.realpathSync(dir);
+      if (walked.has(real)) return;
+      walked.add(real);
+      for (const f of fs.readdirSync(dir)) {
+        const full = path.join(dir, f);
+        if (f.endsWith('.md')) files.push(full);
+        else if (fs.statSync(full).isDirectory()) rulesIn(full);
+      }
     } catch { /* none */ }
   };
   rulesIn(path.join(claudeHome(), 'rules'));
@@ -607,8 +734,9 @@ function alwaysLoadedMemory(cwd) {
   }
   const seen = new Set();
   const out = [];
+  const excluded = excludeMatcher(cwd);
   for (const f of files) {
-    if (seen.has(f)) continue;
+    if (seen.has(f) || excluded(f)) continue;
     seen.add(f);
     let text;
     try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
@@ -763,7 +891,10 @@ function onSessionStart(ev, cfg, now) {
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
   st.handoverTold = switches().block_handover;
   writeJson(stateFile(ev.session_id), st);
-  const policy = startPolicy();
+  if (ev.source === 'startup') { try { startRuleSync(ev.cwd, now); } catch { /* never in the way of a session */ } }
+  let line = '';
+  try { line = ruleLine(ev.cwd); } catch { /* no line */ }
+  const policy = [startPolicy(), line].filter(Boolean).join('\n');
   return emit('SessionStart', policy, [unenforcedLimits(cfg), idle].concat(notes));
 }
 
@@ -938,4 +1069,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gateText, COLLECT,switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { gateText, COLLECT, SYNC, ruleDietMode, resolveRoot, ruleLine, switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };

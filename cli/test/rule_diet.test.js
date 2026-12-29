@@ -65,7 +65,8 @@ test('rule text planted in an attachment, a tool result, a reminder, a compact s
   const r = rig();
   r.sessions(10);
   r.session(1, [
-    { type: 'attachment', attachment: { type: 'nested_memory', content: BILLING } },
+    // `detail.type` gets the line past the quick text filter, so the record's own type has to reject it.
+    { type: 'attachment', attachment: { type: 'nested_memory', content: BILLING }, detail: { type: 'user' } },
     user([{ type: 'tool_result', tool_use_id: 't1', content: BILLING }]),
     user([{ type: 'text', text: 'ok' }, { type: 'tool_result', tool_use_id: 't1', content: BILLING }]),
     user('hi', { toolUseResult: { stdout: BILLING } }),

@@ -18,7 +18,7 @@ const STARTED = POLICY + '\n' + T.THREAD_RULE; // the idle-thread advisor is on 
 const ENV_KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_POLICY_REFRESH',
   'CHEAPER_COMPACT_AT', 'CHEAPER_STALE_MINUTES', 'CHEAPER_MAX_TOOL_CALLS', 'CHEAPER_SESSION_TOKEN_CAP',
   'CHEAPER_TOOL_OUTPUT_CAP', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_COMPACT_GUIDE',
-  'CHEAPER_IDLE_ADVISOR', 'CHEAPER_FEATURES_FILE'];
+  'CHEAPER_IDLE_ADVISOR', 'CHEAPER_FEATURES_FILE', 'CHEAPER_RULE_DIET', 'CHEAPER_LAYERS_DISABLE', 'CHEAPER_BIN'];
 
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'thrift-'));
@@ -427,12 +427,13 @@ test('stdin garbage, empty stdin, and unknown events all exit 0 without blocking
   }
 });
 
-test('no network or write-outside code is imported by the hook script, and the only process is the plan scorer', () => {
+test('no network or write-outside code is imported by the hook script, and the only processes are the scorer and the rule sync', () => {
   const src = fs.readFileSync(HOOK, 'utf8');
   assert.ok(src.length > 1000, 'non-vacuity');
-  assert.deepEqual([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]).sort(), ['child_process', 'fs', 'os', 'path']);
-  // Spec 011 SC-001: the only process the hook may start is the plan gate's local scorer.
+  assert.deepEqual([...new Set([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]))].sort(), ['child_process', 'crypto', 'fs', 'os', 'path']);
+  // Spec 011 SC-001: the plan gate's local scorer; spec 013 FR-017: one detached `cheaper rules sync`.
   assert.equal([...src.matchAll(/\bspawnSync\(/g)].length, 2, 'only the two scorer calls');
-  assert.ok(!/\b(exec|execSync|execFile|execFileSync|spawn|fork)\(/.test(src), 'no other way to start a process');
+  assert.equal([...src.matchAll(/\bspawn\(/g)].length, 1, 'only the rule sync');
+  assert.ok(!/\b(exec|execSync|execFile|execFileSync|fork)\(/.test(src), 'no other way to start a process');
   assert.ok(!/\bfetch\(|https?:\/\/|XMLHttpRequest|WebSocket/.test(src.replace(/\/\/.*$/gm, '')), 'no network use');
 });

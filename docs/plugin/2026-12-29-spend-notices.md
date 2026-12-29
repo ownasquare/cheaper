@@ -117,3 +117,19 @@ Tests after the fixes, on a remote machine at `e9a0812b`: `spend_notices`, `plan
 **A `cheaper` CLI without `plan-score` (FR-015): covered.** `plan_gate.test.js` runs a stand-in CLI that answers
 "Unknown command" (`FAKE_MODE` `old`): the model gets nothing, and the person gets the line that says how to score
 by hand. "Silent" means silent to the model; FR-015 asks for that line.
+
+**Linux CI for spec 011: green.** Run `52603720170` at `029c2a8d` passed every step: CLI tests and parity gates,
+gateway pytest and Playwright.
+
+**Desktop app in Electron: not done; no screenshot.** The app at `cheaper-desktop` `origin/dev` was exported to a
+scratch folder and run once under heavy-run with a stand-in wrapper (the `cheaper://` and login-item registrations
+blocked), a sandbox HOME and gateway on port 8931, and Electron 45.0.0 from the local cache (the app pins `^45.8.2`;
+the cached `45.8.2` copy under General-Cache has no binary). It loaded the dashboard, then the capture script found
+none of the four switch names and `capturePage` failed with `UnknownVizError`. A second run with a corrected script
+was refused by heavy-run (another run held this Mac) and was not retried. Whether the four switches show in the desktop
+window is unverified; the dashboard it loads listed them in the earlier live check.
+
+**After the fixes.** Linux run `52607562321` at `c38ff1d5`, which contains them, passed every step: Node 2,026 tests
+with 0 failed and 1 skipped, gateway pytest 15,929 passed, 2 skipped and 6 xfailed, Playwright 1,094 passed and 52
+skipped. Against the code before the fixes, the four new tests of the fixed behaviour fail (43 passed, 4 failed).
+The live plan gate and the added-time figures above were taken before plugin 0.5.13 and were not rerun.

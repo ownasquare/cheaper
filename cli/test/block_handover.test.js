@@ -69,7 +69,7 @@ test('the environment turns it on and a stored off wins', (t) => {
 });
 
 test('the rule says what to do and stays small', () => {
-  for (const must of ['~/.cheaper/handover/', 'under 2 KB', 'same', 'archive', 'HANDOVER']) {
+  for (const must of ['~/.cheaper/handover/', 'under 2 KB', 'same', 'Do not archive it yourself', 'HANDOVER']) {
     assert.ok(T.BLOCK_RULE.replace('this exact title', 'the same title').includes(must), must);
   }
   assert.ok(T.BLOCK_RULE.length < 900, String(T.BLOCK_RULE.length));
