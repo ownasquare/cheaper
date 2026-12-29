@@ -36,7 +36,7 @@ const has = (out) => out.includes('[Cheaper block handover]');
 test('off by default: neither session start nor a prompt mentions a handover', (t) => {
   sandbox(t);
   const out = start('a1');
-  assert.ok(out.includes('additionalContext'), 'the policy was injected at all');
+  assert.ok(out.includes('[Cheaper threads]'), 'the start context was injected at all');
   assert.equal(has(out), false);
   assert.equal(has(prompt('a1')), false);
 });
