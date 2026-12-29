@@ -1,0 +1,78 @@
+{
+ "source": {
+  "sha": "b1b45c12cfa3d16e9ef4c222811cd228deb798eee90d7fd6a44a87a4061d4116",
+  "lines": 12
+ },
+ "copy": {
+  "sha": "e2299f9f568667b04756ebc2db35addaa7135bfac6e1667fbc90801b71dc4ec2"
+ },
+ "entries": [
+  {
+   "from": 1,
+   "to": 1,
+   "how": "verbatim",
+   "at": [
+    2,
+    2
+   ]
+  },
+  {
+   "from": 3,
+   "to": 3,
+   "how": "compacted",
+   "at": [
+    3,
+    3
+   ]
+  },
+  {
+   "from": 4,
+   "to": 4,
+   "how": "moved",
+   "why": "rationale"
+  },
+  {
+   "from": 6,
+   "to": 6,
+   "how": "compacted",
+   "at": [
+    4,
+    4
+   ]
+  },
+  {
+   "from": 8,
+   "to": 8,
+   "how": "moved",
+   "why": "example"
+  },
+  {
+   "from": 10,
+   "to": 10,
+   "how": "verbatim",
+   "at": [
+    5,
+    5
+   ]
+  },
+  {
+   "from": 11,
+   "to": 11,
+   "how": "verbatim",
+   "at": [
+    6,
+    6
+   ]
+  },
+  {
+   "from": 12,
+   "to": 12,
+   "how": "verbatim",
+   "at": [
+    7,
+    7
+   ]
+  }
+ ],
+ "wordForWord": []
+}
