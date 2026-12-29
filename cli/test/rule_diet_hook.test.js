@@ -31,7 +31,8 @@ function sandbox(t) {
   const marker = path.join(root, 'marker');
   const bin = path.join(root, 'fake-cheaper.js');
   fs.writeFileSync(bin, `require('fs').appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ') + '\\n');\n`);
-  Object.assign(process.env, { HOME: home, CLAUDE_CONFIG_DIR: claude, CHEAPER_HOOK_STATE: state, CHEAPER_BIN: bin });
+  Object.assign(process.env, { HOME: home, CLAUDE_CONFIG_DIR: claude, CHEAPER_HOOK_STATE: state, CHEAPER_BIN: bin,
+    CHEAPER_MEMORY_BUDGET: '100000000' }); // a temp folder can sit below a real home with its own CLAUDE.md
   const realStart = T.SYNC.start;
   const started = [];
   T.SYNC.start = (command, args) => started.push(args.slice(args.indexOf('--project') + 1, args.indexOf('--project') + 2)[0]);
