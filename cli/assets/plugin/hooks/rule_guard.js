@@ -141,12 +141,15 @@ function projectExcludes(projectDir, userSettings) {
     if (real(file) === real(userSettings)) continue;
     try {
       const list = JSON.parse(fs.readFileSync(file, 'utf8')).claudeMdExcludes;
-      for (const entry of list) if (typeof entry === 'string') found.push([entry, globRe(entry)]);
+      for (const entry of list) if (typeof entry === 'string') found.push([entry, globRe(entry), real(entry)]);
     } catch { /* none, or not readable as a list */ }
   }
   // Since 2.1.239 either side of a symlink matches (research R3).
-  return (file) => found.length > 0
-    && found.some(([entry, re]) => entry === file || re.test(file) || re.test(real(file)) || real(entry) === real(file));
+  return (file) => {
+    if (!found.length) return false;
+    const to = real(file); // resolved once: SC-009
+    return found.some(([entry, re, at]) => entry === file || re.test(file) || re.test(to) || at === to);
+  };
 }
 
 const listed = (names) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '));
