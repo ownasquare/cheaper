@@ -14,89 +14,34 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const cp = require('child_process');
-const crypto = require('crypto');
 const { c } = require('./util');
-const { readJson, writeJsonAtomic, backup } = require('./tool_diet');
+const { readJson, writeJsonAtomic } = require('./tool_diet');
+const core = require('./diet_core');
 
-const DAY_MS = 86400000;
-const WINDOW_DAYS = 30;
+const { DAY_MS, sha, resolveRoot, encode, transcripts, withWriteLock, tryLock } = core;
 const MIN_SIGNALS = 3;          // proposed thresholds (FR-008)
 const MIN_SESSIONS = 10;
 const MIN_SPAN_DAYS = 7;
 const MIN_AGE_DAYS = 7;
 const FORGET_PROJECT_DAYS = 90;
-const AUTO_LIMIT_MS = 120000;
-const HAND_LIMIT_MS = 30 * 60000;
-const SCAN_LOCK_STALE_MS = 35 * 60000;
-const WRITE_LOCK_STALE_MS = 60000;
-const CHUNK = 8 * 1024 * 1024;
 const CHARS_PER_TOKEN = 3.5;
 const PROTECTED = /security|secret|safety|privacy|permission|credential|destructive/i;
-const STATES = ['off', 'shadow', 'on'];
-
-const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
-const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
-const truthy = (v) => /^(1|true|yes|on)$/i.test(String(v || '').trim());
 const estTokens = (chars) => Math.ceil(chars / CHARS_PER_TOKEN);
 
 // ---------------------------------------------------------------------------- where things are
 
-// The main checkout's root: a worktree's `.git` file points into it (Claude Code reads that file's settings there).
-// File system only, so the plugin hook carries the same lines; a test runs both copies on the same folders.
-function resolveRoot(cwd) {
-  const start = path.resolve(cwd || '.');
-  let dir = start;
-  for (;;) {
-    const dot = path.join(dir, '.git');
-    let st = null;
-    try { st = fs.statSync(dot); } catch { /* not here */ }
-    if (st) {
-      if (st.isDirectory()) return dir;
-      let m = null;
-      try { m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dot, 'utf8')); } catch { /* unreadable */ }
-      const w = m && /^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(path.resolve(dir, m[1]));
-      return w ? w[1] : dir;
-    }
-    const up = path.dirname(dir);
-    if (up === dir) return start;
-    dir = up;
-  }
-}
-
 function resolvePaths(opts) {
-  const o = opts || {};
-  const env = o.env || process.env;
-  const home = o.home || os.homedir();
-  const claudeDir = o.claudeDir || env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
-  const cheaperDir = o.cheaperDir || path.join(home, '.cheaper');
-  return {
-    env, home, claudeDir, cheaperDir,
-    platform: o.platform || process.platform,
-    rulesDir: path.join(claudeDir, 'rules'),
-    projectsDir: path.join(claudeDir, 'projects'),
-    features: env.CHEAPER_FEATURES_FILE || path.join(cheaperDir, 'features.json'),
-    record: path.join(cheaperDir, 'rule-diet.json'),
-    scan: path.join(cheaperDir, 'rule-diet-scan.json'),
-    backups: path.join(cheaperDir, 'rule-diet-backups'),
-    scanLock: path.join(cheaperDir, 'rule-diet.lock'),
-    writeLock: path.join(cheaperDir, 'rule-diet.write.lock'),
-    root: resolveRoot(o.projectDir || process.cwd()),
-  };
+  const p = core.basePaths(opts);
+  return Object.assign(p, {
+    rulesDir: path.join(p.claudeDir, 'rules'),
+    record: path.join(p.cheaperDir, 'rule-diet.json'),
+    scan: path.join(p.cheaperDir, 'rule-diet-scan.json'),
+    backups: path.join(p.cheaperDir, 'rule-diet-backups'),
+  });
 }
 
 // FR-001: the kill switch, the stored choice, the variable (`shadow` and `on` only), off.
-function mode(opts) {
-  const p = resolvePaths(opts);
-  if (truthy(p.env.CHEAPER_LAYERS_DISABLE)) return 'off';
-  try {
-    const doc = JSON.parse(fs.readFileSync(p.features, 'utf8'));
-    const chosen = doc.version === 1 && doc.overrides && typeof doc.overrides === 'object' ? doc.overrides.rule_diet : undefined;
-    if (STATES.includes(chosen)) return chosen;
-  } catch { /* the variable alone */ }
-  const v = String(p.env.CHEAPER_RULE_DIET || '').trim().toLowerCase();
-  return v === 'shadow' || v === 'on' ? v : 'off';
-}
+const mode = (opts) => core.mode(resolvePaths(opts), 'rule_diet', 'CHEAPER_RULE_DIET');
 
 // ---------------------------------------------------------------------------- rules and signals
 
@@ -171,50 +116,6 @@ function loadRules(p) {
 
 // ---------------------------------------------------------------------------- history
 
-const encode = (p) => p.replace(/[^A-Za-z0-9]/g, '-');
-
-function worktreePaths(root) {
-  try {
-    const out = cp.execFileSync('git', ['-C', root, 'worktree', 'list', '--porcelain'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
-    return out.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
-  } catch {
-    return [];
-  }
-}
-
-// Every transcript of the last 30 days that is evidence for this project, newest first. `counted` marks the main
-// sessions of the project and its worktrees (only they count toward the session minimum).
-function transcripts(p, now) {
-  const enc = encode(p.root);
-  const own = new Set([enc, ...worktreePaths(p.root).map(encode)]);
-  const base = '-' + encode(path.basename(p.root)) + '-';
-  const isCounted = (n) => own.has(n) || n.startsWith(enc + '--claude-worktrees-') || (n.includes('-worktrees-') && n.includes(base));
-  const since = now - WINDOW_DAYS * DAY_MS;
-  const found = [];
-  let dirs = [];
-  try { dirs = fs.readdirSync(p.projectsDir); } catch { return found; }
-  const list = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
-  const add = (file, sub, counted) => {
-    try {
-      const st = fs.statSync(file);
-      if (st.isFile() && st.mtimeMs >= since) {
-        found.push({ file, key: sha(file).slice(0, 16), size: st.size, mtime: st.mtimeMs, day: Math.floor(st.mtimeMs / DAY_MS), sub, counted });
-      }
-    } catch { /* gone */ }
-  };
-  for (const d of dirs) {
-    const counted = isCounted(d);
-    if (!counted && !d.startsWith(enc + '-')) continue;
-    const dir = path.join(p.projectsDir, d);
-    for (const n of list(dir)) {
-      if (n.endsWith('.jsonl')) add(path.join(dir, n), false, counted);
-      else for (const s of list(path.join(dir, n, 'subagents'))) if (s.endsWith('.jsonl')) add(path.join(dir, n, 'subagents', s), true, false);
-    }
-  }
-  return found.sort((a, b) => b.mtime - a.mtime);
-}
-
 function strings(value, out) {
   if (typeof value === 'string') out.push(value);
   else if (value && typeof value === 'object') for (const v of Object.values(value)) strings(v, out);
@@ -248,49 +149,6 @@ function evidence(rec, sub) {
   return out;
 }
 
-// Reads one transcript and adds the names of the rules with a sign to `found`. Returns false when time ran out.
-function readTranscript(t, rules, expired, found) {
-  let fd;
-  let any = false;
-  const pending = rules.filter((r) => !found.has(r.name));
-  const line = (text) => {
-    if (!text.includes('"type":"assistant"') && !text.includes('"type":"user"')) return;
-    let rec;
-    try { rec = JSON.parse(text); } catch { return; }
-    const parts = evidence(rec, t.sub);
-    if (!parts.length) return;
-    any = true;
-    const hay = parts.join('\n').toLowerCase();
-    for (const r of pending) if (!found.has(r.name) && r.needles.some((n) => hay.includes(n))) found.add(r.name);
-  };
-  try {
-    fd = fs.openSync(t.file, 'r');
-    const buf = Buffer.alloc(Math.min(CHUNK, Math.max(1, t.size)));
-    let carry = [];
-    let at = 0;
-    while (at < t.size) {
-      if (expired()) return { done: false, any };
-      const n = fs.readSync(fd, buf, 0, Math.min(buf.length, t.size - at), at);
-      if (!n) break;
-      at += n;
-      let from = 0;
-      for (let i = buf.indexOf(10, 0); i !== -1 && i < n; i = buf.indexOf(10, from)) {
-        const piece = buf.subarray(from, i);
-        line((carry.length ? Buffer.concat([...carry, piece]) : piece).toString('utf8'));
-        carry = [];
-        from = i + 1;
-      }
-      if (from < n) carry.push(Buffer.from(buf.subarray(from, n)));
-    }
-    if (carry.length) line(Buffer.concat(carry).toString('utf8'));
-    return { done: true, any };
-  } catch {
-    return { done: false, any };
-  } finally {
-    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
-  }
-}
-
 // ---------------------------------------------------------------------------- saved state
 
 function loadRecord(p) {
@@ -303,11 +161,6 @@ function loadRecord(p) {
     firstSeen: obj(d.firstSeen), projects: obj(d.projects),
   };
 }
-
-const saveRecord = (p, rec) => writeJsonAtomic(p.record, rec, null, 0o600);
-
-// A record that cannot be read may be the only list of exclusions: it is never written over or purged.
-const recordBroken = (p) => { const r = readJson(p.record); return r.exists && !r.ok; };
 
 function loadScan(p) {
   const r = readJson(p.scan);
@@ -349,28 +202,38 @@ function pruneFiles(state, list) {
   }
 }
 
-function scanFiles(state, rules, list, expired, save) {
+// The rule diet's part of the shared read pass (diet_core.scan).
+function scanner(state, rules) {
   const judged = rules.filter((r) => !r.onDemand);
   const seen = seenNames(state);
-  let lastSave = Date.now();
-  for (const t of list) {
-    const unseen = judged.filter((r) => !seen.has(r.name));
-    if (!unseen.length) break;
-    if (unseen.every((r) => covers(state, t, r.name))) continue;
-    if (expired()) break;
-    const found = new Set();
-    const res = readTranscript(t, judged, expired, found);
-    const prior = state.files[t.key];
-    if (!res.done && prior) for (const n of prior.seen || []) if (state.rules[n] && prior.gen >= state.rules[n].gen) found.add(n);
-    // A transcript read in part never covers a rule (size -1), and its signs still count.
-    state.files[t.key] = {
-      size: res.done ? t.size : -1, day: t.day, counted: !!(t.counted && !t.sub && (res.any || (prior && prior.counted))),
-      gen: state.gen, seen: [...found],
-    };
-    for (const n of found) seen.add(n);
-    if (!res.done) break;
-    if (Date.now() - lastSave > 10000) { save(); lastSave = Date.now(); }
-  }
+  return {
+    finished: () => judged.every((r) => seen.has(r.name)),
+    needs: (t) => !judged.filter((r) => !seen.has(r.name)).every((r) => covers(state, t, r.name)),
+    open(t) {
+      const found = new Set();
+      let any = false;
+      return {
+        wants: (text) => text.includes('"type":"assistant"') || text.includes('"type":"user"'),
+        record(rec) {
+          const parts = evidence(rec, t.sub);
+          if (!parts.length) return;
+          any = true;
+          const hay = parts.join('\n').toLowerCase();
+          for (const r of judged) if (!found.has(r.name) && r.needles.some((n) => hay.includes(n))) found.add(r.name);
+        },
+        end(done) {
+          const prior = state.files[t.key];
+          if (!done && prior) for (const n of prior.seen || []) if (state.rules[n] && prior.gen >= state.rules[n].gen) found.add(n);
+          // A transcript read in part never covers a rule (size -1), and its signs still count.
+          state.files[t.key] = {
+            size: done ? t.size : -1, day: t.day, counted: !!(t.counted && !t.sub && (any || (prior && prior.counted))),
+            gen: state.gen, seen: [...found],
+          };
+          for (const n of found) seen.add(n);
+        },
+      };
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------- verdicts
@@ -413,44 +276,6 @@ function judge(rules, state, list, rec, now) {
   return { verdicts: out, history: h };
 }
 
-// ---------------------------------------------------------------------------- locks
-
-function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
-
-// Returns a release function, or null when another process holds the lock.
-function tryLock(file, staleMs) {
-  for (let i = 0; i < 2; i++) {
-    try {
-      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx', mode: 0o600 });
-      return () => { try { fs.unlinkSync(file); } catch { /* gone */ } };
-    } catch (e) {
-      if (e.code !== 'EEXIST') return null;
-      let held = null;
-      try { held = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* half written */ }
-      let age = 0;
-      try { age = Date.now() - fs.statSync(file).mtimeMs; } catch { continue; }
-      const stale = held ? Date.now() - held.at > staleMs || !alive(held.pid) : age > staleMs;
-      if (!stale) return null;
-      try { fs.unlinkSync(file); } catch { /* another process took it */ }
-    }
-  }
-  return null;
-}
-
-// Runs `fn` while holding the write lock (waits up to 5 s). Returns null when the lock could not be had.
-function withWriteLock(p, fn) {
-  const until = Date.now() + 5000;
-  const nap = new Int32Array(new SharedArrayBuffer(4));
-  for (;;) {
-    const release = tryLock(p.writeLock, WRITE_LOCK_STALE_MS);
-    if (release) { try { return fn(); } finally { release(); } }
-    if (Date.now() > until) return null;
-    Atomics.wait(nap, 0, 0, 50);
-  }
-}
-
 // ---------------------------------------------------------------------------- the project's settings file
 
 const KEY = 'claudeMdExcludes';
@@ -458,171 +283,42 @@ const GLOB = /[*?[\]{}]/;
 // Verdicts that take an exclusion back. "still reading" and "not enough history" only stop a new one.
 const HEAL = ['used', 'protected', 'kept', 'loads on demand', 'cannot judge'];
 
-const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
-
-const gitStatus = (root, args) => cp.spawnSync('git', ['-C', root, ...args], { stdio: 'ignore', timeout: 5000 }).status;
-
-// Why the file cannot be touched at all (also on restore), or null.
-function unreadableReason(file) {
-  if (isLink(file) || isLink(path.dirname(file))) return file + ' or its folder is a symlink';
-  const r = readJson(file);
-  if (!r.ok) return file + ' is ' + r.error;
-  if (r.exists && r.data[KEY] !== undefined && !Array.isArray(r.data[KEY])) return KEY + ' in ' + file + ' is not an array';
-  return null;
-}
-
-// FR-011: why no exclusion is added to this project, or null.
-function addRefusal(p) {
-  if (p.platform === 'win32') return 'on Windows the rule diet only reports';
-  if (real(p.root) === real(p.home)) return 'this project is the home folder';
-  try {
-    if (process.getuid && fs.statSync(p.root).uid !== process.getuid()) return 'the project folder is not yours';
-  } catch { return 'the project folder cannot be read'; }
-  const file = path.join(p.root, '.claude', 'settings.local.json');
-  const why = unreadableReason(file);
-  if (why) return why;
-  if (exists(path.join(p.root, '.git'))) {
-    const fix = '.claude/settings.local.json';
-    if (gitStatus(p.root, ['ls-files', '--error-unmatch', '--', fix]) === 0) return 'git tracks ' + fix + '; untrack it and add it to .gitignore';
-    const ignored = gitStatus(p.root, ['check-ignore', '-q', '--', fix]);
-    if (ignored !== 0) return ignored === 1 ? 'git does not ignore ' + fix + '; add the line `' + fix + '` to .gitignore' : 'git could not be asked about ' + fix;
-  }
-  return null;
-}
-
-// Writes the settings object, keeping indent, mode and the final newline. False when the file changed since `prior`.
-function writeSettings(p, file, data, prior) {
-  const trailing = prior.exists && !prior.text.endsWith('\n') ? '' : '\n';
-  const indent = /^([ \t]+)"/m.exec(prior.text);
-  const out = JSON.stringify(data, null, indent ? indent[1] : 2) + trailing;
-  let mode = 0o600;
-  try { mode = fs.statSync(file).mode & 0o777; } catch { /* new file */ }
-  if (prior.exists) backup(p, file, prior.text);
-  const tmp = file + '.cheaper-tmp-' + process.pid;
-  fs.writeFileSync(tmp, out, { mode });
-  const now = readJson(file);
-  if (now.exists !== prior.exists || now.text !== prior.text) { fs.unlinkSync(tmp); return false; }
-  fs.renameSync(tmp, file);
-  try { fs.chmodSync(file, mode); } catch { /* best effort */ }
-  return true;
-}
-
-const without = (applied, drop) => {
-  const keepIdx = applied.names.map((n, i) => i).filter((i) => !drop.has(applied.paths[i]));
-  const names = keepIdx.map((i) => applied.names[i]);
-  const sigs = {};
-  for (const n of names) if (applied.sigs && applied.sigs[n]) sigs[n] = applied.sigs[n];
-  return Object.assign({}, applied, { names, paths: keepIdx.map((i) => applied.paths[i]), sigs });
+// What diet_core needs to know about the rule diet's record shape.
+const DIET = {
+  label: 'rule diet',
+  lists: [[KEY]],
+  paths: resolvePaths,
+  mode,
+  load: loadRecord,
+  prepare,
+  items: (a) => a.names.map((n, i) => ({ name: n, list: [KEY], value: a.paths[i], sig: a.sigs && a.sigs[n] })),
+  retain(a, keep) {
+    const names = a.names.filter((n, i) => keep.has(i));
+    const sigs = {};
+    for (const n of names) if (a.sigs && a.sigs[n]) sigs[n] = a.sigs[n];
+    return Object.assign({}, a, { names, paths: a.paths.filter((x, i) => keep.has(i)), sigs });
+  },
+  createdKeys: (a) => (a.createdKey ? [KEY] : []),
+  addCreated(a, keys) { if (keys.includes(KEY)) a.createdKey = true; },
+  made: (file, notes) => ({ file, names: [], paths: [], sigs: {}, createdKey: false, createdFile: notes.createdFile, createdDir: notes.createdDir }),
+  add(a, x) { a.names.push(x.name); a.paths.push(x.value); a.sigs[x.name] = x.sig; },
+  refuse: (open) => (open.some((x) => GLOB.test(x.value)) ? 'a rule path has glob characters' : null),
 };
 
-// Removes the recorded paths `drop` (a Set) that are still in the file, then the key, file and folder that Cheaper
-// created and that are now empty. Updates `entry.applied`. Returns null, or why nothing was written.
-function removeEntries(p, entry, drop) {
-  const a = entry.applied;
-  const why = unreadableReason(a.file);
-  if (why) return why;
-  const r = readJson(a.file);
-  if (r.exists && Array.isArray(r.data[KEY])) {
-    const left = r.data[KEY].filter((x) => !(drop.has(x) && a.paths.includes(x)));
-    if (left.length !== r.data[KEY].length) {
-      if (!left.length && a.createdKey) delete r.data[KEY];
-      else r.data[KEY] = left;
-      if (a.createdFile && !Object.keys(r.data).length) fs.unlinkSync(a.file);
-      else if (!writeSettings(p, a.file, r.data, r)) return a.file + ' changed while it was being written';
-    }
-  }
-  const next = without(a, drop);
-  if (next.names.length) entry.applied = next;
-  else {
-    delete entry.applied;
-    if (a.createdDir) try { fs.rmdirSync(path.dirname(a.file)); } catch { /* not empty */ }
-  }
-  return null;
-}
+// FR-011: why no exclusion is added to this project, or null.
+const addRefusal = (p) => core.addRefusal(p, DIET.lists, DIET.label);
 
-const hasApplied = (rec) => Object.values(rec.projects).some((v) => v.applied);
-
-// Every recorded exclusion of every project (or only the rules `names`). A file that cannot be edited keeps its record.
-function removeEverywhere(p, rec, names) {
-  const results = [];
-  for (const [root, entry] of Object.entries(rec.projects)) {
-    const a = entry.applied;
-    if (!a) continue;
-    const paths = a.paths.filter((x, i) => !names || names.includes(a.names[i]));
-    if (!paths.length) continue;
-    const why = removeEntries(p, entry, new Set(paths));
-    results.push({ root, action: why ? 'left' : 'restored', reason: why || undefined });
-  }
-  return results;
-}
-
-// Under `on`, this project's file is brought to the verdicts. Returns why nothing was added, or null.
-function reconcile(p, rec, entry, rules, verdicts) {
-  const file = path.join(p.root, '.claude', 'settings.local.json');
+function reconcile(p, entry, rules, verdicts) {
   const byName = new Map(rules.map((r) => [r.name, r]));
-  const a = entry.applied;
-  if (a) {
-    const why = unreadableReason(a.file);
-    if (why) return why;
-    // The user deleted an entry Cheaper added: it is not added again until `unkeep`.
-    const current = readJson(a.file).data[KEY] || [];
-    const gone = new Set(a.paths.filter((x) => !current.includes(x)));
-    const declined = a.names.filter((n, i) => gone.has(a.paths[i]));
-    entry.declined = [...new Set([...(entry.declined || []), ...declined])];
-    const drop = new Set(gone);
-    a.names.forEach((n, i) => {
-      const r = byName.get(n);
-      if (!r || HEAL.includes(verdicts[n]) || (a.sigs && a.sigs[n] !== r.sig)) drop.add(a.paths[i]);
-    });
-    if (drop.size) {
-      const failed = removeEntries(p, entry, drop);
-      if (failed) return failed;
-    }
-  }
-  const declined = new Set(entry.declined || []);
-  const excluded = new Set(entry.applied ? entry.applied.paths : []);
-  const wanted = rules.filter((r) => verdicts[r.name] === 'candidate' && !declined.has(r.name) && !excluded.has(r.file));
-  if (!wanted.length) return null;
-  const why = addRefusal(p) || (wanted.some((r) => GLOB.test(r.file)) ? 'a rule path has glob characters' : null);
-  if (why) return why;
-  const prior = readJson(file);
-  const data = prior.data;
-  const list = Array.isArray(data[KEY]) ? data[KEY] : [];
-  const add = wanted.filter((r) => !list.includes(r.file));    // the user's own entry is never recorded
-  if (!add.length) return null;
-  const made = entry.applied || {
-    file, names: [], paths: [], sigs: {}, createdKey: data[KEY] === undefined, createdFile: !prior.exists,
-    createdDir: !exists(path.dirname(file)),
-  };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  data[KEY] = list.concat(add.map((r) => r.file));
-  if (!writeSettings(p, file, data, prior)) return file + ' changed while it was being written';
-  for (const r of add) {
-    made.names.push(r.name);
-    made.paths.push(r.file);
-    made.sigs[r.name] = r.sig;
-  }
-  made.at = new Date().toISOString();
-  entry.applied = made;
-  return null;
+  const wanted = rules.filter((r) => verdicts[r.name] === 'candidate').map((r) => ({ name: r.name, list: [KEY], value: r.file, sig: r.sig }));
+  return core.reconcile(p, DIET, entry, wanted, (x) => {
+    const r = byName.get(x.name);
+    return !r || HEAL.includes(verdicts[x.name]) || x.sig !== r.sig;
+  });
 }
 
-// A change the user asked for: it moves `epoch`, so a scan that is running writes nothing.
-function byUser(o, change) {
-  const p = resolvePaths(o);
-  if (!exists(p.record) && !change.creates) return { ok: true, results: [], pending: 0 };
-  if (recordBroken(p)) return { ok: false, results: [], pending: 1, error: p.record + ' is not readable JSON; fix it first' };
-  fs.mkdirSync(p.cheaperDir, { recursive: true });
-  const out = withWriteLock(p, () => {
-    const rec = loadRecord(p);
-    rec.epoch += 1;
-    const results = change.run(p, rec);
-    saveRecord(p, rec);
-    return { ok: !results.some((r) => r.action === 'left'), results, pending: recordCount(o) };
-  });
-  return out || { ok: false, results: [], pending: recordCount(o), error: 'another process is writing; try again' };
-}
+const byUser = (o, change) => core.byUser(DIET, o, change);
+const removeEverywhere = (p, rec, names) => core.removeEverywhere(p, DIET, rec, names);
 
 const restore = (opts) => byUser(opts, { run: (p, rec) => removeEverywhere(p, rec) });
 
@@ -646,11 +342,7 @@ function unkeep(name, opts) {
 }
 
 // Projects that still hold an exclusion by Cheaper.
-function recordCount(opts) {
-  const p = resolvePaths(opts);
-  if (recordBroken(p)) return 1;
-  return Object.values(loadRecord(p).projects).filter((v) => v.applied).length;
-}
+const recordCount = (opts) => core.recordCount(DIET, opts);
 
 // ---------------------------------------------------------------------------- status and sync
 
@@ -699,65 +391,36 @@ function status(opts) {
   return out;
 }
 
-// One run of the scan, then a report. `auto` is the detached run the plugin hook starts.
-function sync(opts) {
-  const o = opts || {};
-  const p = resolvePaths(o);
-  const state = mode(o);
-  if (recordBroken(p)) return { ok: false, state, skipped: 'the record ' + p.record + ' is not readable JSON' };
-  // `off` and `shadow` hold no exclusion: every recorded project is restored, whichever project this is.
-  let restored;
-  if (state !== 'on' && exists(p.record) && hasApplied(loadRecord(p))) {
-    restored = withWriteLock(p, () => {
-      const rec = loadRecord(p);
-      const results = removeEverywhere(p, rec);
-      saveRecord(p, rec);
-      return results;
-    }) || [];
-  }
-  if (state === 'off') return { ok: true, state, skipped: 'off', restored };
-  fs.mkdirSync(p.cheaperDir, { recursive: true });
-  const release = tryLock(p.scanLock, SCAN_LOCK_STALE_MS);
-  if (!release) return { ok: true, state, skipped: 'busy' };
-  try {
-    const clock = o.clock || Date.now;
-    const until = clock() + (o.limitMs !== undefined ? o.limitMs : (o.auto ? AUTO_LIMIT_MS : HAND_LIMIT_MS));
-    const now = o.now || Date.now();
-    const startEpoch = loadRecord(p).epoch;
-    const rules = loadRules(p);
-    const list = transcripts(p, now);
-    const scan = loadScan(p);
-    const root = scan.roots[p.root] || emptyRoot();
-    scan.roots[p.root] = root;
-    syncRules(root, rules);
-    pruneFiles(root, list);
-    const save = () => { if (exists(p.cheaperDir)) writeJsonAtomic(p.scan, scan, null, 0o600); };
-    scanFiles(root, rules, list, () => clock() >= until, save);
-    if (o.beforeWrite) o.beforeWrite();                 // tests: what happens between the scan and the write
-    if (!exists(p.cheaperDir)) return { ok: true, state, skipped: 'removed' };
-    save();
-    const out = withWriteLock(p, () => {
-      const rec = loadRecord(p);
-      // A restore or keep made during the scan, or a switch turned since, wins over this run.
-      if (rec.epoch !== startEpoch || mode(o) !== state || !exists(p.cheaperDir)) return { ok: true, state, skipped: 'changed' };
-      const today = new Date(now).toISOString().slice(0, 10);
+// The rule diet's run: what it needs before the read pass, and what it writes after it.
+function prepare(p, now, list) {
+  const rules = loadRules(p);
+  const all = loadScan(p);
+  const root = all.roots[p.root] || emptyRoot();
+  all.roots[p.root] = root;
+  syncRules(root, rules);
+  pruneFiles(root, list);
+  return {
+    scanner: scanner(root, rules),
+    save: () => writeJsonAtomic(p.scan, all, null, 0o600),
+    commit(rec, at, state) {
+      const today = new Date(at).toISOString().slice(0, 10);
       for (const r of rules) if (!rec.firstSeen[r.name]) rec.firstSeen[r.name] = today;
       for (const n of Object.keys(rec.firstSeen)) if (!rules.some((r) => r.name === n)) delete rec.firstSeen[n];
-      const res = judge(rules, root, list, rec, now);
+      const res = judge(rules, root, list, rec, at);
       const entry = rec.projects[p.root] || {};
-      const refused = state === 'on' ? reconcile(p, rec, entry, rules, res.verdicts) : null;
-      rec.projects[p.root] = Object.assign(entry, { at: new Date(now).toISOString(), history: res.history, verdicts: res.verdicts });
+      const refused = state === 'on' ? reconcile(p, entry, rules, res.verdicts) : null;
+      rec.projects[p.root] = Object.assign(entry, { at: new Date(at).toISOString(), history: res.history, verdicts: res.verdicts });
       for (const [key, v] of Object.entries(rec.projects)) {
-        if (!v.applied && now - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
+        if (!v.applied && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
       }
-      saveRecord(p, rec);
-      return Object.assign(report(p, state, rules, res.verdicts, res.history), { refused: refused || undefined, restored });
-    });
-    return out || { ok: true, state, skipped: 'busy' };
-  } finally {
-    release();
-  }
+      core.saveRecord(p, rec);
+      return Object.assign(report(p, state, rules, res.verdicts, res.history), { refused: refused || undefined });
+    },
+  };
 }
+
+// One run of the scan, then a report. `auto` is the detached run the plugin hook starts.
+const sync = (opts) => core.sync([DIET], opts)[0];
 
 // ---------------------------------------------------------------------------- output
 
@@ -827,6 +490,6 @@ function run(argv, opts) {
 }
 
 module.exports = {
-  run, status, sync, mode, resolveRoot, resolvePaths, loadRules, identifiers, evidence, transcripts, loadRecord, saveRecord,
-  withWriteLock, tryLock, render, encode, restore, keep, unkeep, recordCount, addRefusal,
+  run, status, sync, mode, resolveRoot, resolvePaths, loadRules, identifiers, evidence, transcripts, loadRecord,
+  saveRecord: core.saveRecord, withWriteLock, tryLock, render, encode, restore, keep, unkeep, recordCount, addRefusal, DIET,
 };
