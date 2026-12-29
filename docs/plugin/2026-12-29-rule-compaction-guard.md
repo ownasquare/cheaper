@@ -2,7 +2,7 @@
 
 `cli/assets/plugin/hooks/rule_guard.js`. Spec 014 FR-001, FR-002, FR-014, FR-015, FR-025; plan items 1 to 4 and 15.
 Test: `cli/test/rule_guard.test.js`. Nothing installs or runs it yet: the install and its settings hook are T004,
-the plugin hook is T007. Plugin 0.5.19 only ships the file.
+the plugin hook is T007. Plugin 0.5.19 only ships the file; 0.5.20 adds FR-016.
 
 ## Why
 An install leaves the original rule files out (`claudeMdExcludes`) and loads shorter checked copies. Without a check at
@@ -26,10 +26,19 @@ leaves its place alone. A place is written only when it differs, through a tempo
 An exclusion or the hook entry removed by hand (or the settings file gone) puts the originals' text in every place.
 A settings file that cannot be parsed proves nothing and changes nothing.
 
-Output: nothing, or one line of at most 600 characters for the model: unwritable places (with the original to read),
-unreadable sources, a removal by hand, and the sources that fell back. It never throws as a hook.
+## What a project leaves out (FR-016)
+The guard reads `claudeMdExcludes` from `.claude/settings.json` and `.claude/settings.local.json` of the project
+(`CLAUDE_PROJECT_DIR`, else the working folder). An original that an entry leaves out while its place is not left out
+(an exclusion by path, or a pattern that misses the copy) still loads through the copy, so the line says that these
+rules do not apply in this project. A name pattern matches the copy too and says nothing. The user's own settings file
+is skipped, or a session in the home folder would report Cheaper's own exclusions. `globRe` lives here and
+`rule_compact.js` requires it. Unverified: a settings file above the project folder or in a worktree's main checkout,
+managed settings, and brace patterns (`{a,b}`) are not read as Claude Code might read them.
 
-`run({configDir, env})` returns `{line, fellBack, unread, unwritable}` for the CLI.
+Output: nothing, or one line of at most 600 characters for the model: unwritable places (with the original to read),
+unreadable sources, a removal by hand, rules this project leaves out, and the sources that fell back. It never throws as a hook.
+
+`run({configDir, env})` returns `{line, fellBack, unread, unwritable, excluded}` for the CLI.
 
 ## Switch
 `stateOf(id, env, default)`: kill switch `CHEAPER_LAYERS_DISABLE` (`rule_compact` only), stored choice, variable,

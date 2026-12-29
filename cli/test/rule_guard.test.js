@@ -261,6 +261,49 @@ test('the switch: one table for the two features', () => {
   assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), true);
 });
 
+// FR-016: what a project leaves out in its own settings. The pattern matches the copy too, the path does not.
+function project(file, excludes) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rg-p-'));
+  made.push(dir);
+  write(path.join(dir, '.claude', file), JSON.stringify({ claudeMdExcludes: excludes }));
+  return dir;
+}
+
+test('a rule the project leaves out by path gets the guard line', () => {
+  for (const file of ['settings.json', 'settings.local.json']) {
+    const c = setup();
+    const out = c.run({ CLAUDE_PROJECT_DIR: project(file, [c.source]) });
+    assert.match(out.line, /do not apply.*rules\/billing-steps/, file);
+    assert.strictEqual(read(c.place), SHORT, 'the place stays as it is');
+  }
+  const c = setup();
+  write(path.join(c.root, 'guard.js'), read(GUARD));
+  const env = { ...c.env, CLAUDE_PROJECT_DIR: project('settings.json', [c.source]) };
+  const got = spawnSync(process.execPath, [path.join(c.root, 'guard.js')], { env, encoding: 'utf8' });
+  assert.match(got.stdout, /do not apply.*billing-steps/, 'the installed hook reads the project too');
+});
+
+test('a rule the project leaves out by a name pattern gets no line', () => {
+  for (const pattern of ['**/billing-steps.md', '**/rules/**']) {
+    const c = setup();
+    assert.strictEqual(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', [pattern]) }).line, '', pattern);
+  }
+});
+
+test('a pattern that misses the copy counts as by path', () => {
+  const c = setup();
+  const pattern = path.join(c.cfg, 'rules', '*.md');
+  assert.match(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', [pattern]) }).line, /do not apply.*billing-steps/);
+});
+
+test('the user settings, seen from the folder above them, are not a project\'s', () => {
+  const c = setup();
+  const dir = project('unused.json', []);
+  fs.rmSync(path.join(dir, '.claude'), { recursive: true });
+  fs.symlinkSync(c.cfg, path.join(dir, '.claude'));
+  assert.strictEqual(c.run({ CLAUDE_PROJECT_DIR: dir }).line, '');
+});
+
 test('SC-009: 40 sources, 256 KB together, median of 10 runs', () => {
   const text = 'a rule line\n'.repeat(Math.floor((256 * 1024) / 40 / 12));
   const c = setup(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`rules/r${i}`, [text, `${i}\n`]]).concat([['rules/billing-steps', [ORIGINAL, SHORT]]])));

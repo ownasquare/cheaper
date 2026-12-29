@@ -77,8 +77,6 @@ short list. Baseline, swap (made by the same write code as install), and an edit
 the places, `cheaper-rules/` and the backups.
 
 **Not built here, and why**
-- FR-016's line for a rule a project excludes by path: the guard (T002) does not read project settings, and T004 names
-  no guard change.
 - Nothing calls `settle()` or removes the day's line by itself before T013's look.
 - Uninstall and purge (T006). The store rows are `keep` so nothing removes places before a restore.
 - Until T008 adds the registry row, a gateway write of `features.json` drops the stored `rule_compact` value. The guard

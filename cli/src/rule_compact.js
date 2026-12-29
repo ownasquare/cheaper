@@ -14,6 +14,7 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
+const { globRe } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const MAX_SOURCE = 256 * 1024;
@@ -105,17 +106,6 @@ const NEVER = {
   managed: 'a managed CLAUDE.md is never touched', other: 'not a user CLAUDE.md or user rule (report only)',
 };
 
-function globRe(pattern) {
-  let re = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
-    if (ch === '*' && pattern[i + 1] === '*') { re += '.*'; i++; if (pattern[i + 1] === '/') i++; }
-    else if (ch === '*') re += '[^/]*';
-    else if (ch === '?') re += '[^/]';
-    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${re}$`);
-}
 
 // An `@path` outside code spans and fences that names an existing file.
 function hasImport(p, file, text) {
