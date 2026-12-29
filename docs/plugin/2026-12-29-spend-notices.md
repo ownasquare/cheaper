@@ -117,3 +117,6 @@ Tests after the fixes, on a remote machine at `e9a0812b`: `spend_notices`, `plan
 **A `cheaper` CLI without `plan-score` (FR-015): covered.** `plan_gate.test.js` runs a stand-in CLI that answers
 "Unknown command" (`FAKE_MODE` `old`): the model gets nothing, and the person gets the line that says how to score
 by hand. "Silent" means silent to the model; FR-015 asks for that line.
+
+**Linux CI for spec 011: green.** Run `52603720170` at `029c2a8d` passed every step: CLI tests and parity gates,
+gateway pytest and Playwright.
