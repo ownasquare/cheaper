@@ -2,7 +2,8 @@
 
 **What:** switch `block_handover` (Features tab, or `CHEAPER_BLOCK_HANDOVER`), off by default. When on, the Claude
 Code plugin tells the model to finish a block, write a brief under 2 KB to `~/.cheaper/handover/<title-slug>.md`,
-start a fresh session with the same title that reads it, then archive the old session.
+start a fresh session with the same title that reads it, then tell you the old chat can be archived (0.5.13; 0.5.12
+asked it to archive itself, which auto mode refused).
 
 **Why:** owner, 2026-12-29: long-running sub-threads get dearer block after block because each turn re-sends the
 history. Each new block should start in a clean chat with the same name, reading a short brief.

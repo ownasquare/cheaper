@@ -36,7 +36,7 @@ It asks for more written down, not for less reading or thinking. A default insta
 
 With the `block_handover` switch on, the model is given `BLOCK_RULE` from `thrift.js` (under 900 characters): at the end
 of a block of long-running work, commit and push, write a brief under 2 KB, continue in a new session with the same
-title and archive the old one. What can be lost: anything the brief leaves out. A default install does not send it.
+title and tell the user the old one can be archived. What can be lost: anything the brief leaves out. A default install does not send it.
 
 ## The Opus solver (plugin 0.5.6)
 

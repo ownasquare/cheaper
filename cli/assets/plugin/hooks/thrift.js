@@ -133,8 +133,9 @@ const BLOCK_RULE = '[Cheaper block handover] The user turned this on. When a blo
   + 'start the next one here. Commit and push. Write a brief under 2 KB to ~/.cheaper/handover/<title-slug>.md: goal, '
   + 'standing rules, folder and branch, what is done, the next block. Start a fresh-context session with this exact '
   + 'title whose prompt is to read that file and do that block; it must not live in this session\'s worktree. Once it is '
-  + 'listed as running, update any list that names this session\'s id, then archive this session. If starting or '
-  + 'archiving is refused or unavailable, leave this session, reply HANDOVER <brief path> and end. No work left: no handover.';
+  + 'listed as running, update any list that names this session\'s id, tell the user this chat can be archived, and end. '
+  + 'Do not archive it yourself. If starting is refused or unavailable, reply HANDOVER <brief path> and end. '
+  + 'No work left: no handover.';
 
 const startPolicy = () => [policyText(), advisorOn() && THREAD_RULE, switches().block_handover && BLOCK_RULE]
   .filter(Boolean).join('\n');
