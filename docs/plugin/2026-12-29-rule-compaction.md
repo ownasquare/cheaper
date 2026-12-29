@@ -46,3 +46,41 @@ answers fewer, loses a question the other answered, or loses the next step. One 
 - Not verified: the exact shape of Claude Code's `instructions` record beyond research R2 (the tests use
   `attachment.type: "instructions"` with `attachment.files`), and that two real fresh sessions differ in no other field
   of it.
+
+## `install <work folder>` and `off` (T004; FR-013, FR-016 to FR-018)
+
+Why: a passed copy is loaded beside an untouched original, never outdated and always taken back. Test:
+`cli/test/rule_compact_install.test.js`. The guard: [guard](2026-12-29-rule-compaction-guard.md).
+
+**Install** takes a work folder whose judgement passed (`meta.passed`), and only while the source and the copy still
+have the judged digests. It refuses, writing nothing: a source that `status` calls not swappable; a symlinked config,
+rules or places folder or settings file; settings that are not JSON or have another shape; hooks switched off (user or
+managed); a file among the places that is not Cheaper's; `CHEAPER_LAYERS_DISABLE`; a feature store that cannot be read;
+Windows. Then the self-check, then under a lock: stored `on`, verified copy, ledger, `guard.js`, record, place, read
+back, and ONE atomic settings write (the exclude and the `SessionStart` hook `node "<config>/cheaper-rules/guard.js"`).
+The record holds the path as `pending` before that write and in `paths` after it, so a stopped install can be run again
+and its exclude is still removed by `off`. Backups: `~/.cheaper/rule-compact-backups/` (20 per file, 7 days).
+
+**Off** (`cheaper rules compact off`) stores `off`, then: the originals' text into the places (the guard, forced off),
+the recorded entries out of the settings file, a read back, and only then the places go. A settings file that cannot be
+edited keeps places, guard and record. One line stays in `rules/cheaper-compact/cheaper-restored-note.md` for open
+sessions; the next `install` or `off` a day later removes it. `settle()` restores a set whose entry the user removed by
+hand and stores `off`; `status` says so and changes nothing.
+
+**Self-check** (FR-017): for each `claude` on the PATH and the newest in the desktop app, once per version: a throwaway
+home and config folder with three invented files, a stand-in on 127.0.0.1, a dummy key and an environment built from a
+short list. Baseline, swap (made by the same write code as install), and an edit that must reach the same session.
+`failed` restores an installed set; `inconclusive` installs nothing new and leaves one alone. 30 s a run, 90 s in all.
+
+**Affects:** `rule_diet.ruleFiles` skips `rules/cheaper-compact/`, so 013 judges and counts originals only;
+`rule_diet` exports `writeSettings` (added to `diet_core`'s exports) and `unreadableReason`; `stores.json` has rows for
+the places, `cheaper-rules/` and the backups.
+
+**Not built here, and why**
+- Nothing calls `settle()` or removes the day's line by itself before T013's look.
+- Uninstall and purge (T006). The store rows are `keep` so nothing removes places before a restore.
+- Until T008 adds the registry row, a gateway write of `features.json` drops the stored `rule_compact` value. The guard
+  then puts the originals' text in the places: more text, nothing lost.
+
+**Not verified:** a real `claude` in the self-check or in a session (the tests use a stand-in); that the real program
+takes `--no-session-persistence` and these variables, and sends nothing outside 127.0.0.1; Linux.

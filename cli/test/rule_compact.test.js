@@ -97,6 +97,10 @@ test('each refusal has its reason', () => {
     if (want === null) assert.strictEqual(got.get(f), null, f);
     else assert.ok((got.get(f) || '').includes(want), `${f}: ${got.get(f)}`);
   }
+  const p = { claudeDir: w.claude, home: w.dir };
+  for (const f of ['/Library/Application Support/ClaudeCode/CLAUDE.md', '/etc/claude-code/CLAUDE.md']) {
+    assert.ok(RC.refusal(p, f, { excludes: [] }).includes('managed'), f);
+  }
 });
 
 test('the ratios of the spec table: a third of what can be swapped, 48% of the whole', () => {
@@ -110,6 +114,10 @@ test('the ratios of the spec table: a third of what can be swapped, 48% of the w
   assert.strictEqual(s.ratio.toFixed(3), '0.333');
   assert.strictEqual(Math.round(s.sessionRatio * 100), 48);
   assert.strictEqual(s.targetMissed, false);
+  w.session('s', [inst([[place, 'a'.repeat(90000)]])]);
+  assert.strictEqual(RC.status(w.opts).targetMissed, true);
+  const said = spawnSync(process.execPath, [BIN, 'rules', 'compact'], { cwd: w.root, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: w.dir, CLAUDE_CONFIG_DIR: w.claude } });
+  assert.ok(strip(said.stdout).includes('target missed'), said.stdout);
 });
 
 // One fresh session: a prompt, the instructions record, a first reply with the usage.
@@ -211,6 +219,23 @@ test('the command routes: compact here, 013 as before, rule_work only for prepar
   assert.strictEqual(check.status, 1, check.out);
   assert.ok(cli('rules', 'compact', 'wombat').out.includes('usage: cheaper rules compact'));
   assert.ok(cli('rules', '--help').out.includes('rules compact'));
+});
+
+test('the command prints no rule text, prompt or reply, and compare writes nothing', () => {
+  const w = world();
+  const answers = w.put(path.join(w.dir, 'answers.json'), JSON.stringify({ questions }));
+  pair(w, 'a', { prompt: 'ZEBRA-PROMPT', reply: reply([], ' ZEBRA-REPLY') });
+  pair(w, 'b', { prompt: 'ZEBRA-PROMPT', reply: reply([], ' ZEBRA-REPLY'), size: 300 });
+  const before = tree(w.dir);
+  const env = { PATH: process.env.PATH, HOME: w.dir, USERPROFILE: w.dir, CLAUDE_CONFIG_DIR: w.claude };
+  for (const extra of [[], ['--json']]) {
+    for (const args of [[], ['compare', 'a', 'b', '--answers', answers]]) {
+      const r = spawnSync(process.execPath, [BIN, 'rules', 'compact', ...args, ...extra], { env, cwd: w.root, encoding: 'utf8' });
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      assert.ok(r.stdout.length > 100 && !/ZEBRA|invented answer/.test(r.stdout), r.stdout);
+    }
+  }
+  assert.deepStrictEqual(tree(w.dir), before);
 });
 
 test('the work folders are a listed store with a 14 day limit', () => {

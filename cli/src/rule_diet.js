@@ -77,6 +77,7 @@ function ruleFiles(dir) {
     if (seen.has(real)) return;
     seen.add(real);
     for (const n of names) {
+      if (d === dir && n === 'cheaper-compact') continue; // 014's places hold copies of rules judged here
       const f = path.join(d, n);
       let st;
       try { st = fs.statSync(f); } catch { continue; }
@@ -516,5 +517,5 @@ function run(argv, opts) {
 
 module.exports = {
   run, status, sync, mode, resolveRoot, resolvePaths, loadRules, identifiers, evidence, transcripts, loadRecord,
-  saveRecord: core.saveRecord, withWriteLock, tryLock, render, encode, restore, keep, unkeep, recordCount, addRefusal, DIET,
+  saveRecord: core.saveRecord, writeSettings: core.writeSettings, unreadableReason: core.unreadableReason, withWriteLock, tryLock, render, encode, restore, keep, unkeep, recordCount, addRefusal, DIET,
 };

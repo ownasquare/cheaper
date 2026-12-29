@@ -1,16 +1,20 @@
 'use strict';
-// `cheaper rules compact` (specs/014-rule-compaction, FR-004, FR-005, FR-021 to FR-024): what loads, and the
-// before-and-after comparison of two sessions. Doc: docs/plugin/2026-12-29-rule-compaction.md.
+// `cheaper rules compact` (specs/014-rule-compaction, FR-004, FR-005, FR-013, FR-016 to FR-018, FR-021 to FR-024):
+// what loads, install, off, the self-check and the comparison of two sessions. Doc: docs/plugin/2026-12-29-rule-compaction.md.
 //
 // RULES THAT MATTER
 //   * status and compare write nothing, and never print an instruction file's text, a prompt or a reply.
+//   * Install writes copies and places first, then excludes and hook in ONE settings write. Restore reads the
+//     settings back before a place is removed. A crash may load a rule twice, never not at all.
 //   * prepare and check live in rule_work.js, loaded only when called.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
+const { globRe } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const MAX_SOURCE = 256 * 1024;
@@ -102,17 +106,6 @@ const NEVER = {
   managed: 'a managed CLAUDE.md is never touched', other: 'not a user CLAUDE.md or user rule (report only)',
 };
 
-function globRe(pattern) {
-  let re = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
-    if (ch === '*' && pattern[i + 1] === '*') { re += '.*'; i++; if (pattern[i + 1] === '/') i++; }
-    else if (ch === '*') re += '[^/]*';
-    else if (ch === '?') re += '[^/]';
-    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${re}$`);
-}
 
 // An `@path` outside code spans and fences that names an existing file.
 function hasImport(p, file, text) {
@@ -150,7 +143,8 @@ function refusal(p, file, ctx) {
 function manifestOf(p) {
   const r = readJson(path.join(p.claudeDir, 'cheaper-rules', 'manifest.json'));
   const d = r.exists && r.ok && r.data ? r.data : {};
-  return { sources: d.sources && typeof d.sources === 'object' ? d.sources : {}, paths: (d.settings && d.settings.paths) || [] };
+  const s = d.settings || {};
+  return { sources: d.sources && typeof d.sources === 'object' ? d.sources : {}, paths: [...(s.paths || []), ...(s.pending || [])] };
 }
 
 function userExcludes(p, ours) {
@@ -204,8 +198,11 @@ function status(opts) {
     swapped: { files: swapped, sourceBytes: source, copyBytes: copies },
     ratio, sessionRatio: swapped ? ratioOf(total, total - copies + source) : null,
     target: TARGET, targetMissed: ratio !== null && ratio > TARGET, leftOut: leftOut(p),
+    handRemoved: handRemoved(p),
   };
 }
+
+const handRemoved = (p) => { const m = readRecord(p); return Boolean(m && !m.bad && removedByHand(m)); };
 
 // ---------------------------------------------------------------------------- compare (FR-022, FR-023)
 
@@ -325,6 +322,485 @@ function compare(refA, refB, opts) {
   };
 }
 
+// ---------------------------------------------------------------------------- install and off (FR-013, FR-018)
+
+const HOOK_LIST = [['claudeMdExcludes'], ['hooks', 'SessionStart']];
+const NOTE = 'cheaper-restored-note.md';
+const DAY_MS = 86400000;
+
+const layout = (p) => {
+  const root = path.join(p.claudeDir, 'cheaper-rules');
+  return {
+    root, manifest: path.join(root, 'manifest.json'), guard: path.join(root, 'guard.js'), lock: path.join(root, '.lock'),
+    places: path.join(p.claudeDir, 'rules', PLACES), settings: path.join(p.claudeDir, 'settings.json'),
+  };
+};
+const note = (p) => path.join(layout(p).places, NOTE);
+const hookCommand = (p) => `node "${layout(p).guard}"`;
+const placeKey = (p, file) => path.relative(p.claudeDir, file).split(path.sep).join('/').replace(/\.md$/, '');
+const sha = (x) => require('crypto').createHash('sha256').update(x).digest('hex');
+const isLink = (f) => { try { return fs.lstatSync(f).isSymbolicLink(); } catch { return false; } };
+const ours = (m) => [...(m.settings.paths || []), ...(m.settings.pending || [])];
+
+// Written beside the target and renamed. The temporary name never ends in `.md`.
+function putFile(file, data, tmpDir) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = path.join(tmpDir || path.dirname(file), `.tmp-${process.pid}-${path.basename(file)}.part`);
+  fs.writeFileSync(tmp, data, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+// null: nothing installed. {bad}: a record that cannot be used, so nothing is touched.
+function readRecord(p) {
+  const r = readJson(layout(p).manifest);
+  if (!r.exists) return r.ok ? null : { bad: true };
+  const d = r.data;
+  const good = r.ok && d.sources && d.settings && Array.isArray(d.settings.paths) && typeof d.settings.hook === 'string';
+  return good ? d : { bad: true };
+}
+const writeRecord = (p, m) => putFile(layout(p).manifest, `${JSON.stringify(m, null, 2)}\n`);
+
+// ---- the stored choice (FR-002)
+
+function readStore(p) {
+  const r = readJson(p.features);
+  if (!r.exists) return { ok: r.ok, doc: { version: 1, overrides: {} }, text: '' };
+  const good = r.ok && r.data.version === 1 && r.data.overrides && typeof r.data.overrides === 'object';
+  return { ok: Boolean(good), doc: r.data, text: r.text };
+}
+
+function storeChoice(p, state) {
+  const s = readStore(p);
+  if (!s.ok) return `${p.features} cannot be read, so the choice cannot be stored`;
+  s.doc.overrides.rule_compact = state;
+  s.doc.updated_at = Math.floor(Date.now() / 1000);
+  require('./tool_diet').writeJsonAtomic(p.features, s.doc, s.text, 0o600);
+  return null;
+}
+
+// ---- refusals (FR-013): nothing has been written when one is returned
+
+function foreignPlace(p, allowed) {
+  const walk = (d) => {
+    let list;
+    try { list = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return e.code === 'ENOENT' ? null : d; }
+    for (const n of list) {
+      const f = path.join(d, n.name);
+      const bad = n.isDirectory() ? walk(f) : n.isFile() && allowed.has(f) ? null : f;
+      if (bad) return bad;
+    }
+    return null;
+  };
+  return walk(layout(p).places);
+}
+
+function installRefusal(p, m, key, o) {
+  const at = layout(p);
+  if (p.platform === 'win32') return 'on Windows rule compaction only reports';
+  if (/["$`\\]/.test(p.claudeDir)) return 'the config folder path cannot stand in a hook command';
+  for (const d of [p.claudeDir, path.dirname(at.places), at.places, at.root]) if (isLink(d)) return `${d} is a symlink`;
+  const why = require('./rule_diet').unreadableReason(at.settings, HOOK_LIST);
+  if (why) return why;
+  const managed = o.managedFile || (p.platform === 'darwin'
+    ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json');
+  for (const f of [at.settings, managed]) {
+    const d = readJson(f).data || {};
+    if (d.disableAllHooks === true || (f === managed && d.allowManagedHooksOnly === true)) return `hooks are switched off in ${f}`;
+  }
+  if (m && m.bad) return `${at.manifest} cannot be read`;
+  const keys = [...Object.keys((m && m.sources) || {}), key];
+  const foreign = foreignPlace(p, new Set([note(p), ...keys.map((k) => placeOf(p, k))]));
+  if (foreign) return `${foreign} is not a file of Cheaper's`;
+  if (/^(1|true|yes|on)$/i.test(String(p.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'CHEAPER_LAYERS_DISABLE is set, so rule compaction is off';
+  return readStore(p).ok ? null : `${p.features} cannot be read, so the choice cannot be stored`;
+}
+
+// The passed work folder, checked against the source's present bytes.
+function workItem(p, dir, excluded) {
+  const L = require('./rule_ledger');
+  let meta;
+  let source;
+  let copy;
+  let ledger;
+  try {
+    meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+    source = fs.readFileSync(meta.sourcePath);
+    copy = `${L.splitLines(fs.readFileSync(path.join(dir, 'copy.md'), 'utf8')).join('\n')}\n`;
+    ledger = fs.readFileSync(path.join(dir, 'ledger.json'), 'utf8');
+  } catch (e) { return { reason: `cannot read the work folder (${e.code || e.message})` }; }
+  const done = meta.passed;
+  if (meta.state !== 'passed' || !done || !done.writer || !done.reviewer) return { reason: 'the work folder has not passed a full judgement' };
+  if (sha(source) !== done.sourceSha) return { reason: 'the source changed since it was checked; build the copy again' };
+  if (sha(copy) !== done.copySha) return { reason: 'the copy changed since it was judged' };
+  const file = meta.sourcePath;
+  const why = refusal(p, file, { excludes: excluded });
+  if (why) return { reason: `${file}: ${why}` };
+  return {
+    key: placeKey(p, file), path: file, sha: done.sourceSha, bytes: source.length, copy, ledger,
+    putBack: meta.putBack || 0, writer: done.writer, reviewer: done.reviewer,
+  };
+}
+
+// ---- the writes (FR-013): copies and places first, read back, then excludes and hook in ONE settings write
+
+// Runs `fn` holding the lock of the installed set.
+function locked(p, fn) {
+  const at = layout(p);
+  fs.mkdirSync(at.root, { recursive: true, mode: 0o700 });
+  const release = core.tryLock(at.lock, 60000);
+  if (!release) return { ok: false, reason: 'another process is writing; try again' };
+  try { return fn(); } finally { release(); }
+}
+
+function commit(p, item, checked, step) {
+  const at = layout(p);
+  const old = readRecord(p);
+  const { writeSettings } = require('./rule_diet');
+  const prior = readJson(at.settings);
+  if (!prior.ok) return { ok: false, reason: `${at.settings} is not readable` };
+  const hook = hookCommand(p);
+  const hooks = (prior.data.hooks || {});
+  const hooked = (hooks.SessionStart || []).some((g) => (g.hooks || []).some((h) => h.command === hook));
+  const created = [['claudeMdExcludes', prior.data.claudeMdExcludes], ['hooks', prior.data.hooks], ['hooks.SessionStart', hooks.SessionStart]]
+    .filter(([, v]) => v === undefined).map(([k]) => k);
+  const kept = (old && old.settings) || {};
+  const m = {
+    version: 1, epoch: ((old && old.epoch) || 0) + 1, installedAt: new Date().toISOString(), checkedVersions: checked,
+    settings: {
+      file: at.settings, paths: kept.paths || [], pending: [...new Set([...(kept.pending || []), item.path])], hook,
+      createdKeys: [...new Set([...(kept.createdKeys || []), ...created])], createdFile: old ? kept.createdFile : !prior.exists,
+    },
+    sources: { ...((old && old.sources) || {}) },
+  };
+  m.sources[item.key] = {
+    path: item.path, sha: item.sha, bytes: item.bytes, copySha: sha(item.copy), copyBytes: bytes(item.copy),
+    putBack: item.putBack, writer: item.writer, reviewer: item.reviewer,
+  };
+  const verified = path.join(at.root, 'verified', `${item.key}.md`);
+  const place = placeOf(p, item.key);
+  putFile(verified, item.copy, at.root); step('verified');
+  putFile(path.join(at.root, 'ledger', `${item.key}.json`), item.ledger || '{}\n', at.root); step('ledger');
+  putFile(at.guard, fs.readFileSync(require.resolve('../assets/plugin/hooks/rule_guard'))); step('guard');
+  writeRecord(p, m); step('record');
+  putFile(place, item.copy, at.root); step('place');
+  if (sha(fs.readFileSync(place)) !== sha(item.copy) || sha(fs.readFileSync(verified)) !== sha(item.copy)) {
+    return { ok: false, reason: 'the copy did not read back' };
+  }
+  fs.rmSync(note(p), { force: true });
+  if (sha(fs.readFileSync(item.path)) !== item.sha) return { ok: false, reason: 'the source changed while it was being installed' };
+  const data = prior.data;
+  data.claudeMdExcludes = data.claudeMdExcludes || [];
+  if (!data.claudeMdExcludes.includes(item.path)) data.claudeMdExcludes.push(item.path);
+  if (!hooked) {
+    data.hooks = data.hooks || {};
+    data.hooks.SessionStart = [...(data.hooks.SessionStart || []), { hooks: [{ type: 'command', command: hook }] }];
+  }
+  fs.mkdirSync(p.claudeDir, { recursive: true });
+  if (!writeSettings(p, at.settings, data, prior)) return { ok: false, reason: `${at.settings} changed while it was being written` };
+  step('settings');
+  m.settings.paths = [...new Set([...m.settings.paths, item.path])];
+  m.settings.pending = m.settings.pending.filter((x) => x !== item.path);
+  writeRecord(p, m); step('done');
+  return { ok: true, key: item.key, settings: at.settings, paths: m.settings.paths, sourceBytes: item.bytes, copyBytes: bytes(item.copy) };
+}
+
+// ---- restore (FR-018) and hand removal
+
+// An exclusion or the hook entry that the settings file no longer holds. An unparsable file proves nothing.
+function removedByHand(m) {
+  const r = readJson(m.settings.file);
+  if (!r.exists) return r.ok;
+  if (!r.ok) return false;
+  const list = r.data.claudeMdExcludes || [];
+  const groups = (r.data.hooks && r.data.hooks.SessionStart) || [];
+  const hooked = groups.some((g) => (g.hooks || []).some((h) => h.command === m.settings.hook));
+  return !hooked || m.settings.paths.some((x) => !list.includes(x));
+}
+
+// Removes what was recorded as added, and nothing else. Returns why the file was left, or null.
+function unwire(p, m) {
+  const at = layout(p);
+  const { unreadableReason, writeSettings } = require('./rule_diet');
+  const why = unreadableReason(at.settings, HOOK_LIST);
+  if (why) return why;
+  const prior = readJson(at.settings);
+  if (!prior.exists) return null;
+  const data = prior.data;
+  const mine = new Set(ours(m));
+  const made = new Set(m.settings.createdKeys || []);
+  let changed = false;
+  if (Array.isArray(data.claudeMdExcludes)) {
+    const left = data.claudeMdExcludes.filter((x) => !mine.has(x));
+    changed = left.length !== data.claudeMdExcludes.length;
+    data.claudeMdExcludes = left;
+    if (!left.length && made.has('claudeMdExcludes')) delete data.claudeMdExcludes;
+  }
+  const groups = data.hooks && data.hooks.SessionStart;
+  if (Array.isArray(groups)) {
+    const left = [];
+    for (const g of groups) {
+      const keep = (g.hooks || []).filter((h) => h.command !== m.settings.hook);
+      if (keep.length === (g.hooks || []).length) left.push(g);
+      else { changed = true; if (keep.length) left.push({ ...g, hooks: keep }); }
+    }
+    data.hooks.SessionStart = left;
+    if (!left.length && made.has('hooks.SessionStart')) delete data.hooks.SessionStart;
+    if (made.has('hooks') && !Object.keys(data.hooks).length) delete data.hooks;
+  }
+  if (!changed) return null;
+  if (m.settings.createdFile && !Object.keys(data).length) fs.unlinkSync(at.settings);
+  else if (!writeSettings(p, at.settings, data, prior)) return `${at.settings} changed while it was being written`;
+  return null;
+}
+
+// Read back: no original is excluded and our hook is gone.
+function stillWired(p, m) {
+  const r = readJson(layout(p).settings);
+  if (!r.exists) return !r.ok;
+  if (!r.ok) return true;
+  const list = r.data.claudeMdExcludes || [];
+  const groups = (r.data.hooks && r.data.hooks.SessionStart) || [];
+  return ours(m).some((x) => list.includes(x)) || groups.some((g) => (g.hooks || []).some((h) => h.command === m.settings.hook));
+}
+
+// The order: the originals' text into the places, then the settings, then read back, and only then the places go.
+function restore(p, o) {
+  const step = o.step || (() => {});
+  const seen = readRecord(p);
+  if (!seen) return { ok: true, restored: [] };
+  if (seen.bad) return { ok: false, reason: `${layout(p).manifest} cannot be read; nothing was removed` };
+  return locked(p, () => {
+    const at = layout(p);
+    const m = readRecord(p);
+    if (!m || m.bad) return { ok: !m, restored: [], reason: m ? `${at.manifest} cannot be read` : undefined };
+    m.epoch += 1;
+    writeRecord(p, m); step('epoch');
+    require('../assets/plugin/hooks/rule_guard').run({ configDir: p.claudeDir, env: { ...p.env, CHEAPER_LAYERS_DISABLE: '1' } });
+    step('originals');
+    const why = unwire(p, m);
+    step('settings');
+    if (why || stillWired(p, m)) {
+      return { ok: false, reason: `${why || `${at.settings} still holds an entry of Cheaper's`}; the places, the guard and the record stay` };
+    }
+    const originals = Object.values(m.sources).map((s) => s.path);
+    for (const key of Object.keys(m.sources)) {
+      fs.rmSync(placeOf(p, key), { force: true });
+      for (let d = path.dirname(placeOf(p, key)); d !== at.places; d = path.dirname(d)) {
+        try { fs.rmdirSync(d); } catch { break; }
+      }
+    }
+    step('places');
+    putFile(note(p), `Rule compaction is off. A session opened before this must read these files now: ${originals.join(', ')}\n`, at.root);
+    step('note');
+    for (const n of ['verified', 'ledger', 'guard.js']) fs.rmSync(path.join(at.root, n), { recursive: true, force: true });
+    fs.rmSync(at.manifest, { force: true }); // last, so that a stopped restore can be run again
+    step('record');
+    return { ok: true, restored: originals };
+  });
+}
+
+// The line left for open sessions goes after a day.
+function sweepNote(p, now) {
+  try {
+    if (now - fs.statSync(note(p)).mtimeMs < DAY_MS) return;
+    fs.rmSync(note(p));
+    fs.rmdirSync(layout(p).places);
+  } catch { /* no line, or other files beside it */ }
+}
+
+function cleanRoot(p) {
+  try { fs.rmdirSync(layout(p).root); } catch { /* not empty */ }
+}
+
+const paths = (opts) => {
+  const p = core.basePaths(opts);
+  p.backups = path.join(p.cheaperDir, 'rule-compact-backups');
+  return p;
+};
+
+// `cheaper rules compact off`: the user's own choice, stored, and the originals back at once.
+function off(opts) {
+  const o = opts || {};
+  const p = paths(o);
+  sweepNote(p, o.now || Date.now());
+  const unstored = storeChoice(p, 'off');
+  const r = restore(p, o);
+  cleanRoot(p);
+  return { ...r, ok: r.ok && !unstored, reason: [r.reason, unstored].filter(Boolean).join('; ') || undefined };
+}
+
+// Spec, "by hand": a removed entry means "I do not want this". T013's look calls this.
+function settle(opts) {
+  const o = opts || {};
+  const m = readRecord(paths(o));
+  if (!m || m.bad || !removedByHand(m)) return { ok: true, removed: false };
+  return { ...off(o), removed: true };
+}
+
+// ---------------------------------------------------------------------------- self-check (FR-017)
+// The user's `claude` in a throwaway config folder, against a stand-in on 127.0.0.1. No account, no paid token.
+
+const RUN_MS = 30000;
+const ALL_MS = 90000;
+
+// Only what is named here reaches the program: no key, token or proxy of the user's.
+const checkEnv = (dir, url) => ({
+  PATH: [path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
+  HOME: dir, TMPDIR: dir, CLAUDE_CONFIG_DIR: path.join(dir, '.claude'), ANTHROPIC_BASE_URL: url,
+  ANTHROPIC_API_KEY: 'self-check-not-a-key', CHEAPER_RULE_COMPACT: '1', NO_PROXY: '127.0.0.1',
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
+});
+
+function exec(program, args, env, cwd, ms) {
+  return new Promise((resolve) => {
+    require('child_process').execFile(program, args, { env, cwd, timeout: ms, killSignal: 'SIGKILL', maxBuffer: 1 << 20 },
+      (error, stdout) => resolve({ error, stdout: String(stdout || '') }));
+  });
+}
+
+function standIn() {
+  const got = [];
+  const server = require('http').createServer((req, res) => {
+    const parts = [];
+    req.on('data', (d) => parts.push(d));
+    req.on('end', () => {
+      got.push(Buffer.concat(parts).toString('utf8')); // kept in memory, never stored
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end('{"type":"error","error":{"type":"invalid_request_error","message":"self-check"}}');
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve({ got, url: `http://127.0.0.1:${server.address().port}`, close: () => { server.closeAllConnections(); server.close(); } }));
+  });
+}
+
+// Baseline, swap, freshness, in one throwaway folder under `base`.
+async function checkIn(program, base, stand, left) {
+  fs.mkdirSync(base, { recursive: true });
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(base, 'selfcheck-')));
+  try {
+    const claude = path.join(dir, '.claude');
+    const mine = { claudeDir: claude, cheaperDir: path.join(dir, '.cheaper'), backups: path.join(dir, 'backups'), env: {}, platform: process.platform };
+    const env = checkEnv(dir, stand.url);
+    const mark = require('crypto').randomBytes(4).toString('hex');
+    const keys = ['CLAUDE', 'rules/billing-steps', 'rules/tone-notes'];
+    const long = keys.map((k, i) => `INVENTED-ORIGINAL-${i}-${mark}`);
+    const short = keys.map((k, i) => `INVENTED-SHORT-${i}-${mark}`);
+    const edited = `INVENTED-EDITED-${mark}`;
+    const file = (k) => path.join(claude, `${k}.md`);
+    keys.forEach((k, i) => putFile(file(k), `${long[i]}\n`));
+    const send = async () => {
+      stand.got.length = 0;
+      if (left() <= 0) return null;
+      await exec(program, ['-p', 'Reply with OK.', '--no-session-persistence'], env, dir, Math.min(RUN_MS, left()));
+      return stand.got.length ? stand.got.join('\n') : null; // an empty request is still a request
+    };
+    const has = (text, list) => list.every((x) => text.includes(x));
+    const none = (text, list) => list.every((x) => !text.includes(x));
+    const first = await send();
+    if (first === null || !has(first, long)) return { result: 'inconclusive', why: 'the baseline did not show the invented files' };
+    for (let i = 0; i < keys.length; i++) {
+      const item = { key: keys[i], path: file(keys[i]), sha: sha(`${long[i]}\n`), bytes: long[i].length + 1, copy: `${short[i]}\n` };
+      const made = commit(mine, item, [], () => {});
+      if (!made.ok) return { result: 'inconclusive', why: made.reason };
+    }
+    const swap = await send();
+    if (swap === null) return { result: 'inconclusive', why: 'no request for the swapped files' };
+    if (!has(swap, short) || !none(swap, long)) return { result: 'failed', why: 'the copies did not stand in for the originals' };
+    putFile(file(keys[1]), `${edited}\n`);
+    const fresh = await send();
+    if (fresh === null) return { result: 'inconclusive', why: 'no request after the edit' };
+    if (!has(fresh, [edited, short[0], short[2]]) || !none(fresh, [short[1], long[0], long[2]])) {
+      return { result: 'failed', why: 'an edited original did not reach the same session' };
+    }
+    return { result: 'passed' };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The `claude` on the PATH and the newest one in the desktop app's folder.
+function programs(p) {
+  const found = [];
+  for (const d of String(p.env.PATH || '').split(path.delimiter)) {
+    const f = d && path.join(d, 'claude');
+    try { if (f && fs.statSync(f).isFile()) { found.push(f); break; } } catch { /* not here */ }
+  }
+  const app = path.join(p.home, 'Library', 'Application Support', 'Claude', 'claude-code');
+  const list = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
+  const newest = list(app).filter((v) => /^\d+(\.\d+)*$/.test(v)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+  for (const h of newest ? list(path.join(app, newest)) : []) {
+    const f = path.join(app, newest, h, 'claude.app', 'Contents', 'MacOS', 'claude');
+    if (fs.existsSync(f)) { found.push(f); break; }
+  }
+  return found;
+}
+
+// passed | failed | inconclusive, for every program whose version the record does not hold yet.
+async function selfCheck(p, o, checked) {
+  const list = o.claude ? [].concat(o.claude) : programs(p);
+  if (!list.length) return { result: 'inconclusive', why: 'the claude program was not found', versions: checked };
+  const started = Date.now();
+  const left = () => ALL_MS - (Date.now() - started);
+  const versions = [...checked];
+  let stand = null;
+  try {
+    for (const program of list) {
+      const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-version-'));
+      const v = await exec(program, ['--version'], checkEnv(probe, 'http://127.0.0.1:9'), probe, 10000);
+      fs.rmSync(probe, { recursive: true, force: true });
+      const version = (/\d+\.\d+\.\d+\S*/.exec(v.stdout) || [])[0];
+      if (!version) return { result: 'inconclusive', why: `${program} did not give its version`, versions: checked };
+      if (versions.includes(version)) continue;
+      stand = stand || await standIn();
+      // A temporary folder that Claude Code refuses gives no baseline; then one try under ~/.cheaper.
+      let got = await checkIn(program, os.tmpdir(), stand, left);
+      if (got.result === 'inconclusive') got = await checkIn(program, path.join(p.cheaperDir, 'rule-compact'), stand, left);
+      if (got.result !== 'passed') return { ...got, version, versions: checked };
+      versions.push(version);
+    }
+    return { result: 'passed', versions };
+  } catch (e) {
+    return { result: 'inconclusive', why: e.code || e.message, versions: checked };
+  } finally {
+    if (stand) stand.close();
+  }
+}
+
+// `cheaper rules compact install <work folder>`.
+async function install(dir, opts) {
+  const o = opts || {};
+  const p = paths(o);
+  const fail = (reason, extra) => ({ ok: false, reason, ...extra });
+  sweepNote(p, o.now || Date.now());
+  let m = readRecord(p);
+  if (m && !m.bad && removedByHand(m)) {
+    const r = restore(p, o);
+    if (!r.ok) return fail(r.reason);
+    m = null;
+  }
+  const item = workItem(p, path.resolve(dir), userExcludes(p, m && !m.bad ? ours(m) : []));
+  if (item.reason) return fail(item.reason);
+  const why = installRefusal(p, m, item.key, o);
+  if (why) return fail(why);
+  const check = await selfCheck(p, o, (m && m.checkedVersions) || []);
+  if (check.result === 'failed') {
+    const r = restore(p, o);
+    cleanRoot(p);
+    return fail(`the self-check failed (${check.why}); ${m ? (r.ok ? 'the installed set was restored' : r.reason) : 'nothing was installed'}`, { selfCheck: 'failed' });
+  }
+  if (check.result !== 'passed') return fail(`the self-check is inconclusive (${check.why}); nothing new was installed, try again`, { selfCheck: 'inconclusive' });
+  // The self-check took time: everything it was decided on is read again under the lock.
+  return locked(p, () => {
+    const now = readRecord(p);
+    const again = installRefusal(p, now, item.key, o) || storeChoice(p, 'on');
+    if (again) return fail(again);
+    if (o.step) o.step('store');
+    return { ...commit(p, item, check.versions, o.step || (() => {})), selfCheck: 'passed' };
+  });
+}
+
 // ---------------------------------------------------------------------------- output
 
 const pct = (x) => (x === null ? 'none' : `${(x * 100).toFixed(1)}%`);
@@ -342,6 +818,7 @@ function renderStatus(s) {
     out.push(`  swapped ${s.swapped.files}: sources ${s.swapped.sourceBytes} bytes, copies ${s.swapped.copyBytes} bytes, ratio ${pct(s.ratio)} (measured)`);
     out.push(`  whole session ratio ${pct(s.sessionRatio)} (measured)${s.targetMissed ? `; target missed (at most ${pct(s.target)})` : ''}`);
   }
+  if (s.handRemoved) out.push('  an entry of Cheaper\'s was removed from your settings by hand; run `cheaper rules compact off` to restore the rest');
   out.push(`  left out by the rule diet: ${s.leftOut.files} file(s), ${s.leftOut.bytes} bytes (on disk)`, '');
   return out.join('\n');
 }
@@ -360,8 +837,15 @@ function renderCompare(r) {
   return out.concat('').join('\n');
 }
 
-const USAGE = '  usage: cheaper rules compact [status] | compare <session> <session> [--answers <file>]'
+const USAGE = '  usage: cheaper rules compact [status] | compare <session> <session> [--answers <file>] | install <work folder> | off'
   + ' | prepare <file> | check <work folder>   [--json] [--project <dir>]';
+
+function said(r, json, lines) {
+  if (json) console.log(JSON.stringify(r, null, 2));
+  else if (lines) console.log(lines.map((l) => '  ' + l).join('\n'));
+  else console.log('  ' + c.red('✗ ') + r.reason);
+  if (!r.ok) process.exitCode = 1;
+}
 
 function option(args, name) {
   const i = args.indexOf(name);
@@ -386,6 +870,17 @@ function run(argv, opts) {
     console.log(json ? JSON.stringify(s, null, 2) : renderStatus(s));
     return;
   }
+  if (sub === 'install' && args.length === 2 && answers === null) {
+    return install(args[1], o).then((r) => said(r, json, r.ok && [
+      `${r.key}: ${r.sourceBytes} bytes to ${r.copyBytes}; the self-check passed`,
+      `added to ${r.settings}: claudeMdExcludes and one SessionStart hook; rule compaction is stored as on`,
+      'new sessions load the copy; `cheaper rules compact off` takes it back']));
+  }
+  if (sub === 'off' && args.length === 1 && answers === null) {
+    const r = off(o);
+    return said(r, json, r.ok && [`off; ${r.restored.length} original(s) load again in new sessions`,
+      r.restored.length ? 'restart sessions that are open now' : 'nothing was installed']);
+  }
   if (sub === 'compare' && args.length === 3 && answers !== '') {
     const r = compare(args[1], args[2], Object.assign(o, { answers }));
     if (json) console.log(JSON.stringify(r, null, 2));
@@ -398,4 +893,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { run, status, compare, refusal, loadedFiles };
+module.exports = { run, status, compare, refusal, loadedFiles, install, off, settle, selfCheck };

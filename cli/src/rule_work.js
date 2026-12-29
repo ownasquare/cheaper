@@ -89,16 +89,16 @@ const range = (from, to) => Array.from({ length: to - from + 1 }, (x, i) => from
 const claimedOf = (e) => (Array.isArray(e.at) && (e.how !== 'moved' || e.why === 'repetition') ? range(e.at[0], e.at[1]) : []);
 
 // Entries as a writer gave them, cut down to the known keys. Anything else a writer noted is not carried.
-function cleanEntries(entries, sourceLines, copyLines) {
+function cleanEntries(entries, sourceLines) {
   const out = [];
   for (const e of Array.isArray(entries) ? entries : []) {
     if (!e || typeof e !== 'object') continue;
     const c = { from: e.from, to: e.to, how: e.how };
-    if (e.why !== undefined) c.why = e.why;
-    if (e.file !== undefined) c.file = e.file;
-    const at = e.at;
-    if (Array.isArray(at) && Number.isInteger(at[0]) && Number.isInteger(at[1]) && at[0] >= 1 && at[1] >= at[0] && at[1] <= copyLines) c.at = [at[0], at[1]];
-    else if (at !== undefined) c.at = at;
+    // Free text in a known key would be writer text for the reviewer: only listed values and numbers stay.
+    if (e.how === 'moved' && L.REASONS.includes(e.why)) c.why = e.why;
+    const repeats = c.how === 'moved' && c.why === 'repetition';
+    if (repeats && typeof e.file === 'string') c.file = e.file;
+    if ((c.how === 'verbatim' || c.how === 'compacted' || repeats) && Array.isArray(e.at) && Number.isInteger(e.at[0]) && Number.isInteger(e.at[1])) c.at = [e.at[0], e.at[1]];
     if (Number.isInteger(c.from) && Number.isInteger(c.to) && c.from >= 1 && c.to >= c.from && c.to <= sourceLines
       && ['verbatim', 'compacted', 'moved', 'not_loaded'].includes(c.how)) out.push(c);
   }
@@ -392,7 +392,7 @@ function check(opts) {
 
   const src = L.splitLines(source);
   const movedTo = opts.movedTo ? path.resolve(opts.movedTo) : undefined;
-  let entries = cleanEntries(ledger.entries, src.length, out.length);
+  let entries = cleanEntries(ledger.entries, src.length);
   let res = programCheck({ source, out, entries, meta, configDir, movedTo });
   // Entries the program could not read are findings too: their lines show as uncovered.
   const smaller = () => Buffer.byteLength(`${out.join('\n')}\n`) < Buffer.byteLength(source);
@@ -406,18 +406,20 @@ function check(opts) {
     meta.putBack += made.put;
     save();
   };
+  const withText = (list) => list.map((f) => ({ ...f, text: src.slice(f.from - 1, f.to).join('\n') }));
   const stop = () => res.findings.filter((f) => STOP.includes(f.code));
   if (stop().length) return refused('this cannot be repaired by putting text back', { findings: stop() });
 
-  const pending = meta.pending && meta.pending.copySha === L.sha(`${out.join('\n')}\n`) ? meta.pending : null;
+  // A judged loss stays until it is put back, whatever is edited meanwhile: it is kept by source lines.
+  const pending = meta.pending;
   if (opts.putBack && (res.findings.length || pending)) {
-    fix(new Set(pending ? pending.findings.flatMap((f) => range(f.from, f.to)).filter((n) => src[n - 1].trim()) : []));
+    fix(new Set(pending ? pending.flatMap((f) => range(f.from, f.to)).filter((n) => src[n - 1].trim()) : []));
     meta.pending = null;
     if (res.findings.length) return done('rejected', { findings: res.findings });
     if (!smaller()) return done('dropped');
     fs.rmSync(path.join(dir, 'judgement.json'), { force: true });
   } else if (res.findings.length) return done('open', { findings: res.findings });
-  else if (pending) return done('open', { findings: pending.findings });
+  else if (pending) return done('open', { findings: withText(pending) });
   const copy = `${out.join('\n')}\n`;
   const copySha = L.sha(copy);
   const file = path.join(dir, 'judgement.json');
@@ -439,16 +441,17 @@ function check(opts) {
   if (!verdict.findings.length) {
     if (!smaller()) return done('dropped');
     if (!same) meta.passed = { copySha, sourceSha: meta.sourceSha, writer: who(writer), reviewer: who(judgement) };
+    writeJson(path.join(dir, 'ledger.json'), { entries });
     return done('passed', { bytes: { source: Buffer.byteLength(source), copy: Buffer.byteLength(copy) } });
   }
   // A judgement with findings counts once, whether or not the put-back is asked for now.
   meta.round += 1;
   meta.usedIds.push(judgement.id.trim());
   fs.renameSync(file, path.join(dir, `judgement.${meta.round}.json`));
-  const found = verdict.findings.map((f) => ({ ...f, code: f.verdict, line: f.from, text: src.slice(f.from - 1, f.to).join('\n') }));
-  if (meta.round >= 2) return done('rejected', { findings: found });
-  meta.pending = { copySha, findings: verdict.findings };
-  if (!opts.putBack) return done('open', { findings: found });
+  const lost = verdict.findings.map((f) => ({ from: f.from, to: f.to, code: f.verdict, line: f.from }));
+  if (meta.round >= 2) return done('rejected', { findings: withText(lost) });
+  meta.pending = lost;
+  if (!opts.putBack) return done('open', { findings: withText(lost) });
   done('open');
   return check({ ...opts, dir });
 }
