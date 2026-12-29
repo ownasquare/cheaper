@@ -49,3 +49,15 @@ change the profile payload fixture and its totals.
 - The inner fields of a live Read or search line in a transcript, taken from the Messages API shape.
 - That `systemMessage` never reaches the model.
 - Live behaviour in an installed plugin, the switch in all three UIs, and the added time per prompt: T007, not done.
+
+## Live check (2026-12-29, at `5c0a2604`)
+
+A sandbox gateway from this code, with its own HOME and token.
+
+- Dashboard Features tab and the web admin page (`cheaper-web` `origin/dev`) both list the four switches. Neither app
+  needed a code change. All four were switched on from the dashboard and read back from the features file.
+- The hook run on a real Claude Code transcript named the two whole-file reads of that turn. It also showed the
+  parallel-session line. It missed a `cd <repo> && find` search, fixed in 0.5.11.
+- The dashboard's count line leaves out the five plugin-side features (the API lists 356, the line says 351).
+- Not checked: whether a `systemMessage` ever reaches the model, the plan gate inside a live Claude Code session, the
+  hook's added time (SC-006), and narrow or dark layouts of the new rows.
