@@ -13,6 +13,8 @@
 //                     expired (#104); opt-in session token cap (#79).
 //                     The idle notice (also shown on resume) and one thread-choice line
 //                     in the policy are the `idle_thread_advisor` switch, on by default.
+//                     Spend notices (spec 011), all off by default: repo-wide searches and large whole-file
+//                     reads in the last turn, counted from the transcript bytes added since the previous prompt.
 //   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
@@ -34,9 +36,9 @@
 // the model to read, write or think less (spec 007 FR-019, cli/test/loss_policy_text.test.js). It makes no
 // network call and writes only inside the plugin data directory (CLAUDE_PLUGIN_DATA,
 // or CHEAPER_HOOK_STATE for tests); with neither set it writes nothing at all. It
-// never logs or stores prompt text. Reads ~/.cheaper/features.json for that one switch,
-// and ~/.claude.json and settings.json for KEY NAMES only; never prints
-// a value from them. Self-contained on purpose: hooks.json names the file, and a
+// never logs or stores prompt text, a file name, a path or a command. Reads
+// ~/.cheaper/features.json for its switches, and ~/.claude.json and settings.json for
+// KEY NAMES only; never prints a value from them. Self-contained on purpose: hooks.json names the file, and a
 // require() into a sibling would crash every turn in a copy that shipped one file
 // without the other (see stop-tagline.js for the same reasoning).
 
@@ -61,6 +63,9 @@ const CFG = () => ({
   sessionTokenCap: num('CHEAPER_SESSION_TOKEN_CAP', 0),
   outputCap: num('CHEAPER_TOOL_OUTPUT_CAP', 0), // opt-in: truncation is lossy (12000 is a sensible value)
   memoryBudget: num('CHEAPER_MEMORY_BUDGET', 8000),
+  // Spend notices (spec 011 FR-009): `proposed`, nobody has calibrated them. 0 disables a notice.
+  reconSearches: num('CHEAPER_RECON_SEARCHES', 6),
+  fullReadTokens: num('CHEAPER_FULL_READ_TOKENS', 10000),
   unusedDays: 14,
   auditEveryMs: 24 * 3600 * 1000,
 });
@@ -123,7 +128,7 @@ const startPolicy = () => (advisorOn() ? policyText() + '\n' + THREAD_RULE : pol
 function advisorOn() {
   const env = process.env.CHEAPER_IDLE_ADVISOR;
   const fromEnv = env === undefined ? null : /^(1|true|yes|on)$/i.test(env.trim());
-  const file = process.env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
+  const file = featuresFile();
   try {
     const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (doc.version !== 1 || !doc.overrides || typeof doc.overrides !== 'object') return fromEnv ?? false;
@@ -136,6 +141,238 @@ function advisorOn() {
     return fromEnv ?? (e.code === 'ENOENT');
   }
 }
+
+function featuresFile() {
+  return process.env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
+}
+
+// --- spend notices (spec 011), all off by default --------------------------------
+
+const SWITCH_ENV = {
+  recon_notice: 'CHEAPER_RECON_NOTICE',
+  full_read_notice: 'CHEAPER_FULL_READ_NOTICE',
+};
+
+// The plain on/off rule of features.py: the stored choice, then the environment, then off. A store that is
+// missing or unreadable leaves only the environment. One read covers every switch here.
+function switches() {
+  let stored = {};
+  try {
+    const doc = JSON.parse(fs.readFileSync(featuresFile(), 'utf8'));
+    if (doc.version === 1 && doc.overrides && typeof doc.overrides === 'object') stored = doc.overrides;
+  } catch { /* environment only */ }
+  const out = {};
+  for (const [id, env] of Object.entries(SWITCH_ENV)) {
+    const chosen = stored[id];
+    out[id] = chosen === 'on' || chosen === 'off' ? chosen === 'on'
+      : /^(1|true|yes|on)$/i.test(String(process.env[env] || '').trim());
+  }
+  return out;
+}
+
+const textOf = (content) => {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content) || !content.length) return null;
+  if (content.some((b) => !b || b.type !== 'text' || typeof b.text !== 'string')) return null;
+  return content.map((b) => b.text).join('');
+};
+
+// Pairs the turn's tool_use and tool_result blocks by id. Lives in memory only; never stored.
+function turnCollector() {
+  const uses = new Map();
+  const results = new Map();
+  return {
+    uses,
+    results,
+    line(line) {
+      if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) return;
+      let e;
+      try { e = JSON.parse(line); } catch { return; }
+      const content = e && !e.isSidechain && e.message && e.message.content;
+      if (!Array.isArray(content)) return;
+      for (const b of content) {
+        if (!b) continue;
+        if (b.type === 'tool_use' && b.id) uses.set(b.id, { name: b.name, input: b.input || {} });
+        else if (b.type === 'tool_result' && b.tool_use_id) {
+          results.set(b.tool_use_id, { text: textOf(b.content), isError: b.is_error === true });
+        }
+      }
+    },
+  };
+}
+// Replaced by tests to prove the collector is not made while the switches are off.
+const COLLECT = { make: turnCollector };
+
+// Is `p` the session's folder or a parent of it?
+function isHereOrAbove(p, cwd) {
+  if (!cwd) return false;
+  const here = path.resolve(cwd);
+  const there = path.resolve(here, p);
+  return here === there || here.startsWith(there.endsWith(path.sep) ? there : there + path.sep);
+}
+
+const wholeRepoArg = (p, cwd) => ['.', './', '/', '~', '~/'].includes(p) || (!/[*?$`]/.test(p) && isHereOrAbove(p, cwd));
+
+// Words and operators of a shell command; null when a quote is left open.
+function shellWords(command) {
+  const out = [];
+  let word = null;
+  let quote = '';
+  const end = () => { if (word !== null) out.push({ w: word }); word = null; };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      else if (c === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
+      else word += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      word = word || '';
+    } else if (c === '\\' && i + 1 < command.length) {
+      word = (word || '') + command[++i];
+    } else if (c === ' ' || c === '\t') {
+      end();
+    } else if (c === '\n' || c === ';' || c === '|' || (c === '&' && !/>$/.test(word || '') && command[i + 1] !== '>')) {
+      end();
+      const two = (c === '|' || c === '&') && command[i + 1] === c;
+      out.push({ op: two ? c + c : c });
+      if (two) i++;
+    } else {
+      word = (word || '') + c;
+    }
+  }
+  if (quote) return null;
+  end();
+  return out;
+}
+
+// Splits into simple commands, each with the operator before it; redirections are dropped.
+function segments(command) {
+  const words = shellWords(command);
+  if (!words) return null;
+  const out = [{ op: '', args: [] }];
+  for (let i = 0; i < words.length; i++) {
+    const t = words[i];
+    if (t.op !== undefined) out.push({ op: t.op, args: [] });
+    else if (/^(\d*|&)(>>?|<)$/.test(t.w)) i++; // the target is the next word
+    else if (!/^(\d*|&)(>>?|<)/.test(t.w)) out[out.length - 1].args.push(t.w);
+  }
+  return out;
+}
+
+// Operands of a command: `valueLetters` and `valueFlags` take the next word.
+function operands(args, valueLetters, valueFlags) {
+  const found = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') { found.push(...args.slice(i + 1)); break; }
+    if (a.startsWith('--')) { if (valueFlags.includes(a)) i++; continue; }
+    if (a.startsWith('-') && a.length > 1) {
+      if (/^-[A-Za-z]+$/.test(a) && valueLetters.includes(a[a.length - 1])) i++;
+      continue;
+    }
+    found.push(a);
+  }
+  return found;
+}
+
+const VALUE_FLAGS = ['--regexp', '--file', '--max-depth', '--maxdepth', '--max-count', '--context', '--after-context',
+  '--before-context', '--sort', '--replace', '--color', '--threads', '--encoding', '--max-columns', '--type-add'];
+const hasPattern = (args) => args.some((a) => /^-[A-Za-z]*[ef]$/.test(a) || /^--(regexp|file)(=|$)/.test(a));
+
+// The paths a search command names, or null when the command is not a repo-wide kind of search.
+function searchPaths(args) {
+  const [cmd, ...rest] = args;
+  if (cmd === 'rg') {
+    if (rest.some((a) => /^-[A-Za-z]*[gt]/.test(a) || /^--(glob|iglob|type)(=|$)/.test(a))) return null;
+    const ops = operands(rest, 'efABCmMdEjr', VALUE_FLAGS);
+    return rest.includes('--files') || hasPattern(rest) ? ops : ops.slice(1);
+  }
+  if (cmd === 'grep' || (cmd === 'git' && rest[0] === 'grep')) {
+    const tail = cmd === 'git' ? rest.slice(1) : rest;
+    if (cmd === 'grep' && !tail.some((a) => /^-[A-Za-z]*[rR]/.test(a) || /^--(dereference-)?recursive$/.test(a))) return null;
+    if (tail.some((a) => a.startsWith('--include'))) return null;
+    const ops = operands(tail, 'efABCmdD', VALUE_FLAGS);
+    return hasPattern(tail) ? ops : ops.slice(1);
+  }
+  if (cmd === 'find') {
+    if (rest.some((a, i) => a === '-maxdepth' && rest[i + 1] === '1')) return null;
+    const paths = [];
+    for (const a of rest) {
+      if (/^-[HLP]$/.test(a) && !paths.length) continue;
+      if (/^[-(!]/.test(a)) break;
+      paths.push(a);
+    }
+    return paths;
+  }
+  if (cmd === 'ls' && rest.some((a) => /^-[A-Za-z]*R/.test(a) || a === '--recursive')) return operands(rest, '', []);
+  return null;
+}
+
+// In doubt it is not counted: a part after a pipe, anything after `cd`, unbalanced quotes.
+function bashSearchesRepo(command, cwd) {
+  const parts = segments(String(command || ''));
+  if (!parts) return false;
+  for (const part of parts) {
+    if (part.args[0] === 'cd' || part.args[0] === 'pushd') return false;
+    if (part.op === '|') continue;
+    const paths = searchPaths(part.args);
+    if (paths && paths.every((p) => wholeRepoArg(p, cwd))) return true;
+  }
+  return false;
+}
+
+function isRepoWide(use, cwd) {
+  const input = use.input;
+  const atRoot = input.path === undefined || input.path === null || input.path === '' || isHereOrAbove(String(input.path), cwd);
+  if (use.name === 'Grep') return !input.glob && !input.type && atRoot;
+  if (use.name === 'Glob') return String(input.pattern || '').startsWith('**') && atRoot;
+  if (use.name === 'Bash') return bashSearchesRepo(input.command, cwd);
+  return false;
+}
+
+function reconNote(turn, cwd, cfg) {
+  let count = 0;
+  let chars = 0;
+  for (const [id, use] of turn.uses) {
+    if (!isRepoWide(use, cwd)) continue;
+    count++;
+    const r = turn.results.get(id);
+    if (r && r.text) chars += r.text.length;
+  }
+  if (!cfg.reconSearches || count < cfg.reconSearches) return null;
+  return 'The last turn ran ' + count + ' repo-wide searches, which added ~' + k(estTokens(chars))
+    + ' tokens that later turns send again. If you know the folder or file, name it in the prompt; the model then does not see matches elsewhere.';
+}
+
+const given = (v) => v !== undefined && v !== null && v !== '';
+
+function fullReadNote(turn, cfg) {
+  if (!cfg.fullReadTokens) return null;
+  let count = 0;
+  let total = 0;
+  let largest = { tokens: 0, name: '' };
+  for (const [id, use] of turn.uses) {
+    const { file_path: file, offset, limit, pages } = use.input;
+    if (use.name !== 'Read' || given(offset) || given(limit) || given(pages)) continue;
+    const r = turn.results.get(id);
+    if (!r || r.isError || r.text === null) continue;
+    const tokens = estTokens(r.text.length);
+    if (tokens < cfg.fullReadTokens) continue;
+    count++;
+    total += tokens;
+    if (tokens > largest.tokens) largest = { tokens, name: path.basename(String(file || 'unknown')).replace(/[\x00-\x1f\x7f]/g, '') };
+  }
+  if (!count) return null;
+  return 'The last turn read ' + count + (count === 1 ? ' file' : ' files') + ' whole (~' + k(total) + ' tokens, largest '
+    + largest.name + ' ~' + k(largest.tokens) + '), and later turns send that text again. Asking for the part you need is smaller; '
+    + 'the model then does not see the rest of the file.';
+}
+
+// A failure of any kind gives no notice and leaves the rest of the output as it was.
+const quietly = (notes, make) => {
+  try { const n = make(); if (n) notes.push(n); } catch { /* no notice */ }
+};
 
 // The idle notice, once per idle gap. It reads numbers the transcript reported, never an estimate of money.
 function idleNote(s, cfg, now) {
@@ -154,15 +391,18 @@ function idleNote(s, cfg, now) {
 //
 // Only bytes appended since the previous call are read, so the cost per prompt is
 // proportional to the new turn, not the session. Only `message.usage` numbers and
-// `timestamp` are taken from each line; message text and tool output are ignored.
-function scanTranscript(file, st) {
+// `timestamp` are taken from each line. `onLine`, passed only while a turn notice is
+// on, is given every complete new line (the collector skips sidechain lines); it is
+// not called when the transcript was rewritten, so no turn is reported twice.
+function scanTranscript(file, st, onLine) {
   const out = { context: st.context || 0, lastAt: st.lastAt || 0, total: st.total || 0, offset: st.offset || 0, ttl: st.ttl || 0 };
   if (!file) return out;
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
-    if (size < out.offset) Object.assign(out, { context: 0, lastAt: 0, total: 0, offset: 0, ttl: 0 }); // rewritten
+    const rewritten = size < out.offset;
+    if (rewritten) Object.assign(out, { context: 0, lastAt: 0, total: 0, offset: 0, ttl: 0 });
     const MAX = 8 * 1024 * 1024; // bound one read; a huge backlog is skipped to its tail
     let from = out.offset;
     if (size - from > MAX) from = size - MAX;
@@ -172,6 +412,7 @@ function scanTranscript(file, st) {
     const lastNl = text.lastIndexOf('\n');
     if (lastNl === -1) return out;
     for (const line of text.slice(0, lastNl).split('\n')) {
+      if (onLine && !rewritten) onLine(line);
       if (!line.includes('"usage"')) continue;
       let e;
       try { e = JSON.parse(line); } catch { continue; }
@@ -392,7 +633,11 @@ function onUserPrompt(ev, cfg, now) {
   const s = st || { prompts: 0, policyAtPrompt: 0 };
   s.prompts = (s.prompts || 0) + 1;
   s.toolCalls = 0;
-  const t = scanTranscript(ev.transcript_path, s);
+  const sw = switches();
+  // The first prompt seen in a session only sets the starting point (FR-005).
+  const turn = s.prompts > 1 && ((sw.recon_notice && cfg.reconSearches) || (sw.full_read_notice && cfg.fullReadTokens))
+    ? COLLECT.make() : null;
+  const t = scanTranscript(ev.transcript_path, s, turn && turn.line);
   Object.assign(s, t);
 
   if (cfg.sessionTokenCap && t.total >= cfg.sessionTokenCap) {
@@ -424,6 +669,8 @@ function onUserPrompt(ev, cfg, now) {
   } else if (s.nudgedBand) {
     s.nudgedBand = 0; // compacted: re-arm
   }
+  if (turn && sw.recon_notice) quietly(notes, () => reconNote(turn, ev.cwd, cfg));
+  if (turn && sw.full_read_notice) quietly(notes, () => fullReadNote(turn, cfg));
   writeJson(file, s);
   return emit('UserPromptSubmit', context, notes);
 }
@@ -534,4 +781,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { THREAD_RULE, advisorOn, REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { COLLECT, switches, bashSearchesRepo, THREAD_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
