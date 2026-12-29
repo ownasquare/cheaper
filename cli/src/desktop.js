@@ -171,7 +171,7 @@ const HELP = `
   cheaper desktop  (alias: cheaper menubar)
 
   Install and launch the Cheaper menu bar app (repo: ownasquare/cheaper-desktop):
-  today's savings next to the clock and a savings popover, read from your local
+  the amount saved on recorded routed calls next to the clock, read from your local
   gateway. Nothing is downloaded — it installs from a local build.
 
     --from <path>     install from this .app / .dmg / .zip (macOS) or Setup .exe (Windows)

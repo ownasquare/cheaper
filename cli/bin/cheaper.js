@@ -56,7 +56,7 @@ const HELP = `
     autostart status    Registered? Switched off by you in Login Items? Do the
                         node/python paths baked in at enable time still exist?
     desktop | menubar   Install (from a local build) and launch the Cheaper menu bar
-                        app from the cheaper-desktop repo: today's savings next to
+                        app from the cheaper-desktop repo: the amount saved next to
                         the clock, read from the gateway. Nothing is downloaded.
                         --from PATH  --autostart  --no-autostart  --open  --print
     dashboard           Open the live localhost dashboard in your browser

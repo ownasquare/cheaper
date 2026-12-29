@@ -162,4 +162,27 @@ def test_the_unified_read_costs_a_bounded_amount_per_row(tmp_path):
         tracemalloc.stop()
     assert len(rows) == 20000
     print("bytes per row at peak:", peak // len(rows))
-    assert peak / len(rows) < 4000
+    # 839 bytes a row with shared strings and the raw rows let go (2026-12-29).
+    assert peak / len(rows) < 1500
+
+
+def test_reports_that_share_a_load_answer_as_if_each_had_loaded_alone(monkeypatch, tmp_path):
+    import app as app_module
+    from auth import require_token
+
+    _write_events(tmp_path / "2026-10.a.cli.jsonl", 300)
+    monkeypatch.setenv("CHEAPER_EVENTS_DIR", str(tmp_path))
+    monkeypatch.setitem(app_module.app.dependency_overrides, require_token, lambda: None)
+    paths = ["/api/v1/reports/periods?tz=UTC", "/api/v1/reports/breakdown?dim=served",
+             "/api/v1/reports/trend?bucket=day", "/api/v1/logs?limit=20"]
+
+    async def go():
+        transport = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
+            alone = [(await c.get(p)).json() for p in paths]
+            together = [a.json() for a in await asyncio.gather(*(c.get(p) for p in paths))]
+            return alone, together
+
+    alone, together = asyncio.run(go())
+    assert alone[3]["rows"], "the fixture reached the reports"
+    assert together == alone
