@@ -300,3 +300,28 @@ test('a cd into the session folder still counts as a repo-wide search', () => {
   assert.equal(bashSearchesRepo('cd /work && grep -rn TODO .', cwd), true);
   assert.equal(bashSearchesRepo('cd /work/repo/src && find . -name x.js', cwd), false);
 });
+
+test('heredoc bodies, help calls and rg reading a file are not repo-wide searches', () => {
+  const { bashSearchesRepo } = require('../assets/plugin/hooks/thrift.js');
+  const no = ["cat > run.sh <<'EOF'\nrg foo\nEOF", 'cat <<-END > a\n\tgrep -rn x .\n\tEND\necho ok', 'rg --version', 'find --help',
+    'rg --type-list', 'rg foo < notes.txt'];
+  for (const c of no) assert.equal(bashSearchesRepo(c, '/work/repo'), false, c);
+  for (const c of ['cat <<EOF\nx\nEOF\nrg foo', 'rg foo', 'grep -rn x . < /dev/null', 'cat <<<word; rg foo']) {
+    assert.equal(bashSearchesRepo(c, '/work/repo'), true, c);
+  }
+});
+
+test('Bash searches count toward the notice', (t) => {
+  const root = sandbox(t);
+  store({ recon_notice: 'on' });
+  const bash = [].concat(...Array.from({ length: 6 }, () => call('Bash', { command: 'rg foo' })));
+  assert.match(message(session(root, 'bash').run(bash)), /ran 6 repo-wide searches/);
+});
+
+test('searches and reads before a compaction are not reported', (t) => {
+  const root = sandbox(t);
+  turnOn();
+  const boundary = { type: 'system', subtype: 'compact_boundary' };
+  assert.equal(session(root, 'compacted').run(farOver().concat(boundary)), '');
+  assert.match(message(session(root, 'after').run(farOver().concat(boundary, searches(6)))), /ran 6 repo-wide searches/);
+});

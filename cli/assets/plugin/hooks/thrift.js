@@ -205,6 +205,12 @@ function turnCollector() {
     uses,
     results,
     line(line) {
+      // Text before a compaction is no longer sent again, so the turn starts over there.
+      if (line.includes('"compact_boundary"')) {
+        let c;
+        try { c = JSON.parse(line); } catch { return; }
+        if (c && c.type === 'system' && c.subtype === 'compact_boundary' && !c.isSidechain) { uses.clear(); results.clear(); return; }
+      }
       if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) return;
       let e;
       try { e = JSON.parse(line); } catch { return; }
@@ -274,8 +280,11 @@ function segments(command) {
   for (let i = 0; i < words.length; i++) {
     const t = words[i];
     if (t.op !== undefined) out.push({ op: t.op, args: [] });
-    else if (/^(\d*|&)(>>?|<)$/.test(t.w)) i++; // the target is the next word
-    else if (!/^(\d*|&)(>>?|<)/.test(t.w)) out[out.length - 1].args.push(t.w);
+    else {
+      if (/^\d*</.test(t.w)) out[out.length - 1].stdin = true;
+      if (/^(\d*|&)(>>?|<)$/.test(t.w)) i++; // the target is the next word
+      else if (!/^(\d*|&)(>>?|<)/.test(t.w)) out[out.length - 1].args.push(t.w);
+    }
   }
   return out;
 }
@@ -303,6 +312,7 @@ const hasPattern = (args) => args.some((a) => /^-[A-Za-z]*[ef]$/.test(a) || /^--
 // The paths a search command names, or null when the command is not a repo-wide kind of search.
 function searchPaths(args) {
   const [cmd, ...rest] = args;
+  if (rest.some((a) => a === '--version' || a === '--help' || a === '--type-list')) return null;
   if (cmd === 'rg') {
     if (rest.some((a) => /^-[A-Za-z]*[gt]/.test(a) || /^--(glob|iglob|type)(=|$)/.test(a))) return null;
     const ops = operands(rest, 'efABCmMdEjr', VALUE_FLAGS);
@@ -329,9 +339,12 @@ function searchPaths(args) {
   return null;
 }
 
+// A heredoc body is data, not commands.
+const withoutHeredocs = (c) => c.replace(/(?<!<)<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?(?:\n[ \t]*\2(?=\n|$)|$)/g, '<<$2$3');
+
 // In doubt it is not counted: a part after a pipe, anything after `cd`, unbalanced quotes.
 function bashSearchesRepo(command, cwd) {
-  const parts = segments(String(command || ''));
+  const parts = segments(withoutHeredocs(String(command || '')));
   if (!parts) return false;
   for (const part of parts) {
     // A `cd` into the session's own folder (or a parent) searches the same tree; any other `cd` is in doubt.
@@ -341,6 +354,7 @@ function bashSearchesRepo(command, cwd) {
     }
     if (part.op === '|') continue;
     const paths = searchPaths(part.args);
+    if (part.stdin && part.args[0] === 'rg' && paths && !paths.length) continue; // reads its input, not the tree
     if (paths && paths.every((p) => wholeRepoArg(p, cwd))) return true;
   }
   return false;
@@ -431,11 +445,12 @@ function upward(from, rel) {
   }
 }
 
-// SPECIFY_FEATURE_DIRECTORY, else .specify/feature.json, looked up from the session's folder upwards.
+// SPECIFY_FEATURE_DIRECTORY, else .specify/feature.json of the nearest project. A worktree without that file is
+// never scored from the checkout above it.
 function featureDir(cwd) {
   const env = String(process.env.SPECIFY_FEATURE_DIRECTORY || '').trim();
-  if (env) return path.resolve(upward(cwd, '.specify') || cwd || '.', env);
-  const root = upward(cwd, path.join('.specify', 'feature.json'));
+  const root = upward(cwd, '.specify');
+  if (env) return path.resolve(root || cwd || '.', env);
   if (!root) return null;
   const named = (readJson(path.join(root, '.specify', 'feature.json'), {}) || {}).feature_directory;
   return typeof named === 'string' && named ? path.resolve(root, named) : null;
