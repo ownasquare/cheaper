@@ -168,9 +168,10 @@ const HELP = `
                         opt-out, opt-in. Desktop Commander is switched in the Claude
                         desktop app; this prints where. uninstall undoes all of it.
     rules [command]     Rule diet: which global rule files this project's history shows
-                        no sign of, and (switch `on`) keeps them out of its new
+                        no sign of, and (switch on) keeps them out of its new
                         sessions. Off by default (CHEAPER_RULE_DIET). Default command:
-                        status [--json]; sync reads more history. --project DIR.
+                        status [--json]; sync reads more history; restore, keep <name>,
+                        unkeep <name>. --project DIR.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
