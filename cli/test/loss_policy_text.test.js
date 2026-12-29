@@ -116,6 +116,18 @@ test('the rule diet line asks for nothing on the list (spec 013 FR-018)', (t) =>
   assert.deepEqual(asks(line), []);
 });
 
+test('the MCP diet line asks for one command and nothing on the list (spec 015 FR-013)', (t) => {
+  const home = tempHome(t);
+  fs.mkdirSync(path.join(home, '.cheaper'), { recursive: true });
+  const project = path.join(home, 'shop');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(home, '.cheaper', 'mcp-diet.json'),
+    JSON.stringify({ projects: { [project]: { applied: { entries: [{ name: 'tide-tables' }] } } } }));
+  const line = withEnv({ HOME: home }, () => HOOK.mcpLine(project));
+  assert.ok(line.includes('tide-tables'), 'non-vacuity');
+  assert.deepEqual(asks(line), []);
+});
+
 test('the policy keeps the escalation of risky work and the savings line word for word', () => {
   const lines = read('hooks', 'context', 'router-policy.md').split('\n');
   const line = (start) => lines.find((l) => l.startsWith(start)) || '';

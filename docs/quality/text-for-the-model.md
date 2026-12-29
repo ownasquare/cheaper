@@ -45,6 +45,13 @@ characters: `[Cheaper rules] Not loaded in this project, no sign of use in its h
 one, read <rules folder>/<name>.md first.` What can be lost: a rule the history shows no sign of is not loaded unless
 the model reads it. A default install does not send it.
 
+## Sent only when MCP servers were switched off: MCP diet (spec 015, plugin 0.5.17)
+
+With the `mcp_diet` switch `on` and servers switched off in the project, session start adds one line of at most 400
+characters: `[Cheaper mcp] Off in this project, never called in its history: <names>. If the task needs one, run
+"cheaper mcp keep <name>" and tell the user; it may need a new session.` What can be lost: the model cannot call those
+servers' tools until one is kept. A default install does not send it.
+
 ## The Opus solver (plugin 0.5.6)
 
 `router-solver-opus` used to say "Use whenever" a task is risky, whatever model the session ran. On a session running a
