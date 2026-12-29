@@ -64,3 +64,30 @@ A sandbox gateway from this code, with its own HOME and token.
 - The desktop app was not run in Electron.
 - Not checked: whether a `systemMessage` ever reaches the model, the plan gate inside a live Claude Code session, the
   hook's added time (SC-006), and narrow or dark layouts of the new rows.
+
+## Follow-ups (2026-12-29, later the same day)
+
+This section replaces two lines above: the `thrift_hooks.test.js` pin is no longer open (the spec 011 handoff records
+94 of 94 at `5c0a2604`), and the plan gate and added time are no longer unchecked.
+
+**Plan gate in a live Claude Code session: done, against a stand-in API.** Claude Code 2.1.346, `claude -p
+/speckit-analyze --plugin-dir <worktree>/cli/assets/plugin`, HOME, features store and hook state in scratch folders, a
+copy of `specs/011-spend-notices` as the feature, `CHEAPER_BIN` pinned to the worktree CLI, and a local server in place
+of the provider (no model ran).
+
+- Gate on: the session showed "Cheaper: Plan score 1.00 for 011-spend-notices (minimum 0.80), 0 findings, given to the
+  model." and the one request body held `[Cheaper plan score]`.
+- Gate off (control): no hook output and no score text in the request.
+- The user-only line was not in the request body, so in this run `systemMessage` did not reach the model.
+- Not covered: a real model, an interactive window, the installed plugin copy, a plan with findings.
+
+**Added time (SC-006): met on this Mac.** The hook run as its own process, 20 runs per case, a 1,049,580 byte turn
+with 139 tool calls, the real `~/.claude/projects` (590 folders, 2,738 transcripts), load average 17 to 20. Median of
+the per-run difference against all switches off, over three repeats:
+
+| Case | Added, median | Limit |
+|---|---|---|
+| three notices on | 38 to 40 ms | 100 ms |
+| plan gate on, typed `/speckit-analyze` | 35 to 52 ms | none set |
+
+A first pass of the same script gave medians of 124 ms (off), 176 ms (three notices) and 148 ms (gate).
