@@ -25,6 +25,12 @@ function made(extra = {}) {
   const pads = lines.map((l, i) => [l, i + 1]).filter(([l]) => l === PAD).map(([, n]) => n);
   const at = W.PLANTED.map.map(([n, c]) => [n, c]).concat(pads.map((n, i) => [n, L.splitLines(W.PLANTED.copy).length + 1 + i]));
   const entries = at.map(([n, c]) => ({ from: n, to: n, how: 'compacted', at: [c, c], ...extra[n] }));
+  // A moved entry has no copy line, so its line leaves the copy.
+  for (const e of entries.filter((x) => x.how === 'moved' && x.at === undefined)) {
+    const [, c] = at.find(([n]) => n === e.from);
+    copy.splice(c - 1, 1);
+    for (const o of entries) if (o.at && o.at[0] > c) o.at = o.at.map((v) => v - 1);
+  }
   return { source, copy: `${copy.join('\n')}\n`, entries };
 }
 
@@ -235,8 +241,8 @@ test('all five losses in one judgement all come back, with the copy still smalle
 
 test('a moved line judged a requirement comes back', (t) => {
   const w = world(t, made({ 20: { how: 'moved', why: 'history', at: undefined } }));
-  assert.ok(!w.copyNow().includes(PAD), 'gone before the put-back');
-  w.check();
+  assert.strictEqual(w.copyNow().split(PAD_SHORT).length - 1, PADS - 1, 'its line is not in the copy');
+  assert.strictEqual(w.check().state, 'needs_judgement');
   answer(w, { verdicts: { 20: 'requirement' } });
   assert.strictEqual(w.check({ putBack: true }).state, 'needs_judgement');
   putsBack(w, [PAD]);
@@ -270,10 +276,10 @@ test('two blocks that share a copy line are both put back', (t) => {
 });
 
 test('a heading that the copy does not have comes back with its block', (t) => {
-  const source = `## Bins\n\nEmpty the blue bins every Friday morning when the truck is due.\n\n${Array(3).fill(PAD).join('\n\n')}\n`;
-  const copy = `x\nEmpty blue bins Friday mornings when the truck is due.\n${Array(3).fill(PAD_SHORT).join('\n')}\n`;
+  const source = `## Bins\n\nEmpty the blue bins every Friday morning when the truck is due.\n\n${Array(10).fill(PAD).join('\n\n')}\n`;
+  const copy = `x\nEmpty blue bins Friday mornings when the truck is due.\n${Array(10).fill(PAD_SHORT).join('\n')}\n`;
   const e = (from, to) => ({ from, to: from, how: 'compacted', at: [to, to] });
-  const entries = [{ from: 1, to: 1, how: 'moved', why: 'rationale' }, e(3, 2), e(5, 3), e(7, 4), e(9, 5)];
+  const entries = [{ from: 1, to: 1, how: 'moved', why: 'rationale' }, e(3, 2), ...Array.from({ length: 10 }, (x, i) => e(5 + 2 * i, 3 + i))];
   const w = world(t, { source, copy, entries });
   assert.strictEqual(w.check().state, 'needs_judgement');
   answer(w, { verdicts: { 3: 'weaker' } });
