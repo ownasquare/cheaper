@@ -262,7 +262,7 @@ def read_segment(file: str, on_row) -> dict:
             with open(file, "rb") as fh:
                 try:
                     with gzip.GzipFile(fileobj=fh) as z:
-                        while z.read(1 << 20):
+                        while z.read(1 << 16):
                             pass
                 except (OSError, EOFError, zlib.error, ValueError):
                     stats["corrupt"] = 1
