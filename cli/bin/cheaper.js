@@ -132,6 +132,10 @@ const HELP = `
                         drop is stated rather than silent.
     compact             Seal finished months: merge, dedupe, verify, gzip. Explicit
                         only — never runs from a hook. --dry-run  --json
+    plan-score <dir>    Score a Spec Kit plan (spec.md, plan.md, tasks.md) from 0 to
+                        1 and list every finding. Reads only; it shows that things
+                        are written down, not that they are right.
+                        --min 0.80  --json
     doctor              Is anything about to hurt you? Build freshness, whether your
                         base URL points at a gateway that is there, how much Cheaper
                         keeps on disk, log sizes, who can read it. Sizes and modes
@@ -320,6 +324,9 @@ async function main() {
       return require('../src/maintenance').run(rest);
     case 'doctor':
       return require('../src/doctor').run(rest);
+    case 'plan-score':
+      process.exitCode = require('../src/plan_score').run(rest);
+      return;
     case 'stop-trippin':
     case 'stop-strippin':
     case 'stop-tripping':
