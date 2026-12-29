@@ -45,6 +45,7 @@ function defaultTexts(home) {
   const out = {
     'policy': read('hooks', 'context', 'router-policy.md'),
     'reminder': HOOK.REMINDER,
+    'thread rule': HOOK.THREAD_RULE,
     'pre-compact': withEnv({ CHEAPER_COMPACT_GUIDE: undefined }, preCompact),
     'plugin.json description': JSON.parse(read('.claude-plugin', 'plugin.json')).description,
   };

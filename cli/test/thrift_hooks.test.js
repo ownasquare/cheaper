@@ -147,7 +147,9 @@ test('resuming an expired session warns before anything is typed, once', (t) => 
   const f = transcript(root, [idleFor(90, { ephemeral_1h_input_tokens: 900 })]);
   const out = parse(T.handle({ hook_event_name: 'SessionStart', session_id: 'r1', source: 'resume', transcript_path: f }, NOW));
   assert.match(out.systemMessage, /re-bills ~50k/);
-  assert.equal(T.handle(prompt('r1', { transcript_path: f }), NOW), '', 'not repeated at the first prompt');
+  const again = parse(T.handle(prompt('r1', { transcript_path: f }), NOW));
+  assert.match(again.systemMessage, /sat idle/, 'repeated at the first prompt, in case resume shows nothing');
+  assert.equal(T.handle(prompt('r1', { transcript_path: f }), NOW + 1000), '', 'then once per idle gap');
 });
 
 test('the advisor switch: on by default, the stored choice wins, an unreadable store is off', (t) => {

@@ -113,7 +113,9 @@ function policyText() {
 // What the model is told while the switch is on: it decides whether to reload a thread.
 const THREAD_RULE = '[Cheaper threads] Cheapest first: a background shell command, then a subagent or fork, then a new '
   + 'thread. A thread or agent idle past its prompt-cache lifetime (5 or 60 min) re-reads everything: prefer a fresh '
-  + 'one with a short brief unless the task needs what it holds.';
+  + 'one unless the task needs what it holds.';
+
+const startPolicy = () => (advisorOn() ? policyText() + '\n' + THREAD_RULE : policyText());
 
 // The Features tab's `idle_thread_advisor` switch, read with features.py's precedence: stored override,
 // then CHEAPER_IDLE_ADVISOR, then a chosen Quality profile (holds it off), then on. A store that exists
@@ -372,11 +374,13 @@ function onSessionStart(ev, cfg, now) {
   let idle = null;
   if (ev.source === 'resume' && stateFile(ev.session_id)) {
     Object.assign(st, scanTranscript(ev.transcript_path, st));
-    idle = idleNote(st, cfg, now);
+    // On a copy: whether this message is displayed on resume is not verified, so the first
+    // prompt must still be able to show it.
+    idle = idleNote(Object.assign({}, st), cfg, now);
   }
   writeJson(stateFile(ev.session_id), st);
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
-  const policy = advisorOn() ? policyText() + '\n' + THREAD_RULE : policyText();
+  const policy = startPolicy();
   return emit('SessionStart', policy, [unenforcedLimits(cfg), idle].concat(notes));
 }
 
@@ -399,7 +403,7 @@ function onUserPrompt(ev, cfg, now) {
 
   let context = '';
   if (fresh) {
-    context = policyText();
+    context = startPolicy();
     s.policyAtPrompt = s.prompts;
   } else if (cfg.policyRefresh && s.prompts - (s.policyAtPrompt || 0) >= cfg.policyRefresh) {
     context = cfg.policyRefresh === 1 ? policyText() : REMINDER; // 1 = the old every-prompt behaviour
