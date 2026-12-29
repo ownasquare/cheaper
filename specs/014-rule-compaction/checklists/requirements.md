@@ -1,18 +1,21 @@
-# Requirements checklist: Rule compaction (self-run 2026-12-29)
+# Requirements checklist: Rule compaction (self-run 2026-12-29, gone through again by review pass 2)
 
-- [x] CHK01 Who, what, when, where, how, why and the current state with evidence are stated, with the owner's words
-- [x] CHK02 Every requirement can be tested, has a task, and each task names files, a test, a planted fault and a done condition
-- [x] CHK03 "On by default" is defined: no model call, no settings change and no rule text touched before the user builds and installs
-- [x] CHK04 No original file is edited, moved or deleted; the way back is stated for the switch, `restore`, uninstall and purge
+- [x] CHK01 Who, what, when, where, how, why and the current state with evidence are stated, with the owner's words, his two later requirements included
+- [x] CHK02 Every requirement can be tested, has a task, and each task names files, a test, a planted fault and a done condition (T009 and T015 are live proof and research)
+- [x] CHK03 "On by default" is defined: what happens by itself, what comes first, what it uses, how it is stopped, and what that means for every other user of the product
+- [x] CHK04 No original file is edited, moved or deleted; the way back is stated for the switch, `off`, uninstall and purge
 - [x] CHK05 Zero loss uses spec 007's classes and proofs, and names the proof that is not shown (D, and part 3 of F)
-- [x] CHK06 Line-by-line accounting covers numbers, commands, permissions, exceptions, word-for-word strings, moved history
-- [x] CHK07 The second model run is defined: what it may not see, what a missing answer means, how it is tested, what happens on a finding
-- [x] CHK08 Failure modes: changed, deleted or unreadable source; missing copy or loader; crash between writes; bad settings file; plugin off; new program version
-- [x] CHK09 013: no change of its behaviour, its record is never written, whatever a project leaves out stays out, shared files are named
-- [x] CHK10 The denominator is stated, with what the product cannot reach (AGENTS.md pair, memory index) and the whole-session ratio
-- [x] CHK11 The loading mechanism has evidence per program version; what was not probed is marked `unverified`
-- [x] CHK12 Harnesses without a proven and guarded mechanism are report only, with the reason
-- [x] CHK13 No real rule text, rule name, private path, account detail or money amount of the owner is in these files
-- [x] CHK14 The default-on exception to constitution IV and the release gate's pinned places are named
-- [ ] CHK15 Read by someone other than the author (review chain, step 2)
-- [ ] CHK16 Owner has confirmed D1 and D2, or let the recommended answers stand
+- [x] CHK06 Line-by-line accounting, both ways, covers numbers, commands, permissions, exceptions, conditions, word-for-word strings, moved history
+- [x] CHK07 The second run judges every entry by meaning; what it may not see, what a missing answer means and how it is tested is defined; the word check is named a gate and not a proof
+- [x] CHK08 Lost text is put back by program in the original words and judged again; a change made on purpose cannot stand
+- [x] CHK09 Failure modes: changed, new, deleted or unreadable source; missing copy or folder; relative imports; crash between writes; bad settings file; plugin off; hooks off; usage limit; new program version
+- [x] CHK10 013: whatever a project leaves out is out or named; its record is not written before T014; shared files are named
+- [x] CHK11 The denominator is stated, with what the product cannot reach, the whole-session ratio, and bytes against tokens
+- [x] CHK12 The loading mechanism has evidence per program version; what was not probed is marked `unverified`
+- [x] CHK13 Harnesses without a proven and guarded mechanism are watched and reported only, and this is named as an open part of the request
+- [x] CHK14 No real rule text, rule name, private path, account detail or money amount of the owner is in these files
+- [x] CHK15 Conflicts with constitution IV and V, spec 007 rule 6 and the blind spot of the release gate are named, with what the exception entry must hold
+- [x] CHK16 The smallest slice that gives the owner his measurement comes first and needs nothing from the others
+- [x] CHK17 Read by someone other than the author (review chain, step 2)
+- [ ] CHK18 The parts written by review pass 2 read by someone else (FR-011, FR-012, FR-013 to FR-018, FR-026 to FR-028)
+- [ ] CHK19 The owner has answered D1 and D3, or let the answers given stand; D2 as well

@@ -3,6 +3,9 @@
 **Rules.** Source, test and doc in one commit with explicit paths; land, then test. Run only the named tests through heavy-run. Show each new test red without the change and run its planted fault. Every test uses a temporary home, never the real `~/.claude`. Rule names in fixtures and docs are invented (`billing-steps`, `tone-notes`): this repository is public.
 `GW` = `cli/assets/gateway`, `PL` = `cli/assets/plugin`. Lanes: T001, T002, T003 in order by one owner; T004 beside them once plan step 8 is agreed; T005 after T002 and T004; T006 last.
 
+T001 to T005 are left unticked: their lane reported them done with tests green (board: node 302/302, gateway 480/480).
+T006 did not rerun the gateway test of T005 or any planted fault.
+
 - [ ] **T001** (FR-003 to FR-009, FR-016, FR-020) Rules, signals, scan, verdicts, `status` and a reporting `sync`. Files: `cli/src/rule_diet.js` (new), `cli/src/tool_diet.js` (two exports), `cli/bin/cheaper.js` (help and `case 'rules'`), `README.md` (Commands row), `GW/app/stores.json` (record, scan state, backups, two locks), `docs/plugin/2026-12-29-rule-diet.md` (new), `cli/test/rule_diet.test.js` (new).
   - Test, evidence: SC-004's five plants; typed text, assistant text, a nested string in a tool input and a subagent's tool input count; `isMeta`, `peer` origin and a broken line do not.
   - Test, verdicts: one case for each reason in FR-008 and FR-009; 9 and 10 sessions; 6 and 7 days; 2 and 3 signals; an identifier in 3 rules is no signal; the file name alone keeps a rule; a sibling project's folder is evidence but not counted.
