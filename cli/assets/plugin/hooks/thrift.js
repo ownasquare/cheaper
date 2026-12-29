@@ -11,6 +11,8 @@
 //                     POLICY_REFRESH prompts a <300-byte reminder (#49, #77); nudge to compact past a context
 //                     threshold (#32, #33) or to start fresh after the prompt cache
 //                     expired (#104); opt-in session token cap (#79).
+//                     The idle notice (also shown on resume) and one thread-choice line
+//                     in the policy are the `idle_thread_advisor` switch, on by default.
 //   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
@@ -32,7 +34,8 @@
 // the model to read, write or think less (spec 007 FR-019, cli/test/loss_policy_text.test.js). It makes no
 // network call and writes only inside the plugin data directory (CLAUDE_PLUGIN_DATA,
 // or CHEAPER_HOOK_STATE for tests); with neither set it writes nothing at all. It
-// never logs or stores prompt text. Reads ~/.claude.json and settings.json for KEY NAMES only; never prints
+// never logs or stores prompt text. Reads ~/.cheaper/features.json for that one switch,
+// and ~/.claude.json and settings.json for KEY NAMES only; never prints
 // a value from them. Self-contained on purpose: hooks.json names the file, and a
 // require() into a sibling would crash every turn in a copy that shipped one file
 // without the other (see stop-tagline.js for the same reasoning).
@@ -52,7 +55,7 @@ const CFG = () => ({
   policyRefresh: num('CHEAPER_POLICY_REFRESH', 25),
   compactAt: num('CHEAPER_COMPACT_AT', 100000),
   compactStep: 50000,
-  staleMinutes: num('CHEAPER_STALE_MINUTES', 60),
+  staleMinutes: num('CHEAPER_STALE_MINUTES', -1), // -1: the session's own cache lifetime; 0: no notice
   staleMinContext: 40000,
   maxToolCalls: num('CHEAPER_MAX_TOOL_CALLS', 0), // opt-in: a deny can stop a legitimate long run
   sessionTokenCap: num('CHEAPER_SESSION_TOKEN_CAP', 0),
@@ -107,19 +110,59 @@ function policyText() {
   try { return fs.readFileSync(path.join(__dirname, 'context', 'router-policy.md'), 'utf8'); } catch { return ''; }
 }
 
+// What the model is told while the switch is on: it decides whether to reload a thread.
+const THREAD_RULE = '[Cheaper threads] Cheapest first: a background shell command, then a subagent or fork, then a new '
+  + 'thread. A thread or agent idle past its prompt-cache lifetime (5 or 60 min) re-reads everything: prefer a fresh '
+  + 'one with a short brief unless the task needs what it holds.';
+
+// The Features tab's `idle_thread_advisor` switch, read with features.py's precedence: stored override,
+// then CHEAPER_IDLE_ADVISOR, then a chosen Quality profile (holds it off), then on. A store that exists
+// but cannot be read is off: it may hold the operator's "off".
+function advisorOn() {
+  const env = process.env.CHEAPER_IDLE_ADVISOR;
+  const fromEnv = env === undefined ? null : /^(1|true|yes|on)$/i.test(env.trim());
+  const file = process.env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (doc.version !== 1 || !doc.overrides || typeof doc.overrides !== 'object') return fromEnv ?? false;
+    const chosen = doc.overrides.idle_thread_advisor;
+    if (chosen === 'on' || chosen === 'off') return chosen === 'on';
+    if (chosen !== undefined) return fromEnv ?? false;
+    const quality = doc.profile && doc.profile.id === 'quality' && typeof doc.profile.members === 'object';
+    return fromEnv ?? !quality;
+  } catch (e) {
+    return fromEnv ?? (e.code === 'ENOENT');
+  }
+}
+
+// The idle notice, once per idle gap. It reads numbers the transcript reported, never an estimate of money.
+function idleNote(s, cfg, now) {
+  const minutes = cfg.staleMinutes >= 0 ? cfg.staleMinutes : (s.ttl || 60);
+  const idleMs = s.lastAt ? now - s.lastAt : 0;
+  if (!minutes || idleMs <= minutes * 60000 || s.context < cfg.staleMinContext || s.staleNoticeFor === s.lastAt) return null;
+  if (!advisorOn()) return null;
+  s.staleNoticeFor = s.lastAt;
+  const rate = s.ttl ? ' (cache writes bill at ' + (s.ttl === 60 ? '2x' : '1.25x') + ' the input rate)' : '';
+  const fresh = s.base && s.base < s.context ? ' A fresh session started at ~' + k(s.base) + ' here, plus a short brief.' : '';
+  return 'This session sat idle ' + Math.round(idleMs / 60000) + ' min, past the prompt-cache lifetime, so the next turn re-bills ~'
+    + k(s.context) + ' tokens of context' + rate + '.' + fresh + ' If the task does not need what this session has read, a fresh session is cheaper, '
+    + 'but the model then no longer sees the file contents and tool output of this one.';
+}
+
 // --- transcript: incremental usage totals, last context size, last reply time ---
 //
 // Only bytes appended since the previous call are read, so the cost per prompt is
 // proportional to the new turn, not the session. Only `message.usage` numbers and
 // `timestamp` are taken from each line; message text and tool output are ignored.
 function scanTranscript(file, st) {
-  const out = { context: st.context || 0, lastAt: st.lastAt || 0, total: st.total || 0, offset: st.offset || 0 };
+  const out = { context: st.context || 0, lastAt: st.lastAt || 0, total: st.total || 0, offset: st.offset || 0,
+    ttl: st.ttl || 0, base: st.base || 0 };
   if (!file) return out;
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
-    if (size < out.offset) Object.assign(out, { context: 0, lastAt: 0, total: 0, offset: 0 }); // rewritten
+    if (size < out.offset) Object.assign(out, { context: 0, lastAt: 0, total: 0, offset: 0, ttl: 0, base: 0 }); // rewritten
     const MAX = 8 * 1024 * 1024; // bound one read; a huge backlog is skipped to its tail
     let from = out.offset;
     if (size - from > MAX) from = size - MAX;
@@ -138,6 +181,10 @@ function scanTranscript(file, st) {
       const cr = u.cache_read_input_tokens || 0;
       const cw = u.cache_creation_input_tokens || 0;
       out.context = inp + cr + cw;
+      if (!out.base && from === 0) out.base = out.context; // the session's first request
+      const made = u.cache_creation || {};
+      if (made.ephemeral_1h_input_tokens > 0) out.ttl = 60;
+      else if (made.ephemeral_5m_input_tokens > 0) out.ttl = 5;
       // Cache reads bill at ~1/10 of input, so they count at 1/10 here.
       out.total += inp + cw + Math.round(cr / 10) + (u.output_tokens || 0);
       const t = Date.parse(e.timestamp || '');
@@ -323,10 +370,17 @@ function onSessionStart(ev, cfg, now) {
   const st = readJson(stateFile(ev.session_id), {}) || {};
   st.policyAtPrompt = st.prompts || 0;
   st.toolCalls = 0;
-  if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0 });
+  if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0, ttl: 0, base: 0 });
+  // On resume the notice comes before anything is typed, so the reload is not yet paid for.
+  let idle = null;
+  if (ev.source === 'resume' && stateFile(ev.session_id)) {
+    Object.assign(st, scanTranscript(ev.transcript_path, st));
+    idle = idleNote(st, cfg, now);
+  }
   writeJson(stateFile(ev.session_id), st);
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
-  return emit('SessionStart', policyText(), [unenforcedLimits(cfg)].concat(notes));
+  const policy = advisorOn() ? policyText() + '\n' + THREAD_RULE : policyText();
+  return emit('SessionStart', policy, [unenforcedLimits(cfg), idle].concat(notes));
 }
 
 function onUserPrompt(ev, cfg, now) {
@@ -338,7 +392,6 @@ function onUserPrompt(ev, cfg, now) {
   s.prompts = (s.prompts || 0) + 1;
   s.toolCalls = 0;
   const t = scanTranscript(ev.transcript_path, s);
-  const idleMs = t.lastAt ? now - t.lastAt : 0;
   Object.assign(s, t);
 
   if (cfg.sessionTokenCap && t.total >= cfg.sessionTokenCap) {
@@ -357,12 +410,8 @@ function onUserPrompt(ev, cfg, now) {
   }
 
   const notes = [];
-  if (cfg.staleMinutes && idleMs > cfg.staleMinutes * 60000 && t.context >= cfg.staleMinContext && s.staleNoticeFor !== t.lastAt) {
-    s.staleNoticeFor = t.lastAt;
-    notes.push('This session sat idle ' + Math.round(idleMs / 60000) + ' min, past the prompt-cache lifetime, so this turn re-bills ~'
-      + k(t.context) + ' tokens of context at the full rate. If this is a new task, a fresh session is cheaper, but the model then no longer sees '
-      + 'the file contents and tool output of this one.');
-  }
+  const idle = idleNote(s, cfg, now);
+  if (idle) notes.push(idle);
   if (cfg.compactAt && t.context >= cfg.compactAt) {
     const band = 1 + Math.floor((t.context - cfg.compactAt) / cfg.compactStep);
     if (band > (s.nudgedBand || 0)) {
@@ -484,4 +533,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { THREAD_RULE, advisorOn, REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };

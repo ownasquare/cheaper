@@ -100,6 +100,8 @@ and cost the model no tokens. The tool-call cap (`CHEAPER_MAX_TOOL_CALLS`), the 
 (`CHEAPER_TOOL_OUTPUT_CAP`, e.g. 12000) and the session token cap are off unless you set them: they
 can deny a tool call or rewrite its output, so nothing does either by default. Hook state lives in
 the plugin data directory only.
+The idle-thread advisor (Features tab, on by default, `CHEAPER_IDLE_ADVISOR=off`) warns when a session's prompt
+cache has expired, using the 5- or 60-minute lifetime the transcript reports; `CHEAPER_STALE_MINUTES` overrides it.
 
 `CHEAPER_MAX_TOOL_CALLS` and `CHEAPER_TOOL_OUTPUT_CAP` need their hook installed: after setting one (in the
 environment or in `env` in Claude's settings file), run `cheaper install plugin` and start a new session. A session

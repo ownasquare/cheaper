@@ -16,7 +16,8 @@ const T = require(HOOK);
 
 const ENV_KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_POLICY_REFRESH',
   'CHEAPER_COMPACT_AT', 'CHEAPER_STALE_MINUTES', 'CHEAPER_MAX_TOOL_CALLS', 'CHEAPER_SESSION_TOKEN_CAP',
-  'CHEAPER_TOOL_OUTPUT_CAP', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_COMPACT_GUIDE'];
+  'CHEAPER_TOOL_OUTPUT_CAP', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_COMPACT_GUIDE',
+  'CHEAPER_IDLE_ADVISOR', 'CHEAPER_FEATURES_FILE'];
 
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'thrift-'));
@@ -118,6 +119,53 @@ test('a session idle past the cache lifetime gets one fresh-session nudge', (t) 
   assert.ok(out && /fresh session/.test(out.systemMessage), JSON.stringify(out));
   assert.match(out.systemMessage, /no longer sees the file contents and tool output/);
   assert.equal(T.handle(prompt('i1', { transcript_path: f }), NOW + 1000), '', 'once per idle gap');
+});
+
+const store = (root, doc) => {
+  const file = path.join(root, 'features.json');
+  fs.writeFileSync(file, typeof doc === 'string' ? doc : JSON.stringify(doc));
+  process.env.CHEAPER_FEATURES_FILE = file;
+};
+const idleFor = (minutes, creation) => {
+  const e = usage(50000, NOW - minutes * 60000);
+  if (creation) e.message.usage.cache_creation = creation;
+  return e;
+};
+
+test('the idle notice follows the cache lifetime the transcript reports', (t) => {
+  const root = sandbox(t);
+  const run = (sid, line) => T.handle(prompt(sid, { transcript_path: transcript(root, [line]) }), NOW);
+  T.handle({ hook_event_name: 'SessionStart', session_id: 't5', source: 'startup' }, NOW);
+  assert.match(run('t5', idleFor(10, { ephemeral_5m_input_tokens: 900 })), /1\.25x the input rate/);
+  T.handle({ hook_event_name: 'SessionStart', session_id: 't60', source: 'startup' }, NOW);
+  assert.equal(run('t60', idleFor(10, { ephemeral_1h_input_tokens: 900 })), '', '10 min is inside a 1 h cache');
+});
+
+test('resuming an expired session warns before anything is typed, once', (t) => {
+  const root = sandbox(t);
+  const f = transcript(root, [idleFor(90, { ephemeral_1h_input_tokens: 900 })]);
+  const out = parse(T.handle({ hook_event_name: 'SessionStart', session_id: 'r1', source: 'resume', transcript_path: f }, NOW));
+  assert.match(out.systemMessage, /re-bills ~50k/);
+  assert.equal(T.handle(prompt('r1', { transcript_path: f }), NOW), '', 'not repeated at the first prompt');
+});
+
+test('the advisor switch: on by default, the stored choice wins, an unreadable store is off', (t) => {
+  const root = sandbox(t);
+  assert.equal(T.advisorOn(), true, 'no store');
+  process.env.CHEAPER_IDLE_ADVISOR = 'off';
+  assert.equal(T.advisorOn(), false);
+  store(root, { version: 1, overrides: { idle_thread_advisor: 'on' } });
+  assert.equal(T.advisorOn(), true, 'override beats the environment');
+  delete process.env.CHEAPER_IDLE_ADVISOR;
+  store(root, { version: 1, overrides: {}, profile: { id: 'quality', members: {} } });
+  assert.equal(T.advisorOn(), false, 'Quality holds it off');
+  store(root, '{not json');
+  assert.equal(T.advisorOn(), false);
+  store(root, { version: 1, overrides: { idle_thread_advisor: 'off' } });
+  const f = transcript(root, [idleFor(120)]);
+  const start = parse(T.handle({ hook_event_name: 'SessionStart', session_id: 'o1', source: 'resume', transcript_path: f }, NOW));
+  assert.doesNotMatch(JSON.stringify(start), /Cheaper threads|sat idle/);
+  assert.equal(T.handle(prompt('o1', { transcript_path: f }), NOW), '');
 });
 
 test('the session token cap is off by default and blocks the prompt when set', (t) => {

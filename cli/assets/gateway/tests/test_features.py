@@ -77,7 +77,8 @@ def test_the_registry_makes_no_free_or_paid_claim():
     assert all(f.tier is None for f in F.FEATURES)       # the billing contract is web's
 
 
-ON_BY_DEFAULT = {"tool_diet": "shadow"}      # owner, 2026-12-24: watch only
+ON_BY_DEFAULT = {"tool_diet": "shadow",      # owner, 2026-12-24: watch only
+                 "idle_thread_advisor": "on"}  # owner, 2026-12-29
 
 
 def test_every_feature_defaults_off_except_the_named_ones():

@@ -523,6 +523,15 @@ FEATURES: tuple = (
               "against cache effects. A model asked which imports are unused can be misled once.",
         docs="docs/infra-savings/2026-12-21-dead-code.md"),
     # success_bias: a seam row now (layer_catalog.SEAM_ROWS), wired by success_bias.seam in app.py.
+    Feature(
+        id="idle_thread_advisor", label="Idle-thread advisor", group="Observation",
+        summary="Claude Code plugin only: warns when a session is resumed or prompted after its prompt "
+                "cache expired, with the tokens a reload re-bills, and tells the model to prefer a fresh "
+                "thread or subagent over reloading an idle one.",
+        states=SWITCH, env="CHEAPER_IDLE_ADVISOR", live=True, wired=True, default="on",
+        proof="Advice only: it blocks nothing, claims no saving and writes no saving row. Whether people "
+              "or models follow it is not measured. Needs the plugin installed (cheaper install plugin).",
+        docs="docs/plugin/2026-12-29-idle-thread-advisor.md"),
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
@@ -932,7 +941,7 @@ def _state_of(f: Feature, env: Mapping[str, str]) -> str:
         mode = layer_kit.layer_mode(f.id, None, env)
         # A shadow-only feature reads an environment 'on' as shadow (it cannot act), so say so.
         return mode if mode in f.states else "shadow"
-    return "on" if _truthy(env.get(f.env)) else "off"
+    return "on" if _truthy(env.get(f.env, f.default)) else "off"
 
 
 def describe(environ: Optional[Mapping[str, str]] = None) -> dict:

@@ -10,6 +10,8 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Changed
+- **Idle-thread advisor**, on by default (Features tab): the Claude Code plugin warns when a session's prompt cache has
+  expired, on resume too, and tells the model to prefer a fresh thread or subagent over reloading an idle one.
 - **The Opus solver no longer offers itself on a session running a stronger or unknown model** (plugin 0.5.6). It does so
   only when the session's model is known to be weaker than Opus. Asking for it by name works as before.
 - **Cheaper no longer asks a model to read, write or think less unless you choose it** (plugin 0.5.5). The policy,
