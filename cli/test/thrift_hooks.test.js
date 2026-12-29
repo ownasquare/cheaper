@@ -430,7 +430,7 @@ test('stdin garbage, empty stdin, and unknown events all exit 0 without blocking
 test('no network or write-outside code is imported by the hook script, and the only processes are the scorer and the rule sync', () => {
   const src = fs.readFileSync(HOOK, 'utf8');
   assert.ok(src.length > 1000, 'non-vacuity');
-  assert.deepEqual([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]).sort(), ['child_process', 'crypto', 'fs', 'os', 'path']);
+  assert.deepEqual([...new Set([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]))].sort(), ['child_process', 'crypto', 'fs', 'os', 'path']);
   // Spec 011 SC-001: the plan gate's local scorer; spec 013 FR-017: one detached `cheaper rules sync`.
   assert.equal([...src.matchAll(/\bspawnSync\(/g)].length, 2, 'only the two scorer calls');
   assert.equal([...src.matchAll(/\bspawn\(/g)].length, 1, 'only the rule sync');
