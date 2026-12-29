@@ -64,9 +64,9 @@ def test_set_state_on_is_seen_by_the_plugin_hook(store):
                              check=True).stdout
         return json.loads(out)
 
-    assert seen() == {fid: False for fid in ENVS}
+    assert seen() == {**{fid: False for fid in ENVS}, "block_handover": False}
     for fid in ENVS:
         assert F.set_state(fid, "on") == (True, None)
-    assert seen() == {fid: True for fid in ENVS}
+    assert seen() == {**{fid: True for fid in ENVS}, "block_handover": False}
     assert F.set_state("plan_gate", "off") == (True, None)
     assert seen()["plan_gate"] is False

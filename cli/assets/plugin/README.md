@@ -132,6 +132,14 @@ findings (codes and ids only); you get one line naming the directory. Nothing is
 command after a file path on the same line. It needs a CLI with `plan-score`; without one you are told to run it by
 hand. See [plan-score.md](../../../docs/quality/plan-score.md) in the repo.
 
+### Block handover (0.5.12, off by default)
+
+`block_handover` / `CHEAPER_BLOCK_HANDOVER`, on the Features tab. A long session re-sends its whole history every turn.
+With this on, the model is told to end a block of long-running work by writing a brief under 2 KB to
+`~/.cheaper/handover/`, starting a fresh session with the same title that reads it, and archiving the old one. It is
+an instruction: the hook cannot start or archive anything, the model may not follow it, and it needs the Claude desktop
+app's session tools. No saving is measured. Spec: `specs/012-block-handover/`.
+
 ### What you lose when you set one (0.5.5)
 
 - `CHEAPER_TOOL_OUTPUT_CAP`: the model does not see the middle of a long tool result.

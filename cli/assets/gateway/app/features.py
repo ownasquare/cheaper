@@ -564,6 +564,15 @@ FEATURES: tuple = (
         proof="Advice only: it blocks nothing and writes no saving row. Saving is not measured and the score "
               "formula is proposed. Needs plugin 0.5.10 and a CLI with plan-score.",
         docs="docs/plugin/2026-12-29-spend-notices.md"),
+    Feature(
+        id="block_handover", label="Block handover", group="Observation",
+        summary="Claude Code plugin only: tells a long-running session to finish one block, write a short brief, "
+                "continue in a new session with the same title and archive the old one.",
+        states=SWITCH, env="CHEAPER_BLOCK_HANDOVER", live=True, wired=True, default="off",
+        proof="An instruction to the model, which may not follow it; starting and archiving sessions needs the "
+              "Claude desktop app. No saving is measured and no saving row is written. Needs plugin 0.5.12 "
+              "(cheaper install plugin).",
+        docs="docs/plugin/2026-12-29-block-handover.md"),
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
@@ -591,7 +600,7 @@ BY_ID = {f.id: f for f in FEATURES}
 # Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
 # prove lossless in the gateway.
 CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notice", "parallel_sessions_notice",
-                         "plan_gate"})
+                         "plan_gate", "block_handover"})
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the

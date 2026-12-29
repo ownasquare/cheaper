@@ -127,7 +127,17 @@ const THREAD_RULE = '[Cheaper threads] Cheapest first: a background shell comman
   + 'thread. A thread or agent idle past its prompt-cache lifetime (5 or 60 min) re-reads everything: prefer a fresh '
   + 'one unless the task needs what it holds.';
 
-const startPolicy = () => (advisorOn() ? policyText() + '\n' + THREAD_RULE : policyText());
+// The `block_handover` switch (spec 012, off by default): a hook cannot start or archive a session, so it
+// tells the model to. Each block then starts in a clean thread that reads a short brief, not the old history.
+const BLOCK_RULE = '[Cheaper block handover] The user turned this on. When a block of a long-running task is done, do not '
+  + 'start the next one here. Commit and push. Write a brief under 2 KB to ~/.cheaper/handover/<title-slug>.md: goal, '
+  + 'standing rules, folder and branch, what is done, the next block. Start a fresh-context session with this exact '
+  + 'title whose prompt is to read that file and do that block; it must not live in this session\'s worktree. Once it is '
+  + 'listed as running, update any list that names this session\'s id, then archive this session. If starting or '
+  + 'archiving is refused or unavailable, leave this session, reply HANDOVER <brief path> and end. No work left: no handover.';
+
+const startPolicy = () => [policyText(), advisorOn() && THREAD_RULE, switches().block_handover && BLOCK_RULE]
+  .filter(Boolean).join('\n');
 
 // The Features tab's `idle_thread_advisor` switch, read with features.py's precedence: stored override,
 // then CHEAPER_IDLE_ADVISOR, then a chosen Quality profile (holds it off), then on. A store that exists
@@ -160,6 +170,7 @@ const SWITCH_ENV = {
   full_read_notice: 'CHEAPER_FULL_READ_NOTICE',
   parallel_sessions_notice: 'CHEAPER_PARALLEL_NOTICE',
   plan_gate: 'CHEAPER_PLAN_GATE',
+  block_handover: 'CHEAPER_BLOCK_HANDOVER',
 };
 
 // The plain on/off rule of features.py: the stored choice, then the environment, then off. A store that is
@@ -734,8 +745,9 @@ function onSessionStart(ev, cfg, now) {
     // prompt must still be able to show it.
     idle = idleNote(Object.assign({}, st), cfg, now);
   }
-  writeJson(stateFile(ev.session_id), st);
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
+  st.handoverTold = switches().block_handover;
+  writeJson(stateFile(ev.session_id), st);
   const policy = startPolicy();
   return emit('SessionStart', policy, [unenforcedLimits(cfg), idle].concat(notes));
 }
@@ -765,9 +777,18 @@ function onUserPrompt(ev, cfg, now) {
   if (fresh) {
     context = startPolicy();
     s.policyAtPrompt = s.prompts;
+    s.handoverTold = sw.block_handover;
   } else if (cfg.policyRefresh && s.prompts - (s.policyAtPrompt || 0) >= cfg.policyRefresh) {
     context = cfg.policyRefresh === 1 ? policyText() : REMINDER; // 1 = the old every-prompt behaviour
     s.policyAtPrompt = s.prompts;
+  }
+
+  // A session already running when the switch is turned on gets the rule once.
+  if (sw.block_handover && !s.handoverTold) {
+    context = [context, BLOCK_RULE].filter(Boolean).join('\n\n');
+    s.handoverTold = true;
+  } else if (!sw.block_handover) {
+    s.handoverTold = false;
   }
 
   const notes = [];
@@ -902,4 +923,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gateText, COLLECT,switches, bashSearchesRepo, THREAD_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { gateText, COLLECT,switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
