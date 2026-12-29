@@ -177,6 +177,9 @@ const HELP = `
                         <session> <session> [--answers FILE] sets two sessions side by
                         side; prepare <file> and check <folder> prove a shorter copy.
                         Status and compare change nothing. --json --project DIR.
+                        rules compact build [file] has two runs of your own claude
+                        program shorten and check rules (--dry-run: estimate only);
+                        skip <file> leaves one out; sync looks for changes now.
     mcp [command]       MCP diet: which MCP servers this project's history never calls
                         or names, and (switch on) leaves them out of its new sessions.
                         Off by default (CHEAPER_MCP_DIET). Default command: status
@@ -357,7 +360,10 @@ async function main() {
     case 'tools':
       return require('../src/tool_diet').run(rest);
     case 'rules':
-      if (rest[0] === 'compact') return require('../src/rule_compact').run(rest.slice(1));
+      if (rest[0] === 'compact') {
+        const own = ['build', 'skip', 'sync'].includes(rest[1]);
+        return require(own ? '../src/rule_watch' : '../src/rule_compact').run(rest.slice(1));
+      }
       return require('../src/rule_diet').run(rest);
     case 'mcp':
       return require('../src/mcp_diet').run(rest);
@@ -411,4 +417,9 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+// 014: after a command, at most once an hour, a detached look for new or changed rule files. Silent on any fault.
+function lookAfter() {
+  try { require('../src/rule_watch').afterCommand(process.argv[2]); } catch { /* the command already ran */ }
+}
+
+main().then(lookAfter, (e) => { console.error(e); process.exitCode = 1; });

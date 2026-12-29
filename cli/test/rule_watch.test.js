@@ -1,0 +1,225 @@
+'use strict';
+// 014 T013: the look, the limits and the run by itself (SC-011), with a stand-in `claude`. Temporary home only.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const WATCH = require('../src/rule_watch');
+const { world, ruleText, read, put, cleanup } = require('./helpers/rule_models');
+
+test.after(cleanup);
+
+const HOUR = 3600 * 1000;
+const DAY = 24 * HOUR;
+const sync = (w, extra) => WATCH.sync({ ...w.o, auto: true, ...extra });
+const later = (w, ms) => { w.t.now += ms; };
+const results = (r) => r.built.map((b) => `${path.basename(b.path, '.md')}:${b.result}`).sort();
+// The switch on by default and nothing chosen: the case every install starts in.
+const byDefault = (w) => { delete w.env.CHEAPER_RULE_COMPACT; w.o.defaultOn = true; };
+const seed = (w, rows) => put(path.join(w.dir, 'runs.json'), JSON.stringify(rows));
+
+test('end to end: a new rule and an edited one are compacted with no command typed (SC-011)', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  assert.deepStrictEqual(results(await sync(w)), ['billing-steps:installed', 'tone-notes:installed']);
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps', 'rules/tone-notes']);
+  later(w, 2 * DAY); // one build of a file in 24 hours
+  w.rule('shed-rota', ruleText('shed-rota'), 0);
+  w.rule('tone-notes', `${ruleText('tone-notes')}\n- Send tone-notes invoice.\n`, 0);
+  assert.strictEqual((await sync(w)).why, 'nothing', 'both were saved just now');
+  later(w, 2 * HOUR);
+  const r = await sync(w);
+  assert.deepStrictEqual(r.built.map((x) => path.basename(x.path, '.md')).sort(), ['shed-rota', 'tone-notes']);
+  assert.ok(r.built.every((x) => x.tokens > 0), 'what it used is recorded');
+  assert.ok(WATCH.report(w.o).tokensToday <= 300000);
+  assert.strictEqual(w.stored(), undefined, 'an automatic install is not the user\'s choice');
+});
+
+test('new, changed, gone and same; a file saved 9 minutes ago waits, 11 does not', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  w.rule('billing-steps', ruleText('billing-steps'), 9);
+  w.rule('tone-notes', ruleText('tone-notes'), 11);
+  w.o.claude = undefined;
+  w.env.PATH = '/invented';
+  const first = await sync(w);
+  assert.strictEqual(first.why, 'no_claude');
+  const by = (r) => Object.fromEntries(r.files.map((f) => [path.basename(f.path, '.md'), f]));
+  assert.strictEqual(by(first)['billing-steps'].resting, false);
+  assert.strictEqual(by(first)['tone-notes'].resting, true);
+  assert.strictEqual(by(first)['tone-notes'].state, 'new');
+  w.rule('billing-steps', `${ruleText('billing-steps')}more\n`, 20);
+  fs.rmSync(w.files['tone-notes']);
+  w.rule('shed-rota', ruleText('shed-rota'), 20);
+  later(w, 2 * HOUR);
+  const second = by(await sync(w, { claude: undefined }));
+  assert.deepStrictEqual([second['billing-steps'].state, second['tone-notes'].state, second['shed-rota'].state], ['changed', 'gone', 'new']);
+  later(w, 2 * HOUR);
+  assert.strictEqual(by(await sync(w, { claude: undefined }))['billing-steps'].state, 'same');
+  assert.strictEqual((await sync(w, { claude: undefined })).why, 'looked', 'at most once an hour');
+});
+
+test('a source that changes during the build is not installed', async () => {
+  const w = world(['billing-steps']);
+  w.rule('billing-steps', ruleText('billing-steps', 500));
+  w.control({ touch: w.files['billing-steps'] });
+  const r = await sync(w);
+  assert.strictEqual(r.built.length, 1);
+  assert.notStrictEqual(r.built[0].result, 'installed');
+  assert.deepStrictEqual(w.installed(), []);
+});
+
+test('a second run ends at once; the lock of a dead process is taken over', async () => {
+  const w = world();
+  const lock = path.join(w.dir, 'watch.lock');
+  put(lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
+  assert.strictEqual((await sync(w)).why, 'locked');
+  assert.strictEqual(w.calls().length, 0);
+  put(lock, JSON.stringify({ pid: 999999999, at: Date.now() }));
+  assert.strictEqual((await sync(w)).ran, true);
+});
+
+test('300,000 tokens in 24 hours are not passed; a day later the file is built', async () => {
+  const w = world();
+  seed(w, [{ at: w.t.now - HOUR, path: '/invented', result: 'installed', tokens: 290000 }]);
+  const r = await sync(w);
+  assert.strictEqual(w.calls().length, 0);
+  assert.strictEqual(r.later.length, 2);
+  later(w, DAY);
+  assert.strictEqual((await sync(w)).built.length, 2);
+});
+
+test('one build of a file in 24 hours', async () => {
+  const w = world();
+  w.control({ garbage: true });
+  assert.strictEqual((await sync(w)).built.length, 2);
+  w.control({});
+  later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).why, 'nothing');
+  later(w, DAY);
+  assert.strictEqual((await sync(w)).built.length, 2);
+});
+
+test('waits of 1, 4 and 24 hours, then a pause of 7 days', async () => {
+  const w = world();
+  w.control({ fail: true });
+  for (const wait of [HOUR, 4 * HOUR, DAY, 7 * DAY]) {
+    const at = w.t.now;
+    const r = await sync(w);
+    assert.strictEqual(r.built.length, 1, 'the run stops at the first failure');
+    assert.strictEqual(WATCH.report(w.o).waitUntil, at + wait);
+    later(w, wait - 1000);
+    if (wait > HOUR) assert.strictEqual((await sync(w)).built.length, 0);
+    later(w, HOUR);
+  }
+  assert.strictEqual(w.calls().length, 4);
+});
+
+test('a rejected digest is not tried again, one refused file does not hold back the other, and skip is kept', async () => {
+  const w = world();
+  w.control({ refuse: 'billing-steps' });
+  assert.deepStrictEqual(results(await sync(w)), ['billing-steps:rejected', 'tone-notes:installed']);
+  later(w, 2 * DAY);
+  assert.strictEqual((await sync(w)).why, 'nothing');
+  const calls = w.calls().length;
+  w.control({});
+  WATCH.skip(w.files['billing-steps'], w.o);
+  w.rule('billing-steps', `${ruleText('billing-steps')}more\n`);
+  later(w, 2 * DAY);
+  assert.strictEqual((await sync(w)).built.length, 0);
+  assert.strictEqual(w.calls().length, calls);
+});
+
+test('below 10,000 estimated tokens nothing happens', async () => {
+  const w = world(['billing-steps']);
+  assert.strictEqual((await sync(w)).why, 'small');
+  assert.strictEqual(w.calls().length, 0);
+});
+
+test('before the first notice nothing happens; a day after it the run comes', async () => {
+  const w = world();
+  byDefault(w);
+  const before = read(w.settings);
+  assert.strictEqual((await sync(w)).why, 'no_notice');
+  WATCH.noteNotice(w.o);
+  later(w, DAY - HOUR);
+  assert.strictEqual((await sync(w)).why, 'first_day');
+  assert.deepStrictEqual([w.calls().length, read(w.settings)], [0, before]);
+  later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).built.length, 2);
+});
+
+test('the switch turned off during a call ends it within 5 s and installs nothing', async () => {
+  const w = world();
+  w.control({ off: w.features });
+  const start = Date.now();
+  const r = await sync(w);
+  assert.ok(Date.now() - start < 5000);
+  assert.deepStrictEqual(results(r).map((x) => x.split(':')[1]), ['stopped']);
+  assert.deepStrictEqual(w.installed(), []);
+  assert.strictEqual(w.stored(), 'off');
+});
+
+test('the child variable starts no look and writes nothing', async () => {
+  const w = world();
+  w.env.CHEAPER_RULE_COMPACT_CHILD = '1';
+  const started = [];
+  const start = WATCH.SYNC.start;
+  WATCH.SYNC.start = (...a) => started.push(a);
+  try {
+    assert.strictEqual(WATCH.afterCommand('status', w.o), false);
+    assert.strictEqual((await sync(w)).why, 'child');
+    assert.deepStrictEqual([started.length, fs.existsSync(w.dir)], [0, false]);
+    delete w.env.CHEAPER_RULE_COMPACT_CHILD;
+    assert.strictEqual(WATCH.afterCommand('status', w.o), true);
+    assert.deepStrictEqual(started[0][1].slice(1, 5), ['rules', 'compact', 'sync', '--auto']);
+    await sync(w);
+    assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'at most once an hour');
+    byDefault(w);
+    later(w, 2 * HOUR);
+    w.o.defaultOn = false;
+    assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'off starts nothing');
+  } finally {
+    WATCH.SYNC.start = start;
+  }
+});
+
+test('files of six other harnesses are reported and never built', async () => {
+  const w = world();
+  const six = ['.codex/AGENTS.md', '.grok/AGENTS.md', '.pi/AGENTS.md', '.copilot/AGENTS.md', '.gemini/GEMINI.md', '.config/opencode/AGENTS.md']
+    .map((f) => put(path.join(w.home, f), ruleText('invented-harness')));
+  const r = await sync(w);
+  assert.deepStrictEqual(r.files.filter((f) => f.kind === 'harness').map((f) => f.path).sort(), six.slice().sort());
+  assert.ok(r.built.every((b) => !six.includes(b.path)));
+});
+
+test('an entry removed by hand restores the set and stores off', async () => {
+  const w = world();
+  await sync(w);
+  put(w.settings, '{}\n');
+  later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).why, 'removed_by_hand');
+  assert.deepStrictEqual([w.installed(), w.stored(), fs.existsSync(w.place('billing-steps'))], [[], 'off', false]);
+});
+
+test('build by hand: --dry-run stops at the estimate; the command ignores the floor and the day limit', async () => {
+  const w = world(['billing-steps']);
+  seed(w, [{ at: w.t.now - HOUR, path: '/invented', result: 'installed', tokens: 299000 }]);
+  const said = [];
+  const dry = await WATCH.build([], { ...w.o, dryRun: true, log: (l) => said.push(l) });
+  assert.ok(dry.ok && dry.estimate > 10000);
+  assert.strictEqual(w.calls().length, 0);
+  assert.ok(!said.join('\n').includes('invoice'), 'no rule text is printed');
+  const r = await WATCH.build([], w.o);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
+});
+
+test('a stored off takes the installed set back at the next look (FR-002)', async () => {
+  const w = world();
+  await sync(w);
+  put(w.features, JSON.stringify({ version: 1, overrides: { rule_compact: 'off' } }));
+  later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).why, 'restored');
+  assert.deepStrictEqual([w.installed(), fs.existsSync(w.place('billing-steps'))], [[], false]);
+  assert.deepStrictEqual(JSON.parse(read(w.settings)), { theme: 'dark' });
+});
