@@ -254,6 +254,14 @@ def metrics_events(metrics_obj, cap: int = COUNT_CAP) -> dict:
 # the unified read
 # ---------------------------------------------------------------------------
 
+def _drain(events: list):
+    """Yield each event and let go of it, so the fold's copies replace the originals
+    instead of sitting beside them."""
+    for i in range(len(events)):
+        e, events[i] = events[i], None
+        yield e
+
+
 def unified_rows(metrics_obj=None, events_directory: str | None = None,
                  stale_writers=None) -> dict:
     """Event-store rows UNION gateway rows, deduped on the provider's key.
@@ -266,7 +274,9 @@ def unified_rows(metrics_obj=None, events_directory: str | None = None,
     """
     read = store.read_all(events_directory)
     gw = metrics_events(metrics_obj)
-    folded = store.fold(list(read["rows"]) + list(gw["events"]), stale_writers)
+    events = read.pop("rows")
+    events.extend(gw.pop("events"))
+    folded = store.fold(_drain(events), stale_writers)
     return {
         "rows": folded["rows"],
         "read_stats": read["stats"],

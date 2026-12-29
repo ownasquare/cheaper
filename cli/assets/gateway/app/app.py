@@ -51,6 +51,7 @@ import more_layers
 import quota_scheduler
 import pricing
 import provider_prices
+import report_runner
 import reporting
 import request_scope
 import resources_api
@@ -2532,6 +2533,20 @@ def _api_envelope(f: dict, unified: dict) -> dict:
     }
 
 
+# Every report reads the whole event store, so they run one at a time and share one load.
+REPORTS = report_runner.ReportRunner()
+
+
+def _report_rows() -> dict:
+    """``reporting.unified_rows`` through the runner. Call only from inside ``REPORTS.run``."""
+    return REPORTS.rows(lambda: reporting.unified_rows(METRICS))
+
+
+@app.exception_handler(report_runner.ReportsBusy)
+async def _reports_busy(_request: Request, _exc: report_runner.ReportsBusy):
+    return JSONResponse({"error": "reports_busy"}, status_code=503, headers={"Retry-After": "30"})
+
+
 def pricing_as_of():
     try:
         from pricing import CATALOG_AS_OF
@@ -2556,7 +2571,7 @@ async def api_logs(request: Request):
 
     def work():
         f = reporting.parse_filters(qp)
-        u = reporting.unified_rows(METRICS)
+        u = _report_rows()
         views = reporting.matching_views(u["rows"], f)
         page = reporting.keyset_page(views, f["cursor"], f["limit"], f["sort"])
         rows = page["rows"]
@@ -2579,7 +2594,7 @@ async def api_logs(request: Request):
         out.update(_api_envelope(f, u))
         return out
 
-    return JSONResponse(await asyncio.to_thread(work))
+    return JSONResponse(await REPORTS.run(work))
 
 
 @app.get("/api/v1/reports/periods", dependencies=[Depends(require_token)])
@@ -2595,7 +2610,7 @@ async def api_report_periods(request: Request):
 
     def work():
         f = reporting.parse_filters(qp)
-        u = reporting.unified_rows(METRICS)
+        u = _report_rows()
         rows = reporting.filtered_rows(u["rows"], f, apply_window=False)
         st = store.load_state()
         out = {"tz": str(periods_zone(f["tz"])),
@@ -2615,7 +2630,7 @@ async def api_report_periods(request: Request):
         out.update(_api_envelope(f, u))
         return out
 
-    return JSONResponse(await asyncio.to_thread(work))
+    return JSONResponse(await REPORTS.run(work))
 
 
 def periods_zone(tz):
@@ -2630,7 +2645,7 @@ async def api_report_breakdown(request: Request):
     def work():
         f = reporting.parse_filters(qp)
         dim = qp.get("dim") or "served"
-        u = reporting.unified_rows(METRICS)
+        u = _report_rows()
         rows = reporting.filtered_rows(u["rows"], f, apply_window=False)
         out = {"dim": dim if dim in ("served", "base", "tier", "harness", "decision")
                else "served",
@@ -2639,7 +2654,7 @@ async def api_report_breakdown(request: Request):
         out.update(_api_envelope(f, u))
         return out
 
-    return JSONResponse(await asyncio.to_thread(work))
+    return JSONResponse(await REPORTS.run(work))
 
 
 @app.get("/api/v1/reports/trend", dependencies=[Depends(require_token)])
@@ -2649,7 +2664,7 @@ async def api_report_trend(request: Request):
     def work():
         f = reporting.parse_filters(qp)
         bucket = qp.get("bucket") or "day"
-        u = reporting.unified_rows(METRICS)
+        u = _report_rows()
         rows = reporting.filtered_rows(u["rows"], f, apply_window=False)
         out = {"bucket": bucket if bucket in ("day", "week", "month") else "day",
                "points": reporting.report_trend(rows, bucket, f["from"], f["to"]),
@@ -2657,7 +2672,7 @@ async def api_report_trend(request: Request):
         out.update(_api_envelope(f, u))
         return out
 
-    return JSONResponse(await asyncio.to_thread(work))
+    return JSONResponse(await REPORTS.run(work))
 
 
 def _export_payload(qp):
@@ -2675,7 +2690,7 @@ def _export_payload(qp):
     guard = "raw" if (qp.get("guard") or "").lower() == "raw" else "safe"
     preamble = (qp.get("preamble") or "1") != "0"
 
-    u = reporting.unified_rows(METRICS)
+    u = _report_rows()
     views = reporting.matching_views(u["rows"], f)
     # `limit` defaults to 100 for the paged Logs view; an EXPORT that silently stopped
     # at 100 rows would be the worst possible artefact, so the cap only applies when the
@@ -2701,7 +2716,7 @@ async def api_export(request: Request):
     """Streamed download. CSV/TSV carry a UTF-8 BOM and the ~45-line audit header
     (`preamble=0` suppresses it); `guard=raw` gives the lossless copy."""
     qp = request.query_params
-    f, fmt, guard, preamble, meta, rows = await asyncio.to_thread(_export_payload, qp)
+    f, fmt, guard, preamble, meta, rows = await REPORTS.run(lambda: _export_payload(qp))
     filename = reporting.export_filename(qp.get("period") or "range", fmt)
     return StreamingResponse(
         export_fmt.stream(fmt, meta, rows, mode=guard, preamble=preamble),
@@ -2750,7 +2765,7 @@ async def api_report_html(request: Request):
 
     def work():
         f = reporting.parse_filters(qp)
-        u = reporting.unified_rows(METRICS)
+        u = _report_rows()
         rows = reporting.filtered_rows(u["rows"], f, apply_window=False)
         st = store.load_state()
         views = reporting.matching_views(u["rows"], f)
@@ -2779,7 +2794,7 @@ async def api_report_html(request: Request):
         }
         return payload
 
-    payload = await asyncio.to_thread(work)
+    payload = await REPORTS.run(work)
     try:
         html = _REPORT_PATH.read_text(encoding="utf-8")
     except Exception:
