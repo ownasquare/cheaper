@@ -53,6 +53,12 @@ to this public repository or sent anywhere except the provider the user already 
 A commit that changes source MUST carry a test that fails without the change and a document that says what changed, why
 and what else it touches. A new check MUST be shown to fail on a planted fault before its pass is quoted.
 
+### IX. A plan is scored before code
+
+Work that has a spec MUST have its spec, plan and tasks scored with `cheaper plan-score` after speckit-analyze and before implementation. The score MUST be at least 0.80 on a scale of 0 to 1. Each finding MUST be fixed in the spec, plan or tasks as part of the updates after speckit-analyze, or be listed there with the reason it stays. The formula is `proposed` until it has been checked against finished work, so no hook or CI step blocks on it. The score shows that things are written down, not that they are right, and does not replace a review.
+
+*Why*: the owner, 2026-12-29: a rating and coverage check should decide "if a plan is good enough".
+
 ## Shared Ownership
 
 - The router's decide path and its callers in `cli/assets/gateway/app/app.py` have one owner. Everyone else sends a patch
@@ -69,6 +75,7 @@ and what else it touches. A new check MUST be shown to fail on a planted fault b
   make a claim look broader.
 - A production deploy, a package publish, spending money and deleting user data each need the owner's explicit request.
 - Large work runs the Spec Kit steps before code. Its tasks name their files, their test and their done condition.
+- After speckit-analyze, run `cheaper plan-score specs/<NNN>-<slug>` (principle IX). Specs written before 1.1.0 are not rescored.
 
 ## Governance
 
@@ -81,5 +88,5 @@ principle is a major version, adding one is a minor version, and a clearer wordi
 **Checking it**: every plan has a "Constitution Check" that names each principle and how the plan meets it. A plan that
 breaks one must say so and give the owner's approval, or be changed.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): the owner has not reviewed this text; it was assembled from
-rules already in force | **Last Amended**: 2026-12-22
+**Version**: 1.1.0 | **Ratified**: TODO(RATIFICATION_DATE): the owner has not reviewed this text; it was assembled from
+rules already in force | **Last Amended**: 2026-12-29
