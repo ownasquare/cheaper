@@ -232,11 +232,12 @@ function dietDue(mode, record, stampFile, root, now) {
   const file = path.join(stateDir(), stampFile);
   const stamps = readJson(file, {}) || {};
   const key = crypto.createHash('sha256').update(root).digest('hex').slice(0, 16);
-  if (!restore && now - stamps[key] < DAY_MS) return false;
+  // Scanned today already: under `shadow` only the restore is still wanted, not another scan.
+  if (now - stamps[key] < DAY_MS) return restore && 'restore';
   for (const [k2, at] of Object.entries(stamps)) if (!(now - at < 7 * DAY_MS)) delete stamps[k2];
   stamps[key] = now;
   writeJson(file, stamps);
-  return true;
+  return 'full';
 }
 
 // At most one process: with both diets due, one pass reads each transcript once for both.
@@ -249,6 +250,7 @@ function startDietSync(cwd, now) {
   const sibling = path.join(path.dirname(process.execPath), 'cheaper');
   const bin = process.env.CHEAPER_BIN || (fs.existsSync(sibling) ? sibling : null);
   const args = [rules && mcp ? 'diets' : rules ? 'rules' : 'mcp', 'sync', '--project', root, '--auto'];
+  if (rules !== 'full' && mcp !== 'full') args.push('--restore-only');
   SYNC.start(bin ? process.execPath : 'cheaper', bin ? [bin, ...args] : args);
 }
 

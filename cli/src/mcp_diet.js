@@ -181,7 +181,7 @@ function attachment(rec, servers) {
   const out = { had: {}, down: [], names: [] };
   if (!a || typeof a !== 'object') return out;
   const names = (v) => arr(v).map((x) => (typeof x === 'string' ? x : x && x.name)).filter((x) => typeof x === 'string');
-  const add = (name, n) => { out.had[name] = (out.had[name] || 0) + n; };
+  const add = (name, n) => { out.had[name] = Math.max(out.had[name] || 0, n); };
   if (a.type === 'mcp_instructions_delta') {
     names(a.addedNames).forEach((name, i) => {
       out.names.push(name);
@@ -237,7 +237,8 @@ function usedNames(state) {
 function pruneFiles(state, list) {
   const live = new Map(list.map((t) => [t.key, t]));
   for (const [k, e] of Object.entries(state.files)) {
-    if (!live.has(k) || e.size > live.get(k).size) delete state.files[k];
+    // A transcript missing from an incomplete list may still be there: its signs are kept.
+    if (live.has(k) ? e.size > live.get(k).size : !list.incomplete) delete state.files[k];
   }
 }
 
@@ -288,14 +289,33 @@ function scanner(state, servers) {
 
 const rulesOf = (data, key) => arr(obj(data.permissions)[key]).filter((x) => typeof x === 'string');
 
-function markdown(dir, out) {
-  let entries = [];
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-  for (const n of entries) {
-    const f = path.join(dir, n.name);
-    if (n.isDirectory()) markdown(f, out);
-    else if (n.name.endsWith('.md')) out.push(f);
+// Every `.md` below `dir`, through symlinked folders too (skills are often linked in).
+function markdown(dir, out, seen) {
+  const done = seen || new Set();
+  let names = [];
+  try {
+    const real = fs.realpathSync(dir);
+    if (done.has(real)) return;
+    done.add(real);
+    names = fs.readdirSync(dir);
+  } catch { return; }
+  for (const n of names) {
+    const f = path.join(dir, n);
+    let st;
+    try { st = fs.statSync(f); } catch { continue; }
+    if (st.isDirectory()) markdown(f, out, done);
+    else if (n.endsWith('.md')) out.push(f);
   }
+}
+
+// The server names an agent lists under `mcpServers:` in its frontmatter (`- name`, `- name: {…}` or `[a, b]`).
+function agentServers(text) {
+  const head = /^---\n([\s\S]*?)\n---/.exec(text);
+  const block = head && /^mcpServers:(.*)((?:\n[ \t-].*)*)/m.exec(head[1]);
+  if (!block) return [];
+  const inline = block[1].replace(/[[\]]/g, '').split(',');
+  const items = [...block[2].matchAll(/^[ \t]*-[ \t]+([^:\n]+)/gm)].map((m) => m[1]);
+  return [...inline, ...items].map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 }
 
 // Every text that can name a server's prefix on purpose: allow and ask rules, hook matchers, CLAUDE.md, agents,
@@ -305,11 +325,22 @@ function settingsText(p) {
   for (const f of settingsFiles(p)) {
     const d = json(f);
     parts.push(...rulesOf(d, 'allow'), ...rulesOf(d, 'ask'));
-    for (const list of Object.values(obj(d.hooks))) for (const h of arr(list)) if (h && typeof h.matcher === 'string') parts.push(h.matcher);
+    for (const list of Object.values(obj(d.hooks))) {
+      for (const h of arr(list)) {
+        if (h && typeof h.matcher === 'string') parts.push(h.matcher);
+        // An `mcp_tool` hook names its server, not a tool prefix.
+        for (const x of arr(h && h.hooks)) if (x && typeof x.server === 'string') parts.push(prefixOf(x.server));
+      }
+    }
   }
   const files = [path.join(p.claudeDir, 'CLAUDE.md'), path.join(p.root, 'CLAUDE.md'), path.join(p.root, '.claude', 'CLAUDE.md')];
   for (const base of [p.claudeDir, path.join(p.root, '.claude')]) for (const d of ['agents', 'skills', 'commands']) markdown(path.join(base, d), files);
-  for (const f of files) { try { parts.push(fs.readFileSync(f, 'utf8')); } catch { /* none */ } }
+  for (const f of files) {
+    try {
+      const text = fs.readFileSync(f, 'utf8');
+      parts.push(text, ...agentServers(text).map(prefixOf));
+    } catch { /* none */ }
+  }
   return parts.join('\n');
 }
 
@@ -326,12 +357,14 @@ function userOff(p, servers, ours) {
     const own = f === core.settingsFile(p);
     for (const x of rulesOf(d, 'deny')) if (!(own && mine.has('permissions.deny\n' + x))) deny.push(x);
     for (const x of arr(d.disabledMcpjsonServers)) if (!(own && mine.has('disabledMcpjsonServers\n' + x))) disabled.push(x);
+    for (const x of arr(d.deniedMcpServers)) if (x && typeof x.serverName === 'string') disabled.push(x.serverName);
   }
   const project = obj(obj(json(p.claudeJson).projects)[p.root]);
   disabled.push(...arr(project.disabledMcpServers), ...arr(project.disabledMcpjsonServers));
   return new Set(servers.filter((s) => {
     const base = s.prefix.slice(0, -2);
-    return disabled.includes(s.name) || deny.some((x) => x === 'mcp__*' || x === base || x === base + '__*');
+    return disabled.includes(s.name) || deny.some((x) => x === base || x === base + '__*'
+      || (x.startsWith('mcp__') && x.endsWith('*') && !x.slice(0, -1).includes('*') && s.prefix.startsWith(x.slice(0, -1))));
   }).map((s) => s.name));
 }
 
@@ -381,6 +414,8 @@ function judge(p, servers, state, list, entry) {
   const used = usedNames(state);
   const text = settingsText(p);
   const off = userOff(p, servers, (entry.applied && entry.applied.entries) || []);
+  // A settings file that cannot be read may name the server: nothing new is judged unused.
+  const broken = settingsFiles(p).find((f) => !readJson(f).ok);
   const out = {};
   for (const s of servers) {
     const why = protectedReason(s, servers);
@@ -391,7 +426,8 @@ function judge(p, servers, state, list, entry) {
     else if (used.has(s.name)) v = { verdict: 'used' };
     else if (down(state, s.name)) v = { verdict: 'not connected' };
     else if (off.has(s.name)) v = { verdict: 'already off' };
-    else if (list.some((t) => !covers(state, t, s.name))) v = { verdict: 'still reading' };
+    else if (broken) v = { verdict: 'not checked', reason: broken + ' cannot be read' };
+    else if (list.incomplete || list.some((t) => !covers(state, t, s.name))) v = { verdict: 'still reading' };
     else {
       const h = sessionsOf(state, list, s, entry.firstSeen && entry.firstSeen[s.name]);
       v = h.sessions < MIN_SESSIONS || h.days < MIN_SPAN_DAYS
@@ -408,8 +444,16 @@ const HEAL = ['used', 'kept', 'protected', 'named in your settings'];
 
 // ---------------------------------------------------------------------------- the project's settings file
 
+// Which folders held this project's history before, so a removed worktree's transcripts still count (digests only).
+function folders(p) {
+  const root = loadScan(p).roots[p.root];
+  return (root && root.folders) || [];
+}
+
 const DIET = {
   label: 'MCP diet',
+  command: 'cheaper mcp',
+  folders,
   lists: [DISABLED, DENY],
   paths: resolvePaths,
   mode,
@@ -428,24 +472,33 @@ const itemFor = (s) => {
   return { name: s.name, list, value: list === DISABLED ? s.name : s.prefix.slice(0, -2) };
 };
 
-function reconcile(p, entry, servers, verdicts) {
+function reconcile(p, entry, servers, verdicts, persist) {
   const wanted = servers.filter((s) => verdicts[s.name].verdict === 'candidate').map(itemFor);
-  return core.reconcile(p, DIET, entry, wanted, (x) => !verdicts[x.name] || HEAL.includes(verdicts[x.name].verdict));
+  return core.reconcile(p, DIET, entry, wanted, (x) => !verdicts[x.name] || HEAL.includes(verdicts[x.name].verdict), persist);
 }
 
 const removeEverywhere = (p, rec, names) => core.removeEverywhere(p, DIET, rec, names);
 const byUser = (o, change) => core.byUser(DIET, o, change);
-const restore = (opts) => byUser(opts, { run: (p, rec) => removeEverywhere(p, rec) });
+const restore = (opts) => byUser(opts, { run: (p, rec) => core.removeEverywhere(p, DIET, rec, undefined, !!(opts && opts.forgetMissing)) });
 const recordCount = (opts) => core.recordCount(DIET, opts);
 
-// The stored name that the user's word means: `-`, `_`, space and case are equal.
-const findName = (names, word) => names.find((n) => n === word) || names.find((n) => spaced(n) === spaced(word)) || word;
+// The stored name that the user's word means: `-`, `_`, space and case are equal, and the server part of a plugin's or
+// a connector's name will do when only one has it. Null when the word means no server here.
+function findName(names, word) {
+  const short = (n) => spaced(n.replace(/^plugin:[^:]+:/, '').replace(/^claude\.ai /, ''));
+  const hits = names.filter((n) => short(n) === spaced(word));
+  return names.find((n) => n === word) || names.find((n) => spaced(n) === spaced(word)) || (hits.length === 1 ? hits[0] : null);
+}
 
 // `keep` and `unkeep` hold for one project.
 function keep(word, opts) {
   return byUser(opts, { creates: true, run: (p, rec) => {
     const entry = rec.projects[p.root] || { at: new Date().toISOString() };
-    const name = findName(Object.keys(entry.verdicts || {}), word);
+    const scan = Object.assign(emptyRoot(), loadScan(p).roots[p.root]);
+    const names = [...new Set([...knownServers(p, discovered(scan)).map((s) => s.name), ...Object.keys(entry.verdicts || {}),
+      ...((entry.applied && entry.applied.entries) || []).map((x) => x.name), ...(entry.keep || [])])];
+    const name = findName(names, word);
+    if (!name) return { error: 'no MCP server called ' + word + ' here; servers: ' + (names.join(', ') || 'none') };
     entry.keep = [...new Set([...(entry.keep || []), name])];
     rec.projects[p.root] = entry;
     const held = entry.applied ? entry.applied.entries.filter((x) => x.name === name) : [];
@@ -459,7 +512,7 @@ function unkeep(word, opts) {
   return byUser(opts, { run: (p, rec) => {
     const entry = rec.projects[p.root];
     if (!entry) return [];
-    const name = findName([...(entry.keep || []), ...(entry.declined || [])], word);
+    const name = findName([...(entry.keep || []), ...(entry.declined || [])], word) || word;
     entry.keep = (entry.keep || []).filter((x) => x !== name);
     entry.declined = (entry.declined || []).filter((x) => x !== name);
     return [];
@@ -478,6 +531,7 @@ function report(p, state, servers, verdicts, scan, entry) {
   const excluded = new Set(((entry.applied && entry.applied.entries) || []).map((x) => x.name));
   return {
     ok: true, state, root: p.root,
+    candidates: { seen: Object.keys(entry.candidates || {}).length, usedAfter: Object.values(entry.candidates || {}).filter((x) => x.usedAfter).length },
     servers: servers.map((s) => ({
       name: s.name, kind: s.kind, verdict: (verdicts[s.name] || {}).verdict, reason: (verdicts[s.name] || {}).reason,
       tokens: sizeOf(scan, s.name), excluded: excluded.has(s.name),
@@ -497,6 +551,7 @@ function status(opts) {
   let verdicts = {};
   if (state === 'off') for (const s of servers) verdicts[s.name] = { verdict: 'not checked' };
   else {
+    p.folders = new Set(folders(p));
     const list = transcripts(p, o.now || Date.now());
     syncServers(scan, servers);
     pruneFiles(scan, list);
@@ -515,6 +570,12 @@ function prepare(p, now, list) {
   const servers = knownServers(p, discovered(root));
   syncServers(root, servers);
   pruneFiles(root, list);
+  root.folders = [...new Set([...(root.folders || []), ...list.folders])].slice(-200);
+  root.at = now;
+  for (const [key, r] of Object.entries(all.roots)) {
+    if (!r.at) r.at = now;
+    else if (now - r.at > FORGET_PROJECT_DAYS * DAY_MS) delete all.roots[key];
+  }
   let current = list;
   return {
     scanner: scanner(root, servers),
@@ -531,7 +592,16 @@ function prepare(p, now, list) {
       entry.firstSeen = {};
       for (const s of known) entry.firstSeen[s.name] = first[s.name] || today;
       const verdicts = judge(p, known, root, current, entry);
-      const refused = state === 'on' ? reconcile(p, entry, known, verdicts) : null;
+      // SC-006: which candidates were used afterwards. Names and days only.
+      const candidates = entry.candidates || {};
+      const usedNow = usedNames(root);
+      for (const s of known) {
+        if (verdicts[s.name].verdict === 'candidate' && !candidates[s.name]) candidates[s.name] = { since: today };
+        if (candidates[s.name] && usedNow.has(s.name)) candidates[s.name].usedAfter = candidates[s.name].usedAfter || today;
+      }
+      entry.candidates = candidates;
+      const persist = () => { rec.projects[p.root] = entry; core.saveRecord(p, rec); };
+      const refused = state === 'on' ? reconcile(p, entry, known, verdicts, persist) : null;
       rec.projects[p.root] = Object.assign(entry, { at: new Date(at).toISOString(), verdicts });
       for (const [key, v] of Object.entries(rec.projects)) {
         if (!v.applied && !(v.keep || []).length && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
@@ -558,13 +628,15 @@ function render(s) {
   if (s.servers.some((x) => x.instructionsStay)) {
     lines.push('  ' + c.dim('sizes are names and instructions seen. A server switched off by permissions.deny still starts and still sends its instructions.'));
   }
+  if (s.candidates.seen) lines.push('  ' + c.dim('candidates so far: ' + s.candidates.seen + ', used afterwards: ' + s.candidates.usedAfter));
+  if (s.servers.some((x) => x.excluded)) lines.push('  ' + c.dim('a switched-off server cannot show a call, so it stays off until you type its name or run `cheaper mcp keep <name>`.'));
   lines.push('');
   return lines.join('\n');
 }
 
 function flag(argv, name) { const i = argv.indexOf(name); return i === -1 ? null : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); }
 
-const USAGE = '  usage: cheaper mcp [status|sync|restore|keep <name>|unkeep <name>] [--json] [--project <dir>]';
+const USAGE = '  usage: cheaper mcp [status|sync|restore [--forget-missing]|keep <name>|unkeep <name>] [--json] [--project <dir>]';
 
 function said(r, text) {
   if (r.error) console.log('  ' + c.red('✗ ') + r.error);
@@ -584,6 +656,7 @@ function options(argv, opts) {
   const o = Object.assign({}, opts || {});
   const pd = flag(argv, '--project');
   if (typeof pd === 'string') o.projectDir = pd;
+  if (argv.includes('--restore-only')) o.restoreOnly = true;
   if (argv.includes('--auto')) { o.auto = true; try { os.setPriority(19); } catch { /* best effort */ } }
   return o;
 }
@@ -599,8 +672,10 @@ function run(argv, opts) {
   }
   if (sub === 'sync') { printSync(sync(o), a); return; }
   if (sub === 'restore') {
+    o.forgetMissing = a.includes('--forget-missing');
     const r = restore(o);
-    said(r, r.results.length ? 'restored the servers in ' + r.results.filter((x) => x.action === 'restored').length + ' project(s); new sessions load them' : 'nothing to restore');
+    said(r, (r.results.length ? 'restored the servers in ' + r.results.filter((x) => x.action === 'restored').length + ' project(s); new sessions load them' : 'nothing to restore')
+      + (mode(o) === 'on' ? '\n  the switch is still on: the next sync switches them off again; set it to off to keep them on' : ''));
     return;
   }
   if (sub === 'keep' || sub === 'unkeep') {

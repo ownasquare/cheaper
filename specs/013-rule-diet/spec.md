@@ -61,7 +61,7 @@
 
 ## Edge cases
 
-Empty or missing rules folder: "no rules". No transcripts: everything kept. A transcript that grew is read again; one that shrank or vanished loses its entry; a broken line is skipped. Rule renamed: a new rule. Deleted project: its record is dropped. Older Claude Code (before 2.1.211) does not apply the file in worktrees: said in the doc.
+Empty or missing rules folder: "no rules". No transcripts: everything kept. A transcript that grew is read again; one that shrank or vanished loses its entry; a broken line is skipped. Rule renamed: a new rule. Deleted or unmounted project with exclusions on record: the record is kept and reported, and `cheaper rules restore --forget-missing` drops it. Deleted project without exclusions: dropped after 90 days. Older Claude Code (before 2.1.211) does not apply the file in worktrees: said in the doc.
 
 ## Success criteria (acceptance criteria)
 
@@ -87,4 +87,4 @@ Other harnesses: none was checked for a real exclude setting, so none is offered
 
 FR-001 to FR-020 built with the named tests red without the change and green with it; docs, README, CHANGELOG and stores registry written; landed on `origin/dev`; installed copy read back; SC-001 to SC-006 each recorded with a result or `unverified`.
 
-**Review passes run:** none yet. This set is the author's own; steps 2 to 6 of the review chain are open.
+**Review passes run:** step 2, 2026-12-29, Opus at high effort, code at `337c89ea` ([checklist](reviews/step2-checklist.md)): 14 findings; the fixes and what was left are in [the doc](../../docs/plugin/2026-12-29-rule-diet.md). Steps 4 to 6 are open.

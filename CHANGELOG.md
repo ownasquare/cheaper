@@ -9,6 +9,12 @@ is `cheaper@0.4.2`.
 
 ## Unreleased
 
+### Fixed
+- **Rule diet and MCP diet** (both still off by default), from their first code review: a moved or unmounted project no
+  longer loses its undo record, a restore made during the first scan is no longer undone, servers named by hooks and
+  agents are no longer switched off, `keep` refuses a name that means nothing, and history that cannot be read no longer
+  counts as unused. See the review sections of the two docs in `docs/plugin/`.
+
 ### Added
 - **Rule diet** (plugin 0.5.14), a switch on the Features tab, off by default. Cheaper stops Claude Code from loading
   global rule files that a project's history shows no sign of using; `shadow` only records what it would leave out, and

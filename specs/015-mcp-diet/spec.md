@@ -54,11 +54,11 @@
 - **FR-014** `cheaper mcp status [--json]`, `sync`, `restore`, `keep <name>`, `unkeep <name>`, with `--project <dir>`. `keep` holds for that project only. Sizes are characters / 3.5 of names plus instructions seen, labelled "estimate"; tools loaded upfront show as "unknown", never 0. No saving is claimed or recorded.
 - **FR-015** The hook starts at most one process per session start, under 013 FR-017's limits. With both diets due it reads each transcript once for both. With `mcp_diet` off and no record, the hook behaves exactly as today.
 - **FR-016** With `mcp_diet` at `shadow` or `on`, `unusedNotice` leaves its MCP half out. Its sentence that each server "adds its tool schemas to every request" is corrected.
-- **FR-017** Stored: server names, verdicts, counts, sizes, digests of transcript paths, project folders. Never a server's address, command, environment, instructions text, or any prompt.
+- **FR-017** Stored: server names, verdicts, counts, sizes, digests of transcript paths, project folders. Never a server's address, command, environment, instructions text, or any prompt. The one exception is FR-008's backup, a whole private copy of the settings file before each edit.
 
 ## Edge cases
 
-No servers: "no MCP servers seen". A prefix that begins another server's prefix (`notes`, `notes__old`): protected. Common-word names (`docs`): often typed, so kept; accepted. Renamed server: a new one. A pasted `status` listing counts as typed names and brings servers back; accepted. Windows: report only. Attachment records missing or changed: fewer sessions count, so fewer candidates.
+No servers: "no MCP servers seen". A prefix that begins another server's prefix (`notes`, `notes__old`): protected. Common-word names (`docs`): often typed, so kept; accepted. Renamed server: a new one. A pasted `status` listing counts as typed names and brings servers back; accepted. Windows: report only. Attachment records missing or changed: fewer sessions count, so fewer candidates, except that a project or user server no record names counts every session since it was first seen. A project folder that is moved keeps its record when it is found again in the same folder (renamed on one volume); one that is away keeps it until `restore --forget-missing`.
 
 ## Success criteria (acceptance criteria)
 
@@ -82,4 +82,4 @@ Other harnesses (`unverified`). Trimming single tools, skills, hooks or whole pl
 
 FR-001 to FR-017 built, each named test red without the change and green with it; 013's tests still pass; docs, README, CHANGELOG and stores registry written; landed on `origin/dev`; the installed copy read back; SC-001 to SC-006 each recorded with a result or `unverified`.
 
-**Review passes run:** none yet; this set is the author's own.
+**Review passes run:** step 2, 2026-12-29, Opus at high effort, code at `337c89ea` ([checklist](reviews/step2-checklist.md)): 23 findings; the fixes and what was left are in [the doc](../../docs/plugin/2026-12-29-mcp-diet.md).

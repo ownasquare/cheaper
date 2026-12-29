@@ -198,7 +198,8 @@ function seenNames(state) {
 function pruneFiles(state, list) {
   const live = new Map(list.map((t) => [t.key, t]));
   for (const [k, e] of Object.entries(state.files)) {
-    if (!live.has(k) || e.size > live.get(k).size) delete state.files[k];
+    // A transcript missing from an incomplete list may still be there: its signs are kept.
+    if (live.has(k) ? e.size > live.get(k).size : !list.incomplete) delete state.files[k];
   }
 }
 
@@ -268,7 +269,7 @@ function judge(rules, state, list, rec, now) {
     else if (rec.keep.includes(r.name)) v = 'kept';
     else if (seen.has(r.name)) v = 'used';
     else if (r.signals.length < MIN_SIGNALS) v = 'cannot judge';
-    else if (list.some((t) => !covers(state, t, r.name))) v = 'still reading';
+    else if (list.incomplete || list.some((t) => !covers(state, t, r.name))) v = 'still reading';
     else if (h.sessions < MIN_SESSIONS || h.days < MIN_SPAN_DAYS) v = 'not enough history';
     else if (!old) v = 'too new';
     out[r.name] = v;
@@ -283,9 +284,17 @@ const GLOB = /[*?[\]{}]/;
 // Verdicts that take an exclusion back. "still reading" and "not enough history" only stop a new one.
 const HEAL = ['used', 'protected', 'kept', 'loads on demand', 'cannot judge'];
 
+// Which folders held this project's history before, so a removed worktree's transcripts still count (digests only).
+function folders(p) {
+  const root = loadScan(p).roots[p.root];
+  return (root && root.folders) || [];
+}
+
 // What diet_core needs to know about the rule diet's record shape.
 const DIET = {
   label: 'rule diet',
+  command: 'cheaper rules',
+  folders,
   lists: [[KEY]],
   paths: resolvePaths,
   mode,
@@ -308,25 +317,30 @@ const DIET = {
 // FR-011: why no exclusion is added to this project, or null.
 const addRefusal = (p) => core.addRefusal(p, DIET.lists, DIET.label);
 
-function reconcile(p, entry, rules, verdicts) {
+function reconcile(p, entry, rules, verdicts, persist) {
   const byName = new Map(rules.map((r) => [r.name, r]));
   const wanted = rules.filter((r) => verdicts[r.name] === 'candidate').map((r) => ({ name: r.name, list: [KEY], value: r.file, sig: r.sig }));
   return core.reconcile(p, DIET, entry, wanted, (x) => {
     const r = byName.get(x.name);
     return !r || HEAL.includes(verdicts[x.name]) || x.sig !== r.sig;
-  });
+  }, persist);
 }
 
 const byUser = (o, change) => core.byUser(DIET, o, change);
 const removeEverywhere = (p, rec, names) => core.removeEverywhere(p, DIET, rec, names);
 
-const restore = (opts) => byUser(opts, { run: (p, rec) => removeEverywhere(p, rec) });
+const restore = (opts) => byUser(opts, { run: (p, rec) => core.removeEverywhere(p, DIET, rec, undefined, !!(opts && opts.forgetMissing)) });
 
 const cleanName = (n) => String(n || '').replace(/\.md$/, '');
 
 function keep(name, opts) {
-  const n = cleanName(name);
+  const word = cleanName(name);
   return byUser(opts, { creates: true, run: (p, rec) => {
+    // A name that means no rule is refused, so a typo is not reported as kept.
+    const names = loadRules(p).map((r) => r.name);
+    const short = names.filter((x) => path.posix.basename(x) === word);
+    const n = names.includes(word) || rec.keep.includes(word) ? word : short.length === 1 ? short[0] : null;
+    if (!n) return { error: 'no rule called ' + word + '; rules: ' + (names.join(', ') || 'none') };
     if (!rec.keep.includes(n)) rec.keep.push(n);
     return removeEverywhere(p, rec, [n]);
   } });
@@ -379,6 +393,7 @@ function status(opts) {
   else {
     const now = o.now || Date.now();
     const scan = loadScan(p).roots[p.root] || emptyRoot();
+    p.folders = new Set(folders(p));
     const list = transcripts(p, now);
     syncRules(scan, rules);
     pruneFiles(scan, list);
@@ -399,6 +414,12 @@ function prepare(p, now, list) {
   all.roots[p.root] = root;
   syncRules(root, rules);
   pruneFiles(root, list);
+  root.folders = [...new Set([...(root.folders || []), ...list.folders])].slice(-200);
+  root.at = now;
+  for (const [key, r] of Object.entries(all.roots)) {
+    if (!r.at) r.at = now;
+    else if (now - r.at > FORGET_PROJECT_DAYS * DAY_MS) delete all.roots[key];
+  }
   return {
     scanner: scanner(root, rules),
     save: () => writeJsonAtomic(p.scan, all, null, 0o600),
@@ -408,7 +429,8 @@ function prepare(p, now, list) {
       for (const n of Object.keys(rec.firstSeen)) if (!rules.some((r) => r.name === n)) delete rec.firstSeen[n];
       const res = judge(rules, root, list, rec, at);
       const entry = rec.projects[p.root] || {};
-      const refused = state === 'on' ? reconcile(p, entry, rules, res.verdicts) : null;
+      const persist = () => { rec.projects[p.root] = entry; core.saveRecord(p, rec); };
+      const refused = state === 'on' ? reconcile(p, entry, rules, res.verdicts, persist) : null;
       rec.projects[p.root] = Object.assign(entry, { at: new Date(at).toISOString(), history: res.history, verdicts: res.verdicts });
       for (const [key, v] of Object.entries(rec.projects)) {
         if (!v.applied && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
@@ -444,7 +466,7 @@ function render(s) {
 
 function flag(argv, name) { const i = argv.indexOf(name); return i === -1 ? null : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); }
 
-const USAGE = '  usage: cheaper rules [status|sync|restore|keep <name>|unkeep <name>] [--json] [--project <dir>]';
+const USAGE = '  usage: cheaper rules [status|sync|restore [--forget-missing]|keep <name>|unkeep <name>] [--json] [--project <dir>]';
 
 function said(r, text) {
   if (r.error) console.log('  ' + c.red('✗ ') + r.error);
@@ -466,6 +488,7 @@ function run(argv, opts) {
   }
   if (sub === 'sync') {
     o.auto = a.includes('--auto');
+    o.restoreOnly = a.includes('--restore-only');
     if (o.auto) { try { os.setPriority(19); } catch { /* best effort */ } }
     const s = sync(o);
     if (a.includes('--json')) console.log(JSON.stringify(s, null, 2));
@@ -475,8 +498,10 @@ function run(argv, opts) {
     return;
   }
   if (sub === 'restore') {
+    o.forgetMissing = a.includes('--forget-missing');
     const r = restore(o);
-    said(r, r.results.length ? 'restored the rules in ' + r.results.filter((x) => x.action === 'restored').length + ' project(s); new sessions load them' : 'nothing to restore');
+    said(r, (r.results.length ? 'restored the rules in ' + r.results.filter((x) => x.action === 'restored').length + ' project(s); new sessions load them' : 'nothing to restore')
+      + (mode(o) === 'on' ? '\n  the switch is still on: the next sync excludes them again; set it to off to keep them loaded' : ''));
     return;
   }
   if (sub === 'keep' || sub === 'unkeep') {
