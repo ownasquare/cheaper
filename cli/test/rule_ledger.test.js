@@ -151,13 +151,13 @@ test('a hook script, a test and a skill that quote the rule are found with file 
   const spec = path.join(w.readers, 'billing.test.js');
   const skill = path.join(w.config, 'skills', 'bill', 'SKILL.md');
   fs.writeFileSync(hook, `// reads billing-steps.md\n\nconst want = 'invoice ready to send';\n`);
-  fs.writeFileSync(spec, `const f = 'rules/billing-steps.md';\nassert(f.includes("Discounts are applied only"));\n`);
+  fs.writeFileSync(spec, `const f = 'rules/billing-steps.md';\nassert(f.includes("discounts are applied only"));\n`);
   fs.writeFileSync(skill, `Read billing-steps.md and look for "the manager steps in" there.\n`);
   const r = L.findWordForWord({ sourcePath: w.source, text: w.text, configDir: w.config, readers: [w.readers] });
   assert.ok(r.ok, r.reason);
   const at = (file) => r.strings.filter((s) => s.reader === file).map((s) => [s.readerLine, w.text.split('\n')[s.line - 1].slice(s.at, s.at + s.len)]);
   assert.deepStrictEqual(at(hook), [[3, 'invoice ready to send']]);
-  assert.deepStrictEqual(at(spec), [[2, 'Discounts are applied only']]);
+  assert.deepStrictEqual(at(spec), [[2, 'discounts are applied only']]);
   assert.deepStrictEqual(at(skill), [[1, 'the manager steps in']]);
   fs.rmSync(w.home, { recursive: true, force: true });
 });
