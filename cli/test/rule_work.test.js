@@ -361,3 +361,28 @@ test('prepare stops with a reason when a reader cannot be searched', (t) => {
   assert.strictEqual(r.ok, false);
   assert.match(r.reason, /could not be read/);
 });
+
+test('writer text in known keys reaches neither the reviewer nor the ledger of a passed copy', (t) => {
+  const w = world(t, made({ 3: { why: 'WRITER-WHY', note: 'x' }, 20: { how: 'moved', why: 'history', at: undefined } }));
+  put(path.join(w.dir, 'ledger.json'), { entries: w.ledger().map((e) => (e.from === 20 ? { ...e, at: 'WRITER-AT' } : e)) });
+  assert.ok(read(path.join(w.dir, 'ledger.json')).includes('WRITER-AT'), 'the marker is in what the writer gave');
+  assert.strictEqual(w.check().state, 'needs_judgement');
+  assert.ok(!read(path.join(w.dir, 'reviewer.md')).includes('WRITER-'));
+  answer(w);
+  assert.strictEqual(w.check().state, 'passed');
+  assert.ok(!read(path.join(w.dir, 'ledger.json')).includes('WRITER-'));
+});
+
+test('a judged loss stays open after the copy is edited by hand, until it is put back', (t) => {
+  const w = world(t);
+  w.check();
+  answer(w, { verdicts: { 3: 'weaker' } });
+  w.check();
+  put(path.join(w.dir, 'copy.md'), w.copyNow().replace('1 time a week and the cacti 3 times', '1 time weekly and the cacti 3 times'));
+  assert.deepStrictEqual(findings(w), []);
+  const r = w.check();
+  assert.strictEqual(r.state, 'open');
+  assert.deepStrictEqual(r.findings.map((f) => [f.line, f.code]), [[3, 'weaker']]);
+  assert.strictEqual(w.check({ putBack: true }).state, 'needs_judgement');
+  putsBack(w, [BLOCKS[3]]);
+});

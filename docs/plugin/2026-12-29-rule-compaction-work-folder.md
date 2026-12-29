@@ -39,19 +39,21 @@ must accept only `passed` with `meta.passed.copySha` equal to the copy's digest.
 Nothing counts if: an id or model is missing, the reviewer's id equals the writer's or an earlier round's, the
 `copySha` is another, or fewer than 5 of 5 planted losses got an explicit verdict other than `same`. Per entry, an
 answer must have that entry's own `from`/`to`, once; otherwise it is `missing`. A `compacted` entry also needs a quote
-that stands byte for byte in its copy lines. A `moved` entry passes only as `background`.
+that stands byte for byte in its copy lines. Writer text in `why`, `at` or `file` is dropped before the reviewer
+sees it, and a passed ledger is rewritten without it. A `moved` entry passes only as `background`.
 
 ## Put-back
 
 The block is the paragraph or the list with its opening line (a fence is whole). Every entry touching it, and every
 entry claiming a removed copy line, is put back too. It goes after the copy lines of the nearest earlier source block,
 with its heading if that does not stand above. Those entries become `verbatim`. Program findings are put back without
-counting a round. A judgement with findings counts once, with or without `--put-back`; the second gives `rejected`. A
+counting a round. A judged loss stays open until it is put back, even if the copy is edited by hand. A judgement with findings counts once, with or without `--put-back`; the second gives `rejected`. A
 copy that is not smaller than its source is `dropped`.
 
 ## Choices where the spec is silent, and limits
 
-- `not_loaded` entries need an answer too ("every entry"); a put-back of one copies its lines.
+- `not_loaded` entries need an answer too ("every entry"); a put-back of one copies its lines (`unverified`: no
+  fixture has frontmatter).
 - No minimum quote length: a one-word quote passes if it stands in the range.
 - A reviewer that refuses everything finds 5 of 5. That loses nothing: the copy is then dropped.
 - The answer key is named `planted` as in the plan, so a reviewer can guess that File 1 is a test.
