@@ -14,9 +14,9 @@ is `cheaper@0.4.2`.
   global rule files that a project's history shows no sign of using; `shadow` only records what it would leave out, and
   `cheaper rules restore` puts everything back. No saving is measured yet. See
   [docs/plugin/2026-12-29-rule-diet.md](docs/plugin/2026-12-29-rule-diet.md).
-- **Block handover** (plugin 0.5.12), a switch on the Features tab, off by default. When a long-running Claude Code
+- **Block handover** (plugin 0.5.15), a switch on the Features tab, off by default. When a long-running Claude Code
   session finishes a block of work, the plugin tells it to write a short brief, continue in a new session with the same
-  name and archive the old one, so the next block does not carry the old history. See
+  name and leave the old one for you to archive, so the next block does not carry the old history. See
   [docs/plugin/2026-12-29-block-handover.md](docs/plugin/2026-12-29-block-handover.md).
 - **Spend notices and a plan score** (plugin 0.5.11), all switches off by default. In Claude Code the plugin can tell you
   when the last turn ran many repo-wide searches or read a large file whole, and when several other sessions are active.

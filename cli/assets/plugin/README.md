@@ -145,7 +145,7 @@ memory notice now counts rules in subfolders and leaves out files matched by `cl
 
 `block_handover` / `CHEAPER_BLOCK_HANDOVER`, on the Features tab. A long session re-sends its whole history every turn.
 With this on, the model is told to end a block of long-running work by writing a brief under 2 KB to
-`~/.cheaper/handover/`, starting a fresh session with the same title that reads it, and archiving the old one. It is
+`~/.cheaper/handover/`, starting a fresh session with the same title that reads it, and telling you the old one can be archived. It is
 an instruction: the hook cannot start or archive anything, the model may not follow it, and it needs the Claude desktop
 app's session tools. No saving is measured. Spec: `specs/012-block-handover/`.
 

@@ -15,8 +15,8 @@
    - do not start the next block here; commit and push;
    - write a brief under 2 KB to `~/.cheaper/handover/<title-slug>.md`: goal, standing rules, paths and branch, what is done, next block;
    - start a fresh-context session with the same title, whose prompt is to read that file and do that block, never living in this session's worktree;
-   - only once it is listed as running, update any list that names this session's id, then archive this session;
-   - if start or archive is refused or unavailable, leave this session, reply `HANDOVER <path>` and end;
+   - only once it is listed as running, update any list that names this session's id, tell the user this chat can be archived, and end; it never archives itself (auto mode refused that in the 2026-12-29 probe);
+   - if start is refused or unavailable, reply `HANDOVER <path>` and end;
    - no work left means no handover.
 4. The hook itself starts, archives and blocks nothing, and does not read or write the brief.
 5. No saving is claimed or recorded; the switch's own text says so.
@@ -30,6 +30,6 @@ Out of scope: other harnesses, session control by the hook, subagents inside a s
 - Hook tests, each failing before the change: rule present at SessionStart when on and absent when off; one injection into a running session, none at the following prompt, one more after off and on; stored `off` beats the variable at `1`; the rule text holds each point of requirement 3.
 - Feature tests: the row is listed, off by default, in `CLIENT_SIDE`, with its variable; no other default changes.
 - `cli/test/thrift_hooks.test.js`, the new hook test and `cli/assets/gateway/tests/test_*feature*.py` and `test_profiles_api.py` pass; docs, README, CHANGELOG and version 0.5.12 are written; landed on `origin/dev`.
-- Reported as not verified until seen: one real handover in the desktop app (new session running, old one archived), and any token saving.
+- Reported as not verified until seen: one real handover in the desktop app (new session running, old one left for the user to archive), and any token saving.
 
 Process note: a small change, so one spec file and no plan or tasks; `cheaper plan-score` does not apply.
