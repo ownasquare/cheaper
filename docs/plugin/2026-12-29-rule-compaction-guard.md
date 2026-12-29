@@ -1,0 +1,48 @@
+# Rule compaction: the guard (014 T002)
+
+`cli/assets/plugin/hooks/rule_guard.js`. Spec 014 FR-001, FR-002, FR-014, FR-015, FR-025; plan items 1 to 4 and 15.
+Test: `cli/test/rule_guard.test.js`. Nothing installs or runs it yet: the install and its settings hook are T004,
+the plugin hook is T007. Plugin 0.5.18 only ships the file.
+
+## Why
+An install leaves the original rule files out (`claudeMdExcludes`) and loads shorter checked copies. Without a check at
+every session start, an edited original would go unnoticed. The guard is that check. It depends on a `SessionStart`
+hook's file writes reaching the same session (research P7: seen in two program versions, promised by no document).
+
+## What it reads and writes, under the Claude config folder
+| Path | Use |
+|---|---|
+| `cheaper-rules/manifest.json` | read only; written by the CLI |
+| `cheaper-rules/guard.js` | the installed copy of this file; it takes the config folder from its own place |
+| `cheaper-rules/verified/<key>.md` | the checked copy of source `<key>`, for example `rules/billing-steps` or `CLAUDE` |
+| `rules/cheaper-compact/<key>.md` | the place; the only thing written |
+
+For each source: the place holds the checked copy when the switch is on and the digests of both the source and the copy
+match the manifest. Otherwise it holds the source's own bytes, with each relative `@name` that names an existing file
+made absolute (not inside code spans or fences). A deleted source gives an empty place; a source that cannot be read
+leaves its place alone. A place is written only when it differs, through a temporary file in `cheaper-rules/` (never
+`.md`). A manifest that is broken means no write; one whose `epoch` moves during a run stops the writes.
+
+An exclusion or the hook entry removed by hand (or the settings file gone) puts the originals' text in every place.
+A settings file that cannot be parsed proves nothing and changes nothing.
+
+Output: nothing, or one line of at most 600 characters for the model: unwritable places (with the original to read),
+unreadable sources, a removal by hand, and the sources that fell back. It never throws as a hook.
+
+`run({configDir, env})` returns `{line, fellBack, unread, unwritable}` for the CLI.
+
+## Switch
+`stateOf(id, env, default)`: kill switch `CHEAPER_LAYERS_DISABLE` (`rule_compact` only), stored choice, variable,
+Quality profile (off), default. A store that cannot be read is off unless the variable is set, as `advisorOn()` does.
+`DEFAULT` is `false` until T008. Until then a set loads only with a stored `on` or `CHEAPER_RULE_COMPACT=1`, so T004's
+install has to store the choice.
+
+## Not built here
+- "By hand" (spec, edge cases) also says the rest of the set is restored and `off` is stored. That edits the user's
+  settings file and is the restore of FR-018 (T004); the guard only puts the text back.
+- `thrift.js` still has its own `advisorOn()`; T007 moves it to `stateOf`.
+
+## Unverified
+A real session with this file as its hook (T004 by hand, T009); an installed plugin's hook; how Claude Code reads an
+`@name` with a space or a `#`; a rules folder that is a symlink to another volume (the rename would fail and the place
+would be named as unwritable).

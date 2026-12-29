@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+'use strict';
+// 014 rule compaction: decides what stands in each place, and reads the switch.
+// Installed as cheaper-rules/guard.js in the Claude config folder; the CLI and thrift.js require it too.
+// Contract and reasons: docs/plugin/2026-12-29-rule-compaction-guard.md.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const DEFAULT = false; // T008 turns this and the registry row on in one commit
+const VARIABLES = { rule_compact: 'CHEAPER_RULE_COMPACT', idle_thread_advisor: 'CHEAPER_IDLE_ADVISOR' };
+const TRUE = /^(1|true|yes|on)$/i;
+const LINE_MAX = 600;
+
+/** Kill switch (not for the advisor), stored choice, variable, Quality profile, default. */
+function stateOf(id, env, def) {
+  if (id === 'rule_compact' && TRUE.test(String(env.CHEAPER_LAYERS_DISABLE || '').trim())) return false;
+  const value = env[VARIABLES[id]];
+  const fromEnv = value === undefined ? null : TRUE.test(value.trim());
+  const file = env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (doc.version !== 1 || !doc.overrides || typeof doc.overrides !== 'object') return fromEnv ?? false;
+    const chosen = doc.overrides[id];
+    if (chosen === 'on' || chosen === 'off') return chosen === 'on';
+    if (chosen !== undefined) return fromEnv ?? false;
+    const quality = doc.profile && doc.profile.id === 'quality' && typeof doc.profile.members === 'object';
+    return fromEnv ?? (!quality && def);
+  } catch (e) {
+    return fromEnv ?? (e.code === 'ENOENT' && def);
+  }
+}
+
+const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+/** The file's bytes, null when there is none, undefined when it cannot be read. */
+function bytesOf(file) {
+  try {
+    return fs.readFileSync(file);
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : undefined;
+  }
+}
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// latin1 keeps every byte; a name is read as UTF-8 only to look for the file.
+function absoluteImports(bytes, dir) {
+  const folder = Buffer.from(dir).toString('latin1');
+  const utf8 = (text) => Buffer.from(text, 'latin1').toString('utf8');
+  let fence = null;
+  const lines = bytes.toString('latin1').split('\n').map((line) => {
+    const mark = /^\s*(```|~~~)/.exec(line);
+    if (mark) fence = fence === null ? mark[1] : fence === mark[1] ? null : fence;
+    if (mark || fence !== null) return line;
+    return line.replace(/(`+)[\s\S]*?\1|(^|\s)@((?:\\ |\S)+)/g, (all, ticks, before, name) => {
+      if (ticks || name.startsWith('/') || name.startsWith('~')) return all;
+      const plain = name.replace(/\\ /g, ' ');
+      if (!isFile(path.resolve(dir, utf8(plain)))) return all;
+      return `${before}@${path.posix.resolve(folder, plain).replace(/ /g, '\\ ')}`;
+    });
+  });
+  return Buffer.from(lines.join('\n'), 'latin1');
+}
+
+/** The manifest, null when there is none, undefined when it cannot be used. */
+function manifestOf(root) {
+  const bytes = bytesOf(path.join(root, 'manifest.json'));
+  if (bytes === null) return null;
+  try {
+    const doc = JSON.parse(bytes.toString('utf8'));
+    const { settings, sources, version } = doc;
+    const ok = version === 1
+      && typeof settings.file === 'string' && Array.isArray(settings.paths) && typeof settings.hook === 'string'
+      && Object.entries(sources).every(([key, s]) => !path.isAbsolute(key) && !key.split(/[\\/]/).includes('..')
+        && path.isAbsolute(s.path) && typeof s.sha === 'string' && typeof s.copySha === 'string');
+    return ok ? doc : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** True only when the settings file shows that an entry of ours is gone. */
+function removedByHand({ file, paths, hook }) {
+  const bytes = bytesOf(file);
+  if (bytes === undefined) return false;
+  if (bytes === null) return true;
+  try {
+    const doc = JSON.parse(bytes.toString('utf8'));
+    const excluded = new Set(doc.claudeMdExcludes || []);
+    const hooked = (doc.hooks?.SessionStart || []).some((g) => (g.hooks || []).some((h) => h.command === hook));
+    return !hooked || paths.some((p) => !excluded.has(p));
+  } catch {
+    return false;
+  }
+}
+
+function put(root, place, wanted) {
+  const temp = path.join(root, `.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+  try {
+    fs.mkdirSync(path.dirname(place), { recursive: true });
+    fs.writeFileSync(temp, wanted);
+    fs.renameSync(temp, place);
+    return true;
+  } catch {
+    fs.rmSync(temp, { force: true });
+    return false;
+  }
+}
+
+const listed = (names) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '));
+
+/**
+ * One check of every source. Writes a place only when it differs.
+ * Returns {line, fellBack, unread, unwritable}; `line` is for the model, '' when there is nothing to say.
+ */
+function run({ configDir, env = process.env } = {}) {
+  const dir = configDir || env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const root = path.join(dir, 'cheaper-rules');
+  const result = { line: '', fellBack: [], unread: [], unwritable: [] };
+  const manifest = manifestOf(root);
+  if (manifest === null) return result;
+  if (manifest === undefined) {
+    result.line = 'Cheaper rule compaction: its record cannot be read, so the shorter rules were not checked.';
+    return result;
+  }
+  const byHand = removedByHand(manifest.settings);
+  const on = !byHand && stateOf('rule_compact', env, DEFAULT);
+  for (const [key, entry] of Object.entries(manifest.sources)) {
+    const place = path.join(dir, 'rules', 'cheaper-compact', `${key}.md`);
+    const source = bytesOf(entry.path);
+    if (source === undefined) {
+      result.unread.push(entry.path);
+      continue;
+    }
+    let wanted = null;
+    if (source !== null && on && sha(source) === entry.sha) {
+      const copy = bytesOf(path.join(root, 'verified', `${key}.md`));
+      if (copy && sha(copy) === entry.copySha) wanted = copy;
+    }
+    if (!wanted) {
+      if (on) result.fellBack.push(key);
+      wanted = source === null ? Buffer.alloc(0) : absoluteImports(source, path.dirname(entry.path));
+    }
+    const now = bytesOf(place);
+    if (now && now.equals(wanted)) continue;
+    if (manifestOf(root)?.epoch !== manifest.epoch) break; // an install or restore is running
+    if (!put(root, place, wanted)) result.unwritable.push(entry.path);
+  }
+  const parts = [];
+  if (result.unwritable.length) parts.push(`a rule could not be written, read this now: ${listed(result.unwritable)}`);
+  if (result.unread.length) parts.push(`cannot be read: ${listed(result.unread)}`);
+  if (byHand) parts.push('a settings entry was removed by hand, so the full rules are used');
+  if (result.fellBack.length) parts.push(`changed since checked, full text used: ${listed(result.fellBack)}`);
+  if (parts.length) result.line = `Cheaper rule compaction: ${parts.join('; ')}.`.replace(/\s+/g, ' ').slice(0, LINE_MAX);
+  return result;
+}
+
+module.exports = { run, stateOf, DEFAULT };
+
+if (require.main === module) {
+  try {
+    // The installed copy lies in <config>/cheaper-rules/, which names the config folder.
+    const { line } = run({ configDir: path.dirname(__dirname) });
+    if (line) process.stdout.write(`${line}\n`);
+  } catch {
+    // A hook never breaks a session.
+  }
+}

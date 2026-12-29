@@ -1,0 +1,271 @@
+'use strict';
+// 014 T002: the guard that decides what stands in each place. Invented texts, temporary folders only.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawn, spawnSync } = require('node:child_process');
+
+const GUARD = path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'rule_guard.js');
+const guard = require(GUARD);
+
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const ORIGINAL = 'Bill on the first day.\n';
+const EDITED = 'Bill on the third day.\n'; // the same length on purpose
+const SHORT = 'Bill day 1.\n';
+const made = [];
+test.after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+
+function write(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+
+/** A config folder with one loaded set: the sources, their verified copies and the places. */
+function setup(sources = { 'rules/billing-steps': [ORIGINAL, SHORT] }) {
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'rg-'));
+  made.push(cfg);
+  const root = path.join(cfg, 'cheaper-rules');
+  const settings = { file: path.join(cfg, 'settings.json'), paths: [], hook: `node "${path.join(root, 'guard.js')}"` };
+  const manifest = { version: 1, epoch: 1, settings, sources: {} };
+  const at = {};
+  for (const [key, [original, short]] of Object.entries(sources)) {
+    const a = {
+      source: path.join(cfg, `${key}.md`),
+      place: path.join(cfg, 'rules', 'cheaper-compact', `${key}.md`),
+      verified: path.join(root, 'verified', `${key}.md`),
+    };
+    write(a.source, original);
+    write(a.verified, short);
+    write(a.place, short);
+    settings.paths.push(a.source);
+    manifest.sources[key] = {
+      path: a.source, sha: sha(original), bytes: original.length, copySha: sha(short), copyBytes: short.length,
+    };
+    at[key] = a;
+  }
+  write(path.join(root, 'manifest.json'), JSON.stringify(manifest));
+  write(settings.file, JSON.stringify({
+    claudeMdExcludes: settings.paths,
+    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: settings.hook }] }] },
+  }));
+  const env = { CHEAPER_FEATURES_FILE: path.join(cfg, 'features.json'), CHEAPER_RULE_COMPACT: '1' };
+  const run = (extra) => guard.run({ configDir: cfg, env: { ...env, ...extra } });
+  return { cfg, root, settings, env, run, at, ...at['rules/billing-steps'] };
+}
+
+const STATES = {
+  same: [(a) => a, ORIGINAL],
+  edited: [(a) => write(a.source, EDITED), EDITED],
+  'back again': [(a, c) => { write(a.source, EDITED); c.run(); write(a.source, ORIGINAL); }, ORIGINAL],
+  gone: [(a) => fs.rmSync(a.source), ''],
+  unreadable: [(a) => { fs.rmSync(a.source); fs.mkdirSync(a.source); }, null],
+};
+const DAMAGE = {
+  intact: () => {},
+  'copy altered': (c) => write(c.verified, 'Bill day 9.\n'),
+  'copy gone': (c) => fs.rmSync(c.verified),
+  'place altered': (c) => write(c.place, 'something else\n'),
+  'place gone': (c) => fs.rmSync(c.place),
+  'folder gone': (c) => fs.rmSync(path.join(c.cfg, 'rules', 'cheaper-compact'), { recursive: true }),
+};
+const SWITCH = {
+  on: {},
+  off: { CHEAPER_RULE_COMPACT: '0' },
+  // No variable: as for the advisor, a set variable is used when the store cannot be read.
+  'unreadable store': { CHEAPER_FEATURES_FILE: '/dev/null/features.json', CHEAPER_RULE_COMPACT: undefined },
+};
+
+for (const [state, [change, present]] of Object.entries(STATES)) {
+  for (const [damage, hurt] of Object.entries(DAMAGE)) {
+    for (const [name, env] of Object.entries(SWITCH)) {
+      test(`source ${state}, ${damage}, switch ${name}`, () => {
+        const c = setup();
+        change(c, c);
+        hurt(c);
+        const before = read(c.place);
+        const out = c.run(env);
+        const verifiedOk = !damage.startsWith('copy');
+        const short = name === 'on' && state !== 'gone' && verifiedOk && present === ORIGINAL;
+        // An unreadable source leaves its place as it is, and is named.
+        const want = present === null ? before : short ? SHORT : present;
+        assert.strictEqual(read(c.place), want);
+        if (present === null) assert.match(out.line, /billing-steps/);
+        else if (name === 'on' && !short) assert.match(out.line, /billing-steps/);
+      });
+    }
+  }
+}
+
+test('relative imports that exist are made absolute, and nothing else changes', () => {
+  const c = setup();
+  const home = path.join(c.cfg, 'rules');
+  write(path.join(home, 'x.md'), 'x');
+  write(path.join(home, 'sub', 'y.md'), 'y');
+  const abs = path.join(home, 'x.md');
+  const text = `Read @./x.md and @sub/y.md, ask @nobody, @~/x.md, @${abs}\n@x.md\n`
+    + 'Code `@x.md` stays.\n```\n@x.md\n```\ncafé @x.md\n';
+  write(c.source, text);
+  c.run();
+  const got = read(c.place);
+  assert.ok(got.includes(`and @${path.join(home, 'sub', 'y.md')},`) === false, 'a comma belongs to the name');
+  assert.strictEqual(got, `Read @${abs} and @sub/y.md, ask @nobody, @~/x.md, @${abs}\n@${abs}\n`
+    + `Code \`@x.md\` stays.\n\`\`\`\n@x.md\n\`\`\`\ncafé @${abs}\n`);
+});
+
+test('an exclusion or the hook entry removed by hand puts the original back', () => {
+  for (const doc of [{ claudeMdExcludes: [] }, {}]) {
+    const c = setup();
+    const full = JSON.parse(read(c.settings.file));
+    write(c.settings.file, JSON.stringify(doc.claudeMdExcludes ? { ...full, ...doc } : { claudeMdExcludes: full.claudeMdExcludes }));
+    const out = c.run();
+    assert.strictEqual(read(c.place), ORIGINAL);
+    assert.match(out.line, /by hand/);
+  }
+  const c = setup();
+  write(c.settings.file, '{ not json');
+  c.run();
+  assert.strictEqual(read(c.place), SHORT, 'a settings file that cannot be parsed proves no removal');
+});
+
+test('two processes at once write the same bytes', async () => {
+  const c = setup();
+  write(path.join(c.root, 'guard.js'), read(GUARD));
+  write(c.source, EDITED);
+  const one = () => new Promise((done) => {
+    spawn(process.execPath, [path.join(c.root, 'guard.js')], { env: c.env }).on('exit', done);
+  });
+  assert.deepStrictEqual(await Promise.all([one(), one(), one(), one()]), [0, 0, 0, 0]);
+  assert.strictEqual(read(c.place), EDITED);
+  assert.deepStrictEqual(fs.readdirSync(c.root).sort(), ['guard.js', 'manifest.json', 'verified']);
+});
+
+test('the installed copy runs as a hook and prints one short line', () => {
+  const c = setup();
+  write(path.join(c.root, 'guard.js'), read(GUARD));
+  write(c.source, EDITED);
+  const got = spawnSync(process.execPath, [path.join(c.root, 'guard.js')], { env: c.env, encoding: 'utf8' });
+  assert.strictEqual(got.status, 0);
+  assert.strictEqual(read(c.place), EDITED);
+  assert.strictEqual(got.stdout.trim().split('\n').length, 1);
+  assert.match(got.stdout, /billing-steps/);
+});
+
+test('nothing is written when nothing differs', () => {
+  const c = setup();
+  fs.utimesSync(c.place, new Date(0), new Date(0));
+  const ino = fs.statSync(c.place).ino;
+  assert.strictEqual(c.run().line, '');
+  assert.strictEqual(fs.statSync(c.place).mtimeMs, 0);
+  assert.strictEqual(fs.statSync(c.place).ino, ino);
+});
+
+test('no .md file appears in the rules folder except the places themselves', (t) => {
+  const c = setup();
+  write(c.source, EDITED);
+  const rules = path.join(c.cfg, 'rules', 'cheaper-compact');
+  const seen = [];
+  for (const [name, arg] of [['writeFileSync', 0], ['renameSync', 1], ['openSync', 0], ['copyFileSync', 1]]) {
+    const real = fs[name];
+    t.mock.method(fs, name, (...a) => {
+      if (name !== 'openSync' || a[1] !== 'r') seen.push([name, String(a[arg])]);
+      return real(...a);
+    });
+  }
+  c.run();
+  t.mock.restoreAll();
+  assert.ok(seen.some(([n, p]) => n === 'renameSync' && p === c.place), 'the place was renamed into being');
+  for (const [name, file] of seen) {
+    if (file.startsWith(rules)) assert.deepStrictEqual([name, file], ['renameSync', c.place]);
+    else if (file.startsWith(c.cfg)) assert.ok(!file.endsWith('.md'), file);
+  }
+});
+
+test('a place that cannot be written is named with its original', () => {
+  const c = setup();
+  write(c.source, EDITED);
+  fs.rmSync(c.place);
+  fs.mkdirSync(c.place);
+  const { line } = c.run();
+  assert.ok(line.includes(c.source), line);
+  assert.match(line, /read this now/i);
+  assert.ok(line.length <= 600 && !line.includes('\n'));
+});
+
+test('a broken manifest gives no write and no throw; no manifest says nothing', () => {
+  for (const bad of ['{', 'null', '{"version":1,"sources":{"../up":{}}}', '{"version":2,"sources":{}}']) {
+    const c = setup();
+    write(path.join(c.root, 'manifest.json'), bad);
+    write(c.source, EDITED);
+    const out = c.run();
+    assert.strictEqual(read(c.place), SHORT, bad);
+    assert.match(out.line, /cannot be read/);
+  }
+  const c = setup();
+  fs.rmSync(path.join(c.root, 'manifest.json'));
+  assert.strictEqual(c.run().line, '');
+});
+
+test('a manifest whose epoch moved during the run stops the writes', (t) => {
+  const c = setup();
+  write(c.source, EDITED);
+  const file = path.join(c.root, 'manifest.json');
+  const real = fs.readFileSync;
+  let reads = 0;
+  t.mock.method(fs, 'readFileSync', (p, ...a) => {
+    if (p === file && (reads += 1) > 1) return real(p, 'utf8').replace('"epoch":1', '"epoch":2');
+    return real(p, ...a);
+  });
+  c.run();
+  t.mock.restoreAll();
+  assert.strictEqual(read(c.place), SHORT);
+});
+
+test('the switch: one table for the two features', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rg-s-'));
+  made.push(dir);
+  const file = path.join(dir, 'features.json');
+  const of = (env, def, id = 'rule_compact') => guard.stateOf(id, { CHEAPER_FEATURES_FILE: file, ...env }, def);
+  assert.strictEqual(guard.DEFAULT, false, 'off until T008');
+  assert.strictEqual(of({}, true), true);
+  assert.strictEqual(of({}, false), false);
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '' }, true), false);
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: 'yes' }, false), true);
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1', CHEAPER_LAYERS_DISABLE: '1' }, true), false);
+  assert.strictEqual(of({ CHEAPER_LAYERS_DISABLE: '1' }, true, 'idle_thread_advisor'), true);
+  const store = (doc) => write(file, JSON.stringify({ version: 1, overrides: {}, ...doc }));
+  store({ overrides: { rule_compact: 'off' } });
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), false);
+  store({ overrides: { rule_compact: 'on' } });
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '0' }, false), true);
+  store({ overrides: { rule_compact: 'maybe' } });
+  assert.strictEqual(of({}, true), false, 'an unknown word');
+  store({ profile: { id: 'quality', members: {} } });
+  assert.strictEqual(of({}, true), false);
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), true);
+  write(file, '{');
+  assert.strictEqual(of({}, true), false);
+});
+
+test('SC-009: 40 sources, 256 KB together, median of 10 runs', () => {
+  const text = 'a rule line\n'.repeat(Math.floor((256 * 1024) / 40 / 12));
+  const c = setup(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`rules/r${i}`, [text, `${i}\n`]]).concat([['rules/billing-steps', [ORIGINAL, SHORT]]])));
+  const times = [];
+  for (let i = 0; i < 10; i += 1) {
+    const from = process.hrtime.bigint();
+    c.run();
+    times.push(Number(process.hrtime.bigint() - from) / 1e6);
+  }
+  const median = times.sort((a, b) => a - b)[5];
+  console.log(`SC-009 guard median ${median.toFixed(2)} ms (limit 20)`);
+  assert.ok(median <= 20, `${median} ms`);
+});
+
+test('the module needs nothing outside Node', () => {
+  const names = [...fs.readFileSync(GUARD, 'utf8').matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(names.length >= 3);
+  for (const name of names) assert.ok(name.startsWith('node:'), name);
+});
