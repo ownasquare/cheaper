@@ -172,6 +172,10 @@ const HELP = `
                         sessions. Off by default (CHEAPER_RULE_DIET). Default command:
                         status [--json]; sync reads more history; restore, keep <name>,
                         unkeep <name>. --project DIR.
+    mcp [command]       MCP diet: which MCP servers this project's history never calls
+                        or names, and (switch on) leaves them out of its new sessions.
+                        Off by default (CHEAPER_MCP_DIET). Default command: status
+                        [--json]; sync, restore, keep <name>, unkeep <name>. --project DIR.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
@@ -349,6 +353,10 @@ async function main() {
       return require('../src/tool_diet').run(rest);
     case 'rules':
       return require('../src/rule_diet').run(rest);
+    case 'mcp':
+      return require('../src/mcp_diet').run(rest);
+    case 'diets':       // internal: the plugin hook's one pass for the rule and MCP diets
+      return require('../src/mcp_diet').runBoth(rest);
     case 'login':
     case 'logout':
     case 'whoami':
