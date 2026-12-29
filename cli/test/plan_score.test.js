@@ -180,3 +180,18 @@ test('two runs give the same bytes, and the JSON holds no document text', () => 
     assert.ok(!a.includes(text), text);
   }
 });
+
+test('a one-line backtick span, a blank line in a task and a sub-heading naming its story cost nothing', () => {
+  const spec = ['# S', '### User Story 1 - a', 'Given x, When y, Then z.', '#### US1 acceptance notes', 'text',
+    '```npm test``` must pass.', '- **FR-001** does it', '## Success Criteria', '- **SC-001** `x` is 1'].join('\n');
+  const tasks = ['# T', '- [ ] T001 [US1] change `src/a.js` for FR-001', '', '  Test: `test/a.test.js`'].join('\n');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'score-'));
+  fs.writeFileSync(path.join(dir, 'spec.md'), spec);
+  fs.writeFileSync(path.join(dir, 'plan.md'), '# P\n');
+  fs.writeFileSync(path.join(dir, 'tasks.md'), tasks);
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'cheaper.js'), 'plan-score', dir, '--json'], { encoding: 'utf8' });
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.findings, []);
+  assert.equal(out.counts.requirements, 1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
