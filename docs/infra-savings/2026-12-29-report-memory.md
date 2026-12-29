@@ -108,3 +108,7 @@ the first investigation does not fit any of these measurements and stays unexpla
 
 A `503 reports_busy` (more than 32 reports queued) makes the dashboard's Reports tab print its "no
 reporting API, restart the gateway" message, which is the wrong advice for that case.
+
+Then ten more suites that reach the report routes or the store readers, 239 passed (at `d81ca25e`).
+
+CI on `dev`: the run checked (`214712f7`, which contains these commits) failed one CLI test, `rule_ledger.test.js` (not a file this change touches; not baselined), so CI skipped the gateway pytest step. The gateway proof for this change is the heavy-run results above.
