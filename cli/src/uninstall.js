@@ -244,23 +244,31 @@ function uninstallToolDiet() {
   return done ? 'tool-diet -> ' + done : 'tool-diet -> (nothing switched by Cheaper)';
 }
 
-// The rule diet (cli/src/rule_diet.js) adds `claudeMdExcludes` entries to projects' untracked
-// `.claude/settings.local.json`. Uninstall removes only the entries it recorded; a file that cannot be edited keeps
-// its record and is reported red.
-function uninstallRuleDiet() {
-  const r = require('./rule_diet').restore({});
+// The two history diets add entries to projects' untracked `.claude/settings.local.json`: `claudeMdExcludes` by the
+// rule diet (rule_diet.js), `disabledMcpjsonServers` and `permissions.deny` by the MCP diet (mcp_diet.js). Uninstall
+// removes only the entries each one recorded; a file that cannot be edited keeps its record and is reported red.
+const DIETS = [
+  { key: 'rule-diet', module: './rule_diet', command: 'cheaper rules', record: '~/.cheaper/rule-diet.json',
+    still: 'rules still excluded', back: 'rules load again', none: 'no rule excluded by Cheaper', held: 'rules excluded' },
+  { key: 'mcp-diet', module: './mcp_diet', command: 'cheaper mcp', record: '~/.cheaper/mcp-diet.json',
+    still: 'servers still off', back: 'MCP servers load again', none: 'no MCP server switched off by Cheaper', held: 'MCP servers switched off' },
+];
+
+function uninstallDiet(d) {
+  const r = require(d.module).restore({});
   const done = r.results.filter((x) => x.action === 'restored').length;
   if (!r.ok) {
     const why = r.results.filter((x) => x.action === 'left').map((x) => x.reason).join('; ') || r.error;
-    throw new Error('rule-diet -> rules still excluded: ' + why + '; the record is kept in ~/.cheaper/rule-diet.json. '
-      + 'Fix the file, then run `cheaper rules restore`.');
+    throw new Error(d.key + ' -> ' + d.still + ': ' + why + '; the record is kept in ' + d.record + '. '
+      + 'Fix the file, then run `' + d.command + ' restore`.');
   }
-  return done ? 'rule-diet -> rules load again in ' + done + ' project(s)' : 'rule-diet -> (no rule excluded by Cheaper)';
+  return d.key + ' -> ' + (done ? d.back + ' in ' + done + ' project(s)' : '(' + d.none + ')');
 }
 
 const COMPONENTS = [
   { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
-  { key: 'rule-diet', label: 'Rule diet', fn: uninstallRuleDiet },
+  { key: 'rule-diet', label: 'Rule diet', fn: () => uninstallDiet(DIETS[0]) },
+  { key: 'mcp-diet', label: 'MCP diet', fn: () => uninstallDiet(DIETS[1]) },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   // BEFORE the cli row: the block this removes tells other tools to run `cheaper`.
   { key: 'taglines', label: 'Savings lines in other tools', fn: uninstallTaglines },
@@ -412,25 +420,27 @@ function uninstall({ components, purge } = {}) {
       });
       return results;
     }
-    // Likewise ~/.cheaper/rule-diet.json, the only record of the rules excluded in projects' settings.
-    let rdLeft = 0;
-    try {
-      const rd = require('./rule_diet');
-      if (rd.recordCount({})) {
-        const r = rd.restore({});
-        rdLeft = r.pending;
-        if (r.ok && !keys.includes('rule-diet')) {
-          results.push({ key: 'rule-diet', ok: true, msg: 'rule-diet -> rules load again   (restored before --purge)' });
+    // Likewise the diets' records, each the only record of its entries in projects' settings.
+    for (const d of DIETS) {
+      let left = 0;
+      try {
+        const diet = require(d.module);
+        if (diet.recordCount({})) {
+          const r = diet.restore({});
+          left = r.pending;
+          if (r.ok && !keys.includes(d.key)) {
+            results.push({ key: d.key, ok: true, msg: d.key + ' -> ' + d.back + '   (restored before --purge)' });
+          }
         }
+      } catch (e) { left = -1; }
+      if (left) {
+        results.push({
+          key: 'purge', ok: false,
+          msg: `refusing to delete ${P.CHEAPER_DIR}: it holds the only record of the ${d.held} in your projects, `
+            + `and they could not all be restored. Run \`${d.command} restore\`, fix the file it names, then re-run --purge.`,
+        });
+        return results;
       }
-    } catch (e) { rdLeft = -1; }
-    if (rdLeft) {
-      results.push({
-        key: 'purge', ok: false,
-        msg: `refusing to delete ${P.CHEAPER_DIR}: it holds the only record of the rules excluded in your projects, `
-          + `and they could not all be restored. Run \`cheaper rules restore\`, fix the file it names, then re-run --purge.`,
-      });
-      return results;
     }
     // The optional account's sign-in lives in the OS credential store, which removing ~/.cheaper does not reach. Delete it
     // here too: local only, no network, and a no-op (no process spawned) unless an account base is in force. The
