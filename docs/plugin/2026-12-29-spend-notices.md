@@ -57,7 +57,10 @@ A sandbox gateway from this code, with its own HOME and token.
 - Dashboard Features tab and the web admin page (`cheaper-web` `origin/dev`) both list the four switches. Neither app
   needed a code change. All four were switched on from the dashboard and read back from the features file.
 - The hook run on a real Claude Code transcript named the two whole-file reads of that turn. It also showed the
-  parallel-session line. It missed a `cd <repo> && find` search, fixed in 0.5.11.
-- The dashboard's count line leaves out the five plugin-side features (the API lists 356, the line says 351).
+  parallel-session line. It missed a `cd <repo> && find` search, fixed in 0.5.11; rerun on the same turn, the search line appeared.
+- The plan gate ran from a copy of the plugin folder alone and reported a score. It needs a `cheaper` CLI that has
+  `plan-score`; with an older one it should stay silent (not tried).
+- The dashboard's count line leaves out the five plugin-side features (the API lists 356, the line says 351; that cause is inferred from the arithmetic).
+- The desktop app was not run in Electron.
 - Not checked: whether a `systemMessage` ever reaches the model, the plan gate inside a live Claude Code session, the
   hook's added time (SC-006), and narrow or dark layouts of the new rows.

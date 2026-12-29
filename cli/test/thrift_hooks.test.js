@@ -427,7 +427,7 @@ test('stdin garbage, empty stdin, and unknown events all exit 0 without blocking
   }
 });
 
-test('no network, process or write-outside code is imported by the hook script', () => {
+test('no network or write-outside code is imported by the hook script, and the only process is the plan scorer', () => {
   const src = fs.readFileSync(HOOK, 'utf8');
   assert.ok(src.length > 1000, 'non-vacuity');
   assert.deepEqual([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]).sort(), ['child_process', 'fs', 'os', 'path']);
