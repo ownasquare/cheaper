@@ -24,3 +24,23 @@ No saving is measured or recorded, which is why it is off by default.
 `test_stores_listed`, passed through heavy-run on FMP. Plugin 0.5.12 installed on the owner Mac and read back; the
 installed CLI and gateway files carry the switch, and the running gateway was not restarted. Not verified: a real
 handover in the desktop app, the switch in the three UIs, and any saving.
+
+## Verification (2026-12-29, spec 012 open items)
+
+### 1. Installed hook sends the rule: verified
+
+Installed `thrift.js` of plugin 0.5.12, byte-identical to `cli/assets/plugin/hooks/thrift.js` (`cmp`). Each run used
+a temporary `HOME`, `CHEAPER_HOOK_STATE` and `CHEAPER_FEATURES_FILE`, with `CHEAPER_BLOCK_HANDOVER` empty:
+
+```
+echo '<event json>' | CHEAPER_BLOCK_HANDOVER= HOME=<tmp> CHEAPER_HOOK_STATE=<tmp> CHEAPER_FEATURES_FILE=<tmp> node <installed>/hooks/thrift.js <event>
+on   SessionStart     switch=on     exit=0 bytes=2728 handover_matches=1
+off  SessionStart     switch=off    exit=0 bytes=2059 handover_matches=0
+none SessionStart     switch=absent exit=0 bytes=2059 handover_matches=0
+late SessionStart     switch=off    exit=0 bytes=2059 handover_matches=0
+late UserPromptSubmit switch=on     exit=0 bytes=669  handover_matches=1
+late UserPromptSubmit switch=on     exit=0 bytes=0    handover_matches=0
+```
+
+This proves the installed script emits the rule, not that the app shows it to the model. A store without
+`"version":1` and `"overrides"` is silently read as off.
