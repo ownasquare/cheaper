@@ -106,6 +106,19 @@ test('the real start is a detached process that runs `rules sync --project <root
   assert.equal(fs.readFileSync(s.marker, 'utf8'), 'rules sync --project ' + s.shop + ' --auto\n');
 });
 
+test('the hook starts the real CLI, which scans that project', async (t) => {
+  const s = sandbox(t);
+  T.SYNC.start = s.realStart;
+  process.env.CHEAPER_RULE_DIET = 'shadow';
+  process.env.CHEAPER_BIN = path.join(__dirname, '..', 'bin', 'cheaper.js');
+  fs.mkdirSync(path.join(s.claude, 'rules'));
+  fs.writeFileSync(path.join(s.claude, 'rules', 'billing-steps.md'), '`ledger_export` `runNightly` `invoice.sync`\n');
+  s.start(s.shop);
+  const scan = path.join(s.home, '.cheaper', 'rule-diet-scan.json');
+  for (let i = 0; i < 400 && !fs.existsSync(scan); i++) await new Promise((done) => setTimeout(done, 50));
+  assert.ok(fs.readFileSync(scan, 'utf8').includes(s.shop), 'the scan names this project');
+});
+
 test('the hook and the CLI read the switch the same way', (t) => {
   const s = sandbox(t);
   const store = path.join(s.root, 'features.json');
@@ -137,7 +150,9 @@ test('the hook and the CLI find the same project root', (t) => {
   fs.writeFileSync(path.join(lane, '.git'), 'gitdir: ' + path.join(main, '.git', 'worktrees', 'lane') + '\n');
   fs.mkdirSync(sub);
   fs.writeFileSync(path.join(sub, '.git'), 'gitdir: ../main/.git/modules/sub\n');
-  for (const [from, want] of [[main, main], [path.join(main, 'a', 'b'), main], [lane, main], [sub, sub], [s.shop, s.shop]]) {
+  const link = path.join(s.root, 'link');
+  fs.symlinkSync(main, link);
+  for (const [from, want] of [[link, link], [main, main], [path.join(main, 'a', 'b'), main], [lane, main], [sub, sub], [s.shop, s.shop]]) {
     assert.equal(T.resolveRoot(from), want, 'hook ' + from);
     assert.equal(R.resolveRoot(from), want, 'cli ' + from);
   }

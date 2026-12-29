@@ -192,8 +192,8 @@ function resolveRoot(cwd) {
     if (st) {
       if (st.isDirectory()) return dir;
       let m = null;
-      try { m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dot, 'utf8')); } catch { /* unreadable */ }
-      const w = m && /^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(path.resolve(dir, m[1]));
+      try { m = fs.readFileSync(dot, 'utf8').match(/^gitdir:\s*(.+?)\s*$/m); } catch { /* unreadable */ }
+      const w = m && path.resolve(dir, m[1]).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/);
       return w ? w[1] : dir;
     }
     const up = path.dirname(dir);
