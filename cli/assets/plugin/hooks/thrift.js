@@ -143,9 +143,8 @@ function idleNote(s, cfg, now) {
   if (!advisorOn()) return null;
   s.staleNoticeFor = s.lastAt;
   const rate = s.ttl ? ' (cache writes bill at ' + (s.ttl === 60 ? '2x' : '1.25x') + ' the input rate)' : '';
-  const fresh = s.base && s.base < s.context ? ' A fresh session started at ~' + k(s.base) + ' here, plus a short brief.' : '';
   return 'This session sat idle ' + Math.round(idleMs / 60000) + ' min, past the prompt-cache lifetime, so the next turn re-bills ~'
-    + k(s.context) + ' tokens of context' + rate + '.' + fresh + ' If the task does not need what this session has read, a fresh session is cheaper, '
+    + k(s.context) + ' tokens of context' + rate + '. If the task does not need what this session has read, a fresh session is cheaper, '
     + 'but the model then no longer sees the file contents and tool output of this one.';
 }
 
@@ -155,14 +154,13 @@ function idleNote(s, cfg, now) {
 // proportional to the new turn, not the session. Only `message.usage` numbers and
 // `timestamp` are taken from each line; message text and tool output are ignored.
 function scanTranscript(file, st) {
-  const out = { context: st.context || 0, lastAt: st.lastAt || 0, total: st.total || 0, offset: st.offset || 0,
-    ttl: st.ttl || 0, base: st.base || 0 };
+  const out = { context: st.context || 0, lastAt: st.lastAt || 0, total: st.total || 0, offset: st.offset || 0, ttl: st.ttl || 0 };
   if (!file) return out;
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
-    if (size < out.offset) Object.assign(out, { context: 0, lastAt: 0, total: 0, offset: 0, ttl: 0, base: 0 }); // rewritten
+    if (size < out.offset) Object.assign(out, { context: 0, lastAt: 0, total: 0, offset: 0, ttl: 0 }); // rewritten
     const MAX = 8 * 1024 * 1024; // bound one read; a huge backlog is skipped to its tail
     let from = out.offset;
     if (size - from > MAX) from = size - MAX;
@@ -181,7 +179,6 @@ function scanTranscript(file, st) {
       const cr = u.cache_read_input_tokens || 0;
       const cw = u.cache_creation_input_tokens || 0;
       out.context = inp + cr + cw;
-      if (!out.base && from === 0) out.base = out.context; // the session's first request
       const made = u.cache_creation || {};
       if (made.ephemeral_1h_input_tokens > 0) out.ttl = 60;
       else if (made.ephemeral_5m_input_tokens > 0) out.ttl = 5;
@@ -370,7 +367,7 @@ function onSessionStart(ev, cfg, now) {
   const st = readJson(stateFile(ev.session_id), {}) || {};
   st.policyAtPrompt = st.prompts || 0;
   st.toolCalls = 0;
-  if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0, ttl: 0, base: 0 });
+  if (ev.source === 'clear') Object.assign(st, { context: 0, total: 0, offset: 0, lastAt: 0, nudgedBand: 0, ttl: 0 });
   // On resume the notice comes before anything is typed, so the reload is not yet paid for.
   let idle = null;
   if (ev.source === 'resume' && stateFile(ev.session_id)) {
