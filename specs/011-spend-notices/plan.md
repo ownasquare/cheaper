@@ -20,7 +20,7 @@
 
 > ### IX. A plan is scored before code
 >
-> Work that has a spec MUST have its spec, plan and tasks scored with `cheaper plan-score` after speckit-analyze and before implementation. The score MUST be at least 0.80 on a scale of 0 to 1. Each finding MUST be fixed in the spec, plan or tasks as part of the updates after speckit-analyze, or be listed there with the reason it stays. The score shows that things are written down, not that they are right, and does not replace a review.
+> Work that has a spec MUST have its spec, plan and tasks scored with `cheaper plan-score` after speckit-analyze and before implementation. The score MUST be at least 0.80 on a scale of 0 to 1. Each finding MUST be fixed in the spec, plan or tasks as part of the updates after speckit-analyze, or be listed there with the reason it stays. The formula is `proposed` until it has been checked against finished work, so no hook or CI step blocks on it. The score shows that things are written down, not that they are right, and does not replace a review.
 >
 > *Why*: the owner, 2026-12-29: a rating and coverage check should decide "if a plan is good enough".
 
@@ -37,6 +37,7 @@ Also: version 1.1.0, Last Amended 2026-12-29, and one line under Development Wor
 | V User in control | Four switches, live at the next prompt, kept in the store; no other program's settings change |
 | VI Bounded | The one process has a 4 s limit; state gains one boolean per session file |
 | VII Content stays local | No path, command or prompt text stored (a file's base name is shown once, never saved); findings carry ids only |
+| IX A plan is scored (new) | Self-scored 1.00 with a throwaway version; T001 repeats it |
 | VIII Test and document | Each task names both, and a planted fault |
 
 ## Mandate pillars
