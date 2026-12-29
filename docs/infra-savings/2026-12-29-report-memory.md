@@ -55,3 +55,18 @@ behind reports.
 `tests/test_report_runner.py`: overlapping requests to all six routes load once, the queue bound and
 its 503, a cancelled request gives its place back, a segment read stays under a quarter of the file
 size, rows share strings, and a bytes-per-row ceiling for the unified read. Results are below.
+
+## Measured at full size
+
+911,000 synthetic rows (the size of the real store), one run each on an FMP Mac. "Requests" are
+overlapping ladder, trend and row-list computations over the unified read.
+
+| | peak resident | time |
+|---|---|---|
+| before, 1 request | 8.6 GB | 42 s |
+| after, 1 request | 2.1 GB | 34 s |
+| after, 3 requests | 3.8 GB | 68 s |
+
+Two requests side by side before the change would already be about 17 GB (inferred from the single
+request and the linear growth above; not run). After the change, the extra memory of the third case
+is what the row list builds for every matching call before it cuts a page.
