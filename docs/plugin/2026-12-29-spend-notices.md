@@ -91,3 +91,19 @@ the per-run difference against all switches off, over three repeats:
 | plan gate on, typed `/speckit-analyze` | 35 to 52 ms | none set |
 
 A first pass of the same script gave medians of 124 ms (off), 176 ms (three notices) and 148 ms (gate).
+
+**Independent review: one pass, high effort** (Claude Opus, at `165b68f0`;
+[checklist](../../specs/011-spend-notices/reviews/high-review-checklist.md)). No privacy leak or hook crash found.
+Fixed in plugin 0.5.13:
+
+- The plan gate, in a worktree without `.specify/feature.json`, scored the checkout above it. It now stops at the
+  nearest `.specify` folder (FR-014 updated).
+- After a compaction the search and read notices reported text that had just been dropped. The turn now starts again
+  at the transcript's `compact_boundary` line.
+- `plan-score` dropped the rest of a file after a line that started with a one-line triple-backtick span, lost a task's
+  text after a blank line, and counted a sub-heading naming its story as a new story.
+- Heredoc bodies, `rg --version` or `--help`, and `rg` reading a redirected file no longer count as repo searches.
+- Two tests that could not fail for their claim were tightened or added to.
+
+Not changed: after `/clear` under the same session id a turn could be reported twice; no case of Claude Code keeping
+the id was observed.

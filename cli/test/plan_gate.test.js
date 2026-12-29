@@ -188,3 +188,13 @@ test('the text follows the policy when one is due, and the prompt is not stored'
   assert.ok(states.length >= 2);
   for (const state of states) for (const word of ['private words', 'speckit', '002-second']) assert.ok(!state.includes(word), word);
 });
+
+test('a nested project without feature.json is not scored from the one above it', (t) => {
+  const s = sandbox(t);
+  const nested = path.join(s.project, 'worktrees', 'w');
+  fs.mkdirSync(path.join(nested, '.specify'), { recursive: true });
+  const out = s.ask('/speckit-analyze', nested);
+  assert.match(person(out), /^Cheaper: Could not score the plan; /);
+  assert.equal(model(out), '');
+  assert.equal(s.ran(), null, 'the scorer was not started');
+});

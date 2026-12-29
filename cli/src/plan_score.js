@@ -42,8 +42,9 @@ function clean(text) {
       continue;
     }
     if (!comment) {
-      const m = line.match(/^\s*(```+|~~~+)/);
-      if (m) { fence = m[1]; out.push(''); continue; }
+      const m = line.match(/^\s*(```+|~~~+)(.*)$/);
+      // A backtick fence's info string holds no backtick: ```x``` at the start of a line is a code span.
+      if (m && !(m[1][0] === '`' && m[2].includes('`'))) { fence = m[1]; out.push(''); continue; }
     }
     let kept = '';
     let i = 0;
@@ -81,7 +82,10 @@ function items(lines, head) {
     const m = lines[i].match(head);
     if (!m) continue;
     let text = lines[i];
-    for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) text += '\n' + lines[j];
+    for (let j = i + 1; j < lines.length; j++) {
+      if (/^\s+\S/.test(lines[j])) text += '\n' + lines[j];
+      else if (lines[j].trim()) break;
+    }
     found.push({ m, text, line: i + 1 });
   }
   return found;
@@ -183,7 +187,7 @@ function score(docs, min) {
     const h = l.match(/^(#{1,6})\s/);
     if (h) {
       const s = l.match(/^#{2,4}\s.*?\b(?:(?:User )?Story |US)(\d+)\b/);
-      if (s) { current = { level: h[1].length, n: Number(s[1]), line: i + 1, text: '' }; stories.push(current); return; }
+      if (s && !(current && h[1].length > current.level)) { current = { level: h[1].length, n: Number(s[1]), line: i + 1, text: '' }; stories.push(current); return; }
       if (current && h[1].length <= current.level) current = null;
     }
     if (current) current.text += l + '\n';

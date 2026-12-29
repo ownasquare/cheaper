@@ -101,7 +101,7 @@ test('the plan gate text asks for nothing on the list, and a default install doe
     CHEAPER_FEATURES_FILE: undefined, CHEAPER_PLAN_GATE: undefined }, () => HOOK.handle({
     hook_event_name: 'UserPromptSubmit', session_id: 'default', cwd: home, prompt: '/speckit-analyze' }));
   assert.ok(out.includes('Adaptive Model Router'), 'non-vacuity: the hook ran');
-  assert.ok(!out.includes('plan score') && !out.includes('Plan score'));
+  assert.ok(!/plan[ -]score|score the plan/i.test(out));
 });
 
 test('the policy keeps the escalation of risky work and the savings line word for word', () => {
