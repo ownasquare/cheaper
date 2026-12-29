@@ -120,3 +120,11 @@ by hand. "Silent" means silent to the model; FR-015 asks for that line.
 
 **Linux CI for spec 011: green.** Run `52603720170` at `029c2a8d` passed every step: CLI tests and parity gates,
 gateway pytest and Playwright.
+
+**Desktop app in Electron: not done; no screenshot.** The app at `cheaper-desktop` `origin/dev` was exported to a
+scratch folder and run once under heavy-run with a stand-in wrapper (the `cheaper://` and login-item registrations
+blocked), a sandbox HOME and gateway on port 8931, and Electron 45.0.0 from the local cache (the app pins `^45.8.2`;
+the cached `45.8.2` copy under General-Cache has no binary). It loaded the dashboard, then the capture script found
+none of the four switch names and `capturePage` failed with `UnknownVizError`. A second run with a corrected script
+was refused by heavy-run (another run held this Mac) and was not retried. Whether the four switches show in the desktop
+window is unverified; the dashboard it loads listed them in the earlier live check.
