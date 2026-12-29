@@ -13,6 +13,7 @@ const { spawnSync } = require('child_process');
 const HOOK = path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'thrift.js');
 const POLICY = fs.readFileSync(path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'context', 'router-policy.md'), 'utf8');
 const T = require(HOOK);
+const STARTED = POLICY + '\n' + T.THREAD_RULE; // the idle-thread advisor is on by default
 
 const ENV_KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_POLICY_REFRESH',
   'CHEAPER_COMPACT_AT', 'CHEAPER_STALE_MINUTES', 'CHEAPER_MAX_TOOL_CALLS', 'CHEAPER_SESSION_TOKEN_CAP',
@@ -56,7 +57,7 @@ test('SessionStart injects the policy as plain context', (t) => {
   sandbox(t);
   const out = T.handle({ hook_event_name: 'SessionStart', session_id: 's1', source: 'resume' }, NOW);
   assert.ok(POLICY.length > 1000, 'non-vacuity: the policy exists');
-  assert.equal(out, POLICY);
+  assert.equal(out, STARTED);
 });
 
 test('per-prompt policy bytes: 0 on most prompts, a <300-byte reminder every 25 (backlog B2)', (t) => {
@@ -273,9 +274,9 @@ test('the audit flags oversized always-loaded memory, once a day', (t) => {
   assert.match(out.systemMessage, /huge\.md/);
   assert.match(out.systemMessage, /does not see that text until/);
   assert.ok(!/scoped\.md/.test(out.systemMessage), 'path-scoped rules load on demand and are not counted');
-  assert.equal(out.hookSpecificOutput.additionalContext, POLICY, 'the policy still reaches the model');
+  assert.equal(out.hookSpecificOutput.additionalContext, STARTED, 'the policy still reaches the model');
   assert.equal(T.handle({ hook_event_name: 'SessionStart', session_id: 'a2', source: 'startup', cwd: os.tmpdir() }, NOW + 3600000),
-    POLICY, 'second session the same day: no audit');
+    STARTED, 'second session the same day: no audit');
 });
 
 test('the audit names unused MCP servers by key and never prints a config value', (t) => {
@@ -302,7 +303,7 @@ test('the audit names unused MCP servers by key and never prints a config value'
 test('with too little history nothing is called unused', (t) => {
   sandbox(t);
   fs.writeFileSync(path.join(process.env.HOME, '.claude.json'), JSON.stringify({ mcpServers: { idle: {} } }));
-  assert.equal(T.handle({ hook_event_name: 'SessionStart', session_id: 'u2', source: 'startup' }, NOW), POLICY);
+  assert.equal(T.handle({ hook_event_name: 'SessionStart', session_id: 'u2', source: 'startup' }, NOW), STARTED);
 });
 
 // ---------------------------------------------------------------- process contract

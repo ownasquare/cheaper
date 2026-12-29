@@ -113,8 +113,8 @@ def test_a1_by_default_balanced_is_selected_and_nothing_is_applied(rig):
     assert p["default"] == "balanced" and p["selected"] == {"id": "balanced", "source": "default", "applied_at": None}
     assert p["status"]["kind"] == "default" and p["applied"] == {"on": 0, "shadow": 0} and p["identical"] is True
     assert all(o["on"] == [] and o["shadow"] == [] for o in p["options"])
-    rows = rig.get().json()["features"]                 # tool_diet alone is not off by default, and no profile put it there
-    assert all(f["state"] == ("shadow" if f["id"] == "tool_diet" else "off") and f["source"] == "default" for f in rows)
+    rows = rig.get().json()["features"]                 # only the two named defaults are not off, and no profile put it there
+    assert all(f["state"] == {"tool_diet": "shadow", "idle_thread_advisor": "on"}.get(f["id"], "off") and f["source"] == "default" for f in rows)
 
 
 def test_a1_no_key_in_the_profile_object_or_the_put_answer_names_a_plan_a_price_or_a_tier(rig):

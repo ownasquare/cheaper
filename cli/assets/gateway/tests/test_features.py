@@ -232,7 +232,7 @@ def test_writing_over_a_bad_store_keeps_the_held_layer_off(store, monkeypatch):
     store.write_text("{not json")
     monkeypatch.delenv("CHEAPER_LAYER_TOOL_DIET", raising=False)
     assert F.set_state("hoist", "shadow") == (True, None)
-    assert json.loads(store.read_text())["overrides"] == {"tool_diet": "off", "hoist": "shadow"}
+    assert json.loads(store.read_text())["overrides"] == {"tool_diet": "off", "idle_thread_advisor": "off", "hoist": "shadow"}
     assert layer_kit.layer_mode("tool_diet") == "off"
     assert F.set_state("tool_diet", "on") == (True, None) and layer_kit.layer_mode("tool_diet") == "on"
 
