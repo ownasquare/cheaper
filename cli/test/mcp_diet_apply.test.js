@@ -79,6 +79,18 @@ test('the user\'s own entries are neither recorded nor removed', () => {
   }
 });
 
+test('restore takes back its own deny entry and leaves every other mcp__ entry', () => {
+  const r = rig({ mode: 'on', servers: [] });
+  r.put(r.claudeJson, { mcpServers: { [PT]: {} } });
+  const p = r.project();
+  p.sessions(10, [had(PT), prose('hi')]);
+  r.put(p.file, { permissions: { deny: ['mcp__other', 'mcp__more__find'] } });
+  M.sync(p.o);
+  assert.deepEqual(off(p.file).deny, ['mcp__other', 'mcp__more__find', 'mcp__parcel-tracker']);
+  M.restore(p.o);
+  assert.deepEqual(off(p.file).deny, ['mcp__other', 'mcp__more__find']);
+});
+
 test('an entry the user deleted is not added again until unkeep', () => {
   const p = ready();
   M.sync(p.o);
