@@ -167,6 +167,10 @@ const HELP = `
                         [--project DIR] and off <id> (one project needs a server),
                         opt-out, opt-in. Desktop Commander is switched in the Claude
                         desktop app; this prints where. uninstall undoes all of it.
+    rules [command]     Rule diet: which global rule files this project's history shows
+                        no sign of, and (switch `on`) keeps them out of its new
+                        sessions. Off by default (CHEAPER_RULE_DIET). Default command:
+                        status [--json]; sync reads more history. --project DIR.
     taglines [options]  Wire the Cheaper.app end-of-chat savings line into every
                         supported harness (Codex, Cursor, Copilot, Grok, Gemini,
                         OpenCode, PI.dev). Claude Code is handled by the plugin.
@@ -342,6 +346,8 @@ async function main() {
       return require('../src/tagline_install').run(rest);
     case 'tools':
       return require('../src/tool_diet').run(rest);
+    case 'rules':
+      return require('../src/rule_diet').run(rest);
     case 'login':
     case 'logout':
     case 'whoami':

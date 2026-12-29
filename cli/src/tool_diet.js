@@ -515,5 +515,5 @@ function run(argv, opts) {
 
 module.exports = {
   run, status, apply, restore, unasked, keepOff, undoAll, recordCount, turnOn, turnOff, setOptOut, loadRegistry, resolvePaths, render, line,
-  countProcesses, envOff, REGISTRY_FILE, backup, pruneBackups, BACKUP_KEEP,
+  countProcesses, envOff, REGISTRY_FILE, backup, pruneBackups, BACKUP_KEEP, readJson, writeJsonAtomic,
 };
