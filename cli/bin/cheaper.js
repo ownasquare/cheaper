@@ -172,6 +172,11 @@ const HELP = `
                         sessions. Off by default (CHEAPER_RULE_DIET). Default command:
                         status [--json]; sync reads more history; restore, keep <name>,
                         unkeep <name>. --project DIR.
+                        rules compact [status] lists the instruction files the newest
+                        session loaded and what a shorter copy could replace; compare
+                        <session> <session> [--answers FILE] sets two sessions side by
+                        side; prepare <file> and check <folder> prove a shorter copy.
+                        Status and compare change nothing. --json --project DIR.
     mcp [command]       MCP diet: which MCP servers this project's history never calls
                         or names, and (switch on) leaves them out of its new sessions.
                         Off by default (CHEAPER_MCP_DIET). Default command: status
@@ -352,6 +357,7 @@ async function main() {
     case 'tools':
       return require('../src/tool_diet').run(rest);
     case 'rules':
+      if (rest[0] === 'compact') return require('../src/rule_compact').run(rest.slice(1));
       return require('../src/rule_diet').run(rest);
     case 'mcp':
       return require('../src/mcp_diet').run(rest);
