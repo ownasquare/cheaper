@@ -149,7 +149,7 @@ test('which searches are repo-wide: Bash', () => {
     'true && grep -r "a b" .', 'rg foo | head']) {
     assert.ok(T.bashSearchesRepo(cmd, CWD), cmd);
   }
-  for (const cmd of ['rg foo src', 'grep foo file.txt', 'grep -r foo src', 'cat x | rg foo', 'ls | grep -r foo', 'cd x && rg y', 'rg "foo',
+  for (const cmd of ['rg foo src', 'grep foo file.txt', 'grep -r foo src', 'cat x | rg foo', 'ls | grep -r foo', 'cd x && rg y', 'cd .. && cd x && rg y', 'rg "foo',
     'rg -g "*.js" foo', 'rg -t py foo', 'grep -r --include=*.js foo .', 'find . -maxdepth 1', 'find src -name x', 'ls -la', 'echo "rg foo"',
     'rg foo $DIR', 'npm test', 'git log']) {
     assert.ok(!T.bashSearchesRepo(cmd, CWD), cmd);
@@ -291,4 +291,12 @@ test('the state file holds no path, file name, command or pattern (FR-010)', (t)
   assert.ok(s.run(farOver().concat(call('Bash', { command: 'rg secretCommand' }))));
   const state = s.state();
   for (const text of ['big_file', 'secretPattern', 'secretCommand', '/work']) assert.ok(!state.includes(text), text);
+});
+
+test('a cd into the session folder still counts as a repo-wide search', () => {
+  const { bashSearchesRepo } = require('../assets/plugin/hooks/thrift.js');
+  const cwd = '/work/repo';
+  assert.equal(bashSearchesRepo('cd /work/repo && ls && find . -name x.js', cwd), true);
+  assert.equal(bashSearchesRepo('cd /work && grep -rn TODO .', cwd), true);
+  assert.equal(bashSearchesRepo('cd /work/repo/src && find . -name x.js', cwd), false);
 });

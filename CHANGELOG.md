@@ -10,7 +10,7 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
-- **Spend notices and a plan score** (plugin 0.5.10), all switches off by default. In Claude Code the plugin can tell you
+- **Spend notices and a plan score** (plugin 0.5.11), all switches off by default. In Claude Code the plugin can tell you
   when the last turn ran many repo-wide searches or read a large file whole, and when several other sessions are active.
   `cheaper plan-score <dir>` scores a Spec Kit plan from 0 to 1 with a finding for every point lost, and with the plan
   switch on, a typed speckit-analyze or speckit-implement gives the model those findings. Nothing is blocked and no

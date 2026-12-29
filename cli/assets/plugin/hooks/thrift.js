@@ -323,7 +323,11 @@ function bashSearchesRepo(command, cwd) {
   const parts = segments(String(command || ''));
   if (!parts) return false;
   for (const part of parts) {
-    if (part.args[0] === 'cd' || part.args[0] === 'pushd') return false;
+    // A `cd` into the session's own folder (or a parent) searches the same tree; any other `cd` is in doubt.
+    if (part.args[0] === 'cd' || part.args[0] === 'pushd') {
+      if (part.args[1] && wholeRepoArg(part.args[1], cwd)) continue;
+      return false;
+    }
     if (part.op === '|') continue;
     const paths = searchPaths(part.args);
     if (paths && paths.every((p) => wholeRepoArg(p, cwd))) return true;

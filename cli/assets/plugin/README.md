@@ -109,7 +109,7 @@ that finds a limit on without its hook says so. After switching a limit off, the
 `CHEAPER_COMPACT_AT`, `CHEAPER_STALE_MINUTES`, `CHEAPER_MAX_TOOL_CALLS`,
 `CHEAPER_SESSION_TOKEN_CAP`, `CHEAPER_TOOL_OUTPUT_CAP`, `CHEAPER_MEMORY_BUDGET`.
 
-### Spend notices (0.5.10, all off by default)
+### Spend notices (0.5.11, all off by default)
 
 Each is a switch on the gateway's Features tab (also the desktop window and web console) or an environment variable;
 the stored choice wins. A notice goes to you only (`systemMessage`), never to the model, blocks nothing and claims no

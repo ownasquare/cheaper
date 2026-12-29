@@ -1,4 +1,4 @@
-# Spend notices and the plan gate (plugin 0.5.10)
+# Spend notices and the plan gate (plugin 0.5.11)
 
 Spec: [specs/011-spend-notices/spec.md](../../specs/011-spend-notices/spec.md). Code:
 `cli/assets/plugin/hooks/thrift.js`, the four rows and `CLIENT_SIDE` in `cli/assets/gateway/app/features.py`.
