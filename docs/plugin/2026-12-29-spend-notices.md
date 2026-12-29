@@ -34,6 +34,16 @@ prompt stored). Notices never block and go only to you (`systemMessage`).
 `cli/test/loss_policy_text.test.js`, `cli/assets/gateway/tests/test_spend_notice_features.py`. The registry rows also
 change the profile payload fixture and its totals.
 
+## Results (2026-12-29, on fmp-2022-1)
+
+- Node, 17 files: 402 of 403 passed. Red: `thrift_hooks.test.js` "no network, process or write-outside code is imported
+  by the hook script". The gate starts `cheaper plan-score` (plan step 7), so the hook now requires `child_process`,
+  while SC-001 says that file passes unedited. Open: the spec owner decides.
+- Gateway, 8 files: 487 passed and 2 failed, both mistakes in the new test file; after the fix, it and the release gate
+  passed (16 of 16).
+- Planted faults, each red: each notice (switch or threshold, own session), the gate's switch check, scorer parts A to
+  E, the C and D weights, and `plan_gate` on by default.
+
 ## Not verified
 
 - The inner fields of a live Read or search line in a transcript, taken from the Messages API shape.

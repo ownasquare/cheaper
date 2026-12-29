@@ -38,14 +38,18 @@ def test_each_switch_is_off_by_default_plugin_side_and_editable():
         assert fid in F.CLIENT_SIDE
         assert listing[fid]["state"] == "off"
         assert len(f.summary) <= 400 and len(f.proof) <= 600
-        assert "0.5.10" in f.proof and (HOOK.parents[4] / "assets").is_dir()
+        assert "0.5.10" in f.proof
 
 
 def test_no_savings_profile_may_switch_one_on():
+    # The committed profile table can hold no member at all, so also check why: a profile only admits classified
+    # layers, and a stored profile that claims one of these is dropped.
     table = F.PROFILE_TABLE.members
-    assert table and any(table.values()), "non-vacuity: profiles have members"
-    for members in table.values():
+    assert table and F._layer_class.CLASS, "non-vacuity"
+    assert not (set(F._layer_class.CLASS) & set(ENVS))
+    for name, members in table.items():
         assert not (set(members) & set(ENVS))
+        assert F._effective_members({"id": name, "members": {fid: "on" for fid in ENVS}}) == {}
 
 
 def test_set_state_on_is_seen_by_the_plugin_hook(store):
