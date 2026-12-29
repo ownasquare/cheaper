@@ -570,7 +570,7 @@ FEATURES: tuple = (
                 "continue in a new session with the same title; you archive the old one.",
         states=SWITCH, env="CHEAPER_BLOCK_HANDOVER", live=True, wired=True, default="off",
         proof="An instruction to the model, which may not follow it; starting sessions needs the "
-              "Claude desktop app. No saving is measured and no saving row is written. Needs plugin 0.5.13 "
+              "Claude desktop app. No saving is measured and no saving row is written. Needs plugin 0.5.15 "
               "(cheaper install plugin).",
         docs="docs/plugin/2026-12-29-block-handover.md"),
 )

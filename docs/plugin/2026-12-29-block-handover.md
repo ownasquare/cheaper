@@ -2,7 +2,7 @@
 
 **What:** switch `block_handover` (Features tab, or `CHEAPER_BLOCK_HANDOVER`), off by default. When on, the Claude
 Code plugin tells the model to finish a block, write a brief under 2 KB to `~/.cheaper/handover/<title-slug>.md`,
-start a fresh session with the same title that reads it, then tell you the old chat can be archived (0.5.13; 0.5.12
+start a fresh session with the same title that reads it, then tell you the old chat can be archived (0.5.15; 0.5.12
 asked it to archive itself, which auto mode refused).
 
 **Why:** owner, 2026-12-29: long-running sub-threads get dearer block after block because each turn re-sends the
@@ -75,3 +75,8 @@ GET /api/v1/features -> 200; row {"id":"block_handover","title":"Block handover"
 In the built-in browser, the Features tab searched for "block handover" showed one row under Observation with
 Off selected (screenshot inspected). Clicking On wrote `version 1, block_handover: on` to the temporary store. The
 real `~/.cheaper/features.json` hash was the same before and after. The desktop and web UIs were not checked.
+
+**0.5.15 (2026-12-29):** the chat no longer archives itself. The probe started a successor, which read its brief, and
+auto mode refused the archive step. Now the old chat tells you it can be archived. Tests after merging dev: the handover,
+tagline, loss-text and gateway feature tests pass; two hook tests fail identically on dev `a4d12cec` without this change
+(`off with nothing on record ...` and `no network or write-outside code ...`, from the spec 013 merge).

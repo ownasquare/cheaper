@@ -10,7 +10,7 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
-- **Block handover** (plugin 0.5.13), a switch on the Features tab, off by default. When a long-running Claude Code
+- **Block handover** (plugin 0.5.15), a switch on the Features tab, off by default. When a long-running Claude Code
   session finishes a block of work, the plugin tells it to write a short brief, continue in a new session with the same
   name and leave the old one for you to archive, so the next block does not carry the old history. See
   [docs/plugin/2026-12-29-block-handover.md](docs/plugin/2026-12-29-block-handover.md).

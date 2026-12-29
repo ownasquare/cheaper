@@ -132,6 +132,15 @@ findings (codes and ids only); you get one line naming the directory. Nothing is
 command after a file path on the same line. It needs a CLI with `plan-score`; without one you are told to run it by
 hand. See [plan-score.md](../../../docs/quality/plan-score.md) in the repo.
 
+### Rule diet (0.5.14, off by default)
+
+`rule_diet` / `CHEAPER_RULE_DIET` (`shadow` or `on`), on the Features tab. At session start the hook starts
+`cheaper rules sync` detached, at most once a day per project (every start while exclusions are on record and the
+switch is not `on`). While rules are excluded in the project, the model gets one line of at most 600 characters naming
+them and the folder to read them from. With the switch off and nothing on record, nothing is started or written. The
+memory notice now counts rules in subfolders and leaves out files matched by `claudeMdExcludes`. It needs a CLI with
+`rules`. Spec: `specs/013-rule-diet/`.
+
 ### Block handover (0.5.12, off by default)
 
 `block_handover` / `CHEAPER_BLOCK_HANDOVER`, on the Features tab. A long session re-sends its whole history every turn.
