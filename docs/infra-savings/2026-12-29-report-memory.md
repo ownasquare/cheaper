@@ -81,3 +81,30 @@ The unified read peaked at 2,968 bytes a row before and 839 after.
 
 Not run: the whole gateway suite, the Node suites, and the fixed build against the real store. The
 installed engine under `~/.cheaper/gateway` keeps the old code until the app is updated.
+
+## The health check (the symptom itself)
+
+A real engine (uvicorn) over 911,000 synthetic rows, the four report and logs requests sent
+together, `/healthz` probed every 200 ms. The keeper calls a probe over 1 s a failure and three in a
+row unhealthy.
+
+| | probes over 1 s | longest run over 1 s | slowest | all four answered in |
+|---|---|---|---|---|
+| before | 20 of 264 | 4 | 19.0 s | 244 s |
+| after | 2 of 356 | 1 | 1.6 s | 116 s |
+
+So the old code fails the keeper's test on its own, without the 17 GB machine pressure; the new one
+did not on this run. That the slow probes come from the report threads competing for the
+interpreter and from garbage collection over millions of objects is inferred, not measured.
+
+## The same figures on real rows
+
+The 12 MB October segment (a private copy, deleted after): peak memory per row 11,846 bytes before
+and 2,427 after. Real rows are larger than the synthetic ones above, so read the gigabyte figures as
+the shape of the change, not as the real store's exact size. The "one call under 200 MB" reading from
+the first investigation does not fit any of these measurements and stays unexplained.
+
+## Follow-up
+
+A `503 reports_busy` (more than 32 reports queued) makes the dashboard's Reports tab print its "no
+reporting API, restart the gateway" message, which is the wrong advice for that case.
