@@ -532,6 +532,38 @@ FEATURES: tuple = (
         proof="Advice only: it blocks nothing, claims no saving and writes no saving row. Whether people "
               "or models follow it is not measured. Needs the plugin installed (cheaper install plugin).",
         docs="docs/plugin/2026-12-29-idle-thread-advisor.md"),
+    Feature(
+        id="recon_notice", label="Repo-wide search notice", group="Observation",
+        summary="Claude Code plugin only: tells you when the last turn ran many repo-wide searches and about "
+                "how many tokens they added.",
+        states=SWITCH, env="CHEAPER_RECON_NOTICE", live=True, wired=True, default="off",
+        proof="Advice only: it goes to you, not the model, blocks nothing and writes no saving row. Saving is not "
+              "measured and the threshold is proposed. Needs plugin 0.5.10 (cheaper install plugin).",
+        docs="docs/plugin/2026-12-29-spend-notices.md"),
+    Feature(
+        id="full_read_notice", label="Whole-file read notice", group="Observation",
+        summary="Claude Code plugin only: tells you when the last turn read a large file whole, with its name "
+                "and estimated size.",
+        states=SWITCH, env="CHEAPER_FULL_READ_NOTICE", live=True, wired=True, default="off",
+        proof="Advice only: it goes to you, not the model, blocks nothing and writes no saving row. Saving is not "
+              "measured and the threshold is proposed. Needs plugin 0.5.10 (cheaper install plugin).",
+        docs="docs/plugin/2026-12-29-spend-notices.md"),
+    Feature(
+        id="parallel_sessions_notice", label="Parallel sessions notice", group="Observation",
+        summary="Claude Code plugin only: tells you once when several other sessions wrote to their transcript "
+                "in the last few minutes.",
+        states=SWITCH, env="CHEAPER_PARALLEL_NOTICE", live=True, wired=True, default="off",
+        proof="Advice only: it reads file names and times, blocks nothing and writes no saving row. Saving is not "
+              "measured and the threshold is proposed. Needs plugin 0.5.10 (cheaper install plugin).",
+        docs="docs/plugin/2026-12-29-spend-notices.md"),
+    Feature(
+        id="plan_gate", label="Plan score on analyze and implement", group="Observation",
+        summary="Claude Code plugin only: when you type speckit-analyze or speckit-implement, scores the plan "
+                "and gives the model the findings.",
+        states=SWITCH, env="CHEAPER_PLAN_GATE", live=True, wired=True, default="off",
+        proof="Advice only: it blocks nothing and writes no saving row. Saving is not measured and the score "
+              "formula is proposed. Needs plugin 0.5.10 and a CLI with plan-score.",
+        docs="docs/plugin/2026-12-29-spend-notices.md"),
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
@@ -558,7 +590,8 @@ BY_ID = {f.id: f for f in FEATURES}
 
 # Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
 # prove lossless in the gateway.
-CLIENT_SIDE = frozenset({"idle_thread_advisor"})
+CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notice", "parallel_sessions_notice",
+                         "plan_gate"})
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the

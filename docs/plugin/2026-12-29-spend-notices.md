@@ -1,0 +1,41 @@
+# Spend notices and the plan gate (plugin 0.5.10)
+
+Spec: [specs/011-spend-notices/spec.md](../../specs/011-spend-notices/spec.md). Code:
+`cli/assets/plugin/hooks/thrift.js`, the four rows and `CLIENT_SIDE` in `cli/assets/gateway/app/features.py`.
+
+## Why
+
+Each repo-wide search and whole-file read stays in the context and is sent again on every later turn, and nothing told
+the person at the time. A plan that misses success criteria or tasks costs a second round of work.
+
+## The four switches, all off by default
+
+| Switch | Environment | What happens at your next prompt |
+|---|---|---|
+| `recon_notice` | `CHEAPER_RECON_NOTICE` | one line when the last turn ran 6 or more repo-wide searches |
+| `full_read_notice` | `CHEAPER_FULL_READ_NOTICE` | one line when it read a file of about 10,000 tokens or more whole |
+| `parallel_sessions_notice` | `CHEAPER_PARALLEL_NOTICE` | one line when 3 or more other sessions wrote to their transcript in 5 minutes |
+| `plan_gate` | `CHEAPER_PLAN_GATE` | on speckit-analyze or speckit-implement, the model gets the plan score |
+
+Set them in the gateway's Features tab (the desktop window and web console show the same list); the stored choice
+beats the environment. They are plugin-side: no request passes through them, so they are left out of attribution,
+conformance and every savings profile. `CHEAPER_LAYERS_DISABLE` does not apply. Thresholds and their variables:
+`cli/assets/plugin/README.md`. The score: [docs/quality/plan-score.md](../quality/plan-score.md).
+
+## Rules they follow
+
+Spec 007 FR-019 (no default text asks a model for less; the gate text is recorded in
+`docs/quality/text-for-the-model.md`), constitution principles III (no saving claimed) and VII (no path, command or
+prompt stored). Notices never block and go only to you (`systemMessage`).
+
+## Tests
+
+`cli/test/spend_notices.test.js`, `cli/test/plan_gate.test.js`, `cli/test/plan_score.test.js`,
+`cli/test/loss_policy_text.test.js`, `cli/assets/gateway/tests/test_spend_notice_features.py`. The registry rows also
+change the profile payload fixture and its totals.
+
+## Not verified
+
+- The inner fields of a live Read or search line in a transcript, taken from the Messages API shape.
+- That `systemMessage` never reaches the model.
+- Live behaviour in an installed plugin, the switch in all three UIs, and the added time per prompt: T007, not done.
