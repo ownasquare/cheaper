@@ -51,7 +51,8 @@ function isFile(file) {
   }
 }
 
-// latin1 keeps every byte; a name is read as UTF-8 only to look for the file.
+// latin1 keeps every byte; a name is read as UTF-8 only to look for the file. Not \s: in latin1 it takes the
+// byte 0xA0, which is half of a letter such as U+00E0.
 function absoluteImports(bytes, dir) {
   const folder = Buffer.from(dir).toString('latin1');
   const utf8 = (text) => Buffer.from(text, 'latin1').toString('utf8');
@@ -60,7 +61,7 @@ function absoluteImports(bytes, dir) {
     const mark = /^\s*(```|~~~)/.exec(line);
     if (mark) fence = fence === null ? mark[1] : fence === mark[1] ? null : fence;
     if (mark || fence !== null) return line;
-    return line.replace(/(`+)[\s\S]*?\1|(^|\s)@((?:\\ |\S)+)/g, (all, ticks, before, name) => {
+    return line.replace(/(`+)[\s\S]*?\1|(^|[ \t\r])@((?:\\ |[^ \t\r])+)/g, (all, ticks, before, name) => {
       if (ticks || name.startsWith('/') || name.startsWith('~')) return all;
       const plain = name.replace(/\\ /g, ' ');
       if (!isFile(path.resolve(dir, utf8(plain)))) return all;

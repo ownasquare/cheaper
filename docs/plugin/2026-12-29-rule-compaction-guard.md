@@ -2,7 +2,7 @@
 
 `cli/assets/plugin/hooks/rule_guard.js`. Spec 014 FR-001, FR-002, FR-014, FR-015, FR-025; plan items 1 to 4 and 15.
 Test: `cli/test/rule_guard.test.js`. Nothing installs or runs it yet: the install and its settings hook are T004,
-the plugin hook is T007. Plugin 0.5.18 only ships the file.
+the plugin hook is T007. Plugin 0.5.19 only ships the file.
 
 ## Why
 An install leaves the original rule files out (`claudeMdExcludes`) and loads shorter checked copies. Without a check at

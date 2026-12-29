@@ -116,6 +116,15 @@ test('relative imports that exist are made absolute, and nothing else changes', 
     + `Code \`@x.md\` stays.\n\`\`\`\n@x.md\n\`\`\`\ncafé @${abs}\n`);
 });
 
+test('a name with a non-ASCII letter is read whole', () => {
+  const c = setup();
+  const file = path.join(c.cfg, 'rules', '\u00e0.md'); // its second byte is 0xA0
+  write(file, 'x');
+  write(c.source, 'See @\u00e0.md now.\n');
+  c.run();
+  assert.strictEqual(read(c.place), `See @${file} now.\n`);
+});
+
 test('an exclusion or the hook entry removed by hand puts the original back', () => {
   for (const doc of [{ claudeMdExcludes: [] }, {}]) {
     const c = setup();
@@ -248,6 +257,8 @@ test('the switch: one table for the two features', () => {
   assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), true);
   write(file, '{');
   assert.strictEqual(of({}, true), false);
+  // As features.py: a variable is above the hold that an unreadable store puts on.
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), true);
 });
 
 test('SC-009: 40 sources, 256 KB together, median of 10 runs', () => {
