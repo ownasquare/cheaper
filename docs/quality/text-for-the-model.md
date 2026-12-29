@@ -36,7 +36,14 @@ It asks for more written down, not for less reading or thinking. A default insta
 
 With the `block_handover` switch on, the model is given `BLOCK_RULE` from `thrift.js` (under 900 characters): at the end
 of a block of long-running work, commit and push, write a brief under 2 KB, continue in a new session with the same
-title and archive the old one. What can be lost: anything the brief leaves out. A default install does not send it.
+title and tell the user the old one can be archived. What can be lost: anything the brief leaves out. A default install does not send it.
+
+## Sent only when rules were excluded: rule diet (spec 013, plugin 0.5.14)
+
+With the `rule_diet` switch `on` and rules excluded in the project, session start adds one line of at most 600
+characters: `[Cheaper rules] Not loaded in this project, no sign of use in its history: <names>. If the task touches
+one, read <rules folder>/<name>.md first.` What can be lost: a rule the history shows no sign of is not loaded unless
+the model reads it. A default install does not send it.
 
 ## The Opus solver (plugin 0.5.6)
 

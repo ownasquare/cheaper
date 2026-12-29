@@ -48,11 +48,11 @@ def test_ids_are_unique_and_every_mode_feature_uses_layer_kits_env_name():
     ids = [f.id for f in F.FEATURES]
     assert len(ids) == len(set(ids)) >= 10
     for f in F.FEATURES:
-        if "shadow" in f.states:                  # a layer_kit layer: off/shadow, or off/shadow/on
+        if "shadow" in f.states and f.id not in F.CLIENT_SIDE:   # a layer_kit layer: off/shadow, or off/shadow/on
             assert f.id in layer_kit.LAYERS, f.id
             assert f.env == layer_kit.ENV_PREFIX + f.id.upper(), f.id
     # and every layer layer_kit knows has a switch
-    assert {f.id for f in F.FEATURES if "shadow" in f.states} == set(layer_kit.LAYERS)
+    assert {f.id for f in F.FEATURES if "shadow" in f.states} - F.CLIENT_SIDE == set(layer_kit.LAYERS)
 
 
 def test_the_called_layers_are_live_and_the_libraries_without_a_caller_are_not_wired():

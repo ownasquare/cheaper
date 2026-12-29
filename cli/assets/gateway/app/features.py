@@ -567,12 +567,21 @@ FEATURES: tuple = (
     Feature(
         id="block_handover", label="Block handover", group="Observation",
         summary="Claude Code plugin only: tells a long-running session to finish one block, write a short brief, "
-                "continue in a new session with the same title and archive the old one.",
+                "continue in a new session with the same title; you archive the old one.",
         states=SWITCH, env="CHEAPER_BLOCK_HANDOVER", live=True, wired=True, default="off",
-        proof="An instruction to the model, which may not follow it; starting and archiving sessions needs the "
-              "Claude desktop app. No saving is measured and no saving row is written. Needs plugin 0.5.12 "
+        proof="An instruction to the model, which may not follow it; starting sessions needs the "
+              "Claude desktop app. No saving is measured and no saving row is written. Needs plugin 0.5.15 "
               "(cheaper install plugin).",
         docs="docs/plugin/2026-12-29-block-handover.md"),
+    Feature(
+        id="rule_diet", label="Rule diet", group="Observation",
+        summary="Claude Code plugin only: stops loading global rule files that a project's history shows no sign of "
+                "using. shadow only records what it would leave out; on writes it.",
+        states=MODES, env="CHEAPER_RULE_DIET", live=True, wired=True, default="off",
+        proof="It writes claudeMdExcludes into the project's untracked .claude/settings.local.json, and "
+              "`cheaper rules restore` takes it back. No saving measured and no saving row. Needs plugin 0.5.14 and a "
+              "CLI with rules.",
+        docs="docs/plugin/2026-12-29-rule-diet.md"),
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
@@ -600,7 +609,7 @@ BY_ID = {f.id: f for f in FEATURES}
 # Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
 # prove lossless in the gateway.
 CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notice", "parallel_sessions_notice",
-                         "plan_gate", "block_handover"})
+                         "plan_gate", "block_handover", "rule_diet"})
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the
@@ -982,6 +991,10 @@ def _state_of(f: Feature, env: Mapping[str, str]) -> str:
         if _truthy(env.get(KILL_ENV)):
             return "off"
         return "shadow" if str(env.get(f.env, "")).strip().lower() in ("shadow", "on") else "off"
+    if f.id in CLIENT_SIDE and "shadow" in f.states:
+        # No gateway layer: the plugin and the CLI read the switch themselves, by this same rule.
+        value = str(env.get(f.env, "")).strip().lower()
+        return "off" if _truthy(env.get(KILL_ENV)) or value not in f.states else value
     if "shadow" in f.states:
         import layer_kit  # lazy: layer_kit imports this module for its default environment
         mode = layer_kit.layer_mode(f.id, None, env)

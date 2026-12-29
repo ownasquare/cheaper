@@ -2,7 +2,8 @@
 
 **What:** switch `block_handover` (Features tab, or `CHEAPER_BLOCK_HANDOVER`), off by default. When on, the Claude
 Code plugin tells the model to finish a block, write a brief under 2 KB to `~/.cheaper/handover/<title-slug>.md`,
-start a fresh session with the same title that reads it, then archive the old session.
+start a fresh session with the same title that reads it, then tell you the old chat can be archived (0.5.15; 0.5.12
+asked it to archive itself, which auto mode refused).
 
 **Why:** owner, 2026-12-29: long-running sub-threads get dearer block after block because each turn re-sends the
 history. Each new block should start in a clean chat with the same name, reading a short brief.
@@ -44,3 +45,38 @@ late UserPromptSubmit switch=on     exit=0 bytes=0    handover_matches=0
 
 This proves the installed script emits the rule, not that the app shows it to the model. A store without
 `"version":1` and `"overrides"` is silently read as off.
+
+### 2. A real handover in the desktop app: not verified (blocked)
+
+A probe brief was written to `~/.cheaper/handover/` (removed afterwards), then one `start_session` call was made
+(`initiation: user_asked`, fresh context, no worktree, asked to read the brief, reply one line and archive itself).
+It was made on a turn begun by another session's message. The app session's auto mode refused it:
+
+```
+Permission for this action was denied by the Claude Code auto mode classifier. Reason: [No rule named]
+No rule or reason came with this block.
+```
+
+It was not retried another way. So none of these is shown: a start from such a turn (the refusal is auto mode's
+check, not a turn-origin rule, and gives no reason), the new session appearing in the list, or a session archiving
+itself. The `archive_session` tool description documents `"self"`; that is not a test. **What it means for the
+switch:** in auto mode the start that `BLOCK_RULE` asks for can be refused, and the model then has to take the
+`HANDOVER <path>` route.
+
+### 4. The toggle shows in the Features UI: verified (gateway dashboard only)
+
+The running gateway on port 8787 was left alone. A second one ran from the installed `~/.cheaper/gateway/app` files
+on port 8873 with a temporary `HOME`, database, token and `CHEAPER_FEATURES_FILE`, then was stopped.
+
+```
+GET /api/v1/features -> 200; row {"id":"block_handover","title":"Block handover","state":"off","default":"off"}
+```
+
+In the built-in browser, the Features tab searched for "block handover" showed one row under Observation with
+Off selected (screenshot inspected). Clicking On wrote `version 1, block_handover: on` to the temporary store. The
+real `~/.cheaper/features.json` hash was the same before and after. The desktop and web UIs were not checked.
+
+**0.5.15 (2026-12-29):** the chat no longer archives itself. The probe started a successor, which read its brief, and
+auto mode refused the archive step. Now the old chat tells you it can be archived. Tests after merging dev: the handover,
+tagline, loss-text and gateway feature tests pass; two hook tests fail identically on dev `a4d12cec` without this change
+(`off with nothing on record ...` and `no network or write-outside code ...`, from the spec 013 merge).
