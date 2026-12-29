@@ -128,3 +128,8 @@ the cached `45.8.2` copy under General-Cache has no binary). It loaded the dashb
 none of the four switch names and `capturePage` failed with `UnknownVizError`. A second run with a corrected script
 was refused by heavy-run (another run held this Mac) and was not retried. Whether the four switches show in the desktop
 window is unverified; the dashboard it loads listed them in the earlier live check.
+
+**After the fixes.** Linux run `52607562321` at `c38ff1d5`, which contains them, passed every step: Node 2,026 tests
+with 0 failed and 1 skipped, gateway pytest 15,929 passed, 2 skipped and 6 xfailed, Playwright 1,094 passed and 52
+skipped. Against the code before the fixes, the four new tests of the fixed behaviour fail (43 passed, 4 failed).
+The live plan gate and the added-time figures above were taken before plugin 0.5.13 and were not rerun.
