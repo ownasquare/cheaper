@@ -75,7 +75,7 @@ Work that has a spec MUST have its spec, plan and tasks scored with `cheaper pla
   make a claim look broader.
 - A production deploy, a package publish, spending money and deleting user data each need the owner's explicit request.
 - Large work runs the Spec Kit steps before code. Its tasks name their files, their test and their done condition.
-- After speckit-analyze, run `cheaper plan-score specs/<NNN>-<slug>` (principle IX). Specs written before 1.1.0 are not rescored.
+- After speckit-analyze, run `cheaper plan-score specs/<NNN>-<slug>` (principle IX). Specs written before this principle are not rescored.
 
 ## Governance
 
