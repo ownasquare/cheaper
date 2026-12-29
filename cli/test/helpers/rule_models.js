@@ -45,6 +45,13 @@ if (!argv.includes('--json-schema')) {
       data = { copy: first + '\\n# ' + name + '\\n- Send ' + name + ' invoice day 3 of each month.\\n', entries: [
         { from: 1, to: 1, how: 'verbatim', at: [2, 2] }, { from: 3, to: 3, how: 'compacted', at: [3, 3] },
         { from: 5, to: 5, how: 'moved', why: 'history' }] };
+      // A line added after the history is kept as it is.
+      for (const m of input.split('## word-for-word.json')[0].matchAll(/\\n\\s*(\\d+)  (- [^\\n]*)/g)) {
+        if (Number(m[1]) <= 5) continue;
+        data.copy += m[2] + '\\n';
+        const at = data.copy.split('\\n').length - 1;
+        data.entries.push({ from: Number(m[1]), to: Number(m[1]), how: 'verbatim', at: [at, at] });
+      }
     } else {
       const list = (n) => JSON.parse(new RegExp('## File ' + n + ': entries\\\\n\\\\n(.*)').exec(input)[1]);
       const answer = (e, verdict) => ({ from: e.from, to: e.to, verdict, quote: 'day 3' });

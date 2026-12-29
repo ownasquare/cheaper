@@ -84,3 +84,8 @@ the places, `cheaper-rules/` and the backups.
 
 **Not verified:** a real `claude` in the self-check or in a session (the tests use a stand-in); that the real program
 takes `--no-session-persistence` and these variables, and sends nothing outside 127.0.0.1; Linux.
+
+## Model calls and the watch (T013; FR-006 `build`, FR-026 to FR-028)
+
+`cheaper rules compact build`, `skip` and `sync`, and the look after a command, are described in
+[2026-12-29-rule-compaction-model-calls.md](2026-12-29-rule-compaction-model-calls.md).

@@ -26,6 +26,8 @@ const FLOOR_TOKENS = 10000;
 const WAITS = [HOUR, 4 * HOUR, DAY];
 const PAUSE_MS = 7 * DAY;
 const MAX_ROWS = 200;                           // FR-025
+// Longer than any run, a build by hand included: only a dead owner frees the lock early.
+const LOCK_STALE_MS = 25 * HOUR;
 const PLACES = 'cheaper-compact';
 const estTokens = (chars) => Math.ceil(chars / 3.5);
 const estimate = (chars) => 4 * estTokens(chars); // both calls, both directions (plan step 9)
@@ -199,7 +201,7 @@ async function compactOne(x, src, run) {
   if (!made.ok) return row('not_built', { why: made.reason });
   const r = await writer.build(made.dir, {
     program: run.program, env: x.p.env, configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
-    pollMs: x.o.pollMs, callMs: x.o.callMs, writerModel: run.writerModel, reviewModel: run.reviewModel,
+    pollMs: x.o.pollMs, callMs: x.o.callMs, over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS, writerModel: run.writerModel, reviewModel: run.reviewModel,
   });
   const used = { tokens: r.tokens, putBack: r.putBack, why: r.why, bytesBefore: src.bytes };
   if (r.result !== 'passed') return row(r.result, used);
@@ -274,8 +276,11 @@ async function sync(opts) {
   if (!switchOn(x)) return no('off');
   if (x.o.auto && x.now() - readState(x).lookAt < HOUR) return no('looked');
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
-  const release = core.tryLock(x.lockFile, RUN_MS + 5 * 60 * 1000);
-  if (!release) return no('locked');
+  const release = core.tryLock(x.lockFile, LOCK_STALE_MS);
+  if (!release) {
+    writeState(x, { ...readState(x), lookAt: x.now() }); // one process an hour, not one per command
+    return no('locked');
+  }
   try {
     const state = readState(x);
     state.lookAt = x.now();
@@ -309,7 +314,8 @@ const SYNC = { start(command, args, childEnv) {
 /** After a `cheaper` command: at most one detached look an hour. Writes nothing itself. */
 function afterCommand(command, opts) {
   const x = context(opts);
-  if (command === 'rules' || isChild(x.p)) return false;
+  // Never after `uninstall`: it must not build again, or bring back the folder a purge removed.
+  if (command === 'rules' || command === 'uninstall' || isChild(x.p)) return false;
   const off = stored(x.p) === 'off' && Boolean(manifestOf(x.p));
   if (!off) {
     if (!switchOn(x)) return false;
@@ -351,10 +357,10 @@ async function build(files, opts) {
   log(`Writer ${writerModel}, reviewer ${reviewModel}. About ${total} of your own tokens (estimated, both calls).`);
   if (x.o.dryRun) return { ok: true, dryRun: true, built: [], estimate: total };
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
-  const release = core.tryLock(x.lockFile, RUN_MS + 5 * 60 * 1000);
+  const release = core.tryLock(x.lockFile, LOCK_STALE_MS);
   if (!release) return fail('Another run is going on; try again when it has ended.');
   try {
-    writeState(x, { ...readState(x), handBuildAt: x.now() });
+    writeState(x, { ...readState(x), handBuildAt: x.now(), lookAt: x.now() });
     const run = runOf(x, true, { writerModel, reviewModel });
     if (run.stopped()) return fail('Rule compaction is switched off.');
     if (!run.program) return fail('The claude program was not found on your PATH.');

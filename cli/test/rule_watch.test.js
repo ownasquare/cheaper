@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const WATCH = require('../src/rule_watch');
+const guard = require('../assets/plugin/hooks/rule_guard');
 const { world, ruleText, read, put, cleanup } = require('./helpers/rule_models');
 
 test.after(cleanup);
@@ -27,9 +28,16 @@ test('end to end: a new rule and an edited one are compacted with no command typ
   w.rule('shed-rota', ruleText('shed-rota'), 0);
   w.rule('tone-notes', `${ruleText('tone-notes')}\n- Send tone-notes invoice.\n`, 0);
   assert.strictEqual((await sync(w)).why, 'nothing', 'both were saved just now');
+  // A session in between holds the new text in full: the guard fills the place, the new rule loads by itself.
+  guard.run({ configDir: w.claude, env: { ...w.env, CHEAPER_FEATURES_FILE: w.features, CLAUDE_PROJECT_DIR: w.project } });
+  assert.strictEqual(read(w.place('tone-notes')), read(path.join(w.claude, 'rules', 'tone-notes.md')));
+  assert.ok(!JSON.parse(read(w.settings)).claudeMdExcludes.some((x) => x.includes('shed-rota')));
   later(w, 2 * HOUR);
   const r = await sync(w);
-  assert.deepStrictEqual(r.built.map((x) => path.basename(x.path, '.md')).sort(), ['shed-rota', 'tone-notes']);
+  assert.deepStrictEqual(results(r), ['shed-rota:installed', 'tone-notes:installed']);
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps', 'rules/shed-rota', 'rules/tone-notes']);
+  assert.match(read(w.place('tone-notes')), /- Send tone-notes invoice\./);
+  assert.match(read(w.place('shed-rota')), /Send shed-rota invoice day 3/);
   assert.ok(r.built.every((x) => x.tokens > 0), 'what it used is recorded');
   assert.ok(WATCH.report(w.o).tokensToday <= 300000);
   assert.strictEqual(w.stored(), undefined, 'an automatic install is not the user\'s choice');
@@ -75,7 +83,12 @@ test('a second run ends at once; the lock of a dead process is taken over', asyn
   assert.strictEqual((await sync(w)).why, 'locked');
   assert.strictEqual(w.calls().length, 0);
   put(lock, JSON.stringify({ pid: 999999999, at: Date.now() }));
+  later(w, 2 * HOUR); // the refused run counted as this hour's look
   assert.strictEqual((await sync(w)).ran, true);
+  // A build by hand may run for hours: its lock is not taken over while its process lives.
+  put(lock, JSON.stringify({ pid: process.pid, at: Date.now() - 30 * 60 * 1000 }));
+  later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).why, 'locked');
 });
 
 test('300,000 tokens in 24 hours are not passed; a day later the file is built', async () => {
@@ -170,6 +183,7 @@ test('the child variable starts no look and writes nothing', async () => {
     assert.strictEqual((await sync(w)).why, 'child');
     assert.deepStrictEqual([started.length, fs.existsSync(w.dir)], [0, false]);
     delete w.env.CHEAPER_RULE_COMPACT_CHILD;
+    assert.strictEqual(WATCH.afterCommand('uninstall', w.o), false, 'nothing is built after an uninstall');
     assert.strictEqual(WATCH.afterCommand('status', w.o), true);
     assert.deepStrictEqual(started[0][1].slice(1, 5), ['rules', 'compact', 'sync', '--auto']);
     await sync(w);
