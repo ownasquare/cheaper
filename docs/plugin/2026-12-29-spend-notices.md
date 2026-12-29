@@ -110,3 +110,10 @@ the id was observed.
 
 The `compact_boundary` line was checked: Claude Code 2.1.346, `/compact` in a stand-in API session, wrote
 `{"type":"system","subtype":"compact_boundary","isSidechain":false}`. An automatic compaction was not triggered.
+
+Tests after the fixes, on a remote machine at `e9a0812b`: `spend_notices`, `plan_gate`, `plan_score`,
+`loss_policy_text`, `thrift_hooks` and `inject_tagline`: 113 passed, 0 failed, 0 skipped.
+
+**A `cheaper` CLI without `plan-score` (FR-015): covered.** `plan_gate.test.js` runs a stand-in CLI that answers
+"Unknown command" (`FAKE_MODE` `old`): the model gets nothing, and the person gets the line that says how to score
+by hand. "Silent" means silent to the model; FR-015 asks for that line.
