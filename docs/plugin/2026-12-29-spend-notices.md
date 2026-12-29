@@ -107,3 +107,6 @@ Fixed in plugin 0.5.13:
 
 Not changed: after `/clear` under the same session id a turn could be reported twice; no case of Claude Code keeping
 the id was observed.
+
+The `compact_boundary` line was checked: Claude Code 2.1.346, `/compact` in a stand-in API session, wrote
+`{"type":"system","subtype":"compact_boundary","isSidechain":false}`. An automatic compaction was not triggered.
