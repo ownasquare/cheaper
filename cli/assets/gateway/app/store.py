@@ -249,55 +249,63 @@ def read_segment(file: str, on_row) -> dict:
     """
     stats = {"rows": 0, "bad": 0, "partial_tail": 0, "future_schema": 0, "bytes": 0,
              "unreadable": 0, "corrupt": 0}
+    gz = file.lower().endswith(".gz")
+    # Line by line, never the whole file: a month is hundreds of megabytes, and reading,
+    # decoding and splitting it held several copies of it at once.
     try:
-        with open(file, "rb") as fh:
-            data = fh.read()
+        if gz:
+            # gzip raises BadGzipFile (an OSError) on a bad header, EOFError on a
+            # truncated member and zlib.error on a corrupt payload. All three are the
+            # SAME claim -- "these bytes are not an inflatable segment" -- and all three
+            # are `corrupt`, never a quiet month. The whole member is inflated once
+            # before any row is delivered, so a torn file delivers none.
+            with open(file, "rb") as fh:
+                try:
+                    with gzip.GzipFile(fileobj=fh) as z:
+                        while z.read(1 << 16):
+                            pass
+                except (OSError, EOFError, zlib.error, ValueError):
+                    stats["corrupt"] = 1
+                    return stats
+        with (gzip.open if gz else open)(file, "rb") as fh:
+            for chunk in fh:                # binary lines end on b"\n" only
+                _scan_line(chunk, stats, on_row)
     except OSError:
         stats["unreadable"] = 1
-        return stats
-    if file.lower().endswith(".gz"):
-        # gzip raises BadGzipFile (an OSError) on a bad header, EOFError on a truncated
-        # member and zlib.error on a corrupt payload. All three are the SAME claim --
-        # "these bytes are not an inflatable segment" -- and all three are `corrupt`,
-        # never a quiet month.
-        try:
-            data = gzip.decompress(data)
-        except (OSError, EOFError, zlib.error, ValueError):
-            stats["corrupt"] = 1
-            return stats
-    raw = data.decode("utf-8", "replace")
-    stats["bytes"] = len(raw.encode("utf-8"))
-    parts = raw.split("\n")
-    tail = parts.pop()                      # '' when the file ends in \n
-    if tail:
-        stats["partial_tail"] = 1           # a genuinely partial last record
-    for line in parts:
-        s = line.strip()
-        if not s:
-            continue
-        if s[0] != "{":
-            stats["bad"] += 1
-            continue
-        try:
-            o = json.loads(s)
-        except ValueError:
-            stats["bad"] += 1
-            continue
-        if not isinstance(o, dict):
-            stats["bad"] += 1
-            continue
-        v = _js_number(o.get("v"))
-        # A schema version higher than this reader understands is a VISIBLE REFUSAL,
-        # never a zero and never "the row was absent".
-        if v is not None and v > SCHEMA_V:
-            stats["future_schema"] += 1
-            continue
-        stats["rows"] += 1
-        try:
-            on_row(o)
-        except Exception:                   # one bad row must not end the scan
-            pass
     return stats
+
+
+def _scan_line(chunk: bytes, stats: dict, on_row) -> None:
+    line = chunk.decode("utf-8", "replace")
+    stats["bytes"] += len(line.encode("utf-8"))
+    if not line.endswith("\n"):
+        stats["partial_tail"] = 1       # a genuinely partial last record
+        return
+    s = line.strip()
+    if not s:
+        return
+    if s[0] != "{":
+        stats["bad"] += 1
+        return
+    try:
+        o = json.loads(s)
+    except ValueError:
+        stats["bad"] += 1
+        return
+    if not isinstance(o, dict):
+        stats["bad"] += 1
+        return
+    v = _js_number(o.get("v"))
+    # A schema version higher than this reader understands is a VISIBLE REFUSAL,
+    # never a zero and never "the row was absent".
+    if v is not None and v > SCHEMA_V:
+        stats["future_schema"] += 1
+        return
+    stats["rows"] += 1
+    try:
+        on_row(o)
+    except Exception:                   # one bad row must not end the scan
+        pass
 
 
 def _segment_end_ms(ym: str) -> int:
@@ -315,6 +323,20 @@ def _segment_end_ms(ym: str) -> int:
     return int(datetime(yy, mm, 2, tzinfo=timezone.utc).timestamp() * 1000)
 
 
+# Fields whose values repeat across many rows. ``json.loads`` builds a new key and value
+# string for every line, which on a large store was most of what a row cost.
+_SHARED_VALUES = frozenset((
+    "w", "inst", "prov", "conf", "harness", "sess", "base", "bsrc", "served", "pday",
+    "erule", "reason", "ctier", "svc", "speed", "usrc", "sfile", "sbase"))
+
+
+def _share(o: dict, memo: dict) -> dict:
+    """``o`` with its keys and repeated string values taken from one shared copy."""
+    share = memo.setdefault
+    return {share(k, k): share(v, v) if type(v) is str and k in _SHARED_VALUES else v
+            for k, v in o.items()}
+
+
 def read_all(directory: str | None = None, since_ms: int | float | None = None) -> dict:
     """Read every segment, newest month first. Returns ``{rows, stats}``."""
     d = directory or events_dir()
@@ -322,6 +344,7 @@ def read_all(directory: str | None = None, since_ms: int | float | None = None) 
     rows: list = []
     stats = {"segments": 0, "rows": 0, "bad": 0, "partial_tail": 0,
              "future_schema": 0, "bytes": 0, "unreadable": 0, "corrupt": 0}
+    memo: dict = {}
     for seg in segs:
         if since_ms and seg["ym"]:
             try:
@@ -332,6 +355,7 @@ def read_all(directory: str | None = None, since_ms: int | float | None = None) 
         stats["segments"] += 1
 
         def _collect(o, _seg=seg):
+            o = _share(o, memo)
             o["_seg"] = _seg["name"]
             o["_w"] = o.get("w") or _seg["writer"]
             rows.append(o)

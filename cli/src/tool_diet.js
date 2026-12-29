@@ -371,6 +371,15 @@ function gitIgnores(dir, file) {
   }
 }
 
+// The same write lock as the rule and MCP diets, which edit the same project file. Required here and not at the top:
+// diet_core.js requires this module.
+function locked(p, fn) {
+  const core = require('./diet_core');
+  fs.mkdirSync(p.cheaperDir, { recursive: true });
+  return core.withWriteLock(core.basePaths({ home: p.home, cheaperDir: p.cheaperDir }), fn)
+    || { ok: false, error: 'another process is writing; try again' };
+}
+
 // Turn ONE server on for ONE project, in its untracked `.claude/settings.local.json`. Claude Code's
 // settings rules let a project-local `true` win over a user-level `false` (docs/tool-diet, sec 5).
 function turnOn(id, opts) {
@@ -380,6 +389,10 @@ function turnOn(id, opts) {
   if (!s) return { ok: false, error: 'unknown server "' + id + '"; known: ' + reg.servers.map((x) => x.id).join(', ') };
   const cc = s.claudeCode;
   if (!cc || cc.kind !== 'enabledPlugins') return { ok: false, appManaged: true, error: s.label + ' is switched in the Claude desktop app, not in a settings file', how: cc ? cc.switch : '' };
+  return locked(p, () => turnOnLocked(p, cc));
+}
+
+function turnOnLocked(p, cc) {
   const r = readJson(p.projectLocal);
   if (r.exists && !r.ok) return { ok: false, error: p.projectLocal + ' is ' + r.error + '; left as it is' };
   const data = r.data;
@@ -412,6 +425,10 @@ function turnOff(id, opts) {
 // left in it. A file that cannot be parsed now is left alone and the record is kept for a later try.
 function turnOffEntry(entry, opts) {
   const p = resolvePaths(opts);
+  return locked(p, () => turnOffLocked(p, entry));
+}
+
+function turnOffLocked(p, entry) {
   const file = entry.file;
   const r = readJson(file);
   if (r.exists && !r.ok) return { ok: false, error: file + ' is ' + r.error + '; left as it is' };
