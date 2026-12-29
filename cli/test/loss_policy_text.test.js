@@ -104,6 +104,18 @@ test('the plan gate text asks for nothing on the list, and a default install doe
   assert.ok(!/plan[ -]score|score the plan/i.test(out));
 });
 
+test('the rule diet line asks for nothing on the list (spec 013 FR-018)', (t) => {
+  const home = tempHome(t);
+  fs.mkdirSync(path.join(home, '.cheaper'), { recursive: true });
+  const project = path.join(home, 'shop');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(home, '.cheaper', 'rule-diet.json'),
+    JSON.stringify({ projects: { [project]: { applied: { names: ['billing-steps'], paths: [] } } } }));
+  const line = withEnv({ HOME: home }, () => HOOK.ruleLine(project));
+  assert.ok(line.includes('billing-steps'), 'non-vacuity');
+  assert.deepEqual(asks(line), []);
+});
+
 test('the policy keeps the escalation of risky work and the savings line word for word', () => {
   const lines = read('hooks', 'context', 'router-policy.md').split('\n');
   const line = (start) => lines.find((l) => l.startsWith(start)) || '';
