@@ -2,6 +2,7 @@
 // Reverse of install.js. Removes each component cleanly and idempotently, and
 // never touches unrelated user data (other plugins/marketplaces/hooks/settings).
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const P = require('./paths');
 const { c, removePath, readJSONForUpdate, writeJSON, whichSync, bytesUnder } = require('./util');
@@ -265,10 +266,40 @@ function uninstallDiet(d) {
   return d.key + ' -> ' + (done ? d.back + ' in ' + done + ' project(s)' : '(' + d.none + ')');
 }
 
+// Rule compaction (rule_compact.js, spec 014 FR-018) excludes originals in the user's settings and loads copies. Its
+// restore is exported only through `off()`, which also stores the user's choice "off"; an uninstall is not that choice,
+// so the store it writes is a throwaway one. `off()` is called only when a set is on record, so that a user who never
+// used the feature gets no new file. Throws while the originals are still excluded.
+function uninstallRuleCompact() {
+  const claudeDir = require('./diet_core').basePaths({}).claudeDir;
+  const root = path.join(claudeDir, 'cheaper-rules');
+  const record = path.join(root, 'manifest.json');
+  const places = path.join(claudeDir, 'rules', 'cheaper-compact');
+  const found = fs.existsSync(root) || fs.existsSync(places);
+  let restored = 0;
+  if (fs.existsSync(record)) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-uninstall-'));
+    let r;
+    try {
+      r = require('./rule_compact').off({ env: { ...process.env, CHEAPER_FEATURES_FILE: path.join(tmp, 'features.json') } });
+    } finally { removePath(tmp); }
+    if (!r.ok || fs.existsSync(record)) throw new Error('rule-compact -> NOT restored: ' + r.reason);
+    restored = r.restored.length;
+  }
+  // No record from here on, so no settings entry: what is left (the one-day line, a stopped install) goes at once.
+  removePath(path.join(places, 'cheaper-restored-note.md'));
+  try { fs.rmdirSync(places); } catch { /* absent, or holds files that are not ours */ }
+  removePath(root);
+  if (!found) return { changed: false, msg: 'rule-compact -> (not installed by Cheaper)' };
+  return { changed: true, msg: `rule-compact -> ${restored ? restored + ' original(s) load again' : 'leftover files removed'}`
+    + '; restart open Claude sessions' };
+}
+
 const COMPONENTS = [
   { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
   { key: 'rule-diet', label: 'Rule diet', fn: () => uninstallDiet(DIETS[0]) },
   { key: 'mcp-diet', label: 'MCP diet', fn: () => uninstallDiet(DIETS[1]) },
+  { key: 'rule-compact', label: 'Rule compaction', fn: () => uninstallRuleCompact().msg },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   // BEFORE the cli row: the block this removes tells other tools to run `cheaper`.
   { key: 'taglines', label: 'Savings lines in other tools', fn: uninstallTaglines },
@@ -448,6 +479,21 @@ function uninstall({ components, purge } = {}) {
         });
         return results;
       }
+    }
+    // Rule compaction's record is in the config folder, but the CLI that can restore it is in ~/.cheaper: restore it
+    // first (a scoped uninstall never ran its row), and stop the purge while an original is still excluded.
+    try {
+      const rc = uninstallRuleCompact();
+      if (rc.changed && !keys.includes('rule-compact')) {
+        results.push({ key: 'rule-compact', ok: true, msg: rc.msg + '   (restored before --purge)' });
+      }
+    } catch (e) {
+      results.push({
+        key: 'purge', ok: false,
+        msg: `refusing to delete ${P.CHEAPER_DIR}: ${e.message}. Fix the file it names, run `
+          + '`cheaper rules compact off`, then re-run --purge.',
+      });
+      return results;
     }
     // The optional account's sign-in lives in the OS credential store, which removing ~/.cheaper does not reach. Delete it
     // here too: local only, no network, and a no-op (no process spawned) unless an account base is in force. The

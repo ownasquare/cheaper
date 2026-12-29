@@ -141,24 +141,28 @@ function projectExcludes(projectDir, userSettings) {
     if (real(file) === real(userSettings)) continue;
     try {
       const list = JSON.parse(fs.readFileSync(file, 'utf8')).claudeMdExcludes;
-      for (const entry of list) if (typeof entry === 'string') found.push([entry, globRe(entry)]);
+      for (const entry of list) if (typeof entry === 'string') found.push([entry, globRe(entry), real(entry)]);
     } catch { /* none, or not readable as a list */ }
   }
   // Since 2.1.239 either side of a symlink matches (research R3).
-  return (file) => found.length > 0
-    && found.some(([entry, re]) => entry === file || re.test(file) || re.test(real(file)) || real(entry) === real(file));
+  return (file) => {
+    if (!found.length) return false;
+    const to = real(file); // resolved once: SC-009
+    return found.some(([entry, re, at]) => entry === file || re.test(file) || re.test(to) || at === to);
+  };
 }
 
 const listed = (names) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '));
 
 /**
  * One check of every source. Writes a place only when it differs.
- * Returns {line, fellBack, unread, unwritable, excluded}; `line` is for the model, '' when there is nothing to say.
+ * Returns {line, fellBack, unread, unwritable}; `line` is for the model, '' when there is nothing to say.
  */
 function run({ configDir, env = process.env } = {}) {
   const dir = configDir || env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const root = path.join(dir, 'cheaper-rules');
-  const result = { line: '', fellBack: [], unread: [], unwritable: [], excluded: [] };
+  const result = { line: '', fellBack: [], unread: [], unwritable: [] };
+  const excluded = [];
   const manifest = manifestOf(root);
   if (manifest === null) return result;
   if (manifest === undefined) {
@@ -172,7 +176,7 @@ function run({ configDir, env = process.env } = {}) {
     const place = path.join(dir, 'rules', 'cheaper-compact', `${key}.md`);
     const source = bytesOf(entry.path);
     // FR-016: a name pattern leaves the copy out too; a path does not, so the model is told.
-    if (source !== null && dropped(entry.path) && !dropped(place)) result.excluded.push(key);
+    if (source !== null && dropped(entry.path) && !dropped(place)) excluded.push(key);
     if (source === undefined) {
       result.unread.push(entry.path);
       continue;
@@ -195,7 +199,7 @@ function run({ configDir, env = process.env } = {}) {
   if (result.unwritable.length) parts.push(`a rule could not be written, read this now: ${listed(result.unwritable)}`);
   if (result.unread.length) parts.push(`cannot be read: ${listed(result.unread)}`);
   if (byHand) parts.push('a settings entry was removed by hand, so the full rules are used');
-  if (result.excluded.length) parts.push(`in this project these rules do not apply, although they loaded: ${result.excluded.join(', ')}`);
+  if (excluded.length) parts.push(`in this project these rules do not apply, although they loaded: ${excluded.join(', ')}`);
   if (result.fellBack.length) parts.push(`changed since checked, full text used: ${listed(result.fellBack)}`);
   if (parts.length) result.line = `Cheaper rule compaction: ${parts.join('; ')}.`.replace(/\s+/g, ' ').slice(0, LINE_MAX);
   return result;

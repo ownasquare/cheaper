@@ -307,10 +307,13 @@ test('the user settings, seen from the folder above them, are not a project\'s',
 test('SC-009: 40 sources, 256 KB together, median of 10 runs', () => {
   const text = 'a rule line\n'.repeat(Math.floor((256 * 1024) / 40 / 12));
   const c = setup(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`rules/r${i}`, [text, `${i}\n`]]).concat([['rules/billing-steps', [ORIGINAL, SHORT]]])));
+  // With a project that leaves some rules out, which is the costlier path.
+  const excludes = c.settings.paths.slice(0, 10).concat(Array.from({ length: 10 }, (_, i) => `**/none${i}.md`));
+  const env = { CLAUDE_PROJECT_DIR: project('settings.json', excludes) };
   const times = [];
   for (let i = 0; i < 10; i += 1) {
     const from = process.hrtime.bigint();
-    c.run();
+    c.run(env);
     times.push(Number(process.hrtime.bigint() - from) / 1e6);
   }
   const median = times.sort((a, b) => a - b)[5];

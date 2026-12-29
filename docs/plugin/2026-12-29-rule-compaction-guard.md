@@ -2,7 +2,7 @@
 
 `cli/assets/plugin/hooks/rule_guard.js`. Spec 014 FR-001, FR-002, FR-014, FR-015, FR-025; plan items 1 to 4 and 15.
 Test: `cli/test/rule_guard.test.js`. Nothing installs or runs it yet: the install and its settings hook are T004,
-the plugin hook is T007. Plugin 0.5.19 only ships the file; 0.5.20 adds FR-016.
+the plugin hook is T007. Plugin 0.5.19 only ships the file; 0.5.22 adds FR-016.
 
 ## Why
 An install leaves the original rule files out (`claudeMdExcludes`) and loads shorter checked copies. Without a check at
@@ -38,7 +38,7 @@ managed settings, and brace patterns (`{a,b}`) are not read as Claude Code might
 Output: nothing, or one line of at most 600 characters for the model: unwritable places (with the original to read),
 unreadable sources, a removal by hand, rules this project leaves out, and the sources that fell back. It never throws as a hook.
 
-`run({configDir, env})` returns `{line, fellBack, unread, unwritable, excluded}` for the CLI.
+`run({configDir, env})` returns `{line, fellBack, unread, unwritable}` for the CLI.
 
 ## Switch
 `stateOf(id, env, default)`: kill switch `CHEAPER_LAYERS_DISABLE` (`rule_compact` only), stored choice, variable,
