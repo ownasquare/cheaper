@@ -167,20 +167,22 @@ function featuresFile() {
   return process.env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
 }
 
-// --- rule diet (spec 013), off by default ------------------------------------------
-// The CLI (cli/src/rule_diet.js) does the work. These lines repeat its switch and project root rules, and a test
-// runs both on the same cases.
+// --- rule diet (spec 013) and MCP diet (spec 015), off by default ------------------
+// The CLI (cli/src/rule_diet.js, mcp_diet.js) does the work. These lines repeat its switch and project root rules,
+// and a test runs both on the same cases.
 
-function ruleDietMode() {
+function dietMode(id, variable) {
   if (/^(1|true|yes|on)$/i.test(String(process.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'off';
   try {
     const doc = JSON.parse(fs.readFileSync(featuresFile(), 'utf8'));
-    const chosen = doc.version === 1 && doc.overrides && typeof doc.overrides === 'object' ? doc.overrides.rule_diet : undefined;
+    const chosen = doc.version === 1 && doc.overrides && typeof doc.overrides === 'object' ? doc.overrides[id] : undefined;
     if (chosen === 'off' || chosen === 'shadow' || chosen === 'on') return chosen;
   } catch { /* the variable alone */ }
-  const v = String(process.env.CHEAPER_RULE_DIET || '').trim().toLowerCase();
+  const v = String(process.env[variable] || '').trim().toLowerCase();
   return v === 'shadow' || v === 'on' ? v : 'off';
 }
+const ruleDietMode = () => dietMode('rule_diet', 'CHEAPER_RULE_DIET');
+const mcpDietMode = () => dietMode('mcp_diet', 'CHEAPER_MCP_DIET');
 
 // The main checkout's root: a worktree's `.git` file points into it.
 function resolveRoot(cwd) {
@@ -203,10 +205,12 @@ function resolveRoot(cwd) {
   }
 }
 
-const ruleRecord = () => {
-  const r = readJson(path.join(os.homedir(), '.cheaper', 'rule-diet.json'), null);
+const dietRecord = (file) => {
+  const r = readJson(path.join(os.homedir(), '.cheaper', file), null);
   return r && r.projects && typeof r.projects === 'object' ? r.projects : {};
 };
+const ruleRecord = () => dietRecord('rule-diet.json');
+const mcpRecord = () => dietRecord('mcp-diet.json');
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -218,25 +222,33 @@ const SYNC = { start(command, args) {
   child.unref();
 } };
 
-// At most once a day per project. With exclusions on record and the switch not `on`, every start runs it, so they
-// are taken back without waiting a day. With the switch off and none on record, nothing is started or written.
-function startRuleSync(cwd, now) {
-  if (!stateDir()) return;
-  const state = ruleDietMode();
-  const held = Object.values(ruleRecord()).some((v) => v && v.applied);
-  if (state === 'off' && !held) return;
-  const root = resolveRoot(cwd);
+// Each diet is due at most once a day per project. With entries on record and its switch not `on`, it is due at every
+// start, so they are taken back without waiting a day. With its switch off and none on record it is never due.
+function dietDue(mode, record, stampFile, root, now) {
+  const state = mode();
+  const held = Object.values(record()).some((v) => v && v.applied);
+  if (state === 'off' && !held) return false;
   const restore = state !== 'on' && held;
-  const file = path.join(stateDir(), 'rule-diet-started.json');
+  const file = path.join(stateDir(), stampFile);
   const stamps = readJson(file, {}) || {};
   const key = crypto.createHash('sha256').update(root).digest('hex').slice(0, 16);
-  if (!restore && now - stamps[key] < DAY_MS) return;
+  if (!restore && now - stamps[key] < DAY_MS) return false;
   for (const [k2, at] of Object.entries(stamps)) if (!(now - at < 7 * DAY_MS)) delete stamps[k2];
   stamps[key] = now;
   writeJson(file, stamps);
+  return true;
+}
+
+// At most one process: with both diets due, one pass reads each transcript once for both.
+function startDietSync(cwd, now) {
+  if (!stateDir()) return;
+  const root = resolveRoot(cwd);
+  const rules = dietDue(ruleDietMode, ruleRecord, 'rule-diet-started.json', root, now);
+  const mcp = dietDue(mcpDietMode, mcpRecord, 'mcp-diet-started.json', root, now);
+  if (!rules && !mcp) return;
   const sibling = path.join(path.dirname(process.execPath), 'cheaper');
   const bin = process.env.CHEAPER_BIN || (fs.existsSync(sibling) ? sibling : null);
-  const args = ['rules', 'sync', '--project', root, '--auto'];
+  const args = [rules && mcp ? 'diets' : rules ? 'rules' : 'mcp', 'sync', '--project', root, '--auto'];
   SYNC.start(bin ? process.execPath : 'cheaper', bin ? [bin, ...args] : args);
 }
 
@@ -257,6 +269,25 @@ function ruleLine(cwd) {
   const shown = names.slice();
   while (shown.length && build(shown).length > RULE_LINE_MAX) shown.pop();
   return build(shown).slice(0, RULE_LINE_MAX);
+}
+
+const MCP_LINE_MAX = 400;
+
+// The same for the MCP servers Cheaper switched off in this project.
+function mcpLine(cwd) {
+  const entry = mcpRecord()[resolveRoot(cwd)];
+  const names = entry && entry.applied && Array.isArray(entry.applied.entries)
+    ? entry.applied.entries.map((e) => String(e && e.name).replace(/[\x00-\x1f\x7f]/g, '')) : [];
+  if (!names.length) return '';
+  const build = (shown) => {
+    const more = names.length - shown.length;
+    return '[Cheaper mcp] Off in this project, never called in its history: ' + shown.join(', ')
+      + (more ? (shown.length ? ' and ' : '') + more + ' more (cheaper mcp status)' : '')
+      + '. If the task needs one, run "cheaper mcp keep <name>" and tell the user; it may need a new session.';
+  };
+  const shown = names.slice();
+  while (shown.length && build(shown).length > MCP_LINE_MAX) shown.pop();
+  return build(shown).slice(0, MCP_LINE_MAX);
 }
 
 // --- spend notices (spec 011), all off by default --------------------------------
@@ -804,7 +835,8 @@ function enabledPlugins() {
 }
 
 function unusedNotice(cwd, cfg) {
-  const servers = enabledMcpServers(cwd);
+  // With the MCP diet on or in shadow, `cheaper mcp status` reports servers from the project's own history.
+  const servers = mcpDietMode() === 'off' ? enabledMcpServers(cwd) : [];
   const plugins = enabledPlugins();
   if (!servers.length && !plugins.length) return null;
   const { files, oldest } = recentTranscripts(cfg.unusedDays, 16 * 1024 * 1024);
@@ -830,7 +862,7 @@ function unusedNotice(cwd, cfg) {
   if (unusedServers.length) parts.push('MCP servers ' + unusedServers.join(', '));
   if (unusedPlugins.length) parts.push('plugins ' + unusedPlugins.join(', '));
   return 'Enabled but unused in ' + files.length + ' recent sessions: ' + parts.join('; ')
-    + '. Each enabled server adds its tool schemas to every request; disable the ones you do not need (/mcp, /plugin). The model then cannot call their tools.';
+    + '. Each one adds its tool names and instructions to new sessions; disable the ones you do not need (/mcp, /plugin). The model then cannot call their tools.';
 }
 
 function audit(cwd, cfg, now) {
@@ -891,10 +923,9 @@ function onSessionStart(ev, cfg, now) {
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
   st.handoverTold = switches().block_handover;
   writeJson(stateFile(ev.session_id), st);
-  if (ev.source === 'startup') { try { startRuleSync(ev.cwd, now); } catch { /* never in the way of a session */ } }
-  let line = '';
-  try { line = ruleLine(ev.cwd); } catch { /* no line */ }
-  const policy = [startPolicy(), line].filter(Boolean).join('\n');
+  if (ev.source === 'startup') { try { startDietSync(ev.cwd, now); } catch { /* never in the way of a session */ } }
+  const lines = [ruleLine, mcpLine].map((fn) => { try { return fn(ev.cwd); } catch { return ''; /* no line */ } });
+  const policy = [startPolicy(), ...lines].filter(Boolean).join('\n');
   return emit('SessionStart', policy, [unenforcedLimits(cfg), idle].concat(notes));
 }
 
@@ -1069,4 +1100,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gateText, COLLECT, SYNC, ruleDietMode, resolveRoot, ruleLine, switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { gateText, COLLECT, SYNC, ruleDietMode, mcpDietMode, resolveRoot, ruleLine, mcpLine, switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };

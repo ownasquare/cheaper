@@ -141,6 +141,14 @@ them and the folder to read them from. With the switch off and nothing on record
 memory notice now counts rules in subfolders and leaves out files matched by `claudeMdExcludes`. It needs a CLI with
 `rules`. Spec: `specs/013-rule-diet/`.
 
+### MCP diet (0.5.17, off by default)
+
+`mcp_diet` / `CHEAPER_MCP_DIET` (`shadow` or `on`), on the Features tab. The hook starts `cheaper mcp sync` as it does
+for the rule diet, and one `cheaper diets sync` when both are due. While servers are switched off in the project, the
+model gets one line of at most 400 characters naming them and `cheaper mcp keep <name>`. With `shadow` or `on`, the
+unused-server half of the start notice is left out. With the switch off and nothing on record, nothing changes. It
+needs a CLI with `mcp`. Spec: `specs/015-mcp-diet/`.
+
 ### Block handover (0.5.12, off by default)
 
 `block_handover` / `CHEAPER_BLOCK_HANDOVER`, on the Features tab. A long session re-sends its whole history every turn.

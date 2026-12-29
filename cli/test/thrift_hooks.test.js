@@ -298,6 +298,8 @@ test('the audit names unused MCP servers by key and never prints a config value'
   const out = parse(T.handle({ hook_event_name: 'SessionStart', session_id: 'u1', source: 'startup', cwd: os.tmpdir() }, NOW));
   assert.ok(out && /MCP servers idle/.test(out.systemMessage), JSON.stringify(out));
   assert.match(out.systemMessage, /cannot call their tools/);
+  assert.match(out.systemMessage, /tool names and instructions/);
+  assert.ok(!/schemas/.test(out.systemMessage), 'whole schemas are not claimed');
   assert.ok(!/\bused\b/.test(out.systemMessage.replace('unused', '')), 'the used server is not flagged');
   assert.ok(!JSON.stringify(out).includes(SECRET), 'config values never reach output');
 });

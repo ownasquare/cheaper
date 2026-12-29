@@ -14,6 +14,10 @@ is `cheaper@0.4.2`.
   global rule files that a project's history shows no sign of using; `shadow` only records what it would leave out, and
   `cheaper rules restore` puts everything back. No saving is measured yet. See
   [docs/plugin/2026-12-29-rule-diet.md](docs/plugin/2026-12-29-rule-diet.md).
+- **MCP diet** (plugin 0.5.17), a switch on the Features tab, off by default. Cheaper finds MCP servers that a
+  project's history never calls or names. `shadow` only records them; `on` leaves their tools out of that project
+  (the model then cannot call them), and `cheaper mcp keep <name>` or `restore` brings them back. No saving is measured
+  or claimed. See [docs/plugin/2026-12-29-mcp-diet.md](docs/plugin/2026-12-29-mcp-diet.md).
 - **Block handover** (plugin 0.5.15), a switch on the Features tab, off by default. When a long-running Claude Code
   session finishes a block of work, the plugin tells it to write a short brief, continue in a new session with the same
   name and leave the old one for you to archive, so the next block does not carry the old history. See

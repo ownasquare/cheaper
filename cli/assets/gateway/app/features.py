@@ -582,6 +582,15 @@ FEATURES: tuple = (
               "`cheaper rules restore` takes it back. No saving measured and no saving row. Needs plugin 0.5.14 and a "
               "CLI with rules.",
         docs="docs/plugin/2026-12-29-rule-diet.md"),
+    Feature(
+        id="mcp_diet", label="MCP diet", group="Observation",
+        summary="Claude Code only: finds MCP servers a project's history never calls or names. shadow only records "
+                "them; on edits the project's settings file, and the model then cannot call those servers' tools.",
+        states=MODES, env="CHEAPER_MCP_DIET", live=True, wired=True, default="off",
+        proof="It writes disabledMcpjsonServers or permissions.deny into the project's untracked "
+              ".claude/settings.local.json, and `cheaper mcp restore` takes it back. No saving measured and no saving "
+              "row. Needs plugin 0.5.17 and a CLI with mcp.",
+        docs="docs/plugin/2026-12-29-mcp-diet.md"),
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
@@ -609,7 +618,7 @@ BY_ID = {f.id: f for f in FEATURES}
 # Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
 # prove lossless in the gateway.
 CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notice", "parallel_sessions_notice",
-                         "plan_gate", "block_handover", "rule_diet"})
+                         "plan_gate", "block_handover", "rule_diet", "mcp_diet"})
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the
