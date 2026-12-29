@@ -19,3 +19,8 @@ No saving is measured or recorded, which is why it is off by default.
 **Affects:** `switches()` now returns `block_handover`; the Features payload has one more row.
 
 **Tests:** `cli/test/block_handover.test.js`, `test_spend_notice_features.py`, `test_profiles_api.py` (fixture).
+
+**State (2026-12-29):** on `origin/dev`. Node and gateway tests listed above, plus `stores`, `loss_policy_text` and
+`test_stores_listed`, passed through heavy-run on FMP. Plugin 0.5.12 installed on the owner Mac and read back; the
+installed CLI and gateway files carry the switch, and the running gateway was not restarted. Not verified: a real
+handover in the desktop app, the switch in the three UIs, and any saving.
