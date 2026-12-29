@@ -32,6 +32,12 @@ finding codes and ids only, at most 25 findings and 3,000 characters:
 It asks for more written down, not for less reading or thinking. A default install does not send it.
 `cli/test/loss_policy_text.test.js` scans it and checks the default.
 
+## Sent only when chosen: block handover (spec 012, plugin 0.5.12)
+
+With the `block_handover` switch on, the model is given `BLOCK_RULE` from `thrift.js` (under 900 characters): at the end
+of a block of long-running work, commit and push, write a brief under 2 KB, continue in a new session with the same
+title and archive the old one. What can be lost: anything the brief leaves out. A default install does not send it.
+
 ## The Opus solver (plugin 0.5.6)
 
 `router-solver-opus` used to say "Use whenever" a task is risky, whatever model the session ran. On a session running a

@@ -22,7 +22,7 @@
 5. No saving is claimed or recorded; the switch's own text says so.
 
 **Limits:** the model may not follow the rule. It needs the desktop app's session tools. A turn started by another session's message cannot start sessions, so it ends with `HANDOVER <path>`. Switching off does not withdraw a rule already in a session's context.
-**Open (constitution VI):** `~/.cheaper/handover/*` has no row in `cli/assets/gateway/app/stores.json`, so it has no owner, age limit or clean-up. One file per title, under 2 KB, is a request to the model, not an enforced bound.
+**Store (constitution VI):** `~/.cheaper/handover/*` has a row in `cli/assets/gateway/app/stores.json`: temporary, removed by maintenance after 30 days. One file per title, under 2 KB, is a request to the model, not an enforced bound.
 
 Out of scope: other harnesses, session control by the hook, subagents inside a session, `cli/scripts/thread-watchdog.js`.
 
