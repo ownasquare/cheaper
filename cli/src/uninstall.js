@@ -244,8 +244,23 @@ function uninstallToolDiet() {
   return done ? 'tool-diet -> ' + done : 'tool-diet -> (nothing switched by Cheaper)';
 }
 
+// The rule diet (cli/src/rule_diet.js) adds `claudeMdExcludes` entries to projects' untracked
+// `.claude/settings.local.json`. Uninstall removes only the entries it recorded; a file that cannot be edited keeps
+// its record and is reported red.
+function uninstallRuleDiet() {
+  const r = require('./rule_diet').restore({});
+  const done = r.results.filter((x) => x.action === 'restored').length;
+  if (!r.ok) {
+    const why = r.results.filter((x) => x.action === 'left').map((x) => x.reason).join('; ') || r.error;
+    throw new Error('rule-diet -> rules still excluded: ' + why + '; the record is kept in ~/.cheaper/rule-diet.json. '
+      + 'Fix the file, then run `cheaper rules restore`.');
+  }
+  return done ? 'rule-diet -> rules load again in ' + done + ' project(s)' : 'rule-diet -> (no rule excluded by Cheaper)';
+}
+
 const COMPONENTS = [
   { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
+  { key: 'rule-diet', label: 'Rule diet', fn: uninstallRuleDiet },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   // BEFORE the cli row: the block this removes tells other tools to run `cheaper`.
   { key: 'taglines', label: 'Savings lines in other tools', fn: uninstallTaglines },
@@ -394,6 +409,26 @@ function uninstall({ components, purge } = {}) {
         msg: `refusing to delete ${P.CHEAPER_DIR}: it holds the only record of the tool-diet edits to your `
           + `Claude Code settings, and they could not all be undone (a settings file is not valid JSON). `
           + `Fix that file, run \`cheaper tools restore\`, then re-run --purge.`,
+      });
+      return results;
+    }
+    // Likewise ~/.cheaper/rule-diet.json, the only record of the rules excluded in projects' settings.
+    let rdLeft = 0;
+    try {
+      const rd = require('./rule_diet');
+      if (rd.recordCount({})) {
+        const r = rd.restore({});
+        rdLeft = r.pending;
+        if (r.ok && !keys.includes('rule-diet')) {
+          results.push({ key: 'rule-diet', ok: true, msg: 'rule-diet -> rules load again   (restored before --purge)' });
+        }
+      }
+    } catch (e) { rdLeft = -1; }
+    if (rdLeft) {
+      results.push({
+        key: 'purge', ok: false,
+        msg: `refusing to delete ${P.CHEAPER_DIR}: it holds the only record of the rules excluded in your projects, `
+          + `and they could not all be restored. Run \`cheaper rules restore\`, fix the file it names, then re-run --purge.`,
       });
       return results;
     }

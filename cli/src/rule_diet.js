@@ -306,6 +306,9 @@ function loadRecord(p) {
 
 const saveRecord = (p, rec) => writeJsonAtomic(p.record, rec, null, 0o600);
 
+// A record that cannot be read may be the only list of exclusions: it is never written over or purged.
+const recordBroken = (p) => { const r = readJson(p.record); return r.exists && !r.ok; };
+
 function loadScan(p) {
   const r = readJson(p.scan);
   const roots = r.exists && r.ok && r.data.roots && typeof r.data.roots === 'object' ? r.data.roots : {};
@@ -609,6 +612,7 @@ function reconcile(p, rec, entry, rules, verdicts) {
 function byUser(o, change) {
   const p = resolvePaths(o);
   if (!exists(p.record) && !change.creates) return { ok: true, results: [], pending: 0 };
+  if (recordBroken(p)) return { ok: false, results: [], pending: 1, error: p.record + ' is not readable JSON; fix it first' };
   fs.mkdirSync(p.cheaperDir, { recursive: true });
   const out = withWriteLock(p, () => {
     const rec = loadRecord(p);
@@ -643,7 +647,9 @@ function unkeep(name, opts) {
 
 // Projects that still hold an exclusion by Cheaper.
 function recordCount(opts) {
-  return Object.values(loadRecord(resolvePaths(opts)).projects).filter((v) => v.applied).length;
+  const p = resolvePaths(opts);
+  if (recordBroken(p)) return 1;
+  return Object.values(loadRecord(p).projects).filter((v) => v.applied).length;
 }
 
 // ---------------------------------------------------------------------------- status and sync
@@ -698,6 +704,7 @@ function sync(opts) {
   const o = opts || {};
   const p = resolvePaths(o);
   const state = mode(o);
+  if (recordBroken(p)) return { ok: false, state, skipped: 'the record ' + p.record + ' is not readable JSON' };
   // `off` and `shadow` hold no exclusion: every recorded project is restored, whichever project this is.
   let restored;
   if (state !== 'on' && exists(p.record) && hasApplied(loadRecord(p))) {
