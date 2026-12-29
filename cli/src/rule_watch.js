@@ -403,6 +403,7 @@ function parse(args, o) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--auto') o.auto = true;
+    else if (a === '--noticed') o.noticed = true; // the plugin hook showed the first notice
     else if (a === '--dry-run') o.dryRun = true;
     else if (valued[a]) {
       const v = args[++i];
@@ -431,6 +432,7 @@ async function run(argv, opts) {
   }
   if (verb === 'sync' && rest && !rest.length) {
     if (o.auto) try { os.setPriority(10); } catch { /* it runs at the usual priority */ }
+    if (o.noticed && !isChild(core.basePaths(o))) noteNotice(o);
     const r = await sync(o);
     log(r.ran ? `Looked; ${r.built.length} file(s) worked on.` : `Looked; nothing was built (${r.why}).`);
     return r;
@@ -440,4 +442,11 @@ async function run(argv, opts) {
   return null;
 }
 
-module.exports = { run, sync, build, skip, afterCommand, noteNotice, report, SYNC };
+/** The hook's `--compact` beside a diet run: the same look, in that process. */
+function alongside(argv, opts) {
+  const at = argv.indexOf('--project');
+  const flags = ['--auto', '--noticed'].filter((f) => argv.includes(f));
+  return run(['sync', ...flags, ...(at < 0 ? [] : ['--project', argv[at + 1]])], opts);
+}
+
+module.exports = { run, alongside, sync, build, skip, afterCommand, noteNotice, report, SYNC };

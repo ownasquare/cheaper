@@ -10,6 +10,12 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Added
+- **Rule compaction in the background** (plugin 0.5.23; the switch is still off by default). `cheaper rules compact
+  build` writes and checks shorter copies with two runs of your own `claude`, and `skip` leaves a file out. With the
+  switch on, Cheaper looks for new and changed rule files after a session start or a command, within limits (one run at
+  a time, 300,000 tokens a day, one build of a file a day). Claude Code tells you before the first run and after each
+  one, and `cheaper rules compact off` stops it. See
+  [docs/plugin/2026-12-29-rule-compaction-model-calls.md](docs/plugin/2026-12-29-rule-compaction-model-calls.md).
 - **Rule compaction, install and off** (not listed as a switch yet). `cheaper rules compact install <work folder>`
   loads a copy that passed its check in place of the original rule file, after a self-check of your `claude`. It adds
   one exclude and one SessionStart hook to your Claude Code settings; `cheaper rules compact off` takes them back.

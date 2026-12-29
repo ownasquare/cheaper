@@ -364,11 +364,11 @@ async function main() {
         const own = ['build', 'skip', 'sync'].includes(rest[1]);
         return require(own ? '../src/rule_watch' : '../src/rule_compact').run(rest.slice(1));
       }
-      return require('../src/rule_diet').run(rest);
+      return withCompact(rest, require('../src/rule_diet').run(rest));
     case 'mcp':
-      return require('../src/mcp_diet').run(rest);
+      return withCompact(rest, require('../src/mcp_diet').run(rest));
     case 'diets':       // internal: the plugin hook's one pass for the rule and MCP diets
-      return require('../src/mcp_diet').runBoth(rest);
+      return withCompact(rest, require('../src/mcp_diet').runBoth(rest));
     case 'login':
     case 'logout':
     case 'whoami':
@@ -415,6 +415,11 @@ async function main() {
       console.log(HELP);
       process.exitCode = 1;
   }
+}
+
+// 014: the plugin hook starts one process at most, so a due compaction look goes with a diet run (`--compact`).
+function withCompact(rest, result) {
+  return rest.includes('--compact') ? require('../src/rule_watch').alongside(rest) : result;
 }
 
 // 014: after a command, at most once an hour, a detached look for new or changed rule files. Silent on any fault.

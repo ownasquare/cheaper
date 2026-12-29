@@ -52,6 +52,20 @@ characters: `[Cheaper mcp] Off in this project, never called in its history: <na
 "cheaper mcp keep <name>" and tell the user; it may need a new session.` What can be lost: the model cannot call those
 servers' tools until one is kept. A default install does not send it.
 
+## Sent only with a loaded copy: rule compaction (spec 014)
+
+Two texts reach the model, only once a set is installed (the switch's shipped default is `off` until spec 014 T008).
+
+- The first line of each copy, loaded in place of the original:
+  `Full wording, history and examples: <file>. Relative paths here start from <folder>.`, so the model can read the whole
+  original. What can be lost: background moved out of the copy is not loaded unless the model reads that file.
+- The guard's line at session start, at most 600 characters, only when there is something to say:
+  `Cheaper rule compaction: <parts>.` The parts are: a rule could not be written, read this now; cannot be read; a
+  settings entry was removed by hand, so the full rules are used; in this project these rules do not apply, although
+  they loaded; changed since checked, full text used.
+
+The plugin hook (`thrift.js`, 0.5.23) adds nothing for the model: its first notice and run notices are shown to the user.
+
 ## The Opus solver (plugin 0.5.6)
 
 `router-solver-opus` used to say "Use whenever" a task is risky, whatever model the session ran. On a session running a

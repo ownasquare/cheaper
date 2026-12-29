@@ -58,3 +58,20 @@ State in `~/.cheaper/rule-compact/`: `watch.json` (stamps, digests, waits, skipp
 - The notice text (FR-003) is T007.
 - A stored `off` that arrives during the install's self-check is undone by a restore afterwards; the
   self-check itself runs to its end.
+
+## The plugin hook (T007)
+
+`thrift.js` at `SessionStart` with source `startup`, only for the user (`systemMessage`), at most once a day:
+
+- before the first run, when the switch is on and the user `CLAUDE.md` and rules that load hold 10,000 estimated tokens
+  or more: the total and the largest files, when the first run comes, the settings file and keys, and the way to stop it.
+  It starts `cheaper rules compact sync --auto --noticed`, and that command records the notice (`noteNotice()`). The hook
+  cannot do it itself: an installed plugin has no CLI source beside it and writes only in its own data folder. Until a
+  command has recorded it, the notice comes again the next day and nothing is looked at without it;
+- after automatic runs: each file with bytes before and after or why not, and the tokens.
+
+The look is started at most once an hour (`lookAt` in `watch.json`). When a diet run is due the hook adds `--compact`
+(and `--noticed`) to it, so one session start starts one process. A stored `off` with a loaded set starts the look, which
+restores. Nothing is started at a prompt or in a child of our own model calls. Not said in notices yet: files of other
+harnesses (FR-020). The switch table of T007 covers the hook, the guard and the CLI; the Features listing
+(`describe()`) has no `rule_compact` row until T008. Test: `cli/test/rule_compact_hook.test.js`.

@@ -26,6 +26,9 @@
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
 //                     marker (#41, #38).
+//                     Rule compaction (`rule_compact`, spec 014): at startup, tells the user before the first run and
+//                     after each run, and starts `cheaper rules compact sync` detached, or hands the look to the
+//                     diet run above (one process at most). Nothing at a prompt.
 //   PreCompact        only with CHEAPER_COMPACT_GUIDE=1: compaction instructions that
 //                     keep decisions and drop tool output (#32, #34, #56).
 //
@@ -239,16 +242,21 @@ function dietDue(mode, record, stampFile, root, now) {
   return true;
 }
 
-// At most one process: with both diets due, one pass reads each transcript once for both.
-function startDietSync(cwd, now) {
+// At most one process: with both diets due, one pass reads each transcript once for both, and a due rule
+// compaction look (spec 014) goes with them.
+function startDietSync(cwd, now, compact) {
   if (!stateDir()) return;
   const root = resolveRoot(cwd);
   const rules = dietDue(ruleDietMode, ruleRecord, 'rule-diet-started.json', root, now);
   const mcp = dietDue(mcpDietMode, mcpRecord, 'mcp-diet-started.json', root, now);
-  if (!rules && !mcp) return;
+  const look = compact && compact.look;
+  if (!rules && !mcp && !look) return;
+  const noticed = look && compact.noticed ? ['--noticed'] : [];
   const sibling = path.join(path.dirname(process.execPath), 'cheaper');
   const bin = process.env.CHEAPER_BIN || (fs.existsSync(sibling) ? sibling : null);
-  const args = [rules && mcp ? 'diets' : rules ? 'rules' : 'mcp', 'sync', '--project', root, '--auto'];
+  const args = rules || mcp
+    ? [rules && mcp ? 'diets' : rules ? 'rules' : 'mcp', 'sync', '--project', root, '--auto', ...(look ? ['--compact'] : []), ...noticed]
+    : ['rules', 'compact', 'sync', '--auto', ...noticed, '--project', root];
   SYNC.start(bin ? process.execPath : 'cheaper', bin ? [bin, ...args] : args);
 }
 
@@ -288,6 +296,108 @@ function mcpLine(cwd) {
   const shown = names.slice();
   while (shown.length && build(shown).length > MCP_LINE_MAX) shown.pop();
   return build(shown).slice(0, MCP_LINE_MAX);
+}
+
+// --- rule compaction (spec 014 T007) ----------------------------------------------
+// The CLI (cli/src/rule_watch.js) does the work; this only tells the user and starts the look. It reads
+// ~/.cheaper/rule-compact/ and writes only its own stamp in the plugin data folder.
+
+const COMPACT_FLOOR = 10000; // estimated tokens of swappable rule text, as in rule_watch.js
+const HOUR_MS = 3600 * 1000;
+// `defaultOn` and `guard` are replaced by tests; in use the guard's own default applies.
+const COMPACT = {
+  defaultOn: undefined,
+  guard: () => { try { return require('./rule_guard'); } catch { return null; } },
+};
+
+const plain = (s) => String(s).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 120);
+const compactFile = (name) => path.join(os.homedir(), '.cheaper', 'rule-compact', name);
+const underHome = (f) => plain(path.relative(claudeHome(), f));
+
+// The user CLAUDE.md and user rules that load at start and are not left out by the user's settings.
+function swappableRules() {
+  const files = [path.join(claudeHome(), 'CLAUDE.md')];
+  const walked = new Set();
+  const walk = (dir) => {
+    try {
+      const real = fs.realpathSync(dir);
+      if (walked.has(real)) return;
+      walked.add(real);
+      for (const f of fs.readdirSync(dir)) {
+        const full = path.join(dir, f);
+        if (fs.statSync(full).isDirectory()) { if (f !== 'cheaper-compact') walk(full); } else if (f.endsWith('.md')) files.push(full);
+      }
+    } catch { /* none */ }
+  };
+  walk(path.join(claudeHome(), 'rules'));
+  const excluded = excludeMatcher(null);
+  const out = [];
+  for (const f of files) {
+    if (excluded(f)) continue;
+    let text;
+    try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    if (!frontmatterHasPaths(text)) out.push({ file: f, tokens: estTokens(text.length) });
+  }
+  return out;
+}
+
+function firstNotice(chosenOn) {
+  const files = swappableRules();
+  const total = files.reduce((n, f) => n + f.tokens, 0);
+  if (total < COMPACT_FLOOR) return null;
+  const top = files.sort((a, b) => b.tokens - a.tokens).slice(0, 3).map((f) => underHome(f.file) + ' ~' + k(f.tokens));
+  return 'Rule compaction is on. Your CLAUDE.md and rule files are ~' + k(total) + ' tokens (largest: ' + top.join(', ')
+    + '). ' + (chosenOn ? 'At once' : 'Not before 24 hours from now') + ', Cheaper asks your own claude to write shorter copies, '
+    + 'which uses your tokens, checks them, then adds the keys claudeMdExcludes and hooks.SessionStart to '
+    + plain(path.join(claudeHome(), 'settings.json')) + ' and loads the copies instead. Your files are not changed. '
+    + 'To stop it: cheaper rules compact off';
+}
+
+// Automatic runs not yet told: files, sizes, tokens and what was refused.
+function runNotice(after) {
+  const rows = readJson(compactFile('runs.json'), []);
+  const fresh = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.hand && r.at > after && r.path);
+  if (!fresh.length) return null;
+  const parts = fresh.slice(-5).map((r) => underHome(r.path) + (r.result === 'installed'
+    ? ' ' + r.bytesBefore + ' to ' + r.bytesAfter + ' bytes'
+    : ' not compacted (' + plain(r.why || r.result).slice(0, 60) + ')') + ', ' + (r.tokens || 0) + ' tokens');
+  if (fresh.length > 5) parts.push('and ' + (fresh.length - 5) + ' more (cheaper rules compact status)');
+  return { text: 'Rule compaction ran: ' + parts.join('; ') + '. To stop it: cheaper rules compact off',
+    upTo: Math.max(...fresh.map((r) => r.at)) };
+}
+
+// At a session start: {note} for the user, {look} when a look is due, {noticed} when `note` is the first notice.
+function ruleCompact(now) {
+  const none = { note: null, look: false, noticed: false };
+  if (!stateDir() || process.env.CHEAPER_RULE_COMPACT_CHILD) return none;
+  const guard = COMPACT.guard();
+  if (!guard) return none;
+  const on = guard.stateOf('rule_compact', process.env, COMPACT.defaultOn === undefined ? guard.DEFAULT : COMPACT.defaultOn);
+  const stored = ((readJson(featuresFile(), {}) || {}).overrides || {}).rule_compact;
+  const installed = fs.existsSync(path.join(claudeHome(), 'cheaper-rules', 'manifest.json'));
+  const state = readJson(compactFile('watch.json'), {}) || {};
+  const due = !(now - (state.lookAt || 0) < HOUR_MS);
+  if (!on) return { ...none, look: due && installed && stored === 'off' };
+
+  const stampFile = path.join(stateDir(), 'rule-compact.json');
+  const stamp = readJson(stampFile, {}) || {};
+  const chosenOn = stored === 'on'
+    || (stored === undefined && /^(1|true|yes|on)$/i.test(String(process.env.CHEAPER_RULE_COMPACT || '').trim()));
+  const noticed = Boolean(state.noticeAt || state.handBuildAt || installed);
+  let note = null;
+  let first = false;
+  if (!(now - (stamp.shownAt || 0) < DAY_MS)) {
+    if (!noticed) {
+      note = firstNotice(chosenOn);
+      first = Boolean(note);
+    } else {
+      const run = runNotice(stamp.toldUpTo || 0);
+      if (run) { note = run.text; stamp.toldUpTo = run.upTo; }
+    }
+    if (note) writeJson(stampFile, { ...stamp, shownAt: now });
+  }
+  // Without a first notice nothing is looked at by itself, unless the user chose it (FR-003).
+  return { note, noticed: first, look: first || (due && (noticed || chosenOn)) };
 }
 
 // --- spend notices (spec 011), all off by default --------------------------------
@@ -921,12 +1031,16 @@ function onSessionStart(ev, cfg, now) {
     idle = idleNote(Object.assign({}, st), cfg, now);
   }
   const notes = ev.source === 'startup' || ev.source === undefined ? audit(ev.cwd, cfg, now) : [];
+  let compact = null;
+  if (ev.source === 'startup') {
+    try { compact = ruleCompact(now); } catch { /* never in the way of a session */ }
+  }
   st.handoverTold = switches().block_handover;
   writeJson(stateFile(ev.session_id), st);
-  if (ev.source === 'startup') { try { startDietSync(ev.cwd, now); } catch { /* never in the way of a session */ } }
+  if (ev.source === 'startup') { try { startDietSync(ev.cwd, now, compact); } catch { /* never in the way of a session */ } }
   const lines = [ruleLine, mcpLine].map((fn) => { try { return fn(ev.cwd); } catch { return ''; /* no line */ } });
   const policy = [startPolicy(), ...lines].filter(Boolean).join('\n');
-  return emit('SessionStart', policy, [unenforcedLimits(cfg), idle].concat(notes));
+  return emit('SessionStart', policy, [unenforcedLimits(cfg), idle, compact && compact.note].concat(notes));
 }
 
 function onUserPrompt(ev, cfg, now) {
@@ -1100,4 +1214,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gateText, COLLECT, SYNC, ruleDietMode, mcpDietMode, resolveRoot, ruleLine, mcpLine, switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { COMPACT, COMPACT_FLOOR, gateText, COLLECT, SYNC, ruleDietMode, mcpDietMode, resolveRoot, ruleLine, mcpLine, switches, bashSearchesRepo, THREAD_RULE, BLOCK_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };

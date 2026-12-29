@@ -44,6 +44,14 @@ backstop so it lands even if the model forgets.
 | Tool-call hooks | `hooks/limit-tool-calls.json`, `hooks/limit-tool-output.json` | PreToolUse and PostToolUse. Named in `plugin.json` by the installer only while their limit is on; with none on, a tool call starts no process. |
 | Hook | `hooks/hooks.json` → `hooks/thrift.js` | Injects `hooks/context/router-policy.md` at SessionStart and a short reminder every `CHEAPER_POLICY_REFRESH` prompts; runs the thrift hooks on UserPromptSubmit and PreCompact. |
 
+## Rule compaction (0.5.23, switch `rule_compact`, off by default)
+
+At a session start with the switch on and 10,000 or more estimated tokens of user rule text, `thrift.js` tells you once
+what Cheaper will do, and how to stop it (`cheaper rules compact off`). Afterwards it tells you what each automatic run
+did (files, bytes, tokens), at most once a day, and starts `cheaper rules compact sync` detached, at most once an hour
+and as part of the rule or MCP diet's process when one is due. The model is given none of this. See
+[docs/plugin/2026-12-29-rule-compaction-model-calls.md](../../../docs/plugin/2026-12-29-rule-compaction-model-calls.md).
+
 ## Versioning discipline (read before editing anything in this directory)
 
 This plugin exists as **three copies**, and the one that actually runs is the last
