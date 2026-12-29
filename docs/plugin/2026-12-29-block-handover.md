@@ -64,23 +64,9 @@ itself. The `archive_session` tool description documents `"self"`; that is not a
 switch:** in auto mode the start that `BLOCK_RULE` asks for can be refused, and the model then has to take the
 `HANDOVER <path>` route.
 
-### 4. The toggle shows in the Features UI: verified (gateway dashboard only)
-
-The running gateway on port 8787 was left alone. A second one ran from the installed `~/.cheaper/gateway/app` files
-on port 8873 with a temporary `HOME`, database, token and `CHEAPER_FEATURES_FILE`, then was stopped.
-
-```
-GET /api/v1/features -> 200; row {"id":"block_handover","title":"Block handover","state":"off","default":"off"}
-```
-
-In the built-in browser, the Features tab searched for "block handover" showed one row under Observation with
-Off selected (screenshot inspected). Clicking On wrote `version 1, block_handover: on` to the temporary store. The
-real `~/.cheaper/features.json` hash was the same before and after. The desktop and web UIs were not checked.
-
-**0.5.15 (2026-12-29):** the chat no longer archives itself. The probe started a successor, which read its brief, and
-auto mode refused the archive step. Now the old chat tells you it can be archived. Tests after merging dev: the handover,
-tagline, loss-text and gateway feature tests pass; two hook tests fail identically on dev `a4d12cec` without this change
-(`off with nothing on record ...` and `no network or write-outside code ...`, from the spec 013 merge).
+**Later the same day, another session's probe** (its record, the 0.5.15 note at the end of this file; not repeated
+here): a successor started and read its brief, and auto mode refused the self-archive. So a start can also succeed.
+Item 1 above was run on 0.5.12, whose rule still said to archive.
 
 ### 3. Is it cheaper, and after how much history: measured inputs, break-even calculated, no saving observed
 
@@ -119,3 +105,21 @@ rewrites the whole context, and a fresh start is cheaper at once.
 
 **Limits.** No handover was run, so no saving was observed. Requests per block were not measured. A first reply in
 a resumed or forked transcript may include copied history. Compaction holds a long session below about 967k.
+
+### 4. The toggle shows in the Features UI: verified (gateway dashboard only)
+
+The running gateway on port 8787 was left alone. A second one ran from the installed `~/.cheaper/gateway/app` files
+on port 8873 with a temporary `HOME`, database, token and `CHEAPER_FEATURES_FILE`, then was stopped.
+
+```
+GET /api/v1/features -> 200; row {"id":"block_handover","title":"Block handover","state":"off","default":"off"}
+```
+
+In the built-in browser, the Features tab searched for "block handover" showed one row under Observation with
+Off selected (screenshot inspected). Clicking On wrote `version 1, block_handover: on` to the temporary store. The
+real `~/.cheaper/features.json` hash was the same before and after. The desktop and web UIs were not checked.
+
+**0.5.15 (2026-12-29):** the chat no longer archives itself. The probe started a successor, which read its brief, and
+auto mode refused the archive step. Now the old chat tells you it can be archived. Tests after merging dev: the handover,
+tagline, loss-text and gateway feature tests pass; two hook tests fail identically on dev `a4d12cec` without this change
+(`off with nothing on record ...` and `no network or write-outside code ...`, from the spec 013 merge).
