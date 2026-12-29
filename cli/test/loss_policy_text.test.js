@@ -89,6 +89,21 @@ test('a planted sentence fails', (t) => {
   assert.ok(asks(texts.policy + '\nAnswer in the fewest words.').includes('fewest_words'));
 });
 
+test('the plan gate text asks for nothing on the list, and a default install does not send it (spec 011 FR-016)', (t) => {
+  const codes = ['missing_file', 'criterion_not_measurable', 'requirement_uncovered', 'story_without_scenario',
+    'task_no_file', 'task_no_test', 'open_clarification'];
+  const findings = Array.from({ length: 60 }, (_, i) => ({ code: codes[i % codes.length], id: 'FR-' + i }));
+  const { text } = HOOK.gateText('011-spend-notices', 0.5, 0.8, findings);
+  assert.ok(text.length > 500, 'the longest text was built');
+  assert.deepEqual(asks(text), []);
+  const home = tempHome(t);
+  const out = withEnv({ HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CHEAPER_HOOK_STATE: path.join(home, 'state'),
+    CHEAPER_FEATURES_FILE: undefined, CHEAPER_PLAN_GATE: undefined }, () => HOOK.handle({
+    hook_event_name: 'UserPromptSubmit', session_id: 'default', cwd: home, prompt: '/speckit-analyze' }));
+  assert.ok(out.includes('Adaptive Model Router'), 'non-vacuity: the hook ran');
+  assert.ok(!out.includes('plan score') && !out.includes('Plan score'));
+});
+
 test('the policy keeps the escalation of risky work and the savings line word for word', () => {
   const lines = read('hooks', 'context', 'router-policy.md').split('\n');
   const line = (start) => lines.find((l) => l.startsWith(start)) || '';

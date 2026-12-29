@@ -20,6 +20,18 @@ a default install now asks for none of them. They remain available as a choice.
 
 Skill and subagent bodies are unchanged: a model reads them only when one is started.
 
+## Sent only when chosen: the plan gate (spec 011, plugin 0.5.10)
+
+With the `plan_gate` switch on, a typed speckit-analyze or speckit-implement command gives the model this, built from
+finding codes and ids only, at most 25 findings and 3,000 characters:
+
+> [Cheaper plan score] `<directory>` scored `<n>` (minimum `<m>`). Findings (`<count>`): `- <code> <id>` ...
+> After the analysis, fix each finding in the spec, plan or tasks, or list it there with the reason it stays.
+> The score shows that things are written down, not that they are right.
+
+It asks for more written down, not for less reading or thinking. A default install does not send it.
+`cli/test/loss_policy_text.test.js` scans it and checks the default.
+
 ## The Opus solver (plugin 0.5.6)
 
 `router-solver-opus` used to say "Use whenever" a task is risky, whatever model the session ran. On a session running a

@@ -16,6 +16,10 @@
 //                     Spend notices (spec 011), all off by default: repo-wide searches and large whole-file
 //                     reads in the last turn, counted from the transcript bytes added since the previous prompt,
 //                     and several other sessions writing to their transcript (file names and times only).
+//                     Plan gate (`plan_gate`, off by default): a typed speckit-analyze or speckit-implement
+//                     command starts `cheaper plan-score` once (4 s limit, the only process this script
+//                     starts) and gives the model its findings. It blocks nothing. The prompt is only
+//                     matched against the command and never stored.
 //   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
@@ -155,6 +159,7 @@ const SWITCH_ENV = {
   recon_notice: 'CHEAPER_RECON_NOTICE',
   full_read_notice: 'CHEAPER_FULL_READ_NOTICE',
   parallel_sessions_notice: 'CHEAPER_PARALLEL_NOTICE',
+  plan_gate: 'CHEAPER_PLAN_GATE',
 };
 
 // The plain on/off rule of features.py: the stored choice, then the environment, then off. A store that is
@@ -393,6 +398,92 @@ function parallelNote(s, ev, cfg) {
 const quietly = (notes, make) => {
   try { const n = make(); if (n) notes.push(n); } catch { /* no notice */ }
 };
+
+// --- plan gate (spec 011 FR-014 to FR-016), off by default --------------------------
+
+const GATE_COMMAND = /^\/(?:[\w-]+:)?speckit[-.](?:analyze|implement)(?![\w-])/m;
+const GATE_MAX_FINDINGS = 25;
+const GATE_MAX_CHARS = 3000;
+const GATE_TIMEOUT_MS = 4000;
+
+function upward(from, rel) {
+  let dir = path.resolve(from || '.');
+  for (;;) {
+    if (fs.existsSync(path.join(dir, rel))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
+// SPECIFY_FEATURE_DIRECTORY, else .specify/feature.json, looked up from the session's folder upwards.
+function featureDir(cwd) {
+  const env = String(process.env.SPECIFY_FEATURE_DIRECTORY || '').trim();
+  if (env) return path.resolve(upward(cwd, '.specify') || cwd || '.', env);
+  const root = upward(cwd, path.join('.specify', 'feature.json'));
+  if (!root) return null;
+  const named = (readJson(path.join(root, '.specify', 'feature.json'), {}) || {}).feature_directory;
+  return typeof named === 'string' && named ? path.resolve(root, named) : null;
+}
+
+function planMin() {
+  const raw = String(process.env.CHEAPER_PLAN_MIN || '').trim();
+  const n = Number(raw);
+  return raw && n >= 0 && n <= 1 ? n : 0.8;
+}
+
+// The CLI is started, never required: three installed copies of this script exist.
+function runScorer(dir, min) {
+  const { spawnSync } = require('child_process');
+  const sibling = path.join(path.dirname(process.execPath), 'cheaper');
+  const bin = process.env.CHEAPER_BIN || (fs.existsSync(sibling) ? sibling : null);
+  const args = ['plan-score', dir, '--min', String(min), '--json'];
+  const opts = { encoding: 'utf8', timeout: GATE_TIMEOUT_MS, env: { ...process.env, CHEAPER_QUIET: '1' } };
+  const r = bin ? spawnSync(process.execPath, [bin, ...args], opts) : spawnSync('cheaper', args, opts);
+  if (r.error || r.signal || (r.status !== 0 && r.status !== 1)) return null;
+  let j;
+  try { j = JSON.parse(r.stdout); } catch { return null; }
+  return j && j.schema === 'cheaper.plan_score/1' && typeof j.score === 'number' && Array.isArray(j.findings) ? j : null;
+}
+
+// Built from codes and ids only: nothing from the documents reaches the model.
+function gateText(name, score, min, findings) {
+  const rows = findings.filter((f) => f && /^[a-z_]{1,40}$/.test(f.code))
+    .map((f) => '- ' + f.code + (/^(FR|SC|US|T)-?\d+[a-z]?$/.test(f.id) ? ' ' + f.id : ''));
+  let shown = rows.slice(0, GATE_MAX_FINDINGS);
+  const build = () => [
+    '[Cheaper plan score] ' + name + ' scored ' + score.toFixed(2) + ' (minimum ' + min.toFixed(2) + ').',
+    rows.length ? 'Findings (' + rows.length + '):' : 'No findings.',
+    ...shown,
+    ...(rows.length > shown.length ? ['- and ' + (rows.length - shown.length) + ' more (`cheaper plan-score` lists all)'] : []),
+    ...(rows.length ? ['After the analysis, fix each finding in the spec, plan or tasks, or list it there with the reason it stays.'] : []),
+    'The score shows that things are written down, not that they are right.',
+  ].join('\n');
+  let text = build();
+  while (text.length > GATE_MAX_CHARS && shown.length) { shown = shown.slice(0, -1); text = build(); }
+  return { text: text.slice(0, GATE_MAX_CHARS), count: rows.length };
+}
+
+function planGate(prompt, cwd) {
+  if (!GATE_COMMAND.test(String(prompt || ''))) return null;
+  const byHand = (name) => ({ note: 'Could not score the plan' + (name ? ' in ' + name : '')
+    + '; run `cheaper plan-score <feature-dir>` by hand.', text: '' });
+  let name = '';
+  try {
+    const dir = featureDir(cwd);
+    if (!dir) return byHand(name);
+    name = path.basename(dir).replace(/[^\w.-]/g, '');
+    if (!fs.statSync(dir).isDirectory()) return byHand(name);
+    const min = planMin();
+    const result = runScorer(dir, min);
+    if (!result) return byHand(name);
+    const { text, count } = gateText(name, result.score, min, result.findings);
+    return { text, note: 'Plan score ' + result.score.toFixed(2) + ' for ' + name + ' (minimum ' + min.toFixed(2) + '), '
+      + count + (count === 1 ? ' finding' : ' findings') + ', given to the model.' };
+  } catch {
+    return byHand(name);
+  }
+}
 
 // The idle notice, once per idle gap. It reads numbers the transcript reported, never an estimate of money.
 function idleNote(s, cfg, now) {
@@ -692,6 +783,11 @@ function onUserPrompt(ev, cfg, now) {
   if (turn && sw.recon_notice) quietly(notes, () => reconNote(turn, ev.cwd, cfg));
   if (turn && sw.full_read_notice) quietly(notes, () => fullReadNote(turn, cfg));
   if (sw.parallel_sessions_notice) quietly(notes, () => parallelNote(s, ev, cfg));
+  const gate = sw.plan_gate ? planGate(ev.prompt, ev.cwd) : null;
+  if (gate) {
+    notes.push(gate.note);
+    context = [context, gate.text].filter(Boolean).join('\n\n'); // after the policy or reminder, when one is due
+  }
   writeJson(file, s);
   return emit('UserPromptSubmit', context, notes);
 }
@@ -802,4 +898,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { COLLECT, switches, bashSearchesRepo, THREAD_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };
+module.exports = { gateText, COLLECT,switches, bashSearchesRepo, THREAD_RULE, advisorOn,REMINDER, handle, truncateText, scanTranscript, alwaysLoadedMemory, estTokens, COMPACT_GUIDE, CFG };

@@ -124,6 +124,14 @@ saving. Sizes are estimates (characters / 3.5). Spec: `specs/011-spend-notices/`
 They read only the transcript bytes added since the previous prompt, skip subagent lines and store no path, command
 or text. In doubt a search is not counted. A `cd` in an earlier Bash call can make a later search look repo-wide.
 
+**Plan gate** (`plan_gate` / `CHEAPER_PLAN_GATE`, off by default). When a typed line starts with `/speckit-analyze` or
+`/speckit-implement` (or with a dot, with or without a `name:` prefix), the hook runs `cheaper plan-score` on
+`SPECIFY_FEATURE_DIRECTORY`, else `.specify/feature.json`, with a 4 s limit. The model gets the score and at most 25
+findings (codes and ids only); you get one line naming the directory. Nothing is blocked. The minimum is
+`CHEAPER_PLAN_MIN`, else 0.80. Not seen: a model that starts the command by itself, a request in plain words, or a
+command after a file path on the same line. It needs a CLI with `plan-score`; without one you are told to run it by
+hand. See [plan-score.md](../../../docs/quality/plan-score.md) in the repo.
+
 ### What you lose when you set one (0.5.5)
 
 - `CHEAPER_TOOL_OUTPUT_CAP`: the model does not see the middle of a long tool result.
