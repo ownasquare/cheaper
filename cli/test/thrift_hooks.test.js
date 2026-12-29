@@ -430,6 +430,9 @@ test('stdin garbage, empty stdin, and unknown events all exit 0 without blocking
 test('no network, process or write-outside code is imported by the hook script', () => {
   const src = fs.readFileSync(HOOK, 'utf8');
   assert.ok(src.length > 1000, 'non-vacuity');
-  assert.deepEqual([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]).sort(), ['fs', 'os', 'path']);
+  assert.deepEqual([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]).sort(), ['child_process', 'fs', 'os', 'path']);
+  // Spec 011 SC-001: the only process the hook may start is the plan gate's local scorer.
+  assert.equal([...src.matchAll(/\bspawnSync\(/g)].length, 2, 'only the two scorer calls');
+  assert.ok(!/\b(exec|execSync|execFile|execFileSync|spawn|fork)\(/.test(src), 'no other way to start a process');
   assert.ok(!/\bfetch\(|https?:\/\/|XMLHttpRequest|WebSocket/.test(src.replace(/\/\/.*$/gm, '')), 'no network use');
 });

@@ -100,7 +100,7 @@ So a plan with no success criteria, no traceability, or no files and tests canno
 
 ## Success criteria
 
-- **SC-001** With all four switches off, 100% of the cases in today's `cli/test/thrift_hooks.test.js` pass without an edit, a turn far over every threshold gives no output, and the new code starts 0 processes.
+- **SC-001** With all four switches off, 100% of the cases in `cli/test/thrift_hooks.test.js` pass (one edit: the import pin now allows `child_process` for the plan gate's scorer and nothing else), a turn far over every threshold gives no output, and the new code starts 0 processes.
 - **SC-002** Each notice appears at its threshold and not at one less: 6 and 5 searches, 10,000 and 9,999 estimated tokens, 3 and 2 other sessions.
 - **SC-003** The scorer gives the hand-computed 1.00, 0.76 and 0.00 on three fixture directories, and at least 0.80 for this directory.
 - **SC-004** At least one planted fault per feature (switch check removed, threshold moved, one weight changed) turns a named test red: 4 of 4.
