@@ -106,7 +106,7 @@
    "held_total": 0,
    "identical": false,
    "kill_switch": false,
-   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 139 features are not classified yet; profiles leave them alone.",
+   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 143 features are not classified yet; profiles leave them alone.",
    "options": [
     {
      "capped_total": 0,
@@ -168,8 +168,8 @@
    "registry": {
     "not_wired": 19,
     "restart_only": 4,
-    "total": 352,
-    "wired": 333
+    "total": 356,
+    "wired": 337
    },
    "selected": {
     "applied_at": 1766400000,
@@ -184,13 +184,13 @@
     "text": "Quality \u00b7 2 on \u00b7 0 in shadow"
    },
    "unclassified": {
-    "count": 139,
+    "count": 143,
     "on": 0,
     "reasons": {
      "inconsistent": 2,
      "invalid_fields": 0,
      "missing_fields": 14,
-     "no_record": 123
+     "no_record": 127
     }
    },
    "version": 1
@@ -313,7 +313,7 @@
    "held_total": 1,
    "identical": false,
    "kill_switch": false,
-   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 139 features are not classified yet; profiles leave them alone.",
+   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 143 features are not classified yet; profiles leave them alone.",
    "options": [
     {
      "capped_total": 0,
@@ -382,8 +382,8 @@
    "registry": {
     "not_wired": 19,
     "restart_only": 4,
-    "total": 352,
-    "wired": 333
+    "total": 356,
+    "wired": 337
    },
    "selected": {
     "applied_at": 1766400000,
@@ -398,13 +398,13 @@
     "text": "Quality \u00b7 2 of your settings differ"
    },
    "unclassified": {
-    "count": 139,
+    "count": 143,
     "on": 0,
     "reasons": {
      "inconsistent": 2,
      "invalid_fields": 0,
      "missing_fields": 14,
-     "no_record": 123
+     "no_record": 127
     }
    },
    "version": 1
@@ -520,7 +520,7 @@
    "held_total": 0,
    "identical": false,
    "kill_switch": false,
-   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 139 features are not classified yet; profiles leave them alone.",
+   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 143 features are not classified yet; profiles leave them alone.",
    "options": [
     {
      "capped_total": 0,
@@ -582,8 +582,8 @@
    "registry": {
     "not_wired": 19,
     "restart_only": 4,
-    "total": 352,
-    "wired": 333
+    "total": 356,
+    "wired": 337
    },
    "selected": {
     "applied_at": null,
@@ -602,13 +602,13 @@
     "text": "Balanced (default) \u00b7 2 features are ready to switch on."
    },
    "unclassified": {
-    "count": 139,
+    "count": 143,
     "on": 0,
     "reasons": {
      "inconsistent": 2,
      "invalid_fields": 0,
      "missing_fields": 14,
-     "no_record": 123
+     "no_record": 127
     }
    },
    "version": 1
@@ -724,7 +724,7 @@
    "held_total": 0,
    "identical": false,
    "kill_switch": true,
-   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 139 features are not classified yet; profiles leave them alone.",
+   "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 143 features are not classified yet; profiles leave them alone.",
    "options": [
     {
      "capped_total": 0,
@@ -786,8 +786,8 @@
    "registry": {
     "not_wired": 19,
     "restart_only": 4,
-    "total": 352,
-    "wired": 333
+    "total": 356,
+    "wired": 337
    },
    "selected": {
     "applied_at": 1766400000,
@@ -802,13 +802,13 @@
     "text": "Paused: CHEAPER_LAYERS_DISABLE is set. Your choice is saved."
    },
    "unclassified": {
-    "count": 139,
+    "count": 143,
     "on": 0,
     "reasons": {
      "inconsistent": 2,
      "invalid_fields": 0,
      "missing_fields": 14,
-     "no_record": 123
+     "no_record": 127
     }
    },
    "version": 1
@@ -924,7 +924,7 @@
    "held_total": 0,
    "identical": true,
    "kill_switch": false,
-   "note": "Today all three profiles switch the same features: none has been measured on real traffic. A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 139 features are not classified yet; profiles leave them alone.",
+   "note": "Today all three profiles switch the same features: none has been measured on real traffic. A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 143 features are not classified yet; profiles leave them alone.",
    "options": [
     {
      "capped_total": 0,
@@ -985,8 +985,8 @@
    "registry": {
     "not_wired": 19,
     "restart_only": 4,
-    "total": 352,
-    "wired": 333
+    "total": 356,
+    "wired": 337
    },
    "selected": {
     "applied_at": null,
@@ -1001,13 +1001,13 @@
     "text": "Balanced (default) \u00b7 no feature is switched on by a profile yet."
    },
    "unclassified": {
-    "count": 139,
+    "count": 143,
     "on": 0,
     "reasons": {
      "inconsistent": 2,
      "invalid_fields": 0,
      "missing_fields": 14,
-     "no_record": 123
+     "no_record": 127
     }
    },
    "version": 1
