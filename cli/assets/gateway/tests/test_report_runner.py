@@ -162,4 +162,5 @@ def test_the_unified_read_costs_a_bounded_amount_per_row(tmp_path):
         tracemalloc.stop()
     assert len(rows) == 20000
     print("bytes per row at peak:", peak // len(rows))
-    assert peak / len(rows) < 4000
+    # 839 bytes a row with shared strings and the raw rows let go (2026-12-29).
+    assert peak / len(rows) < 1500
