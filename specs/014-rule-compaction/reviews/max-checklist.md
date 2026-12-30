@@ -66,7 +66,7 @@
   - Reading and probes with the real program. `{a,b}` works in `claudeMdExcludes`, which FR-016 lists as open. `+(a)` works there
     too, and the guard does not read it (Low). The guard asks only "original left out, copy not"; the opposite is M1.
 - [x] B13 `c770f028`: a path cut from a glob in `rule_ledger.js`
-  - K9 confirmed by probe (`check` before and after the commit, same input): the fix opened a hole. `app.config.js` changed
+  - M14 confirmed by probe (`check` before and after the commit, same input): the fix opened a hole. `app.config.js` changed
     to `web.config.js`, and `billing.test.js` to `gateway.test.js`, gave `path_lost, path_invented` before and give nothing
     now. Controls: `app.js` to `web.js` is found before and after; an unchanged `app.config.js` was refused before and passes now.
   - Older gaps, the same before and after: `wrangler.toml.backup` to `wrangler.toml`, `.env.dev` to `.env.prod` and
@@ -76,124 +76,186 @@
 
 ## C. Questions to look hardest at
 
-- [ ] C1 Restore, off, uninstall and plugin removal: can any path leave an original excluded with no copy loaded?
-- [ ] C2 Can any path delete or overwrite a file the user wrote or edited (rule file, copy, settings, record)?
+- [x] C1 Restore, off, uninstall and plugin removal: can any path leave an original excluded with no copy loaded?
+  - Yes, by probe: M1 and M2 (no text loads), M6 (installed again after an uninstall), M13 (a second config folder), M16 (an
+    unreadable record). In M3 a copy stays loaded that nobody compares with its original any more.
+  - Holds, by probe: the 31 kill points of C3; a settings file put back from an old backup; an original that was edited, renamed,
+    deleted or replaced by a link; a store that cannot be used; a settings file that cannot be edited (refused, and said).
+- [x] C2 Can any path delete or overwrite a file the user wrote or edited (rule file, copy, settings, record)?
+  - Probe: no original was changed in any run. The user's own files in `rules/cheaper-compact/` survive `off`, `uninstall
+    rule-compact` and `uninstall gateway --purge`. No project file is written (C6).
+  - Lost: an edit made in a copy (M10). Low: a user's file inside `cheaper-rules/` goes with an uninstall.
 - [x] C3 Two sessions, two runs, a crash or a kill between two writes: lock, order of writes, recovery
   - Probe, holds: SIGKILL at each of 31 write steps (first install, later install, `off`, uninstall's restore, `drop`), each
     followed by a session start, a look two hours later, `off` and a restore. In no state does neither text load, and `off`
     and restore bring the settings file back byte for byte every time.
-  - K6 confirmed: a first install killed after the record or after the place. The next look answers `removed_by_hand` and
+  - M9 confirmed: a first install killed after the record or after the place. The next look answers `removed_by_hand` and
     stores `off`, which nobody chose. The feature stays off for good and the model is told of a removal by hand.
-  - K7 confirmed: a later install killed at the same two steps. The look answers `nothing` and both texts load until the
+  - M9 as well: a later install killed at the same two steps. The look answers `nothing` and both texts load until the
     source changes.
-  - K1 confirmed: `off` from another process during the install's self-check of a build by hand, or of `install <folder>`.
+  - M8 confirmed: `off` from another process during the install's self-check of a build by hand, or of `install <folder>`.
     The store ends at `on` with the copy loaded, also when the run saw the `off` and reported `stopped`
     (`rule_watch.js:235` compares a store that `rule_compact.js:971` has already overwritten).
-  - N3 (new) confirmed: the user takes Cheaper's entries out by hand while an automatic run builds the second of three
+  - M8 as well: the user takes Cheaper's entries out by hand while an automatic run builds the second of three
     files. The same run writes the exclusion and the hook again, no `off` is stored and the next look says `nothing`.
 - [x] C4 The off switch and an unreadable, missing or odd store: guard, hook, CLI and gateway give one answer
   - Probe: 41 stores and environments, each asked of the guard, the CLI, the plugin hook and `describe()`. 38 agree. The
     other three are hand-made files where the feature itself is off and only the Features listing is wrong: `"version": true`
     and a `NaN` in the file (listing says on), and JSON nested 100,000 deep (`RecursionError`, the listing fails). Low:
     `features.py:755-759` catches `ValueError` only and compares `True != 1`.
-  - K12 (low): a version 2 store that holds `off` still starts the restore (`rule_watch.js:67`), while FR-002 says an
+  - Low: a version 2 store that holds `off` still starts the restore (`rule_watch.js:67`), while FR-002 says an
     unusable store leaves the set in place. Nothing is lost by it.
-- [ ] C5 Tokens spent without consent: every path that starts a model call, and every gate in front of it
+- [x] C5 Tokens spent without consent: every path that starts a model call, and every gate in front of it
+  - Gates read and tried: the notice and 24 hours, a stored `on`, a build by hand, the size floor, 300,000 tokens a day, the
+    waits, and one run at a time. The lock holds: it names its process, and every call is cut at the end of the run.
+  - Open: M5 and M13 (nobody was told), M7 and M11 (paid for without a result and counted as 0), M6 (goes on after an
+    uninstall), M8 (installs again what was removed by hand).
+  - The spec contradicts itself: after a build by hand of ONE file, also one that failed, all other files are built by themselves
+    two hours later without a notice (probe). The table "What on by default does" allows it, FR-003 forbids it, and the
+    command does not say it.
 - [x] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
   - Reading, no finding. `FOLDER_SWAP` is `false` (`rule_compact.js:23`) and only a test option turns it on, so 014 writes
     nothing under a project folder: every write call in `rule_compact.js`, `rule_watch.js`, `rule_work.js` and the guard goes to
     the config folder or `~/.cheaper`. The one project write is 013's `.claude/settings.local.json`, which now also holds the
     copy's absolute path. It is refused when git tracks the file or does not ignore it (`diet_core.js:299-304`).
-- [ ] C7 New tests: could each one fail? Mocks, empty sets, wording-only assertions, unreachable branches
+- [x] C7 New tests: could each one fail? Mocks, empty sets, wording-only assertions, unreachable branches
+  - Reading. The tests use temporary homes and real settings files, and none replaces the module that it tests. Sound:
+    `rule_compact`, `rule_work`, `rule_diet_apply` (T014), `uninstall_cli_compact`, and the new T015 test.
+  - Seem to cover more than they do: `rule_compact_install.test.js`, "install stopped after ..." (a thrown error, first install
+    only, no look afterwards: M9) and "off ... leaves one line for a day" (the line goes only because the test calls `off`
+    again: M15); `rule_guard.test.js:310` (a pattern over the rules folder, tried on a rule and never on `CLAUDE.md`: M1);
+    its damage table (an altered place may be overwritten without a word: M10); `rule_watch.test.js:104` (holds the daily
+    repeat as wanted: M7); `rule_ledger.test.js:259-269` (no changed name with two dots: M14).
+  - No test at all: uninstall during a model call (M6), an unattended session (M5), a loaded set with hooks off (M3), a
+    record that is gone (M2), one slow file beside others (M11), a second config folder (M13), and since `56faa437` what the
+    user is told when `off` cannot be stored. The comment at `rule_guard.test.js:78` is out of date since `893b8fc4`.
 - [x] C8 Settings file handling: symlink, mode, comments, unknown keys, concurrent writer, empty or broken JSON
   - Probe: 14 shapes, install then restore. Comments, a byte order mark and an empty file are refused before any call and stay
     untouched. In the other 11 the data is the same afterwards.
-  - K13 (low): the bytes are not, for an array on one line, a one-line file, CRLF, escaped letters, `1.0`, a key twice and a
+  - Low (M17): the bytes are not, for an array on one line, a one-line file, CRLF, escaped letters, `1.0`, a key twice and a
     number above 2^53 (which is then rounded in the file). SC-008 promises byte-identical. The backup holds the old bytes.
   - Reading: a symlinked file or folder is refused, the mode is kept, a file that changed since it was read is not written
     over (`diet_core.js:317-333`), and only recorded entries are removed.
-- [ ] C9 Meaning: what the ledger, the judge and the self-check still let through after FR-007 and FR-011 changes
-- [ ] C10 Privacy: no rule text, account detail or spend in records, logs, docs or tests (the repository is public)
+- [x] C9 Meaning: what the ledger, the judge and the self-check still let through after FR-007 and FR-011 changes
+  - Probe, one change at a time in a copy. Found: a unit, a number, a direction, must to should, a lost never or unless, a
+    changed flag, a version, a file, a folder and a host name. Not found, so left to the reviewer: two numbers swapped,
+    before and after, "over the limit of", times a day or a week, an ordinal, a person's name, a variable name in plain text, a
+    branch name, and an ADDED flag such as `--force`. Low: FR-008's list of invented things could name flags and variables.
+  - M12: a whole requirement labelled `moved`. M14: a file name with two dots.
+- [x] C10 Privacy: no rule text, account detail or spend in records, logs, docs or tests (the repository is public)
+  - Reading of 53 files: no home path, name, mail address or key. Low: public files hold the state of one login (its usage limit
+    and the date it ends: `spec.md:32`, `tasks.md`, `handoff.md`, the continuation document) and two name a machine. "The
+    login's usage limit refused the call" would say enough.
 
 ## D. Test results
 
-- [ ] D1 `014-R1` 568/568 and `014-R3` 159/160: what they covered and at which commit; what no run has covered
-- [ ] D2 Tests changed by `56faa437`: read for a wrong expectation before their first run
+- [x] D1 `014-R1` 568/568 and `014-R3` 159/160: what they covered and at which commit; what no run has covered
+  - `014-R1`, 568 of 568, is on record for `48a2c993` (`tasks.md`). `014-R3`, 159 of 160 at `77f2a066`, comes from the task;
+    my grep found it in no document.
+  - No result on record for the code and tests after `77f2a066`: `8fafedc6`, `4772befe`, `67e798eb`, `dc65c070`, `2564d810`,
+    `c7a0ecd4`, `893b8fc4`, `5f51a029`, `d9591577`, `74511042`, `360becb6`, `c770f028`, `56faa437`, `b371365f`.
+- [x] D2 Tests changed by `56faa437`: read for a wrong expectation before their first run
+  - Probe, both tests walked through against the pinned source without a test runner: every value they expect comes out (exit 0
+    and three folders gone; first look with a build, after the notice one with `--no-build`, `no_plugin`, 0 calls).
+  - The uninstall test no longer asks whether the user is told that `off` was not stored. He is not (M17).
 
 ## Findings, ranked
 
-Not ranked yet. Confirmed so far, by the ids used below:
+"Real program" is `claude` 2.1.346 and, where named, the desktop app's 2.1.358, in throwaway homes with invented text.
 
-- **N1 (new, probe)** The record folder is gone (`cheaper-rules/` deleted by hand). `readRecord` says "nothing installed", so
-  the next look does nothing (`small`), `off` answers ok with 0 restored, and `uninstall`, `uninstall rule-compact` and
-  `uninstall gateway --purge` exit 0 with "leftover files removed". The user's settings still exclude every original and hold
-  the hook of a guard that is not there. The copies load for ever, never checked again. The spec's edge case "removes ... the
-  folder by hand" promises the originals back.
-- **N2 (new, probe with the stand-in; Claude Code half from research P6/Q3)** The copies' folder is gone too, or only
-  `settings.json` reached a second machine with the same home path. Then neither text loads, nothing says so, and no command
-  finds or repairs it. `spec.md` says of a synced config folder "too much, nothing lost"; that holds only where the paths differ.
-- **K9 (probe)** see B13.
-- **K2 (probe, also with the real program)** The place of the user's `CLAUDE.md` is `rules/cheaper-compact/CLAUDE.md`, so an
-  exclusion that covers the rules folder covers it, and does not cover the original. Real `claude` 2.1.346, throwaway home,
-  marker words: a project with `<config>/rules/**` or `**/.claude/rules/**` in `claudeMdExcludes` loads the user's `CLAUDE.md`
-  without compaction and **neither original nor copy with it**. The guard says nothing (`rule_guard.js:275` handles only the
-  opposite case), `status` says "can be swapped", and with the pattern in the user's own settings the file is installed and
-  lost in every project. The self-check cannot see it: it runs without the user's exclusions. FR-016 says that a pattern "can
-  lose nothing".
-- **K8 (probe)** A line added to a copy is gone at the next session start: overwritten with the checked copy, kept nowhere, nothing
-  said to the model or in `fellBack`. `off` deletes it the same way. The copy is the file a session names as its rule
-  file, so "add this to my rules" is likely to land there, and its first line does not say that edits are lost. FR-014
-  asks for the source's text and a message when a place was altered.
-- **K11 (probe)** After `off` the line "A session opened before this must read these files now: ..." stays in the rules folder
-  for ever: a line 40 days old survives a look, a command, a guard run and `status`. Every later session loads it. FR-018
-  says one day.
-- **N8 (new, probe)** Hooks switched off after an install, by `disableAllHooks` in the user's settings or `allowManagedHooksOnly`
-  in the managed ones. The guard no longer runs, and a rule edited afterwards never loads: the place keeps the old copy, three
-  daily looks answer `cannot_install`, `status` has no note and says "can be swapped". Control with hooks on: the added line
-  loads. The spec's edge case says that the next `cheaper` command "restores the set"; my grep for `disableAllHooks` finds
-  only the refusal of a new install (`rule_compact.js:475`).
-- **K15 (probe, real `claude` 2.1.346 with the pinned hook and CLI)** Two unattended `claude -p` runs, 25 hours apart. Run 1 stores
-  `noticeAt`; the notice is in neither stdout nor stderr nor the model's request (only `stream-json` output carries it).
-  Run 2 starts the automatic run: 4 model calls, settings edited, 2 files swapped, nobody told. Against FR-003. The hook
-  could tell: `CLAUDE_CODE_ENTRYPOINT` reads `sdk-cli` there. The notice after a run is used up the same way.
-- **K10 (probe, real `claude`, invented credentials)** FR-027's "never another key" does not hold in two setups. The details are in
-  the report to the session that started this review, not here.
-- **N7 (new, probe)** A whole requirement taken out of the copy with the label `moved` and the reason `history` ("Never ...", "You
-  must ask ...", a command with a limit) passes the program check: nothing. The only gate is the reviewer's answer
-  `background`, and the planted file that shows whether a reviewer can judge holds 12 `compacted` entries and no `moved` one.
-- **K14 (probe)** A record that cannot be read: the copies load, the guard says that they were not checked, `off` and uninstall
-  refuse honestly (exit 1, the command is kept), but the only way back is to repair the JSON by hand. `status` is silent.
-- **K1, K6, K7, N3 (probe)** see C3.
-- **K5 (probe)** `cheaper uninstall`, also with `gateway --purge`, while a writer call of an automatic run is open: it exits 0 with
-  "leftover files removed". The run goes on, makes two more model calls and installs the next file: exclusion and hook are
-  back in the settings, `cheaper-rules/` and `~/.cheaper/rule-compact/` exist again, and the command that could undo it is
-  gone. `uninstall rule-compact` does stop the run, through the stored `off`, but its run folder is written again. The
-  uninstall document names only the folder.
-- **K3 and K4 (probe)** A copy that can never be installed is paid for again every day, for the same unchanged text: 4 calls a day
-  for two files on six days in a row, with a self-check that is `inconclusive` for this `claude` and with a `.DS_Store` in
-  `rules/cheaper-compact/`. A reply that is never valid costs 2 calls a day and is recorded as 0 tokens (N4), so the limit
-  of 300,000 tokens never counts it. Control: with nothing in the way, 4 calls on day one and 0 after.
+### High
 
-## Candidates from reading, not yet probed
+- **M1 The user's `CLAUDE.md` disappears** (probe, real program, both versions). `rule_compact.js:162-170`, `rule_guard.js:275`.
+  Its copy stands in `rules/cheaper-compact/CLAUDE.md`. A pattern over the rules folder, such as `<config>/rules/**` or
+  `**/.claude/rules/**`, in the user's or a project's `claudeMdExcludes` leaves the copy out, and Cheaper's own entry leaves
+  the original out. Without compaction the same pattern keeps `CLAUDE.md`. The guard and `status` say nothing, and the
+  self-check runs without the user's patterns. FR-016 says that this "can lose nothing".
+  Fix: refuse, and take back, a source whose place is left out by the user's or the managed settings; where a project does it,
+  the guard names the original with "read this now". Correct FR-016.
+- **M2 A set without its record can never be taken back** (probe). `rule_compact.js:655-658`, `uninstall.js:276-298`,
+  `rule_watch.js:327`. `cheaper-rules/` deleted by hand, or only `settings.json` copied to a second machine with the same home
+  path. The look does nothing, `off` answers ok, every uninstall exits 0 with "leftover files removed", and all originals stay
+  excluded. With the copies gone too no rule loads, and nothing says so. The spec promises the originals back in the first
+  case and "nothing lost" in the second.
+  Fix: `off`, uninstall and the look read the settings before they say that nothing is there. If Cheaper's hook command stands
+  in them without a record, take back every excluded path under the config folder: too much may load, nothing is lost.
+  And let the hook command end in `|| echo "<read these files now>"`. Tried in both versions: with the guard file gone, or no
+  `node` on the PATH, that text reaches the model in the same session.
+- **M3 When the guard does not run, an edited rule never loads** (probe; the second half with the real program, both versions).
+  `rule_compact.js:388,473-476`, `rule_watch.js:360`. (a) `disableAllHooks` or `allowManagedHooksOnly` set after an install:
+  three daily looks answer `cannot_install`, the place keeps the old copy, and `status` says "can be swapped". The spec says
+  that the next `cheaper` command restores the set. (b) A session whose PATH has no `node`: the old copy loads, and nothing is
+  said to the user or the model. Controls: with the guard running the new line loads.
+  Fix: every look runs the guard's check itself, and restores when hooks are off. For (b) the `|| echo` of M2.
+- **M4 "Never another key" (FR-027) is not kept in two setups** (probe, real program 2.1.346, invented credentials).
+  `rule_watch.js:243-247`. The details are in the report to the session that started this review, not here.
+- **M5 Tokens are spent and settings are changed with nobody told** (probe, real program 2.1.346 with the pinned hook and CLI).
+  `thrift.js:412-449`. An unattended `claude -p` stores `noticeAt`, although its text output shows the notice nowhere. 25 hours
+  later the next one starts the automatic run: 4 model calls, 2 files swapped. The notice after a run is used up the
+  same way (reading). Against FR-003.
+  Fix: count a notice only in an interactive session (the hook sees `CLAUDE_CODE_ENTRYPOINT`, which is `sdk-cli` here).
+- **M6 Uninstall does not stop a run** (probe). `uninstall.js:276-298`, `rule_watch.js:277-315`. `cheaper uninstall`, or
+  `uninstall gateway --purge`, during a writer call exits 0. The run goes on, installs the next file, and puts the
+  exclusion and the hook back. The command that could undo it is gone.
+  Fix: a run ends, and an install refuses, when the run's own lock file is gone or is not its own any more.
+- **M7 A copy that cannot be installed is paid for again every day** (probe). `rule_watch.js:273-275,355`,
+  `rule_compact.js:482-496`, `rule_writer.js:136`. With an inconclusive self-check, or a `.DS_Store` in the places folder: 4 calls a
+  day for two unchanged files, on six days in a row. A reply that is never valid costs 2 calls a day and counts as 0 tokens,
+  so the day's limit never sees it. Control: 4 calls once, then none.
+  Fix: run the self-check and the foreign-file check before the first call, ignore `.DS_Store`, reuse a work folder that passed
+  for the same digest, and count an estimate for a call without a usage line.
 
-Saved so that a cut-off loses nothing. Each one is confirmed, corrected or dropped by a probe before it moves up.
+### Medium
 
-- K1 `rule_compact.js:969-971`: `off` typed during the self-check of a by-hand build is overwritten with `on`.
-- K2 `rule_compact.js:162-170`, `rule_guard.js:275`: an exclusion that matches the copy's place but not the original.
-- K3 `rule_watch.js:289-290,355`: a build that can never be installed is paid for again every 24 hours.
-- K4 `rule_compact.js:449-482`: a foreign file in the places folder is found only after the tokens are spent.
-- K5 `uninstall.js:276-300`, `rule_watch.js:277-315`: a full uninstall does not stop a run that is in a model call.
-- K6 `rule_compact.js:570-587,598-606,786`: a first install that stops before the settings write is read as removed by hand.
-- K7 `rule_watch.js:186-206`: the same stop in a later install leaves a file recorded as installed, never finished.
-- K8 `rule_guard.js:280-303`: an edit made in a copy is overwritten at the next session start and nobody is told.
-- K9 `rule_ledger.js:90,237,271`: a changed first part of a two-dot file name is neither lost nor invented.
-- K10 `rule_watch.js:243-247`: what the automatic calls inherit when the user's session talks to another host.
-- K11 `rule_compact.js:685-692`: the one-day line left by `off` has no sweeper.
-- K12 `rule_watch.js:67`: `off` is accepted from a store that cannot be used, against FR-002.
-- K13 `diet_core.js:317-333`: a settings file with inline arrays is not byte-identical after uninstall (SC-008).
-- K14 `rule_compact.js:655-683`: an unreadable record leaves no command that restores the originals.
-- K15 `thrift.js:373-449`: the first notice in a session nobody watches starts the 24 hours.
-- K16 to K22 (low): `skip` has no undo; `GLOB` misses some characters; one marketplace name; `node` on PATH; a source
-  that becomes unswappable after install; an orphan place; `unstored` not reported by `uninstall rule-compact`.
-- Dropped by a probe with the real program 2.1.346: exact paths with `( ) ! + @ |` are left out as asked, so `GLOB` misses
-  nothing that matters; `CLAUDECODE=1` does not stop the calls. Settled for FR-016: `{a,b}` works in `claudeMdExcludes`.
+- **M8 A running install overrules the user** (probe). `rule_compact.js:931-935,969-971`, `rule_watch.js:235-237`. `off` typed
+  during the self-check of a build by hand ends as a stored `on`. Entries taken out by hand during an automatic run come back.
+  Fix: under the lock, refuse when the choice became `off` since the start; an automatic install that finds a removal by hand
+  settles it and ends the run.
+- **M9 A killed install is misread** (probe, C3). `rule_compact.js:570-606,786`. First install: the next look stores an `off` that
+  nobody chose. Later install: both texts load for good. A look that reads the record in the middle of a first install would
+  do the first of these too (reading). Fix: a `pending` path means unfinished, not removed; finish it, under the lock.
+- **M10 An edit made in a copy is lost without a word** (probe). `rule_guard.js:280-303`, `rule_compact.js:394-406`. The copy is the
+  file that a session names as its rule file, so "add this to my rules" can land there. FR-014 asks for the source's text and
+  a message. Fix: keep the edited text aside, say so to the model and in `status`, and name the file to edit in the copy's
+  first line.
+- **M11 One slow file stops all others** (probe). `rule_watch.js:281,291-301`, `rule_writer.js:133-139`. A file whose call runs into
+  the 10 minutes is first in every run: 6 looks in 11 days, no other file ever built, 0 tokens recorded. A healthy run that
+  reaches its 20 minutes kills the call it is in, and stores it as the service's failure. Whether a real large file takes that
+  long is `unverified`. Fix: a timeout belongs to that file (count an estimate, leave it for a day, go on with the next), and
+  no file starts with less time left than a call may take.
+- **M12 A requirement marked as background rests on one untested answer** (probe). `rule_work.js:24-49,188`. "Never ...", "You must
+  ask ..." or a command with a limit, taken out with the label `moved`, gives no finding by the program, and the invented file
+  tests the reviewer on `compacted` lines only. Fix: plant one requirement labelled `moved`; let the program put back a `moved`
+  line that holds a strength word, a comparison, a flag or a code span.
+- **M13 Two config folders share one consent and one uninstall** (probe). `thrift.js:428`, `rule_watch.js:107-111`,
+  `uninstall.js:276-298`. The notice shown for `~/.claude` stands for a second `CLAUDE_CONFIG_DIR` as well: its settings are
+  edited and its user is never told. An uninstall typed with the first leaves the set of the second, and says nothing about it.
+  Fix: keep the notice per config folder and a list of folders with a set; uninstall restores them all.
+- **M14 A changed file name with two dots is no longer found** (probe; new with `c770f028`). `rule_ledger.js:90,237,271`. See B13.
+  Fix: take the shorter reading only where a `*` stands before it in both texts, and add the case to the test.
+
+### Low
+
+- **M15** The line that `off` leaves "for a day" stays and loads for ever (probe: 40 days). `rule_compact.js:686-692` runs only in
+  the next `off`, restore or install. Fix: call it from the look and after a command.
+- **M16** With an unreadable record `off` and uninstall refuse honestly, but only repairing the JSON by hand helps, and `status`
+  does not mention it (probe). `rule_compact.js:655-659`. Fix: the same as M2.
+- **M17** Small ones. Probe: `uninstall rule-compact` does not say that `off` could not be stored; a settings file with arrays on
+  one line does not come back byte for byte (SC-008); a loaded source that gains an import or passes 256 KB stays in the record for
+  ever and is named at every session start; a deleted one is called "full text used". Reading: `skip` cannot be undone by a
+  command; a second marketplace name; the first notice does not name the tokens a run will use, the day's limit or the model.
+- **M18** Documents that lag: the unticked tasks (A2), "Still to build" in `handoff.md`, "Not built here" in the model-calls
+  document, the first list of limits in the work-folder document (it contradicts the section after it), two rows in
+  `blind-spots.md` (A3), and the last paragraph of `spec.md` on requirements without a second reader.
+- **M19** Tests: the gaps under C7. Each fix above needs one that fails first.
+
+## Dropped
+
+Checked and not a finding. Real program: exact paths with `( ) ! + @ |` are left out as asked, and `CLAUDECODE=1` does not stop
+the calls. Probe: a place left without a record leads to no build. Reading: the 25 hours of the run's lock.
+
+## Not verified
+
+- M5 in the interactive terminal and the desktop app. M4 with a login in the system's key store or an `apiKeyHelper`.
+- What a real model finds or takes for one build: no real model answered in this review, and none has for SC-005.
+- Windows and Linux. No test suite was run here.
