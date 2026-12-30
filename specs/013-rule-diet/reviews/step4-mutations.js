@@ -117,6 +117,7 @@ const LIST = [
   ['S2 unusable sources', RULE, "if (!r.ok || !isObject(sources)) {", "if (!r.ok) {", /^T014: a compaction record that cannot be read/, T14],
   ['S1 own name', RULE, "[a.paths[i], ownOf(a.copies, n)]", "[a.paths[i], a.copies && a.copies[n]]", /^T014: a rule called like a built-in/, T14],
   ['S1 own name, unread record', RULE, "(name) => ownOf(held, name) || null", "(name) => (held || {})[name] || null", /^T014: a rule called like a built-in/, T14],
+  ['T014 copy on record', RULE, "    if (x.copy) { a.copies = Object.assign({}, a.copies, { [x.name]: x.value }); return; }\n", "", /^T014: a rule with a copy is excluded at both paths/, T14],
   ['T014 subfolder', RULE, "...`${name}.md`.split('/')", "`${name}.md`.replace(/\\//g, '-')", /^T014: a rule in a subfolder/, T14],
   // lines that no test held
   ['status worktree, rules', RULE, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: rule diet/],
