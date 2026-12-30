@@ -63,3 +63,10 @@ For `rule_compact` a blank variable counts as unset; for the advisor it still re
 A real session with this file as its hook (T004 by hand, T009); an installed plugin's hook; how Claude Code reads an
 `@name` with a space or a `#`; a rules folder that is a symlink to another volume (the rename would fail and the place
 would be named as unwritable).
+
+## Which exclusions it reads (2026-12-30)
+
+The managed settings file and the project's `.claude/settings.json` and `settings.local.json`, with `{a,b}` patterns.
+Known limit: a parent folder's settings and, from a linked worktree, the main checkout's are not read, because which
+of them Claude Code merges was not verified. A rule left out only there loads as its copy with no line to the model:
+more text than the project asked for, none lost.

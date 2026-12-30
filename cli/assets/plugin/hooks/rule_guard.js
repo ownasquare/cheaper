@@ -203,26 +203,36 @@ const HARNESS_FILES = [
 
 // As 013 matches `claudeMdExcludes` (rule_compact.js requires this one).
 function globRe(pattern) {
+  return new RegExp(`^${globSource(pattern)}$`);
+}
+
+// `{a,b}` is one of the alternatives; a brace without a comma, or one that holds another, is itself.
+function globSource(pattern) {
   let re = '';
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
-    if (ch === '*' && pattern[i + 1] === '*') { re += '.*'; i++; if (pattern[i + 1] === '/') i++; }
+    const braced = ch === '{' && /^\{([^{}]*,[^{}]*)\}/.exec(pattern.slice(i));
+    if (braced) { re += `(?:${braced[1].split(',').map(globSource).join('|')})`; i += braced[0].length - 1; }
+    else if (ch === '*' && pattern[i + 1] === '*') { re += '.*'; i++; if (pattern[i + 1] === '/') i++; }
     else if (ch === '*') re += '[^/]*';
     else if (ch === '?') re += '[^/]';
     else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${re}$`);
+  return re;
 }
+
+const MANAGED = process.platform === 'darwin'
+  ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json';
 
 const real = (file) => {
   try { return fs.realpathSync(file); } catch { return file; }
 };
 
-/** What the project's own settings leave out, as a test of one path. The user's settings file is not a project's. */
-function projectExcludes(projectDir, userSettings) {
+/** What managed and project settings leave out, as a test of one path. The user's settings file is not a project's. */
+function projectExcludes(projectDir, userSettings, managed) {
   const found = [];
-  for (const name of ['settings.json', 'settings.local.json']) {
-    const file = path.join(projectDir, '.claude', name);
+  const own = ['settings.json', 'settings.local.json'].map((name) => path.join(projectDir, '.claude', name));
+  for (const file of [managed, ...own]) {
     if (real(file) === real(userSettings)) continue;
     try {
       const list = JSON.parse(fs.readFileSync(file, 'utf8')).claudeMdExcludes;
@@ -243,7 +253,7 @@ const listed = (names) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} a
  * One check of every source. Writes a place only when it differs.
  * Returns {line, fellBack, unread, unwritable}; `line` is for the model, '' when there is nothing to say.
  */
-function run({ configDir, env = process.env } = {}) {
+function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
   const dir = configDir || env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const root = path.join(dir, 'cheaper-rules');
   const result = { line: '', fellBack: [], unread: [], unwritable: [] };
@@ -256,7 +266,7 @@ function run({ configDir, env = process.env } = {}) {
   }
   const byHand = removedByHand(manifest.settings);
   const on = !byHand && stateOf('rule_compact', env, DEFAULT);
-  const dropped = projectExcludes(env.CLAUDE_PROJECT_DIR || process.cwd(), manifest.settings.file);
+  const dropped = projectExcludes(env.CLAUDE_PROJECT_DIR || process.cwd(), manifest.settings.file, managedFile);
   for (const [key, entry] of Object.entries(manifest.sources)) {
     const place = placeFor(dir, key, entry);
     const name = entry.folder ? entry.path : key;

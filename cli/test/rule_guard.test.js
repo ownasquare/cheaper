@@ -296,6 +296,16 @@ test('a rule the project leaves out by path gets the guard line', () => {
   assert.match(got.stdout, /do not apply.*billing-steps/, 'the installed hook reads the project too');
 });
 
+test('a managed exclusion and a brace pattern that miss the copy get the line', () => {
+  const c = setup();
+  const braces = `${path.join(c.cfg, 'rules')}/{billing-steps,invented}.md`;
+  assert.match(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', [braces]) }).line, /do not apply.*billing-steps/);
+  assert.strictEqual(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', ['**/{billing-steps,invented}.md']) }).line, '', 'by name');
+  const managedFile = path.join(c.cfg, 'managed.json');
+  write(managedFile, JSON.stringify({ claudeMdExcludes: [c.source] }));
+  assert.match(guard.run({ configDir: c.cfg, env: c.env, managedFile }).line, /do not apply.*billing-steps/);
+});
+
 test('a rule the project leaves out by a name pattern gets no line', () => {
   for (const pattern of ['**/billing-steps.md', '**/rules/**']) {
     const c = setup();
