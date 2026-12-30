@@ -20,7 +20,7 @@ def _env(tmp_path, case):
         file = tmp_path / "none.json"
     else:
         doc = case["store"]
-        file.write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding="utf-8")
+        file.write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding=case.get("encoding", "utf-8"))
     return {"CHEAPER_FEATURES_FILE": str(file), **case["env"]}
 
 

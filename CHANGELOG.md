@@ -12,11 +12,12 @@ is `cheaper@0.4.2`.
 ### Fixed
 - **Rule compaction:** `cheaper uninstall cli` now restores your original rules before it removes the command, and keeps
   the command if that fails. Before, the originals stayed left out with no command to bring them back.
-- **Script runs on the cheapest model** (plugin 0.5.32), from the review of what was built: a session that you resume
+- **Script runs on the cheapest model** (plugin 0.5.34), from the review of what was built: a session that you resume
   after switching the feature off and on again gets the instruction back; before, it never did. The helper now runs your
   command as it is, so you are asked for no permission beyond the command's own; it reports the command's own exit code,
   finds a failure in long output, keeps the log outside your repository and answers `UNKNOWN` for a run that was cut
-  short. Agents that a session starts no longer get the instruction.
+  short. Agents that a session starts no longer get the instruction, and a features file with a damaged byte turns it off,
+  as the Features tab shows.
 - **Rule diet and MCP diet** (both still off by default), from their first code review: a moved or unmounted project no
   longer loses its undo record, a restore made during the first scan is no longer undone, servers named by hooks and
   agents are no longer switched off, `keep` refuses a name that means nothing, and history that cannot be read no longer

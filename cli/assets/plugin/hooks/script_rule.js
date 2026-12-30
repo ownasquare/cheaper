@@ -42,7 +42,8 @@ function isOn(env = process.env) {
   const fromEnv = value ? TRUE.test(value) : null;
   try {
     const file = env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
-    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // Strict, as features.py: Node's own 'utf8' read puts a stand-in character for a damaged byte and goes on.
+    const doc = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file)));
     if (!isPlain(doc) || doc.version !== 1 || !isPlain(doc.overrides)) return fromEnv ?? false;
     const chosen = doc.overrides.script_runner;
     if (chosen === 'on' || chosen === 'off') return chosen === 'on';

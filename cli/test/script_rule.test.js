@@ -109,10 +109,10 @@ test('cheapest is tied to the price catalog (FR-005, FR-006)', () => {
   for (const m of routable) assert.ok(m.in >= rep.in && m.out >= rep.out, m.id);
 });
 
-const feature = (dir, doc) => {
+const feature = (dir, doc, encoding = 'utf8') => {
   const file = path.join(dir, 'features.json');
   if (doc === null) return { CHEAPER_FEATURES_FILE: path.join(dir, 'none.json') };
-  fs.writeFileSync(file, typeof doc === 'string' ? doc : JSON.stringify(doc));
+  fs.writeFileSync(file, typeof doc === 'string' ? doc : JSON.stringify(doc), encoding);
   return { CHEAPER_FEATURES_FILE: file };
 };
 const stored = (extra, overrides = {}) => Object.assign({ version: 1, overrides }, extra);
@@ -126,7 +126,7 @@ test('the switch, FR-007, over the shared case table', (t) => {
   assert.ok(CASES.length >= 20);
   assert.ok(CASES.some((c) => c.on) && CASES.some((c) => !c.on), 'both answers');
   for (const c of CASES) {
-    const env = { ...feature(dir, c.store), ...c.env };
+    const env = { ...feature(dir, c.store, c.encoding), ...c.env };
     assert.equal(S.isOn(env), c.on, c.name);
   }
 });
