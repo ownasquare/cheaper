@@ -128,13 +128,18 @@ features against 361) and nothing compared the two files. The copy is now the ga
 - **Seen on the way, older than this feature:** the Features tab's count sentence says 351 features while the list holds
   361. It counts the attribution rows, which leave out the ten client-side features, `script_runner` among them.
 
-## Max review of the build (2026-12-30), plugin 0.5.32
+## Max review of the build (2026-12-30), plugin 0.5.32 and 0.5.34
 
 Findings, what was fixed and what was not:
 [`reviews/max-checklist.md`](../../specs/016-script-runs-cheapest/reviews/max-checklist.md). Changed: how the helper runs
 a command and waits for it, the answer for a run that was cut short, the instruction after off, on again and a resume,
-and no instruction for an agent of the session. The tests added with it, and the planted faults for them
-(`reviews/mutations.js`), had not been run when this was written.
+and no instruction for an agent of the session. With 0.5.34 a features file that holds a byte that is not UTF-8 counts as
+damaged in the hook too, as it does in the Features list: off, unless the variable says otherwise.
+
+Tests: the nine added in 0.5.32 passed in CI at `af111fbb` (CLI step: 2,597 tests, 2,595 passed, one skipped, one
+failed). The one that failed is in `rule_compact_hook.test.js`, belongs to spec 014, and failed the same way at the
+commit before. Not run when this was written: the gateway tests (CI skips them while the CLI step is red; their last run,
+at `fe1d0755`, was green), the cases added in 0.5.34, and the planted faults (`reviews/mutations.js`).
 
 Seen with the real `claude` program (2.1.346, headless, temporary home) and a stand-in model on localhost that answers
 fixed text. This shows what reaches the model and what the shell tool gives back, not what a model would choose.

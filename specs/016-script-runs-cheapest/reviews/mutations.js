@@ -40,6 +40,7 @@ const LIST = [
   ['M8 the hook is no default part', INSTALL, [["const DEFAULT_KEYS = ['skill', 'agents', 'hook', ", "const DEFAULT_KEYS = ['skill', 'agents', "]], [install]],
   ['M13 the plugin does not name the switch', PLUGIN, [['; the script_runner switch turns that off', '']], [plugin]],
   ['M14 a resume after a withdrawal gives it at the start', RULE, [["    if (on && told === false && event.source === 'resume') return { give: '', told };\n", '']], [shared, plugin]],
+  ['M15 a damaged byte in the features file passes as a character', RULE, [['fatal: true', 'fatal: false']], [shared]],
 ];
 
 const run = (files) => {

@@ -5,7 +5,7 @@
 - **Reviewer**: an independent `spec-author-max` agent. It did not write the spec or the code.
 - **Reviewed commit**: `79ab9aca` (`origin/dev` when the review started, 2026-12-30), read again after merging
   `400c09ba`. Between the two, of the files below only `thrift.js` and `features.py` changed, for spec 014. The fixes
-  were made on `7f70d19f`.
+  were made on `e3324a0a` (plugin 0.5.32) and, for M15, on `73ae61ff` (0.5.34).
 - **Order**: this file was written before any spec or code file was read. A resumed review starts at
   the first unticked line, and redoes a ticked one only if that item changed.
 - **How it was saved**: all of the reading was done before the first tick, so the ticks and findings were committed by
@@ -55,6 +55,9 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
   - Probe: registry and hook gave the same state in 7,106 of 7,106 cases (34 features files, among them damaged ones, a
     folder and an unreachable path; 19 values of the variable; 11 of the kill switch; 1,848 on and 5,258 off). Each
     reads its own process's variables (M10).
+  - Repeated on `73ae61ff`, because `893b8fc4` (spec 014) had changed the registry's reader: the same. A second grid, 23
+    files that are odd at the level of bytes, gave M15. After its fix two differences are left, `"version": true` and a
+    bare `NaN`: on in the registry, off in the hook. Nothing writes such a file.
 - [x] S5 `stores.json` (the switch in the Labs/Features surface)
   - It is the list of files Cheaper writes, not the switch. Rows for the hook file, the state (with its temporary
     names) and the agent are there, each with `uninstall: remove`; the installer and uninstaller do so.
@@ -89,6 +92,10 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
 - [x] T5 the test results given with the brief, read against what they cover
   - Gateway 485 of 485 and CLI 444 of 445, then 150 of 150 after the fix, at the commits named in the feature doc. They
     cover FR-001 to FR-015 apart from the gaps M5 to M8. They do not show that a session chooses to hand off (SC-001).
+  - CI at `af111fbb`, read by name: 2,597 CLI tests, 2,595 passed, among them the nine new ones; one skipped; one failed,
+    `rule_compact_hook.test.js:173`, the same as at `e3324a0a` before the fixes and first at `893b8fc4`. Not 016's: for
+    `"overrides": []` the idle-chat advisor's reader (`thrift.js:180`) says on and the guard's says off. Fix there: treat
+    a list as unusable. While it is red, CI skips the gateway tests and the browser suite.
 
 ## Promises against proof
 
@@ -108,19 +115,18 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
 ## Close
 
 - [x] C1 every finding fixed, or listed with severity, file and line, and a failure scenario
-  - Fixed in `af111fbb` (plugin 0.5.32): M1 to M8, M10, M13, M14 and the documents of M9. Listed with the fix, not made
-    here: M11, M12 and the rest of M9.
+  - Fixed in `af111fbb` (plugin 0.5.32): M1 to M8, M10, M13, M14 and the documents of M9; M15 in the commit after it that
+    carries plugin 0.5.34. Listed with the fix, not made here: M11, M12, M16 and the rest of M9.
 - [x] C2 `spec.md` Reviews table records that this pass ran
 - [x] C3 everything on `origin/dev`, read back
-  - `af111fbb` is contained in `origin/dev`, which names plugin 0.5.32 with the digest computed from its files. Still to
-    run by the coordinating thread: the test files that the change reaches, and `mutations.js` in a throwaway copy. Until
-    then the new tests are only known to do what a probe of the same calls did.
+  - `af111fbb` was read back from `origin/dev` with plugin 0.5.32 and the digest computed from its files. Still to run by
+    the coordinating thread: the gateway tests, the tests that M15 reaches, and `mutations.js` in a throwaway copy.
 
 ## Findings
 
 Line numbers are those of `400c09ba`. "Fixed" means in this review, in plugin 0.5.32 where a plugin file changed. Each
 fixed finding has a test and a planted fault of the same number in [mutations.js](mutations.js), except the documents
-(M9, M10).
+(M9, M10). M15 is in plugin 0.5.34.
 
 - **M1 (P2), fixed.** `cli/assets/plugin/agents/cheaper-script-runner.md:16-19`: long output goes "to a log file", and
   nothing says whose exit code counts. Every way that is open to the helper loses something. Seen with the real client's
@@ -206,3 +212,15 @@ fixed finding has a test and a planted fault of the same number in [mutations.js
     arrives, the same text after a compaction arrives, and the same line at a prompt arrives every time.
   - Fix: with such a record a resume gives nothing and the next prompt gives the line. Seen with the real client over the
     same two rounds: it arrives once each time and is not repeated.
+- **M15 (P4), fixed.** `script_rule.js:45`, `isOn()`: Node's own `utf8` read puts a stand-in character for a byte that is
+  not UTF-8 and goes on; the registry calls such a file unreadable (its row says so since `893b8fc4`). **Failure:** a
+  features file is saved as Latin-1 or cut in the middle of a character: the Features tab shows the switch off and every
+  session goes on getting the instruction, against FR-007.
+  - Fix: the strict read that rule compaction has. Two cases and a control are in the shared table that both languages
+    read, with the bytes written the same way by both.
+- **M16 (P3), not 016's, not fixed.** `cli/assets/plugin/hooks/thrift.js:1088` and `:168` (spec 012, block hand-over): the
+  same mistake as M4. **Failure:** the switch `block_handover` is turned on in a running session and an agent of that
+  session is compacted before the next prompt: the session counts as told and never gets the rule, and the agent is told
+  to start a new session and to end.
+  - Seen by calling the hook's `handle()`: without the agent's event the next prompt gives the rule, with it no prompt
+    does. Fix: for an event with an `agent_id` leave `handoverTold` as it is and leave the rule out of the start text.
