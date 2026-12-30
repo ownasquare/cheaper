@@ -45,10 +45,19 @@ function instructionFiles(rec) {
   return a.files.filter((f) => f && typeof f.path === 'string' && typeof f.content === 'string');
 }
 
+// Without a record anywhere, status stops reading here and lists the files on disk.
+const LOOK_SESSIONS = 40;
+const LOOK_BYTES = 256 * 1024 * 1024;
+
 // FR-004: the newest session of the project with an `instructions` record; path, type and length only.
 function loadedFiles(p, now) {
-  for (const t of core.transcripts(p, now)) {
-    if (t.sub) continue;
+  let read = 0;
+  let looked = 0;
+  // A subagent's file never counts, so those folders are not listed at all.
+  for (const t of core.transcripts(p, now, { mainOnly: true })) {
+    if (looked >= LOOK_SESSIONS || read >= LOOK_BYTES) break;
+    looked += 1;
+    read += t.size;
     const found = new Map();
     for (const rec of records(t.file, '"instructions"')) {
       for (const f of instructionFiles(rec) || []) {

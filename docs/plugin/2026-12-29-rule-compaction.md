@@ -231,3 +231,13 @@ Only counts, sizes and dates stand here. The files, ledgers and judgements are i
 - Sizes of all 26: originals 246,200 bytes; shortened 164,943 before the put-back; 185,244 with it in the 6 files. The
   put-back in the live sources was reverted and waits for the owner's choice.
 - Not done: no install, no before-and-after measurement, no continuation questions. T012 stays open.
+
+## `status` on a long history (2026-12-30)
+
+`status` took more than 120 seconds on a large history: `transcripts()` of `diet_core.js` listed every session's
+`subagents/` folders, and `loadedFiles()` never reads those files. Measured by the coordinating session on a slow
+external disk: about 200 seconds for 916 files, 1 second to read the record that was found. `transcripts()` now takes
+`mainOnly`, which only `loadedFiles()` passes; the two diets list everything as before. Without a record,
+`loadedFiles()` reads at most 40 sessions or 256 MB, newest first, and `status` then lists the files on disk and says
+so. The timing after the change was not measured on that disk. Test: `rule_compact.test.js`, "status lists no
+subagent folder".

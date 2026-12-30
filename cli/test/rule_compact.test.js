@@ -246,3 +246,21 @@ test('the work folders are a listed store with a 14 day limit', () => {
   assert.strictEqual(hit && hit.id, 'rule_compact_work');
   assert.strictEqual(hit.limit.age_days, 14);
 });
+
+test('status lists no subagent folder and stops reading a long history without a record', () => {
+  const w = world();
+  const rule = w.put(path.join(w.claude, 'rules', 'billing-steps.md'), text(200));
+  const newest = w.session('s-new', [inst([[rule, text(300)]])]);
+  w.put(path.join(path.dirname(newest), 's-new', 'subagents', 'a', 'sub.jsonl'), '{}\n');
+  const listed = [];
+  const real = fs.readdirSync;
+  fs.readdirSync = (d, ...rest) => { listed.push(String(d)); return real.call(fs, d, ...rest); };
+  try { assert.strictEqual(RC.status(w.opts).session, 's-new'); } finally { fs.readdirSync = real; }
+  assert.ok(listed.includes(path.dirname(newest)), 'the project folder was listed');
+  assert.deepStrictEqual(listed.filter((d) => d.includes(`${path.sep}subagents`)), []);
+  // The record lies behind 40 newer sessions without one: not looked for.
+  const old = new Date(Date.now() - 3600000);
+  fs.utimesSync(newest, old, old);
+  for (let i = 0; i < 40; i++) w.session(`bare-${i}`, [{ type: 'user' }]);
+  assert.strictEqual(RC.status(w.opts).basis, 'on disk, not what loaded');
+});

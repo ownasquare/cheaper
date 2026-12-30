@@ -106,7 +106,8 @@ function worktreePaths(root) {
 // sessions of the project and its worktrees (only they count toward the session minimum). `list.incomplete` says that
 // some of the history could not be listed, so nothing may be judged unused; `list.folders` holds digests of the counted
 // folders, which a diet stores so that the history of a removed worktree (`p.folders`) still counts.
-function transcripts(p, now) {
+// `mainOnly` leaves the subagent folders unlisted: they are by far the most folders of a long history.
+function transcripts(p, now, { mainOnly = false } = {}) {
   const enc = encode(p.root);
   const trees = worktreePaths(p.root);
   const own = new Set([enc, ...(trees || []).map(encode)]);
@@ -146,7 +147,7 @@ function transcripts(p, now) {
     const dir = path.join(p.projectsDir, d);
     for (const n of list(dir)) {
       if (n.endsWith('.jsonl')) add(path.join(dir, n), false, counted);
-      else below(path.join(dir, n, 'subagents'), 0);
+      else if (!mainOnly) below(path.join(dir, n, 'subagents'), 0);
     }
   }
   found.sort((a, b) => b.mtime - a.mtime);
