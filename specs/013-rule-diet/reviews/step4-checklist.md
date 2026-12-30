@@ -7,23 +7,38 @@
 - Rule: one line per item; tick it, write findings under it, commit and push before the next.
 
 Severity: **P1** data loss, wrong restore or a false statement to the user about it; **P2** wrong behaviour the spec forbids; **P3** small or cosmetic.
+Evidence: *real* = a small script against a temporary home produced it from an ordinary file state; *forced* = the state or the moment was made by hand (an id edited in the record, a file call patched); *read* = from the code only.
 
 ## Inputs
 
-- [ ] I1 `specs/013-rule-diet/reviews/step2-checklist.md`: what was found, what was left open
-- [ ] I2 `docs/plugin/2026-12-29-rule-diet.md`, "Step 2 code review" and what is left open there
+- [x] I1 `specs/013-rule-diet/reviews/step2-checklist.md`: what was found, what was left open
+  - Its F1 to F8, F10, F13 and F14 are fixed in the code. F1 (a restore during the first scan) is fixed only for the part after the transcripts are listed: G3 below.
+  - F9 (the switch is still on) is said by `restore` only, not by `uninstall rule-diet`: G8.
+  - F11, not said anywhere to be open: a copy left after a failed write (G9), a created file deleted without a last look (G11), one backup name and one cap of 20 for all projects (G12), a project whose sync was busy waits a day (said in the MCP doc only), a dangling link stops the memory notice (G14).
+  - F12: the doc names three open test gaps. Fixes that had no test at all: takeover of a stale lock, the 90-day drop of old scan roots, `--restore-only`, a changed rule path, `pending`, `--forget-missing` itself. See T1.
+- [x] I2 `docs/plugin/2026-12-29-rule-diet.md`, "Step 2 code review" and what is left open there
+  - What it lists as left is true. Its line "the backup covers it" about Claude Code writing in the last instant before the rename is false: the backup holds the text from before that write, so that one edit is lost. Corrected under D2.
 
 ## Source
 
-- [ ] S1 `cli/src/diet_core.js`: reading and writing a settings file (missing, empty, invalid, symlink, mode, races)
-- [ ] S2 `cli/src/diet_core.js`: the undo record (when it is saved, what it holds, away or renamed project, moved folder)
-- [ ] S3 `cli/src/diet_core.js`: the lock (owner, stale lock, release, two sessions at once)
-- [ ] S4 `cli/src/diet_core.js`: usage history reading (unlistable, unreadable, truncated, limits) and the candidate decision
-- [ ] S5 `cli/src/rule_diet.js`: inventory, candidates, apply, restore, keep, status, off
-- [ ] S6 `cli/src/uninstall.js`: rule diet on uninstall and purge, order with rule compaction (commits `480a3181`, `51452cf9`)
-- [ ] S7 `cli/assets/plugin/hooks/thrift.js`: the diet part of session start
-- [ ] S8 `cli/assets/gateway/app/features.py` and `stores.json`: the switch and the store entries
-- [ ] S9 `cli/src` callers: how `cheaper rules` reaches the module (arguments, exit codes, output)
+- [x] S1 `cli/src/diet_core.js`: reading and writing a settings file (missing, empty, invalid, symlink, mode, races)
+  - Correct as read: missing, invalid, non-object and symlinked files; the check just before the rename; mode, indent and final newline; keys that are not lists. Findings G9, G10, G11, G12.
+- [x] S2 `cli/src/diet_core.js`: the undo record (when it is saved, what it holds, away or renamed project, moved folder)
+  - Saved before the settings file, `pending` until the write is done, never written over when broken: correct. Finding the project again is the weak part: G2, G4, G5, G6.
+- [x] S3 `cli/src/diet_core.js`: the lock (owner, stale lock, release, two sessions at once)
+  - Release and takeover check the holder. G3: the run reads `epoch` too late. *Read*, P3, left: with three processes at one stale lock, one can take a fresh lock in the instant it is put back; both then write under one lock, and each write still compares the file first.
+- [x] S4 `cli/src/diet_core.js`: usage history reading (unlistable, unreadable, truncated, limits) and the candidate decision
+  - Unlistable folders, unreadable files, partial reads and git failure all keep the rule or server. *Read*, P3, left: subagent transcripts deeper than four folders are not read and do not mark the history incomplete.
+- [x] S5 `cli/src/rule_diet.js`: inventory, candidates, apply, restore, keep, status, off
+  - G7, G10 and G13. *Read*, P3, left: no second look at transcripts that changed during the scan (the MCP diet has one), so a rule used in that minute is taken back a day later.
+- [x] S6 `cli/src/uninstall.js`: rule diet on uninstall and purge, order with rule compaction (commits `480a3181`, `51452cf9`)
+  - The order (both diets, then compaction, then plugin, then CLI) is right, and compaction keeps the CLI when its restore failed. The diets do not: G1. G8 and G15 are here too.
+- [x] S7 `cli/assets/plugin/hooks/thrift.js`: the diet part of session start
+  - G14 (dangling link). *Read*, P3: with the switch off and one project away, every session start runs one short restore for ever, because the record is rightly kept (`dietDue`); `cheaper rules restore --forget-missing` ends it.
+- [x] S8 `cli/assets/gateway/app/features.py` and `stores.json`: the switch and the store entries
+  - The row (off, client side, in no profile) and the store rows match the code and the spec. The 7-day limit in `stores.json` for the backups is applied by nothing; the doc says so.
+- [x] S9 `cli/src` callers: how `cheaper rules` reaches the module (arguments, exit codes, output)
+  - `cheaper rules` and the hidden `cheaper diets` go straight to the module; an exception prints a stack and exits 1 (G10). G6 and G7 are wrong sentences or exit codes.
 
 ## Spec sections the change touches
 
@@ -46,4 +61,22 @@ Severity: **P1** data loss, wrong restore or a false statement to the user about
 
 ## Findings and fixes
 
-Filled in as the items above are ticked.
+Shared by both diets unless it says otherwise. "Open" is the state when the item was written; each line is updated when it is fixed.
+
+| Id | Severity | Finding | Evidence | State |
+|---|---|---|---|---|
+| G1 | P1 | `cheaper uninstall` shows a red row when a diet could not be restored, then removes the CLI anyway. The command it tells the user to run is gone, and nothing else can remove the entries. | real | open |
+| G2 | P1 | A project path that is a link to a volume that is not mounted counts as present: `restore` says "restored" and drops the record while the entries are still in the file. `--forget-missing` also forgets a project whose parent folder only cannot be read. | real | open |
+| G3 | P1 | A `restore`, `keep` or uninstall made while a sync is still listing the history (git may take 5 s) is undone by that sync, on the first run and on every later one. | forced (moment) | open |
+| G4 | P1 | The record follows a folder by device and inode number alone. A folder that got a used number takes over another project's record and "restores" it, so the real entries stay for ever. A device number that changed since (another mount) makes a renamed project unfindable. The takeover also drops `keep` and `declined` choices of the project it lands on. | forced (ids) | open |
+| G5 | P1 | Rename the project and put a new clone at the old path: `restore` says "restored" and drops the record; the renamed folder keeps the entries. A sync in the new clone does the same and stores the names as deleted by the user. | real | open |
+| G6 | P1 | The message for a folder that is not there sends a user who renamed or moved it to `--forget-missing`, which drops the only record, and that command then prints "restored … new sessions load them". | real | open |
+| G7 | P2 | `sync` under `off` or `shadow` says "restored in 0 project(s)" with exit 0 for a project it could not restore; a busy lock is reported the same way. | real | open |
+| G8 | P2 | `uninstall rule-diet` or `mcp-diet` alone says "load again" while the switch is still `on`; the next sync takes them off again. | real | open |
+| G9 | P2 | A failed write leaves `settings.local.json.cheaper-tmp-<pid>` in the project: a whole copy of the settings, `env` values included, which the `.gitignore` line does not cover. | forced (error) | open |
+| G10 | P2 | A project folder that cannot be written makes `sync` throw (a stack trace; the second diet does not run; an empty `.claude` may stay) and `keep` throw without storing the name. | real | open |
+| G11 | P3 | A settings file a diet created is deleted when it looks empty, without the last look every other write takes, so an edit made in that instant is lost. | forced (moment) | open |
+| G12 | P2 | All projects share one backup name and one cap of 20 files, so edits in 20 other projects delete a project's only backup; two edits in one millisecond write one file. | real | open |
+| G13 | P3 | `unkeep` prints a tick for a name that was never kept, and does not take the short name that `keep` takes. | real | open |
+| G14 | P3 | One dangling link in the rules folder makes the plugin's memory notice see no rule at all. | real | open |
+| G15 | P3 | A session that starts between the restore and the removal of the CLI in one uninstall can start a sync that writes entries after both are gone. | read | open |
