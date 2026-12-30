@@ -212,8 +212,9 @@ test('uninstall rule-compact with a feature store that cannot be used reports th
   const w = world();
   await install(w);
   put(path.join(w.home, '.cheaper', 'features.json'), 'nonsense');
-  const r = RC.off(w.o);
-  assert.strictEqual(r.ok, true, r.reason);
-  assert.match(r.unstored, /cannot be stored/);
-  assert.strictEqual(fs.existsSync(w.record), false);
+  const r = cli(w, 'rule-compact');
+  assert.strictEqual(r.status, 0, r.out);
+  assert.doesNotMatch(r.out, /NOT restored/);
+  assert.deepStrictEqual([w.record, path.join(w.claude, 'rules', 'cheaper-compact'), path.join(w.home, '.cheaper', 'rule-compact')]
+    .map((f) => fs.existsSync(f)), [false, false, false]);
 });

@@ -100,7 +100,7 @@ function pluginGone(x) {
   if (((settings && settings.enabledPlugins) || {})[PLUGIN_ID] === false) return true;
   const registry = readJson(path.join(x.p.claudeDir, 'plugins', 'installed_plugins.json'), null);
   if (!registry || !registry.plugins || (registry.plugins[PLUGIN_ID] || []).length) return false;
-  return Boolean(manifestOf(x.p) || readState(x).noticeAt); // only the plugin's hook gives a notice or an install
+  return Boolean(readState(x).noticeAt); // only the plugin's hook writes it; a build by hand writes a record too
 }
 
 /** T007 calls this when the first notice has been shown to the user. */

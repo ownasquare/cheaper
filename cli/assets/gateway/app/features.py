@@ -840,7 +840,8 @@ def effective_env(environ: Optional[Mapping[str, str]] = None) -> Mapping[str, s
 
     Precedence, strongest first: the kill switch (read from the base environment, never in any overlay) > the
     per-request header (applied in layer_kit.layer_mode) > an explicit per-feature override > the process
-    environment (any value, even garbage or an empty string, which reads as off) > a hold (an on-by-default feature
+    environment (any value, even garbage or an empty string, which reads as off; except that a store file that
+    cannot be used at all puts `_OFF_WHEN_BROKEN` above it) > a hold (an on-by-default feature
     whose stored choice cannot be read is off) > a profile member > the feature's default.
     The profile layer is a ChainMap tail, so it supplies only what nothing above it said. With nothing stored the
     base mapping itself is returned (identity), so the request path is unchanged byte for byte."""

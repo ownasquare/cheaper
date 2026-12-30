@@ -120,6 +120,9 @@ store). If one applies, no model call is made. Test: `rule_watch.test.js`, "noth
   `stores.json`: work folders after 14 days (per file; an emptied folder goes) and settings backups after 7 days,
   the newest of each kept. `runs.json`, `watch.json` and the lock are their own stores and stay.
 - `cheaper rules compact status` prints `switch   on|off`, by the guard's rule.
-- When the plugin was here and is gone (switched off in the settings, or missing from the plugin registry while a
-  set or a shown notice proves it was here), the look after a command runs with `--no-build`: it still restores,
+- When the plugin was here and is gone (switched off in the settings, or missing from the plugin registry while the
+  notice its hook showed proves it was here), the look after a command runs with `--no-build`: it still restores,
   drops and repairs a loaded set, and builds nothing. With no loaded set it is not started. `build` by hand works.
+
+Limit: a plugin that was removed before it ever showed a notice, on a machine where the set came from a command, is
+not recognised unless the settings still name it as switched off.

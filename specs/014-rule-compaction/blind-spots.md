@@ -1,6 +1,6 @@
 # 014 blind spots: questions and answers from the code
 
-2026-12-30. Line numbers are as of dc65c070.
+2026-12-30. Line numbers are as of dc65c070; the fixes for the review's defects moved them.
 
 | Question | Answer | Fix |
 |---|---|---|
@@ -9,7 +9,7 @@
 | `off` during a build? | By hand a stored `off` or the kill switch ends the run, automatically any switch-off (`rule_watch.js:275`), and only a stored `off` restores (`:198`). The install reads the stored choice again under the lock (`rule_compact.js:979`). | dc65c070 |
 | Uninstall during a build? | A marker written before the self-check must still exist under the lock (`rule_compact.js:954`, `:975`); it also covers a work folder outside `~/.cheaper`. An uninstall between that check and the writes is not covered. | dc65c070 |
 | Windows? | Nothing is built (`rule_watch.js:308`, `:368`), install refuses (`rule_compact.js:485`), `status` says so (`:258`). The plugin's first notice does not. | dc65c070 |
-| Other harnesses? | Their user file is watched and reported, never built (`rule_watch.js:36`, FR-020). | none needed |
+| Other harnesses? | Their user file is watched and reported, never built (`HARNESS_FILES` in `rule_guard.js`, FR-020). | none needed |
 | A project or folder file? | Report only until a session is seen to get an edit back (`FOLDER_SWAP`, `rule_compact.js:158`). | 4772befe |
 
 ## What no test here can catch

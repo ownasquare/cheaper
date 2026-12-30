@@ -201,12 +201,15 @@ test('with the plugin gone nothing new is built, and a loaded set is still looke
   const w = world();
   assert.strictEqual((await sync(w)).ran, true);
   w.rule('shed-rota', ruleText('shed-rota'));
-  put(path.join(w.claude, 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{}}');
+  put(path.join(w.claude, 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{"other@x":[{}]}}');
   const started = [];
   const start = WATCH.SYNC.start;
   WATCH.SYNC.start = (command, args) => started.push(args.slice(1));
   try {
     later(w, 2 * HOUR);
+    assert.strictEqual(WATCH.afterCommand('status', w.o), true);
+    assert.ok(!started.pop().includes('--no-build'), 'a set made by command, the plugin never seen: not taken for gone');
+    WATCH.noteNotice(w.o);
     assert.strictEqual(WATCH.afterCommand('status', w.o), true);
     assert.ok(started[0].includes('--no-build'));
     const calls = w.calls().length;
