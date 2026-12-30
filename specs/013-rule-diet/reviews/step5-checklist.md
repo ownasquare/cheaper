@@ -203,5 +203,37 @@ A resumed review starts at the first unticked line. A ticked line is redone only
 
 ## G. Closing
 
-- [ ] G1 Findings by severity and state, what was not checked, and whether a Warrior Army Core pass
+- [x] G1 Findings by severity and state, what was not checked, and whether a Warrior Army Core pass
       is worth running
+
+| Id | Severity | Finding | Evidence | State |
+|---|---|---|---|---|
+| S1 | P3 | A rule file named like a built-in property (`constructor.md`) loses its exclusion at the next sync once a record holds a copy, and its name is stored as deleted by the user; with an unreadable compaction record it makes every addition in the project be refused. Since T014. | real (probes P1.6, P2) | fixed, `8fafedc6` |
+| S2 | P3 | A compaction record that parses but has no usable `sources` takes the copies' paths out of the project, against the code's own comment and against how `rule_compact.js` treats that record. | real (probes P1.4, P2) | fixed, `8fafedc6` |
+| S3 | P3 | T014 lines no test held: the copy kept by `retain`, the unreadable-record branch, the subfolder join, `--forget-missing` naming a copy, the copy branch of `add`. A lost `retain` line would be the loss this review looked for (a copy's path in the file, not on record). | read | fixed: four tests, eight rows, `8fafedc6` and `146ae263`; not yet run |
+| S4 | P3 | 013's FR-010 and the record in its plan did not know the copy's path; `CHANGELOG.md` did not mention T014. | read | fixed, `8fafedc6` |
+| S5 | P3 | After a CLI downgrade and a restore by the older CLI, a copy's path can stay in a project's file with no record; a newer CLI takes it for the user's own. | read | left: needs a downgrade; in the doc; healing it would remove a line that is on no record (FR-014) |
+| S6 | P3 | A process that dies between the settings write of a removal and the save of the record makes the next sync store those names as deleted by the user. Older than T014. | read | left: the safe direction; `unkeep` undoes it |
+| S7 | P3 | Nothing but reading ties the copy's path here to `placeOf` in `rule_compact.js`; the T014 tests build the manifest by hand. | read | reported to spec 014 (its files) |
+| S8 | P3 | `held`'s "same path" and "same digest" conditions have no test or row. | read | left |
+
+No P1 and no P2: no way was found in the changes since step 4 to lose a user's setting, to leave an entry with no way
+back, or to say "restored" when it was not, on a CLI that is not older than the record.
+
+**Not checked**
+- No test, mutation run or build was run by this review. The four tests and eight rows of `8fafedc6` and `146ae263`
+  have no result; the runs at `a7b48a31` and `d544b8a4` are taken from the lines that record them, their logs unseen.
+- Step 4's own findings were not gone through again, and the fix of G14 (`thrift.js`, `03a9b853`) was not read.
+- `rule_compact.js`, `rule_guard.js` and `thrift.js` were read only for what the diet depends on, not reviewed.
+- That Claude Code leaves a copy out when its absolute path is in a project's `claudeMdExcludes` rests on spec 014's
+  research (Q8) and on 013's hand proof for rule paths; no session was started here. SC-006 of both specs stays open.
+- Windows, the gateway and the browser tests. Nothing was installed and no switch was touched. ESLint did not start
+  in this worktree (its configuration was not found), so the changed files were only parsed with `node --check`.
+
+**A Warrior Army Core pass?** Yes, a narrow one, after the queued runs have results. Not for the two diets as a whole:
+step 4 at max effort and this pass agree, and the remaining findings are P3. For FR-016 as it now stands: it is a
+short contract between two specs kept by two threads (the manifest's `sources` keys, the place of a copy, who takes a
+path out and when), the only place where one feature's file decides what the other writes into a user's project, with
+one known way to lose a rule (S5) and no test over both ends (S7). The pass should read spec 014 FR-016 with 013's
+FR-010 to FR-014 and judge whether the contract says enough, above all what a reader of the record may assume about
+`copies`. If it cannot judge that from the spec text alone, it should say so and not count.
