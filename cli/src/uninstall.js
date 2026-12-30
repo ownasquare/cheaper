@@ -254,15 +254,18 @@ const DIETS = [
     still: 'servers still off', back: 'MCP servers load again', none: 'no MCP server switched off by Cheaper', held: 'MCP servers switched off' },
 ];
 
-function uninstallDiet(d) {
-  const r = require(d.module).restore({});
+function uninstallDiet(d, { alone } = {}) {
+  const diet = require(d.module);
+  const r = diet.restore({});
   const done = r.results.filter((x) => x.action === 'restored').length;
   if (!r.ok) {
-    const why = r.results.filter((x) => x.action === 'left').map((x) => x.reason).join('; ') || r.error;
-    throw new Error(d.key + ' -> ' + d.still + ': ' + why + '; the record is kept in ' + d.record + '. '
-      + 'Fix the file, then run `' + d.command + ' restore`.');
+    const why = r.results.filter((x) => x.action === 'left').map((x) => x.root + ': ' + x.reason).join('; ') || r.error;
+    throw new Error(d.key + ' -> ' + d.still + '. ' + why + '. The record is kept in ' + d.record + '; fix that, then run `'
+      + d.command + ' restore`.');
   }
-  return d.key + ' -> ' + (done ? d.back + ' in ' + done + ' project(s)' : '(' + d.none + ')');
+  return d.key + ' -> ' + (done ? d.back + ' in ' + done + ' project(s)' : '(' + d.none + ')')
+    // The plugin and the command stay, so the next session start would do it all again.
+    + (alone && diet.mode({}) === 'on' ? '; the switch is still on, so the next sync undoes this: set it to off' : '');
 }
 
 // Rule compaction (rule_compact.js, spec 014 FR-018) excludes originals in the user's settings and loads copies. The
@@ -296,8 +299,8 @@ function uninstallRuleCompact({ turnOff } = {}) {
 
 const COMPONENTS = [
   { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
-  { key: 'rule-diet', label: 'Rule diet', fn: () => uninstallDiet(DIETS[0]) },
-  { key: 'mcp-diet', label: 'MCP diet', fn: () => uninstallDiet(DIETS[1]) },
+  { key: 'rule-diet', label: 'Rule diet', fn: (o) => uninstallDiet(DIETS[0], o) },
+  { key: 'mcp-diet', label: 'MCP diet', fn: (o) => uninstallDiet(DIETS[1], o) },
   { key: 'rule-compact', label: 'Rule compaction', fn: (o) => uninstallRuleCompact(o).msg },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   // BEFORE the cli row: the block this removes tells other tools to run `cheaper`.
@@ -364,6 +367,9 @@ function uninstall({ components, purge } = {}) {
   // Set when the rule-compaction restore failed: `cheaper rules compact off` is the way back, so the command stays.
   let compactBlocked = null;
   const turnOff = keys.includes('rule-compact') && !keys.includes('cli') && !purge;
+  // Likewise the diets that could not take back all their entries: only `<command> restore` can do it later.
+  const blockedDiets = [];
+  const alone = !keys.includes('cli') && !keys.includes('plugin') && !purge;
 
   // A SCOPED uninstall can still orphan the supervisor: `cheaper uninstall gateway`
   // names one component, so the autostart entry is not in `keys`, and the loop below
@@ -404,8 +410,14 @@ function uninstall({ components, purge } = {}) {
         msg: 'cli -> NOT removed: originals are still left out of Claude Code (' + compactBlocked + ')' });
       continue;
     }
+    if (blockedDiets.length && comp.key === 'cli') {
+      results.push({ key: comp.key, ok: false,
+        msg: 'cli -> NOT removed: entries of Cheaper are still in your projects, and only '
+          + blockedDiets.map((d) => '`' + d.command + ' restore`').join(' and ') + ' can take them back (see above)' });
+      continue;
+    }
     let ok = true, msg;
-    try { msg = comp.fn({ turnOff }); }
+    try { msg = comp.fn({ turnOff, alone }); }
     catch (e) { ok = false; msg = e.message; }
     results.push({ key: comp.key, ok, msg });
     // uninstallAutostart() converts disable()'s ok:false into a throw, so a red autostart
@@ -413,6 +425,7 @@ function uninstall({ components, purge } = {}) {
     // after autostart in COMPONENTS for exactly this reason.
     if (!ok && comp.key === 'autostart') autostartBlocked = msg;
     if (!ok && comp.key === 'rule-compact') compactBlocked = msg;
+    if (!ok) blockedDiets.push(...DIETS.filter((d) => d.key === comp.key));
   }
 
   if (purge) {

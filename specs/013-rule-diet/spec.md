@@ -49,7 +49,7 @@
 - **FR-011** It writes nothing and says why when: the file is not valid JSON or the key is not an array; the file or its `.claude` folder is a symlink; git tracks the file or does not ignore it (the message names the `.gitignore` line); the project is the home folder; the root is not the user's; a rule's path has glob characters; the system is Windows, where only reporting is offered.
 - **FR-012** The user's entries are never changed or recorded. If the user deletes an entry Cheaper added, Cheaper does not add it again until `cheaper rules unkeep <name>`.
 - **FR-013** A sync removes Cheaper's entry when the rule is used again, protected, kept, changed, or its file is gone. Under `off` or `shadow`, a sync from any project restores **all** recorded projects and the daily limit does not apply.
-- **FR-014** Restore removes only recorded entries that are still there, then the key, file and folder only if Cheaper created them and they are empty. A file it cannot parse keeps its record and is reported. `cheaper uninstall` and `--purge` restore first, and a purge is refused while a record is left.
+- **FR-014** Restore removes only recorded entries that are still there, then the key, file and folder only if Cheaper created them and they are empty. A file it cannot parse keeps its record and is reported. `cheaper uninstall` and `--purge` restore first; while a record is left, a purge is refused and uninstall keeps the `cheaper` command.
 - **FR-015** One scan runs at a time; a second one ends at once. Writes take a short lock and re-read the switch, the record and the file just before writing, so a restore made during a scan is not undone.
 
 **Surfaces**
@@ -57,11 +57,11 @@
 - **FR-017** The hook starts `cheaper rules sync` detached at session startup, at most once a day per project, only under FR-002. That run ends itself after 120 seconds of reading at low priority; one started by hand reads to the end, at most 30 minutes.
 - **FR-018** While Cheaper's exclusions apply to the project, session start gives the model one line of at most 600 characters: which rules are not loaded and the folder to read them from when a task touches one.
 - **FR-019** The plugin's memory notice leaves out files matched by `claudeMdExcludes` and counts rules in subfolders.
-- **FR-020** Stored: rule names, verdicts, counts, digests of signals and of transcript paths, and the root folder of each project checked. Never prompts, matched text or transcript paths. Projects without exclusions are dropped after 90 days, transcript entries when they leave the window.
+- **FR-020** Stored: rule names, verdicts, counts, digests of signals and of transcript paths, and the root folder of each project checked. Never prompts, matched text or transcript paths. Projects with neither an exclusion nor an entry the user deleted are dropped after 90 days, transcript entries when they leave the window.
 
 ## Edge cases
 
-Empty or missing rules folder: "no rules". No transcripts: everything kept. A transcript that grew is read again; one that shrank or vanished loses its entry; a broken line is skipped. Rule renamed: a new rule. Deleted or unmounted project with exclusions on record: the record is kept and reported, and `cheaper rules restore --forget-missing` drops it. Deleted project without exclusions: dropped after 90 days. Older Claude Code (before 2.1.211) does not apply the file in worktrees: said in the doc.
+Empty or missing rules folder: "no rules". No transcripts: everything kept. A transcript that grew is read again; one that shrank or vanished loses its entry; a broken line is skipped. Rule renamed: a new rule. Deleted, moved or unmounted project with exclusions on record: the record is kept and reported; it follows the folder, also when another folder takes the old path; `cheaper rules restore --forget-missing` drops it and names the entries. Deleted project without exclusions: dropped after 90 days. Older Claude Code (before 2.1.211) does not apply the file in worktrees: said in the doc.
 
 ## Success criteria (acceptance criteria)
 
@@ -87,4 +87,4 @@ Other harnesses: none was checked for a real exclude setting, so none is offered
 
 FR-001 to FR-020 built with the named tests red without the change and green with it; docs, README, CHANGELOG and stores registry written; landed on `origin/dev`; installed copy read back; SC-001 to SC-006 each recorded with a result or `unverified`.
 
-**Review passes run:** step 2, 2026-12-29, Opus at high effort, code at `337c89ea` ([checklist](reviews/step2-checklist.md)): 14 findings; the fixes and what was left are in [the doc](../../docs/plugin/2026-12-29-rule-diet.md). Steps 4 to 6 are open.
+**Review passes run:** step 2, 2026-12-29, Opus at high effort, code at `337c89ea` ([checklist](reviews/step2-checklist.md)): 14 findings; the fixes and what was left are in [the doc](../../docs/plugin/2026-12-29-rule-diet.md). Step 4, 2026-12-29, Opus at max effort, code at `e574c902` and its test results ([checklist](reviews/step4-checklist.md)): 19 findings for both diets (G1 to G16, and M1 to M3 in 015). Six were P1: entries could stay in a project with no way to take them back. 17 are fixed; G14 waits for the next plugin version and M2 is documented. Steps 5 and 6 are open.

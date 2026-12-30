@@ -35,6 +35,10 @@ test('a project that is away keeps its record, and only forgetMissing drops it',
   fs.renameSync(away, p.dir);
   assert.equal(M.restore(p.o).ok, true);
   assert.equal(fs.existsSync(p.file), false);
+  M.sync(p.o);
+  fs.renameSync(p.dir, away);
+  assert.deepEqual(M.restore(Object.assign({ forgetMissing: true }, other.o)).results.map((x) => x.action), ['forgotten']);
+  assert.equal(M.recordCount(other.o), 0);
 });
 
 test('a renamed project is found again and restored', () => {
@@ -175,9 +179,4 @@ test('a lock is released only by its holder', () => {
   first();
   assert.equal(fs.existsSync(file), true);
   assert.equal(core.tryLock(file, 100000), null);
-});
-
-test('uninstalling the plugin alone restores the diets first', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'uninstall.js'), 'utf8');
-  assert.match(src, /keys\.includes\('cli'\) \|\| keys\.includes\('plugin'\)/);
 });

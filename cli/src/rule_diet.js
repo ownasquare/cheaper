@@ -294,7 +294,9 @@ function folders(p) {
 // What diet_core needs to know about the rule diet's record shape.
 const DIET = {
   label: 'rule diet',
+  what: 'rules',
   command: 'cheaper rules',
+  render,
   folders,
   lists: [[KEY]],
   paths: resolvePaths,
@@ -334,13 +336,18 @@ const restore = (opts) => byUser(opts, { run: (p, rec) => core.removeEverywhere(
 
 const cleanName = (n) => String(n || '').replace(/\.md$/, '');
 
+// The one of `names` that the user's word means: the whole name, or a file name that only one of them has.
+function findRule(names, word) {
+  const short = names.filter((x) => path.posix.basename(x) === word);
+  return names.includes(word) ? word : short.length === 1 ? short[0] : null;
+}
+
 function keep(name, opts) {
   const word = cleanName(name);
   return byUser(opts, { creates: true, run: (p, rec) => {
     // A name that means no rule is refused, so a typo is not reported as kept.
     const names = loadRules(p).map((r) => r.name);
-    const short = names.filter((x) => path.posix.basename(x) === word);
-    const n = names.includes(word) || rec.keep.includes(word) ? word : short.length === 1 ? short[0] : null;
+    const n = rec.keep.includes(word) ? word : findRule(names, word);
     if (!n) return { error: 'no rule called ' + word + '; rules: ' + (names.join(', ') || 'none') };
     if (!rec.keep.includes(n)) rec.keep.push(n);
     return removeEverywhere(p, rec, [n]);
@@ -348,8 +355,11 @@ function keep(name, opts) {
 }
 
 function unkeep(name, opts) {
-  const n = cleanName(name);
-  return byUser(opts, { run: (p, rec) => {
+  const word = cleanName(name);
+  return byUser(opts, { creates: true, run: (p, rec) => {
+    const held = [...new Set([...rec.keep, ...Object.values(rec.projects).flatMap((e) => e.declined || [])])];
+    const n = findRule(held, word);
+    if (!n) return { error: word + ' is not kept; kept: ' + (held.join(', ') || 'none') };
     rec.keep = rec.keep.filter((x) => x !== n);
     for (const e of Object.values(rec.projects)) if (e.declined) e.declined = e.declined.filter((x) => x !== n);
     return [];
@@ -369,6 +379,7 @@ function ruleRows(rules, verdicts, excluded) {
 
 function report(p, state, rules, verdicts, h) {
   const rec = loadRecord(p);
+  core.adopt(p, DIET, rec);                           // not saved: a renamed project shows its entries as Cheaper's
   const entry = rec.projects[p.root] || {};
   const excluded = new Set((entry.applied && entry.applied.names) || []);
   const rows = ruleRows(rules, verdicts, excluded);
@@ -434,7 +445,8 @@ function prepare(p, now, list) {
       const refused = state === 'on' ? reconcile(p, entry, rules, res.verdicts, persist) : null;
       rec.projects[p.root] = Object.assign(entry, { at: new Date(at).toISOString(), history: res.history, verdicts: res.verdicts });
       for (const [key, v] of Object.entries(rec.projects)) {
-        if (!v.applied && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
+        // An entry the user deleted stays away until `unkeep`, however long the project is not opened.
+        if (!v.applied && !(v.declined || []).length && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
       }
       core.saveRecord(p, rec);
       return Object.assign(report(p, state, rules, res.verdicts, res.history), { refused: refused || undefined });
@@ -469,13 +481,6 @@ function flag(argv, name) { const i = argv.indexOf(name); return i === -1 ? null
 
 const USAGE = '  usage: cheaper rules [status|sync|restore [--forget-missing]|keep <name>|unkeep <name>] [--json] [--project <dir>]';
 
-function said(r, text) {
-  if (r.error) console.log('  ' + c.red('✗ ') + r.error);
-  for (const x of r.results) if (x.action === 'left') console.log('  ' + c.red('✗ ') + x.root + ': ' + x.reason);
-  if (!r.ok) process.exitCode = 1;
-  else console.log('  ' + c.green('✓ ') + text);
-}
-
 function run(argv, opts) {
   const a = argv || [];
   const sub = a[0] && !a[0].startsWith('--') ? a[0] : 'status';
@@ -491,24 +496,20 @@ function run(argv, opts) {
     o.auto = a.includes('--auto');
     o.restoreOnly = a.includes('--restore-only');
     if (o.auto) { try { os.setPriority(19); } catch { /* best effort */ } }
-    const s = sync(o);
-    if (a.includes('--json')) console.log(JSON.stringify(s, null, 2));
-    else if (s.restored && s.skipped) console.log('  ' + c.dim('restored the rules in ' + s.restored.filter((x) => x.action === 'restored').length + ' project(s)'));
-    else if (s.skipped) console.log('  ' + c.dim('nothing done: ' + (s.skipped === 'off' ? 'the rule diet switch is off' : s.skipped)));
-    else console.log(render(s));
+    core.printSync(DIET, sync(o), a.includes('--json'));
     return;
   }
   if (sub === 'restore') {
     o.forgetMissing = a.includes('--forget-missing');
     const r = restore(o);
-    said(r, (r.results.length ? 'restored the rules in ' + r.results.filter((x) => x.action === 'restored').length + ' project(s); new sessions load them' : 'nothing to restore')
-      + (mode(o) === 'on' ? '\n  the switch is still on: the next sync excludes them again; set it to off to keep them loaded' : ''));
+    core.said(r, core.restoredText(DIET, r.results));
+    if (mode(o) === 'on') console.log('  the switch is still on: the next sync excludes them again; set it to off to keep them loaded');
     return;
   }
   if (sub === 'keep' || sub === 'unkeep') {
     if (!a[1] || a[1].startsWith('--')) { console.log(USAGE); process.exitCode = 1; return; }
     const r = sub === 'keep' ? keep(a[1], o) : unkeep(a[1], o);
-    said(r, sub === 'keep' ? cleanName(a[1]) + ' is kept' : cleanName(a[1]) + ' can be excluded again');
+    core.said(r, [cleanName(a[1]) + (sub === 'keep' ? ' is kept' : ' can be excluded again')]);
     return;
   }
   console.log(USAGE);

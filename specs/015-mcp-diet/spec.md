@@ -47,7 +47,7 @@
 - **FR-009** An entry is removed when a sign of use appears, the server is kept, protected or named in settings, or its definition is gone. While a server is off it cannot show a call, so **silence never brings it back**: only a typed mention, `keep`, or a line in the user's settings does. `status` and the doc say so.
 - **FR-010** Because running sessions reload the file, transcripts that changed during the scan are read again right before an entry is added, and any sign of use cancels it. A running session that never used the server may still lose it; the switch text says so.
 - **FR-011** Both diets share 013's write lock and scan lock. Each records and removes only its own entries. If one diet created the file, folder or a key, the other takes over that note when it adds to it, so the last to leave removes what is empty. `cheaper tools on|off` takes the same write lock.
-- **FR-012** `off` and `shadow` restore all recorded projects at the next sync; `restore` does it at once. Uninstall restores first; `--purge` is refused while a record is left or cannot be read (013 FR-013 to FR-015).
+- **FR-012** `off` and `shadow` restore all recorded projects at the next sync; `restore` does it at once. Uninstall restores first; while a record is left or cannot be read, `--purge` is refused and uninstall keeps the `cheaper` command (013 FR-013 to FR-015).
 
 **Surfaces**
 - **FR-013** While entries apply, session start gives the model one line of at most 400 characters: `[Cheaper mcp] Off in this project, never called in its history: <names>. If the task needs one, run "cheaper mcp keep <name>" and tell the user; it may need a new session.`
@@ -58,7 +58,7 @@
 
 ## Edge cases
 
-No servers: "no MCP servers seen". A prefix that begins another server's prefix (`notes`, `notes__old`): protected. Common-word names (`docs`): often typed, so kept; accepted. Renamed server: a new one. A pasted `status` listing counts as typed names and brings servers back; accepted. Windows: report only. Attachment records missing or changed: fewer sessions count, so fewer candidates, except that a project or user server no record names counts every session since it was first seen. A project folder that is moved keeps its record when it is found again in the same folder (renamed on one volume); one that is away keeps it until `restore --forget-missing`.
+No servers: "no MCP servers seen". A prefix that begins another server's prefix (`notes`, `notes__old`): protected. Common-word names (`docs`): often typed, so kept; accepted. Renamed server: a new one. A pasted `status` listing counts as typed names and brings servers back; accepted. Windows: report only. Attachment records missing or changed: fewer sessions count, so fewer candidates, except that a project or user server no record names counts every session since it was first seen. A project folder that is renamed or moved on one volume keeps its record, also when another folder takes its old path; one that is away keeps it until `restore --forget-missing`, which names the entries.
 
 ## Success criteria (acceptance criteria)
 
@@ -82,4 +82,4 @@ Other harnesses (`unverified`). Trimming single tools, skills, hooks or whole pl
 
 FR-001 to FR-017 built, each named test red without the change and green with it; 013's tests still pass; docs, README, CHANGELOG and stores registry written; landed on `origin/dev`; the installed copy read back; SC-001 to SC-006 each recorded with a result or `unverified`.
 
-**Review passes run:** step 2, 2026-12-29, Opus at high effort, code at `337c89ea` ([checklist](reviews/step2-checklist.md)): 23 findings; the fixes and what was left are in [the doc](../../docs/plugin/2026-12-29-mcp-diet.md).
+**Review passes run:** step 2, 2026-12-29, Opus at high effort, code at `337c89ea` ([checklist](reviews/step2-checklist.md)): 23 findings; the fixes and what was left are in [the doc](../../docs/plugin/2026-12-29-mcp-diet.md). Step 4, 2026-12-29, Opus at max effort, code at `e574c902` and its test results ([checklist](reviews/step4-checklist.md)): M1 to M3 here, and G1 to G16 in the shared core, listed in [013's checklist](../013-rule-diet/reviews/step4-checklist.md); 17 of the 19 are fixed. Steps 5 and 6 are open.

@@ -175,25 +175,27 @@ function usedIn(rec, sub, servers, found) {
   }
 }
 
-// What a session record says the session had or could not reach: {had: {name: characters seen}, down, names}.
-function attachment(rec, servers) {
+// Adds to `seen` what a session record says the session had or could not reach. `had` holds the parts each server showed
+// (a tool's name, or '' for the instructions) with their characters: a part that is announced again counts once.
+function attachment(rec, servers, seen) {
   const a = rec && rec.type === 'attachment' && rec.attachment;
-  const out = { had: {}, down: [], names: [] };
-  if (!a || typeof a !== 'object') return out;
+  if (!a || typeof a !== 'object') return;
   const names = (v) => arr(v).map((x) => (typeof x === 'string' ? x : x && x.name)).filter((x) => typeof x === 'string');
-  const add = (name, n) => { out.had[name] = Math.max(out.had[name] || 0, n); };
+  const add = (name, part, n) => {
+    if (!seen.had.has(name)) seen.had.set(name, new Map());
+    const parts = seen.had.get(name);
+    parts.set(part, Math.max(parts.get(part) || 0, n));
+  };
   if (a.type === 'mcp_instructions_delta') {
     names(a.addedNames).forEach((name, i) => {
-      out.names.push(name);
+      seen.names.add(name);
       const block = arr(a.addedBlocks)[i];
-      add(name, typeof block === 'string' ? block.length : 0);
+      add(name, '', typeof block === 'string' ? block.length : 0);
     });
   } else if (a.type === 'deferred_tools_delta') {
-    for (const tool of names(a.addedNames)) { const hit = serverOf(tool, servers); if (hit) add(hit.name, tool.length); }
-    out.down = names(a.failedMcpServers).concat(names(a.needsAuthMcpServers));
-    out.names.push(...out.down);
+    for (const tool of names(a.addedNames)) { const hit = serverOf(tool, servers); if (hit) add(hit.name, tool, tool.length); }
+    for (const name of names(a.failedMcpServers).concat(names(a.needsAuthMcpServers))) { seen.down.add(name); seen.names.add(name); }
   }
-  return out;
 }
 
 // ---------------------------------------------------------------------------- saved state
@@ -252,9 +254,7 @@ function scanner(state, servers) {
     needs: (t) => (state.files[t.key] || {}).size !== t.size || !open().every((s) => covers(state, t, s.name)),
     open(t) {
       const found = new Set();
-      const had = {};
-      const down = new Set();
-      const names = new Set();
+      const seen = { had: new Map(), down: new Set(), names: new Set() };
       let any = false;
       return {
         wants: (text) => text.includes('"type":"assistant"') || text.includes('"type":"user"')
@@ -263,20 +263,16 @@ function scanner(state, servers) {
           if (rec.type === 'assistant' || rec.type === 'user') {
             any = true;
             usedIn(rec, t.sub, servers, found);
-            return;
-          }
-          const a = attachment(rec, servers);
-          for (const [n, size] of Object.entries(a.had)) had[n] = (had[n] || 0) + size;
-          a.down.forEach((n) => down.add(n));
-          a.names.forEach((n) => names.add(n));
+          } else attachment(rec, servers, seen);
         },
         end(done) {
           const prior = state.files[t.key];
+          const had = Object.fromEntries([...seen.had].map(([n, parts]) => [n, [...parts.values()].reduce((x, y) => x + y, 0)]));
           if (!done && prior) for (const n of prior.used || []) found.add(n);
           // A transcript read in part never covers a server (size -1), and its signs still count.
           state.files[t.key] = {
             size: done ? t.size : -1, day: t.day, mtime: t.mtime, counted: !!(t.counted && !t.sub && (any || (prior && prior.counted))),
-            gen: state.gen, used: [...found], had, down: [...down], names: [...names],
+            gen: state.gen, used: [...found], had, down: [...seen.down], names: [...seen.names],
           };
           for (const n of found) used.add(n);
         },
@@ -308,14 +304,15 @@ function markdown(dir, out, seen) {
   }
 }
 
-// The server names an agent lists under `mcpServers:` in its frontmatter (`- name`, `- name: {…}` or `[a, b]`).
+// The server names an agent lists under `mcpServers:` in its frontmatter (`- name`, `- name: {…}` or `[a, b]`; a name may
+// hold colons, as `plugin:<plugin>:<server>` does).
 function agentServers(text) {
-  const head = /^---\n([\s\S]*?)\n---/.exec(text);
+  const head = /^---\n([\s\S]*?)\n---/.exec(text.replace(/\r\n/g, '\n'));
   const block = head && /^mcpServers:(.*)((?:\n[ \t-].*)*)/m.exec(head[1]);
   if (!block) return [];
   const inline = block[1].replace(/[[\]]/g, '').split(',');
-  const items = [...block[2].matchAll(/^[ \t]*-[ \t]+([^:\n]+)/gm)].map((m) => m[1]);
-  return [...inline, ...items].map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+  const items = [...block[2].matchAll(/^[ \t]*-[ \t]+(.+?)(?::(?=\s|$).*)?$/gm)].map((m) => m[1]);
+  return [...inline, ...items].map((x) => x.replace(/\s#.*$/, '').trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 }
 
 // Every text that can name a server's prefix on purpose: allow and ask rules, hook matchers, CLAUDE.md, agents,
@@ -452,7 +449,9 @@ function folders(p) {
 
 const DIET = {
   label: 'MCP diet',
+  what: 'servers',
   command: 'cheaper mcp',
+  render,
   folders,
   lists: [DISABLED, DENY],
   paths: resolvePaths,
@@ -509,12 +508,12 @@ function keep(word, opts) {
 }
 
 function unkeep(word, opts) {
-  return byUser(opts, { run: (p, rec) => {
-    const entry = rec.projects[p.root];
-    if (!entry) return [];
-    const name = findName([...(entry.keep || []), ...(entry.declined || [])], word) || word;
-    entry.keep = (entry.keep || []).filter((x) => x !== name);
-    entry.declined = (entry.declined || []).filter((x) => x !== name);
+  return byUser(opts, { creates: true, run: (p, rec) => {
+    const entry = rec.projects[p.root] || {};
+    const held = [...new Set([...(entry.keep || []), ...(entry.declined || [])])];
+    const name = findName(held, word);
+    if (!name) return { error: word + ' is not kept here; kept: ' + (held.join(', ') || 'none') };
+    for (const k of ['keep', 'declined']) entry[k] = (entry[k] || []).filter((x) => x !== name);
     return [];
   } });
 }
@@ -546,7 +545,9 @@ function status(opts) {
   const p = resolvePaths(o);
   const state = mode(o);
   const scan = Object.assign(emptyRoot(), loadScan(p).roots[p.root]);
-  const entry = loadRecord(p).projects[p.root] || {};
+  const rec = loadRecord(p);
+  core.adopt(p, DIET, rec);                           // not saved: a renamed project shows its entries as Cheaper's
+  const entry = rec.projects[p.root] || {};
   const servers = knownServers(p, discovered(scan));
   let verdicts = {};
   if (state === 'off') for (const s of servers) verdicts[s.name] = { verdict: 'not checked' };
@@ -604,7 +605,8 @@ function prepare(p, now, list) {
       const refused = state === 'on' ? reconcile(p, entry, known, verdicts, persist) : null;
       rec.projects[p.root] = Object.assign(entry, { at: new Date(at).toISOString(), verdicts });
       for (const [key, v] of Object.entries(rec.projects)) {
-        if (!v.applied && !(v.keep || []).length && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
+        const chosen = (v.keep || []).concat(v.declined || []);      // the user's own choices are not forgotten
+        if (!v.applied && !chosen.length && at - Date.parse(v.at || '') > FORGET_PROJECT_DAYS * DAY_MS) delete rec.projects[key];
       }
       core.saveRecord(p, rec);
       return Object.assign(report(p, state, known, verdicts, root, entry), { refused: refused || undefined });
@@ -638,20 +640,6 @@ function flag(argv, name) { const i = argv.indexOf(name); return i === -1 ? null
 
 const USAGE = '  usage: cheaper mcp [status|sync|restore [--forget-missing]|keep <name>|unkeep <name>] [--json] [--project <dir>]';
 
-function said(r, text) {
-  if (r.error) console.log('  ' + c.red('✗ ') + r.error);
-  for (const x of r.results) if (x.action === 'left') console.log('  ' + c.red('✗ ') + x.root + ': ' + x.reason);
-  if (!r.ok) process.exitCode = 1;
-  else console.log('  ' + c.green('✓ ') + text);
-}
-
-function printSync(s, a) {
-  if (a.includes('--json')) console.log(JSON.stringify(s, null, 2));
-  else if (s.restored && s.skipped) console.log('  ' + c.dim('restored the servers in ' + s.restored.filter((x) => x.action === 'restored').length + ' project(s)'));
-  else if (s.skipped) console.log('  ' + c.dim('nothing done: ' + (s.skipped === 'off' ? 'the MCP diet switch is off' : s.skipped)));
-  else console.log(render(s));
-}
-
 function options(argv, opts) {
   const o = Object.assign({}, opts || {});
   const pd = flag(argv, '--project');
@@ -670,19 +658,19 @@ function run(argv, opts) {
     console.log(a.includes('--json') ? JSON.stringify(s, null, 2) : render(s));
     return;
   }
-  if (sub === 'sync') { printSync(sync(o), a); return; }
+  if (sub === 'sync') { core.printSync(DIET, sync(o), a.includes('--json')); return; }
   if (sub === 'restore') {
     o.forgetMissing = a.includes('--forget-missing');
     const r = restore(o);
-    said(r, (r.results.length ? 'restored the servers in ' + r.results.filter((x) => x.action === 'restored').length + ' project(s); new sessions load them' : 'nothing to restore')
-      + (mode(o) === 'on' ? '\n  the switch is still on: the next sync switches them off again; set it to off to keep them on' : ''));
+    core.said(r, core.restoredText(DIET, r.results));
+    if (mode(o) === 'on') console.log('  the switch is still on: the next sync switches them off again; set it to off to keep them on');
     return;
   }
   if (sub === 'keep' || sub === 'unkeep') {
     const name = a[1];
     if (!name || name.startsWith('--')) { console.log(USAGE); process.exitCode = 1; return; }
     const r = sub === 'keep' ? keep(name, o) : unkeep(name, o);
-    said(r, sub === 'keep' ? name + ' is kept here; a new session loads it' : name + ' can be switched off again');
+    core.said(r, [sub === 'unkeep' ? name + ' can be switched off again' : name + ' is kept here' + (r.ok ? '; a new session loads it' : '')]);
     return;
   }
   console.log(USAGE);

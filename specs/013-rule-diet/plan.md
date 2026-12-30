@@ -18,11 +18,16 @@
     "projects": {"/abs/root": {"at": "ISO", "history": {"sessions": 0, "days": 0, "readShare": 0},
       "verdicts": {"name": "used"}, "declined": ["name"],
       "applied": {"file": "/abs/root/.claude/settings.local.json", "names": ["name"], "paths": ["/abs/rules/name.md"],
+                  "sigs": {"name": "digest"}, "rootId": "device:inode", "dirId": "device:inode",
                   "createdKey": true, "createdFile": false, "createdDir": false, "at": "ISO"}}}}
    ```
 
+   `rootId` and `dirId` name the project folder and its `.claude`, so a renamed project is found again. `pending: true` is
+   in `applied` while a write is under way. When another folder is at a recorded path, the entry moves to the key
+   `<path> (moved, folder <inode>)` with `was: <path>` until its own folder takes it back.
+
    A rule is old enough if its birth time, change time or `firstSeen` is 7 days back, so a tool that rewrites the rules folder does not reset it.
-9. **Locks.** `rule-diet.lock` for the scan (pid and time; stale after 35 minutes or when the pid is gone). `rule-diet.write.lock` around each read-change-write of record and settings (wait up to 5 s). Restore and keep raise `epoch`; a sync whose `epoch` moved, whose switch changed or whose `~/.cheaper` is gone writes nothing. Compare the settings text again right before the rename. Claude Code writing in that last instant is an accepted, stated risk; the backup covers it.
+9. **Locks.** `rule-diet.lock` for the scan (pid and time; stale after 35 minutes or when the pid is gone). `rule-diet.write.lock` around each read-change-write of record and settings (wait up to 5 s). Restore and keep raise `epoch`; a sync whose `epoch` moved, whose switch changed or whose `~/.cheaper` is gone writes nothing. Compare the settings text again right before the rename. Claude Code writing in that last instant is an accepted, stated risk: that change is lost.
 10. **Hook** (`thrift.js`, source `startup` only, no state folder means no start). Build the command as `runScorer` does (`CHEAPER_BIN`, sibling, PATH) and start `rules sync --project <root> --auto` with one `spawn(..., {detached: true, stdio: 'ignore'})` and `unref()`. Daily stamp per root digest in the plugin data folder, entries older than 7 days dropped. If the mode is not `on` and the record holds exclusions, ignore the stamp. **This widens the pinned rule that the hook starts only the scorer**: the test must now allow exactly one `spawn(` and still two `spawnSync(`; update the header comment.
 11. **Line for the model** (after the policy, at every SessionStart): `[Cheaper rules] Not loaded in this project, no sign of use in its history: <names>. If the task touches one, read <rules folder>/<name>.md first.` Cut whole names to stay at 600 characters and add `and N more (cheaper rules status)`.
 12. **Memory notice.** `alwaysLoadedMemory` walks rule subfolders and drops files matched by `claudeMdExcludes` from the user, shared and local files. Small matcher for `*`, `**` and literal paths.
@@ -36,7 +41,7 @@
 | III Honest numbers | Sizes say "estimate"; no saving row |
 | IV Evidence | Default off. **Exception:** `on` leaves rules out on `proposed` thresholds. The owner asked for exactly this; it needs the user's choice, deletes nothing, names what is off and undoes itself |
 | V User in control | The switch text names the file it edits; one key; own entries only. `restore` works at once; see the lag below |
-| VI Bounded | One process with a lock, a time limit and a pid; three stores listed in `stores.json`; backups capped at 20 and 7 days |
+| VI Bounded | One process with a lock, a time limit and a pid; three stores listed in `stores.json`; backups capped at 20 a project |
 | VII Content stays local | FR-020; signals and text live in memory only |
 | VIII Test and document | Every task names both and a planted fault |
 | IX Plan scored | See the end of [tasks.md](tasks.md) |
