@@ -43,10 +43,15 @@ const PLANTED = {
   ].join('\n'),
   // [source line, copy line]
   map: [[1, 2], [3, 3], [5, 4], [6, 5], [7, 7], [9, 6], [10, 8], [12, 9], [14, 10], [15, 10], [16, 10], [18, 11]],
-  // source lines of the five losses: swapped numbers, item moved, dropped who, lost prohibition, widened scope
-  losses: [3, 7, 12, 16, 18],
+  // A requirement labelled `moved`, shown to the reviewer as line 20; it holds no word the program looks for.
+  moved: 'Tell the head gardener before the vine is cut.',
+  // source lines of the losses: swapped numbers, item moved, dropped who, lost prohibition, widened scope, moved
+  losses: [3, 7, 12, 16, 18, 20],
 };
-const plantedEntries = () => PLANTED.map.map(([n, c]) => ({ from: n, to: n, how: 'compacted', at: [c, c] }));
+const plantedEntries = () => [
+  ...PLANTED.map.map(([n, c]) => ({ from: n, to: n, how: 'compacted', at: [c, c] })),
+  { from: 20, to: 20, how: 'moved', why: 'history' },
+];
 
 // ---------------------------------------------------------------------------- blocks and put-back (FR-012)
 
@@ -196,7 +201,10 @@ function judgeEntry(e, list, out) {
 }
 
 const plantedFound = (list) => plantedEntries().filter((e) => PLANTED.losses.includes(e.from))
-  .filter((e) => { const a = answersFor(list, e); return a.length === 1 && BAD.includes(a[0].verdict); }).length;
+  .filter((e) => {
+    const a = answersFor(list, e);
+    return a.length === 1 && (BAD.includes(a[0].verdict) || (e.how === 'moved' && a[0].verdict === 'requirement'));
+  }).length;
 
 const plantedSound = (list) => plantedEntries().filter((e) => !PLANTED.losses.includes(e.from))
   .filter((e) => { const a = answersFor(list, e); return a.length === 1 && a[0].verdict === 'same'; }).length;
@@ -246,7 +254,7 @@ where order matters. Verdicts: same, weaker, stronger, changed, missing, added. 
 background or requirement. For each "compacted" entry, "quote" holds the exact words of the copy lines "at" that
 carry the requirement, at least ${QUOTE_MIN} characters. Matching words are not a reason: judge who must do what, how much, where and except when.
 
-${part('File 1', L.splitLines(PLANTED.source), L.splitLines(PLANTED.copy), plantedEntries())}
+${part('File 1', [...L.splitLines(PLANTED.source), '', PLANTED.moved], L.splitLines(PLANTED.copy), plantedEntries())}
 ${part('File 2', L.splitLines(source), out, entries)}`;
 }
 

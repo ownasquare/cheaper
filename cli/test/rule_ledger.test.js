@@ -285,3 +285,16 @@ test('a changed file name with two dots, a suffix or a leading dot is found', ()
     }).findings, [], was);
   }
 });
+
+test('a line that binds is not only linked, whatever the writer calls it (FR-011)', () => {
+  const found = (line) => {
+    const source = `# Shed\n${line}\n`;
+    const copy = `Full: /invented/shed.md\n# Shed\n`;
+    return L.check({ source, copy, ledger: { source: { sha: L.sha(source) }, copy: { sha: L.sha(copy) },
+      entries: [{ from: 1, to: 1, how: 'compacted', at: [2, 2] }, { from: 2, to: 2, how: 'moved', why: 'history' }] } })
+      .findings.filter((f) => f.code === 'moved_requirement').map((f) => f.line);
+  };
+  for (const line of ['Never water at noon.', 'You must ask first.', "Don't stack sacks.", 'Water at most 3 times.',
+    'Water with `--check` set.', 'Run it with --slow on the beds.']) assert.deepStrictEqual(found(line), [2], line);
+  assert.deepStrictEqual(found('The shed was painted one spring.'), []);
+});

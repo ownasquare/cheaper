@@ -108,6 +108,13 @@ const CLASSES = {
 };
 
 const plain = (text) => text.replace(/[’]/g, "'").replace(/n't\b/gi, ' not');
+// FR-011: a line with one of these is a requirement, whatever a writer calls it, so it is never only linked.
+const STRONG = /\b(?:never|must|always|required|shall|do not|ask first|only|except|unless|forbidden|mandatory)\b/i;
+const binding = (text) => {
+  const lit = literals(text);
+  return STRONG.test(plain(text)) || directions(text).size > 0 || lit.flag.length > 0 || lit.code.length > 0;
+};
+
 const classesOf = (text) => new Set(Object.keys(CLASSES).filter((k) => CLASSES[k].test(plain(text))));
 
 // A comparison word beside a number keeps its direction.
@@ -197,6 +204,9 @@ function check(opts) {
       if (!Array.isArray(e.at)) { add(e.how === 'moved' ? 'repetition_elsewhere' : 'bad_entry', { line: e.from }); continue; }
       const [a, b] = e.at;
       if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > out.length) { add('range_outside', { line: e.from }); continue; }
+    }
+    if (e.how === 'moved' && e.why !== 'repetition') {
+      for (const n of lines) if (binding(src[n - 1])) add('moved_requirement', { line: n });
     }
     valid.push({ e, lines });
   }
