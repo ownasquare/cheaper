@@ -8,7 +8,7 @@ One agent file on the alias `haiku`, one short instruction with its own switch r
 
 ## Technical context
 
-Node 18 or later, no dependencies (`cli/`); Python for the registry (`cli/assets/gateway/app/features.py`). Tests: `node --test` and pytest, by explicit path through heavy-run. `PL` = `cli/assets/plugin`, `GW` = `cli/assets/gateway`.
+Node 16 or later (`cli/package.json`), no dependencies (`cli/`); Python for the registry (`cli/assets/gateway/app/features.py`). Tests: `node --test` and pytest, by explicit path through heavy-run. `PL` = `cli/assets/plugin`, `GW` = `cli/assets/gateway`.
 
 ## Constitution check (1.1.0)
 
@@ -73,7 +73,7 @@ Shared files with other threads: `features.py`, `thrift.js`, `plugin.json`, `con
 
 ## Order
 
-Phase 1: T001. Phase 2, side by side after T001: T002 with T003, T004, T005. Phase 3: T006, T007. Phase 4: T008 live proof, T009 install on this Mac, T010 desktop. Phase 5: T011 npm, only after the owner's go-ahead and login. Land source, tests and docs first, then test; a red result is fixed in a new commit.
+T001, T002 and T003 in order by one owner, in one push. T004 and T005 beside them once T001 is written, pushed after them, T005 last. Then T006, T007; T008 live proof, T009 install on this Mac, T010 desktop; T011 npm only after the owner's go-ahead and login. Land source, tests and docs first, then test; a red result is fixed in a new commit.
 
 ## Rollback
 

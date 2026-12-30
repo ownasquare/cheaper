@@ -2,33 +2,35 @@
 
 **Rules.** Source, test and doc in one commit with explicit paths; land on `dev`, then test. Run only the named tests, by path, through heavy-run. Show each new test red without the change, and run its planted fault. Every test uses a temporary home and never the real `~/.claude` or `~/.cheaper`. No task may edit `app.py`, `router.py` or `model_switch.py`. The repository is public: no private paths, names or dollars spent.
 `PL` = `cli/assets/plugin`, `GW` = `cli/assets/gateway`. **[P]** = can run beside the other [P] tasks of its phase; no two write the same file. Default owner: a `spec-implementer` agent per task; running tests goes to a test-runner agent.
+**Landing order.** T001, T002 and T003 have one owner and reach `dev` in **one push**: any changed plugin file without the new version and digest turns `cli/test/inject_tagline.test.js` red. T004 and T005 are written beside them and pushed after them, T005 last, so the list never shows a switch that does nothing.
 
 ## Phase 1: text, agent, exception
 
-- [ ] **T001** (FR-001 to FR-005, FR-007, FR-014) *high effort* The shared file, the agent and the recorded exception. Files: `PL/hooks/script_rule.js` (new), `PL/agents/cheaper-script-runner.md` (new), `cli/test/script_rule.test.js` (new), `cli/test/loss_policy_text.test.js`, `docs/quality/text-for-the-model.md`, `specs/007-zero-loss-compression/spec.md` (one line under FR-019 that names this exception), `docs/plugin/2026-12-29-script-runner.md` (new).
+- [ ] **T001** (FR-001 to FR-005, FR-007, FR-012, FR-014) *high effort* The shared file with its standalone part, the agent and the recorded exception. Files: `PL/hooks/script_rule.js` (new), `PL/agents/cheaper-script-runner.md` (new), `cli/test/script_rule.test.js` (new), `cli/test/loss_policy_text.test.js`, `docs/quality/text-for-the-model.md`, `specs/007-zero-loss-compression/spec.md` (one line under FR-019 that names this exception), `docs/plugin/2026-12-29-script-runner.md` (new).
   - Test, text: `RULE` at most 800 characters, one assertion per clause of FR-004; `OFF_LINE` at most 160; no versioned model id in either file.
   - Test, agent: the four fields exactly; tools are Bash and Read only; the description has the condition of FR-003; the body names all four result words, "never edit" and "never diagnose".
   - Test, cheapest: `representative.anthropic.cheap` in `GW/app/model_prices.json` is a haiku model, and no Anthropic model in the routing list has a lower input or output price.
   - Test, switch: a table of the seven cases of FR-007, plus an unknown stored word.
+  - Test, standalone run: through a real node process with a temporary home, start, on, off and "once" as in T002; no agent file gives nothing; a bad event, a read-only home and a damaged state file give nothing and exit 0; the 51st session drops the oldest; the state file has mode 0600 and holds no session id.
   - Test, exception: the scan passes with the two named exceptions; the same sentence placed in `router-policy.md`, in `THREAD_RULE` or in another agent fails.
   - Planted fault: `model: sonnet` in the agent; then a damaged features file read as on. A named test goes red each time. Neighbours: `cli/test/plugin_model_ids.test.js`, `cli/test/opus_offer.test.js`, `cli/test/rule_guard.test.js`.
   - Done when: they pass and the doc has what, why, limits and rollback.
 
-## Phase 2: wiring (after T001)
+## Phase 2: wiring (T004 and T005 start once T001 is written)
 
-- [ ] **T002** [P] (FR-008, FR-009, FR-011) Plugin hook. Files: `PL/hooks/thrift.js`, `cli/test/script_rule_hook.test.js` (new), `cli/test/thrift_budget.test.js` (the measured size, if it is pinned).
+- [ ] **T002** (FR-008, FR-009, FR-011) Plugin hook. Files: `PL/hooks/thrift.js`, `cli/test/script_rule_hook.test.js` (new), `cli/test/thrift_budget.test.js` (the measured size, if it is pinned).
   - Test: default gives the line once at start and never at the next prompt; start after resume, clear and compact gives it again; on in a running session gives it once; off gives `OFF_LINE` once, then nothing; off from the start equals the output of the same hook with the shared file removed, byte for byte; shared file missing keeps the other lines; Quality profile without a choice gives nothing.
   - Planted fault: drop the `scriptTold` record; the "once" test goes red. Neighbours: `cli/test/thrift_hooks.test.js`, `cli/test/block_handover.test.js`, `cli/test/spend_notices.test.js`, `cli/test/plan_gate.test.js`, `cli/test/rule_diet_hook.test.js`, `cli/test/rule_compact_hook.test.js`.
   - Done when: they pass.
 - [ ] **T003** (FR-015) Plugin version and texts; same owner as T002, right after it, in one push so that `dev` never holds a changed plugin with an old version. Files: `PL/.claude-plugin/plugin.json` (next free version, true description), `PL/.claude-plugin/content-manifest.json` (old version and digest into `published`, new digest and file count), `PL/README.md`.
   - Test: `cli/test/inject_tagline.test.js`, `cli/test/loss_policy_text.test.js`.
   - Done when: they pass on the tree merged with `origin/dev`.
-- [ ] **T004** [P] (FR-010 to FR-012) *high effort* Plain install, uninstall, freshness, state. Files: `cli/src/install.js`, `cli/src/paths.js`, `cli/src/uninstall.js`, `cli/src/freshness.js`, `PL/hooks/script_rule.js` (standalone part; T002 does not edit it), `GW/app/stores.json`, `cli/test/script_rule_install.test.js` (new), `cli/test/install.test.js`, `cli/test/freshness.test.js`.
+- [ ] **T004** [P] (FR-010 to FR-012) *high effort* Plain install, uninstall, freshness, state listing. Files: `cli/src/install.js`, `cli/src/paths.js`, `cli/src/uninstall.js`, `cli/src/freshness.js`, `GW/app/stores.json`, `cli/test/script_rule_install.test.js` (new), `cli/test/install.test.js`, `cli/test/freshness.test.js`.
   - Test, install: default parts into an empty home give the agent, the file and exactly one entry per event; a second run changes nothing; a user's own hooks and agents stay; a path with a space works; the Windows command is checked through an injected platform.
-  - Test, run: the wired commands run through a shell with a temporary home give start, on, off and "once" as in T002; no agent file gives nothing; a bad event, a read-only home and a damaged state file give nothing and exit 0; the 51st session drops the oldest; the file mode is 0600 and it holds no session id.
+  - Test, run: the two wired commands, taken from the settings file and run through a shell, give the instruction, the withdrawal and nothing as T001 pins them.
   - Test, plugin after plain: entries, file and agent copy are gone; the plugin's line alone remains. Test, uninstall: nothing is left. Test, freshness: a missing command, a changed file and a missing agent are each reported with the command that repairs it.
   - Planted fault: recognise only the policy command in `isCheaperHookEntry`; the "one entry" and "nothing left" tests go red. Neighbours: `cli/test/uninstall_residue.test.js`, `cli/test/rule_compact_install.test.js`, `cli/test/stores.test.js`, `GW/tests/test_stores_listed.py`.
-  - Done when: they pass. If T002's owner has pushed, merge first; T003's digest is refreshed if `script_rule.js` changed.
+  - Done when: they pass on a tree merged with T003. No file under `PL` is edited here.
 - [ ] **T005** [P] (FR-006, FR-007, FR-013, FR-014) Registry row and release gate. Files: `GW/app/features.py`, `docs/release/feature-exceptions.json` (id, reason, owner's words, date), `GW/tests/test_script_runner_feature.py` (new), `GW/tests/test_features.py` (`ON_BY_DEFAULT`), `GW/tests/test_features_api.py`, `GW/tests/test_profiles_api.py`, `GW/tests/test_release_feature_gate.py`, `GW/tests/fixtures/features_payload_profile.json` (rewrite with `CHEAPER_WRITE_PROFILE_FIXTURE=1`; totals go up by one), `CHANGELOG.md`, `README.md`.
   - Test: on by default, two states, no tier, editable, client side; summary at most 400 and proof at most 600 characters, with "Claude Code", "not measured" and "can ignore"; for each case of FR-007 `describe()` and `isOn` of `script_rule.js` through node agree; Quality holds it off and a stored `on` wins; every other row's state is unchanged.
   - Planted fault: remove the entry in `feature-exceptions.json`, then the id in `CLIENT_SIDE`. Neighbours in `GW/tests/`: `test_rule_compact_feature.py`, `test_attribution_classes.py`, `test_every_feature_conformance.py`; `cli/test/features_groups.test.js`, `cli/test/profile_dashboard.test.js`, `cli/test/profile_cmd.test.js`.
@@ -55,7 +57,7 @@
   - The Quality profile is active there and holds the switch off. Store an explicit `on` through the Features tab or route (not by editing the file), read it back, tell the owner how to undo it. The owner's own `test-runner` rule may stay: the text gives way to it.
   - Screenshots of the row and its neighbour, light and dark, at desktop and phone width; open and compare; keep them outside git and note their folder.
   - Done when: each readback is written down.
-- [ ] **T010** (SC-008) Desktop app. Repository `cheaper-desktop`, no source change expected; the build bundles this repository's `cli`. Files: `cheaper-desktop/package.json` and lockfile (version only), `cheaper-desktop/docs/` release note. Test: `cheaper-desktop/scripts/verify-bundle.js`, `cheaper-desktop/scripts/test-features.js`, `cheaper-desktop/scripts/test-electron-support.js`.
+- [ ] **T010** (SC-008) Desktop app. Repository `cheaper-desktop`, no source change expected; the build bundles this repository's `cli`. Files: `cheaper-desktop/package.json` and lockfile (version only), `cheaper-desktop/docs/` release note. Test: `cheaper-desktop/scripts/verify-bundle.js` (its own test script; that repository has no `tests/` folder), `cheaper-desktop/scripts/test-features.js`, `cheaper-desktop/scripts/test-electron-support.js`.
   - Build from a clean checkout beside the T009 commit (`npm run dist:mac`, never published), replace `/Applications/Cheaper.app` in place, no backup copy.
   - Readback: bundled `features.py` has the row; Electron version; the app starts and stays up for a minute; its Features view shows the row, with a screenshot. The old note "Electron 31.7.7 is killed at launch" is stale; if 45.8.2 is killed too, record the macOS message and stop.
   - Done when: the readback is written down, or the blocker with its evidence.
@@ -73,6 +75,6 @@
 | FR-001 to FR-005 | T001 | FR-013 | T005 |
 | FR-006, FR-007 | T001, T005 | FR-014 | T001, T005 |
 | FR-008, FR-009, FR-011 | T002 | FR-015 | T003 |
-| FR-010 to FR-012 | T004 | FR-016 | T007 |
+| FR-010 to FR-012 | T001, T002, T004 | FR-016 | T007 |
 | SC-001 to SC-006 | T008 | SC-007 | T007 |
 | SC-008 | T009, T010, T011 | | |
