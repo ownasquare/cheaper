@@ -114,6 +114,22 @@ Not ranked yet. Confirmed so far, by the ids used below:
 - **K11 (probe)** After `off` the line "A session opened before this must read these files now: ..." stays in the rules folder
   for ever: a line 40 days old survives a look, a command, a guard run and `status`. Every later session loads it. FR-018
   says one day.
+- **N8 (new, probe)** Hooks switched off after an install, by `disableAllHooks` in the user's settings or `allowManagedHooksOnly`
+  in the managed ones. The guard no longer runs, and a rule edited afterwards never loads: the place keeps the old copy, three
+  daily looks answer `cannot_install`, `status` has no note and says "can be swapped". Control with hooks on: the added line
+  loads. The spec's edge case says that the next `cheaper` command "restores the set"; my grep for `disableAllHooks` finds
+  only the refusal of a new install (`rule_compact.js:475`).
+- **K15 (probe, real `claude` 2.1.346 with the pinned hook and CLI)** Two unattended `claude -p` runs, 25 hours apart. Run 1 stores
+  `noticeAt`; the notice is in neither stdout nor stderr nor the model's request (only `stream-json` output carries it).
+  Run 2 starts the automatic run: 4 model calls, settings edited, 2 files swapped, nobody told. Against FR-003. The hook
+  could tell: `CLAUDE_CODE_ENTRYPOINT` reads `sdk-cli` there. The notice after a run is used up the same way.
+- **K10 (probe, real `claude`, invented credentials)** FR-027's "never another key" does not hold in two setups. The details are in
+  the report to the session that started this review, not here.
+- **N7 (new, probe)** A whole requirement taken out of the copy with the label `moved` and the reason `history` ("Never ...", "You
+  must ask ...", a command with a limit) passes the program check: nothing. The only gate is the reviewer's answer
+  `background`, and the planted file that shows whether a reviewer can judge holds 12 `compacted` entries and no `moved` one.
+- **K14 (probe)** A record that cannot be read: the copies load, the guard says that they were not checked, `off` and uninstall
+  refuse honestly (exit 1, the command is kept), but the only way back is to repair the JSON by hand. `status` is silent.
 - **K1, K6, K7, N3 (probe)** see C3.
 - **K5 (probe)** `cheaper uninstall`, also with `gateway --purge`, while a writer call of an automatic run is open: it exits 0 with
   "leftover files removed". The run goes on, makes two more model calls and installs the next file: exclusion and hook are
@@ -146,3 +162,5 @@ Saved so that a cut-off loses nothing. Each one is confirmed, corrected or dropp
 - K15 `thrift.js:373-449`: the first notice in a session nobody watches starts the 24 hours.
 - K16 to K22 (low): `skip` has no undo; `GLOB` misses some characters; one marketplace name; `node` on PATH; a source
   that becomes unswappable after install; an orphan place; `unstored` not reported by `uninstall rule-compact`.
+- Dropped by a probe with the real program 2.1.346: exact paths with `( ) ! + @ |` are left out as asked, so `GLOB` misses
+  nothing that matters; `CLAUDECODE=1` does not stop the calls. Settled for FR-016: `{a,b}` works in `claudeMdExcludes`.
