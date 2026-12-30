@@ -79,12 +79,15 @@ Table 3: saving for one worked case (context 100k, 3 commands, 12,000 output tok
 
 **Limits.** A session that already sends output to a log and reads the last lines keeps little output, and then the hand-off gains little or nothing. The percentages are for this step only, never for a whole bill.
 
-## 3. Claude Code facts (its documentation, read 2026-12-29)
+## 3. Claude Code facts (its documentation, read 2026-12-29, again 2026-12-30)
 
 - An agent's `model` accepts `haiku`, a full id or `inherit`. Order: the model named in the call, then the agent file, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` overrides all.
 - `haiku` is Haiku 5.5 on Anthropic's API and Haiku 4.5 on Bedrock, Google Cloud and Foundry; `ANTHROPIC_DEFAULT_HAIKU_MODEL` pins it. The catalog's cheap Anthropic representative is Haiku 5.5, so alias and catalog agree.
-- `omitClaudeMd` needs 2.1.271 or later. The owner's Mac has 2.1.346.
-- A tools list of Bash and Read takes away the edit tools and nested agents. Bash can still write files, so "never edits" stays an instruction, not a lock.
+- `omitClaudeMd` needs 2.1.271 or later. The owner's Mac has 2.1.346. A field that Claude Code does not know is ignored without an error. Managed policy files, the git status, and the `CLAUDE.md` and path rules of a subfolder in which the agent works with files still load.
+- `effort` levels exist for Haiku 5.5. Haiku 4.5 is not in the list of models that support them.
+- An agent that Claude starts from the main conversation runs in the background by default, with a smaller set of built-in tools; its answer arrives as a message, and its permission questions appear in the main session. Whether Bash and Read are in that set is not stated (`unverified`, T008).
+- Session-start sources are `startup`, `resume`, `clear`, `compact` and `fork`. A hook that fails to start does not stop anything. Hook text is capped at 10,000 characters.
+- By default a subagent may start agents of its own, up to three layers. A tools list of Bash and Read takes away that and the edit tools. Bash can still write files, so "never edits" stays an instruction, not a lock.
 - A plugin's agent is listed as `plugin-name:agent-name`; a user's agent by its bare name. Seen in a live session with this plugin (`adaptive-model-router:router-triage`).
 - A user's agent wins over a plugin's agent of the same name.
 - The harness writes a small record beside each subagent transcript that has an `agentType` key (key names read on the owner's Mac). Runs of this helper can therefore be counted; Cheaper's reader does not use the key today.
@@ -101,6 +104,7 @@ Codex reads agents from `~/.codex/agents/*.toml`, Gemini CLI from `~/.gemini/age
 | Choose the agent by its description alone | the switch could not turn it off |
 | Put the line in `context/router-policy.md` | the plain install prints that file with `cat`; no switch |
 | Plugin only | misses everyone who runs a plain `cheaper install` |
+| Refuse the standalone parts at install time when the plugin is there | the plugin can be disabled later, and then nothing would be left; a check at run time follows the settings |
 | A saving row | the other path is not observable |
 
 ## 6. Release facts (2026-12-29)

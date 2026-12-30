@@ -1,13 +1,13 @@
 # Feature Specification: Script runs on the cheapest model
 
-**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Draft, ready to build
+**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Reviewed at high effort 2026-12-30, ready to build
 **Input**: owner, 2026-12-29 (quoted under Why). Numbers and sources: [research.md](research.md).
 
 ## Who, what, when, where, how, why
 
 - **Who.** Owner of the work: the thread "script runs on cheapest model" on the alignment board. Users: everyone who installs Cheaper and uses Claude Code. Reviewers: see "Reviews".
 - **What.** When the session's model would run a script (test, build, gate, any command with real output) or read what a script printed, it hands that to a helper agent on the vendor's cheapest model. The helper runs the exact commands and answers pass or fail, counts, failing names, first error lines and the log path. A switch in the Features list, on by default, turns this off.
-- **When.** From the start of a session, and at the next prompt when the switch changes while a session runs.
+- **When.** From the start of a session, and at the next prompt when the switch changes while a session runs. The next prompt of a resumed or compacted session counts too.
 - **Where.** This repository only: the Claude Code plugin, the installer and one registry row. Files are in [plan.md](plan.md). The desktop and web apps draw the row from `GET /api/v1/features`; their source does not change.
 - **How.** Cheaper installs one agent file and one short instruction. No request is changed in the gateway: **zero lines of `cli/assets/gateway/app/app.py` and `cli/assets/gateway/app/router.py` change** (hard rule 1 of the alignment board holds trivially).
 - **Why.** The owner's words: "if a script is being called or a readback on a script is being done by AI, that is using the cheapest possible model", not the chat's active model; "a new feature in cheaper and turned on by default"; "a toggle option, just like all the other feature toggles"; "in Claude, we already have a rule in place that allows for us to use Haiku 4.5, to be able to run the script and get readback". Test scripts and pass or fail readback are included. Script output read in the session is written to its cache at the session model's price and read again on every later turn; a helper pays that once at the cheapest price.
@@ -23,6 +23,9 @@
 - Spec 007 FR-019 forbids default-installed text that asks for a smaller model without proof D. `cli/test/loss_policy_text.test.js` enforces it. This feature needs a recorded exception.
 - The plugin's `thrift.js` reads feature switches. A plain `cheaper install` does **not** install the plugin; it wires `cat router-policy.md`, which knows no switches. A plugin-only feature would therefore miss default installs.
 - `idle_thread_advisor` and `rule_compact` are the two existing default-on switches; both have an entry in `docs/release/feature-exceptions.json`.
+- A row in `features.py` does not by itself follow the kill switch or treat a blank variable as "no choice". For a two-state row, `_state_of` and the `source` line of `describe()` do both only where the id is `rule_compact`.
+- Nothing stops a plain `cheaper install` on a Mac that already has the plugin: `installHook` and `installAgents` then add the standalone copies beside it.
+- Two existing tests pin the exact session-start text of the plugin: `cli/test/thrift_hooks.test.js` (`STARTED`) and `cli/test/rule_diet_hook.test.js`.
 - The Quality profile holds every default-on switch off unless the user chose `on` for it.
 
 ## User Scenarios & Testing
@@ -44,21 +47,28 @@
 2. **Given** a running session that got the instruction, **When** the user turns the switch off, **Then** the next prompt carries one line that withdraws it, later prompts carry nothing, and a new session gets nothing.
 3. **Given** the switch is off, **When** the user names the agent, **Then** it still runs: the user's own request is not blocked.
 4. **Given** the Quality profile with no choice for this switch, **When** a session starts, **Then** the switch reads off in the list and in the hook alike.
+5. **Given** a session that got the instruction and was then closed, **When** the switch is turned off and the session is resumed, **Then** its next prompt carries the withdrawal, because the old instruction is still in its history. The same holds after a compaction.
 
 ### User Story 3 - It works after a plain install (Priority: P1)
 
 **Why this priority**: people run `cheaper install` and expect the feature. **Independent test**: `cheaper install` into a temporary home, then the wired commands.
 
 1. **Given** a home without the plugin, **When** `cheaper install` runs with its default parts, **Then** the agent file exists and the settings hold one session-start and one prompt command that print the instruction.
-2. **Given** that install, **When** the plugin is added, **Then** the standalone commands and the standalone agent copy are removed and one session gets the instruction once.
-3. **Given** either install, **When** `cheaper uninstall` runs, **Then** neither the file, the commands nor the state file is left, and other hooks and agents are unchanged.
+2. **Given** that install, **When** the plugin is added, **Then** the standalone commands, their copied file, their state file and the standalone agent copy are removed, and one session gets the instruction once.
+3. **Given** a home with the plugin on, **When** a plain `cheaper install` runs after it, **Then** the standalone hook says nothing and one session still gets the instruction once. With the plugin installed but disabled, the standalone hook does the work.
+4. **Given** either install, **When** `cheaper uninstall` runs, **Then** neither the files, the commands nor the state file is left, and other hooks and agents are unchanged.
 
 ### Edge cases
 
-- The session already runs on the cheapest tier, or cannot start an agent (it is a subagent): it runs the command itself.
+- The session already runs on the cheapest tier, or cannot start an agent (denied by settings, or at the nesting limit): it runs the command itself.
 - The user's own instructions name another agent for this work: that one is used, not both.
 - The helper is refused a permission: it stops and says which command was refused. It does not try another way.
 - The command never ends (a server, a watcher): not handed over; the helper has no way to keep it.
+- The command runs longer than one shell call of the helper may take: the helper sends its output to a log and waits for the exit code. If it cannot wait to the end, it answers `UNKNOWN`, "still running", with the log path. Reading that log later is a new hand-over.
+- The helper does not see the user's instruction files (FR-001). A rule the command must follow has to be in the hand-over, and the instruction says so.
+- The state cannot be written, or the event has no session id: no instruction is given, because it could not be withdrawn (FR-008). The rest of the hook output is unchanged.
+- `node` is not on the path that Claude Code gives its hooks: after a plain install the two new commands fail without stopping anything, and the policy still arrives. The plugin and rule compaction already have the same need.
+- A session forked after the switch was turned off: it has a new id, so no withdrawal can be matched to it. Known limit, named in the feature doc.
 - The log is larger than the helper can read: it reads the end and searches for error lines, and says it read only a part.
 - The result cannot be read or the command never ran: it answers `NOT RUN` or `UNKNOWN`, never PASS.
 - The features file is damaged: the switch reads off, as for the other switches.
@@ -70,29 +80,30 @@
 
 - **FR-001** Cheaper MUST ship the Claude Code agent `cheaper-script-runner`: `model: haiku`, `effort: low`, `tools: Bash, Read`, `omitClaudeMd: true`.
 - **FR-001a** The instruction MUST name the agent as that install lists it: `adaptive-model-router:cheaper-script-runner` from the plugin (Claude Code puts the plugin's name before a plugin agent), `cheaper-script-runner` after a plain install. One text, with the name as its only variable part.
-- **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; send long output to a log file and read what is needed; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; never diagnose, never edit a file, never retry in a loop, never report as passed something not read.
+- **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; send long output to a log file and read what is needed; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; never diagnose, never edit a file, never retry in a loop, never report as passed something not read; for a run longer than one shell call, wait for its exit code or answer UNKNOWN with the log path.
 - **FR-003** The agent's description MUST NOT ask to be chosen by itself: it is used when Cheaper's script-runner line is in the session or the user asks. This is what makes "off" real while the file stays installed.
-- **FR-004** The instruction MUST be at most 800 characters and MUST say: hand over script runs and readback; give exact commands and folder; do not also run or read them; keep it here when the output is under about 8 KB, when already on the cheapest tier, when no agent can be started, when the command does not end by itself, or when the user's instructions name another agent for it; a failure comes back to this session to find and fix; nothing that already runs without a model is handed to one.
+- **FR-004** The instruction MUST be at most 800 characters and MUST say: hand over script runs and readback; give exact commands and folder; pass on any rule the run must follow; do not also run or read them; keep it here when the output is under about 8 KB, when already on the cheapest tier, when no agent can be started, when the command does not end by itself, or when the user's instructions name another agent for it; a failure comes back to this session to find and fix; nothing that already runs without a model is handed to one.
 - **FR-005** "Cheapest" MUST NOT be a versioned model id in plugin files. The agent uses the alias `haiku`; a test MUST tie it to the price catalog: `representative.anthropic.cheap` is of the haiku family, and no other Anthropic model that may be routed to has a lower input or output price.
 
 ### Switch
 
 - **FR-006** The registry MUST hold `script_runner` (label "Script runs on the cheapest model", variable `CHEAPER_SCRIPT_RUNNER`, states off and on, default `on`, `tier=None`, live and wired, in `CLIENT_SIDE`). Its text MUST say Claude Code only, that no saving is measured, and that the instruction can be ignored by the model.
-- **FR-007** The hook and the registry MUST agree for every case: kill switch, stored choice, variable, Quality profile, no file, damaged file.
-- **FR-008** The instruction MUST be given once per session start (also after a resume, a clear and a compaction), and once at the next prompt when the switch was turned on in a running session. Turned off, one withdrawal line of at most 160 characters MUST be given at the next prompt, once.
+- **FR-007** The hook and the registry MUST show the same state (`on` or `off`) for every case, by the rule that `rule_compact` follows today: the kill switch `CHEAPER_LAYERS_DISABLE` means off; then a stored `on` or `off`; then the variable, where a blank one is no choice; then the Quality profile, which holds it off (only when its `members` is a plain object, as the registry reads it); then on. No file means the default. A damaged file (unreadable, another version, `overrides` missing or not a plain object, a stored word that is neither on nor off) means off unless the variable says otherwise.
+- **FR-008** While on, the instruction MUST be given once at each session start (startup, resume, clear, compact, fork), and once at the next prompt when the switch was turned on in a running session or the hook saw no start. Once off, a session that was given the instruction and not yet the withdrawal MUST get one withdrawal line of at most 160 characters at its next prompt, once, also when it was resumed or compacted in between. `startup` and `clear` forget an earlier hand-out, since their context is empty.
+- **FR-008a** The instruction MUST be given only after the record of it was written. Without a session id or a writable state folder it is not given. The withdrawal is given even when its record cannot be written.
 - **FR-009** With the switch off from the start, the hook output MUST be byte-for-byte what it is without this feature.
 
 ### Install
 
-- **FR-010** A plain `cheaper install` MUST install the agent and a toggle-aware hook; with the plugin installed only the plugin's copy may act. Running it again MUST add no second entry. `status`, freshness and `uninstall` MUST know both.
+- **FR-010** A plain `cheaper install` MUST install the agent and a toggle-aware hook; while the plugin is enabled in Claude Code's settings only the plugin's copy may act, whichever was installed last. Running it again MUST add no second entry. `status`, freshness and `uninstall` MUST know both.
 - **FR-011** The instruction text and the switch reader MUST exist once, in one file used by both install paths. If that file is missing, the plugin's other hook text MUST still be given.
-- **FR-012** The standalone hook's state MUST hold only a digest of the session id and on or off, keep the newest 50 sessions, be written with mode 0600 and be listed in `stores.json`. A failure of the hook MUST print nothing and exit 0.
+- **FR-012** The standalone hook's state MUST hold only a digest of the session id and on or off, keep the newest 50 sessions and be written with mode 0600. The state file, the copied hook file and the agent file MUST each be listed in `stores.json`. A failure inside the hook MUST print nothing and exit 0.
 
 ### Honesty and records
 
 - **FR-013** No saving figure, row or claim MUST be shown for this feature. The helper's calls already appear in Cheaper's per-model counts as subagent calls; that stays as it is.
 - **FR-014** The exception to spec 007 FR-019 MUST be recorded with the owner's words in `docs/quality/text-for-the-model.md`, spec 007 and `docs/release/feature-exceptions.json`, and the text test MUST scan the instruction (today it scans a fixed list that would miss it) and allow it by name for the pattern `smaller_model` only. No other text gets an exception: the agent's description, the plugin's description and every other scanned text MUST still match no pattern. The patterns MUST NOT be weakened.
-- **FR-015** The plugin's description in `plugin.json` MUST stop saying that smaller models act only when asked, and name this one exception and its switch.
+- **FR-015** The plugin's description in `plugin.json` MUST name the helper agent, that it runs by default, and the switch `script_runner`, in words that match no pattern of FR-014.
 - **FR-016** `app.py` and `router.py` MUST be unchanged by this feature.
 
 ## Support per harness
@@ -114,14 +125,15 @@ The row's text says "Claude Code only". A harness is added only after a live run
 - **SC-002** For the failing run the answer names every failing test planted (3 of 3), and `git status --porcelain` is the same before and after the helper.
 - **SC-003** With the switch off, 0 of 3 of the same runs use the helper, and the hook output is identical to the recorded one without the feature.
 - **SC-004** After turning the switch off in a running session, the next prompt carries the withdrawal once and 0 further lines.
-- **SC-005** A plain `cheaper install` into an empty home gives the instruction exactly 1 time per session start; with the plugin added, still 1 time.
+- **SC-005** A plain `cheaper install` into an empty home gives the instruction exactly 1 time per session start; with the plugin added after it, or before it, still 1 time.
 - **SC-006** The helper's first call holds under 50,000 input tokens in the live run. At 100,000 or more the hand-off can cost more than it saves (research, table 3).
 - **SC-007** `git diff` of the finished feature shows 0 changed lines in `app.py` and `router.py`.
 - **SC-008** After release, the installed CLI, plugin, gateway and desktop app each report the new version and the row `script_runner`; each readback is recorded or marked `unverified`.
 
 ## Acceptance criteria
 
-Accepted when SC-001 to SC-008 each have a recorded result. SC-008's npm part may stay `blocked: owner` (below).
+Accepted when SC-001 to SC-008 each have a recorded result. SC-008's npm part may stay `blocked: owner` ([tasks.md](tasks.md), T011).
+
 ## Definition of done
 
 Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner; source, tests and docs are in the same commits on `origin/dev`; each new test was red without the change; the documents of FR-014 are written; the installed copies on the owner's Mac are read back; screenshots of the row (light and dark) were opened; what was not verified is listed in the feature doc.
@@ -146,17 +158,27 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 | The model ignores the instruction | nothing breaks, nothing is saved; the row's text says so |
 | The start-up size of the helper eats the gain | FR-001 leaves the user's instruction files out; SC-006 measures it |
 | Two agents for one job on a Mac that already has such a rule | FR-004: the user's own instructions win |
-| A user's own agent of the same name | the name carries the `cheaper-` prefix |
+| A user's own agent of the same name | the name carries the `cheaper-` prefix. An install writes over a file of that name and an uninstall removes it, as for the three agents today |
+| The helper breaks one of the user's rules, which it does not see | the instruction asks for the exact command and any rule the run must follow; the helper runs nothing else |
+| The answer arrives late, because agents start in the background | the helper's answer comes back as a message; the instruction forbids running the same command meanwhile. T008 records it |
 
 **Rollback**: switch off (at once), or `cheaper install` of the earlier version. No data changes.
 
 ## Reviews
 
-Done in this pass: the author's own analysis ([analyze.md](analyze.md)). **Not run**: the independent high review, the max review after the first build, the Fable review and the Warrior pass; they belong to the coordinating thread.
+| Pass | Result |
+|---|---|
+| Author's own analysis, 2026-12-29 | [analyze.md](analyze.md) |
+| High review, 2026-12-30, by a reviewer who did not write the spec (Claude Opus 5.6, high) | ran on `224eec41`, source read at `789c2a48` and `e823240b`; findings and fixes in [reviews/high-checklist.md](reviews/high-checklist.md). It read documents and source; it ran no test and no live session |
+| Max review after the first build, Fable review, Warrior pass | **not run**; they belong to the coordinating thread |
 
 ## Not verified
 
 - No live hand-off was run; all savings are calculated from list prices.
 - The helper's real start-up size. A measuring script had printed no result when this was written.
-- Behaviour on Bedrock, Google Cloud and Foundry, and `omitClaudeMd` on Claude Code older than 2.1.271 (documented as the first version that knows it).
+- Behaviour on Bedrock, Google Cloud and Foundry. `haiku` is Haiku 4.5 there, which Claude Code's documentation does not list among the models with effort levels; what `effort: low` then does is not stated.
+- `omitClaudeMd` on Claude Code older than 2.1.271 (the documented first version; an unknown field is documented as ignored, so the helper would start large there).
+- Whether Bash and Read are in the smaller tool set that the documentation gives background agents, and how a permission question of the helper looks in practice (T008).
+- A session whose requests go through the Cheaper gateway: T008 also makes one such run, or lists it as not run.
+- Whether another tool that reads Claude Code's settings file (Grok does) runs the plain-install hook and shows the instruction there.
 - That the desktop app starts; and the cause of the red Linux CI runs on `dev`.
