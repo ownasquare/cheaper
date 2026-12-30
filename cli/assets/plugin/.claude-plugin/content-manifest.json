@@ -1,9 +1,9 @@
 {
   "_why": "The plugin exists three times (repo source, ~/.cheaper/marketplace/..., and Claude Code's plugin cache) and the cache directory is named after the version in plugin.json. Editing a file without bumping that version leaves the copy that actually runs stale at the same path with no signal. This manifest pins the tree to its declared version; cli/test/inject_tagline.test.js fails until both are updated together. See the versioning section of README.md.",
   "_digest": "sha256 over every shipped file, sorted by relative path, hashing '<relpath>\\0<sha256-of-bytes>\\n' per file. Excluded: this manifest, and Claude Code's .in_use/<pid> runtime lockfiles \u2014 so an INSTALLED copy hashes identically to the source and can be verified in place.",
-  "version": "0.5.25",
-  "sha256": "856a9ddcf2c3483c986f73beaddc217264a5ff1fc44d94784e27d966ab29ef98",
-  "files": 17,
+  "version": "0.5.26",
+  "sha256": "77eca5f92a4d38fe88f52c9c7428abe6325794cf9540d4bbf48148a2c22af330",
+  "files": 19,
   "published": {
     "0.2.0": "fdc770d56733343ed0439d1aecde0db27a51bbf44c4a2a321b432d247d593dd6",
     "0.3.0": "95a3695c98efaeb70f3d9f3a0f1fda3c058c11615bfff2827c73849a246f4c7b",
@@ -32,6 +32,7 @@
     "0.5.21": "2771c4d1ebca010404836c127732eb73b21eb15091fadd1699ca44ff94027fa9",
     "0.5.22": "fae7c5547de4f0534434dbea85473f9a456adc19b8c6ca0b39ef5aca31faa9e4",
     "0.5.23": "72aff321c0c790ea63542e17dec6f3e7613abf36814a310a52bbc1966c4540a8",
-    "0.5.24": "21a0dec6ae50362609a7436bb70e7241f5b0ce2f26fe247aded166d01a232d9c"
+    "0.5.24": "21a0dec6ae50362609a7436bb70e7241f5b0ce2f26fe247aded166d01a232d9c",
+    "0.5.25": "856a9ddcf2c3483c986f73beaddc217264a5ff1fc44d94784e27d966ab29ef98"
   }
 }

@@ -9,7 +9,7 @@ Bundles two things so they install and activate together:
 2. **An always-on hook** — injects the policy at session start, with a short
    reminder every 25 prompts (`CHEAPER_POLICY_REFRESH`). Since 0.5.5 the policy asks for nothing less: it sends risky
    work to a stronger model and keeps the savings line. Routing to smaller models and saving tokens act only when you
-   ask for them (the two skills).
+   ask for them (the two skills), with one exception: script runs go to a helper agent by default (below).
 3. **Token-thrift** (v0.5.0) — the `token-thrift` skill plus `hooks/thrift.js`:
    compaction and stale-session nudges, compaction instructions (only with `CHEAPER_COMPACT_GUIDE=1`), opt-in caps (tool-call
    count, tool-output size, session tokens) that are all OFF by default, and a daily audit of always-loaded
@@ -19,7 +19,9 @@ Bundles two things so they install and activate together:
 
 For every new session, the hook puts the policy in front of Claude:
 correctness-critical work is delegated to a stronger-model subagent. Claude does not
-move work to a smaller model unless you ask for routing. Every completed reply ends
+move work to a smaller model unless you ask for routing, apart from running scripts
+and reading their output, which go to a helper agent on the cheapest tier (switch
+`script_runner`, on by default). Every completed reply ends
 with the **Cheaper.app savings line** — the real tokens and dollars this chat saved
 and which tiers did the work (via `cheaper peek --tagline`), with a `Stop`-hook
 backstop so it lands even if the model forgets.
@@ -39,7 +41,7 @@ backstop so it lands even if the model forgets.
 | Component | Location | Purpose |
 |-----------|----------|---------|
 | Skill | `skills/adaptive-model-router/` | The routing procedure + complexity rubric. Runs in your session like any skill; it keeps the main loop thin and delegates the actual work to the tiered agents. |
-| Agents | `agents/` | Three ready-made tiered solvers to dispatch to by name: `router-triage` (haiku), `router-solver-sonnet` (sonnet), `router-solver-opus` (opus). Since 0.5.6 the Opus solver offers itself only when the session runs a model known to be weaker than Opus; asking for it by name always works. |
+| Agents | `agents/` | Three ready-made tiered solvers to dispatch to by name: `router-triage` (haiku), `router-solver-sonnet` (sonnet), `router-solver-opus` (opus). Since 0.5.6 the Opus solver offers itself only when the session runs a model known to be weaker than Opus; asking for it by name always works. Plus `cheaper-script-runner` (haiku, tools Bash and Read), used when the script-runner line is in the session. |
 | Thrift skill | `skills/token-thrift/` | Short guidance on spending fewer tokens; size is pinned by `cli/test/thrift_budget.test.js`. |
 | Tool-call hooks | `hooks/limit-tool-calls.json`, `hooks/limit-tool-output.json` | PreToolUse and PostToolUse. Named in `plugin.json` by the installer only while their limit is on; with none on, a tool call starts no process. |
 | Hook | `hooks/hooks.json` → `hooks/thrift.js` | Injects `hooks/context/router-policy.md` at SessionStart and a short reminder every `CHEAPER_POLICY_REFRESH` prompts; runs the thrift hooks on UserPromptSubmit and PreCompact. |
@@ -54,6 +56,13 @@ what Cheaper will do, and how to stop it (`cheaper rules compact off`). Afterwar
 did (files, bytes, tokens), at most once a day, and starts `cheaper rules compact sync` detached, at most once an hour
 and as part of the rule or MCP diet's process when one is due. The model is given none of this. See
 [docs/plugin/2026-12-29-rule-compaction-model-calls.md](../../../docs/plugin/2026-12-29-rule-compaction-model-calls.md).
+
+## Script runner (switch `script_runner`, on by default)
+
+At session start the model is asked to hand test, build, gate and other script runs, and the reading of their output, to
+the `cheaper-script-runner` agent. Switched off, a running session gets one line at its next prompt that withdraws it.
+`CHEAPER_SCRIPT_RUNNER=off` or the Features tab turns it off. No saving is measured, and the model can ignore the line.
+See [docs/plugin/2026-12-29-script-runner.md](../../../docs/plugin/2026-12-29-script-runner.md).
 
 ## Versioning discipline (read before editing anything in this directory)
 

@@ -1,7 +1,7 @@
 {
   "name": "adaptive-model-router",
-  "version": "0.5.25",
-  "description": "Sends risky work to a stronger-model subagent and shows the Cheaper.app savings line. Routing to smaller models and saving tokens are skills that act only when you ask for them.",
+  "version": "0.5.26",
+  "description": "Sends risky work to a stronger-model subagent and shows the Cheaper.app savings line. By default a helper agent runs scripts and reports the result; the script_runner switch turns that off. Routing to smaller models and saving tokens are skills that act only when you ask for them.",
   "author": {
     "name": "Beladed"
   },
