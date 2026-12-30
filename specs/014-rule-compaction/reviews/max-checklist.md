@@ -188,10 +188,11 @@
 - **M3 When the guard does not run, an edited rule never loads** (probe; the second half with the real program, both versions).
   `rule_compact.js:388,473-476`, `rule_watch.js:360`. (a) `disableAllHooks` or `allowManagedHooksOnly` set after an install:
   three daily looks answer `cannot_install`, the place keeps the old copy, and `status` says "can be swapped". The spec names
-  this as a remaining risk until the next `cheaper` command, "which restores the set"; that restore is not built. (b) A session whose PATH has no `node`: the old copy loads, and nothing is
-  said to the user or the model. Controls: with the guard running the new line loads.
+  this as a remaining risk until the next `cheaper` command, "which restores the set"; that restore is not built.
+  (b) A session whose PATH has no `node`: the old copy loads, and nothing is said to the user or the model.
+  Controls: with the guard running the new line loads.
   Fix: every look runs the guard's check itself, and restores when hooks are off. For (b) the `|| echo` of M2.
-- **M4 "Never another key" (FR-027) is not kept in two setups** (probe, real program 2.1.346, invented credentials).
+- **M4 "Never another key" (FR-027) is not kept in two setups** (probe, real program, both versions, invented logins).
   `rule_watch.js:243-247`. The details are in the report to the session that started this review, not here.
 - **M5 Tokens are spent and settings are changed with nobody told** (probe, real program 2.1.346 with the pinned hook and CLI).
   `thrift.js:412-449`. An unattended `claude -p` stores `noticeAt`, although its text output shows the notice nowhere. 25 hours
