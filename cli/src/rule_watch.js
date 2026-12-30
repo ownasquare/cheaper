@@ -54,12 +54,13 @@ function writeJson(file, value) {
 }
 const readState = (x) => {
   const s = readJson(x.stateFile, {});
-  return { files: {}, skip: [], rejected: {}, failures: 0, waitUntil: 0, lookAt: 0, noticeAt: 0, handBuildAt: 0, ...s };
+  return { files: {}, skip: [], rejected: {}, failures: 0, waitUntil: 0, lookAt: 0, noticeAt: 0, noticeIn: {}, ...s };
 };
 // A `skip` or a notice written by another process meanwhile is kept.
 function writeState(x, state) {
   const disk = readState(x);
-  writeJson(x.stateFile, { ...state, skip: [...new Set([...disk.skip, ...state.skip])], noticeAt: state.noticeAt || disk.noticeAt });
+  writeJson(x.stateFile, { ...state, skip: [...new Set([...disk.skip, ...state.skip])], noticeAt: state.noticeAt || disk.noticeAt,
+    noticeIn: { ...disk.noticeIn, ...state.noticeIn } });
 }
 const runsOf = (x) => { const r = readJson(x.runsFile, []); return Array.isArray(r) ? r : []; };
 const addRun = (x, row) => writeJson(x.runsFile, [...runsOf(x), row].slice(-MAX_ROWS));
@@ -74,8 +75,10 @@ const switchOn = (x) => guard.stateOf('rule_compact', env(x.p), x.o.defaultOn ==
 // The user chose `on` himself, so the day's wait after the notice does not apply.
 const chosen = (p) => stored(p) === 'on'
   || (stored(p) === undefined && /^(1|true|yes|on)$/i.test(String(p.env.CHEAPER_RULE_COMPACT || '').trim()));
-const allowed = (x, state) => chosen(x.p) || Boolean(state.handBuildAt)
-  || Boolean(state.noticeAt && x.now() - state.noticeAt >= DAY);
+const allowed = (x, state) => chosen(x.p) || Boolean(noticeOf(x, state) && x.now() - noticeOf(x, state) >= DAY);
+// FR-003: the notice was shown to the user of one config folder. `noticeAt` is that of `~/.claude`.
+const usualFolder = (x) => path.resolve(x.p.claudeDir) === path.join(x.p.home, '.claude');
+const noticeOf = (x, state) => (usualFolder(x) ? state.noticeAt : (state.noticeIn || {})[path.resolve(x.p.claudeDir)]) || 0;
 
 const switchState = (opts) => (switchOn(context(opts)) ? 'on' : 'off');
 
@@ -100,14 +103,16 @@ function pluginGone(x) {
   if (((settings && settings.enabledPlugins) || {})[PLUGIN_ID] === false) return true;
   const registry = readJson(path.join(x.p.claudeDir, 'plugins', 'installed_plugins.json'), null);
   if (!registry || !registry.plugins || (registry.plugins[PLUGIN_ID] || []).length) return false;
-  return Boolean(readState(x).noticeAt); // only the plugin's hook writes it; a build by hand writes a record too
+  return Boolean(noticeOf(x, readState(x))); // only the plugin's hook writes it; a build by hand writes a record too
 }
 
 /** T007 calls this when the first notice has been shown to the user. */
 function noteNotice(opts) {
   const x = context(opts);
   const state = readState(x);
-  if (!state.noticeAt) writeState(x, { ...state, noticeAt: x.now() });
+  if (noticeOf(x, state)) return;
+  if (usualFolder(x)) writeState(x, { ...state, noticeAt: x.now() });
+  else writeState(x, { ...state, noticeIn: { ...state.noticeIn, [path.resolve(x.p.claudeDir)]: x.now() } });
 }
 
 // ---- what is there (FR-026)
@@ -230,7 +235,7 @@ async function install(x, dir, run) {
   let turnedOff = false;
   const poll = setInterval(() => { if (run.stopped()) turnedOff = true; }, x.o.pollMs || 1000);
   let got;
-  try { got = await RC.install(dir, { ...rcOptions(x), choose: run.hand }); } finally { clearInterval(poll); }
+  try { got = await RC.install(dir, { ...rcOptions(x), choose: run.hand, stillMine: run.mine, checked: run.checked }); } finally { clearInterval(poll); }
   // FR-002: only a stored `off` restores. A profile, a variable or an unreadable store leaves the set (the guard puts
   // the originals in) and stores nothing.
   if (turnedOff) {
@@ -248,14 +253,38 @@ const otherAccount = (x) => writer.otherAccount({
   managedFile: require('./rule_compact').managedFileOf(x.p, x.o),
 });
 
+// The newest work folder that passed for this file's present bytes and still passes the program's checks.
+function passedBefore(x, src) {
+  let names = [];
+  try { names = fs.readdirSync(x.dir).sort().reverse(); } catch { return null; }
+  for (const n of names) {
+    const dir = path.join(x.dir, n);
+    const meta = readJson(path.join(dir, 'meta.json'), null);
+    if (!meta || meta.sourcePath !== src.path || !meta.passed || meta.passed.sourceSha !== src.sha) continue;
+    const again = require('./rule_work').check({ dir, configDir: x.p.claudeDir });
+    if (again.state === 'passed') return { dir, putBack: again.putBack };
+  }
+  return null;
+}
+
 async function compactOne(x, src, run) {
   const W = require('./rule_work');
   const row = (result, extra) => ({ at: x.now(), path: src.path, sha: src.sha, result, hand: run.hand, tokens: 0, ...extra });
-  const made = W.prepare({
+  // Once a run, and before the first paid call: can what comes out be installed at all?
+  if (!run.checked) {
+    const check = await require('./rule_compact').proveSwap({ ...rcOptions(x), claude: x.o.claude });
+    if (check.result === 'failed') return row('not_installed', { why: `the self-check failed (${check.why})` });
+    if (check.result !== 'passed') return row('unchecked', { why: `the self-check is inconclusive (${check.why})` });
+    run.checked = check.versions;
+    if (run.stopped()) return row('stopped', { why: 'the switch was turned off' });
+  }
+  // A copy that passed for these very bytes and was not installed is not paid for again.
+  const kept = run.hand ? null : passedBefore(x, src);
+  const made = kept ? { ok: true, dir: kept.dir } : W.prepare({
     root: x.dir, configDir: x.p.claudeDir, projectDir: x.p.root, sourcePath: src.path,
   });
   if (!made.ok) return row('not_built', { why: made.reason });
-  const r = await writer.build(made.dir, {
+  const r = kept ? { result: 'passed', tokens: 0, putBack: kept.putBack } : await writer.build(made.dir, {
     program: run.program, env: callEnv(x, run), configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
     pollMs: x.o.pollMs, callMs: x.o.callMs, over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS, writerModel: run.writerModel, reviewModel: run.reviewModel,
   });
@@ -273,18 +302,25 @@ async function compactOne(x, src, run) {
 
 // A file's build counts for the day unless the service failed or the switch ended it.
 const builtToday = (x, file) => runsOf(x).some((r) => r.path === file && x.now() - r.at < DAY
-  && r.result !== 'unavailable' && r.result !== 'stopped');
+  && r.result !== 'unavailable' && r.result !== 'stopped' && r.result !== 'unchecked');
 const usedToday = (x) => runsOf(x).reduce((n, r) => n + (x.now() - r.at < DAY ? r.tokens || 0 : 0), 0);
 
 async function work(x, state, list, run) {
   const done = [];
   const later = [];
   for (const src of list) {
-    if (run.stopped() || run.left() <= 0) break;
+    if (run.stopped() || run.left() < (x.o.callMs || writer.CALL_MS)) break;
     if (!run.hand && usedToday(x) + estimate(src.chars) > DAY_TOKENS) { later.push({ path: src.path, why: 'the day\'s token limit' }); continue; }
     let row;
     try { row = await compactOne(x, src, run); } catch (e) {
       row = { at: x.now(), path: src.path, sha: src.sha, result: 'not_built', hand: run.hand, tokens: 0, why: e.code || 'fault' };
+    }
+    if (!run.mine()) break; // uninstalled meanwhile: nothing is written back
+    // Nothing was paid for: the next look tries again, and the run list says why once a day.
+    if (row.result === 'unchecked') {
+      if (!runsOf(x).some((r) => r.path === src.path && r.result === 'unchecked' && x.now() - r.at < DAY)) addRun(x, row);
+      done.push(row);
+      break;
     }
     addRun(x, row);
     done.push(row);
@@ -312,8 +348,10 @@ function runOf(x, hand, extra) {
   const until = x.now() + (hand ? 24 * HOUR : RUN_MS);
   const killed = () => /^(1|true|yes|on)$/i.test(String(x.p.env.CHEAPER_LAYERS_DISABLE || '').trim());
   // By hand the command is the yes, so only a stored `off` or the kill switch ends it.
-  const stopped = hand ? () => killed() || stored(x.p) === 'off' : () => !switchOn(x);
-  return { hand, program: x.o.claude || writer.findClaude(x.p.env), stopped, left: () => until - x.now(), ...extra };
+  // The run's own lock is taken away by an uninstall: whatever goes on then is stopped (FR-018).
+  const mine = () => (readJson(x.lockFile, {}) || {}).pid === process.pid;
+  const stopped = hand ? () => !mine() || killed() || stored(x.p) === 'off' : () => !mine() || !switchOn(x);
+  return { hand, program: x.o.claude || writer.findClaude(x.p.env), stopped, mine, left: () => until - x.now(), ...extra };
 }
 
 // ---- the look (FR-026)
@@ -325,10 +363,14 @@ async function sync(opts) {
   if (isChild(x.p)) return no('child');
   tidy(x);
   const RC = require('./rule_compact');
+  // A record that was deleted or damaged by hand: everything comes back from the second list, as for a removed entry.
+  if (RC.lost(rcOptions(x))) return { ...no('record_lost'), restore: RC.off(rcOptions(x)) };
   // Spec, "by hand": an entry removed from the settings restores the rest and stores `off`.
   if (manifestOf(x.p)) {
     if (RC.settle(rcOptions(x)).removed) return no('removed_by_hand');
     if (stored(x.p) === 'off') return { ...no('restored'), restore: RC.off(rcOptions(x)) };
+    const kept = RC.upkeep(rcOptions(x));
+    if (kept.hooksOff) return { ...no('hooks_off'), restore: kept };
   }
   if (!switchOn(x)) return no('off');
   if (x.o.auto && x.now() - readState(x).lookAt < HOUR) return no('looked');
@@ -348,7 +390,7 @@ async function sync(opts) {
     // FR-020: on Windows nothing is built, so no token is spent on a copy that install would refuse.
     if (x.p.platform === 'win32') return no('windows', { files });
     if (x.o.noBuild) return no('no_plugin', { files }); // the loaded set was kept right above
-    if (!allowed(x, state)) return no(state.noticeAt ? 'first_day' : 'no_notice', { files });
+    if (!allowed(x, state)) return no(noticeOf(x, state) ? 'first_day' : 'no_notice', { files });
     const list = sources(x, state).filter((s) => !s.reason);
     const tokens = list.reduce((n, s) => n + estTokens(s.chars), 0);
     if (tokens < FLOOR_TOKENS) return no('small', { files });
@@ -360,7 +402,7 @@ async function sync(opts) {
     const elsewhere = otherAccount(x);
     if (elsewhere) return no('another_account', { files, detail: elsewhere });
     // No call is paid for while the install would refuse the result.
-    const refused = RC.preflight(rcOptions(x));
+    const refused = RC.preflight(rcOptions(x), due.map((s) => s.path));
     if (refused) return no('cannot_install', { files, detail: refused });
     if (!run.program) return no('no_claude', { files });
     const { done, later } = await work(x, state, due, run);
@@ -385,8 +427,9 @@ function afterCommand(command, opts) {
   if (command === 'rules' || command === 'uninstall' || isChild(x.p)) return false;
   tidy(x); // switched off with nothing loaded, no look ever starts
   const gone = pluginGone(x);
-  if (gone && !manifestOf(x.p)) return false;
-  const off = stored(x.p) === 'off' && Boolean(manifestOf(x.p));
+  const lost = require('./rule_compact').lost(rcOptions(x));
+  if (gone && !manifestOf(x.p) && !lost) return false;
+  const off = lost || (stored(x.p) === 'off' && Boolean(manifestOf(x.p)));
   if (!off) {
     if (!switchOn(x)) return false;
     const state = readState(x);
@@ -431,13 +474,13 @@ async function build(files, opts) {
   const total = due.reduce((n, s) => n + estimate(s.chars), 0);
   log(`Writer ${writerModel}, reviewer ${reviewModel}. About ${total} of your own tokens (estimated, both calls).`);
   if (x.o.dryRun) return { ok: true, dryRun: true, built: [], estimate: total };
-  const refused = require('./rule_compact').preflight(rcOptions(x));
+  const refused = require('./rule_compact').preflight(rcOptions(x), due.map((s) => s.path));
   if (refused) return fail(`Nothing was built, and no tokens were used: ${refused}`);
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
   const release = core.tryLock(x.lockFile, LOCK_STALE_MS);
   if (!release) return fail('Another run is going on; try again when it has ended.');
   try {
-    writeState(x, { ...readState(x), handBuildAt: x.now(), lookAt: x.now() });
+    writeState(x, { ...readState(x), lookAt: x.now() });
     const run = runOf(x, true, { writerModel, reviewModel });
     if (run.stopped()) return fail('Rule compaction is switched off.');
     if (!run.program) return fail('The claude program was not found on your PATH.');
@@ -445,6 +488,9 @@ async function build(files, opts) {
     for (const r of done) {
       log(`  ${r.path}: ${r.result}${r.why ? ` (${r.why})` : ''}, ${r.tokens} tokens${r.result === 'installed' ? `, ${r.bytesBefore} bytes to ${r.bytesAfter}` : ''}`);
     }
+    log(chosen(x.p)
+      ? 'By itself: you chose on, so other new and changed rule files are compacted in the background.'
+      : 'By itself: nothing until the first notice in a Claude session and a day after it. This command covered the files named above only.');
     return { ok: done.length === due.length && done.every((r) => r.result === 'installed'), built: done };
   } finally {
     release();

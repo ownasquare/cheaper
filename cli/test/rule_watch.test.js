@@ -217,7 +217,11 @@ test('with the plugin gone nothing new is built, and a loaded set is still looke
     assert.strictEqual(w.calls().length, calls);
     fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true, force: true });
     put(path.join(w.dir, 'watch.json'), JSON.stringify({ noticeAt: 1 }));
+    assert.strictEqual(WATCH.afterCommand('status', w.o), true, 'a set without its record is looked after');
+    const wired = read(w.settings);
+    put(w.settings, '{}');
     assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'no loaded set: no look');
+    put(w.settings, wired);
     put(path.join(w.claude, 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{"adaptive-model-router@cheaper-local":[{}]}}');
     assert.strictEqual(WATCH.afterCommand('status', w.o), true);
   } finally {
@@ -324,9 +328,10 @@ test('a switch that goes off by a profile during the install stores nothing (FR-
   const claude = wrapped(w, inSelfCheck(`fs.writeFileSync(${JSON.stringify(w.features)}, ${JSON.stringify(quality)});
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);`));
   const r = await sync(w, { claude });
+  // The check before the first paid call sees it: nothing is built, and nothing is stored.
   assert.deepStrictEqual(r.built.map((b) => b.result), ['stopped']);
   assert.strictEqual(w.stored(), undefined, 'a profile is not the user\'s choice of off');
-  assert.strictEqual(w.installed().length, 1, 'the set stays for the sessions that have no such profile');
+  assert.deepStrictEqual([w.calls().length, w.installed().length], [0, 0]);
 });
 
 test('an uninstall during the self-check is not undone by the install', async () => {
@@ -409,4 +414,114 @@ test('a setting that comes to leave out a copy takes that source back at the nex
   await sync(w);
   assert.deepStrictEqual(w.installed(), ['rules/tone-notes']);
   assert.ok(!JSON.parse(read(w.settings)).claudeMdExcludes.includes(w.files['billing-steps']), 'the original loads again');
+});
+
+test('a look takes a set without its record back, and one with hooks switched off (FR-018)', async () => {
+  for (const spoil of [
+    (w) => fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true }),
+    (w) => put(w.settings, JSON.stringify({ ...JSON.parse(read(w.settings)), disableAllHooks: true })),
+  ]) {
+    const w = world();
+    await sync(w);
+    assert.ok(w.installed().length);
+    spoil(w);
+    later(w, 2 * HOUR);
+    assert.match((await sync(w)).why, /^(record_lost|hooks_off)$/);
+    assert.strictEqual(JSON.parse(read(w.settings)).claudeMdExcludes, undefined);
+    assert.strictEqual(fs.existsSync(w.place('billing-steps')), false);
+  }
+});
+
+// M6: the lock of a run is taken away by an uninstall.
+test('an uninstall during a model call ends the run and nothing is written back', async () => {
+  const w = world();
+  const lock = path.join(w.dir, 'watch.lock');
+  w.control({ touch: lock, hang: true });
+  const running = sync(w);
+  while (!w.calls().length) await new Promise((r) => setTimeout(r, 50));
+  fs.rmSync(w.dir, { recursive: true, force: true });
+  const r = await running;
+  assert.deepStrictEqual(r.built, []);
+  assert.strictEqual(fs.existsSync(path.join(w.dir, 'runs.json')), false);
+  assert.deepStrictEqual(w.installed(), []);
+});
+
+// M8: an entry taken out by hand while a run goes on is not put back.
+test('a removal by hand during an automatic run ends it and stores off', async () => {
+  const w = world();
+  await sync(w);
+  w.rule('shed-rota', ruleText('shed-rota', 500), 60);
+  const claude = wrapped(w, inSelfCheck(`fs.writeFileSync(${JSON.stringify(w.settings)}, '{}');`));
+  later(w, 2 * DAY);
+  const record = path.join(w.claude, 'cheaper-rules', 'manifest.json');
+  put(record, JSON.stringify({ ...JSON.parse(read(record)), checkedVersions: [] }));
+  await sync(w, { claude });
+  assert.deepStrictEqual(w.installed(), []);
+  assert.strictEqual(w.stored(), 'off');
+  assert.strictEqual(JSON.parse(read(w.settings)).claudeMdExcludes, undefined);
+});
+
+// M20 (FR-003): a build by hand is no yes for the other files.
+test('after a build by hand of one file nothing else is built before the notice and its day', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  byDefault(w);
+  const said = [];
+  await WATCH.build([w.files['billing-steps']], { ...w.o, log: (l) => said.push(l) });
+  assert.match(said.join('\n'), /By itself: nothing until the first notice/);
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
+  assert.strictEqual(w.stored(), undefined);
+  later(w, 2 * DAY);
+  assert.strictEqual((await sync(w)).why, 'no_notice');
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
+});
+
+// M13: the notice shown for one config folder is not one for another.
+test('a notice stands for the config folder it was shown in only', async () => {
+  const w = world();
+  byDefault(w);
+  WATCH.noteNotice(w.o);
+  later(w, 2 * DAY);
+  const other = path.join(w.home, 'other-claude');
+  for (const n of ['seed-notes', 'tool-shed']) {
+    const f = put(path.join(other, 'rules', `${n}.md`), ruleText(n));
+    const at = new Date(w.t.now - HOUR);
+    fs.utimesSync(f, at, at);
+  }
+  assert.strictEqual((await sync(w, { claudeDir: other })).why, 'no_notice');
+});
+
+// M7: a result that could not be installed is not paid for, neither once nor again.
+test('no call is made while the self-check is inconclusive, and a .DS_Store refuses nothing', async () => {
+  const w = world();
+  const claude = wrapped(w, `if (!call && argv[0] !== '--version') process.exit(0);`);
+  const r = await sync(w, { claude });
+  assert.deepStrictEqual(r.built.map((b) => b.result), ['unchecked']);
+  assert.strictEqual(w.calls().length, 0);
+  put(path.join(w.claude, 'rules', 'cheaper-compact', '.DS_Store'), 'x');
+  later(w, 2 * HOUR);
+  assert.deepStrictEqual(results(await sync(w)), ['billing-steps:installed', 'tone-notes:installed']);
+});
+
+test('a copy that passed and could not be installed is installed later without a call', async () => {
+  const w = world();
+  const claude = wrapped(w, `if (call) { fs.mkdirSync(${JSON.stringify(path.join(w.claude, 'rules', 'cheaper-compact'))}, { recursive: true }); fs.writeFileSync(${JSON.stringify(path.join(w.claude, 'rules', 'cheaper-compact', 'mine.md'))}, 'mine'); }`);
+  await sync(w, { claude });
+  assert.deepStrictEqual(w.installed(), []);
+  const calls = w.calls().length;
+  fs.rmSync(path.join(w.claude, 'rules', 'cheaper-compact', 'mine.md'));
+  later(w, DAY + HOUR);
+  const r = await sync(w);
+  assert.ok(w.installed().length >= 1);
+  assert.strictEqual(r.built[0].tokens, 0);
+  assert.ok(w.calls().length <= calls + 2, 'at most the file that was never built');
+});
+
+// M7, M11: a call that is cut off or answers nothing was still paid for, and a slow file does not stop the others.
+test('a slow call counts an estimate against that file and the next file is built', async () => {
+  const w = world();
+  const claude = wrapped(w, `if (call && argv[0] !== '--version' && !fs.existsSync(__filename + '.slow')) {
+    fs.writeFileSync(__filename + '.slow', ''); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000); process.exit(1); }`);
+  const r = await sync(w, { claude, callMs: 4000 });
+  assert.deepStrictEqual(r.built.map((b) => b.result).sort(), ['installed', 'too_slow']);
+  assert.ok(r.built.find((b) => b.result === 'too_slow').tokens > 0);
 });

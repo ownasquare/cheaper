@@ -186,15 +186,21 @@ async function call(o, { system, schema, model, input }) {
   const id = crypto.randomUUID();
   const args = ['-p', '--safe-mode', '--tools', '', '--no-session-persistence', '--system-prompt', system,
     '--model', model, '--session-id', id, '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(schema)];
+  const full = o.callMs || CALL_MS;
+  const timeoutMs = Math.max(1, Math.min(full, o.left ? o.left() : full));
   const got = await exec(o.program, args, {
     input, env: { ...o.env, [CHILD]: '1' }, cwd: o.cwd || os.tmpdir(), pollMs: o.pollMs || POLL_MS, lingerMs: o.lingerMs || LINGER_MS,
-    timeoutMs: Math.max(1, Math.min(o.callMs || CALL_MS, o.left ? o.left() : CALL_MS)), stopped: o.stopped || (() => false),
+    timeoutMs, stopped: o.stopped || (() => false),
   });
   const { reply, models } = parseStream(got.stdout);
   const tokens = tokensOf(reply && reply.usage);
-  const no = (kind, why) => ({ ok: false, kind, why, tokens });
+  // A call that was cut off or answered badly was still paid for: without a usage line it counts as an estimate, or
+  // the day's limit never sees it (FR-027).
+  const paid = tokens || 2 * Math.ceil((system.length + input.length) / 3.5);
+  const no = (kind, why) => ({ ok: false, kind, why, tokens: kind === 'unavailable' ? tokens : paid });
   if (got.ended === 'stopped') return no('stopped', 'the switch was turned off');
-  if (got.ended === 'timeout') return no('unavailable', 'the call took too long');
+  // The whole time of a call is the file's own matter; a call cut short by the end of the run is not.
+  if (got.ended === 'timeout') return no(timeoutMs < full ? 'stopped' : 'too_slow', timeoutMs < full ? "the run's time was over" : 'the call took too long');
   // A usage limit, no login and no network all end here; which one is not read from the text.
   if (got.ended !== 'ok' || (reply && reply.is_error)) return no('unavailable', 'the claude program could not answer (limit, login or network)');
   if (!reply) return no('void', 'the reply was not valid JSON');
@@ -209,7 +215,7 @@ const put = (dir, name, text) => fs.writeFileSync(path.join(dir, name), text, { 
 const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
 
 // A prepared work folder through writer, program check, reviewer and put-back (plan step 9).
-// Resolves {result, why, tokens, putBack}; result is passed, rejected, dropped, not_built, unavailable or stopped.
+// Resolves {result, why, tokens, putBack}; result is passed, rejected, dropped, not_built, too_slow, unavailable or stopped.
 async function build(dir, o) {
   const check = require('./rule_work').check;
   let tokens = 0;
@@ -256,4 +262,4 @@ async function build(dir, o) {
   return end('not_built', state.reason || 'the copy could not be completed');
 }
 
-module.exports = { build, call, findClaude, otherAccount, ownLoginEnv, CHILD, MODEL };
+module.exports = { build, call, findClaude, otherAccount, ownLoginEnv, CHILD, MODEL, CALL_MS };

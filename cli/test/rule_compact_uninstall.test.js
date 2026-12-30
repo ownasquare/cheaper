@@ -151,7 +151,7 @@ for (const args of [[], ['gateway', '--purge']]) {
     assert.strictEqual(read(w.settings), SETTINGS);
     assert.deepStrictEqual(snapshot(w.claude), before);
     if (args.includes('--purge')) assert.strictEqual(fs.existsSync(cheaper(w)), false);
-    else assert.strictEqual(stored(w), 'on', 'an uninstall is not the user switching the feature off');
+    else assert.strictEqual(fs.existsSync(path.join(cheaper(w), 'features.json')), false, 'an uninstall is not the user switching the feature off');
   });
 }
 
@@ -217,4 +217,31 @@ test('uninstall rule-compact with a feature store that cannot be used reports th
   assert.doesNotMatch(r.out, /NOT restored/);
   assert.deepStrictEqual([w.record, path.join(w.claude, 'rules', 'cheaper-compact'), path.join(w.home, '.cheaper', 'rule-compact')]
     .map((f) => fs.existsSync(f)), [false, false, false]);
+});
+
+// M13: one uninstall takes back the sets of every config folder.
+test('uninstall restores the set of a second config folder too', async () => {
+  const w = world();
+  await install(w);
+  const other = path.join(w.home, 'other-claude');
+  const rule = put(path.join(other, 'rules', 'billing-steps.md'), original('billing-steps'));
+  const settings = put(path.join(other, 'settings.json'), SETTINGS);
+  const w2 = { ...w, claude: other, billing: rule, o: { ...w.o, claudeDir: other } };
+  await install(w2);
+  assert.notStrictEqual(read(settings), SETTINGS);
+  const r = cli(w);
+  assert.strictEqual(r.status, 0, r.out);
+  assert.match(r.out, /2 original\(s\) load again/);
+  assert.strictEqual(read(settings), SETTINGS);
+  assert.strictEqual(read(w.settings), SETTINGS);
+  assert.strictEqual(fs.existsSync(path.join(other, 'cheaper-rules')), false);
+});
+
+test('uninstall with the record folder deleted by hand still restores', async () => {
+  const w = world();
+  await install(w);
+  fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true });
+  const r = cli(w);
+  assert.strictEqual(r.status, 0, r.out);
+  assert.strictEqual(read(w.settings), SETTINGS);
 });

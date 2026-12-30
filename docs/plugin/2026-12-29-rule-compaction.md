@@ -241,3 +241,17 @@ external disk: about 200 seconds for 916 files, 1 second to read the record that
 `loadedFiles()` reads at most 40 sessions or 256 MB, newest first, and `status` then lists the files on disk and says
 so. The timing after the change was not measured on that disk. Test: `rule_compact.test.js`, "status lists no
 subagent folder".
+
+## Consent and stopped work (max review M5, M6, M8, M9, M13, M20, 2026-12-30)
+
+| Before | Now |
+|---|---|
+| `claude -p` recorded the first notice, which it shows to nobody | `thrift.js` gives or uses up a notice only when `CLAUDE_CODE_ENTRYPOINT` is in its list |
+| one notice stood for every config folder | `watch.json` keeps `noticeAt` for `~/.claude` and `noticeIn` for the others |
+| a build of one file opened the gate for all | a command by hand covers its files and says what runs by itself |
+| an uninstall did not stop a running look | the uninstall removes `watch.lock` first; a run without its lock kills its call, installs nothing and writes nothing |
+| `off` during the self-check ended as `on`; entries removed by hand came back | the install reads both again under the lock |
+| a killed first install was read as a removal by hand | a `pending` path is unfinished; the next look keeps what the settings leave out and clears the rest |
+
+The notice now names the model and the day's token limit of the runs by itself. Tests: `rule_compact_hook.test.js`,
+`rule_watch.test.js`, `rule_compact_install.test.js`.

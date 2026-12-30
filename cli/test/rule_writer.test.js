@@ -46,7 +46,7 @@ test('another model, a bad answer, a timeout and a usage limit each leave the or
   for (const [control, result, why, extra] of [
     [{ model: 'claude-haiku-test' }, 'not_built', /another model/],
     [{ garbage: true }, 'not_built', /not valid JSON/],
-    [{ hang: true }, 'unavailable', /too long/, { callMs: 300 }],
+    [{ hang: true }, 'too_slow', /too long/, { callMs: 300 }],
     [{ fail: true }, 'unavailable', /could not answer/],
   ]) {
     const w = world(['billing-steps']);
