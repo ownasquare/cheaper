@@ -23,13 +23,22 @@
 - [ ] B4 `4772befe` T010: `rule_watch.js` part, and `rule_compact_folder.test.js`
 - [ ] B5 `dc65c070`: profile off stores nothing, uninstall during install, Windows, no API key in automatic calls
 - [ ] B6 `2564d810`: `uninstall.js` restores before the command goes; `uninstall_cli_compact.test.js`
-- [ ] B7 `8fafedc6`, `67e798eb` (T014): `rule_diet.js` and compaction keep each other's exclusions
+- [x] B7 `8fafedc6`, `67e798eb` (T014): `rule_diet.js` and compaction keep each other's exclusions
+  - Reading, no finding. Original and copy are written, kept and removed under one name (`diet_core.js:425-431,446-449`). A
+    record of compaction that is unreadable or has no usable `sources` keeps the copies on record (`rule_diet.js:345-353`).
+    The copies' folder is skipped when rules are listed (`rule_diet.js:80`), so a copy is never judged as a rule and its
+    signals are not counted twice. `67e798eb` is tests only. The tests write real settings files and count the writes.
 - [ ] B8 `893b8fc4`: unusable feature store is off in guard, `describe()` and `features.py`
 - [ ] B9 `5f51a029`: no model call when the install would refuse; `off()` split
 - [ ] B10 `d9591577`: work folders pruned, switch shown in status, nothing built once the plugin is gone
 - [ ] B11 `74511042`: notice floor, other harness files named
 - [ ] B12 `360becb6`: guard reads managed exclusions and brace patterns
-- [ ] B13 `c770f028`: a path cut from a glob in `rule_ledger.js`
+- [x] B13 `c770f028`: a path cut from a glob in `rule_ledger.js`
+  - K9 confirmed by probe (`check` before and after the commit, same input): the fix opened a hole. `app.config.js` changed
+    to `web.config.js`, and `billing.test.js` to `gateway.test.js`, gave `path_lost, path_invented` before and give nothing
+    now. Controls: `app.js` to `web.js` is found before and after; an unchanged `app.config.js` was refused before and passes now.
+  - Older gaps, the same before and after: `wrangler.toml.backup` to `wrangler.toml`, `.env.dev` to `.env.prod` and
+    `worker.ts` to `server.ts` give nothing outside a code span. In a code span every one of these is found.
 - [ ] B14 `56faa437`: a record written by a command is no proof of a removed plugin
 
 ## C. Questions to look hardest at
@@ -39,7 +48,11 @@
 - [ ] C3 Two sessions, two runs, a crash or a kill between two writes: lock, order of writes, recovery
 - [ ] C4 The off switch and an unreadable, missing or odd store: guard, hook, CLI and gateway give one answer
 - [ ] C5 Tokens spent without consent: every path that starts a model call, and every gate in front of it
-- [ ] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
+- [x] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
+  - Reading, no finding. `FOLDER_SWAP` is `false` (`rule_compact.js:23`) and only a test option turns it on, so 014 writes
+    nothing under a project folder: every write call in `rule_compact.js`, `rule_watch.js`, `rule_work.js` and the guard goes to
+    the config folder or `~/.cheaper`. The one project write is 013's `.claude/settings.local.json`, which now also holds the
+    copy's absolute path. It is refused when git tracks the file or does not ignore it (`diet_core.js:299-304`).
 - [ ] C7 New tests: could each one fail? Mocks, empty sets, wording-only assertions, unreachable branches
 - [ ] C8 Settings file handling: symlink, mode, comments, unknown keys, concurrent writer, empty or broken JSON
 - [ ] C9 Meaning: what the ledger, the judge and the self-check still let through after FR-007 and FR-011 changes
@@ -52,7 +65,17 @@
 
 ## Findings, ranked
 
-(none confirmed yet)
+Not ranked yet. Confirmed so far, by the ids used below:
+
+- **N1 (new, probe)** The record folder is gone (`cheaper-rules/` deleted by hand). `readRecord` says "nothing installed", so
+  the next look does nothing (`small`), `off` answers ok with 0 restored, and `uninstall`, `uninstall rule-compact` and
+  `uninstall gateway --purge` exit 0 with "leftover files removed". The user's settings still exclude every original and hold
+  the hook of a guard that is not there. The copies load for ever, never checked again. The spec's edge case "removes ... the
+  folder by hand" promises the originals back.
+- **N2 (new, probe with the stand-in; Claude Code half from research P6/Q3)** The copies' folder is gone too, or only
+  `settings.json` reached a second machine with the same home path. Then neither text loads, nothing says so, and no command
+  finds or repairs it. `spec.md` says of a synced config folder "too much, nothing lost"; that holds only where the paths differ.
+- **K9 (probe)** see B13.
 
 ## Candidates from reading, not yet probed
 
