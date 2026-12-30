@@ -17,10 +17,17 @@ A resumed review starts at the first unticked line. A ticked line is redone only
 
 ## A. Inputs read first
 
-- [ ] A1 `specs/013-rule-diet/reviews/step4-checklist.md`
-- [ ] A2 `specs/015-mcp-diet/reviews/step4-checklist.md`
-- [ ] A3 `specs/013-rule-diet/reviews/blind-spots.md`
-- [ ] A4 `specs/013-rule-diet/reviews/step4-handoff.md`
+- [x] A1 `specs/013-rule-diet/reviews/step4-checklist.md`
+  - Read whole. G1 to G18 fixed except G14 (left, `thrift.js`, spec 014's file). Its T1 line says 88 of 88 at `27f1feb1`;
+    that count is from before T014's four rows and before the "changed path" row was anchored on the new line.
+- [x] A2 `specs/015-mcp-diet/reviews/step4-checklist.md`
+  - Read whole. M1 and M3 fixed, M2 left. Nothing of it touches T014.
+- [x] A3 `specs/013-rule-diet/reviews/blind-spots.md`
+  - Read whole. Its answers are marked "read", so each is checked again under E5. The T014 design at its end is what
+    B1 and B2 are compared with.
+- [x] A4 `specs/013-rule-diet/reviews/step4-handoff.md`
+  - Read whole. Still open from it: the install of the step 4 source, SC-006 of both specs, G14 not passed on to the
+    spec 014 thread, the owner's decision on the switches.
 
 ## B. Source changed since `e574c902`
 
