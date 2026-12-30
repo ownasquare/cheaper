@@ -64,7 +64,12 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (rule side and core)
 - [x] T2 The other suites of the rule diet at the reviewed commit: names and counts
   - At `e574c902`, heavy-run on FMP (macOS), 14 files: 188 tests, 188 passed, 0 skipped. Shared and rule side: `diet_core` 18, `diet_review` 15, `rule_diet` 19, `rule_diet_apply` 26, `rule_diet_hook` 12, `rule_diet_uninstall` 5, `tool_diet` 38, `tool_diet_backups` 2, `uninstall_residue` 5. The MCP side is in the other checklist. So all of G1 to G16 was found under a green suite.
-- [ ] T3 Affected suites run at the pushed commit: counts read from the summary
+- [x] T3 Affected suites run at the pushed commit: counts read from the summary
+  - At `4c235c66`, the last commit that changes source or tests, heavy-run on FMP (macOS): 39 files, 783 tests, 782 passed, 0 skipped, 1 failed. The files: the 12 of the diets (`diet_step4` 53, `diet_review` 14, the others as in T2) and 27 that share a module, a store or a text with them.
+  - The failure is spec 014's: `rule_guard.test.js`, "the switch: one table for the two features", expects rule compaction to be off by default, and T008 (`a2453be8`) turned it on. It is the one failure of CI at `a90f06c6` too, before any fix of step 4. Reported, not changed here. While it is red, CI on `dev` skips its parity gates, gateway pytest and browser steps.
+  - CI (Linux, the whole CLI suite) at `4c235c66`: 2,490 tests, 2,488 passed, 1 skipped (macOS only), the same failure.
+  - CI found a fault in the first fix: from `840d8709` to `e6cfe53d` the G2 test for an empty folder was red. An empty folder at a project's path put its record aside as if another project were there, and later only a restore inside the project found it again. Nothing was lost or called restored, but a restore or uninstall run elsewhere kept refusing. In `7ccd4dab` such a folder counts as not there, and a record goes back when its own folder is back, also after another one had the path.
+  - Not run: gateway pytest, because step 4 changes nothing under `cli/assets/`.
 - [x] D1 `CHANGELOG.md` entry against the code
   - Two of its sentences were not true at `e574c902`: "no longer loses its undo record" (G2, G5) and "a restore made during the first scan is no longer undone" (G3). They are now; the second review is added.
 - [x] D2 `docs/plugin/2026-12-29-rule-diet.md` against the code
