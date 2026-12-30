@@ -78,3 +78,10 @@ install (T009), the desktop app (T010) and the npm release (T011, needs the owne
 - **Not done or not verified:** screenshots of the row; a live hand-off with its tier and start-up tokens (T008);
   the desktop app (T010); npm publish (T011, waits on the owner: no npm login or `NPM_TOKEN`); the max, Fable and
   Warrior reviews (weekly usage limit at 99%).
+
+### Follow-up: the CLI's profile fixture (2026-12-30)
+
+`cli/test/fixtures/features_payload_profile.json` held the gateway's answers from before the last registry rows (351
+features against 361) and nothing compared the two files. The copy is now the gateway's file byte for byte, and
+`cli/test/profile_cmd.test.js` fails when they differ. Whoever rewrites the gateway fixture
+(`CHEAPER_WRITE_PROFILE_FIXTURE=1`) copies it over the CLI's in the same commit. Nothing in the product reads either.
