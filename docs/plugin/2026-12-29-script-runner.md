@@ -229,7 +229,8 @@ repeated from the final commit, and its readback written here.
 
 **Planted faults.** All 23 anchors of `reviews/mutations.js` match the source at `c6f778ba` and again after merging
 `653d3941`. The run was made by the coordinating thread at `960dc9d4` (see the max review section above): 23 of 23
-killed. The three faults of T005 belong to pytest, are not in that file and have no recorded run.
+killed. The three faults of T005 belong to pytest and are in `reviews/mutations_t005.py`: run at `1686414b`, 3 of 3
+killed, 19 tests green without them.
 
 **One fix in the plugin (0.5.39): M12 of the max review.** The routing skill said "Three ready-made agents ship in
 `agents/`" although this feature added a fourth, which the skill does not use. It now says "routing agents", and a test
