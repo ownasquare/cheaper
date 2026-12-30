@@ -89,8 +89,7 @@ A resumed review starts at the first unticked line. A ticked line is redone only
 
 - [x] C1 `cli/test/rule_diet_apply.test.js`, the T014 tests (`d544b8a4`): could each have failed?
   - The five tests read as able to fail: each has an assertion on the file's paths that a missing copy or a second
-    write breaks, and four rows of the mutation script name them. **No run of them has a result** (C5), so "could
-    have failed" is read, not shown, for the five.
+    write breaks, and four rows of the mutation script name them (noticed 4 of 4, as C5 reports).
   - What they did not hold: a name that stays on record keeping its copy (`retain`), a compaction record that cannot be
     read, a rule in a subfolder, `--forget-missing` naming the copy. Four tests added (F1).
   - Their manifest is built by hand as `{sources}` only, a shape `rule_compact.readRecord` calls broken, and `place()`
@@ -118,9 +117,11 @@ A resumed review starts at the first unticked line. A ticked line is redone only
   - `27f1feb1`: mutation script, 88 of 88 noticed. `be239cae`: CI on Linux, 2,510 tests, one failure of spec 014.
     Step 4's checklist also records 93 tests green and 8 of 8 at `a7b48a31` (run 20261230T095613-72519); this review did
     not see that log.
-  - **Unverified: everything of T014.** No run of `rule_diet_apply.test.js` at `d544b8a4` has a result, nor the four
-    T014 rows, nor the "changed path" row on its new anchor, nor the 39 affected files after the change to
-    `diet_core.reconcile`, which every diet test passes through.
+  - T014 at `d544b8a4`: when this review began no run had a result. While it ran, the coordinating session recorded
+    two (`b10adf81`, in `specs/014-rule-compaction/tasks.md`): 290 of 290 tests of 16 affected files (heavy-run
+    20261230T102348-61386) and 100 of 100 changes noticed, four of them T014's (20261230T102420-62011). Taken from
+    that line; this review did not see the logs. Not covered by them: the other 23 of step 4's 39 affected files after
+    the change to `diet_core.reconcile`, and CI on Linux at that commit.
   - **Unverified: this review's commit `8fafedc6`.** Its four tests and eight rows are written and not run. What stands
     in for a run until then is probe P2 (F1).
 
@@ -131,8 +132,9 @@ A resumed review starts at the first unticked line. A ticked line is redone only
     together": the source does that, also for an exclusion older than the install (one write when the copy joins, one
     when it leaves). "013 MUST never judge the places as rules": `ruleFiles` skips `rules/cheaper-compact`. Holds.
   - FR-016 does not say what happens between the install and each project's next sync (the copy loads there and the
-    guard says so), nor after a CLI downgrade. Both are now in the rule diet's doc. Reported to spec 014, not edited:
-    `tasks.md` T014 is unticked and its file list leaves out `cli/src/diet_core.js`, which the commit changed.
+    guard says so), nor after a CLI downgrade. Both are now in the rule diet's doc. `tasks.md` T014 was
+    unticked and its file list left out `cli/src/diet_core.js`; the coordinating session ticked it and added that
+    in `b10adf81`.
 - [x] D2 `specs/013-rule-diet/spec.md` and `plan.md`, the sections changed since `e574c902`
   - Step 4's changes (FR-014, FR-016, FR-020, edge cases, the record in `plan.md`) match the source.
   - Gap: FR-010 said "the absolute path of each candidate" and the plan's record had no `copies`, so 013's own spec
