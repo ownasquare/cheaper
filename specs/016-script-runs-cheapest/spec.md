@@ -170,7 +170,7 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 |---|---|
 | Author's own analysis, 2026-12-29 | [analyze.md](analyze.md) |
 | High review, 2026-12-30, by a reviewer who did not write the spec (Claude Opus 5.6, high) | ran on `224eec41`, source read at `789c2a48` and `e823240b`; findings and fixes in [reviews/high-checklist.md](reviews/high-checklist.md). It read documents and source; it ran no test and no live session |
-| Max review after the first build, 2026-12-30, by a reviewer who wrote neither the spec nor the code (Claude Opus 5.6, max) | ran on `400c09ba`; findings and fixes in [reviews/max-checklist.md](reviews/max-checklist.md). It ran no test suite itself. The CLI tests it added passed in CI at `ca34afd2`; not run when this was written: the gateway tests since `fe1d0755`, and [reviews/mutations.js](reviews/mutations.js) |
+| Max review after the first build, 2026-12-30, by a reviewer who wrote neither the spec nor the code (Claude Opus 5.6, max) | ran on `400c09ba`; findings and fixes in [reviews/max-checklist.md](reviews/max-checklist.md). It ran no test suite itself. The CLI and the gateway tests passed in CI at `aae67d14`, with its fixes in; not run when this was written: [reviews/mutations.js](reviews/mutations.js) |
 | Fable review, Warrior pass | **not run**; they belong to the coordinating thread |
 
 ## Not verified
@@ -184,4 +184,4 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 - A plugin switched on or off for one project only: the standalone hook reads the user settings, so such a project can get two lines or none. Known limit.
 - A session whose requests go through the Cheaper gateway: T008 also makes one such run, or lists it as not run.
 - Whether another tool that reads Claude Code's settings file (Grok does) runs the plain-install hook and shows the instruction there.
-- That the desktop app starts; and the cause of the red Linux CI runs on `dev`.
+- That the desktop app starts. The Linux CI runs on `dev` that were red on 2026-12-29 were green at `fe1d0755`; why they had been red was not looked into here.
