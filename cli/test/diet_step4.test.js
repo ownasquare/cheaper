@@ -38,11 +38,17 @@ function applied(name) {
   return { r, p, record: M.resolvePaths(p.o).record };
 }
 
+// Gives the home `r` a rule that no session shows a sign of, and turns the rule diet to `mode`.
+function withRule(r, mode) {
+  r.env.CHEAPER_RULE_DIET = mode;
+  r.put(path.join(r.claudeDir, 'rules', 'billing-steps.md'), RULE);
+  return r;
+}
+
 // The same with the rule diet too, which leaves the rule `billing-steps` out.
 function appliedBoth() {
   const x = applied();
-  x.r.env.CHEAPER_RULE_DIET = 'on';
-  x.r.put(path.join(x.r.claudeDir, 'rules', 'billing-steps.md'), RULE);
+  withRule(x.r, 'on');
   rules.sync(x.p.o);
   assert.equal(read(x.p.file).claudeMdExcludes.length, 1);
   return x;
@@ -52,6 +58,12 @@ const DIETS = [
   ['MCP diet', M, /disabledMcpjsonServers: parcel-tracker/],
   ['rule diet', rules, /claudeMdExcludes: \S+billing-steps\.md/],
 ];
+
+// What a sync says of that server, or of that rule.
+function verdictOf(mod, p) {
+  const s = mod.sync(p.o);
+  return mod === M ? R.verdicts(s)[PT] : s.rules.find((x) => x.name === 'billing-steps').verdict;
+}
 
 // The entries of a settings file as lines of `list: value`, the form in which a message names them.
 const entriesOf = (file) => Object.entries(read(file)).map(([k, v]) => [].concat(v).map((x) => k + ': ' + x + '\n').join('')).join('');
@@ -736,7 +748,29 @@ for (const [name, mod] of DIETS) {
     assert.match(out.text, /restored the (rules|servers) in 1 project/);
     assert.equal(fs.readFileSync(scan, 'utf8'), before);
   });
+
+  test('step 2: a restore says that the switch is still on: ' + name, () => {
+    const { p } = appliedBoth();
+    assert.match(run(mod, ['restore'], p.o).text, /the switch is still on/);
+    const shadow = Object.assign({}, p.o, { env: { CHEAPER_MCP_DIET: 'shadow', CHEAPER_RULE_DIET: 'shadow' } });
+    assert.doesNotMatch(run(mod, ['restore'], shadow).text, /still on/);
+  });
 }
+
+test('step 2: the rule diet too has its record on disk before the settings file is written', () => {
+  const { r, p } = applied();
+  withRule(r, 'on');
+  let onRecord = null;
+  patched('renameSync', (real) => (a, b) => { if (b === p.file) onRecord = rules.recordCount(p.o); return real(a, b); }, () => rules.sync(p.o));
+  assert.equal(read(p.file).claudeMdExcludes.length, 1);
+  assert.equal(onRecord, 1);
+});
+
+test('step 2: keep refuses a name that means no rule', () => {
+  const { p } = appliedBoth();
+  assert.match(rules.keep('biling-steps', p.o).error, /no rule called biling-steps; rules: billing-steps/);
+  assert.equal(read(p.file).claudeMdExcludes.length, 1);
+});
 
 test('step 2: a rule that is at another path now gets its new path, and the old one goes', () => {
   const { p } = appliedBoth();
@@ -785,28 +819,34 @@ test('step 2: uninstalling only the plugin restores the diets', () => {
   assert.equal(fs.existsSync(p.file), false);
 });
 
-test('step 2: a history folder that cannot be listed makes no candidate', { skip: cannotLock }, () => {
-  const p = R.rig().project();
-  p.sessions(10);
-  const other = p.write(path.join(p.folder + '--claude-worktrees-lane', 's.jsonl'), [R.call('mcp__parcel-tracker__find')], 0);
-  fs.chmodSync(path.dirname(other), 0);
-  try { assert.equal(R.verdicts(M.sync(p.o))[PT], 'still reading'); } finally { fs.chmodSync(path.dirname(other), 0o700); }
-});
+const USED = [R.call('mcp__parcel-tracker__find'), R.prose('see `ledger_export`')];
+
+for (const [name, mod] of DIETS) {
+  test('step 2: a history folder that cannot be listed makes no candidate, and what was seen there still counts: ' + name, { skip: cannotLock }, () => {
+    const p = withRule(R.rig(), 'shadow').project();
+    p.sessions(10);
+    const lane = path.dirname(p.write(path.join(p.folder + '--claude-worktrees-lane', 's.jsonl'), USED, 0));
+    const locked = () => {
+      fs.chmodSync(lane, 0);
+      try { return verdictOf(mod, p); } finally { fs.chmodSync(lane, 0o700); }
+    };
+    assert.equal(locked(), 'still reading');
+    assert.equal(verdictOf(mod, p), 'used');
+    assert.equal(locked(), 'used');
+  });
+}
 
 for (const [name, mod] of DIETS) {
   test('step 2: the history of a removed worktree still counts: ' + name, () => {
-    const r = R.rig();
-    r.env.CHEAPER_RULE_DIET = 'shadow';
-    r.put(path.join(r.claudeDir, 'rules', 'billing-steps.md'), RULE);
+    const r = withRule(R.rig(), 'shadow');
     const p = project(r);
     R.git(p.dir, 'commit', '-q', '--allow-empty', '-m', 'first');
     const lane = path.join(r.home, 'elsewhere', 'lane');
     R.git(p.dir, 'worktree', 'add', '-q', lane);
-    p.write(path.join(r.claudeDir, 'projects', core.encode(lane), 's.jsonl'), [R.call('mcp__parcel-tracker__find'), R.prose('see `ledger_export`')], 0);
-    const verdict = () => { const s = mod.sync(p.o); return mod === M ? R.verdicts(s)[PT] : s.rules.find((x) => x.name === 'billing-steps').verdict; };
-    assert.equal(verdict(), 'used');
+    p.write(path.join(r.claudeDir, 'projects', core.encode(lane), 's.jsonl'), USED, 0);
+    assert.equal(verdictOf(mod, p), 'used');
     R.git(p.dir, 'worktree', 'remove', lane);
-    assert.equal(verdict(), 'used');
+    assert.equal(verdictOf(mod, p), 'used');
   });
 }
 
