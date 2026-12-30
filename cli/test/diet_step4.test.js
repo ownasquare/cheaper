@@ -133,7 +133,9 @@ test('G2: an empty folder in the place of a project (a mount point) keeps the re
   const { r, p } = applied();
   fs.renameSync(p.dir, p.dir + '-away');
   fs.mkdirSync(p.dir);
-  assert.equal(M.restore(at(p, r.home)).ok, false);
+  const out = M.restore(at(p, r.home));
+  assert.equal(out.ok, false);
+  assert.match(out.results[0].reason, /not mounted/);
   fs.rmdirSync(p.dir);
   fs.renameSync(p.dir + '-away', p.dir);
   assert.equal(M.restore(at(p, r.home)).ok, true);
@@ -261,6 +263,21 @@ test('G5: a sync in the new folder starts afresh, and both are restored', () => 
   assert.equal(M.restore(at(p, moved)).ok, true);
   assert.equal(fs.existsSync(local(moved)), false);
   assert.equal(fs.existsSync(clone.file), false);
+});
+
+test('G5: a project that is back at its old path is restored from anywhere', () => {
+  const { r, p } = applied();
+  const moved = p.dir + '-old';
+  fs.renameSync(p.dir, moved);
+  const clone = project(r);
+  M.keep('tide-tables', clone.o);
+  assert.equal(M.restore(at(p, r.home)).ok, false);
+  fs.renameSync(clone.dir, p.dir + '-clone');
+  fs.renameSync(moved, p.dir);
+  assert.equal(M.restore(at(p, r.home)).ok, true);
+  assert.equal(fs.existsSync(p.file), false);
+  assert.equal(M.recordCount(p.o), 0);
+  assert.deepEqual(M.loadRecord(M.resolvePaths(p.o)).projects[p.dir].keep, ['tide-tables']);
 });
 
 test('G5: two projects that changed places each get their own record back', () => {

@@ -508,19 +508,38 @@ function listsEntry(diet, a, file) {
   return r.ok ? diet.items(a).some((x) => [].concat(getList(r.data, x.list) || []).includes(x.value)) : null;
 }
 
+// Puts the entry of `from` under the path `to`, with the choices made at both.
+function moveEntry(rec, from, to) {
+  const own = rec.projects[to];
+  const entry = rec.projects[from];
+  const merged = Object.assign({}, own, entry);
+  for (const k of ['keep', 'declined']) {
+    const both = new Set([...((own && own[k]) || []), ...(entry[k] || [])]);
+    if (both.size) merged[k] = [...both];
+  }
+  delete merged.was;
+  if (exists(from)) delete entry.applied; else delete rec.projects[from];
+  rec.projects[to] = merged;
+}
+
 // The record follows the folder, not the path. The caller saves `rec` (`status` does not).
 function adopt(p, diet, rec) {
   const held = Object.entries(rec.projects).filter(([, e]) => e.applied).map(([root, entry]) => ({ root, entry, id: entry.applied.rootId }));
   // Another folder is at a recorded path: the entry is put under a name that is no path, so it counts as a project that
-  // is not there until its own folder takes it back.
+  // is not there until its own folder is found. An empty folder may be a mount point: the project is just not there.
   for (const { root, entry, id } of held) {
     const now = folderId(root);
-    if (sameFolder(id, now)) continue;
+    if (sameFolder(id, now) || (root !== p.root && rootState(root) === 'absent')) continue;
     // The same project copied back from a backup or another disk has a new number, and its file still lists the entries.
     const other = held.some((x) => x.root !== root && x.id && sameFolder(x.id, now));
     if (!other && listsEntry(diet, entry.applied, entry.applied.file) !== false) continue;
     rec.projects[root + ' (moved, folder ' + number(id) + ')'] = Object.assign({}, entry, { was: root });
     delete entry.applied;
+  }
+  // Its own folder is at the old path again: whichever project this command runs in, the entry goes back there.
+  for (const [key, entry] of Object.entries(rec.projects)) {
+    const now = entry.was && entry.applied && folderId(entry.was);
+    if (now && sameFolder(entry.applied.rootId, now) && !(rec.projects[entry.was] || {}).applied) moveEntry(rec, key, entry.was);
   }
   const own = rec.projects[p.root];
   const file = settingsFile(p);
@@ -536,14 +555,8 @@ function adopt(p, diet, rec) {
     if (!a || !a.dirId || !sameFolder(a.dirId, ids.dirId)) continue;
     // A number can be used again, so more must fit: the entries, or both folders on the same device.
     if (!listsEntry(diet, a, file) && !(a.dirId === ids.dirId && a.rootId === ids.rootId)) continue;
-    const merged = Object.assign({}, own, entry, { applied: Object.assign(a, ids, { file }) });
-    for (const k of ['keep', 'declined']) {
-      const both = new Set([...((own && own[k]) || []), ...(entry[k] || [])]);
-      if (both.size) merged[k] = [...both];
-    }
-    delete merged.was;
-    if (exists(root)) delete entry.applied; else delete rec.projects[root];
-    rec.projects[p.root] = merged;
+    Object.assign(a, ids, { file });
+    moveEntry(rec, root, p.root);
     return;
   }
 }
