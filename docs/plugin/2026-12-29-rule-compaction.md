@@ -205,3 +205,19 @@ and within one; a nested folder below the project; whether Claude Code counts an
   file, no glob characters), used by both, and the hook also leaves out what `skip` names.
 - The notice names another harness's user file that is new or changed since the user was last told, with its size
   (FR-020), after the first notice or in it. `status` lists these files too, against the last look.
+
+## The owner's own set (T012, 2026-12-30)
+
+Only counts, sizes and dates stand here. The files, ledgers and judgements are in the owner's private repository.
+
+- 26 files. 100% of their source lines are in a ledger.
+- 6 files went to a second judge, a separate run that did not write the copies (Claude Opus 5.6; the writer was
+  Claude Sonnet 5.6). It judged 245 entries: 201 `same`, 43 `background`, 1 `changed`. It caught 5 of 5 planted losses
+  in each of the 6 judgements and called 7 of 7 sound planted entries `same`.
+- `check` on scratch copies of those 6 work folders, with a temporary home and config folder: 5 `passed` (51,913 bytes
+  to 50,160), 1 `open` for the changed entry. Nothing was put back for it.
+- 19 files are `dropped`: with the lost lines put back, the copy would not be smaller than its source.
+- 1 file is `rejected` by the program check.
+- Sizes of all 26: originals 246,200 bytes; shortened 164,943 before the put-back; 185,244 with it in the 6 files. The
+  put-back in the live sources was reverted and waits for the owner's choice.
+- Not done: no install, no before-and-after measurement, no continuation questions. T012 stays open.
