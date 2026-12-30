@@ -164,3 +164,36 @@ rule compaction notice missed every rule after it. Each entry is now read on its
 `swappableRules` and `alwaysLoadedMemory`). The CLI's walks already did this. Test: the last case of
 `cli/test/rule_compact_hook.test.js`.
 
+
+## Project and folder files (T010, FR-019)
+
+Why: a project's or folder's `CLAUDE.md` or `AGENTS.md` loads into every chat there, like a user rule. Source:
+`rule_compact.js` (`folderRefusal`, `gitRefusal`, `removePlace`, `folderBroken`), `rule_guard.js` (`placeFor`,
+`ownsPlace`), `rule_watch.js` (`leaving`). Test: `cli/test/rule_compact_folder.test.js`.
+
+**Shipped as report only.** `FOLDER_SWAP` in `rule_compact.js` is `false`: it is not yet shown that a session gets an
+edited folder file back in that same session (seen only for files in the config folder), and T010 says to report only
+until it is. A file that passes every check below reads `report only: not yet seen ...`, and `install` refuses it.
+`folderSwap: true` (tests, and the by-hand run) turns the swap on; no command line or variable does.
+
+With the swap on, the file stays where it is, its absolute path goes into `claudeMdExcludes` of the **user** settings
+(never a project's), and the copy stands in its sibling `.claude/<same name>`. Report only, with its reason:
+
+- the sibling place exists and is not Cheaper's, or `.claude` is a symlink;
+- git would show the place or already tracks it, or git cannot say (no `.git` above the folder means no git);
+- an exclusion (user settings, or the folder's or project's) would leave out the place and not the original;
+- the place would lie in the Claude config folder (the home folder's `CLAUDE.md` and `AGENTS.md`);
+- the file is itself in a `.claude/` folder, or fails a check of FR-005.
+
+The guard writes a folder place only when it is absent or holds bytes Cheaper wrote (the checked copy, the source's
+text, or a digest in `cheaper-rules/written/`). Anything else stays; the line names the original to read, and the next
+look ends the swap, as it does when git starts to show the place. A deleted original takes its place with it, because
+an empty `CLAUDE.md` there might still keep `AGENTS.md` out. `off`, `drop` and uninstall remove the place, and `.claude`
+only when the install made it and it is empty.
+
+`status` says that Copilot CLI also reads `.claude/CLAUDE.md` and would see both texts. `compare` counts a place as its
+original while the set is installed. The automatic run builds user files only: a folder file is prepared, checked and
+installed by hand.
+
+**Unverified (no real program here):** research P10, P11 and P14 with the installed copy; an edit between two sessions
+and within one; a nested folder below the project; whether Claude Code counts an empty `CLAUDE.md`.

@@ -35,6 +35,10 @@ is skipped, or a session in the home folder would report Cheaper's own exclusion
 `rule_compact.js` requires it. Unverified: a settings file above the project folder or in a worktree's main checkout,
 managed settings, and brace patterns (`{a,b}`) are not read as Claude Code might read them.
 
+A project or folder source (FR-019, `folder` in its record entry) has its place at `<folder>/.claude/<name>`, derived
+from the source's path. It is written only when absent or holding Cheaper's bytes, and removed (not emptied) when the
+source is gone. See [the install doc](2026-12-29-rule-compaction.md).
+
 Output: nothing, or one line of at most 600 characters for the model: unwritable places (with the original to read),
 unreadable sources, a removal by hand, rules this project leaves out, and the sources that fell back. It never throws as a hook.
 

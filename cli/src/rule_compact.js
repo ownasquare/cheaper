@@ -14,12 +14,15 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
-const { globRe } = require('../assets/plugin/hooks/rule_guard');
+const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const MAX_SOURCE = 256 * 1024;
 const TARGET = 0.34;              // proposed (FR-021)
 const GLOB = /[*?[\]{}]/;
+// FR-019 (T010). False until a real session has been seen to get an edited folder file back in that same session
+// (research P10, P11, P14 and the edit): until then a project or folder file is reported and not swapped.
+const FOLDER_SWAP = false;
 const bytes = (s) => Buffer.byteLength(s, 'utf8');
 const estTokens = (chars) => Math.ceil(chars / 3.5);
 
@@ -98,6 +101,7 @@ const kindOf = (p, f) => {
   if (/^(\/Library\/Application Support\/ClaudeCode|\/etc\/claude-code)\//.test(f)) return 'managed';
   if (f === path.join(p.claudeDir, 'CLAUDE.md')) return 'user';
   if (within(rules, f) && f.endsWith('.md')) return 'rule';
+  if (folderSource(f) && !within(p.claudeDir, f)) return 'folder';
   return 'other';
 };
 
@@ -118,8 +122,58 @@ function hasImport(p, file, text) {
   return false;
 }
 
+// ---- project and folder files (FR-019)
+
+// Git, if there is any, has to ignore the place. No `.git` upwards means no git; anything unsure is a refusal.
+function gitRefusal(p, file) {
+  const folder = path.dirname(file);
+  for (let d = folder; !fs.existsSync(path.join(d, '.git')); d = path.dirname(d)) {
+    if (d === path.dirname(d)) return null;
+  }
+  const env = { ...process.env, ...p.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[k];
+  const place = `.claude/${path.basename(file)}`;
+  const { status: code } = require('child_process').spawnSync('git', ['-C', folder, 'check-ignore', '-q', '--', place],
+    { env, stdio: 'ignore', timeout: 5000 });
+  if (code === 0) return null;
+  return code === 1 ? `git would show or already tracks ${place} (report only)` : `git could not say whether it ignores ${place} (report only)`;
+}
+
+// An exclusion that leaves out the place and not the original would lose the rule.
+function placeExcluded(p, file, userList) {
+  const place = folderPlace(file);
+  const lists = [userList];
+  for (const dir of new Set([path.dirname(file), p.root].filter(Boolean))) {
+    for (const n of ['settings.json', 'settings.local.json']) {
+      const f = path.join(dir, '.claude', n);
+      if (f === path.join(p.claudeDir, n)) continue;
+      const list = (readJson(f).data || {}).claudeMdExcludes;
+      if (Array.isArray(list)) lists.push(list);
+    }
+  }
+  const hits = (x, f) => typeof x === 'string' && (x === f || globRe(x).test(f));
+  return lists.some((list) => list.some((x) => hits(x, place) && !hits(x, file)));
+}
+
+function folderRefusal(p, file, ctx) {
+  const place = folderPlace(file);
+  if (within(p.claudeDir, place)) return 'its other place lies in the Claude config folder (report only)';
+  const dir = path.dirname(place);
+  if (isLink(dir)) return `${dir} is a symlink (report only)`;
+  const held = Object.entries((ctx.record && ctx.record.sources) || {}).find(([, s]) => s.folder && s.path === file);
+  let there = true;
+  try { fs.lstatSync(place); } catch (e) { there = e.code !== 'ENOENT'; }
+  if (there && !(held && ownsPlace(layout(p).root, held[0], held[1]))) return `the other place, ${place}, is taken (report only)`;
+  if (placeExcluded(p, file, ctx.excludes)) return 'an exclusion would leave out its other place (report only)';
+  const git = gitRefusal(p, file);
+  if (git) return git;
+  return ctx.folderSwap ? null
+    : 'report only: not yet seen that a session gets an edited project or folder file back at once';
+}
+
 // Why no copy can stand in for this file, or null.
 function refusal(p, file, ctx) {
+  if (ctx.places && ctx.places.has(file)) return NEVER.place;
   const kind = kindOf(p, file);
   if (NEVER[kind]) return NEVER[kind];
   let st;
@@ -134,8 +188,10 @@ function refusal(p, file, ctx) {
   if (hasImport(p, file, text)) return 'has an @ import of an existing file';
   if (GLOB.test(file)) return 'its path has glob characters';
   if (ctx.excludes.some((x) => x === file || globRe(x).test(file))) return 'already excluded by your user settings';
-  return null;
+  return kind === 'folder' ? folderRefusal(p, file, ctx) : null;
 }
+
+const folderSwapOf = (o) => (o.folderSwap === undefined ? FOLDER_SWAP : Boolean(o.folderSwap));
 
 // ---------------------------------------------------------------------------- status (FR-004, FR-021)
 
@@ -154,6 +210,8 @@ function userExcludes(p, ours) {
 }
 
 const placeOf = (p, key) => path.join(p.claudeDir, 'rules', PLACES, ...`${key}.md`.split('/'));
+const placesOf = (p, sources) => new Map(Object.entries(sources).filter(([, s]) => s)
+  .map(([key, s]) => [placeFor(p.claudeDir, key, s), s.path]));
 const ratioOf = (a, b) => (b ? a / b : null);
 
 // What 013 left out of this project, by the sizes on disk.
@@ -172,7 +230,9 @@ function status(opts) {
   const p = core.basePaths(o);
   const loaded = loadedFiles(p, o.now || Date.now());
   const manifest = manifestOf(p);
-  const ctx = { excludes: userExcludes(p, manifest.paths) };
+  const ctx = {
+    excludes: userExcludes(p, manifest.paths), record: manifest, places: placesOf(p, manifest.sources), folderSwap: folderSwapOf(o),
+  };
   const files = (loaded ? loaded.files : diskFiles(p)).map((f) => {
     const reason = refusal(p, f.path, ctx);
     return { path: f.path, type: f.type, bytes: f.bytes, tokens: estTokens(f.chars), swappable: !reason, reason: reason || undefined };
@@ -182,12 +242,19 @@ function status(opts) {
   let copies = 0;
   let swapped = 0;
   for (const [key, s] of Object.entries(manifest.sources)) {
-    const place = loaded && files.find((f) => f.path === placeOf(p, key));
+    const place = loaded && s && files.find((f) => f.path === placeFor(p.claudeDir, key, s));
     if (!place || !s || !Number.isFinite(s.bytes)) continue;
     swapped += 1;
     source += s.bytes;
     copies += place.bytes;
   }
+  // FR-019: the sibling `.claude/CLAUDE.md` is read by Copilot CLI too.
+  const copilot = [...new Set([
+    ...files.filter((f) => path.basename(f.path) === 'CLAUDE.md' && kindOf(p, f.path) === 'folder' && !ctx.places.has(f.path)).map((f) => f.path),
+    ...Object.values(manifest.sources).filter((s) => s && s.folder && path.basename(s.path) === 'CLAUDE.md').map((s) => s.path),
+  ])];
+  const notes = copilot.length
+    ? [`Copilot CLI also reads .claude/CLAUDE.md, so with a copy there it would see both texts: ${copilot.join(', ')}`] : [];
   const total = sum(files);
   const ratio = ratioOf(copies, source);
   return {
@@ -198,7 +265,7 @@ function status(opts) {
     swapped: { files: swapped, sourceBytes: source, copyBytes: copies },
     ratio, sessionRatio: swapped ? ratioOf(total, total - copies + source) : null,
     target: TARGET, targetMissed: ratio !== null && ratio > TARGET, leftOut: leftOut(p),
-    handRemoved: handRemoved(p), watch: require('./rule_watch').report(o),
+    notes, handRemoved: handRemoved(p), watch: require('./rule_watch').report(o),
   };
 }
 
@@ -263,7 +330,8 @@ function unfair(p, a, b) {
   }
   if (a.other !== b.other) return 'the instructions records differ in more than their files';
   const places = path.join(p.claudeDir, 'rules', PLACES) + path.sep;
-  const source = (f) => (f.startsWith(places) ? path.join(p.claudeDir, f.slice(places.length)) : f);
+  const held = placesOf(p, manifestOf(p).sources);
+  const source = (f) => held.get(f) || (f.startsWith(places) ? path.join(p.claudeDir, f.slice(places.length)) : f);
   const map = (s) => {
     const m = new Map();
     for (const f of s.files) m.set(source(f.path), [...(m.get(source(f.path)) || []), f]);
@@ -339,6 +407,22 @@ const note = (p) => path.join(layout(p).places, NOTE);
 const hookCommand = (p) => `node "${layout(p).guard}"`;
 const placeKey = (p, file) => path.relative(p.claudeDir, file).split(path.sep).join('/').replace(/\.md$/, '');
 const sha = (x) => require('crypto').createHash('sha256').update(x).digest('hex');
+const folderKey = (file) => `folder/${sha(file).slice(0, 16)}/${path.basename(file, '.md')}`;
+
+// A folder place goes only while it holds Cheaper's bytes, and its `.claude` only when an install made it.
+function removePlace(p, key, s) {
+  const at = layout(p);
+  const place = placeFor(p.claudeDir, key, s);
+  if (s.folder) {
+    if (ownsPlace(at.root, key, s)) fs.rmSync(place, { force: true });
+    if (s.madeDir) try { fs.rmdirSync(path.dirname(place)); } catch { /* holds other files, or gone */ }
+    return;
+  }
+  fs.rmSync(place, { force: true });
+  for (let d = path.dirname(place); d !== at.places; d = path.dirname(d)) {
+    try { fs.rmdirSync(d); } catch { break; }
+  }
+}
 const isLink = (f) => { try { return fs.lstatSync(f).isSymbolicLink(); } catch { return false; } };
 const ours = (m) => [...(m.settings.paths || []), ...(m.settings.pending || [])];
 
@@ -394,8 +478,9 @@ function foreignPlace(p, allowed) {
   return walk(layout(p).places);
 }
 
-function installRefusal(p, m, key, o) {
+function installRefusal(p, m, item, o) {
   const at = layout(p);
+  const { key } = item;
   if (p.platform === 'win32') return 'on Windows rule compaction only reports';
   if (/["$`\\]/.test(p.claudeDir)) return 'the config folder path cannot stand in a hook command';
   for (const d of [p.claudeDir, path.dirname(at.places), at.places, at.root]) if (isLink(d)) return `${d} is a symlink`;
@@ -412,11 +497,16 @@ function installRefusal(p, m, key, o) {
   const foreign = foreignPlace(p, new Set([note(p), ...keys.map((k) => placeOf(p, k))]));
   if (foreign) return `${foreign} is not a file of Cheaper's`;
   if (/^(1|true|yes|on)$/i.test(String(p.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'CHEAPER_LAYERS_DISABLE is set, so rule compaction is off';
+  if (item.folder) {
+    const excluded = userExcludes(p, m ? ours(m) : []);
+    const taken = refusal(p, item.path, { excludes: excluded, record: m, folderSwap: folderSwapOf(o) });
+    if (taken) return `${item.path}: ${taken}`;
+  }
   return readStore(p).ok ? null : `${p.features} cannot be read, so the choice cannot be stored`;
 }
 
 // The passed work folder, checked against the source's present bytes.
-function workItem(p, dir, excluded) {
+function workItem(p, dir, ctx) {
   const L = require('./rule_ledger');
   let meta;
   let source;
@@ -433,10 +523,11 @@ function workItem(p, dir, excluded) {
   if (sha(source) !== done.sourceSha) return { reason: 'the source changed since it was checked; build the copy again' };
   if (sha(copy) !== done.copySha) return { reason: 'the copy changed since it was judged' };
   const file = meta.sourcePath;
-  const why = refusal(p, file, { excludes: excluded });
+  const why = refusal(p, file, ctx);
   if (why) return { reason: `${file}: ${why}` };
+  const folder = kindOf(p, file) === 'folder';
   return {
-    key: placeKey(p, file), path: file, sha: done.sourceSha, bytes: source.length, copy, ledger,
+    folder, key: folder ? folderKey(file) : placeKey(p, file), path: file, sha: done.sourceSha, bytes: source.length, copy, ledger,
     putBack: meta.putBack || 0, writer: done.writer, reviewer: done.reviewer,
   };
 }
@@ -476,13 +567,20 @@ function commit(p, item, checked, step) {
     path: item.path, sha: item.sha, bytes: item.bytes, copySha: sha(item.copy), copyBytes: bytes(item.copy),
     putBack: item.putBack, writer: item.writer, reviewer: item.reviewer,
   };
+  if (item.folder) {
+    const before = old && old.sources[item.key];
+    const madeDir = before ? before.madeDir : !fs.existsSync(path.dirname(folderPlace(item.path)));
+    Object.assign(m.sources[item.key], { folder: true, madeDir });
+  }
   const verified = path.join(at.root, 'verified', `${item.key}.md`);
-  const place = placeOf(p, item.key);
+  const place = placeFor(p.claudeDir, item.key, m.sources[item.key]);
   putFile(verified, item.copy, at.root); step('verified');
   putFile(path.join(at.root, 'ledger', `${item.key}.json`), item.ledger || '{}\n', at.root); step('ledger');
   putFile(at.guard, fs.readFileSync(require.resolve('../assets/plugin/hooks/rule_guard'))); step('guard');
   writeRecord(p, m); step('record');
-  putFile(place, item.copy, at.root); step('place');
+  if (item.folder) noteWritten(at.root, item.key, sha(item.copy));
+  // Beside the target for a folder place, which may be on another volume than the config folder.
+  putFile(place, item.copy, item.folder ? undefined : at.root); step('place');
   if (sha(fs.readFileSync(place)) !== sha(item.copy) || sha(fs.readFileSync(verified)) !== sha(item.copy)) {
     return { ok: false, reason: 'the copy did not read back' };
   }
@@ -583,16 +681,11 @@ function restore(p, o) {
       return { ok: false, reason: `${why || `${at.settings} still holds an entry of Cheaper's`}; the places, the guard and the record stay` };
     }
     const originals = Object.values(m.sources).map((s) => s.path);
-    for (const key of Object.keys(m.sources)) {
-      fs.rmSync(placeOf(p, key), { force: true });
-      for (let d = path.dirname(placeOf(p, key)); d !== at.places; d = path.dirname(d)) {
-        try { fs.rmdirSync(d); } catch { break; }
-      }
-    }
+    for (const [key, s] of Object.entries(m.sources)) removePlace(p, key, s);
     step('places');
     putFile(note(p), `Rule compaction is off. A session opened before this must read these files now: ${originals.join(', ')}\n`, at.root);
     step('note');
-    for (const n of ['verified', 'ledger', 'guard.js']) fs.rmSync(path.join(at.root, n), { recursive: true, force: true });
+    for (const n of ['verified', 'ledger', 'written', 'guard.js']) fs.rmSync(path.join(at.root, n), { recursive: true, force: true });
     fs.rmSync(at.manifest, { force: true }); // last, so that a stopped restore can be run again
     step('record');
     return { ok: true, restored: originals };
@@ -676,10 +769,10 @@ function drop(files, opts) {
     }
     step('settings');
     // The files before the record, so that a stopped call still finds them on the next one.
-    for (const [key] of gone) {
-      for (const f of [placeOf(p, key), path.join(at.root, 'verified', `${key}.md`), path.join(at.root, 'ledger', `${key}.json`)]) {
-        fs.rmSync(f, { force: true });
-      }
+    for (const [key, s] of gone) {
+      removePlace(p, key, s);
+      for (const f of [path.join(at.root, 'verified', `${key}.md`), path.join(at.root, 'ledger', `${key}.json`),
+        path.join(at.root, 'written', key)]) fs.rmSync(f, { force: true });
     }
     step('places');
     for (const [key] of gone) delete m.sources[key];
@@ -688,6 +781,13 @@ function drop(files, opts) {
     writeRecord(p, m);
     return { ok: true, dropped: names };
   });
+}
+
+// A folder set that has to end: someone else's file stands in the place, or git would show it now.
+function folderBroken(p, s) {
+  if (!s.folder) return false;
+  const key = folderKey(s.path);
+  return !ownsPlace(layout(p).root, key, s) || Boolean(gitRefusal(p, s.path));
 }
 
 // Spec, "by hand": a removed entry means "I do not want this". T013's look calls this.
@@ -841,9 +941,11 @@ async function install(dir, opts) {
     if (!r.ok) return fail(r.reason);
     m = null;
   }
-  const item = workItem(p, path.resolve(dir), userExcludes(p, m && !m.bad ? ours(m) : []));
+  const item = workItem(p, path.resolve(dir), {
+    excludes: userExcludes(p, m && !m.bad ? ours(m) : []), record: m && !m.bad ? m : null, folderSwap: folderSwapOf(o),
+  });
   if (item.reason) return fail(item.reason);
-  const why = installRefusal(p, m, item.key, o);
+  const why = installRefusal(p, m, item, o);
   if (why) return fail(why);
   const check = await selfCheck(p, o, (m && m.checkedVersions) || []);
   if (check.result === 'failed') {
@@ -858,7 +960,7 @@ async function install(dir, opts) {
     // The watch's install is not the user's choice and stores none; a stored `off` that came meanwhile ends it.
     const choose = o.choose !== false;
     const off = !choose && (readStore(p).doc.overrides || {}).rule_compact === 'off' ? 'the switch was turned off' : null;
-    const again = installRefusal(p, now, item.key, o) || off || (choose ? storeChoice(p, 'on') : null);
+    const again = installRefusal(p, now, item, o) || off || (choose ? storeChoice(p, 'on') : null);
     if (again) return fail(again);
     if (o.step) o.step('store');
     return { ...commit(p, item, check.versions, o.step || (() => {})), selfCheck: 'passed' };
@@ -882,6 +984,7 @@ function renderStatus(s) {
     out.push(`  swapped ${s.swapped.files}: sources ${s.swapped.sourceBytes} bytes, copies ${s.swapped.copyBytes} bytes, ratio ${pct(s.ratio)} (measured)`);
     out.push(`  whole session ratio ${pct(s.sessionRatio)} (measured)${s.targetMissed ? `; target missed (at most ${pct(s.target)})` : ''}`);
   }
+  for (const n of s.notes) out.push('  ' + n);
   if (s.handRemoved) out.push('  an entry of Cheaper\'s was removed from your settings by hand; run `cheaper rules compact off` to restore the rest');
   out.push(`  left out by the rule diet: ${s.leftOut.files} file(s), ${s.leftOut.bytes} bytes (on disk)`);
   out.push(...renderRuns(s.watch), '');
@@ -971,4 +1074,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { run, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop };
+module.exports = { run, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken };
