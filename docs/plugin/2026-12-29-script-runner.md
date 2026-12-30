@@ -170,6 +170,22 @@ cases, three planted failures; the wait ran from a script file with the same lin
 names, three tool calls, and `git status --porcelain` empty afterwards. The sentences for a shell tool without the
 background option and for the tool's own notice were added after that run.
 
+### Wiring runs with a stand-in model (2026-12-30, second session)
+
+The real `claude` program 2.1.346, headless, temporary home, against a model on localhost that answers fixed text.
+
+| Run | Seen |
+|---|---|
+| plugin, switch on | listed as `adaptive-model-router:cheaper-script-runner`; the instruction once, with that name |
+| the hand-off | helper request on `claude-haiku-5-5`, tools Bash and Read only, no user instruction file in it, no instruction line in it |
+| plain install | listed as `cheaper-script-runner`; instruction once; helper the same |
+| off from the start | no instruction |
+| one session resumed: on, off, off, on (hook of 0.5.34) | instruction, one withdrawal, nothing new, the instruction once more |
+| through a sandbox gateway on this source | 5 requests reached the gateway; both helper requests left it on `claude-haiku-5-5` |
+
+`git status --porcelain` of the scratch repositories stayed empty. This does **not** show that a model chooses to hand
+off (SC-001, SC-003). The command longer than ten minutes was not run.
+
 **Not verified:** the same in the desktop app and in an interactive terminal, apart from that live run; the helper with the
 new text as its own file; a session that chooses to hand off; what the shell tool gives back on Linux and Windows (the
 client was run on macOS only). On Windows no test of this feature runs at all: that CI job covers the launcher and two
