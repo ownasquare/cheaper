@@ -139,7 +139,9 @@ function manifestOf(root) {
 const hookBase = (command) => String(command).split(' || ')[0];
 
 /** True only when the settings file shows that an entry of ours is gone. */
-function removedByHand({ file, paths, hook }) {
+function removedByHand({ file, paths, hook, pending }) {
+  // A first install that was stopped half way: nothing of it can have been taken out yet.
+  if (!paths.length && (pending || []).length) return false;
   const bytes = bytesOf(file);
   if (bytes === undefined) return false;
   if (bytes === null) return true;

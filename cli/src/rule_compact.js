@@ -478,6 +478,15 @@ function forgetSet(p) {
   try { fs.rmdirSync(setsDir(p)); } catch { /* holds other folders' lists, or absent */ }
 }
 
+// False while another process writes the set of this folder.
+function idle(opts) {
+  const at = layout(paths(opts || {}));
+  if (!fs.existsSync(at.root)) return true;
+  const release = core.tryLock(at.lock, 60000);
+  if (release) release();
+  return Boolean(release);
+}
+
 // Every config folder that holds a set (FR-018a: an uninstall takes back all of them).
 function setDirs(opts) {
   const p = paths(opts || {});
@@ -722,6 +731,8 @@ function renewHook(data, hook) {
 
 // An exclusion or the hook entry that the settings file no longer holds. An unparsable file proves nothing.
 function removedByHand(m) {
+  // A first install that was stopped half way: nothing of it can have been taken out yet.
+  if (!m.settings.paths.length && (m.settings.pending || []).length) return false;
   const r = readJson(m.settings.file);
   if (!r.exists) return r.ok;
   if (!r.ok) return false;
@@ -800,7 +811,9 @@ function restore(p, o) {
     const originals = Object.values(m.sources).map((s) => s.path);
     for (const [key, s] of Object.entries(m.sources)) removePlace(p, key, s);
     step('places');
-    putFile(note(p), `Rule compaction is off. A session opened before this must read these files now: ${originals.join(', ')}\n`, at.root);
+    if (originals.length) {
+      putFile(note(p), `Rule compaction is off. A session opened before this must read these files now: ${originals.join(', ')}\n`, at.root);
+    }
     step('note');
     for (const n of ['verified', 'ledger', 'written', 'guard.js']) fs.rmSync(path.join(at.root, n), { recursive: true, force: true });
     fs.rmSync(at.manifest, { force: true }); // last, so that a stopped restore can be run again
@@ -911,6 +924,31 @@ function folderBroken(p, s) {
   return !ownsPlace(layout(p).root, key, s) || Boolean(gitRefusal(p, s.path));
 }
 
+// A path still `pending` belongs to an install or a drop that was stopped. Held by the lock: what the settings leave
+// out stays and counts as installed; the rest goes, so that no rule loads twice for good. Returns how many stay.
+function finish(p, m) {
+  const at = layout(p);
+  const now = wiredIn(p);
+  if (now.unreadable) return;
+  for (const file of m.settings.pending) {
+    if (now.hook && now.excludes.includes(file)) m.settings.paths = [...new Set([...m.settings.paths, file])];
+    else {
+      for (const [key, s] of Object.entries(m.sources)) {
+        if (s.path !== file) continue;
+        removePlace(p, key, s);
+        for (const f of [path.join(at.root, 'verified', `${key}.md`), path.join(at.root, 'ledger', `${key}.json`),
+          path.join(at.root, 'written', key)]) fs.rmSync(f, { force: true });
+        delete m.sources[key];
+      }
+      m.settings.paths = m.settings.paths.filter((x) => x !== file);
+    }
+  }
+  m.settings.pending = [];
+  m.epoch += 1;
+  writeRecord(p, m);
+  writeSet(p, m);
+}
+
 // Every look, while a set is installed. With hooks switched off no session runs the guard, so the originals come back.
 // Else the guard and the hook entry are brought to this version and the guard's check is run from here.
 function upkeep(opts) {
@@ -921,6 +959,16 @@ function upkeep(opts) {
   const hooksOff = hooksOffIn(p, o);
   if (hooksOff) return { ...restore(p, o), hooksOff };
   const at = layout(p);
+  if ((m.settings.pending || []).length) {
+    const done = locked(p, () => {
+      const half = readRecord(p);
+      if (half && !half.bad) finish(p, half);
+      return { ok: true, empty: Boolean(half && !half.bad && !Object.keys(half.sources).length) };
+    });
+    if (!done.ok) return done;
+    if (done.empty) { const r = restore(p, o); cleanRoot(p); return r; }
+    Object.assign(m, readRecord(p));
+  }
   const got = locked(p, () => {
     const code = fs.readFileSync(require.resolve('../assets/plugin/hooks/rule_guard'));
     let held = null;
@@ -1101,6 +1149,7 @@ async function install(dir, opts) {
   if (item.reason) return fail(item.reason);
   const why = installRefusal(p, m, item, o);
   if (why) return fail(why);
+  const offBefore = storedOff(p);
   // The self-check takes time. An uninstall meanwhile removes this folder, and the marker with it: then nothing is
   // written back. It covers a work folder that stands outside ~/.cheaper too.
   const at = layout(p);
@@ -1108,14 +1157,30 @@ async function install(dir, opts) {
   fs.mkdirSync(at.root, { recursive: true, mode: 0o700 });
   fs.writeFileSync(marker, '');
   try {
-    return await checkedInstall(p, o, m, item, marker);
+    return await checkedInstall(p, o, m, item, marker, offBefore);
   } finally {
     fs.rmSync(marker, { force: true });
     cleanRoot(p);
   }
 }
 
-async function checkedInstall(p, o, m, item, marker) {
+const storedOff = (p) => ((readStore(p).doc || {}).overrides || {}).rule_compact === 'off';
+
+// A command by hand must not leave its set to be taken back at the next look. That is not a choice to compact the
+// other files by itself, so no `on` is stored: a stored `off` is removed, and `on` is written only if that is not enough.
+function keepOn(p, o) {
+  const s = readStore(p);
+  if (!s.ok) return `${p.features} cannot be read, so the choice cannot be stored`;
+  if (s.doc.overrides.rule_compact === 'off') {
+    delete s.doc.overrides.rule_compact;
+    require('./tool_diet').writeJsonAtomic(p.features, s.doc, s.text, 0o600);
+  }
+  const guard = require('../assets/plugin/hooks/rule_guard');
+  const on = guard.stateOf('rule_compact', { ...p.env, CHEAPER_FEATURES_FILE: p.features }, o.defaultOn === undefined ? guard.DEFAULT : o.defaultOn);
+  return on ? null : storeChoice(p, 'on');
+}
+
+async function checkedInstall(p, o, m, item, marker, offBefore) {
   const fail = (reason, extra) => ({ ok: false, reason, ...extra });
   const check = await selfCheck(p, o, (m && m.checkedVersions) || []);
   if (check.result === 'failed') {
@@ -1124,17 +1189,22 @@ async function checkedInstall(p, o, m, item, marker) {
   }
   if (check.result !== 'passed') return fail(`the self-check is inconclusive (${check.why}); nothing new was installed, try again`, { selfCheck: 'inconclusive' });
   // The self-check took time: everything it was decided on is read again under the lock.
-  return locked(p, () => {
-    if (!fs.existsSync(marker)) return fail('Cheaper was uninstalled meanwhile; nothing was installed');
+  const got = locked(p, () => {
+    if (!fs.existsSync(marker) || (o.stillMine && !o.stillMine())) return fail('Cheaper was uninstalled meanwhile; nothing was installed', { stopped: true });
     const now = readRecord(p);
-    // The watch's install is not the user's choice and stores none; a stored `off` that came meanwhile ends it.
+    // The watch's install is not the user's choice and stores none.
     const choose = o.choose !== false;
-    const off = !choose && (readStore(p).doc.overrides || {}).rule_compact === 'off' ? 'the switch was turned off' : null;
-    const again = installRefusal(p, now, item, o) || off || (choose ? storeChoice(p, 'on') : null);
+    // Whoever started it: an `off` typed since then wins.
+    if (!offBefore && storedOff(p)) return fail('the switch was turned off', { stopped: true });
+    if (!choose && now && !now.bad && removedByHand(now)) return { handRemoved: true };
+    const again = installRefusal(p, now, item, o) || (choose ? keepOn(p, o) : null);
     if (again) return fail(again);
     if (o.step) o.step('store');
     return { ...commit(p, item, check.versions, o.step || (() => {})), selfCheck: 'passed' };
   });
+  if (!got.handRemoved) return got;
+  off(o); // taken as "I do not want this": nothing is put back
+  return fail('an entry was removed from your settings by hand; rule compaction is off now', { stopped: true });
 }
 
 // ---------------------------------------------------------------------------- output
@@ -1233,7 +1303,8 @@ function run(argv, opts) {
   if (sub === 'install' && args.length === 2 && answers === null) {
     return install(args[1], o).then((r) => said(r, json, r.ok && [
       `${r.key}: ${r.sourceBytes} bytes to ${r.copyBytes}; the self-check passed`,
-      `added to ${r.settings}: claudeMdExcludes and one SessionStart hook; rule compaction is stored as on`,
+      `added to ${r.settings}: claudeMdExcludes and one SessionStart hook; rule compaction is on`,
+      'this command covers that file only; other files are compacted by themselves only after the first notice in a Claude session',
       'new sessions load the copy; `cheaper rules compact off` takes it back']));
   }
   if (sub === 'off' && args.length === 1 && answers === null) {
@@ -1254,4 +1325,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
+module.exports = { idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };

@@ -18,7 +18,7 @@ test.after(cleanup);
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
-const KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_FEATURES_FILE',
+const KEYS = ['CLAUDE_CODE_ENTRYPOINT', 'HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_FEATURES_FILE',
   'CHEAPER_RULE_COMPACT', 'CHEAPER_RULE_COMPACT_CHILD', 'CHEAPER_LAYERS_DISABLE', 'CHEAPER_RULE_DIET', 'CHEAPER_MCP_DIET',
   'CHEAPER_BIN', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_IDLE_ADVISOR'];
 
@@ -32,7 +32,7 @@ function hooked(t, names) {
   const bin = put(path.join(w.home, 'fake-cheaper.js'), '');
   w.state = path.join(w.home, 'hook-state');
   Object.assign(process.env, { HOME: w.home, CLAUDE_CONFIG_DIR: w.claude, CHEAPER_HOOK_STATE: w.state, CHEAPER_BIN: bin,
-    CHEAPER_MEMORY_BUDGET: '100000000' });
+    CHEAPER_MEMORY_BUDGET: '100000000', CLAUDE_CODE_ENTRYPOINT: 'cli' });
   const real = T.SYNC.start;
   w.started = [];
   T.SYNC.start = (command, args) => w.started.push(args.slice(1));
@@ -231,4 +231,25 @@ test('a Codex override is watched too, and status says why it is watched only', 
   assert.deepStrictEqual(status.others.map((f) => [f.harness, path.basename(f.path)]), [['codex', 'AGENTS.override.md']]);
   assert.match(RC.renderStatus(status), /Why watched only: no other harness/);
   assert.doesNotMatch(RC.renderStatus({ ...status, others: [] }), /Why watched only/);
+});
+
+// M5: `claude -p` shows the notice to nobody.
+test('an unattended session neither gives the first notice nor uses up a run notice', (t) => {
+  const w = hooked(t);
+  for (const entry of ['sdk-cli', 'sdk-ts', '']) {
+    process.env.CLAUDE_CODE_ENTRYPOINT = entry;
+    assert.strictEqual(told(w.start()), '', entry);
+    assert.deepStrictEqual(w.started, [], `${entry}: nothing records a notice`);
+  }
+  put(path.join(w.dir, 'runs.json'), JSON.stringify([{ at: w.t.now - HOUR, path: '/invented/a.md', result: 'installed', bytesBefore: 2, bytesAfter: 1 }]));
+  w.watch({ noticeAt: w.t.now - 2 * DAY, lookAt: w.t.now });
+  assert.strictEqual(told(w.start()), '');
+  process.env.CLAUDE_CODE_ENTRYPOINT = 'claude-desktop';
+  assert.match(told(w.start()), /Rule compaction ran/);
+});
+
+test('the notice names the model and the day\'s limit of the CLI', (t) => {
+  const w = hooked(t);
+  const limit = Number(/const DAY_TOKENS = (\d+);/.exec(read(require.resolve('../src/rule_watch')))[1]);
+  assert.ok(told(w.start()).includes(`(Opus) to write shorter copies, which uses your tokens (by itself at most ${limit / 1000}k a day)`));
 });

@@ -376,8 +376,8 @@ function firstNotice(chosenOn, guard, skip) {
   if (total < COMPACT_FLOOR) return null;
   const top = files.sort((a, b) => b.tokens - a.tokens).slice(0, 3).map((f) => underHome(f.file) + ' ~' + k(f.tokens));
   return 'Rule compaction is on. Your CLAUDE.md and rule files are ~' + k(total) + ' tokens (largest: ' + top.join(', ')
-    + '). ' + (chosenOn ? 'At once' : 'Not before 24 hours from now') + ', Cheaper asks your own claude to write shorter copies, '
-    + 'which uses your tokens, checks them, then adds the keys claudeMdExcludes and hooks.SessionStart to '
+    + '). ' + (chosenOn ? 'At once' : 'Not before 24 hours from now') + ', Cheaper asks your own claude (Opus) to write shorter copies, '
+    + 'which uses your tokens (by itself at most ' + k(COMPACT_DAY_TOKENS) + ' a day), checks them, then adds the keys claudeMdExcludes and hooks.SessionStart to '
     + plain(path.join(claudeHome(), 'settings.json')) + ' and loads the copies instead. Your files are not changed. '
     + 'To stop it: cheaper rules compact off';
 }
@@ -408,6 +408,11 @@ function runNotice(after) {
     upTo: Math.max(...fresh.map((r) => r.at)) };
 }
 
+// `CLAUDE_CODE_ENTRYPOINT` of a session a person reads; `claude -p` is `sdk-cli`.
+const WATCHED = ['cli', 'claude-desktop', 'claude-vscode'];
+// As rule_watch.js; a test holds the two together.
+const COMPACT_DAY_TOKENS = 300000;
+
 // At a session start: {note} for the user, {look} when a look is due, {noticed} when `note` is the first notice.
 function ruleCompact(now) {
   const none = { note: null, look: false, noticed: false };
@@ -425,10 +430,14 @@ function ruleCompact(now) {
   const stamp = readJson(stampFile, {}) || {};
   const chosenOn = stored === 'on'
     || (stored === undefined && /^(1|true|yes|on)$/i.test(String(process.env.CHEAPER_RULE_COMPACT || '').trim()));
-  const noticed = Boolean(state.noticeAt || state.handBuildAt || installed);
+  // FR-003: told means shown to this folder's user. An unattended session shows `note` to nobody, so it neither
+  // gives the notice nor uses it up. What it does not recognise counts as unattended.
+  const watched = WATCHED.includes(process.env.CLAUDE_CODE_ENTRYPOINT);
+  const usual = path.resolve(claudeHome()) === path.join(os.homedir(), '.claude');
+  const noticed = Boolean(usual ? state.noticeAt : (state.noticeIn || {})[path.resolve(claudeHome())]);
   let note = null;
   let first = false;
-  if (!(now - (stamp.shownAt || 0) < DAY_MS)) {
+  if (watched && !(now - (stamp.shownAt || 0) < DAY_MS)) {
     if (!noticed) {
       note = firstNotice(chosenOn, guard, Array.isArray(state.skip) ? state.skip : []);
       first = Boolean(note);
@@ -445,7 +454,7 @@ function ruleCompact(now) {
     if (note) writeJson(stampFile, { ...stamp, shownAt: now });
   }
   // Without a first notice nothing is looked at by itself, unless the user chose it (FR-003).
-  return { note, noticed: first, look: first || (due && (noticed || chosenOn)) };
+  return { note, noticed: first, look: first || (due && (noticed || chosenOn || installed)) };
 }
 
 // --- spend notices (spec 011), all off by default --------------------------------

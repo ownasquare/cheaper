@@ -151,7 +151,7 @@ for (const args of [[], ['gateway', '--purge']]) {
     assert.strictEqual(read(w.settings), SETTINGS);
     assert.deepStrictEqual(snapshot(w.claude), before);
     if (args.includes('--purge')) assert.strictEqual(fs.existsSync(cheaper(w)), false);
-    else assert.strictEqual(stored(w), 'on', 'an uninstall is not the user switching the feature off');
+    else assert.strictEqual(fs.existsSync(path.join(cheaper(w), 'features.json')), false, 'an uninstall is not the user switching the feature off');
   });
 }
 

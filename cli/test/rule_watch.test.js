@@ -430,3 +430,61 @@ test('a look takes a set without its record back, and one with hooks switched of
     assert.strictEqual(fs.existsSync(w.place('billing-steps')), false);
   }
 });
+
+// M6: the lock of a run is taken away by an uninstall.
+test('an uninstall during a model call ends the run and nothing is written back', async () => {
+  const w = world();
+  const lock = path.join(w.dir, 'watch.lock');
+  w.control({ touch: lock, hang: true });
+  const running = sync(w);
+  while (!w.calls().length) await new Promise((r) => setTimeout(r, 50));
+  fs.rmSync(w.dir, { recursive: true, force: true });
+  const r = await running;
+  assert.deepStrictEqual(r.built, []);
+  assert.strictEqual(fs.existsSync(path.join(w.dir, 'runs.json')), false);
+  assert.deepStrictEqual(w.installed(), []);
+});
+
+// M8: an entry taken out by hand while a run goes on is not put back.
+test('a removal by hand during an automatic run ends it and stores off', async () => {
+  const w = world();
+  await sync(w);
+  w.rule('shed-rota', ruleText('shed-rota', 500), 60);
+  const claude = wrapped(w, inSelfCheck(`fs.writeFileSync(${JSON.stringify(w.settings)}, '{}');`));
+  later(w, 2 * DAY);
+  const record = path.join(w.claude, 'cheaper-rules', 'manifest.json');
+  put(record, JSON.stringify({ ...JSON.parse(read(record)), checkedVersions: [] }));
+  await sync(w, { claude });
+  assert.deepStrictEqual(w.installed(), []);
+  assert.strictEqual(w.stored(), 'off');
+  assert.strictEqual(JSON.parse(read(w.settings)).claudeMdExcludes, undefined);
+});
+
+// M20 (FR-003): a build by hand is no yes for the other files.
+test('after a build by hand of one file nothing else is built before the notice and its day', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  byDefault(w);
+  const said = [];
+  await WATCH.build([w.files['billing-steps']], { ...w.o, log: (l) => said.push(l) });
+  assert.match(said.join('\n'), /By itself: nothing until the first notice/);
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
+  assert.strictEqual(w.stored(), undefined);
+  later(w, 2 * DAY);
+  assert.strictEqual((await sync(w)).why, 'no_notice');
+  assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
+});
+
+// M13: the notice shown for one config folder is not one for another.
+test('a notice stands for the config folder it was shown in only', async () => {
+  const w = world();
+  byDefault(w);
+  WATCH.noteNotice(w.o);
+  later(w, 2 * DAY);
+  const other = path.join(w.home, 'other-claude');
+  for (const n of ['seed-notes', 'tool-shed']) {
+    const f = put(path.join(other, 'rules', `${n}.md`), ruleText(n));
+    const at = new Date(w.t.now - HOUR);
+    fs.utimesSync(f, at, at);
+  }
+  assert.strictEqual((await sync(w, { claudeDir: other })).why, 'no_notice');
+});

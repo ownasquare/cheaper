@@ -280,12 +280,15 @@ function uninstallRuleCompact({ turnOff } = {}) {
   let found = fs.existsSync(runs);
   let restored = 0;
   let unstored;
+  // First: a run that is going on finds its lock gone and writes nothing more.
+  removePath(path.join(runs, 'watch.lock'));
   // Every config folder that holds a set, not only the one this command runs with.
   for (const claudeDir of new Set([base.claudeDir, ...RC.setDirs({})].map((d) => path.resolve(d)))) {
     const root = path.join(claudeDir, 'cheaper-rules');
     const record = path.join(root, 'manifest.json');
     const places = path.join(claudeDir, 'rules', 'cheaper-compact');
     found = found || fs.existsSync(root) || fs.existsSync(places);
+    if (!RC.idle({ claudeDir })) throw new Error(`rule-compact -> another process is writing in ${claudeDir}; try again.`);
     const lost = RC.lost({ claudeDir });
     if (turnOff || lost || fs.existsSync(record)) {
       const r = turnOff ? RC.off({ claudeDir }) : RC.restore({ claudeDir });

@@ -138,7 +138,8 @@ test('install: excludes, one hook and the copy; other keys, order, indent and mo
   assert.ok(hook.startsWith(`node "${path.join(w.claude, 'cheaper-rules', 'guard.js')}" || echo "`), hook);
   assert.match(read(w.place('billing-steps')), /Send billing-steps invoice day 3/);
   neverMissing(w, 'after install');
-  assert.strictEqual(JSON.parse(read(path.join(w.home, '.cheaper', 'features.json'))).overrides.rule_compact, 'on');
+  // M20: the command covers its file; it stores no choice to compact the others.
+  assert.strictEqual(fs.existsSync(path.join(w.home, '.cheaper', 'features.json')), false);
   const env = { CHEAPER_FEATURES_FILE: path.join(w.home, '.cheaper', 'features.json') };
   assert.deepStrictEqual(guard.run({ configDir: w.claude, env }), { line: '', fellBack: [], unread: [], unwritable: [] });
   assert.strictEqual(require('../src/install').isCheaperHookEntry({ hooks: [{ command: hook }] }), false);
@@ -402,5 +403,42 @@ test('a look brings an earlier hook entry and guard to today\'s, and with hooks 
   assert.strictEqual(read(guardFile), read(require.resolve('../assets/plugin/hooks/rule_guard')));
   put(w.o.managedFile, '{"allowManagedHooksOnly": true}');
   assert.strictEqual(RC.upkeep(w.o).hooksOff, w.o.managedFile);
+  assert.strictEqual(read(w.settings), SETTINGS);
+});
+
+// M9: a killed install is unfinished, not taken out by hand.
+for (const step of ['record', 'place']) {
+  test(`a first install stopped after ${step} is not read as a removal by hand, and the next look clears it`, async () => {
+    const w = world();
+    await assert.rejects(install(w, passed(w, w.billing), { step: stopAt(step) }), /stopped after/);
+    assert.strictEqual(RC.settle(w.o).removed, false);
+    assert.ok(RC.upkeep(w.o).ok);
+    assert.strictEqual(fs.existsSync(w.place('billing-steps')), false);
+    assert.strictEqual(fs.existsSync(w.record), false);
+    assert.strictEqual(fs.existsSync(path.join(w.home, '.cheaper', 'features.json')), false, 'no off was stored');
+  });
+}
+
+test('a later install stopped before the settings write leaves no rule loading twice', async () => {
+  const w = world();
+  assert.ok((await install(w, passed(w, w.billing))).ok);
+  await assert.rejects(install(w, passed(w, w.tone), { step: stopAt('place') }), /stopped after/);
+  assert.ok(RC.upkeep(w.o).ok);
+  assert.strictEqual(fs.existsSync(w.place('tone-notes')), false);
+  assert.ok(fs.existsSync(w.place('billing-steps')));
+  assert.deepStrictEqual(Object.keys(JSON.parse(read(w.record)).sources), ['rules/billing-steps']);
+});
+
+// M8: an `off` typed while the self-check of a command by hand runs is the newer word.
+test('off typed during the self-check of an install by hand wins', async () => {
+  const w = world();
+  const dir = passed(w, w.billing);
+  const features = path.join(w.home, '.cheaper', 'features.json');
+  const claude = standIn(w, 'ok');
+  put(claude, read(claude).replace('const dir = process.env.CLAUDE_CONFIG_DIR;',
+    `fs.writeFileSync(${JSON.stringify(features)}, '{"version":1,"overrides":{"rule_compact":"off"}}');\nconst dir = process.env.CLAUDE_CONFIG_DIR;`), 0o755);
+  const r = await RC.install(dir, { ...w.o, claude });
+  assert.strictEqual(r.ok, false);
+  assert.match(r.reason, /switched? (was turned )?off/);
   assert.strictEqual(read(w.settings), SETTINGS);
 });
