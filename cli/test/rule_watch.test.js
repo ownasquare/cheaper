@@ -228,6 +228,22 @@ test('build by hand: --dry-run stops at the estimate; the command ignores the fl
   assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
 });
 
+test('nothing is paid for while the install would refuse: a broken store, hooks switched off', async () => {
+  const w = world(['billing-steps']);
+  w.rule('billing-steps', ruleText('billing-steps', 500));
+  put(w.features, 'nonsense');
+  const said = [];
+  const r = await WATCH.build([], { ...w.o, log: (l) => said.push(l) });
+  assert.strictEqual(r.ok, false);
+  assert.match(said.join('\n'), /no tokens were used: .*cannot be read/);
+  assert.strictEqual((await sync(w)).why, 'off');
+  fs.rmSync(w.features);
+  fs.writeFileSync(w.settings, '{"disableAllHooks": true}');
+  later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).why, 'cannot_install');
+  assert.strictEqual(w.calls().length, 0);
+});
+
 test('a stored off takes the installed set back at the next look (FR-002)', async () => {
   const w = world();
   await sync(w);

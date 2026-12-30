@@ -43,3 +43,9 @@ Tests of these: `cli/test/rule_compact_ends.test.js`.
 - Proof: the 11 tests of `rule_compact_ends.test.js` were all red with the three sources as before the change (run
   `20261229T160440-77460`) and are in the 526/526 run at `4a26ba17` (`20261229T161415-42994`).
 
+
+## A feature store that cannot be used (2026-12-30)
+
+`off()` answers `ok` for the restore alone and names a choice it could not keep in `unstored`. The command
+`cheaper rules compact off` reports that as a failure, as before. `uninstall rule-compact` now reports the restore and
+removes the one-day line and the run folder: such a store reads as off (FR-001), so nothing is built from it.

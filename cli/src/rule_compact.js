@@ -480,9 +480,9 @@ function foreignPlace(p, allowed) {
   return walk(layout(p).places);
 }
 
-function installRefusal(p, m, item, o) {
+// What refuses every install, whatever the file: asked before a model call is paid for, and again by the install.
+function setupRefusal(p, m, o) {
   const at = layout(p);
-  const { key } = item;
   if (p.platform === 'win32') return 'on Windows rule compaction only reports';
   if (/["$`\\]/.test(p.claudeDir)) return 'the config folder path cannot stand in a hook command';
   for (const d of [p.claudeDir, path.dirname(at.places), at.places, at.root]) if (isLink(d)) return `${d} is a symlink`;
@@ -495,16 +495,24 @@ function installRefusal(p, m, item, o) {
     if (d.disableAllHooks === true || (f === managed && d.allowManagedHooksOnly === true)) return `hooks are switched off in ${f}`;
   }
   if (m && m.bad) return `${at.manifest} cannot be read`;
-  const keys = [...Object.keys((m && m.sources) || {}), key];
+  if (/^(1|true|yes|on)$/i.test(String(p.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'CHEAPER_LAYERS_DISABLE is set, so rule compaction is off';
+  return readStore(p).ok ? null : `${p.features} cannot be read, so the choice cannot be stored`;
+}
+
+const preflight = (opts) => { const p = paths(opts); return setupRefusal(p, readRecord(p), opts || {}); };
+
+function installRefusal(p, m, item, o) {
+  const setup = setupRefusal(p, m, o);
+  if (setup) return setup;
+  const keys = [...Object.keys((m && m.sources) || {}), item.key];
   const foreign = foreignPlace(p, new Set([note(p), ...keys.map((k) => placeOf(p, k))]));
   if (foreign) return `${foreign} is not a file of Cheaper's`;
-  if (/^(1|true|yes|on)$/i.test(String(p.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'CHEAPER_LAYERS_DISABLE is set, so rule compaction is off';
   if (item.folder) {
     const excluded = userExcludes(p, m ? ours(m) : []);
     const taken = refusal(p, item.path, { excludes: excluded, record: m, folderSwap: folderSwapOf(o) });
     if (taken) return `${item.path}: ${taken}`;
   }
-  return readStore(p).ok ? null : `${p.features} cannot be read, so the choice cannot be stored`;
+  return null;
 }
 
 // The passed work folder, checked against the source's present bytes.
@@ -713,7 +721,9 @@ const paths = (opts) => {
   return p;
 };
 
-// `cheaper rules compact off`: the user's own choice, stored, and the originals back at once.
+// `cheaper rules compact off`: the user's own choice, stored, and the originals back at once. `ok` is the restore
+// alone, which is what an uninstall needs; `unstored` says why the choice could not be kept (a store that cannot be
+// used reads as off meanwhile), and the command reports that as a failure.
 function off(opts) {
   const o = opts || {};
   const p = paths(o);
@@ -721,7 +731,7 @@ function off(opts) {
   const unstored = storeChoice(p, 'off');
   const r = restore(p, o);
   cleanRoot(p);
-  return { ...r, ok: r.ok && !unstored, reason: [r.reason, unstored].filter(Boolean).join('; ') || undefined };
+  return { ...r, unstored: unstored || undefined, reason: [r.reason, unstored].filter(Boolean).join('; ') || undefined };
 }
 
 // Restore without a stored choice: an uninstall is not the user switching the feature off.
@@ -1076,7 +1086,8 @@ function run(argv, opts) {
       'new sessions load the copy; `cheaper rules compact off` takes it back']));
   }
   if (sub === 'off' && args.length === 1 && answers === null) {
-    const r = off(o);
+    const got = off(o);
+    const r = { ...got, ok: got.ok && !got.unstored };
     return said(r, json, r.ok && [`off; ${r.restored.length} original(s) load again in new sessions`,
       r.restored.length ? 'restart sessions that are open now' : 'nothing was installed']);
   }
@@ -1092,4 +1103,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { run, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken };
+module.exports = { run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken };

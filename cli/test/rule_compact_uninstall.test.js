@@ -207,3 +207,13 @@ test('what a stopped install left behind goes too', async () => {
   assert.strictEqual(r.status, 0, r.out);
   assert.deepStrictEqual(snapshot(w.claude), before);
 });
+
+test('uninstall rule-compact with a feature store that cannot be used reports the restore, not a failure', async () => {
+  const w = world();
+  await install(w);
+  put(path.join(w.home, '.cheaper', 'features.json'), 'nonsense');
+  const r = RC.off(w.o);
+  assert.strictEqual(r.ok, true, r.reason);
+  assert.match(r.unstored, /cannot be stored/);
+  assert.strictEqual(fs.existsSync(w.record), false);
+});

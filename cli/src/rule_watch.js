@@ -315,6 +315,9 @@ async function sync(opts) {
     const due = list.filter((s) => !s.installed && resting.has(s.path) && state.rejected[s.path] !== s.sha && !builtToday(x, s.path));
     const run = runOf(x, false);
     if (!due.length) return no('nothing', { files });
+    // No call is paid for while the install would refuse the result.
+    const refused = RC.preflight(rcOptions(x));
+    if (refused) return no('cannot_install', { files, detail: refused });
     if (!run.program) return no('no_claude', { files });
     const { done, later } = await work(x, state, due, run);
     return { ran: true, files, built: done, later };
@@ -380,6 +383,8 @@ async function build(files, opts) {
   const total = due.reduce((n, s) => n + estimate(s.chars), 0);
   log(`Writer ${writerModel}, reviewer ${reviewModel}. About ${total} of your own tokens (estimated, both calls).`);
   if (x.o.dryRun) return { ok: true, dryRun: true, built: [], estimate: total };
+  const refused = require('./rule_compact').preflight(rcOptions(x));
+  if (refused) return fail(`Nothing was built, and no tokens were used: ${refused}`);
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
   const release = core.tryLock(x.lockFile, LOCK_STALE_MS);
   if (!release) return fail('Another run is going on; try again when it has ended.');

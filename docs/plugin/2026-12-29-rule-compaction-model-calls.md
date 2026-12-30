@@ -107,3 +107,9 @@ Tests: the last four cases of `cli/test/rule_watch.test.js`. Blind spots: `specs
 - FR-020: on Windows the automatic run and `build` build nothing, and `status` says so. The plugin's first notice
   (`thrift.js`) was not changed for Windows.
 - FR-027: calls of an automatic run do not get `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. A build by hand does.
+
+## Before a call is paid for (2026-12-30)
+
+`build` and the automatic run ask `preflight()` of `rule_compact.js` first: the refusals that do not depend on the file
+(platform, config folder, symlinks, the settings file, hooks switched off, the record, the kill switch, the feature
+store). If one applies, no model call is made. Test: `rule_watch.test.js`, "nothing is paid for".
