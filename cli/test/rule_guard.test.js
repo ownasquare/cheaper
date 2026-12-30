@@ -365,3 +365,22 @@ test('a setting that leaves out only the copy names the original to read now', (
   }));
   assert.match(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', []) }).line, /read these files now/);
 });
+
+test('an edit made in a copy is kept, said, and survives a restore (FR-014)', () => {
+  const G = require('../assets/plugin/hooks/rule_guard');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rule-edit-'));
+  const root = path.join(dir, 'cheaper-rules');
+  const entry = { path: path.join(dir, 'CLAUDE.md'), copySha: require('crypto').createHash('sha256').update('short\n').digest('hex') };
+  const place = G.placeFor(dir, 'CLAUDE', entry);
+  fs.mkdirSync(path.dirname(place), { recursive: true });
+  fs.writeFileSync(entry.path, 'long\n');
+  fs.writeFileSync(place, 'short\n');
+  assert.strictEqual(G.keepEdit(root, dir, 'CLAUDE', entry), null, 'the copy is ours');
+  fs.writeFileSync(place, 'long\n');
+  assert.strictEqual(G.keepEdit(root, dir, 'CLAUDE', entry), null, 'the source is ours');
+  fs.writeFileSync(place, 'short\nMy new rule.\n');
+  const kept = G.keepEdit(root, dir, 'CLAUDE', entry);
+  assert.strictEqual(path.dirname(kept), G.editedDir(dir));
+  assert.strictEqual(fs.readFileSync(kept, 'utf8'), 'short\nMy new rule.\n');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

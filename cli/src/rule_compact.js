@@ -14,7 +14,7 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
-const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, storeDoc, sourceRefusal, hookBase } = require('../assets/plugin/hooks/rule_guard');
+const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, keepEdit, editedDir, storeDoc, sourceRefusal, hookBase } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const TARGET = 0.34;              // proposed (FR-021)
@@ -256,6 +256,9 @@ function status(opts) {
     ? [`Copilot CLI also reads .claude/CLAUDE.md, so with a copy there it would see both texts: ${copilot.join(', ')}`] : [];
   if (p.platform === 'win32') notes.push('on Windows rule compaction only reports: nothing is built or loaded');
   if (lost(o)) notes.push('the record of the swapped set is missing or cannot be read while your settings still hold it: run `cheaper rules compact off`');
+  let edits = [];
+  try { edits = fs.readdirSync(editedDir(p.claudeDir)); } catch { /* none */ }
+  if (edits.length) notes.push(`edits made in a copy are kept in ${editedDir(p.claudeDir)} (${edits.length}): put them into your own files, then delete them there`);
   const hooksOff = hooksOffIn(p, o);
   if (hooksOff && readRecord(p)) notes.push(`hooks are switched off in ${hooksOff}, so no copy is kept up to date: the next look restores the originals`);
   const total = sum(files);
@@ -426,6 +429,8 @@ function removePlace(p, key, s) {
     if (s.madeDir) try { fs.rmdirSync(path.dirname(place)); } catch { /* holds other files, or gone */ }
     return;
   }
+  // An edited text that cannot be kept stays where it is: it then loads beside the original.
+  if (keepEdit(at.root, p.claudeDir, key, s) === undefined) return;
   fs.rmSync(place, { force: true });
   for (let d = path.dirname(place); d !== at.places; d = path.dirname(d)) {
     try { fs.rmdirSync(d); } catch { break; }
@@ -716,8 +721,10 @@ function commit(p, item, checked, step) {
   putFile(verified, item.copy, at.root); step('verified');
   putFile(path.join(at.root, 'ledger', `${item.key}.json`), item.ledger || '{}\n', at.root); step('ledger');
   putFile(at.guard, fs.readFileSync(require.resolve('../assets/plugin/hooks/rule_guard'))); step('guard');
+  const before = old && old.sources[item.key];
+  if (before && keepEdit(at.root, p.claudeDir, item.key, before) === undefined) return { ok: false, reason: `an edit in ${place} cannot be kept` };
   writeRecord(p, m); writeSet(p, m); step('record');
-  if (item.folder) noteWritten(at.root, item.key, sha(item.copy));
+  noteWritten(at.root, item.key, sha(item.copy));
   // Beside the target for a folder place, which may be on another volume than the config folder.
   putFile(place, item.copy, item.folder ? undefined : at.root); step('place');
   if (sha(fs.readFileSync(place)) !== sha(item.copy) || sha(fs.readFileSync(verified)) !== sha(item.copy)) {
