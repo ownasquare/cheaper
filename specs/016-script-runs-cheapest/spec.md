@@ -118,10 +118,12 @@ The row's text says "Claude Code only". A harness is added only after a live run
 - **SC-007** `git diff` of the finished feature shows 0 changed lines in `app.py` and `router.py`.
 - **SC-008** After release, the installed CLI, plugin, gateway and desktop app each report the new version and the row `script_runner`; each readback is recorded or marked `unverified`.
 
-## Acceptance criteria and definition of done
+## Acceptance criteria
 
-**Accepted** when SC-001 to SC-008 each have a recorded result. SC-008's npm part may stay `blocked: owner` (below).
-**Done** when: every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner; source, tests and docs are in the same commits on `origin/dev`; each new test was red without the change; the documents of FR-014 are written; the installed copies on the owner's Mac are read back; screenshots of the row (light and dark) were opened; what was not verified is listed in the feature doc.
+Accepted when SC-001 to SC-008 each have a recorded result. SC-008's npm part may stay `blocked: owner` (below).
+## Definition of done
+
+Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner; source, tests and docs are in the same commits on `origin/dev`; each new test was red without the change; the documents of FR-014 are written; the installed copies on the owner's Mac are read back; screenshots of the row (light and dark) were opened; what was not verified is listed in the feature doc.
 
 ## Clarifications
 
