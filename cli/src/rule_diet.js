@@ -291,6 +291,10 @@ function folders(p) {
   return (root && root.folders) || [];
 }
 
+// A property of the object itself. A rule's name is a key here, and a rule may be called `constructor`.
+const ownOf = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
 // What diet_core needs to know about the rule diet's record shape.
 const DIET = {
   label: 'rule diet',
@@ -304,8 +308,8 @@ const DIET = {
   load: loadRecord,
   prepare,
   // A name holds its rule's path and, while rule compaction has a copy of it, the copy's path (`copies`, spec 014).
-  items: (a) => a.names.flatMap((n, i) => [a.paths[i], a.copies && a.copies[n]].filter(Boolean)
-    .map((value) => ({ name: n, list: [KEY], value, sig: a.sigs && a.sigs[n] }))),
+  items: (a) => a.names.flatMap((n, i) => [a.paths[i], ownOf(a.copies, n)].filter(Boolean)
+    .map((value) => ({ name: n, list: [KEY], value, sig: ownOf(a.sigs, n) }))),
   retain(a, keep) {
     const left = new Set(DIET.items(a).filter((x, i) => keep.has(i)).map((x) => x.value));
     const names = [];
@@ -316,8 +320,9 @@ const DIET = {
       if (!left.has(a.paths[i])) return;
       names.push(n);
       paths.push(a.paths[i]);
-      if (a.sigs && a.sigs[n]) sigs[n] = a.sigs[n];
-      if (a.copies && left.has(a.copies[n])) copies[n] = a.copies[n];
+      if (ownOf(a.sigs, n)) sigs[n] = a.sigs[n];
+      const copy = ownOf(a.copies, n);
+      if (copy && left.has(copy)) copies[n] = copy;
     });
     return Object.assign({}, a, { names, paths, sigs, copies });
   },
@@ -335,12 +340,16 @@ const DIET = {
 const addRefusal = (p) => core.addRefusal(p, DIET.lists, DIET.label);
 
 // 014 FR-016: where rule compaction's copy of a rule is, or null. An exclusion by path does not leave the copy out.
-// A record of compaction that cannot be read changes nothing.
+// A record of compaction that cannot be read changes nothing, and neither does one without a usable `sources`, which
+// rule_compact.js reads as broken and does not touch: the copies it lists may still be in their places.
 function copyPaths(p, entry) {
   const r = readJson(path.join(p.claudeDir, 'cheaper-rules', 'manifest.json'));
-  if (!r.ok) { const held = (entry.applied && entry.applied.copies) || {}; return (name) => held[name] || null; }
-  const sources = (r.exists && r.data && r.data.sources) || {};
-  return (name) => (sources['rules/' + name] ? path.join(p.rulesDir, 'cheaper-compact', 'rules', ...`${name}.md`.split('/')) : null);
+  const sources = r.exists ? r.data.sources : {};
+  if (!r.ok || !isObject(sources)) {
+    const held = entry.applied && entry.applied.copies;
+    return (name) => ownOf(held, name) || null;
+  }
+  return (name) => (ownOf(sources, 'rules/' + name) ? path.join(p.rulesDir, 'cheaper-compact', 'rules', ...`${name}.md`.split('/')) : null);
 }
 
 function reconcile(p, entry, rules, verdicts, persist) {
@@ -348,7 +357,7 @@ function reconcile(p, entry, rules, verdicts, persist) {
   const a = entry.applied;
   // An exclusion that stays is asked for again, so that its copy can join or leave it whatever the history says now.
   const held = (r) => !!a && !HEAL.includes(verdicts[r.name]) && a.paths[a.names.indexOf(r.name)] === r.file
-    && !!a.sigs && a.sigs[r.name] === r.sig;
+    && ownOf(a.sigs, r.name) === r.sig;
   const copyOf = copyPaths(p, entry);
   const wanted = rules.filter((r) => verdicts[r.name] === 'candidate' || held(r)).flatMap((r) => {
     const item = { name: r.name, list: [KEY], value: r.file, sig: r.sig };

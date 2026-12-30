@@ -18,7 +18,10 @@ is `cheaper@0.4.2`.
   old path, and never takes a volume that is not mounted for a restored one; a project that was deleted and cloned again
   starts afresh, on Linux too; `restore --forget-missing` names what it leaves behind; a sync that could not restore a
   project says so; a failed write leaves no copy of your settings file; each project keeps its own backups; and MCP
-  sizes count each tool name once. See the review sections of the two docs in `docs/plugin/`.
+  sizes count each tool name once. With rule compaction installed, the rule diet leaves a rule's shorter copy out
+  together with the rule and brings both back together; from the third review, a rule file called `constructor.md`
+  keeps its exclusion, and a compaction record that cannot be used changes nothing in a project. See the review
+  sections of the two docs in `docs/plugin/`.
 
 ### Added
 - **Script runs go to the cheapest model, on by default** (plugin 0.5.26, switch `script_runner`, Claude Code only). The
