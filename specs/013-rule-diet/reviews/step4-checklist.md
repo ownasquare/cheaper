@@ -24,7 +24,7 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 - [x] S1 `cli/src/diet_core.js`: reading and writing a settings file (missing, empty, invalid, symlink, mode, races)
   - Correct as read: missing, invalid, non-object and symlinked files; the check just before the rename; mode, indent and final newline; keys that are not lists. Findings G9, G10, G11, G12.
 - [x] S2 `cli/src/diet_core.js`: the undo record (when it is saved, what it holds, away or renamed project, moved folder)
-  - Saved before the settings file, `pending` until the write is done, never written over when broken: correct. Finding the project again is the weak part: G2, G4, G5, G6.
+  - Saved before the settings file, `pending` until the write is done, never written over when broken: correct. Finding the project again is the weak part: G2, G4, G5, G6, G17, G18.
 - [x] S3 `cli/src/diet_core.js`: the lock (owner, stale lock, release, two sessions at once)
   - Release and takeover check the holder. G3: the run reads `epoch` too late. *Read*, P3, left: with three processes at one stale lock, one can take a fresh lock in the instant it is put back; both then write under one lock, and each write still compares the file first.
 - [x] S4 `cli/src/diet_core.js`: usage history reading (unlistable, unreadable, truncated, limits) and the candidate decision
@@ -49,11 +49,11 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 - [x] R3 FR-003 to FR-009 (usage and judgement)
   - The code does what they say. Left, in the doc: transcripts more than four folders below `subagents/`, and a rule used while the scan runs.
 - [x] R4 FR-010 to FR-015 (applying and undoing)
-  - FR-011 and FR-013 hold. FR-010: backups (G12) and a failed write (G9, G10). FR-012 did not hold for a project that moved (G4, G5) or was not opened for 90 days (G16). FR-014 did not hold: G1, G2, G5, G6, G11; its text now says that uninstall keeps the command. FR-015 did not hold while the history is listed: G3.
+  - FR-011 and FR-013 hold. FR-010: backups (G12) and a failed write (G9, G10). FR-012 did not hold for a project that moved or was cloned again (G4, G5, G17, G18) or was not opened for 90 days (G16). FR-014 did not hold: G1, G2, G5, G6, G11; its text now says that uninstall keeps the command. FR-015 did not hold while the history is listed: G3.
 - [x] R5 FR-016 to FR-020 (session start, switch, rest)
   - FR-016: G6, G13. FR-017 and FR-018 hold; the 120 seconds had no test until now. FR-019: G14. FR-020 dropped every project without an exclusion after 90 days, against FR-012; its text is changed with G16.
 - [x] R6 Edge cases
-  - "Deleted or unmounted: kept and reported" did not hold for a link or a mount folder (G2) or a new folder at the old path (G5). The text now covers moved projects.
+  - "Deleted or unmounted: kept and reported" did not hold for a link or a mount folder (G2) or a new folder at the old path (G5, G18). The text now covers moved projects.
 - [x] R7 SC-001 to SC-006 and which test proves each
   - SC-002: `rule_diet_apply.test.js` ("restore leaves the settings file byte-identical") and `diet_core.test.js` (two diets, both orders). It holds for those fixtures; inline arrays, CRLF and numbers beyond 2^53 are reformatted by an edit (doc, "Left"). SC-003: `rule_diet_hook.test.js`. SC-004: `rule_diet.test.js`. SC-001, SC-005 and SC-006 were proven by hand in T006 and are **not repeated** here; step 4 changed neither the hook nor what is written for a project that stays where it is.
 - [x] R8 Out of scope, clarifications, definition of done; `tasks.md` and `plan.md` where they contradict the code
@@ -63,7 +63,7 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (rule side and core)
 - [x] T2 The other suites of the rule diet at the reviewed commit: names and counts
-  - At `e574c902`, heavy-run on FMP (macOS), 14 files: 188 tests, 188 passed, 0 skipped. Shared and rule side: `diet_core` 18, `diet_review` 15, `rule_diet` 19, `rule_diet_apply` 26, `rule_diet_hook` 12, `rule_diet_uninstall` 5, `tool_diet` 38, `tool_diet_backups` 2, `uninstall_residue` 5. The MCP side is in the other checklist. So all of G1 to G16 was found under a green suite.
+  - At `e574c902`, heavy-run on FMP (macOS), 14 files: 188 tests, 188 passed, 0 skipped. Shared and rule side: `diet_core` 18, `diet_review` 15, `rule_diet` 19, `rule_diet_apply` 26, `rule_diet_hook` 12, `rule_diet_uninstall` 5, `tool_diet` 38, `tool_diet_backups` 2, `uninstall_residue` 5. The MCP side is in the other checklist. So all of G1 to G18 was found under a green suite.
 - [x] T3 Affected suites run at the pushed commit: counts read from the summary
   - At `4c235c66`, the last commit that changes source or tests, heavy-run on FMP (macOS): 39 files, 783 tests, 782 passed, 0 skipped, 1 failed. The files: the 12 of the diets (`diet_step4` 53, `diet_review` 14, the others as in T2) and 27 that share a module, a store or a text with them.
   - The failure is spec 014's: `rule_guard.test.js`, "the switch: one table for the two features", expects rule compaction to be off by default, and T008 (`a2453be8`) turned it on. It is the one failure of CI at `a90f06c6` too, before any fix of step 4. Reported, not changed here. While it is red, CI on `dev` skips its parity gates, gateway pytest and browser steps.
@@ -97,3 +97,5 @@ Shared by both diets unless it says otherwise. The tests are in `cli/test/diet_s
 | G14 | P3 | One dangling link in the rules folder makes the plugin's memory notice see no rule at all. | real | left: `thrift.js` ships in the plugin, whose next version belongs to the live thread of spec 014; reported |
 | G15 | P3 | A session that starts between the restore and the removal of the CLI in one uninstall can start a sync that writes entries after both are gone. | read | fixed, `840d8709` |
 | G16 | P3 | A project that was not opened for 90 days was dropped from the record together with the names the user had taken out by hand (and, in the MCP diet, their reason), so a later sync added those entries again. Found while fixing. | read, then a red test | fixed, `840d8709` |
+| G17 | P3 | A renamed project whose settings file or `.claude` folder the user deleted before a sync ran there is not found again: the deleted entry comes back once, and the old record stays until `--forget-missing`, so a restore inside the project says "not there" and uninstall keeps the command. The record of a project folder that is empty after such a deletion stays too, as if it were a mount point. Found after the first fixes, by asking what the randomized check had been told to accept. | real | fixed, `e6af37c8` |
+| G18 | P2 | Linux file systems give the number of a deleted folder to a new one, so the fix of G5 did not hold there: a project that was deleted and cloned again at its path is taken for the old one. The entries it never had count as deleted by the user, are never added again, and the old record is dropped without a word. | forced (number); CI on Linux shows that the number is used again | fixed, `e6af37c8` |

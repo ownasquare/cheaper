@@ -3,7 +3,7 @@
 - Reviewer: Claude Opus 5.6 (`spec-author-max`), effort max. It did not write the code or the spec.
 - Reviewed commit: `e574c902` ("fix(013, 015): findings of the step 2 code review of both diets"), read at `983142bc` (origin/dev).
 - Question of this pass: can the diet lose or wrongly restore a user's settings? It writes settings files and keeps undo records.
-- The shared core (`diet_core.js`) and the shared parts of `uninstall.js` and `thrift.js` are reviewed in `specs/013-rule-diet/reviews/step4-checklist.md` (findings G1 to G16, most of them reproduced through `cheaper mcp`); this file holds the MCP side (findings M1 and up).
+- The shared core (`diet_core.js`) and the shared parts of `uninstall.js` and `thrift.js` are reviewed in `specs/013-rule-diet/reviews/step4-checklist.md` (findings G1 to G18, most of them reproduced through `cheaper mcp`); this file holds the MCP side (findings M1 and up).
 - Rule: one line per item; tick it, write findings under it, commit and push before the next.
 
 Severity: **P1** data loss, wrong restore or a false statement to the user about it; **P2** wrong behaviour the spec forbids; **P3** small or cosmetic.
@@ -46,11 +46,11 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 - [x] R3 FR-002 to FR-006 (inventory and usage)
   - FR-006, "named in your settings", missed some agent files (M3). The rest holds.
 - [x] R4 FR-007 to FR-012 (applying and undoing)
-  - FR-010: the second look at the transcripts ends just before the write lock is taken, so a call in the moment between is missed; left, and now in the doc. FR-011: the note about a created file was also taken from a record of another folder (G5). FR-012: G1 to G7; its text is changed. FR-007 to FR-009 hold.
+  - FR-010: the second look at the transcripts ends just before the write lock is taken, so a call in the moment between is missed; left, and now in the doc. FR-011: the note about a created file was also taken from a record of another folder (G5). FR-012: G1 to G7, G17 and G18; its text is changed. FR-007 to FR-009 hold.
 - [x] R5 FR-013 to FR-017 (session start, switch, rest)
   - FR-014: sizes (M1); `restore --forget-missing` added to the text. FR-013 and FR-015 to FR-017 hold.
 - [x] R6 Edge cases
-  - As in the rule diet: G2 and G5. The text on moved projects is changed.
+  - As in the rule diet: G2, G5 and G18. The text on moved projects is changed.
 - [x] R7 SC-001 to SC-006 and which test proves each
   - SC-002: `mcp_diet_apply.test.js` and `diet_core.test.js` (four orders). SC-003: `mcp_diet_hook.test.js`. SC-004: `mcp_diet.test.js`. SC-005: `diet_core.test.js` for one read of each file; memory and start time by hand in T008. SC-001 by hand (T008, and step 2 for a plugin server). Nothing by hand is **repeated** here. SC-006 stays `unverified`; its counter can only be too high (M2).
 - [x] R8 Out of scope, clarifications, definition of done; `tasks.md` and `plan.md` where they contradict the code
@@ -70,7 +70,7 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 
 ## Findings and fixes
 
-G1 to G16 are in the rule diet's checklist. The tests are in `cli/test/diet_step4.test.js`; each name starts with the number of its finding.
+G1 to G18 are in the rule diet's checklist. The tests are in `cli/test/diet_step4.test.js`; each name starts with the number of its finding.
 
 | Id | Severity | Finding | Evidence | State |
 |---|---|---|---|---|
