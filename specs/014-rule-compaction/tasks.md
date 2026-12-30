@@ -49,10 +49,13 @@
   - By hand, before slice 3: a scratch config folder outside every scratchpad path, invented rules, SC-001 and SC-003 in print mode and the interactive terminal.
   - Planted fault: write the settings before the places; then remove the places without reading the settings back. Neighbours: `cli/test/rule_diet_apply.test.js`, `cli/test/rule_diet.test.js`, `cli/test/tool_diet.test.js`.
   - Done when: they pass and no test touches a real settings file.
-- [ ] **T006** [after T004] (FR-018) Uninstall and purge. Files: `cli/src/uninstall.js`, `DOC`, `cli/test/rule_compact_uninstall.test.js` (new).
+- [x] **T006** [after T004] (FR-018) Uninstall and purge. Files: `cli/src/uninstall.js`, `DOC`, `cli/test/rule_compact_uninstall.test.js` (new).
   - Test: uninstall and a scoped `uninstall gateway --purge` leave no entry, key, hook or file (SC-008); an unparsable settings file stops the purge, keeps the places and names the fix; a user who never used it gets no new file.
   - Planted fault: skip the check before the purge. Neighbours: `cli/test/uninstall_residue.test.js`, `cli/test/rule_diet_uninstall.test.js`.
   - Done when: they pass.
+
+Ticked 2026-12-30: T006 and T007, on the run of 568 of 568 (commit `48a2c993`) and their recorded planted faults
+(`docs/plugin/2026-12-29-rule-compaction-uninstall.md`, `...-model-calls.md`).
 
 ## Slice 3: it runs by itself
 
@@ -62,7 +65,7 @@
   - Test, end to end with stand-ins (SC-011): add one rule and edit another, no command typed.
   - Planted fault: treat a missing answer as `same`; then drop the daily limit.
   - Done when: they pass. The number of real calls in tests is 0.
-- [ ] **T007** [after T013] (FR-001 to FR-003, FR-026) Plugin hook. Files: `PL/hooks/thrift.js`, `PL/README.md`, `PL/.claude-plugin/plugin.json` (next free version), `PL/.claude-plugin/content-manifest.json`, `docs/quality/text-for-the-model.md` (the guard's lines, the copy's first line), `cli/test/rule_compact_hook.test.js` (new), `cli/test/thrift_hooks.test.js` (only if a pin must change), `cli/test/loss_policy_text.test.js`.
+- [x] **T007** [after T013] (FR-001 to FR-003, FR-026) Plugin hook. Files: `PL/hooks/thrift.js`, `PL/README.md`, `PL/.claude-plugin/plugin.json` (next free version), `PL/.claude-plugin/content-manifest.json`, `docs/quality/text-for-the-model.md` (the guard's lines, the copy's first line), `cli/test/rule_compact_hook.test.js` (new), `cli/test/thrift_hooks.test.js` (only if a pin must change), `cli/test/loss_policy_text.test.js`.
   - Test: SC-004; the first notice names tokens, file, keys and the way to stop it, to the user and never to the model; a run is told once with files and tokens; at most once a day; one process per session start at most, also when 013 is due; nothing is started at a prompt; the memory total counts places once and originals not; `advisorOn()` answers as before.
   - Test, switch: kill switch, stored choice against variable, unreadable store, Quality profile, unknown word: the same table for the hook, the guard, the CLI and `describe()`.
   - Planted fault: drop the hourly stamp; then start the look without the first notice. Neighbours: `cli/test/rule_diet_hook.test.js`, `cli/test/thrift_budget.test.js`, `cli/test/block_handover.test.js`, `cli/test/spend_notices.test.js`, `cli/test/inject_tagline.test.js`, `cli/test/plan_gate.test.js`.
