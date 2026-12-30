@@ -238,10 +238,12 @@ test('the switch: one table for the two features', () => {
   made.push(dir);
   const file = path.join(dir, 'features.json');
   const of = (env, def, id = 'rule_compact') => guard.stateOf(id, { CHEAPER_FEATURES_FILE: file, ...env }, def);
-  assert.strictEqual(guard.DEFAULT, false, 'off until T008');
+  assert.strictEqual(guard.DEFAULT, true, 'on, as the registry row');
   assert.strictEqual(of({}, true), true);
   assert.strictEqual(of({}, false), false);
-  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '' }, true), false);
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '' }, true), true, 'a blank variable is no choice');
+  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: ' ' }, false), false);
+  assert.strictEqual(of({ CHEAPER_IDLE_ADVISOR: '' }, true, 'idle_thread_advisor'), false);
   assert.strictEqual(of({ CHEAPER_RULE_COMPACT: 'yes' }, false), true);
   assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1', CHEAPER_LAYERS_DISABLE: '1' }, true), false);
   assert.strictEqual(of({ CHEAPER_LAYERS_DISABLE: '1' }, true, 'idle_thread_advisor'), true);
