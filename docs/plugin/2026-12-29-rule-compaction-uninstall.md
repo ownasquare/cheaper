@@ -38,3 +38,8 @@ New key `rule-compact` in `COMPONENTS`; the programmatic `uninstall()` (desktop 
 - A run going on during a plain uninstall can write its folder again; the scoped uninstall stops it through "off".
 
 Tests of these: `cli/test/rule_compact_ends.test.js`.
+- `uninstall rule-compact` by a user who never used the feature also stores "off" (an explicit removal), so it does
+  write `features.json`, unlike a plain uninstall.
+- Proof: the 11 tests of `rule_compact_ends.test.js` were all red with the three sources as before the change (run
+  `20261229T160440-77460`) and are in the 526/526 run at `4a26ba17` (`20261229T161415-42994`).
+

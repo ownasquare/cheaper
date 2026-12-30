@@ -75,3 +75,16 @@ The look is started at most once an hour (`lookAt` in `watch.json`). When a diet
 restores. Nothing is started at a prompt or in a child of our own model calls. Not said in notices yet: files of other
 harnesses (FR-020). The switch table of T007 covers the hook, the guard and the CLI; the Features listing
 (`describe()`) has no `rule_compact` row until T008. Test: `cli/test/rule_compact_hook.test.js`.
+
+### Proof and open points (T007, 2026-12-29, heavy-run on fmp-2022-1)
+
+- At `4a26ba17`: 526/526 in 30 files, the hook, watch, install, uninstall, diet, thrift and other callers' tests (run
+  `20261229T161415-42994`).
+- Planted faults: hourly stamp dropped, "one look an hour" red; look started without the first notice, 2 tests red (run
+  `20261229T160440-77460`). Not shown red against the code before T007; the memory-total case pins behaviour that
+  already existed.
+- eslint is not installed in this checkout, so it was not run.
+- Open for T008: today an empty `CHEAPER_RULE_COMPACT` reads as off in the guard; T008's test line wants on.
+- Open: the hook counts files the CLI refuses (an `@` import, over 256 KB, a link, not the user's). Such a user gets the
+  notice, nothing is built, and a look starts hourly.
+
